@@ -451,6 +451,8 @@ On overlap the earlier stage wins, and what remains uncovered of the later one i
 extended to whole words. The allow list is applied last, on exact whole values: PasteGuard matches parts of a
 value and can uncover more than intended. A token already present in the text is not analysed again.
 
+Made precise by the design of sprint 16.2 (2026-12-23): a finding that contains a known value takes it whole (an address found around a known word is one address), and the reverse; only when two overlap and neither contains the other does the earlier stage win, and what remains of the later one is replaced in that text and never searched for in later texts.
+
 The size of stage 1 is bounded because it works inside a scope. Stages 1 to 3 are Go code in the binary and
 work without the recognizer: an installation with one container and PostgreSQL stays complete.
 

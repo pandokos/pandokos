@@ -4,7 +4,7 @@ title: The vault and the direct API
 epic: EPIC-16
 release: v0.7
 status: todo
-design: draft 2026-12-23
+design: frozen 2026-12-23
 ---
 
 # Sprint 16.2 — The vault and the direct API
@@ -153,12 +153,12 @@ with the one policy `tenant_isolation`, and the statement trigger `tenant_open`,
 
 | Table | Holds | Notes |
 |---|---|---|
-| `pseudonymization_settings` | one row a tenant: `default_restore`, `default_similar_words`, `unused_retention_days` (null: never), `scopes` (how many scope rows the tenant has) | created with the first scope; without a row the defaults are `normalized`, off, never |
-| `pseudonymization_scope` | `id`, `name` **or** `name_lookup`, `restore`, `similar_words`, `retired_into`, `version`, `entries`, `people`, `created_at`, `erased_at` | the row that is locked. A scope that issued a number is never deleted while the tenant lives, so that its counters outlive an erasure |
-| `pseudonymization_counter` | `scope_id`, `series`, `last` (0 to 999,999) | one row for each series of numbers of a scope; a trigger refuses a `last` that goes down |
+| `pseudonymization_settings` | one row a tenant: `default_restore`, `default_similar_words`, `unused_retention_days` (null: never), `scopes` (how many scope rows the tenant has), `name_key_version` (null until a scope of the tenant is erased whole) | created with the first scope or the first change of the settings; without a row the defaults are `normalized`, off, never |
+| `pseudonymization_scope` | `id`, `name` **or** `name_lookup`, `restore`, `similar_words`, `retired_into`, `version`, `entries`, `people`, `created_at`, `erased_at` | the row that is locked. A scope that issued a number is never deleted while the tenant lives, so that its counters outlive an erasure (the one exception is the recovery from a lost key, §6) |
+| `pseudonymization_counter` | `scope_id`, `series`, `last` (1 to 999,999) | one row for each series **that issued a number**, never a row at zero: a scope with no counter row issued none. A trigger refuses a `last` that goes down |
 | `pseudonymization_entry` | `id` (the record the sealed value is bound to), `scope_id`, `kind`, `label`, `number`, `role`, `as_number`, `part`, `alias_of`, `lookup` (16 bytes), `key_version`, `sealed`, `created_at`, `last_used_on` | never updated but for `role`, `alias_of` and `last_used_on` |
 | `pseudonymization_person` | `id`, `scope_id`, `external_id` (the caller's `id`), `number`, `active` | deleted when the person is erased: no identifier of an erased person remains |
-| `pseudonymization_person_entry` | `person_id`, `form`, `position`, `entry_id` | `form` 0: a value of the person; 1 and up: one declared name, its words in order |
+| `pseudonymization_person_entry` | `person_id`, `form`, `position`, `entry_id` | `form` 0: a value of the person, or a word left of a declared name that lost another; 1 and up: one declared name, its words in order |
 
 **Kinds and series.** `kind` is one of `name`, `address`, `email`, `phone`, `tax_code`, `iban`, `card`, `vat`,
 `text` (token-shaped input, §5.4) and `other` (a value the caller labelled; `label` holds the label, empty
@@ -170,7 +170,10 @@ in 16.3 without touching a row.
 the name (§5.3). A scope is found by `name = $1 OR name_lookup = $2`. A new scope has `name`. When a scope is erased
 whole (§5.8) its `name` becomes null and `name_lookup` is set, so **no clear name of an erased scope remains** and
 the row is still found when the caller uses the name again: its counters go on, and the first write puts the clear
-name back. A scope that never issued a number is deleted instead.
+name back. A scope that never issued a number (it has no counter row) is deleted instead, unless it is retired: a
+retired scope always keeps its row, so that its name still answers `scope_retired`. **The scope that others are
+retired into always has its clear name**: only an erasure of the whole group removes it, and that takes the group
+apart; `retire` into a scope that was erased whole puts the name back, which the request holds.
 
 **Constraints.**
 
@@ -179,7 +182,7 @@ name back. A scope that never issued a number is deleted instead.
 | `UNIQUE (tenant_id, scope_id, kind, lookup)` | the last defence against two entries for one value (§4.2 of the proposal); `label`, `as_number` and `part` are inside `lookup` |
 | `UNIQUE (tenant_id, scope_id, kind, label, number)` on entries; `UNIQUE (tenant_id, scope_id, number)` on people | a number names one thing; it is also the index a restoration reads |
 | `UNIQUE (tenant_id, name)`, `UNIQUE (tenant_id, name_lookup)`; exactly one of the two is set | |
-| `number` and `last` between 1 (0) and 999,999 | six digits (S-5) |
+| `number` and `last` between 1 and 999,999 | six digits (S-5) |
 | the counter trigger | a number is never issued twice, whatever a handler does |
 | `scope.restore <> 'exact' OR NOT similar_words` | S-5 |
 | a trigger on the scope: `id` never changes; `restore` changes only while `entries = 0 AND people = 0` | a scope made by a first protect can still be configured (§5.11) |
@@ -196,12 +199,12 @@ the prefix `(tenant_id, scope_id)` of the unique indexes.
 
 | Table | `pandokos_admin` | `pandokos_worker` |
 |---|---|---|
-| settings | `SELECT`; `INSERT`; `UPDATE (default_restore, default_similar_words, unused_retention_days, scopes, updated_at)` | `SELECT`; `DELETE` |
+| settings | `SELECT`; `INSERT`; `UPDATE (default_restore, default_similar_words, unused_retention_days, scopes, name_key_version, updated_at)` | `SELECT`; `DELETE` |
 | scope | `SELECT`; `INSERT`; `UPDATE (name, name_lookup, restore, similar_words, retired_into, version, entries, people, erased_at)`; `DELETE` | `SELECT`; `UPDATE (version, entries)`; `DELETE` |
 | counter | `SELECT`; `INSERT`; `UPDATE (last)` | `SELECT`; `DELETE` |
 | entry | `SELECT`; `INSERT`; `UPDATE (role, alias_of, last_used_on)`; `DELETE` | `SELECT` of every column **but `sealed`**; `UPDATE (last_used_on)` (to lock); `DELETE` |
 | person | `SELECT`; `INSERT`; `UPDATE (active)`; `DELETE` | `SELECT`; `DELETE` |
-| person_entry | `SELECT`; `INSERT`; `DELETE` | `SELECT`; `DELETE` |
+| person_entry | `SELECT`; `INSERT`; `UPDATE (form, position)`; `DELETE` | `SELECT`; `UPDATE (form, position)`; `DELETE` |
 
 `pandokos_gateway` has no privilege on any of the six.
 
@@ -217,8 +220,9 @@ of 30 entries holds 3 million rows, about 1 GB. A scope row is about 170 bytes a
 
   ```go
   // Value is one value to seal. Index, when not nil, is a message to fingerprint with the same data key.
+  // A Value with a nil Plaintext is not sealed: only its Index is fingerprinted.
   type Value struct{ RecordID string; Plaintext, Index []byte }
-  type SealedValue struct{ Sealed, Fingerprint []byte }   // Fingerprint: 16 bytes, nil without Index
+  type SealedValue struct{ Sealed, Fingerprint []byte }   // Sealed nil without Plaintext; Fingerprint 16 bytes, nil without Index
   type Batch struct {
       KeyVersion int32; DataKeyCreated bool; KEKVersion string // as vault.Sealed
       Values     []SealedValue                                 // in the order given
@@ -239,19 +243,25 @@ of 30 entries holds 3 million rows, about 1 GB. A scope row is about 170 bytes a
   module gives its `Invalidate` and `Flush` to that listener, as the broker's resolver does. **A process with the
   admin role alone has no listener today**: there the derived keys of a deleted tenant stay in memory until the
   lifetime ends. No request can use them, because the tenant's rows are gone before its key (§5.15) and a deleted
-  tenant admits no request, and no copy leaves the process. It is said in §6 and in the guide (O-18).
+  tenant admits no request, and no copy leaves the process. It is said in §6 and in the guide.
 - **What is sealed.** The associated data are the kernel's: the label of the domain, the tenant, the entry's `id` and
   the key version (`envelope.go:47`). The token is bound as the proposal says, inside the value: the plaintext is
-  `0x01`, `kind`, `0x00`, `label`, `0x00`, the number in decimal, `0x00`, three marks (`n` or `-` for `as_number`,
-  `p` or `-` for `part`), `0x00`, the text to restore. When an entry is opened, kind, label, number and the marks are
-  compared with the row's columns; a difference is a failure of integrity: nothing is returned, the answer is
+  `0x01`, `kind`, `0x00`, `label`, `0x00`, the number in decimal, `0x00`, two marks (`n` or `-` for `as_number`,
+  then `p` or `-` for `part`), `0x00`, the text to restore. When an entry is opened, kind, label, number and the
+  marks are compared with the row's columns; a difference is a failure of integrity: nothing is returned, the answer is
   `internal`, and the line names no value.
 - **The blind index** is the fingerprint of `0x01 ‖ scope id (16 bytes) ‖ kind ‖ 0x00 ‖ label ‖ 0x00 ‖ marks ‖ 0x00
   ‖ key of identity`: HMAC-SHA-256 under the fingerprint subkey of the tenant's data key in this domain, cut to 16
   bytes. The tenant is in the key, the scope in the message: **the same value has another index in another scope
   and in another tenant**, so the rows do not show that two contacts share a name. The key of identity is §5.5.
-- **The fingerprint of a scope's name** is that of `0x02 ‖ name`, from the unsealer. A tenant with no data key has
-  no erased scope, so the lookup then uses the clear name alone.
+- **The fingerprint of a scope's name** is that of `0x02 ‖ name`. It is **made** in the transaction that erases the
+  scope, by `SealMany` with a value that has only an `Index`: so it works also for a tenant that has no data key yet
+  (a scope whose only content was a person declared with an identifier), whose key is then created there, with its
+  audit row. The version of the data key that made it is written in `settings.name_key_version`. It is **read**
+  through the unsealer with that version: a tenant whose `name_key_version` is null has no erased scope, and its
+  scopes are looked up by the clear name alone, with no call of the unsealer.
+- **Before a transaction that takes a lock**, the unsealer's key of the tenant is loaded (one fingerprint of a fixed
+  message, when the tenant has a data key), so that the key service is not waited for while a scope is locked.
 - An index cannot be turned back into a value or a name; who holds the tenant's data key can test a guess.
 - **No clear value reaches a statement.** Every parameter that derives from a value is an index or a sealed value
   (T-R179). The names of scopes and the identifiers of people are parameters: §6 says what a log of PostgreSQL can
@@ -292,9 +302,13 @@ accepts the labels of both languages, so a text written with one restores after 
   stays as it is and is not analysed again; one it does not know, and every near miss, becomes `<TEXT_n>` and is
   listed in the answer. The rest of the text is analysed as any other.
 - **A bound on `text` entries.** A scope keeps at most 1,000 of them, and they do not count towards the limit of
-  entries. When a new one would pass the bound, the ones used longest ago are deleted in the same transaction (the
-  lowest number first among equals). Their tokens then stay as written, like any token that is not known. So a user
-  who types tokens can never fill a scope, and no contact is refused for it.
+  entries. A call may hold at most 500 different token-shaped parts that become `<TEXT_n>`, known or new, in all its
+  texts (`400 invalid_request`, field `texts`): so there are always entries a call does not use. When new ones would
+  pass the bound, others are deleted in the same transaction, under the lock: **never an entry that this call
+  uses**; first those used longest ago, so those of today go last, and the lowest number first among equals. Their
+  tokens then stay as written, like any token that is not known. So a user who types tokens can never fill a scope,
+  no contact is refused for it, and no answer holds a token that its own call deleted. A call without the lock that
+  used an entry of today which another call then deleted is in the order of §5.10: it answered before the deletion.
 - **A text is restored once**: the result of `restore` is never searched again.
 
 ### 5.5 Identity, restoration and labels
@@ -420,7 +434,8 @@ or without tokens, and nothing is written. There is no fall back to the rules al
 - **Restoring a valid document**: tokens are looked for in the decoded leaves at every level (so `\u003cNAME_1\u003e`
   is read), and a restored value is written with JSON escaping, once for each level. The same check applies: a
   restoration that would make two keys of an object equal, or a document invalid, is refused with `422
-  json_not_preserved`. Tokens deeper than four levels are left as written and listed in `nested`.
+  json_not_preserved`. Restoring never refuses for depth: it decodes four levels, leaves what is deeper as the
+  string it is, and lists the tokens found there in `nested`, as written.
 - **In any other text** `\u003c` and `\u003e` are read as brackets and the value is written as it is.
 
 Not guaranteed, as S-13 says: XML, HTML, YAML, a document that is cut.
@@ -452,8 +467,8 @@ longer written.
 
 **Retire** `scope` into `into` (S-4). Both exist and differ; neither is retired (`409 scope_retired`, which names
 the successor of the one that is). In one transaction the scope gets `retired_into`, and every scope already retired
-into it is pointed at `into`: a chain is never longer than one. Nothing is moved, renumbered or raised. Afterwards
-the **group** of a scope is the scope that is not retired together with those retired into it.
+into it is pointed at `into`: a chain is never longer than one. If `into` was erased whole, its clear name is put
+back. Nothing is moved, renumbered or raised. Afterwards the **group** of a scope is the scope that is not retired together with those retired into it.
 
 | Under the retired name | What happens |
 |---|---|
@@ -468,22 +483,30 @@ successor's tokens. S-4 stays true as written: the retired scope "still restores
 other", because the caller is told which one and sends them there (through the gateway of 16.4 the module follows
 the successor itself, §11); "erasing the second erases both". **A text is restored under the scope whose tokens it
 holds.** A caller that keeps a history protected under the retired name restores it under that name and protects it
-again under the successor (O-19).
+again under the successor.
 
 **Erase** is complete over the group, never partial in silence. It locks the whole group (§5.10).
 
 | Selector | Under any name of the group |
 |---|---|
-| `values` (texts, with an optional kind) | the entries with those keys **in every scope of the group**, every declared name that holds one of them (the whole name, never a part: "Mario Rossi" must not become "Mario"), the similar words that pointed at them |
+| `values` (texts, with an optional kind) | the entries with those keys **in every scope of the group**, what holds them in the declarations (below), the similar words that pointed at them |
 | `tokens` | read in the named scope alone, because a number means something only there; then their values are erased as `values`, in every scope of the group |
 | `people` | the person with that identifier in **each** scope of the group that has it, declared or removed; the words and values no other active person of that scope has, and the same keys in the other scopes of the group unless an active person there has them; the similar words that pointed at them; the person rows. Their numbers are not issued again |
 | `all: true` | under the name of the scope that is not retired: every entry and person **of the whole group**. Under a retired name: that scope's own |
+
+**What a deleted entry takes with it in the declarations**, the same for an erasure by value or token and for the
+retention job. A declared name (`form` 1 and up) that holds the entry stops being a name, whole, never a part:
+"Mario Rossi" must not become "Mario". Its other words stay linked to the person as values (their rows move to
+`form` 0), so that they are no longer written as a person and are still found when the person is erased. Among the
+values of a person (`form` 0) only the row of that entry goes: the person's other values stay linked, for the same
+reason.
 
 The answer has, for each scope of the group that lost something, its name and the counts, and `unmatched`: the
 positions of the selectors that matched nothing anywhere. After any of them the tokens no longer restore: they are
 reported as unknown. After `all`, each erased scope that issued a number keeps its row and counters, loses its clear
 name (§5.2) and gets `erased_at`; one that never issued a number is deleted. A group erased whole is also taken
-apart (`retired_into` null), so each name can be used again on its own; a retired scope erased alone stays retired.
+apart (`retired_into` null), so each name can be used again on its own. A retired scope erased alone stays retired
+and **keeps its row**, with a fingerprint for a name, also when it never issued a number.
 
 ### 5.9 Similar words
 
@@ -515,8 +538,8 @@ transactions like any other. **Every write raises `version`**, the retention job
 **A consistent read without a lock.** A transaction of the platform reads at the level `READ COMMITTED`, so three
 statements can see three moments. The read of a scope is: the scope row with its `version`; its entries, people,
 links and counters; **the `version` again**. If it changed the read is repeated, three times at most, then `503
-scope_busy`. `restore` and `check` read with one statement (the scope joined to the entries with the numbers asked
-for), which is consistent by itself.
+scope_busy`; the answer of the recognizer, once had, is kept through every repeat. `restore` and `check` read with
+one statement (the scope joined to the entries with the numbers asked for), which is consistent by itself.
 
 **Protect in two phases.**
 
@@ -533,8 +556,9 @@ happened at its read. The recognizer never runs inside a transaction or under a 
 
 **Last use, and the retention job.** `last_used_on` is a date. Before an answer is written, the entries **the
 answer used** (those whose token is in the output of `protect`, or was restored) and whose date is before today are
-updated in one statement that returns how many rows it changed. Fewer than asked means that one was deleted
-meanwhile: the call is computed again from the read. An entry is written at most once a day (§4 of the proposal).
+locked in the order of their `id` (`SELECT … WHERE id = ANY($1) ORDER BY id FOR UPDATE`) and then updated. Fewer
+rows locked than asked means that one was deleted meanwhile: the call is computed again from the read, with the
+recognizer's answer kept. An entry is written at most once a day (§4 of the proposal).
 The job deletes with `last_used_on < cutoff` repeated in the `DELETE` itself, after locking the candidate rows, so
 an entry touched first is kept and an entry deleted first is seen by the call.
 
@@ -546,9 +570,10 @@ an entry touched first is kept and an entry deleted first is seen by the call.
 | The caller goes away, or the request passes 30 s | the transaction rolls back; a number that was taken is not issued |
 | The unique constraint fires all the same | the transaction is run once more from the read. If it fires again: `503 scope_busy`, and the warn line `pseudonymization write repeated` with the name of the constraint |
 | `erase`, `remove`, `register`, `retire`, the retention job, a change of options | each locks and raises `version`; a protect in flight computes again |
-| `retire` and `erase` | lock **the whole set**: the scopes named, their successor if one is retired, and every scope retired into any of them, in the order of `id`. Then the set is read again; if it changed the transaction is given up and started again, three times at most, then `503 scope_busy` |
+| `retire` and `erase` | lock **the whole set**: the scopes named, their successor if one is retired, and every scope retired into any of them, in the order of `id`. Then the set is read again; if it changed the transaction is rolled back, so that every lock is let go, and **a new transaction** tries again, three times at most, then `503 scope_busy` |
+| The settings row and scopes in one transaction | the settings row is always locked **first** when it may change: a scope is created or deleted (`scopes`), or a scope is erased whole (`name_key_version`). So `erase` with `all` locks it before the group |
 | A protect finds under its lock that its scope was retired | `409 scope_retired`; nothing is written |
-| A reader during a write | is not blocked: `restore`, `check` and a protect with nothing new take no lock |
+| A reader during a write | is not blocked: `restore`, `check` and a protect with nothing new never lock a scope. Their touch locks only the entries they used whose date is old, once a day each, and waits at most for the retention job's batch on those rows |
 | The process stops between the phases | nothing was written |
 
 A number may never be shown: the entry of a similar word has its own number and its token is the other's. Numbers
@@ -588,8 +613,9 @@ takes an `Idempotency-Key` (§6).
   the member's name (§5.12).
 - **A scope that does not exist.** `protectTexts`, `registerPeople` and `configureScope` create it, in their writing
   transaction and only if they write. `restoreTexts` and `checkTexts` answer as for an empty scope: every token is
-  unknown. This is so because a protect that found nothing created nothing. `removePeople`, `eraseValues`,
-  `retireScope` and `describeScope` answer `404 not_found`, the same as for another tenant's.
+  unknown. This is so because a protect that found nothing created nothing. Such a restoration read nothing and
+  returns no value, and there is no scope to name as its resource: it writes no audit row, with `strict` too (it is
+  counted, M96). `removePeople`, `eraseValues`, `retireScope` and `describeScope` answer `404 not_found`, the same as for another tenant's.
 - **No free text of the caller is recorded.** The bodies have no `reason`: a sentence typed by an operator ("asked
   by Mario Rossi") would put a name in the audit log. The "reason" of §4.2 of the proposal is the member `cause` of
   the audit row, a fixed word (§5.14).
@@ -628,6 +654,7 @@ gets them through a custom role, which is a decision the tenant takes knowingly.
 | Documents inside strings | 4 levels | `422 json_not_preserved` |
 | Entries of a scope, without those of kind `text`; people of a scope | 10,000; 1,000 | `409 scope_limit_reached` |
 | Entries of kind `text` of a scope | 1,000; the oldest give way (§5.4) | none |
+| Different token-shaped parts of a call that become `<TEXT_n>` | 500 | `400 invalid_request`, field `texts` |
 | A number | 999,999 | `409 scope_limit_reached` |
 | Scopes of a tenant | 1,000,000 rows, erased ones included | `409 tenant_scope_limit_reached` |
 | The wait for the lock; the repeats of a read or of a set of locks | 2 s; 3 | `503 scope_busy` |
@@ -734,7 +761,9 @@ result reported.
   files of the bundle (`internal/kernel/move/rewrap.go:331-340`), opens each of its values and compares the bound
   token (step 6 of the checklist). The proof on a real move is 16.5.
 - **A lost key.** `deploy/postgres/recover-lost-kek.sql` removes what was sealed under a lost data key: it gains the
-  entries, with the names that hold them, and the scopes that have only a `name_lookup`.
+  entries, with what holds them in the declarations, and the scopes that have only a `name_lookup`, with their
+  counters: a fingerprint made with a lost key can never be matched again. `name_key_version` becomes null. What
+  this costs is in §6.
 - **The gate.** A worker of v0.6 does not know this eraser, and the built-in role is safe only once a custom role
   with its name is excluded. Every operation of the module answers `409 upgrade_pending` until an upgrade to schema
   40 or later was declared complete (`store.DB.UpgradeCompleted`), as `createConnection` does.
@@ -743,9 +772,10 @@ result reported.
 - **Unused entries.** The worker job runs hourly, tenant by tenant (as `callRetention`,
   `internal/modules/credentialbroker/retention.go`). For a tenant with `unused_retention_days`, scope by scope
   under its lock (a busy scope waits for the next pass): at most 1,000 entries with `last_used_on` before the cut
-  are locked; the declared names that hold one are deleted whole; the similar words that point at one are deleted;
-  the entries are deleted with the same condition on the date; `entries` and `version` change. Declaring a value is
-  a use. Without the setting nothing is deleted.
+  are locked, in the order of `id`; what holds them in the declarations goes as §5.8 says (a declared name stops being
+  one and its other words stay with the person; of a person's values only that row goes); the similar words that point at one are deleted; the entries are deleted with
+  the same condition on the date; `entries` and `version` change. Declaring a value is a use. Without the setting
+  nothing is deleted.
 
 ## 6. No value in any output
 
@@ -786,6 +816,12 @@ in an archived log can be opened by who holds that copy and the key-encryption k
 the tenant destroys its data key; a backup holds the wrapped key too, so that is complete when the backups expire or
 the key-encryption key version is destroyed (ADR 0068). A process with the admin role alone may hold the derived
 keys of a deleted tenant in memory for the lifetime of its cache, 15 minutes at most (§5.3).
+
+**After a lost key.** The recovery script deletes the scopes that were erased whole, because their names can no
+longer be found, and with them their counters. If such a name is used again its numbers start from 1: **a text
+that still holds old tokens of that name must not be restored under it**, since an old number can now mean a new
+value. The script prints how many such scopes it deleted; the operations guide says this where it describes the
+recovery.
 
 **What is never sealed**: the name of a scope until the scope is erased whole, the identifier of a person until the
 person is erased, labels, kinds, numbers, counts and dates. After those erasures the name is a keyed fingerprint and
@@ -831,7 +867,7 @@ not at all for a read with a warm cache (T-1972).
 | D-16 | Limits are constants | Nothing to configure wrongly; 16.3 may move some into a policy |
 | D-17 | Both measurements come first and can stop a part | The epic asks it |
 | D-18 | Erasure is over the group of a scope and reports each scope and what matched nothing | A person is erased whole, also after two contacts were merged |
-| D-19 | A scope erased whole keeps a keyed fingerprint in place of its name; erased people leave no row | No clear name of an erased scope remains, and its numbers are still never reused |
+| D-19 | A scope erased whole keeps a keyed fingerprint in place of its name, made in the erasing transaction; erased people leave no row | No clear name of an erased scope remains, and its numbers are still never reused |
 | D-20 | No foreign key cascades; the code deletes in a fixed order | The order is the same at an erasure, at the retention and at the tenant's deletion, and is tested |
 | D-21 | What is left of a partial overlap is an entry marked `part`, never looked for again; a finding that contains a known value takes it whole | "Via" and "12" never become known values |
 | D-22 | A scope and the tenant's data key are created only by a call that writes; restore and check treat an absent scope as empty | A refused call leaves nothing; a protect that found nothing is not an error later |
@@ -860,6 +896,12 @@ The maintainer delegated these and reads them at the end.
 | O-15 | Labels are English in this sprint; `TAXCODE` has no underscore |
 | O-16 | The gateway role gets its grants in 16.4 |
 | O-17 | `golang.org/x/text` becomes a direct dependency, for NFC (`go.mod:39`) |
+| O-18 | A process with the admin role alone has no notification listener, so the unsealer's cache of a deleted tenant ends with its lifetime (5 minutes by default) and not at once. Kept and said in §6; a listener for the admin role is the kernel's, not this sprint's |
+| O-19 | No text declared protected is accepted under a retired name: every protect there is refused. The caller restores under the old name and protects again under the new |
+| O-20 | The problem document gains the optional member `successor`, used by `scope_retired` alone |
+| O-21 | The fingerprint of an erased scope's name costs a column, a second unique index and, for a tenant that erased a scope, one keyed hash for each request that names a scope. Kept |
+| O-22 | `people` of an erase reads the identifier in every scope of the group, so after a merge the caller's identifiers must mean the same person in both contacts. Kept and said in the guide |
+| O-23 | No `reason` typed by an operator is recorded; a caller that needs one keeps it with the `request_id` |
 
 ## 9. Tests
 
@@ -883,8 +925,8 @@ IDs continue from T-1903 and T-R177, free on `main` and on this branch.
 | T-1915 | The checker of T-1914 has teeth: on the traces the model writes with each of its eight rules off, it finds a broken invariant in each |
 | T-1916 | `scope`: **the traces of the model**: on 300 histories written by `vault_golden.py`, the Go code gives the same tokens, the model's Italian labels read through the table of §5.4 |
 | T-1917 | `scope`: the order of the calls does not change which words share a token (1,000 shuffles) |
-| T-1918 | `scope`: texts declared protected: known tokens kept and not analysed, unknown ones and near misses made `<TEXT_n>` and listed; restoring twice is not restoring once; the 1,001st `text` entry removes the one used longest ago |
-| T-1919 | `scope`: **retired scopes, as a property**: 1,000 histories with two people who share a word, three scopes and chains (A into B, B into C, at random points). Under every name: a token restores only the text that the scope of that name gave it; no call under a retired name issues a token; the successor named is never retired; the two examples of the review as fixed cases |
+| T-1918 | `scope`: texts declared protected: known tokens kept and not analysed, unknown ones and near misses made `<TEXT_n>` and listed; restoring twice is not restoring once |
+| T-1919 | *(database, listed here for its number)* **Retired scopes, as a property**: retiring is not in `scope`, so this runs on the store: 200 histories with two people who share a word, three scopes and chains (A into B, B into C, at random points). Under every name: a token restores only the text that the scope of that name gave it; no call under a retired name issues a token; the successor named is never retired and always has a name; the two examples of the review as fixed cases |
 | T-1920 | `scope`: similar words, the table of §5.9, each condition alone; never the reverse; a declaration clears it |
 | T-1921 | `scope`: people: two words in any order, three as declared, two people with one name never told apart, a name declared alone, removed, erased, a word shared with somebody never declared |
 | T-1922 | `scope`: numbers after the erasure of a value, a person and a scope; a person takes the next number of the series `name`; a full series refuses |
@@ -908,14 +950,14 @@ IDs continue from T-1903 and T-R177, free on `main` and on this branch.
 | T-1930 | A protected value is sealed; **no column of any table holds it as text**; the same value has another index in another scope and another tenant |
 | T-1931 | A sealed value put under another entry's number does not open: `internal`, the line without a value |
 | T-1932 | Two callers with the same new word get one token; with the lock bypassed by a seam, the unique constraint and the second run give the same; a third violation is `503 scope_busy` and the line |
-| T-1933 | **Concurrency**: 8 goroutines on two pools, 400 random calls on three scopes (protect, register, remove, erase, retire, restore). After: the invariants of T-1914 that a database can show, numbers unique, no index twice, every answer of protect restores to its text under the name that gave it |
+| T-1933 | **Concurrency**: 8 goroutines on two pools, 400 random calls on three scopes (protect, register, remove, erase, retire, restore). After: the invariants of T-1914 that a database can show, numbers unique, no index twice, every answer of protect restores to its text under the name that gave it, or, where an erasure or the bound on `text` entries came after it, leaves the token as written and lists it: never another value. The calls include typed tokens enough to pass the bound |
 | T-1934 | A held lock: `503 scope_busy` within 2.5 s with `Retry-After`, nothing written; `restore`, `check` and a protect with nothing new answer meanwhile |
 | T-1935 | A change between the two phases (a seam erases a person, and another adds a value that is in the text): everything but the recognizer's answer is computed again, the answer is that of a call made after it, and the fake recognizer counted one request |
 | T-1936 | **`retire` against `erase` with `all`**, against the opposite `retire` and against a `retire` of a third scope into the first, 200 rounds each: no deadlock, one outcome, the set read again |
 | T-1937 | `erase` of a person against `register` of the same; `erase` with `all` against protect; a protect whose scope is retired under its lock is `scope_retired` and writes nothing |
 | T-1938 | `last_used_on`: only the entries the answer used are touched, once a day (a clock seam) |
 | T-1939 | UC-24: protect, then restore much later, `normalized` and `exact`; the counts |
-| T-1940 | Restore: only that scope's values; another scope's tokens are unknown; what is not restored is listed; `strict` refuses, restores nothing and is audited as a failure; a value that looks like a token is not restored twice; a scope that does not exist answers as an empty one |
+| T-1940 | Restore: only that scope's values; a scope that does not exist writes no audit row; another scope's tokens are unknown; what is not restored is listed; `strict` refuses, restores nothing and is audited as a failure; a value that looks like a token is not restored twice; a scope that does not exist answers as an empty one |
 | T-1941 | Check: unknown, incomplete, near, nested; no value in the answer |
 | T-1942 | Register and remove: before and after the messages; a repeat changes nothing and audits nothing; a person replaced; `{text}` and `{given, family}`; labelled values; a reserved label refused; an unknown member refused with the path |
 | T-1943 | UC-25: erase by person, by value, by token and with `all`; the tokens are unknown afterwards; `unmatched`; no selector, or two, is refused |
@@ -933,7 +975,7 @@ IDs continue from T-1903 and T-R177, free on `main` and on this branch.
 | T-1955 | The eraser: a tenant with a full vault (people, similar words, a retired scope, an erased scope) is deleted in the order of §5.15, in batches of 2, the six tables empty before the data key goes; T-979 has them |
 | T-1956 | The move: classes, orders 71 to 76, columns; `CheckSecrets` opens every entry and fails on a swapped one; T-1593 passes |
 | T-1957 | The retention job: none without the setting; with it, old entries, the names that hold them and the similar words that point at them go, a used one stays; batches; `version` raised; the lines |
-| T-1958 | `recover-lost-kek.sql` removes the entries sealed under a lost data key and the scopes with only a fingerprint |
+| T-1958 | `recover-lost-kek.sql` removes the entries sealed under a lost data key and the scopes with only a fingerprint, with their counters, sets `name_key_version` to null, lowers `scopes` and prints the count |
 | T-1959 | The isolation harness: fixtures and grants of the six tables; the lint rules L-01 to L-26 without a finding |
 | T-1960 | M93 to M98 and the five lines are in the references with their closed values; no attribute names a tenant |
 | T-1961 | The budget of §7 |
@@ -944,10 +986,13 @@ IDs continue from T-1903 and T-R177, free on `main` and on this branch.
 | T-1966 | **A read without the lock is of one moment**: a write lands between the statements of a read (a seam): the read is repeated; after three it is `503 scope_busy` |
 | T-1967 | **A refused call writes nothing**: each refusal of protect and register on a tenant with no vault leaves no scope, no settings row and no data key; two calls create one scope name together; the tenant's limit of scopes with its code; a deleted scope lowers the count |
 | T-1968 | **Erasure over a group**: two scopes merged, a person declared in both and a value known to both: each selector under each name, the counts for each scope, `unmatched`; `all` under the retired name leaves the successor; `all` under the successor empties both and takes the group apart |
-| T-1969 | **A document inside a string**: two, three and four levels, with a name as a key and a number at the deepest; valid at every level after protect, equal after restore, a value with a quote escaped once a level; five levels are refused by protect and listed as `nested` by restore |
-| T-1970 | **The name of an erased scope**: after `all`, no column holds the name as text; the same name finds the row, its numbers go on, the first write puts the name back; a scope that never issued a number is deleted; an erased person leaves no row |
+| T-1969 | **A document inside a string**: two, three and four levels, with a name as a key and a number at the deepest; valid at every level after protect, equal after restore, a value with a quote escaped once a level; five levels are refused by protect; restore answers `200`, restores the four levels and lists the deeper tokens as `nested` |
+| T-1970 | **The name of an erased scope**: after `all`, no column holds the name as text; the same name finds the row, its numbers go on, the first write puts the name back; a scope that never issued a number is deleted, but a retired one erased alone keeps its row; a scope whose only content is a person declared with an identifier, in a tenant with no data key, is erased whole and the key is created there; `retire` into an erased scope puts its name back; a tenant that erased nothing calls the unsealer for no lookup; an erased person leaves no row |
 | T-1971 | Retired scopes in the database: restore under the retired name reads no entry of the successor (the statement's rows are checked), with the review's two examples and a chain of three |
-| T-1972 | The key service: with a warm cache a restore, a check and a protect with nothing new call it zero times; a protect that writes calls it once; `Invalidate` of the tenant makes the next read call it |
+| T-1973 | **What a deleted entry takes with it**: a person with a phone not used and an e-mail used; the retention deletes the phone; the e-mail is still linked; erasing the person then deletes the e-mail. The same with `erase` by value. A declared name with one word deleted is no longer written as a person, and erasing the person then deletes its other word |
+| T-1974 | **The bound on `text` entries**: 501 different typed tokens in one call are `400`; with the scope at its bound, a call that uses 400 known ones and brings 100 new keeps all 500 and every token of its answer restores; those of today go last; the count never passes 1,000 |
+| T-1975 | **Locks in one order**: 200 rounds of two calls that create scopes while a third erases one whole and a fourth changes the settings; two calls that touch the same entries in opposite orders of their texts: no deadlock (the log of PostgreSQL has none) |
+| T-1972 | The key service: with a warm cache a restore, a check and a protect with nothing new call it zero times; a protect that writes calls it once; `Invalidate` of the tenant makes the next read call it; a write on a cold cache calls it before its lock is taken (a seam on the lock) |
 
 ### Repository
 
@@ -972,7 +1017,7 @@ probe's migration becomes 0041. The count of instruments goes from 92 to 98. `Te
 |---|---|
 | PSN-04 | T-1904, T-1914 to T-1917, T-1922, T-1925, T-1930 to T-1933, T-1970 |
 | PSN-05 | T-1939 to T-1945, T-1948 |
-| PSN-08 | T-1943, T-1955, T-1957, T-1965, T-1968, T-1970 |
+| PSN-08 | T-1943, T-1955, T-1957, T-1965, T-1968, T-1970, T-1973 |
 | PSN-09 | T-1950 to T-1952, T-1930, T-1949, T-R178, T-R179 |
 | PSN-13 | T-1924, T-1967 |
 | PSN-14 | T-1908, T-1923, T-1942 |
@@ -1061,20 +1106,12 @@ with the new keyword and the path of an unknown member, which `encoding/json` do
 - **R-11. Entries marked `part` can grow** in a scope whose texts often overlap in part. They count towards the
   limit of entries; the retention removes them like the others.
 - **R-12. The sprint is large**: six tables, twelve operations, three kernel additions. The plan has nine parts of
-  implementation; the pure ones run in parallel.
+  implementation, with their sizes; the pure ones run in parallel.
+- **R-13. After the recovery from a lost key** the scopes erased whole lose their counters (§6).
 
 ### Open points
 
-All technical; each follows the recommendation unless the maintainer objects. The earlier points are in §8.1.
-
-| # | | Point | Recommendation |
-|---|---|---|---|
-| O-18 | T | A process with the admin role alone has no notification listener, so the unsealer's cache of a deleted tenant ends with its lifetime (5 minutes by default) and not at once | Keep, and say it (§6). A listener for the admin role is one more direct connection for each process and belongs to the kernel, not to this sprint |
-| O-19 | T | The review's decision says that texts declared protected read only the retired scope's own entries. With protect refused under a retired name, no protected text is accepted there: accepting one would either create entries in a retired scope or answer with tokens of two scopes under one name, which is the defect being removed | Refuse, as every protect under a retired name; the caller restores under the old name and protects again under the new. The gateway of 16.4 does not meet the case |
-| O-20 | T | The successor of a retired scope needs a member in the kernel's problem document, which is closed | Add `successor`, optional, used by this code alone. A field error cannot carry it: its message is a rule and never data |
-| O-21 | T | The fingerprint of an erased scope's name costs a column, a second unique index, and one keyed hash for each request that names a scope (with the cached key) | Keep: it is small, and it removes the last clear text that outlived an erasure |
-| O-22 | T | `people` of an erase reads the identifier in every scope of the group, so after a merge the caller's identifiers must mean the same person in both contacts | Keep, and say it in the guide: it is what "erase this person" means after two contacts became one. The answer shows each scope touched |
-| O-23 | T | No `reason` typed by an operator is recorded with an erasure | Keep (D-23). A caller that needs one keeps it in its own records with the `request_id` |
+None. Every point raised while designing and in the two readings is a decision of §8.1.
 
 ## 13. As built
 

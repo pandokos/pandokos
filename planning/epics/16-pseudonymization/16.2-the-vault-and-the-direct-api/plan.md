@@ -12,9 +12,31 @@
 
 **What can run in parallel.** A0a and A0b with each other and with A1. After B: C1, C2 and C3 with each other
 (the migration, the pure packages `token`, `canon`, `role`, `jsontext`, `names`, and the permissions touch
-disjoint files). C4 (`scope`) needs C3. C5 (`detect`) needs C4. C6 (`psstore`) needs C1, C2 and C4. C7 (the API
+disjoint files). C4 (`scope`) needs C3. C5 (`detect`) needs C4 and runs beside C6 (`psstore`), which needs C1, C2 and C4. C7 (the API
 document and the handlers) needs C5 and C6. C8 (lifecycle, retention) needs C6 and runs beside C7. C9 (commands,
 telemetry) needs C7. E can start beside C7.
+
+**The parts and their size.** Lines are of Go, SQL and YAML written by hand, tests apart; they are an estimate to
+split the work, not a budget.
+
+| Part | What | Size | Needs | Beside |
+|---|---|---|---|---|
+| A0a | X-6 on foreign names | small: a data file, 80 lines of Python, a report | | A0b, A1 |
+| A0b | The load of the audit | small: one benchmark, 150 lines | | A0a, A1 |
+| A1 | `SealMany`; the keyword and the path of an unknown member; ten codes and `successor`; empty packages | medium: 450 lines, three kernel packages | | A0a, A0b |
+| B | Every test of §9, failing | large: 4,500 lines of tests; two agents can split it, pure packages and database | A1 | |
+| C1 | `names.Holders`; permissions, the role, migration 0039 | small: 150 lines | B | C2, C3 |
+| C2 | Migration 0040, grants, triggers | medium: 330 lines of SQL | B | C1, C3 |
+| C3 | `token`, `canon`, `role`, `jsontext` | large: 1,300 lines; `jsontext` is half of it and can be a part of its own beside the other three | B | C1, C2 |
+| C4 | `scope` | large: 1,100 lines, the centre of the sprint | C3 | |
+| C5 | `detect` | medium: 450 lines | C4 | C6 |
+| C6 | `psstore` and its statements | large: 900 lines and 40 statements | C1, C2, C4 | C5 |
+| C7 | The API document and `psadmin` | large: 700 lines of YAML, 900 of handlers | C5, C6 | C8, E |
+| C8 | Lifecycle, move, retention, the recovery script | medium: 450 lines | C6 | C7 |
+| C9 | Commands, telemetry | small: 300 lines | C7 | D |
+| D | CI, fuzz, upgrade | small | C8 | C9 |
+| E | ADR 0103, the guide, the references | medium: documents only | C7 for the references | C7 to C9 |
+| F | Verification | medium: reads and runs, writes nothing but §13 | all | |
 
 ## Rules for the implementer
 
@@ -94,8 +116,9 @@ migrations-sum`. No recognizer container is needed: every test of this sprint us
 1. `internal/kernel/vault/sealmany.go`: `SealMany` of §5.3 and its three types. It follows `Sealer.Seal`
    (`sealer.go:153`) step by step: `EnsureDataKey`, the read of the data key, `Keyring.UnwrapDataKey`, `NewDataKey`,
    the raw key cleared; then `DataKey.Seal` for each value and, where `Index` is not nil, the 16 bytes of the
-   fingerprint (`DataKey.Fingerprint` returns their hexadecimal form: share the code). Its errors are those of `Seal`.
-   An empty list is an error. Nothing else is added to the library: no session, no function that opens. T-1925.
+   fingerprint (`DataKey.Fingerprint` returns their hexadecimal form: share the code). A value with a nil
+   `Plaintext` is only fingerprinted. Its errors are those of `Seal`. An empty list, and a value with neither, are
+   errors. Nothing else is added to the library: no session, no function that opens. T-1925.
 2. `internal/apigen`: the schema keyword `x-pandokos-values` (boolean, on a request body schema); the generated
    operation gets `CarriesValues`. `internal/kernel/adminapi/runtime.go`: in the branch of `json: unknown field`
    (`:458`), a body that carries values answers with the message `has a member that is not part of this body` and,
@@ -139,13 +162,14 @@ migrations-sum`. No recognizer container is needed: every test of this sprint us
 | `role/role_test.go` | T-1909 |
 | `names/names_test.go` | T-1910 |
 | `jsontext/jsontext_test.go`, `jsontext/fuzz_test.go` | T-1911 to T-1913 |
-| `scope/property_test.go`, `scope/invariants_test.go` | T-1914, T-1915, T-1917, T-1919 |
+| `scope/property_test.go`, `scope/invariants_test.go` | T-1914, T-1915, T-1917 |
 | `scope/golden_test.go`, `scope/testdata/golden.jsonl`, `scope/testdata/broken-*.jsonl` | T-1915, T-1916 |
 | `scope/scope_test.go` | T-1918, T-1920 to T-1922 |
 | `detect/detect_test.go` | T-1923, T-1924 |
 | `test/pseudonymization/schema_db_test.go` | T-1928, T-1929 |
-| `test/pseudonymization/store_db_test.go` | T-1930 to T-1932, T-1938, T-1966, T-1967, T-1970 to T-1972 |
-| `test/pseudonymization/concurrency_db_test.go` | T-1933 to T-1937, T-1965 |
+| `test/pseudonymization/store_db_test.go` | T-1930 to T-1932, T-1938, T-1966, T-1967, T-1970 to T-1974 |
+| `test/pseudonymization/concurrency_db_test.go` | T-1933 to T-1937, T-1965, T-1975 |
+| `test/pseudonymization/retire_db_test.go` | T-1919 |
 | `test/pseudonymization/api_db_test.go` | T-1939 to T-1950, T-1953, T-1954, T-1968, T-1969 |
 | `test/pseudonymization/canary_db_test.go` | T-1951, T-1952 |
 | `test/pseudonymization/lifecycle_db_test.go` | T-1955 to T-1958 |
@@ -158,7 +182,7 @@ migrations-sum`. No recognizer container is needed: every test of this sprint us
 
 Notes for the tests:
 
-- **The property tests** (T-1914, T-1917, T-1919) use `math/rand/v2` with fixed seeds and print the seed and the
+- **The property tests** (T-1914, T-1917) use `math/rand/v2` with fixed seeds and print the seed and the
   index of the history on failure, never a text. The generator of histories is the one of `vault_model.py` ported: a
   small population of invented people, some sharing a word, some words ordinary, some one slip apart; calls drawn
   among protect, register, remove, erase, a typed token, a text already protected.
@@ -172,7 +196,8 @@ Notes for the tests:
   the Go test reads them through the table of `token`. Where the product goes beyond the model (kinds other than
   names, JSON, retired scopes, parts) the files do not go. They are regenerated only on purpose; the README has
   the command and the test says so when it fails. **No switch of a rule exists in Go**, in a test file either.
-- **T-1919** builds its own histories: three scopes, two people who share a word, retirements at random points
+- **T-1919** is a database test, because retiring lives in the store and the handlers. It builds its own
+  histories through the handlers: three scopes, two people who share a word, retirements at random points
   (A into B, then B into C; C into A refused while A is retired). Its two fixed cases are the review's: A holds
   Mario 1 and Rossi 2, B holds Giulia 1, Mario 2 and Rossi 3, A is retired into B, a protect of "Giulia" under A is
   `scope_retired` and `<NAME_1>` under A restores Mario; and the chain, where no call under A or B issues a token
@@ -214,13 +239,15 @@ CREATE TABLE pandokos.pseudonymization_settings (
     default_similar_words boolean     NOT NULL DEFAULT false,
     unused_retention_days integer,
     scopes                integer     NOT NULL DEFAULT 0,
+    name_key_version      integer,
     updated_at            timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT pseudonymization_settings_pkey PRIMARY KEY (tenant_id),
     CONSTRAINT pseudonymization_settings_tenant_fkey FOREIGN KEY (tenant_id) REFERENCES pandokos.tenant (id),
     CONSTRAINT pseudonymization_settings_restore_valid CHECK (default_restore IN ('normalized', 'exact')),
     CONSTRAINT pseudonymization_settings_similar_normalized CHECK (default_restore <> 'exact' OR NOT default_similar_words),
     CONSTRAINT pseudonymization_settings_retention_range CHECK (unused_retention_days BETWEEN 1 AND 3650),
-    CONSTRAINT pseudonymization_settings_scopes_range CHECK (scopes BETWEEN 0 AND 1000000)
+    CONSTRAINT pseudonymization_settings_scopes_range CHECK (scopes BETWEEN 0 AND 1000000),
+    CONSTRAINT pseudonymization_settings_name_key_version_positive CHECK (name_key_version >= 1)
 );
 
 CREATE TABLE pandokos.pseudonymization_scope (
@@ -263,7 +290,7 @@ CREATE TABLE pandokos.pseudonymization_counter (
     CONSTRAINT pseudonymization_counter_scope_fkey FOREIGN KEY (tenant_id, scope_id)
         REFERENCES pandokos.pseudonymization_scope (tenant_id, id),
     CONSTRAINT pseudonymization_counter_series_format CHECK (series ~ '^([a-z_]{2,16}|other:[A-Z]{2,16})$'),
-    CONSTRAINT pseudonymization_counter_last_range CHECK (last BETWEEN 0 AND 999999)
+    CONSTRAINT pseudonymization_counter_last_range CHECK (last BETWEEN 1 AND 999999)
 );
 
 CREATE TABLE pandokos.pseudonymization_entry (
@@ -336,7 +363,7 @@ CREATE TABLE pandokos.pseudonymization_person_entry (
     CONSTRAINT pseudonymization_person_entry_entry_fkey FOREIGN KEY (tenant_id, entry_id)
         REFERENCES pandokos.pseudonymization_entry (tenant_id, id),
     CONSTRAINT pseudonymization_person_entry_form_range CHECK (form BETWEEN 0 AND 16),
-    CONSTRAINT pseudonymization_person_entry_position_range CHECK (position BETWEEN 0 AND 127)
+    CONSTRAINT pseudonymization_person_entry_position_range CHECK (position BETWEEN 0 AND 255)
 );
 CREATE INDEX pseudonymization_person_entry_entry ON pandokos.pseudonymization_person_entry (tenant_id, entry_id);
 ```
@@ -397,9 +424,12 @@ type Leaf struct {
     Key        bool  // a key of an object
     Number     bool  // a number: replaced whole or not at all, and then written as a string
     Level      int   // 0: a text that is no document; 1: a leaf of the document; 2 and up: of a document in a string
+    Deep       bool  // a string at the fourth level that holds a document: its tokens are listed, not restored
 }
 type View struct{ … }                                       // the decoded text; for each of its bytes, the source range
-func Decode(text string) (View, error)                      // ErrTooDeep past four levels of documents
+// Decode decodes four levels of documents. With strict (protect) a document found deeper is ErrTooDeep. Without
+// (restore, check) it is no error: the string that holds it stays one leaf, not decoded further, marked Deep.
+func Decode(text string, strict bool) (View, error)
 func (v View) Text() string
 func (v View) Leaves() []Leaf                               // empty for a text that is no document
 func (v View) Clip(start, end int) [][2]int                 // a span cut at the edges of the leaves it touches
@@ -451,7 +481,7 @@ the order of first appearance in the texts, then in the people. `Plan` is what `
 rule. The errors are `*scope.Error{Code, Text int, Field string}`. **There is no switch of a rule**, exported or
 not. Retiring is not in this package: under a retired name nothing is computed (C7).
 
-**Done when** T-1914 to T-1922 pass.
+**Done when** T-1914 to T-1918 and T-1920 to T-1922 pass.
 
 ### C5. `detect`
 
@@ -485,37 +515,46 @@ func (s *Store) Read(ctx, t tenant.ID, name string) (*scope.State, Meta, error)
 // Write is the writing transaction of §5.10. plan is called on the state that holds under the lock.
 func (s *Store) Write(ctx, t tenant.ID, name string, read Meta, create *Defaults,
     plan func(*scope.State, Meta) (scope.Plan, error), audit func(store.Tx, Meta, scope.Plan) error) (scope.Plan, Meta, error)
-// Touch updates last_used_on of the entries a call used and whose date is old; it returns ErrChanged when it
-// updated fewer rows than asked.
-func (s *Store) Touch(ctx, t tenant.ID, tx store.Tx, ids []uuid) error
+// Touch locks, in the order of id, the entries a call used and whose date was old when read, and sets their date;
+// it returns ErrChanged when it locked fewer rows than asked (one was deleted).
+func (s *Store) Touch(ctx, tx store.Tx, ids []uuid) error
 // ByNumber is the one statement of restore and check: the scope and its entries with these numbers, not opened.
 func (s *Store) ByNumber(ctx, tx store.Tx, name string, refs []scope.Ref, sealed bool) (Meta, []Row, error)
 func (s *Store) Open(ctx, t tenant.ID, rows []Row) (map[scope.Ref]scope.Shown, error)   // after the commit
-// Group locks a scope's whole group in the order of id and reads the set again (three tries, then ErrBusy).
-func (s *Store) Group(ctx, tx store.Tx, names ...string) ([]Meta, error)
+// Group runs fn in a transaction that holds the locks of the whole group of the scopes named, taken in the order
+// of id and read again. A set that changed rolls the transaction back and a new one tries: three, then ErrBusy.
+// With settings true the tenant's settings row is locked before any scope.
+func (s *Store) Group(ctx, t tenant.ID, names []string, settings bool, fn func(store.Tx, []Meta) error) error
+// Warm loads the unsealer's key of the tenant; Write and Group call it before they open their transaction.
+func (s *Store) Warm(ctx, t tenant.ID)
 ```
 
-- **Finding a scope**: `WHERE name = $1 OR name_lookup = $2`; `$2` is `Unsealer.Fingerprint` of `0x02 ‖ name`,
-  decoded from hexadecimal, and null when the tenant has no data key (an `*vault.UnsealError` with the cause
-  `data_key_missing`, `unsealer.go:253`).
-- **`Write`**: `SET LOCAL lock_timeout = '2s'`. If the scope is absent and `create` is given: one statement raises
+- **Finding a scope**: `WHERE name = $1 OR name_lookup = $2`. The settings row is read first (it also gives the
+  defaults): with `name_key_version` null, `$2` is null and the unsealer is not called; otherwise `$2` is
+  `Unsealer.Fingerprint(tenant, name_key_version, 0x02 ‖ name)`, decoded from hexadecimal.
+- **Locks in one order**: the settings row first, when the transaction may change it (a scope created or deleted,
+  a scope erased whole); then scopes in the order of `id`; then entries in the order of `id`.
+- **`Write`**: `Warm` first, outside the transaction. Then `SET LOCAL lock_timeout = '2s'`. If the scope is absent and `create` is given: one statement raises
   `settings.scopes` (`INSERT … ON CONFLICT (tenant_id) DO UPDATE SET scopes = scopes + 1 WHERE scopes < 1000000
   RETURNING`; no row is `ErrTenantLimit`) and inserts the scope with `ON CONFLICT DO NOTHING`; if the insert did
   nothing the count is put back. Lock the row (`55P03` becomes `ErrBusy`). Retired: `ErrRetired` with the
   successor's name. If `version` differs from `read`, or the scope was absent and now exists, read it again in this
   transaction. Call `plan`. Write the counters (`INSERT … ON CONFLICT … DO UPDATE SET last = EXCLUDED.last`), the
-  deletions in the order of §5.15, the entries (their `id` from `pandokos.uuid_v7()` asked in one statement for
+  deletions in the order of §5.15 (of the `text` entries over the bound, never one in `plan.Used`), the entries (their `id` from `pandokos.uuid_v7()` asked in one statement for
   all; one `SealMany` with each value and its index), people and links; `entries`, `people`, `version + 1`; the
   clear name back and `name_lookup` null if it was erased; `Touch` of `plan.Used`; the audit callback; commit. A
   unique violation runs the whole function once more; a second one is `ErrBusy` and the warn line.
 - **Opening** compares the bound token (§5.3); a mismatch is `ErrIntegrity`. Opened values live in the `State` of
   the request and are cleared when it ends.
-- **Erasing a scope whole**: with no counter above zero the row and its counters are deleted and `settings.scopes`
-  lowered; otherwise `name` null, `name_lookup` set, `erased_at` now, `entries` and `people` zero.
+- **Erasing a scope whole**: with no counter row and not retired, the scope row is deleted and `settings.scopes`
+  lowered (no counter is ever inserted at zero, so there is none to delete). Otherwise `name` null, `name_lookup`
+  set, `erased_at` now, `entries` and `people` zero: the fingerprints of all the names erased by the transaction
+  come from one `SealMany` of values with an `Index` alone, in that transaction, and its `KeyVersion` is written to
+  `settings.name_key_version`; a data key it created is audited with `admin.RecordDataKey`.
 - `Invalidate(payload string)` and `Flush()` pass to the unsealer; `cmd/pandokos/serve_gateway.go` calls them from
   its listener when the process has both roles, as it does for the broker (`:97-107`).
 
-**Done when** T-1930 to T-1938, T-1965 to T-1967 and T-1970 to T-1972 pass.
+**Done when** T-1930 to T-1938, T-1965 to T-1967 and T-1970 to T-1975 pass (those that need a handler, with C7).
 
 ### C7. The API document and the handlers
 
@@ -537,27 +576,29 @@ of §5.15 (`mapError` to `upgrade_pending`) and the limits. Then:
 
 - **protect**: `Read`; retired is `scope_retired`; `Decode` the texts; `Recognize`; `Find`; `State.Protect`. With an
   empty plan: `Touch` in a transaction of its own, and on `ErrChanged` start again from `Read` (three times, then
-  `scope_busy`). Otherwise `Write`, whose `plan` callback runs `Find` and `State.Protect` again on the state under
+  `scope_busy`). **The recognizer is called once for a request**: its answer is kept through every repeat. Otherwise `Write`, whose `plan` callback runs `Find` and `State.Protect` again on the state under
   the lock. Then `Rewrite` each view.
 - **register, remove, configure**: `Read`, retired is `scope_retired`, then `Write` (remove and configure on an
   absent scope: `not_found` and creation, as §5.11).
-- **restore**: `Decode`, `scope.Refs`; one transaction: `ByNumber` with the sealed values, `Touch` (on `ErrChanged`
-  the transaction is given up and started again), the audit rows of §5.14; commit; `Open`; `scope.Restore`;
-  `Rewrite`. With `strict` and anything not restored: one audit row with the outcome `failure`, then `409`.
+- **restore**: `Decode` without `strict`, `scope.Refs`; one transaction: `ByNumber` with the sealed values, `Touch`
+  (on `ErrChanged` the transaction is given up and started again), the audit rows of §5.14; commit; `Open`;
+  `scope.Restore`; `Rewrite`. With `strict` and anything not restored: one audit row with the outcome `failure`,
+  then `409`. A name with no scope: no audit row in either case.
 - **check**: `ByNumber` without the sealed values; no touch, no audit.
-- **erase**: one transaction: `Group` of the named scope; the states of its scopes read under the locks; the keys
+- **erase**: `Group` of the named scope, with the settings row when the selector is `all`; in it: the states of its scopes read under the locks; the keys
   of the selector (`State.Keys` in the named scope for `tokens`, in each scope for `people`); `State.Erase` in each
   scope; the writes; one audit row a scope that lost something; with `all` under the name that is not retired, each
   scope erased whole and `retired_into` cleared.
-- **retire**: one transaction: `Group` of both names; either retired is `scope_retired`; the scope and those
-  retired into it get `retired_into`; `version` raised on all; one audit row.
+- **retire**: `Group` of both names; in it: either retired is `scope_retired`; the scope and those retired into
+  it get `retired_into`; if `into` has no clear name (it was erased whole) the name of the request is written back
+  and `name_lookup` cleared; `version` raised on all; one audit row.
 - `mapError` turns `scope.Error`, the errors of `psstore`, the recognizer's outcomes and those of `jsontext` into
   `adminapi.RequestError` with the codes of §5.12 and field errors that name members and positions (`texts[3]`,
   `people[0].names[1]`), never a content. Only `ErrRetired` sets `Successor`.
 
 If A0b was not confirmed, restore writes its rows to `pseudonymization_restoration` instead of the audit log.
 
-**Done when** T-1939 to T-1954, T-1968, T-1969 and T-R178 pass.
+**Done when** T-1919, T-1939 to T-1954, T-1968, T-1969 and T-R178 pass.
 
 ### C8. Lifecycle and retention
 
@@ -569,9 +610,11 @@ If A0b was not confirmed, restore writes its rows to `pseudonymization_restorati
   `deploy/postgres/recover-lost-kek.sql`, `test/dbtest/lifecycle.go`.
 - `retention.go`: the shape of `callRetention`. For each tenant with the setting, the scopes that have an entry
   older than the cut (the index of C2); for each, one transaction with a `lock_timeout` of 2 s (a busy scope waits
-  for the next pass): lock the scope; `SELECT id … WHERE last_used_on < $cut ORDER BY id LIMIT 1000 FOR UPDATE`;
-  delete the rows of `person_entry` of every declared name (`person_id`, `form`) that holds one of them; delete the
-  entries whose `alias_of` is one of them; `DELETE … WHERE id = ANY($ids) AND last_used_on < $cut`; lower `entries`
+  for the next pass): lock the scope; `SELECT id … WHERE last_used_on < $cut ORDER BY id LIMIT 1000 FOR UPDATE`
+  (the order of `Touch`);
+  for every declared name (`person_id`, `form` 1 and up) that holds one of them, delete the rows of those entries
+  and move its other rows to `form` 0 at the next free positions; with `form` 0 delete only the rows of those
+  entries (one function of `psstore`, the same that an erasure by value uses); delete the entries whose `alias_of` is one of them; `DELETE … WHERE id = ANY($ids) AND last_used_on < $cut`; lower `entries`
   by the rows deleted and raise `version`. M98 and the two lines. No audit row (§5.14).
 - `module.go`: `Tables`, `Lifecycle`, the worker job, the gate.
 
@@ -598,12 +641,14 @@ If A0b was not confirmed, restore writes its rows to `pseudonymization_restorati
 ## Part E — Documents
 
 - **ADR 0103**, `docs/adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md`, status
-  `proposed`, in the index; it records S-4, S-5 and S-12 as built, D-1 to D-23 in short, the decisions of §8.1, the
+  `proposed`, in the index; it records S-4, S-5, S-6 and S-12 as built, D-1 to D-23 in short, the decisions of §8.1, the
   amendments of K-12 and P-9 the epic names, and the honest statement on erasure of §6. Links from ADR 0033, 0088
   and 0102.
 - **The proposal**, one line each (already added with this design; check they still say what was built): in S-4,
-  what a retired name does in the direct API; in S-12, that an unknown member is refused with the path of its
-  object.
+  what a retired name does in the direct API; in S-6, a finding that contains a known value; in S-12, that an
+  unknown member is refused with the path of its object.
+- **`docs/operations/`**, where the recovery from a lost key is described: the scopes erased whole are deleted with
+  their counters, and a text that still holds old tokens of such a name must not be restored under it (§6).
 - **The guide** `docs/operations/pseudonymization.md` (new, or the section 16.1 started): what a scope is and what
   must not be put in its name; the twelve operations with an invented example each; `normalized` and `exact`;
   declared people; similar words and their risk in plain words; **a text is restored under the scope whose tokens
