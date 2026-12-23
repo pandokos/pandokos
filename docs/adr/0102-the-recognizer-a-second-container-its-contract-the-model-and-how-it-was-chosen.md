@@ -109,6 +109,8 @@ labels for dates, times and ages do not count).
 - With the chart one model is loaded in each gateway pod, and it competes for the CPU that the autoscaler reads.
 - Limits stay: names in lower case are lost more often, long texts divided in parts lose some names, and names in
   other alphabets are not the model's job. The measured values are in the figures.
+- Sprint 16.2 is the first to send text to it, from the direct API
+  ([ADR 0103](0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)).
 - Sprints 16.2 to 16.4 build on it: the module gains its vault and policies; the client and the rules become the last
   stage of detection; the errors of the client become refusal codes; results are cached by the model digest.
 

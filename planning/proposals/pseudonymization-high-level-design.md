@@ -356,7 +356,7 @@ A caller that has records can declare people; nothing depends on it, because the
   "people": [
     {"id": "42", "names": [{"given": "Mario", "family": "Rossi"}], "phones": ["+39 333 1234567"],
      "others": [{"label": "PLATE", "value": "AB123CD"}]},
-    {"id": "57", "names": ["Elisabetta Rossi", "Betta"]}
+    {"id": "57", "names": [{"text": "Elisabetta Rossi"}, {"text": "Betta"}]}
   ]
 }
 ```
@@ -367,7 +367,7 @@ release. The caller translates its records into it; the service knows no format 
 | Field of a person | Required | Content |
 |---|---|---|
 | `id` | yes | identifier in the caller's system; never personal data, never given to another person |
-| `names` | no | full names and short forms, as one text or as `given` and `family` when the caller has them apart |
+| `names` | no | full names and short forms, each as `{text}` or as `{given, family}` when the caller has them apart |
 | `phones`, `emails`, `addresses`, `tax_codes`, `ibans` | no | lists of texts |
 | `others` | no | any other value, searched as it is, with a label in capital letters that the model will see: it must not be personal data |
 
