@@ -1,0 +1,2 @@
+-- Statements of the connections' lifecycle: the records of calls, the stop from outside the tenant and the
+-- connections that use an application.

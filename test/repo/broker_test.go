@@ -121,8 +121,8 @@ func TestBrokerStatements(t *testing.T) {
 	if len(queries) == 0 {
 		t.Fatalf("%s/queries/sql has no statement", brokerDir)
 	}
-	if files, _ := filepath.Glob(filepath.Join(root(t), brokerDir, "queries/sql/*.sql")); len(files) != 4 {
-		t.Errorf("%d query files, want 4", len(files))
+	if files, _ := filepath.Glob(filepath.Join(root(t), brokerDir, "queries/sql/*.sql")); len(files) != 5 {
+		t.Errorf("%d query files, want 5", len(files))
 	}
 	named := map[string]bool{}
 	for _, s := range all {
