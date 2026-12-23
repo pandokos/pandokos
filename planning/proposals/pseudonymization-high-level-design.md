@@ -154,8 +154,13 @@ to another policy or explicitly exempted. Models can be exempted too, for exampl
 Database unreachable, recognizer down or late, a kind enabled that the installation cannot detect, text over
 the size limit: the call is answered with a stable error code and **nothing is forwarded**. There is no
 setting to continue in clear. A policy that needs the recognizer is refused when written if none is
-configured. The null implementation of the port is only for a binary without the module, and such a binary
-refuses to start if policies exist in the database.
+configured. The null implementation of the port is only for a binary without the module: it starts, and refuses the calls of
+accounts that have a policy.
+
+**Only for accounts with protection enabled** (maintainer, 2026-12-23). For the others nothing is analysed, nothing is refused and no fault of
+this module is felt: a recognizer that is down, an attachment or `previous_response_id` change nothing for them. A protected account, too, depends only on what its policy
+asks: one that protects e-mail addresses and phones alone does not need the recognizer. Whether an account is protected is read together
+with the account itself, so there is no state in which the gateway serves a call without knowing it.
 
 This follows OPS-11 for credentials. LiteLLM and Bifrost both have paths that continue in clear (section 8).
 
@@ -745,7 +750,7 @@ rewritten.
 ## 13. For the maintainer to confirm
 
 1. **S-4**, no vault without a scope: **accepted on 2026-12-22**. It reopens K-12 (P-9 in KM), to be amended there.
-2. **S-3 and S-8**, refusal as the only behaviour, attachments included.
+2. **S-3 and S-8**, refusal as the only behaviour, attachments included: **accepted on 2026-12-23**, only for accounts with protection enabled.
 3. **The first integrator uses the gateway**, and the direct API is built all the same: **accepted on 2026-12-23**. So is **S-15**, for protected accounts only.
 4. **S-7**, a second container, needed only for names and addresses.
 5. **The new order of the sprints**, with 16.4 needed in the first release.
