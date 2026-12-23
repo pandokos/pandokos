@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -302,6 +303,24 @@ func TestRecognizerCorpus(t *testing.T) {
 					t.Errorf("%s line %d matches a rule of the secret scan", name, i+1)
 				}
 			}
+		}
+	}
+}
+
+// TestImageNotices holds that both images carry the notices of the lists of names under /licenses (sprint 16.1,
+// O-3): the product's image embeds the lists, the recognizer's has a vocabulary cut with them.
+func TestImageNotices(t *testing.T) {
+	const notice = "internal/modules/pseudonymization/names/NOTICE.md /licenses/"
+	for _, dockerfile := range []string{"Dockerfile", recognizerDockerfile} {
+		lines := continued(read(t, dockerfile))
+		last := 0
+		for i, l := range lines {
+			if strings.HasPrefix(l, "FROM ") {
+				last = i
+			}
+		}
+		if !slices.ContainsFunc(lines[last:], func(l string) bool { return strings.HasPrefix(l, "COPY "+notice) }) {
+			t.Errorf("%s: the last stage does not copy %s", dockerfile, notice)
 		}
 	}
 }
