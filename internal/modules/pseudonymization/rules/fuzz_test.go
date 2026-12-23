@@ -11,7 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 )
 
-// TestLongTexts is T-1871, first half: 100,000 characters take less than a second, whatever they are, and the
+// TestLongTexts is T-1871, first half: 100,000 characters take less than a second (longTextLimit), whatever they are, and the
 // names and addresses at their end are found as those at their start.
 func TestLongTexts(t *testing.T) {
 	const size = 100_000
@@ -34,7 +34,7 @@ func TestLongTexts(t *testing.T) {
 	} {
 		start := time.Now()
 		got := Find(c.text, nil, lists)
-		if d := time.Since(start); d > time.Second {
+		if d := time.Since(start); d > longTextLimit {
 			t.Errorf("%s: %s for %d characters", name, d, utf8.RuneCountInString(c.text))
 		}
 		if len(got) < c.least {
