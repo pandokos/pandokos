@@ -364,7 +364,8 @@ spans, no text, no exception message.** It exposes no metrics endpoint.
 Without the override nothing of the above exists. The quick start does not use it.
 
 **Helm.** `recognizer.enabled: false`. When true, a **sidecar** in the pods that run the gateway role (`gateway`,
-`single`): address `http://127.0.0.1:8090`, so no certificate and no network rule; probes on 8091; requests and limits
+`single`): address `http://127.0.0.1:8090`, so no certificate and no network rule; a liveness probe on 8091 and **no readiness probe** (a recognizer that is down must not take the gateway out of
+service, S-3; amended on 2026-12-23); requests and limits
 (memory 600Mi; CPU request 1, no CPU limit by default); the security context of the main container;
 `recognizer.image.{repository,tag,digest}`; `recognizer.env` for the variables of §5.1. A recognizer elsewhere is
 `config` keys with `https` and the client certificate from a secret (documented, not templated).
@@ -541,7 +542,7 @@ IDs continue from T-1864 and T-R172. *contract* marks the tests another engine m
 | T-1898 | Medical and alphabets: harmless words marked on the medical set, under its floor; names in four other writings: positions right, counts reported |
 | T-1899 | Budget, beside PostgreSQL and Pandokos on two CPUs: the loads of §7; the recognizer is never killed and its peak is in the report; times asserted only with `PANDOKOS_TEST_BUDGET=enforce` |
 | T-1900 | Compose (`-tags compose`): with the override the project comes up, Pandokos logs `recognizer available`, the recognizer publishes no port and cannot resolve or reach an outside name; without it `docker compose config` is what it was |
-| T-1901 | Helm (render): by default no recognizer container and no key; enabled, the sidecar with its probes, limits, security context and the address on loopback, in `single` and `split`; the schema refuses an unknown value |
+| T-1901 | Helm (render): by default no recognizer container and no key; enabled, the sidecar with its liveness probe and no readiness probe, limits, security context and the address on loopback, in `single` and `split`; the schema refuses an unknown value |
 | T-1902 | `recognizer/tests`, run by the build target `test`: parts cover the text, cut on white space, overlap as set, a text shorter than a part is one part; merging of tokens; the mapping of the 22 labels; parsing of the limits and of each environment variable |
 
 ### Repository

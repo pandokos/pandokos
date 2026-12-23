@@ -18,3 +18,7 @@ same. It needs 600 MiB of memory in each of those pods. A recognizer elsewhere i
 `config.pseudonymization.recognizer` with an `https` address and a client certificate mounted with `extraVolumes`;
 it is allowed for in `networkPolicy.egress.extra`. See the
 [recognizer guide](../../../docs/operations/recognizer.md).
+
+The sidecar has no readiness probe, so a recognizer that loads or is slow never takes the gateway out of service. A
+pod is still not ready while one of its containers is stopped: if the recognizer is killed, for example for memory, the
+pod leaves the service until Kubernetes has started it again.
