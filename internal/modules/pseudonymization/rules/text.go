@@ -64,9 +64,10 @@ func encode(r rune) byte {
 	return codeOther
 }
 
-// isLetter is Python's str.isalpha. The prototype's Python knows Unicode 15.1, whose ideographs of the extension I
-// the tables of Go 1.26 (Unicode 15.0) lack. Characters added to Unicode after that may be letters here, with a
-// newer Go, and not in the prototype: they are then part of a word, and can only be covered more.
+// isLetter is Python's str.isalpha. The prototype's Python knows Unicode 15.1, with the ideographs of its extension I.
+// Go 1.27.5, which .go-version names, knows Unicode 17.0 and takes them for letters by itself; the range is written
+// here so that the answer does not depend on the Go that builds. Characters that Unicode added after 15.1 may be
+// letters here and not in the prototype: they are then part of a word, and can only be covered more.
 func isLetter(r rune) bool { return unicode.IsLetter(r) || r >= 0x2ebf0 && r <= 0x2ee5d }
 
 func wordByte(b byte) bool {
