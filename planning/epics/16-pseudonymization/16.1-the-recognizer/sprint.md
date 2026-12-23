@@ -3,8 +3,8 @@ id: SPRINT-16.1
 title: The recognizer
 epic: EPIC-16
 release: v0.7
-status: todo
-design: proposed 2026-12-23
+status: in-progress
+design: accepted 2026-12-23
 ---
 
 # Sprint 16.1 — The recognizer
@@ -61,8 +61,9 @@ and on the Go code, the memory and the time measured in its container, and the e
 > personal data a policy can protect, like the others (PSN-02). The recognizer is chosen by comparative tests, runs in
 > a separate container and is optional: without it the other kinds work. At least 95% of names and addresses and 99%
 > of the structured kinds are covered, at the lower end of the 95% confidence interval; the recognizer stays within
-> 600 MB, 100 ms at the 95th percentile for a chat message and 1 s for 1,500 characters not seen before, on 2 vCPU and
-> 4 GB. The release states the languages it supports and the measured false negatives and false positives. Neither
+> 600 MB, 100 ms at the 95th percentile for a chat message and 1 s at the 95th percentile for 1,500 characters of
+> ordinary prose not seen before, on 2 vCPU and 4 GB of a machine the release names, with the time for text full of
+> codes and numbers stated beside it. The release states the languages it supports and the measured false negatives and false positives. Neither
 > the text nor a detected value appears in any output of the recognizer (PSN-09).
 
 Claimed here: the recognizer, separate and optional; the 95% of names and addresses and the hardware budget, as
@@ -425,7 +426,7 @@ only if every letter and digit of it is covered; the lower end is Wilson's at 95
 |---|---|---|---|
 | holdout | exists | 2,767 messages, 1,282 names, 999 addresses | the figure of the proposal, repeated on the image and the Go code |
 | tuning | exists | 2,773 | parity with the prototype; the only set on which a rule may be written |
-| **final** | **a person** (§7.1); a provisional one by the sprint | at least 1,000 names and 1,000 addresses | the gate |
+| **final** | the sprint, in a context that has not read the rules (§7.1) | at least 1,000 names and 1,000 addresses | the gate |
 | long | generator of the sprint, from the person's long texts when they exist | 60 texts of 1,500, 6,000 and 15,000 characters | does dividing lose names; time and memory |
 | medical | generator of the sprint | 300 sentences with medicines and diseases, no names | harmless words marked |
 | alphabets | generator of the sprint | 200 messages with names in Cyrillic, Greek, Arabic and Chinese writing | reported; positions |
@@ -444,17 +445,19 @@ test asserts that the recognizer is never killed for memory. Times are written t
 **Report.** `make recognizer-measure` writes `local/recognizer/report.md` and `.json`: every table of §12 again, with
 the machine it ran on. Its content goes to §13 at closing and to the guide.
 
-### 7.1 What is asked of a person
+### 7.1 The final set and the check of the corpus
 
-The epic asks that someone other than the author of the rules checks a sample and writes the last messages. That
-person must not have read `rules.py`, `words.py`, `holdout.py` or the lists. Two tasks, about **five hours** in all:
+The epic asked for a person other than the author of the rules. Nobody is available: the maintainer decided on 2026-12-23
+that the sprint does both tasks itself and that its result is the accepted outcome. What is kept is the **separation**:
+both tasks are done in a context that has not read `rules.py`, `words.py`, `holdout.py`, the Go rules, the lists or the
+tuning and holdout files (the check reads only its sample). The guide and ADR 0102 say plainly that the final set was
+prepared inside the project and that no independent person checked it.
 
-1. **Check a sample** (about 1.5 hours). `test/recognizer/review/sample.tsv`: 300 messages drawn by the sprint, 100
-   from each of tuning, test and holdout, with the values marked in each. For each line one word in the column
-   `verdict` — `ok`, `unnatural` (nobody would write this), `wrong` (a value is marked badly or missed) — and a free
-   note. Delivered as the same file.
-2. **Write the material of the final set** (about 3.5 hours), in `test/recognizer/final/material.json`, in the shape
-   of `holdout.py`, everything invented, written as people type in a chat:
+1. **Check a sample.** `test/recognizer/review/sample.tsv`: 300 messages, 100 from each of tuning, test and holdout, with
+   the values marked in each. For each line a `verdict` — `ok`, `unnatural` (nobody would write this), `wrong` (a value
+   is marked badly or missed) — and a note. A `wrong` line is reported in §13 with its effect on the figures.
+2. **Write the material of the final set**, `test/recognizer/final/material.json`, in the shape of `holdout.py`,
+   everything invented, written as people type in a chat:
    - 40 first names (among them 8 that are ordinary Italian words, 8 foreign, 6 short forms) and 25 surnames (5 with
      a particle or an apostrophe, 5 foreign);
    - 15 streets and 8 towns;
@@ -463,13 +466,8 @@ person must not have read `rules.py`, `words.py`, `holdout.py` or the lists. Two
    - 6 long texts of about 1,500 characters (an e-mail, a report of a call, a result of a tool), with the same places.
 
    The generator of the sprint combines them into at least 1,000 names and 1,000 addresses, in the styles of the
-   holdout (as written, lower case, upper case, typing errors).
-
-**Everything else proceeds without them.** Until the material exists the sprint measures on a *provisional* final set,
-whose material is written by an agent that has read none of the four files above. Provisional, and marked so
-wherever it appears: the figure of the final set, the verdict of the gate, the answer to "a second person has checked
-a sample" (X-1). Not provisional: parity, the holdout figure, the long, medical and alphabet sets, memory and time.
-When the material arrives, `make recognizer-measure SET=person` replaces the figures; no code changes.
+   holdout (as written, lower case, upper case, typing errors). The material is committed before it is measured and is
+   not changed after.
 
 ## 8. Decisions
 
@@ -583,11 +581,11 @@ IDs continue from T-1864 and T-R172. *contract* marks the tests another engine m
 - Every test of §9 passes; `make check generate-check secrets` pass; the job `recognizer` is green on the pull
   request; the release workflow is changed and reviewed by the maintainer (O-2).
 - **The gate is answered in §13 with figures**, each with its lower end and the machine: names and addresses on the
-  holdout and on the final set (provisional or not, said plainly), the peak of memory, the 95th percentile of a chat
+  holdout and on the final set (who prepared it is said plainly), the peak of memory, the 95th percentile of a chat
   message, the time for 1,500 new characters, the largest useful load. Passed, or missed with the maintainer's
   decision recorded before 16.2 is designed.
 - What is left of X-1, X-2 and X-3 has an answer in §13: long texts, medicines and diseases, other alphabets, the
-  second person, beside PostgreSQL and Pandokos, histories and callers, dividing.
+  check of the sample, beside PostgreSQL and Pandokos, histories and callers, dividing.
 - Without `address` nothing differs from v0.6 (T-1883, T-1900, T-1901).
 - No text in any output: T-1879, T-1891, T-1892. No committed line that the secret scan reports. No model file in
   the repository. Nothing real in any corpus.
@@ -675,7 +673,7 @@ in the Go process; the telemetry of the library actually sending (only that the 
 | O-2 | M | The release workflow changes (a second image built, signed, attested, verified; the release page). Implementers are normally forbidden to touch it | Authorise step D4 of the plan, as one commit that the maintainer reviews line by line |
 | O-3 | M | Notices. The model: MIT with the copyright line of its code repository (the hub repository has no licence file), and the base model `jhu-clsp/mmBERT-base`. The lists: six municipalities (CC BY 4.0) and Vittorio Veneto (IODL 2.0), ISTAT (CC BY), Tatoeba (CC BY 2.0 FR), Wikidata (CC0). Where they are shown | `/licenses` in both images, `names/NOTICE.md`, `docs/reference/notices.md`. The licence of each source is read and recorded in `sources.json` by the plan (C1); a source whose licence is not what `knowledge.py` says is left out and reported |
 | O-4 | M | The lists of surnames are open data about real residents; some entries are the whole compound surname of one person. The project admits only invented personal data | Commit them: a surname alone identifies nobody, and they are published for reuse. Leave out the entries of more than three words (D-10). Stricter alternative: leave out surnames with one holder where a count exists, and measure the loss |
-| O-5 | M | Who is the second person, and by when (§7.1: about five hours, two files) | Name them before part F; until then the figures of the final set are provisional and said so |
+| O-5 | M | Who, other than the author of the rules, checks the sample and writes the final set (§7.1) | Decided: nobody is available; the sprint does it, in a separate context |
 | O-6 | M | The gate on names: 94.5% reproduced, 95% asked | Let the sprint try rules on the tuning half only (D-16), measure once, and decide at closing between that figure, the alternative model and a stated lower figure |
 | O-7 | M | What "1 s for 1,500 new characters on 2 vCPU" is measured on | State it in PSN-12 as: text of ordinary prose, the 95th percentile, on a named machine (the sprint proposes the class of the hosted runner and one small cloud server), with the figure for dense text reported beside it |
 | O-8 | M | The size of a part. S-11 says "about 400 characters"; 400 loses 1.6 points of names against the whole text, 1,500 costs 400 MB of the 600 | Decide on the figures of T-1897 on the long set; if they confirm, 1,500 with 100 of overlap |
@@ -697,8 +695,18 @@ in the Go process; the telemetry of the library actually sending (only that the 
 | O-13 | The generator stops when a source does not answer |
 | O-14 | The chart is tested by rendering |
 
-O-1 to O-8 wait for the maintainer; the design is frozen, and implementation starts, after the answers to O-1 to O-5 and
-O-7. O-6 and O-8 are answered at closing, on the figures of part F.
+### Maintainer decisions on the open points (2026-12-23)
+
+| # | Decision |
+|---|---|
+| O-1 | Accepted: the second published image, in Python, with the three packages; ADR 0102 with the content of the plan |
+| O-2 | Authorised: step D4, one commit of its own |
+| O-3 | Accepted: the lists and their notices, Vittorio Veneto under IODL 2.0 included. The licence of ISTAT is read in C3; if it does not allow this use, the source is left out and reported |
+| O-4 | Accepted: the surnames are committed without the entries of more than three words |
+| O-5 | No second person: the sprint checks the sample and writes the final set, and its result is the accepted outcome (§7.1) |
+| O-6 | At closing, on the figures of part F |
+| O-7 | Accepted: PSN-12 is measured on ordinary prose, at the 95th percentile, on a named machine, with the figure for dense text beside it. The requirement is amended |
+| O-8 | At closing, on the figures of part F |
 
 ## 13. As built
 

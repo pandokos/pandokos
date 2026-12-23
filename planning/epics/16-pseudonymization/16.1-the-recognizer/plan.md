@@ -114,7 +114,7 @@
   downloads checked against the lock into `local/recognizer/src`, `shrink.py`, the result checked against the lock
   into `local/recognizer/model`), `recognizer-deps` (`pip install --require-hashes --no-deps --only-binary :all:
   --target local/recognizer/deps -r recognizer/requirements.txt`), `recognizer-image` (`RECOGNIZER_IMAGE ?=
-  pandokos-recognizer:local`), `test-recognizer`, `recognizer-measure` (`SET ?= provisional`), `names-raw`, `names`.
+  pandokos-recognizer:local`), `test-recognizer`, `recognizer-measure`, `names-raw`, `names`.
 - `.gitignore`, `.dockerignore`: `*.onnx`, `*.onnx_data`, `*.safetensors`; `/local/` is ignored already.
 - `.github/dependabot.yml`: `docker` and `pip` for `/recognizer`, `pip` for `/recognizer/build`, in the style of
   the entries around (T-R94 fails without them once the files exist).
@@ -248,8 +248,7 @@ no earlier test fails that passed after part A.
 6. **`recognizer/NOTICE`, `recognizer/licenses/`**: the MIT licence of the model with its copyright line (from
    `https://raw.githubusercontent.com/Rizzo-AI-Academy/rizzo-pii/main/LICENSE`, read in this run), the licence of
    `jhu-clsp/mmBERT-base` as its card states it, the licences of the three packages and of Python as the base image
-   ships them, and the sentence of S-11 on the training data. Under O-3: if the maintainer has not answered, write
-   them as recommended and say so in the report.
+   ships them, and the sentence of S-11 on the training data. O-3 is accepted.
 7. Fill the `output` and `digest` lines of `model.lock` from the build; they must equal those of `make
    recognizer-model`.
 
@@ -406,10 +405,9 @@ image; skipped with a notice while no such image exists. `TestFuzzRunsInCI`: the
 workflows. **Done when:** T-R174 (the CI and scheduled halves) passes; `actionlint` if available; the job is green
 on the pull request — the orchestrator checks that and reports its duration, which replaces the estimate of §5.7.
 
-### D4. The release workflow (commit: `release: the recognizer image, signed, attested and verified`) — **needs O-2**
+### D4. The release workflow (commit: `release: the recognizer image, signed, attested and verified`) — authorised (O-2)
 
-Do this step only if the orchestrator says the maintainer authorised it; otherwise leave the content below in the
-report as a patch and stop. In `release.yml`: `env.RECOGNIZER_IMAGE: ghcr.io/pandokos/pandokos-recognizer`; a job
+The maintainer authorised this step on 2026-12-23. In `release.yml`: `env.RECOGNIZER_IMAGE: ghcr.io/pandokos/pandokos-recognizer`; a job
 `recognizer-image` that mirrors `image` (the same tags, `file: recognizer/Dockerfile`, labels with title
 `pandokos-recognizer`, licences `Apache-2.0 AND MIT`, `cosign sign`, the SBOM as `sbom-recognizer.spdx.json`,
 `cosign attest`, the provenance), with output `digest`; `verify` gains the same six checks on
@@ -490,19 +488,18 @@ the model; one engine label per kind in the contract; readiness.
 
 ## Part F — Measurement and closing
 
-### F1. The sets (commit: `recognizer tests: the provisional final set, long texts, medical and alphabets`)
+### F1. The sets (commit: `recognizer tests: the final set, the checked sample, long texts, medical and alphabets`)
 
-- **The provisional material is written by an agent that is told not to open, and has not opened,** `rules.py`,
+- **The material of the final set is written, and the sample checked, by an agent that is told not to open, and has not opened,** `rules.py`,
   `words.py`, `holdout.py`, `rules/`, `names/data/` or the tuning and holdout files; it writes
-  `test/recognizer/final/material.provisional.json` to the specification of §7.1, point 2. Its report says so.
-- `test/recognizer/gen`: `final` (combines a material file into `final.<provisional|person>.jsonl`, at least 1,000
+  `test/recognizer/final/material.json` and fills `review/sample.tsv` to the specification of §7.1. Its report says so.
+- `test/recognizer/gen`: `final` (combines a material file into `final.jsonl`, at least 1,000
   names and 1,000 addresses, the styles and shares of `experiments/pseudonymization/generate.py`, seeded), `long`
   (60 texts of 1,500, 6,000 and 15,000 characters from the long texts of the material, with their entities),
   `medical` (300 sentences with medicines and diseases, no names; the words come from a list written for the
   purpose, of substances and conditions, not of brands of one maker), `alphabets` (200 messages), `sample` (the 300
   lines of `review/sample.tsv`).
-- `test/recognizer/review/README.md`: the two tasks of §7.1 as instructions for the person, with one filled example
-  of each file.
+- `test/recognizer/review/README.md`: the two tasks of §7.1 with who did them and how they were kept apart from the rules.
 
 ### F2. Measure (no commit but the report's figures)
 
@@ -526,10 +523,8 @@ than it finds names is dropped.
 - Bring the three figures of O-8 and the gate of O-6 to the orchestrator, for the maintainer; set the default of the
   parts as decided, in `limits.py`, §5.1, the reference and ADR 0102; record the answers to the open points in §12 as
   sprint 15.1 did ("Maintainer decisions on the open points").
-- Write §13 "As built": the figures, the verdict (provisional or final), what is left of X-1 to X-3 with its answer,
+- Write §13 "As built": the figures, the verdict, what is left of X-1 to X-3 with its answer,
   deviations, what was not run and why.
 - `make check generate-check secrets`; the walk of `CONTRIBUTING.md`, "Modules".
-- When the person's files arrive (O-5): `make recognizer-measure SET=person`, replace the provisional figures in
-  §13, the guide and ADR 0102, in one commit; no code changes.
 
 **Done when:** §10 holds.
