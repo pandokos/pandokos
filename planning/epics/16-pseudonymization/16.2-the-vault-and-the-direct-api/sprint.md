@@ -950,6 +950,16 @@ The maintainer delegated these and reads them at the end.
   with no punctuation ("tel3331234567"), an Arabic or Hebrew prefix written with the name. A text made only of short
   groups of digits costs about 3 s for 200 KB, in proportion to its length: 16.4 decides its own bound.
 - **Size of the golden files.** They are compressed, and as many histories as fit in about 1 MB in all.
+- **Decided while writing the handlers.**
+  - `PATCH /settings`: `unused_retention_days` is nullable and null means never; outside 1 to 3650 it is
+    `invalid_request` on its path, checked before the database.
+  - `known` and `created` in the `counts` of `protect`, and `known` of `check`, count distinct entries, not
+    occurrences; `restored` counts occurrences.
+  - `similar_words[].given` is the token written for the new word.
+  - At most 1,000 ids in one `remove` and 1,000 selectors in one `erase`.
+  - The retention job runs for a suspended tenant too, since deleting is a duty; its API answers as for every
+    suspended tenant.
+  - "No default holder" of restore and manage means none besides `owner` and `tenant-admin`.
 
 ## 9. Tests
 

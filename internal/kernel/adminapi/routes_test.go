@@ -16,6 +16,7 @@ type both struct {
 	adminapi.KernelServer
 	adminapi.LlmGatewayServer
 	adminapi.CredentialBrokerServer
+	adminapi.PseudonymizationServer
 }
 
 func hooks() adminapi.Hooks {
@@ -83,7 +84,7 @@ func TestRoutesPerOwner(t *testing.T) {
 	count := map[string]int{}
 	first := map[string]string{}
 	for _, op := range adminapi.Operations {
-		if op.Owner != "kernel" && op.Owner != "llm-gateway" && op.Owner != "credential-broker" {
+		if op.Owner != "kernel" && op.Owner != "llm-gateway" && op.Owner != "credential-broker" && op.Owner != "pseudonymization" {
 			t.Errorf("%s: owner %q", op.ID, op.Owner)
 		}
 		count[op.Owner]++
@@ -91,13 +92,15 @@ func TestRoutesPerOwner(t *testing.T) {
 			first[op.Owner] = op.ID
 		}
 	}
-	if count["kernel"] != 178 || count["llm-gateway"] != 91 || count["credential-broker"] != 24 {
-		t.Fatalf("owners = %v, want kernel 178, llm-gateway 91 and credential-broker 24", count)
+	if count["kernel"] != 178 || count["llm-gateway"] != 91 || count["credential-broker"] != 24 || count["pseudonymization"] != 12 {
+		t.Fatalf("owners = %v, want kernel 178, llm-gateway 91, credential-broker 24 and pseudonymization 12", count)
 	}
 
 	k, g := &fake{got: map[string]any{}}, &fake{got: map[string]any{}}
 	b := &fake{got: map[string]any{}}
+	v := &fake{got: map[string]any{}}
 	kr, gr, br := adminapi.KernelRoutes(k), adminapi.LlmGatewayRoutes(g), adminapi.CredentialBrokerRoutes(b)
+	vr := adminapi.PseudonymizationRoutes(v)
 
 	t.Run("a missing operation is named", func(t *testing.T) {
 		t.Parallel()
@@ -120,26 +123,27 @@ func TestRoutesPerOwner(t *testing.T) {
 			t.Errorf("with the gateway's routes twice the panic says %q, want it to name %s", msg, first["llm-gateway"])
 		}
 	})
-	t.Run("the two owners together hold every operation once", func(t *testing.T) {
+	t.Run("the owners together hold every operation once", func(t *testing.T) {
 		t.Parallel()
-		if msg := panicOf(func() { adminapi.NewRouter(hooks(), kr, gr, br) }); msg != "" {
+		if msg := panicOf(func() { adminapi.NewRouter(hooks(), kr, gr, br, vr) }); msg != "" {
 			t.Fatalf("the routes of the owners were refused: %s", msg)
 		}
 	})
 	t.Run("a request reaches the server that owns it and no other", func(t *testing.T) {
 		reached := map[string]int{}
-		h := adminapi.NewRouter(hooks(), kr, gr, br)
+		h := adminapi.NewRouter(hooks(), kr, gr, br, vr)
 		for i := range adminapi.Operations {
 			op := &adminapi.Operations[i]
 			k.reset()
 			g.reset()
 			b.reset()
+			v.reset()
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, requestFor(t, op))
 			if rec.Code == http.StatusNotFound && strings.Contains(rec.Body.String(), `"not_found"`) {
 				t.Errorf("%s: the router has no route for its own operation", op.ID)
 			}
-			servers := map[string]*fake{"kernel": k, "llm-gateway": g, "credential-broker": b}
+			servers := map[string]*fake{"kernel": k, "llm-gateway": g, "credential-broker": b, "pseudonymization": v}
 			own := servers[op.Owner]
 			for name, other := range servers {
 				if name != op.Owner && other.last(op.ID) != nil {
@@ -157,8 +161,9 @@ func TestRoutesPerOwner(t *testing.T) {
 		}
 	})
 	t.Run("the router over two servers answers as the handler over the union", func(t *testing.T) {
-		split := adminapi.NewRouter(hooks(), adminapi.KernelRoutes(k), adminapi.LlmGatewayRoutes(g), adminapi.CredentialBrokerRoutes(b))
-		union := adminapi.NewHandler(&both{k, g, b}, hooks())
+		split := adminapi.NewRouter(hooks(), adminapi.KernelRoutes(k), adminapi.LlmGatewayRoutes(g), adminapi.CredentialBrokerRoutes(b),
+			adminapi.PseudonymizationRoutes(v))
+		union := adminapi.NewHandler(&both{k, g, b, v}, hooks())
 		same := func(name string, mk func() *http.Request) {
 			a, b := httptest.NewRecorder(), httptest.NewRecorder()
 			split.ServeHTTP(a, mk())

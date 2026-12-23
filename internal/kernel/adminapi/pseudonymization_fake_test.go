@@ -1,0 +1,58 @@
+package adminapi_test
+
+// The operations of pseudonymization on the fake: each records its input.
+
+import (
+	"context"
+
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+)
+
+func (f *fake) ProtectTexts(_ context.Context, in adminapi.ProtectTextsInput) (*adminapi.ProtectResponse, error) {
+	f.rec("protectTexts", in)
+	return &adminapi.ProtectResponse{}, nil
+}
+func (f *fake) RestoreTexts(_ context.Context, in adminapi.RestoreTextsInput) (*adminapi.RestoreResponse, error) {
+	f.rec("restoreTexts", in)
+	return &adminapi.RestoreResponse{}, nil
+}
+func (f *fake) CheckTexts(_ context.Context, in adminapi.CheckTextsInput) (*adminapi.CheckResponse, error) {
+	f.rec("checkTexts", in)
+	return &adminapi.CheckResponse{}, nil
+}
+func (f *fake) RegisterPeople(_ context.Context, in adminapi.RegisterPeopleInput) (*adminapi.RegisterResponse, error) {
+	f.rec("registerPeople", in)
+	return &adminapi.RegisterResponse{}, nil
+}
+func (f *fake) RemovePeople(_ context.Context, in adminapi.RemovePeopleInput) (*adminapi.RemoveResponse, error) {
+	f.rec("removePeople", in)
+	return &adminapi.RemoveResponse{}, nil
+}
+func (f *fake) EraseValues(_ context.Context, in adminapi.EraseValuesInput) (*adminapi.EraseResponse, error) {
+	f.rec("eraseValues", in)
+	return &adminapi.EraseResponse{}, nil
+}
+func (f *fake) RetireScope(_ context.Context, in adminapi.RetireScopeInput) (*adminapi.PseudonymizationScope, error) {
+	f.rec("retireScope", in)
+	return &adminapi.PseudonymizationScope{}, nil
+}
+func (f *fake) ConfigureScope(_ context.Context, in adminapi.ConfigureScopeInput) (*adminapi.PseudonymizationScope, error) {
+	f.rec("configureScope", in)
+	return &adminapi.PseudonymizationScope{}, nil
+}
+func (f *fake) DescribeScope(_ context.Context, in adminapi.DescribeScopeInput) (*adminapi.PseudonymizationScope, error) {
+	f.rec("describeScope", in)
+	return &adminapi.PseudonymizationScope{}, nil
+}
+func (f *fake) ListScopes(_ context.Context, in adminapi.ListScopesInput) (*adminapi.PseudonymizationScopeList, error) {
+	f.rec("listScopes", in)
+	return &adminapi.PseudonymizationScopeList{}, nil
+}
+func (f *fake) GetPseudonymizationSettings(_ context.Context, in adminapi.GetPseudonymizationSettingsInput) (*adminapi.PseudonymizationSettings, error) {
+	f.rec("getPseudonymizationSettings", in)
+	return &adminapi.PseudonymizationSettings{}, nil
+}
+func (f *fake) UpdatePseudonymizationSettings(_ context.Context, in adminapi.UpdatePseudonymizationSettingsInput) (*adminapi.PseudonymizationSettings, error) {
+	f.rec("updatePseudonymizationSettings", in)
+	return &adminapi.PseudonymizationSettings{}, nil
+}

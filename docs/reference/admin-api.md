@@ -499,6 +499,31 @@ answer `404` for an organization or a tenant that is not `active` or `suspended`
   tenant. Changed: `model grant|revoke MODEL --organization O` (`revoke-grant` and `--tenant` are gone),
   `platform-limit create --organization O` (`--for-tenant` is gone) and `limit platform` is now `limit organization`.
 
+## Pseudonymization
+
+The token vault is under `/v1/tenants/{tenant}/pseudonymization`. The name of a scope is a member of the body,
+never of the address or of a query, and every request body is marked `x-pandokos-values`. No operation takes an
+`Idempotency-Key`. Every operation answers `409 upgrade_pending` until an upgrade to schema 40 is declared
+complete.
+
+| Operation | Method and path | Permission |
+|---|---|---|
+| `protectTexts` | `POST .../pseudonymization/protect` | `pseudonymization:protect` |
+| `restoreTexts` | `POST .../pseudonymization/restore` | `pseudonymization:restore` |
+| `checkTexts` | `POST .../pseudonymization/check` | `pseudonymization:protect` |
+| `registerPeople` | `POST .../pseudonymization/people/register` | `pseudonymization:protect` |
+| `removePeople` | `POST .../pseudonymization/people/remove` | `pseudonymization:protect` |
+| `eraseValues` | `POST .../pseudonymization/erase` | `pseudonymization:manage` |
+| `retireScope` | `POST .../pseudonymization/scopes/retire` | `pseudonymization:manage` |
+| `configureScope` | `POST .../pseudonymization/scopes/configure` | `pseudonymization:manage` |
+| `describeScope` | `POST .../pseudonymization/scopes/describe` | `pseudonymization:manage` |
+| `listScopes` | `GET .../pseudonymization/scopes` | `pseudonymization:manage` |
+| `getPseudonymizationSettings` | `GET .../pseudonymization/settings` | `pseudonymization:manage` |
+| `updatePseudonymizationSettings` | `PATCH .../pseudonymization/settings` | `pseudonymization:manage` |
+
+`listScopes` takes `limit` and `cursor`; the cursor is the `next_cursor` of the page before, and is left out for
+the first page.
+
 ## The accepted subset of OpenAPI 3.1
 
 `internal/apigen` accepts a deliberate subset and fails on anything else: `openapi: 3.1.0`; path

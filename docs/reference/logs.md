@@ -44,6 +44,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `compatible_from` | integer | The lowest schema version a binary may have been built for and still run on a schema that includes the migration; the migration's own version when it allows only the binaries that embed it. |
 | `complete` | boolean | Whether the upgrade to identity by level was declared complete. |
 | `config` | object | The configuration of an OpenTelemetry provider, as the SDK reports it; no value of a secret. |
+| `code` | string | The problem code of a refused operation of the token vault. |
 | `constraint` | string | The name of the database constraint a record broke. |
 | `contract` | string | The version of the interface the recognizer declares, major.minor. |
 | `count` | integer | The number of occurrences since the last line. |
@@ -132,6 +133,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `reason` | string | A closed word that says why. |
 | `records` | integer | Records of brokered calls that a pass of their retention removed. |
 | `refusal` | string | Why a brokered call was refused, where the answer does not say it: `unknown` (no connection of that name), `not_admitted` (the caller may not use it), `tenant_share` (the tenant has its share of the calls in flight) or `loop` (the call was already forwarded by a Pandokos). |
+| `recognizer_outcome` | string | How the call to the recognizer of a refused operation of the token vault ended, a value of `pandokos.recognizer.outcome` ([metrics](metrics.md)); empty when none was made. |
 | `request_id` | string | The request ID of the request the line is about (also the X-Pandokos-Request-Id header). |
 | `retention` | string | How long events are kept, as a duration. |
 | `rewrapped` | integer | Data keys this process re-wrapped under the active key version before it retired the replaced one. |
@@ -1456,3 +1458,26 @@ Level: warn
 Fields: `request_id`, `outcome`, `status`
 
 A request to analyze texts failed with `outcome`; `status` is the HTTP status of the answer, 0 without one.
+
+## Pseudonymization
+
+### `pseudonymization refused`
+
+Level: warn
+Fields: `request_id`, `operation`, `code`, `recognizer_outcome`
+
+An operation of the token vault was refused: `code` is the problem code of the answer and `recognizer_outcome` how the call to the recognizer ended, empty when none was made. `operation` is `protect`, `restore`, `check`, `register`, `remove`, `erase`, `retire`, `configure`, `describe`, `list`, `get_settings` or `update_settings`. No field holds a text of the request.
+
+### `pseudonymization write repeated`
+
+Level: warn
+Fields: `request_id`, `constraint`
+
+A write of a scope was refused by a unique constraint twice and the call answered `scope_busy`; `constraint` is the name of the constraint. It should not happen: report it.
+
+### `pseudonymization entry unreadable`
+
+Level: error
+Fields: `request_id`, `cause`
+
+A stored value of the token vault did not open and the call failed: `cause` is `authentication` (the value or its key is not the one that sealed it) or `binding` (the value was not sealed for the row that holds it).

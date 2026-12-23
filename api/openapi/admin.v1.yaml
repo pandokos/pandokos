@@ -134,6 +134,9 @@ tags:
   - name: connections
     x-pandokos-owner: credential-broker
     description: Connections of a tenant to external APIs and their credentials.
+  - name: pseudonymization
+    x-pandokos-owner: pseudonymization
+    description: The token vault and its direct API. No name of a scope and no value is ever in an address.
   - name: tenant-connections
     x-pandokos-owner: credential-broker
     description: The connections of the tenants of the installation, which a platform administrator oversees
@@ -6357,6 +6360,291 @@ paths:
         "409": {$ref: '#/components/responses/Conflict'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/pseudonymization/protect:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: protectTexts
+      tags: [pseudonymization]
+      summary: Replace the personal values of texts with the tokens of a scope
+      description: >-
+        Under a scope that does not exist the scope is created, only if the call writes something. The scope is a member of the body, never of the address.
+      x-pandokos-permission: pseudonymization:protect
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProtectRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/ProtectResponse'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/PseudonymizationTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/JSONNotPreserved'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+        "504": {$ref: '#/components/responses/RecognizerTimeout'}
+  /v1/tenants/{tenant}/pseudonymization/restore:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: restoreTexts
+      tags: [pseudonymization]
+      summary: Put back the values behind the tokens of a scope
+      description: >-
+        Gives the values of that scope only. What is not restored stays as written and is listed; with strict nothing is restored then.
+      x-pandokos-permission: pseudonymization:restore
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RestoreRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/RestoreResponse'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/JSONNotPreserved'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/check:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: checkTexts
+      tags: [pseudonymization]
+      summary: Say which tokens of texts a scope knows, without their values
+      x-pandokos-permission: pseudonymization:protect
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CheckRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/CheckResponse'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/people/register:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: registerPeople
+      tags: [pseudonymization]
+      summary: Declare the people of a scope
+      x-pandokos-permission: pseudonymization:protect
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegisterRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/RegisterResponse'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/people/remove:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: removePeople
+      tags: [pseudonymization]
+      summary: End the declaration of people; their tokens still restore
+      x-pandokos-permission: pseudonymization:protect
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RemoveRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/RemoveResponse'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/erase:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: eraseValues
+      tags: [pseudonymization]
+      summary: Erase people, values, tokens or everything from a scope and its group
+      description: >-
+        Exactly one of people, values, tokens and all.
+      x-pandokos-permission: pseudonymization:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EraseRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/EraseResponse'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/scopes/retire:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: retireScope
+      tags: [pseudonymization]
+      summary: Retire a scope into another
+      x-pandokos-permission: pseudonymization:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RetireRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationScope'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/scopes/configure:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: configureScope
+      tags: [pseudonymization]
+      summary: Create a scope or change its options
+      x-pandokos-permission: pseudonymization:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScopeConfigure'}
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationScope'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/scopes/describe:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: describeScope
+      tags: [pseudonymization]
+      summary: Describe a scope
+      x-pandokos-permission: pseudonymization:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScopeRef'}
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationScope'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/scopes:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listScopes
+      tags: [pseudonymization]
+      summary: List the scopes of a tenant in the order of creation
+      x-pandokos-permission: pseudonymization:manage
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationScopeList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/settings:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: getPseudonymizationSettings
+      tags: [pseudonymization]
+      summary: Read the settings of pseudonymization
+      x-pandokos-permission: pseudonymization:manage
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationSettings'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+    patch:
+      operationId: updatePseudonymizationSettings
+      tags: [pseudonymization]
+      summary: Change the settings of pseudonymization
+      description: >-
+        The members present are changed.
+      x-pandokos-permission: pseudonymization:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PseudonymizationSettingsUpdate'}
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationSettings'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
 components:
   securitySchemes:
     key:
@@ -7420,6 +7708,76 @@ components:
     EventDeadLetterList: {description: One page of dead letters., content: {application/json: {schema: {$ref: '#/components/schemas/EventDeadLetterList'}}}}
     EventDeadLetterReplayed: {description: How many dead letters will be delivered again., content: {application/json: {schema: {$ref: '#/components/schemas/EventDeadLetterReplayed'}}}}
     EventExport: {description: 'The events, oldest first, one CloudEvents document per line.', content: {application/x-ndjson: {schema: {$ref: '#/components/schemas/CloudEvent'}}}}
+    ProtectResponse:
+      description: 'The protected texts.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProtectResponse'}
+    RestoreResponse:
+      description: 'The restored texts.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/RestoreResponse'}
+    CheckResponse:
+      description: 'What the scope knows of the tokens.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/CheckResponse'}
+    RegisterResponse:
+      description: 'The declared people.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/RegisterResponse'}
+    RemoveResponse:
+      description: 'How many declarations ended.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/RemoveResponse'}
+    EraseResponse:
+      description: 'What each scope lost.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/EraseResponse'}
+    PseudonymizationScope:
+      description: 'The scope.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PseudonymizationScope'}
+    PseudonymizationScopeList:
+      description: 'A page of scopes.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PseudonymizationScopeList'}
+    PseudonymizationSettings:
+      description: 'The settings.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PseudonymizationSettings'}
+    PseudonymizationConflict:
+      description: 'The state does not allow the operation. Codes: upgrade_pending, scope_retired, scope_limit_reached, tenant_scope_limit_reached, tokens_not_restored, recognizer_not_configured, invalid_state.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    PseudonymizationUnavailable:
+      description: 'The operation cannot be done now. Codes: scope_busy (with Retry-After), recognizer_unavailable, unavailable.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    PseudonymizationTooLarge:
+      description: 'The body is larger than 1048576 bytes (request_too_large) or the texts are too large for the recognizer (recognizer_too_large).'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    JSONNotPreserved:
+      description: 'A document could not be kept valid. Code: json_not_preserved.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    RecognizerTimeout:
+      description: 'The recognizer did not answer in time. Code: recognizer_timeout.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
   schemas:
     ApiFamily:
       type: string
@@ -10674,3 +11032,254 @@ components:
       required: [replayed]
       properties:
         replayed: {type: integer, format: int64}
+    PseudonymizationName: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$', description: 'Name of a scope or identifier of a person. It must hold no personal data.'}
+    PseudonymizationDetect: {type: string, enum: [all, known]}
+    PseudonymizationRestoreMode: {type: string, enum: [normalized, exact]}
+    PseudonymizationKind: {type: string, enum: [name, address, email, phone, tax_code, iban, card, vat, text, other]}
+    ProtectText:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: {type: string, maxLength: 20000}
+        protected: {type: boolean}
+    ProtectRequest:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      required: [scope, texts]
+      properties:
+        scope: {$ref: '#/components/schemas/PseudonymizationName'}
+        texts: {type: array, maxItems: 256, items: {$ref: '#/components/schemas/ProtectText'}}
+        detect: {$ref: '#/components/schemas/PseudonymizationDetect'}
+    ProtectedText:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: {type: string}
+    ValueCount:
+      type: object
+      additionalProperties: false
+      required: [kind, known, created]
+      properties:
+        kind: {$ref: '#/components/schemas/PseudonymizationKind'}
+        known: {type: integer}
+        created: {type: integer}
+    SimilarWord:
+      type: object
+      additionalProperties: false
+      required: [given, taken_for]
+      properties:
+        given: {type: string}
+        taken_for: {type: string}
+    ProtectResponse:
+      type: object
+      additionalProperties: false
+      required: [scope, texts, counts, similar_words, unknown_tokens, ordinary_left]
+      properties:
+        scope: {type: string}
+        texts: {type: array, items: {$ref: '#/components/schemas/ProtectedText'}}
+        counts: {type: array, items: {$ref: '#/components/schemas/ValueCount'}}
+        similar_words: {type: array, items: {$ref: '#/components/schemas/SimilarWord'}}
+        unknown_tokens: {type: array, items: {type: string}}
+        ordinary_left: {type: integer}
+    RestoreRequest:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      required: [scope, texts]
+      properties:
+        scope: {$ref: '#/components/schemas/PseudonymizationName'}
+        texts: {type: array, maxItems: 256, items: {type: string, maxLength: 20000}}
+        strict: {type: boolean}
+    RestoreResponse:
+      type: object
+      additionalProperties: false
+      required: [texts, restored, unknown, incomplete, near, nested]
+      properties:
+        texts: {type: array, items: {type: string}}
+        restored: {type: integer}
+        unknown: {type: array, items: {type: string}}
+        incomplete: {type: array, items: {type: string}}
+        near: {type: array, items: {type: string}}
+        nested: {type: array, items: {type: string}}
+    CheckRequest:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      required: [scope, texts]
+      properties:
+        scope: {$ref: '#/components/schemas/PseudonymizationName'}
+        texts: {type: array, maxItems: 256, items: {type: string, maxLength: 20000}}
+    CheckResponse:
+      type: object
+      additionalProperties: false
+      required: [known, unknown, incomplete, near, nested]
+      properties:
+        known: {type: integer}
+        unknown: {type: array, items: {type: string}}
+        incomplete: {type: array, items: {type: string}}
+        near: {type: array, items: {type: string}}
+        nested: {type: array, items: {type: string}}
+    DeclaredName:
+      type: object
+      description: 'A name, as text or as given and family.'
+      additionalProperties: false
+      properties:
+        text: {type: string}
+        given: {type: string}
+        family: {type: string}
+    LabelledValue:
+      type: object
+      additionalProperties: false
+      required: [label, value]
+      properties:
+        label: {type: string, pattern: '^[A-Z]{2,16}$'}
+        value: {type: string, maxLength: 256}
+    DeclaredPerson:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {$ref: '#/components/schemas/PseudonymizationName'}
+        names: {type: array, maxItems: 16, items: {$ref: '#/components/schemas/DeclaredName'}}
+        phones: {type: array, maxItems: 16, items: {type: string, maxLength: 512}}
+        emails: {type: array, maxItems: 16, items: {type: string, maxLength: 512}}
+        addresses: {type: array, maxItems: 16, items: {type: string, maxLength: 512}}
+        tax_codes: {type: array, maxItems: 16, items: {type: string, maxLength: 512}}
+        ibans: {type: array, maxItems: 16, items: {type: string, maxLength: 512}}
+        others: {type: array, maxItems: 32, items: {$ref: '#/components/schemas/LabelledValue'}}
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      required: [scope, people]
+      properties:
+        scope: {$ref: '#/components/schemas/PseudonymizationName'}
+        people: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/DeclaredPerson'}}
+    RegisteredPerson:
+      type: object
+      additionalProperties: false
+      required: [id, person, created]
+      properties:
+        id: {type: string}
+        person: {type: integer}
+        created: {type: boolean}
+    RegisterResponse:
+      type: object
+      additionalProperties: false
+      required: [scope, people, entries_created]
+      properties:
+        scope: {type: string}
+        people: {type: array, items: {$ref: '#/components/schemas/RegisteredPerson'}}
+        entries_created: {type: integer}
+    RemoveRequest:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      required: [scope, people]
+      properties:
+        scope: {$ref: '#/components/schemas/PseudonymizationName'}
+        people: {type: array, maxItems: 1000, items: {$ref: '#/components/schemas/PseudonymizationName'}}
+    RemoveResponse:
+      type: object
+      additionalProperties: false
+      required: [removed]
+      properties:
+        removed: {type: integer}
+    ErasedValue:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: {type: string, maxLength: 512}
+        kind: {$ref: '#/components/schemas/PseudonymizationKind'}
+    EraseRequest:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      required: [scope]
+      properties:
+        scope: {$ref: '#/components/schemas/PseudonymizationName'}
+        people: {type: array, minItems: 1, maxItems: 1000, items: {$ref: '#/components/schemas/PseudonymizationName'}}
+        values: {type: array, minItems: 1, maxItems: 1000, items: {$ref: '#/components/schemas/ErasedValue'}}
+        tokens: {type: array, minItems: 1, maxItems: 1000, items: {type: string, maxLength: 120}}
+        all: {type: boolean}
+    ErasedScope:
+      type: object
+      additionalProperties: false
+      required: [scope, entries, people]
+      properties:
+        scope: {type: string}
+        entries: {type: integer}
+        people: {type: integer}
+    EraseResponse:
+      type: object
+      additionalProperties: false
+      required: [scopes, unmatched]
+      properties:
+        scopes: {type: array, items: {$ref: '#/components/schemas/ErasedScope'}}
+        unmatched: {type: array, items: {type: integer}}
+    RetireRequest:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      required: [scope, into]
+      properties:
+        scope: {$ref: '#/components/schemas/PseudonymizationName'}
+        into: {$ref: '#/components/schemas/PseudonymizationName'}
+    ScopeConfigure:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      x-pandokos-presence: true
+      required: [scope]
+      properties:
+        scope: {$ref: '#/components/schemas/PseudonymizationName'}
+        similar_words: {type: boolean}
+        restore: {$ref: '#/components/schemas/PseudonymizationRestoreMode'}
+    ScopeRef:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      required: [scope]
+      properties:
+        scope: {$ref: '#/components/schemas/PseudonymizationName'}
+    PseudonymizationScope:
+      type: object
+      additionalProperties: false
+      required: [id, restore, similar_words, entries, people, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        name: {type: string}
+        restore: {$ref: '#/components/schemas/PseudonymizationRestoreMode'}
+        similar_words: {type: boolean}
+        retired_into: {type: string}
+        entries: {type: integer}
+        people: {type: integer}
+        created_at: {type: string, format: date-time}
+        erased_at: {type: string, format: date-time}
+    PseudonymizationScopeList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PseudonymizationScope'}}
+        next_cursor: {type: string}
+    PseudonymizationSettings:
+      type: object
+      additionalProperties: false
+      required: [default_restore, default_similar_words]
+      properties:
+        default_restore: {$ref: '#/components/schemas/PseudonymizationRestoreMode'}
+        default_similar_words: {type: boolean}
+        unused_retention_days: {type: integer}
+    PseudonymizationSettingsUpdate:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      properties:
+        default_restore: {$ref: '#/components/schemas/PseudonymizationRestoreMode'}
+        default_similar_words: {type: boolean}
+        unused_retention_days: {type: [integer, 'null'], minimum: 1, maximum: 3650, description: 'Days after the last use; null means never.'}

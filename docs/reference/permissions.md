@@ -129,9 +129,9 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `tenant_connection:revoke` | platform | in tenant | Disabling a connection of a tenant or revoking its credential, with a reason | `disableTenantConnection`, `revokeTenantConnection` | `platform-admin` |
 | `organization_connection:read` | organization | - | Reading and listing the connections of the tenants of the organization (metadata), and the connections that use an application | `getOrganizationTenantConnection`, `listOrganizationOAuthApplicationConnections`, `listOrganizationTenantConnections` | `organization-admin`, `organization-auditor` |
 | `organization_connection:revoke` | organization | - | Disabling a connection of a tenant of the organization or revoking its credential, with a reason | `disableOrganizationTenantConnection`, `revokeOrganizationTenantConnection` | `organization-admin` |
-| `pseudonymization:protect` | tenant | - | Protecting texts, checking the tokens in them, registering and removing people | - | `owner`, `tenant-admin`, `pseudonymization-user` |
-| `pseudonymization:restore` | tenant | - | Restoring the personal values behind the tokens in texts | - | `owner`, `tenant-admin` |
-| `pseudonymization:manage` | tenant | - | Erasing values and people, retiring, reading and configuring scopes, and the settings of pseudonymization | - | `owner`, `tenant-admin` |
+| `pseudonymization:protect` | tenant | - | Protecting texts, checking the tokens in them, registering and removing people | `checkTexts`, `protectTexts`, `registerPeople`, `removePeople` | `owner`, `tenant-admin`, `pseudonymization-user` |
+| `pseudonymization:restore` | tenant | - | Restoring the personal values behind the tokens in texts | `restoreTexts` | `owner`, `tenant-admin` |
+| `pseudonymization:manage` | tenant | - | Erasing values and people, retiring, reading and configuring scopes, and the settings of pseudonymization | `configureScope`, `describeScope`, `eraseValues`, `getPseudonymizationSettings`, `listScopes`, `retireScope`, `updatePseudonymizationSettings` | `owner`, `tenant-admin` |
 
 ## Built-in roles
 
