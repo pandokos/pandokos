@@ -28,6 +28,9 @@ type PandokosConnection struct {
 	Scopes          []string
 	SettingsVersion int32
 	ApplicationID   *string
+	StoppedBy       *string
+	StoppedReason   *string
+	StoppedAt       *time.Time
 }
 
 type PandokosConnectionRevocation struct {

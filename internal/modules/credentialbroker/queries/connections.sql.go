@@ -18,7 +18,7 @@ VALUES ($1::uuid, $2::text, $3::text, $4::text,
         $5::boolean, $6::text, $7::text, $8::text,
         $9::text, $10::text, $11::text, $12::text[],
         $13::boolean, $14::boolean, $15::uuid)
-RETURNING tenant_id, id, name, description, base_url, private, scheme, header_name, username, enabled, use_all, created_at, updated_at, token_url, client_id, client_auth, scopes, settings_version, application_id
+RETURNING tenant_id, id, name, description, base_url, private, scheme, header_name, username, enabled, use_all, created_at, updated_at, token_url, client_id, client_auth, scopes, settings_version, application_id, stopped_by, stopped_reason, stopped_at
 `
 
 type CreateConnectionParams struct {
@@ -80,6 +80,9 @@ func (q *Queries) CreateConnection(ctx context.Context, arg CreateConnectionPara
 		&i.Scopes,
 		&i.SettingsVersion,
 		&i.ApplicationID,
+		&i.StoppedBy,
+		&i.StoppedReason,
+		&i.StoppedAt,
 	)
 	return i, err
 }
@@ -145,7 +148,7 @@ func (q *Queries) EraseTenantConnections(ctx context.Context) (int64, error) {
 }
 
 const getConnectionByName = `-- name: GetConnectionByName :one
-SELECT tenant_id, id, name, description, base_url, private, scheme, header_name, username, enabled, use_all, created_at, updated_at, token_url, client_id, client_auth, scopes, settings_version, application_id FROM pandokos.connection c WHERE c.name = $1::text
+SELECT tenant_id, id, name, description, base_url, private, scheme, header_name, username, enabled, use_all, created_at, updated_at, token_url, client_id, client_auth, scopes, settings_version, application_id, stopped_by, stopped_reason, stopped_at FROM pandokos.connection c WHERE c.name = $1::text
 `
 
 func (q *Queries) GetConnectionByName(ctx context.Context, name string) (PandokosConnection, error) {
@@ -171,6 +174,9 @@ func (q *Queries) GetConnectionByName(ctx context.Context, name string) (Pandoko
 		&i.Scopes,
 		&i.SettingsVersion,
 		&i.ApplicationID,
+		&i.StoppedBy,
+		&i.StoppedReason,
+		&i.StoppedAt,
 	)
 	return i, err
 }
@@ -361,7 +367,7 @@ func (q *Queries) ListConnectionCredentialsOf(ctx context.Context, connectionIds
 }
 
 const listConnections = `-- name: ListConnections :many
-SELECT c.tenant_id, c.id, c.name, c.description, c.base_url, c.private, c.scheme, c.header_name, c.username, c.enabled, c.use_all, c.created_at, c.updated_at, c.token_url, c.client_id, c.client_auth, c.scopes, c.settings_version, c.application_id FROM pandokos.connection c
+SELECT c.tenant_id, c.id, c.name, c.description, c.base_url, c.private, c.scheme, c.header_name, c.username, c.enabled, c.use_all, c.created_at, c.updated_at, c.token_url, c.client_id, c.client_auth, c.scopes, c.settings_version, c.application_id, c.stopped_by, c.stopped_reason, c.stopped_at FROM pandokos.connection c
   LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
   LEFT JOIN pandokos.connection_grant g ON g.connection_id = c.id AND g.settings_version = c.settings_version
         AND g.application_version IS NOT DISTINCT FROM a.version
@@ -435,6 +441,9 @@ func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams
 			&i.Scopes,
 			&i.SettingsVersion,
 			&i.ApplicationID,
+			&i.StoppedBy,
+			&i.StoppedReason,
+			&i.StoppedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -447,7 +456,7 @@ func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams
 }
 
 const lockConnectionByName = `-- name: LockConnectionByName :one
-SELECT tenant_id, id, name, description, base_url, private, scheme, header_name, username, enabled, use_all, created_at, updated_at, token_url, client_id, client_auth, scopes, settings_version, application_id FROM pandokos.connection c WHERE c.name = $1::text FOR UPDATE
+SELECT tenant_id, id, name, description, base_url, private, scheme, header_name, username, enabled, use_all, created_at, updated_at, token_url, client_id, client_auth, scopes, settings_version, application_id, stopped_by, stopped_reason, stopped_at FROM pandokos.connection c WHERE c.name = $1::text FOR UPDATE
 `
 
 // Every write of a connection, of its credential and of its access list takes this lock first.
@@ -474,6 +483,9 @@ func (q *Queries) LockConnectionByName(ctx context.Context, name string) (Pandok
 		&i.Scopes,
 		&i.SettingsVersion,
 		&i.ApplicationID,
+		&i.StoppedBy,
+		&i.StoppedReason,
+		&i.StoppedAt,
 	)
 	return i, err
 }
@@ -503,9 +515,12 @@ UPDATE pandokos.connection
        scopes      = $10::text[],
        enabled     = $11::boolean,
        use_all     = $12::boolean,
-       application_id = $13::uuid
+       application_id = $13::uuid,
+       stopped_by     = CASE WHEN $11::boolean THEN NULL ELSE stopped_by END,
+       stopped_reason = CASE WHEN $11::boolean THEN NULL ELSE stopped_reason END,
+       stopped_at     = CASE WHEN $11::boolean THEN NULL ELSE stopped_at END
  WHERE id = $14::uuid
-RETURNING tenant_id, id, name, description, base_url, private, scheme, header_name, username, enabled, use_all, created_at, updated_at, token_url, client_id, client_auth, scopes, settings_version, application_id
+RETURNING tenant_id, id, name, description, base_url, private, scheme, header_name, username, enabled, use_all, created_at, updated_at, token_url, client_id, client_auth, scopes, settings_version, application_id, stopped_by, stopped_reason, stopped_at
 `
 
 type UpdateConnectionParams struct {
@@ -526,7 +541,7 @@ type UpdateConnectionParams struct {
 }
 
 // The members that do not change keep their value; the database refuses a new destination while a credential
-// is stored.
+// is stored. Enabling a connection removes the stop of the platform or of the organization.
 func (q *Queries) UpdateConnection(ctx context.Context, arg UpdateConnectionParams) (PandokosConnection, error) {
 	row := q.db.QueryRow(ctx, updateConnection,
 		arg.Description,
@@ -565,6 +580,9 @@ func (q *Queries) UpdateConnection(ctx context.Context, arg UpdateConnectionPara
 		&i.Scopes,
 		&i.SettingsVersion,
 		&i.ApplicationID,
+		&i.StoppedBy,
+		&i.StoppedReason,
+		&i.StoppedAt,
 	)
 	return i, err
 }
