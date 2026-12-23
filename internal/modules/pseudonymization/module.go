@@ -48,10 +48,16 @@ func (*pseudonymization) Tables() []string {
 func (*pseudonymization) EventTypes() []outbox.EventType   { return nil }
 func (*pseudonymization) Sections() []declare.Section      { return nil }
 func (*pseudonymization) ExportKinds() []tenantexport.Kind { return nil }
-func (*pseudonymization) Lifecycle() module.Lifecycle      { return module.Lifecycle{} }
+func (*pseudonymization) Lifecycle() module.Lifecycle {
+	return module.Lifecycle{Erase: psstore.EraseTenant, Move: movePart()}
+}
 
-// Register gives the administration API the operations of the module, over the vault.
+// Register gives the administration API the operations of the module, over the vault, and the worker role the removal
+// of unused entries, which reads no sealed value.
 func (m *pseudonymization) Register(k module.Kernel, r module.Registrar) error {
+	if db := k.DB[module.RoleWorker]; db != nil {
+		r.Job(module.RoleWorker, "Pseudonymization retention", newRetention(k, db).run)
+	}
 	if k.Admin == nil {
 		return nil
 	}

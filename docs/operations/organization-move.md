@@ -245,6 +245,12 @@ removes in the reverse.
 | `connection_call` | `record` | the records of brokered calls, copied as they are |
 | `connection_revocation` | `excluded` | a queued revocation stays with the cell and is told to the service from there, or not at all |
 | `virtual_key` | `record` | the hash of a key is copied: a key keeps working |
+| `pseudonymization_settings` | `record` | the vault of pseudonymization, copied as it is |
+| `pseudonymization_scope` | `record` | copied as it is, erased and retired scopes included |
+| `pseudonymization_counter` | `record` | copied as it is: no number is issued twice at the destination |
+| `pseudonymization_entry` | `record` | sealed under the data keys, which cross unchanged, so the blind indexes still match; `rewrap` opens each one and compares its token |
+| `pseudonymization_person` | `record` | copied as it is |
+| `pseudonymization_person_entry` | `record` | copied as it is |
 | `trusted_issuer` | `record` | copied as it is, with its flag and authorities |
 | `platform_issuer_tenant` | `record` | copied as it is |
 | `subject_mapping` | `record` | copied as it is |

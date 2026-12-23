@@ -106,6 +106,7 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.recognizer.up` | M90 | G | `{recognizer}` | none | `pandokos_recognizer_up` | Read at collection: 1 when the last probe of the recognizer passed. Only a process with the role `gateway` or `admin` and `pseudonymization.recognizer.address` has it; the recognizer is no part of `/readyz`. |
 | `pandokos.recognizer.requests` | M91 | C | `{request}` | `pandokos.recognizer.outcome` | `pandokos_recognizer_requests_total` | Each request that asks the recognizer to analyze texts, when it ends; the probes are not counted. |
 | `pandokos.recognizer.duration` | M92 | H | `s` | `pandokos.recognizer.outcome` | `pandokos_recognizer_duration_seconds` | The time of each of those requests, a failed one included. |
+| `pandokos.pseudonymization.retention.entries` | M98 | C | `{entry}` | none | `pandokos_pseudonymization_retention_entries_total` | Entries of the vault of pseudonymization removed by their retention: no call had used them for the configured days. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 

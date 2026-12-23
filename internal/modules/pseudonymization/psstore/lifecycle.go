@@ -16,8 +16,8 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
-// expireBatch is the most entries one pass over a scope deletes, the words taken for them apart.
-const expireBatch = 1000
+// ExpireBatch is the most entries one pass over a scope deletes, the words taken for them apart.
+const ExpireBatch = 1000
 
 // EraseTenant deletes at most batch rows of the vault of the tenant of the session, in the order in which no key is
 // left pointing at nothing, and returns how many are left, counted no further than batch in each table. It is the
@@ -89,7 +89,7 @@ func (s *Store) Expire(ctx context.Context, t tenant.ID, scopeID string, days in
 			return err
 		}
 		n := int32(days) //nolint:gosec // bounded by the table
-		candidates, err := q.ListUnusedEntries(ctx, queries.ListUnusedEntriesParams{ScopeID: id, Days: n, Batch: expireBatch})
+		candidates, err := q.ListUnusedEntries(ctx, queries.ListUnusedEntriesParams{ScopeID: id, Days: n, Batch: ExpireBatch})
 		if err != nil || len(candidates) == 0 {
 			return err
 		}

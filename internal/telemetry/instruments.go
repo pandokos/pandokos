@@ -58,6 +58,8 @@ const (
 	nameRecognizerUp       = "pandokos.recognizer.up"
 	nameRecognizerRequests = "pandokos.recognizer.requests"
 	nameRecognizerDuration = "pandokos.recognizer.duration"
+
+	namePseudonymizationRetained = "pandokos.pseudonymization.retention.entries"
 )
 
 // Attribute lists shared by several instruments.
@@ -189,6 +191,8 @@ var catalogue = []InstrumentSpec{
 	spec(nameRecognizerUp, "G", "{recognizer}", "1 when the last probe of the recognizer passed."),
 	spec(nameRecognizerRequests, "C", "{request}", "Requests to the recognizer, by how they ended.", AttrRecognizerOutcome),
 	spec(nameRecognizerDuration, "H", "s", "The time of one request to the recognizer, by how it ended.", AttrRecognizerOutcome),
+
+	spec(namePseudonymizationRetained, "C", "{entry}", "Entries of the vault of pseudonymization removed because no call used them."),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.

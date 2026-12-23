@@ -273,6 +273,7 @@ type instruments struct {
 	legacyTokens, organizationEvents                metric.Int64Counter
 	recognizerRequests                              metric.Int64Counter
 	recognizerDur                                   metric.Float64Histogram
+	pseudonymizationRetained                        metric.Int64Counter
 
 	mu   sync.RWMutex
 	sets map[setKey]metric.MeasurementOption // the options of the attribute sets seen, kept boxed once
@@ -320,6 +321,7 @@ func newInstruments(k *maker) *instruments {
 	in.brokerConsents = k.int64Counter(nameBrokerConsents)
 	in.recognizerRequests = k.int64Counter(nameRecognizerRequests)
 	in.recognizerDur = k.float64Histogram(nameRecognizerDuration)
+	in.pseudonymizationRetained = k.int64Counter(namePseudonymizationRetained)
 	return in
 }
 

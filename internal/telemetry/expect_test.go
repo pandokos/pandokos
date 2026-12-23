@@ -118,6 +118,8 @@ var wantCatalogue = []want{
 	{"M90", "pandokos.recognizer.up", "G", "{recognizer}", nil, "pandokos_recognizer_up"},
 	{"M91", "pandokos.recognizer.requests", "C", "{request}", []string{"pandokos.recognizer.outcome"}, "pandokos_recognizer_requests_total"},
 	{"M92", "pandokos.recognizer.duration", "H", "s", []string{"pandokos.recognizer.outcome"}, "pandokos_recognizer_duration_seconds"},
+	// Sprint 16.2: the retention of pseudonymization.
+	{"M98", "pandokos.pseudonymization.retention.entries", "C", "{entry}", nil, "pandokos_pseudonymization_retention_entries_total"},
 }
 
 // wantByName indexes wantCatalogue.

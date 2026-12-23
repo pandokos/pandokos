@@ -60,6 +60,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `echo_removed` | integer | The number of headers of the answer of an external API removed because they held the credential. |
 | `egress_reason` | string | The reason the egress guard refused the call. |
 | `endpoint` | string | The name of the endpoint of the provider the request was sent to. |
+| `entries` | integer | Entries of the vault of pseudonymization that a pass of their retention removed. |
 | `error` | string | The text of an error that holds nothing of a tenant or a secret. |
 | `error_class` | string | The class of a failure: a short word, never the error text. |
 | `error_code` | string | The Pandokos error code of the answer. |
@@ -144,6 +145,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `rule` | string | The text of a group rule that was skipped. |
 | `schemaURL` | string | The schema URL of an OpenTelemetry scope. |
 | `schema_version` | integer | The number of migrations applied in the database. |
+| `scopes` | integer | Scopes of pseudonymization that a pass of the retention removed entries of. |
 | `setting` | string | A weak setting of the transit key: `exportable`, `plaintext_backup`, `deletion_allowed`, `auto_rotate` or `root_token`. |
 | `settled` | boolean | Whether the database took the result of a token request; false when it was not stored or recorded. |
 | `shape` | string | The shape of a claim. |
@@ -160,7 +162,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `support` | boolean | True when the request ran under a support action. |
 | `target` | string | What a purge round was purging. |
 | `tenant_issuers` | integer | Issuers of tenants: mirrored or converted by a pass, or left in the model of v0.4. |
-| `tenants` | integer | Tenants whose conversion of identity raised and was rolled back in a pass. |
+| `tenants` | integer | Tenants whose conversion of identity raised and was rolled back in a pass; for `pseudonymization retention applied`, tenants a pass removed entries of. |
 | `tier` | string | The tier of the cell: `silo` when it is pinned to one organization (or, through `tenancy.pinned_tenant`, to the organization of one tenant), `pool` otherwise. |
 | `time` | string | The time of the line, UTC, RFC 3339. |
 | `time_zone` | string | The time zone of the limits. |
@@ -964,6 +966,20 @@ Level: warn
 Fields: `error_class`, `sqlstate`, `failures`
 
 A pass of the retention failed; it is tried again. Written at most once in a while, with the number of passes that failed in a row.
+
+### `pseudonymization retention applied`
+
+Level: info
+Fields: `entries`, `scopes`, `tenants`
+
+Written by the worker when a pass removed entries of the vault of pseudonymization that no call used for longer than their tenant keeps them: how many entries, of how many scopes, of how many tenants.
+
+### `pseudonymization retention failing`
+
+Level: warn
+Fields: `error_class`, `sqlstate`, `failures`
+
+A pass of that removal failed for a tenant or a scope; it is tried again an hour later. `failures` counts the passes that failed in a row.
 
 ### `brokered calls enabled`
 
