@@ -1,8 +1,8 @@
 # Epic 15 — Credential broker: record
 
 Completed 2026-12-23 for v0.6.0, which is not released yet ([draft notes](../../releases/v0.6.0-draft.md)). Epic file
-as closed: [epic.md](epic.md). The decisions taken for this epic wait for the maintainer's review
-([maintainer actions](#maintainer-actions)).
+as closed: [epic.md](epic.md). The maintainer reviewed every decision of the epic
+before it was closed ([decisions of the review](#decisions-of-the-review)).
 
 ## Outcome
 
@@ -73,13 +73,13 @@ naming the module, and nothing in 15.4. The runtime shell is still edited for a 
 [ADR 0098](../../adr/0098-connections-of-the-credential-broker.md) (connections, 15.1),
 [0099](../../adr/0099-the-brokered-call.md) (the brokered call, 15.2),
 [0100](../../adr/0100-credentials-that-renew-themselves.md) (credentials that renew themselves, 15.3) and
-[0101](../../adr/0101-records-export-and-oversight-of-connections.md) (records, export and oversight, 15.4). **All four
-are `proposed`.** Amended or annotated in their History by the epic: 0020, 0034, 0038, 0047, 0055, 0060, 0062, 0063,
+[0101](../../adr/0101-records-export-and-oversight-of-connections.md) (records, export and oversight, 15.4). All four were
+accepted on 2026-12-23. Amended or annotated in their History by the epic: 0020, 0034, 0038, 0047, 0055, 0060, 0062, 0063,
 0066, 0067, 0069, 0072, 0081, 0082, 0088, 0090, 0094 and 0095, and 0098 and 0099 by the later records of the epic. See
 the [ADR index](../../adr/README.md).
 
 The open points of each design and what was decided on them are in section 12 of its `sprint.md`: those of 15.1 to 15.3
-record the maintainer's decisions; those of 15.4 record decisions taken so that the work could proceed, for the maintainer's review.
+record the maintainer's decisions; those of 15.4 record decisions taken so that the work could proceed, which the maintainer confirmed on 2026-12-23.
 
 ## Carried forward
 
@@ -97,6 +97,10 @@ record the maintainer's decisions; those of 15.4 record decisions taken so that 
   kernel's events and audit (15.3), and `move.Part.ExportWarnings`, declared and called by nobody (15.4).
 - **Issue [#188](https://github.com/pandokos/pandokos/issues/188)**, not scheduled: groups of service accounts, which a
   connection's access list could admit.
+- **Issues opened by the review**, not scheduled: a finite default for the retention of the audit logs and of the usage
+  records ([#196](https://github.com/pandokos/pandokos/issues/196)); an event when something of a tenant is stopped from
+  outside ([#197](https://github.com/pandokos/pandokos/issues/197)); background jobs that do not visit every tenant, low
+  priority ([#200](https://github.com/pandokos/pandokos/issues/200)).
 - **After 1.0, only on a need:** counters and limits per connection; credentials supplied by the organization or the
   platform and shared with tenants; a request for a private network that starts from a tenant and is authorized by its
   organization and then the platform, in place of `credential-broker.private_networks` (deprecated from the start); an
@@ -125,13 +129,13 @@ record the maintainer's decisions; those of 15.4 record decisions taken so that 
 
 The guide's [section 11](../../operations/connections.md#11-what-it-does-not-do) says what the broker does not do.
 
-## Maintainer actions
+## Decisions of the review
 
-- **Accept or change ADR 0098 to 0101** and the amendments; all are `proposed`.
-- **Review the eight open points of 15.4** ([sprint](15.4-lifecycle-and-proof/sprint.md), section 12):
+The maintainer went through these on 2026-12-23 and confirmed them all.
+
+- The eight open points of 15.4 ([sprint](15.4-lifecycle-and-proof/sprint.md), section 12):
   - O-1: the records of calls have their own permission, `connection_call:read`, which `developer` does not hold.
-  - O-2: they are removed after **90 days** by default (`credential-broker.call.record_retention`). Look at this first:
-    it deletes data.
+  - O-2: they are removed after 90 days by default (`credential-broker.call.record_retention`).
   - O-3: the reason of a stop from outside is on the connection, where the tenant reads it.
   - O-4: the tenant may enable a stopped connection again.
   - O-5: one operation lists the connections that use an application, across the organization's tenants.
@@ -139,7 +143,7 @@ The guide's [section 11](../../operations/connections.md#11-what-it-does-not-do)
   - O-7: the real authorization server of the proofs is the Keycloak already in CI.
   - O-8: not built: a read of a tenant's records by the platform or an organization, a metric of the retention job, a
     streamed export. The declarative member for applications is kept.
-- **Review what was also decided while building**:
+- What was also decided while building:
   - The `state` of a consent carries the tenant's identifier beside 256 random bits, so that the return finds its tenant
     without walking them all; the provider sees an opaque identifier that opens nothing. In consequence the gateway's
     database role reads and deletes started consents of the tenant it is bound to, instead of a privileged function.
@@ -150,14 +154,15 @@ The guide's [section 11](../../operations/connections.md#11-what-it-does-not-do)
   - A consent in flight when a stop arrives completes only if the tenant enables the connection meanwhile.
   - A stop from outside raises no event.
   - A connection stopped from outside, in a tenant document whose entry does not say `enabled: false`, is a conflict.
-- **Decide the proposed wordings of the requirements**, which no sprint edited:
-  - BRK-03, add: "they oversee the connections of the tenants below them: metadata, disabling and revoking, with a
-    reason".
-  - BRK-09, add: "the records of its calls are in the export and are removed after a configured time".
-  - BRK-10, first sentence: "… (OAuth 2.0: the grant in which a person consents once, through an application that the
-    tenant's organization registers; and the grant with the tenant's own client credentials)", and at the end "Revoking
-    a consent destroys it in Pandokos and tells the provider where the application says how". It also still says the
-    authorization address is reached through the egress guard; Pandokos never dials it, the person's browser does.
+  - Exporting or applying an organization's document without `organization_oauth_application:read` fails, as for every
+    other section: a file that silently leaves something out would look whole.
+- The wording of BRK-03, BRK-09 and BRK-10 in the [requirements](../../requirements/README.md).
+- ADR 0098 to 0101, accepted.
+
+## Maintainer actions
+
+- **Before the first real provider is used in production**, try the whole path with it by hand: a consent, a renewal and
+  a revocation. Only Keycloak is proved.
 - **Before the upgrade of an installation that has custom roles**, extend those that pipelines use
   ([upgrade guide](../../operations/upgrade.md)): exporting or applying a tenant document needs `connection:read`,
   exporting a tenant needs `connection_call:read` too, and exporting or applying an organization's document needs

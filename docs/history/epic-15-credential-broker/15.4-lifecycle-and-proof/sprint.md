@@ -784,7 +784,7 @@ is the maintainer's to change.
 - No test of 15.2 named the platform's and an organization's accounts on the brokered path, though its coverage
   table cites ORG-10. T-1853 closes it.
 - 15.3 (§5.11) says an organization's document has no member for applications "yet": part E corrects the guide.
-- Proposed to the maintainer, not edited by the implementer: BRK-09, add "the records of its calls are in the
+- Proposed to the maintainer, not edited by the implementer (accepted on 2026-12-23): BRK-09, add "the records of its calls are in the
   export and are removed after a configured time"; BRK-03, add "they oversee the connections of the tenants below
   them: metadata, disabling and revoking, with a reason".
 
@@ -895,7 +895,7 @@ A record says which account called through which connection, when, with which ke
 
 ### Decisions on the open points (2026-12-23)
 
-Taken so that the work proceeds; the maintainer reviews them before the epic is closed.
+Taken so that the work could proceed; the maintainer reviewed and confirmed all of them on 2026-12-23.
 
 | # | Decision |
 |---|---|
