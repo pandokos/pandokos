@@ -936,7 +936,8 @@ The maintainer delegated these and reads them at the end.
   answer of `register` is the number of the person in its tokens. `unmatched` of `erase` holds the positions in the
   request, from 0. `tokens` to erase are written with their brackets. A list answers in the form of the other lists of the
   administration API.
-- **Repeats.** The unique constraint violated twice, not three times, is `503 scope_busy` (T-1932 follows §5.10).
+- **Repeats.** The unique constraint violated twice, not three times, is `503 scope_busy` (T-1932 follows §5.10). A read, and a set of locks, is tried
+  three times in all.
 - **Commands.** `--tenant` and `--file`, `-` for the standard input. The recovery script reports a row for the scopes.
 - **Metrics and traces** reach a module through `module.Kernel`, a new member; the canary tests search them too.
 - **T-R182** does not look into `experiments/`, which no Go file may name (T-R176): the last check of the sprint does it by
