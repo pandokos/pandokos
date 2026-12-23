@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -21,6 +22,12 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/pandokos/pandokos/internal/telemetry"
+	"github.com/pandokos/pandokos/test/testutil"
 
 	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/admin"
@@ -212,12 +219,27 @@ type server struct {
 	api  *apitest.API
 	rec  *fakeRecognizer
 	keys *countingKeys
+	// What the module is given to record with.
+	metrics *telemetry.Metrics
+	spans   *tracetest.SpanRecorder
 }
 
 // newServer composes the administration API with the module's part, as the binary does. rec nil: no recognizer.
 func newServer(t testing.TB, d *dbtest.Database, rec *fakeRecognizer, mutate ...func(*admin.Options)) *server {
 	t.Helper()
 	s := &server{rec: rec, keys: &countingKeys{KeyProvider: vaulttest.ProviderFor(t, d)}}
+	resource, err := telemetry.NewResource(map[string]string{"service.instance.id": "test"}, "v0.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.metrics, err = telemetry.NewMetrics(telemetry.MetricsOptions{Resource: resource, Prometheus: true, Interval: time.Minute,
+		ServiceVersion: "v0.0.0", Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.metrics.Shutdown(context.Background()) })
+	tracer, spans := testutil.SpanRecorder(t)
+	s.spans = spans
 	var client *recognizer.Client
 	if rec != nil {
 		client = rec.client(t)
@@ -231,7 +253,8 @@ func newServer(t testing.TB, d *dbtest.Database, rec *fakeRecognizer, mutate ...
 		reg := &registry{}
 		m := pseudonymization.New(pseudonymization.Options{Recognizer: client})
 		if err := m.Register(module.Kernel{Logger: base.Logger, Now: time.Now, Roles: []module.Role{module.RoleAdmin},
-			DB: map[module.Role]*store.DB{module.RoleAdmin: base.DB}, Keys: keys, Admin: o.Base}, reg); err != nil {
+			DB: map[module.Role]*store.DB{module.RoleAdmin: base.DB}, Keys: keys, Admin: o.Base,
+			Telemetry: func() (*telemetry.Metrics, trace.TracerProvider) { return s.metrics, tracer }}, reg); err != nil {
 			t.Fatal(err)
 		}
 		o.Parts = slices.DeleteFunc(o.Parts, func(p admin.Part) bool { return p.Owner == moduleName })
@@ -377,8 +400,8 @@ type scopeCounts struct {
 }
 
 type eraseOut struct {
-	Scopes    []scopeCounts     `json:"scopes"`
-	Unmatched []json.RawMessage `json:"unmatched"`
+	Scopes    []scopeCounts `json:"scopes"`
+	Unmatched []int         `json:"unmatched"`
 }
 
 type scopeOut struct {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -158,6 +159,7 @@ type registerOut struct {
 	Scope  string `json:"scope"`
 	People []struct {
 		ID      string `json:"id"`
+		Person  int    `json:"person"` // the number of the person in its tokens
 		Created bool   `json:"created"`
 	} `json:"people"`
 	EntriesCreated int `json:"entries_created"`
@@ -182,7 +184,14 @@ func TestRegisterAndRemove(t *testing.T) {
 	if len(out.People) != 2 || !out.People[0].Created || out.People[0].ID != "person-1" || out.EntriesCreated != 4 {
 		t.Errorf("register: %d people, %d entries created, want 2 and 4 (two names were known)", len(out.People), out.EntriesCreated)
 	}
+	number := out.People[0].Person
+	if number < 1 || out.People[1].Person < 1 || number == out.People[1].Person {
+		t.Errorf("the numbers of the people: %d and %d", number, out.People[1].Person)
+	}
 	declared := w.protected(t, "c", "Mario Rossi chiama, pratica A-123.")
+	if !regexp.MustCompile("^<PERSON_" + strconv.Itoa(number) + "[:>]").MatchString(declared) {
+		t.Errorf("the token does not hold the number %d of the answer: %q", number, declared)
+	}
 	if !strings.HasPrefix(declared, "<PERSON_") || !strings.Contains(declared, "<TICKET_1>") {
 		t.Errorf("after the declaration: %q", declared)
 	}
@@ -256,8 +265,8 @@ func TestErase(t *testing.T) {
 		{"tokens": []string{toks[2], "<NAME_99>"}},
 	} {
 		out := w.erase(t, "c", sel)
-		if len(out.Scopes) != 1 || out.Scopes[0].Scope != "c" || out.Scopes[0].Entries != 1 || len(out.Unmatched) != 1 {
-			t.Errorf("selector %d: %d scopes, %d unmatched", n, len(out.Scopes), len(out.Unmatched))
+		if len(out.Scopes) != 1 || out.Scopes[0].Scope != "c" || out.Scopes[0].Entries != 1 || !slices.Equal(out.Unmatched, []int{1}) {
+			t.Errorf("selector %d: %d scopes, unmatched %v", n, len(out.Scopes), out.Unmatched)
 		}
 		unknown(n + 1)
 	}
@@ -828,8 +837,8 @@ func TestEraseOverAGroup(t *testing.T) {
 	for _, under := range []string{"a", "b"} {
 		g := build()
 		out := g.w.erase(t, under, obj{"values": []obj{{"text": "Giulia"}, {"text": "Nessuno"}}})
-		if c := counts(out); c["a"] != [2]int{1, 0} || c["b"] != [2]int{1, 0} || len(out.Unmatched) != 1 {
-			t.Errorf("values under %s: %v, %d unmatched", under, c, len(out.Unmatched))
+		if c := counts(out); c["a"] != [2]int{1, 0} || c["b"] != [2]int{1, 0} || !slices.Equal(out.Unmatched, []int{1}) {
+			t.Errorf("values under %s: %v, unmatched %v", under, c, out.Unmatched)
 		}
 		out = g.w.erase(t, under, obj{"people": []string{"person-1"}})
 		if c := counts(out); c["a"][1] != 1 || c["b"][1] != 1 || c["a"][0] != 2 {

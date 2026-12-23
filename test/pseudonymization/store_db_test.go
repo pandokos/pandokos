@@ -6,6 +6,8 @@ package pseudonymization_test
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
@@ -13,6 +15,12 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
+	"github.com/pandokos/pandokos/test/vaulttest"
 )
 
 // T-1930: a protected value is sealed; no column of any table holds it as text; the same value has another index in
@@ -114,7 +122,7 @@ func (w *world) refuseInserts(t testing.TB, times int) {
 }
 
 // T-1932: callers that bring the same new word at once get one token; a violation of the unique index runs the
-// write once more; when it fires again the answer is 503 scope_busy with its line.
+// write once more; at the second violation the answer is 503 scope_busy with its line.
 func TestOneTokenForOneWord(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -146,10 +154,13 @@ func TestOneTokenForOneWord(t *testing.T) {
 	if got := w.protected(t, "contact-1", "Giulia."); len(tokensIn(got)) != 1 {
 		t.Error("after one violation the word has no token")
 	}
-	w.refuseInserts(t, 1000)
+	w.refuseInserts(t, 2) // a third attempt would succeed
 	w.api.Logs.Reset()
 	r := w.post(t, "/protect", obj{"scope": "contact-2", "texts": []obj{{"text": "Giulia."}}})
-	refused(t, "a violation every time", r, http.StatusServiceUnavailable, "scope_busy")
+	refused(t, "a second violation", r, http.StatusServiceUnavailable, "scope_busy")
+	if n := w.count(t, `SELECT last_value::int FROM public.test_refusals`); n != 2 {
+		t.Errorf("%d attempts to insert, want 2", n)
+	}
 	lines := w.api.Logs.Find(t, "pseudonymization write repeated")
 	if len(lines) == 0 || lines[0]["constraint"] != "pseudonymization_entry_lookup_key" || lines[0]["level"] != "WARN" {
 		t.Errorf("%d lines of the repeated write, want one at warn with the constraint", len(lines))
@@ -216,6 +227,14 @@ func TestReadIsOfOneMoment(t *testing.T) {
 	w := newWorld(t)
 	w.rec.people("Mario")
 	mario := w.protected(t, "contact-1", "Mario.")
+	// How often the policy of the test is asked during one read that nothing disturbs.
+	w.writeBetween(t, 0)
+	w.protect(t, "contact-1", "Mario.")
+	perRead := w.count(t, `SELECT last_value::int FROM public.test_writes`)
+	w.writeBetween(t, 2*perRead)
+	if got := w.protected(t, "contact-1", "Mario."); got != mario {
+		t.Error("after two repeated reads the answer is another")
+	}
 	asked := w.rec.count.Load()
 	w.writeBetween(t, 1)
 	if got := w.protected(t, "contact-1", "Mario."); got != mario {
@@ -230,6 +249,10 @@ func TestReadIsOfOneMoment(t *testing.T) {
 	w.writeBetween(t, 1000)
 	refused(t, "a write during every read", w.post(t, "/protect", obj{"scope": "contact-1", "texts": []obj{{"text": "Mario."}}}),
 		http.StatusServiceUnavailable, "scope_busy")
+	// Three tries, or a first one and three repeats: the design says both.
+	if n := w.count(t, `SELECT last_value::int FROM public.test_writes`); n < 3*perRead || n > 4*perRead {
+		t.Errorf("%d reads before giving up, want 3 or 4", n/max(perRead, 1))
+	}
 }
 
 // T-1967: a refused call writes nothing, not even the tenant's data key; two calls create one scope together; the
@@ -435,6 +458,34 @@ func TestCallsOfTheKeyService(t *testing.T) {
 	if n := calls(func() { w.protect(t, "contact-1", "Giulia.") }); n != 1 {
 		t.Errorf("a write called the key service %d times, want 1", n)
 	}
+	// The invalidation of the tenant makes the next read call the key service again.
+	keys := &countingKeys{KeyProvider: vaulttest.ProviderFor(t, w.d)}
+	db := w.d.Open(t, store.RoleAdmin)
+	ring, err := vault.NewKeyring(vault.KeyringOptions{Provider: keys, DB: db})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vaultStore := psstore.New(psstore.Options{DB: db, Keys: ring})
+	id, err := tenant.ParseID(w.tid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() int64 {
+		before := keys.calls.Load()
+		if _, _, err := vaultStore.Read(ctxFor(t), id, "contact-1"); err != nil {
+			t.Fatalf("read of the store: %v", err)
+		}
+		return keys.calls.Load() - before
+	}
+	read()
+	if n := read(); n != 0 {
+		t.Errorf("a read with a warm cache called the key service %d times", n)
+	}
+	vaultStore.Invalidate("vault:" + w.tid)
+	if n := read(); n != 1 {
+		t.Errorf("a read after the invalidation called the key service %d times, want 1", n)
+	}
+
 	cold := w.with(newServer(t, w.d, w.rec))
 	var mu sync.Mutex
 	var locked []bool
@@ -557,5 +608,48 @@ func TestBoundOnTextEntries(t *testing.T) {
 	}
 	if got := w.restore(t, "contact-1", first); len(got.Unknown) != 100 {
 		t.Errorf("%d tokens of the first call are unknown, want the 100 that gave way", len(got.Unknown))
+	}
+}
+
+// T-1947, the last limit: an operation that waits on the database ends at its own time, 30 s, with 503
+// unavailable, and writes nothing.
+func TestOperationTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits 30 s")
+	}
+	t.Parallel()
+	w := newWorld(t)
+	w.rec.people("Mario")
+	mario := w.protected(t, "contact-1", "Mario.")
+	before := w.api.SnapshotTenant(t, w.tid)
+	// A lock on the table is not a lock on a scope: nothing but the time of the operation ends the wait.
+	commit, _ := w.holdLock(t, `LOCK TABLE pandokos.pseudonymization_entry IN ACCESS EXCLUSIVE MODE`)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.api.URL+w.url("/restore"),
+		strings.NewReader(`{"scope":"contact-1","texts":["`+mario+`"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+w.owner)
+	start := time.Now()
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("no answer after %s", time.Since(start).Round(time.Second))
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var problem struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&problem); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); resp.StatusCode != http.StatusServiceUnavailable || problem.Code != "unavailable" || took > 35*time.Second {
+		t.Errorf("%d %q after %s", resp.StatusCode, problem.Code, took.Round(time.Second))
+	}
+	commit()
+	if w.api.SnapshotTenant(t, w.tid) != before {
+		t.Error("something was written")
 	}
 }

@@ -3,7 +3,9 @@ package pseudonymization_test
 // No value in any output (design 6): T-1951 and T-1952.
 
 import (
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -70,11 +72,24 @@ func (c canaries) plant(t *testing.T, w *world) (bodies []string) {
 	return bodies
 }
 
-// absent looks for the values in the log, the bodies and every column of every table; the
+// absent looks for the values in the log, the metrics, the spans, the bodies and every column of every table; the
 // scope name and the person's identifier may be in their own columns and nowhere else.
 func (c canaries) absent(t *testing.T, w *world, bodies []string) {
 	t.Helper()
-	all := map[string]string{"the log": w.api.Logs.String(), "the answers": strings.Join(bodies, "\n")}
+	scrape := httptest.NewRecorder()
+	w.metrics.Handler().ServeHTTP(scrape, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	// The search is of something: the module's requests are counted.
+	if !strings.Contains(scrape.Body.String(), "pandokos_pseudonymization_requests") {
+		t.Error("the metrics the module was given count no request of it")
+	}
+	var spans strings.Builder
+	for _, s := range w.spans.Ended() {
+		fmt.Fprintln(&spans, s.Name(), s.Status().Description, s.Attributes())
+		for _, e := range s.Events() {
+			fmt.Fprintln(&spans, e.Name, e.Attributes)
+		}
+	}
+	all := map[string]string{"the log": w.api.Logs.String(), "the answers": strings.Join(bodies, "\n"), "the metrics": scrape.Body.String(), "the spans": spans.String()}
 	for where, text := range all {
 		for i, v := range append(c.values(), c.scope, c.person) {
 			// A describe and a list name the scope to who asks for it.
