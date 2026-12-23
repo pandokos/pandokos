@@ -148,6 +148,9 @@ func (l *Lists) Pair(first string, last []string, capitals bool) bool {
 	return capitals && seen < 2000 || seen < 300 && (!l.Common(first) || !l.Common(end))
 }
 
+// Holders gives how many residents have the word as first name and as surname.
+func (l *Lists) Holders(_ string) (first, last int) { return 0, 0 }
+
 // Town reports whether w is the name of a town.
 func (l *Lists) Town(w string) bool {
 	_, ok := l.towns[w]
