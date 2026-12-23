@@ -77,7 +77,7 @@ func TestPreviousReleaseAndConnections(t *testing.T) {
 	}
 }
 
-// TestPreviousReleaseAndTheModulesEventType is T-1809 and T-1862: the previous release on schema 35. Its gateway and its
+// TestPreviousReleaseAndTheModulesEventType is T-1809 and T-1862: the previous release on schema 36. Its gateway and its
 // administration work, its administration lists a destination that names the event type of credential-broker, and
 // the other types are delivered to it. No OAuth application can be created until the upgrade is complete.
 func TestPreviousReleaseAndTheModulesEventType(t *testing.T) {
@@ -92,8 +92,9 @@ func TestPreviousReleaseAndTheModulesEventType(t *testing.T) {
 	code, out, errs := this.Run(t, w.env, "migrate", "--rolling-only")
 	if code != 0 || !strings.Contains(out, "applied 0031_event_types") || !strings.Contains(out, "applied 0032_renewing_credentials") ||
 		!strings.Contains(out, "applied 0033_organization_secrets") || !strings.Contains(out, "applied 0034_oauth_applications") ||
-		!strings.Contains(out, "applied 0035_connection_lifecycle") {
-		t.Fatalf("migrate --rolling-only: exit %d, want 0031 to 0035 applied\n%s%s", code, out, errs)
+		!strings.Contains(out, "applied 0035_connection_lifecycle") ||
+		!strings.Contains(out, "applied 0036_organization_tenants") {
+		t.Fatalf("migrate --rolling-only: exit %d, want 0031 to 0036 applied\n%s%s", code, out, errs)
 	}
 	admin := this.WithCanaries(w.inst.Canaries).Serve(t, w.env, "--role", "admin")
 	admin.Ready(t)

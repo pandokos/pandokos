@@ -1120,3 +1120,17 @@ it.
   earlier secret learned is not recorded.
 - Definer functions: `connection_consent_record`, `connection_grant_revoke`,
   `connection_revocation_take`, `connection_revocation_finish`, `oauth_application_client`, `connection_hygiene`.
+
+## 30. Migration 0036: the functions by which an organization administers its tenants
+
+`0036_organization_tenants` (kernel) declares `compatible-from 27`; the schema is 36. It replaces the bodies of three
+functions of `0021` and changes no table, no grant and no row.
+
+- `organization_tenant_cancel_deletion` also cancels a deletion that a user of the organization requested. The request
+  of a user of the platform is recorded with the same `requested_by_type` (`user`): a request is the organization's when
+  `requested_by_id` is in `organization_user` for that organization, since before the request. The deletions that were
+  scheduled before the migration follow the same rule.
+- `organization_tenant_create` and `organization_set_state` lock the row of the organization `FOR NO KEY UPDATE` instead
+  of `FOR UPDATE`, and so does the rotation of an organization's key. A writer of the organization's audit log holds the
+  head of the chain and then needs `FOR KEY SHARE` on that row, by the foreign key: `FOR UPDATE` deadlocked with it.
+  **A transaction that locks the row of an organization and writes its audit log uses `FOR NO KEY UPDATE`.**

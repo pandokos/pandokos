@@ -15,18 +15,19 @@ import (
 	"github.com/pandokos/pandokos/test/probe"
 )
 
-// T-1655: the merged list of the binary ends at 34 without a gap and with the probe at 35; 0028 declares
+// T-1655: the merged list of the binary ends at 36 without a gap and with the probe at 37; 0028 declares
 // compatible-from 27; the lint of rolling migrations has no finding; migrations.sum is current.
 func TestMigration0028(t *testing.T) {
 	all, err := module.Migrations(composition.Declared())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 35 || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
+	if len(all) != 36 || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
 		all[30].Name != "event_types" || all[31].Name != "renewing_credentials" ||
-		all[32].Name != "organization_secrets" || all[33].Name != "oauth_applications" || all[34].Name != "connection_lifecycle" {
+		all[32].Name != "organization_secrets" || all[33].Name != "oauth_applications" || all[34].Name != "connection_lifecycle" ||
+		all[35].Name != "organization_tenants" {
 		last := all[len(all)-1]
-		t.Fatalf("%d migrations, the last is %s; want 35, ending with 0033_organization_secrets, 0034_oauth_applications and 0035_connection_lifecycle", len(all), last.ID())
+		t.Fatalf("%d migrations, the last is %s; want 36, ending with 0034_oauth_applications, 0035_connection_lifecycle and 0036_organization_tenants", len(all), last.ID())
 	}
 	for i, m := range all {
 		if m.Version != i+1 {
@@ -49,8 +50,8 @@ func TestMigration0028(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(withProbe) != 36 || withProbe[35].Name != "probe" {
-		t.Errorf("with the probe the list has %d migrations, want 36 ending with the probe", len(withProbe))
+	if len(withProbe) != 37 || withProbe[36].Name != "probe" {
+		t.Errorf("with the probe the list has %d migrations, want 37 ending with the probe", len(withProbe))
 	}
 
 	sum, err := os.ReadFile("migrations.sum")

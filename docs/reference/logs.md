@@ -337,6 +337,13 @@ Fields: `request_id`
 
 A sign-in through the OpenID Connect provider could not finish because the identity provider or the database was away; the user can try again later.
 
+### `transaction ended by a deadlock`
+
+Level: error
+Fields: `request_id`, `operation`, `sqlstate`
+
+PostgreSQL ended the transaction of a request to resolve a deadlock (`40P01`) and the request was answered `503 unavailable`: nothing was written and the caller can repeat it. Report it if it repeats: two operations lock the same rows in different orders.
+
 ### `throttle row not removed after a password reset`
 
 Level: warn

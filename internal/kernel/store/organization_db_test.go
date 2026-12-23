@@ -583,6 +583,115 @@ func TestOrganizationTenantCreateConcurrent(t *testing.T) {
 	}
 }
 
+// TestOrganizationRowLockLetsTheAuditLogThrough is issue 199: while a transaction holds the row of an organization (the
+// creation of a tenant, a change of its state, a rotation of its key), another writes the organization's audit log.
+// The writer holds the head of the chain, which the first needs at its end: waiting for the first would deadlock.
+// What has to run one at a time still waits.
+func TestOrganizationRowLockLetsTheAuditLogThrough(t *testing.T) {
+	t.Parallel()
+	const lockNotAvailable = "55P03"
+	create := func(name string) func(e *orgEnv, org organization.ID, then func(c context.Context, tx store.Tx) error) error {
+		return func(e *orgEnv, org organization.ID, then func(c context.Context, tx store.Tx) error) error {
+			return e.inOrg(e.admin, org, func(c context.Context, tx store.Tx, q *queries.Queries) error {
+				if _, err := tx.Exec(c, `SET LOCAL lock_timeout = '1s'`); err != nil {
+					return err
+				}
+				if _, err := q.CreateOrganizationTenant(c, queries.CreateOrganizationTenantParams{Name: name, TimeZone: "UTC"}); err != nil {
+					return err
+				}
+				return then(c, tx)
+			})
+		}
+	}
+	for name, hold := range map[string]func(e *orgEnv, org organization.ID, then func(c context.Context, tx store.Tx) error) error{
+		"the creation of a tenant": create("lock-first"),
+		"a change of the state": func(e *orgEnv, org organization.ID, then func(c context.Context, tx store.Tx) error) error {
+			return e.inPlatform(e.admin, func(c context.Context, tx store.Tx, q *queries.Queries) error {
+				if _, err := q.SetOrganizationState(c, queries.SetOrganizationStateParams{Organization: org.String(), ToState: "suspended"}); err != nil {
+					return err
+				}
+				return then(c, tx)
+			})
+		},
+		"a rotation of the key": func(e *orgEnv, org organization.ID, then func(c context.Context, tx store.Tx) error) error {
+			return e.inPlatform(e.admin, func(c context.Context, tx store.Tx, q *queries.Queries) error {
+				if _, err := q.LockOrganization(c, org.String()); err != nil {
+					return err
+				}
+				return then(c, tx)
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newOrgEnv(t)
+			org := dbtest.NewOrganization(t, e.d)
+			nothing := func(context.Context, store.Tx) error { return nil }
+			if err := hold(e, org, func(context.Context, store.Tx) error {
+				err := e.inOrg(e.admin, org, func(c context.Context, tx store.Tx, q *queries.Queries) error {
+					if _, err := tx.Exec(c, `SET LOCAL lock_timeout = '1s'`); err != nil {
+						return err
+					}
+					return q.InsertOrganizationAuditEvent(c, queries.InsertOrganizationAuditEventParams{
+						OrganizationID: org.String(), ActorType: "service_account", ActorName: "test", KeyID: "o", Action: "test.lock",
+						ResourceType: "organization", ResourceID: org.String(), Outcome: "success", Detail: "{}"})
+				})
+				if err != nil {
+					t.Errorf("an audit row while the organization is held: %v", err)
+				}
+				wantDBError(t, "the creation of a tenant while the organization is held", create("lock-second")(e, org, nothing), lockNotAvailable, "")
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// TestOrganizationCancelsDeletionOfItsUsers is issue 198: the deletion that a user of the organization requested is the
+// organization's, and one that a user of the platform requested is not, though both are recorded as a user; neither is
+// that of a user of another organization, or of one that became a user of the organization after the request.
+func TestOrganizationCancelsDeletionOfItsUsers(t *testing.T) {
+	t.Parallel()
+	e := newOrgEnv(t)
+	org, other := dbtest.NewOrganization(t, e.d), dbtest.NewOrganization(t, e.d)
+	own, foreign, late := e.d.SeedOrganizationUser(t, org, "own.user"), e.d.SeedOrganizationUser(t, other, "other.user"), e.d.SeedOrganizationUser(t, org, "late.user")
+	platform := e.d.PlatformUser(t, "platform.user", []string{"platform-admin"})
+	e.d.SuperExecReplica(t, "a user made later", `UPDATE pandokos.organization_user SET created_at = now() + interval '1 hour' WHERE user_id = $1::uuid`, late.ID)
+	for name, c := range map[string]struct {
+		by        string
+		cancelled bool
+	}{"own": {own.ID, true}, "foreign": {foreign.ID, false}, "late": {late.ID, false}, "platform": {platform.ID, false}} {
+		id := e.createTenant(org, "cancel-"+name)
+		if err := e.inPlatform(e.admin, func(c2 context.Context, _ store.Tx, q *queries.Queries) error {
+			if _, err := q.SetTenantState(c2, queries.SetTenantStateParams{ID: id.String(), State: "suspended"}); err != nil {
+				return err
+			}
+			_, err := q.InsertTenantDeletion(c2, queries.InsertTenantDeletionParams{TenantID: id.String(), Reason: "r",
+				RequestedByType: "user", RequestedByID: c.by, RequestedByName: "n", RequestID: "q", Grace: store.Interval(24 * time.Hour)})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var done bool
+		err := e.inOrg(e.admin, org, func(c context.Context, _ store.Tx, q *queries.Queries) error {
+			var err error
+			done, err = q.CancelOrganizationTenantDeletion(c, id.String())
+			return err
+		})
+		if c.cancelled {
+			if err != nil || !done {
+				t.Errorf("%s: cancelled %v, %v", name, done, err)
+			}
+			continue
+		}
+		wantDBError(t, name, err, statePrerequisite, "tenant_suspended_by_platform")
+		if n := e.d.Count(t, "SELECT count(*)::int FROM pandokos.tenant_deletion WHERE tenant_id = '"+id.String()+"'"); n != 1 {
+			t.Errorf("%s: the request was removed: %d rows", name, n)
+		}
+	}
+}
+
 // TestOrganizationCancelPlatformDeletion: an organization cancels the deletion it requested, never one that the
 // platform requested.
 func TestOrganizationCancelPlatformDeletion(t *testing.T) {
