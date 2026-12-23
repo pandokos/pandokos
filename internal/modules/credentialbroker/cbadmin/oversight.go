@@ -162,26 +162,23 @@ func (ses *session) destroy(ctx context.Context, c queries.PandokosConnection, s
 	}
 	revocation, discarded := "nothing_to_revoke", false
 	if suspended {
-		// What the view shows is read before the grant goes: a token that the service still honors.
-		held, err := ses.grant(ctx, c)
-		if err != nil {
+		// Whether the service still honors a token is what the deleted row itself says.
+		held, err := ses.q.DiscardConnectionGrant(ctx, c.ID)
+		granted := err == nil
+		if err != nil && !admin.IsNoRowsErr(err) {
 			return "", false, err
 		}
-		if held.HasAccess || held.HasRefresh {
+		if held {
 			revocation = "not_sent"
-		}
-		grants, err := ses.q.DeleteConnectionGrant(ctx, c.ID)
-		if err != nil {
-			return "", false, err
 		}
 		consents, err := ses.q.DeleteConnectionConsent(ctx, c.ID)
 		if err != nil {
 			return "", false, err
 		}
-		if grants > 0 {
+		if granted {
 			detail["grant_discarded"] = true
 		}
-		discarded = grants > 0 || consents > 0
+		discarded = granted || consents > 0
 	} else {
 		_, err := ses.q.GetGrantConsent(ctx, c.ID)
 		if err != nil && !admin.IsNoRowsErr(err) {

@@ -101,6 +101,20 @@ func (q *Queries) DeleteStaleGrant(ctx context.Context, connectionID string) err
 	return err
 }
 
+const discardConnectionGrant = `-- name: DiscardConnectionGrant :one
+DELETE FROM pandokos.connection_grant WHERE connection_id = $1::uuid
+RETURNING (access_id IS NOT NULL OR refresh_id IS NOT NULL)::boolean AS held_token
+`
+
+// The administration, in a tenant where nothing is told to the service: the row as it was deleted says whether it held
+// a token. No row means that there was no grant.
+func (q *Queries) DiscardConnectionGrant(ctx context.Context, connectionID string) (bool, error) {
+	row := q.db.QueryRow(ctx, discardConnectionGrant, connectionID)
+	var held_token bool
+	err := row.Scan(&held_token)
+	return held_token, err
+}
+
 const dropGrantTokens = `-- name: DropGrantTokens :execrows
 UPDATE pandokos.connection_grant g
    SET failure = 'invalid_grant', failed_at = now(), key_version = NULL, access_id = NULL, access_sealed = NULL,

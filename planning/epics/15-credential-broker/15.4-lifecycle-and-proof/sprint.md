@@ -948,5 +948,16 @@ endpoint. The tests are named `TestKeycloak*`: `-run Broker` of the plan matches
 - A second stop of an already stopped connection keeps the first author and reason; a revocation by the other level
   that destroys something writes its own audit row and leaves `stopped` as it was.
 
+**Review, round 1** (no major finding, every deviation above accepted). Four tests were short of their criterion
+and were completed: T-1841 exports a tenant of an organization that also holds a consented connection of an
+application, a started consent and a queued revocation, searches a canary of every type of credential and the stored
+bytes of the sealed columns of all four tables; T-1849 keeps the application's version and a tenant's consent through
+an update that ends nothing; T-1838 has two passes at once over the same records with the log captured (neither fails,
+each record is removed once); `TestJobsRunInTheirProcess` also observes the retention in the worker alone. Smaller:
+the oversight of a tenant that is not active decides `not_sent` or `nothing_to_revoke` from the row its own deletion
+returns (statement `DiscardConnectionGrant`), not from a view read before; the audit reference says that
+`credential_discarded` is always there on `connection.revoke`; the guide states the residual of a consent in flight;
+the function across tenants is also tried in a session with no organization.
+
 **Inherited by the closing of the epic** (§11), besides: the guide for integrators was checked by running its `curl`
 commands against a built instance (the addresses of the external API replaced by a local one).

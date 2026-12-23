@@ -5,6 +5,7 @@ package apitest_test
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,41 +16,121 @@ import (
 
 	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker"
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
 func TestTenantExportOfConnections(t *testing.T) {
 	t.Parallel()
-	api := apitest.New(t)
+	api := apitest.NewPeople(t, apitest.PeopleConfig{Admin: apitest.WithBroker(credentialbroker.Options{RedirectURI: "https://broker.example.test/-/oauth/callback"})})
 	api.DB.CompleteUpgrade(t)
-	tn, key := api.Tenant(t, apitest.UniqueName("export"))
-	base := "/v1/tenants/" + tn.ID
+	org := api.Organization(t, apitest.UniqueName("export"), 10)
+	tid, key := org.Tenant(t, apitest.UniqueName("export"))
+	base := "/v1/tenants/" + tid
 	post := func(method, path string, body any) {
 		t.Helper()
 		if r := api.Do(t, method, base+path, key, body, nil); r.Status >= 300 {
 			t.Fatalf("%s %s: %d %s", method, path, r.Status, r.Body)
 		}
 	}
-	const value = "a-value-of-the-export-of-connections"
-	post("POST", "/connections", map[string]any{"name": "static", "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}})
-	post("PUT", "/connections/static/credential", map[string]any{"secret": value})
-	post("POST", "/connections", map[string]any{"name": "machine", "base_url": "https://api.example.test", "scheme": map[string]any{
-		"type": "oauth2_client_credentials", "token_url": "https://auth.example.test/token", "client_id": "client-1", "scopes": []string{"read"}}})
-	post("PUT", "/connections/machine/credential", map[string]any{"secret": value})
+	// One canary for each credential a connection can hold.
+	var canaries []string
+	canary := func(of string) string {
+		v := "a-canary-of-the-export-" + of
+		canaries = append(canaries, v)
+		return v
+	}
+	for name, scheme := range map[string]map[string]any{
+		"static": {"type": "bearer"},
+		"header": {"type": "api_key_header", "header_name": "x-api-key"},
+		"basic":  {"type": "basic", "username": "alice"},
+		"machine": {"type": "oauth2_client_credentials", "token_url": "https://auth.example.test/token", "client_id": "client-1",
+			"scopes": []string{"read"}},
+	} {
+		value := canary(name)
+		post("POST", "/connections", map[string]any{"name": name, "base_url": "https://api.example.test", "scheme": scheme})
+		post("PUT", "/connections/"+name+"/credential", map[string]any{"secret": value})
+		if name == "basic" {
+			canaries = append(canaries, base64.StdEncoding.EncodeToString([]byte("alice:"+value)))
+		}
+	}
+	if r := org.Do(t, "PUT", "/oauth-applications/app", map[string]any{"base_url": "https://api.example.test/v1",
+		"authorization_url": "https://auth.example.test/authorize", "token_url": "https://auth.example.test/token",
+		"revocation_url": "https://auth.example.test/revoke", "client_id": "client-1", "client_secret": canary("application"),
+		"scopes": []string{"read"}, "enabled": true}, nil); r.Status >= 300 {
+		t.Fatalf("the application: %d %s", r.Status, r.Body)
+	}
+	for _, name := range []string{"consented", "started", "revoked"} {
+		post("POST", "/connections", map[string]any{"name": name, "scheme": map[string]any{"type": "oauth2_authorization_code", "application": "app"}})
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	super := api.Super(t)
-	if _, err := super.Exec(ctx, `INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, key_version, access_id, access_sealed, access_obtained_at, access_expires_at)
-		SELECT tenant_id, id, settings_version, 1, pandokos.uuid_v7(), decode(repeat('5a', 61), 'hex'), now(), now() + interval '1 hour'
-		FROM pandokos.connection WHERE tenant_id = $1::uuid AND name = 'machine'`, tn.ID); err != nil {
+	// The tokens of the three connections that hold one, sealed as the gateway seals them.
+	domain, err := vault.NewDomain("credential-broker", "connection-credentials")
+	if err != nil {
 		t.Fatal(err)
 	}
-	const records = 230 // more than a page
+	sealer, err := vault.NewSealer(api.Keyring, domain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := tenant.ParseID(tid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seal := func(value string) (record string, sealed vault.Sealed) {
+		t.Helper()
+		if err := super.QueryRow(ctx, `SELECT pandokos.uuid_v7()::text`).Scan(&record); err != nil {
+			t.Fatal(err)
+		}
+		if err := api.Admin.WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) (err error) {
+			sealed, err = sealer.Seal(ctx, tx, id, record, secret.New(value))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return record, sealed
+	}
+	for _, name := range []string{"machine", "consented", "revoked"} {
+		accessID, access := seal(canary("access-token-" + name))
+		refreshID, refresh := seal(canary("refresh-token-" + name))
+		if name == "machine" { // the client-credentials grant has no refresh token
+			if _, err := super.Exec(ctx, `INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, key_version, access_id, access_sealed, access_obtained_at, access_expires_at)
+				SELECT tenant_id, id, settings_version, $3, $4::uuid, $5, now(), now() + interval '1 hour'
+				FROM pandokos.connection WHERE tenant_id = $1::uuid AND name = $2`, tid, name, access.KeyVersion, accessID, access.Secret); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if _, err := super.Exec(ctx, `INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, application_version, key_version,
+			refresh_id, refresh_sealed, access_id, access_sealed, access_obtained_at, access_expires_at, consented_at)
+			SELECT c.tenant_id, c.id, c.settings_version, a.version, $3, $4::uuid, $5, $6::uuid, $7, now(), now() + interval '1 hour', now()
+			FROM pandokos.connection c JOIN pandokos.organization_oauth_application a ON a.id = c.application_id
+			WHERE c.tenant_id = $1::uuid AND c.name = $2`, tid, name, access.KeyVersion, refreshID, refresh.Secret, accessID, access.Secret); err != nil {
+			t.Fatal(err)
+		}
+	}
+	post("POST", "/connections/started/consent", nil)
+	post("DELETE", "/connections/revoked/consent", nil) // after the start, which drops the queued revocations of the application
+	const records = 230                                 // more than a page
 	if _, err := super.Exec(ctx, `INSERT INTO pandokos.connection_call (tenant_id, started_at, request_id, connection_id, connection_name, actor_id, actor_name, key_id, method)
 		SELECT $1::uuid, now() - make_interval(secs => n), lpad(n::text, 32, '0'), pandokos.uuid_v7(), 'static', 'account', 'caller', 'key-1', 'GET' FROM generate_series(1, $2::int) n`,
-		tn.ID, records); err != nil {
+		tid, records); err != nil {
 		t.Fatal(err)
+	}
+	sealedTables := []string{"connection_credential", "connection_grant", "connection_consent", "connection_revocation"}
+	for _, table := range sealedTables {
+		var n int
+		if err := super.QueryRow(ctx, `SELECT count(*)::int FROM pandokos.`+table).Scan(&n); err != nil || n == 0 {
+			t.Fatalf("%s holds nothing to search for: %v", table, err)
+		}
 	}
 
 	kinds := slices.Clone(tenantexport.Kinds)
@@ -57,7 +138,7 @@ func TestTenantExportOfConnections(t *testing.T) {
 		kinds = append(kinds, m.ExportKinds()...)
 	}
 	export := func(key, dir string) (tenantexport.Manifest, error) {
-		return tenantexport.Write(ctx, api.Client(key), tn.ID, dir, tenantexport.Options{PandokosVersion: "test", Kinds: kinds})
+		return tenantexport.Write(ctx, api.Client(key), tid, dir, tenantexport.Options{PandokosVersion: "test", Kinds: kinds})
 	}
 	dir := filepath.Join(t.TempDir(), "export")
 	manifest, err := export(key, dir)
@@ -79,8 +160,8 @@ func TestTenantExportOfConnections(t *testing.T) {
 	}
 	connections, calls := read("connections.ndjson"), read("connection_calls.ndjson")
 	text := strings.Join(connections, "\n")
-	if len(connections) != 2 || len(calls) != records {
-		t.Errorf("%d connections and %d records, want 2 and %d", len(connections), len(calls), records)
+	if len(connections) != 7 || len(calls) != records {
+		t.Errorf("%d connections and %d records, want 7 and %d", len(connections), len(calls), records)
 	}
 	for _, member := range []string{`"credential":{`, `"grant":{`, `"name":"static"`, `"name":"machine"`} {
 		if !strings.Contains(text, member) {
@@ -91,11 +172,11 @@ func TestTenantExportOfConnections(t *testing.T) {
 	for _, f := range manifest.Files {
 		counts[f.Name] = strconv.FormatInt(f.Records, 10)
 	}
-	if counts["connections.ndjson"] != "2" || counts["connection_calls.ndjson"] != strconv.Itoa(records) {
+	if counts["connections.ndjson"] != "7" || counts["connection_calls.ndjson"] != strconv.Itoa(records) {
 		t.Errorf("the manifest counts %v", counts)
 	}
 
-	stored := api.DB.StoredBytes(t, "connection_credential", "connection_grant", "tenant_data_key")
+	stored := api.DB.StoredBytes(t, append(sealedTables, "organization_oauth_application", "tenant_data_key")...)
 	if len(stored) == 0 {
 		t.Fatal("no stored value to search for")
 	}
@@ -108,8 +189,10 @@ func TestTenantExportOfConnections(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(string(content), value) {
-			t.Errorf("%s holds the value", e.Name())
+		for _, c := range canaries {
+			if strings.Contains(string(content), c) {
+				t.Errorf("%s holds the canary %s", e.Name(), c)
+			}
 		}
 		for i, s := range stored {
 			if strings.Contains(string(content), s) {
@@ -126,7 +209,7 @@ func TestTenantExportOfConnections(t *testing.T) {
 		}
 	}
 	post("POST", "/roles", map[string]any{"name": "reader-without-records", "permissions": reads})
-	other := api.AsRole(t, tn.ID, "reader-without-records").Key
+	other := api.AsRole(t, tid, "reader-without-records").Key
 	refusedDir := filepath.Join(t.TempDir(), "refused")
 	if _, err := export(other, refusedDir); err == nil || !strings.Contains(err.Error(), "connection") {
 		t.Errorf("without connection_call:read: %v", err)

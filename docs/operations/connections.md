@@ -498,6 +498,10 @@ starts on a stopped connection, and one already at the provider ends with `conne
 that a late one does not end the new consent. A consent started again within a few minutes of a revocation therefore
 cancels the telling of the old token. **The provider's own page is where a consent is ended for certain.**
 
+**A second residual.** A consent whose return is already being exchanged when a revocation from outside commits stores
+nothing only while the stop stands: if the tenant enables the connection within the seconds the exchange takes, the
+consent completes and the connection holds tokens again. Revoke once more if that happens.
+
 Each change is a row of the **tenant's** audit log (`connection.disable`, `connection.revoke`, with the reason and the
 platform or organization principal as actor; [section 7](#7-audit)).
 
@@ -543,7 +547,7 @@ nothing writes none.
 | `connection.update` | name, each changed member as old and new, `credential_discarded` and `grant_discarded` when true, `stop_cleared` (`platform` or `organization`) when it enables a stopped connection |
 | `connection.delete` | name, `base_url`, whether a credential was stored, `grant_discarded` when a grant was held, `service_revocation` when a consent was revoked with it |
 | `connection.disable` | name, `by` (`platform` or `organization`); the reason is the row's |
-| `connection.revoke` | name, `by`, `credential_discarded`, `grant_discarded` when true, `service_revocation` for a connection of an application; the reason is the row's |
+| `connection.revoke` | name, `by`, `credential_discarded` (always present; `false` when no stored credential was destroyed), `grant_discarded` when true, `service_revocation` for a connection of an application; the reason is the row's |
 | `connection_credential.write` | name, fingerprint, hint, key version, `replaced` |
 | `connection_credential.revoke` | name, fingerprint, `grant_discarded` when true |
 | `connection_consent.start` | name, application, `expires_at`, `return_host` (the host only) |

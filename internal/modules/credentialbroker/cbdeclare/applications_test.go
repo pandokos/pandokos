@@ -200,6 +200,35 @@ func TestOrganizationDocumentApplications(t *testing.T) {
 		t.Errorf("the scopes in another order: %s", text)
 	}
 
+	// A tenant of the organization has consented through the application.
+	tid, owner := in.org.Tenant(t, apitest.UniqueName("declare"))
+	if r := in.api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", owner,
+		map[string]any{"name": "person", "scheme": map[string]any{"type": "oauth2_authorization_code", "application": "crm"}}, nil); r.Status != 201 {
+		t.Fatalf("the connection: %d %s", r.Status, r.Body)
+	}
+	ctx := testContext(t)
+	super := in.api.Super(t)
+	if _, err := super.Exec(ctx, `INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, application_version, key_version,
+		access_id, access_sealed, access_obtained_at, access_expires_at, consented_at)
+		SELECT c.tenant_id, c.id, c.settings_version, a.version, 1, pandokos.uuid_v7(), '\x02'::bytea, now(), now() + interval '1 hour', now()
+		FROM pandokos.connection c JOIN pandokos.organization_oauth_application a ON a.id = c.application_id WHERE c.tenant_id = $1::uuid`, tid); err != nil {
+		t.Fatal(err)
+	}
+	// consent is the application's version and whether the tenant's consent still stands at it.
+	consent := func() (version int, stands bool) {
+		t.Helper()
+		if err := super.QueryRow(ctx, `SELECT a.version, EXISTS (SELECT 1 FROM pandokos.connection_grant g JOIN pandokos.connection c
+			ON c.tenant_id = g.tenant_id AND c.id = g.connection_id WHERE c.application_id = a.id AND g.application_version = a.version
+			AND g.settings_version = c.settings_version) FROM pandokos.organization_oauth_application a WHERE a.name = 'crm'`).Scan(&version, &stands); err != nil {
+			t.Fatal(err)
+		}
+		return version, stands
+	}
+	versionBefore, stands := consent()
+	if !stands {
+		t.Fatal("the consent of the test does not stand")
+	}
+
 	// An update keeps the stored secret.
 	read := func() (at, description, auth string) {
 		t.Helper()
@@ -223,6 +252,9 @@ func TestOrganizationDocumentApplications(t *testing.T) {
 	}
 	if at, description, auth := read(); at != setAt || at == "" || description != "Changed" || auth != "post" {
 		t.Errorf("after the update: secret set %q (was %q), description %q, client_auth %q", at, setAt, description, auth)
+	}
+	if version, stands := consent(); version != versionBefore || !stands {
+		t.Errorf("after the update: the application is at version %d (was %d) and the consent stands: %v", version, versionBefore, stands)
 	}
 	// Without the member the client authenticates in the header.
 	if got, text := applicationLines(in.planOrganization(t, strings.Replace(changed, "    client_auth: post\n", "", 1))); !slices.Contains(got, "update oauth_application crm") {

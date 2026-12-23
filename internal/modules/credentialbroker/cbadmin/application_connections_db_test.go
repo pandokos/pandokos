@@ -135,6 +135,15 @@ func TestApplicationConnections(t *testing.T) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
+	if err := db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		n, setting, err := read(tx, ctx, app)
+		if err == nil && (n != 0 || setting != "") {
+			t.Errorf("in a session with no organization: %d rows, app.tenant_id %q", n, setting)
+		}
+		return err
+	}); err != nil {
+		t.Error(err)
+	}
 	if err := db.WithTenant(ctx, tenantOf(t, w.tid), func(ctx context.Context, tx store.Tx) error {
 		n, setting, err := read(tx, ctx, app)
 		if err == nil && (n != 0 || setting != w.tid) {

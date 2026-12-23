@@ -155,6 +155,12 @@ SELECT EXISTS (SELECT 1 FROM pandokos.connection_grant
 -- The administration, when the client secret is revoked.
 DELETE FROM pandokos.connection_grant WHERE connection_id = sqlc.arg(connection_id)::uuid;
 
+-- name: DiscardConnectionGrant :one
+-- The administration, in a tenant where nothing is told to the service: the row as it was deleted says whether it held
+-- a token. No row means that there was no grant.
+DELETE FROM pandokos.connection_grant WHERE connection_id = sqlc.arg(connection_id)::uuid
+RETURNING (access_id IS NOT NULL OR refresh_id IS NOT NULL)::boolean AS held_token;
+
 -- name: ClearGrantFailure :execrows
 -- The administration, when the client secret is written.
 UPDATE pandokos.connection_grant

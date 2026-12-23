@@ -4,9 +4,12 @@ package credentialbroker_test
 // runs it: registered by the module with the pools of the roles of a process, started and cancelled.
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -34,11 +37,15 @@ func (j *jobs) Job(role module.Role, name string, run func(context.Context)) {
 }
 
 // retentionOf registers the module for the roles whose pools are given and returns the retention job, or nil.
-func retentionOf(t *testing.T, keep time.Duration, pools map[module.Role]*store.DB) func(context.Context) {
+func retentionOf(t *testing.T, keep time.Duration, pools map[module.Role]*store.DB, to ...slog.Handler) func(context.Context) {
 	t.Helper()
+	handler := slog.DiscardHandler
+	if len(to) > 0 {
+		handler = to[0]
+	}
 	m := credentialbroker.New(credentialbroker.Options{CallRecordRetention: keep})
 	j := &jobs{}
-	if err := m.Register(module.Kernel{Logger: slog.New(slog.DiscardHandler), DB: pools}, j); err != nil {
+	if err := m.Register(module.Kernel{Logger: slog.New(handler), DB: pools}, j); err != nil {
 		t.Fatal(err)
 	}
 	i := slices.Index(j.names, retentionJob)
@@ -93,7 +100,7 @@ func TestCallRetention(t *testing.T) {
 	(&world{d: d}).must(t, `CREATE TRIGGER test_refuse_delete BEFORE DELETE ON pandokos.connection_call FOR EACH ROW EXECUTE FUNCTION pandokos.test_refuse_delete()`)
 
 	pools := map[module.Role]*store.DB{module.RoleWorker: worker}
-	// Two passes at once: each record is removed once and neither fails.
+	// Two processes with the job, one of whose tenants fails.
 	first, second := retentionOf(t, 48*time.Hour, pools), retentionOf(t, 48*time.Hour, pools)
 	if first == nil || second == nil {
 		t.Fatalf("the worker has no job %q", retentionJob)
@@ -104,6 +111,68 @@ func TestCallRetention(t *testing.T) {
 	})
 	if n := calls(failing); n != 4 {
 		t.Errorf("the tenant whose deletion fails has %d records, want 4", n)
+	}
+}
+
+// lines is the log of the jobs, as they write it.
+type lines struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lines) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+// read returns the lines of the log that are not of information, and the records that the others say were removed.
+func (l *lines) read(t *testing.T) (other []string, removed int) {
+	t.Helper()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, line := range strings.Split(strings.TrimSpace(l.b.String()), "\n") {
+		if line == "" {
+			continue
+		}
+		var v struct {
+			Level   string `json:"level"`
+			Records int    `json:"records"`
+		}
+		if err := json.Unmarshal([]byte(line), &v); err != nil {
+			t.Fatal(err)
+		}
+		if v.Level != "INFO" {
+			other = append(other, line)
+		}
+		removed += v.Records
+	}
+	return other, removed
+}
+
+// Two passes at once over the same records remove each record once, and neither fails.
+func TestCallRetentionTwoAtOnce(t *testing.T) {
+	t.Parallel()
+	d := dbtest.NewMigrated(t)
+	const due = 12_000 // more than two batches
+	first, second := d.SeedTenant(t, "retained-first"), d.SeedTenant(t, "retained-second")
+	aged(t, d, first, due, 49*time.Hour)
+	aged(t, d, second, due, 49*time.Hour)
+	log := &lines{}
+	pools := map[module.Role]*store.DB{module.RoleWorker: d.Open(t, store.RoleWorker)}
+	startJobs(t, retentionOf(t, 48*time.Hour, pools, slog.NewJSONHandler(log, nil)), retentionOf(t, 48*time.Hour, pools, slog.NewJSONHandler(log, nil)))
+	// A pass writes what it removed when it has gone through every tenant.
+	testutil.Eventually(t, 60*time.Second, "both passes have said what they removed", func() bool {
+		_, removed := log.read(t)
+		return removed >= 2*due
+	})
+	time.Sleep(500 * time.Millisecond) // the line of a failure of the pass that ends last
+	other, removed := log.read(t)
+	if len(other) != 0 {
+		t.Errorf("a pass failed: %v", other)
+	}
+	if removed != 2*due {
+		t.Errorf("the passes say they removed %d records, want %d", removed, 2*due)
 	}
 }
 
