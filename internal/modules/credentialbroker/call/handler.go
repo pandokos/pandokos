@@ -81,9 +81,10 @@ const ioGrace = 5 * time.Second
 // refuseTimeout bounds the mark of a token that the external API refused, which the answer waits for.
 const refuseTimeout = 2 * time.Second
 
-// methods are the ones that are forwarded.
+// methods are the ones that are forwarded. PROPFIND (RFC 4918) and REPORT (RFC 3253) read a CalDAV calendar (RFC 4791);
+// the other methods of WebDAV are not forwarded.
 var methods = []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch,
-	http.MethodDelete, http.MethodOptions}
+	http.MethodDelete, http.MethodOptions, "PROPFIND", "REPORT"}
 
 func forwarded(m string) bool { return slices.Contains(methods, m) }
 

@@ -174,6 +174,7 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `kind` | `platform_issuer`, `identity`, `tenant_issuer`, `user`, `federated_users` |
 | `pandokos.ledger.state` | `in_use`, `queued` |
 | `pandokos.egress.reason` | `not_tcp`, `unparsable`, `forbidden_address`, `private_address`, `scheme`, `user_info`, `network_not_allowed` |
+| `http.request.method` of `pandokos.broker.call.duration` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `PROPFIND`, `REPORT`; `_OTHER` for a method that is not forwarded |
 | `pandokos.broker.outcome` | `ok`, `pandokos_error`, `client_cancelled`, `client_error`, `timeout`, `upstream_aborted`, `shutdown_aborted` |
 | `pandokos.broker.status_class` | `2xx`, `3xx`, `4xx`, `5xx`, `none` |
 | `pandokos.error.code` | `unauthenticated`, `invalid_request`, `not_found`, `tenant_suspended`, `forbidden`, `connection_not_found`, `connection_disabled`, `no_credential`, `request_too_large`, `destination_not_allowed`, `upstream_unreachable`, `upstream_timeout`, `unavailable`, `internal`, `renewal_failed`, `consent_required` |

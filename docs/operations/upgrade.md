@@ -306,6 +306,8 @@ the kernel's `0029` roll (section 5). Follow the procedure of a minor upgrade, t
   organization as soon as it is applied.
 - **Connections of an application** (schema 37): the module's `0037` rolls, `compatible-from 27`. It replaces the function
   by which an organization lists the connections that use an application; nothing is to be done.
+- **Methods of a brokered call** (schema 38): the module's `0038` rolls, `compatible-from 27`. It admits `PROPFIND` and
+  `REPORT` in the records of calls; nothing is to be done.
 - **Moves of an organization**: `organization-move rewrap` and `import` now need `--manifest-sha256`, the digest that the
   command before printed ([move guide](organization-move.md#4-the-five-commands)). Both cells are at one version during a
   move, so finish a move that has begun before upgrading, or start it again after.

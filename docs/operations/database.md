@@ -1155,3 +1155,11 @@ functions and changes no table, no grant and no row.
 one function, `organization_oauth_application_connections`, and changes no table, no grant and no row: a consent whose access
 token has no expiry and that has no refresh token now counts as given (`consented: true`), as it does for the tenant. A
 `v0.5` instance that still runs does not call it.
+
+## 32. Migration 0038: two more methods in the record of a call
+
+`0038_connection_call_methods` (`credential-broker`) declares `compatible-from 27`; the schema is 38. It replaces the
+constraint `connection_call_method_valid` of `connection_call` with one that also admits `PROPFIND` and `REPORT`
+([ADR 0099](../adr/0099-the-brokered-call.md)), and changes no row and no grant. The constraint only widens, so what an
+earlier binary writes still passes. PostgreSQL checks the existing records while it holds the lock of the table; an upgrade
+from `v0.5` finds the table empty.

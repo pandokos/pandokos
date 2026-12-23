@@ -28,8 +28,10 @@ for the platform is that the credential of a tenant leaves the process towards a
    under `/-/connections/<connection>[/<rest>][?<query>]`; no provider name can start with `-`. The shell dispatches
    every raw target that starts with `/-/` to the module's handler, wired by the composition root; the module contract
    does not change. The entry exists when `credential-broker.call.enabled` is true, false by default; without it the
-   path answers the gateway's `404 endpoint_not_supported`, as before. `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`
-   and `OPTIONS` are forwarded; `CONNECT`, `TRACE` and every other method get `405`. There is no protocol upgrade, and
+   path answers the gateway's `404 endpoint_not_supported`, as before. `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`,
+   `OPTIONS`, `PROPFIND` and `REPORT` are forwarded; `CONNECT`, `TRACE` and every other method get `405`. The last two are
+   how a program reads a CalDAV calendar (RFC 4918, RFC 3253, RFC 4791), for which there is no standard substitute; the
+   other methods of WebDAV stay refused, and there is no choice of methods by connection. There is no protocol upgrade, and
    interim `1xx` answers are not forwarded.
 2. **The caller's credential** (D-5) is `Authorization: Bearer <Pandokos key or token>` and nowhere else. The
    authenticator, the principal cache, the pin of a silo cell, certificate-bound tokens and the audit of failures are
@@ -173,3 +175,4 @@ data key; a data-plane handler needs components that do not exist when `Register
 - 2026-12-23: sprint 15.4 ([ADR 0101](0101-records-export-and-oversight-of-connections.md)) builds what this record left to it: the read of the records of calls, their kind in the tenant export and their retention.
 - 2026-12-23: accepted by the maintainer after review, for release v0.6.0.
 - 2026-12-23: amended by decision of the maintainer, before v0.6.0 (finding F-43 of the [threat model review](../architecture/threat-model-review-2026-12c.md)): a share of the places for each tenant (points 3, 8 and 9) and the mark that refuses a call that comes back (points 3, 5 and 8).
+- 2026-12-23: amended by decision of the maintainer, before v0.6.0: `PROPFIND` and `REPORT` are forwarded too (point 1), so that a program can read an external CalDAV calendar; migration `0038` admits them in the record of a call. Permissions, the order of the checks, limits and header rules do not change.
