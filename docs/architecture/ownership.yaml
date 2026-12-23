@@ -213,6 +213,13 @@ tables:
     - usage_record_default
     - usage_rollup
     - usage_rollup_state
+  pseudonymization:
+    - pseudonymization_counter
+    - pseudonymization_entry
+    - pseudonymization_person
+    - pseudonymization_person_entry
+    - pseudonymization_scope
+    - pseudonymization_settings
 
 # Since sprint 14.3 both lists are empty and the keys stay, so that a later entry is visible as a change of
 # this file. An entry needs an amendment of ADR 0088.

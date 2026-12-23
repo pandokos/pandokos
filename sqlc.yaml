@@ -5,6 +5,7 @@ sql:
       - internal/kernel/store/migrations/sql
       - internal/modules/llmgateway/migrations/sql
       - internal/modules/credentialbroker/migrations/sql
+      - internal/modules/pseudonymization/migrations/sql
     queries: internal/kernel/store/queries/sql
     gen:
       go:
@@ -37,6 +38,7 @@ sql:
       - internal/kernel/store/migrations/sql
       - internal/modules/llmgateway/migrations/sql
       - internal/modules/credentialbroker/migrations/sql
+      - internal/modules/pseudonymization/migrations/sql
     queries: internal/modules/llmgateway/queries/sql
     gen:
       go:
@@ -69,6 +71,7 @@ sql:
       - internal/kernel/store/migrations/sql
       - internal/modules/llmgateway/migrations/sql
       - internal/modules/credentialbroker/migrations/sql
+      - internal/modules/pseudonymization/migrations/sql
     queries: internal/modules/credentialbroker/queries/sql
     gen:
       go:

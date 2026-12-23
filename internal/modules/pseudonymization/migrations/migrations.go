@@ -1,6 +1,18 @@
 package migrations
 
-import "io/fs"
+import (
+	"embed"
+	"io/fs"
+)
 
-// FS gives the migrations of the module: none yet.
-func FS() fs.FS { return nil }
+//go:embed sql
+var files embed.FS
+
+// FS returns the files of sql/ at the root of the file system, as the module contract hands them to the kernel.
+func FS() fs.FS {
+	sub, err := fs.Sub(files, "sql")
+	if err != nil {
+		panic(err) // the directory is embedded: it cannot be missing
+	}
+	return sub
+}
