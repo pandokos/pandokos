@@ -35,7 +35,8 @@ type loadCallers struct {
 // row; the same without the row is measured beside it. The rows of a tenant are chained under a lock held until the
 // commit. Each case runs for loadFor, whatever b.N is: run it with -benchtime 1x (make bench). The pool has a
 // connection for each caller, so that no caller waits for one, but in the cases named pool10, which have the
-// default size of the pool of the administration process. It asserts no figure.
+// default size of the pool of the administration process. Last, calls that arrive at a fixed rate, whether the
+// earlier ones ended or not: what a tenant that restores that often sees. It asserts no figure.
 func BenchmarkAuditedRestoreLoad(b *testing.B) {
 	d := dbtest.NewMigrated(b)
 	tenants := d.SeedTenants(b, "load", 2)
@@ -87,6 +88,62 @@ func BenchmarkAuditedRestoreLoad(b *testing.B) {
 			b.Run(name, func(b *testing.B) { runLoad(b, c.db, c.load, audited) })
 		}
 	}
+	for _, rate := range []int{50, 100, 200} {
+		b.Run("A_at_"+strconv.Itoa(rate)+"_a_second/audit", func(b *testing.B) { runRate(b, wide, rate, tenantA(0)) })
+	}
+	for _, name := range []string{"B_alone", "B_with_A"} {
+		load := []loadCallers{{"B-", tenants[1], ids[1], 0}}
+		if name == "B_with_A" {
+			load = append(load, loadCallers{"A-", tenants[0], ids[0], 0})
+		}
+		b.Run(name+"_at_100_a_second/audit", func(b *testing.B) { runRate(b, wide, 100, load...) })
+	}
+}
+
+// runRate starts rate calls a second for each tenant at random moments, whether the earlier ones ended or not, and
+// measures each from the moment it was due.
+func runRate(b *testing.B, db *store.DB, rate int, load ...loadCallers) {
+	b.Helper()
+	took := make([][]time.Duration, len(load))
+	var (
+		mu     sync.Mutex
+		wg     sync.WaitGroup
+		failed error
+	)
+	start := time.Now()
+	for i, l := range load {
+		wg.Go(func() {
+			for due := start; due.Sub(start) < loadFor; due = due.Add(time.Duration(rand.ExpFloat64() * float64(time.Second) / float64(rate))) {
+				time.Sleep(time.Until(due))
+				wg.Go(func() {
+					err := restoreOnce(db, l, true)
+					mu.Lock()
+					defer mu.Unlock()
+					took[i] = append(took[i], time.Since(due))
+					failed = errors.Join(failed, err)
+				})
+			}
+		})
+	}
+	wg.Wait()
+	if failed != nil {
+		b.Fatal(failed)
+	}
+	report(b, load, took, time.Since(start))
+}
+
+// report gives the calls a second and the percentiles of each load.
+func report(b *testing.B, load []loadCallers, took [][]time.Duration, elapsed time.Duration) {
+	b.Helper()
+	b.ReportMetric(0, "ns/op")
+	for i, l := range load {
+		slices.Sort(took[i])
+		b.ReportMetric(float64(len(took[i]))/elapsed.Seconds(), l.name+"tx/s")
+		for _, p := range []int{50, 95, 99} {
+			at := took[i][min(len(took[i])-1, len(took[i])*p/100)]
+			b.ReportMetric(float64(at.Microseconds())/1000, l.name+"p"+strconv.Itoa(p)+"-ms")
+		}
+	}
 }
 
 func runLoad(b *testing.B, db *store.DB, load []loadCallers, audited bool) {
@@ -121,15 +178,7 @@ func runLoad(b *testing.B, db *store.DB, load []loadCallers, audited bool) {
 	if failed != nil {
 		b.Fatal(failed)
 	}
-	b.ReportMetric(0, "ns/op")
-	for i, l := range load {
-		slices.Sort(took[i])
-		b.ReportMetric(float64(len(took[i]))/elapsed.Seconds(), l.name+"tx/s")
-		for _, p := range []int{50, 95, 99} {
-			at := took[i][min(len(took[i])-1, len(took[i])*p/100)]
-			b.ReportMetric(float64(at.Microseconds())/1000, l.name+"p"+strconv.Itoa(p)+"-ms")
-		}
-	}
+	report(b, load, took, elapsed)
 }
 
 func restoreOnce(db *store.DB, l loadCallers, audited bool) error {
