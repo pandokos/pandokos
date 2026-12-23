@@ -98,6 +98,35 @@ func (d *Database) superExec(tb testing.TB, what, sql string, args ...any) {
 	d.seedExec(tb, what, sql, args...)
 }
 
+// populateVault gives the tenant a scope with a person, a retired scope and an erased one and, with the placeholders
+// of secrets, entries of which one is a similar word. A database without the tables of the module gets nothing.
+func (d *Database) populateVault(tb testing.TB, id, sfx string, withSecrets bool) {
+	tb.Helper()
+	if d.seedScalar(tb, "populate: has a vault", `SELECT (to_regclass('pandokos.pseudonymization_scope') IS NOT NULL)::text`) != "true" {
+		return
+	}
+	d.superExec(tb, "populate: vault settings", `INSERT INTO pandokos.pseudonymization_settings (tenant_id, scopes, name_key_version) VALUES ($1::uuid, 3, 1)`, id)
+	scope := d.seedScalar(tb, "populate: vault scope", `INSERT INTO pandokos.pseudonymization_scope (tenant_id, name, restore, people)
+		VALUES ($1::uuid, 'pop-' || $2, 'normalized', 1) RETURNING id::text`, id, sfx)
+	d.superExec(tb, "populate: retired scope", `INSERT INTO pandokos.pseudonymization_scope (tenant_id, name, restore, retired_into)
+		VALUES ($1::uuid, 'pop-old-' || $2, 'normalized', $3::uuid)`, id, sfx, scope)
+	d.superExec(tb, "populate: erased scope", `INSERT INTO pandokos.pseudonymization_scope (tenant_id, name_lookup, restore, erased_at)
+		VALUES ($1::uuid, decode(md5($2), 'hex'), 'normalized', now())`, id, sfx)
+	d.superExec(tb, "populate: vault counter", `INSERT INTO pandokos.pseudonymization_counter (tenant_id, scope_id, series, last) VALUES ($1::uuid, $2::uuid, 'name', 2)`, id, scope)
+	person := d.seedScalar(tb, "populate: vault person", `INSERT INTO pandokos.pseudonymization_person (tenant_id, scope_id, external_id, number)
+		VALUES ($1::uuid, $2::uuid, 'person-' || $3, 1) RETURNING id::text`, id, scope, sfx)
+	if !withSecrets {
+		return
+	}
+	const entry = `INSERT INTO pandokos.pseudonymization_entry (tenant_id, id, scope_id, kind, number, role, alias_of, lookup, key_version, sealed)
+		VALUES ($1::uuid, pandokos.uuid_v7(), $2::uuid, 'name', $3, 'given', $4::uuid, decode(md5($5), 'hex'), 1, decode(repeat('00', 61), 'hex')) RETURNING id::text`
+	first := d.seedScalar(tb, "populate: vault entry", entry, id, scope, 1, nil, "1"+sfx)
+	d.seedScalar(tb, "populate: similar word", entry, id, scope, 2, first, "2"+sfx)
+	d.superExec(tb, "populate: vault count", `UPDATE pandokos.pseudonymization_scope SET entries = 2 WHERE id = $1::uuid`, scope)
+	d.superExec(tb, "populate: person entry", `INSERT INTO pandokos.pseudonymization_person_entry (tenant_id, person_id, form, position, entry_id)
+		VALUES ($1::uuid, $2::uuid, 1, 0, $3::uuid)`, id, person, first)
+}
+
 // PopulatedTenant inserts an active tenant with a row in every table of section 5.3 of the design
 // of sprint 6.3 (the foreign-key cases included: a rule scoped to a key and one scoped to a
 // mapping, a started price version, an entry of a platform issuer, a user the tenant manages with
@@ -177,6 +206,9 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 	// A connection stopped from outside the tenant.
 	d.superExec(tb, "populate: stopped connection", `INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme, enabled, stopped_by, stopped_reason, stopped_at)
 		VALUES ($1::uuid, 'stopped-' || $2, 'https://api.example.test', 'bearer', false, 'platform', 'populated', now())`, id, sfx)
+
+	// The vault of pseudonymization.
+	d.populateVault(tb, id, sfx, withSecrets)
 
 	// Configuration (group C).
 	d.SeedPlatformLimit(tb, &tid, "requests_per_minute", 500)

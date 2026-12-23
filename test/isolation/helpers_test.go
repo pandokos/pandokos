@@ -230,8 +230,19 @@ func statements(tbl string, fx Fixture, a, b tenant.ID, keyB string, sess sessio
 	if sess.name == "tenant-a" {
 		list = append(list, statement{name: "move-to-b", sql: `UPDATE ` + tn + ` SET tenant_id = $1::uuid WHERE tenant_id = $2::uuid`, args: []any{bText, a.String()}, check: mustBeDenied})
 	}
+	deleteAll := errOrSuccess
+	if fx.Referenced {
+		// Rows of other fixtures point at these without a cascade: the database may refuse the delete for that.
+		deleteAll = func(t *testing.T, r result, b tenant.ID) {
+			t.Helper()
+			if r.err != nil && sqlstate(r.err) == "23503" {
+				return
+			}
+			errOrSuccess(t, r, b)
+		}
+	}
 	return append(list,
-		statement{name: "delete-all", sql: `DELETE FROM ` + tn, check: errOrSuccess},
+		statement{name: "delete-all", sql: `DELETE FROM ` + tn, check: deleteAll},
 		statement{name: "delete-by-key", sql: `DELETE FROM ` + tn + ` WHERE ` + key + `::text = $1`, args: []any{keyB}, check: errOrNoneAffected},
 		statement{name: "truncate", sql: `TRUNCATE ` + tn, check: mustBeDenied},
 	)
