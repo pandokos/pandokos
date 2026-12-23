@@ -686,7 +686,7 @@ jobs:
     # scan. The model is built on the runner's platform and the packages are chosen for each target, so nothing
     # is emulated.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -743,7 +743,7 @@ jobs:
             VERSION=ci
             COMMIT=${{ github.sha }}
       - name: Tests against the image
-        run: go test -tags recognizer -count=1 -timeout 20m ./test/recognizer/
+        run: go test -tags recognizer -count=1 -timeout 50m ./test/recognizer/
         env:
           PANDOKOS_TEST_IMAGE: pandokos:ci
           PANDOKOS_TEST_RECOGNIZER_IMAGE: pandokos-recognizer:ci

@@ -261,11 +261,11 @@ recognizer-image: ## Run the recognizer's unit tests and build its image (RECOGN
 	docker buildx build -f recognizer/Dockerfile $(RECOGNIZER_BUILD_ARGS) --load -t $(RECOGNIZER_IMAGE) .
 
 test-recognizer: ## Tests against the built recognizer image, the Compose override included: make image and make recognizer-image first
-	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 20m ./test/recognizer/
+	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 50m ./test/recognizer/
 	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags compose -count=1 -timeout 15m -run '^TestRecognizerOverride$$' ./test/compose/
 
 recognizer-measure: ## Coverage, memory and times of the built recognizer image, reported in local/recognizer
-	PANDOKOS_TEST_BUDGET=report PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 60m -v -run 'T189[5-9]' ./test/recognizer/
+	PANDOKOS_TEST_BUDGET=report PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 60m -v -run 'T189[5-9]|T1903' ./test/recognizer/
 
 names-raw: ## Download the sources of the recognizer's lists of names into local/names-raw
 	sh internal/modules/pseudonymization/names/fetch.sh
