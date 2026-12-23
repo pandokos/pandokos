@@ -1998,3 +1998,40 @@
 {"id":"edge-1997","text":"claudia el amran‍i!","style":"edge","entities":[{"start":0,"end":18,"label":"person","tags":["odd character inside"]}]}
 {"id":"edge-1998","text":"Il signor DALL'Rimini (MI) [[PERSON_2]] La dott.ssa DALL'bologna","style":"edge","entities":[{"start":10,"end":21,"label":"address","tags":["apostrophe"]},{"start":52,"end":64,"label":"address","tags":["apostrophe"]}]}
 {"id":"edge-1999","text":"scrive Riccardo Di Steẞfano!","style":"edge","entities":[{"start":7,"end":27,"label":"person","tags":["odd character inside"]}]}
+{"id":"edge-apart-00","text":"abito in via 4 Novembre 12, 20100 Milano","style":"edge","entities":[]}
+{"id":"edge-apart-01","text":"via 1 a 2 b 3 c 4 d 12","style":"edge","entities":[]}
+{"id":"edge-apart-02","text":"via a b c d e 12 n. 5","style":"edge","entities":[]}
+{"id":"edge-apart-03","text":"via Roma n.° 5 bis","style":"edge","entities":[]}
+{"id":"edge-apart-04","text":"via Roma nº 5","style":"edge","entities":[]}
+{"id":"edge-apart-05","text":"contrada ٣ e Mario00000intestatario lotto","style":"edge","entities":[]}
+{"id":"edge-apart-06","text":"v.loª 3 D'Angelo 00000","style":"edge","entities":[]}
+{"id":"edge-apart-07","text":"piazza Verdi 12 n° 3, 2° piano","style":"edge","entities":[]}
+{"id":"edge-apart-08","text":"VİA Roma 12","style":"edge","entities":[]}
+{"id":"edge-apart-09","text":"vıa Roma 12","style":"edge","entities":[]}
+{"id":"edge-apart-10","text":"ſtrada Verdi 3","style":"edge","entities":[]}
+{"id":"edge-apart-11","text":"PIAZZETTA King 4","style":"edge","entities":[]}
+{"id":"edge-apart-12","text":"ſig. Verdi","style":"edge","entities":[]}
+{"id":"edge-apart-13","text":"DOTT.ſſA Porta","style":"edge","entities":[]}
+{"id":"edge-apart-14","text":"Mİ CHIAMO porta","style":"edge","entities":[]}
+{"id":"edge-apart-15","text":"sono İlenia Rossi","style":"edge","entities":[]}
+{"id":"edge-apart-16","text":"il sig. ΟΔΟΣ Rossi","style":"edge","entities":[]}
+{"id":"edge-apart-17","text":"STRAẞE e MARIA ROSSI","style":"edge","entities":[]}
+{"id":"edge-apart-18","text":"Maẞ Rossi","style":"edge","entities":[]}
+{"id":"edge-apart-19","text":"il sig. Ⓐnna conti","style":"edge","entities":[]}
+{"id":"edge-apart-20","text":"signor Ⅰ ⅰ porta","style":"edge","entities":[]}
+{"id":"edge-apart-21","text":"signora ªRosa serra","style":"edge","entities":[]}
+{"id":"edge-apart-22","text":"D'ǅabc e d'ªonio","style":"edge","entities":[]}
+{"id":"edge-apart-23","text":"Dell’OLIO e Dell’olio","style":"edge","entities":[]}
+{"id":"edge-apart-24","text":"Mario² e Maria½ Rossi","style":"edge","entities":[]}
+{"id":"edge-apart-25","text":"Anna① BianchiⅣ","style":"edge","entities":[]}
+{"id":"edge-apart-26","text":"Ⅻ Mario ٣٤ Rossi","style":"edge","entities":[]}
+{"id":"edge-apart-27","text":"via\u001cRoma\u001d12","style":"edge","entities":[]}
+{"id":"edge-apart-28","text":"dott.Mario\u001fRossi","style":"edge","entities":[]}
+{"id":"edge-apart-29","text":"Mario​Rossi\u2028De Luca","style":"edge","entities":[]}
+{"id":"edge-apart-30","text":"via Roma­ 12","style":"edge","entities":[]}
+{"id":"edge-apart-31","text":"localitÀ Fonte 3","style":"edge","entities":[]}
+{"id":"edge-apart-32","text":"sono ʕali Rossi","style":"edge","entities":[]}
+{"id":"edge-apart-33","text":"il sig. 𮯰 Verdi","style":"edge","entities":[]}
+{"id":"edge-apart-34","text":"chiede De La De La De La Rossi","style":"edge","entities":[]}
+{"id":"edge-apart-35","text":"de de de de luca e Lo Lo Greco","style":"edge","entities":[]}
+{"id":"edge-apart-36","text":"sig. de de de de rossi porta","style":"edge","entities":[]}

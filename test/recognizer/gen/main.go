@@ -129,6 +129,28 @@ var (
 		"\u200d", "\u00ad", "\u02bc", "\u0345", "٣", "३", "Ａ", "ａ"}
 )
 
+// apart are texts on which a port of the rules to another language is likely to disagree with the prototype: each
+// holds characters or constructions that the two treat alike only on purpose. They close the set, as written.
+var apart = []string{
+	// A civic number before a word of the name of a street, and "n." with signs between it and the number.
+	"abito in via 4 Novembre 12, 20100 Milano", "via 1 a 2 b 3 c 4 d 12", "via a b c d e 12 n. 5", "via Roma n.° 5 bis", "via Roma nº 5",
+	"contrada \u0663 e Mario00000intestatario lotto", "v.lo\u00aa 3 D'Angelo 00000", "piazza Verdi 12 n\u00b0 3, 2\u00b0 piano",
+	// Letters that match i, s and k when case is ignored, and the Kelvin sign.
+	"V\u0130A Roma 12", "v\u0131a Roma 12", "\u017ftrada Verdi 3", "PIAZZETTA \u212aing 4", "\u017fig. Verdi", "DOTT.\u017f\u017fA Porta", "M\u0130 CHIAMO porta",
+	// Lower case of the dotted I and of a final sigma, and the capital sharp s.
+	"sono \u0130lenia Rossi", "il sig. \u039f\u0394\u039f\u03a3 Rossi", "STRA\u1e9eE e MARIA ROSSI", "Ma\u1e9e Rossi",
+	// What is upper case, lower case or a title beyond the letters.
+	"il sig. \u24b6nna conti", "signor \u2160 \u2170 porta", "signora \u00aaRosa serra", "D'\u01c5abc e d'\u00aaonio", "Dell\u2019OLIO e Dell\u2019olio",
+	// Digits that are no decimal digit keep a word from being a name.
+	"Mario\u00b2 e Maria\u00bd Rossi", "Anna\u2460 Bianchi\u2163", "\u216b Mario \u0663\u0664 Rossi",
+	// Separators that only one language calls white space, and marks and joiners inside words.
+	"via\u001cRoma\u001d12", "dott.\u0085Mario\u001fRossi", "Mario\u200bRossi\u2028De\u00a0Luca", "via Roma\u00ad 12", "localit\u00c0 Fonte 3",
+	// Letters that a newer Unicode moved or added.
+	"sono \u0295ali Rossi", "il sig. \U0002ebf0 Verdi",
+	// Particles that join a name one after the other.
+	"chiede De La De La De La Rossi", "de de de de luca e Lo Lo Greco", "sig. de de de de rossi porta",
+}
+
 // vary changes the letters of a value or what stands between them.
 func vary(r *rand.Rand, v string) (string, string) {
 	pick := func(s []string) string { return s[r.IntN(len(s))] }
@@ -231,6 +253,13 @@ func edge() error {
 			}
 		}
 		line, err := marshal(e)
+		if err != nil {
+			return err
+		}
+		out.Write(line)
+	}
+	for i, text := range apart {
+		line, err := marshal(row{ID: fmt.Sprintf("edge-apart-%02d", i), Style: "edge", Text: text, Entities: []entity{}})
 		if err != nil {
 			return err
 		}
