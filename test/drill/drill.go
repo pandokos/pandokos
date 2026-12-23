@@ -53,6 +53,7 @@ const (
 	Step5d Step = "5.d" // sessions and keys revoked since the backup are valid again
 	Step5e Step = "5.e" // a deletion that was running continues
 	Step5f Step = "5.f" // events after the backup are lost (G-7)
+	Step5g Step = "5.g" // the credentials and tokens of connections are those of the backup (F-41)
 
 	Step61  Step = "6.1"  // the backup and its key
 	Step62  Step = "6.2"  // a backup older than a rotation, the old key kept
@@ -66,7 +67,7 @@ const (
 
 // Steps is every step, in the guide's order.
 var Steps = []Step{Step1a, Step1b, Step41, Step42, Step43, Step44, Step45, Step46, Step47,
-	Step5a, Step5b, Step5c, Step5d, Step5e, Step5f, Step61, Step62, Step63, Step64, Step61s, Step62s, Step63s, Step64s}
+	Step5a, Step5b, Step5c, Step5d, Step5e, Step5f, Step5g, Step61, Step62, Step63, Step64, Step61s, Step62s, Step63s, Step64s}
 
 // The command the suite runs for a step, as the guide shows it under the step's anchor (T-R100
 // compares the two). The name is Cmd and the identifier without its dot. A <placeholder> is

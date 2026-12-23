@@ -30,11 +30,13 @@ const (
 
 const organizationMoveUsage = `usage:
   pandokos organization-move export  --config FILE --user USER --password-file FILE --organization ID --out DIR [-o json]
-  pandokos organization-move rewrap  --config FILE --from-config FILE --bundle DIR [-o json]
-  pandokos organization-move import  --config FILE --user USER --password-file FILE --bundle DIR [-o json]
+  pandokos organization-move rewrap  --config FILE --from-config FILE --bundle DIR --manifest-sha256 DIGEST [-o json]
+  pandokos organization-move import  --config FILE --user USER --password-file FILE --bundle DIR --manifest-sha256 DIGEST [-o json]
   pandokos organization-move verify  --config FILE --user USER --password-file FILE --bundle DIR [-o json]
   pandokos organization-move release --config FILE --user USER --password-file FILE --bundle DIR --confirm NAME
                                  [--discard-platform-events] [--destroy-transit-key] [-o json]
+
+DIGEST is the manifest's, as the command before printed it: export for rewrap, rewrap for import.
 `
 
 // moveFlags are the flags of the five subcommands; each subcommand declares the ones it takes.
@@ -47,6 +49,7 @@ type moveFlags struct {
 	organization string
 	out          string
 	bundle       string
+	digest       string
 	confirm      string
 	discard      bool
 	destroyKey   bool
@@ -77,9 +80,11 @@ func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.W
 	case "rewrap":
 		f.fs.StringVar(&f.fromConfig, "from-config", "", "configuration file of the source cell")
 		f.fs.StringVar(&f.bundle, "bundle", "", "the bundle directory")
+		f.fs.StringVar(&f.digest, "manifest-sha256", "", "the digest of the manifest that export printed (for another rewrap, the one the last rewrap printed)")
 	case "import":
 		database()
 		f.fs.StringVar(&f.bundle, "bundle", "", "the bundle directory")
+		f.fs.StringVar(&f.digest, "manifest-sha256", "", "the digest of the manifest that rewrap printed")
 	case "verify":
 		database()
 		f.fs.StringVar(&f.bundle, "bundle", "", "the bundle directory")
@@ -124,6 +129,13 @@ func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.W
 		}
 	}
 
+	if sub == "rewrap" || sub == "import" {
+		// Before a configuration, a key or a password is read.
+		if err := move.CheckManifestDigest(f.bundle, f.digest); err != nil {
+			return moveError(sub, err, stderr)
+		}
+	}
+
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cfg, code := loadMoveConfig(f.config, environ, stderr)
@@ -144,7 +156,7 @@ func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.W
 			return code
 		}
 		report, err = move.Rewrap(ctx, move.RewrapOptions{Parts: parts, From: from, To: cfg,
-			FromCell: from.Tenancy.CellName, ToCell: cfg.Tenancy.CellName, BundleDir: f.bundle})
+			FromCell: from.Tenancy.CellName, ToCell: cfg.Tenancy.CellName, BundleDir: f.bundle, ManifestSHA256: f.digest})
 	default:
 		target, err2 := f.target(cfg)
 		if err2 != nil {
@@ -155,7 +167,7 @@ func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.W
 		case "export":
 			report, err = move.Export(ctx, move.ExportOptions{Parts: parts, Target: target, Organization: id, OutDir: f.out, Version: buildinfo.Version})
 		case "import":
-			opts := move.ImportOptions{Parts: parts, Target: target, BundleDir: f.bundle, Version: buildinfo.Version}
+			opts := move.ImportOptions{Parts: parts, Target: target, BundleDir: f.bundle, ManifestSHA256: f.digest, Version: buildinfo.Version}
 			provider, closeProvider, perr := move.Providers(ctx, cfg)
 			if perr != nil {
 				fmt.Fprintf(stderr, "pandokos: organization-move import: %v\n", perr)
@@ -176,18 +188,23 @@ func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.W
 			// The release committed; what failed came after it.
 			printMoveReport(sub, r, moveBundle(f), f.output, stdout, stderr)
 		}
-		var refusal *move.Refusal
-		if errors.As(err, &refusal) {
-			fmt.Fprintf(stderr, "pandokos: organization-move %s: refused, nothing was changed\n", sub)
-			for _, r := range refusal.Reasons {
-				fmt.Fprintf(stderr, "refused: %s\n", r)
-			}
-			return moveRefused
-		}
-		fmt.Fprintf(stderr, "pandokos: organization-move %s: %v\n", sub, err)
-		return moveFailed
+		return moveError(sub, err, stderr)
 	}
 	return printMoveReport(sub, report, moveBundle(f), f.output, stdout, stderr)
+}
+
+// moveError prints why a subcommand did not do its work and returns its exit code: a refusal has a line for each reason.
+func moveError(sub string, err error, stderr io.Writer) int {
+	var refusal *move.Refusal
+	if errors.As(err, &refusal) {
+		fmt.Fprintf(stderr, "pandokos: organization-move %s: refused, nothing was changed\n", sub)
+		for _, r := range refusal.Reasons {
+			fmt.Fprintf(stderr, "refused: %s\n", r)
+		}
+		return moveRefused
+	}
+	fmt.Fprintf(stderr, "pandokos: organization-move %s: %v\n", sub, err)
+	return moveFailed
 }
 
 // missing names the flag a subcommand needs and was not given, or returns "".
@@ -198,13 +215,21 @@ func (f *moveFlags) missing(sub string) string {
 		}
 		return ""
 	}
+	digest := func() string {
+		if f.digest != "" && !move.ValidDigest(f.digest) {
+			return "--manifest-sha256 is the 64 hexadecimal digits that the command before printed"
+		}
+		return need("manifest-sha256", f.digest)
+	}
 	var checks []string
 	switch sub {
 	case "export":
 		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("organization", f.organization), need("out", f.out)}
 	case "rewrap":
-		checks = []string{need("config", f.config), need("from-config", f.fromConfig), need("bundle", f.bundle)}
-	case "import", "verify":
+		checks = []string{need("config", f.config), need("from-config", f.fromConfig), need("bundle", f.bundle), digest()}
+	case "import":
+		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("bundle", f.bundle), digest()}
+	case "verify":
 		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("bundle", f.bundle)}
 	case "release":
 		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("bundle", f.bundle), need("confirm", f.confirm)}

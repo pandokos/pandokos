@@ -669,7 +669,7 @@ func TestUpgradePolicy(t *testing.T) {
 			}
 			seen++
 			text, _ := os.ReadFile(p)
-			for _, pattern := range []string{`\(\.\./architecture/(threat-model-review-\d{4}-\d{2}[a-z]?\.md)`, `\(\.\./operations/(restore-drill-\d{4}-\d{2}\.md)`} {
+			for _, pattern := range []string{`\(\.\./architecture/(threat-model-review-\d{4}-\d{2}[a-z]?\.md)`, `\(\.\./operations/(restore-drill-\d{4}-\d{2}[a-z]?\.md)`} {
 				links := regexp.MustCompile(pattern).FindAllStringSubmatch(string(text), -1)
 				if len(links) == 0 {
 					t.Errorf("%s links no record of %s", relPath(t, p), pattern)

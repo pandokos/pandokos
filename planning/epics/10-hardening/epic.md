@@ -50,18 +50,15 @@ Requirements: GW-17, OPS-11 (tested), both at the organization level too.
   forbidden for every class of endpoint, instead of listing metadata addresses one by one; the signature of the
   release tag, if the workflow does not verify it by then; and, with the pending-password gap below, the open
   items of the record.
-- Carried forward from the review of December 2026 (F-30, [record](../../../docs/architecture/threat-model-review-2026-12.md)):
-  the manifest of a tenant-move bundle is authenticated. `import` requires the digest of the manifest as
-  exported (from the export's output or the source's platform log), and `rewrap` keeps the exported manifest
-  beside the new one, so that every file but the data keys is checked against what the source wrote; or the
-  export authenticates the manifest with a key the two cells share. Until then the integrity of a bundle
-  between `export` and `import` is the operator's custody.
-- Carried forward from the review of release v0.5.0 (F-33 and F-39, [record](../../../docs/architecture/threat-model-review-2026-12b.md)):
+- Closed in v0.6.0, no longer carried: the manifest of a move bundle (F-30 of the
+  [review of December 2026](../../../docs/architecture/threat-model-review-2026-12.md), F-39 and F-42). `rewrap` and `import`
+  require the digest that the command before printed ([ADR 0085](../../../docs/adr/0085-moving-a-tenant-between-cells.md),
+  last amendment). The assessment reads it with the rest. Also closed there: the share of brokered calls for each tenant
+  (F-43) and the list of an application's connections (F-44). A share for an organization is not built.
+- Carried forward from the review of release v0.5.0 (F-33, [record](../../../docs/architecture/threat-model-review-2026-12b.md)):
   two cells or installations that share a key service, mount and prefix share the key of an organization, and
   `organization-move release --destroy-transit-key` at the source destroys the key the destination uses. `release`
   refuses the destruction when the destination's receipt shows the same key, or the name of a key carries the cell.
-  The authentication of the manifest (F-30) covers the bundle of an organization, which carries its accounts and its
-  sign-in provider.
 - The scope of the assessment includes `credential-broker` (connections, presentation schemes, the egress
   of tenant-chosen addresses) and `pseudonymization` (the token vault, the restore permission, detection,
   the recognizer and its image, restoration of streamed answers, the export of the text of protected calls), and the kernel boundary itself (the import rule, key domains).
@@ -92,6 +89,20 @@ Requirements: SEC-09, IAM-17; SEC-05 (reviewed again, the two modules included).
 Requirements: OPS-10 (tested, repeated), OPS-13 (in force), ORG-28 (removal).
 
 Exit for the epic: the acceptance criteria of R8 in the requirements.
+
+## Open points carried from epic 8
+
+Left open by [epic 8](../08-scale-out/epic.md) and assigned here by the maintainer on 2026-12-23; they are
+taken up when this epic is designed, which also places each in a sprint. The decisions they come from are in
+the [record of epic 8](../../../docs/history/epic-08-scale-out/README.md).
+
+- Publication of the Helm chart in a registry (8.2).
+- Reload of the listener certificate without a restart (8.2, O-7).
+- Kubernetes authentication to the key service (8.2, O-8).
+- Valkey Cluster (8.1, O-11): decided for after 1.0, with an issue that does not exist yet.
+- A warning before a certificate authority of a trusted issuer expires (8.4, O-5).
+- `certificate_bound` in the usage events and reports (8.4, O-4).
+- A move of a tenant's cell with the tenant in service, and certificate revocation lists (8.3, section 11).
 
 ## Risks
 

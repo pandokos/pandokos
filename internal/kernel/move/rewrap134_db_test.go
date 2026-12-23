@@ -63,7 +63,7 @@ func (c *cell) activeKEK(t *testing.T) string {
 func (c *cell) rewrapOrganization(t *testing.T, from *cell, dir string) (*move.RewrapReport, error) {
 	t.Helper()
 	return move.Rewrap(context.Background(), move.RewrapOptions{Parts: moveParts(), From: from.config(t), To: c.config(t),
-		FromCell: "source", ToCell: "destination", BundleDir: dir})
+		FromCell: "source", ToCell: "destination", BundleDir: dir, ManifestSHA256: manifestDigest(t, dir)})
 }
 
 // TestOrganizationRewrap is T-1597: the organization keys cross from one local key to another; the versions and the

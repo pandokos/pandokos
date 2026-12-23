@@ -250,10 +250,60 @@ func (m *Manifest) validate() error {
 // ReadManifest reads and strictly decodes DIR/manifest.json and returns it with its SHA-256 digest, the
 // name of the bundle in every audit row.
 func ReadManifest(dir string) (m *Manifest, sha256Hex string, err error) {
+	b, err := readManifestFile(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	return decodeManifest(b)
+}
+
+// readGivenManifest is ReadManifest for a manifest that must have the digest the operator was given by the command
+// before: the bytes are compared before anything of them is read. The manifest names the digest of every file, so
+// the digest given binds the whole bundle to what that command wrote.
+func readGivenManifest(dir, given string) (m *Manifest, sha256Hex string, err error) {
+	b, err := readManifestFile(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := checkGiven(b, given); err != nil {
+		return nil, "", err
+	}
+	return decodeManifest(b)
+}
+
+// CheckManifestDigest refuses the bundle at dir when its manifest does not have the digest the operator was given. The
+// commands ask it before they read a configuration, a key or a password; Rewrap and Import ask again, of the bytes
+// they use.
+func CheckManifestDigest(dir, given string) error {
+	b, err := readManifestFile(dir)
+	if err != nil {
+		return err
+	}
+	return checkGiven(b, given)
+}
+
+// ValidDigest says whether s is written as the commands print a digest.
+func ValidDigest(s string) bool { return reHexDigest.MatchString(s) }
+
+func checkGiven(manifest []byte, given string) error {
+	if !ValidDigest(given) {
+		return errors.New("the digest of the manifest, as the command before printed it, is required")
+	}
+	if sumHex(manifest) != given {
+		return &Refusal{Reasons: []string{"the manifest does not have the digest given: the bundle is not the one that the command before wrote (the digest is the one export printed for rewrap, and the one rewrap printed for import or for another rewrap); if it is, the bundle was changed: export again"}}
+	}
+	return nil
+}
+
+func readManifestFile(dir string) ([]byte, error) {
 	b, err := os.ReadFile(filepath.Join(dir, manifestFile)) //nolint:gosec // the bundle is the operator's
 	if err != nil {
-		return nil, "", fmt.Errorf("cannot read the manifest: %w", err)
+		return nil, fmt.Errorf("cannot read the manifest: %w", err)
 	}
+	return b, nil
+}
+
+func decodeManifest(b []byte) (m *Manifest, sha256Hex string, err error) {
 	var head struct {
 		Format string `json:"format"`
 	}
@@ -272,8 +322,7 @@ func ReadManifest(dir string) (m *Manifest, sha256Hex string, err error) {
 	if err := m.validate(); err != nil {
 		return nil, "", err
 	}
-	sum := sha256.Sum256(b)
-	return m, hex.EncodeToString(sum[:]), nil
+	return m, sumHex(b), nil
 }
 
 // WriteManifest writes DIR/manifest.json (mode 0600) through a temporary name and returns its SHA-256
@@ -414,13 +463,46 @@ func fileOf(files []File, table string) (File, bool) {
 	return File{}, false
 }
 
-// readFile reads a file of the bundle by its path in the manifest.
+// fileAt returns the entry of the file at a path, the organization's or a tenant's.
+func (m *Manifest) fileAt(path string) (File, error) {
+	lists := [][]File{m.Organization.Files}
+	for _, t := range m.Tenants {
+		lists = append(lists, t.Files)
+	}
+	for _, files := range lists {
+		for _, f := range files {
+			if f.File == path {
+				return f, nil
+			}
+		}
+	}
+	return File{}, fmt.Errorf("%s is not in the manifest", path)
+}
+
+// readRows is ReadRows for a file of the manifest, whose digest the bytes read must have.
+func (m *Manifest) readRows(dir, path string) ([]Row, error) {
+	f, err := m.fileAt(path)
+	if err != nil {
+		return nil, err
+	}
+	return readRowsOf(dir, f)
+}
+
+// readFile reads a file of the bundle by its path in the manifest. The bytes returned have the digest of f, when it has
+// one: checkFiles read the file before, and it can have been replaced since.
 func readFile(dir string, f File) ([]byte, error) {
 	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f.File))) //nolint:gosec // the bundle is the operator's
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the file of %s: %w", f.Table, err)
 	}
+	if f.SHA256 != "" && sumHex(b) != f.SHA256 {
+		return nil, digestError(f)
+	}
 	return b, nil
+}
+
+func digestError(f File) error {
+	return fmt.Errorf("%s does not have the digest the manifest gives it", f.File)
 }
 
 func sumHex(b []byte) string {
@@ -465,7 +547,7 @@ func checkDirectory(dir, sub string, files []File) error {
 			return fmt.Errorf("cannot read %s: %w", f.File, err)
 		}
 		if hex.EncodeToString(h.Sum(nil)) != f.SHA256 {
-			return fmt.Errorf("%s does not have the digest the manifest gives it", f.File)
+			return digestError(f)
 		}
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, filepath.FromSlash(sub), tablesDir))

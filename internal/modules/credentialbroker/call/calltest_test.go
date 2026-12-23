@@ -384,7 +384,7 @@ func newBroker(t testing.TB, api *fakeAPI, mutate ...func(*call.Options)) *broke
 	o := call.Options{
 		Logger: slog.New(slog.NewJSONHandler(b.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Authenticator: b.auth, Failures: b.failures,
 		Connections: b.conns, Recorder: b.rec, Public: b.guard.Transport(false), Private: b.guard.Within(loopback),
-		Timeout: 5 * time.Second, MaxDuration: 30 * time.Second, MaxRequestBodyBytes: 1 << 20, MaxConcurrent: 128,
+		Timeout: 5 * time.Second, MaxDuration: 30 * time.Second, MaxRequestBodyBytes: 1 << 20, MaxConcurrent: 128, MaxConcurrentPerTenant: 128,
 		Tracer: b.tracer, Metrics: b.metrics,
 	}
 	for _, m := range mutate {

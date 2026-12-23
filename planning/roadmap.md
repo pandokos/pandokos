@@ -108,7 +108,7 @@ flowchart LR
 | 12.2 | Threat model review and fuzzing | The threat model checked against the code as built; fuzzing of the network parsers in CI | done |
 | 12.3 | Restore drill and upgrade policy | A restore from backups, including loss of the key-encryption key; upgrade policy and tested upgrade; an instance defined by configuration alone; [drill record](../docs/operations/restore-drill-2026-11.md) | done |
 | | **v0.4.0 — Scale-out** | | |
-| **8** | **[Scale-out and deployment](epics/08-scale-out/epic.md)** | | |
+| **8** | **[Scale-out and deployment](epics/08-scale-out/epic.md)** | | done |
 | 8.1 | Shared counters | Valkey counter store; replicas behind a load balancer in Compose (HAProxy and Traefik); consistency tests; [replicas guide](../docs/operations/replicas.md) | done |
 | 8.2 | Kubernetes and split roles | Helm chart; gateway, admin and worker as separate deployments; the mechanism of rolling minor upgrades and the rolling traffic test; which role loads period counters from the ledger and which folds and sweeps; [Kubernetes guide](../docs/operations/kubernetes.md) | done |
 | 8.3 | Cells and mutual TLS | Pinned silo cell; bridge routing guide; tenant move procedure; [cells guide](../docs/operations/cells.md), [move guide](../docs/operations/tenant-move.md) | done |

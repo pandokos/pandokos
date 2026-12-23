@@ -148,13 +148,13 @@ func TestBrokerPrivateNetworks(t *testing.T) {
 				}
 			}
 		}
-		if hyphens != 9 {
-			t.Errorf("%d keys with a hyphen, want 9", hyphens)
+		if hyphens != 10 {
+			t.Errorf("%d keys with a hyphen, want 10", hyphens)
 		}
 	})
 }
 
-// T-1742: the five keys of the brokered call: their variables, types, defaults, bounds and scope; max_duration below
+// T-1742: the six keys of the brokered call: their variables, types, defaults, bounds and scope; max_duration below
 // timeout is refused naming both; the descriptions say what the operator must know.
 func TestBrokerCallKeys(t *testing.T) {
 	const prefix = "credential-broker.call."
@@ -167,6 +167,7 @@ func TestBrokerCallKeys(t *testing.T) {
 		{name: "max_duration", def: "5m", low: "1m", high: "1h", refused: []string{"999ms", "1h1s", "0"}},
 		{name: "max_request_body_bytes", def: "10485760", low: "1", high: "1073741824", refused: []string{"0", "-1", "1073741825", "1MB"}},
 		{name: "max_concurrent", def: "128", low: "1", high: "10000", refused: []string{"0", "10001", "many"}},
+		{name: "max_concurrent_per_tenant", def: "32", low: "1", high: "10000", refused: []string{"0", "10001", "many"}},
 	}
 	variable := func(name string) string { return "PANDOKOS_CREDENTIAL_BROKER_CALL_" + strings.ToUpper(name) }
 	// value is the effective value of a key, under its name, as the file spells it.

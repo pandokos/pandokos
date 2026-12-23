@@ -28,6 +28,7 @@ type organizationMove struct {
 	from, to *topology.World
 	pin      []string
 	bundle   string
+	digest   string // of the manifest, as the last export or rewrap printed it
 	outputs  [][]byte
 }
 
@@ -61,16 +62,20 @@ func (m *organizationMove) must(w *topology.World, extra []string, args ...strin
 
 func (m *organizationMove) export(orgID string) string {
 	user, pw := m.user(m.from)
-	return m.must(m.from, nil, "export", "--config", m.from.ConfigFile(), "--user", user, "--password-file", pw, "--organization", orgID, "--out", m.bundle, "-o", "json")
+	out := m.must(m.from, nil, "export", "--config", m.from.ConfigFile(), "--user", user, "--password-file", pw, "--organization", orgID, "--out", m.bundle, "-o", "json")
+	m.digest = PrintedDigest(m.t, out)
+	return out
 }
 
 func (m *organizationMove) rewrap() string {
-	return m.must(m.to, nil, "rewrap", "--from-config", m.from.ConfigFile(), "--config", m.to.ConfigFile(), "--bundle", m.bundle)
+	out := m.must(m.to, nil, "rewrap", "--from-config", m.from.ConfigFile(), "--config", m.to.ConfigFile(), "--bundle", m.bundle, "--manifest-sha256", m.digest)
+	m.digest = PrintedDigest(m.t, out)
+	return out
 }
 
 func (m *organizationMove) importIn() (int, string, string) {
 	user, pw := m.user(m.to)
-	return m.run(m.to, m.pin, "import", "--config", m.to.ConfigFile(), "--user", user, "--password-file", pw, "--bundle", m.bundle)
+	return m.run(m.to, m.pin, "import", "--config", m.to.ConfigFile(), "--user", user, "--password-file", pw, "--bundle", m.bundle, "--manifest-sha256", m.digest)
 }
 
 func (m *organizationMove) release(name string) string {

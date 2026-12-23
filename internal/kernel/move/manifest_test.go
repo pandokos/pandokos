@@ -12,8 +12,8 @@ import (
 // TestBundleFileDigests is T-1299: checkFiles, which import, verify, re-wrap and release run before anything else,
 // refuses a bundle whose table file does not have the digest the manifest gives it, lacks a file of the manifest, or
 // holds a file the manifest does not name, in the organization's directory or in a tenant's, or a directory of a
-// tenant the manifest does not name. It holds the files to the manifest only: the manifest itself is not
-// authenticated (TM-86).
+// tenant the manifest does not name. It holds the files to the manifest only: the manifest is held by
+// the digest the operator carries (TM-86, TestManifestDigestGiven).
 func TestBundleFileDigests(t *testing.T) {
 	t.Parallel()
 	bundle := func(t *testing.T) (string, *Manifest) {

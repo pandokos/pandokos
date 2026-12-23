@@ -304,6 +304,11 @@ the kernel's `0029` roll (section 5). Follow the procedure of a minor upgrade, t
 - **Corrections for organizations** (schema 36): the kernel's `0036` rolls, `compatible-from 27`. It replaces four
   functions; nothing is to be done. The deletions already scheduled by a user of an organization can be cancelled by the
   organization as soon as it is applied.
+- **Connections of an application** (schema 37): the module's `0037` rolls, `compatible-from 27`. It replaces the function
+  by which an organization lists the connections that use an application; nothing is to be done.
+- **Moves of an organization**: `organization-move rewrap` and `import` now need `--manifest-sha256`, the digest that the
+  command before printed ([move guide](organization-move.md#4-the-five-commands)). Both cells are at one version during a
+  move, so finish a move that has begun before upgrading, or start it again after.
 
 `pandokos migrate` on an empty database records the completion itself.
 
@@ -409,7 +414,7 @@ The minimum is PostgreSQL 16, and every major from 16 to the latest stable, 19, 
 ([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)): CI runs the whole suite on 16 and on 19 on
 every change, and on 17 and 18 every night and in each pull request that updates them. A move to a later major is the database's own procedure; the audit
 chains stay verifiable across it (the drill restores a dump of 16 into the latest major and verifies both; the
-[drill record](restore-drill-2026-12.md) names the majors it ran on). The Compose reference deployment runs
+[drill record](restore-drill-2026-12b.md) names the majors it ran on). The Compose reference deployment runs
 PostgreSQL 19 from v0.4.0 (18 in v0.3, 16 before). **An installation made with an earlier reference must move its
 database before `docker compose up` with the new files**: from 18, the
 [procedure of the Compose guide](compose.md#moving-an-installation-from-postgresql-18-to-19); from 16, the

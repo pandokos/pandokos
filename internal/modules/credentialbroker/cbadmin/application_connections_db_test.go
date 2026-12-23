@@ -63,6 +63,19 @@ func TestApplicationConnections(t *testing.T) {
 	stale := w.connect(t, "stale", "crm-app")
 	w.consented(t, stale.ID, true)
 	w.exec(t, `UPDATE pandokos.connection_grant SET application_version = application_version + 1 WHERE connection_id = $1::uuid`, stale.ID)
+	// F-44: a token with no expiry and no refresh token is a consent that works; one that expired is not.
+	endless := w.connect(t, "endless", "crm-app")
+	w.consented(t, endless.ID, false)
+	w.exec(t, `UPDATE pandokos.connection_grant SET access_expires_at = NULL WHERE connection_id = $1::uuid`, endless.ID)
+	ended := w.connect(t, "ended", "crm-app")
+	w.consented(t, ended.ID, false)
+	w.exec(t, `UPDATE pandokos.connection_grant SET access_expires_at = now() - interval '1 second' WHERE connection_id = $1::uuid`, ended.ID)
+	for name, status := range map[string]string{"endless": "ready", "ended": "consent_required"} {
+		var view connectionJSON
+		if w.do(t, "GET", w.path(name), nil).JSON(t, &view); view.Status != status {
+			t.Errorf("the tenant reads %s as %q, want %q", name, view.Status, status)
+		}
+	}
 	w.connect(t, "bare", "crm-app")
 	w.connect(t, "mail", "mail-app")
 	w.create(t, body("static"))
@@ -78,7 +91,8 @@ func TestApplicationConnections(t *testing.T) {
 	foreign.connect(t, "crm", "crm-app")
 
 	want := []applicationConnection{
-		{w.tid, "bare", false, false}, {w.tid, "crm", true, true}, {w.tid, "stale", true, false}, {second, "crm", true, false},
+		{w.tid, "bare", false, false}, {w.tid, "crm", true, true}, {w.tid, "stale", true, false},
+		{w.tid, "endless", true, true}, {w.tid, "ended", true, false}, {second, "crm", true, false},
 	}
 	slices.SortStableFunc(want, func(a, b applicationConnection) int { return strings.Compare(a.TenantID, b.TenantID) })
 	for _, limit := range []int{1, 2, 9} {
@@ -124,7 +138,7 @@ func TestApplicationConnections(t *testing.T) {
 	for what, c := range map[string]struct {
 		id   string
 		want int
-	}{"the organization's": {app, 4}, "a foreign one": {theirs, 0}} {
+	}{"the organization's": {app, 6}, "a foreign one": {theirs, 0}} {
 		if err := db.WithOrganization(ctx, org, func(ctx context.Context, tx store.Tx) error {
 			n, setting, err := read(tx, ctx, c.id)
 			if err == nil && (n != c.want || setting != "") {

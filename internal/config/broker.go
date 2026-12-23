@@ -46,13 +46,15 @@ type CredentialBrokerCall struct {
 	MaxDuration         Duration `yaml:"max_duration"` // the whole call
 	MaxRequestBodyBytes int64    `yaml:"max_request_body_bytes"`
 	MaxConcurrent       int      `yaml:"max_concurrent"` // calls in flight in one instance
+	// MaxConcurrentPerTenant is the share of one tenant in MaxConcurrent; a larger value counts as MaxConcurrent.
+	MaxConcurrentPerTenant int `yaml:"max_concurrent_per_tenant"`
 	// RecordRetention is how long the worker keeps the records of calls.
 	RecordRetention Duration `yaml:"record_retention"`
 }
 
 func defaultBrokerCall() CredentialBrokerCall {
 	return CredentialBrokerCall{Timeout: Duration(time.Minute), MaxDuration: Duration(5 * time.Minute),
-		MaxRequestBodyBytes: 10 << 20, MaxConcurrent: 128, RecordRetention: Duration(2160 * time.Hour)}
+		MaxRequestBodyBytes: 10 << 20, MaxConcurrent: 128, MaxConcurrentPerTenant: 32, RecordRetention: Duration(2160 * time.Hour)}
 }
 
 func defaultBrokerOAuth() CredentialBrokerOAuth {
@@ -80,6 +82,8 @@ func brokerKeys() []keyDef {
 			}),
 		serveDef("credential-broker.call.max_concurrent", "integer", "128", "Brokered calls in flight in one instance, above which a call gets 503; 1 to 10000",
 			setInt(func(c *Config) *int { return &c.CredentialBroker.Call.MaxConcurrent })),
+		serveDef("credential-broker.call.max_concurrent_per_tenant", "integer", "32", "Brokered calls of one tenant in flight in one instance, above which a call of that tenant gets 503; 1 to 10000, and never more than credential-broker.call.max_concurrent, which a larger value counts as",
+			setInt(func(c *Config) *int { return &c.CredentialBroker.Call.MaxConcurrentPerTenant })),
 		serveDef("credential-broker.call.record_retention", "duration", "2160h", "How long the records of brokered calls are kept, after which the worker removes them; 24h to 87600h, whole hours",
 			setDuration(func(c *Config) *Duration { return &c.CredentialBroker.Call.RecordRetention })),
 		serveDef("credential-broker.oauth.token_timeout", "duration", "10s", "Time allowed to one token request of a connection whose credential is renewed; 1s to 60s",
@@ -131,6 +135,9 @@ func validateBrokerCall(c *CredentialBrokerCall) []Problem {
 	}
 	if c.MaxConcurrent < 1 || c.MaxConcurrent > 10000 {
 		add("max_concurrent", "must be between 1 and 10000")
+	}
+	if c.MaxConcurrentPerTenant < 1 || c.MaxConcurrentPerTenant > 10000 {
+		add("max_concurrent_per_tenant", "must be between 1 and 10000")
 	}
 	switch d := time.Duration(c.RecordRetention); {
 	case d < 24*time.Hour || d > 87600*time.Hour:

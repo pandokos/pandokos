@@ -86,16 +86,16 @@ version is **retired and every copy of its file destroyed**. See "Rotating the k
 ## 5. What its loss means
 
 If the key file is lost and no copy exists, the sealed secrets can never be opened again, so
-every tenant must re-enter its provider credentials, and rotate the signing secret of each event destination.
-Nothing else is lost. The recovery is run by the drill of the [backup guide](backup-and-restore.md)
-([record](restore-drill-2026-11.md)).
+every tenant must re-enter its provider credentials and those of its connections, and rotate the signing secret of each
+event destination, and every organization must write the client secrets of its applications again. Nothing else is lost. The recovery is run by the drill of the [backup guide](backup-and-restore.md)
+([record](restore-drill-2026-12b.md)).
 
 | Lost | Comes back | Cannot be recovered | The owner (tenant) must | The operator must |
 |---|---|---|---|---|
 | Nothing but time: backup and its key | everything as of the backup | usage, audit rows, events and administration after the backup | redo administration done after the backup | request again the deletions completed after the backup; revoke again what was revoked after it; reset pull cursors |
-| The key of an old backup's version | everything else | the provider credentials and signing secrets sealed under that version | enter each provider credential again; rotate each destination's signing secret and enable it | run the recovery script for the version; activate a new key |
-| The key entirely | tenants, identities, keys, roles, limits, prices, usage, audit, credential metadata, destinations' configuration | every provider credential, every signing secret | the same, every tenant | the same, for every version |
-| One tenant's data key row | everything else | that tenant's credentials and signing secrets | the same, that tenant | nothing |
+| The key of an old backup's version | everything else | the provider credentials, the signing secrets, and the credentials, tokens and consents of connections sealed under that version; the client secrets of applications under an organization key it wrapped | enter each provider credential again; rotate each destination's signing secret and enable it; write the credential of each connection again, and have a person consent again where an application is used. The organization sets its applications again with their secrets | run the recovery script for the version; activate a new key |
+| The key entirely | tenants, identities, keys, roles, limits, prices, usage, audit, credential metadata, the configuration of destinations, connections and applications, the records of calls | every provider credential, every signing secret, every credential, token and consent of a connection, every client secret of an application | the same, every tenant | the same, for every version |
+| One tenant's data key row | everything else | that tenant's credentials and signing secrets, those of its connections included | the same, that tenant | nothing |
 | The key service's unseal shares, with a snapshot | as the key entirely | as the key entirely | as the key entirely | as the key entirely |
 | The database with no backup | nothing | everything | everything | install again |
 | The audit heads kept outside | the chains still verify internally | the proof that the restored chain is the one that existed | nothing | anchor the heads again from now |
@@ -116,14 +116,19 @@ Procedure after the loss of the key file:
    worker makes a new key for the organization; a data key is judged by the organization key it names, so one
    whose organization key was already wrapped again by another version is kept and takes that version's label), removes the data keys and the version, and prints how many
    credentials it revoked, destinations it disabled, previous secrets it dropped, organization keys it
-   destroyed and data keys it relabelled. It writes no audit row: it is an act of the database administrator outside the
+   destroyed and data keys it relabelled. Of the connections it **removes** the credentials, tokens, started consents and
+   queued revocations sealed under it (the connections stay), and it **disables the OAuth applications** whose client
+   secret is lost; it prints each number. It writes no audit row: it is an act of the database administrator outside the
    product, so record it in your own log. Run for every lost version; run again it changes nothing.
 3. `pandokos kek generate --out ...` a new key, mount it and start `serve`.
 4. Tell the tenants: they register their credentials again and make each new one the default of its provider
    (`pandokos credential set-default ID`): the revoked credential stays the default, and until another is chosen
    every call to that provider is answered with `409 no_credential`. The owner of each destination runs
    `pandokos event-destination rotate-secret`, gives the receiver the new secret and enables the destination;
-   the events the log still holds are then delivered ([events guide](events.md)).
+   the events the log still holds are then delivered ([events guide](events.md)). An administrator of each organization
+   sets its applications again with their client secrets, then the tenants write the credentials of their connections
+   (`pandokos connection set-credential`) and people consent again (`pandokos connection consent`): the commands are in
+   the [backup guide](backup-and-restore.md#step-6-3), and nothing has to be revoked first.
 
 ### Log lines when the key material fails
 
@@ -247,7 +252,8 @@ rotates it.
 - **Secrets that a module keeps for an organization** (table `organization_secret`: today the client secrets of the
   [OAuth applications](connections.md#2b-oauth-applications-of-an-organization)) are sealed directly under the
   organization's key, each bound to its record. The worker seals them again when the organization's key rotates, and a
-  version is not retired while one is under it. A lost key loses them: the organization writes each secret again.
+  version is not retired while one is under it. A lost key loses them: the recovery script disables the
+  applications, and the organization writes each secret again (section 5).
 - **Erasure.** A deleted tenant loses its data key first; the deletion of the organization then retires every version
   of its key. A backup that holds the wrapped key still needs the key-encryption key to open anything.
 - **Backups** hold the wrapped organization keys in the database dump: no new file to keep, and the rules of section 4

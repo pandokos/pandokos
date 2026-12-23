@@ -10,11 +10,21 @@ import (
 	"github.com/pandokos/pandokos/test/topology"
 )
 
+// manifestDigest is the digest of the bundle's manifest as it is now: what the command before printed.
+func manifestDigest(t *testing.T, dir string) string {
+	t.Helper()
+	_, sum, err := move.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sum
+}
+
 // rewrapTo re-wraps the bundle for the cell.
 func (c *cell) rewrapTo(t *testing.T, from *cell, dir string) {
 	t.Helper()
 	if _, err := move.Rewrap(context.Background(), move.RewrapOptions{Parts: moveParts(), From: from.config(t), To: c.config(t),
-		FromCell: "source", ToCell: "destination", BundleDir: dir}); err != nil {
+		FromCell: "source", ToCell: "destination", BundleDir: dir, ManifestSHA256: manifestDigest(t, dir)}); err != nil {
 		t.Fatalf("rewrap: %v", err)
 	}
 }
@@ -43,7 +53,7 @@ func (o *orgSet) tenantIDs() []tenant.ID {
 func (c *cell) importOrganization(t *testing.T, dir string, pin tenant.Pin) (*move.ImportReport, error) {
 	t.Helper()
 	return move.Import(context.Background(), move.ImportOptions{Parts: moveParts(), Target: c.target("destination", pin),
-		BundleDir: dir, Version: "test"})
+		BundleDir: dir, ManifestSHA256: manifestDigest(t, dir), Version: "test"})
 }
 
 // rowsOf counts the rows of the organization and of its tenants in the cell: the organization, its link rows, its

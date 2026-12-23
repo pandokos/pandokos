@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -128,7 +129,24 @@ func tamper(t *testing.T, dir, tenantID, table string) {
 		last = "1"
 	}
 	fields[at] = fields[at][:len(fields[at])-1] + last
-	changed := strings.Join(fields, "\t") + "\n"
+	rewriteTable(t, dir, tenantID, table, strings.Join(fields, "\t")+"\n")
+}
+
+// digestOf is the digest of the bundle's manifest as it is now: what the command before printed.
+func digestOf(t *testing.T, dir string) string {
+	t.Helper()
+	_, sum, err := move.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sum
+}
+
+// rewriteTable replaces the file of a tenant's table and makes the manifest agree with it: what whoever can write the
+// bundle can do.
+func rewriteTable(t *testing.T, dir, tenantID, table, changed string) {
+	t.Helper()
+	path := filepath.Join(dir, filepath.FromSlash(move.TenantTablePath(tenantID, table)))
 	if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +216,7 @@ func TestMoveColumnsOfSealedTables(t *testing.T) {
 		t.Fatalf("export: %v", err)
 	}
 	if _, err := move.Rewrap(ctx, move.RewrapOptions{Parts: movedParts(), From: src.config(t), To: dst.config(t),
-		FromCell: "source", ToCell: "destination", BundleDir: dir}); err != nil {
+		FromCell: "source", ToCell: "destination", BundleDir: dir, ManifestSHA256: digestOf(t, dir)}); err != nil {
 		t.Fatalf("rewrap: %v", err)
 	}
 	// A column that the part reads by position has another name. A column appended after the listed ones is accepted,
@@ -212,7 +230,7 @@ func TestMoveColumnsOfSealedTables(t *testing.T) {
 		if err := export(filepath.Join(t.TempDir(), "refused")); err == nil || !strings.Contains(err.Error(), table) {
 			t.Errorf("the export with another column of %s: %v", table, err)
 		}
-		if _, err := move.Import(ctx, move.ImportOptions{Parts: movedParts(), Target: dst.target("destination"), BundleDir: dir, Version: "test"}); err == nil || !strings.Contains(err.Error(), table) {
+		if _, err := move.Import(ctx, move.ImportOptions{Parts: movedParts(), Target: dst.target("destination"), BundleDir: dir, ManifestSHA256: digestOf(t, dir), Version: "test"}); err == nil || !strings.Contains(err.Error(), table) {
 			t.Errorf("the import with another column of %s: %v", table, err)
 		}
 		for _, cell := range []*movedCell{src, dst} {
@@ -342,7 +360,7 @@ func TestMoveOfAConsentedConnection(t *testing.T) {
 	}
 	rewrap := func(dir string) error {
 		_, err := move.Rewrap(ctx, move.RewrapOptions{Parts: movedParts(), From: src.config(t), To: dst.config(t),
-			FromCell: "source", ToCell: "destination", BundleDir: dir})
+			FromCell: "source", ToCell: "destination", BundleDir: dir, ManifestSHA256: digestOf(t, dir)})
 		return err
 	}
 
@@ -398,9 +416,28 @@ func TestMoveOfAConsentedConnection(t *testing.T) {
 		t.Errorf("the re-wrap of a damaged grant: %v", err)
 	}
 
+	// An address changed in the bundle, with a manifest that agrees with the file, opens every value and would send the
+	// credential elsewhere (F-42): the digest that the export printed is what refuses it.
+	damaged = export()
+	exported := digestOf(t, damaged)
+	raw, err = os.ReadFile(filepath.Join(damaged, filepath.FromSlash(move.TenantTablePath(tn.ID, "connection"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := strings.Replace(string(raw), "https://api.example.test", "https://elsewhere.example.test", 1)
+	if elsewhere == string(raw) {
+		t.Fatal("the bundle does not hold the address of the connection")
+	}
+	rewriteTable(t, damaged, tn.ID, "connection", elsewhere)
+	var refusal *move.Refusal
+	if _, err := move.Rewrap(ctx, move.RewrapOptions{Parts: movedParts(), From: src.config(t), To: dst.config(t),
+		FromCell: "source", ToCell: "destination", BundleDir: damaged, ManifestSHA256: exported}); !errors.As(err, &refusal) {
+		t.Errorf("the re-wrap of a bundle with another address: %v, want a refusal", err)
+	}
+
 	dir := export()
 	rep, err := move.Rewrap(ctx, move.RewrapOptions{Parts: movedParts(), From: src.config(t), To: dst.config(t),
-		FromCell: "source", ToCell: "destination", BundleDir: dir})
+		FromCell: "source", ToCell: "destination", BundleDir: dir, ManifestSHA256: digestOf(t, dir)})
 	if err != nil {
 		t.Fatalf("rewrap: %v", err)
 	}
@@ -412,15 +449,16 @@ func TestMoveOfAConsentedConnection(t *testing.T) {
 			others[i].CheckSecrets = nil
 		}
 	}
+	second := export()
 	kernels, err := move.Rewrap(ctx, move.RewrapOptions{Parts: others, From: src.config(t), To: dst.config(t),
-		FromCell: "source", ToCell: "destination", BundleDir: export()})
+		FromCell: "source", ToCell: "destination", BundleDir: second, ManifestSHA256: digestOf(t, second)})
 	if err != nil {
 		t.Fatalf("rewrap: %v", err)
 	}
 	if rep.SecretsChecked != kernels.SecretsChecked+2 {
 		t.Errorf("the re-wrap opened %d secrets, %d without the module's check: want two more", rep.SecretsChecked, kernels.SecretsChecked)
 	}
-	if _, err := move.Import(ctx, move.ImportOptions{Parts: movedParts(), Target: dst.target("destination"), BundleDir: dir, Version: "test"}); err != nil {
+	if _, err := move.Import(ctx, move.ImportOptions{Parts: movedParts(), Target: dst.target("destination"), BundleDir: dir, ManifestSHA256: digestOf(t, dir), Version: "test"}); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 

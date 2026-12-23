@@ -50,6 +50,9 @@ type RewrapOptions struct {
 	FromCell  string
 	ToCell    string
 	BundleDir string
+	// ManifestSHA256 is the digest that export printed, as the operator carried it; the manifest must have it. For a
+	// bundle that is re-wrapped again it is the one the last rewrap printed.
+	ManifestSHA256 string
 }
 
 // RewrapReport is what Rewrap did.
@@ -74,8 +77,10 @@ type ImportOptions struct {
 	Target
 	Parts     []Part
 	BundleDir string
-	Version   string
-	Hooks     *Hooks
+	// ManifestSHA256 is the digest that rewrap printed, as the operator carried it; the manifest must have it.
+	ManifestSHA256 string
+	Version        string
+	Hooks          *Hooks
 	// Provider is the destination's key provider. When it is set, the preflight unwraps every data key of
 	// the bundle with it; the command sets it from the configuration.
 	Provider vault.KeyProvider

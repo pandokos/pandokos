@@ -12,13 +12,23 @@ import (
 // version, a new key, every touched tenant's credentials revoked with the script's reason; each tenant
 // enters a credential again and is served. Every tenant of a world is touched: a backup older than the
 // rotation holds no data key under a version that the case keeps. That the tenants whose data keys are
-// under a version that is kept are not touched is proved by TestLostKeyRecovery (internal/kernel/vault).
+// under a version that is kept are not touched is proved by TestLostKeyRecovery (internal/kernel/vault). The
+// connections of the tenants and the applications of their organizations come back the same way (F-40).
 func recoverAndServe(t *testing.T, r *Restored, lost []string, affected []string) {
 	t.Helper()
+	removed := map[string]int{"connection credentials removed": 0, "connection tokens removed": 0, "OAuth applications disabled": 0}
 	for _, version := range lost {
 		out := r.RecoverLostKey(version)
+		for what := range removed {
+			removed[what] += scriptCount(t, out, what)
+		}
 		if !strings.Contains(out, "revoked") {
 			t.Errorf("the recovery script for %s printed no count of the credentials it revoked:\n%s", version, out)
+		}
+	}
+	for what, perTenant := range map[string]int{"connection credentials removed": 2, "connection tokens removed": 2, "OAuth applications disabled": 1} {
+		if want := perTenant * len(affected); removed[what] != want {
+			t.Errorf("the recovery script counts %d %s, want %d", removed[what], what, want)
 		}
 	}
 	for _, name := range affected {
@@ -32,6 +42,7 @@ func recoverAndServe(t *testing.T, r *Restored, lost []string, affected []string
 		if status, seen := r.Call(name); status != 200 || seen != Fingerprint(fresh) {
 			t.Errorf("tenant %s after entering a credential again: %d (credential %q), want 200 and the new one", name, status, seen)
 		}
+		assertBrokerRecovered(t, r, name)
 	}
 }
 
