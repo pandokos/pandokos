@@ -23,7 +23,9 @@ It does **not**:
   ([people](#6-declared-people)) and, through the [recognizer](recognizer.md), names of people and addresses in Italian
   text. It does not find e-mail addresses, phones, tax codes, IBANs or cards that nobody declared. A name the
   recognizer misses stays in clear: see its [coverage](recognizer.md#coverage-and-resources); names written in other
-  alphabets are mostly missed. Dates of birth stay in clear;
+  alphabets are mostly missed. Dates of birth stay in clear. Also not found: a value written percent-encoded (in a
+  web address, for example), a value with its label glued to it with no space or punctuation, and a name written
+  together with an Arabic or Hebrew prefix;
 - **act on model calls.** The gateway does not pseudonymize. Your program calls the module before and after its own
   call;
 - **hide anything from the installation.** The administration process reads and opens the vault and sends your texts
@@ -53,10 +55,9 @@ an empty one: every token is unknown. `describe`, `remove`, `erase` and `retire`
 - **The administration role does the work.** The twelve operations are part of the administration API, under
   `/v1/tenants/{tenant}/pseudonymization`. The gateway role has no access to the vault.
 - **The recognizer** must be configured for the administration process to find names and addresses
-  (`pseudonymization.recognizer.address`, [recognizer guide](recognizer.md)). With the Helm chart and
-  `topology: split`, `recognizer.enabled` adds the sidecar to the gateway pods only: the administration pods have no
-  address, and `protect` answers `409 recognizer_not_configured` unless it sends `detect: known`. For the administration
-  API use `topology: single`, or a [recognizer outside the pod](recognizer.md#a-recognizer-on-another-host).
+  (`pseudonymization.recognizer.address`, [recognizer guide](recognizer.md)). With the Helm chart,
+  `recognizer.enabled` adds the sidecar to the gateway and administration pods (never the worker), so the direct API has
+  it with `topology: split` too. Each `admin` pod then needs 600 MiB more memory and, by default, requests 1 CPU more.
 - **Without a recognizer** the module still works with `detect: known`: only values the scope already knows or you
   declared are replaced. **A name nobody declared stays in clear.** With the default, `detect: all`, a recognizer that
   is not configured, does not answer or answers wrongly refuses the whole call: no text comes back and nothing is
@@ -252,7 +253,8 @@ A scope answer never holds a value. A retired scope has `retired_into`; an erase
 
 A new scope takes the defaults; an existing one keeps its own. `unused_retention_days` (1 to 3650) makes the worker
 delete, once an hour and at most 1,000 entries of a scope at a time, the values that no call used for that long,
-declared ones too. Without it nothing is deleted.
+declared ones too. While it is not set (`null`), nothing is ever deleted. The retention also runs for a suspended
+tenant.
 
 ### Retire and erase
 
@@ -400,6 +402,10 @@ Protecting is counted and not audited, apart from a similar word. `restore`, `re
 and the changes of configuration and settings write a row in the tenant's audit log, in the transaction of the change,
 with numbers and counts and never a value or a name of a scope. A restoration that cannot be recorded returns nothing.
 The retention job writes no audit row.
+
+A restoration writes one audit row (several above 200 different tokens), and the rows of one tenant are written one
+after the other. In our measures a tenant that sustains 100 restorations a second is served in about 10 ms; the most
+for one tenant is about 300 to 500 a second, and less on a busy server.
 
 ## 12. Limits and errors
 
