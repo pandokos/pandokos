@@ -281,9 +281,9 @@ Then 22 runs of the two shapes left, 616 answers each:
 | Answers with an altered token | 3 (0.5%) | 4 (0.6%) |
 
 - **One token per written name is out**: "Mario" and "Mario Rossi" have nothing in common, so the model cannot link them.
-- **The person stays in the text**: it is what links a short form. Every error of the words alone is that case, where the models do not invent: they say that the
-  surname is not given.
-- **No answer put one person in place of another.** Of the six wrong answers with the person, four split first name and surname inside a JSON whose form was only described in words.
+- **The person stays in the text**: it is what links a short form. Every error of the words alone is that case: in 43 of 44 the model
+  repeats the short form, in one it names a child of the family instead.
+- **With the person, no answer put one person in place of another**; with the words alone it happened once, in that case. Of the six wrong answers with the person, four split first name and surname inside a JSON whose form was only described in words.
 - **The target of 0.5% is missed by little as things are.** Of the 7 altered tokens, 4 have only a space too many (`< NAME_5 >`), 2 are a person without words
   (`<PERSON_3>`), 1 has lost its brackets.
 
