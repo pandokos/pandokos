@@ -45,6 +45,7 @@ SELECT c.id, c.name, COALESCE(c.base_url, a.base_url, '')::text AS base_url, c.p
        COALESCE(a.id::text, '')::text AS application_id, COALESCE(a.name, '')::text AS application_name,
        COALESCE(a.enabled, false)::boolean AS application_enabled,
        COALESCE(a.version, 0)::integer AS application_version,
+       COALESCE(a.secret_version, 0)::integer AS application_secret_version,
        COALESCE(a.token_url, '')::text AS application_token_url,
        COALESCE(a.client_id, '')::text AS application_client_id,
        COALESCE(a.client_auth, '')::text AS application_client_auth,
@@ -94,6 +95,7 @@ type GetConnectionForCallRow struct {
 	ApplicationName          string
 	ApplicationEnabled       bool
 	ApplicationVersion       int32
+	ApplicationSecretVersion int32
 	ApplicationTokenUrl      string
 	ApplicationClientID      string
 	ApplicationClientAuth    string
@@ -145,6 +147,7 @@ func (q *Queries) GetConnectionForCall(ctx context.Context, name string) (GetCon
 		&i.ApplicationName,
 		&i.ApplicationEnabled,
 		&i.ApplicationVersion,
+		&i.ApplicationSecretVersion,
 		&i.ApplicationTokenUrl,
 		&i.ApplicationClientID,
 		&i.ApplicationClientAuth,
@@ -163,6 +166,7 @@ SELECT c.id, c.name, COALESCE(c.base_url, a.base_url, '')::text AS base_url, c.p
        COALESCE(a.id::text, '')::text AS application_id, COALESCE(a.name, '')::text AS application_name,
        COALESCE(a.enabled, false)::boolean AS application_enabled,
        COALESCE(a.version, 0)::integer AS application_version,
+       COALESCE(a.secret_version, 0)::integer AS application_secret_version,
        COALESCE(a.token_url, '')::text AS application_token_url,
        COALESCE(a.client_id, '')::text AS application_client_id,
        COALESCE(a.client_auth, '')::text AS application_client_auth,
@@ -217,6 +221,7 @@ type GetConnectionForConsentRow struct {
 	ApplicationName          string
 	ApplicationEnabled       bool
 	ApplicationVersion       int32
+	ApplicationSecretVersion int32
 	ApplicationTokenUrl      string
 	ApplicationClientID      string
 	ApplicationClientAuth    string
@@ -265,6 +270,7 @@ func (q *Queries) GetConnectionForConsent(ctx context.Context, arg GetConnection
 		&i.ApplicationName,
 		&i.ApplicationEnabled,
 		&i.ApplicationVersion,
+		&i.ApplicationSecretVersion,
 		&i.ApplicationTokenUrl,
 		&i.ApplicationClientID,
 		&i.ApplicationClientAuth,

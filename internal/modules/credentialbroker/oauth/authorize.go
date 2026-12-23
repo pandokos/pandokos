@@ -13,36 +13,57 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
-// reState is the form of a state and of a verifier: 32 bytes in unpadded base64url.
-var reState = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+// The sizes of a state: the identifier of the tenant beside 256 random bits. 48 bytes are 64 characters of unpadded
+// base64url with no bit left over, so that a state has one encoding only.
+const (
+	stateRandom = 32
+	stateLen    = (len(tenant.ID{}) + stateRandom) * 4 / 3
+)
+
+// reState is the form of a state.
+var reState = regexp.MustCompile(`^[A-Za-z0-9_-]{` + strconv.Itoa(stateLen) + `}$`)
 
 func random() (string, error) {
-	b := make([]byte, 32)
+	b := make([]byte, stateRandom)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// NewState returns the state of a consent, 43 characters of base64url, and its SHA-256.
-func NewState() (state string, hash [32]byte, err error) {
-	if state, err = random(); err != nil {
+// NewState returns the state of a consent of the tenant, 64 characters of base64url, and the SHA-256 of the whole of
+// it. The identifier tells the return which tenant to look in and opens nothing by itself.
+func NewState(tid tenant.ID) (state string, hash [32]byte, err error) {
+	b := make([]byte, len(tid)+stateRandom)
+	copy(b, tid[:])
+	if _, err = rand.Read(b[len(tid):]); err != nil {
 		return "", hash, err
 	}
+	state = base64.RawURLEncoding.EncodeToString(b)
 	return state, sha256.Sum256([]byte(state)), nil
 }
 
-// HashState returns the SHA-256 of a state that has the form of one.
-func HashState(state string) (hash [32]byte, ok bool) {
+// ParseState returns the tenant a state names and the SHA-256 of the state, when it has the form of one.
+func ParseState(state string) (tid tenant.ID, hash [32]byte, ok bool) {
 	if !reState.MatchString(state) {
-		return hash, false
+		return tid, hash, false
 	}
-	return sha256.Sum256([]byte(state)), true
+	b, err := base64.RawURLEncoding.Strict().DecodeString(state)
+	if err != nil {
+		return tid, hash, false
+	}
+	copy(tid[:], b)
+	if tid.IsZero() {
+		return tid, hash, false
+	}
+	return tid, sha256.Sum256([]byte(state)), true
 }
 
 // NewVerifier returns a code verifier, 43 characters of base64url.

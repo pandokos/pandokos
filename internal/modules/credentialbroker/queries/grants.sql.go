@@ -173,8 +173,12 @@ UPDATE pandokos.connection_grant g
        (SELECT a.version
          FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
         WHERE c.id = g.connection_id)
+   AND $6::integer IS NOT DISTINCT FROM
+       (SELECT a.secret_version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id)
    AND (g.application_version IS NOT NULL OR EXISTS (SELECT 1 FROM pandokos.connection_credential k
-         WHERE k.connection_id = g.connection_id AND k.id = $6::uuid))
+         WHERE k.connection_id = g.connection_id AND k.id = $7::uuid))
 `
 
 type FailGrantParams struct {
@@ -183,11 +187,13 @@ type FailGrantParams struct {
 	ConnectionID       string
 	Lease              string
 	ApplicationVersion *int32
+	SecretVersion      *int32
 	CredentialID       *string
 }
 
 // Only for the holder of the lease, at the version of the application, and while the client secret that was used is
-// the stored one: a failure of a secret that was replaced says nothing of its successor.
+// the stored one (its record, or for an application its serial): a failure of a secret that was replaced says nothing
+// of its successor.
 func (q *Queries) FailGrant(ctx context.Context, arg FailGrantParams) (int64, error) {
 	result, err := q.db.Exec(ctx, failGrant,
 		arg.Failure,
@@ -195,6 +201,7 @@ func (q *Queries) FailGrant(ctx context.Context, arg FailGrantParams) (int64, er
 		arg.ConnectionID,
 		arg.Lease,
 		arg.ApplicationVersion,
+		arg.SecretVersion,
 		arg.CredentialID,
 	)
 	if err != nil {
@@ -290,8 +297,8 @@ const getGrantConsent = `-- name: GetGrantConsent :one
 SELECT consented_at FROM pandokos.connection_grant WHERE connection_id = $1::uuid
 `
 
-// The gateway role, before it exchanges a code and again before it stores the tokens: a grant that was revoked,
-// or one that another consent wrote meanwhile, is not replaced by the older answer. No row without a grant.
+// The gateway role, before it stores the tokens of an exchange: a grant that was revoked, or one that another
+// consent wrote since the started consent was taken, is not replaced by the older answer. No row without a grant.
 func (q *Queries) GetGrantConsent(ctx context.Context, connectionID string) (*time.Time, error) {
 	row := q.db.QueryRow(ctx, getGrantConsent, connectionID)
 	var consented_at *time.Time
@@ -299,13 +306,33 @@ func (q *Queries) GetGrantConsent(ctx context.Context, connectionID string) (*ti
 	return consented_at, err
 }
 
-const insertConnectionConsent = `-- name: InsertConnectionConsent :exec
+const holdConnectionRevocation = `-- name: HoldConnectionRevocation :one
+SELECT id FROM pandokos.connection_revocation
+ WHERE id = $1::uuid AND lease_until = $2::timestamptz
+   FOR UPDATE
+`
+
+type HoldConnectionRevocationParams struct {
+	ID         string
+	LeaseUntil time.Time
+}
+
+// Before a row is finished without another attempt: it is still the one this sender took.
+func (q *Queries) HoldConnectionRevocation(ctx context.Context, arg HoldConnectionRevocationParams) (string, error) {
+	row := q.db.QueryRow(ctx, holdConnectionRevocation, arg.ID, arg.LeaseUntil)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertConnectionConsent = `-- name: InsertConnectionConsent :one
 INSERT INTO pandokos.connection_consent (tenant_id, connection_id, id, settings_version, application_version,
                                          state_hash, key_version, verifier_sealed, redirect_uri, return_url, expires_at)
 VALUES ($1::uuid, $2::uuid, $3::uuid,
         $4::integer, $5::integer, $6::bytea,
         $7::integer, $8::bytea, $9::text,
-        $10::text, $11::timestamptz)
+        $10::text, now() + $11::interval)
+RETURNING expires_at
 `
 
 type InsertConnectionConsentParams struct {
@@ -319,12 +346,13 @@ type InsertConnectionConsentParams struct {
 	VerifierSealed     []byte
 	RedirectUri        string
 	ReturnUrl          string
-	ExpiresAt          time.Time
+	Lifetime           pgtype.Interval
 }
 
-// The administration, when a consent starts; the earlier one of the connection is deleted first.
-func (q *Queries) InsertConnectionConsent(ctx context.Context, arg InsertConnectionConsentParams) error {
-	_, err := q.db.Exec(ctx, insertConnectionConsent,
+// The administration, when a consent starts; the earlier one of the connection is deleted first. The end of its life
+// is on the clock it is read with.
+func (q *Queries) InsertConnectionConsent(ctx context.Context, arg InsertConnectionConsentParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, insertConnectionConsent,
 		arg.TenantID,
 		arg.ConnectionID,
 		arg.ID,
@@ -335,9 +363,11 @@ func (q *Queries) InsertConnectionConsent(ctx context.Context, arg InsertConnect
 		arg.VerifierSealed,
 		arg.RedirectUri,
 		arg.ReturnUrl,
-		arg.ExpiresAt,
+		arg.Lifetime,
 	)
-	return err
+	var expires_at time.Time
+	err := row.Scan(&expires_at)
+	return expires_at, err
 }
 
 const isCurrentGrantToken = `-- name: IsCurrentGrantToken :one
@@ -494,19 +524,26 @@ UPDATE pandokos.connection_revocation
    SET attempts = attempts + 1,
        next_at = GREATEST(now() + $1::interval, created_at + $2::interval),
        lease_until = NULL
- WHERE id = $3::uuid
+ WHERE id = $3::uuid AND lease_until = $4::timestamptz
 `
 
 type RetryConnectionRevocationParams struct {
 	Wait        pgtype.Interval
 	SinceQueued pgtype.Interval
 	ID          string
+	LeaseUntil  time.Time
 }
 
-// One more attempt was made. The next is due no sooner than wait from now, and no sooner than since_queued after
+// One more attempt was made, by the sender that holds the lease it took: one that stalled past it counts nothing for
+// the sender that replaced it. The next is due no sooner than wait from now, and no sooner than since_queued after
 // the revocation was queued.
 func (q *Queries) RetryConnectionRevocation(ctx context.Context, arg RetryConnectionRevocationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, retryConnectionRevocation, arg.Wait, arg.SinceQueued, arg.ID)
+	result, err := q.db.Exec(ctx, retryConnectionRevocation,
+		arg.Wait,
+		arg.SinceQueued,
+		arg.ID,
+		arg.LeaseUntil,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -649,16 +686,18 @@ func (q *Queries) StoreConsentGrant(ctx context.Context, arg StoreConsentGrantPa
 }
 
 const takeConnectionConsent = `-- name: TakeConnectionConsent :one
-SELECT t.tenant_id::uuid AS tenant_id, t.connection_id::uuid AS connection_id, t.id::uuid AS id,
-       t.settings_version::integer AS settings_version, t.application_version::integer AS application_version,
-       t.key_version::integer AS key_version, t.verifier_sealed::bytea AS verifier_sealed,
-       t.redirect_uri::text AS redirect_uri, t.return_url::text AS return_url, t.expired::boolean AS expired,
-       t.tenant_active::boolean AS tenant_active
-  FROM pandokos.connection_consent_take($1::bytea) t
+WITH gone AS (
+    DELETE FROM pandokos.connection_consent WHERE state_hash = $1::bytea
+    RETURNING tenant_id, connection_id, id, settings_version, application_version, key_version, verifier_sealed,
+              redirect_uri, return_url, expires_at)
+SELECT o.connection_id, o.id, o.settings_version, o.application_version, o.key_version, o.verifier_sealed,
+       o.redirect_uri, o.return_url, (o.expires_at <= now())::boolean AS expired,
+       (g.connection_id IS NOT NULL)::boolean AS granted, g.consented_at
+  FROM gone o
+  LEFT JOIN pandokos.connection_grant g ON g.tenant_id = o.tenant_id AND g.connection_id = o.connection_id
 `
 
 type TakeConnectionConsentRow struct {
-	TenantID           string
 	ConnectionID       string
 	ID                 string
 	SettingsVersion    int32
@@ -668,15 +707,17 @@ type TakeConnectionConsentRow struct {
 	RedirectUri        string
 	ReturnUrl          string
 	Expired            bool
-	TenantActive       bool
+	Granted            bool
+	ConsentedAt        *time.Time
 }
 
-// The gateway role, without a session: the started consent with this hash of the state, deleted.
+// The gateway role, in the session of the tenant that the state names: the started consent with this hash of the
+// state is deleted by the statement that finds it, through the unique index of the hash. The grant of the connection
+// is read by the same statement: what revokes it from here on is seen when the tokens are stored.
 func (q *Queries) TakeConnectionConsent(ctx context.Context, stateHash []byte) (TakeConnectionConsentRow, error) {
 	row := q.db.QueryRow(ctx, takeConnectionConsent, stateHash)
 	var i TakeConnectionConsentRow
 	err := row.Scan(
-		&i.TenantID,
 		&i.ConnectionID,
 		&i.ID,
 		&i.SettingsVersion,
@@ -686,25 +727,28 @@ func (q *Queries) TakeConnectionConsent(ctx context.Context, stateHash []byte) (
 		&i.RedirectUri,
 		&i.ReturnUrl,
 		&i.Expired,
-		&i.TenantActive,
+		&i.Granted,
+		&i.ConsentedAt,
 	)
 	return i, err
 }
 
 const takeConnectionRevocation = `-- name: TakeConnectionRevocation :one
-SELECT t.tenant_id::uuid AS tenant_id, t.id::uuid AS id FROM pandokos.connection_revocation_take() t
+SELECT t.tenant_id::uuid AS tenant_id, t.id::uuid AS id, t.lease_until::timestamptz AS lease_until
+  FROM pandokos.connection_revocation_take() t
 `
 
 type TakeConnectionRevocationRow struct {
-	TenantID string
-	ID       string
+	TenantID   string
+	ID         string
+	LeaseUntil time.Time
 }
 
 // The gateway role, without a session: one due row, leased.
 func (q *Queries) TakeConnectionRevocation(ctx context.Context) (TakeConnectionRevocationRow, error) {
 	row := q.db.QueryRow(ctx, takeConnectionRevocation)
 	var i TakeConnectionRevocationRow
-	err := row.Scan(&i.TenantID, &i.ID)
+	err := row.Scan(&i.TenantID, &i.ID, &i.LeaseUntil)
 	return i, err
 }
 

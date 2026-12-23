@@ -25,7 +25,8 @@ UPDATE pandokos.organization_oauth_application
        authorization_url = sqlc.arg(authorization_url)::text, token_url = sqlc.arg(token_url)::text,
        revocation_url = sqlc.narg(revocation_url)::text, client_id = sqlc.arg(client_id)::text,
        client_auth = sqlc.arg(client_auth)::text, scopes = sqlc.arg(scopes)::text[],
-       authorization_params = sqlc.arg(authorization_params)::jsonb, enabled = sqlc.arg(enabled)::boolean
+       authorization_params = sqlc.arg(authorization_params)::jsonb, enabled = sqlc.arg(enabled)::boolean,
+       secret_version = secret_version + sqlc.arg(secret_written)::boolean::integer
  WHERE id = sqlc.arg(id)::uuid
 RETURNING *;
 
@@ -36,7 +37,7 @@ SELECT t.id::uuid AS id, t.name::text AS name, t.description::text AS descriptio
 
 -- name: GetTenantOAuthApplication :one
 SELECT t.id::uuid AS id, t.name::text AS name, t.enabled::boolean AS enabled, t.version::integer AS version,
-       t.base_url::text AS base_url, t.authorization_url::text AS authorization_url, t.token_url::text AS token_url,
+       t.secret_version::integer AS secret_version, t.base_url::text AS base_url, t.authorization_url::text AS authorization_url, t.token_url::text AS token_url,
        COALESCE(t.revocation_url, '')::text AS revocation_url, t.client_id::text AS client_id, t.client_auth::text AS client_auth,
        t.scopes::text[] AS scopes, t.authorization_params::jsonb AS authorization_params,
        t.client_refused::boolean AS client_refused
@@ -44,4 +45,5 @@ SELECT t.id::uuid AS id, t.name::text AS name, t.enabled::boolean AS enabled, t.
 
 -- name: SetOAuthApplicationClient :exec
 -- The gateway role: marks or clears an application whose client the provider refuses.
-SELECT pandokos.oauth_application_client(sqlc.arg(id)::uuid, sqlc.arg(refused)::boolean);
+SELECT pandokos.oauth_application_client(sqlc.arg(id)::uuid, sqlc.arg(refused)::boolean,
+                                        sqlc.arg(secret_version)::integer);

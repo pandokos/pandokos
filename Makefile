@@ -177,6 +177,7 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/kernel/oidc/ -run '^$$' -fuzz '^FuzzGroups$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/authz/ -run '^$$' -fuzz '^FuzzEffective$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/credentialbroker/call/ -run '^$$' -fuzz '^FuzzTarget$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/credentialbroker/call/ -run '^$$' -fuzz '^FuzzParseReturn$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/vault/ -run '^$$' -fuzz '^FuzzTransitAnswer$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/llmgateway/limits/ -run '^$$' -fuzz '^FuzzDecodeStoreReply$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/llmgateway/limits/ -run '^$$' -fuzz '^FuzzDecodeLoadRequest$$' -fuzztime $(FUZZTIME)

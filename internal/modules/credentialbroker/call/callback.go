@@ -21,6 +21,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/oauth"
@@ -176,14 +177,14 @@ func (c *callback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.refuse(r.Context(), st, http.StatusBadRequest)
 		return
 	}
-	hash, ok := oauth.HashState(q.state)
+	tid, hash, ok := oauth.ParseState(q.state)
 	if !ok {
 		c.refuse(r.Context(), st, http.StatusBadRequest)
 		return
 	}
 	// The state is spent by the first statement and the code by the exchange: what follows does not end with a
 	// browser that leaves.
-	c.consent(context.WithoutCancel(r.Context()), st, q, hash)
+	c.consent(context.WithoutCancel(r.Context()), st, q, tid, hash)
 }
 
 // refuse answers a return that names no started consent: it is never redirected.
@@ -198,27 +199,29 @@ func (c *callback) count(ctx context.Context, outcome string) {
 	}
 }
 
-// consent runs the steps from the one that finds the started consent.
-func (c *callback) consent(ctx context.Context, st *state, q returnQuery, hash [32]byte) {
+// consent runs the steps from the one that finds the started consent, in the tenant that the state names. A tenant
+// that does not exist, one that is not active and a state that is not stored are answered alike.
+func (c *callback) consent(ctx context.Context, st *state, q returnQuery, tid tenant.ID, hash [32]byte) {
 	var row queries.TakeConnectionConsentRow
 	err := c.bounded(ctx, func(ctx context.Context) error {
-		return c.o.DB.Unscoped(ctx, func(ctx context.Context, tx store.Tx) (err error) {
+		return c.o.DB.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
+			of, err := kqueries.New(tx).GetTenant(ctx, tid.String())
+			if err != nil {
+				return err
+			}
+			if tenant.State(of.State) != tenant.StateActive {
+				return store.ErrNoRows
+			}
 			row, err = queries.New(tx).TakeConnectionConsent(ctx, hash[:])
 			return err
 		})
 	})
 	switch {
-	case errors.Is(err, store.ErrNoRows):
+	case errors.Is(err, store.ErrNoRows) || errors.Is(err, store.ErrTenantNotPinned):
 		c.refuse(ctx, st, http.StatusBadRequest)
 		return
 	case err != nil:
 		c.o.Logger.Warn("a return of a consent cannot be read", "request_id", st.id, "error", err.Error())
-		c.count(ctx, consentUnavailable)
-		retry(st, retryUnavailable)
-		return
-	}
-	tid, err := tenant.ParseID(row.TenantID)
-	if err != nil {
 		c.count(ctx, consentUnavailable)
 		retry(st, retryUnavailable)
 		return
@@ -237,8 +240,6 @@ func (c *callback) complete(ctx context.Context, requestID string, tid tenant.ID
 	switch {
 	case row.Expired:
 		return consentExpired, false
-	case !row.TenantActive:
-		return consentUnavailable, false
 	case q.hasProblem && q.problem == "access_denied":
 		return consentDenied, false
 	case q.hasProblem || !q.hasCode:
@@ -247,7 +248,10 @@ func (c *callback) complete(ctx context.Context, requestID string, tid tenant.ID
 
 	var conn queries.GetConnectionForCallRow
 	var client secret.Secret
-	var before grantState
+	before := grantState{present: row.Granted}
+	if row.ConsentedAt != nil {
+		before.consented = *row.ConsentedAt
+	}
 	err := c.bounded(ctx, func(ctx context.Context) error {
 		return c.o.DB.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 			qs := queries.New(tx)
@@ -262,9 +266,6 @@ func (c *callback) complete(ctx context.Context, requestID string, tid tenant.ID
 			if !consented(conn) || !conn.ApplicationEnabled || conn.ApplicationVersion != row.ApplicationVersion {
 				return errChanged
 			}
-			if before, err = grantOfConsent(ctx, qs, row.ConnectionID); err != nil {
-				return err
-			}
 			client, err = c.o.Applications.ClientSecret(ctx, tx, conn.ApplicationID)
 			return err
 		})
@@ -277,7 +278,11 @@ func (c *callback) complete(ctx context.Context, requestID string, tid tenant.ID
 		c.o.Logger.Error("credential cannot be opened", "request_id", requestID)
 		return consentUnavailable, false
 	}
-	verifier, err := c.o.Unsealer.Unseal(ctx, tid, row.ID, row.KeyVersion, row.VerifierSealed)
+	var verifier secret.Secret
+	err = c.bounded(ctx, func(ctx context.Context) (err error) {
+		verifier, err = c.o.Unsealer.Unseal(ctx, tid, row.ID, row.KeyVersion, row.VerifierSealed)
+		return err
+	})
 	if err != nil {
 		c.o.Logger.Error("credential cannot be opened", "request_id", requestID)
 		return consentUnavailable, false
@@ -290,7 +295,7 @@ func (c *callback) complete(ctx context.Context, requestID string, tid tenant.ID
 		errors.As(err, &oe)
 		logBlocked(c.o.Logger, requestID, err)
 		if oe != nil && oe.Class == oauth.ClassInvalidClient && !conn.ApplicationClientRefused {
-			c.mark(ctx, requestID, tid, conn.ApplicationID)
+			c.mark(ctx, requestID, tid, conn.ApplicationID, conn.ApplicationSecretVersion)
 		}
 		if oe != nil && oe.Report != nil {
 			// The row of the audit log is what the database takes of a failed exchange.
@@ -308,7 +313,8 @@ func (c *callback) complete(ctx context.Context, requestID string, tid tenant.ID
 	case errors.Is(err, errChanged):
 		return consentChanged, false
 	case err != nil:
-		c.o.Logger.Warn("a consent cannot be stored", "request_id", requestID, "error", err.Error())
+		// The error may name the organization of a key: it is not written.
+		c.o.Logger.Warn("a consent cannot be stored", "request_id", requestID)
 		return consentUnavailable, false
 	}
 	if c.o.Invalidate != nil {
@@ -391,7 +397,8 @@ func (c *callback) store(ctx context.Context, requestID string, tid tenant.ID, r
 			return err
 		}
 		if conn.ApplicationClientRefused {
-			if err := q.SetOAuthApplicationClient(ctx, queries.SetOAuthApplicationClientParams{ID: conn.ApplicationID, Refused: false}); err != nil {
+			if err := q.SetOAuthApplicationClient(ctx, queries.SetOAuthApplicationClientParams{ID: conn.ApplicationID, Refused: false,
+				SecretVersion: conn.ApplicationSecretVersion}); err != nil {
 				return err
 			}
 		}
@@ -408,10 +415,11 @@ func (c *callback) store(ctx context.Context, requestID string, tid tenant.ID, r
 }
 
 // mark records on the application that the provider refuses its client. A failure changes nothing of the answer.
-func (c *callback) mark(ctx context.Context, requestID string, tid tenant.ID, applicationID string) {
+func (c *callback) mark(ctx context.Context, requestID string, tid tenant.ID, applicationID string, secretVersion int32) {
 	err := c.bounded(ctx, func(ctx context.Context) error {
 		return c.o.DB.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
-			return queries.New(tx).SetOAuthApplicationClient(ctx, queries.SetOAuthApplicationClientParams{ID: applicationID, Refused: true})
+			return queries.New(tx).SetOAuthApplicationClient(ctx, queries.SetOAuthApplicationClientParams{ID: applicationID, Refused: true,
+				SecretVersion: secretVersion})
 		})
 	})
 	if err != nil {
@@ -441,19 +449,13 @@ func (c *callback) bounded(ctx context.Context, f func(ctx context.Context) erro
 	return f(ctx)
 }
 
-// answer sends the browser to the return address of the consent with how it ended, or, without one, says it.
+// answer sends the browser to the return address of the consent with how it ended, or, without one, says it. The
+// state is spent by now: nothing suggests sending the return again.
 func answer(st *state, returnURL, outcome string) {
 	h := st.sw.Header()
 	if returnURL != "" {
 		if u, err := url.Parse(returnURL); err == nil {
-			q := u.Query()
-			q.Set("consent", consentConnected)
-			q.Del("error")
-			if outcome != consentConnected {
-				q.Set("consent", "failed")
-				q.Set("error", outcome)
-			}
-			u.RawQuery = q.Encode()
+			u.RawQuery = returnParameters(u.RawQuery, outcome)
 			h.Set("Location", u.String())
 			st.sw.WriteHeader(http.StatusSeeOther)
 			return
@@ -461,11 +463,10 @@ func answer(st *state, returnURL, outcome string) {
 	}
 	status, body := http.StatusOK, map[string]string{"status": consentConnected}
 	if outcome != consentConnected {
-		status, body = http.StatusBadRequest, map[string]string{"status": "failed", "error": outcome}
+		status, body = http.StatusBadRequest, map[string]string{"status": "failed", "error": outcome, "detail": startAgain}
 	}
 	if outcome == consentUnavailable {
 		status = http.StatusServiceUnavailable
-		h.Set("Retry-After", retryUnavailable)
 	}
 	out, err := json.Marshal(body)
 	if err != nil {
@@ -475,4 +476,26 @@ func answer(st *state, returnURL, outcome string) {
 	h.Set("Content-Length", strconv.Itoa(len(out)))
 	st.sw.WriteHeader(status)
 	_, _ = st.sw.Write(out)
+}
+
+// startAgain is what a failed return says to do.
+const startAgain = "this return cannot be sent again: start the consent again"
+
+// returnParameters adds the outcome to the query of a return address. The caller's parameters stay as they were given,
+// in their order and their encoding; one of its own named consent or error would be taken for the outcome and goes.
+func returnParameters(raw, outcome string) string {
+	var kept []string
+	for pair := range strings.SplitSeq(raw, "&") {
+		name, _, _ := strings.Cut(pair, "=")
+		if n, err := url.QueryUnescape(name); err == nil && (n == "consent" || n == "error") || pair == "" {
+			continue
+		}
+		kept = append(kept, pair)
+	}
+	if outcome == consentConnected {
+		kept = append(kept, "consent="+consentConnected)
+	} else {
+		kept = append(kept, "consent=failed", "error="+url.QueryEscape(outcome))
+	}
+	return strings.Join(kept, "&")
 }

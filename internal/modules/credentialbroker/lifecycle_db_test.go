@@ -345,8 +345,8 @@ func TestDeletionErasesConsents(t *testing.T) {
 
 // T-1817, in part: in an organization's move its secrets (order 765) and its applications (840) are records keyed
 // by the organization, and their statements carry the rows unchanged; the consents and the revocations of a tenant
-// are not carried. That the check opens every secret, that release leaves nothing and that the destination renews
-// with the grant that travelled are not proven here.
+// are not carried. That the check opens the secrets, that the destination renews with the grant that travelled and
+// that release leaves nothing are TestMoveOfAConsentedConnection.
 func TestMoveCarriesApplications(t *testing.T) {
 	t.Parallel()
 	var parts []move.Part

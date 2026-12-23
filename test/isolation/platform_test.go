@@ -165,12 +165,11 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				// Sprint 15.3, second half: what a tenant's session reads of the applications and writes to mark one, the
 				// consent that comes back and the queue of revocations, and the worker's job over them (counts).
 				"tenant_oauth_applications":    "TABLE(id uuid, name text, description text, base_url text, scopes text[], enabled boolean)",
-				"tenant_oauth_application":     "TABLE(id uuid, name text, enabled boolean, version integer, base_url text, authorization_url text, token_url text, revocation_url text, client_id text, client_auth text, scopes text[], authorization_params jsonb, client_refused boolean)",
+				"tenant_oauth_application":     "TABLE(id uuid, name text, enabled boolean, version integer, secret_version integer, base_url text, authorization_url text, token_url text, revocation_url text, client_id text, client_auth text, scopes text[], authorization_params jsonb, client_refused boolean)",
 				"oauth_application_client":     "void",
-				"connection_consent_take":      "TABLE(tenant_id uuid, connection_id uuid, id uuid, settings_version integer, application_version integer, key_version integer, verifier_sealed bytea, redirect_uri text, return_url text, expired boolean, tenant_active boolean)",
 				"connection_consent_record":    "void",
 				"connection_grant_revoke":      "text",
-				"connection_revocation_take":   "TABLE(tenant_id uuid, id uuid)",
+				"connection_revocation_take":   "TABLE(tenant_id uuid, id uuid, lease_until timestamp with time zone)",
 				"connection_revocation_finish": "void",
 				"connection_hygiene":           "TABLE(revocations bigint, grants bigint)",
 				// Sprint 8.3: the count of other tenants a pinned cell asks at start.

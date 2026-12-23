@@ -10,7 +10,7 @@ import (
 )
 
 const getOrganizationOAuthApplication = `-- name: GetOrganizationOAuthApplication :one
-SELECT organization_id, id, name, description, base_url, authorization_url, token_url, revocation_url, client_id, client_auth, scopes, authorization_params, enabled, version, client_refused_at, created_at, updated_at FROM pandokos.organization_oauth_application WHERE name = $1::text
+SELECT organization_id, id, name, description, base_url, authorization_url, token_url, revocation_url, client_id, client_auth, scopes, authorization_params, enabled, version, secret_version, client_refused_at, created_at, updated_at FROM pandokos.organization_oauth_application WHERE name = $1::text
 `
 
 func (q *Queries) GetOrganizationOAuthApplication(ctx context.Context, name string) (PandokosOrganizationOauthApplication, error) {
@@ -31,6 +31,7 @@ func (q *Queries) GetOrganizationOAuthApplication(ctx context.Context, name stri
 		&i.AuthorizationParams,
 		&i.Enabled,
 		&i.Version,
+		&i.SecretVersion,
 		&i.ClientRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -40,7 +41,7 @@ func (q *Queries) GetOrganizationOAuthApplication(ctx context.Context, name stri
 
 const getTenantOAuthApplication = `-- name: GetTenantOAuthApplication :one
 SELECT t.id::uuid AS id, t.name::text AS name, t.enabled::boolean AS enabled, t.version::integer AS version,
-       t.base_url::text AS base_url, t.authorization_url::text AS authorization_url, t.token_url::text AS token_url,
+       t.secret_version::integer AS secret_version, t.base_url::text AS base_url, t.authorization_url::text AS authorization_url, t.token_url::text AS token_url,
        COALESCE(t.revocation_url, '')::text AS revocation_url, t.client_id::text AS client_id, t.client_auth::text AS client_auth,
        t.scopes::text[] AS scopes, t.authorization_params::jsonb AS authorization_params,
        t.client_refused::boolean AS client_refused
@@ -52,6 +53,7 @@ type GetTenantOAuthApplicationRow struct {
 	Name                string
 	Enabled             bool
 	Version             int32
+	SecretVersion       int32
 	BaseUrl             string
 	AuthorizationUrl    string
 	TokenUrl            string
@@ -71,6 +73,7 @@ func (q *Queries) GetTenantOAuthApplication(ctx context.Context, id string) (Get
 		&i.Name,
 		&i.Enabled,
 		&i.Version,
+		&i.SecretVersion,
 		&i.BaseUrl,
 		&i.AuthorizationUrl,
 		&i.TokenUrl,
@@ -91,7 +94,7 @@ VALUES ($1::uuid, $2::uuid, $3::text, $4::text,
         $5::text, $6::text, $7::text,
         $8::text, $9::text, $10::text,
         $11::text[], $12::jsonb, $13::boolean)
-RETURNING organization_id, id, name, description, base_url, authorization_url, token_url, revocation_url, client_id, client_auth, scopes, authorization_params, enabled, version, client_refused_at, created_at, updated_at
+RETURNING organization_id, id, name, description, base_url, authorization_url, token_url, revocation_url, client_id, client_auth, scopes, authorization_params, enabled, version, secret_version, client_refused_at, created_at, updated_at
 `
 
 type InsertOrganizationOAuthApplicationParams struct {
@@ -142,6 +145,7 @@ func (q *Queries) InsertOrganizationOAuthApplication(ctx context.Context, arg In
 		&i.AuthorizationParams,
 		&i.Enabled,
 		&i.Version,
+		&i.SecretVersion,
 		&i.ClientRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -151,7 +155,7 @@ func (q *Queries) InsertOrganizationOAuthApplication(ctx context.Context, arg In
 
 const listOrganizationOAuthApplications = `-- name: ListOrganizationOAuthApplications :many
 
-SELECT organization_id, id, name, description, base_url, authorization_url, token_url, revocation_url, client_id, client_auth, scopes, authorization_params, enabled, version, client_refused_at, created_at, updated_at FROM pandokos.organization_oauth_application ORDER BY name
+SELECT organization_id, id, name, description, base_url, authorization_url, token_url, revocation_url, client_id, client_auth, scopes, authorization_params, enabled, version, secret_version, client_refused_at, created_at, updated_at FROM pandokos.organization_oauth_application ORDER BY name
 `
 
 // The OAuth applications of an organization. The statements of the table run in an organization session; a tenant
@@ -180,6 +184,7 @@ func (q *Queries) ListOrganizationOAuthApplications(ctx context.Context) ([]Pand
 			&i.AuthorizationParams,
 			&i.Enabled,
 			&i.Version,
+			&i.SecretVersion,
 			&i.ClientRefusedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -237,7 +242,7 @@ func (q *Queries) ListTenantOAuthApplications(ctx context.Context) ([]ListTenant
 }
 
 const lockOrganizationOAuthApplication = `-- name: LockOrganizationOAuthApplication :one
-SELECT organization_id, id, name, description, base_url, authorization_url, token_url, revocation_url, client_id, client_auth, scopes, authorization_params, enabled, version, client_refused_at, created_at, updated_at FROM pandokos.organization_oauth_application WHERE name = $1::text FOR UPDATE
+SELECT organization_id, id, name, description, base_url, authorization_url, token_url, revocation_url, client_id, client_auth, scopes, authorization_params, enabled, version, secret_version, client_refused_at, created_at, updated_at FROM pandokos.organization_oauth_application WHERE name = $1::text FOR UPDATE
 `
 
 func (q *Queries) LockOrganizationOAuthApplication(ctx context.Context, name string) (PandokosOrganizationOauthApplication, error) {
@@ -258,6 +263,7 @@ func (q *Queries) LockOrganizationOAuthApplication(ctx context.Context, name str
 		&i.AuthorizationParams,
 		&i.Enabled,
 		&i.Version,
+		&i.SecretVersion,
 		&i.ClientRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -266,17 +272,19 @@ func (q *Queries) LockOrganizationOAuthApplication(ctx context.Context, name str
 }
 
 const setOAuthApplicationClient = `-- name: SetOAuthApplicationClient :exec
-SELECT pandokos.oauth_application_client($1::uuid, $2::boolean)
+SELECT pandokos.oauth_application_client($1::uuid, $2::boolean,
+                                        $3::integer)
 `
 
 type SetOAuthApplicationClientParams struct {
-	ID      string
-	Refused bool
+	ID            string
+	Refused       bool
+	SecretVersion int32
 }
 
 // The gateway role: marks or clears an application whose client the provider refuses.
 func (q *Queries) SetOAuthApplicationClient(ctx context.Context, arg SetOAuthApplicationClientParams) error {
-	_, err := q.db.Exec(ctx, setOAuthApplicationClient, arg.ID, arg.Refused)
+	_, err := q.db.Exec(ctx, setOAuthApplicationClient, arg.ID, arg.Refused, arg.SecretVersion)
 	return err
 }
 
@@ -286,9 +294,10 @@ UPDATE pandokos.organization_oauth_application
        authorization_url = $3::text, token_url = $4::text,
        revocation_url = $5::text, client_id = $6::text,
        client_auth = $7::text, scopes = $8::text[],
-       authorization_params = $9::jsonb, enabled = $10::boolean
- WHERE id = $11::uuid
-RETURNING organization_id, id, name, description, base_url, authorization_url, token_url, revocation_url, client_id, client_auth, scopes, authorization_params, enabled, version, client_refused_at, created_at, updated_at
+       authorization_params = $9::jsonb, enabled = $10::boolean,
+       secret_version = secret_version + $11::boolean::integer
+ WHERE id = $12::uuid
+RETURNING organization_id, id, name, description, base_url, authorization_url, token_url, revocation_url, client_id, client_auth, scopes, authorization_params, enabled, version, secret_version, client_refused_at, created_at, updated_at
 `
 
 type UpdateOrganizationOAuthApplicationParams struct {
@@ -302,6 +311,7 @@ type UpdateOrganizationOAuthApplicationParams struct {
 	Scopes              []string
 	AuthorizationParams string
 	Enabled             bool
+	SecretWritten       bool
 	ID                  string
 }
 
@@ -317,6 +327,7 @@ func (q *Queries) UpdateOrganizationOAuthApplication(ctx context.Context, arg Up
 		arg.Scopes,
 		arg.AuthorizationParams,
 		arg.Enabled,
+		arg.SecretWritten,
 		arg.ID,
 	)
 	var i PandokosOrganizationOauthApplication
@@ -335,6 +346,7 @@ func (q *Queries) UpdateOrganizationOAuthApplication(ctx context.Context, arg Up
 		&i.AuthorizationParams,
 		&i.Enabled,
 		&i.Version,
+		&i.SecretVersion,
 		&i.ClientRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,

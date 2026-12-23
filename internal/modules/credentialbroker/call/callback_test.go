@@ -62,6 +62,14 @@ type started struct {
 	query           url.Values // what the provider sent the browser back with
 }
 
+// stateOf is a state of the tenant as the administration makes one: the identifier and 32 random bytes.
+func stateOf(tid tenant.ID) string {
+	b := make([]byte, 48)
+	copy(b, tid[:])
+	_, _ = rand.Read(b[16:])
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
 // start writes a started consent of the connection, valid for the seconds given, and lets the person consent.
 func (w *appWorld) start(t *testing.T, tid tenant.ID, conn, returnURL string, seconds int) started {
 	t.Helper()
@@ -71,7 +79,7 @@ func (w *appWorld) start(t *testing.T, tid tenant.ID, conn, returnURL string, se
 		_, _ = rand.Read(b[:])
 		return base64.RawURLEncoding.EncodeToString(b[:])
 	}
-	s := started{state: random(), verifier: random()}
+	s := started{state: stateOf(tid), verifier: random()}
 	record, sealed := w.seal(t, tid, s.verifier)
 	hash := sha256.Sum256([]byte(s.state))
 	w.exec(t, `DELETE FROM pandokos.connection_consent WHERE connection_id = $1::uuid`, conn)
@@ -234,12 +242,30 @@ func TestConsentBinding(t *testing.T) {
 	w.exec(t, `UPDATE pandokos.organization_oauth_application SET enabled = true`)
 	s = w.start(t, w.tid, conn, returnAddress, 600)
 	w.exec(t, `UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid`, w.tid.String())
-	ends("a suspended tenant", "unavailable", s, w.tid, conn)
+	unknown("a suspended tenant", comeBack(h, s.query.Encode()))
 	w.exec(t, `UPDATE pandokos.tenant SET state = 'active' WHERE id = $1::uuid`, w.tid.String())
 	w.requests(t, "none of them asked the provider", sent)
 
 	other, _ := w.tenantOfOrganization(t, "second")
 	second := w.consented(t, other, "crm", w.app)
+	// The state names its tenant: with another tenant's identifier, or one that does not exist, it is unknown, and the
+	// consent is still there for the state as it was.
+	s = w.start(t, w.tid, conn, returnAddress, 600)
+	sent = w.idp.TokenRequests()
+	original := s.query.Get("state")
+	for what, tid := range map[string]tenant.ID{"another tenant": other, "no tenant": {1, 2, 3}} {
+		raw, err := base64.RawURLEncoding.DecodeString(original)
+		if err != nil {
+			t.Fatal(err)
+		}
+		copy(raw, tid[:])
+		s.query.Set("state", base64.RawURLEncoding.EncodeToString(raw))
+		unknown(what, comeBack(h, s.query.Encode()))
+	}
+	w.requests(t, "a state with another tenant", sent)
+	s.query.Set("state", original)
+	returned(t, "the state as it was", comeBack(h, s.query.Encode()), "")
+	w.exec(t, `DELETE FROM pandokos.connection_grant`)
 	s = w.start(t, other, second, returnAddress, 600)
 	returned(t, "the other tenant", comeBack(h, s.query.Encode()), "")
 	if w.grants(t, second) != 1 || w.grants(t, conn) != 0 {

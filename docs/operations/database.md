@@ -1115,6 +1115,8 @@ it.
 - `connection_consent` (one started consent per connection, the state hashed, the verifier sealed and not selectable by
   `pandokos_admin`) and `connection_revocation` (revoked tokens still to be told to the service), tenant-scoped with
   forced row-level security. A tenant session reads applications only through `tenant_oauth_applications` and
-  `tenant_oauth_application`.
-- Definer functions: `connection_consent_take`, `connection_consent_record`, `connection_grant_revoke`,
+  `tenant_oauth_application`. The gateway role selects and deletes a started consent in its tenant's session.
+- `organization_oauth_application.secret_version` grows with each write of the client secret; what a request made with an
+  earlier secret learned is not recorded.
+- Definer functions: `connection_consent_record`, `connection_grant_revoke`,
   `connection_revocation_take`, `connection_revocation_finish`, `oauth_application_client`, `connection_hygiene`.

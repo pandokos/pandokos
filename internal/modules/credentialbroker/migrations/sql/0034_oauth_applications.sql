@@ -20,6 +20,7 @@ CREATE TABLE pandokos.organization_oauth_application (
     authorization_params jsonb       NOT NULL DEFAULT '{}',
     enabled              boolean     NOT NULL DEFAULT true,
     version              integer     NOT NULL DEFAULT 1,
+    secret_version       integer     NOT NULL DEFAULT 1,
     client_refused_at    timestamptz,
     created_at           timestamptz NOT NULL DEFAULT now(),
     updated_at           timestamptz NOT NULL DEFAULT now(),
@@ -48,7 +49,9 @@ CREATE TABLE pandokos.organization_oauth_application (
 );
 
 -- The version, which no role writes, grows with every change of who asks, where, or for what; the scopes are a
--- set. A consent given at another version is not read. The mark of a refused client is written by
+-- set. A consent given at another version is not read. The serial of the client secret, which the administration
+-- moves in the transaction that writes the secret, tells a refusal of a secret that was replaced from one of the
+-- stored one; it voids nothing. The mark of a refused client is written by
 -- oauth_application_client alone, which runs as the owner, and is not a change of the definition.
 CREATE FUNCTION pandokos.organization_oauth_application_guard() RETURNS trigger
     LANGUAGE plpgsql
@@ -91,7 +94,7 @@ GRANT INSERT (organization_id, id, name, description, base_url, authorization_ur
               client_id, client_auth, scopes, authorization_params, enabled)
     ON pandokos.organization_oauth_application TO pandokos_admin;
 GRANT UPDATE (description, base_url, authorization_url, token_url, revocation_url, client_id, client_auth, scopes,
-              authorization_params, enabled)
+              authorization_params, enabled, secret_version)
     ON pandokos.organization_oauth_application TO pandokos_admin;
 GRANT DELETE ON pandokos.organization_oauth_application TO pandokos_admin;
 
@@ -211,9 +214,11 @@ CREATE OR REPLACE TRIGGER connection_grant_event AFTER UPDATE OF failure ON pand
                        AND NEW.failure IS DISTINCT FROM OLD.failure)
     EXECUTE FUNCTION pandokos.connection_grant_event();
 
--- A grant whose access token is dropped leaves the caches of every instance, as a deleted one does.
+-- A grant whose access token is dropped, or replaced by another consent, leaves the caches of every instance, as a
+-- deleted one does. A renewal keeps the consent, so it notifies nobody.
 CREATE TRIGGER connection_grant_dropped AFTER UPDATE OF access_id ON pandokos.connection_grant
-    FOR EACH ROW WHEN (NEW.access_id IS NULL AND OLD.access_id IS NOT NULL)
+    FOR EACH ROW WHEN (OLD.access_id IS NOT NULL
+                       AND (NEW.access_id IS NULL OR NEW.consented_at IS DISTINCT FROM OLD.consented_at))
     EXECUTE FUNCTION pandokos.notify_vault();
 
 -- A consent that was started and has not come back: at most one per connection. The state is kept hashed, the
@@ -289,6 +294,8 @@ GRANT INSERT (tenant_id, connection_id, id, settings_version, application_versio
               verifier_sealed, redirect_uri, return_url, expires_at)
     ON pandokos.connection_consent TO pandokos_admin;
 GRANT DELETE ON pandokos.connection_consent TO pandokos_admin;
+-- The return of a consent takes the row in the session of the tenant that its state names.
+GRANT SELECT, DELETE ON pandokos.connection_consent TO pandokos_gateway;
 
 GRANT SELECT (tenant_id, id, connection_id, application_id) ON pandokos.connection_revocation TO pandokos_admin;
 GRANT DELETE ON pandokos.connection_revocation TO pandokos_admin, pandokos_worker;
@@ -331,9 +338,9 @@ REVOKE ALL ON FUNCTION pandokos.tenant_oauth_applications() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pandokos.tenant_oauth_applications() TO pandokos_admin;
 
 CREATE FUNCTION pandokos.tenant_oauth_application(p_id uuid)
-    RETURNS TABLE (id uuid, name text, enabled boolean, version integer, base_url text, authorization_url text,
-                   token_url text, revocation_url text, client_id text, client_auth text, scopes text[],
-                   authorization_params jsonb, client_refused boolean)
+    RETURNS TABLE (id uuid, name text, enabled boolean, version integer, secret_version integer, base_url text,
+                   authorization_url text, token_url text, revocation_url text, client_id text, client_auth text,
+                   scopes text[], authorization_params jsonb, client_refused boolean)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
 AS $$
@@ -344,7 +351,8 @@ BEGIN
         RAISE EXCEPTION 'tenant_oauth_application needs a tenant session' USING ERRCODE = 'insufficient_privilege';
     END IF;
     RETURN QUERY
-        SELECT a.id, a.name, a.enabled, a.version, a.base_url, a.authorization_url, a.token_url, a.revocation_url,
+        SELECT a.id, a.name, a.enabled, a.version, a.secret_version, a.base_url, a.authorization_url, a.token_url,
+               a.revocation_url,
                a.client_id, a.client_auth, a.scopes, a.authorization_params, a.client_refused_at IS NOT NULL
           FROM pandokos.organization_oauth_application a
          WHERE a.id = p_id AND a.organization_id = pandokos.tenant_organization_id();
@@ -354,29 +362,30 @@ $$;
 REVOKE ALL ON FUNCTION pandokos.tenant_oauth_application(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pandokos.tenant_oauth_application(uuid) TO pandokos_admin, pandokos_gateway;
 
-CREATE FUNCTION pandokos.oauth_application_client(p_id uuid, p_refused boolean) RETURNS void
+-- What the provider said of the client is recorded only while the secret it was asked with is the stored one.
+CREATE FUNCTION pandokos.oauth_application_client(p_id uuid, p_refused boolean, p_secret_version integer) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
     v_settings text[] := pandokos.definer_settings_off();
 BEGIN
-    IF pandokos.current_tenant_id() IS NULL OR p_id IS NULL OR p_refused IS NULL THEN
+    IF pandokos.current_tenant_id() IS NULL OR p_id IS NULL OR p_refused IS NULL OR p_secret_version IS NULL THEN
         RAISE EXCEPTION 'oauth_application_client needs a tenant session' USING ERRCODE = 'insufficient_privilege';
     END IF;
     UPDATE pandokos.organization_oauth_application a
        SET client_refused_at = CASE WHEN p_refused THEN pg_catalog.now() END
      WHERE a.id = p_id AND a.organization_id = pandokos.tenant_organization_id()
-       AND (a.client_refused_at IS NULL) = p_refused;
+       AND a.secret_version = p_secret_version AND (a.client_refused_at IS NULL) = p_refused;
     PERFORM pandokos.definer_settings_restore(v_settings);
 END
 $$;
-REVOKE ALL ON FUNCTION pandokos.oauth_application_client(uuid, boolean) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pandokos.oauth_application_client(uuid, boolean) TO pandokos_gateway;
+REVOKE ALL ON FUNCTION pandokos.oauth_application_client(uuid, boolean, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pandokos.oauth_application_client(uuid, boolean, integer) TO pandokos_gateway;
 
--- The tenants that can hold a consent or a queued revocation: those of an organization with an application. The
--- functions that work without a session visit them one by one, in the session of each, so that the two tables
--- keep the one policy of a tenant table.
+-- The tenants that can hold a queued revocation: those of an organization with an application. The functions that
+-- work without a session visit them one by one, in the session of each, so that the table keeps the one policy of a
+-- tenant table.
 CREATE FUNCTION pandokos.oauth_application_tenants() RETURNS SETOF uuid
     LANGUAGE sql STABLE
     SET search_path = pg_catalog, pg_temp
@@ -386,50 +395,6 @@ AS $$
      CROSS JOIN LATERAL pandokos.organization_tenant_links(o.organization_id) l
 $$;
 REVOKE ALL ON FUNCTION pandokos.oauth_application_tenants() FROM PUBLIC;
-
--- The return of a consent arrives with a state and nothing else. The row is found and deleted by one statement.
-CREATE FUNCTION pandokos.connection_consent_take(p_state_hash bytea)
-    RETURNS TABLE (tenant_id uuid, connection_id uuid, id uuid, settings_version integer, application_version integer,
-                   key_version integer, verifier_sealed bytea, redirect_uri text, return_url text, expired boolean,
-                   tenant_active boolean)
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path = pg_catalog, pg_temp
-AS $$
-DECLARE
-    v_settings text[] := pandokos.definer_settings_off();
-    v_prev     text := pg_catalog.current_setting('app.tenant_id', true);
-    t          uuid;
-    v_row      pandokos.connection_consent;
-BEGIN
-    IF p_state_hash IS NULL OR pg_catalog.octet_length(p_state_hash) <> 32 THEN
-        RAISE EXCEPTION 'invalid state hash' USING ERRCODE = 'check_violation';
-    END IF;
-    FOR t IN SELECT x FROM pandokos.oauth_application_tenants() x LOOP
-        PERFORM pg_catalog.set_config('app.tenant_id', t::text, true);
-        DELETE FROM pandokos.connection_consent c WHERE c.state_hash = p_state_hash RETURNING c.* INTO v_row;
-        CONTINUE WHEN NOT FOUND;
-        tenant_id := v_row.tenant_id;
-        connection_id := v_row.connection_id;
-        id := v_row.id;
-        settings_version := v_row.settings_version;
-        application_version := v_row.application_version;
-        key_version := v_row.key_version;
-        verifier_sealed := v_row.verifier_sealed;
-        redirect_uri := v_row.redirect_uri;
-        return_url := v_row.return_url;
-        expired := v_row.expires_at <= pg_catalog.now();
-        PERFORM pg_catalog.set_config('pandokos.erasure', 'on', true);
-        tenant_active := EXISTS (SELECT 1 FROM pandokos.tenant x WHERE x.id = t AND x.state = 'active');
-        PERFORM pg_catalog.set_config('pandokos.erasure', 'off', true);
-        RETURN NEXT;
-        EXIT;
-    END LOOP;
-    PERFORM pg_catalog.set_config('app.tenant_id', COALESCE(v_prev, ''), true);
-    PERFORM pandokos.definer_settings_restore(v_settings);
-END
-$$;
-REVOKE ALL ON FUNCTION pandokos.connection_consent_take(bytea) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pandokos.connection_consent_take(bytea) TO pandokos_gateway;
 
 -- The row of a completed consent in the tenant's log: the actor is whoever came back with the state.
 CREATE FUNCTION pandokos.connection_consent_record(p_connection_id uuid, p_request_id text, p_outcome text,
@@ -524,9 +489,10 @@ $$;
 REVOKE ALL ON FUNCTION pandokos.connection_grant_revoke(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pandokos.connection_grant_revoke(uuid) TO pandokos_admin;
 
--- One due row of an active tenant, leased for longer than the longest request. The tenants are visited in random
+-- One due row of an active tenant, leased for longer than the longest request. The end of the lease is returned:
+-- only the sender that holds it counts or finishes the attempt. The tenants are visited in random
 -- order, so that none keeps the others waiting.
-CREATE FUNCTION pandokos.connection_revocation_take() RETURNS TABLE (tenant_id uuid, id uuid)
+CREATE FUNCTION pandokos.connection_revocation_take() RETURNS TABLE (tenant_id uuid, id uuid, lease_until timestamptz)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
 AS $$
@@ -535,6 +501,7 @@ DECLARE
     v_prev     text := pg_catalog.current_setting('app.tenant_id', true);
     v_active   boolean;
     v_id       uuid;
+    v_lease    timestamptz;
     t          uuid;
 BEGIN
     FOR t IN SELECT x FROM pandokos.oauth_application_tenants() x ORDER BY pg_catalog.random() LOOP
@@ -548,10 +515,11 @@ BEGIN
                         WHERE r.next_at <= pg_catalog.now()
                           AND (r.lease_until IS NULL OR r.lease_until <= pg_catalog.now())
                         ORDER BY r.next_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-        RETURNING u.id INTO v_id;
+        RETURNING u.id, u.lease_until INTO v_id, v_lease;
         IF v_id IS NOT NULL THEN
             tenant_id := t;
             id := v_id;
+            lease_until := v_lease;
             RETURN NEXT;
             EXIT;
         END IF;

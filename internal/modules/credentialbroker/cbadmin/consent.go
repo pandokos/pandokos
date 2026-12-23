@@ -105,7 +105,7 @@ func (s *Server) StartConnectionConsent(ctx context.Context, in adminapi.StartCo
 		if err := json.Unmarshal([]byte(app.AuthorizationParams), &params); err != nil {
 			return err
 		}
-		state, hash, err := oauth.NewState()
+		state, hash, err := oauth.NewState(ses.tid)
 		if err != nil {
 			return err
 		}
@@ -124,14 +124,15 @@ func (s *Server) StartConnectionConsent(ctx context.Context, in adminapi.StartCo
 		if _, err := ses.q.DeleteConnectionConsent(ctx, c.ID); err != nil {
 			return err
 		}
-		expires := s.o.Base.Now().Add(ttl).UTC()
-		if err := ses.q.InsertConnectionConsent(ctx, queries.InsertConnectionConsentParams{
+		expires, err := ses.q.InsertConnectionConsent(ctx, queries.InsertConnectionConsentParams{
 			TenantID: ses.tid.String(), ConnectionID: c.ID, ID: record, SettingsVersion: c.SettingsVersion, ApplicationVersion: app.Version,
 			StateHash: hash[:], KeyVersion: sealed.KeyVersion, VerifierSealed: sealed.Secret, RedirectUri: s.o.Consent.RedirectURI,
-			ReturnUrl: returnURL, ExpiresAt: expires,
-		}); err != nil {
+			ReturnUrl: returnURL, Lifetime: queries.Interval(ttl),
+		})
+		if err != nil {
 			return err
 		}
+		expires = expires.UTC()
 		// A late revocation must not end the consent that the person is about to give through the same application.
 		if _, err := ses.q.DeleteApplicationRevocations(ctx, *c.ApplicationID); err != nil {
 			return err

@@ -4,7 +4,9 @@ package migrations_test
 // sections 5.3 to 5.6 and 5.11): T-1761 to T-1766 (second half), T-1818, T-1822, T-1828 and T-1834.
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -12,7 +14,9 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/organization"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/queries"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
@@ -165,7 +169,8 @@ func TestConsentTables(t *testing.T) {
 		"admin": {`SELECT tenant_id, connection_id, id, settings_version, application_version, state_hash, key_version, redirect_uri, return_url, expires_at, created_at FROM ` + consents,
 			`DELETE FROM ` + consents, `SELECT tenant_id, id, connection_id, application_id FROM ` + revocations, `DELETE FROM ` + revocations,
 			`SELECT refresh_id, consented_at, application_version FROM pandokos.connection_grant`},
-		"gateway": {`SELECT * FROM ` + revocations, `UPDATE ` + revocations + ` SET attempts = 1, next_at = now(), lease_until = NULL`, `DELETE FROM ` + revocations},
+		"gateway": {`SELECT * FROM ` + revocations, `UPDATE ` + revocations + ` SET attempts = 1, next_at = now(), lease_until = NULL`, `DELETE FROM ` + revocations,
+			`SELECT * FROM ` + consents, `DELETE FROM ` + consents},
 	}
 	for role, statements := range allowed {
 		for _, sql := range statements {
@@ -180,7 +185,7 @@ func TestConsentTables(t *testing.T) {
 	for role, statements := range map[string][]string{
 		"admin": {`SELECT verifier_sealed FROM ` + consents, `SELECT token_sealed FROM ` + revocations, `SELECT * FROM ` + revocations,
 			`SELECT refresh_sealed FROM pandokos.connection_grant`, `UPDATE ` + revocations + ` SET attempts = 0`, `UPDATE ` + consents + ` SET expires_at = now()`},
-		"gateway": {`SELECT * FROM ` + consents, `DELETE FROM ` + consents, `SELECT * FROM ` + applications},
+		"gateway": {`UPDATE ` + consents + ` SET expires_at = now()`, `SELECT * FROM ` + applications},
 		"worker":  {`SELECT * FROM ` + consents, `SELECT access_sealed FROM pandokos.connection_grant`},
 	} {
 		for _, sql := range statements {
@@ -232,52 +237,54 @@ func TestConsentTables(t *testing.T) {
 	}
 }
 
-// T-1764: the take returns the row once and deletes it, nothing for another hash, says expired and tenant not
-// active; it runs without a session and for the gateway role only.
+// T-1764: the statement that takes a consent returns the row once and deletes it, nothing for another hash, and with
+// it whether the connection has a grant and whether the consent has expired. It sees the rows of the tenant of the
+// session only: without a session, or in another tenant's, it takes nothing.
 func TestConsentTake(t *testing.T) {
 	t.Parallel()
 	w := newAppWorld(t)
 	w.must(t, consentSQL, w.conn, "state", 600)
 	expired := w.consented(t, w.tid, "expired", w.app)
 	w.must(t, consentSQL, expired, "old", -1)
-	const take = `SELECT tenant_id::text, connection_id::text, settings_version, application_version, key_version, verifier_sealed, redirect_uri, return_url, expired, tenant_active
-		FROM pandokos.connection_consent_take(sha256($1::text::bytea))`
-	type row struct {
-		tid, conn, redirect, ret   string
-		settings, application, key int
-		sealed                     []byte
-		expired, active            bool
+	w.must(t, appGrantSQL, expired)
+	get := func(tid tenant.ID, state string) (queries.TakeConnectionConsentRow, error) {
+		t.Helper()
+		ctx := ctxOf(t)
+		tx, err := w.d.Connect(t, "gateway").Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if tid != (tenant.ID{}) {
+			if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tid.String()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		hash := sha256.Sum256([]byte(state))
+		row, err := queries.New(tx).TakeConnectionConsent(ctx, hash[:])
+		if err != nil {
+			return row, err
+		}
+		return row, tx.Commit(ctx)
 	}
-	get := func(state string) (r row, err error) {
-		err = w.commit(t, "gateway", tenant.ID{}, []any{&r.tid, &r.conn, &r.settings, &r.application, &r.key, &r.sealed, &r.redirect, &r.ret, &r.expired, &r.active}, take, state)
-		return r, err
+	for what, tid := range map[string]tenant.ID{"no session": {}, "another tenant": w.other} {
+		if _, err := get(tid, "state"); !errors.Is(err, store.ErrNoRows) {
+			t.Errorf("%s: %v, want no row", what, err)
+		}
 	}
-	if _, err := get("unknown"); err == nil {
-		t.Error("another hash returned a row")
+	if _, err := get(w.tid, "unknown"); !errors.Is(err, store.ErrNoRows) {
+		t.Errorf("another hash: %v", err)
 	}
-	if _, err := w.as(t, "admin", w.tid, take, "state"); err == nil {
-		t.Error("the administration took a consent")
-	} else if state, _ := sqlError(err); state != stateDenied {
-		t.Errorf("admin: %v", err)
-	}
-	r, err := get("state")
-	if err != nil || r.tid != w.tid.String() || r.conn != w.conn || r.settings != 1 || r.application != 1 || r.key != 1 || r.expired || !r.active ||
-		r.redirect != "https://broker.example.test/-/oauth/callback" || r.ret != "https://app.example.test/back" || len(r.sealed) != 1 {
+	r, err := get(w.tid, "state")
+	if err != nil || r.ConnectionID != w.conn || r.SettingsVersion != 1 || r.ApplicationVersion != 1 || r.KeyVersion != 1 || r.Expired || r.Granted ||
+		r.ConsentedAt != nil || r.RedirectUri != "https://broker.example.test/-/oauth/callback" || r.ReturnUrl != "https://app.example.test/back" || len(r.VerifierSealed) != 1 {
 		t.Errorf("the row %+v, %v", r, err)
 	}
-	if _, err := get("state"); err == nil {
-		t.Error("a state was taken twice")
+	if _, err := get(w.tid, "state"); !errors.Is(err, store.ErrNoRows) {
+		t.Errorf("a state was taken twice: %v", err)
 	}
-	if r, err := get("old"); err != nil || !r.expired {
-		t.Errorf("an expired consent: %+v %v", r, err)
-	}
-	w.must(t, consentSQL, w.conn, "frozen", 600)
-	w.must(t, `UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid`, w.tid.String())
-	if r, err := get("frozen"); err != nil || r.active {
-		t.Errorf("a suspended tenant: %+v %v", r, err)
-	}
-	if err := w.commit(t, "gateway", tenant.ID{}, nil, `SELECT * FROM pandokos.connection_consent_take('\x01')`); err == nil {
-		t.Error("a hash that is not 32 bytes was taken")
+	if r, err := get(w.tid, "old"); err != nil || !r.Expired || !r.Granted || r.ConsentedAt == nil {
+		t.Errorf("an expired consent of a connection with a grant: %+v %v", r, err)
 	}
 }
 
@@ -416,8 +423,9 @@ func TestApplicationTable(t *testing.T) {
 			t.Errorf("%s: %q gave %v, want insufficient privilege", c.role, c.sql, err)
 		}
 	}
+	serial := 1
 	mark := func(tid tenant.ID, refused bool) {
-		if err := w.commit(t, "gateway", tid, nil, `SELECT pandokos.oauth_application_client($1::uuid, $2)`, w.app, refused); err != nil {
+		if err := w.commit(t, "gateway", tid, nil, `SELECT pandokos.oauth_application_client($1::uuid, $2, $3)`, w.app, refused, serial); err != nil {
 			t.Fatalf("oauth_application_client: %v", err)
 		}
 	}
@@ -426,6 +434,12 @@ func TestApplicationTable(t *testing.T) {
 		return s
 	}
 	before := version()
+	serial = 2
+	mark(w.tid, true)
+	if at() != "" {
+		t.Error("a refusal of another client secret marked the application")
+	}
+	serial = 1
 	mark(w.other, true)
 	if at() != "" {
 		t.Error("a tenant of another organization marked the application")

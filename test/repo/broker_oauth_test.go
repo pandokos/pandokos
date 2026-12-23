@@ -66,7 +66,7 @@ func TestBrokerRenewalBoundaries(t *testing.T) {
 	}
 	mentionsAll(t, "the ownership map", read(t, "docs/architecture/ownership.yaml"), brokerDir+"/oauth", brokerDir+"/events")
 	mentionsAll(t, "the lint's list of definer functions", read(t, "test/isolation/spec.go"), `"connection_grant_event"`,
-		`"tenant_oauth_applications"`, `"tenant_oauth_application"`, `"oauth_application_client"`, `"connection_consent_take"`,
+		`"tenant_oauth_applications"`, `"tenant_oauth_application"`, `"oauth_application_client"`,
 		`"connection_consent_record"`, `"connection_grant_revoke"`, `"connection_revocation_take"`, `"connection_revocation_finish"`,
 		`"connection_hygiene"`)
 	mentionsAll(t, "migration 0032", read(t, brokerDir+"/migrations/sql/0032_renewing_credentials.sql"), "connection_grant_event", "SECURITY DEFINER")

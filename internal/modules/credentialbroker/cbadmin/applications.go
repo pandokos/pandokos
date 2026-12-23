@@ -208,7 +208,8 @@ func (s *Server) PutOrganizationOAuthApplication(ctx context.Context, in adminap
 			row, err = q.UpdateOrganizationOAuthApplication(ctx, queries.UpdateOrganizationOAuthApplicationParams{
 				ID: id, Description: want.Description, BaseUrl: want.BaseURL, AuthorizationUrl: want.AuthorizationURL,
 				TokenUrl: want.TokenURL, RevocationUrl: admin.NilIfEmpty(want.RevocationURL), ClientID: want.ClientID,
-				ClientAuth: want.ClientAuth, Scopes: want.Scopes, AuthorizationParams: string(params), Enabled: want.Enabled})
+				ClientAuth: want.ClientAuth, Scopes: want.Scopes, AuthorizationParams: string(params), Enabled: want.Enabled,
+				SecretWritten: b.ClientSecret != ""})
 		}
 		if kind, _, ok := store.ConstraintViolation(err); ok && kind == "unique" {
 			return admin.ErrConflict

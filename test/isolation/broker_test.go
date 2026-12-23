@@ -150,7 +150,7 @@ func TestBrokerConsentTables(t *testing.T) {
 	t.Parallel()
 	spec := DefaultSpec()
 	roles := map[string][]string{
-		"connection_consent":    {"pandokos_admin"},
+		"connection_consent":    {"pandokos_admin", "pandokos_gateway"},
 		"connection_revocation": {"pandokos_admin", "pandokos_gateway", "pandokos_worker"},
 	}
 	d := dbtest.NewMigrated(t)

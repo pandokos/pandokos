@@ -236,8 +236,7 @@ application cannot send a stored secret to an address of their choosing.
 
 Changing `client_secret`, `client_auth`, `authorization_params`, `description` or `enabled` keeps the consents. To
 **rotate the secret**, set the application again with `--client-secret-file` (with every other member as it is): the
-next token request uses the new one. A request that was in flight may still record a refusal of the old one; the next
-success clears it.
+next token request uses the new one. A refusal of a request that was in flight with the old one records nothing.
 
 ### Disabling, deleting, a refused client
 
@@ -297,9 +296,11 @@ information and no fragment.
 ### The return
 
 The browser comes back to `GET /-/oauth/callback` on the inference listener (it exists where brokered calls are on).
-With a `return_url` it is sent there (`303`) with `consent=connected`, or `consent=failed&error=<outcome>`; without
-one the answer is `{"status": "connected"}`, or `{"status": "failed", "error": "<outcome>"}` with `400` (`503` for
-`unavailable`).
+With a `return_url` it is sent there (`303`) with `consent=connected`, or `consent=failed&error=<outcome>` added to
+its query, your own parameters kept as you gave them (parameters named `consent` or `error` are replaced); without
+one the answer is `{"status": "connected"}`, or `{"status": "failed", "error": "<outcome>", "detail": "…"}` with `400`
+(`503` for `unavailable`). A return cannot be sent twice: after any failure, start the consent again. The `state`
+that the provider sees begins with an internal identifier of the tenant, which opens nothing.
 
 | Outcome | What happened |
 |---|---|
@@ -309,9 +310,10 @@ one the answer is `{"status": "connected"}`, or `{"status": "failed", "error": "
 | `expired` | More than ten minutes passed |
 | `connection_changed` | The connection, its application or what it holds changed meanwhile: a settings change, a disabled application, a revocation, another consent |
 | `exchange_failed` | The token endpoint refused the code, or was not reached or understood |
-| `unavailable` | The tenant is suspended, or the database or the key service is away: start again |
+| `unavailable` | The database or the key service is away: start again |
 
-A state that is unknown (used, replaced, revoked, or invented) is `400 invalid_request`, never a redirect. A consent
+A state that is unknown (used, replaced, revoked, invented, or of a tenant that is suspended or gone) is
+`400 invalid_request`, never a redirect. A consent
 that fails leaves what the connection already had as it is. **A revocation made while the first consent of a
 connection is being exchanged finds nothing** (`409 invalid_state`) and the consent then completes: revoke again once
 the connection is `ready`.
@@ -344,6 +346,9 @@ there is neither. The answer says `service_revocation`:
 | `queued` | The provider is told afterwards |
 | `not_configured` | The application has no `revocation_url`: the copy in Pandokos is destroyed, the provider is not told |
 | `nothing_to_revoke` | No token to tell of |
+
+A revocation that arrives while a refresh is replacing the refresh token sends the token stored at that moment, which
+the provider may already have replaced; whether that ends the authorization is the provider's.
 
 Pandokos sends the token to `revocation_url` (RFC 7009) from the gateway, without the caller waiting: three attempts,
 the second no sooner than one minute and the third no sooner than four minutes after the revocation, and then the

@@ -136,25 +136,32 @@ has no Pandokos credential.
     keeps the consents. An application that a connection of any tenant names is not deleted, and the answer names
     no tenant.
 19. **The consent** (D-12 to D-19). `startConnectionConsent` needs `connection:rotate` and takes no idempotency
-    key, because the answer holds the state. The state is 32 random bytes, kept hashed, valid once and ten minutes,
-    replaced by the next start; the PKCE verifier (`S256`) is random and sealed, not derived from the state. The
+    key, because the answer holds the state. The state is the tenant's identifier and 32 random bytes, kept hashed
+    as a whole, valid once and ten minutes of the database's clock, replaced by the next start. The return reads the
+    identifier, works in the session of that tenant only and deletes the started consent by its hash, in one
+    indexed statement; a tenant that does not exist or is not active gives the answer of an unknown state. The
+    identifier is opaque and opens nothing. *Refused:* a definer function that looks for the hash tenant by tenant,
+    which does that work for a request nobody authenticates. the PKCE verifier (`S256`) is random and sealed, not derived from the state. The
     return is `GET /-/oauth/callback` on the inference listener, served by the gateway role where brokered calls are
     on, because the exchange opens a secret. The redirect address is `credential-broker.oauth.public_origin` plus
     that path, built by the administration, stored with the started consent and sent again in the exchange; there is
     no default. Pandokos binds a consent to the tenant, the connection and two versions and to no person: the
     **caller** gives the address inside its own session and checks, at the return, that the browser is the one it
-    sent (D-14). A `return_url` is optional for each start, and a browser is redirected only for a state that exists
+    sent (D-14). A `return_url` is optional for each start, its query is kept as given, and a browser is redirected only for a state that exists
     (D-15, D-17). `iss` is not checked: no tenant chooses an address. An answer without a refresh token is a consent
     that worked, and replaces the earlier grant: tokens of two accounts are never mixed. A consent that fails leaves
     the stored grant as it is.
 20. **The return stores nothing it should not.** It is a fenced write: nothing is stored when the connection's
-    settings changed, or when the grant was revoked or written by another consent between the read before the
-    exchange and the write after it (`connection_changed`).
+    settings changed, or when the grant was revoked or written by another consent since the statement that took the
+    started consent, which also reads the grant (`connection_changed`). A consent that replaces a grant notifies the
+    other instances, so that they drop the earlier access token. An answer whose state is spent carries no
+    `Retry-After`: it says to start the consent again.
 21. **The refresh** is the renewal of points 4 to 8 with the application's client and no `scope`. The new access
     token and, when the answer has one, the new refresh token are stored by one update fenced by both records that
     were used and by the application's version, which must still be the application's. A refresh token that is kept
     is sealed again when the data key of the access token is another. Records of a failure and the deletion of a
-    refused consent have the version fence too.
+    refused consent have the version fence too. The application's `secret_version` grows with each write of its
+    secret, and a refusal or a success of a request made with an earlier secret marks nothing.
 22. **The audit** (D-29). `connection_consent.start`, `.complete`, `.revoke` and `.revoke_service` in the tenant's
     log; `organization_oauth_application.create`, `.update` and `.delete` in the organization's. The gateway role
     writes its two through definer functions with typed arguments. A renewal is not audited.
@@ -163,7 +170,8 @@ has no Pandokos credential.
     one) moves to `connection_revocation` in the same transaction, without being opened, and the gateway role sends
     it (RFC 7009) from a job that runs every 15 seconds, one row at a time: three attempts, the second no sooner
     than one minute and the third no sooner than four minutes after it was queued, then `gave_up`. `200` is
-    `revoked`; another answer that is not `429` or `5xx` is `refused`. Every ending that a sender reaches deletes the
+    `revoked`; another answer that is not `429` or `5xx` is `refused`. A sender
+    puts a row back or ends it only on the lease it took, so a stalled one counts and ends nothing for the next. Every ending that a sender reaches deletes the
     row and writes the audit row. A consent that starts or completes deletes the tenant's queued revocations for the
     same application, so that a late one does not end the new consent. The worker deletes every five minutes the
     rows older than fifteen minutes, and the grants whose application changed. A change of settings, a replaced
@@ -205,8 +213,14 @@ answers (`service_revocation`): `queued`, `not_configured`, `nothing_to_revoke`.
   cache entry ends, at most `cache.credential_ttl`, or until it sees a `401` for it in turn.
 - A token request that is in flight when the client secret of a connection is replaced is not interrupted: it reaches
   the provider, and its result is neither recorded nor stored. An application's secret is replaced under the same
-  record, so a refusal of a request made with the old secret can still be recorded on a grant and mark the
-  application; the next success clears both.
+  record; its `secret_version` tells the two apart, so a refusal of a request made with the old secret records
+  nothing.
+- **A revocation during a refresh that replaces the refresh token** tells the provider of the token stored at that
+  moment, which it may already have replaced; whether that ends the authorization is the provider's.
+- **The take of a queued revocation and the worker's job go through the tenants** of the organizations that have an
+  application, one tenant scope at a time, in background work. With 1000 such tenants and nothing due, on the
+  development machine: `connection_revocation_take`, which each gateway runs every 15 seconds, 29 to 44 ms;
+  `connection_hygiene`, which the worker runs every 5 minutes, 27 to 29 ms. Both grow with that number.
 - The gateway role writes `connection_grant` and seals with the tenant's data key, which the write of the client
   secret has created. It can cause the event by writing a failure; it can already open every credential of the
   tenants it serves.
@@ -229,8 +243,8 @@ answers (`service_revocation`): `queued`, `not_configured`, `nothing_to_revoke`.
   a new consent completes may end it. A consent through an application, by whatever person and connection of the
   tenant, drops the tenant's queued revocations for that application. The rows dropped by a consent, by the worker,
   by the tenant's erasure and by the deletion of the application have no `revoke_service` row in the audit log.
-- **A return spends the state first.** A return answered `unavailable` after that (a suspended tenant, a database or
-  key service that is away) needs a new start, despite its `Retry-After`.
+- **A return spends the state first.** A return answered `unavailable` after that (a database or a key service
+  that is away) needs a new start.
 - **The sixteen places of the return are of the process**: a slow token endpoint of one organization delays the
   returns of the others for up to `oauth.token_timeout`.
 - A `return_url` on `http://` loopback sends the person's browser to its own machine.

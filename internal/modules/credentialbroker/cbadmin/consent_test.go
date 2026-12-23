@@ -4,8 +4,10 @@ package cbadmin_test
 // T-1768 to T-1775 (second half), T-1771, T-1772 and T-1832.
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"net/url"
 	"slices"
 	"strings"
@@ -129,7 +131,7 @@ func TestStartConsent(t *testing.T) {
 	hash := sha256.Sum256([]byte(q.Get("state")))
 	const row = `SELECT count(*)::int FROM pandokos.connection_consent WHERE connection_id = $1::uuid AND state_hash = $2 AND settings_version = 1
 		AND application_version = 1 AND redirect_uri = $3 AND octet_length(verifier_sealed) > 43`
-	if len(q.Get("state")) != 43 || len(q.Get("code_challenge")) != 43 || w.count(t, row, conn.ID, hash[:], redirectAddress) != 1 {
+	if len(q.Get("state")) != 64 || !stateNames(q.Get("state"), tenantOf(t, w.tid)) || len(q.Get("code_challenge")) != 43 || w.count(t, row, conn.ID, hash[:], redirectAddress) != 1 {
 		t.Error("the row has not the state's hash, the versions, the redirect address and a sealed verifier")
 	}
 	_, again := start(nil)
@@ -169,6 +171,12 @@ func TestStartConsent(t *testing.T) {
 	w.put(t, "crm-app", appBody(obj{"enabled": false, "authorization_params": obj{"prompt": "consent"}}))
 	refused(t, "a disabled application", w.do(t, "POST", w.path("crm", "consent"), nil), 409, "invalid_state")
 	nothing()
+}
+
+// stateNames reports whether a state begins with the tenant's identifier.
+func stateNames(state string, tid tenant.ID) bool {
+	raw, err := base64.RawURLEncoding.DecodeString(state)
+	return err == nil && len(raw) == 48 && bytes.Equal(raw[:16], tid[:])
 }
 
 // exec runs a statement as the superuser.

@@ -70,7 +70,7 @@ func TestCallbackForm(t *testing.T) {
 	t.Parallel()
 	m := &outcomes{}
 	h := call.NewCallback(call.CallbackOptions{Logger: slog.New(slog.DiscardHandler), Metrics: m})
-	state := strings.Repeat("s", 43)
+	state := strings.Repeat("s", 64)
 	for what, query := range map[string]string{
 		"nothing": "", "no state": "code=zzmark", "a short state": "state=" + state[1:] + "&code=zzmark", "a long state": "state=s" + state + "&code=zzmark",
 		"an alphabet": "state=" + state[1:] + "%2B&code=zzmark", "state twice": "state=" + state + "&state=" + state + "&code=zzmark",
@@ -112,7 +112,7 @@ func TestCallbackUnknownState(t *testing.T) {
 	t.Parallel()
 	w := newAppWorld(t)
 	h := w.callback(t, &outcomes{})
-	state := strings.Repeat("s", 43)
+	state := strings.Repeat("s", 64)
 	for _, query := range []string{"state=" + state + "&code=c", "state=" + state + "&error=access_denied", "state=" + state} {
 		rec := comeBack(h, query+"&iss=https%3A%2F%2Fzzmark.example.test")
 		if rec.Code != 400 || rec.Header().Get("Location") != "" || !strings.Contains(rec.Body.String(), `"invalid_request"`) || strings.Contains(rec.Body.String(), "zzmark") {

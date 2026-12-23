@@ -581,7 +581,8 @@ func (r *Resolver) settle(ctx context.Context, k flightKey, requestID string, ro
 		if err != nil || rows != 1 || !row.ApplicationClientRefused {
 			return err
 		}
-		return q.SetOAuthApplicationClient(ctx, queries.SetOAuthApplicationClientParams{ID: row.ApplicationID, Refused: false})
+		return q.SetOAuthApplicationClient(ctx, queries.SetOAuthApplicationClientParams{ID: row.ApplicationID, Refused: false,
+			SecretVersion: row.ApplicationSecretVersion})
 	})
 	if got.Report != nil {
 		got.Report(requestID, err == nil && rows == 1, !got.Refresh.IsZero())
@@ -613,15 +614,21 @@ func (r *Resolver) failed(ctx context.Context, k flightKey, requestID string, ro
 	var rows int64
 	err := r.store(ctx, k.tenant, func(ctx context.Context, tx store.Tx) (err error) {
 		q := queries.New(tx)
+		var secretVersion *int32
+		if consented(row) {
+			secretVersion = &row.ApplicationSecretVersion
+		}
 		rows, err = write(ctx, q, k.connection, lease, func() (int64, error) {
 			return q.FailGrant(ctx, queries.FailGrantParams{Failure: class, Backoff: queries.Interval(backoff),
-				ConnectionID: k.connection, Lease: lease, ApplicationVersion: taken.ApplicationVersion, CredentialID: row.CredentialID})
+				ConnectionID: k.connection, Lease: lease, ApplicationVersion: taken.ApplicationVersion, CredentialID: row.CredentialID,
+				SecretVersion: secretVersion})
 		})
 		// The organization learns from its application that its client is refused.
 		if err != nil || rows != 1 || class != oauth.ClassInvalidClient || !consented(row) || row.ApplicationClientRefused {
 			return err
 		}
-		return q.SetOAuthApplicationClient(ctx, queries.SetOAuthApplicationClientParams{ID: row.ApplicationID, Refused: true})
+		return q.SetOAuthApplicationClient(ctx, queries.SetOAuthApplicationClientParams{ID: row.ApplicationID, Refused: true,
+			SecretVersion: row.ApplicationSecretVersion})
 	})
 	if report != nil {
 		report(requestID, err == nil && rows == 1)

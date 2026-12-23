@@ -112,30 +112,39 @@ func (r *Revoker) Pass(ctx context.Context) (int, error) {
 			return n, err
 		}
 		// A row that is taken is finished also when the process is told to stop: the request has its own time.
-		r.send(context.WithoutCancel(ctx), tid, row.ID)
+		r.send(context.WithoutCancel(ctx), tid, row.ID, row.LeaseUntil)
 	}
 	return n, nil
 }
 
+// taken is a row that this sender holds: the end of the lease it took tells it from a later holder of the row.
+type taken struct {
+	queries.PandokosConnectionRevocation
+	lease     time.Time
+	secretVer int32
+}
+
 // send makes the one attempt of a taken row and records what became of it.
-func (r *Revoker) send(ctx context.Context, tid tenant.ID, id string) {
+func (r *Revoker) send(ctx context.Context, tid tenant.ID, id string, lease time.Time) {
 	requestID := requestid.New()
 	warn := func(msg string, err error) {
 		r.o.Logger.Warn(msg, "request_id", requestID, "error", err.Error())
 	}
-	var row queries.PandokosConnectionRevocation
+	var row taken
+	row.lease = lease
 	var app queries.GetTenantOAuthApplicationRow
 	var client secret.Secret
 	var secretErr error
 	err := r.tenant(ctx, tid, func(ctx context.Context, tx store.Tx) (err error) {
 		q := queries.New(tx)
-		if row, err = q.GetConnectionRevocation(ctx, id); err != nil {
+		if row.PandokosConnectionRevocation, err = q.GetConnectionRevocation(ctx, id); err != nil {
 			return err
 		}
 		app, err = q.GetTenantOAuthApplication(ctx, row.ApplicationID)
 		if err != nil || app.Version != row.ApplicationVersion || app.RevocationUrl == "" {
 			return err
 		}
+		row.secretVer = app.SecretVersion
 		client, secretErr = r.o.Applications.ClientSecret(ctx, tx, app.ID)
 		return nil
 	})
@@ -155,7 +164,9 @@ func (r *Revoker) send(ctx context.Context, tid tenant.ID, id string) {
 	var token secret.Secret
 	openErr := secretErr
 	if openErr == nil {
-		token, openErr = r.o.Unsealer.Unseal(ctx, tid, row.TokenID, row.KeyVersion, row.TokenSealed)
+		opening, cancel := context.WithTimeout(ctx, settleTimeout)
+		token, openErr = r.o.Unsealer.Unseal(opening, tid, row.TokenID, row.KeyVersion, row.TokenSealed)
+		cancel()
 	}
 	if openErr != nil {
 		// The error may name the organization of a key: it is not written.
@@ -197,37 +208,45 @@ func (r *Revoker) send(ctx context.Context, tid tenant.ID, id string) {
 }
 
 // again counts a failed attempt and sets the time of the next one; the third ends the revocation.
-func (r *Revoker) again(ctx context.Context, tid tenant.ID, row queries.PandokosConnectionRevocation, requestID string) bool {
+func (r *Revoker) again(ctx context.Context, tid tenant.ID, row taken, requestID string) bool {
 	if int(row.Attempts) >= len(revocationSteps) {
 		return r.finish(ctx, tid, row, requestID, revocationGaveUp, true, false)
 	}
-	err := r.tenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
-		_, err := queries.New(tx).RetryConnectionRevocation(ctx, queries.RetryConnectionRevocationParams{
-			Wait: queries.Interval(revocationSteps[row.Attempts]), SinceQueued: queries.Interval(revocationTimes[row.Attempts]), ID: row.ID})
+	var rows int64
+	err := r.tenant(ctx, tid, func(ctx context.Context, tx store.Tx) (err error) {
+		rows, err = queries.New(tx).RetryConnectionRevocation(ctx, queries.RetryConnectionRevocationParams{
+			Wait: queries.Interval(revocationSteps[row.Attempts]), SinceQueued: queries.Interval(revocationTimes[row.Attempts]),
+			ID: row.ID, LeaseUntil: row.lease})
 		return err
 	})
 	if err != nil {
 		r.o.Logger.Warn("a queued revocation cannot be recorded", "request_id", requestID, "error", err.Error())
 	}
-	return err == nil
+	return err == nil && rows == 1
 }
 
-// finish deletes the row and writes its audit row, in one transaction. attempted counts the attempt that ends it:
-// the audit row says how many were made. refusedClient marks the application.
-func (r *Revoker) finish(ctx context.Context, tid tenant.ID, row queries.PandokosConnectionRevocation, requestID, outcome string,
-	attempted, refusedClient bool,
-) bool {
+// finish deletes the row and writes its audit row, in one transaction, and reports whether it did: a row that another
+// sender took over meanwhile is left to it. attempted counts the attempt that ends it: the audit row says how many
+// were made. refusedClient marks the application.
+func (r *Revoker) finish(ctx context.Context, tid tenant.ID, row taken, requestID, outcome string, attempted, refusedClient bool) bool {
+	var held bool
 	err := r.tenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
+		held = false
 		q := queries.New(tx)
 		if attempted {
 			rows, err := q.RetryConnectionRevocation(ctx, queries.RetryConnectionRevocationParams{Wait: queries.Interval(0),
-				SinceQueued: queries.Interval(0), ID: row.ID})
+				SinceQueued: queries.Interval(0), ID: row.ID, LeaseUntil: row.lease})
 			if err != nil || rows == 0 {
 				return err
 			}
+		} else if _, err := q.HoldConnectionRevocation(ctx, queries.HoldConnectionRevocationParams{ID: row.ID, LeaseUntil: row.lease}); errors.Is(err, store.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
 		}
+		held = true
 		if refusedClient {
-			if err := q.SetOAuthApplicationClient(ctx, queries.SetOAuthApplicationClientParams{ID: row.ApplicationID, Refused: true}); err != nil {
+			if err := q.SetOAuthApplicationClient(ctx, queries.SetOAuthApplicationClientParams{ID: row.ApplicationID, Refused: true, SecretVersion: row.secretVer}); err != nil {
 				return err
 			}
 		}
@@ -236,7 +255,7 @@ func (r *Revoker) finish(ctx context.Context, tid tenant.ID, row queries.Pandoko
 	if err != nil {
 		r.o.Logger.Warn("a queued revocation cannot be recorded", "request_id", requestID, "error", err.Error())
 	}
-	return err == nil
+	return err == nil && held
 }
 
 // tenant runs a transaction of the tenant under its time.

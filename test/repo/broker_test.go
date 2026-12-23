@@ -29,7 +29,7 @@ var (
 		"connection_service_account", "organization_oauth_application"}
 	// The functions of the database that a statement of the broker may call.
 	brokerFunctions = []string{"uuid_v7", "tenant_oauth_applications", "tenant_oauth_application", "oauth_application_client",
-		"connection_consent_take", "connection_consent_record", "connection_grant_revoke", "connection_revocation_take",
+		"connection_consent_record", "connection_grant_revoke", "connection_revocation_take",
 		"connection_revocation_finish", "connection_hygiene"}
 	brokerPermissions = []string{"connection:read", "connection:write", "connection:rotate", "connection:delete", "connection:use",
 		"organization_oauth_application:read", "organization_oauth_application:write"}

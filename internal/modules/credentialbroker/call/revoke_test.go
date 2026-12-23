@@ -15,12 +15,16 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/oauth"
 )
 
-func (w *appWorld) sender(t *testing.T) *call.Revoker {
+func (w *appWorld) sender(t *testing.T, mutate ...func(*call.RevokerOptions)) *call.Revoker {
 	t.Helper()
 	observe := func(context.Context, string, string, int, time.Duration) oauth.Report { return nil }
-	return call.NewRevoker(call.RevokerOptions{DB: w.gw, Unsealer: w.unsealer, Applications: organizationSecrets{w.gwKeys},
+	o := call.RevokerOptions{DB: w.gw, Unsealer: w.unsealer, Applications: organizationSecrets{w.gwKeys},
 		OAuth:  oauth.NewClient(w.public.Transport(false), w.public.Within(loopback), 3*time.Second, observe),
-		Logger: slog.New(slog.DiscardHandler), Every: 100 * time.Millisecond})
+		Logger: slog.New(slog.DiscardHandler), Every: 100 * time.Millisecond}
+	for _, f := range mutate {
+		f(&o)
+	}
+	return call.NewRevoker(o)
 }
 
 // revoke revokes the consent of the connection as the administration does.

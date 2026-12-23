@@ -799,8 +799,8 @@ var moduleEventWriters = map[string]bool{"connection_grant_event": true}
 // the tenant's state, read by those that work without a session, and the tenant's audit log, for the two facts that
 // no administration request writes (ADR 0100).
 var moduleKernelAccess = map[string]string{
-	"connection_consent_take": "tenant", "connection_revocation_take": "tenant",
-	"connection_consent_record": "audit_event", "connection_revocation_finish": "audit_event",
+	"connection_revocation_take": "tenant",
+	"connection_consent_record":  "audit_event", "connection_revocation_finish": "audit_event",
 }
 
 // TestSharedHistory is T-R144: the functions that migrations 0001 to 0020 leave and whose body names

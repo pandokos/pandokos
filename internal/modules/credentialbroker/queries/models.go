@@ -62,6 +62,7 @@ type PandokosOrganizationOauthApplication struct {
 	AuthorizationParams string
 	Enabled             bool
 	Version             int32
+	SecretVersion       int32
 	ClientRefusedAt     *time.Time
 	CreatedAt           time.Time
 	UpdatedAt           time.Time

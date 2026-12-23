@@ -68,7 +68,8 @@ UPDATE pandokos.connection_grant g
 
 -- name: FailGrant :execrows
 -- Only for the holder of the lease, at the version of the application, and while the client secret that was used is
--- the stored one: a failure of a secret that was replaced says nothing of its successor.
+-- the stored one (its record, or for an application its serial): a failure of a secret that was replaced says nothing
+-- of its successor.
 UPDATE pandokos.connection_grant g
    SET failure = sqlc.arg(failure)::text, failed_at = now(), failures = failures + 1,
        retry_at = now() + sqlc.arg(backoff)::interval, lease_token = NULL, lease_until = NULL, updated_at = now()
@@ -76,6 +77,10 @@ UPDATE pandokos.connection_grant g
    AND g.application_version IS NOT DISTINCT FROM sqlc.narg(application_version)::integer
    AND g.application_version IS NOT DISTINCT FROM
        (SELECT a.version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id)
+   AND sqlc.narg(secret_version)::integer IS NOT DISTINCT FROM
+       (SELECT a.secret_version
          FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
         WHERE c.id = g.connection_id)
    AND (g.application_version IS NOT NULL OR EXISTS (SELECT 1 FROM pandokos.connection_credential k
@@ -103,8 +108,8 @@ UPDATE pandokos.connection_grant
    AND refresh_id IS NULL;
 
 -- name: GetGrantConsent :one
--- The gateway role, before it exchanges a code and again before it stores the tokens: a grant that was revoked,
--- or one that another consent wrote meanwhile, is not replaced by the older answer. No row without a grant.
+-- The gateway role, before it stores the tokens of an exchange: a grant that was revoked, or one that another
+-- consent wrote since the started consent was taken, is not replaced by the older answer. No row without a grant.
 SELECT consented_at FROM pandokos.connection_grant WHERE connection_id = sqlc.arg(connection_id)::uuid;
 
 -- name: StoreConsentGrant :execrows
@@ -168,26 +173,33 @@ SELECT g.connection_id, g.access_id, g.access_obtained_at, g.access_expires_at, 
   LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
  WHERE g.connection_id = ANY(sqlc.arg(connection_ids)::uuid[]) AND g.application_version IS NOT DISTINCT FROM a.version;
 
--- name: InsertConnectionConsent :exec
--- The administration, when a consent starts; the earlier one of the connection is deleted first.
+-- name: InsertConnectionConsent :one
+-- The administration, when a consent starts; the earlier one of the connection is deleted first. The end of its life
+-- is on the clock it is read with.
 INSERT INTO pandokos.connection_consent (tenant_id, connection_id, id, settings_version, application_version,
                                          state_hash, key_version, verifier_sealed, redirect_uri, return_url, expires_at)
 VALUES (sqlc.arg(tenant_id)::uuid, sqlc.arg(connection_id)::uuid, sqlc.arg(id)::uuid,
         sqlc.arg(settings_version)::integer, sqlc.arg(application_version)::integer, sqlc.arg(state_hash)::bytea,
         sqlc.arg(key_version)::integer, sqlc.arg(verifier_sealed)::bytea, sqlc.arg(redirect_uri)::text,
-        sqlc.arg(return_url)::text, sqlc.arg(expires_at)::timestamptz);
+        sqlc.arg(return_url)::text, now() + sqlc.arg(lifetime)::interval)
+RETURNING expires_at;
 
 -- name: DeleteConnectionConsent :execrows
 DELETE FROM pandokos.connection_consent WHERE connection_id = sqlc.arg(connection_id)::uuid;
 
 -- name: TakeConnectionConsent :one
--- The gateway role, without a session: the started consent with this hash of the state, deleted.
-SELECT t.tenant_id::uuid AS tenant_id, t.connection_id::uuid AS connection_id, t.id::uuid AS id,
-       t.settings_version::integer AS settings_version, t.application_version::integer AS application_version,
-       t.key_version::integer AS key_version, t.verifier_sealed::bytea AS verifier_sealed,
-       t.redirect_uri::text AS redirect_uri, t.return_url::text AS return_url, t.expired::boolean AS expired,
-       t.tenant_active::boolean AS tenant_active
-  FROM pandokos.connection_consent_take(sqlc.arg(state_hash)::bytea) t;
+-- The gateway role, in the session of the tenant that the state names: the started consent with this hash of the
+-- state is deleted by the statement that finds it, through the unique index of the hash. The grant of the connection
+-- is read by the same statement: what revokes it from here on is seen when the tokens are stored.
+WITH gone AS (
+    DELETE FROM pandokos.connection_consent WHERE state_hash = sqlc.arg(state_hash)::bytea
+    RETURNING tenant_id, connection_id, id, settings_version, application_version, key_version, verifier_sealed,
+              redirect_uri, return_url, expires_at)
+SELECT o.connection_id, o.id, o.settings_version, o.application_version, o.key_version, o.verifier_sealed,
+       o.redirect_uri, o.return_url, (o.expires_at <= now())::boolean AS expired,
+       (g.connection_id IS NOT NULL)::boolean AS granted, g.consented_at
+  FROM gone o
+  LEFT JOIN pandokos.connection_grant g ON g.tenant_id = o.tenant_id AND g.connection_id = o.connection_id;
 
 -- name: RecordConnectionConsent :exec
 SELECT pandokos.connection_consent_record(sqlc.arg(connection_id)::uuid, sqlc.arg(request_id)::text,
@@ -204,19 +216,27 @@ SELECT COALESCE(pandokos.connection_grant_revoke(sqlc.arg(connection_id)::uuid),
 
 -- name: TakeConnectionRevocation :one
 -- The gateway role, without a session: one due row, leased.
-SELECT t.tenant_id::uuid AS tenant_id, t.id::uuid AS id FROM pandokos.connection_revocation_take() t;
+SELECT t.tenant_id::uuid AS tenant_id, t.id::uuid AS id, t.lease_until::timestamptz AS lease_until
+  FROM pandokos.connection_revocation_take() t;
 
 -- name: GetConnectionRevocation :one
 SELECT * FROM pandokos.connection_revocation WHERE id = sqlc.arg(id)::uuid;
 
+-- name: HoldConnectionRevocation :one
+-- Before a row is finished without another attempt: it is still the one this sender took.
+SELECT id FROM pandokos.connection_revocation
+ WHERE id = sqlc.arg(id)::uuid AND lease_until = sqlc.arg(lease_until)::timestamptz
+   FOR UPDATE;
+
 -- name: RetryConnectionRevocation :execrows
--- One more attempt was made. The next is due no sooner than wait from now, and no sooner than since_queued after
+-- One more attempt was made, by the sender that holds the lease it took: one that stalled past it counts nothing for
+-- the sender that replaced it. The next is due no sooner than wait from now, and no sooner than since_queued after
 -- the revocation was queued.
 UPDATE pandokos.connection_revocation
    SET attempts = attempts + 1,
        next_at = GREATEST(now() + sqlc.arg(wait)::interval, created_at + sqlc.arg(since_queued)::interval),
        lease_until = NULL
- WHERE id = sqlc.arg(id)::uuid;
+ WHERE id = sqlc.arg(id)::uuid AND lease_until = sqlc.arg(lease_until)::timestamptz;
 
 -- name: FinishConnectionRevocation :exec
 SELECT pandokos.connection_revocation_finish(sqlc.arg(id)::uuid, sqlc.arg(request_id)::text, sqlc.arg(outcome)::text);
