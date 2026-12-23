@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"runtime/debug"
 	"time"
@@ -433,7 +434,7 @@ func (r *Resolver) request(ctx context.Context, k flightKey, requestID string, r
 		if errors.As(err, &oe) {
 			class, report = oe.Class, oe.Report
 		}
-		r.blocked(requestID, err)
+		logBlocked(r.log, requestID, err)
 		if class == oauth.ClassInvalidGrant {
 			return renewed{}, r.dropped(ctx, k, requestID, taken, lease, report)
 		}
@@ -495,8 +496,8 @@ func (r *Resolver) dropped(ctx context.Context, k flightKey, requestID string, t
 	return ErrConsentRequired
 }
 
-// blocked writes the line of a refusal of the egress guard, as a brokered call does.
-func (r *Resolver) blocked(requestID string, err error) {
+// logBlocked writes the line of a refusal of the egress guard, as a brokered call does.
+func logBlocked(log *slog.Logger, requestID string, err error) {
 	var b blocked
 	if !errors.As(err, &b) {
 		return
@@ -505,7 +506,7 @@ func (r *Resolver) blocked(requestID string, err error) {
 	if addr := b.BlockedAddr(); addr != "" {
 		attrs = append(attrs, "address", addr)
 	}
-	r.log.Warn("egress blocked", attrs...)
+	log.Warn("egress blocked", attrs...)
 }
 
 // store runs the statements that store a result, again when they fail, on a time of their own.

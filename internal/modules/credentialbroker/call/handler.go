@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 
@@ -113,6 +114,7 @@ type Handler struct {
 	metrics     Metrics
 	now         func() time.Time
 	proxy       *httputil.ReverseProxy
+	callback    http.Handler
 }
 
 // New validates the options and returns a Handler.
@@ -130,7 +132,7 @@ func New(o Options) (*Handler, error) {
 	h := &Handler{log: o.Logger, auth: o.Authenticator, failures: o.Failures, conns: o.Connections, records: o.Recorder,
 		timeout: o.Timeout, maxDuration: o.MaxDuration, maxBody: o.MaxRequestBodyBytes, slots: make(chan struct{}, o.MaxConcurrent),
 		tracer:    o.Tracer.Tracer("github.com/pandokos/pandokos", trace.WithInstrumentationVersion(buildinfo.Version)),
-		propagate: o.PropagateTrace, metrics: o.Metrics, now: now}
+		propagate: o.PropagateTrace, metrics: o.Metrics, now: now, callback: o.Callback}
 	h.proxy = &httputil.ReverseProxy{
 		Rewrite:        rewrite,
 		Transport:      &classTransport{public: o.Public, private: o.Private},
@@ -177,8 +179,12 @@ func stateOf(ctx context.Context) *state {
 	return st
 }
 
-// ServeHTTP handles one brokered call.
+// ServeHTTP handles one brokered call, or the return of a consent.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.callback != nil && isCallback(r.RequestURI) {
+		h.returned(w, r)
+		return
+	}
 	st := &state{start: h.now(), id: requestid.New(), rawMethod: r.Method, method: methodLabel(r.Method), callerCx: r.Context()}
 	st.sw = &statusWriter{ResponseWriter: w, requestID: st.id}
 	w.Header().Set(HeaderRequestID, st.id)
@@ -220,6 +226,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.forward(ctx, w, r, st, t)
+}
+
+// returned hands the return of a consent to its handler, under a server span that names the constant path only:
+// the query holds the state and the code.
+func (h *Handler) returned(w http.ResponseWriter, r *http.Request) {
+	method := methodLabel(r.Method)
+	ctx, span := h.tracer.Start(r.Context(), method+" "+callbackPath, trace.WithSpanKind(trace.SpanKindServer),
+		trace.WithAttributes(attribute.String(attrMethod, method), attribute.String(attrPath, callbackPath)))
+	defer span.End()
+	h.callback.ServeHTTP(w, r.WithContext(ctx))
 }
 
 // gone aborts the connection when the caller left or the server is being forced down: there is nobody to answer,

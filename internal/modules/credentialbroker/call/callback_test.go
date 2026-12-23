@@ -407,3 +407,40 @@ func TestConsentReplaces(t *testing.T) {
 		t.Errorf("queued: %d, %d, %d; want 0, 1, 1", left(w.tid, w.app), left(w.tid, mail), left(other, w.app))
 	}
 }
+
+// A revocation, or another consent, that completes while the provider is waited for is not undone by the older
+// exchange: it stores nothing.
+func TestConsentOvertaken(t *testing.T) {
+	t.Parallel()
+	w := newAppWorld(t)
+	m := &outcomes{}
+	h := w.callback(t, m)
+	for name, meanwhile := range map[string]func(conn string){
+		"revoked":   func(conn string) { w.revoke(t, w.tid, conn, "queued") },
+		"reconsent": func(conn string) { returned(t, "the newer consent", comeBack(h, w.start(t, w.tid, conn, returnAddress, 600).query.Encode()), "") },
+	} {
+		conn, _ := w.connected(t, name)
+		older := w.start(t, w.tid, conn, returnAddress, 600)
+		arrived, release := w.idp.HoldNextAnswer()
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() { done <- comeBack(h, older.query.Encode()) }()
+		select {
+		case <-arrived:
+		case rec := <-done:
+			t.Fatalf("%s: the return ended without an exchange: %d", name, rec.Code)
+		}
+		meanwhile(conn)
+		var kept string
+		if w.grants(t, conn) == 1 {
+			kept = w.row(t, conn).accessID
+		}
+		release()
+		returned(t, name, <-done, "connection_changed")
+		if kept == "" && w.grants(t, conn) != 0 || kept != "" && w.row(t, conn).accessID != kept {
+			t.Errorf("%s: the older exchange wrote the grant", name)
+		}
+	}
+	if w.audited(t, w.tid, "connection_changed") != 2 {
+		t.Errorf("%d audit rows", w.audited(t, w.tid, "connection_changed"))
+	}
+}
