@@ -29,6 +29,7 @@ real messages**, not even with the names replaced.
 | `structured.py` | texts with JSON inside: whole text or only the values? |
 | `golden.py` | what `rules.py` returns on the corpus of the product's tests, for the parity of the Go rules |
 | `vault_model.py` | the rules of the vault as an executable model, attacked with random sequences of calls |
+| `vault_golden.py` | the traces of that model, which the Go tests of the vault read; from this folder, `python3 -B vault_golden.py` |
 | `models.py` | asks a language model the same questions with real names and with three shapes of token |
 | `models_api.py` | the same with tool calls, long histories and gender, through the providers' APIs; `wire.py` speaks their protocols |
 | `streams.py`, `streams/` | raw streams of answers with tokens, in three protocols, for the experiment on streams (X-5) |
