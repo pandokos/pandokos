@@ -100,6 +100,9 @@ single:
 # A connection whose credential is renewed has one token request at a time, bounded by this time (default 10s):
 #       oauth:
 #         token_timeout: 10s
+# A consent of a person returns to <public_origin>/-/oauth/callback on the inference listener: without the key no
+# consent can be started. Publish that path to browsers and nothing else under /-/.
+#         public_origin: https://api.example.com
 config: {}
 
 database:

@@ -79,7 +79,7 @@ func TestPreviousReleaseAndConnections(t *testing.T) {
 
 // TestPreviousReleaseAndTheModulesEventType is T-1809: the previous release on schema 34. Its gateway and its
 // administration work, its administration lists a destination that names the event type of credential-broker, and
-// the other types are delivered to it.
+// the other types are delivered to it. No OAuth application can be created until the upgrade is complete.
 func TestPreviousReleaseAndTheModulesEventType(t *testing.T) {
 	t.Parallel()
 	cross := schemaCrossing(t)
@@ -94,11 +94,24 @@ func TestPreviousReleaseAndTheModulesEventType(t *testing.T) {
 		!strings.Contains(out, "applied 0033_organization_secrets") || !strings.Contains(out, "applied 0034_oauth_applications") {
 		t.Fatalf("migrate --rolling-only: exit %d, want 0031 to 0034 applied\n%s%s", code, out, errs)
 	}
+	admin := this.WithCanaries(w.inst.Canaries).Serve(t, w.env, "--role", "admin")
+	admin.Ready(t)
+	value := "synthetic-upgrade-client-8b41d6a2"
+	w.inst.Canaries.Add(value)
+	secretFile := testutil.WriteSecret(t, "client", value)
+	application := []string{"organization", "oauth-application", "set", "--base-url", "https://api.example.com",
+		"--authorization-url", "https://auth.example.com/authorize", "--token-url", "https://auth.example.com/token",
+		"--client-id", "upgrade", "--client-secret-file", secretFile, c.Organization, "crm-app"}
+	if code, out, errs := admin.CLI(t, c.OrgKey, application...); code == 0 || !strings.Contains(out+errs, "upgrade_pending") {
+		t.Errorf("an application before the upgrade is complete: exit %d, want upgrade_pending\n%s%s", code, out, errs)
+	}
 	if code, out, errs := this.Run(t, w.env, "upgrade", "complete"); code != 0 {
 		t.Fatalf("upgrade complete: exit %d\n%s%s", code, out, errs)
 	}
-	admin := this.WithCanaries(w.inst.Canaries).Serve(t, w.env, "--role", "admin")
-	admin.Ready(t)
+	testutil.Eventually(t, 30*time.Second, "an application is created once the upgrade is complete", func() bool {
+		code, _, _ := admin.CLI(t, c.OrgKey, application...)
+		return code == 0
+	})
 	url, received := hook(t)
 	const module = "io.pandokos.connection.renewal_failed.v1"
 	if code, out, errs := admin.CLI(t, c.Admin, "event-destination", "create", "--tenant", c.ID, "--url", url,
