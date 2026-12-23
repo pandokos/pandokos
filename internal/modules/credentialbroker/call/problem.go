@@ -50,6 +50,7 @@ var titles = map[string]string{
 	CodeUpstreamTimeout:       "The external API did not answer in time",
 	CodeUnavailable:           "Unavailable",
 	CodeRenewalFailed:         "The credential of the connection could not be renewed",
+	CodeConsentRequired:       "The connection needs a consent",
 	CodeInternal:              "Internal error",
 }
 

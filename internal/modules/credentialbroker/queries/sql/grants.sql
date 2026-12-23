@@ -37,7 +37,8 @@ UPDATE pandokos.connection_grant
  WHERE connection_id = sqlc.arg(connection_id)::uuid AND lease_token = sqlc.arg(lease)::uuid;
 
 -- name: SettleGrant :execrows
--- The fences are the records that were used, the settings version and the version of the application, not the lease.
+-- The fences are the records that were used, the settings version and the version of the application, which must
+-- still be the application's, not the lease.
 -- A first token used none, and an empty record names nothing: the caller's lease fences it too. The client secret of
 -- a client-credentials connection must still be the stored one; the secret of an application is replaced under the
 -- same record and keeps the consents. A lifetime that is null is one the provider did not give; a scope or a refresh
@@ -54,6 +55,10 @@ UPDATE pandokos.connection_grant g
  WHERE g.connection_id = sqlc.arg(connection_id)::uuid
    AND g.settings_version = sqlc.arg(settings_version)::integer
    AND g.application_version IS NOT DISTINCT FROM sqlc.narg(application_version)::integer
+   AND g.application_version IS NOT DISTINCT FROM
+       (SELECT a.version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id)
    AND g.access_id IS NOT DISTINCT FROM sqlc.narg(used_access_id)::uuid
    AND g.refresh_id IS NOT DISTINCT FROM sqlc.narg(used_refresh_id)::uuid
    AND (sqlc.narg(used_access_id)::uuid IS NOT NULL OR sqlc.narg(used_refresh_id)::uuid IS NOT NULL
@@ -69,16 +74,25 @@ UPDATE pandokos.connection_grant g
        retry_at = now() + sqlc.arg(backoff)::interval, lease_token = NULL, lease_until = NULL, updated_at = now()
  WHERE g.connection_id = sqlc.arg(connection_id)::uuid AND g.lease_token = sqlc.arg(lease)::uuid
    AND g.application_version IS NOT DISTINCT FROM sqlc.narg(application_version)::integer
+   AND g.application_version IS NOT DISTINCT FROM
+       (SELECT a.version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id)
    AND (g.application_version IS NOT NULL OR EXISTS (SELECT 1 FROM pandokos.connection_credential k
          WHERE k.connection_id = g.connection_id AND k.id = sqlc.narg(credential_id)::uuid));
 
 -- name: DropGrantTokens :execrows
--- The provider ended the consent that the refresh token stood for: nothing of it is kept.
-UPDATE pandokos.connection_grant
+-- The provider ended the consent that the refresh token stood for: nothing of it is kept. A grant that a change of
+-- the application voided meanwhile is left: it says nothing of a consent.
+UPDATE pandokos.connection_grant g
    SET failure = 'invalid_grant', failed_at = now(), key_version = NULL, access_id = NULL, access_sealed = NULL,
        access_obtained_at = NULL, access_expires_at = NULL, refresh_id = NULL, refresh_sealed = NULL,
        retry_at = NULL, lease_token = NULL, lease_until = NULL, updated_at = now()
- WHERE connection_id = sqlc.arg(connection_id)::uuid AND refresh_id = sqlc.arg(refresh_id)::uuid;
+ WHERE g.connection_id = sqlc.arg(connection_id)::uuid AND g.refresh_id = sqlc.arg(refresh_id)::uuid
+   AND g.application_version IS NOT DISTINCT FROM
+       (SELECT a.version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id);
 
 -- name: ExpireGrant :execrows
 -- An access token that ended and has no refresh token.
@@ -87,6 +101,11 @@ UPDATE pandokos.connection_grant
        access_obtained_at = NULL, access_expires_at = NULL, updated_at = now()
  WHERE connection_id = sqlc.arg(connection_id)::uuid AND access_id = sqlc.arg(access_id)::uuid
    AND refresh_id IS NULL;
+
+-- name: GetGrantConsent :one
+-- The gateway role, before it exchanges a code and again before it stores the tokens: a grant that was revoked,
+-- or one that another consent wrote meanwhile, is not replaced by the older answer. No row without a grant.
+SELECT consented_at FROM pandokos.connection_grant WHERE connection_id = sqlc.arg(connection_id)::uuid;
 
 -- name: StoreConsentGrant :execrows
 -- The tokens of a completed consent replace the grant and any lease on it, where the connection is still at the

@@ -287,9 +287,54 @@ func TestRefresh(t *testing.T) {
 	}
 }
 
+// T-1782, the fence: a holder back after its lease with a replaced refresh token stores it, and the replica that
+// took over and was refused changes nothing.
+func TestRefreshLate(t *testing.T) {
+	t.Parallel()
+	w := newAppWorld(t)
+	w.idp.SetRotateRefresh(true)
+	conn, p := w.connected(t, "crm")
+	w.expire(t, conn)
+	sent := w.idp.TokenRequests()
+	arrived, release := w.idp.HoldNextAnswer()
+	holder := w.async(dbCtx(t), w.resolving(t), "crm")
+	select {
+	case <-arrived: // the provider has replaced the refresh token
+	case got := <-holder:
+		t.Fatalf("no refresh was sent: %v", got.err)
+	}
+	w.exec(t, `UPDATE pandokos.connection_grant SET lease_until = now() - interval '1 second' WHERE connection_id = $1::uuid`, conn)
+	arrived, releaseOther := w.idp.HoldNextAnswer()
+	other := w.async(dbCtx(t), w.resolving(t), "crm")
+	select {
+	case <-arrived: // and refused the replaced one
+	case got := <-other:
+		t.Fatalf("the second instance sent no refresh: %v", got.err)
+	}
+	release()
+	first := <-holder
+	releaseOther()
+	second := <-other
+	if first.err != nil || second.err != nil {
+		t.Fatalf("the holder: %v; the second instance: %v", first.err, second.err)
+	}
+	w.requests(t, "two instances", sent+2)
+	issued := w.idp.IssuedRefresh()
+	g := w.row(t, conn)
+	stored := w.opened(t, w.tid, g.refreshID, g.keyVersion, g.refresh)
+	if len(issued) != 2 || stored != issued[1] || stored == p.refresh || g.failure != "" {
+		t.Errorf("the grant does not hold the replaced refresh token: failure %q", g.failure)
+	}
+	if first.got.GrantID != g.accessID || second.got.GrantID != g.accessID {
+		t.Error("the two instances do not serve the stored token")
+	}
+	if events := w.d.OutboxEvents(t, w.tid); len(events) != 0 {
+		t.Errorf("%d events", len(events))
+	}
+}
+
 // T-1782, the residual: a result that was never stored leaves the old refresh token; without grace at the provider
-// the next renewal is invalid_grant and the connection needs a consent. A holder that comes back after its lease
-// with a replaced token is not proven here: the fake provider cannot order two held requests.
+// the next renewal is invalid_grant and the connection needs a consent.
 func TestRefreshLost(t *testing.T) {
 	t.Parallel()
 	w := newAppWorld(t)

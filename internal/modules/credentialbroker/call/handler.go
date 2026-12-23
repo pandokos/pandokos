@@ -323,6 +323,8 @@ func (h *Handler) connection(ctx context.Context, st *state, p authz.Principal, 
 		problem(st, http.StatusConflict, CodeConnectionDisabled)
 	case errors.Is(err, ErrNoCredential):
 		problem(st, http.StatusConflict, CodeNoCredential)
+	case errors.Is(err, ErrConsentRequired):
+		problem(st, http.StatusConflict, CodeConsentRequired)
 	default:
 		retry(st, retryUnavailable)
 	}
@@ -489,7 +491,7 @@ func (h *Handler) modifyResponse(resp *http.Response) error {
 	}
 	st.upstreamStatus, st.ttfb = resp.StatusCode, h.now().Sub(st.forwardAt)
 	// The answer passes as it is and nothing is sent twice; the token is renewed at the next call.
-	if resp.StatusCode == http.StatusUnauthorized && st.resolved.Renewable {
+	if resp.StatusCode == http.StatusUnauthorized && st.resolved.GrantID != "" {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(resp.Request.Context()), refuseTimeout)
 		h.conns.Refused(ctx, st.tenant, st.id, st.resolved)
 		cancel()

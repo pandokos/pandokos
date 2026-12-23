@@ -101,10 +101,15 @@ func (c *Client) Exchange(ctx context.Context, e Endpoint, code, redirectURI str
 	return c.do(ctx, GrantAuthorizationCode, e, form, parseAnswer)
 }
 
-// Refresh asks for a new access token with a refresh token, at the scopes first granted. An error is an *Error.
+// Refresh asks for a new access token with a refresh token, at the scopes first granted. Tokens.Refresh is empty
+// when the answer has no refresh token or the one that was sent. An error is an *Error.
 func (c *Client) Refresh(ctx context.Context, e Endpoint, refresh secret.Secret) (Tokens, error) {
 	form := url.Values{"grant_type": {GrantRefreshToken}, "refresh_token": {refresh.Reveal()}}
-	return c.do(ctx, GrantRefreshToken, e, form, parseAnswer)
+	got, err := c.do(ctx, GrantRefreshToken, e, form, parseAnswer)
+	if refresh.Equal(got.Refresh.Reveal()) {
+		got.Refresh = secret.Secret{}
+	}
+	return got, err
 }
 
 // Revoke tells the service at revocationURL that the token is revoked; refresh says which token it is. Of the

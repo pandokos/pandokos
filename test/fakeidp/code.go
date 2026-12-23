@@ -289,6 +289,9 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 func openid(scope string) bool { return slices.Contains(strings.Fields(scope), "openid") }
 
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
+	if s.held(w, r) {
+		return
+	}
 	s.flow.tokenRequests.Add(1)
 	if r.Method != http.MethodPost {
 		http.Error(w, "method", http.StatusMethodNotAllowed)

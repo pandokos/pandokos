@@ -102,11 +102,15 @@ func (q *Queries) DeleteStaleGrant(ctx context.Context, connectionID string) err
 }
 
 const dropGrantTokens = `-- name: DropGrantTokens :execrows
-UPDATE pandokos.connection_grant
+UPDATE pandokos.connection_grant g
    SET failure = 'invalid_grant', failed_at = now(), key_version = NULL, access_id = NULL, access_sealed = NULL,
        access_obtained_at = NULL, access_expires_at = NULL, refresh_id = NULL, refresh_sealed = NULL,
        retry_at = NULL, lease_token = NULL, lease_until = NULL, updated_at = now()
- WHERE connection_id = $1::uuid AND refresh_id = $2::uuid
+ WHERE g.connection_id = $1::uuid AND g.refresh_id = $2::uuid
+   AND g.application_version IS NOT DISTINCT FROM
+       (SELECT a.version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id)
 `
 
 type DropGrantTokensParams struct {
@@ -114,7 +118,8 @@ type DropGrantTokensParams struct {
 	RefreshID    string
 }
 
-// The provider ended the consent that the refresh token stood for: nothing of it is kept.
+// The provider ended the consent that the refresh token stood for: nothing of it is kept. A grant that a change of
+// the application voided meanwhile is left: it says nothing of a consent.
 func (q *Queries) DropGrantTokens(ctx context.Context, arg DropGrantTokensParams) (int64, error) {
 	result, err := q.db.Exec(ctx, dropGrantTokens, arg.ConnectionID, arg.RefreshID)
 	if err != nil {
@@ -164,6 +169,10 @@ UPDATE pandokos.connection_grant g
        retry_at = now() + $2::interval, lease_token = NULL, lease_until = NULL, updated_at = now()
  WHERE g.connection_id = $3::uuid AND g.lease_token = $4::uuid
    AND g.application_version IS NOT DISTINCT FROM $5::integer
+   AND g.application_version IS NOT DISTINCT FROM
+       (SELECT a.version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id)
    AND (g.application_version IS NOT NULL OR EXISTS (SELECT 1 FROM pandokos.connection_credential k
          WHERE k.connection_id = g.connection_id AND k.id = $6::uuid))
 `
@@ -275,6 +284,19 @@ func (q *Queries) GetConnectionRevocation(ctx context.Context, id string) (Pando
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const getGrantConsent = `-- name: GetGrantConsent :one
+SELECT consented_at FROM pandokos.connection_grant WHERE connection_id = $1::uuid
+`
+
+// The gateway role, before it exchanges a code and again before it stores the tokens: a grant that was revoked,
+// or one that another consent wrote meanwhile, is not replaced by the older answer. No row without a grant.
+func (q *Queries) GetGrantConsent(ctx context.Context, connectionID string) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, getGrantConsent, connectionID)
+	var consented_at *time.Time
+	err := row.Scan(&consented_at)
+	return consented_at, err
 }
 
 const insertConnectionConsent = `-- name: InsertConnectionConsent :exec
@@ -511,6 +533,10 @@ UPDATE pandokos.connection_grant g
  WHERE g.connection_id = $8::uuid
    AND g.settings_version = $9::integer
    AND g.application_version IS NOT DISTINCT FROM $10::integer
+   AND g.application_version IS NOT DISTINCT FROM
+       (SELECT a.version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id)
    AND g.access_id IS NOT DISTINCT FROM $11::uuid
    AND g.refresh_id IS NOT DISTINCT FROM $12::uuid
    AND ($11::uuid IS NOT NULL OR $12::uuid IS NOT NULL
@@ -536,7 +562,8 @@ type SettleGrantParams struct {
 	CredentialID       *string
 }
 
-// The fences are the records that were used, the settings version and the version of the application, not the lease.
+// The fences are the records that were used, the settings version and the version of the application, which must
+// still be the application's, not the lease.
 // A first token used none, and an empty record names nothing: the caller's lease fences it too. The client secret of
 // a client-credentials connection must still be the stored one; the secret of an application is replaced under the
 // same record and keeps the consents. A lifetime that is null is one the provider did not give; a scope or a refresh

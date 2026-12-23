@@ -3,10 +3,13 @@ package fakeidp
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -37,7 +40,11 @@ type grantState struct {
 	errorBody    []byte
 	arrived      chan struct{}
 	hold         chan struct{}
+	answer       *heldAnswer
 }
+
+// heldAnswer is the hold of one answer of the token endpoint.
+type heldAnswer struct{ arrived, release chan struct{} }
 
 func newGrantState() grantState {
 	return grantState{expiresIn: 3600, refresh: map[string]*consent{}, access: map[string]*consent{}}
@@ -126,6 +133,41 @@ func (s *Server) releaseHold(h chan struct{}) {
 		s.flow.grants.hold, s.flow.grants.arrived = nil, nil
 		close(h)
 	}
+}
+
+// HoldNextAnswer serves the next token request as any other and keeps its answer back: arrived receives when the
+// request was served (a refresh token it replaces is replaced then), and release lets the answer go. A later call
+// holds a later request, so that a test chooses the order of two answers.
+func (s *Server) HoldNextAnswer() (arrived <-chan struct{}, release func()) {
+	h := &heldAnswer{arrived: make(chan struct{}, 1), release: make(chan struct{})}
+	s.grants(func(g *grantState) { g.answer = h })
+	var once sync.Once
+	release = func() { once.Do(func() { close(h.release) }) }
+	s.tb.Cleanup(release)
+	return h.arrived, release
+}
+
+// held serves a request whose answer is kept back, when one is to be; it reports whether it did.
+func (s *Server) held(w http.ResponseWriter, r *http.Request) bool {
+	s.flow.mu.Lock()
+	h := s.flow.grants.answer
+	s.flow.grants.answer = nil
+	s.flow.mu.Unlock()
+	if h == nil {
+		return false
+	}
+	rec := httptest.NewRecorder()
+	s.handleToken(rec, r)
+	h.arrived <- struct{}{}
+	select {
+	case <-h.release:
+	case <-r.Context().Done():
+		return true
+	}
+	maps.Copy(w.Header(), rec.Header())
+	w.WriteHeader(rec.Code)
+	_, _ = w.Write(rec.Body.Bytes())
+	return true
 }
 
 // Issued returns every access token the client credentials grant issued, oldest first.
