@@ -1,0 +1,407 @@
+"""The recognizer of personal data: two HTTP listeners, one for the API of the contract and one for health.
+
+No text, no size and no count of a request is ever written: not to the log, not in an error.
+"""
+
+import datetime
+import http.server
+import json
+import os
+import re
+import signal
+import socket
+import ssl
+import sys
+import threading
+import time
+
+# python3 -I ignores PYTHONPATH and does not add the directory of the script.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [_HERE, "/app/site-packages"]
+
+import engine  # noqa: E402
+import limits  # noqa: E402
+
+CONTRACT = "1.0"
+ENGINE = {"name": "pandokos-recognizer", "version": "0.7.0"}
+MODEL_DIR = "/model"
+# The model.lock of the build, copied beside this file: the name of the model and its digest.
+LOCK_FILE = os.path.join(_HERE, "model.lock")
+
+SOCKET_TIMEOUT = 10
+STOP_TIMEOUT = 10
+# What is read and thrown away of a refused body, so that the caller can read the answer before the close.
+DRAIN_BYTES = 4 * limits.MAX_BODY_BYTES
+
+ERRORS = {
+    "invalid_request": (400, "the request is not valid"),
+    "not_found": (404, "no such path"),
+    "method_not_allowed": (405, "the method is not allowed"),
+    "too_large": (413, "the request is over a limit, or its length is not declared"),
+    "unsupported_media_type": (415, "the content type is not application/json"),
+    "not_ready": (503, "the model is not loaded"),
+    "overloaded": (503, "too many requests are waiting"),
+    "timeout": (504, "the time of the request passed"),
+    "internal": (500, "the recognizer failed"),
+}
+ROUTES = {"api": {"/v1/info": "GET", "/v1/analyze": "POST"}, "health": {"/healthz": "GET", "/readyz": "GET"}}
+REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+_log_lock = threading.Lock()
+
+
+def log(message, level="info", **fields):
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds")
+    line = json.dumps({"time": now, "level": level, "msg": message, **fields})
+    with _log_lock:
+        sys.stdout.write(line + "\n")
+        sys.stdout.flush()
+
+
+class Refused(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+def _once(pairs):
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("a member twice")
+    return out
+
+
+def _constant(_):
+    raise ValueError("not a number of JSON")
+
+
+def decode(body):
+    """The texts and the timeout in milliseconds of the body of a request."""
+    try:
+        request = json.loads(body.decode("utf-8", errors="strict"), object_pairs_hook=_once, parse_constant=_constant)
+    except (ValueError, RecursionError):
+        raise Refused("invalid_request") from None
+    if not isinstance(request, dict) or not set(request) <= {"texts", "timeout_ms"}:
+        raise Refused("invalid_request")
+    texts = request.get("texts")
+    timeout = request.get("timeout_ms", limits.DEFAULT_TIMEOUT_MS)
+    if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
+        raise Refused("invalid_request")
+    if type(timeout) is not int or not 1 <= timeout <= limits.MAX_TIMEOUT_MS:
+        raise Refused("invalid_request")
+    if len(texts) > limits.MAX_TEXTS or any(len(t) > limits.MAX_TEXT_CHARS for t in texts) or sum(map(len, texts)) > limits.MAX_TOTAL_CHARS:
+        raise Refused("too_large")
+    # An unpaired surrogate escape decodes to a string that is not Unicode text.
+    if any("\ud800" <= c <= "\udfff" for t in texts for c in t):
+        raise Refused("invalid_request")
+    return texts, timeout
+
+
+class Service:
+    """What the two listeners share: the settings, the model once it is loaded, and the count of requests."""
+
+    def __init__(self, settings, lock):
+        self.settings = settings
+        self.name = lock["name"]
+        self.expected_digest = lock["digest"]
+        self.engine = None
+        self.idle = threading.Condition()
+        self.active = 0
+
+    def load(self):
+        s = self.settings
+        loaded = engine.Engine(MODEL_DIR, s.threads, s.part_chars, s.part_overlap, limits.FLOOR)
+        if loaded.digest != self.expected_digest:
+            raise ValueError("the files of the model do not have the digest of model.lock")
+        loaded.analyse("Buongiorno, sono Maria Bianchi.")
+        self.engine = loaded
+        log(
+            "recognizer started",
+            model=self.name,
+            model_digest=loaded.digest,
+            threads=s.threads,
+            queue=s.queue,
+            part_chars=s.part_chars,
+            part_overlap=s.part_overlap,
+        )
+
+    def model(self):
+        return {"name": self.name, "digest": self.engine.digest}
+
+    def info(self):
+        return {
+            "contract": CONTRACT,
+            "engine": ENGINE,
+            "model": self.model(),
+            "languages": ["it"],
+            "kinds": ["person", "address", "other"],
+            "parameters": {"part_chars": self.settings.part_chars, "part_overlap": self.settings.part_overlap, "floor": limits.FLOOR},
+            "limits": {
+                "max_body_bytes": limits.MAX_BODY_BYTES,
+                "max_texts": limits.MAX_TEXTS,
+                "max_text_chars": limits.MAX_TEXT_CHARS,
+                "max_total_chars": limits.MAX_TOTAL_CHARS,
+            },
+        }
+
+    def admit(self):
+        """Takes a place: one request is served and at most the queue wait."""
+        with self.idle:
+            if self.active > self.settings.queue:
+                return False
+            self.active += 1
+            return True
+
+    def leave(self):
+        with self.idle:
+            self.active -= 1
+            self.idle.notify_all()
+
+    def analyze(self, body, arrived, waited):
+        texts, timeout = decode(body)
+        deadline = arrived + timeout / 1000
+        if not self.admit():
+            raise Refused("overloaded")
+        try:
+            results = []
+            for text in texts:
+                found = self.engine.analyse(text, deadline, waited)
+                results.append({"spans": [s._asdict() for s in found]})
+            return {"model": self.model(), "results": results}
+        except engine.Timeout:
+            raise Refused("timeout") from None
+        finally:
+            self.leave()
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    timeout = SOCKET_TIMEOUT
+
+    def setup(self):
+        super().setup()
+        if isinstance(self.connection, ssl.SSLSocket):
+            self.connection.do_handshake()
+
+    def __getattr__(self, name):
+        # Every method, known or not, is answered by the routes: the library's own answer would quote it.
+        if name.startswith("do_"):
+            return self._serve
+        raise AttributeError(name)
+
+    def version_string(self):
+        return ENGINE["name"]
+
+    def log_message(self, format, *args):
+        pass  # the library's lines quote the request
+
+    def send_error(self, code, message=None, explain=None):
+        # The library calls this for a request line or headers that it cannot read, and quotes them: not here.
+        self.close_connection = True
+        self._answer(code, {"error": {"code": "invalid_request", "message": ERRORS["invalid_request"][1]}})
+
+    def _answer(self, status, content, headers=()):
+        body = json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        for name, value in headers:
+            self.send_header(name, value)
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _serve(self):
+        arrived = time.monotonic()
+        waited = [0.0]
+        listener = self.server.listener
+        headers = []
+        code = None
+        # Until the body is read, an answer closes the connection: what is left of it is no next request.
+        unread = bool(self.headers.get_all("Transfer-Encoding")) or any(v.strip() != "0" for v in self.headers.get_all("Content-Length", []))
+        closing = self.close_connection  # what the caller asked
+        self.close_connection = closing or unread
+        try:
+            method = ROUTES[listener].get(self.path)
+            if method is None:
+                raise Refused("not_found")
+            if self.command != method:
+                headers.append(("Allow", method))
+                raise Refused("method_not_allowed")
+            if listener == "health":
+                status, content = self._health()
+            elif method == "GET":
+                if self.server.service.engine is None:
+                    raise Refused("not_ready")
+                status, content = 200, self.server.service.info()
+            else:
+                body = self._body()
+                unread, self.close_connection = False, closing
+                if self.server.service.engine is None:
+                    raise Refused("not_ready")
+                status, content = 200, self.server.service.analyze(body, arrived, waited)
+        except Refused as refused:
+            code = refused.code
+        except (ConnectionError, TimeoutError):
+            raise
+        except Exception as error:  # noqa: BLE001 -- the class only: a message can hold a part of a text
+            log("request failed", level="error", error=type(error).__name__)
+            code = "internal"
+        if code:
+            status, message = ERRORS[code]
+            content = {"error": {"code": code, "message": message}}
+            if code == "overloaded":
+                headers.append(("Retry-After", "1"))
+        self._answer(status, content, headers)
+        if listener == "api":
+            fields = {}
+            request_id = self.headers.get("X-Pandokos-Request-Id", "")
+            if REQUEST_ID.fullmatch(request_id):
+                fields["request_id"] = request_id
+            log(
+                "request",
+                **fields,
+                path=self.path if self.path in ROUTES[listener] else "other",
+                status=status,
+                **({"error": code} if code else {}),
+                duration_ms=round((time.monotonic() - arrived) * 1000),
+                queue_ms=round(waited[0] * 1000),
+            )
+        if unread:
+            self._drain()
+
+    def _health(self):
+        if self.path == "/readyz" and self.server.service.engine is None:
+            return 503, {"status": "loading"}
+        return 200, {"status": "ok"}
+
+    def _body(self):
+        """The body of a POST, refused before it is read when its type or its length are not accepted."""
+        if self.headers.get_content_type() != "application/json" or "Content-Type" not in self.headers:
+            raise Refused("unsupported_media_type")
+        lengths = self.headers.get_all("Content-Length", [])
+        if self.headers.get_all("Transfer-Encoding") or not lengths:
+            raise Refused("too_large")
+        if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,19}", lengths[0].strip()):
+            raise Refused("invalid_request")
+        length = int(lengths[0])
+        if length > limits.MAX_BODY_BYTES:
+            raise Refused("too_large")
+        body = self.rfile.read(length)
+        if len(body) != length:
+            raise Refused("invalid_request")
+        return body
+
+    def _drain(self):
+        try:
+            self.wfile.flush()
+            self.connection.shutdown(socket.SHUT_WR)
+            self.connection.settimeout(1)
+            left = DRAIN_BYTES
+            while left > 0:
+                read = self.rfile.read1(65536)
+                if not read:
+                    return
+                left -= len(read)
+        except (OSError, ValueError):
+            pass
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128
+
+    def __init__(self, address, listener, service, tls=None):
+        host, port = limits.split_address(address)
+        if ":" in host:
+            self.address_family = socket.AF_INET6
+        self.listener, self.service, self.tls = listener, service, tls
+        super().__init__((host, port), Handler)
+
+    def server_bind(self):
+        # HTTPServer looks up the name of the host here, which this process has no use for.
+        http.server.socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+    def get_request(self):
+        connection, address = super().get_request()
+        if self.tls:
+            # The handshake is made by the thread of the request, under its socket timeout.
+            connection = self.tls.wrap_socket(connection, server_side=True, do_handshake_on_connect=False)
+        return connection, address
+
+    def handle_error(self, request, client_address):
+        error = sys.exc_info()[1]
+        if not isinstance(error, OSError):  # a caller that goes away or fails the handshake is not an error
+            log("connection failed", level="error", error=type(error).__name__)
+
+
+def tls_context(settings):
+    """Mutual TLS, when the three files are set."""
+    if not settings.tls_cert_file:
+        return None
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.verify_mode = ssl.CERT_REQUIRED
+    try:
+        context.load_cert_chain(settings.tls_cert_file, settings.tls_key_file)
+    except (OSError, ssl.SSLError):
+        raise ValueError("RECOGNIZER_TLS_CERT_FILE, RECOGNIZER_TLS_KEY_FILE: not a readable certificate and key") from None
+    try:
+        context.load_verify_locations(cafile=settings.tls_client_authority_file)
+    except (OSError, ssl.SSLError):
+        raise ValueError("RECOGNIZER_TLS_CLIENT_CA_FILE: not a readable certificate authority") from None
+    return context
+
+
+def read_lock(path):
+    with open(path, encoding="utf-8") as f:
+        return {fields[0]: fields[1] for fields in (line.split() for line in f) if len(fields) == 2}
+
+
+def main():
+    try:
+        settings = limits.parse(os.environ)
+        service = Service(settings, read_lock(LOCK_FILE))
+        servers = [
+            Server(settings.address, "api", service, tls_context(settings)),
+            Server(settings.health_address, "health", service),
+        ]
+    except ValueError as error:  # the messages of the settings name a variable and no value
+        log("recognizer did not start", level="error", reason=str(error))
+        return 1
+    except OSError as error:
+        log("recognizer did not start", level="error", error=type(error).__name__)
+        return 1
+
+    stop = threading.Event()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, lambda *_: stop.set())
+    for server in servers:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    failed = []
+
+    def load():
+        try:
+            service.load()
+        except Exception as error:  # noqa: BLE001
+            log("recognizer did not start", level="error", error=type(error).__name__)
+            failed.append(True)
+            stop.set()
+
+    threading.Thread(target=load, daemon=True).start()
+    stop.wait()
+    log("recognizer stopping")
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+    with service.idle:
+        service.idle.wait_for(lambda: service.active == 0, timeout=STOP_TIMEOUT)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
