@@ -129,6 +129,7 @@ replaced by `_`.
 | `credential-broker.call.max_request_body_bytes` | `PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_REQUEST_BODY_BYTES` | integer | `10485760` | Larger bodies of a brokered call get 413 `request_too_large` (1 to 1073741824); `serve` only | `installation` |
 | `credential-broker.call.max_concurrent` | `PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_CONCURRENT` | integer | `128` | Brokered calls in flight in one instance, above which a call gets 503 (1 to 10000); `serve` only | `installation` |
 | `credential-broker.oauth.token_timeout` | `PANDOKOS_CREDENTIAL_BROKER_OAUTH_TOKEN_TIMEOUT` | duration | `10s` | Time allowed to one token request of a connection whose credential is renewed (1s to 60s); `serve` only ([connections guide](connections.md#2a-client-credentials-a-token-that-expires)) | `installation` |
+| `credential-broker.oauth.public_origin` | `PANDOKOS_CREDENTIAL_BROKER_OAUTH_PUBLIC_ORIGIN` | URL | none | Origin at which browsers reach the data plane: https://host[:port], or http:// with a loopback host. The address of the return of a consent, `<origin>/-/oauth/callback`, is registered at providers; without it no consent can be started. `serve` only | `installation` |
 | `reports.rollup_interval` | `PANDOKOS_REPORTS_ROLLUP_INTERVAL` | duration | `1m` | How often the worker adds the new usage records to the rollup that reports and limit counters read; 10s to 1h; `serve` only ([usage guide](usage.md#13-rollup)) | `installation` |
 | `retention.usage_months` | `PANDOKOS_RETENTION_USAGE_MONTHS` | integer | `0` | Months of usage kept besides the current UTC month: `0` keeps everything, otherwise 2 to 120; older monthly partitions are dropped and the rollup and default-partition rows of the tenants removed, for good; `serve` only ([usage guide](usage.md#7-partitions)) | `installation` |
 | `retention.audit_months` | `PANDOKOS_RETENTION_AUDIT_MONTHS` | integer | `0` | Months of audit rows kept besides the current UTC month: `0` keeps everything, otherwise 1 to 1200; older rows are removed from the start of each chain and the anchor moves; a value below 12 is a start-up warning; `serve` only ([audit guide](audit.md#6-retention-of-the-logs)) | `installation` |
@@ -362,6 +363,7 @@ All problems are reported together, not only the first. Each is attached to a ke
 | `credential-broker.call.timeout`, `credential-broker.call.max_duration` | 1s to 10m; 1s to 1h and not below the timeout (`serve` only) |
 | `credential-broker.call.max_request_body_bytes`, `credential-broker.call.max_concurrent` | 1 to 1073741824; 1 to 10000 (`serve` only) |
 | `credential-broker.oauth.token_timeout` | 1s to 60s (`serve` only) |
+| `credential-broker.oauth.public_origin` | empty, or `https://host[:port]` (`http://` with a loopback host) in lower case, with no default port, path, query, fragment or user information (`serve` only) |
 | `tenant_deletion.grace_period`, `tenant_deletion.interval` | `0` to `2160h`; `10s` to `1h` (`serve` only) |
 | `database.direct_address` | when set, the three address rules of `database.address` |
 | `ledger.flush_interval`, `ledger.shutdown_flush_timeout` | 1ms to 10s; 1s to 5m (`serve` only) |

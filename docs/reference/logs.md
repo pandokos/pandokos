@@ -20,6 +20,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `Readers` | array | The readers of an OpenTelemetry meter provider, as the SDK reports them. |
 | `Resource` | array | The resource of an OpenTelemetry meter provider: the attributes of the process, no value of a secret. |
 | `SchemaURL` | string | The schema URL of an OpenTelemetry meter scope. |
+| `revocations` | integer | Queued revocations that a pass of the hygiene of consents deleted. |
 | `seq` | integer | The sequence number of an event in the log of an organization. |
 | `time_zones` | integer | Time zones of organizations set by a pass of the conversion of governance (the zone of the organization's first tenant). |
 | `type` | string | The CloudEvents type of an event, for example `io.pandokos.organization.tenant_created.v1`; it holds no data of the event. |
@@ -68,7 +69,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `federated_users` | integer | Federated users that are members of tenants and stay with the platform provider (users, not tenants). |
 | `forced` | boolean | Whether the shutdown had to cut open requests short. |
 | `go_version` | string | The Go version of the build. |
-| `grant` | string | The grant of a token request: `client_credentials`. |
+| `grant` | string | The grant of a token request: `client_credentials`, `authorization_code`, `refresh_token`, or `revocation` for the request that tells a service that a token is revoked. |
 | `guard` | string | The place of the pin of a silo cell that refused a tenant: `store`, `authn`, `admin` or `create`. |
 | `grace_period` | string | The configured time between the request of a tenant deletion and its start, as a duration. |
 | `hint` | string | What to do. |
@@ -132,6 +133,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `role` | string | The database role of the pool. |
 | `roles` | string | The roles of this process, `gateway,admin,worker` or a subset, in that order. |
 | `route` | string | The route of the request, as a template; "unmatched" when no route matched. |
+| `rotated` | boolean | In `token request` of a refresh: whether the answer replaced the refresh token. |
 | `rule` | string | The text of a group rule that was skipped. |
 | `schemaURL` | string | The schema URL of an OpenTelemetry scope. |
 | `schema_version` | integer | The number of migrations applied in the database. |
@@ -170,6 +172,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `usage_records` | integer | Usage records removed by a retention run, in total over the installation. |
 | `users` | integer | Users: split by organization by a pass, or left because their username is taken. |
 | `version` | string | The build version; for `organization webhook secret resealed` and `organization signin secret resealed`, the number of the key version that now seals the secret. |
+| `voided_grants` | integer | Grants that a pass of the hygiene of consents deleted because their application had changed. |
 | `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
 | `warning` | string | The text of a configuration warning; never a value. |
 | `workers` | integer | Destinations the event relay delivers to at once (event relay), or the live workers a gateway sees (the lines about workers). |
@@ -834,6 +837,13 @@ Fields: `organization_id`, `version`
 
 The re-wrap pass sealed the client secret of an organization's sign-in provider again under the active version of the organization's key (`version`), so that the older version can be retired; both logs record it as `organization_signin_provider.reseal`.
 
+### `organization secrets resealed`
+
+Level: info
+Fields: `organization_id`, `count`
+
+The re-wrap pass sealed the secrets that modules keep for an organization again under the active version of the organization's key (`count` of them), so that the older version can be retired; the organization's log records each as `organization_secret.reseal`.
+
 ## Credential broker
 
 ### `brokered call`
@@ -846,9 +856,9 @@ One line for each call of the credential broker (`/-/connections/<name>/...` on 
 ### `token request`
 
 Level: info; warn when `outcome` is not `ok`
-Fields: `request_id`, `trace_id`, `grant`, `outcome`, `status`, `duration_ms`, `settled`
+Fields: `request_id`, `trace_id`, `grant`, `outcome`, `status`, `duration_ms`, `settled`, `rotated`
 
-One line for each token request of a connection whose credential is renewed, written once its result was stored or recorded. `request_id` and `trace_id` are those of the call that asked for the token; `grant` is `client_credentials`; `outcome` is `ok` or the class of the failure (`invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`); `status` is the token endpoint's, 0 without an answer; `settled` says whether the database took the result: false when the connection or its client secret changed or another instance had taken over meanwhile, or when the database did not answer. It names no tenant, connection, host or client. A renewal that fails: read the class of the connection's `grant.failure` ([connections guide](../operations/connections.md#2a-client-credentials-a-token-that-expires)).
+One line for each token request of a connection whose credential is renewed, written once its result was stored or recorded. `request_id` and `trace_id` are those of the call that asked for the token, or of the return of the consent; a `revocation` request has an ID of its own and no trace; `grant` is `client_credentials`, `authorization_code`, `refresh_token` or `revocation`; `outcome` is `ok` or the class of the failure (`invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`, `invalid_grant`); `status` is the token endpoint's, 0 without an answer; `settled` says whether the database took the result: false when the connection or its client secret changed or another instance had taken over meanwhile, or when the database did not answer. A `refresh_token` line also has `rotated`. It names no tenant, connection, host or client. A renewal that fails: read the class of the connection's `grant.failure` ([connections guide](../operations/connections.md#2a-client-credentials-a-token-that-expires)).
 
 ### `a refused access token cannot be marked`
 
@@ -856,6 +866,76 @@ Level: warn
 Fields: `request_id`, `error`
 
 The external API answered a brokered call `401` and the access token could not be marked for renewal, because the database did not take the statement. The answer was passed to the caller as it is; the next `401` tries again.
+
+### `a return of a consent cannot be read`
+
+Level: warn
+Fields: `request_id`, `error`
+
+The database did not answer the statement that finds the started consent of a return. The browser got 503; the started consent was not spent, and the person can open the return again within its ten minutes.
+
+### `a consent cannot be stored`
+
+Level: warn
+Fields: `request_id`
+
+The tokens of a consent were obtained and could not be sealed or written. The line gives no cause, because the text of a key's failure can name an organization. They are lost, as the code is spent: start the consent again.
+
+### `a consent cannot be recorded`
+
+Level: warn
+Fields: `request_id`, `error`
+
+The audit row of a consent that stored nothing could not be written. The answer to the browser is not changed.
+
+### `a refused client cannot be marked`
+
+Level: warn
+Fields: `request_id`, `error`
+
+The provider refused the client of an application during a consent and the mark could not be written on the application. The next token request that is refused writes it.
+
+### `an expired access token cannot be recorded`
+
+Level: warn
+Fields: `request_id`, `error`
+
+An access token without a refresh token ended and it could not be recorded. The call got `consent_required`; the next call records it.
+
+### `the queued revocations cannot be read`
+
+Level: warn
+Fields: `error`
+
+A pass of the sender of revocations could not take a row. The next pass, fifteen seconds later, tries again.
+
+### `a queued revocation cannot be read`
+
+Level: warn
+Fields: `request_id`, `error`
+
+A revocation that was taken could not be read. It is taken again when its lease ends.
+
+### `a queued revocation cannot be recorded`
+
+Level: warn
+Fields: `request_id`, `error`
+
+What became of a revocation could not be written. It is taken again when its lease ends, so the service may be told twice.
+
+### `connection hygiene`
+
+Level: info
+Fields: `revocations`, `voided_grants`
+
+Written by the worker when a pass of its hygiene deleted something: queued revocations that no sender took within fifteen minutes (the service was not told), and grants whose application had changed.
+
+### `connection hygiene failed`
+
+Level: warn
+Fields: `error`
+
+A pass of the hygiene of consents failed. The next pass, five minutes later, tries again.
 
 ### `brokered calls enabled`
 

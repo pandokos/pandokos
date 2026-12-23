@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -294,7 +295,7 @@ func TestParseAnswer(t *testing.T) {
 
 // T-1760, and the redirect (above), slow body and endless body of T-1800: the classes, status by status and error by error, and no error text holds what the provider described.
 func TestClasses(t *testing.T) {
-	want := []string{"invalid_client", "refused", "status", "unreachable", "answer", "egress"}
+	want := []string{"invalid_client", "refused", "status", "unreachable", "answer", "egress", "invalid_grant"}
 	if !slices.Equal(Classes, want) {
 		t.Errorf("Classes = %v, want %v", Classes, want)
 	}
@@ -392,5 +393,106 @@ func TestClasses(t *testing.T) {
 	}
 	if last, _ := o.last(); last != (observation{"client_credentials", ClassEgress, 0}) {
 		t.Errorf("observed %+v", last)
+	}
+}
+
+// T-1758 and T-1760, second half: the refresh sends the token and no scope, the exchange the code, the redirect
+// address and the verifier, both with the client's authentication; a revocation sends the token and its hint.
+// invalid_grant of a refresh and of an exchange is its own class; of a revocation only the status is read.
+func TestConsentRequests(t *testing.T) {
+	s := newStub(t)
+	o := &observed{}
+	c := newClient(t, 10*time.Second, o, nil)
+	ctx := context.Background()
+	refresh, code, verifier := secret.New("rt-"+strings.Repeat("r", 12)), "the-code", secret.New(strings.Repeat("v", 43))
+	redirect := "https://broker.example.test/-/oauth/callback"
+	last := func() received {
+		t.Helper()
+		got := s.requests()
+		if len(got) == 0 {
+			t.Fatal("no request was sent")
+		}
+		return got[len(got)-1]
+	}
+	for _, auth := range []string{"basic", "post"} {
+		e := endpoint(s.url, auth)
+		check := func(what string, form url.Values) {
+			t.Helper()
+			r := last()
+			if auth == "post" {
+				form.Set("client_id", e.ClientID)
+				form.Set("client_secret", e.Secret.Reveal())
+			}
+			if r.method != http.MethodPost || r.form.Encode() != form.Encode() || (r.header.Get("Authorization") == "") != (auth == "post") ||
+				r.header.Get("Accept-Encoding") != "identity" || r.header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+				t.Errorf("%s with %s: the members %v, want %v", what, auth, slices.Sorted(maps.Keys(r.form)), slices.Sorted(maps.Keys(form)))
+			}
+		}
+		s.reply(200, `{"access_token":"a","refresh_token":"the-next"}`)
+		got, err := c.Refresh(ctx, e, refresh)
+		if err != nil || got.Refresh.Reveal() != "the-next" || got.Access.Reveal() != "a" {
+			t.Errorf("a refresh: %v", err)
+		}
+		check("refresh", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh.Reveal()}})
+		if seen, _ := o.last(); seen != (observation{"refresh_token", "ok", 200}) {
+			t.Errorf("observed %+v", seen)
+		}
+		s.reply(200, okBody)
+		got, err = c.Exchange(ctx, e, code, redirect, verifier)
+		if err != nil || !got.Refresh.IsZero() {
+			t.Errorf("an exchange without a refresh token: %v", err)
+		}
+		check("exchange", url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirect}, "code_verifier": {verifier.Reveal()}})
+		if seen, _ := o.last(); seen != (observation{"authorization_code", "ok", 200}) {
+			t.Errorf("observed %+v", seen)
+		}
+		for _, hint := range []struct {
+			refresh bool
+			name    string
+		}{{true, "refresh_token"}, {false, "access_token"}} {
+			s.reply(200, "not json")
+			if err := c.Revoke(ctx, e, s.url, refresh, hint.refresh); err != nil {
+				t.Errorf("a revocation: %v", err)
+			}
+			check("revocation", url.Values{"token": {refresh.Reveal()}, "token_type_hint": {hint.name}})
+			if seen, _ := o.last(); seen != (observation{"revocation", "ok", 200}) {
+				t.Errorf("observed %+v", seen)
+			}
+		}
+	}
+
+	e := endpoint(s.url, "basic")
+	for _, status := range []int{400, 401} {
+		s.reply(status, `{"error":"invalid_grant"}`)
+		_, err := c.Refresh(ctx, e, refresh)
+		wantClass(t, "a refresh answered invalid_grant", err, ClassInvalidGrant, status)
+		_, err = c.Exchange(ctx, e, code, redirect, verifier)
+		wantClass(t, "an exchange answered invalid_grant", err, ClassInvalidGrant, status)
+	}
+	s.reply(403, `{"error":"invalid_grant"}`)
+	_, err := c.Refresh(ctx, e, refresh)
+	wantClass(t, "403 invalid_grant", err, ClassRefused, 403)
+	s.reply(400, `{"error":"invalid_client"}`)
+	_, err = c.Refresh(ctx, e, refresh)
+	wantClass(t, "a refused client", err, ClassInvalidClient, 400)
+	for status, class := range map[int]string{400: ClassRefused, 401: ClassInvalidClient, 403: ClassRefused, 201: ClassRefused, 302: ClassRefused, 429: ClassStatus, 500: ClassStatus, 503: ClassStatus} {
+		s.reply(status, `{"error":"invalid_grant"}`)
+		wantClass(t, "a revocation answered "+http.StatusText(status), c.Revoke(ctx, e, s.url, refresh, true), class, status)
+	}
+}
+
+// T-1759, second half: the refresh token of an answer is read with the rules of a token; absent, there is none.
+func TestParseAnswerRefresh(t *testing.T) {
+	got, err := parseAnswer(200, []byte(`{"access_token":"a","refresh_token":"r"}`))
+	if err != nil || got.Refresh.Reveal() != "r" {
+		t.Errorf("with a refresh token: %v", err)
+	}
+	if got, err := parseAnswer(200, []byte(`{"access_token":"a"}`)); err != nil || !got.Refresh.IsZero() {
+		t.Errorf("without one: %v", err)
+	}
+	for _, bad := range []string{`"a
+b"`, `" r"`, `"` + strings.Repeat("r", 8193) + `"`} {
+		_, err := parseAnswer(200, []byte(`{"access_token":"a","refresh_token":`+bad+`}`))
+		wantClass(t, "a refresh token that cannot be kept", err, ClassAnswer, 200)
 	}
 }

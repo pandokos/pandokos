@@ -626,7 +626,7 @@ func (v *Connection) Validate() []FieldError {
 		}
 	}
 	if !v.Status.Valid() {
-		errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing"})
+		errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing, consent_required"})
 	}
 	return errs
 }
@@ -678,19 +678,73 @@ func (v ConnectionClientAuth) Valid() bool {
 	return false
 }
 
+// ConnectionConsent is a schema of the administration API.
+type ConnectionConsent struct {
+	// Where to send the person's browser.
+	AuthorizationURL string    `json:"authorization_url"`
+	ExpiresAt        time.Time `json:"expires_at"`
+}
+
+var requiredConnectionConsent = []string{"authorization_url", "expires_at"}
+
+var nestedConnectionConsent []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionConsent) Validate() []FieldError {
+	var errs []FieldError
+	return errs
+}
+
+// ConnectionConsentRevoked is a schema of the administration API.
+type ConnectionConsentRevoked struct {
+	ServiceRevocation ConnectionServiceRevocation `json:"service_revocation"`
+}
+
+var requiredConnectionConsentRevoked = []string{"service_revocation"}
+
+var nestedConnectionConsentRevoked []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionConsentRevoked) Validate() []FieldError {
+	var errs []FieldError
+	if !v.ServiceRevocation.Valid() {
+		errs = append(errs, FieldError{Field: "service_revocation", Message: "must be one of queued, not_configured, nothing_to_revoke"})
+	}
+	return errs
+}
+
+// ConnectionConsentStart is a schema of the administration API.
+type ConnectionConsentStart struct {
+	// Where the browser goes when the consent ends: https, or http with a loopback host; no user information and no fragment.
+	ReturnURL string `json:"return_url,omitempty"`
+}
+
+var requiredConnectionConsentStart = []string{}
+
+var nestedConnectionConsentStart []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionConsentStart) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.ReturnURL) > 2048 {
+		errs = append(errs, FieldError{Field: "return_url", Message: "length must be at most 2048"})
+	}
+	return errs
+}
+
 // ConnectionCreate is a schema of the administration API.
 type ConnectionCreate struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
-	// https://host[:port][/path]; http only for a private connection.
-	BaseURL string            `json:"base_url"`
+	// https://host[:port][/path]; http only for a private connection. Required, except for oauth2_authorization_code, whose base address is the application's.
+	BaseURL string            `json:"base_url,omitempty"`
 	Private bool              `json:"private,omitempty"`
 	Enabled bool              `json:"enabled"`
 	Scheme  ConnectionScheme  `json:"scheme"`
 	Access  *ConnectionAccess `json:"access,omitempty"`
 }
 
-var requiredConnectionCreate = []string{"name", "base_url", "scheme"}
+var requiredConnectionCreate = []string{"name", "scheme"}
 
 var nestedConnectionCreate = []nestedSpec{{Name: "scheme", Required: requiredConnectionScheme, Nested: nestedConnectionScheme}, {Name: "access", Required: requiredConnectionAccess, Nested: nestedConnectionAccess}}
 
@@ -702,6 +756,9 @@ func (v *ConnectionCreate) Validate() []FieldError {
 	}
 	if runeCount(v.Description) > 500 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
+	}
+	if v.BaseURL != "" && runeCount(v.BaseURL) < 1 {
+		errs = append(errs, FieldError{Field: "base_url", Message: "length must be at least 1"})
 	}
 	if runeCount(v.BaseURL) > 2048 {
 		errs = append(errs, FieldError{Field: "base_url", Message: "length must be at most 2048"})
@@ -743,8 +800,10 @@ type ConnectionGrant struct {
 	// The scopes the provider said it granted; those asked for when it said nothing.
 	Scopes []string `json:"scopes,omitempty"`
 	// Another access token can be obtained.
-	Renewable            bool                    `json:"renewable"`
-	RenewedAt            *time.Time              `json:"renewed_at,omitempty"`
+	Renewable bool       `json:"renewable"`
+	RenewedAt *time.Time `json:"renewed_at,omitempty"`
+	// When the person consented; oauth2_authorization_code only.
+	ConsentedAt          *time.Time              `json:"consented_at,omitempty"`
 	AccessTokenExpiresAt *time.Time              `json:"access_token_expires_at,omitempty"`
 	Failure              *ConnectionGrantFailure `json:"failure,omitempty"`
 }
@@ -819,6 +878,8 @@ type ConnectionScheme struct {
 	ClientAuth ConnectionClientAuth `json:"client_auth,omitempty"`
 	// The scopes asked for; oauth2_client_credentials only.
 	Scopes []string `json:"scopes,omitempty"`
+	// The name of the OAuth application of the organization; oauth2_authorization_code only.
+	Application string `json:"application,omitempty"`
 }
 
 var requiredConnectionScheme = []string{"type"}
@@ -829,7 +890,7 @@ var nestedConnectionScheme []nestedSpec
 func (v *ConnectionScheme) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Type.Valid() {
-		errs = append(errs, FieldError{Field: "type", Message: "must be one of api_key_header, bearer, basic, oauth2_client_credentials"})
+		errs = append(errs, FieldError{Field: "type", Message: "must be one of api_key_header, bearer, basic, oauth2_client_credentials, oauth2_authorization_code"})
 	}
 	if runeCount(v.HeaderName) > 64 {
 		errs = append(errs, FieldError{Field: "header_name", Message: "length must be at most 64"})
@@ -857,6 +918,9 @@ func (v *ConnectionScheme) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "scopes", Message: "length must be at most 255"})
 		}
 	}
+	if v.Application != "" && !re9.MatchString(v.Application) {
+		errs = append(errs, FieldError{Field: "application", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
 	return errs
 }
 
@@ -869,12 +933,13 @@ const (
 	ConnectionSchemeTypeBearer                  ConnectionSchemeType = "bearer"
 	ConnectionSchemeTypeBasic                   ConnectionSchemeType = "basic"
 	ConnectionSchemeTypeOauth2ClientCredentials ConnectionSchemeType = "oauth2_client_credentials"
+	ConnectionSchemeTypeOauth2AuthorizationCode ConnectionSchemeType = "oauth2_authorization_code"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v ConnectionSchemeType) Valid() bool {
 	switch v {
-	case ConnectionSchemeTypeApiKeyHeader, ConnectionSchemeTypeBearer, ConnectionSchemeTypeBasic, ConnectionSchemeTypeOauth2ClientCredentials:
+	case ConnectionSchemeTypeApiKeyHeader, ConnectionSchemeTypeBearer, ConnectionSchemeTypeBasic, ConnectionSchemeTypeOauth2ClientCredentials, ConnectionSchemeTypeOauth2AuthorizationCode:
 		return true
 	}
 	return false
@@ -902,21 +967,41 @@ func (v *ConnectionSecret) Validate() []FieldError {
 	return errs
 }
 
-// ConnectionStatus: ready, no_credential, disabled or renewal_failing. A client treats a value it does not know as not usable.
+// ConnectionServiceRevocation: queued (the service is told in a moment), not_configured (the application has no revocation address) or nothing_to_revoke.
+type ConnectionServiceRevocation string
+
+// Values of ConnectionServiceRevocation.
+const (
+	ConnectionServiceRevocationQueued          ConnectionServiceRevocation = "queued"
+	ConnectionServiceRevocationNotConfigured   ConnectionServiceRevocation = "not_configured"
+	ConnectionServiceRevocationNothingToRevoke ConnectionServiceRevocation = "nothing_to_revoke"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v ConnectionServiceRevocation) Valid() bool {
+	switch v {
+	case ConnectionServiceRevocationQueued, ConnectionServiceRevocationNotConfigured, ConnectionServiceRevocationNothingToRevoke:
+		return true
+	}
+	return false
+}
+
+// ConnectionStatus: ready, no_credential, disabled, renewal_failing or consent_required. A client treats a value it does not know as not usable.
 type ConnectionStatus string
 
 // Values of ConnectionStatus.
 const (
-	ConnectionStatusReady          ConnectionStatus = "ready"
-	ConnectionStatusNoCredential   ConnectionStatus = "no_credential"
-	ConnectionStatusDisabled       ConnectionStatus = "disabled"
-	ConnectionStatusRenewalFailing ConnectionStatus = "renewal_failing"
+	ConnectionStatusReady           ConnectionStatus = "ready"
+	ConnectionStatusNoCredential    ConnectionStatus = "no_credential"
+	ConnectionStatusDisabled        ConnectionStatus = "disabled"
+	ConnectionStatusRenewalFailing  ConnectionStatus = "renewal_failing"
+	ConnectionStatusConsentRequired ConnectionStatus = "consent_required"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v ConnectionStatus) Valid() bool {
 	switch v {
-	case ConnectionStatusReady, ConnectionStatusNoCredential, ConnectionStatusDisabled, ConnectionStatusRenewalFailing:
+	case ConnectionStatusReady, ConnectionStatusNoCredential, ConnectionStatusDisabled, ConnectionStatusRenewalFailing, ConnectionStatusConsentRequired:
 		return true
 	}
 	return false
@@ -4579,6 +4664,137 @@ func (v *OrganizationModelGrantTenant) Validate() []FieldError {
 	}
 	if !re9.MatchString(v.TenantName) {
 		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
+// OrganizationOAuthApplication is a schema of the administration API.
+type OrganizationOAuthApplication struct {
+	Name                string               `json:"name"`
+	Description         string               `json:"description"`
+	BaseURL             string               `json:"base_url"`
+	AuthorizationURL    string               `json:"authorization_url"`
+	TokenURL            string               `json:"token_url"`
+	RevocationURL       string               `json:"revocation_url,omitempty"`
+	ClientID            string               `json:"client_id"`
+	ClientAuth          ConnectionClientAuth `json:"client_auth"`
+	Scopes              []string             `json:"scopes"`
+	AuthorizationParams map[string]string    `json:"authorization_params"`
+	Enabled             bool                 `json:"enabled"`
+	SecretSetAt         time.Time            `json:"secret_set_at"`
+	// Since when the provider refuses the client.
+	ClientRefusedAt *time.Time `json:"client_refused_at,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+	// In the answer of a PUT only: the change ended the consents given through the application. Absent, never null, in a read.
+	ConsentsVoided Nullable[bool] `json:"consents_voided,omitzero"`
+}
+
+var requiredOrganizationOAuthApplication = []string{"name", "description", "base_url", "authorization_url", "token_url", "client_id", "client_auth", "scopes", "authorization_params", "enabled", "secret_set_at", "created_at", "updated_at"}
+
+var nestedOrganizationOAuthApplication []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationOAuthApplication) Validate() []FieldError {
+	var errs []FieldError
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	if !v.ClientAuth.Valid() {
+		errs = append(errs, FieldError{Field: "client_auth", Message: "must be one of basic, post"})
+	}
+	return errs
+}
+
+// OrganizationOAuthApplicationList is a schema of the administration API.
+type OrganizationOAuthApplicationList struct {
+	Items []OrganizationOAuthApplication `json:"items"`
+}
+
+var requiredOrganizationOAuthApplicationList = []string{"items"}
+
+var nestedOrganizationOAuthApplicationList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganizationOAuthApplication, Nested: nestedOrganizationOAuthApplication}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationOAuthApplicationList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationOAuthApplicationPut is a schema of the administration API.
+type OrganizationOAuthApplicationPut struct {
+	Description string `json:"description,omitempty"`
+	// The base address of the API, https://host[:port][/path], on a public address.
+	BaseURL string `json:"base_url"`
+	// Where a person's browser is sent to consent; https.
+	AuthorizationURL string `json:"authorization_url"`
+	// The token endpoint; https, on a public address.
+	TokenURL string `json:"token_url"`
+	// The revocation endpoint (RFC 7009), when the service has one.
+	RevocationURL string `json:"revocation_url,omitempty"`
+	ClientID      string `json:"client_id"`
+	// Required on creation and when token_url
+	ClientSecret string `json:"client_secret,omitempty"`
+	// Default: basic.
+	ClientAuth ConnectionClientAuth `json:"client_auth,omitempty"`
+	// The scopes asked of the person.
+	Scopes []string `json:"scopes,omitempty"`
+	// Further parameters of the authorization address.
+	AuthorizationParams map[string]string `json:"authorization_params,omitempty"`
+	Enabled             bool              `json:"enabled"`
+}
+
+var requiredOrganizationOAuthApplicationPut = []string{"base_url", "authorization_url", "token_url", "client_id"}
+
+var nestedOrganizationOAuthApplicationPut []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationOAuthApplicationPut) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.Description) > 500 {
+		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
+	}
+	if runeCount(v.BaseURL) > 2048 {
+		errs = append(errs, FieldError{Field: "base_url", Message: "length must be at most 2048"})
+	}
+	if runeCount(v.AuthorizationURL) > 2048 {
+		errs = append(errs, FieldError{Field: "authorization_url", Message: "length must be at most 2048"})
+	}
+	if runeCount(v.TokenURL) > 2048 {
+		errs = append(errs, FieldError{Field: "token_url", Message: "length must be at most 2048"})
+	}
+	if runeCount(v.RevocationURL) > 2048 {
+		errs = append(errs, FieldError{Field: "revocation_url", Message: "length must be at most 2048"})
+	}
+	if runeCount(v.ClientID) > 512 {
+		errs = append(errs, FieldError{Field: "client_id", Message: "length must be at most 512"})
+	}
+	if runeCount(v.ClientSecret) > 8192 {
+		errs = append(errs, FieldError{Field: "client_secret", Message: "length must be at most 8192"})
+	}
+	if v.ClientAuth != "" && !v.ClientAuth.Valid() {
+		errs = append(errs, FieldError{Field: "client_auth", Message: "must be one of basic, post"})
+	}
+	if len(v.Scopes) > 64 {
+		errs = append(errs, FieldError{Field: "scopes", Message: "must have at most 64 items"})
+	}
+	for _, item := range v.Scopes {
+		if runeCount(item) > 255 {
+			errs = append(errs, FieldError{Field: "scopes", Message: "length must be at most 255"})
+		}
+	}
+	if len(v.AuthorizationParams) > 16 {
+		errs = append(errs, FieldError{Field: "authorization_params", Message: "must have at most 16 members"})
+	}
+	for _, item := range v.AuthorizationParams {
+		if runeCount(item) > 255 {
+			errs = append(errs, FieldError{Field: "authorization_params", Message: "length must be at most 255"})
+		}
 	}
 	return errs
 }
@@ -8644,6 +8860,48 @@ func (v *TenantModelList) Validate() []FieldError {
 	return errs
 }
 
+// TenantOAuthApplication is a schema of the administration API.
+type TenantOAuthApplication struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	BaseURL     string   `json:"base_url"`
+	Scopes      []string `json:"scopes"`
+	Enabled     bool     `json:"enabled"`
+}
+
+var requiredTenantOAuthApplication = []string{"name", "description", "base_url", "scopes", "enabled"}
+
+var nestedTenantOAuthApplication []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *TenantOAuthApplication) Validate() []FieldError {
+	var errs []FieldError
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
+// TenantOAuthApplicationList is a schema of the administration API.
+type TenantOAuthApplicationList struct {
+	Items []TenantOAuthApplication `json:"items"`
+}
+
+var requiredTenantOAuthApplicationList = []string{"items"}
+
+var nestedTenantOAuthApplicationList = []nestedSpec{{Name: "items", Many: true, Required: requiredTenantOAuthApplication, Nested: nestedTenantOAuthApplication}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *TenantOAuthApplicationList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
 // TenantPlatformIssuer: What a tenant sees of a platform-level registration that lists it.
 type TenantPlatformIssuer struct {
 	ID           string `json:"id"`
@@ -9727,6 +9985,10 @@ var Operations = []Operation{
 	{ID: "listOrganizationModelGrants", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/model-grants", Permission: "organization_grant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "grantOrganizationModel", Owner: "llm-gateway", Method: "PUT", Path: "/v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}", Permission: "organization_grant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
 	{ID: "revokeOrganizationModel", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}", Permission: "organization_grant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
+	{ID: "listOrganizationOAuthApplications", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications", Permission: "organization_oauth_application:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "getOrganizationOAuthApplication", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "name", Pattern: re9}}},
+	{ID: "putOrganizationOAuthApplication", Owner: "credential-broker", Method: "PUT", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "name", Pattern: re9}}},
+	{ID: "deleteOrganizationOAuthApplication", Owner: "credential-broker", Method: "DELETE", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "name", Pattern: re9}}},
 	{ID: "listOrganizationPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/platform-limits", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "reactivateOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/reactivate", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationServiceAccounts", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/service-accounts", Permission: "organization_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
@@ -9849,6 +10111,8 @@ var Operations = []Operation{
 	{ID: "getConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
 	{ID: "updateConnection", Owner: "credential-broker", Method: "PATCH", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
 	{ID: "deleteConnection", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "startConnectionConsent", Owner: "credential-broker", Method: "POST", Path: "/v1/tenants/{tenant}/connections/{connection}/consent", Permission: "connection:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "revokeConnectionConsent", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}/consent", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
 	{ID: "writeConnectionCredential", Owner: "credential-broker", Method: "PUT", Path: "/v1/tenants/{tenant}/connections/{connection}/credential", Permission: "connection:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
 	{ID: "revokeConnectionCredential", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}/credential", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
 	{ID: "listCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
@@ -9901,6 +10165,7 @@ var Operations = []Operation{
 	{ID: "setModelRestriction", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "clearModelRestriction", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listTenantModels", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/models", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listTenantOAuthApplications", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/oauth-applications", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listTenantOrganizationLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/organization-limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listTenantPlatformIssuers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/platform-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listPriceLists", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/price-lists", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
@@ -10284,6 +10549,30 @@ type RevokeOrganizationModelInput struct {
 	Organization string // path
 	Model        string // path
 	Tenant       string // path
+}
+
+// ListOrganizationOAuthApplicationsInput is the input of listOrganizationOAuthApplications.
+type ListOrganizationOAuthApplicationsInput struct {
+	Organization string // path
+}
+
+// GetOrganizationOAuthApplicationInput is the input of getOrganizationOAuthApplication.
+type GetOrganizationOAuthApplicationInput struct {
+	Organization string // path
+	Name         string // path
+}
+
+// PutOrganizationOAuthApplicationInput is the input of putOrganizationOAuthApplication.
+type PutOrganizationOAuthApplicationInput struct {
+	Organization string // path
+	Name         string // path
+	Body         OrganizationOAuthApplicationPut
+}
+
+// DeleteOrganizationOAuthApplicationInput is the input of deleteOrganizationOAuthApplication.
+type DeleteOrganizationOAuthApplicationInput struct {
+	Organization string // path
+	Name         string // path
 }
 
 // ListOrganizationPlatformLimitsInput is the input of listOrganizationPlatformLimits.
@@ -11130,6 +11419,19 @@ type DeleteConnectionInput struct {
 	Connection string // path
 }
 
+// StartConnectionConsentInput is the input of startConnectionConsent.
+type StartConnectionConsentInput struct {
+	Tenant     string // path
+	Connection string // path
+	Body       ConnectionConsentStart
+}
+
+// RevokeConnectionConsentInput is the input of revokeConnectionConsent.
+type RevokeConnectionConsentInput struct {
+	Tenant     string // path
+	Connection string // path
+}
+
 // WriteConnectionCredentialInput is the input of writeConnectionCredential.
 type WriteConnectionCredentialInput struct {
 	Tenant     string // path
@@ -11482,6 +11784,11 @@ type ListTenantModelsInput struct {
 	Limit    int    // query; the zero value means absent
 	Cursor   string // query; the zero value means absent
 	Provider string // query; the zero value means absent
+}
+
+// ListTenantOAuthApplicationsInput is the input of listTenantOAuthApplications.
+type ListTenantOAuthApplicationsInput struct {
+	Tenant string // path
 }
 
 // ListTenantOrganizationLimitsInput is the input of listTenantOrganizationLimits.
@@ -12197,6 +12504,14 @@ type KernelServer interface {
 
 // CredentialBrokerServer is implemented by the handlers of the operations that credential-broker owns: one method per operation.
 type CredentialBrokerServer interface {
+	// ListOrganizationOAuthApplications: GET /v1/organizations/{organization}/oauth-applications. List the OAuth applications of the organization, by name
+	ListOrganizationOAuthApplications(ctx context.Context, in ListOrganizationOAuthApplicationsInput) (*OrganizationOAuthApplicationList, error)
+	// GetOrganizationOAuthApplication: GET /v1/organizations/{organization}/oauth-applications/{name}. Read an OAuth application of the organization
+	GetOrganizationOAuthApplication(ctx context.Context, in GetOrganizationOAuthApplicationInput) (*OrganizationOAuthApplication, error)
+	// PutOrganizationOAuthApplication: PUT /v1/organizations/{organization}/oauth-applications/{name}. Register or replace an OAuth application of the organization
+	PutOrganizationOAuthApplication(ctx context.Context, in PutOrganizationOAuthApplicationInput) (*OrganizationOAuthApplication, error)
+	// DeleteOrganizationOAuthApplication: DELETE /v1/organizations/{organization}/oauth-applications/{name}. Delete an OAuth application of the organization and its client secret
+	DeleteOrganizationOAuthApplication(ctx context.Context, in DeleteOrganizationOAuthApplicationInput) (*NoContent, error)
 	// ListConnections: GET /v1/tenants/{tenant}/connections. List the connections of a tenant
 	ListConnections(ctx context.Context, in ListConnectionsInput) (*ConnectionList, error)
 	// CreateConnection: POST /v1/tenants/{tenant}/connections. Create a connection to an external API
@@ -12207,10 +12522,16 @@ type CredentialBrokerServer interface {
 	UpdateConnection(ctx context.Context, in UpdateConnectionInput) (*Connection, error)
 	// DeleteConnection: DELETE /v1/tenants/{tenant}/connections/{connection}. Delete a connection and its credential
 	DeleteConnection(ctx context.Context, in DeleteConnectionInput) (*Connection, error)
+	// StartConnectionConsent: POST /v1/tenants/{tenant}/connections/{connection}/consent. Start a consent and get the address that the person opens
+	StartConnectionConsent(ctx context.Context, in StartConnectionConsentInput) (*ConnectionConsent, error)
+	// RevokeConnectionConsent: DELETE /v1/tenants/{tenant}/connections/{connection}/consent. Revoke the consent of a connection
+	RevokeConnectionConsent(ctx context.Context, in RevokeConnectionConsentInput) (*ConnectionConsentRevoked, error)
 	// WriteConnectionCredential: PUT /v1/tenants/{tenant}/connections/{connection}/credential. Write or replace the credential of a connection
 	WriteConnectionCredential(ctx context.Context, in WriteConnectionCredentialInput) (*Connection, error)
 	// RevokeConnectionCredential: DELETE /v1/tenants/{tenant}/connections/{connection}/credential. Revoke the credential of a connection
 	RevokeConnectionCredential(ctx context.Context, in RevokeConnectionCredentialInput) (*Connection, error)
+	// ListTenantOAuthApplications: GET /v1/tenants/{tenant}/oauth-applications. List the OAuth applications that the tenant's connections can name
+	ListTenantOAuthApplications(ctx context.Context, in ListTenantOAuthApplicationsInput) (*TenantOAuthApplicationList, error)
 }
 
 // LlmGatewayServer is implemented by the handlers of the operations that llm-gateway owns: one method per operation.
@@ -17734,6 +18055,75 @@ func KernelRoutes(s KernelServer) Routes {
 // CredentialBrokerRoutes returns the routes of the operations that credential-broker owns, over their server.
 func CredentialBrokerRoutes(s CredentialBrokerServer) Routes {
 	return Routes{owner: "credential-broker", fns: map[string]routeFunc{
+		"listOrganizationOAuthApplications": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationOAuthApplicationsInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.ListOrganizationOAuthApplications(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getOrganizationOAuthApplication": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationOAuthApplicationInput
+			in.Organization = params["organization"]
+			in.Name = params["name"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationOAuthApplication(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"putOrganizationOAuthApplication": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in PutOrganizationOAuthApplicationInput
+			in.Organization = params["organization"]
+			in.Name = params["name"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.Body.Enabled = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationOAuthApplicationPut, nestedOrganizationOAuthApplicationPut, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.PutOrganizationOAuthApplication(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteOrganizationOAuthApplication": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteOrganizationOAuthApplicationInput
+			in.Organization = params["organization"]
+			in.Name = params["name"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteOrganizationOAuthApplication(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			_ = out
+			writeNoContent(w)
+		},
 		"listConnections": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in ListConnectionsInput
 			in.Tenant = params["tenant"]
@@ -17781,7 +18171,7 @@ func CredentialBrokerRoutes(s CredentialBrokerServer) Routes {
 				in.Status = ConnectionStatus(v)
 			}
 			if in.Status != "" && !in.Status.Valid() {
-				errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing"})
+				errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing, consent_required"})
 			}
 			if len(errs) > 0 {
 				h.fail(w, r, op, invalid(errs))
@@ -17871,6 +18261,44 @@ func CredentialBrokerRoutes(s CredentialBrokerServer) Routes {
 			}
 			writeJSON(w, 200, out)
 		},
+		"startConnectionConsent": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in StartConnectionConsentInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredConnectionConsentStart, nestedConnectionConsentStart, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.StartConnectionConsent(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeConnectionConsent": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeConnectionConsentInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.RevokeConnectionConsent(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
 		"writeConnectionCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in WriteConnectionCredentialInput
 			in.Tenant = params["tenant"]
@@ -17903,6 +18331,20 @@ func CredentialBrokerRoutes(s CredentialBrokerServer) Routes {
 				return
 			}
 			out, err := s.RevokeConnectionCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listTenantOAuthApplications": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantOAuthApplicationsInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.ListTenantOAuthApplications(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -21461,6 +21903,46 @@ func (c *Client) RevokeOrganizationModel(ctx context.Context, in RevokeOrganizat
 	return &out, nil
 }
 
+// ListOrganizationOAuthApplications calls GET /v1/organizations/{organization}/oauth-applications. List the OAuth applications of the organization, by name
+func (c *Client) ListOrganizationOAuthApplications(ctx context.Context, in ListOrganizationOAuthApplicationsInput) (*OrganizationOAuthApplicationList, error) {
+	q := url.Values{}
+	var out OrganizationOAuthApplicationList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/oauth-applications", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetOrganizationOAuthApplication calls GET /v1/organizations/{organization}/oauth-applications/{name}. Read an OAuth application of the organization
+func (c *Client) GetOrganizationOAuthApplication(ctx context.Context, in GetOrganizationOAuthApplicationInput) (*OrganizationOAuthApplication, error) {
+	q := url.Values{}
+	var out OrganizationOAuthApplication
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/oauth-applications/"+url.PathEscape(in.Name)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PutOrganizationOAuthApplication calls PUT /v1/organizations/{organization}/oauth-applications/{name}. Register or replace an OAuth application of the organization
+func (c *Client) PutOrganizationOAuthApplication(ctx context.Context, in PutOrganizationOAuthApplicationInput) (*OrganizationOAuthApplication, error) {
+	q := url.Values{}
+	var out OrganizationOAuthApplication
+	if err := c.do(ctx, "PUT", "/v1/organizations/"+url.PathEscape(in.Organization)+"/oauth-applications/"+url.PathEscape(in.Name)+"", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteOrganizationOAuthApplication calls DELETE /v1/organizations/{organization}/oauth-applications/{name}. Delete an OAuth application of the organization and its client secret
+func (c *Client) DeleteOrganizationOAuthApplication(ctx context.Context, in DeleteOrganizationOAuthApplicationInput) (*NoContent, error) {
+	q := url.Values{}
+	var out NoContent
+	if err := c.do(ctx, "DELETE", "/v1/organizations/"+url.PathEscape(in.Organization)+"/oauth-applications/"+url.PathEscape(in.Name)+"", q, nil, 204, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListOrganizationPlatformLimits calls GET /v1/organizations/{organization}/platform-limits. List the ceilings the platform sets for the organization
 func (c *Client) ListOrganizationPlatformLimits(ctx context.Context, in ListOrganizationPlatformLimitsInput) (*PlatformLimitList, error) {
 	q := url.Values{}
@@ -23144,6 +23626,26 @@ func (c *Client) DeleteConnection(ctx context.Context, in DeleteConnectionInput)
 	return &out, nil
 }
 
+// StartConnectionConsent calls POST /v1/tenants/{tenant}/connections/{connection}/consent. Start a consent and get the address that the person opens
+func (c *Client) StartConnectionConsent(ctx context.Context, in StartConnectionConsentInput) (*ConnectionConsent, error) {
+	q := url.Values{}
+	var out ConnectionConsent
+	if err := c.do(ctx, "POST", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/consent", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RevokeConnectionConsent calls DELETE /v1/tenants/{tenant}/connections/{connection}/consent. Revoke the consent of a connection
+func (c *Client) RevokeConnectionConsent(ctx context.Context, in RevokeConnectionConsentInput) (*ConnectionConsentRevoked, error) {
+	q := url.Values{}
+	var out ConnectionConsentRevoked
+	if err := c.do(ctx, "DELETE", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/consent", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // WriteConnectionCredential calls PUT /v1/tenants/{tenant}/connections/{connection}/credential. Write or replace the credential of a connection
 func (c *Client) WriteConnectionCredential(ctx context.Context, in WriteConnectionCredentialInput) (*Connection, error) {
 	q := url.Values{}
@@ -23770,6 +24272,16 @@ func (c *Client) ListTenantModels(ctx context.Context, in ListTenantModelsInput)
 	}
 	var out TenantModelList
 	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/models", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListTenantOAuthApplications calls GET /v1/tenants/{tenant}/oauth-applications. List the OAuth applications that the tenant's connections can name
+func (c *Client) ListTenantOAuthApplications(ctx context.Context, in ListTenantOAuthApplicationsInput) (*TenantOAuthApplicationList, error) {
+	q := url.Values{}
+	var out TenantOAuthApplicationList
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/oauth-applications", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

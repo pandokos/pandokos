@@ -27,7 +27,7 @@ func TestBrokerMetrics(t *testing.T) {
 	}
 	codes := []string{"unauthenticated", "invalid_request", "not_found", "tenant_suspended", "forbidden", "connection_not_found",
 		"connection_disabled", "no_credential", "request_too_large", "destination_not_allowed", "upstream_unreachable",
-		"upstream_timeout", "unavailable", "internal", "renewal_failed"}
+		"upstream_timeout", "unavailable", "internal", "renewal_failed", "consent_required"}
 	for _, c := range codes {
 		call("POST", "pandokos_error", c, 0, 0)
 	}

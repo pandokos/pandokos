@@ -102,6 +102,7 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.broker.calls.active` | M86 | UD | `{call}` | none | `pandokos_broker_calls_active` | Brokered calls in flight: those that hold one of the `credential-broker.call.max_concurrent` places. |
 | `pandokos.broker.echo_removed` | M87 | C | `{header}` | none | `pandokos_broker_echo_removed_total` | Each header of an answer of an external API removed because it held the credential. |
 | `pandokos.broker.token.duration` | M88 | H | `s` | `pandokos.broker.grant`, `pandokos.broker.token.outcome` | `pandokos_broker_token_duration_seconds` | Each token request of a connection whose credential is renewed, when it ends. |
+| `pandokos.broker.consents` | M89 | C | `{consent}` | `pandokos.broker.consent.outcome` | `pandokos_broker_consents_total` | Each return of a consent, when it ends; `invalid_request` is one whose state is not known. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 
@@ -172,9 +173,10 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.egress.reason` | `not_tcp`, `unparsable`, `forbidden_address`, `private_address`, `scheme`, `user_info`, `network_not_allowed` |
 | `pandokos.broker.outcome` | `ok`, `pandokos_error`, `client_cancelled`, `client_error`, `timeout`, `upstream_aborted`, `shutdown_aborted` |
 | `pandokos.broker.status_class` | `2xx`, `3xx`, `4xx`, `5xx`, `none` |
-| `pandokos.error.code` | `unauthenticated`, `invalid_request`, `not_found`, `tenant_suspended`, `forbidden`, `connection_not_found`, `connection_disabled`, `no_credential`, `request_too_large`, `destination_not_allowed`, `upstream_unreachable`, `upstream_timeout`, `unavailable`, `internal`, `renewal_failed` |
-| `pandokos.broker.grant` | `client_credentials` |
-| `pandokos.broker.token.outcome` | `ok`, `invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress` |
+| `pandokos.error.code` | `unauthenticated`, `invalid_request`, `not_found`, `tenant_suspended`, `forbidden`, `connection_not_found`, `connection_disabled`, `no_credential`, `request_too_large`, `destination_not_allowed`, `upstream_unreachable`, `upstream_timeout`, `unavailable`, `internal`, `renewal_failed`, `consent_required` |
+| `pandokos.broker.grant` | `client_credentials`, `authorization_code`, `refresh_token`, `revocation` |
+| `pandokos.broker.token.outcome` | `ok`, `invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`, `invalid_grant` |
+| `pandokos.broker.consent.outcome` | `connected`, `denied`, `provider_error`, `expired`, `connection_changed`, `exchange_failed`, `unavailable`, `invalid_request` |
 | `pandokos.listener` | `inference`, `admin` |
 | `pandokos.authn.kind` | `key`, `token`, `unknown` |
 | `pandokos.authn.result` | `ok`, `failed`, `unavailable` |

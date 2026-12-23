@@ -23,7 +23,21 @@ type CredentialBroker struct {
 // CredentialBrokerOAuth configures the OAuth grant of a connection.
 type CredentialBrokerOAuth struct {
 	TokenTimeout Duration `yaml:"token_timeout"` // one token request
+	// PublicOrigin is the origin at which browsers reach the data plane; the address of the return of a consent is
+	// built from it.
+	PublicOrigin string `yaml:"public_origin"`
 }
+
+// RedirectURI is the address of the return of a consent at this installation, empty without a public origin.
+func (c CredentialBroker) RedirectURI() string {
+	if c.OAuth.PublicOrigin == "" {
+		return ""
+	}
+	return c.OAuth.PublicOrigin + brokerCallbackPath
+}
+
+// brokerCallbackPath is the path of the return of a consent on the data plane.
+const brokerCallbackPath = "/-/oauth/callback"
 
 // CredentialBrokerCall configures the brokered call.
 type CredentialBrokerCall struct {
@@ -66,6 +80,8 @@ func brokerKeys() []keyDef {
 			setInt(func(c *Config) *int { return &c.CredentialBroker.Call.MaxConcurrent })),
 		serveDef("credential-broker.oauth.token_timeout", "duration", "10s", "Time allowed to one token request of a connection whose credential is renewed; 1s to 60s",
 			setDuration(func(c *Config) *Duration { return &c.CredentialBroker.OAuth.TokenTimeout })),
+		serveDef("credential-broker.oauth.public_origin", "URL", "", "Origin at which browsers reach the data plane, https://host[:port], or http:// with a loopback host; the address of the return of a consent, registered at providers, is made of it; empty means no consent can be started",
+			func(c *Config, v string) error { c.CredentialBroker.OAuth.PublicOrigin = v; return nil }),
 	}
 }
 
@@ -82,6 +98,11 @@ func validateBroker(c *Config) []Problem {
 		b.PrivateNetworks = append(b.PrivateNetworks, p)
 	}
 	ps := validateBrokerCall(&b.Call)
+	if o := b.OAuth.PublicOrigin; o != "" {
+		if problem := checkPublicOrigin(o); problem != "" {
+			ps = append(ps, Problem{Key: "credential-broker.oauth.public_origin", Message: problem})
+		}
+	}
 	if d := time.Duration(b.OAuth.TokenTimeout); d < time.Second || d > time.Minute {
 		ps = append(ps, Problem{Key: "credential-broker.oauth.token_timeout", Message: "must be between 1s and 60s"})
 	}

@@ -12,7 +12,11 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/application"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/call"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/connection"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/oauth"
@@ -34,12 +38,29 @@ func (p *process) setupBroker() error {
 	}
 	timeout := time.Duration(cfg.CredentialBroker.OAuth.TokenTimeout)
 	client := p.tokenClient(p.guard.Transport(false), cfg.CredentialBroker.PrivateNetworks, timeout)
+	apps := brokerApplications{p.keys}
+	p.gw.brokerParts = brokerParts{client: client, sealer: sealer, apps: apps}
 	p.gw.broker, err = call.NewResolver(call.ResolverOptions{
 		DB: p.gatewayDB, Keyring: p.keys, Logger: p.logger,
 		CredentialTTL: time.Duration(cfg.Cache.CredentialTTL), DataKeyTTL: time.Duration(cfg.Cache.DataKeyTTL),
-		OAuth: client, Sealer: sealer, TokenTimeout: timeout,
+		OAuth: client, Sealer: sealer, TokenTimeout: timeout, Applications: apps,
 	})
 	return err
+}
+
+// brokerParts are what the return of a consent and the sender of revocations take besides the resolver's keys.
+type brokerParts struct {
+	client *oauth.Client
+	sealer call.Sealer
+	apps   call.Applications
+}
+
+// brokerApplications opens the client secret of an application of the tenant's organization.
+type brokerApplications struct{ keys *vault.Keyring }
+
+// ClientSecret implements call.Applications.
+func (a brokerApplications) ClientSecret(ctx context.Context, tx store.Tx, applicationID string) (secret.Secret, error) {
+	return a.keys.OpenTenantOrganizationSecret(ctx, tx, application.Purpose, applicationID)
 }
 
 // tokenClient sends the token requests of renewing connections, through the transports of their two classes. Each
@@ -52,9 +73,12 @@ func (p *process) tokenClient(public http.RoundTripper, private []netip.Prefix, 
 			if outcome != "ok" {
 				level = slog.LevelWarn
 			}
-			return func(requestID string, settled bool) {
+			return func(requestID string, settled bool, rotated ...bool) {
 				attrs := []any{"request_id", requestID, "grant", grant, "outcome", outcome, "status", status,
 					"duration_ms", d.Milliseconds(), "settled", settled}
+				if grant == oauth.GrantRefreshToken {
+					attrs = append(attrs, "rotated", len(rotated) > 0 && rotated[0])
+				}
 				if span.HasTraceID() {
 					attrs = append(attrs, "trace_id", span.TraceID().String())
 				}
@@ -71,7 +95,19 @@ func (p *process) brokerOptions(o *server.Options, m *telemetry.Metrics, tracer 
 	}
 	c, networks := p.cfg.CredentialBroker.Call, p.cfg.CredentialBroker.PrivateNetworks
 	p.gw.brokerMeter = m // set before the listener serves, so before any token request
+	// The return of a consent takes no Pandokos credential and is served wherever brokered calls are; the sender of
+	// revocations starts with the gateway role's jobs.
+	parts := p.gw.brokerParts
+	callback := call.NewCallback(call.CallbackOptions{
+		DB: p.gatewayDB, Unsealer: p.gw.broker.Unsealer(), Sealer: parts.sealer, Applications: parts.apps, OAuth: parts.client,
+		Logger: p.logger, Metrics: m,
+		Invalidate: func(tid tenant.ID) { p.gw.broker.Invalidate("vault:" + tid.String()) },
+	})
+	p.gw.revoker = call.NewRevoker(call.RevokerOptions{
+		DB: p.gatewayDB, Unsealer: p.gw.broker.Unsealer(), Applications: parts.apps, OAuth: parts.client, Logger: p.logger,
+	})
 	h, err := call.New(call.Options{
+		Callback:            callback,
 		Logger:              p.logger,
 		Authenticator:       gatewayAuth{p.gw.auth},
 		Failures:            brokerFailures{o.Failures},

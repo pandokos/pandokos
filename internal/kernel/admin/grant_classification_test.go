@@ -139,6 +139,10 @@ func grantClassification() map[string]kind {
 		// Sprint 15.1: giving access to a connection is a grant of connection:use.
 		"createConnection": grantConfers, "updateConnection": grantConfers, "deleteConnection": grantContains,
 		"listConnections": grantNone, "getConnection": grantNone, "writeConnectionCredential": grantNone, "revokeConnectionCredential": grantNone,
+		// Sprint 15.3: an application gives no permission of Pandokos.
+		"listTenantOAuthApplications": grantNone, "listOrganizationOAuthApplications": grantNone, "getOrganizationOAuthApplication": grantNone,
+		"putOrganizationOAuthApplication": grantNone, "deleteOrganizationOAuthApplication": grantNone,
+		"startConnectionConsent": grantNone, "revokeConnectionConsent": grantNone,
 		"createEndpoint":                       grantNone,
 		"createLimit":                          grantNone,
 		"createMember":                         grantConfers,

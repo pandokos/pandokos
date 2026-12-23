@@ -548,8 +548,8 @@ func TestOperationOwners(t *testing.T) {
 			t.Errorf("%s: owner %s, but its permission %s belongs to %q", id, owner, op.Permission, permOwner[op.Permission])
 		}
 	}
-	if count["kernel"] != 178 || count["llm-gateway"] != 91 || count["credential-broker"] != 7 || len(opOwner) != 276 {
-		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 178, llm-gateway 91 and credential-broker 7", count, len(opOwner))
+	if count["kernel"] != 178 || count["llm-gateway"] != 91 || count["credential-broker"] != 14 || len(opOwner) != 283 {
+		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 178, llm-gateway 91 and credential-broker 14", count, len(opOwner))
 	}
 	if !strings.Contains(read(t, "docs/reference/admin-api.md"), "x-pandokos-owner") {
 		t.Error("docs/reference/admin-api.md does not document x-pandokos-owner")
@@ -795,6 +795,14 @@ func mixedFunctions(t *testing.T, m *ownership.Map, files []contractMigration, f
 // the kernel: triggers on the module's own tables, running as their owner (ADR 0100, amending ADR 0088).
 var moduleEventWriters = map[string]bool{"connection_grant_event": true}
 
+// moduleKernelAccess are the definer functions of a module that name one table of the kernel, each with that table:
+// the tenant's state, read by those that work without a session, and the tenant's audit log, for the two facts that
+// no administration request writes (ADR 0100).
+var moduleKernelAccess = map[string]string{
+	"connection_revocation_take": "tenant",
+	"connection_consent_record":  "audit_event", "connection_revocation_finish": "audit_event",
+}
+
 // TestSharedHistory is T-R144: the functions that migrations 0001 to 0020 leave and whose body names
 // pandokos.<table> of both owners are the eight of §5.13; the gateway's columns on kernel tables are the four
 // groups; no migration above 0020 creates or replaces a function that names tables of two owners, or adds to a
@@ -805,7 +813,7 @@ func TestSharedHistory(t *testing.T) {
 	if got := mixedFunctions(t, m, files, 1, 20); !slices.Equal(got, sharedFunctions) {
 		t.Errorf("the functions of 0001 to 0020 that name tables of both owners are %v, want %v", got, sharedFunctions)
 	}
-	if got := slices.DeleteFunc(mixedFunctions(t, m, files, 21, 1<<30), func(f string) bool { return moduleEventWriters[f] }); len(got) != 0 {
+	if got := slices.DeleteFunc(mixedFunctions(t, m, files, 21, 1<<30), func(f string) bool { return moduleEventWriters[f] || moduleKernelAccess[f] != "" }); len(got) != 0 {
 		t.Errorf("a migration above 0020 defines %v, which name tables of two owners", got)
 	}
 

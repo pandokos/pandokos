@@ -61,6 +61,8 @@ func exercise(t *testing.T, r *rig) {
 	r.m.BrokerActive(1)
 	// M88: the token requests (sprint 15.3).
 	r.m.TokenRequest(context.Background(), "client_credentials", "ok", time.Millisecond)
+	// M89: the returns of consents.
+	r.m.Consent(context.Background(), "connected")
 }
 
 // exerciseRequests is a table of observations that touches every pushed instrument.

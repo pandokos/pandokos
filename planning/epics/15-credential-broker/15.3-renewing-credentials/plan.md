@@ -570,10 +570,10 @@ to `0035_probe.sql` (as in 1C1). The table of §5.2 with:
 // PutOrganizationSecret seals plaintext under the active key of the organization of tx (an organization session)
 // and inserts the record, or replaces its sealed value. purpose is "<module>/<purpose>". The organization must
 // have an active key (EnsureOrganizationKey, in a transaction of the platform, before).
-func (k *Keyring) PutOrganizationSecret(ctx context.Context, tx store.Tx, org organization.ID, purpose string, id uuid.UUID, plaintext secret.Secret) error
+func (k *Keyring) PutOrganizationSecret(ctx context.Context, tx store.Tx, org organization.ID, purpose, id string, plaintext secret.Secret) error
 // OpenTenantOrganizationSecret opens a record, of the purpose given, of the organization of the tenant of tx (a
 // tenant session). Errors carry no detail, as the keyring's.
-func (k *Keyring) OpenTenantOrganizationSecret(ctx context.Context, tx store.Tx, purpose string, id uuid.UUID) (secret.Secret, error)
+func (k *Keyring) OpenTenantOrganizationSecret(ctx context.Context, tx store.Tx, purpose, id string) (secret.Secret, error)
 // ResealOrganizationSecrets seals again the records of the organization of tx that are under another version
 // than the active one; guarded by set_at as the two existing passes are. It returns how many it sealed.
 func (k *Keyring) ResealOrganizationSecrets(ctx context.Context, tx store.Tx, org organization.ID) (int, error)
@@ -718,7 +718,7 @@ pandokos.connection_hygiene() RETURNS TABLE (revocations bigint, grants bigint) 
 | `GetConnectionForConsent :one` | gateway | the same read by `c.id = $1 AND c.settings_version = $2` |
 | `DeleteStaleGrant` (again) | gateway | also `OR g.application_version IS DISTINCT FROM (SELECT a.version FROM pandokos.tenant_oauth_application(c.application_id) a)` |
 | `TakeGrantLease` (again) | gateway | inserts `application_version` from that same subquery; returns also `application_version`, `refresh_id`, `refresh_sealed` |
-| `SettleGrant` (again) | gateway | sets `refresh_id`, `refresh_sealed` by `COALESCE(new, g.…)`; `WHERE` gains `g.application_version IS NOT DISTINCT FROM $` and `g.refresh_id IS NOT DISTINCT FROM $used_refresh_id` |
+| `SettleGrant` (again) | gateway | sets `refresh_id`, `refresh_sealed` by `COALESCE(new, g.…)`; `WHERE` gains `g.application_version IS NOT DISTINCT FROM $` and `g.refresh_id IS NOT DISTINCT FROM $used_refresh_id`. The fences of the first half stay (`LockGrant` first; the lease when no record was used; 0 rows resolves again). The one on the client secret's record applies to client credentials only: an application's secret is replaced under the same record and keeps the consents, so for that type the application's version is the fence, and `FailGrant` is fenced by the lease and the version |
 | `DropGrantTokens :execrows` | gateway | `failure = 'invalid_grant'`, `failed_at = now()`, the token columns, `key_version` and the lease null; `WHERE connection_id = $1 AND refresh_id = $2` |
 | `ExpireGrant :execrows` | gateway | `failure = 'expired'`, `failed_at = now()`, the access columns and `key_version` null; `WHERE connection_id = $1 AND access_id = $2 AND refresh_id IS NULL` |
 | `TakeConnectionConsent`, `RecordConnectionConsent` | gateway | the functions |
@@ -794,7 +794,7 @@ func (a Application) SecretMoved(o Application) bool     // token_url, revocatio
 
 - **`connection`**: `Types` has five; `Scheme.Application`; `Canonical` for the type refuses every other
   member; `DiscardOf` and `Equal` compare the name; `StatusOf`: for this type `hasCredential` means "the
-  application is enabled", and `consent_required` by §5.8. A function `CheckApplicationConnection(baseURL
+  application is enabled", and `consent_required` by §5.8, the database's time being `Grant.Now`. A function `CheckApplicationConnection(baseURL
   *string, private bool) error` for the two members outside `scheme`.
 - **API document**: `ConnectionSchemeType` gains the fifth value and `ConnectionScheme` gains `application`;
   `base_url` leaves the required members of the create body (the handler requires it for every other type);
@@ -824,7 +824,8 @@ func CheckReturnURL(raw string) (canonical, host string, err error)
   where both read it; no change of its behaviour).
 - **Declarative and CLI**: the tenant's member takes `application`; `internal/cli`: `connection consent`,
   `revoke-consent`, `applications`, `--application`; `organization oauth-application list|get|set|delete` with
-  `--client-secret-file` (or the standard input) and `--void-consents`, following the sign-in provider's command.
+  `--client-secret-file` (or the standard input), following the sign-in provider's command. No `--void-consents`
+  (decision 16).
 - Commit: `credential-broker: connections of an application; starting and revoking a consent`.
 
 **Run:** as 2C3, with `./internal/cli/ ./internal/config/`. Green: T-1750, T-1754, T-1755, T-1768 to T-1776,
@@ -847,11 +848,11 @@ T-1828, T-1832 (the queueing).
 
 ```go
 type Applications interface { // implemented over vault.Keyring in the composition root's wiring
-    OpenSecret(ctx context.Context, tx store.Tx, applicationID uuid.UUID) (secret.Secret, error)
+    OpenSecret(ctx context.Context, tx store.Tx, applicationID string) (secret.Secret, error) // ids are strings, as in the module
 }
 ```
 
-  For `oauth2_authorization_code`: `ErrNoCredential` when the application is disabled; `Resolved.BaseURL` is the
+  For `oauth2_authorization_code`: `ErrNoCredential` when the application is disabled; `Resolved.Base` is the
   application's and the connection is public; the table of §5.7 with `ErrConsentRequired` and `ExpireGrant`;
   the endpoint of a request is `oauth.Endpoint{TokenURL, ClientID, ClientAuth of the application, Secret:
   opened, Private: false}`; the settle passes the application's version it read with the lease and the refresh

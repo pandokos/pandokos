@@ -288,6 +288,13 @@ the kernel's `0029` roll (section 5). Follow the procedure of a minor upgrade, t
   `compatible-from 27`. `0031` lets a destination name the event type of the module; the administration of a v0.5
   instance refuses to update a destination that already names it, so create or change such destinations once no v0.5
   instance runs. The gateway processes must also reach the token addresses of these connections.
+- **OAuth applications and consents** (schema 34): the kernel's migration `0033` and the module's `0034` roll,
+  `compatible-from 27`. An application cannot be created before `pandokos upgrade complete` (`409 upgrade_pending`).
+  Before the first consent: set `credential-broker.oauth.public_origin` (no default) on the processes with the
+  administration role, publish `/-/oauth/callback` of the inference listener to browsers (the only path under `/-/` to
+  publish to them), have the organizations register that address at their providers, and let the gateway processes
+  reach the token and revocation addresses of the applications
+  ([connections guide](connections.md#2b-oauth-applications-of-an-organization)).
 
 `pandokos migrate` on an empty database records the completion itself.
 

@@ -27,6 +27,48 @@ func (q *Queries) ClearGrantFailure(ctx context.Context, connectionID string) (i
 	return result.RowsAffected(), nil
 }
 
+const connectionHygiene = `-- name: ConnectionHygiene :one
+SELECT t.revocations::bigint AS revocations, t.grants::bigint AS grants FROM pandokos.connection_hygiene() t
+`
+
+type ConnectionHygieneRow struct {
+	Revocations int64
+	Grants      int64
+}
+
+// The worker, without a session.
+func (q *Queries) ConnectionHygiene(ctx context.Context) (ConnectionHygieneRow, error) {
+	row := q.db.QueryRow(ctx, connectionHygiene)
+	var i ConnectionHygieneRow
+	err := row.Scan(&i.Revocations, &i.Grants)
+	return i, err
+}
+
+const deleteApplicationRevocations = `-- name: DeleteApplicationRevocations :execrows
+DELETE FROM pandokos.connection_revocation WHERE application_id = $1::uuid
+`
+
+// A late revocation must not end a consent given again through the same application.
+func (q *Queries) DeleteApplicationRevocations(ctx context.Context, applicationID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteApplicationRevocations, applicationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteConnectionConsent = `-- name: DeleteConnectionConsent :execrows
+DELETE FROM pandokos.connection_consent WHERE connection_id = $1::uuid
+`
+
+func (q *Queries) DeleteConnectionConsent(ctx context.Context, connectionID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteConnectionConsent, connectionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteConnectionGrant = `-- name: DeleteConnectionGrant :execrows
 DELETE FROM pandokos.connection_grant WHERE connection_id = $1::uuid
 `
@@ -44,16 +86,81 @@ const deleteStaleGrant = `-- name: DeleteStaleGrant :exec
 
 DELETE FROM pandokos.connection_grant g USING pandokos.connection c
  WHERE g.connection_id = $1::uuid AND c.id = g.connection_id
-   AND g.settings_version <> c.settings_version
+   AND (g.settings_version <> c.settings_version
+        OR g.application_version IS DISTINCT FROM
+           (SELECT a.version FROM pandokos.tenant_oauth_application(c.application_id) a))
 `
 
-// What the broker obtains for a client-credentials connection: the lease of its renewal, the sealed access token
-// and the record of a failure. Every statement runs in a tenant session.
-// The gateway role, before it takes the lease and in the same transaction: a row of other settings holds nothing
-// that is read.
+// What the broker obtains for a connection: the lease of its renewal, the sealed tokens, the record of a failure, a
+// consent that was started and the queue of revocations. Every statement runs in a tenant session, except those
+// that call a function said to need none.
+// The gateway role, before it takes the lease and in the same transaction: a row of other settings, or of another
+// version of the application, holds nothing that is read.
 func (q *Queries) DeleteStaleGrant(ctx context.Context, connectionID string) error {
 	_, err := q.db.Exec(ctx, deleteStaleGrant, connectionID)
 	return err
+}
+
+const dropGrantTokens = `-- name: DropGrantTokens :execrows
+UPDATE pandokos.connection_grant g
+   SET failure = 'invalid_grant', failed_at = now(), key_version = NULL, access_id = NULL, access_sealed = NULL,
+       access_obtained_at = NULL, access_expires_at = NULL, refresh_id = NULL, refresh_sealed = NULL,
+       retry_at = NULL, lease_token = NULL, lease_until = NULL, updated_at = now()
+ WHERE g.connection_id = $1::uuid AND g.refresh_id = $2::uuid
+   AND g.application_version IS NOT DISTINCT FROM
+       (SELECT a.version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id)
+`
+
+type DropGrantTokensParams struct {
+	ConnectionID string
+	RefreshID    string
+}
+
+// The provider ended the consent that the refresh token stood for: nothing of it is kept. A grant that a change of
+// the application voided meanwhile is left: it says nothing of a consent.
+func (q *Queries) DropGrantTokens(ctx context.Context, arg DropGrantTokensParams) (int64, error) {
+	result, err := q.db.Exec(ctx, dropGrantTokens, arg.ConnectionID, arg.RefreshID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseTenantConnectionRevocations = `-- name: EraseTenantConnectionRevocations :execrows
+DELETE FROM pandokos.connection_revocation
+`
+
+// The worker, in the erasure of a tenant: the session's tenant is the filter; nothing is sent.
+func (q *Queries) EraseTenantConnectionRevocations(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseTenantConnectionRevocations)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const expireGrant = `-- name: ExpireGrant :execrows
+UPDATE pandokos.connection_grant
+   SET failure = 'expired', failed_at = now(), key_version = NULL, access_id = NULL, access_sealed = NULL,
+       access_obtained_at = NULL, access_expires_at = NULL, updated_at = now()
+ WHERE connection_id = $1::uuid AND access_id = $2::uuid
+   AND refresh_id IS NULL
+`
+
+type ExpireGrantParams struct {
+	ConnectionID string
+	AccessID     string
+}
+
+// An access token that ended and has no refresh token.
+func (q *Queries) ExpireGrant(ctx context.Context, arg ExpireGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, expireGrant, arg.ConnectionID, arg.AccessID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const failGrant = `-- name: FailGrant :execrows
@@ -61,26 +168,40 @@ UPDATE pandokos.connection_grant g
    SET failure = $1::text, failed_at = now(), failures = failures + 1,
        retry_at = now() + $2::interval, lease_token = NULL, lease_until = NULL, updated_at = now()
  WHERE g.connection_id = $3::uuid AND g.lease_token = $4::uuid
-   AND EXISTS (SELECT 1 FROM pandokos.connection_credential k
-                WHERE k.connection_id = g.connection_id AND k.id = $5::uuid)
+   AND g.application_version IS NOT DISTINCT FROM $5::integer
+   AND g.application_version IS NOT DISTINCT FROM
+       (SELECT a.version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id)
+   AND $6::integer IS NOT DISTINCT FROM
+       (SELECT a.secret_version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id)
+   AND (g.application_version IS NOT NULL OR EXISTS (SELECT 1 FROM pandokos.connection_credential k
+         WHERE k.connection_id = g.connection_id AND k.id = $7::uuid))
 `
 
 type FailGrantParams struct {
-	Failure      string
-	Backoff      pgtype.Interval
-	ConnectionID string
-	Lease        string
-	CredentialID string
+	Failure            string
+	Backoff            pgtype.Interval
+	ConnectionID       string
+	Lease              string
+	ApplicationVersion *int32
+	SecretVersion      *int32
+	CredentialID       *string
 }
 
-// Only for the holder of the lease, and while the client secret that was used is the stored one: a failure of a
-// secret that was replaced says nothing of its successor.
+// Only for the holder of the lease, at the version of the application, and while the client secret that was used is
+// the stored one (its record, or for an application its serial): a failure of a secret that was replaced says nothing
+// of its successor.
 func (q *Queries) FailGrant(ctx context.Context, arg FailGrantParams) (int64, error) {
 	result, err := q.db.Exec(ctx, failGrant,
 		arg.Failure,
 		arg.Backoff,
 		arg.ConnectionID,
 		arg.Lease,
+		arg.ApplicationVersion,
+		arg.SecretVersion,
 		arg.CredentialID,
 	)
 	if err != nil {
@@ -89,12 +210,28 @@ func (q *Queries) FailGrant(ctx context.Context, arg FailGrantParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const finishConnectionRevocation = `-- name: FinishConnectionRevocation :exec
+SELECT pandokos.connection_revocation_finish($1::uuid, $2::text, $3::text)
+`
+
+type FinishConnectionRevocationParams struct {
+	ID        string
+	RequestID string
+	Outcome   string
+}
+
+func (q *Queries) FinishConnectionRevocation(ctx context.Context, arg FinishConnectionRevocationParams) error {
+	_, err := q.db.Exec(ctx, finishConnectionRevocation, arg.ID, arg.RequestID, arg.Outcome)
+	return err
+}
+
 const getConnectionGrantView = `-- name: GetConnectionGrantView :one
 SELECT g.access_id, g.access_obtained_at, g.access_expires_at, g.scope, g.failure, g.failed_at, g.retry_at,
-       now()::timestamptz AS db_now
+       g.refresh_id, g.consented_at, now()::timestamptz AS db_now
   FROM pandokos.connection_grant g
   JOIN pandokos.connection c ON c.id = g.connection_id AND c.settings_version = g.settings_version
- WHERE g.connection_id = $1::uuid
+  LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
+ WHERE g.connection_id = $1::uuid AND g.application_version IS NOT DISTINCT FROM a.version
 `
 
 type GetConnectionGrantViewRow struct {
@@ -105,10 +242,13 @@ type GetConnectionGrantViewRow struct {
 	Failure          string
 	FailedAt         *time.Time
 	RetryAt          *time.Time
+	RefreshID        *string
+	ConsentedAt      *time.Time
 	DbNow            time.Time
 }
 
-// What the administration shows of a grant: none of the sealed columns, at the settings of the connection.
+// What the administration shows of a grant: none of the sealed columns, at the settings of the connection and the
+// version of its application.
 func (q *Queries) GetConnectionGrantView(ctx context.Context, connectionID string) (GetConnectionGrantViewRow, error) {
 	row := q.db.QueryRow(ctx, getConnectionGrantView, connectionID)
 	var i GetConnectionGrantViewRow
@@ -120,9 +260,114 @@ func (q *Queries) GetConnectionGrantView(ctx context.Context, connectionID strin
 		&i.Failure,
 		&i.FailedAt,
 		&i.RetryAt,
+		&i.RefreshID,
+		&i.ConsentedAt,
 		&i.DbNow,
 	)
 	return i, err
+}
+
+const getConnectionRevocation = `-- name: GetConnectionRevocation :one
+SELECT tenant_id, id, connection_id, connection_name, application_id, application_version, key_version, token_id, token_sealed, refresh, attempts, next_at, lease_until, created_at FROM pandokos.connection_revocation WHERE id = $1::uuid
+`
+
+func (q *Queries) GetConnectionRevocation(ctx context.Context, id string) (PandokosConnectionRevocation, error) {
+	row := q.db.QueryRow(ctx, getConnectionRevocation, id)
+	var i PandokosConnectionRevocation
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ConnectionID,
+		&i.ConnectionName,
+		&i.ApplicationID,
+		&i.ApplicationVersion,
+		&i.KeyVersion,
+		&i.TokenID,
+		&i.TokenSealed,
+		&i.Refresh,
+		&i.Attempts,
+		&i.NextAt,
+		&i.LeaseUntil,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getGrantConsent = `-- name: GetGrantConsent :one
+SELECT consented_at FROM pandokos.connection_grant WHERE connection_id = $1::uuid
+`
+
+// The gateway role, before it stores the tokens of an exchange: a grant that was revoked, or one that another
+// consent wrote since the started consent was taken, is not replaced by the older answer. No row without a grant.
+func (q *Queries) GetGrantConsent(ctx context.Context, connectionID string) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, getGrantConsent, connectionID)
+	var consented_at *time.Time
+	err := row.Scan(&consented_at)
+	return consented_at, err
+}
+
+const holdConnectionRevocation = `-- name: HoldConnectionRevocation :one
+SELECT id FROM pandokos.connection_revocation
+ WHERE id = $1::uuid AND lease_until = $2::timestamptz
+   FOR UPDATE
+`
+
+type HoldConnectionRevocationParams struct {
+	ID         string
+	LeaseUntil time.Time
+}
+
+// Before a row is finished without another attempt: it is still the one this sender took.
+func (q *Queries) HoldConnectionRevocation(ctx context.Context, arg HoldConnectionRevocationParams) (string, error) {
+	row := q.db.QueryRow(ctx, holdConnectionRevocation, arg.ID, arg.LeaseUntil)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertConnectionConsent = `-- name: InsertConnectionConsent :one
+INSERT INTO pandokos.connection_consent (tenant_id, connection_id, id, settings_version, application_version,
+                                         state_hash, key_version, verifier_sealed, redirect_uri, return_url, expires_at)
+VALUES ($1::uuid, $2::uuid, $3::uuid,
+        $4::integer, $5::integer, $6::bytea,
+        $7::integer, $8::bytea, $9::text,
+        $10::text, now() + $11::interval)
+RETURNING expires_at
+`
+
+type InsertConnectionConsentParams struct {
+	TenantID           string
+	ConnectionID       string
+	ID                 string
+	SettingsVersion    int32
+	ApplicationVersion int32
+	StateHash          []byte
+	KeyVersion         int32
+	VerifierSealed     []byte
+	RedirectUri        string
+	ReturnUrl          string
+	Lifetime           pgtype.Interval
+}
+
+// The administration, when a consent starts; the earlier one of the connection is deleted first. The end of its life
+// is on the clock it is read with.
+func (q *Queries) InsertConnectionConsent(ctx context.Context, arg InsertConnectionConsentParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, insertConnectionConsent,
+		arg.TenantID,
+		arg.ConnectionID,
+		arg.ID,
+		arg.SettingsVersion,
+		arg.ApplicationVersion,
+		arg.StateHash,
+		arg.KeyVersion,
+		arg.VerifierSealed,
+		arg.RedirectUri,
+		arg.ReturnUrl,
+		arg.Lifetime,
+	)
+	var expires_at time.Time
+	err := row.Scan(&expires_at)
+	return expires_at, err
 }
 
 const isCurrentGrantToken = `-- name: IsCurrentGrantToken :one
@@ -146,10 +391,11 @@ func (q *Queries) IsCurrentGrantToken(ctx context.Context, arg IsCurrentGrantTok
 
 const listConnectionGrantViewsOf = `-- name: ListConnectionGrantViewsOf :many
 SELECT g.connection_id, g.access_id, g.access_obtained_at, g.access_expires_at, g.scope, g.failure, g.failed_at,
-       g.retry_at
+       g.retry_at, g.refresh_id, g.consented_at, now()::timestamptz AS db_now
   FROM pandokos.connection_grant g
   JOIN pandokos.connection c ON c.id = g.connection_id AND c.settings_version = g.settings_version
- WHERE g.connection_id = ANY($1::uuid[])
+  LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
+ WHERE g.connection_id = ANY($1::uuid[]) AND g.application_version IS NOT DISTINCT FROM a.version
 `
 
 type ListConnectionGrantViewsOfRow struct {
@@ -161,6 +407,9 @@ type ListConnectionGrantViewsOfRow struct {
 	Failure          string
 	FailedAt         *time.Time
 	RetryAt          *time.Time
+	RefreshID        *string
+	ConsentedAt      *time.Time
+	DbNow            time.Time
 }
 
 func (q *Queries) ListConnectionGrantViewsOf(ctx context.Context, connectionIds []string) ([]ListConnectionGrantViewsOfRow, error) {
@@ -181,6 +430,9 @@ func (q *Queries) ListConnectionGrantViewsOf(ctx context.Context, connectionIds 
 			&i.Failure,
 			&i.FailedAt,
 			&i.RetryAt,
+			&i.RefreshID,
+			&i.ConsentedAt,
+			&i.DbNow,
 		); err != nil {
 			return nil, err
 		}
@@ -200,6 +452,31 @@ SELECT 1 FROM pandokos.connection_grant WHERE connection_id = $1::uuid FOR UPDAT
 // secret that is under way ends first, so the statement that follows reads the secret that is stored then.
 func (q *Queries) LockGrant(ctx context.Context, connectionID string) error {
 	_, err := q.db.Exec(ctx, lockGrant, connectionID)
+	return err
+}
+
+const recordConnectionConsent = `-- name: RecordConnectionConsent :exec
+SELECT pandokos.connection_consent_record($1::uuid, $2::text,
+                                          $3::text, $4::boolean,
+                                          $5::text)
+`
+
+type RecordConnectionConsentParams struct {
+	ConnectionID string
+	RequestID    string
+	Outcome      string
+	Renewable    bool
+	Scope        string
+}
+
+func (q *Queries) RecordConnectionConsent(ctx context.Context, arg RecordConnectionConsentParams) error {
+	_, err := q.db.Exec(ctx, recordConnectionConsent,
+		arg.ConnectionID,
+		arg.RequestID,
+		arg.Outcome,
+		arg.Renewable,
+		arg.Scope,
+	)
 	return err
 }
 
@@ -242,49 +519,111 @@ func (q *Queries) ReleaseGrantLease(ctx context.Context, arg ReleaseGrantLeasePa
 	return err
 }
 
+const retryConnectionRevocation = `-- name: RetryConnectionRevocation :execrows
+UPDATE pandokos.connection_revocation
+   SET attempts = attempts + 1,
+       next_at = GREATEST(now() + $1::interval, created_at + $2::interval),
+       lease_until = NULL
+ WHERE id = $3::uuid AND lease_until = $4::timestamptz
+`
+
+type RetryConnectionRevocationParams struct {
+	Wait        pgtype.Interval
+	SinceQueued pgtype.Interval
+	ID          string
+	LeaseUntil  time.Time
+}
+
+// One more attempt was made, by the sender that holds the lease it took: one that stalled past it counts nothing for
+// the sender that replaced it. The next is due no sooner than wait from now, and no sooner than since_queued after
+// the revocation was queued.
+func (q *Queries) RetryConnectionRevocation(ctx context.Context, arg RetryConnectionRevocationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, retryConnectionRevocation,
+		arg.Wait,
+		arg.SinceQueued,
+		arg.ID,
+		arg.LeaseUntil,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeConnectionGrant = `-- name: RevokeConnectionGrant :one
+SELECT COALESCE(pandokos.connection_grant_revoke($1::uuid), '')::text AS service_revocation
+`
+
+// The administration: empty when there was neither a grant nor a started consent.
+func (q *Queries) RevokeConnectionGrant(ctx context.Context, connectionID string) (string, error) {
+	row := q.db.QueryRow(ctx, revokeConnectionGrant, connectionID)
+	var service_revocation string
+	err := row.Scan(&service_revocation)
+	return service_revocation, err
+}
+
 const settleGrant = `-- name: SettleGrant :execrows
 UPDATE pandokos.connection_grant g
    SET key_version = $1::integer, access_id = $2::uuid,
        access_sealed = $3::bytea,
        access_obtained_at = now(), access_expires_at = now() + $4::interval,
-       scope = COALESCE($5::text, g.scope),
+       refresh_id = COALESCE($5::uuid, g.refresh_id),
+       refresh_sealed = COALESCE($6::bytea, g.refresh_sealed),
+       scope = COALESCE($7::text, g.scope),
        failure = '', failed_at = NULL, failures = 0, retry_at = NULL, lease_token = NULL, lease_until = NULL,
        updated_at = now()
- WHERE g.connection_id = $6::uuid
-   AND g.settings_version = $7::integer
-   AND g.access_id IS NOT DISTINCT FROM $8::uuid
-   AND ($8::uuid IS NOT NULL OR g.lease_token = $9::uuid)
-   AND EXISTS (SELECT 1 FROM pandokos.connection_credential k
-                WHERE k.connection_id = g.connection_id AND k.id = $10::uuid)
+ WHERE g.connection_id = $8::uuid
+   AND g.settings_version = $9::integer
+   AND g.application_version IS NOT DISTINCT FROM $10::integer
+   AND g.application_version IS NOT DISTINCT FROM
+       (SELECT a.version
+         FROM pandokos.connection c, pandokos.tenant_oauth_application(c.application_id) a
+        WHERE c.id = g.connection_id)
+   AND g.access_id IS NOT DISTINCT FROM $11::uuid
+   AND g.refresh_id IS NOT DISTINCT FROM $12::uuid
+   AND ($11::uuid IS NOT NULL OR $12::uuid IS NOT NULL
+        OR g.lease_token = $13::uuid)
+   AND (g.application_version IS NOT NULL OR EXISTS (SELECT 1 FROM pandokos.connection_credential k
+         WHERE k.connection_id = g.connection_id AND k.id = $14::uuid))
 `
 
 type SettleGrantParams struct {
-	KeyVersion      int32
-	AccessID        string
-	AccessSealed    []byte
-	Lifetime        pgtype.Interval
-	Scope           *string
-	ConnectionID    string
-	SettingsVersion int32
-	UsedAccessID    *string
-	Lease           string
-	CredentialID    string
+	KeyVersion         int32
+	AccessID           string
+	AccessSealed       []byte
+	Lifetime           pgtype.Interval
+	RefreshID          *string
+	RefreshSealed      []byte
+	Scope              *string
+	ConnectionID       string
+	SettingsVersion    int32
+	ApplicationVersion *int32
+	UsedAccessID       *string
+	UsedRefreshID      *string
+	Lease              string
+	CredentialID       *string
 }
 
-// The fence is the access record that was used and the settings version, not the lease. A first token used none,
-// and an empty record names nothing: the caller's lease fences it too. The client secret that was used must still
-// be the stored one. A lifetime that is null is one the provider did not give; a scope that is null keeps the stored
-// one.
+// The fences are the records that were used, the settings version and the version of the application, which must
+// still be the application's, not the lease.
+// A first token used none, and an empty record names nothing: the caller's lease fences it too. The client secret of
+// a client-credentials connection must still be the stored one; the secret of an application is replaced under the
+// same record and keeps the consents. A lifetime that is null is one the provider did not give; a scope or a refresh
+// token that is null keeps the stored one.
 func (q *Queries) SettleGrant(ctx context.Context, arg SettleGrantParams) (int64, error) {
 	result, err := q.db.Exec(ctx, settleGrant,
 		arg.KeyVersion,
 		arg.AccessID,
 		arg.AccessSealed,
 		arg.Lifetime,
+		arg.RefreshID,
+		arg.RefreshSealed,
 		arg.Scope,
 		arg.ConnectionID,
 		arg.SettingsVersion,
+		arg.ApplicationVersion,
 		arg.UsedAccessID,
+		arg.UsedRefreshID,
 		arg.Lease,
 		arg.CredentialID,
 	)
@@ -294,15 +633,137 @@ func (q *Queries) SettleGrant(ctx context.Context, arg SettleGrantParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const storeConsentGrant = `-- name: StoreConsentGrant :execrows
+INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, application_version, key_version,
+                                       access_id, access_sealed, access_obtained_at, access_expires_at,
+                                       refresh_id, refresh_sealed, scope, consented_at)
+SELECT c.tenant_id, c.id, c.settings_version, $1::integer, $2::integer,
+       $3::uuid, $4::bytea, now(), now() + $5::interval,
+       $6::uuid, $7::bytea, $8::text, now()
+  FROM pandokos.connection c
+ WHERE c.id = $9::uuid AND c.settings_version = $10::integer
+ON CONFLICT (tenant_id, connection_id) DO UPDATE
+   SET settings_version = EXCLUDED.settings_version, application_version = EXCLUDED.application_version,
+       key_version = EXCLUDED.key_version, access_id = EXCLUDED.access_id, access_sealed = EXCLUDED.access_sealed,
+       access_obtained_at = EXCLUDED.access_obtained_at, access_expires_at = EXCLUDED.access_expires_at,
+       refresh_id = EXCLUDED.refresh_id, refresh_sealed = EXCLUDED.refresh_sealed, scope = EXCLUDED.scope,
+       consented_at = EXCLUDED.consented_at, failure = '', failed_at = NULL, failures = 0, retry_at = NULL,
+       lease_token = NULL, lease_until = NULL, updated_at = now()
+`
+
+type StoreConsentGrantParams struct {
+	ApplicationVersion int32
+	KeyVersion         int32
+	AccessID           string
+	AccessSealed       []byte
+	Lifetime           pgtype.Interval
+	RefreshID          *string
+	RefreshSealed      []byte
+	Scope              string
+	ConnectionID       string
+	SettingsVersion    int32
+}
+
+// The tokens of a completed consent replace the grant and any lease on it, where the connection is still at the
+// version the consent was started at.
+func (q *Queries) StoreConsentGrant(ctx context.Context, arg StoreConsentGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, storeConsentGrant,
+		arg.ApplicationVersion,
+		arg.KeyVersion,
+		arg.AccessID,
+		arg.AccessSealed,
+		arg.Lifetime,
+		arg.RefreshID,
+		arg.RefreshSealed,
+		arg.Scope,
+		arg.ConnectionID,
+		arg.SettingsVersion,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const takeConnectionConsent = `-- name: TakeConnectionConsent :one
+WITH gone AS (
+    DELETE FROM pandokos.connection_consent WHERE state_hash = $1::bytea
+    RETURNING tenant_id, connection_id, id, settings_version, application_version, key_version, verifier_sealed,
+              redirect_uri, return_url, expires_at)
+SELECT o.connection_id, o.id, o.settings_version, o.application_version, o.key_version, o.verifier_sealed,
+       o.redirect_uri, o.return_url, (o.expires_at <= now())::boolean AS expired,
+       (g.connection_id IS NOT NULL)::boolean AS granted, g.consented_at
+  FROM gone o
+  LEFT JOIN pandokos.connection_grant g ON g.tenant_id = o.tenant_id AND g.connection_id = o.connection_id
+`
+
+type TakeConnectionConsentRow struct {
+	ConnectionID       string
+	ID                 string
+	SettingsVersion    int32
+	ApplicationVersion int32
+	KeyVersion         int32
+	VerifierSealed     []byte
+	RedirectUri        string
+	ReturnUrl          string
+	Expired            bool
+	Granted            bool
+	ConsentedAt        *time.Time
+}
+
+// The gateway role, in the session of the tenant that the state names: the started consent with this hash of the
+// state is deleted by the statement that finds it, through the unique index of the hash. The grant of the connection
+// is read by the same statement: what revokes it from here on is seen when the tokens are stored.
+func (q *Queries) TakeConnectionConsent(ctx context.Context, stateHash []byte) (TakeConnectionConsentRow, error) {
+	row := q.db.QueryRow(ctx, takeConnectionConsent, stateHash)
+	var i TakeConnectionConsentRow
+	err := row.Scan(
+		&i.ConnectionID,
+		&i.ID,
+		&i.SettingsVersion,
+		&i.ApplicationVersion,
+		&i.KeyVersion,
+		&i.VerifierSealed,
+		&i.RedirectUri,
+		&i.ReturnUrl,
+		&i.Expired,
+		&i.Granted,
+		&i.ConsentedAt,
+	)
+	return i, err
+}
+
+const takeConnectionRevocation = `-- name: TakeConnectionRevocation :one
+SELECT t.tenant_id::uuid AS tenant_id, t.id::uuid AS id, t.lease_until::timestamptz AS lease_until
+  FROM pandokos.connection_revocation_take() t
+`
+
+type TakeConnectionRevocationRow struct {
+	TenantID   string
+	ID         string
+	LeaseUntil time.Time
+}
+
+// The gateway role, without a session: one due row, leased.
+func (q *Queries) TakeConnectionRevocation(ctx context.Context) (TakeConnectionRevocationRow, error) {
+	row := q.db.QueryRow(ctx, takeConnectionRevocation)
+	var i TakeConnectionRevocationRow
+	err := row.Scan(&i.TenantID, &i.ID, &i.LeaseUntil)
+	return i, err
+}
+
 const takeGrantLease = `-- name: TakeGrantLease :one
-INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, lease_token, lease_until)
-SELECT c.tenant_id, c.id, c.settings_version, $1::uuid, now() + $2::interval
+INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, application_version,
+                                       lease_token, lease_until)
+SELECT c.tenant_id, c.id, c.settings_version,
+       (SELECT a.version FROM pandokos.tenant_oauth_application(c.application_id) a),
+       $1::uuid, now() + $2::interval
   FROM pandokos.connection c WHERE c.id = $3::uuid
 ON CONFLICT (tenant_id, connection_id) DO UPDATE
    SET lease_token = EXCLUDED.lease_token, lease_until = EXCLUDED.lease_until, updated_at = now()
  WHERE (pandokos.connection_grant.lease_until IS NULL OR pandokos.connection_grant.lease_until <= now())
    AND (pandokos.connection_grant.retry_at IS NULL OR pandokos.connection_grant.retry_at <= now())
-RETURNING settings_version, key_version, access_id, failures
+RETURNING settings_version, key_version, access_id, failures, application_version, refresh_id, refresh_sealed
 `
 
 type TakeGrantLeaseParams struct {
@@ -312,10 +773,13 @@ type TakeGrantLeaseParams struct {
 }
 
 type TakeGrantLeaseRow struct {
-	SettingsVersion int32
-	KeyVersion      *int32
-	AccessID        *string
-	Failures        int32
+	SettingsVersion    int32
+	KeyVersion         *int32
+	AccessID           *string
+	Failures           int32
+	ApplicationVersion *int32
+	RefreshID          *string
+	RefreshSealed      []byte
 }
 
 // No row when another holder has the lease or the backoff is running.
@@ -327,6 +791,9 @@ func (q *Queries) TakeGrantLease(ctx context.Context, arg TakeGrantLeaseParams) 
 		&i.KeyVersion,
 		&i.AccessID,
 		&i.Failures,
+		&i.ApplicationVersion,
+		&i.RefreshID,
+		&i.RefreshSealed,
 	)
 	return i, err
 }

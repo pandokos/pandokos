@@ -36,6 +36,10 @@ type Options struct {
 	Sealer *vault.Sealer
 	// PrivateNetworks are the networks that private connections may reach.
 	PrivateNetworks []netip.Prefix
+	// Consent configures the start of a consent.
+	Consent ConsentOptions
+	// Keys seals the secrets of the organizations' applications.
+	Keys *vault.Keyring
 }
 
 // Server serves the operations of connections.

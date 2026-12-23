@@ -118,6 +118,8 @@ Token keys of a registered issuer, and the sign-in of people through OpenID Conn
 | Part | The caller gets | Kept or lost | Log line | Instrument | Recovers | Test |
 |---|---|---|---|---|---|---|
 | Provider | The provider's own error, unchanged; an unreachable provider, a refusal by the egress guard or a redirect is `502 upstream_unreachable` | The usage record of the request, with its outcome | `request`, `egress blocked` | `pandokos.provider.rate_limited`, `pandokos.egress.blocked` | The next request | `TestProviderOutage` |
+| Token endpoint of a connection or of an application | A stored token that is still valid keeps serving; with none, `502 renewal_failed` with `Retry-After`, or `409 consent_required` after `invalid_grant`; no instance asks again for 5 s, doubled to at most 5 minutes | The stored refresh token, but after `invalid_grant`, which deletes it; a failed consent changes nothing | `token request`, `egress blocked` | `pandokos.broker.token.duration` | The next call after the backoff; a person consents again after `invalid_grant` | `TestGrantRevokedAtProvider` |
+| Revocation endpoint of an application | The revocation in Pandokos has already succeeded; the caller sees nothing | The queued token, for three attempts and at most fifteen minutes; then it is destroyed | `token request`, `connection hygiene` | `pandokos.broker.token.duration` | Not needed: after the last attempt the provider is not told | `TestRevocationAttempts` |
 | Price dataset source | Nothing: the process stays ready and the prices in force are kept; credential validation is separate | The dataset that was not imported | `price import failed` | none | The next refresh (`pricing.refresh.interval`); `pandokos import-prices` by hand | `TestPriceRefresh` |
 
 ## 5a. The destination of events
@@ -192,6 +194,8 @@ its roles (`serve --role`); a process without the flag has the three roles and s
 | Price refresh | worker | The import takes a transaction advisory lock and, under it, repeats the test that skips a run: at start, an import of the same digest or a newer file or remote import exists; at a refresh, a remote import younger than half the interval exists. The test before the download is only a shortcut | `TestRefreshTwoInstances` |
 | Purge of sessions | admin | Deletes by expiry; a second run finds nothing | `TestPurgeTwoInstances` |
 | Unlimited-traffic audit | gateway | One row per tenant and day by a unique key | `TestUnlimitedAuditorTwoInstances` |
+| Connection revocations | gateway | A row is leased by the statement that takes it, `SKIP LOCKED`; a lease that a dead sender left ends after ninety seconds | `TestRevocationSenders` |
+| Connection hygiene | worker | Deletes by age and by the application's version; a second run finds nothing | `TestConnectionHygiene` |
 | Limit events | gateway | One row per rule, period, kind and percent by a unique key | `TestSharedEvents` |
 | Limit reconciler | worker | Loading leaves an existing counter alone and never installs behind the tenant's cut; the fold and the rebase are compare-and-set per counter, under a lease per tenant | `TestSharedInstallRace`, `TestSharedFoldOnce`, `TestSharedRebase` |
 | Counter load server | worker | Serves the requests of the load queue: a request served twice (two workers, or the gateway's second push) leaves an existing counter alone; an expired or malformed request is dropped | `TestLoadServerTwoWorkers`, `TestLoadServerDrops` |

@@ -22,7 +22,11 @@ import (
 	"github.com/pandokos/pandokos/test/vaulttest"
 )
 
-var brokerTables = []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
+var brokerTables = []string{"connection", "connection_call", "connection_consent", "connection_credential", "connection_grant",
+	"connection_revocation", "connection_service_account", "organization_oauth_application"}
+
+// carriedTables are those of a tenant that the move carries, in no particular order.
+var carriedTables = []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
 
 // broker is the module of the credential broker of the binary's list.
 func broker(t *testing.T) module.Module {
@@ -58,8 +62,8 @@ func TestModuleDeclarations(t *testing.T) {
 	for _, p := range m.Permissions() {
 		perms = append(perms, p.Name)
 	}
-	if len(perms) != 5 {
-		t.Errorf("Permissions() is %v, want the five of the module", perms)
+	if len(perms) != 7 {
+		t.Errorf("Permissions() is %v, want the seven of the module", perms)
 	}
 	if n := len(m.EventTypes()); n != 1 {
 		t.Errorf("%d event types, want one", n)
@@ -83,13 +87,20 @@ func TestModuleDeclarations(t *testing.T) {
 	if lc.Convert != nil {
 		t.Error("the module has a conversion")
 	}
-	if lc.Move.Owner != "credential-broker" || len(lc.Move.Tables) != 5 {
+	if lc.Move.Owner != "credential-broker" || len(lc.Move.Tables) != 7 {
 		t.Errorf("the move part is owned by %q with %d tables", lc.Move.Owner, len(lc.Move.Tables))
 	}
 	for _, tb := range lc.Move.Tables {
-		if tb.Class != move.ClassRecord || !slices.Contains(brokerTables, tb.Name) {
-			t.Errorf("the move table %s has the class %q", tb.Name, tb.Class)
+		want := move.ClassRecord
+		if tb.Name == "connection_consent" || tb.Name == "connection_revocation" {
+			want = move.ClassExcluded
 		}
+		if tb.Class != want || !slices.Contains(brokerTables, tb.Name) {
+			t.Errorf("the move table %s has the class %q, want %q", tb.Name, tb.Class, want)
+		}
+	}
+	if o := lc.Move.OrganizationTables; len(o) != 1 || o[0].Name != "organization_oauth_application" || o[0].Class != move.ClassRecord || o[0].Order != 840 {
+		t.Errorf("the organization's tables of the move are %v", o)
 	}
 }
 
@@ -102,8 +113,8 @@ type registrar struct {
 func (r *registrar) Admin(p admin.Part)                             { r.parts = append(r.parts, p) }
 func (r *registrar) Job(module.Role, string, func(context.Context)) { r.jobs++ }
 
-// T-1686: without the admin role the module registers nothing and opens nothing; with it, the part has the owner
-// credential-broker and seven routes.
+// T-1686: without the admin role the module registers no part and opens nothing, and with the worker role it
+// registers the one job of its hygiene; with the admin role, the part has the owner credential-broker.
 func TestModuleRegister(t *testing.T) {
 	d := dbtest.NewMigrated(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -129,8 +140,8 @@ func TestModuleRegister(t *testing.T) {
 		if err := broker(t).Register(k, r); err != nil {
 			t.Fatal(err)
 		}
-		if len(r.parts) != 0 || r.jobs != 0 {
-			t.Errorf("%d parts and %d jobs registered, want none", len(r.parts), r.jobs)
+		if len(r.parts) != 0 || r.jobs != 1 {
+			t.Errorf("%d parts and %d jobs registered, want no part and the hygiene job", len(r.parts), r.jobs)
 		}
 	})
 
@@ -148,8 +159,8 @@ func TestModuleRegister(t *testing.T) {
 			t.Errorf("the part is owned by %q", r.parts[0].Owner)
 		}
 		fns := reflect.ValueOf(r.parts[0].Routes).FieldByName("fns")
-		if fns.Len() != 7 {
-			t.Errorf("the part has %d routes, want 7", fns.Len())
+		if fns.Len() != 14 {
+			t.Errorf("the part has %d routes, want 14", fns.Len())
 		}
 	})
 }

@@ -50,6 +50,9 @@ var (
 	ErrNoCredential = errors.New("call: the connection has no credential")
 )
 
+// ErrConsentRequired is a connection of an application that holds nothing to present and nothing to renew with.
+var ErrConsentRequired = errors.New("call: the connection needs a consent")
+
 // ErrNotAdmitted is ErrNotFound for a connection that exists and does not admit the account: the caller is told
 // the same, the operator's line tells them apart.
 var ErrNotAdmitted = fmt.Errorf("%w: the account is not admitted", ErrNotFound)
@@ -78,6 +81,8 @@ type ResolverOptions struct {
 	OAuth        *oauth.Client // the token requests
 	Sealer       Sealer        // what the requests obtain
 	TokenTimeout time.Duration // credential-broker.oauth.token_timeout
+
+	Applications Applications // the secrets of the organizations' applications; needed to renew their grants
 }
 
 // entry is a ready connection with the access to it.
@@ -105,6 +110,7 @@ type Resolver struct {
 	oauth        *oauth.Client
 	sealer       Sealer
 	tokenTimeout time.Duration
+	apps         Applications
 
 	mu         sync.Mutex
 	maxEntries int // maxCacheEntries
@@ -136,9 +142,13 @@ func NewResolver(o ResolverOptions) (*Resolver, error) {
 		now = time.Now
 	}
 	return &Resolver{db: o.DB, keys: keys, log: o.Logger, now: now, ttl: o.CredentialTTL,
-		oauth: o.OAuth, sealer: o.Sealer, tokenTimeout: o.TokenTimeout,
+		oauth: o.OAuth, sealer: o.Sealer, tokenTimeout: o.TokenTimeout, apps: o.Applications,
 		maxEntries: maxCacheEntries, tenants: map[tenant.ID]map[string]entry{}, flights: map[flightKey]*flight{}}, nil
 }
+
+// Unsealer is what opens the records of the module's key domain. The other users of the gateway role share it, so
+// that an invalidation of the resolver reaches the data keys that they use.
+func (r *Resolver) Unsealer() *vault.Unsealer { return r.keys }
 
 // Resolve returns the connection called name of the principal's tenant, ready for a call: the account is admitted
 // (checked on every call), the connection is enabled and has a credential, in this order.
@@ -177,7 +187,7 @@ func (r *Resolver) Resolve(ctx context.Context, p authz.Principal, requestID, na
 		return Resolved{}, ErrNotAdmitted
 	case !row.Enabled:
 		return Resolved{}, ErrDisabled
-	case row.CredentialID == nil || row.KeyVersion == nil:
+	case !hasCredential(row):
 		return Resolved{}, ErrNoCredential
 	}
 	if (connection.Scheme{Type: connection.SchemeType(row.Scheme)}).OAuth() {

@@ -83,19 +83,24 @@ Requirements: BRK-03, BRK-04, BRK-05, BRK-06, BRK-07.
   the grant in which a person of the tenant consents once and Pandokos keeps the refresh token
   (authorization code), and the grant in which the tenant's client identifier and secret are enough
   (client credentials).
+- The client of the grant with a person's consent is an **OAuth application** that the tenant's
+  organization registers, with the endpoint it calls and the scopes it asks. It identifies who asks and
+  opens no data without that consent, so it is not a credential supplied by the organization and shared
+  with tenants, which stays after 1.0.
 - What is kept is sealed in the broker's key domain like every other credential, and never read back:
   the refresh token, the client secret, the current access token and its expiry.
 - The consent: how a tenant admin starts it, where the provider's answer returns, and how it is tied
   to the tenant and the connection that asked for it. The design settles which listener receives the
   return and what it accepts.
-- Renewal before the token expires and on the provider's refusal of an expired one; one renewal at a
-  time for a connection, across replicas; a refresh token replaced by the provider on use is stored
+- Renewal before the token expires, and after the external API refused it, for the calls that follow;
+  one renewal at a time for a connection, across replicas; a refresh token replaced by the provider on use is stored
   before the old one is forgotten.
 - A connection whose renewal fails (consent revoked, refresh token expired, client disabled) has a
   state the tenant admin can read; its calls are refused with a stable code, and an event tells the
-  tenant that a new consent is needed.
-- The provider's authorization and token addresses belong to the connection, are reached through the
-  egress guard and are subject to the same address rules as the brokered call.
+  tenant that a new consent is needed or that the client was refused.
+- The provider's addresses belong to the connection (client credentials) or to the organization's
+  application. The token address is reached through the egress guard, under the same address rules as
+  the brokered call; the authorization address is opened by the person's browser.
 
 Requirements: BRK-10.
 
@@ -106,10 +111,15 @@ Requirements: BRK-10.
   them with the tenant's organization.
 - The records of brokered calls (`connection_call`, written since 15.2): the operation that reads them,
   their kind in the tenant export and their retention.
-- Organization and cell behaviour: connections belong to a tenant; service accounts of the organization
-  or of the platform administer and make no brokered call.
+- Organization and cell behaviour: connections belong to a tenant; OAuth applications belong to an
+  organization; service accounts of the organization or of the platform administer and make no
+  brokered call.
+- From sprint 15.3: the grant's metadata in the export kind of a connection; the check of a tenant
+  bundle's sealed values covers `connection_grant`; the organization's declarative member for its OAuth
+  applications; the organization's view of the connections that use an application.
 - End-to-end tests against real HTTP services, for every presentation scheme, and against an OAuth 2.0
-  authorization server for both grants: renewal, a replaced refresh token, a revoked consent.
+  authorization server for both grants: renewal, a replaced refresh token, a revoked consent, and the
+  revocation at the provider.
 - Operator and user documentation: the connection, the presentation schemes, the egress rules, the
   error contract, what the broker does not do.
 

@@ -201,3 +201,25 @@ func TestCallsWaitingForAToken(t *testing.T) {
 	b.finished(t, len(failing))
 	w.requests(t, "a failure", 2)
 }
+
+// T-1789, second half: a connection that needs a consent is 409 consent_required, with nothing recorded or
+// forwarded.
+func TestCallNeedingConsent(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	b := newBroker(t, api)
+	b.conns.set("crm", conn{err: call.ErrConsentRequired})
+	a := b.get(t, "/x")
+	ownAnswer(t, "a connection without a consent", a, 409, call.CodeConsentRequired)
+	if a.Header.Get("Retry-After") != "" {
+		t.Error("a consent is not waited for")
+	}
+	if a.Status == 409 {
+		if p := a.problem(t); p["title"] == nil || p["code"] != call.CodeConsentRequired {
+			t.Errorf("the problem %s", a.Body)
+		}
+	}
+	if api.count() != 0 || len(b.rec.records()) != 0 {
+		t.Error("a call without a consent was recorded or forwarded")
+	}
+}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"flag"
+	"strings"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 )
@@ -13,13 +14,15 @@ type connectionFlags struct {
 	description, baseURL, scheme, header, username string
 	tokenURL, clientID, clientAuth                 string
 	private, disabled, allAccounts, noAccounts     bool
+	application                                    string
 	accounts, scopes                               multi
 }
 
 func (c *connectionFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&c.description, "description", "", "description")
 	fs.StringVar(&c.baseURL, "base-url", "", "address of the API")
-	fs.StringVar(&c.scheme, "scheme", "", "how the credential is presented: api_key_header, bearer, basic or oauth2_client_credentials")
+	fs.StringVar(&c.scheme, "scheme", "", "how the credential is presented: api_key_header, bearer, basic, oauth2_client_credentials or oauth2_authorization_code")
+	fs.StringVar(&c.application, "application", "", "OAuth application of the organization, of the oauth2_authorization_code scheme")
 	fs.StringVar(&c.header, "header-name", "", "header of the api_key_header scheme")
 	fs.StringVar(&c.username, "username", "", "username of the basic scheme")
 	fs.StringVar(&c.tokenURL, "token-url", "", "token endpoint of the oauth2_client_credentials scheme")
@@ -34,7 +37,7 @@ func (c *connectionFlags) register(fs *flag.FlagSet) {
 
 func (c *connectionFlags) schemeOf() adminapi.ConnectionScheme {
 	return adminapi.ConnectionScheme{Type: adminapi.ConnectionSchemeType(c.scheme), HeaderName: c.header, Username: c.username,
-		TokenURL: c.tokenURL, ClientID: c.clientID, ClientAuth: adminapi.ConnectionClientAuth(c.clientAuth), Scopes: c.scopes}
+		TokenURL: c.tokenURL, ClientID: c.clientID, ClientAuth: adminapi.ConnectionClientAuth(c.clientAuth), Scopes: c.scopes, Application: c.application}
 }
 
 // access is the access that the flags ask for, nil when they say nothing of it.
@@ -118,8 +121,9 @@ var connectionCommands = []command{
 		if err != nil {
 			return err
 		}
-		if f.baseURL == "" || f.scheme == "" {
-			return usagef("connection create needs --base-url and --scheme")
+		// An application gives the base address of its connections.
+		if f.scheme == "" || (f.baseURL == "" && f.scheme != string(adminapi.ConnectionSchemeTypeOauth2AuthorizationCode)) {
+			return usagef("connection create needs --scheme, and --base-url unless the scheme is oauth2_authorization_code")
 		}
 		access, err := f.access()
 		if err != nil {
@@ -163,8 +167,8 @@ var connectionCommands = []command{
 		}
 		if f.scheme != "" {
 			body.Scheme = adminapi.Some(f.schemeOf())
-		} else if f.header != "" || f.username != "" || f.tokenURL != "" || f.clientID != "" || f.clientAuth != "" || len(f.scopes) > 0 {
-			return usagef("--header-name, --username, --token-url, --client-id, --client-auth and --scope go with --scheme")
+		} else if f.header != "" || f.username != "" || f.tokenURL != "" || f.clientID != "" || f.clientAuth != "" || len(f.scopes) > 0 || f.application != "" {
+			return usagef("--header-name, --username, --token-url, --client-id, --client-auth, --scope and --application go with --scheme")
 		}
 		access, err := f.access()
 		if err != nil {
@@ -239,5 +243,141 @@ var connectionCommands = []command{
 			return err
 		}
 		return a.printResource(c)
+	}},
+
+	{[]string{"connection", "consent"}, "startConnectionConsent", func(a *app, args []string) error {
+		fs := a.flags("connection consent")
+		returnURL := fs.String("return-url", "", "where the browser goes when the consent ends (https, or http with a loopback host)")
+		tid, name, err := a.connectionTarget(fs, args)
+		if err != nil {
+			return err
+		}
+		c, err := a.client.StartConnectionConsent(a.ctx, adminapi.StartConnectionConsentInput{Tenant: tid, Connection: name,
+			Body: adminapi.ConnectionConsentStart{ReturnURL: *returnURL}})
+		if err != nil {
+			return err
+		}
+		return a.printResource(c)
+	}},
+
+	{[]string{"connection", "revoke-consent"}, "revokeConnectionConsent", func(a *app, args []string) error {
+		tid, name, err := a.connectionTarget(a.flags("connection revoke-consent"), args)
+		if err != nil {
+			return err
+		}
+		c, err := a.client.RevokeConnectionConsent(a.ctx, adminapi.RevokeConnectionConsentInput{Tenant: tid, Connection: name})
+		if err != nil {
+			return err
+		}
+		return a.printResource(c)
+	}},
+
+	{[]string{"connection", "applications"}, "listTenantOAuthApplications", func(a *app, args []string) error {
+		fs := a.flags("connection applications")
+		tenantFlag := fs.String("tenant", "", "tenant ID or name")
+		if _, err := a.begin(fs, args, 0); err != nil {
+			return err
+		}
+		tid, err := a.resolveTenant(*tenantFlag)
+		if err != nil {
+			return err
+		}
+		l, err := a.client.ListTenantOAuthApplications(a.ctx, adminapi.ListTenantOAuthApplicationsInput{Tenant: tid})
+		if err != nil {
+			return err
+		}
+		return a.printResource(l)
+	}},
+}
+
+func init() { commands = append(commands, oauthApplicationCommands...) }
+
+// oauthApplicationCommands are the commands of an organization on its OAuth applications.
+var oauthApplicationCommands = []command{
+	{[]string{"organization", "oauth-application", "list"}, "listOrganizationOAuthApplications", func(a *app, args []string) error {
+		fs := a.flags("organization oauth-application list")
+		pos, err := a.begin(fs, args, 1)
+		if err != nil {
+			return err
+		}
+		l, err := a.client.ListOrganizationOAuthApplications(a.ctx, adminapi.ListOrganizationOAuthApplicationsInput{Organization: pos[0]})
+		if err != nil {
+			return err
+		}
+		return a.printResource(l)
+	}},
+
+	{[]string{"organization", "oauth-application", "get"}, "getOrganizationOAuthApplication", func(a *app, args []string) error {
+		fs := a.flags("organization oauth-application get")
+		pos, err := a.begin(fs, args, 2)
+		if err != nil {
+			return err
+		}
+		p, err := a.client.GetOrganizationOAuthApplication(a.ctx, adminapi.GetOrganizationOAuthApplicationInput{Organization: pos[0], Name: pos[1]})
+		if err != nil {
+			return err
+		}
+		return a.printResource(p)
+	}},
+
+	{[]string{"organization", "oauth-application", "set"}, "putOrganizationOAuthApplication", func(a *app, args []string) error {
+		fs := a.flags("organization oauth-application set")
+		description := fs.String("description", "", "description")
+		baseURL := fs.String("base-url", "", "address of the API (required)")
+		authorizationURL := fs.String("authorization-url", "", "where a person consents (required)")
+		tokenURL := fs.String("token-url", "", "token endpoint (required)")
+		revocationURL := fs.String("revocation-url", "", "revocation endpoint, when the service has one")
+		clientID := fs.String("client-id", "", "client identifier registered at the service (required)")
+		secretFile := fs.String("client-secret-file", "", "file with the client secret, - for standard input (required the first time; left out, the secret is kept)")
+		clientAuth := fs.String("client-auth", "", "how the client presents itself to the token endpoint: basic (default) or post")
+		var scopes, params repeated
+		fs.Var(&scopes, "scope", "scope to ask of the person (repeatable)")
+		fs.Var(&params, "param", "further parameter of the authorization address, name=value (repeatable)")
+		disabled := fs.Bool("disabled", false, "the application takes no consent and no call")
+		pos, err := parse(fs, args, 2)
+		if err != nil {
+			return err
+		}
+		if *baseURL == "" || *authorizationURL == "" || *tokenURL == "" || *clientID == "" {
+			return usagef("organization oauth-application set needs --base-url, --authorization-url, --token-url and --client-id")
+		}
+		body := adminapi.OrganizationOAuthApplicationPut{Description: *description, BaseURL: *baseURL, AuthorizationURL: *authorizationURL,
+			TokenURL: *tokenURL, RevocationURL: *revocationURL, ClientID: *clientID, ClientAuth: adminapi.ConnectionClientAuth(*clientAuth),
+			Scopes: scopes, Enabled: !*disabled}
+		for _, p := range params {
+			name, value, ok := strings.Cut(p, "=")
+			if !ok || name == "" {
+				return usagef("--param takes name=value")
+			}
+			if body.AuthorizationParams == nil {
+				body.AuthorizationParams = map[string]string{}
+			}
+			body.AuthorizationParams[name] = value
+		}
+		if *secretFile != "" {
+			if body.ClientSecret, err = readSigninSecret(*secretFile); err != nil {
+				return err
+			}
+		}
+		if err := a.connect(); err != nil {
+			return err
+		}
+		p, err := a.client.PutOrganizationOAuthApplication(a.ctx, adminapi.PutOrganizationOAuthApplicationInput{Organization: pos[0], Name: pos[1], Body: body})
+		if err != nil {
+			return err
+		}
+		return a.printResource(p)
+	}},
+
+	{[]string{"organization", "oauth-application", "delete"}, "deleteOrganizationOAuthApplication", func(a *app, args []string) error {
+		fs := a.flags("organization oauth-application delete")
+		pos, err := a.begin(fs, args, 2)
+		if err != nil {
+			return err
+		}
+		if _, err := a.client.DeleteOrganizationOAuthApplication(a.ctx, adminapi.DeleteOrganizationOAuthApplicationInput{Organization: pos[0], Name: pos[1]}); err != nil {
+			return err
+		}
+		return a.printNone()
 	}},
 }

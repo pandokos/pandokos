@@ -47,6 +47,7 @@ packages:
     - internal/kernel/vault/transittest
   credential-broker:
     - internal/modules/credentialbroker
+    - internal/modules/credentialbroker/application
     - internal/modules/credentialbroker/call
     - internal/modules/credentialbroker/cbadmin
     - internal/modules/credentialbroker/cbdeclare
@@ -99,9 +100,12 @@ tables:
   credential-broker:
     - connection
     - connection_call
+    - connection_consent
     - connection_credential
     - connection_grant
+    - connection_revocation
     - connection_service_account
+    - organization_oauth_application
   kernel:
     - app_user
     - audit_chain
@@ -127,6 +131,7 @@ tables:
     - organization_local_account
     - organization_outbox_event
     - organization_outbox_stream
+    - organization_secret
     - organization_service_account
     - organization_signin_provider
     - organization_tenant

@@ -47,7 +47,8 @@ var noTenantColumn = map[string]bool{"user_session": true, "local_account": true
 
 // moduleErased are the tables that no step of the erasure function touches: a module's eraser removes their rows
 // (T-1684 holds it for the credential broker).
-var moduleErased = []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
+var moduleErased = []string{"connection", "connection_call", "connection_consent", "connection_credential", "connection_grant", "connection_revocation",
+	"connection_service_account"}
 
 // rowsOf counts the rows a tenant has in a table of the groups, as the superuser.
 func rowsOf(t *testing.T, d *dbtest.Database, tbl string, id tenant.ID) int64 {

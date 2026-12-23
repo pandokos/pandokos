@@ -18,6 +18,8 @@ func ccScheme() connection.Scheme {
 	return connection.Scheme{Type: clientCredentials, TokenURL: "https://auth.example.test/token", ClientID: "client-1", ClientAuth: "basic"}
 }
 
+const authorizationCode = "oauth2_authorization_code" //nolint:gosec // the name of a scheme
+
 // with returns s changed.
 func with(s connection.Scheme, change func(*connection.Scheme)) connection.Scheme {
 	change(&s)
@@ -27,13 +29,13 @@ func with(s connection.Scheme, change func(*connection.Scheme)) connection.Schem
 func sameScheme(a, b connection.Scheme) bool {
 	return a.Type == b.Type && a.HeaderName == b.HeaderName && a.Username == b.Username && a.TokenURL == b.TokenURL &&
 		a.ClientID == b.ClientID && a.ClientAuth == b.ClientAuth &&
-		slices.Equal(a.Scopes, b.Scopes)
+		slices.Equal(a.Scopes, b.Scopes) && a.Application == b.Application
 }
 
-// T-1750: the closed list of four; the required members of the client-credentials type, the refused ones, the default
+// T-1750: the closed list of five; the required members of the client-credentials type, the refused ones, the default
 // of client_auth; the bounds of client_id; a member of the type belongs to no static type.
 func TestRenewingSchemes(t *testing.T) {
-	if want := []string{"api_key_header", "bearer", "basic", clientCredentials}; !slices.Equal(connection.Types, want) {
+	if want := []string{"api_key_header", "bearer", "basic", clientCredentials, authorizationCode}; !slices.Equal(connection.Types, want) {
 		t.Errorf("Types = %v, want %v", connection.Types, want)
 	}
 	if connection.TypeOAuth2ClientCredentials != clientCredentials {
@@ -335,4 +337,105 @@ func TestDiscardOf(t *testing.T) {
 		t.Fatalf("Canonical: %v, %v", errA, errB)
 	}
 	check("another spelling", connection.DiscardOf(base, false, a, base, false, b), none)
+}
+
+// T-1750, second half: the authorization-code type takes the name of an application and no other member of a
+// scheme, nor a base address or the private mark; no other type takes an application.
+func TestApplicationScheme(t *testing.T) {
+	if connection.TypeOAuth2AuthorizationCode != authorizationCode {
+		t.Fatal("the constant of the type is not its name")
+	}
+	s := connection.Scheme{Type: authorizationCode, Application: "crm-app"}
+	if got, err := s.Canonical(false); err != nil || !sameScheme(got, s) || !got.OAuth() {
+		t.Errorf("Canonical(%+v) = %+v, %v, OAuth %v", s, got, err, got.OAuth())
+	}
+	refuse := func(s connection.Scheme, field string) {
+		t.Helper()
+		if _, err := s.Canonical(false); err == nil || fieldOf(err) != field {
+			t.Errorf("Canonical(%+v) = %v, want an error on %s", s, err, field)
+		}
+	}
+	refuse(connection.Scheme{Type: authorizationCode}, "scheme.application")
+	for field, change := range map[string]func(*connection.Scheme){
+		"scheme.header_name": func(s *connection.Scheme) { s.HeaderName = "x-api-key" },
+		"scheme.username":    func(s *connection.Scheme) { s.Username = "alice" },
+		"scheme.token_url":   func(s *connection.Scheme) { s.TokenURL = "https://auth.example.test/token" },
+		"scheme.client_id":   func(s *connection.Scheme) { s.ClientID = "c" },
+		"scheme.client_auth": func(s *connection.Scheme) { s.ClientAuth = "basic" },
+		"scheme.scopes":      func(s *connection.Scheme) { s.Scopes = []string{"a"} },
+	} {
+		refuse(with(s, change), field)
+	}
+	for _, other := range []connection.Scheme{{Type: connection.SchemeBearer}, ccScheme()} {
+		refuse(with(other, func(s *connection.Scheme) { s.Application = "crm-app" }), "scheme.application")
+	}
+	base := "https://api.example.test"
+	if err := connection.CheckApplicationConnection(nil, false); err != nil {
+		t.Errorf("without a base address and public: %v", err)
+	}
+	for _, c := range []struct {
+		base    *string
+		private bool
+		field   string
+	}{{&base, false, "base_url"}, {new(string), false, "base_url"}, {nil, true, "private"}} {
+		if err := connection.CheckApplicationConnection(c.base, c.private); err == nil || fieldOf(err) != c.field {
+			t.Errorf("CheckApplicationConnection(%v, %v) = %v, want an error on %s", c.base, c.private, err, c.field)
+		}
+	}
+}
+
+// T-1754, second half: the states of a connection of an application, on the database's time the row was read at.
+func TestStatusOfApplication(t *testing.T) {
+	now := time.Now()
+	past, future := now.Add(-time.Hour), now.Add(time.Hour)
+	renewable := connection.Grant{Present: true, HasAccess: true, HasRefresh: true, AccessExpiresAt: &past, Now: now}
+	access := func(until *time.Time) connection.Grant {
+		return connection.Grant{Present: true, HasAccess: true, AccessExpiresAt: until, Now: now}
+	}
+	failed := func(g connection.Grant, class string) connection.Grant {
+		g.Failure, g.FailedAt = class, &now
+		return g
+	}
+	dropped := connection.Grant{Present: true, Now: now}
+	for _, c := range []struct {
+		what            string
+		enabled, usable bool // usable: the application is enabled
+		g               connection.Grant
+		want            string
+	}{
+		{"disabled first", false, false, connection.Grant{}, "disabled"},
+		{"a disabled application", true, false, renewable, "no_credential"},
+		{"never consented", true, true, connection.Grant{}, "consent_required"},
+		{"an expired token that can be refreshed", true, true, renewable, "ready"},
+		{"a valid token without a refresh token", true, true, access(&future), "ready"},
+		{"a token without a lifetime", true, true, access(nil), "ready"},
+		{"an expired token without a refresh token", true, true, access(&past), "consent_required"},
+		{"a refused refresh", true, true, failed(dropped, "invalid_grant"), "consent_required"},
+		{"a recorded expiry", true, true, failed(dropped, "expired"), "consent_required"},
+		{"a refused client", true, true, failed(renewable, "invalid_client"), "renewal_failing"},
+		{"a provider that is down", true, true, failed(renewable, "status"), "renewal_failing"},
+	} {
+		if got := connection.StatusOf(c.enabled, c.usable, authorizationCode, c.g); got != c.want {
+			t.Errorf("%s: StatusOf = %q, want %q", c.what, got, c.want)
+		}
+	}
+	if connection.StatusConsentRequired != "consent_required" {
+		t.Error("the constant of the status is not its name")
+	}
+}
+
+// T-1755, second half: naming another application discards the grant, and nothing else of such a connection can
+// change.
+func TestDiscardOfApplication(t *testing.T) {
+	old := connection.Scheme{Type: authorizationCode, Application: "crm-app"}
+	other := with(old, func(s *connection.Scheme) { s.Application = "mail-app" })
+	if got := connection.DiscardOf("", false, old, "", false, other); !got.Grant {
+		t.Errorf("another application: %+v", got)
+	}
+	if got := connection.DiscardOf("", false, old, "", false, old); got != (connection.Discard{}) {
+		t.Errorf("the same application: %+v", got)
+	}
+	if old.Equal(other) || !old.Equal(old) {
+		t.Error("Equal does not compare the application")
+	}
 }

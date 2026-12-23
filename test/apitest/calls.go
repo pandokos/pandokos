@@ -64,6 +64,9 @@ const NoOrganizationKey = "oaaaaaaaaaaaaaaaa"
 // NoConnection is the {connection} of a call whose Params name none: a well-formed name that no connection has.
 const NoConnection = "no-such-connection"
 
+// NoApplication is the {name} of an OAuth application in a call: a well-formed name that no application has.
+const NoApplication = "no-such-application"
+
 // NoRole is the {role} of a call whose Params name none: a well-formed name that no role has.
 const NoRole = "no-such-role"
 
@@ -313,6 +316,13 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"reason": "test"}
 	case "listConnections", "getConnection", "deleteConnection", "revokeConnectionCredential":
 		// Sprint 15.1: the reads and the removals of connections and of their credentials.
+	case "listTenantOAuthApplications", "listOrganizationOAuthApplications", "getOrganizationOAuthApplication", "deleteOrganizationOAuthApplication":
+		// Sprint 15.3: the reads of OAuth applications, and the removal of one that a refused call leaves alone.
+	case "putOrganizationOAuthApplication":
+		body = map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
+			"token_url": "https://auth.example.test/token", "client_id": "pandokos", "client_secret": fixtures.CanaryCredential}
+	case "startConnectionConsent", "revokeConnectionConsent":
+		// Sprint 15.3: the start of a consent takes no member; the revocation is one that a refused call leaves alone.
 	case "createConnection":
 		body = map[string]any{"name": UniqueName("conn"), "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}
 	case "updateConnection":
@@ -338,6 +348,7 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	path = strings.ReplaceAll(path, "{tenant}", p.Tenant)
 	path = strings.ReplaceAll(path, "{credential}", p.Credential)
 	path = strings.ReplaceAll(path, "{connection}", orDefault(p.Connection, NoConnection))
+	path = strings.ReplaceAll(path, "{name}", NoApplication)
 	path = strings.ReplaceAll(path, "{service_account}", p.ServiceAccount)
 	path = strings.ReplaceAll(path, "{provider}", p.Provider)
 	path = strings.ReplaceAll(path, "{endpoint}", p.Endpoint)

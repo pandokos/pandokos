@@ -317,6 +317,7 @@ var newDefiners = map[string]string{
 	"organization_tenants":                 "TABLE(id uuid, name text, display_name text, state text, external_reference text, time_zone text, created_at timestamp with time zone, updated_at timestamp with time zone, state_changed_at timestamp with time zone, suspended_by text, deletion_state text, deletion_not_before timestamp with time zone)",
 	"record_organization_auth_failure":     "boolean",
 	"tenant_organization_kek":              "TABLE(organization_id uuid, version integer, state text, kek_version text, wrapped_key bytea)",
+	"tenant_organization_secret":           "TABLE(organization_id uuid, key_version integer, sealed bytea)",
 	"upgrade_complete":                     "text",
 }
 
@@ -369,7 +370,8 @@ var identityDefiners = map[string]string{
 }
 
 // TestOrganizationGatewayHoldsNothing is T-1407: the gateway role holds no privilege on any table that 0021 adds
-// but the link row and the record of completed upgrades (select), and executes only tenant_organization_kek
+// but the link row and the record of completed upgrades (select), and executes only tenant_organization_kek,
+// tenant_organization_secret (0033)
 // and the functions that policies and the key guard call.
 func TestOrganizationGatewayHoldsNothing(t *testing.T) {
 	t.Parallel()
@@ -409,7 +411,7 @@ func TestOrganizationGatewayHoldsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The two helpers of the policies and the reader of the form of a data key are callable by every role.
-	want := []string{"current_organization_id", "data_key_organization_version", "organization_scope", "tenant_organization_kek"}
+	want := []string{"current_organization_id", "data_key_organization_version", "organization_scope", "tenant_organization_kek", "tenant_organization_secret"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the gateway executes %v, want %v", got, want)
 	}

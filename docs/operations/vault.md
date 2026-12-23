@@ -244,6 +244,10 @@ rotates it.
 - **Rotating an organization's key.** `pandokos kek rotate --organization ORG` (permission `kek:rotate`; `409
   upgrade_pending` before completion) adds a version; the worker wraps the organization's data keys again and retires the
   previous version. `pandokos kek list --organization ORG` shows the versions. Credentials are not touched.
+- **Secrets that a module keeps for an organization** (table `organization_secret`: today the client secrets of the
+  [OAuth applications](connections.md#2b-oauth-applications-of-an-organization)) are sealed directly under the
+  organization's key, each bound to its record. The worker seals them again when the organization's key rotates, and a
+  version is not retired while one is under it. A lost key loses them: the organization writes each secret again.
 - **Erasure.** A deleted tenant loses its data key first; the deletion of the organization then retires every version
   of its key. A backup that holds the wrapped key still needs the key-encryption key to open anything.
 - **Backups** hold the wrapped organization keys in the database dump: no new file to keep, and the rules of section 4

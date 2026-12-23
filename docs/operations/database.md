@@ -1092,3 +1092,31 @@ by the administration against the declarations of the modules.
 - A change of `settings_version` deletes the grant; a deleted grant sends `vault:<tenant>`.
 - The definer function `connection_grant_event` writes the event `renewal_failed` in the tenant's log.
 
+## 28. Migrations 0033 and 0034: secrets of organizations, OAuth applications and consents
+
+Both declare `compatible-from 27`; the schema is 34.
+
+**`0033_organization_secrets` (kernel)** ([ADR 0100](../adr/0100-credentials-that-renew-themselves.md)) adds
+`organization_secret` (`organization_id`, `id`, `purpose`, the sealed value and its key version), organization-scoped
+with forced row-level security: `pandokos_admin` writes it and cannot select `sealed`; `pandokos_worker` seals it
+again; `pandokos_gateway` has nothing on the table and reads one record of its tenant's organization through the
+definer function `tenant_organization_secret`. `organization_kek_retire` and `organization_erase` are replaced to name
+it.
+
+**`0034_oauth_applications` (`credential-broker`)**:
+
+- `organization_oauth_application`, organization-scoped; its `version` grows, in the trigger that guards the row, at
+  every change of the addresses, the client identifier or the scopes, and no role writes it. It is deleted with its
+  record of `organization_secret`; the foreign key of `connection` refuses that while a connection names it.
+- `connection` gains `application_id` and the scheme `oauth2_authorization_code`; `base_url` is null for it, and only for
+  it. A connection can name an application of its tenant's organization only.
+- `connection_grant` gains `application_version`, `refresh_id`, `refresh_sealed` (not selectable by `pandokos_admin`)
+  and `consented_at`, and the failures `invalid_grant` and `expired`.
+- `connection_consent` (one started consent per connection, the state hashed, the verifier sealed and not selectable by
+  `pandokos_admin`) and `connection_revocation` (revoked tokens still to be told to the service), tenant-scoped with
+  forced row-level security. A tenant session reads applications only through `tenant_oauth_applications` and
+  `tenant_oauth_application`. The gateway role selects and deletes a started consent in its tenant's session.
+- `organization_oauth_application.secret_version` grows with each write of the client secret; what a request made with an
+  earlier secret learned is not recorded.
+- Definer functions: `connection_consent_record`, `connection_grant_revoke`,
+  `connection_revocation_take`, `connection_revocation_finish`, `oauth_application_client`, `connection_hygiene`.

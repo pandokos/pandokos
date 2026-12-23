@@ -77,7 +77,7 @@ func seedBroker(t *testing.T, d *dbtest.Database, admin *store.DB, prov vault.Ke
 
 func brokerRows(t *testing.T, d *dbtest.Database, id tenant.ID) (out []int) {
 	t.Helper()
-	for _, tbl := range brokerTables {
+	for _, tbl := range carriedTables {
 		out = append(out, d.Count(t, `SELECT count(*)::int FROM pandokos.`+tbl+` WHERE tenant_id = $1::uuid`, id.String()))
 	}
 	return out
@@ -206,7 +206,7 @@ func TestMoveCarriesConnections(t *testing.T) {
 	}
 	var tables []move.Table
 	for _, tb := range move.Inventory(parts) {
-		if slices.Contains(brokerTables, tb.Name) {
+		if slices.Contains(carriedTables, tb.Name) {
 			tables = append(tables, tb)
 		}
 	}
@@ -273,7 +273,7 @@ func TestMoveCarriesConnections(t *testing.T) {
 		t.Errorf("the other tenant's rows were carried: %v", got)
 	}
 	src, got := d.TableDigests(t, moved.id), dst.TableDigests(t, moved.id)
-	for _, tbl := range brokerTables {
+	for _, tbl := range carriedTables {
 		if src[tbl] == "" || src[tbl] != got[tbl] {
 			t.Errorf("the rows of %s differ after the move", tbl)
 		}
@@ -296,5 +296,82 @@ func TestMoveCarriesConnections(t *testing.T) {
 	}
 	if v, err := u.Unseal(ctx, moved.id, moved.access, version, sealed); err != nil || v.Reveal() != moved.token {
 		t.Errorf("the carried token does not open: %v", err)
+	}
+}
+
+// T-1808, second half: the deleter of a tenant removes its started consents and queued revocations, sending
+// nothing, and changes no application of its organization.
+func TestDeletionErasesConsents(t *testing.T) {
+	t.Parallel()
+	d := dbtest.NewMigrated(t)
+	worker := d.Open(t, store.RoleWorker)
+	org := dbtest.NewOrganization(t, d)
+	d.SeedOrganizationKEK(t, org)
+	id := d.SeedOrganizationTenant(t, org, "with-consents")
+	w := &world{d: d, tid: id}
+	var app, conn string
+	d.SuperQueryRow(t, `SELECT pandokos.uuid_v7()::text`, &app)
+	w.must(t, `INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version)
+		VALUES ($1::uuid, $2::uuid, 'credential-broker/oauth-application', decode(repeat('00', 40), 'hex'), 1)`, org.String(), app)
+	w.must(t, `INSERT INTO pandokos.organization_oauth_application (organization_id, id, name, base_url, authorization_url, token_url, client_id)
+		VALUES ($1::uuid, $2::uuid, 'crm-app', 'https://api.example.test', 'https://auth.example.test/authorize', 'https://auth.example.test/token', 'c')`, org.String(), app)
+	d.SuperQueryRow(t, `INSERT INTO pandokos.connection (tenant_id, name, scheme, application_id) VALUES ($1::uuid, 'crm', 'oauth2_authorization_code', $2::uuid) RETURNING id::text`, &conn, id.String(), app)
+	w.must(t, `INSERT INTO pandokos.connection_consent (tenant_id, connection_id, id, settings_version, application_version, state_hash, key_version,
+		verifier_sealed, redirect_uri, return_url, expires_at) VALUES ($1::uuid, $2::uuid, pandokos.uuid_v7(), 1, 1, sha256('s'), 1, '\x01',
+		'https://broker.example.test/-/oauth/callback', 'https://app.example.test/back', now() + interval '10 minutes')`, id.String(), conn)
+	w.must(t, `INSERT INTO pandokos.connection_revocation (tenant_id, id, connection_id, connection_name, application_id, application_version,
+		key_version, token_id, token_sealed, refresh) VALUES ($1::uuid, pandokos.uuid_v7(), $2::uuid, 'crm', $3::uuid, 1, 1, pandokos.uuid_v7(), '\x02', true)`, id.String(), conn, app)
+
+	var erasers []lifecycle.Eraser
+	for _, m := range slices.Backward(composition.Declared()) {
+		if erase := m.Lifecycle().Erase; erase != nil {
+			erasers = append(erasers, lifecycle.Eraser{Owner: m.Name(), Erase: erase})
+		}
+	}
+	job := &lifecycle.Deleter{DB: worker, Interval: time.Minute, Logger: slog.New(slog.DiscardHandler), Erasers: erasers}
+	d.RequestDeletion(t, id, time.Now().Add(-time.Minute))
+	if err := job.Pass(testCtx(t)); err != nil {
+		t.Fatalf("the pass: %v", err)
+	}
+	for _, table := range []string{"connection", "connection_consent", "connection_revocation"} {
+		if n := d.Count(t, `SELECT count(*)::int FROM pandokos.`+table+` WHERE tenant_id = $1::uuid`, id.String()); n != 0 {
+			t.Errorf("%d rows of %s are left", n, table)
+		}
+	}
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.organization_oauth_application WHERE id = $1::uuid AND version = 1`, app); n != 1 {
+		t.Error("the deletion changed the application")
+	}
+}
+
+// T-1817, in part: in an organization's move its secrets (order 765) and its applications (840) are records keyed
+// by the organization, and their statements carry the rows unchanged; the consents and the revocations of a tenant
+// are not carried. That the check opens the secrets, that the destination renews with the grant that travelled and
+// that release leaves nothing are TestMoveOfAConsentedConnection.
+func TestMoveCarriesApplications(t *testing.T) {
+	t.Parallel()
+	var parts []move.Part
+	for _, m := range composition.Declared() {
+		if p := m.Lifecycle().Move; p.Owner != "" {
+			parts = append(parts, p)
+		}
+	}
+	want := map[string]int{"organization_secret": 765, "organization_oauth_application": 840}
+	var found []move.Table
+	for _, tb := range move.OrganizationInventory(parts) {
+		if order, ok := want[tb.Name]; ok {
+			found = append(found, tb)
+			if tb.Order != order || tb.Class != move.ClassRecord || !strings.Contains(tb.Export, move.ByOrganization) ||
+				!strings.Contains(tb.Delete, move.ByOrganization) || !strings.Contains(tb.Count, move.ByOrganization) {
+				t.Errorf("%s: order %d, class %q, export %q", tb.Name, tb.Order, tb.Class, tb.Export)
+			}
+		}
+	}
+	if len(found) != 2 || found[0].Name != "organization_secret" {
+		t.Fatalf("the organization's inventory holds %d of the two tables", len(found))
+	}
+	for _, tb := range move.Inventory(parts) {
+		if (tb.Name == "connection_consent" || tb.Name == "connection_revocation") && tb.Class != move.ClassExcluded {
+			t.Errorf("%s has the class %q, want excluded", tb.Name, tb.Class)
+		}
 	}
 }

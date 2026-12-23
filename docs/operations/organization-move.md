@@ -228,9 +228,11 @@ removes in the reverse.
 | `provider_credential` | `record` | sealed under the data keys; sealed under the data keys, which cross unchanged |
 | `connection` | `record` | copied as it is |
 | `connection_credential` | `record` | sealed under the data keys, which cross unchanged; `rewrap` does not open it yet |
+| `connection_consent` | `excluded` | a consent that was started stays with the cell: its return arrives at that cell's address |
 | `connection_service_account` | `record` | copied as it is |
 | `connection_grant` | `record` | the sealed access token, under the data keys, which cross unchanged; a tenant is suspended for the move, so no renewal changes it |
 | `connection_call` | `record` | the records of brokered calls, copied as they are |
+| `connection_revocation` | `excluded` | a queued revocation stays with the cell and is told to the service from there, or not at all |
 | `virtual_key` | `record` | the hash of a key is copied: a key keeps working |
 | `trusted_issuer` | `record` | copied as it is, with its flag and authorities |
 | `platform_issuer_tenant` | `record` | copied as it is |
@@ -291,11 +293,18 @@ The table above is the one of each tenant's files (`tenants/<id>/tables/`). The 
 
 | Class | Tables |
 |---|---|
-| `record` | `organization`, `organization_kek`, `organization_tenant`, `organization_service_account`, `organization_key`, `organization_issuer`, `identity_mapping`, `app_user` and `organization_user` (the organization's users), `organization_local_account`, `organization_user_identity`, `organization_signin_provider`, `organization_audit_event`, `organization_audit_chain`, `organization_outbox_event`; of the gateway, `model_organization_grant`, `platform_organization_limit`, `organization_limit_setting`, `organization_limit_rule` |
+| `record` | `organization`, `organization_kek`, `organization_tenant`, `organization_service_account`, `organization_key`, `organization_issuer`, `identity_mapping`, `app_user` and `organization_user` (the organization's users), `organization_local_account`, `organization_user_identity`, `organization_signin_provider`, `organization_secret`, `organization_audit_event`, `organization_audit_chain`, `organization_outbox_event`; of the gateway, `model_organization_grant`, `platform_organization_limit`, `organization_limit_setting`, `organization_limit_rule`; of the credential broker, `organization_oauth_application` |
 | `state` | `organization_outbox_stream`, `organization_event_webhook` (its cursor and lease move after the export) |
 | `dependency` | `provider`, `provider_endpoint` and `model` (what the organization's grants and its tenants' rows point at), `platform_issuer` (legacy issuers that still list a tenant): inserted when absent, never changed |
 | `rebuilt` | the directories, and `issuer_directory` for the organization's issuers |
 | `excluded` | `organization_transit_key` (the cell's), `idempotency_key`, `user_session`, `signin_throttle`, `oidc_login`, `upgrade_completed`, `governance_state`, the counters |
+
+The OAuth applications of the organization cross with it, each client secret a record of `organization_secret` that the
+bundle's check opens and wraps for the destination; they are imported before the connections that name them. A
+consent stays valid after the move, but the redirect address is the destination cell's: register
+`<public_origin>/-/oauth/callback` of the destination at the provider, once for each application, before the next
+consent there. Started consents and queued revocations stay behind and are deleted at release
+([connections guide](connections.md#9-after-an-upgrade-deletion-and-moves)).
 
 The sign-in provider of the organization, with its client secret sealed under the organization's key, crosses with the
 organization like the webhook's secret: the secret is never in clear in the bundle. Rows of the tables of v0.4 that

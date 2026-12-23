@@ -57,16 +57,28 @@
           "type": "string",
           "minLength": 1
         },
+        "application": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The name of the OAuth application, when the connection names one."
+        },
         "grant": {
           "enum": [
-            "client_credentials"
+            "client_credentials",
+            "authorization_code"
           ]
         },
         "reason": {
           "enum": [
             "invalid_client",
-            "refused"
+            "refused",
+            "invalid_grant",
+            "expired"
           ]
+        },
+        "consent_required": {
+          "type": "boolean",
+          "description": "Whether a person must give consent again before the connection works."
         },
         "failed_at": {
           "type": "string",

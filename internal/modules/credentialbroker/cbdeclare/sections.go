@@ -25,11 +25,12 @@ const (
 const maxAccounts = 200
 
 // Connection is an entry of the member connections: the members of a creation. A member left out leaves what the
-// connection has; a description stated empty clears it. An entry whose base_url is http states private: true.
+// connection has; a description stated empty clears it. An entry whose base_url is http states private: true. An
+// entry of type oauth2_authorization_code states neither: its base address is the application's.
 type Connection struct {
 	Name        string  `yaml:"name"`
 	Description *string `yaml:"description,omitempty"`
-	BaseURL     string  `yaml:"base_url"`
+	BaseURL     string  `yaml:"base_url,omitempty"`
 	Private     *bool   `yaml:"private,omitempty"`
 	Enabled     *bool   `yaml:"enabled,omitempty"`
 	Scheme      Scheme  `yaml:"scheme"`
@@ -47,6 +48,10 @@ type Scheme struct {
 	ClientID   string   `yaml:"client_id,omitempty"`
 	ClientAuth string   `yaml:"client_auth,omitempty"`
 	Scopes     []string `yaml:"scopes,omitempty"`
+
+	// oauth2_authorization_code: the name of an application of the organization; a consent has no place in a
+	// document.
+	Application string `yaml:"application,omitempty"`
 }
 
 // Access says which service accounts may use a connection, by name.
@@ -67,18 +72,37 @@ func Sections() []declare.Section {
 // canonical is the scheme as the server stores it, or the rule it breaks.
 func (s Scheme) canonical(private bool) (connection.Scheme, error) {
 	return connection.Scheme{Type: connection.SchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username,
-		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: s.ClientAuth, Scopes: s.Scopes}.Canonical(private)
+		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: s.ClientAuth, Scopes: s.Scopes, Application: s.Application}.Canonical(private)
 }
 
 func (s Scheme) request() adminapi.ConnectionScheme {
 	return adminapi.ConnectionScheme{Type: adminapi.ConnectionSchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username,
-		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: adminapi.ConnectionClientAuth(s.ClientAuth), Scopes: s.Scopes}
+		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: adminapi.ConnectionClientAuth(s.ClientAuth), Scopes: s.Scopes,
+		Application: s.Application}
 }
 
 // schemeOf is the scheme of a connection as the administration returns it.
 func schemeOf(s adminapi.ConnectionScheme) Scheme {
 	return Scheme{Type: string(s.Type), HeaderName: s.HeaderName, Username: s.Username,
-		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: string(s.ClientAuth), Scopes: s.Scopes}
+		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: string(s.ClientAuth), Scopes: s.Scopes, Application: s.Application}
+}
+
+// ofApplication reports whether a scheme type is that of a connection of an application.
+func ofApplication(schemeType string) bool {
+	return schemeType == connection.TypeOAuth2AuthorizationCode
+}
+
+// entryBase is the base address of an entry as the rules compare it: a connection of an
+// application has none of its own.
+func entryBase(schemeType, baseURL string, private bool) (string, error) {
+	if !ofApplication(schemeType) {
+		return connection.CanonicalBaseURL(baseURL, private)
+	}
+	var stated *string
+	if baseURL != "" {
+		stated = &baseURL
+	}
+	return "", connection.CheckApplicationConnection(stated, private)
 }
 
 func (a Access) request() adminapi.ConnectionAccess {
@@ -97,7 +121,7 @@ func validate(_ *declare.Document, v any) error {
 			return err
 		}
 		_, schemeErr := c.Scheme.canonical(c.Private != nil && *c.Private)
-		_, baseErr := connection.CanonicalBaseURL(c.BaseURL, c.Private != nil && *c.Private)
+		_, baseErr := entryBase(c.Scheme.Type, c.BaseURL, c.Private != nil && *c.Private)
 		if baseErr != nil && c.Private == nil && strings.HasPrefix(strings.ToLower(c.BaseURL), "http://") {
 			return declare.Invalidf("connection %s: base_url is http: state private: true", c.Name)
 		}
@@ -162,16 +186,30 @@ func export(st *declare.State) (any, []string) {
 	slices.SortFunc(all, func(a, b adminapi.Connection) int { return cmp.Compare(a.Name, b.Name) })
 	for _, c := range all {
 		out = append(out, Connection{
-			Name: c.Name, Description: stated(c.Description), BaseURL: c.BaseURL, Private: declare.Ptr(c.Private), Enabled: declare.Ptr(c.Enabled),
+			Name: c.Name, Description: stated(c.Description), BaseURL: ownBase(c), Private: declare.Ptr(c.Private), Enabled: declare.Ptr(c.Enabled),
 			Scheme: schemeOf(c.Scheme),
 			Access: &Access{All: c.Access.All, ServiceAccounts: declare.NonEmptyStrings(declare.Sorted(c.Access.ServiceAccounts))},
 		})
 		if c.Credential != nil {
 			leftOut = append(leftOut, "connection "+c.Name+": credential")
 		}
+		if consented(c) {
+			leftOut = append(leftOut, "connection "+c.Name+": consent")
+		}
 	}
 	return out, leftOut
 }
+
+// ownBase is the base address that a document states of a connection.
+func ownBase(c adminapi.Connection) string {
+	if ofApplication(string(c.Scheme.Type)) {
+		return ""
+	}
+	return c.BaseURL
+}
+
+// consented reports whether a person consented for a connection and what was obtained is still held.
+func consented(c adminapi.Connection) bool { return c.Grant != nil && c.Grant.ConsentedAt != nil }
 
 // stated is the description as an export writes it: left out when there is none.
 func stated(d string) *string {
@@ -182,7 +220,7 @@ func stated(d string) *string {
 }
 
 // plan creates what is missing and updates what differs. It never deletes a connection, and an update that would
-// discard a stored credential is a conflict: applying a document never destroys what a person must give again. A
+// discard a stored credential or a consent is a conflict: applying a document never destroys what a person must give again. A
 // token the broker obtained is not such a thing: it is obtained again at the next call.
 func plan(p *declare.Planner, st *declare.State, v any) error {
 	id := p.Target.Tenant
@@ -208,6 +246,8 @@ func plan(p *declare.Planner, st *declare.State, v any) error {
 		switch {
 		case discard.Credential && cur.Credential != nil:
 			p.Conflict(res, "changing "+declare.Join(discarding)+" discards the stored credential: revoke it first")
+		case discard.Grant && consented(cur):
+			p.Conflict(res, "changing "+declare.Join(discarding)+" discards the consent: revoke it first")
 		case len(changed) > 0:
 			name := w.Name
 			p.Update(res, declare.Join(changed), func(ctx context.Context, c *adminapi.Client) error {
@@ -246,7 +286,7 @@ func differences(w Connection, cur adminapi.Connection) (body adminapi.Connectio
 	if w.Private != nil {
 		private = *w.Private
 	}
-	base, err := connection.CanonicalBaseURL(w.BaseURL, private)
+	base, err := entryBase(w.Scheme.Type, w.BaseURL, private)
 	if err != nil {
 		return body, nil, nil, discard, declare.Invalidf("connection %s: %v", w.Name, err)
 	}
@@ -256,9 +296,10 @@ func differences(w Connection, cur adminapi.Connection) (body adminapi.Connectio
 	}
 	held := schemeOf(cur.Scheme)
 	curScheme := connection.Scheme{Type: connection.SchemeType(held.Type), HeaderName: held.HeaderName, Username: held.Username,
-		TokenURL: held.TokenURL, ClientID: held.ClientID, ClientAuth: held.ClientAuth, Scopes: held.Scopes}
-	discard = connection.DiscardOf(cur.BaseURL, cur.Private, curScheme, base, private, scheme)
-	if base != cur.BaseURL {
+		TokenURL: held.TokenURL, ClientID: held.ClientID, ClientAuth: held.ClientAuth, Scopes: held.Scopes, Application: held.Application}
+	curBase := ownBase(cur)
+	discard = connection.DiscardOf(curBase, cur.Private, curScheme, base, private, scheme)
+	if base != curBase && base != "" {
 		body.BaseURL = adminapi.Some(base)
 		destination = append(destination, "base_url")
 	}

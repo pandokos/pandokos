@@ -395,6 +395,7 @@ var wantKeys = []string{
 	"credential-broker.call.max_request_body_bytes",
 	"credential-broker.call.max_concurrent",
 	"credential-broker.oauth.token_timeout",
+	"credential-broker.oauth.public_origin",
 	"tenant_deletion.grace_period",
 	"tenant_deletion.interval",
 	"reports.rollup_interval",
@@ -428,7 +429,7 @@ var wantDefaultText = []string{"info", "0.0.0.0:8080", "10s", "120s", "65536", "
 	"50ms", "500", "10000", "10s", "", "http/protobuf", "", "10s", "1", "false", "true", "60s", "false", "",
 	"true", "8192", "60s", "24h", "", "5s", "15m", "10s", "6h",
 	"false", "", "true", "12", "72h", "10", "15m", "15m", "50", "65536", "3", "1", "4", "30m", "12h", "10",
-	"false", "", "", "", "basic", "openid profile email", "RS256 ES256", "Single sign-on", "name", "email", "groups", "", "false", "", "/", "true", "", "24h", "true", "1h", "", "false", "60s", "5m", "10485760", "128", "10s", "168h", "1m", "1m", "0", "0",
+	"false", "", "", "", "basic", "openid profile email", "RS256 ES256", "Single sign-on", "name", "email", "groups", "", "false", "", "/", "true", "", "24h", "true", "1h", "", "false", "60s", "5m", "10485760", "128", "10s", "", "168h", "1m", "1m", "0", "0",
 	"urn:pandokos", "168h", "1s", "4", "100", "10s", "10", "15m", ""}
 
 func leafKeys(t reflect.Type, prefix string, out *[]string) {
@@ -542,6 +543,7 @@ func keyCases(t *testing.T) []keyCase {
 		{key: "credential-broker.call.max_request_body_bytes", a: "2048", b: "4096", yamlInt: true},
 		{key: "credential-broker.call.max_concurrent", a: "7", b: "8", yamlInt: true},
 		{key: "credential-broker.oauth.token_timeout", a: "9s", b: "11s"},
+		{key: "credential-broker.oauth.public_origin", a: "https://a.example.test", b: "https://b.example.test:8443"},
 		{key: "database.direct_address", a: "db-direct-a.example.test:5432", b: "db-direct-b.example.test:6432"},
 		{key: "limits.max_request_body_bytes", a: "2048", b: "4096", yamlInt: true},
 		{key: "limits.request_body_read_timeout", a: "31s", b: "32s"},
@@ -692,6 +694,8 @@ func field(c *Config, key string) string {
 		return strconv.Itoa(c.CredentialBroker.Call.MaxConcurrent)
 	case "credential-broker.oauth.token_timeout":
 		return time.Duration(c.CredentialBroker.OAuth.TokenTimeout).String()
+	case "credential-broker.oauth.public_origin":
+		return c.CredentialBroker.OAuth.PublicOrigin
 	}
 	panic("unknown key " + key)
 }

@@ -23,7 +23,7 @@ var (
 	BrokerOutcomes = []string{"ok", "pandokos_error", "client_cancelled", "client_error", "timeout", "upstream_aborted", "shutdown_aborted"}
 	BrokerCodes    = []string{"unauthenticated", "invalid_request", "not_found", "tenant_suspended", "forbidden",
 		"connection_not_found", "connection_disabled", "no_credential", "request_too_large", "destination_not_allowed",
-		"upstream_unreachable", "upstream_timeout", "unavailable", "internal", "renewal_failed"}
+		"upstream_unreachable", "upstream_timeout", "unavailable", "internal", "renewal_failed", "consent_required"}
 )
 
 // The attributes of the metric of token requests (M88).
@@ -32,10 +32,18 @@ const (
 	AttrBrokerTokenOutcome = "pandokos.broker.token.outcome" //nolint:gosec // the name of an attribute, not a credential
 )
 
+// AttrBrokerConsentOutcome is the attribute of the metric of the returns of consents (M89).
+const AttrBrokerConsentOutcome = "pandokos.broker.consent.outcome"
+
+// BrokerConsentOutcomes are how a return of a consent ends; "invalid_request" is one whose state is not known.
+var BrokerConsentOutcomes = []string{"connected", "denied", "provider_error", "expired", "connection_changed",
+	"exchange_failed", "unavailable", "invalid_request"}
+
 // The closed values of the metric of token requests: the grants, and "ok" or the class of the failure.
 var (
-	BrokerGrants        = []string{"client_credentials"}
-	BrokerTokenOutcomes = []string{"ok", "invalid_client", "refused", "status", "unreachable", "answer", "egress"}
+	BrokerGrants        = []string{"client_credentials", "authorization_code", "refresh_token", "revocation"}
+	BrokerTokenOutcomes = []string{"ok", "invalid_client", "refused", "status", "unreachable", "answer", "egress",
+		"invalid_grant"}
 )
 
 // BrokerCall is one brokered call as the metrics see it: no field can hold an identifier of a tenant, a caller, a
@@ -88,4 +96,12 @@ func (m *Metrics) TokenRequest(ctx context.Context, grant, outcome string, d tim
 	m.inst.brokerToken.Record(ctx, d.Seconds(), metric.WithAttributes(
 		attribute.String(AttrBrokerGrant, valueOf(BrokerGrants, grant)),
 		attribute.String(AttrBrokerTokenOutcome, valueOf(BrokerTokenOutcomes, outcome))))
+}
+
+// Consent records how the return of a consent ended (M89).
+func (m *Metrics) Consent(ctx context.Context, outcome string) {
+	if m == nil || m.inst == nil {
+		return
+	}
+	m.inst.brokerConsents.Add(ctx, 1, metric.WithAttributes(attribute.String(AttrBrokerConsentOutcome, valueOf(BrokerConsentOutcomes, outcome))))
 }

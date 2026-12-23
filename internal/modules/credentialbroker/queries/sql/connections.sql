@@ -3,11 +3,11 @@
 
 -- name: CreateConnection :one
 INSERT INTO pandokos.connection (tenant_id, name, description, base_url, private, scheme, header_name, username,
-                                 token_url, client_id, client_auth, scopes, enabled, use_all)
-VALUES (sqlc.arg(tenant_id)::uuid, sqlc.arg(name)::text, sqlc.arg(description)::text, sqlc.arg(base_url)::text,
+                                 token_url, client_id, client_auth, scopes, enabled, use_all, application_id)
+VALUES (sqlc.arg(tenant_id)::uuid, sqlc.arg(name)::text, sqlc.arg(description)::text, sqlc.narg(base_url)::text,
         sqlc.arg(private)::boolean, sqlc.arg(scheme)::text, sqlc.narg(header_name)::text, sqlc.narg(username)::text,
         sqlc.narg(token_url)::text, sqlc.narg(client_id)::text, sqlc.narg(client_auth)::text, sqlc.arg(scopes)::text[],
-        sqlc.arg(enabled)::boolean, sqlc.arg(use_all)::boolean)
+        sqlc.arg(enabled)::boolean, sqlc.arg(use_all)::boolean, sqlc.narg(application_id)::uuid)
 RETURNING *;
 
 -- name: GetConnectionByName :one
@@ -19,9 +19,17 @@ SELECT * FROM pandokos.connection c WHERE c.name = sqlc.arg(name)::text FOR UPDA
 
 -- name: ListConnections :many
 SELECT c.* FROM pandokos.connection c
+  LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
   LEFT JOIN pandokos.connection_grant g ON g.connection_id = c.id AND g.settings_version = c.settings_version
+        AND g.application_version IS NOT DISTINCT FROM a.version
  WHERE (sqlc.arg(status)::text = '' OR sqlc.arg(status)::text = CASE
             WHEN NOT c.enabled THEN 'disabled'
+            WHEN c.application_id IS NOT NULL THEN CASE
+                WHEN NOT COALESCE(a.enabled, false) THEN 'no_credential'
+                WHEN g.refresh_id IS NULL AND NOT (g.access_id IS NOT NULL
+                        AND (g.access_expires_at IS NULL OR g.access_expires_at > now())) THEN 'consent_required'
+                WHEN g.failure <> '' THEN 'renewal_failing'
+                ELSE 'ready' END
             WHEN NOT EXISTS (SELECT 1 FROM pandokos.connection_credential k WHERE k.connection_id = c.id)
                 THEN 'no_credential'
             WHEN g.failure <> '' THEN 'renewal_failing'
@@ -43,7 +51,7 @@ SELECT c.* FROM pandokos.connection c
 -- is stored.
 UPDATE pandokos.connection
    SET description = sqlc.arg(description)::text,
-       base_url    = sqlc.arg(base_url)::text,
+       base_url    = sqlc.narg(base_url)::text,
        private     = sqlc.arg(private)::boolean,
        scheme      = sqlc.arg(scheme)::text,
        header_name = sqlc.narg(header_name)::text,
@@ -53,7 +61,8 @@ UPDATE pandokos.connection
        client_auth = sqlc.narg(client_auth)::text,
        scopes      = sqlc.arg(scopes)::text[],
        enabled     = sqlc.arg(enabled)::boolean,
-       use_all     = sqlc.arg(use_all)::boolean
+       use_all     = sqlc.arg(use_all)::boolean,
+       application_id = sqlc.narg(application_id)::uuid
  WHERE id = sqlc.arg(id)::uuid
 RETURNING *;
 

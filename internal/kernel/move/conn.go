@@ -138,6 +138,12 @@ func columns(ctx context.Context, tx pgx.Tx, table string) ([]string, error) {
 	return out, rs.Err()
 }
 
+// The positions in columnsOrganizationSecret that the purpose of a row is made of.
+const (
+	columnOrganizationSecretID      = 1
+	columnOrganizationSecretPurpose = 2
+)
+
 // The columns that the re-wrap of a bundle reads and writes by position, in the order of the schema. The
 // export and the import check them against the catalogue, so that a migration that changes these tables
 // cannot slip past the offline step.
@@ -148,7 +154,9 @@ var (
 	// sign-in provider's, up to the version of its secret.
 	columnsOrganizationWebhook = []string{"organization_id", "url", "enabled", "secret", "secret_key_version", "secret_created_at", "previous_secret", "previous_secret_key_version"}
 	columnsOrganizationSignin  = []string{"organization_id", "issuer", "client_id", "client_auth", "client_secret", "client_secret_key_version"}
-	columnsDestination         = []string{"tenant_id", "id", "name", "description", "url", "event_types", "enabled", "secret", "secret_key_version",
+	// A module's secret: its record and purpose, which the sealed value is bound to, the value and the key version.
+	columnsOrganizationSecret = []string{"organization_id", "id", "purpose", "sealed", "key_version"}
+	columnsDestination        = []string{"tenant_id", "id", "name", "description", "url", "event_types", "enabled", "secret", "secret_key_version",
 		"secret_created_at", "previous_secret", "previous_secret_key_version", "previous_secret_expires_at", "created_at", "updated_at"}
 )
 
@@ -156,7 +164,8 @@ var (
 // positions the tool relies on.
 func checkColumns(ctx context.Context, tx pgx.Tx, parts []Part) error {
 	read := map[string][]string{"tenant_data_key": columnsTenantDataKey, "event_destination": columnsDestination, "organization_kek": columnsOrganizationKEK,
-		"organization_event_webhook": columnsOrganizationWebhook, "organization_signin_provider": columnsOrganizationSignin}
+		"organization_event_webhook": columnsOrganizationWebhook, "organization_signin_provider": columnsOrganizationSignin,
+		"organization_secret": columnsOrganizationSecret}
 	for _, p := range parts {
 		maps.Copy(read, p.Columns)
 	}

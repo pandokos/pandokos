@@ -145,10 +145,12 @@ func TestCatalogue(t *testing.T) {
 		{"connection:rotate", authz.ScopeTenant},
 		{"connection:delete", authz.ScopeTenant},
 		{"connection:use", authz.ScopeTenant},
+		{"organization_oauth_application:read", authz.ScopeOrganization},
+		{"organization_oauth_application:write", authz.ScopeOrganization},
 	}
 	got := authz.Catalogue()
-	if len(got) != 113 {
-		t.Fatalf("%d permissions, want 113 (the 62 before sprint 6.4, its five, the thirteen that sprint 13.1 adds, less the two issuer permissions, plus the nineteen of sprint 13.2 the nine of sprint 13.3 and the two of sprint 13.4, and the five of the credential broker)", len(got))
+	if len(got) != 115 {
+		t.Fatalf("%d permissions, want 115 (the 62 before sprint 6.4, its five, the thirteen that sprint 13.1 adds, less the two issuer permissions, plus the nineteen of sprint 13.2 the nine of sprint 13.3 and the two of sprint 13.4, and the seven of the credential broker)", len(got))
 	}
 	re := regexp.MustCompile(`^[a-z_]+:[a-z_]+$`)
 	seen := map[string]bool{}

@@ -25,6 +25,8 @@ const Name = "credential-broker"
 type Options struct {
 	// PrivateNetworks are credential-broker.private_networks: the networks a private connection may reach.
 	PrivateNetworks []netip.Prefix
+	// RedirectURI is where a consent returns (config.CredentialBroker.RedirectURI); empty, no consent can be started.
+	RedirectURI string
 }
 
 type broker struct{ o Options }
@@ -37,7 +39,8 @@ func (*broker) Permissions() []authz.Permission { return perm.All() }
 func (*broker) Roles() []authz.Role             { return authz.RolesOf(Name) }
 func (*broker) Migrations() fs.FS               { return migrations.FS() }
 func (*broker) Tables() []string {
-	return []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
+	return []string{"connection", "connection_call", "connection_consent", "connection_credential", "connection_grant",
+		"connection_revocation", "connection_service_account", "organization_oauth_application"}
 }
 func (*broker) EventTypes() []outbox.EventType   { return outbox.ReadTypes(events.FS) }
 func (*broker) Sections() []declare.Section      { return cbdeclare.Sections() }
@@ -46,9 +49,13 @@ func (*broker) Lifecycle() module.Lifecycle {
 	return module.Lifecycle{Erase: erase, Move: movePart()}
 }
 
-// Register registers the administration of connections; without the admin role the module does nothing. It never
-// holds an unsealer: nothing of the administration opens a credential.
+// Register registers the hygiene of consents for the worker role and the administration of connections for the
+// admin role. It never holds an unsealer: nothing that it registers opens a credential.
 func (b *broker) Register(k module.Kernel, r module.Registrar) error {
+	if db := k.DB[module.RoleWorker]; db != nil {
+		job := hygiene{db: db, log: k.Logger}
+		r.Job(module.RoleWorker, "Connection hygiene", job.run)
+	}
 	if k.Admin == nil {
 		return nil
 	}
@@ -56,6 +63,7 @@ func (b *broker) Register(k module.Kernel, r module.Registrar) error {
 	if err != nil {
 		return err
 	}
-	r.Admin(cbadmin.New(cbadmin.Options{Base: k.Admin, Sealer: sealer, PrivateNetworks: b.o.PrivateNetworks}).Part())
+	r.Admin(cbadmin.New(cbadmin.Options{Base: k.Admin, Sealer: sealer, PrivateNetworks: b.o.PrivateNetworks, Keys: k.Keys,
+		Consent: cbadmin.ConsentOptions{RedirectURI: b.o.RedirectURI}}).Part())
 	return nil
 }

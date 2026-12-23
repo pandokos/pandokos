@@ -106,3 +106,4 @@ The log, the webhook and its secret travel with the organization when it moves (
 - 2026-12-16: proposed with sprint 13.3.
 - 2026-12-17: amended by sprint 13.4: point 7 decided, the log keeps `events.retention`; the log moves with its organization.
 - 2026-12-18: accepted by the maintainer after review, for release v0.5.0.
+- 2026-12-23: sprint 15.3 adds a kind of secret of an organization beside the webhook's: the rows of `organization_secret` ([ADR 0100](0100-credentials-that-renew-themselves.md)). No event type of the organization is added.

@@ -156,7 +156,7 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 	// WithGateway, and the handler is composed again from what they left).
 	st := &build{
 		base: admin.BaseOptions{Logger: logger, DB: a.Admin, Zones: gwadmin.Zones(zones), PriceDetailRead: perm.PriceListRead},
-		cb:   cbadmin.Options{Sealer: brokerSealer},
+		cb:   cbadmin.Options{Sealer: brokerSealer, Keys: a.Keyring},
 		gw:   gwadmin.Options{Sealer: a.Sealer, Snapshot: genaiprices.Snapshot(), Zones: zones, Ledger: limits.NewLedger(a.Admin), OrganizationLedger: limits.NewOrganizationLedger(a.Admin)},
 	}
 	o := admin.Options{Authenticator: auth, Sealer: kernelSealer, Keyring: a.Keyring}
@@ -558,6 +558,7 @@ func WithBroker(opts credentialbroker.Options) func(*admin.Options) {
 	return func(o *admin.Options) {
 		st := buildOf(o)
 		st.cb.PrivateNetworks = opts.PrivateNetworks
+		st.cb.Consent.RedirectURI = opts.RedirectURI
 		st.dirty = true
 	}
 }

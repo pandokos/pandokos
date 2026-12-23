@@ -628,9 +628,34 @@ of `base_url`, `private` or `scheme`. `createConnection` answers `upgrade_pendin
 | `deleteConnection` | `DELETE .../connections/{connection}` | `connection:delete` |
 | `writeConnectionCredential` | `PUT .../connections/{connection}/credential` | `connection:rotate` |
 | `revokeConnectionCredential` | `DELETE .../connections/{connection}/credential` | `connection:delete` |
+| `startConnectionConsent` | `POST .../connections/{connection}/consent` | `connection:rotate` |
+| `revokeConnectionConsent` | `DELETE .../connections/{connection}/consent` | `connection:delete` |
 
-The CLI has a command for each: `pandokos connection list|get|create|update|delete|set-credential|revoke-credential`.
+| `listTenantOAuthApplications` | `GET /v1/tenants/{tenant}/oauth-applications` | `connection:read` |
+
+The CLI has a command for each operation on a connection:
+`pandokos connection list|get|create|update|delete|set-credential|revoke-credential|consent|revoke-consent`;
+`pandokos connection applications` lists the OAuth applications that a connection of the tenant can name.
+
+A connection of type `oauth2_authorization_code` names an application and states no `base_url`: it shows the
+application's. It has no credential (`.../credential` answers `invalid_state`): a person consents at the address
+that `startConnectionConsent` answers, once, within ten minutes, and the connection is `consent_required` until
+then. Starting needs `credential-broker.oauth.public_origin`
+([configuration](../operations/configuration.md)).
 The [connections guide](../operations/connections.md) describes the members, the rules and the errors.
+
+An **OAuth application** is what an organization registered at an external service: one API, with one set of
+scopes, for every tenant. The organization manages it under `/v1/organizations/{organization}/oauth-applications`;
+`client_secret` is write-only. The CLI has
+`pandokos organization oauth-application list|get|set|delete`; `set` reads the secret from
+`--client-secret-file FILE` or standard input.
+
+| Operation | Method and path | Permission |
+|---|---|---|
+| `listOrganizationOAuthApplications` | `GET /v1/organizations/{organization}/oauth-applications` | `organization_oauth_application:read` |
+| `getOrganizationOAuthApplication` | `GET .../oauth-applications/{name}` | `organization_oauth_application:read` |
+| `putOrganizationOAuthApplication` | `PUT .../oauth-applications/{name}` | `organization_oauth_application:write` |
+| `deleteOrganizationOAuthApplication` | `DELETE .../oauth-applications/{name}` | `organization_oauth_application:write` |
 
 ### Token issuers and subject mappings
 

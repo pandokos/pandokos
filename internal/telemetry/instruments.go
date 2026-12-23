@@ -53,6 +53,7 @@ const (
 	nameBrokerActive    = "pandokos.broker.calls.active"
 	nameBrokerEchoes    = "pandokos.broker.echo_removed"
 	nameBrokerToken     = "pandokos.broker.token.duration" //nolint:gosec // the name of an instrument, not a credential
+	nameBrokerConsents  = "pandokos.broker.consents"
 )
 
 // Attribute lists shared by several instruments.
@@ -179,6 +180,7 @@ var catalogue = []InstrumentSpec{
 	spec(nameBrokerActive, "UD", "{call}", "Brokered calls in flight."),
 	spec(nameBrokerEchoes, "C", "{header}", "Headers of the answers of external APIs removed because they held the credential."),
 	spec(nameBrokerToken, "H", "s", "The time of one token request of a connection, by grant and by outcome: ok or the class of the failure.", AttrBrokerGrant, AttrBrokerTokenOutcome),
+	spec(nameBrokerConsents, "C", "{consent}", "Returns of consents, by how they ended.", AttrBrokerConsentOutcome),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.

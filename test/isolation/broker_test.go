@@ -22,8 +22,8 @@ var brokerTables = []string{"connection", "connection_call", "connection_credent
 var brokerGrants = map[string]map[string][]string{
 	"connection": {
 		"pandokos_gateway": {"SELECT"},
-		"pandokos_admin": {"DELETE", "INSERT(base_url,client_auth,client_id,description,enabled,header_name,name,private,scheme,scopes,tenant_id,token_url,use_all,username)", "SELECT",
-			"UPDATE(base_url,client_auth,client_id,description,enabled,header_name,private,scheme,scopes,token_url,use_all,username)"},
+		"pandokos_admin": {"DELETE", "INSERT(application_id,base_url,client_auth,client_id,description,enabled,header_name,name,private,scheme,scopes,tenant_id,token_url,use_all,username)", "SELECT",
+			"UPDATE(application_id,base_url,client_auth,client_id,description,enabled,header_name,private,scheme,scopes,token_url,use_all,username)"},
 		"pandokos_worker": {"DELETE", "SELECT"},
 	},
 	"connection_call": {
@@ -38,7 +38,7 @@ var brokerGrants = map[string]map[string][]string{
 	},
 	"connection_grant": {
 		"pandokos_gateway": {"DELETE", "INSERT", "SELECT", "UPDATE"},
-		"pandokos_admin": {"DELETE", "SELECT(access_expires_at,access_id,access_obtained_at,connection_id,failed_at,failure,failures,key_version,lease_token,lease_until,retry_at,scope,settings_version,tenant_id,updated_at)",
+		"pandokos_admin": {"DELETE", "SELECT(access_expires_at,access_id,access_obtained_at,application_version,connection_id,consented_at,failed_at,failure,failures,key_version,lease_token,lease_until,refresh_id,retry_at,scope,settings_version,tenant_id,updated_at)",
 			"UPDATE(failed_at,failure,failures,retry_at)"},
 	},
 	"connection_service_account": {
@@ -139,6 +139,54 @@ func TestBrokerTablesIsolation(t *testing.T) {
 			if after := snapshot(t, super, tbl, b); after != before {
 				t.Fatalf("%s: tenant B's rows of %s changed", role, tbl)
 			}
+		}
+	}
+}
+
+// T-1656 and T-1657, second half: the four tables of the applications, the consent and the revocation are in the
+// schema and in the spec, and the lint finds nothing about them. The two of a tenant: who holds anything on them
+// and that a session sees only its own rows. The two of an organization are read in its session (T-1812, T-1818).
+func TestBrokerConsentTables(t *testing.T) {
+	t.Parallel()
+	spec := DefaultSpec()
+	roles := map[string][]string{
+		"connection_consent":    {"pandokos_admin", "pandokos_gateway"},
+		"connection_revocation": {"pandokos_admin", "pandokos_gateway", "pandokos_worker"},
+	}
+	d := dbtest.NewMigrated(t)
+	conn := d.Super(t)
+	for _, tbl := range []string{"connection_consent", "connection_revocation", "organization_oauth_application", "organization_secret"} {
+		var exists bool
+		if err := conn.QueryRow(ctx(t), `SELECT to_regclass('pandokos.' || $1) IS NOT NULL`, tbl).Scan(&exists); err != nil {
+			t.Fatal(err)
+		}
+		if !exists {
+			t.Errorf("there is no table pandokos.%s", tbl)
+		}
+		if _, ok := spec.Grants[tbl]; !ok {
+			t.Errorf("the spec has no grants of %s", tbl)
+		}
+	}
+	for tbl, want := range roles {
+		var got []string
+		for role := range spec.Grants[tbl] {
+			got = append(got, role)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("the spec grants %s to %v, want %v", tbl, got, want)
+		}
+		if _, ok := spec.Fixtures[tbl]; !ok {
+			t.Errorf("the spec has no fixture for %s", tbl)
+		}
+	}
+	findings, err := Lint(ctx(t), conn, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range findings {
+		if s := f.Object + " " + f.Detail; strings.Contains(s, "connection") || strings.Contains(s, "oauth") || strings.Contains(s, "organization_secret") {
+			t.Errorf("%s %s: %s", f.Rule, f.Object, f.Detail)
 		}
 	}
 }

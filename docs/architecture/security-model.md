@@ -410,6 +410,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Token address of a connection, written by a tenant | `connection.CanonicalEndpointURL` | `connection.FuzzEndpointURL` |
 | Answer of a token endpoint | `oauth` (the reading of an answer) | `oauth.FuzzTokenAnswer` |
 | Path and query of a brokered call, written by a caller | `call.parseTarget` | `call.FuzzTarget` |
+| Query of the return of a consent, written by whoever reaches the address | `call.parseReturn` | `call.FuzzParseReturn` |
 | Address a name resolved to | `egress.Classify` | `egress.FuzzClassify` |
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |
 | Roles and grants (data of the database, reached by the API) | `authz` (`Effective`) | `authz.FuzzEffective` |
@@ -417,7 +418,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | A row of a move bundle's file (text of the bulk copy format, not network input; kept) | `move.decodeField` | `move.FuzzCopyText` |
 | Stored password hash (not network input; kept) | `password.parse` (reached through the hasher's verification) | `password.FuzzParsePHC` |
 
-Not fuzzed, with the reason: a provider's error body and a webhook receiver's answer (never parsed: passed through or discarded); the answer of a credential validation (the status only); the trace context (parsed by the OpenTelemetry propagator after authentication and never used in a decision); the declarative file and the configuration (a local file of the operator, bounded by `declare.checkNode`); multipart bodies (no route accepts one).
+Not fuzzed, with the reason: a provider's error body and a webhook receiver's answer (never parsed: passed through or discarded); the answer of a credential validation (the status only); the trace context (parsed by the OpenTelemetry propagator after authentication and never used in a decision); the declarative file and the configuration (a local file of the operator, bounded by `declare.checkNode`); multipart bodies (no route accepts one); the answer of a revocation endpoint (only its status is read).
 
 ## Replay exposure
 
@@ -621,6 +622,22 @@ A connection with client credentials also names a token address, to which the ga
 address is, no redirect is followed, the exchange is bounded in time and size, and `error_description` is never read.
 The access token it obtains is sealed with the tenant's data key under a record of its own; the administration role
 cannot select it, and a change of what it was obtained for discards it.
+
+A connection of an OAuth application holds no address and no secret: the organization chooses them all, a tenant's
+session reads them only through functions bound to its own organization, and the client secret, sealed under the
+organization's key, is opened by the gateway role alone. **The return of a consent** (`GET /-/oauth/callback`) is the
+one entry of the data plane without a Pandokos credential that a browser reaches. What answers each threat:
+
+| Threat | Answer |
+|---|---|
+| Forging a return, binding an attacker's account to a connection | The state holds 256 random bits, kept hashed, valid once and ten minutes, and the code is bound to it by PKCE. Residual: whoever obtains the authorization address in time decides the account; the caller binds the browser |
+| Open redirect | Only for a state that exists, to the address stored by an authenticated holder of `connection:rotate` |
+| Learning or using a tenant's identifier through the state | The state begins with the identifier of the tenant, in whose session alone the return works: it authorizes nothing, and an identifier of no active tenant gets the answer of an unknown state |
+| A code, a token or a client secret sent to an address an attacker chose | No tenant sets an address; a code goes only to the token address of the application at the version the consent started at |
+| Replay, reflection, flood | Single use of state and code; nothing of the request is answered; the form is checked before the database, sixteen at a time |
+| A tenant using the application against a person | Audited in the tenant's log; the application's `enabled` stops it |
+
+Residuals of renewal, consent and revocation are in ADR 0100.
 
 ## Credentials issued by Pandokos
 

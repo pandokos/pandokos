@@ -16,6 +16,12 @@ const (
 	Use    = "connection:use"
 )
 
+// The permissions of the organization scope, over the OAuth applications of an organization.
+const (
+	OAuthApplicationRead  = "organization_oauth_application:read"
+	OAuthApplicationWrite = "organization_oauth_application:write"
+)
+
 // Owner is the name of the module that declares the permissions.
 const Owner = "credential-broker"
 
@@ -25,6 +31,8 @@ var all = []authz.Permission{
 	{Name: Rotate, Description: "Writing and replacing the credential of a connection", Scope: authz.ScopeTenant, Rank: 1140, Roles: []string{authz.RoleCredentialManager}},
 	{Name: Delete, Description: "Revoking the credential of a connection; deleting a connection", Scope: authz.ScopeTenant, Rank: 1150, Roles: []string{authz.RoleCredentialManager}},
 	{Name: Use, Description: "Calling an external API through a connection that admits the account", Scope: authz.ScopeTenant, Rank: 1160, Roles: []string{RoleUser}},
+	{Name: OAuthApplicationRead, Description: "Reading and listing the OAuth applications of an organization", Scope: authz.ScopeOrganization, Rank: 1170},
+	{Name: OAuthApplicationWrite, Description: "Creating, changing and deleting an OAuth application of an organization", Scope: authz.ScopeOrganization, Rank: 1180},
 }
 
 // RoleUser is the built-in role that lets a program use the module: what enables a service account to call

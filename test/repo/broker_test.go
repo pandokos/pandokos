@@ -25,15 +25,27 @@ const (
 )
 
 var (
-	brokerTableNames  = []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
-	brokerPermissions = []string{"connection:read", "connection:write", "connection:rotate", "connection:delete", "connection:use"}
-	brokerOperations  = map[string]string{
+	brokerTableNames = []string{"connection", "connection_call", "connection_consent", "connection_credential", "connection_grant", "connection_revocation",
+		"connection_service_account", "organization_oauth_application"}
+	// The functions of the database that a statement of the broker may call.
+	brokerFunctions = []string{"uuid_v7", "tenant_oauth_applications", "tenant_oauth_application", "oauth_application_client",
+		"connection_consent_record", "connection_grant_revoke", "connection_revocation_take",
+		"connection_revocation_finish", "connection_hygiene"}
+	brokerPermissions = []string{"connection:read", "connection:write", "connection:rotate", "connection:delete", "connection:use",
+		"organization_oauth_application:read", "organization_oauth_application:write"}
+	brokerOperations = map[string]string{
 		"listConnections": "connection:read", "createConnection": "connection:write", "getConnection": "connection:read",
 		"updateConnection": "connection:write", "deleteConnection": "connection:delete",
 		"writeConnectionCredential": "connection:rotate", "revokeConnectionCredential": "connection:delete",
+		"startConnectionConsent": "connection:rotate", "revokeConnectionConsent": "connection:delete",
+		"listTenantOAuthApplications": "connection:read", "listOrganizationOAuthApplications": "organization_oauth_application:read",
+		"getOrganizationOAuthApplication": "organization_oauth_application:read", "putOrganizationOAuthApplication": "organization_oauth_application:write",
+		"deleteOrganizationOAuthApplication": "organization_oauth_application:write",
 	}
-	brokerActions = []string{"connection.create", "connection.update", "connection.delete", "connection_credential.write", "connection_credential.revoke"}
-	brokerSchemes = []string{"api_key_header", "bearer", "basic", "oauth2_client_credentials"}
+	brokerActions = []string{"connection.create", "connection.update", "connection.delete", "connection_credential.write", "connection_credential.revoke",
+		"connection_consent.start", "connection_consent.complete", "connection_consent.revoke", "connection_consent.revoke_service",
+		"organization_oauth_application.create", "organization_oauth_application.update", "organization_oauth_application.delete"}
+	brokerSchemes = []string{"api_key_header", "bearer", "basic", "oauth2_client_credentials", "oauth2_authorization_code"}
 )
 
 // TestBrokerMatchesTheMap is T-R152 (T-R138 extended to two modules): the list of the binary and the ownership map
@@ -109,14 +121,14 @@ func TestBrokerStatements(t *testing.T) {
 	if len(queries) == 0 {
 		t.Fatalf("%s/queries/sql has no statement", brokerDir)
 	}
-	if files, _ := filepath.Glob(filepath.Join(root(t), brokerDir, "queries/sql/*.sql")); len(files) != 3 {
-		t.Errorf("%d query files, want 3", len(files))
+	if files, _ := filepath.Glob(filepath.Join(root(t), brokerDir, "queries/sql/*.sql")); len(files) != 4 {
+		t.Errorf("%d query files, want 4", len(files))
 	}
 	named := map[string]bool{}
 	for _, s := range all {
 		for _, g := range reTableRef.FindAllStringSubmatch(s, -1) {
 			named[g[1]] = true
-			if !slices.Contains(brokerTableNames, g[1]) && g[1] != "uuid_v7" {
+			if !slices.Contains(brokerTableNames, g[1]) && !slices.Contains(brokerFunctions, g[1]) {
 				t.Errorf("a statement of the broker names pandokos.%s:\n%s", g[1], s)
 			}
 		}
@@ -131,8 +143,8 @@ func TestBrokerStatements(t *testing.T) {
 	}
 }
 
-// TestBrokerMigrations is T-R154: one sequence without a gap over three directories, 0028, 0030 and 0032 in the broker's and 0029 and 0031 in the
-// kernel's, and
+// TestBrokerMigrations is T-R154: one sequence without a gap over three directories, 0028, 0030, 0032 and 0034 in the broker's and 0029, 0031 and
+// 0033 in the kernel's, and
 // sqlc.yaml with three entries that share one schema list.
 func TestBrokerMigrations(t *testing.T) {
 	files := contractReadMigrations(t, contractMap(t))
@@ -140,7 +152,7 @@ func TestBrokerMigrations(t *testing.T) {
 	for _, f := range files {
 		versions[f.version] = f.owner + "/" + f.name
 	}
-	for v := 1; v <= 32; v++ {
+	for v := 1; v <= 34; v++ {
 		if versions[v] == "" {
 			t.Errorf("version %d has no file", v)
 		}
@@ -159,6 +171,12 @@ func TestBrokerMigrations(t *testing.T) {
 	}
 	if got := versions[32]; got != brokerName+"/0032_renewing_credentials.sql" {
 		t.Errorf("version 32 is %q, want %s/0032_renewing_credentials.sql", got, brokerName)
+	}
+	if got := versions[33]; got != "kernel/0033_organization_secrets.sql" {
+		t.Errorf("version 33 is %q, want kernel/0033_organization_secrets.sql", got)
+	}
+	if got := versions[34]; got != brokerName+"/0034_oauth_applications.sql" {
+		t.Errorf("version 34 is %q, want %s/0034_oauth_applications.sql", got, brokerName)
 	}
 	var conf struct {
 		SQL []struct {
@@ -241,11 +259,13 @@ func TestBrokerHandlesOneSecret(t *testing.T) {
 	for _, rel := range contractSources(t, brokerDir) {
 		f := contractParse(t, rel, 0)
 		for _, p := range contractImports(f) {
-			if filepath.ToSlash(filepath.Dir(rel)) == brokerDir+"/oauth" && (strings.HasSuffix(p, "/internal/kernel/store") || strings.HasSuffix(p, "/internal/kernel/vault")) {
+			dir := filepath.ToSlash(filepath.Dir(rel))
+			if (dir == brokerDir+"/oauth" || dir == brokerDir+"/application") && (strings.HasSuffix(p, "/internal/kernel/store") || strings.HasSuffix(p, "/internal/kernel/vault")) {
 				t.Errorf("%s imports %s", rel, p)
 			}
 			// The brokered call hands the certificates of the caller's connection to the authenticator.
-			if p == "crypto/x509" && filepath.ToSlash(filepath.Dir(rel)) == brokerDir+"/call" {
+			// The state and the verifier of a consent are drawn by oauth.
+			if p == "crypto/x509" && dir == brokerDir+"/call" || p == "crypto/rand" && dir == brokerDir+"/oauth" {
 				continue
 			}
 			if p == "crypto" || strings.HasPrefix(p, "crypto/") && p != "crypto/sha256" || strings.HasPrefix(p, "golang.org/x/crypto") {
@@ -281,10 +301,11 @@ func TestBrokerHandlesOneSecret(t *testing.T) {
 	}
 	slices.Sort(reveals)
 	reveals = slices.Compact(reveals)
-	// The functions of oauth that write a request are do and ClientCredentials, the one that calls it.
+	// The functions of oauth that write a request are do and those that call it; the challenge of a verifier is
+	// made there too.
 	written := 0
 	reveals = slices.DeleteFunc(reveals, func(r string) bool {
-		if r != brokerDir+"/oauth.do" && r != brokerDir+"/oauth.ClientCredentials" {
+		if !slices.Contains([]string{"do", "ClientCredentials", "Exchange", "Refresh", "Revoke", "Challenge"}, strings.TrimPrefix(r, brokerDir+"/oauth.")) {
 			return false
 		}
 		written++
@@ -374,7 +395,8 @@ func TestBrokerRecord(t *testing.T) {
 // brokerCodes are the codes of the errors of a brokered call.
 var brokerCodes = []string{call.CodeUnauthenticated, call.CodeInvalidRequest, call.CodeNotFound, call.CodeTenantSuspended, call.CodeForbidden,
 	call.CodeConnectionNotFound, call.CodeConnectionDisabled, call.CodeNoCredential, call.CodeRequestTooLarge, call.CodeDestinationNotAllowed,
-	call.CodeUpstreamUnreachable, call.CodeUpstreamTimeout, call.CodeUnavailable, call.CodeInternal, call.CodeRenewalFailed}
+	call.CodeUpstreamUnreachable, call.CodeUpstreamTimeout, call.CodeUnavailable, call.CodeInternal, call.CodeRenewalFailed,
+	call.CodeConsentRequired}
 
 // adr0099 is the text of the record of the brokered call, empty when it is not there.
 func adr0099(t *testing.T) string {
