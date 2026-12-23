@@ -33,6 +33,11 @@ func TestIdentityAudit(t *testing.T) {
 		"base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil); r.Status != http.StatusCreated {
 		t.Fatalf("creating the connection: %d %s", r.Status, r.Body)
 	}
+	// Something for the revocation to destroy: one that finds nothing to do writes no row.
+	if r := api.Do(t, http.MethodPut, "/v1/tenants/"+tid+"/connections/audited-oversight/credential", api.OwnerKey(t, tid),
+		map[string]any{"secret": "a value of the audited connection"}, nil); r.Status != http.StatusOK {
+		t.Fatalf("writing its credential: %d %s", r.Status, r.Body)
+	}
 
 	var created, mapping, userID, action, issuerToDelete string
 	steps := []struct {

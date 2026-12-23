@@ -390,10 +390,20 @@ var platformAndSelf = map[string]string{
 	"putOrganizationSigninProvider":        "organization",
 	"deleteOrganizationSigninProvider":     "organization",
 	// Sprint 15.3: the OAuth applications of an organization.
-	"listOrganizationOAuthApplications":  "organization",
-	"getOrganizationOAuthApplication":    "organization",
-	"putOrganizationOAuthApplication":    "organization",
-	"deleteOrganizationOAuthApplication": "organization",
+	"listOrganizationOAuthApplications": "organization",
+	"getOrganizationOAuthApplication":   "organization",
+	// Sprint 15.4: the oversight of connections and the connections of an application.
+	"listOrganizationOAuthApplicationConnections": "organization",
+	"listOrganizationTenantConnections":           "organization",
+	"getOrganizationTenantConnection":             "organization",
+	"disableOrganizationTenantConnection":         "organization",
+	"revokeOrganizationTenantConnection":          "organization",
+	"listTenantConnections":                       "platform",
+	"getTenantConnection":                         "platform",
+	"disableTenantConnection":                     "platform",
+	"revokeTenantConnection":                      "platform",
+	"putOrganizationOAuthApplication":             "organization",
+	"deleteOrganizationOAuthApplication":          "organization",
 
 	// Sprint 13.2: identity. The platform makes the operations on its own accounts and mappings, on the conversion of an
 	// issuer and on the administrators of an organization; an organization makes those on its accounts, issuers, mappings,
