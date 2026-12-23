@@ -163,7 +163,7 @@ func (s *Store) UpdateSettings(ctx context.Context, t tenant.ID, c SettingsChang
 	audit func(ctx context.Context, tx store.Tx, before, after Settings) error,
 ) (out Settings, err error) {
 	err = s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-		if _, err := tx.Exec(ctx, lockTimeout); err != nil {
+		if err := queries.New(tx).SetLockTimeout(ctx); err != nil {
 			return err
 		}
 		q := queries.New(tx)

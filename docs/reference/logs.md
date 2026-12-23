@@ -37,7 +37,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `binary_schema_version` | integer | The schema version this binary was built for: the number of its migrations. |
 | `cache` | string | The cache that was flushed. |
 | `cell` | string | The name of the cell (`tenancy.cell_name`); empty when the cell has none. |
-| `cause` | string | The class of a failure of the vault (`kek_unavailable`, a key-encryption key version the configuration does not provide; `kek_provider_unavailable`, a key service that cannot answer now; `data_key_unwrap`; `kek_replaced`), or the step of the event relay that failed. |
+| `cause` | string | The class of a failure of the vault (`kek_unavailable`, a key-encryption key version the configuration does not provide; `kek_provider_unavailable`, a key service that cannot answer now; `data_key_unwrap`; `kek_replaced`), why a sealed value of the token vault is unreadable (`authentication`, `binding`), or the step of the event relay that failed. |
 | `check` | string | The name of a readiness check. |
 | `class` | string | The class of a failed fetch. |
 | `commit` | string | The build commit. |
@@ -1461,6 +1461,8 @@ A request to analyze texts failed with `outcome`; `status` is the HTTP status of
 
 ## Pseudonymization
 
+The lines of the token vault. None holds a scope, a token, an identifier or a value.
+
 ### `pseudonymization refused`
 
 Level: warn
@@ -1473,11 +1475,11 @@ An operation of the token vault was refused: `code` is the problem code of the a
 Level: warn
 Fields: `request_id`, `constraint`
 
-A write of a scope was refused by a unique constraint twice and the call answered `scope_busy`; `constraint` is the name of the constraint. It should not happen: report it.
+A unique constraint refused a write of the vault although the scope was locked, and the write was run once more; a second refusal answers `503` `scope_busy`. The writes of a scope are serialised, so report the line with the name of the constraint.
 
 ### `pseudonymization entry unreadable`
 
 Level: error
 Fields: `request_id`, `cause`
 
-A stored value of the token vault did not open and the call failed: `cause` is `authentication` (the value or its key is not the one that sealed it) or `binding` (the value was not sealed for the row that holds it).
+A stored value of the vault was not restored and the request failed. `authentication`: the sealed value does not open with the tenant's data key; `binding`: it opens, and is not the value of the row that holds it. Check the vault and the database for a partial restore of rows.

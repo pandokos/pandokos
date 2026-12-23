@@ -28,3 +28,7 @@ UPDATE pandokos.pseudonymization_settings
        default_similar_words = sqlc.arg(default_similar_words)::boolean,
        unused_retention_days = sqlc.narg(unused_retention_days)::integer,
        updated_at = now();
+
+-- name: SetLockTimeout :exec
+-- The wait for a row lock of the transaction: two seconds.
+SELECT set_config('lock_timeout', '2s', true);

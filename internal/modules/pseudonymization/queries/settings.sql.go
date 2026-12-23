@@ -82,6 +82,16 @@ func (q *Queries) LockSettings(ctx context.Context, tenantID pgtype.UUID) (LockS
 	return i, err
 }
 
+const setLockTimeout = `-- name: SetLockTimeout :exec
+SELECT set_config('lock_timeout', '2s', true)
+`
+
+// The wait for a row lock of the transaction: two seconds.
+func (q *Queries) SetLockTimeout(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, setLockTimeout)
+	return err
+}
+
 const setNameKeyVersion = `-- name: SetNameKeyVersion :exec
 UPDATE pandokos.pseudonymization_settings SET name_key_version = $1::integer, updated_at = now()
 `

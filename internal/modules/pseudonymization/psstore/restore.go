@@ -71,7 +71,7 @@ func (s *Store) Restore(ctx context.Context, t tenant.ID, name string, refs []sc
 			return Meta{}, nil, translate(err)
 		}
 		err = s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-			if _, err := tx.Exec(ctx, lockTimeout); err != nil {
+			if err := queries.New(tx).SetLockTimeout(ctx); err != nil {
 				return err
 			}
 			q := queries.New(tx)

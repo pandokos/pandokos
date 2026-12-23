@@ -98,7 +98,7 @@ func (s *Store) writing(ctx context.Context, t tenant.ID, name string, create bo
 			return err
 		}
 		return s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-			if _, err := tx.Exec(ctx, lockTimeout); err != nil {
+			if err := queries.New(tx).SetLockTimeout(ctx); err != nil {
 				return err
 			}
 			row, created, err := s.lock(ctx, queries.New(tx), t, k, create)
@@ -212,7 +212,7 @@ func (s *Store) TouchUsed(ctx context.Context, t tenant.ID, read Meta, used []sc
 		return nil
 	}
 	return translate(s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-		if _, err := tx.Exec(ctx, lockTimeout); err != nil {
+		if err := queries.New(tx).SetLockTimeout(ctx); err != nil {
 			return err
 		}
 		return s.touch(ctx, queries.New(tx), ids)

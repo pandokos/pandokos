@@ -78,7 +78,7 @@ func (s *Store) Expire(ctx context.Context, t tenant.ID, scopeID string, days in
 		return 0, nil
 	}
 	err = s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-		if _, err := tx.Exec(ctx, lockTimeout); err != nil {
+		if err := queries.New(tx).SetLockTimeout(ctx); err != nil {
 			return err
 		}
 		q := queries.New(tx)

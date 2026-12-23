@@ -19,8 +19,6 @@ import (
 )
 
 const (
-	// lockTimeout is the longest wait for a lock of a row, as PostgreSQL reads it.
-	lockTimeout = "SET LOCAL lock_timeout = '2s'"
 	// tries is how often a read, or a set of locks, is tried when what it reads changes under it.
 	tries = 3
 	// writeTries is how often a write is run when a unique constraint refuses it.

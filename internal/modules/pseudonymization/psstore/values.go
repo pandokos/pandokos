@@ -28,14 +28,14 @@ const (
 )
 
 // token is what a row says it holds.
-type token struct {
+type rowToken struct {
 	kind           string
 	label          string
 	number         int
 	asNumber, part bool
 }
 
-func (t token) marks() []byte {
+func (t rowToken) marks() []byte {
 	m := []byte("--")
 	if t.asNumber {
 		m[0] = 'n'
@@ -47,7 +47,7 @@ func (t token) marks() []byte {
 }
 
 // head is the part of a plaintext that names the token.
-func (t token) head(version byte) []byte {
+func (t rowToken) head(version byte) []byte {
 	b := []byte{version}
 	b = append(append(b, t.kind...), 0)
 	b = append(append(b, t.label...), 0)
@@ -65,7 +65,7 @@ func identityOf(kind canon.Kind, mode canon.Mode, shown string) string {
 }
 
 // plaintext is what is sealed for an entry.
-func plaintext(t token, mode canon.Mode, key, shown string) []byte {
+func plaintext(t rowToken, mode canon.Mode, key, shown string) []byte {
 	if identityOf(canon.Kind(t.kind), mode, shown) == key {
 		return append(t.head(plainText), shown...)
 	}
@@ -75,7 +75,7 @@ func plaintext(t token, mode canon.Mode, key, shown string) []byte {
 
 // bound reads a plaintext and compares the token it holds with that of the row. It gives the key of identity and
 // the text to restore.
-func bound(t token, mode canon.Mode, plain []byte) (key, shown string, ok bool) {
+func bound(t rowToken, mode canon.Mode, plain []byte) (key, shown string, ok bool) {
 	if len(plain) == 0 {
 		return "", "", false
 	}
@@ -100,7 +100,7 @@ func bound(t token, mode canon.Mode, plain []byte) (key, shown string, ok bool) 
 
 // lookupMessage is the message whose fingerprint is the blind index of an entry: the scope is in it, so that one
 // value has another index in another scope.
-func lookupMessage(scopeID [16]byte, t token, key string) []byte {
+func lookupMessage(scopeID [16]byte, t rowToken, key string) []byte {
 	b := append([]byte{0x01}, scopeID[:]...)
 	b = append(append(b, t.kind...), 0)
 	b = append(append(b, t.label...), 0)
@@ -112,7 +112,7 @@ func lookupMessage(scopeID [16]byte, t token, key string) []byte {
 func nameMessage(name string) []byte { return append([]byte{0x02}, name...) }
 
 // open opens the sealed value of an entry.
-func (s *Store) open(ctx context.Context, tid tenant.ID, id string, keyVersion int32, sealed []byte, t token, mode canon.Mode) (key, shown string, err error) {
+func (s *Store) open(ctx context.Context, tid tenant.ID, id string, keyVersion int32, sealed []byte, t rowToken, mode canon.Mode) (key, shown string, err error) {
 	if s.keysErr != nil {
 		return "", "", s.keysErr
 	}
@@ -136,6 +136,6 @@ func (s *Store) unreadable(ctx context.Context, cause string) error {
 	return ErrIntegrity
 }
 
-func tokenOf(ref scope.Ref, asNumber, part bool) token {
-	return token{kind: string(ref.Kind), label: ref.Label, number: ref.Number, asNumber: asNumber, part: part}
+func tokenOf(ref scope.Ref, asNumber, part bool) rowToken {
+	return rowToken{kind: string(ref.Kind), label: ref.Label, number: ref.Number, asNumber: asNumber, part: part}
 }

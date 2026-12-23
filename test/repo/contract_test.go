@@ -175,6 +175,9 @@ func TestModuleMatchesTheMap(t *testing.T) {
 	}
 }
 
+// pseudonymizationMoveCheck is the check of the vault's values in a bundle; only its store may import the vault.
+const pseudonymizationMoveCheck = "internal/modules/pseudonymization/psstore/movecheck.go"
+
 // The rule of §5.13: the kernel's statements name no table of a module; a module writes only its own
 // tables; it reads, besides its own, the kernel tables its rows point at (a literal: adding to it is a
 // decision of the maintainer).
@@ -699,7 +702,7 @@ func TestKeysStayInTheKernel(t *testing.T) {
 	for _, rel := range contractSources(t, "internal/modules") {
 		f := contractParse(t, rel, 0)
 		// The broker's check of a bundle of a move is the other place that is handed a data key (sprint 15.4).
-		moveCheck := rel == brokerMoveCheck
+		moveCheck := rel == brokerMoveCheck || rel == pseudonymizationMoveCheck
 		name := names[strings.Split(strings.TrimPrefix(rel, "internal/modules/"), "/")[0]]
 		if name == "" {
 			t.Errorf("%s is in no package of a module of the map", rel)

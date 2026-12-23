@@ -391,7 +391,7 @@ func TestStoreIsTheOnlyDatabaseAccess(t *testing.T) {
 			// Sprint 14.3: the gateway's part of the move (gwmove) runs statements of its own in the same transaction.
 			tenantMove := strings.HasPrefix(rel, "internal/kernel/move/") || strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/")
 			// Sprint 14.3: the gateway's statements are generated in its own package, as the kernel's are in internal/kernel/store/queries.
-			generated := strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") || strings.HasPrefix(rel, "internal/modules/credentialbroker/queries/")
+			generated := strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") || strings.HasPrefix(rel, "internal/modules/credentialbroker/queries/") || strings.HasPrefix(rel, "internal/modules/pseudonymization/queries/")
 			if !strings.HasPrefix(rel, "internal/kernel/store/") && !tenantMove && !generated && strings.Contains(text, `"github.com/jackc/pgx`) {
 				t.Errorf("%s imports the database driver; only internal/kernel/store, internal/kernel/move, internal/modules/llmgateway/gwmove and the modules' queries may", rel)
 			}

@@ -70,7 +70,7 @@ func checkEntry(r move.Row, d vault.Domain, open func(d vault.Domain, keyVersion
 		return errors.New(anEntry + " of the bundle does not open with its data key")
 	}
 	defer clear(plain)
-	t := token{kind: string(fields["kind"].Text), label: string(fields["label"].Text), number: number,
+	t := rowToken{kind: string(fields["kind"].Text), label: string(fields["label"].Text), number: number,
 		asNumber: string(fields["as_number"].Text) == "t", part: string(fields["part"].Text) == "t"}
 	if _, _, ok := bound(t, canon.Normalized, plain); !ok {
 		return errors.New(anEntry + " of the bundle does not hold the token of its row")
