@@ -3,6 +3,7 @@ package credentialbroker
 import (
 	"io/fs"
 	"net/netip"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
@@ -27,6 +28,8 @@ type Options struct {
 	PrivateNetworks []netip.Prefix
 	// RedirectURI is where a consent returns (config.CredentialBroker.RedirectURI); empty, no consent can be started.
 	RedirectURI string
+	// CallRecordRetention is credential-broker.call.record_retention: how long the records of calls are kept.
+	CallRecordRetention time.Duration
 }
 
 type broker struct{ o Options }
