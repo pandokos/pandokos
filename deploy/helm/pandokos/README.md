@@ -11,3 +11,10 @@ Brokered calls through connections (`config.credential-broker.call.enabled`,
 [connections guide](../../../docs/operations/connections.md#10-calling-through-a-connection)) leave from the gateway
 pods, so the egress of the gateway role must allow every destination, the private networks included: the internet rule
 opens port 443 outside the private ranges only, and anything else goes in `networkPolicy.egress.extra.gateway`.
+
+The recognizer of personal data (`recognizer.enabled`, off by default) is a sidecar of the pods that serve the
+gateway, reached on the loopback address: it adds no flow that leaves the pod, so the network policies are the
+same. It needs 600 MiB of memory in each of those pods. A recognizer elsewhere is
+`config.pseudonymization.recognizer` with an `https` address and a client certificate mounted with `extraVolumes`;
+it is allowed for in `networkPolicy.egress.extra`. See the
+[recognizer guide](../../../docs/operations/recognizer.md).

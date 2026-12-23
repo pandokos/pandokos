@@ -90,6 +90,17 @@ app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 {{- end -}}
 
+{{/* The image of the recognizer, chosen as the image is. */}}
+{{- define "pandokos.recognizerImage" -}}
+{{- with .Values.recognizer.image -}}
+{{- if .digest -}}
+{{ .repository }}@{{ .digest }}
+{{- else -}}
+{{ .repository }}:{{ default $.Chart.AppVersion .tag }}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/* The security context of every container: nothing weaker is configurable. */}}
 {{- define "pandokos.containerSecurityContext" -}}
 runAsNonRoot: true

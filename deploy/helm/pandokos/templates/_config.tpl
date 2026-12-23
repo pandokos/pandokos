@@ -70,6 +70,23 @@ shutdown.readiness_delay: shutdown.readinessDelay
 {{- end -}}
 
 {{/*
+With the recognizer's sidecar its address is an environment variable of the container that has the sidecar. In
+topology split the other keys of the recognizer are refused too: they are in the file every role reads, and a role
+without the address does not start with them.
+*/}}
+{{- define "pandokos.checkRecognizerKeys" -}}
+{{- if .Values.recognizer.enabled -}}
+{{- range $key, $_ := dig "pseudonymization" "recognizer" (dict) .Values.config -}}
+{{- if eq $key "address" -}}
+{{- fail "config.pseudonymization.recognizer.address is set by the chart: use recognizer.enabled" -}}
+{{- else if eq $.Values.topology "split" -}}
+{{- fail (printf "config.pseudonymization.recognizer.%s cannot be set with recognizer.enabled and topology split: the administration and worker pods have no address" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 The configuration of a process: call with (dict "root" $ "roles" (list "gateway" "admin" "worker")) for the
 Deployments (the roles whose references the shared file names) or (dict "root" $ "roles" (list "migrate")) for
 the job. Returns the YAML of the file.
@@ -78,6 +95,7 @@ the job. Returns the YAML of the file.
 {{- $root := .root -}}
 {{- $v := $root.Values -}}
 {{- include "pandokos.checkManagedKeys" $root -}}
+{{- include "pandokos.checkRecognizerKeys" $root -}}
 {{- $managed := dict -}}
 {{- $lists := dict -}}
 {{- $seen := dict -}}
