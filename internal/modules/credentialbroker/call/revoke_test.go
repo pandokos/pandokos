@@ -155,7 +155,7 @@ func TestRevocationAttempts(t *testing.T) {
 	w.exec(t, `UPDATE pandokos.organization_oauth_application SET client_refused_at = NULL`)
 
 	for what, change := range map[string]string{
-		"a token that does not open": `UPDATE pandokos.connection_revocation SET token_sealed = overlay(token_sealed PLACING '\x00'::bytea FROM length(token_sealed))`,
+		"a token that does not open": `UPDATE pandokos.connection_revocation SET token_sealed = set_byte(token_sealed, length(token_sealed) - 1, get_byte(token_sealed, length(token_sealed) - 1) # 1)`,
 		"a changed application":      `UPDATE pandokos.organization_oauth_application SET scopes = scopes || ARRAY['more']`,
 		"no revocation address":      `UPDATE pandokos.organization_oauth_application SET revocation_url = NULL`,
 	} {
