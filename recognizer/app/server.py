@@ -187,6 +187,10 @@ def refusal(code):
     return status, {"error": {"code": code, "message": message}}
 
 
+class _LongHead(OSError):
+    """The request line and the headers are more than HEAD_BYTES."""
+
+
 class _Reading(io.RawIOBase):
     """The bytes of a connection, which all come before one deadline. A socket's own timeout bounds each read
     alone, and a peer that sends a byte at a time would be read for ever."""
@@ -195,6 +199,7 @@ class _Reading(io.RawIOBase):
         super().__init__()
         self.connection, self.deadline = connection, deadline
         self.idle = SOCKET_TIMEOUT  # the longest wait for the next bytes
+        self.allowed = limits.HEAD_BYTES  # the bytes that may still come; None once the headers are read
 
     def readable(self):
         return True
@@ -203,8 +208,14 @@ class _Reading(io.RawIOBase):
         left = self.deadline - time.monotonic()
         if left <= 0:
             raise TimeoutError
+        if self.allowed == 0:  # not an end of file, which the library would take for the end of the headers
+            raise _LongHead
         self.connection.settimeout(min(left, self.idle))
-        return self.connection.recv_into(buffer)
+        if self.allowed is None:
+            return self.connection.recv_into(buffer)
+        read = self.connection.recv_into(buffer, min(len(buffer), self.allowed))
+        self.allowed -= read
+        return read
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -212,6 +223,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     protocol_version = "HTTP/1.1"
     timeout = SOCKET_TIMEOUT
+    # What an answer looks at, when it is given before the request line is read.
+    command, requestline, request_version = None, "", "HTTP/1.1"
 
     def setup(self):
         began = time.monotonic()
@@ -225,7 +238,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.rfile = io.BufferedReader(self.reading)
 
     def handle(self):
-        self.handle_one_request()
+        try:
+            self.handle_one_request()
+        except _LongHead:
+            self._read_on()
+            self._answer(*refusal("invalid_request"))
+            self._drain()
+
+    def _read_on(self):
+        """The headers are read: what follows has the rest of the time, and its own limits of size."""
+        self.reading.deadline = self.whole
+        self.reading.allowed = None
 
     def __getattr__(self, name):
         # Every method, known or not, is answered by the routes: the library's own answer would quote it.
@@ -260,7 +283,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _serve(self):
         arrived = time.monotonic()
-        self.reading.deadline = self.whole
+        self._read_on()
         waited = [0.0]
         listener = self.server.listener
         headers = []

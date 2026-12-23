@@ -128,6 +128,23 @@ class Listener(unittest.TestCase):
             self.assertLess(time.monotonic() - began, 3)
         self.assertEqual(self.errors(), [])
 
+    def test_the_headers_are_bounded_in_bytes(self):
+        address = self.start()
+        line = b"X-Canary: " + b"a" * 8000 + b"\r\n"
+        for name, data in (("many lines", b"GET /v1/info HTTP/1.1\r\n" + line * 99), ("a long request line", b"GET /" + b"a" * 60000)):
+            with self.subTest(name):
+                body = self.request(address, data)
+                self.assertIn(b" 400 ", body)
+                self.assertIn(b'"invalid_request"', body)
+                self.assertNotIn(b"aaaa", body)
+        with self.subTest("under the limit"):
+            self.assertIn(b" 200 ", self.request(address, b"GET /v1/info HTTP/1.1\r\n" + line * 3 + b"\r\n"))
+        with self.subTest("a body far larger than the headers may be"):
+            body = json.dumps({"texts": ["a" * 20000] * 3}).encode()
+            head = b"POST /v1/analyze HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body)
+            self.assertIn(b" 200 ", self.request(address, head + body))
+        self.assertEqual(self.errors(), [])
+
     def test_silent_peers_do_not_shut_a_listener(self):
         for listener, path in (("health", b"/healthz"), ("api", b"/v1/info")):
             with self.subTest(listener):

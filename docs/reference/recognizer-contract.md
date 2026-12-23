@@ -86,7 +86,8 @@ of a request.
 | 500 | `internal` | anything else | `the recognizer failed` |
 
 The recognizer serves **one request of each connection** and closes it (`Connection: close`). A request, headers and
-body, is read within 10 s of the connection, and the handshake of TLS and the headers within the first 3 s. A listener
+body, is read within 10 s of the connection, and the handshake of TLS and the headers within the first 3 s. The
+request line and the headers are at most 32 KiB together: over it the answer is `invalid_request`. A listener
 reads at most 256 connections and 32 bodies at one time; one more is answered `503 overloaded` without being read. A request line with no version
 (HTTP/0.9) is answered with the body of `invalid_request` alone.
 

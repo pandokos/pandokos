@@ -164,6 +164,7 @@ message. No line holds a text, a size or a count. It has no metrics endpoint.
 | Requests waiting | `RECOGNIZER_QUEUE` (16), besides the one served | `503 overloaded`, `Retry-After: 1` |
 | Time of a request | `timeout_ms`, 30 s without it | `504 timeout` |
 | Reading a request | 10 s from the connection, of which 3 s for the TLS handshake and the headers | the connection is closed |
+| Request line and headers | 32 KiB together | `400 invalid_request` |
 | In reading at one time, on each listener | 256 connections and 32 bodies | `503 overloaded` without reading, `Retry-After: 1`; far over it, the connection is closed with no answer |
 | Requests of a connection | 1 | the answer says `Connection: close` |
 | Tokens of one run of the model | 512, special tokens included | the part is divided again: nothing is refused |

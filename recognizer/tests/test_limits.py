@@ -18,7 +18,7 @@ class Limits(unittest.TestCase):
 
     def test_the_bounds_of_a_run_and_of_reading(self):
         m = self.limits
-        self.assertEqual((m.PART_TOKENS, m.CONNECTIONS, m.HEAD_SECONDS, m.READING, m.READ_SECONDS), (512, 256, 3, 32, 10))
+        self.assertEqual((m.PART_TOKENS, m.CONNECTIONS, m.HEAD_SECONDS, m.HEAD_BYTES, m.READING, m.READ_SECONDS), (512, 256, 3, 32768, 32, 10))
 
     def test_defaults(self):
         s = self.limits.parse({})

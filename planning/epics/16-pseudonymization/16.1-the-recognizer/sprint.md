@@ -144,7 +144,8 @@ the peak of the container with parts of 4,000 characters on 2 CPUs: 341 MiB with
 
 **One request of a connection** (amended by the review). A request, headers and body, is read within 10 s of its
 connection, the TLS handshake and the headers within 3 s, so that silent peers do not shut a listener, the health one
-included; a listener reads at most 256 connections and 32 bodies, and one more is answered `503 overloaded` unread; the
+included; the headers are at most 32 KiB, so that many peers do not
+fill the memory; a listener reads at most 256 connections and 32 bodies, and one more is answered `503 overloaded` unread; the
 queue of §5.1 is taken once the body is read; the connection closes after the answer.
 
 **Spans.** For each token the score is one minus the probability of "no personal data"; the kind is the most likely
