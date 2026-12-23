@@ -56,8 +56,10 @@ type Pipeline struct {
 }
 
 // Recognize asks the recognizer once for all the texts. Without ModeKnown a recognizer that is not there or does
-// not answer is an *Error: nothing may be protected without it.
-func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.View) (Spans, error) {
+// not answer is an *Error: nothing may be protected without it. The options are those of the client's call, such
+// as the identifier of the request for its log line.
+func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.View,
+	options ...recognizer.AnalyzeOption) (Spans, error) {
 	if mode == ModeKnown {
 		return Spans{}, nil
 	}
@@ -68,7 +70,7 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 	for i, v := range views {
 		texts[i] = v.Text()
 	}
-	answer, err := p.Recognizer.Analyze(ctx, texts)
+	answer, err := p.Recognizer.Analyze(ctx, texts, options...)
 	switch {
 	case errors.Is(err, recognizer.ErrTooLarge):
 		return Spans{}, &Error{Code: "recognizer_too_large"}

@@ -92,10 +92,14 @@ func phoneKey(written string) string {
 		}
 		return -1
 	}, written)
-	start := strings.TrimLeft(written, "( \t")
+	return nationalKey(strings.HasPrefix(strings.TrimLeft(written, "( \t"), "+"), digits)
+}
+
+// nationalKey is the key of the digits of a phone, written after a + or not.
+func nationalKey(plus bool, digits string) string {
 	rest := digits
 	switch {
-	case strings.HasPrefix(start, "+"):
+	case plus:
 	case strings.HasPrefix(digits, "00"):
 		rest = digits[2:]
 	default:
@@ -154,9 +158,10 @@ type Candidate struct {
 	Key        string
 }
 
-// Candidates cuts a text into the parts that are compared by their key with the keys a scope holds. Only the kinds
-// found that way have candidates, and only in the normalized mode: every other known value is looked for by its
-// own characters.
+// Candidates cuts a text into the parts that are compared by their key with the keys a scope holds: the longest
+// runs of groups of digits or of letters and digits, and every shorter run of whole groups, since a value can
+// stand beside another number. Only the kinds found that way have candidates, and only in the normalized mode:
+// every other known value is looked for by its own characters.
 func Candidates(k Kind, m Mode, text string) []Candidate {
 	if m != Normalized {
 		return nil
@@ -164,9 +169,7 @@ func Candidates(k Kind, m Mode, text string) []Candidate {
 	var spans [][2]int
 	switch k {
 	case Phone:
-		spans = phones(text)
-	case Email:
-		spans = emails(text)
+		return phones(text)
 	case TaxCode, IBAN, Card, VAT:
 		spans = groups(text)
 	}
@@ -177,72 +180,77 @@ func Candidates(k Kind, m Mode, text string) []Candidate {
 	return out
 }
 
+// MinPhoneDigits is the fewest digits of a phone that is found in a text.
+const MinPhoneDigits = 6
+
 const (
-	minPhoneDigits, maxPhoneDigits = 6, 15
-	phoneSeparators                = " .-/()"
+	maxPhoneDigits  = 15
+	phoneSeparators = " .-/()+"
 )
 
-// phones are the longest runs of digits with one separator between them, or two different ones such as " (", and
-// an optional + before them.
-func phones(text string) (out [][2]int) {
+// phones are the runs of neighbouring groups of digits that have the digits of a phone, with one separator between
+// two groups, or two different ones such as " (", and the + before them.
+func phones(text string) (out []Candidate) {
+	var runs [][2]int
 	for i := 0; i < len(text); {
-		if !digit(text[i]) && (text[i] != '+' || i+1 >= len(text) || !digit(text[i+1])) {
+		switch {
+		case escapeAt(text, i):
+			i += escapeLen
+		case digit(text[i]):
+			j := i + 1
+			for j < len(text) && digit(text[j]) {
+				j++
+			}
+			runs = append(runs, [2]int{i, j})
+			i = j
+		default:
 			i++
+		}
+	}
+	for i, first := range runs {
+		start := first[0]
+		if Joined(text, start, false) {
 			continue
 		}
-		start, end, digits := i, i, 0
-		if text[i] == '+' {
-			end++
-		}
-		for end < len(text) {
-			if digit(text[end]) {
-				end++
-				digits++
-				continue
-			}
-			next := end
-			for next < len(text) && next-end < 2 && strings.IndexByte(phoneSeparators, text[next]) >= 0 &&
-				(next == end || text[next] != text[end]) {
-				next++
-			}
-			if next == end || next >= len(text) || !digit(text[next]) {
+		var digits [maxPhoneDigits]byte
+		n := 0
+		for j := i; j < len(runs) && (j == i || neighbours(text[runs[j-1][1]:runs[j][0]])); j++ {
+			from, end := runs[j][0], runs[j][1]
+			if n+end-from > maxPhoneDigits {
 				break
 			}
-			end = next
+			n += copy(digits[n:], text[from:end])
+			if n < MinPhoneDigits || Joined(text, end, false) {
+				continue
+			}
+			written := string(digits[:n])
+			add := func(at int, plus bool) {
+				out = append(out, Candidate{Start: at, End: end, Key: nationalKey(plus, written)})
+			}
+			// A + before the digits can be the prefix, or the space of a query: both readings are tried.
+			if start > 0 && text[start-1] == '+' && (start == 1 || !digit(text[start-2])) {
+				add(start-1, true)
+			}
+			// A + written as a percent escape stays in the text, and counts for the key.
+			if start >= escapeLen && strings.EqualFold(text[start-escapeLen:start], "%2B") {
+				add(start, true)
+			}
+			add(start, false)
 		}
-		if digits >= minPhoneDigits && digits <= maxPhoneDigits && !inWordBefore(text, start) && !inWordAfter(text, end) {
-			out = append(out, [2]int{start, end})
-		}
-		i = end
 	}
 	return out
 }
 
-// emails are the runs without spaces around one @, without the punctuation around them.
-func emails(text string) (out [][2]int) {
-	for at := 0; at < len(text); {
-		start := strings.IndexFunc(text[at:], func(r rune) bool { return !unicode.IsSpace(r) })
-		if start < 0 {
-			break
-		}
-		start += at
-		end := strings.IndexFunc(text[start:], unicode.IsSpace)
-		if end < 0 {
-			end = len(text) - start
-		}
-		end += start
-		at = end
-		run := text[start:end]
-		run = strings.TrimLeftFunc(run, func(r rune) bool {
-			return r == '<' || r == '"' || r == '\'' || unicode.In(r, unicode.Ps, unicode.Pi)
-		})
-		start = end - len(run)
-		run = strings.TrimRightFunc(run, func(r rune) bool { return unicode.IsPunct(r) || unicode.IsSymbol(r) })
-		if i := strings.IndexByte(run, '@'); i > 0 && i < len(run)-1 && strings.Count(run, "@") == 1 {
-			out = append(out, [2]int{start, start + len(run)})
-		}
+// neighbours reports whether what is between two groups of digits keeps them one number.
+func neighbours(between string) bool {
+	switch len(between) {
+	case 1:
+		return strings.IndexByte(phoneSeparators, between[0]) >= 0
+	case 2:
+		return between[0] != between[1] && strings.IndexByte(phoneSeparators, between[0]) >= 0 &&
+			strings.IndexByte(phoneSeparators, between[1]) >= 0
 	}
-	return out
+	return false
 }
 
 // maxIdentifier bounds the runs of neighbouring groups that are tried, in letters and digits: more than the
@@ -278,6 +286,10 @@ func groups(text string) (out [][2]int) {
 		run = run[:0]
 	}
 	for i := 0; i < len(text); {
+		if escapeAt(text, i) {
+			i += escapeLen
+			continue
+		}
 		r, size := utf8.DecodeRuneInString(text[i:])
 		if !identifierRune(r) {
 			i += size
@@ -286,7 +298,7 @@ func groups(text string) (out [][2]int) {
 		g := group{start: i}
 		for i < len(text) {
 			r, size = utf8.DecodeRuneInString(text[i:])
-			if !identifierRune(r) {
+			if !identifierRune(r) || i > g.start && !Joined(text, i, false) {
 				break
 			}
 			g.length++
@@ -310,14 +322,67 @@ func identifierRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r)
 }
 
-func inWordBefore(s string, i int) bool {
-	r, _ := utf8.DecodeLastRuneInString(s[:i])
-	return i > 0 && identifierRune(r)
+// Joined reports whether the characters on the two sides of the byte i of text go on one word or number, so that a
+// known value does not end there. Digits go on a number; letters go on a word of their own alphabet, but in the
+// writings that set no space between words; a letter of the Latin alphabet and a digit are one code, such as
+// "AB12", though never one name. A percent escape before i ends what it stands beside.
+func Joined(text string, i int, name bool) bool {
+	if i <= 0 || i >= len(text) || i >= escapeLen && escapeAt(text, i-escapeLen) {
+		return false
+	}
+	after, _ := utf8.DecodeRuneInString(text[i:])
+	before, size := utf8.DecodeLastRuneInString(text[:i])
+	// A mark goes on what it is written over. Nothing is read back past it, so that a run of marks costs no more.
+	if unicode.Is(unicode.Mn, after) {
+		return identifierRune(before)
+	}
+	for j := i - size; j > 0 && unicode.Is(unicode.Mn, before); j -= size {
+		before, size = utf8.DecodeLastRuneInString(text[:j])
+	}
+	switch {
+	case !identifierRune(before) || !identifierRune(after):
+		return false
+	case unicode.IsDigit(before) && unicode.IsDigit(after):
+		return true
+	case unicode.IsDigit(before):
+		return !name && unicode.Is(unicode.Latin, after)
+	case unicode.IsDigit(after):
+		return !name && unicode.Is(unicode.Latin, before)
+	}
+	a := alphabet(before)
+	return a >= 0 && a == alphabet(after)
 }
 
-func inWordAfter(s string, i int) bool {
-	r, _ := utf8.DecodeRuneInString(s[i:])
-	return i < len(s) && identifierRune(r)
+// The writings that set no space between words, or glue a particle to a name.
+var unspaced = []*unicode.RangeTable{
+	unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul, unicode.Thai, unicode.Lao, unicode.Khmer,
+	unicode.Myanmar,
 }
+
+var alphabets = []*unicode.RangeTable{unicode.Latin, unicode.Cyrillic, unicode.Greek, unicode.Arabic, unicode.Hebrew}
+
+// alphabet numbers the alphabet of a letter: 0 for any other, -1 for a writing with no spaces.
+func alphabet(r rune) int {
+	for _, t := range unspaced {
+		if unicode.Is(t, r) {
+			return -1
+		}
+	}
+	for i, t := range alphabets {
+		if unicode.Is(t, r) {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// escapeLen is the length of a percent escape of a URL, such as "%3D".
+const escapeLen = 3
+
+func escapeAt(text string, i int) bool {
+	return i+escapeLen <= len(text) && text[i] == '%' && hex(text[i+1]) && hex(text[i+2])
+}
+
+func hex(c byte) bool { return digit(c) || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
 
 func digit(c byte) bool { return c >= '0' && c <= '9' }

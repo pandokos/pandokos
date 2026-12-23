@@ -19,8 +19,9 @@ type folding int
 const (
 	asWritten   folding = iota // the characters of the value
 	composed                   // in NFC: a name word of a scope that keeps names exact
+	lowered                    // no capitals: e-mail addresses, and the letters of an identifier
 	nameWord                   // no capitals, no accents, one apostrophe and no space after it
-	addressText                // no capitals; spaces and , . ; are one space
+	addressText                // no capitals; spaces, the + of a query and , . ; are one space
 	foldings
 )
 
@@ -53,8 +54,15 @@ func newSearch(known scope.Known) *search {
 		case canon.Text:
 			// It has the shape of a token, and those are taken first.
 		case canon.Phone, canon.Email, canon.TaxCode, canon.IBAN, canon.Card, canon.VAT:
-			if exact {
+			// The key as it stands is looked for too: it finds what no cut of the text gives.
+			switch {
+			case exact || what.kind == canon.Phone:
 				spell(asWritten, v.Key, what)
+			default:
+				spell(lowered, v.Key, what)
+			}
+			// Only the known value says where an e-mail address ends.
+			if exact || what.kind == canon.Email {
 				continue
 			}
 			if s.cut[what.kind] == nil {
@@ -120,14 +128,16 @@ func (s *search) in(f *finding) (out []piece) {
 	return out
 }
 
-// spelled finds the values written in text, on the boundaries of words and numbers.
+// spelled finds the values written in text, on the boundaries of words and numbers. The values of a list are all
+// name words, or none is.
 func spelled(list []wanted, text string, view folded, found func(what piece, start, end int)) {
+	name := list[0].what.kind == canon.Name
 	for at := 0; at < len(view.s); at++ {
 		if !view.begins(at) {
 			continue
 		}
 		start := view.start(at)
-		if inWord(text, start) {
+		if canon.Joined(text, start, name) {
 			continue
 		}
 		// The keys that have the first d bytes of what is read are list[low:high]; one of d bytes is the first.
@@ -140,18 +150,11 @@ func spelled(list []wanted, text string, view folded, found func(what piece, sta
 			if low == high || len(list[low].key) != d+1 || !view.ends(at+d) {
 				continue
 			}
-			if end := view.end(at + d); !inWord(text, end) {
+			if end := view.end(at + d); !canon.Joined(text, end, name) {
 				found(list[low].what, start, end)
 			}
 		}
 	}
-}
-
-// inWord reports whether the byte i of text is inside a word or a number: one on each side.
-func inWord(text string, i int) bool {
-	before, _ := utf8.DecodeLastRuneInString(text[:i])
-	after, _ := utf8.DecodeRuneInString(text[i:])
-	return i > 0 && i < len(text) && wordRune(before) && wordRune(after)
 }
 
 // folded is a folded text and, for each of its bytes, the part of the text it comes from. A text as written has no
@@ -211,7 +214,7 @@ func fold(how folding, text string) folded {
 			part = canon.NFC(part)
 		case nameWord:
 			part = canon.Plain(part)
-		case addressText:
+		case lowered, addressText:
 			part = canon.Lower(part)
 		}
 		for _, r := range part {
@@ -223,7 +226,7 @@ func fold(how folding, text string) folded {
 					continue
 				}
 				r = ' '
-			case how == addressText && (unicode.IsSpace(r) || r == ',' || r == '.' || r == ';'):
+			case how == addressText && (unicode.IsSpace(r) || r == '+' || r == ',' || r == '.' || r == ';'):
 				if last := len(out) - 1; last >= 0 && out[last] == ' ' {
 					continue
 				}

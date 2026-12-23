@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/role"
@@ -138,6 +139,10 @@ func (d *draft) declarations(p Person) (map[slot]Ref, error) {
 		{canon.TaxCode, ".tax_codes", p.TaxCodes}, {canon.IBAN, ".ibans", p.IBAN},
 	} {
 		for i, w := range v.written {
+			// A phone of too few digits would never be found in a text.
+			if v.kind == canon.Phone && digits(keyOf(canon.Phone, canon.Normalized, w)) < canon.MinPhoneDigits {
+				return nil, at(&Error{Code: codeInvalid}, v.member, i)
+			}
 			ref, err := d.declaredValue(v.kind, "", w, maxValue)
 			if err != nil {
 				return nil, at(err, v.member, i)
@@ -156,6 +161,15 @@ func (d *draft) declarations(p Person) (map[slot]Ref, error) {
 		x.value(ref)
 	}
 	return x.links, nil
+}
+
+func digits(s string) (n int) {
+	for _, r := range s {
+		if unicode.IsDigit(r) {
+			n++
+		}
+	}
+	return n
 }
 
 // at gives a refusal the member of the person it is about.
