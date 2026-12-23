@@ -11,6 +11,8 @@ modules:
     package: llmgateway
   - name: credential-broker
     package: credentialbroker
+  - name: pseudonymization
+    package: pseudonymization
 
 packages:
   kernel:
@@ -82,6 +84,12 @@ packages:
     - internal/modules/llmgateway/reports
     - internal/modules/llmgateway/resolver
     - internal/modules/llmgateway/usage
+  pseudonymization:
+    - internal/modules/pseudonymization
+    - internal/modules/pseudonymization/names
+    - internal/modules/pseudonymization/names/namesgen
+    - internal/modules/pseudonymization/recognizer
+    - internal/modules/pseudonymization/rules
   shell:
     - cmd/pandokos
     - internal/apigen
