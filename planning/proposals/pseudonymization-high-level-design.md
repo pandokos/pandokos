@@ -409,6 +409,9 @@ real calls of the first integrator:
 - **Restoring**: arguments of tools and answers declared as JSON are held until complete and rewritten as JSON; prose is not. Many serialisers, Go's included,
   write `<` as `\u003c`: it is decoded before looking for tokens.
 
+**Open: dates of birth.** They are personal data and stay in clear, because they look like any other date and a token is useless to a model that must compute an age.
+The first integrator will test sending the age in their place; for those written in a message, a pattern after words such as "nato il" is possible. Until then it is a documented limit.
+
 Not guaranteed: XML, HTML, YAML and Markdown tables stay readable but not necessarily valid. A name inside an identifier or a file name
 ("rossi_mario.pdf") is not found. A schema that admits only fixed values or a format can refuse a token.
 
