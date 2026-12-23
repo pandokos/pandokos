@@ -25,6 +25,7 @@ real messages**, not even with the names replaced.
 | `shrink.py` | Rizzo-PII in 8 bits with a vocabulary reduced to Italian |
 | `link.py` | compares ways of deciding who is who |
 | `tolerance.py` | measures how far a written word can be from a registered name |
+| `foreign.py`, `foreign.txt` | first names and surnames of the languages of foreign residents, from open data, for that measure |
 | `roles.py` | first name or surname? Position alone (`nameparser`) or position and lists; needs `nameparser` 1.1.3 |
 | `structured.py` | texts with JSON inside: whole text or only the values? |
 | `golden.py` | what `rules.py` returns on the corpus of the product's tests, for the parity of the Go rules |
@@ -44,9 +45,32 @@ python3 generate.py
 python3 score.py predictions.jsonl 0.5
 python3 knowledge.py /some/folder
 python3 tolerance.py /some/folder
+python3 foreign.py /some/folder   # rewrites foreign.txt from Wikidata, which changes over time
+python3 tolerance.py foreign
 python3 models.py --check      # then: OPENAI_API_KEY=... (or ANTHROPIC_API_KEY=...) python3 models.py MODEL --effort medium
 python3 link.py /some/folder/lists.json   # with nameparser 1.1.3 it also measures the approach of the first integrator's service
 ```
+
+## Foreign names
+
+**Source** of `foreign.txt`: [Wikidata](https://www.wikidata.org/), licence
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), read on 2026-12-23 through its query service by
+`foreign.py`. Names only, no person. For Romanian (`ro`), Albanian (`sq`), Arabic (`ar`), Ukrainian (`uk`),
+Russian (`ru`), Chinese (`zh`), Hindi (`hi`), Bengali (`bn`), Spanish (`es`) and Tagalog (`tl`): the name items of
+the language, and those borne by people with the citizenship of a country where it is spoken (Romania; Albania,
+Kosovo; Morocco, Egypt, Tunisia; Ukraine; Russia; China; India; Bangladesh; Peru, Ecuador; the Philippines), with
+their labels in `mul`, `en`, `it` and `fr`, so that the common spellings are in. Only Latin letters. At most 1,500
+words of a kind for each language, chosen by their hash; Bengali has fewer. A language of this file says where a
+word was found, not that it belongs to it: the citizens of a country bear names of many origins.
+
+**How it is measured** (fixed before the first run, and not changed after). 20,000 scopes, seed 16, of 3 first
+names and 2 surnames. Each word of a scope comes with equal chance from `foreign.txt` (any word alike, so rare
+names are as likely as common ones) or from the lists of the product (as frequent as their residents). One word of
+another person arrives, a first name or a surname of `foreign.txt`. It takes a registered token when it is in no
+list (`names.Known`), is no ordinary word, has five letters or more, and exactly one word of the scope is one slip
+away, comparing lower case with accents. **This case decides**: passed at most 0.2%, with the upper end of the 95%
+interval (Wilson) at most 0.5%. The other populations that the script prints are to understand the figure and
+decide nothing.
 
 ## First results
 
