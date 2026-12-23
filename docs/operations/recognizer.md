@@ -214,19 +214,61 @@ The target is 95% at the lower end. The maintainer accepted the measured figure 
 90%. The holdout was written by the same person as the rules, with most of the names in the lists, so it compares
 solutions and does not predict the coverage of an installation.
 
-**The final set** was prepared inside the project, apart from the rules, and **no independent person checked it**.
+**The final set** was prepared inside the project, apart from the rules, and **no independent person checked it**. Nor
+was the sample of the corpus checked by anyone outside: of 300 messages, 289 were judged right, 10 unnatural and 1
+wrong (one person marked as two), whose effect on the figures is at most one or two names.
 
 <!-- figures measured at the closing of the sprint: begin -->
 ### Figures measured at the closing of the sprint
 
-Not measured yet. They are written here when the sprint closes, with the machine they were measured on.
+Measured on 2026-12-23 on one machine: a KVM virtual machine, Intel Xeon at 2.10 GHz (4 cores, AVX-512), 15 GB. The
+speed measures ran PostgreSQL, Pandokos and the recognizer on the same 2 CPUs (4 GB in all, the recognizer limited to
+600 MB), with the client on the other two and nothing else heavy running. The times of another machine differ; on
+this one they differed by up to a third between runs.
 
-| Figure | Value |
+**Coverage**, live answers of the image corrected by the Go rules. "At least" is the lower end of the 95% interval.
+
+| Set | Names | Addresses | Harmless words marked |
+|---|---|---|---|
+| Final set, 2,172 messages | 1,032 of 1,090 (94.7%), at least 93.2% | 1,065 of 1,100 (96.8%), at least 95.6% | 277 |
+| Holdout, 2,767 messages | 1,228 of 1,282 (95.8%), at least 94.5% | 986 of 999 (98.7%), at least 97.8% | 132 |
+| 60 long texts of 1,500 to 16,000 characters | 1,720 of 1,749 (98.3%), at least 97.6% | 150 of 150, at least 97.5% | 541 |
+| 300 sentences with medicines and diseases, no names | | | 76 |
+| 200 names in Cyrillic, Greek, Arabic, Chinese writing | **56 of 200 (28%)**, at least 22.2% | | 0 |
+
+- On the final set the weakest classes of names are lower-case messages (389 of 431), lower-case surnames (51 of 58),
+  typing errors (41 of 49) and short forms (136 of 157).
+- **Names in other alphabets are mostly missed**: Arabic 5 of 50, Greek 15, Chinese 15, Cyrillic 21.
+- The long set repeats six texts with other people in them, and was not read undivided: it compares sizes of parts, and
+  does not say how long texts of an installation are read. A name set at each offset around two cuts was always found.
+
+**Size of the parts: 400 characters with 80 of overlap**, the default. Parts of 800 and 1,500 were measured too: on the
+long set 1,718 and 1,717 names against 1,720, 149 of 150 addresses, 465 and 454 harmless words against 541; memory
+376 MiB against 347; times within the variation between runs. The names are equal within the interval, so the size
+with less memory is kept. Larger parts mark fewer harmless words in long texts.
+
+**Memory**, limit 600 MB: 321 MiB once ready; peak 347 to 376 MiB under the loads below; 375 MiB with five callers at
+once sending 60,000 characters of emoji, Chinese, Korean, Cyrillic and codes each. The container was never killed.
+
+**Time**, 95th percentile, with parts of 400 characters (two runs):
+
+| Load | p95 |
 |---|---|
-| Names and addresses on the final set, with their lower ends | to be measured |
-| Long texts (1,500, 6,000 and 15,000 characters), medicines and diseases, other alphabets | to be measured |
-| Size and overlap of the parts, chosen | to be measured (the default today: 400 and 80) |
-| Memory, at start and at peak, beside PostgreSQL and Pandokos on 2 vCPU and 4 GB | to be measured (the limit of the reference deployments: 600 MB) |
-| Time of a chat message, of 1,500 characters of prose and of codes (95th percentile) | to be measured |
-| Largest useful load | to be measured |
+| A chat message of 85 characters, one after another | 72 and 85 ms |
+| The same at 1, 2 and 5 a second | 86 ms, 125 ms, 129 ms |
+| The same from 4 and from 8 callers at once | 289 to 365 ms, 501 to 568 ms |
+| A request with 1, 10, 50 such messages | 74 to 132 ms, 0.5 to 0.8 s, 2.3 to 3.3 s |
+| 1,500 characters of prose | 0.69 to 0.81 s |
+| 1,500 characters of codes | 2.2 to 2.8 s |
+| 15,000 characters of prose | 5.5 to 6.7 s |
+
+**Largest useful load** for a chat message under 100 ms at the 95th percentile: **1 a second**. From 2 a second it was
+over 100 ms (104 to 134 ms in the runs), although no request failed.
+
+**Text of many tokens is much slower.** On 2 CPUs about 130 characters of emoji or Chinese are read in a second: a
+single text of 20,000 such characters did not end within 60 s (`504`), and cannot end within the largest
+`timeout_ms`, 120 s. With Pandokos's default `request_timeout` of 10 s, about 1,200 of them can be analysed; text of
+Italian is read some twenty times faster.
+
+**Image**: 224.6 MB gzipped, ready in 1.8 to 1.9 s on 2 CPUs.
 <!-- figures measured at the closing of the sprint: end -->

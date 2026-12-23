@@ -498,7 +498,7 @@ prepared inside the project and that no independent person checked it.
 | D-4 | **One inference at a time, a bounded queue, the lock per part; a part bounded in characters and in tokens** (the second bound amended by the review) | Memory does not grow with callers (316 to 329 MB with 1 to 8) nor with the writing of a text (512 tokens a run); a short message is not held behind a long text |
 | D-5 | **Positions are Unicode code points; the client converts to byte offsets and checks every span** | S-7. A wrong offset would replace the wrong characters: an answer that fails a check is an error, never a best effort |
 | D-6 | **Three kinds in the contract** (`person`, `address`, `other`) and not the 22 labels of the model | Another engine must be able to pass the same tests. Dates, times and ages are not returned at all (S-13) |
-| D-7 | **Parts of 400 characters with 80 of overlap, as S-11 says, until part F measures 400, 800 and 1,500 on the long set** | Measured while designing: parts of 400 lose names that the whole text keeps, and 1,500 fits the memory (§12, O-8). The default is one line of the image; the maintainer chooses it with the figures |
+| D-7 | **Parts of 400 characters with 80 of overlap, as S-11 says.** Decided at closing: part F measured 400, 800 and 1,500 and keeps 400 (§13) | Measured while designing: parts of 400 lose names that the whole text keeps, and 1,500 fits the memory (§12, O-8). The default is one line of the image; the maintainer chooses it with the figures |
 | D-8 | **The model is built in the image build from a pinned revision with checked sums, and checked again against `model.lock`** | No artefact to publish and keep, nothing unverified. The fallback is O-11 |
 | D-9 | **The lists are committed as sorted text and embedded; the snapshot is the truth; counts of holders are kept** | Sources change; 1.4 MB; one snapshot must serve 16.2 too |
 | D-10 | **Surnames of more than three words are left out of `last.txt`** | No rule can match them (`rules.py` joins at most three words), and some are the full name of one resident (O-4) |
@@ -728,6 +728,129 @@ in the Go process; the telemetry of the library actually sending (only that the 
 | O-7 | Accepted: PSN-12 is measured on ordinary prose, at the 95th percentile, on a named machine, with the figure for dense text beside it. The requirement is amended |
 | O-8 | Chosen by the sprint on the figures of part F: the size that finds most names within the budget of memory and time. The maintainer is told which |
 
+At closing: **O-6**, the lower end of the names is 93.2% on the final set and 94.5% on the holdout, so the figure is
+accepted and no rule was added; **O-8**, 400 characters with 80 of overlap (§13).
+
 ## 13. As built
 
-Written at closing.
+Closed on 2026-12-23 for what the sprint builds and measures; `status` stays `in-progress` until the pull request is
+merged. The image is that of model `sha256:e011d4690b2ac18b8eb6165eced478f41e335bcb3a1610c58dbdc876b065ca14`.
+
+### Figures
+
+Machine: a KVM virtual machine, Intel Xeon at 2.10 GHz (4 cores, AVX-512 and AMX), 15 GB, cgroup version 1. Times and
+memory beside PostgreSQL and Pandokos: the three containers on CPUs 0 and 1 (4 GB in all, the recognizer 600 MB), the
+client on CPUs 2 and 3, nothing else heavy running.
+
+| Set | Names | Addresses | Harmless words |
+|---|---|---|---|
+| Final, 2,172 messages (1,090 names, 1,100 addresses) | 1,032 (94.7%), at least 93.2% | 1,065 (96.8%), at least 95.6% | 277 |
+| Holdout, rules | 1,228 of 1,282 (95.8%), at least 94.5% | 986 of 999 (98.7%), at least 97.8% | 132 |
+| Holdout, recognizer alone | 1,120 (87.4%), at least 85.4% | 532 (53.3%), at least 50.2% | 160 |
+| Medical, 300 sentences | | | 76 |
+| Alphabets, 200 messages | 56 (28.0%), at least 22.2% | | 0 |
+
+Live answers of the holdout differ from the recorded ones in 0 of 2,767 texts.
+
+By class, names on the final set: common first names 380 of 387, ordinary words 146 of 159, foreign 144 of 145, short
+forms 136 of 157; first name alone 360 of 380, surname alone 226 of 242, both 303 of 315, surname first 143 of 153;
+surname with a particle 123 of 134, foreign surname 145 of 147, lower-case surname 51 of 58, typing error 41 of 49;
+messages as written 603 of 614, lower case 389 of 431, capitals 40 of 45. On the holdout: common 503 of 507, word 203
+of 222, foreign 192 of 197, short 205 of 223, first 584 of 620, surname 125 of 133, both 384 of 387, surname first 135
+of 142, lower-case surname 37 of 38, typing error 33 of 39, as written 693 of 701, lower case 500 of 538, capitals 35 of
+43. Alphabets: Cyrillic 21 of 50, Greek 15, Chinese 15, Arabic 5.
+
+| Long set, by parts | 400/80 | 800/100 | 1,500/100 |
+|---|---|---|---|
+| All 60 texts: names of 1,749; addresses of 150; harmless words | 1,720; 150; 541 | 1,718; 149; 465 | 1,717; 149; 454 |
+| 20 of about 1,500: names of 117 | 115 | 116 | 115 |
+| 20 of about 6,000: names of 466 | 457 | 459 | 458 |
+| 20 of about 15,000: names of 1,166 | 1,148 | 1,143 | 1,144 |
+| Name at each offset around two cuts | found at every one | found at every one | found at every one |
+
+| Budget, p95 | 400/80 | 400/80, again | 800/100 | 1,500/100 |
+|---|---|---|---|---|
+| Memory peak | 347 MiB | 349 MiB | 376 MiB | 376 MiB |
+| A chat message (85 characters), one after another | 85 ms | 72 ms | 87 ms | 86 ms |
+| 4 callers; 8 callers | 365; 568 ms | 289; 501 ms | 269; 584 ms | 418; 621 ms |
+| History of 1; 10; 50 messages | 132; 833; 3,282 ms | 74; 530; 2,299 ms | 83; 699; 3,002 ms | 126; 786; 4,248 ms |
+| 1,500 characters of prose; of codes | 806; 2,820 ms | 687; 2,155 ms | 617; 2,949 ms | 730; 3,040 ms |
+| 15,000 characters | 6,749 ms | 5,456 ms | 6,118 ms | 4,972 ms |
+| Chat messages at 1, 2 a second | not tried | 86; 125 ms | not tried | not tried |
+| Chat messages at 5 a second | 129 ms | not reached | 134 ms | 104 ms |
+
+No request failed and the recognizer was never killed. At start it holds 321 MiB. Dense texts (T-1903, 2 CPUs,
+600 MB): one text of 20,000 characters of emoji, Chinese or Korean ended `504` after 60 s, of Cyrillic 200 after 43 s,
+of codes 200 after 36 s; five callers of 60,000 characters all `504`; peak 375 MiB.
+
+The image is 224.6 MB gzipped and ready in 1.8 to 1.9 s.
+
+### Verdict
+
+**The gate on names (O-6): accepted, under the target.** The lower end is 93.2% on the final set and 94.5% on the
+holdout: over the 90% the maintainer accepts, under the 95% of PSN-12. Addresses meet 95% on both. F3 was skipped: no
+rule was added. The final set was prepared inside the project, apart from the rules, and no independent person checked
+it or the sample.
+
+**The size of the parts (O-8): 400 characters with 80 of overlap**, the default as it was. The three sizes find as many
+names within the interval (1,720, 1,718, 1,717 of 1,749), and 400 takes less memory.
+
+**Budget (PSN-12).** Memory: met, 376 MiB at most of 600 MB. 1,500 characters of prose within 1 s: met. A chat message
+within 100 ms at the 95th percentile: **met only one at a time** (72 to 87 ms) and at 1 a second (86 ms); **missed from 2
+a second** (104 to 134 ms at 2 to 5 a second) and with 4 or more callers. The largest useful load is 1 chat message a
+second. Text full of codes: 2.2 to 3.0 s for 1,500 characters. Emoji and Chinese: about 130 characters a second, so
+long texts of them end in `504` or in `timeout`.
+
+### What was left of X-1 to X-3
+
+- **X-1, a corpus like real messages.** Long texts: 1,720 of 1,749 names on the long set, which repeats six invented
+  texts. Medicines and diseases: 76 harmless words in 300 sentences. Other alphabets: 56 of 200
+  names, so they are **not covered**. The sample of 300 messages, checked apart from the rules but by nobody
+  independent: 289 `ok`, 10 `unnatural`, 1 `wrong` (`holdout-0719`, one person marked as two; its effect on the figures
+  is at most one or two names).
+- **X-2, 95% at the lower end on messages written apart from the rules.** Not reached for names (93.2%).
+- **X-3, the small server.** Memory fits beside PostgreSQL and Pandokos; histories and callers are in the table;
+  a name at each offset around two cuts is found and the three sizes of part give equal
+  names on the long set, which was not read undivided; the largest useful load is 1 chat message a second within 100 ms.
+
+### Changed by the review
+
+A part was bounded in characters only, and the image of before was killed for memory on long texts of emoji, Chinese or
+Korean: a part of more than 512 tokens is now divided again, announced as `part_tokens` (§5.1, T-1903). A connection
+carries one request, read within 10 s, with at most 32 in reading; a request line with no version is refused instead of
+failing in the handler. T-R176 covers every data file under `test/recognizer`. The chart takes `model_digest` and
+`request_timeout` with the sidecar in topology `split`. The figures above are of the image after these changes; its
+recorded answers for the four sets are those of before, byte for byte.
+
+### Deviations from the design and the plan
+
+- **Lists** (§5.4): the municipalities come from Wikidata, not ISTAT, which did not answer and whose licence was not
+  read; the query takes subclasses and the label language `mul`; entries damaged by a source's encoding are left out.
+  The lists changed once after the model was built, so the vocabulary (58,771 entries) and the digest changed with them.
+- **Vocabulary**: the command that wrote it is in the commit message, not in ADR 0102.
+- **Locks**: both `requirements.txt` are written by `uv pip compile`, not by the tool of the SDK's file.
+- **Rules** (§5.5): the expressions run on a copy of the text with one byte a character; hand-written texts on which
+  the two languages could differ close the edge set.
+- **Client** (§5.3): a cancelled context is `timeout`; its connections carry one request, are not read before it is
+  written and speak HTTP/1.1 alone, so that bytes a server sends unasked reach no log (added while building).
+- **Server** (§5.1, §5.2): one request of a connection, the bound on reading and the bound in tokens (review).
+- **Chart** (§5.7): no readiness probe on the sidecar; its API listens on loopback; its address is a variable of the
+  gateway container; in topology `split` the other keys of the recognizer are refused, but for the two of the review.
+- **Images and CI**: the product's image carries `/licenses/NOTICE.md` of the lists; the recognizer's image holds
+  `model.lock`; the job `recognizer` is its own job and the override's test runs only there; its limit and that of the
+  tests are 75 and 50 minutes, where the plan set 30 for the job: T-1897 alone takes about 15 minutes here.
+- **Tests**: T-R's and earlier tests adjusted for 92 instruments, the chart's `ci` cases, the probe test's roles and
+  the scan of formatted bodies (each in its own commit). `gen` has no `sample` command: the sample is committed and
+  frozen, and a test holds its shape. The long set keeps its capitals and has 20 texts of each length. The numbers and
+  postcodes of the final set's addresses are the generator's own; the material's `common` first names are the ordinary
+  words. T-1897 asks each long text once. The budget takes the size of the parts from the environment and tries rates
+  under 5. T-1903 is added, and accepts `504`.
+
+### Not run, and not verified
+
+- A Docker build that downloads: the sandbox's proxy authority is not trusted inside a build. The recognizer's image
+  was built with the model and the packages made on the host (`--build-context`); the product's image for T-1899 and
+  T-1900 with a binary built on the host and a throwaway Dockerfile outside the repository. CI runs the real builds.
+- arm64: the image is not built or run for it here; the model's bytes on another processor are not verified.
+- The CI job on a hosted runner, its duration, and the release workflow, which runs only at a release.
+- The full test suite: CI runs it on the pull request.

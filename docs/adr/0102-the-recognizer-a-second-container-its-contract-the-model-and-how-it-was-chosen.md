@@ -40,8 +40,7 @@ most often.
    written from new lists is a new model with a new digest.
 6. **The recognizer is Python on a distroless base** with three hash-locked packages (`onnxruntime`, `tokenizers`,
    `numpy`) and the standard library's HTTP server; one inference at a time, a bounded queue, long texts divided in
-   parts of 400 characters with 80 of overlap (the sizes are confirmed or changed at the closing of the sprint, see
-   the figures). A part of more than 512 tokens of the model is divided again, so that the memory and the time of a
+   parts of 400 characters with 80 of overlap (confirmed at the closing of the sprint on the figures below). A part of more than 512 tokens of the model is divided again, so that the memory and the time of a
    run do not depend on the writing: a character is from a quarter of a token in Italian to four in emoji. One request
    is served on each connection, read within 10 s, with at most 32 in reading at once. The library's telemetry is off three ways: an environment variable of the image, a call before the
    model is loaded, and, in the Compose reference, a network with no way out.
@@ -77,15 +76,18 @@ maintainer accepts; addresses meet the target. The image is 224.6 MB gzipped and
 **The final set** was prepared inside the project, apart from the rules, and **no independent person checked it**.
 
 <!-- figures measured at the closing of the sprint: begin -->
-**Figures measured at the closing of the sprint**, not measured yet.
+**Figures measured at the closing of the sprint**, on the image as built, with the Go rules.
 
 | Figure | Value |
 |---|---|
-| Final set: names and addresses with their lower ends, and the verdict of the gate | to be measured |
-| Long texts, medicines and diseases, other alphabets | to be measured |
-| Size and overlap of the parts, chosen | to be measured (today 400 and 80) |
-| Memory and times beside PostgreSQL and Pandokos, largest useful load | to be measured |
-| Machine | to be measured |
+| Final set | names 1,032 of 1,090, at least 93.2%; addresses 1,065 of 1,100, at least 95.6%; 277 harmless words. **Verdict of the gate: names under the target of 95%, over the 90% accepted**; addresses meet the target |
+| Long texts | names 1,720 of 1,749, at least 97.6%; addresses 150 of 150 |
+| Medicines and diseases, other alphabets | 76 harmless words in 300 sentences; 56 of 200 names in other alphabets |
+| Size and overlap of the parts, chosen | 400 and 80 characters; 800 and 1,500 found as many names within the interval and took more memory (376 MiB against 347) |
+| Memory beside PostgreSQL and Pandokos, limit 600 MB | 321 MiB ready, 347 to 376 MiB at peak, never killed |
+| Time at the 95th percentile | chat message 72 and 85 ms one at a time, over 100 ms from 2 a second (**largest useful load 1 a second**), 289 to 365 ms with 4 callers; 1,500 characters of prose 0.69 to 0.81 s, of codes 2.2 to 2.8 s |
+| Text of many tokens | about 130 characters of emoji or Chinese a second: 20,000 of them do not fit in one request |
+| Machine | KVM virtual machine, Intel Xeon 2.10 GHz, the three services on 2 CPUs and 4 GB, 2026-12-23 |
 <!-- figures measured at the closing of the sprint: end -->
 
 ### How the model was chosen
@@ -128,5 +130,5 @@ labels for dates, times and ages do not count).
 
 ## Open at acceptance
 
-No point of section 12 of the sprint design is unanswered. The size of the parts (O-8) is chosen on the figures of
-the closing of the sprint.
+No point of section 12 of the sprint design is unanswered. The size of the parts (O-8) was chosen on the figures of
+the closing of the sprint: 400 characters with 80 of overlap.
