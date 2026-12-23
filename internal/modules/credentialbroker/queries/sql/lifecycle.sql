@@ -5,8 +5,7 @@
 -- The records of the session's tenant, newest first, from the position after (before_started_at, before_id).
 SELECT c.id, c.started_at, c.request_id, c.connection_id, c.connection_name, c.actor_id, c.actor_name, c.key_id, c.method
   FROM pandokos.connection_call c
- WHERE c.tenant_id = pandokos.current_tenant_id()
-   AND (sqlc.narg(from_at)::timestamptz IS NULL OR c.started_at >= sqlc.narg(from_at)::timestamptz)
+ WHERE (sqlc.narg(from_at)::timestamptz IS NULL OR c.started_at >= sqlc.narg(from_at)::timestamptz)
    AND (sqlc.narg(to_at)::timestamptz IS NULL OR c.started_at < sqlc.narg(to_at)::timestamptz)
    AND (sqlc.narg(connection_name)::text IS NULL OR c.connection_name = sqlc.narg(connection_name)::text)
    AND (sqlc.narg(actor_id)::text IS NULL OR c.actor_id = sqlc.narg(actor_id)::text)

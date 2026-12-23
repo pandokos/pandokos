@@ -58,6 +58,8 @@ func (b *broker) Register(k module.Kernel, r module.Registrar) error {
 	if db := k.DB[module.RoleWorker]; db != nil {
 		job := hygiene{db: db, log: k.Logger}
 		r.Job(module.RoleWorker, "Connection hygiene", job.run)
+		records := &callRetention{db: db, log: k.Logger, keep: b.o.CallRecordRetention}
+		r.Job(module.RoleWorker, "Connection call retention", records.Run)
 	}
 	if k.Admin == nil {
 		return nil

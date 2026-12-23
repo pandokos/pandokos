@@ -74,7 +74,8 @@ func (p *process) moduleOptions() composition.Options {
 	if cfg.Pricing.Refresh.Enabled {
 		o.Refresh = gwadmin.RefreshOptions{Enabled: true, URL: cfg.Pricing.Refresh.ParsedURL.String(), Fetch: p.fetchPrices}
 	}
-	return composition.Options{Gateway: o, Broker: credentialbroker.Options{PrivateNetworks: cfg.CredentialBroker.PrivateNetworks, RedirectURI: cfg.CredentialBroker.RedirectURI()}}
+	return composition.Options{Gateway: o, Broker: credentialbroker.Options{PrivateNetworks: cfg.CredentialBroker.PrivateNetworks, RedirectURI: cfg.CredentialBroker.RedirectURI(),
+		CallRecordRetention: time.Duration(cfg.CredentialBroker.Call.RecordRetention)}}
 }
 
 // registerModules calls Register on each module, in the order of the list, after the pools are open and the

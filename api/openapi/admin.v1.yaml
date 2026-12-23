@@ -5922,6 +5922,32 @@ paths:
         "404": {$ref: '#/components/responses/NotFound'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/connection-calls:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listConnectionCalls
+      tags: [connections]
+      summary: List the records of the calls made through the tenant's connections, newest first
+      description: >-
+        One record for each call that began, newest first. A record says that a call began and nothing of its outcome: it has no path, query or status. The filters are optional and combine; a record of a deleted connection is found by its name. A cursor is valid only with the filters it was issued for. The records are removed after credential-broker.call.record_retention.
+      x-pandokos-permission: connection_call:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/ConnectionCallFrom'}
+        - {$ref: '#/components/parameters/ConnectionCallTo'}
+        - {$ref: '#/components/parameters/ConnectionCallConnection'}
+        - {$ref: '#/components/parameters/ConnectionCallServiceAccount'}
+        - {$ref: '#/components/parameters/ConnectionCallRequestID'}
+      responses:
+        "200": {$ref: '#/components/responses/ConnectionCallList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
   /v1/tenants/{tenant}/connections:
     parameters:
       - {$ref: '#/components/parameters/Tenant'}
@@ -6312,6 +6338,31 @@ components:
       in: query
       description: Maximum number of items in the page.
       schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+    ConnectionCallFrom:
+      name: from
+      in: query
+      description: Only records of calls that began at this instant or later, RFC 3339.
+      schema: {type: string, maxLength: 64}
+    ConnectionCallTo:
+      name: to
+      in: query
+      description: Only records of calls that began before this instant, RFC 3339.
+      schema: {type: string, maxLength: 64}
+    ConnectionCallConnection:
+      name: connection
+      in: query
+      description: Only records of calls through the connection of this name.
+      schema: {$ref: '#/components/schemas/Name'}
+    ConnectionCallServiceAccount:
+      name: service_account
+      in: query
+      description: Only records of calls of the service account with this ID.
+      schema: {$ref: '#/components/schemas/ID'}
+    ConnectionCallRequestID:
+      name: request_id
+      in: query
+      description: Only the record of the request with this ID.
+      schema: {type: string, pattern: '^[0-9a-f]{32}$'}
     Cursor:
       name: cursor
       in: query
@@ -6534,6 +6585,11 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ConnectionList'}
+    ConnectionCallList:
+      description: One page of records of calls.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConnectionCallList'}
     CredentialRejected:
       description: 'The provider refused the secret; nothing was stored. Code: credential_rejected.'
       content:
@@ -7996,6 +8052,29 @@ components:
       required: [service_revocation]
       properties:
         service_revocation: {$ref: '#/components/schemas/ConnectionServiceRevocation'}
+    ConnectionCall:
+      type: object
+      additionalProperties: false
+      required: [id, started_at, request_id, connection_id, connection_name, actor_id, actor_name, key_id, method]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        started_at: {type: string, format: date-time}
+        request_id: {type: string, pattern: '^[0-9a-f]{32}$'}
+        connection_id: {$ref: '#/components/schemas/ID'}
+        connection_name: {$ref: '#/components/schemas/Name'}
+        actor_id: {type: string, description: The service account that called.}
+        actor_name: {type: string}
+        key_id: {type: string, description: 'The key, or the subject mapping of a token.'}
+        method: {type: string}
+    ConnectionCallList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/ConnectionCall'}
+        next_cursor: {type: string, description: Absent on the last page.}
     ConnectionList:
       type: object
       additionalProperties: false

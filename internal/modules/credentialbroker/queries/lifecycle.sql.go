@@ -35,8 +35,7 @@ const listConnectionCalls = `-- name: ListConnectionCalls :many
 
 SELECT c.id, c.started_at, c.request_id, c.connection_id, c.connection_name, c.actor_id, c.actor_name, c.key_id, c.method
   FROM pandokos.connection_call c
- WHERE c.tenant_id = pandokos.current_tenant_id()
-   AND ($1::timestamptz IS NULL OR c.started_at >= $1::timestamptz)
+ WHERE ($1::timestamptz IS NULL OR c.started_at >= $1::timestamptz)
    AND ($2::timestamptz IS NULL OR c.started_at < $2::timestamptz)
    AND ($3::text IS NULL OR c.connection_name = $3::text)
    AND ($4::text IS NULL OR c.actor_id = $4::text)
