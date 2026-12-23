@@ -72,6 +72,24 @@ away, comparing lower case with accents. **This case decides**: passed at most 0
 interval (Wilson) at most 0.5%. The other populations that the script prints are to understand the figure and
 decide nothing.
 
+**Result** (2026-12-23): **passed**. The lists of the product hold 2,916 of the 10,775 different first names of
+`foreign.txt` (27.1%) and 2,574 of the 12,729 surnames (20.2%), so most of the population is names they do not know.
+
+| Population | Another person takes a registered token | Typing slips recovered |
+|---|---|---|
+| **scope half foreign, new word foreign (decides)** | **6 of 19,996 = 0.030% (0.014–0.065)** | **82.9% (82.4–83.5)** |
+| new word from either, as the scope | 0 of 19,943 = 0% (0–0.019) | 82.4% (81.9–82.9) |
+| all foreign, languages mixed | 4 of 19,994 = 0.020% (0.008–0.051) | 81.1% (80.5–81.6) |
+| all of one language, drawn for each scope | 10 of 19,973 = 0.050% (0.027–0.092) | 80.1% (79.6–80.7) |
+| the worst single language, `bn` | 22 of 19,921 = 0.110% (0.073–0.167) | 75.2% (74.6–75.8) |
+| the other single languages | 0.015% to 0.075%; highest upper end 0.124% (`zh`) | 56.6% (`zh`, short names) to 87.8% (`uk`) |
+
+No slip was given to a word other than the one mistyped. In the deciding population there were only 6 different
+pairs, each once: *dutta* > *dutra*, *gremo* > *greco*, *lucía* > *luca*, *marma* > *maria*, *parves* > *parvesh*,
+*żanna* > *anna* (new word > registered). Not measured: real traffic; how often the people of one scope have
+similar names (relatives, "Ivanov" and "Ivanova" when neither is listed) beyond the draw above; names typed with
+spellings that Wikidata does not carry.
+
 ## First results
 
 **Language models and tokens** (`models.py`, 2026-12-23, medium effort; the design discusses them in S-5). Right answers of 308 for each model

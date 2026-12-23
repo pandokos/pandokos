@@ -1174,4 +1174,13 @@ None. Every point raised while designing and in the two readings is a decision o
 
 ## 13. As built
 
-Written at closing.
+Written at closing, but for the measurements that come before building.
+
+### A0a. X-6: similar words on foreign names (2026-12-23): passed
+
+`python3 experiments/pseudonymization/tolerance.py foreign`; names, source and populations in the README of the
+experiments, committed before the first run. In the population that decides (scopes half foreign, half from the
+lists; a foreign word of another person) a registered token was taken in **6 of 19,996 cases, 0.030% (95% 0.014 to
+0.065)**, against at most 0.2% with an upper end of at most 0.5%. All of one language: 0.050% (0.027 to 0.092); the
+worst language, Bengali, 0.110% (0.073 to 0.167). Typing slips still recovered: 82.9% (82.4 to 83.5). The lists
+hold 27.1% of the first names and 20.2% of the surnames measured. `similar_words` stays in the sprint.
