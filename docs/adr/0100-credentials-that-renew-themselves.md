@@ -141,7 +141,7 @@ has no Pandokos credential.
     identifier, works in the session of that tenant only and deletes the started consent by its hash, in one
     indexed statement; a tenant that does not exist or is not active gives the answer of an unknown state. The
     identifier is opaque and opens nothing. *Refused:* a definer function that looks for the hash tenant by tenant,
-    which does that work for a request nobody authenticates. the PKCE verifier (`S256`) is random and sealed, not derived from the state. The
+    which does that work for a request nobody authenticates. The PKCE verifier (`S256`) is random and sealed, not derived from the state. The
     return is `GET /-/oauth/callback` on the inference listener, served by the gateway role where brokered calls are
     on, because the exchange opens a secret. The redirect address is `credential-broker.oauth.public_origin` plus
     that path, built by the administration, stored with the started consent and sent again in the exchange; there is

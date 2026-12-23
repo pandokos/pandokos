@@ -877,9 +877,9 @@ The database did not answer the statement that finds the started consent of a re
 ### `a consent cannot be stored`
 
 Level: warn
-Fields: `request_id`, `error`
+Fields: `request_id`
 
-The tokens of a consent were obtained and the database did not take them. They are lost, as the code is spent: start the consent again.
+The tokens of a consent were obtained and could not be sealed or written. The line gives no cause, because the text of a key's failure can name an organization. They are lost, as the code is spent: start the consent again.
 
 ### `a consent cannot be recorded`
 

@@ -165,6 +165,7 @@ func (s *Server) held(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	maps.Copy(w.Header(), rec.Header())
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rec.Code)
 	_, _ = w.Write(rec.Body.Bytes())
 	return true
