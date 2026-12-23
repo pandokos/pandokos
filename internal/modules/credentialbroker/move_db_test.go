@@ -104,6 +104,123 @@ func movedParts() (parts []move.Part) {
 	return parts
 }
 
+// tamper changes the last digit of the last sealed value of a table of the tenant in the bundle and makes the
+// manifest agree with the file.
+func tamper(t *testing.T, dir, tenantID, table string) {
+	t.Helper()
+	path := filepath.Join(dir, filepath.FromSlash(move.TenantTablePath(tenantID, table)))
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\t")
+	at := -1
+	for i, f := range fields {
+		if strings.HasPrefix(f, `\\x`) {
+			at = i
+		}
+	}
+	if at < 0 {
+		t.Fatalf("no sealed value in %s", path)
+	}
+	last := "0"
+	if strings.HasSuffix(fields[at], "0") {
+		last = "1"
+	}
+	fields[at] = fields[at][:len(fields[at])-1] + last
+	changed := strings.Join(fields, "\t") + "\n"
+	if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, _, err := move.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for i := range m.Tenants {
+		for j := range m.Tenants[i].Files {
+			if m.Tenants[i].TenantID == tenantID && m.Tenants[i].Files[j].Table == table {
+				sum := sha256.Sum256([]byte(changed))
+				m.Tenants[i].Files[j].SHA256, found = hex.EncodeToString(sum[:]), true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("the manifest has no file of %s", table)
+	}
+	if _, err := move.WriteManifest(dir, m); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// T-1843: a cell whose columns of a sealed table are not those the part reads refuses the export and the import.
+func TestMoveColumnsOfSealedTables(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	src, dst := newMovedCell(t), newMovedCell(t)
+	src.w.DB.CompleteUpgrade(t)
+	dst.w.DB.CompleteUpgrade(t)
+	admin := src.w.Start("admin")
+	tn := src.w.AddTenant("moved-columns")
+	src.w.CLI(src.w.Inst.PlatformKey, "tenant", "suspend", "--reason", "move", tn.ID)
+	src.w.CLI(src.w.Inst.PlatformKey, "organization", "suspend", "--reason", "move", tn.Organization)
+	src.w.Stop(admin)
+	var id string
+	src.w.DB.QueryRow(t, `SELECT id::text FROM pandokos.organization WHERE name = $1`, &id, tn.Organization)
+	org, err := organization.ParseID(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, keys, _ := src.keys(t, store.RoleAdmin)
+	if err := keys.EnsureOrganizationKey(ctx, org); err != nil {
+		t.Fatal(err)
+	}
+	export := func(dir string) error {
+		_, err := move.Export(ctx, move.ExportOptions{Parts: movedParts(), Target: src.target("source"), Organization: org, OutDir: dir, Version: "test"})
+		return err
+	}
+	columns := movedParts()
+	found := map[string]bool{}
+	for _, p := range columns {
+		if p.Owner == "credential-broker" {
+			for table := range p.Columns {
+				found[table] = true
+			}
+		}
+	}
+	if !found["connection_credential"] || !found["connection_grant"] {
+		t.Fatalf("the part names the columns of %v", found)
+	}
+
+	dir := filepath.Join(t.TempDir(), "bundle")
+	if err := export(dir); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	if _, err := move.Rewrap(ctx, move.RewrapOptions{Parts: movedParts(), From: src.config(t), To: dst.config(t),
+		FromCell: "source", ToCell: "destination", BundleDir: dir}); err != nil {
+		t.Fatalf("rewrap: %v", err)
+	}
+	for _, table := range []string{"connection_credential", "connection_grant"} {
+		for _, cell := range []*movedCell{src, dst} {
+			if _, err := cell.w.DB.Super(t).Exec(ctx, "ALTER TABLE pandokos."+table+" ADD COLUMN test_column text"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := export(filepath.Join(t.TempDir(), "refused")); err == nil || !strings.Contains(err.Error(), table) {
+			t.Errorf("the export with another column of %s: %v", table, err)
+		}
+		if _, err := move.Import(ctx, move.ImportOptions{Parts: movedParts(), Target: dst.target("destination"), BundleDir: dir, Version: "test"}); err == nil || !strings.Contains(err.Error(), table) {
+			t.Errorf("the import with another column of %s: %v", table, err)
+		}
+		for _, cell := range []*movedCell{src, dst} {
+			if _, err := cell.w.DB.Super(t).Exec(ctx, "ALTER TABLE pandokos."+table+" DROP COLUMN test_column"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 // signedIn is the refresh token a person's consent gives at the provider.
 func signedIn(ctx context.Context, t *testing.T, idp *fakeidp.Server) string {
 	t.Helper()
@@ -198,6 +315,21 @@ func TestMoveOfAConsentedConnection(t *testing.T) {
 		FROM pandokos.connection c JOIN pandokos.organization_oauth_application a ON a.id = c.application_id WHERE c.id = $2::uuid AND c.tenant_id = $1::uuid`,
 		tn.ID, conn, sealed.KeyVersion, record, sealed.Secret)
 
+	// A static connection with its sealed value, which the re-wrap opens too.
+	var static, staticRecord string
+	src.w.DB.SuperQueryRow(t, `INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme, use_all)
+		VALUES ($1::uuid, 'billing', 'https://api.example.test', 'bearer', true) RETURNING id::text`, &static, tn.ID)
+	src.w.DB.SuperQueryRow(t, `SELECT pandokos.uuid_v7()::text`, &staticRecord)
+	var stored vault.Sealed
+	if err := db.WithTenant(ctx, tn.UUID, func(ctx context.Context, tx store.Tx) (err error) {
+		stored, err = sealer.Seal(ctx, tx, tn.UUID, staticRecord, secret.New(rand.Text()))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_version, sealed, fingerprint)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6)`, tn.ID, staticRecord, static, stored.KeyVersion, stored.Secret, stored.Fingerprint)
+
 	export := func() string {
 		t.Helper()
 		dir := filepath.Join(t.TempDir(), "bundle")
@@ -257,9 +389,34 @@ func TestMoveOfAConsentedConnection(t *testing.T) {
 		t.Logf("refused: %v", err)
 	}
 
+	// A grant whose sealed token was changed in the bundle is refused by opening it.
+	damaged = export()
+	tamper(t, damaged, tn.ID, "connection_grant")
+	if err := rewrap(damaged); err == nil || !strings.Contains(err.Error(), "a sealed token of a connection") {
+		t.Errorf("the re-wrap of a damaged grant: %v", err)
+	}
+
 	dir := export()
-	if err := rewrap(dir); err != nil {
+	rep, err := move.Rewrap(ctx, move.RewrapOptions{Parts: movedParts(), From: src.config(t), To: dst.config(t),
+		FromCell: "source", ToCell: "destination", BundleDir: dir})
+	if err != nil {
 		t.Fatalf("rewrap: %v", err)
+	}
+	// The same bundle without the module's check opens the kernel's secrets alone: the module's add the stored
+	// value and the renewal token.
+	others := movedParts()
+	for i := range others {
+		if others[i].Owner == "credential-broker" {
+			others[i].CheckSecrets = nil
+		}
+	}
+	kernels, err := move.Rewrap(ctx, move.RewrapOptions{Parts: others, From: src.config(t), To: dst.config(t),
+		FromCell: "source", ToCell: "destination", BundleDir: export()})
+	if err != nil {
+		t.Fatalf("rewrap: %v", err)
+	}
+	if rep.SecretsChecked != kernels.SecretsChecked+2 {
+		t.Errorf("the re-wrap opened %d secrets, %d without the module's check: want two more", rep.SecretsChecked, kernels.SecretsChecked)
 	}
 	if _, err := move.Import(ctx, move.ImportOptions{Parts: movedParts(), Target: dst.target("destination"), BundleDir: dir, Version: "test"}); err != nil {
 		t.Fatalf("import: %v", err)

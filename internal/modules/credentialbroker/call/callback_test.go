@@ -472,3 +472,39 @@ func TestConsentOvertaken(t *testing.T) {
 		t.Errorf("%d audit rows", w.audited(t, w.tid, "connection_changed"))
 	}
 }
+
+// T-1845, the return in flight under the oversight (sprint 15.4, section 5.5): a stop and a revocation from outside
+// that commit while the provider is waited for leave the connection without a grant, with an earlier grant and at
+// the first consent. The statements are those the oversight runs.
+func TestConsentOvertakenByOversight(t *testing.T) {
+	t.Parallel()
+	w := newAppWorld(t)
+	h := w.callback(t, &outcomes{})
+	const stop = `UPDATE pandokos.connection SET enabled = false, stopped_by = 'platform', stopped_reason = 'test', stopped_at = now() WHERE id = $1::uuid`
+	for name, earlier := range map[string]bool{"first": false, "again": true} {
+		var conn string
+		if earlier {
+			conn, _ = w.connected(t, name)
+		} else {
+			conn = w.consented(t, w.tid, name, w.app)
+		}
+		older := w.start(t, w.tid, conn, returnAddress, 600)
+		arrived, release := w.idp.HoldNextAnswer()
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() { done <- comeBack(h, older.query.Encode()) }()
+		select {
+		case <-arrived:
+		case rec := <-done:
+			t.Fatalf("%s: the return ended without an exchange: %d", name, rec.Code)
+		}
+		w.exec(t, stop, conn)
+		if earlier {
+			w.revoke(t, w.tid, conn, "queued")
+		}
+		release()
+		returned(t, name, <-done, "connection_changed")
+		if w.grants(t, conn) != 0 {
+			t.Errorf("%s: the connection has a grant after the oversight", name)
+		}
+	}
+}

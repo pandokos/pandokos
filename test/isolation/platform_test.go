@@ -172,6 +172,8 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"connection_revocation_take":   "TABLE(tenant_id uuid, id uuid, lease_until timestamp with time zone)",
 				"connection_revocation_finish": "void",
 				"connection_hygiene":           "TABLE(revocations bigint, grants bigint)",
+				// Sprint 15.4: the connections of the tenants of an organization that use one of its applications.
+				"organization_oauth_application_connections": "TABLE(tenant_id uuid, connection_id uuid, connection_name text, enabled boolean, consented boolean)",
 				// Sprint 8.3: the count of other tenants a pinned cell asks at start.
 				"cell_other_tenants": "bigint",
 				// Sprint 13.4: the three questions of a cell pinned to an organization.

@@ -2497,8 +2497,8 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.RevokeConnectionConsentInput{Tenant: tid, Connection: "crm"}
 			add("revokeConnectionConsent", in, func() error { _, err := c.RevokeConnectionConsent(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 283 {
-			t.Fatalf("%d operations, want 283 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3)", len(adminapi.Operations))
+		if len(adminapi.Operations) != 293 {
+			t.Fatalf("%d operations, want 293 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

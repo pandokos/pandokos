@@ -56,8 +56,8 @@ func TestCatalogueAdditions(t *testing.T) {
 			support = append(support, p)
 		}
 	}
-	if count[authz.ScopeTenant] != 42 || count[authz.ScopePlatform] != 36 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 35 || len(authz.Catalogue()) != 115 {
-		t.Errorf("scopes %v (%d permissions), want 42 tenant, 36 platform, 2 self, 35 organization (115)", count, len(authz.Catalogue()))
+	if count[authz.ScopeTenant] != 43 || count[authz.ScopePlatform] != 38 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 37 || len(authz.Catalogue()) != 120 {
+		t.Errorf("scopes %v (%d permissions), want 43 tenant, 38 platform, 2 self, 37 organization (120)", count, len(authz.Catalogue()))
 	}
 	wantInTenant := []string{"tenant_credential:read", "tenant_credential:revoke", "tenant_support:open", "tenant_support:read"}
 	if got := names(inTenant); !reflect.DeepEqual(got, wantInTenant) {
@@ -91,7 +91,7 @@ func TestCatalogueAdditions(t *testing.T) {
 			t.Errorf("%s has the resource %s, which a support action or the platform must never reach", p.Name, resourceOf(p.Name))
 		}
 	}
-	if got := authz.TenantPermissions(); len(got) != 42 || !sort.StringsAreSorted(got) {
+	if got := authz.TenantPermissions(); len(got) != 43 || !sort.StringsAreSorted(got) {
 		t.Errorf("TenantPermissions: %d names, sorted %v", len(got), sort.StringsAreSorted(got))
 	}
 }

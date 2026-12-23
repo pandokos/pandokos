@@ -143,6 +143,11 @@ func grantClassification() map[string]kind {
 		"listTenantOAuthApplications": grantNone, "listOrganizationOAuthApplications": grantNone, "getOrganizationOAuthApplication": grantNone,
 		"putOrganizationOAuthApplication": grantNone, "deleteOrganizationOAuthApplication": grantNone,
 		"startConnectionConsent": grantNone, "revokeConnectionConsent": grantNone,
+		// Sprint 15.4: the records of calls, and stopping a connection from outside, give nothing.
+		"listConnectionCalls": grantNone, "listOrganizationOAuthApplicationConnections": grantNone,
+		"listTenantConnections": grantNone, "getTenantConnection": grantNone, "disableTenantConnection": grantNone, "revokeTenantConnection": grantNone,
+		"listOrganizationTenantConnections": grantNone, "getOrganizationTenantConnection": grantNone,
+		"disableOrganizationTenantConnection": grantNone, "revokeOrganizationTenantConnection": grantNone,
 		"createEndpoint":                       grantNone,
 		"createLimit":                          grantNone,
 		"createMember":                         grantConfers,
