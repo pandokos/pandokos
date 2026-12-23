@@ -460,6 +460,8 @@ In a typical call of the first integrator 28,000 characters of 73,000 are instru
 
 - **In `all`**, the policy excludes texts by role and by name of tool. System messages are not excluded by themselves: many applications put data of the customer in them.
 - **In `marked`**, a call that marks nothing and does not say so is refused: it is more likely a mistake than a text without personal data.
+- **In `marked`, what the model wrote needs no mark**: earlier answers and arguments of tools are always analysed. The application received them restored by us, did not write
+  them, and could not mark a value inside the JSON of an argument. Marks concern instructions, user messages and results of tools.
 - **The caller does not choose the mode**, and in `all` nothing it sends can exclude a text unless the policy allows it.
 - **In both, what is not analysed is still checked, not changed**, with the cheap stages (known values and patterns). What is found is counted, and a policy can refuse
   the call: it reveals personal data in the instructions, or a forgotten mark. Changing it would make the instructions different for each customer and lose the
@@ -473,8 +475,9 @@ nothing has to be recognised. **Inside one text, and through the gateway, with m
 <<pandokos:CODE:protect>> ... <<pandokos:CODE:end>>
 ```
 
-`CODE` is random, new for each call and declared outside the text, in a field or a header. A marker without it is ordinary text, so a user cannot write one: it is the principle of the
-boundary in a MIME message. Markers are removed before the text leaves: the model does not see them. They are not nested, and one not closed refuses the call.
+`CODE` is random and declared outside the text, in a field or a header. A marker without it is ordinary text, so a user cannot write one: it is the principle of the
+boundary in a MIME message. It may last as long as a conversation, because an application that keeps its history keeps the markers in it: nobody else sees it, neither the user nor the model.
+A pair opens and closes inside one text. Markers are removed before the text leaves: the model does not see them. They are not nested, and one not closed refuses the call.
 
 ### S-7 — The recognizer is a separate, optional, stateless process
 
@@ -705,14 +708,14 @@ changes the installation.
 | Sprint | Content | Before |
 |---|---|---|
 | **16.1 The recognizer** | X-1, X-2 and X-3; the contract, the image, its limits and its canary tests | part of 16.3 |
-| **16.2 Vault and direct API** | X-4 and X-6; vault by scope, tokens per word, `restore`; register, remove, erase, retire; protect, restore, check, with JSON and treatments (S-13, S-14); batch sealing in the kernel | 16.1 |
+| **16.2 Vault and direct API** | X-4 and X-6; vault by scope, tokens per word, `restore`, `similar_words`; register, remove, erase, retire; protect, restore, check, with JSON and treatments (S-13, S-14); batch sealing in the kernel | 16.1 |
 | **16.3 Detection and policies** | the four stages, checked patterns, lists; policies and their binding to accounts; refusal rules | 16.2 and 16.3 |
 | **16.4 Inside the gateway** | X-5; the port, the analysis of requests and the restoration of answers for both families; the report of tokens not restored; the cache of results; the export of S-15 | 16.4 |
 | **16.5 Lifecycle and proof** | export, deletion and move; provider SDK tests; documentation of measured limits | 16.5 |
 
 **The first integrator needs 16.4**, which can no longer be moved to a later release. If the epic proves too large, tokens for one call can wait, because this
-integrator always names a scope, and so can markers inside a text. **`similar_words` comes last**, when the rest is measured on real
-traffic. The mode `marked` starts with the direct API; markers inside a text come with 16.4, where they are needed. Router mode, after 1.0, reuses the port and the module; only the search for text in a body is
+integrator always names a scope. **Markers inside a text and `similar_words` cannot**: it needs both from the start (maintainer, 2026-12-23). `similar_words` is part of 16.2, with the vault,
+after X-6 is completed on foreign names. The mode `marked` starts with the direct API; markers inside a text come with 16.4, where they are needed. Router mode, after 1.0, reuses the port and the module; only the search for text in a body is
 rewritten.
 
 ## 11. Changes to the requirements, once accepted
@@ -758,7 +761,8 @@ rewritten.
 4. **S-7**, a second container, needed only for names and addresses: **accepted on 2026-12-23**.
 5. **The new order of the sprints**, with 16.4 needed in the first release: **accepted on 2026-12-23**.
 6. **The budget of 5.1**: 600 MB, 100 ms for a chat message and 1 s for 1,500 new characters, on 2 vCPU / 4 GB: **accepted on 2026-12-23**.
-7. **S-5**: the defaults (`normalized`, similar words off) and similar words after the first release: **accepted on 2026-12-23**. The first integrator will want
-   them on, so they are the first addition after that release, and scopes that already exist can turn them on.
-8. **S-14**: in `marked`, a call that marks nothing is refused; markers inside a text with 16.4.
+7. **S-5**: the defaults (`normalized`, similar words off): **accepted on 2026-12-23**. Similar words are in the first release, because the first integrator turns
+   them on from the start.
+8. **S-14**: in `marked`, a call that marks nothing is refused: **accepted on 2026-12-23**. The first integrator uses `marked`, with markers inside its texts, so they are in the first
+   release. To confirm: what the model wrote is analysed without marks.
 9. **S-5 and S-12**: the person appears in the text, **accepted on 2026-12-23** after X-4. Still to confirm: spaces next to the brackets are accepted; whether `<PERSON_n>` alone gives back the first declared name.
