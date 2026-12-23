@@ -23,7 +23,7 @@ var brokerGrants = map[string]map[string][]string{
 	"connection": {
 		"pandokos_gateway": {"SELECT"},
 		"pandokos_admin": {"DELETE", "INSERT(application_id,base_url,client_auth,client_id,description,enabled,header_name,name,private,scheme,scopes,tenant_id,token_url,use_all,username)", "SELECT",
-			"UPDATE(application_id,base_url,client_auth,client_id,description,enabled,header_name,private,scheme,scopes,token_url,use_all,username)"},
+			"UPDATE(application_id,base_url,client_auth,client_id,description,enabled,header_name,private,scheme,scopes,stopped_at,stopped_by,stopped_reason,token_url,use_all,username)"},
 		"pandokos_worker": {"DELETE", "SELECT"},
 	},
 	"connection_call": {
