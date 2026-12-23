@@ -148,8 +148,8 @@ func TestBrokerPrivateNetworks(t *testing.T) {
 				}
 			}
 		}
-		if hyphens != 8 {
-			t.Errorf("%d keys with a hyphen, want 8", hyphens)
+		if hyphens != 9 {
+			t.Errorf("%d keys with a hyphen, want 9", hyphens)
 		}
 	})
 }

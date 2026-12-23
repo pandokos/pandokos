@@ -29,6 +29,12 @@ type callJSON struct {
 
 var callMembers = []string{"actor_id", "actor_name", "connection_id", "connection_name", "id", "key_id", "method", "request_id", "started_at"}
 
+// The two service accounts of the records: the filter takes the identifier of an account.
+const (
+	accountA = "01890000-0000-7000-8000-0000000000aa"
+	accountB = "01890000-0000-7000-8000-0000000000bb"
+)
+
 // requestID is the request identifier of the record number n.
 func requestID(n int) string { return fmt.Sprintf("%032x", n+1) }
 
@@ -95,11 +101,11 @@ func TestListConnectionCalls(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	// Records 1 and 2 began in the same second, so the identifier orders them.
-	w.call(t, 0, 50*time.Minute, "crm", "account-a")
-	w.call(t, 1, 40*time.Minute, "crm", "account-b")
-	w.call(t, 2, 40*time.Minute, "billing", "account-a")
-	w.call(t, 3, 20*time.Minute, "gone", "account-a")
-	w.call(t, 4, 10*time.Minute, "crm", "account-a")
+	w.call(t, 0, 50*time.Minute, "crm", accountA)
+	w.call(t, 1, 40*time.Minute, "crm", accountB)
+	w.call(t, 2, 40*time.Minute, "billing", accountA)
+	w.call(t, 3, 20*time.Minute, "gone", accountA)
+	w.call(t, 4, 10*time.Minute, "crm", accountA)
 
 	all := w.walk(t, "", 200)
 	if len(all) != 5 || all[0].RequestID != requestID(4) || all[4].RequestID != requestID(0) {
@@ -146,9 +152,9 @@ func TestListConnectionCalls(t *testing.T) {
 	want("a window", "&from="+at(1)+"&to="+at(4), 1, 2, 3)
 	want("a connection", "&connection=crm", 0, 1, 4)
 	want("a deleted connection by its name", "&connection=gone", 3)
-	want("a service account", "&service_account=account-a", 0, 2, 3, 4)
+	want("a service account", "&service_account="+accountA, 0, 2, 3, 4)
 	want("a request", "&request_id="+requestID(2), 2)
-	want("all together", "&from="+at(0)+"&to="+at(4)+"&connection=crm&service_account=account-b&request_id="+requestID(1), 1)
+	want("all together", "&from="+at(0)+"&to="+at(4)+"&connection=crm&service_account="+accountB+"&request_id="+requestID(1), 1)
 	want("nothing", "&connection=none")
 
 	refusedWith := func(what, query string) {
@@ -193,8 +199,8 @@ func TestWhoReadsConnectionCalls(t *testing.T) {
 	api := apitest.NewPeople(t, apitest.PeopleConfig{})
 	api.DB.CompleteUpgrade(t)
 	w, other := worldOn(t, api), worldOn(t, api)
-	w.call(t, 1, time.Minute, "crm", "account-a")
-	other.call(t, 2, time.Minute, "crm", "account-a")
+	w.call(t, 1, time.Minute, "crm", accountA)
+	other.call(t, 2, time.Minute, "crm", accountA)
 	path := "/v1/tenants/" + w.tid + "/connection-calls"
 
 	for role, allowed := range map[string]bool{"owner": true, "tenant-admin": true, "read-only": true, "auditor": true, "credential-manager": true,
