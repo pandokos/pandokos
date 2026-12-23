@@ -53,7 +53,7 @@ COPY recognizer/NOTICE recognizer/licenses /licenses/
 COPY internal/modules/pseudonymization/names/NOTICE.md /licenses/vocabulary-sources.md
 ENV ORT_DISABLE_TELEMETRY=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 LABEL org.pandokos.recognizer.model.name=rizzo-pii-0.3b-it-q8 \
-      org.pandokos.recognizer.model.digest=sha256:062538f79c487a0dc2a4ece98c9d16b00db19cdc005b7fe1453f9ed980ca8761 \
+      org.pandokos.recognizer.model.digest=sha256:e011d4690b2ac18b8eb6165eced478f41e335bcb3a1610c58dbdc876b065ca14 \
       org.pandokos.recognizer.model.source=huggingface.co/rizzoaiacademy/rizzo-pii-0.3B \
       org.pandokos.recognizer.model.revision=c21b36ac2784f837737a408be9f5273ea48847e4
 USER 65532:65532
