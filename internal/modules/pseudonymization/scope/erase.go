@@ -1,0 +1,208 @@
+package scope
+
+import (
+	"cmp"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+)
+
+// selected is what a selector means in this scope.
+type selected struct {
+	entries   map[Ref]bool
+	people    map[string]bool
+	unmatched []int
+}
+
+// Erase deletes what the selector means in this scope, with what a deleted entry takes with it: the declared names
+// that hold it and the words taken for it.
+func (s *State) Erase(sel Selector) (Plan, EraseReport, error) {
+	m := s.selected(sel)
+	// The words taken for a deleted word go with it.
+	gone := map[int]bool{}
+	for ref := range m.entries {
+		if ref.Kind == canon.Name {
+			gone[ref.Number] = true
+		}
+	}
+	for ref, e := range s.entries {
+		if ref.Kind == canon.Name && gone[e.aliasOf] {
+			m.entries[ref] = true
+		}
+	}
+	var p Plan
+	p.Deleted = s.deletion(m.entries, m.people, &p.Links)
+	return p, EraseReport{Entries: len(p.Deleted.Entries), People: len(p.Deleted.People), Unmatched: m.unmatched}, nil
+}
+
+// Keys gives the keys a selector means in this scope.
+func (s *State) Keys(sel Selector) []Key {
+	if sel.All {
+		return nil
+	}
+	seen := map[Key]bool{}
+	for ref := range s.selected(sel).entries {
+		seen[Key{Kind: ref.Kind, Label: ref.Label, Key: s.entries[ref].key}] = true
+	}
+	return slices.SortedFunc(maps.Keys(seen), func(a, b Key) int {
+		return cmp.Or(cmp.Compare(kindOrder[a.Kind], kindOrder[b.Kind]), strings.Compare(a.Label, b.Label), strings.Compare(a.Key, b.Key))
+	})
+}
+
+func (s *State) selected(sel Selector) selected {
+	m := selected{entries: map[Ref]bool{}, people: map[string]bool{}}
+	if sel.All {
+		for ref := range s.entries {
+			m.entries[ref] = true
+		}
+		for id := range s.people {
+			m.people[id] = true
+		}
+		return m
+	}
+	keys := s.selectedKeys(sel, &m)
+	s.selectValues(sel.Values, keys, &m)
+	s.selectTokens(sel.Tokens, &m)
+	return m
+}
+
+// selectedKeys takes the people of the selector and gives the keys to erase for them and for sel.Keys.
+func (s *State) selectedKeys(sel Selector, m *selected) map[Key]bool {
+	keys := map[Key]bool{}
+	for _, k := range sel.Keys {
+		keys[k] = true
+	}
+	keysOf := func(x *person, each func(Key)) {
+		for _, ref := range x.links {
+			if e := s.entries[ref]; e != nil {
+				each(Key{ref.Kind, ref.Label, e.key})
+			}
+		}
+	}
+	for i, id := range sel.People {
+		x := s.people[id]
+		if x == nil {
+			m.unmatched = append(m.unmatched, i)
+			continue
+		}
+		m.people[id] = true
+		keysOf(x, func(k Key) { keys[k] = true })
+	}
+	if len(sel.People) > 0 {
+		// What another active person has stays.
+		for id, x := range s.people {
+			if !x.removed && !m.people[id] {
+				keysOf(x, func(k Key) { delete(keys, k) })
+			}
+		}
+	}
+	return keys
+}
+
+// selectValues takes every entry that has one of the keys, a number of a document and a remainder too, and every
+// entry one of the values is written as. One pass over the entries answers for all of them.
+func (s *State) selectValues(values []Value, keys map[Key]bool, m *selected) {
+	wanted := map[Key][]int{}
+	for i, v := range values {
+		for kind := range kindOrder {
+			if v.Kind == "" || v.Kind == kind {
+				k := Key{Kind: kind, Label: v.Label, Key: keyOf(kind, s.Options.Restore, v.Text)}
+				wanted[k] = append(wanted[k], i)
+			}
+		}
+	}
+	matched := make([]bool, len(values))
+	for ref, e := range s.entries {
+		if keys[Key{ref.Kind, ref.Label, e.key}] {
+			m.entries[ref] = true
+		}
+		asked := wanted[Key{ref.Kind, ref.Label, e.key}]
+		if ref.Label != "" { // a value without a label matches any
+			asked = append(slices.Clip(asked), wanted[Key{ref.Kind, "", e.key}]...)
+		}
+		for _, i := range asked {
+			m.entries[ref], matched[i] = true, true
+		}
+	}
+	for i := range values {
+		if !matched[i] {
+			m.unmatched = append(m.unmatched, i)
+		}
+	}
+}
+
+// selectTokens takes the values the tokens name, in every entry that has them.
+func (s *State) selectTokens(tokens []string, m *selected) {
+	for i, written := range tokens {
+		refs, ok := refsOfToken(strings.TrimSpace(written))
+		if !ok || slices.ContainsFunc(refs, func(ref Ref) bool { return s.entries[ref] == nil }) {
+			m.unmatched = append(m.unmatched, i)
+			continue
+		}
+		for _, ref := range refs {
+			m.entries[ref] = true
+			key := s.entries[ref].key
+			for _, asNumber := range []bool{false, true} {
+				for _, part := range []bool{false, true} {
+					if same, found := s.index[identity{ref.Kind, ref.Label, asNumber, part, key}]; found {
+						m.entries[same] = true
+					}
+				}
+			}
+		}
+	}
+}
+
+// deletion gives what deleting these entries and people takes with it. A declared name that holds a deleted entry
+// stops being a name, whole: its other words become values of the person, and moved gets their new links.
+func (s *State) deletion(entries map[Ref]bool, people map[string]bool, moved *[]Link) Deleted {
+	var out Deleted
+	holding := map[string]bool{}
+	for ref := range entries {
+		out.Entries = append(out.Entries, ref)
+		for id := range s.holders[ref] {
+			holding[id] = true
+		}
+	}
+	slices.SortFunc(out.Entries, compareRefs)
+	for id := range people {
+		out.People = append(out.People, id)
+		holding[id] = true
+	}
+	slices.Sort(out.People)
+
+	for _, id := range slices.Sorted(maps.Keys(holding)) {
+		links := s.people[id].links
+		slots := sortedSlots(links)
+		broken := map[int]bool{}
+		values := map[Ref]bool{}
+		taken := map[int]bool{}
+		for _, at := range slots {
+			switch ref := links[at]; {
+			case at.form > 0 && entries[ref]:
+				broken[at.form] = true
+			case at.form == 0 && !entries[ref]:
+				values[ref], taken[at.position] = true, true
+			}
+		}
+		free := 0
+		for _, at := range slots {
+			ref := links[at]
+			if !people[id] && !entries[ref] && !broken[at.form] {
+				continue
+			}
+			out.Links = append(out.Links, Link{Person: id, Form: at.form, Position: at.position, Ref: ref})
+			if people[id] || entries[ref] || values[ref] {
+				continue
+			}
+			for taken[free] {
+				free++
+			}
+			values[ref], taken[free] = true, true
+			*moved = append(*moved, Link{Person: id, Form: 0, Position: free, Ref: ref})
+		}
+	}
+	return out
+}
