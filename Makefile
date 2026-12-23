@@ -212,12 +212,13 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/modules/credentialbroker/connection/ -run '^$$' -fuzz '^FuzzEndpointURL$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/credentialbroker/oauth/ -run '^$$' -fuzz '^FuzzTokenAnswer$$' -fuzztime $(FUZZTIME)
 
-bench: ## Usage reader, limits, gateway metrics and event-trigger benchmarks (the last needs make db-up, the limits make valkey-up)
+bench: ## Usage reader, limits, gateway metrics, event-trigger and audit load benchmarks (the last two need make db-up, the limits make valkey-up)
 	go test ./internal/modules/llmgateway/family/openai/ -run '^$$' -bench . -benchmem
 	@$(VKENV) go test ./internal/modules/llmgateway/limits/ -run '^$$' -bench . -benchmem
 	go test ./internal/modules/llmgateway/resolver/ -run '^$$' -bench . -benchmem
 	go test ./internal/modules/llmgateway/gateway/ -run '^$$' -bench BenchmarkRequestWithMetrics -benchmem
 	go test ./internal/modules/llmgateway/ledger/ -run '^$$' -bench BenchmarkLedgerBatchOutbox -benchmem
+	go test ./test/pseudonymization/ -run '^$$' -bench . -benchtime 1x
 
 fmt: ## Format the code
 	gofmt -w cmd internal test
