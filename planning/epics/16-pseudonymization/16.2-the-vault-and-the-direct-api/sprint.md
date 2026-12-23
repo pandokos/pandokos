@@ -942,6 +942,10 @@ The maintainer delegated these and reads them at the end.
 - **T-R182** does not look into `experiments/`, which no Go file may name (T-R176): the last check of the sprint does it by
   hand. **T-1972** needs the invalidation of the keys: `psstore` exports it.
 - **Deleting a scope** by hand in the isolation test may be refused by a foreign key: no key of the module cascades (§5.15).
+- **A known value beside other characters is found.** A known phone followed or preceded by another number, a known e-mail
+  address glued to a label or to another address with punctuation: a declared value that passes is the worst error
+  of `detect`, so the candidates include these cases. A declared phone with fewer than 6 digits is refused by `register`
+  (`invalid_request`), since it would never be found.
 - **Size of the golden files.** They are compressed, and as many histories as fit in about 1 MB in all.
 
 ## 9. Tests
