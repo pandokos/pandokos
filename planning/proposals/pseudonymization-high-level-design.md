@@ -459,13 +459,15 @@ In a typical call of the first integrator 28,000 characters of 73,000 are instru
 | `marked` | only what the application marks | applications that build their prompts knowing where personal data is |
 
 - **In `all`**, the policy excludes texts by role and by name of tool. System messages are not excluded by themselves: many applications put data of the customer in them.
-- **In `marked`**, a call that marks nothing and does not say so is refused: it is more likely a mistake than a text without personal data.
-- **In `marked`, what the model wrote needs no mark**: earlier answers and arguments of tools are always analysed. The application received them restored by us, did not write
-  them, and could not mark a value inside the JSON of an argument. Marks concern instructions, user messages and results of tools.
+- **In `marked`, a call that marks nothing** and does not say so is refused: it is more likely a mistake than a text without personal data. This concerns only accounts in this mode:
+  for the others no mark is expected and none is missing.
+- **In `marked`, what the model wrote needs no mark**: in earlier answers and arguments of tools the values already in the scope are replaced, and nothing else is looked for. The
+  application received them restored by us; what is not in the scope came from a text that the caller left in clear on purpose. So "la dott.ssa Maria Rossi", public and
+  not marked in the instructions, stays in clear in the answer too, unless the scope knows one of its words.
 - **The caller does not choose the mode**, and in `all` nothing it sends can exclude a text unless the policy allows it.
-- **In both, what is not analysed is still checked, not changed**, with the cheap stages (known values and patterns). What is found is counted, and a policy can refuse
-  the call: it reveals personal data in the instructions, or a forgotten mark. Changing it would make the instructions different for each customer and lose the
-  provider's cache.
+- **What is not marked, or is excluded, passes as it is: it is neither changed nor checked** (maintainer, 2026-12-23; an earlier version checked it with the cheap stages). The caller
+  leaves out what is public, such as the name and the phone of the practice, and a check would only question that choice. **What to protect is always the responsibility of the
+  caller**: Pandokos offers a service and is an intermediary. The documentation says so where the mode is described.
 
 **How an application marks.** In the direct API each text is sent apart, with its treatment, `full` or `skip`, and with its kind (`name`, `phone`) if the caller knows it, so that
 nothing has to be recognised. **Inside one text, and through the gateway, with markers of Pandokos**:
@@ -609,8 +611,7 @@ the text exactly as the model saw it.
 **Decision of the maintainer**: Pandokos can export the text of a call over OTLP, **only if the service account is protected**. An account that is
 not protected never exports text.
 
-- **The condition is the protection given, not the setting alone**: a call exempted by its model, or a call in which the check of the skipped parts (S-14)
-  found something, exports no text.
+- **The condition is the protection given, not the setting alone**: a call exempted by its model exports no text. What the caller left unmarked is exported as the model saw it, in clear.
 - **What is exported** is the request as sent to the provider and the answer *before* it is restored. Images, files and reasoning blocks are left out.
 - **Off by default**, enabled explicitly and audited, towards a destination of its own: this is data of the tenant and does not go to the telemetry of who
   operates Pandokos. The destination follows the same address checks as the other outgoing calls.
@@ -734,7 +735,7 @@ rewritten.
 | PSN-14 (new) | Values already known to a scope are found without the recognizer |
 | PSN-15 (new) | Content that cannot be analysed is refused unless the policy allows it |
 | PSN-16 (new) | Valid JSON stays valid after protection and after restoration |
-| PSN-17 (new) | The policy of a service account says whether everything is analysed or only what the application marks; what is not analysed is still checked |
+| PSN-17 (new) | The policy of a service account says whether everything is analysed or only what the application marks; what is not analysed passes unchanged and unchecked |
 | PSN-18 (new) | The text of a call is exported only for protected accounts, with tokens, when enabled, to a destination of the tenant or its organization |
 
 ## 12. Risks
@@ -763,6 +764,6 @@ rewritten.
 6. **The budget of 5.1**: 600 MB, 100 ms for a chat message and 1 s for 1,500 new characters, on 2 vCPU / 4 GB: **accepted on 2026-12-23**.
 7. **S-5**: the defaults (`normalized`, similar words off): **accepted on 2026-12-23**. Similar words are in the first release, because the first integrator turns
    them on from the start.
-8. **S-14**: in `marked`, a call that marks nothing is refused: **accepted on 2026-12-23**. The first integrator uses `marked`, with markers inside its texts, so they are in the first
-   release. To confirm: what the model wrote is analysed without marks.
+8. **S-14**: in `marked`, a call that marks nothing is refused, and what is not marked is not checked: **accepted on 2026-12-23**. The first integrator uses `marked`, with markers inside its texts, so they are in the first
+   release. To confirm: in what the model wrote, the values of the scope are replaced without marks.
 9. **S-5 and S-12**: the person appears in the text, **accepted on 2026-12-23** after X-4. Still to confirm: spaces next to the brackets are accepted; whether `<PERSON_n>` alone gives back the first declared name.
