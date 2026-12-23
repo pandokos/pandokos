@@ -1,7 +1,7 @@
 ---
 title: Pseudonymization — requirements, high-level design and experiments
 status: proposed
-date: 2026-12-22
+date: 2026-12-23
 ---
 
 # Pseudonymization: requirements, high-level design and experiments
@@ -30,9 +30,9 @@ and to **restore** is the reverse. The module pseudonymizes; it does not anonymi
 
 ## 1. Summary
 
-1. **The dependency.** `llm-gateway` keeps a port of its own, `Pseudonymizer`, connected in process. No
-   configurable "anonymization endpoint" (S-1). The part that must be replaceable is the recognizer, and
-   that is where the network contract goes (S-7).
+1. **Where things run.** `llm-gateway` calls our module as a function, inside the same program: the texts still in clear do not travel to
+   an address set by configuration (S-1). The recognizer is another container, called over HTTP: it is the part that can be replaced
+   when a better model appears (S-7).
 2. **The switch.** A tenant's policy says which service accounts are protected. The gateway asks for
    every call and refuses the call when protection is required and cannot be given (S-2, S-3).
 3. **The vault** of KM stays, but belongs to a scope (S-4). Without a scope, tokens live only for the call.
@@ -45,8 +45,10 @@ and to **restore** is the reverse. The module pseudonymizes; it does not anonymi
    memory. The target for names is missed by half a point at the lower end of the interval.
 7. **Each word of a name has its token.** The service never deduces who is who: the caller may declare it, and only
    then does a token name a person (S-5, S-12). Tolerance to typing errors is an option.
-8. **The first integrator uses the direct API**, not the protection inside the gateway (section 7).
-9. **The order of the sprints changes**: the recognizer comes first, because it can stop the epic
+8. **The first integrator uses the protection inside the gateway** (section 7). The direct API is built all the same.
+9. **The text of a protected call can be exported to the caller's trace viewer**, with tokens and never for an account that is not
+   protected (S-15).
+10. **The order of the sprints changes**: the recognizer comes first, because it can stop the epic
    (section 10).
 
 ## 2. Requirements
@@ -183,7 +185,8 @@ nobody to ask, so it counts as no link.
 ### S-4 — A vault for each scope; without a scope, tokens for one call
 
 A **scope** is an opaque identifier chosen by the caller: a contact, a case. It must not be personal data. It comes in a field of
-the direct API or, through the gateway, in a header that is not forwarded, logged or put in the usage record. A policy can require it.
+the direct API or, through the gateway, in a header that is not forwarded, logged or put in the usage record. A policy can require it. It belongs to
+the tenant: all its service accounts that name the same scope share its tokens.
 
 | | With a scope | Without |
 |---|---|---|
@@ -551,14 +554,34 @@ also changes the first four, once.
   quote or a new line does not break them. The sprint design chooses between restoring piece by piece and
   holding the whole argument, which is short.
 - **State** is kept per block and per choice, because a stream can interleave several.
-- **Altered tokens** stay as they are. The gateway counts them, and an application that must not show them
-  uses the direct API.
+- **Altered or invented tokens** stay as they are, and the caller is told: an answer that is not a stream says in a header which tokens were not
+  restored. Looking for their shape is not enough, because a user may have typed one. For a stream the sprint design settles where to say it.
 - **What the model writes by itself is not analysed**: a value it invents was never in the vault.
 - **Positions** that a provider reports in the text (citations, annotations) refer to the text with tokens:
   a documented limit.
 
 Today the gateway forwards a stream while it only reads it. Changing its text is new work in every provider
 family, and with S-8 the largest part of the epic's code.
+
+### S-15 — Exporting the text of protected calls
+
+**The question.** An application that sees only real values can no longer keep traces without them. The gateway is the one place that has
+the text exactly as the model saw it.
+
+**Decision of the maintainer**: Pandokos can export the text of a call over OTLP, **only if the service account is protected**. An account that is
+not protected never exports text.
+
+- **The condition is the protection given, not the setting alone**: a call exempted by its model, or a call in which the check of the skipped parts (S-14)
+  found something, exports no text.
+- **What is exported** is the request as sent to the provider and the answer *before* it is restored. Images, files and reasoning blocks are left out.
+- **Off by default**, enabled explicitly and audited, towards a destination of its own: this is data of the tenant and does not go to the telemetry of who
+  operates Pandokos. The destination follows the same address checks as the other outgoing calls.
+- **One trace.** The spans join the trace of the caller (`traceparent`), which keeps its own steps without text.
+- **It never delays or stops a call**: if the destination is down, the text is lost.
+- **Limit**: a name the recognizer missed is in clear in the trace too, as it is at the provider. Retention and access remain a duty of the destination.
+
+This changes [ADR 0015](../../docs/adr/0015-observability.md) ("no content, and no setting enables it") and
+[ADR 0055](../../docs/adr/0055-operational-telemetry-holds-no-tenant-data.md): both stay as they are for operational telemetry, and a new ADR adds this second channel.
 
 ## 7. The direct API
 
@@ -580,17 +603,21 @@ confirmed. Protecting is counted, not audited.
 
 ### Which path for the first integrator
 
-**The direct API**, for four reasons read in its design. Its agent must never hold real values, because its
-history and traces are stored with tokens. It protects only what concerns the contact, not the tenant's
-instructions and public information. It must correct a token the model got wrong *before* anything is
-restored, hence `check`. And it analyses only the new texts of a turn, not the whole history. If it also calls
-models through `llm-gateway`, its service account is exempted from the policy.
+**The gateway** (maintainer, 2026-12-23; an earlier version of this document proposed the direct API). It already calls its models through Pandokos.
 
-What it gains: no vault, keys, rotation or recognizer of its own. What it accepts: the token shape is the
-product's, and the module becomes a dependency of every turn, which its design already foresees.
+| | Gateway | Direct API |
+|---|---|---|
+| A text that the application forgets to protect | protected all the same | leaves in clear |
+| Work in the application | names the scope | protects, restores and corrects at each step |
+| Traces | with tokens, exported by Pandokos (S-15) | with tokens, by itself |
+| Stored history of the agent | real values | tokens |
 
-The gateway path (use case A) serves the other applications and stays in the epic. It is the path that makes
-pseudonymization usable by a program that cannot be changed.
+The history is the price. It is accepted because the messages and the memory it comes from are already in clear in the same application.
+
+What it still uses of the direct API: `register` for the people it knows, `retire` and `erase` when its contacts are merged or deleted. **These need permissions apart from
+restoring**, which it does not need.
+
+**The direct API is built all the same**: it serves agents that must never hold real values, data stored outside a call to a model, and other uses not known today.
 
 ## 8. What others do
 
@@ -645,11 +672,11 @@ changes the installation.
 | **16.1 The recognizer** | X-1, X-2 and X-3; the contract, the image, its limits and its canary tests | part of 16.3 |
 | **16.2 Vault and direct API** | X-4 and X-6; vault by scope, tokens per word, `restore`; register, remove, erase, retire; protect, restore, check, with JSON and treatments (S-13, S-14); batch sealing in the kernel | 16.1 |
 | **16.3 Detection and policies** | the four stages, checked patterns, lists; policies and their binding to accounts; refusal rules | 16.2 and 16.3 |
-| **16.4 Inside the gateway** | X-5; the port, the analysis of requests and the restoration of answers for both families; the cache of results | 16.4 |
+| **16.4 Inside the gateway** | X-5; the port, the analysis of requests and the restoration of answers for both families; the report of tokens not restored; the cache of results; the export of S-15 | 16.4 |
 | **16.5 Lifecycle and proof** | export, deletion and move; provider SDK tests; documentation of measured limits | 16.5 |
 
-After 16.3 the first integrator has all it needs; 16.4, and with it the tokens for one call, can be moved to a later release if the
-epic proves too large. **`similar_words` comes last**, when the rest is measured on real
+**The first integrator needs 16.4**, which can no longer be moved to a later release. If the epic proves too large, tokens for one call can wait, because this
+integrator always names a scope, and so can markers inside a text. **`similar_words` comes last**, when the rest is measured on real
 traffic. The mode `marked` starts with the direct API; markers inside a text come with 16.4, where they are needed. Router mode, after 1.0, reuses the port and the module; only the search for text in a body is
 rewritten.
 
@@ -670,6 +697,7 @@ rewritten.
 | PSN-15 (new) | Content that cannot be analysed is refused unless the policy allows it |
 | PSN-16 (new) | Valid JSON stays valid after protection and after restoration |
 | PSN-17 (new) | The policy of a service account says whether everything is analysed or only what the application marks; what is not analysed is still checked |
+| PSN-18 (new) | The text of a call is exported only for protected accounts, with tokens, when enabled, to a destination of the tenant or its organization |
 
 ## 12. Risks
 
@@ -691,10 +719,9 @@ rewritten.
 
 1. **S-4**, no vault without a scope: **accepted on 2026-12-22**. It reopens K-12 (P-9 in KM), to be amended there.
 2. **S-3 and S-8**, refusal as the only behaviour, attachments included.
-3. **The first integrator uses the direct API** (section 7), and Pandokos replaces the service it had planned
-   to build.
+3. **The first integrator uses the gateway**, and the direct API is built all the same: **accepted on 2026-12-23**. So is **S-15**, for protected accounts only.
 4. **S-7**, a second container, needed only for names and addresses.
-5. **The new order of the sprints**, and 16.4 as the first item to move if the release is too large.
+5. **The new order of the sprints**, with 16.4 needed in the first release.
 6. **The budget of 5.1**: 600 MB and 100 ms on 2 vCPU / 4 GB.
 7. **S-5**: the defaults (`normalized`, similar words off) and similar words after the first release.
 8. **S-14**: in `marked`, a call that marks nothing is refused; markers inside a text with 16.4.
