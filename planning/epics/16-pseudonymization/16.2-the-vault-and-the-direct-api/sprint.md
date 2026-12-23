@@ -1236,12 +1236,12 @@ with the share of the machine used by other work, where it was measured:
 |---|---|
 | A alone, other work not measured (agents building and testing) | 28.8, 21.5, 11.1, 14.4, 30.5 |
 | A alone, with the share of other work | 8.5 (6%), 8.5 (7%), 8.9 (21%), 9.2 (21%), 9.5 (27%), 15.5 (54%) |
-| B alone, other work under 20% | 8.5 (16%), 8.8 (17%) |
-| B with 100 a second on A, other work at 24% | 8.5 |
-| Two tenants or B alone, other work over 80% | 170 to 1,900 |
+| B alone, with the share of other work | 8.5 (16%), 8.8 (17%), 12.1 (53%), 16.9 (95%), 172.7 (100%), 721.4 (80%) |
+| B with 100 a second on A, with the share of other work | 8.5 (24%), 10.0 (31%), 15.9 (47%), 253.1 (96%), 850.7 (100%), 1,898 (100%) |
+| B with 100 a second on A, other work not measured | 8.4, 9.1, 9.8, 19.9, 70.7, 97.7 |
 
-At 50 a second A has 14.5 and 17.1, at 200 a second 478 and 1,380 in the first two runs on the loaded machine; on the test
-database, without `fsync`, 100 a second give 7.3 and 10.9.
+The first row's five runs also had 50 a second (p95 9.7 to 17.1) and 200 a second (10.2, 36.8, 478, 1,380 and 2,846). On the
+test database, without `fsync`, 100 a second gave 7.3 and 10.9 in the two runs read.
 
 **Decision**: a restoration stays in the audit log, as PSN-09 asks. The criterion of §5.14 holds at the rate it names on a
 machine that is not busy with other work (8.5 to 9.5 ms against 25), and a second tenant at the same rate does not change it. It
