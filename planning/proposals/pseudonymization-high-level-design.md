@@ -261,7 +261,7 @@ of `nameparser`: both without a declared licence, and neither has lists of Itali
 `<PERSON_1:NAME_1 SURNAME_2>`. It appears only if the words are a declared name of **one** person of the scope: two words in any
 order, three or more as declared ("Rosa Maria Costa" is not "Maria Rosa Costa"). In every other case the words stay alone. The model
 may answer with a part, `<PERSON_1:NAME_1>` or `<NAME_1>`; `<PERSON_1>` alone is not restored but reported, because it does not say
-which words to write. (X-4 saw it twice in 616 answers; restoring the first declared name is possible, to be confirmed.)
+which words to write. (X-4 saw it twice in 616 answers.)
 
 **The shape** is `<LABEL_n>` or `<PERSON_n:NAME_a SURNAME_b>`, with at most 8 words, 6 digits and 120 characters, so that a stream
 knows how much to hold. What resembles a token and is not one is reported by `check`. The language of the labels is a setting of the policy.
@@ -449,37 +449,29 @@ Not guaranteed: XML, HTML, YAML and Markdown tables stay readable but not necess
 
 ### S-14 — Where to intervene
 
-In a typical call of the first integrator 28,000 characters of 73,000 are instructions and tool definitions, the same for every customer.
+**Two operations, and nothing else** (maintainer, 2026-12-23). A request going to the model is pseudonymized; the answer coming back is restored. A request holds everything:
+instructions, context, memory, earlier turns, calls to tools and their results, the last message. No part has rules of its own.
 
-**The policy decides, for the service accounts it is bound to (S-2):**
+The policy decides on what the first operation works, for the service accounts it is bound to (S-2):
 
-| `analyse` | What is analysed | For |
-|---|---|---|
-| `all` (default) | everything, except what is excluded | applications that know nothing of pseudonymization |
-| `marked` | only what the application marks | applications that build their prompts knowing where personal data is |
-
-- **In `all`**, the policy excludes texts by role and by name of tool. System messages are not excluded by themselves: many applications put data of the customer in them.
-- **In `marked`, a call that marks nothing** and does not say so is refused: it is more likely a mistake than a text without personal data. This concerns only accounts in this mode:
-  for the others no mark is expected and none is missing.
-- **In `marked`, what the model wrote needs no mark**: in earlier answers and arguments of tools the values already in the scope are replaced, and nothing else is looked for. The
-  application received them restored by us; what is not in the scope came from a text that the caller left in clear on purpose. So "la dott.ssa Maria Rossi", public and
-  not marked in the instructions, stays in clear in the answer too, unless the scope knows one of its words.
-- **The caller does not choose the mode**, and in `all` nothing it sends can exclude a text unless the policy allows it.
-- **What is not marked, or is excluded, passes as it is: it is neither changed nor checked** (maintainer, 2026-12-23; an earlier version checked it with the cheap stages). The caller
-  leaves out what is public, such as the name and the phone of the practice, and a check would only question that choice. **What to protect is always the responsibility of the
-  caller**: Pandokos offers a service and is an intermediary. The documentation says so where the mode is described.
-
-**How an application marks.** In the direct API each text is sent apart, with its treatment, `full` or `skip`, and with its kind (`name`, `phone`) if the caller knows it, so that
-nothing has to be recognised. **Inside one text, and through the gateway, with markers of Pandokos**:
+| `analyse` | What is pseudonymized |
+|---|---|
+| `all` (default) | the whole request |
+| `marked` | only the parts the application marks; the rest passes as it is, neither changed nor checked |
 
 ```text
-<<pandokos:CODE:skip>> ... <<pandokos:CODE:end>>
 <<pandokos:CODE:protect>> ... <<pandokos:CODE:end>>
 ```
 
-`CODE` is random and declared outside the text, in a field or a header. A marker without it is ordinary text, so a user cannot write one: it is the principle of the
-boundary in a MIME message. It may last as long as a conversation, because an application that keeps its history keeps the markers in it: nobody else sees it, neither the user nor the model.
-A pair opens and closes inside one text. Markers are removed before the text leaves: the model does not see them. They are not nested, and one not closed refuses the call.
+- **Every text is marked in the same way**, earlier answers of the model and arguments of tools included: they come back restored, and the application marks them if they are to be protected.
+- **What to protect is always the responsibility of the caller**: Pandokos offers a service and is an intermediary. What is public, such as the name and the phone of the practice, is left unmarked.
+- **In `marked`, a call that marks nothing** and does not say so is refused, because it is more likely a mistake. In `all` no mark is expected and none is missing.
+- **`CODE`** is random and declared in a field or a header. A marker without it is ordinary text, so a user cannot write one: it is the principle of the boundary in a MIME message. It may
+  last as long as a conversation, because an application that keeps its history keeps the markers in it.
+- Markers are removed before the text leaves. They are not nested; a pair opens and closes inside one text, and one not closed refuses the call.
+
+An earlier version had exclusions by role and by tool, a marker to skip, a check of what was not marked and a separate treatment of what the model wrote. They are removed: each was an
+exception without a need.
 
 ### S-7 — The recognizer is a separate, optional, stateless process
 
@@ -568,8 +560,8 @@ let through every new block type a provider adds.
 
 | Part | Treatment |
 |---|---|
-| System and developer text, user text, **earlier answers of the assistant** | protected, unless the policy skips them (S-14) |
-| Tool results, and tool arguments in the history | protected (S-13) |
+| System and developer text, user text, **earlier answers of the assistant** | pseudonymized (in `marked`, where marked: S-14) |
+| Tool results, and tool arguments in the history | idem (S-13) |
 | Reasoning blocks, their signatures and encrypted content | never changed, in either direction: a signature must match |
 | Names, identifiers, roles, types, tool definitions and schemas | not changed; documented |
 | Images, audio, files | cannot be read: the call is **refused** unless the policy says otherwise |
@@ -628,7 +620,7 @@ This changes [ADR 0015](../../docs/adr/0015-observability.md) ("no content, and 
 
 | Operation | What it does | Permission |
 |---|---|---|
-| protect | texts and scope in, each with its treatment; texts with tokens out, same number and order, with counts and similar words applied | protect |
+| protect | texts and scope in; texts with tokens out, same number and order, with counts and similar words applied | protect |
 | restore | texts with tokens and scope in; real values out, with the list of what was not restored. On request it refuses instead of restoring in part | restore |
 | check | says which tokens are unknown, incomplete or nearly right, without revealing any value | protect |
 | register, remove | declare people and end a declaration (S-12); optional | protect |
@@ -709,7 +701,7 @@ changes the installation.
 | Sprint | Content | Before |
 |---|---|---|
 | **16.1 The recognizer** | X-1, X-2 and X-3; the contract, the image, its limits and its canary tests | part of 16.3 |
-| **16.2 Vault and direct API** | X-4 and X-6; vault by scope, tokens per word, `restore`, `similar_words`; register, remove, erase, retire; protect, restore, check, with JSON and treatments (S-13, S-14); batch sealing in the kernel | 16.1 |
+| **16.2 Vault and direct API** | X-4 and X-6; vault by scope, tokens per word, `restore`, `similar_words`; register, remove, erase, retire; protect, restore, check, with JSON (S-13); batch sealing in the kernel | 16.1 |
 | **16.3 Detection and policies** | the four stages, checked patterns, lists; policies and their binding to accounts; refusal rules | 16.2 and 16.3 |
 | **16.4 Inside the gateway** | X-5; the port, the analysis of requests and the restoration of answers for both families; the report of tokens not restored; the cache of results; the export of S-15 | 16.4 |
 | **16.5 Lifecycle and proof** | export, deletion and move; provider SDK tests; documentation of measured limits | 16.5 |
@@ -765,5 +757,5 @@ rewritten.
 7. **S-5**: the defaults (`normalized`, similar words off): **accepted on 2026-12-23**. Similar words are in the first release, because the first integrator turns
    them on from the start.
 8. **S-14**: in `marked`, a call that marks nothing is refused, and what is not marked is not checked: **accepted on 2026-12-23**. The first integrator uses `marked`, with markers inside its texts, so they are in the first
-   release. To confirm: in what the model wrote, the values of the scope are replaced without marks.
-9. **S-5 and S-12**: the person appears in the text, **accepted on 2026-12-23** after X-4. Still to confirm: spaces next to the brackets are accepted; whether `<PERSON_n>` alone gives back the first declared name.
+   release.
+9. **S-5 and S-12**: the person appears in the text, **accepted on 2026-12-23** after X-4. Spaces next to the brackets are accepted; `<PERSON_n>` alone is not restored and is reported, like every other altered token.
