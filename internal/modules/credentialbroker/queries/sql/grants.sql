@@ -114,7 +114,7 @@ SELECT consented_at FROM pandokos.connection_grant WHERE connection_id = sqlc.ar
 
 -- name: StoreConsentGrant :execrows
 -- The tokens of a completed consent replace the grant and any lease on it, where the connection is still at the
--- version the consent was started at.
+-- version the consent was started at and is not stopped from outside the tenant.
 INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, application_version, key_version,
                                        access_id, access_sealed, access_obtained_at, access_expires_at,
                                        refresh_id, refresh_sealed, scope, consented_at)
@@ -123,6 +123,7 @@ SELECT c.tenant_id, c.id, c.settings_version, sqlc.arg(application_version)::int
        sqlc.narg(refresh_id)::uuid, sqlc.narg(refresh_sealed)::bytea, sqlc.arg(scope)::text, now()
   FROM pandokos.connection c
  WHERE c.id = sqlc.arg(connection_id)::uuid AND c.settings_version = sqlc.arg(settings_version)::integer
+   AND c.stopped_by IS NULL
 ON CONFLICT (tenant_id, connection_id) DO UPDATE
    SET settings_version = EXCLUDED.settings_version, application_version = EXCLUDED.application_version,
        key_version = EXCLUDED.key_version, access_id = EXCLUDED.access_id, access_sealed = EXCLUDED.access_sealed,
@@ -130,6 +131,11 @@ ON CONFLICT (tenant_id, connection_id) DO UPDATE
        refresh_id = EXCLUDED.refresh_id, refresh_sealed = EXCLUDED.refresh_sealed, scope = EXCLUDED.scope,
        consented_at = EXCLUDED.consented_at, failure = '', failed_at = NULL, failures = 0, retry_at = NULL,
        lease_token = NULL, lease_until = NULL, updated_at = now();
+
+-- name: IsConnectionStopped :one
+-- The gateway role, after it stored the tokens of a consent: a stop that committed while the statement that stores
+-- them waited for the connection's row is seen by this one.
+SELECT (stopped_by IS NOT NULL)::boolean AS stopped FROM pandokos.connection WHERE id = sqlc.arg(connection_id)::uuid;
 
 -- name: RefuseGrantToken :execrows
 -- The API refused the token: it is renewed at the next call, unless it was obtained less than a minute ago or

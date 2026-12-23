@@ -592,13 +592,16 @@ type Connection struct {
 	Credential *ConnectionCredential `json:"credential,omitempty"`
 	Grant      *ConnectionGrant      `json:"grant,omitempty"`
 	Status     ConnectionStatus      `json:"status"`
-	CreatedAt  time.Time             `json:"created_at"`
-	UpdatedAt  time.Time             `json:"updated_at"`
+	Stopped    *ConnectionStop       `json:"stopped,omitempty"`
+	// In the answer of a revocation by the platform or by the organization only
+	ServiceRevocation ConnectionServiceRevocation `json:"service_revocation,omitempty"`
+	CreatedAt         time.Time                   `json:"created_at"`
+	UpdatedAt         time.Time                   `json:"updated_at"`
 }
 
 var requiredConnection = []string{"id", "name", "description", "base_url", "private", "enabled", "scheme", "access", "status", "created_at", "updated_at"}
 
-var nestedConnection = []nestedSpec{{Name: "scheme", Required: requiredConnectionScheme, Nested: nestedConnectionScheme}, {Name: "access", Required: requiredConnectionAccess, Nested: nestedConnectionAccess}, {Name: "credential", Required: requiredConnectionCredential, Nested: nestedConnectionCredential}, {Name: "grant", Required: requiredConnectionGrant, Nested: nestedConnectionGrant}}
+var nestedConnection = []nestedSpec{{Name: "scheme", Required: requiredConnectionScheme, Nested: nestedConnectionScheme}, {Name: "access", Required: requiredConnectionAccess, Nested: nestedConnectionAccess}, {Name: "credential", Required: requiredConnectionCredential, Nested: nestedConnectionCredential}, {Name: "grant", Required: requiredConnectionGrant, Nested: nestedConnectionGrant}, {Name: "stopped", Required: requiredConnectionStop, Nested: nestedConnectionStop}}
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Connection) Validate() []FieldError {
@@ -627,6 +630,14 @@ func (v *Connection) Validate() []FieldError {
 	}
 	if !v.Status.Valid() {
 		errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing, consent_required"})
+	}
+	if v.Stopped != nil {
+		for _, e := range v.Stopped.Validate() {
+			errs = append(errs, FieldError{Field: "stopped." + e.Field, Message: e.Message})
+		}
+	}
+	if v.ServiceRevocation != "" && !v.ServiceRevocation.Valid() {
+		errs = append(errs, FieldError{Field: "service_revocation", Message: "must be one of queued, not_configured, nothing_to_revoke, not_sent"})
 	}
 	return errs
 }
@@ -767,7 +778,7 @@ var nestedConnectionConsentRevoked []nestedSpec
 func (v *ConnectionConsentRevoked) Validate() []FieldError {
 	var errs []FieldError
 	if !v.ServiceRevocation.Valid() {
-		errs = append(errs, FieldError{Field: "service_revocation", Message: "must be one of queued, not_configured, nothing_to_revoke"})
+		errs = append(errs, FieldError{Field: "service_revocation", Message: "must be one of queued, not_configured, nothing_to_revoke, not_sent"})
 	}
 	return errs
 }
@@ -1026,7 +1037,7 @@ func (v *ConnectionSecret) Validate() []FieldError {
 	return errs
 }
 
-// ConnectionServiceRevocation: queued (the service is told in a moment), not_configured (the application has no revocation address) or nothing_to_revoke.
+// ConnectionServiceRevocation: queued (the service is told in a moment), not_configured (the application has no revocation address), nothing_to_revoke, or not_sent (the tenant is not active, so the service was not told: revoke at the provider).
 type ConnectionServiceRevocation string
 
 // Values of ConnectionServiceRevocation.
@@ -1034,12 +1045,13 @@ const (
 	ConnectionServiceRevocationQueued          ConnectionServiceRevocation = "queued"
 	ConnectionServiceRevocationNotConfigured   ConnectionServiceRevocation = "not_configured"
 	ConnectionServiceRevocationNothingToRevoke ConnectionServiceRevocation = "nothing_to_revoke"
+	ConnectionServiceRevocationNotSent         ConnectionServiceRevocation = "not_sent"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v ConnectionServiceRevocation) Valid() bool {
 	switch v {
-	case ConnectionServiceRevocationQueued, ConnectionServiceRevocationNotConfigured, ConnectionServiceRevocationNothingToRevoke:
+	case ConnectionServiceRevocationQueued, ConnectionServiceRevocationNotConfigured, ConnectionServiceRevocationNothingToRevoke, ConnectionServiceRevocationNotSent:
 		return true
 	}
 	return false
@@ -1061,6 +1073,44 @@ const (
 func (v ConnectionStatus) Valid() bool {
 	switch v {
 	case ConnectionStatusReady, ConnectionStatusNoCredential, ConnectionStatusDisabled, ConnectionStatusRenewalFailing, ConnectionStatusConsentRequired:
+		return true
+	}
+	return false
+}
+
+// ConnectionStop: Present while the connection is disabled by the platform or by the organization. Enabling the connection removes it.
+type ConnectionStop struct {
+	By     ConnectionStopper `json:"by"`
+	Reason string            `json:"reason"`
+	At     time.Time         `json:"at"`
+}
+
+var requiredConnectionStop = []string{"by", "reason", "at"}
+
+var nestedConnectionStop []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionStop) Validate() []FieldError {
+	var errs []FieldError
+	if !v.By.Valid() {
+		errs = append(errs, FieldError{Field: "by", Message: "must be one of platform, organization"})
+	}
+	return errs
+}
+
+// ConnectionStopper: Who disabled a connection from outside its tenant.
+type ConnectionStopper string
+
+// Values of ConnectionStopper.
+const (
+	ConnectionStopperPlatform     ConnectionStopper = "platform"
+	ConnectionStopperOrganization ConnectionStopper = "organization"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v ConnectionStopper) Valid() bool {
+	switch v {
+	case ConnectionStopperPlatform, ConnectionStopperOrganization:
 		return true
 	}
 	return false
@@ -3536,6 +3586,53 @@ func (v NamedSort) Valid() bool {
 		return true
 	}
 	return false
+}
+
+// OAuthApplicationConnection is a schema of the administration API.
+type OAuthApplicationConnection struct {
+	TenantID   string `json:"tenant_id"`
+	Connection string `json:"connection"`
+	Enabled    bool   `json:"enabled"`
+	// A consent given through the current version of the application is stored and usable (a refresh token, or an access token not yet expired).
+	Consented bool `json:"consented"`
+}
+
+var requiredOAuthApplicationConnection = []string{"tenant_id", "connection", "enabled", "consented"}
+
+var nestedOAuthApplicationConnection []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OAuthApplicationConnection) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.TenantID) {
+		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.Connection) {
+		errs = append(errs, FieldError{Field: "connection", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
+// OAuthApplicationConnectionList is a schema of the administration API.
+type OAuthApplicationConnectionList struct {
+	Items []OAuthApplicationConnection `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredOAuthApplicationConnectionList = []string{"items"}
+
+var nestedOAuthApplicationConnectionList = []nestedSpec{{Name: "items", Many: true, Required: requiredOAuthApplicationConnection, Nested: nestedOAuthApplicationConnection}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OAuthApplicationConnectionList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
 }
 
 // OidcAuthMethod is a schema of the administration API.
@@ -10048,6 +10145,7 @@ var Operations = []Operation{
 	{ID: "getOrganizationOAuthApplication", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "name", Pattern: re9}}},
 	{ID: "putOrganizationOAuthApplication", Owner: "credential-broker", Method: "PUT", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "name", Pattern: re9}}},
 	{ID: "deleteOrganizationOAuthApplication", Owner: "credential-broker", Method: "DELETE", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "name", Pattern: re9}}},
+	{ID: "listOrganizationOAuthApplicationConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications/{name}/connections", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "name", Pattern: re9}}},
 	{ID: "listOrganizationPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/platform-limits", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "reactivateOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/reactivate", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationServiceAccounts", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/service-accounts", Permission: "organization_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
@@ -10068,6 +10166,10 @@ var Operations = []Operation{
 	{ID: "createOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants", Permission: "organization_tenant:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "getOrganizationTenant", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}", Permission: "organization_tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
 	{ID: "updateOrganizationTenant", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/tenants/{tenant}", Permission: "organization_tenant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
+	{ID: "listOrganizationTenantConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
+	{ID: "getOrganizationTenantConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "disableOrganizationTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/disable", Permission: "organization_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "revokeOrganizationTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/revoke", Permission: "organization_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
 	{ID: "listOrganizationTenantCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials", Permission: "organization_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
 	{ID: "getOrganizationTenantCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}", Permission: "organization_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
 	{ID: "disableOrganizationTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}/disable", Permission: "organization_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
@@ -10148,6 +10250,10 @@ var Operations = []Operation{
 	{ID: "updateEndpoint", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
 	{ID: "deleteEndpoint", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
 	{ID: "listBuiltinRoles", Owner: "kernel", Method: "GET", Path: "/v1/roles", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "listTenantConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/tenant-connections/{tenant}", Permission: "tenant_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getTenantConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/tenant-connections/{tenant}/{connection}", Permission: "tenant_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "disableTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenant-connections/{tenant}/{connection}/disable", Permission: "tenant_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "revokeTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenant-connections/{tenant}/{connection}/revoke", Permission: "tenant_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
 	{ID: "listTenantCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenant-credentials/{tenant}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getTenantCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenant-credentials/{tenant}/{credential}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
 	{ID: "disableTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenant-credentials/{tenant}/{credential}/disable", Permission: "tenant_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
@@ -10635,6 +10741,14 @@ type DeleteOrganizationOAuthApplicationInput struct {
 	Name         string // path
 }
 
+// ListOrganizationOAuthApplicationConnectionsInput is the input of listOrganizationOAuthApplicationConnections.
+type ListOrganizationOAuthApplicationConnectionsInput struct {
+	Organization string // path
+	Name         string // path
+	Limit        int    // query; the zero value means absent
+	Cursor       string // query; the zero value means absent
+}
+
 // ListOrganizationPlatformLimitsInput is the input of listOrganizationPlatformLimits.
 type ListOrganizationPlatformLimitsInput struct {
 	Organization string // path
@@ -10769,6 +10883,39 @@ type UpdateOrganizationTenantInput struct {
 	Organization string // path
 	Tenant       string // path
 	Body         OrganizationTenantUpdate
+}
+
+// ListOrganizationTenantConnectionsInput is the input of listOrganizationTenantConnections.
+type ListOrganizationTenantConnectionsInput struct {
+	Organization string           // path
+	Tenant       string           // path
+	Limit        int              // query; the zero value means absent
+	Cursor       string           // query; the zero value means absent
+	Sort         NamedSort        // query; the zero value means absent
+	Status       ConnectionStatus // query; the zero value means absent
+}
+
+// GetOrganizationTenantConnectionInput is the input of getOrganizationTenantConnection.
+type GetOrganizationTenantConnectionInput struct {
+	Organization string // path
+	Tenant       string // path
+	Connection   string // path
+}
+
+// DisableOrganizationTenantConnectionInput is the input of disableOrganizationTenantConnection.
+type DisableOrganizationTenantConnectionInput struct {
+	Organization string // path
+	Tenant       string // path
+	Connection   string // path
+	Body         RequiredReason
+}
+
+// RevokeOrganizationTenantConnectionInput is the input of revokeOrganizationTenantConnection.
+type RevokeOrganizationTenantConnectionInput struct {
+	Organization string // path
+	Tenant       string // path
+	Connection   string // path
+	Body         RequiredReason
 }
 
 // ListOrganizationTenantCredentialsInput is the input of listOrganizationTenantCredentials.
@@ -11315,6 +11462,35 @@ type DeleteEndpointInput struct {
 
 // ListBuiltinRolesInput is the input of listBuiltinRoles.
 type ListBuiltinRolesInput struct {
+}
+
+// ListTenantConnectionsInput is the input of listTenantConnections.
+type ListTenantConnectionsInput struct {
+	Tenant string           // path
+	Limit  int              // query; the zero value means absent
+	Cursor string           // query; the zero value means absent
+	Sort   NamedSort        // query; the zero value means absent
+	Status ConnectionStatus // query; the zero value means absent
+}
+
+// GetTenantConnectionInput is the input of getTenantConnection.
+type GetTenantConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+}
+
+// DisableTenantConnectionInput is the input of disableTenantConnection.
+type DisableTenantConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+	Body       RequiredReason
+}
+
+// RevokeTenantConnectionInput is the input of revokeTenantConnection.
+type RevokeTenantConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+	Body       RequiredReason
 }
 
 // ListTenantCredentialsInput is the input of listTenantCredentials.
@@ -12584,6 +12760,24 @@ type CredentialBrokerServer interface {
 	PutOrganizationOAuthApplication(ctx context.Context, in PutOrganizationOAuthApplicationInput) (*OrganizationOAuthApplication, error)
 	// DeleteOrganizationOAuthApplication: DELETE /v1/organizations/{organization}/oauth-applications/{name}. Delete an OAuth application of the organization and its client secret
 	DeleteOrganizationOAuthApplication(ctx context.Context, in DeleteOrganizationOAuthApplicationInput) (*NoContent, error)
+	// ListOrganizationOAuthApplicationConnections: GET /v1/organizations/{organization}/oauth-applications/{name}/connections. List the connections of the organization's tenants that use an application
+	ListOrganizationOAuthApplicationConnections(ctx context.Context, in ListOrganizationOAuthApplicationConnectionsInput) (*OAuthApplicationConnectionList, error)
+	// ListOrganizationTenantConnections: GET /v1/organizations/{organization}/tenants/{tenant}/connections. List the connections of a tenant of the organization (metadata)
+	ListOrganizationTenantConnections(ctx context.Context, in ListOrganizationTenantConnectionsInput) (*ConnectionList, error)
+	// GetOrganizationTenantConnection: GET /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}. Read a connection of a tenant of the organization (metadata)
+	GetOrganizationTenantConnection(ctx context.Context, in GetOrganizationTenantConnectionInput) (*Connection, error)
+	// DisableOrganizationTenantConnection: POST /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/disable. Disable a connection of a tenant of the organization
+	DisableOrganizationTenantConnection(ctx context.Context, in DisableOrganizationTenantConnectionInput) (*Connection, error)
+	// RevokeOrganizationTenantConnection: POST /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/revoke. Revoke what a connection of a tenant of the organization holds
+	RevokeOrganizationTenantConnection(ctx context.Context, in RevokeOrganizationTenantConnectionInput) (*Connection, error)
+	// ListTenantConnections: GET /v1/tenant-connections/{tenant}. List the connections of a tenant as a platform administrator (metadata)
+	ListTenantConnections(ctx context.Context, in ListTenantConnectionsInput) (*ConnectionList, error)
+	// GetTenantConnection: GET /v1/tenant-connections/{tenant}/{connection}. Read a connection of a tenant as a platform administrator (metadata)
+	GetTenantConnection(ctx context.Context, in GetTenantConnectionInput) (*Connection, error)
+	// DisableTenantConnection: POST /v1/tenant-connections/{tenant}/{connection}/disable. Disable a connection of a tenant as a platform administrator
+	DisableTenantConnection(ctx context.Context, in DisableTenantConnectionInput) (*Connection, error)
+	// RevokeTenantConnection: POST /v1/tenant-connections/{tenant}/{connection}/revoke. Revoke what a connection of a tenant as a platform administrator holds
+	RevokeTenantConnection(ctx context.Context, in RevokeTenantConnectionInput) (*Connection, error)
 	// ListConnectionCalls: GET /v1/tenants/{tenant}/connection-calls. List the records of the calls made through the tenant's connections, newest first
 	ListConnectionCalls(ctx context.Context, in ListConnectionCallsInput) (*ConnectionCallList, error)
 	// ListConnections: GET /v1/tenants/{tenant}/connections. List the connections of a tenant
@@ -18198,6 +18392,316 @@ func CredentialBrokerRoutes(s CredentialBrokerServer) Routes {
 			_ = out
 			writeNoContent(w)
 		},
+		"listOrganizationOAuthApplicationConnections": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationOAuthApplicationConnectionsInput
+			in.Organization = params["organization"]
+			in.Name = params["name"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListOrganizationOAuthApplicationConnections(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listOrganizationTenantConnections": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationTenantConnectionsInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "status")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
+			}
+			if v, ok := q["status"]; ok {
+				in.Status = ConnectionStatus(v)
+			}
+			if in.Status != "" && !in.Status.Valid() {
+				errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing, consent_required"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListOrganizationTenantConnections(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getOrganizationTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationTenantConnectionInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"disableOrganizationTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DisableOrganizationTenantConnectionInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.DisableOrganizationTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeOrganizationTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeOrganizationTenantConnectionInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RevokeOrganizationTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listTenantConnections": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantConnectionsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "status")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
+			}
+			if v, ok := q["status"]; ok {
+				in.Status = ConnectionStatus(v)
+			}
+			if in.Status != "" && !in.Status.Valid() {
+				errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing, consent_required"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListTenantConnections(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetTenantConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"disableTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DisableTenantConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.DisableTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeTenantConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RevokeTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
 		"listConnectionCalls": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in ListConnectionCallsInput
 			in.Tenant = params["tenant"]
@@ -22109,6 +22613,22 @@ func (c *Client) DeleteOrganizationOAuthApplication(ctx context.Context, in Dele
 	return &out, nil
 }
 
+// ListOrganizationOAuthApplicationConnections calls GET /v1/organizations/{organization}/oauth-applications/{name}/connections. List the connections of the organization's tenants that use an application
+func (c *Client) ListOrganizationOAuthApplicationConnections(ctx context.Context, in ListOrganizationOAuthApplicationConnectionsInput) (*OAuthApplicationConnectionList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	var out OAuthApplicationConnectionList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/oauth-applications/"+url.PathEscape(in.Name)+"/connections", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListOrganizationPlatformLimits calls GET /v1/organizations/{organization}/platform-limits. List the ceilings the platform sets for the organization
 func (c *Client) ListOrganizationPlatformLimits(ctx context.Context, in ListOrganizationPlatformLimitsInput) (*PlatformLimitList, error) {
 	q := url.Values{}
@@ -22361,6 +22881,58 @@ func (c *Client) UpdateOrganizationTenant(ctx context.Context, in UpdateOrganiza
 	q := url.Values{}
 	var out OrganizationTenant
 	if err := c.do(ctx, "PATCH", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListOrganizationTenantConnections calls GET /v1/organizations/{organization}/tenants/{tenant}/connections. List the connections of a tenant of the organization (metadata)
+func (c *Client) ListOrganizationTenantConnections(ctx context.Context, in ListOrganizationTenantConnectionsInput) (*ConnectionList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	if in.Sort != "" {
+		q.Set("sort", string(in.Sort))
+	}
+	if in.Status != "" {
+		q.Set("status", string(in.Status))
+	}
+	var out ConnectionList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/connections", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetOrganizationTenantConnection calls GET /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}. Read a connection of a tenant of the organization (metadata)
+func (c *Client) GetOrganizationTenantConnection(ctx context.Context, in GetOrganizationTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DisableOrganizationTenantConnection calls POST /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/disable. Disable a connection of a tenant of the organization
+func (c *Client) DisableOrganizationTenantConnection(ctx context.Context, in DisableOrganizationTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/disable", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RevokeOrganizationTenantConnection calls POST /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/revoke. Revoke what a connection of a tenant of the organization holds
+func (c *Client) RevokeOrganizationTenantConnection(ctx context.Context, in RevokeOrganizationTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/revoke", q, &in.Body, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -23452,6 +24024,58 @@ func (c *Client) ListBuiltinRoles(ctx context.Context, in ListBuiltinRolesInput)
 	q := url.Values{}
 	var out BuiltinRoleList
 	if err := c.do(ctx, "GET", "/v1/roles", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListTenantConnections calls GET /v1/tenant-connections/{tenant}. List the connections of a tenant as a platform administrator (metadata)
+func (c *Client) ListTenantConnections(ctx context.Context, in ListTenantConnectionsInput) (*ConnectionList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	if in.Sort != "" {
+		q.Set("sort", string(in.Sort))
+	}
+	if in.Status != "" {
+		q.Set("status", string(in.Status))
+	}
+	var out ConnectionList
+	if err := c.do(ctx, "GET", "/v1/tenant-connections/"+url.PathEscape(in.Tenant)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetTenantConnection calls GET /v1/tenant-connections/{tenant}/{connection}. Read a connection of a tenant as a platform administrator (metadata)
+func (c *Client) GetTenantConnection(ctx context.Context, in GetTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "GET", "/v1/tenant-connections/"+url.PathEscape(in.Tenant)+"/"+url.PathEscape(in.Connection)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DisableTenantConnection calls POST /v1/tenant-connections/{tenant}/{connection}/disable. Disable a connection of a tenant as a platform administrator
+func (c *Client) DisableTenantConnection(ctx context.Context, in DisableTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "POST", "/v1/tenant-connections/"+url.PathEscape(in.Tenant)+"/"+url.PathEscape(in.Connection)+"/disable", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RevokeTenantConnection calls POST /v1/tenant-connections/{tenant}/{connection}/revoke. Revoke what a connection of a tenant as a platform administrator holds
+func (c *Client) RevokeTenantConnection(ctx context.Context, in RevokeTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "POST", "/v1/tenant-connections/"+url.PathEscape(in.Tenant)+"/"+url.PathEscape(in.Connection)+"/revoke", q, &in.Body, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

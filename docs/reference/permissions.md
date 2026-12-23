@@ -125,10 +125,10 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `organization_oauth_application:read` | organization | - | Reading and listing the OAuth applications of an organization | `getOrganizationOAuthApplication`, `listOrganizationOAuthApplications` | `organization-admin`, `organization-auditor` |
 | `organization_oauth_application:write` | organization | - | Creating, changing and deleting an OAuth application of an organization | `deleteOrganizationOAuthApplication`, `putOrganizationOAuthApplication` | `organization-admin` |
 | `connection_call:read` | tenant | - | Reading and listing the records of the calls made through the tenant's connections | `listConnectionCalls` | `owner`, `tenant-admin`, `credential-manager`, `auditor`, `read-only` |
-| `tenant_connection:read` | platform | in tenant | Reading and listing the connections of a tenant (metadata) | - | `platform-admin`, `platform-auditor` |
-| `tenant_connection:revoke` | platform | in tenant | Disabling a connection of a tenant or revoking its credential, with a reason | - | `platform-admin` |
-| `organization_connection:read` | organization | - | Reading and listing the connections of the tenants of the organization (metadata), and the connections that use an application | - | `organization-admin`, `organization-auditor` |
-| `organization_connection:revoke` | organization | - | Disabling a connection of a tenant of the organization or revoking its credential, with a reason | - | `organization-admin` |
+| `tenant_connection:read` | platform | in tenant | Reading and listing the connections of a tenant (metadata) | `getTenantConnection`, `listTenantConnections` | `platform-admin`, `platform-auditor` |
+| `tenant_connection:revoke` | platform | in tenant | Disabling a connection of a tenant or revoking its credential, with a reason | `disableTenantConnection`, `revokeTenantConnection` | `platform-admin` |
+| `organization_connection:read` | organization | - | Reading and listing the connections of the tenants of the organization (metadata), and the connections that use an application | `getOrganizationTenantConnection`, `listOrganizationOAuthApplicationConnections`, `listOrganizationTenantConnections` | `organization-admin`, `organization-auditor` |
+| `organization_connection:revoke` | organization | - | Disabling a connection of a tenant of the organization or revoking its credential, with a reason | `disableOrganizationTenantConnection`, `revokeOrganizationTenantConnection` | `organization-admin` |
 
 ## Built-in roles
 
@@ -289,7 +289,9 @@ The request body must carry a `reason` that is not empty after trimming; it is r
 - `activateRole`
 - `cancelTenantDeletion`
 - `deactivateRole`
+- `disableOrganizationTenantConnection`
 - `disableOrganizationTenantCredential`
+- `disableTenantConnection`
 - `disableTenantCredential`
 - `openOrganizationSupportAction`
 - `openSupportAction`
@@ -301,7 +303,9 @@ The request body must carry a `reason` that is not empty after trimming; it is r
 - `requestTenantDeletion`
 - `resetMemberPassword`
 - `resetUserPassword`
+- `revokeOrganizationTenantConnection`
 - `revokeOrganizationTenantCredential`
+- `revokeTenantConnection`
 - `revokeTenantCredential`
 - `suspendOrganization`
 - `suspendOrganizationTenant`

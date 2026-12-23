@@ -16,21 +16,36 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/queries"
 )
 
+// listQuery is what the lists of connections have in common.
+type listQuery struct {
+	sort   adminapi.NamedSort
+	cursor string
+	limit  int
+	status adminapi.ConnectionStatus
+}
+
 // ListConnections lists the connections of a tenant.
 func (s *Server) ListConnections(ctx context.Context, in adminapi.ListConnectionsInput) (*adminapi.ConnectionList, error) {
-	sortBy := string(in.Sort)
+	return s.list(ctx, listQuery{in.Sort, in.Cursor, in.Limit, in.Status}, func(ctx context.Context, fn func(context.Context, *session) error) error {
+		return s.inTenant(ctx, in.Tenant, fn)
+	})
+}
+
+// list reads one page of the connections of the tenant whose session in opens.
+func (s *Server) list(ctx context.Context, lq listQuery, in func(context.Context, func(context.Context, *session) error) error) (*adminapi.ConnectionList, error) {
+	sortBy := string(lq.sort)
 	if sortBy == "" {
 		sortBy = "created_at"
 	}
-	after, name, id, err := admin.DecodeCursor(in.Cursor, sortBy)
+	after, name, id, err := admin.DecodeCursor(lq.cursor, sortBy)
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := admin.LimitOf(in.Limit)
+	limit, ask := admin.LimitOf(lq.limit)
 	out := &adminapi.ConnectionList{Items: []adminapi.Connection{}}
-	err = s.inTenant(ctx, in.Tenant, func(ctx context.Context, ses *session) error {
+	err = in(ctx, func(ctx context.Context, ses *session) error {
 		rows, err := ses.q.ListConnections(ctx, queries.ListConnectionsParams{
-			Status: string(in.Status), After: after, Sort: sortBy, AfterID: admin.AfterID(after, id), AfterName: name, PageSize: ask,
+			Status: string(lq.status), After: after, Sort: sortBy, AfterID: admin.AfterID(after, id), AfterName: name, PageSize: ask,
 		})
 		if err != nil {
 			return err
@@ -322,6 +337,10 @@ func (s *Server) UpdateConnection(ctx context.Context, in adminapi.UpdateConnect
 		}
 		if want.Enabled != cur.Enabled {
 			detail["enabled"] = admin.Change(cur.Enabled, want.Enabled)
+		}
+		// Enabling a connection that was stopped from outside lifts the stop, which the statement clears.
+		if want.Enabled && cur.StoppedBy != nil {
+			detail["stop_cleared"] = *cur.StoppedBy
 		}
 		if !scheme.Equal(curScheme) {
 			detail["scheme"] = admin.Change(schemeDetail(curScheme), schemeDetail(scheme))

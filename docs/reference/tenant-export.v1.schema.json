@@ -233,8 +233,15 @@
         "scheme": {
           "$ref": "#/$defs/ConnectionScheme"
         },
+        "service_revocation": {
+          "$ref": "#/$defs/ConnectionServiceRevocation",
+          "description": "In the answer of a revocation by the platform or by the organization only"
+        },
         "status": {
           "$ref": "#/$defs/ConnectionStatus"
+        },
+        "stopped": {
+          "$ref": "#/$defs/ConnectionStop"
         },
         "updated_at": {
           "format": "date-time",
@@ -483,6 +490,16 @@
       ],
       "type": "string"
     },
+    "ConnectionServiceRevocation": {
+      "description": "queued (the service is told in a moment), not_configured (the application has no revocation address), nothing_to_revoke, or not_sent (the tenant is not active, so the service was not told: revoke at the provider).",
+      "enum": [
+        "queued",
+        "not_configured",
+        "nothing_to_revoke",
+        "not_sent"
+      ],
+      "type": "string"
+    },
     "ConnectionStatus": {
       "description": "ready, no_credential, disabled, renewal_failing or consent_required. A client treats a value it does not know as not usable.",
       "enum": [
@@ -491,6 +508,36 @@
         "disabled",
         "renewal_failing",
         "consent_required"
+      ],
+      "type": "string"
+    },
+    "ConnectionStop": {
+      "additionalProperties": false,
+      "description": "Present while the connection is disabled by the platform or by the organization. Enabling the connection removes it.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/ConnectionStopper"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "by",
+        "reason",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ConnectionStopper": {
+      "description": "Who disabled a connection from outside its tenant.",
+      "enum": [
+        "platform",
+        "organization"
       ],
       "type": "string"
     },

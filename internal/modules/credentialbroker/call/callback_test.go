@@ -508,3 +508,50 @@ func TestConsentOvertakenByOversight(t *testing.T) {
 		}
 	}
 }
+
+// A stop that holds the connection's row while the return inserts the first grant: the statement that stores it read
+// the row before the stop committed, so the return reads it again and stores nothing.
+func TestConsentOvertakenWhileStoring(t *testing.T) {
+	t.Parallel()
+	w := newAppWorld(t)
+	h := w.callback(t, &outcomes{})
+	conn := w.consented(t, w.tid, "held", w.app)
+	started := w.start(t, w.tid, conn, returnAddress, 600)
+	arrived, release := w.idp.HoldNextAnswer()
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- comeBack(h, started.query.Encode()) }()
+	select {
+	case <-arrived:
+	case rec := <-done:
+		t.Fatalf("the return ended without an exchange: %d", rec.Code)
+	}
+	ctx := dbCtx(t)
+	tx, err := w.d.Super(t).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	for _, q := range []string{
+		`SELECT 1 FROM pandokos.connection WHERE id = $1::uuid FOR UPDATE`,
+		`UPDATE pandokos.connection SET enabled = false, stopped_by = 'platform', stopped_reason = 'test', stopped_at = now() WHERE id = $1::uuid`,
+	} {
+		if _, err := tx.Exec(ctx, q, conn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	release()
+	// Until the return waits for the row: the insert checks its reference to the connection.
+	watch := w.d.Super(t)
+	for waiting := 0; waiting == 0; time.Sleep(10 * time.Millisecond) {
+		if err := watch.QueryRow(ctx, `SELECT count(*)::int FROM pg_catalog.pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`).Scan(&waiting); err != nil {
+			t.Fatalf("the return never waited: %v", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	returned(t, "held", <-done, "connection_changed")
+	if w.grants(t, conn) != 0 {
+		t.Error("the stopped connection has a grant")
+	}
+}
