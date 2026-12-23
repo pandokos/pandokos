@@ -38,8 +38,9 @@ func set(words string) map[string]struct{} {
 // is in lower case. A surname of more than one word has one space between them, also where it is written with an
 // apostrophe ("d angelo"). Lists are not changed after they are built.
 type Lists struct {
-	first, last, towns map[string]struct{}
-	common             map[string]int // how often the word is written in lower case
+	first, last map[string]int // how many residents have the word as first name, as surname
+	towns       map[string]struct{}
+	common      map[string]int // how often the word is written in lower case
 }
 
 var (
@@ -68,8 +69,8 @@ func Parse(first, last, towns, common []byte) (*Lists, error) {
 // parse keeps parts of its arguments as keys, so that the embedded text is not copied.
 func parse(first, last, towns, common string) (*Lists, error) {
 	l := &Lists{
-		first:  make(map[string]struct{}, strings.Count(first, "\n")),
-		last:   make(map[string]struct{}, strings.Count(last, "\n")),
+		first:  make(map[string]int, strings.Count(first, "\n")),
+		last:   make(map[string]int, strings.Count(last, "\n")),
 		towns:  make(map[string]struct{}, strings.Count(towns, "\n")),
 		common: make(map[string]int, strings.Count(common, "\n")),
 	}
@@ -78,12 +79,12 @@ func parse(first, last, towns, common string) (*Lists, error) {
 		counted    bool
 		add        func(name string, count int)
 	}{
-		{"first.txt", first, true, func(name string, _ int) {
+		{"first.txt", first, true, func(name string, n int) {
 			if _, ok := particles[name]; !ok && utf8.RuneCountInString(name) > 1 {
-				l.first[name] = struct{}{}
+				l.first[name] = n
 			}
 		}},
-		{"last.txt", last, true, func(name string, _ int) { l.last[name] = struct{}{} }},
+		{"last.txt", last, true, func(name string, n int) { l.last[name] = n }},
 		{"towns.txt", towns, false, func(name string, _ int) { l.towns[name] = struct{}{} }},
 		{"common.txt", common, true, func(name string, n int) { l.common[name] = n }},
 	} {
@@ -149,7 +150,7 @@ func (l *Lists) Pair(first string, last []string, capitals bool) bool {
 }
 
 // Holders gives how many residents have the word as first name and as surname.
-func (l *Lists) Holders(_ string) (first, last int) { return 0, 0 }
+func (l *Lists) Holders(w string) (first, last int) { return l.first[w], l.last[w] }
 
 // Town reports whether w is the name of a town.
 func (l *Lists) Town(w string) bool {
