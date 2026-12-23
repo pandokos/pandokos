@@ -71,15 +71,16 @@ shutdown.readiness_delay: shutdown.readinessDelay
 
 {{/*
 With the recognizer's sidecar its address is an environment variable of the container that has the sidecar. In
-topology split the other keys of the recognizer are refused too: they are in the file every role reads, and a role
-without the address does not start with them.
+topology split the model's digest and the time of a request are variables of that container too, and left out of the
+file every role reads; the other keys of the recognizer are refused, because a role without the address does not
+start with them.
 */}}
 {{- define "pandokos.checkRecognizerKeys" -}}
 {{- if .Values.recognizer.enabled -}}
 {{- range $key, $_ := dig "pseudonymization" "recognizer" (dict) .Values.config -}}
 {{- if eq $key "address" -}}
 {{- fail "config.pseudonymization.recognizer.address is set by the chart: use recognizer.enabled" -}}
-{{- else if eq $.Values.topology "split" -}}
+{{- else if and (eq $.Values.topology "split") (not (has $key (list "model_digest" "request_timeout"))) -}}
 {{- fail (printf "config.pseudonymization.recognizer.%s cannot be set with recognizer.enabled and topology split: the administration and worker pods have no address" $key) -}}
 {{- end -}}
 {{- end -}}
@@ -142,5 +143,12 @@ the job. Returns the YAML of the file.
 {{- if and $v.telemetry.scrapeToken.secret (not (has "migrate" .roles)) -}}
 {{- $derived = mergeOverwrite $derived (dict "telemetry" (dict "metrics" (dict "prometheus" true))) -}}
 {{- end -}}
-{{- toYaml (mergeOverwrite (dict) $derived (deepCopy $v.config) $managed) -}}
+{{- $file := mergeOverwrite (dict) $derived (deepCopy $v.config) $managed -}}
+{{- if and $v.recognizer.enabled (eq $v.topology "split") -}}
+{{- with dig "pseudonymization" "recognizer" (dict) $file -}}
+{{- $_ := unset . "model_digest" -}}
+{{- $_ := unset . "request_timeout" -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $file -}}
 {{- end -}}

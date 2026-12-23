@@ -128,6 +128,48 @@ func TestRecognizerSidecar(t *testing.T) {
 		})
 	}
 
+	// The two keys that change nothing of where the recognizer is: with the sidecar they are settings of the
+	// gateway alone, in split too, where the file is read by the pods that have no address as well.
+	t.Run("the digest and the timeout", func(t *testing.T) {
+		digest := "sha256:" + strings.Repeat("cd", 32)
+		set := []string{"recognizer.enabled=true", "config.pseudonymization.recognizer.model_digest=" + digest,
+			"config.pseudonymization.recognizer.request_timeout=20s"}
+		single := Render(t, "single.yaml", set...)
+		if got := str(configOf(t, single), "pseudonymization", "recognizer", "model_digest"); got != digest {
+			t.Errorf("single: the file has the digest %q", got)
+		}
+		for f, deployment := range map[string]string{"split.yaml": "pandokos-gateway"} {
+			objs := Render(t, f, set...)
+			with := 0
+			for _, o := range of(objs, "Deployment") {
+				serving := named(o, recognizerContainer) != nil
+				env := map[string]string{}
+				for _, e := range list(named(o, "pandokos"), "env") {
+					env[str(e, "name")] = str(e, "value")
+				}
+				got := [2]string{env["PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST"], env["PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_REQUEST_TIMEOUT"]}
+				want := [2]string{}
+				if serving && (deployment == "" || o.Name == deployment) {
+					with++
+					want = [2]string{digest, "20s"}
+				}
+				if got != want {
+					t.Errorf("%s of %s: %v, want %v", o.Name, f, got, want)
+				}
+			}
+			if with != 1 {
+				t.Errorf("%s: %d deployments serve with the sidecar", f, with)
+			}
+			if got := at(configOf(t, objs), "pseudonymization", "recognizer"); got != nil && len(got.(map[string]any)) != 0 {
+				t.Errorf("%s: the file that every role reads holds %v", f, got)
+			}
+		}
+		err := RenderErr(t, "split.yaml", "recognizer.enabled=true", "config.pseudonymization.recognizer.max_request_bytes=2048")
+		if !strings.Contains(err.Error(), "cannot be set with recognizer.enabled and topology split") {
+			t.Errorf("another key in split: %v", err)
+		}
+	})
+
 	t.Run("image, variables", func(t *testing.T) {
 		digest := "sha256:" + strings.Repeat("ab", 32)
 		objs := Render(t, "split.yaml", "recognizer.enabled=true", "recognizer.image.digest="+digest, "recognizer.env.RECOGNIZER_QUEUE=32")

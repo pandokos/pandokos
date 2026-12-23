@@ -95,6 +95,14 @@ spec:
             {{- /* Not in the ConfigMap, which the pods without the sidecar read too. */}}
             - name: PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS
               value: http://127.0.0.1:8090
+            {{- if eq $.Values.topology "split" }}
+            {{- range $key := list "model_digest" "request_timeout" }}
+            {{- with dig "pseudonymization" "recognizer" $key "" $.Values.config }}
+            - name: PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_{{ upper $key }}
+              value: {{ toString . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- end }}
           ports:
             {{- if or (eq $name "gateway") (eq $name "single") }}
