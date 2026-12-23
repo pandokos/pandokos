@@ -1185,7 +1185,7 @@ lists; a foreign word of another person) a registered token was taken in **6 of 
 worst language, Bengali, 0.110% (0.073 to 0.167). Typing slips still recovered: 82.9% (82.4 to 83.5). The lists
 hold 27.1% of the first names and 20.2% of the surnames measured. `similar_words` stays in the sprint.
 
-### A0b. The load of auditing each restoration (2026-12-23): not confirmed
+### A0b. The load of auditing each restoration (2026-12-23): kept, with a limit
 
 `test/pseudonymization/auditload_test.go` (T-1962, committed before the first full run; `make bench`). Machine: 4
 vCPU Intel Xeon at 2.10 GHz, 15 GiB, Go client and PostgreSQL 16.16 in Docker on the same machine, loopback,
@@ -1226,7 +1226,25 @@ Against the threshold:
   ten** (+24% to +126%; the tenth is −16%). This part does not tell the audit apart from the machine: without the
   row B's p95 also rises, by 15% to 151%, as 16 callers share 4 vCPU.
 
-**What follows** (§5.14, §8.1): C2 adds the table `pseudonymization_restoration`, C7 writes to it instead of the
-audit log, and PSN-09's "audited" is amended. Not measured: a tenant at a fixed rate of 100 a second rather than 8
-callers that call again at once; production disks and network; the table of the fallback.
+**The same at a fixed rate** (added after the figures above were seen). 8 callers that call again at once make 300 to 560
+restorations a second, all the server can do for one tenant; §5.14 asks what a tenant sees that **sustains 100 a
+second**, and the plan had made it "at 8 callers". So calls were started at 100 a second at random moments, whether the
+earlier ones ended or not, and timed from the moment they were due; server with `fsync` on, 20 s a run. p95 in ms,
+with the share of the machine used by other work, where it was measured:
 
+| Case | Runs |
+|---|---|
+| A alone, other work not measured (agents building and testing) | 28.8, 21.5, 11.1, 14.4, 30.5 |
+| A alone, with the share of other work | 8.5 (6%), 8.5 (7%), 8.9 (21%), 9.2 (21%), 9.5 (27%), 15.5 (54%) |
+| B alone, other work under 20% | 8.5 (16%), 8.8 (17%) |
+| B with 100 a second on A, other work at 24% | 8.5 |
+| Two tenants or B alone, other work over 80% | 170 to 1,900 |
+
+At 50 a second A has 14.5 and 17.1, at 200 a second 478 and 1,380 in the first two runs on the loaded machine; on the test
+database, without `fsync`, 100 a second give 7.3 and 10.9.
+
+**Decision**: a restoration stays in the audit log, as PSN-09 asks. The criterion of §5.14 holds at the rate it names on a
+machine that is not busy with other work (8.5 to 9.5 ms against 25), and a second tenant at the same rate does not change it. It
+does **not** hold for 8 callers without a pause, nor on a machine without free CPU: one tenant stops at about 300 to 500
+restorations a second. The guide says so. The table `pseudonymization_restoration` is not added; it remains
+the way out if a tenant needs more. Not measured: production disks and network.
