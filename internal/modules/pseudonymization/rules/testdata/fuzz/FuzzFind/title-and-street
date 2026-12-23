@@ -1,0 +1,5 @@
+go test fuzz v1
+string("Sig.ra D'Angelo, v.le dei Mille 3, 00100 Roma")
+int(0)
+int(6)
+float64(0.6)

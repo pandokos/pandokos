@@ -1,0 +1,169 @@
+{
+  "sources": [
+    {
+      "name": "first-lecce",
+      "address": "https://docs.google.com/spreadsheets/d/e/2PACX-1vT4opq0Cz0EjXQMzUwfPU585gqVk7EXbKGxFr9DMouGvwNaMmjZ6FqQYYSUnzWn9QfSagn2z4unp4kq/pub?output=csv",
+      "publisher": "Comune di Lecce",
+      "licence": "CC-BY-4.0",
+      "licence_page": "https://www.dati.gov.it/view-dataset/dataset?id=a73c59e5-4254-49e1-9971-eba665694e65",
+      "attribution": "Comune di Lecce, \"I nomi dei residenti 2018\", CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "read": "2026-12-23",
+      "sha256": "32a30ff8e93f54fa2d843e43c1fb5e37fb4941875d281b45edee726b22555c07",
+      "rows": 3066
+    },
+    {
+      "name": "first-vicenza",
+      "address": "https://dati.veneto.it/SpodCkanApi/api/2/rest/dataset/6733452b-878e-4bf5-9593-42a6bc5d0e53.csv",
+      "publisher": "Comune di Vicenza",
+      "licence": "CC-BY-4.0",
+      "licence_page": "https://dati.veneto.it/SpodCkanApi/api/2/rest/dataset/6733452b-878e-4bf5-9593-42a6bc5d0e53",
+      "attribution": "Comune di Vicenza, \"Nomi residenti per eta e sesso 2024\", CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "read": "2026-12-23",
+      "sha256": "9f4474c96f311d7918c47dfc71d18a6d8164e3b10c914c8b65f6df035b5aaea8",
+      "rows": 626
+    },
+    {
+      "name": "first-vittorio-veneto",
+      "address": "https://dati.veneto.it/SpodCkanApi/api/2/rest/dataset/1064235f-8eae-4276-9755-d69fb89d425e.csv",
+      "publisher": "Comune di Vittorio Veneto",
+      "licence": "IODL-2.0",
+      "licence_page": "https://dati.veneto.it/SpodCkanApi/api/2/rest/dataset/1064235f-8eae-4276-9755-d69fb89d425e",
+      "attribution": "Comune di Vittorio Veneto, \"Frequenza dei Nomi\", Italian Open Data License 2.0 (https://www.dati.gov.it/content/italian-open-data-license-v20).",
+      "read": "2026-12-23",
+      "sha256": "838c4cc3c2081162732417da3d3dc54f839077ad253b7ebde0183fd1fc61b8b1",
+      "rows": 5133
+    },
+    {
+      "name": "first-reggio-emilia",
+      "address": "https://opendata.comune.re.it/dataset/035de063-7122-49cf-9182-1ba18a0fb984/resource/f9da4f8e-9ced-448c-a9a0-a6a6cdcc362e/download/diffusionenome2015.csv",
+      "publisher": "Comune di Reggio nell'Emilia",
+      "licence": "CC-BY-4.0",
+      "licence_page": "https://www.dati.gov.it/view-dataset/dataset?id=e2a7e970-eca1-45b4-88c8-c7636f2e9d0e",
+      "attribution": "Comune di Reggio nell'Emilia, \"Nomi piu diffusi\", CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "read": "2026-12-23",
+      "sha256": "2b05e01666c8e447322b51bf6247ce67a1a1ece852c955f16bee1d061d255d58",
+      "rows": 2393
+    },
+    {
+      "name": "last-barcellona",
+      "address": "https://www.dati.gov.it/sites/default/files/c-a638_cognomi-2023.csv",
+      "publisher": "Comune di Barcellona Pozzo di Gotto",
+      "licence": "CC-BY-4.0",
+      "licence_page": "https://www.dati.gov.it/view-dataset/dataset?id=80d933bd7ad5c220227ca97e3876f5493aaf12effc8dc02abb9df5a7e1a9177b",
+      "attribution": "Comune di Barcellona Pozzo di Gotto, \"Cognomi residenti\", CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "read": "2026-12-23",
+      "sha256": "2599516fe836f4a320eb282bdb6058086c0bf8d65b30f1aeb3956f136e9fcaae",
+      "rows": 2356
+    },
+    {
+      "name": "last-matera",
+      "address": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSC6XodUDAOGmsl2aRENjOnVdfHxgxICLDUliNtdUNn7Ed14MTQP32fcVZYHjjdOSCnOGE9oVHl0L2W/pub?output=csv",
+      "publisher": "Comune di Matera",
+      "licence": "CC-BY-4.0",
+      "licence_page": "https://www.dati.gov.it/view-dataset/dataset?id=e947bd66-78fd-41cd-a933-a9d00cc74c43",
+      "attribution": "Comune di Matera, \"Cognomi di Matera al 31.12.2021\", CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "read": "2026-12-23",
+      "sha256": "e7d503e0654e8258e34147c2479b885770ddec2fba320a833e926f6f3ee879b1",
+      "rows": 7258
+    },
+    {
+      "name": "last-lecce",
+      "address": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSgpbhWVrNXhp43lw3z8tGqFaoWbNAB0b8SPwwJ26qjiHMyG-8KvUhQUg_cPfYZYALpi1vMcyvSKxg9/pub?output=csv",
+      "publisher": "Comune di Lecce",
+      "licence": "CC-BY-4.0",
+      "licence_page": "https://www.dati.gov.it/view-dataset/dataset?id=0b1ca0c3-fef6-4eb4-bf8f-ec037c75a33a",
+      "attribution": "Comune di Lecce, \"I cognomi dei residenti 2018\", CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "read": "2026-12-23",
+      "sha256": "4a22009b77bd3d0babe3373adc33d01de77c72af24cd1483bc2d15c6f29408db",
+      "rows": 7023
+    },
+    {
+      "name": "last-reggio-emilia",
+      "address": "https://opendata.comune.re.it/dataset/eca04442-2b6f-4eca-99ae-935a5930d1a6/resource/81eb21d0-4d23-4d3c-9e8d-a71730740850/download/diffusionecognomi2015.csv",
+      "publisher": "Comune di Reggio nell'Emilia",
+      "licence": "CC-BY-4.0",
+      "licence_page": "https://www.dati.gov.it/view-dataset/dataset?id=8ebf333c-e578-4a7a-99c2-da36dc3f9851",
+      "attribution": "Comune di Reggio nell'Emilia, \"Cognomi piu diffusi\", CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "read": "2026-12-23",
+      "sha256": "80ed895854029cee2a2bf8c8caa9fd550a374d2f3e48ec51efa4381727d19a0e",
+      "rows": 6099
+    },
+    {
+      "name": "last-firenze",
+      "address": "https://data.comune.fi.it/datastore/download.php?id=6069&type=1&format=csv",
+      "publisher": "Comune di Firenze",
+      "licence": "CC-BY-4.0",
+      "licence_page": "https://dati.toscana.it/dataset/cognomi-residenti-2013",
+      "attribution": "Comune di Firenze, \"Cognomi residenti - Anno 2013\", CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "read": "2026-12-23",
+      "sha256": "bbc2d4aad7b86b6a91041ecc5686a8117cab764abde4430c6c2501e7e50d7471",
+      "rows": 66359
+    },
+    {
+      "name": "wikidata-first",
+      "address": "https://query.wikidata.org/sparql?format=json&query=SELECT%20DISTINCT%20%3Fl%20WHERE%20%7B%20VALUES%20%3Ft%20%7Bwd%3AQ12308941%20wd%3AQ11879590%20wd%3AQ3409032%7D%20%3Fi%20wdt%3AP31%20%3Ft%20%3B%20wdt%3AP407%20wd%3AQ652%20%3B%20rdfs%3Alabel%20%3Fl%20.%20FILTER%28lang%28%3Fl%29%3D%22it%22%29%20%7D%20ORDER%20BY%20%3Fl",
+      "publisher": "Wikidata",
+      "licence": "CC0-1.0",
+      "licence_page": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+      "attribution": "Wikidata, labels of Italian given names, CC0 1.0.",
+      "read": "2026-12-23",
+      "sha256": "21106054ce2bce824077589c8034664600df28937888deee3d416467693ef303",
+      "rows": 3264
+    },
+    {
+      "name": "wikidata-last",
+      "address": "https://query.wikidata.org/sparql?format=json&query=SELECT%20DISTINCT%20%3Fl%20WHERE%20%7B%20%3Fi%20wdt%3AP31%20wd%3AQ101352%20%3B%20wdt%3AP407%20wd%3AQ652%20%3B%20rdfs%3Alabel%20%3Fl%20.%20FILTER%28lang%28%3Fl%29%3D%22it%22%29%20%7D%20ORDER%20BY%20%3Fl",
+      "publisher": "Wikidata",
+      "licence": "CC0-1.0",
+      "licence_page": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+      "attribution": "Wikidata, labels of Italian family names, CC0 1.0.",
+      "read": "2026-12-23",
+      "sha256": "c1cb09f855d9d79ee24a80740e53fff7dd81d1cfe3da29b15b3494e46f3c7594",
+      "rows": 4479
+    },
+    {
+      "name": "towns",
+      "address": "https://query.wikidata.org/sparql?format=json&query=SELECT%20DISTINCT%20%3Fl%20WHERE%20%7B%20%3Ft%20wdt%3AP279%2A%20wd%3AQ747074%20.%20%3Fi%20wdt%3AP31%20%3Ft%20%3B%20rdfs%3Alabel%20%3Fl%20.%20FILTER%28LANG%28%3Fl%29%20IN%20%28%22it%22%2C%22mul%22%29%29%20FILTER%20NOT%20EXISTS%20%7B%20%3Fi%20wdt%3AP576%20%3Fd%20%7D%20MINUS%20%7B%20%3Fi%20p%3AP31%20%3Fs%20.%20%3Fs%20ps%3AP31%20wd%3AQ3685476%20.%20FILTER%20NOT%20EXISTS%20%7B%20%3Fs%20pq%3AP582%20%3Fse%20%7D%20MINUS%20%7B%20%3Fi%20p%3AP31%20%3Fc%20.%20%3Fc%20ps%3AP31%20wd%3AQ747074%20.%20FILTER%20NOT%20EXISTS%20%7B%20%3Fc%20pq%3AP582%20%3Fce%20%7D%20%7D%20%7D%20%7D%20ORDER%20BY%20%3Fl",
+      "publisher": "Wikidata",
+      "licence": "CC0-1.0",
+      "licence_page": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+      "attribution": "Wikidata, labels of the municipalities of Italy, CC0 1.0.",
+      "read": "2026-12-23",
+      "sha256": "5237819adcd4f7e12a06a5f319d40569ce727699968019a51e273d6ed8aefeb9",
+      "rows": 8513
+    },
+    {
+      "name": "sentences",
+      "address": "https://downloads.tatoeba.org/exports/per_language/ita/ita_sentences.tsv.bz2",
+      "publisher": "Tatoeba",
+      "licence": "CC-BY-2.0-FR",
+      "licence_page": "https://tatoeba.org/en/downloads",
+      "attribution": "Tatoeba (https://tatoeba.org), Italian sentences, CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/), some of them CC0 1.0; used only to count how often a word is written in lower case.",
+      "read": "2026-12-23",
+      "sha256": "a03361cc9d14bc74e811ee26e5fa6ca5d436c58c3e644be6128e7f6cb1423853",
+      "rows": 997588
+    }
+  ],
+  "outputs": [
+    {
+      "file": "first.txt",
+      "sha256": "9e1dad0777774cd7ee97bc6ec78f1f8a91b041322c8680702883ae83120b90fe",
+      "entries": 7848
+    },
+    {
+      "file": "last.txt",
+      "sha256": "c861cce6b071de3829470ce783d74621524ce9dc6ed6f6c33a29bcc8cab1482a",
+      "entries": 75410
+    },
+    {
+      "file": "towns.txt",
+      "sha256": "678039bcdeceb4371a9fef3df4f22f93a06caf78dd05b6021db5506b166fefe0",
+      "entries": 7929
+    },
+    {
+      "file": "common.txt",
+      "sha256": "33cdbff93803887d0b4fea2ef537c9f073d7ee71649109994cc52bb0f1dc1583",
+      "entries": 37705
+    }
+  ]
+}

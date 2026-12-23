@@ -153,6 +153,16 @@ Tests that need processes of their own (T-1243 to T-1253 for the roles, T-1262 t
 that cannot roll (T-1280, T-1281). The log lines are in the [log reference](logs.md), the instruments in the
 [metrics reference](metrics.md).
 
+## 5c. The recognizer of personal data
+
+The recognizer is optional. **Without `pseudonymization.recognizer.address`** there is no client, probe, instrument or
+line, and nothing of this page changes. With it ([recognizer guide](../operations/recognizer.md)):
+
+| Part | The caller gets | Kept or lost | Log line | Instrument | Recovers | Test |
+|---|---|---|---|---|---|---|
+| Recognizer: down, unreachable or of another model or contract | Nothing: no call uses it in this release, and it is no part of `/readyz`. Pandokos starts and serves | Nothing | `recognizer unavailable` | `pandokos.recognizer.up` | The next probe, within 30 s: `recognizer available` | `TestRecognizerProbe` |
+| Recognizer sidecar of the chart: killed | The pod is not ready while the container is stopped, so it leaves the Service until the restart; the other pods serve | Nothing | `recognizer unavailable` | `pandokos.recognizer.up` | Kubernetes restarts the container; its liveness probe is `/healthz` on 8091, and it has no readiness probe | none: the cluster suite does not run the sidecar |
+
 ## 6. The jobs of the worker
 
 Each job runs in the worker role, per tenant in the tenant's own session; a failing tenant does not stop the
@@ -208,6 +218,7 @@ its roles (`serve --role`); a process without the flag has the three roles and s
 | Counter store fallback: deferred settles, per-instance counters when degraded | gateway | Per instance by design: it holds what this instance could not settle | `TestFallbackAllow` |
 | Notification listener | gateway | Per instance by design: each hears every notification | `TestRevocationAcrossReplicas`, `TestCacheInvalidationAcrossReplicas` |
 | Key service token renewal | every role | Per instance: each holds its own token | none needed (each instance holds its own token) |
+| Recognizer probe | every process with the role `gateway` or `admin` (with `pseudonymization.recognizer.address`) | Per instance: each asks its recognizer every 30 seconds and reports what it sees; no readiness check depends on it | `TestRecognizerProbe` |
 | Schema watch | every role | Per instance: each looks at the ledger by itself, every 5 seconds | `TestRollingUpgradeWithTraffic` |
 | cell-pin-check | every role | Per instance: each counts the tenants of the database by itself, every 60 seconds, and a pinned cell turns not ready while it finds another tenant | `TestPinCheckWhileRunning` |
 | Bootstrap-key warning | admin | Read-only; each instance logs | none needed (stated) |

@@ -54,6 +54,10 @@ const (
 	nameBrokerEchoes    = "pandokos.broker.echo_removed"
 	nameBrokerToken     = "pandokos.broker.token.duration" //nolint:gosec // the name of an instrument, not a credential
 	nameBrokerConsents  = "pandokos.broker.consents"
+
+	nameRecognizerUp       = "pandokos.recognizer.up"
+	nameRecognizerRequests = "pandokos.recognizer.requests"
+	nameRecognizerDuration = "pandokos.recognizer.duration"
 )
 
 // Attribute lists shared by several instruments.
@@ -181,6 +185,10 @@ var catalogue = []InstrumentSpec{
 	spec(nameBrokerEchoes, "C", "{header}", "Headers of the answers of external APIs removed because they held the credential."),
 	spec(nameBrokerToken, "H", "s", "The time of one token request of a connection, by grant and by outcome: ok or the class of the failure.", AttrBrokerGrant, AttrBrokerTokenOutcome),
 	spec(nameBrokerConsents, "C", "{consent}", "Returns of consents, by how they ended.", AttrBrokerConsentOutcome),
+
+	spec(nameRecognizerUp, "G", "{recognizer}", "1 when the last probe of the recognizer passed."),
+	spec(nameRecognizerRequests, "C", "{request}", "Requests to the recognizer, by how they ended.", AttrRecognizerOutcome),
+	spec(nameRecognizerDuration, "H", "s", "The time of one request to the recognizer, by how it ended.", AttrRecognizerOutcome),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.
@@ -286,5 +294,6 @@ func views() []sdkmetric.View {
 		hist(nameLoadDuration, loadBounds),
 		hist(nameBrokerDuration, durationBounds),
 		hist(nameBrokerToken, durationBounds),
+		hist(nameRecognizerDuration, durationBounds),
 	}
 }

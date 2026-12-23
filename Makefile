@@ -4,6 +4,11 @@ VENDOR ?= openbao
 VERSION ?= dev
 COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
 IMAGE ?= pandokos:dev
+RECOGNIZER_IMAGE ?= pandokos-recognizer:local
+RECOGNIZER_BUILD_ARGS ?=
+RECOGNIZER_LOCAL := local/recognizer
+# The Python of the recognizer's image; the model and the packages made on the host are made with it.
+PYTHON ?= python3.13
 PKG := github.com/pandokos/pandokos
 LDFLAGS := -s -w -buildid= -X $(PKG)/internal/buildinfo.Version=$(VERSION) -X $(PKG)/internal/buildinfo.Commit=$(COMMIT)
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
@@ -17,7 +22,7 @@ DBENV = set -a; if [ -z "$$PANDOKOS_TEST_DATABASE_URL" ] && [ -f local/testdb/en
 # Loads local/testvalkey/env (written by make valkey-up) unless the variable is already set.
 VKENV = set -a; if [ -z "$$PANDOKOS_TEST_VALKEY_ADDR" ] && [ -f local/testvalkey/env ]; then . ./local/testvalkey/env; fi; set +a;
 
-.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image migrations-sum generate generate-check secrets
+.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -48,8 +53,8 @@ test-sdk-ts: ## TypeScript SDK suite (needs node 22: npm ci runs first)
 	cd test/sdk && PANDOKOS_SDK_NODE=$$(command -v node) GOTOOLCHAIN=go$(RELEASE_GO) \
 		go test -tags sdkexternal -count=1 -run '^TestTypeScriptSDK$$' ./...
 
-test-compose: ## The Compose quick-start (not the replicas reference, which CI runs on its own) against a built image: make image first
-	PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags compose -count=1 -timeout 25m -skip '^TestReplicas' ./test/compose/
+test-compose: ## The Compose quick-start against a built image (not the replicas reference or the recognizer's override, which CI runs on their own): make image first
+	PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags compose -count=1 -timeout 25m -skip '^TestReplicas|^TestRecognizerOverride$$' ./test/compose/
 
 test-container: ## Tests against a built image: make image and make db-up first
 	@$(DBENV) PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags container -count=1 ./test/container/
@@ -193,6 +198,8 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/kernel/authn/ -run '^$$' -fuzz '^FuzzParseAuthorities$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/adminapi/ -run '^$$' -fuzz '^FuzzMatch$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/admin/ -run '^$$' -fuzz '^FuzzOrigin$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/pseudonymization/rules/ -run '^$$' -fuzz '^FuzzFind$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/pseudonymization/recognizer/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/outbox/ -run '^$$' -fuzz '^FuzzValidateURL$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/egress/ -run '^$$' -fuzz '^FuzzClassify$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/auditchain/ -run '^$$' -fuzz '^FuzzCanonical$$' -fuzztime $(FUZZTIME)
@@ -231,6 +238,40 @@ vuln: ## govulncheck with the release toolchain
 
 image: ## Build the container image for the local platform
 	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t $(IMAGE) .
+
+recognizer-model: ## Build the recognizer's model on the host into local/recognizer/model, every file checked against recognizer/model.lock
+	$(PYTHON) -m venv $(RECOGNIZER_LOCAL)/venv
+	$(RECOGNIZER_LOCAL)/venv/bin/pip install -q --require-hashes --no-deps --only-binary :all: -r recognizer/build/requirements.txt
+	@set -eu; src=$(RECOGNIZER_LOCAL)/src; \
+	base=https://$$(awk '$$1 == "source" {print $$2}' recognizer/model.lock)/resolve/$$(awk '$$1 == "revision" {print $$2}' recognizer/model.lock); \
+	awk '$$1 == "input" {print $$2, $$4}' recognizer/model.lock | while read -r sum file; do \
+		echo "$$sum  $$src/$$file" | sha256sum -c --status 2>/dev/null && continue; \
+		mkdir -p "$$src/$$(dirname "$$file")"; \
+		curl -fsSL -A pandokos-build -o "$$src/$$file" "$$base/$$file"; \
+		echo "$$sum  $$src/$$file" | sha256sum -c --quiet; \
+	done
+	$(RECOGNIZER_LOCAL)/venv/bin/python -I recognizer/build/shrink.py $(RECOGNIZER_LOCAL)/src recognizer/vocabulary.txt $(RECOGNIZER_LOCAL)/model
+	awk '$$1 == "output" {print $$2 "  $(RECOGNIZER_LOCAL)/model/" $$3}' recognizer/model.lock | sha256sum -c
+
+recognizer-deps: ## Install the recognizer's packages into local/recognizer/deps, for a build that cannot download
+	$(PYTHON) -m pip install --require-hashes --no-deps --only-binary :all: --upgrade --target $(RECOGNIZER_LOCAL)/deps -r recognizer/requirements.txt
+
+recognizer-image: ## Run the recognizer's unit tests and build its image (RECOGNIZER_BUILD_ARGS: further arguments of docker buildx build)
+	docker buildx build -f recognizer/Dockerfile --target test $(RECOGNIZER_BUILD_ARGS) .
+	docker buildx build -f recognizer/Dockerfile $(RECOGNIZER_BUILD_ARGS) --load -t $(RECOGNIZER_IMAGE) .
+
+test-recognizer: ## Tests against the built recognizer image, the Compose override included: make image and make recognizer-image first
+	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 50m ./test/recognizer/
+	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags compose -count=1 -timeout 15m -run '^TestRecognizerOverride$$' ./test/compose/
+
+recognizer-measure: ## Coverage, memory and times of the built recognizer image, reported in local/recognizer
+	PANDOKOS_TEST_BUDGET=report PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 60m -v -run 'T189[5-9]|T1903' ./test/recognizer/
+
+names-raw: ## Download the sources of the recognizer's lists of names into local/names-raw
+	sh internal/modules/pseudonymization/names/fetch.sh
+
+names: ## Write the lists of names from local/names-raw (make names-raw first)
+	go run ./internal/modules/pseudonymization/names/namesgen -raw local/names-raw
 
 secrets: ## Scan the repository and its whole history for keys and other secrets (gitleaks)
 	go run $(GITLEAKS) git --config .gitleaks.toml --redact --no-banner .

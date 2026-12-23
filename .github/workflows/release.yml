@@ -9,6 +9,7 @@ permissions:
 
 env:
   IMAGE: ghcr.io/pandokos/pandokos
+  RECOGNIZER_IMAGE: ghcr.io/pandokos/pandokos-recognizer
 
 jobs:
   check-tag:
@@ -136,8 +137,90 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
+  # The second image, made, signed and attested as the first.
+  recognizer-image:
+    needs: [check-tag, ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: tags
+        env:
+          VERSION: ${{ needs.check-tag.outputs.version }}
+          PRERELEASE: ${{ needs.check-tag.outputs.prerelease }}
+        run: |
+          set -eu
+          {
+            echo "tags<<EOF"
+            echo "${RECOGNIZER_IMAGE}:${VERSION}"
+            if [ "$PRERELEASE" = false ]; then
+              echo "${RECOGNIZER_IMAGE}:${VERSION%.*}"
+              echo "${RECOGNIZER_IMAGE}:latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      # No build cache: what is released is built from what the Dockerfile names and checks.
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: recognizer/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=pandokos-recognizer
+            org.opencontainers.image.description=Recognizer of personal data for Pandokos
+            org.opencontainers.image.source=https://github.com/pandokos/pandokos
+            org.opencontainers.image.licenses=Apache-2.0 AND MIT
+            org.opencontainers.image.version=${{ needs.check-tag.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+      - name: Sign the image
+        env:
+          RECOGNIZER_DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}"
+      - name: SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.RECOGNIZER_IMAGE }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: sbom-recognizer.spdx.json
+          artifact-name: sbom-recognizer.spdx.json
+          upload-artifact: true
+          upload-release-assets: false
+      - name: Attest the SBOM
+        env:
+          RECOGNIZER_DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign attest --yes --type spdxjson --predicate sbom-recognizer.spdx.json "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.RECOGNIZER_IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
   verify:
-    needs: [check-tag, image]
+    needs: [check-tag, image, recognizer-image]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -145,10 +228,15 @@ jobs:
       attestations: read
     env:
       DIGEST: ${{ needs.image.outputs.digest }}
+      RECOGNIZER_DIGEST: ${{ needs.recognizer-image.outputs.digest }}
       VERSION: ${{ needs.check-tag.outputs.version }}
       IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
       ISSUER: https://token.actions.githubusercontent.com
     steps:
+      # recognizer/model.lock, for the model the recognizer's image must report.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -185,9 +273,50 @@ jobs:
           out=$(docker run --rm "${IMAGE}@${DIGEST}" version)
           echo "$out"
           test "$(printf '%s' "$out" | cut -d' ' -f2)" = "$VERSION"
+      - name: Verify the signature of the recognizer
+        run: cosign verify "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" > /dev/null
+      - name: Verify the SBOM attestation of the recognizer
+        run: cosign verify-attestation "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" --type spdxjson --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" > /dev/null
+      - name: Verify the build provenance of the recognizer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify "oci://${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" --repo "$GITHUB_REPOSITORY"
+      - name: Scan the published recognizer image
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ env.RECOGNIZER_IMAGE }}@${{ env.RECOGNIZER_DIGEST }}
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+      - name: Verify the platforms of the recognizer
+        run: |
+          set -eu
+          docker buildx imagetools inspect "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" > platforms-recognizer.txt
+          grep -q 'linux/amd64' platforms-recognizer.txt
+          grep -q 'linux/arm64' platforms-recognizer.txt
+      - name: Verify the model of the recognizer
+        run: |
+          set -eu
+          want=$(awk '$1 == "digest" {print $2}' recognizer/model.lock)
+          test -n "$want"
+          docker run -d --name recognizer --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --memory 600m "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" > /dev/null
+          got=$(docker exec recognizer python3 -I -c '
+          import json, time, urllib.request
+          for attempt in range(60):
+              try:
+                  urllib.request.urlopen("http://127.0.0.1:8091/readyz", timeout=2)
+                  break
+              except OSError:
+                  time.sleep(1)
+          print(json.load(urllib.request.urlopen("http://127.0.0.1:8090/v1/info", timeout=5))["model"]["digest"])
+          ') || { docker logs recognizer; exit 1; }
+          echo "$got"
+          test "$got" = "$want"
 
   publish:
-    needs: [check-tag, image, verify]
+    needs: [check-tag, image, recognizer-image, verify]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -197,15 +326,21 @@ jobs:
       TAG: ${{ github.ref_name }}
       PRERELEASE: ${{ needs.check-tag.outputs.prerelease }}
       DIGEST: ${{ needs.image.outputs.digest }}
+      RECOGNIZER_DIGEST: ${{ needs.recognizer-image.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name sbom.spdx.json
+      - run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name sbom-recognizer.spdx.json
       - run: |
           set -eu
           flag=""
           if [ "$PRERELEASE" = true ]; then flag="--prerelease"; fi
+          model=$(awk '$1 == "name" {print $2}' recognizer/model.lock)
+          digest=$(awk '$1 == "digest" {print $2}' recognizer/model.lock)
+          notes=$(printf 'Image: `%s`.\nRecognizer image: `%s`, model `%s` (`%s`).\nVerification: docs/operations/container.md.' \
+            "${IMAGE}@${DIGEST}" "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" "$model" "$digest")
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" $flag \
-            --notes "Image: \`${IMAGE}@${DIGEST}\`. Verification: docs/operations/container.md." \
-            sbom.spdx.json api/openapi/admin.v1.yaml
+            --notes "$notes" \
+            sbom.spdx.json sbom-recognizer.spdx.json api/openapi/admin.v1.yaml

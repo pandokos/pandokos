@@ -1,0 +1,200 @@
+{"id":"alphabets-cyrillic-00","text":"Sono Светлана Орлова, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":20,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-01","text":"la prenotazione è a nome di Наталія Мельник","style":"as-written","entities":[{"start":28,"end":43,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-02","text":"Андрей Коваленко","style":"as-written","entities":[{"start":0,"end":16,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-03","text":"può richiamare Дмитрий Орлова domani?","style":"as-written","entities":[{"start":15,"end":29,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-04","text":"Intestatario: Наталія","style":"as-written","entities":[{"start":14,"end":21,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-05","text":"ho parlato con Микола Мельник allo sportello","style":"as-written","entities":[{"start":15,"end":29,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-06","text":"Buongiorno, mi chiamo Наталія Ткачук e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":36,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-07","text":"il pacco è per Светлана Соколов, terzo piano","style":"as-written","entities":[{"start":15,"end":31,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-08","text":"Ирина Захарченко ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":16,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-09","text":"delego Микола al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":13,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-10","text":"Sono Оксана Захарченко, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":22,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-11","text":"la prenotazione è a nome di Микола Иванова","style":"as-written","entities":[{"start":28,"end":42,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-12","text":"Богдан Петренко","style":"as-written","entities":[{"start":0,"end":15,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-13","text":"può richiamare Микола Орлова domani?","style":"as-written","entities":[{"start":15,"end":28,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-14","text":"Intestatario: Богдан","style":"as-written","entities":[{"start":14,"end":20,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-15","text":"ho parlato con Ирина Ткачук allo sportello","style":"as-written","entities":[{"start":15,"end":27,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-16","text":"Buongiorno, mi chiamo Андрей Соколов e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":36,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-17","text":"il pacco è per Андрей Петренко, terzo piano","style":"as-written","entities":[{"start":15,"end":30,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-18","text":"Богдан Петренко ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":15,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-19","text":"delego Андрей al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":13,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-20","text":"Sono Дмитрий Иванова, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":20,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-21","text":"la prenotazione è a nome di Ирина Иванова","style":"as-written","entities":[{"start":28,"end":41,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-22","text":"Дмитрий Захарченко","style":"as-written","entities":[{"start":0,"end":18,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-23","text":"può richiamare Ирина Соколов domani?","style":"as-written","entities":[{"start":15,"end":28,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-24","text":"Intestatario: Микола","style":"as-written","entities":[{"start":14,"end":20,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-25","text":"ho parlato con Светлана Мельник allo sportello","style":"as-written","entities":[{"start":15,"end":31,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-26","text":"Buongiorno, mi chiamo Ирина Коваленко e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":37,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-27","text":"il pacco è per Наталія Мельник, terzo piano","style":"as-written","entities":[{"start":15,"end":30,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-28","text":"Богдан Ткачук ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":13,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-29","text":"delego Наталія al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":14,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-30","text":"Sono Оксана Захарченко, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":22,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-31","text":"la prenotazione è a nome di Оксана Ткачук","style":"as-written","entities":[{"start":28,"end":41,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-32","text":"Ирина Ткачук","style":"as-written","entities":[{"start":0,"end":12,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-33","text":"può richiamare Ирина Иванова domani?","style":"as-written","entities":[{"start":15,"end":28,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-34","text":"Intestatario: Микола","style":"as-written","entities":[{"start":14,"end":20,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-35","text":"ho parlato con Богдан Мельник allo sportello","style":"as-written","entities":[{"start":15,"end":29,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-36","text":"Buongiorno, mi chiamo Микола Мельник e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":36,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-37","text":"il pacco è per Светлана Соколов, terzo piano","style":"as-written","entities":[{"start":15,"end":31,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-38","text":"Светлана Мельник ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":16,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-39","text":"delego Ирина al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":12,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-40","text":"Sono Богдан Орлова, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":18,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-41","text":"la prenotazione è a nome di Ирина Коваленко","style":"as-written","entities":[{"start":28,"end":43,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-42","text":"Микола Соколов","style":"as-written","entities":[{"start":0,"end":14,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-43","text":"può richiamare Наталія Ткачук domani?","style":"as-written","entities":[{"start":15,"end":29,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-44","text":"Intestatario: Андрей","style":"as-written","entities":[{"start":14,"end":20,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-45","text":"ho parlato con Андрей Ткачук allo sportello","style":"as-written","entities":[{"start":15,"end":28,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-46","text":"Buongiorno, mi chiamo Наталія Захарченко e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":40,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-47","text":"il pacco è per Ирина Ткачук, terzo piano","style":"as-written","entities":[{"start":15,"end":27,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-48","text":"Наталія Иванова ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":15,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-cyrillic-49","text":"delego Дмитрий al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":14,"label":"person","tags":["cyrillic"]}]}
+{"id":"alphabets-greek-00","text":"Sono Σταύρος Παπαδοπούλου, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":25,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-01","text":"la prenotazione è a nome di Πέτρος Οικονόμου","style":"as-written","entities":[{"start":28,"end":44,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-02","text":"Κατερίνα Γεωργίου","style":"as-written","entities":[{"start":0,"end":17,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-03","text":"può richiamare Πέτρος Νικολαΐδης domani?","style":"as-written","entities":[{"start":15,"end":32,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-04","text":"Intestatario: Πέτρος","style":"as-written","entities":[{"start":14,"end":20,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-05","text":"ho parlato con Κατερίνα Μακρής allo sportello","style":"as-written","entities":[{"start":15,"end":30,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-06","text":"Buongiorno, mi chiamo Νίκος Οικονόμου e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":37,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-07","text":"il pacco è per Ιωάννα Αντωνίου, terzo piano","style":"as-written","entities":[{"start":15,"end":30,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-08","text":"Πέτρος Καραγιάννη ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":17,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-09","text":"delego Γιώργος al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":14,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-10","text":"Sono Πέτρος Μακρής, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":18,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-11","text":"la prenotazione è a nome di Νίκος Νικολαΐδης","style":"as-written","entities":[{"start":28,"end":44,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-12","text":"Δήμητρα Οικονόμου","style":"as-written","entities":[{"start":0,"end":17,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-13","text":"può richiamare Δήμητρα Νικολαΐδης domani?","style":"as-written","entities":[{"start":15,"end":33,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-14","text":"Intestatario: Πέτρος","style":"as-written","entities":[{"start":14,"end":20,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-15","text":"ho parlato con Νίκος Νικολαΐδης allo sportello","style":"as-written","entities":[{"start":15,"end":31,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-16","text":"Buongiorno, mi chiamo Κατερίνα Οικονόμου e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":40,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-17","text":"il pacco è per Ιωάννα Αντωνίου, terzo piano","style":"as-written","entities":[{"start":15,"end":30,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-18","text":"Σταύρος Καραγιάννη ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":18,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-19","text":"delego Γιώργος al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":14,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-20","text":"Sono Δήμητρα Νικολαΐδης, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":23,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-21","text":"la prenotazione è a nome di Πέτρος Καραγιάννη","style":"as-written","entities":[{"start":28,"end":45,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-22","text":"Ελένη Οικονόμου","style":"as-written","entities":[{"start":0,"end":15,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-23","text":"può richiamare Πέτρος Καραγιάννη domani?","style":"as-written","entities":[{"start":15,"end":32,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-24","text":"Intestatario: Σταύρος","style":"as-written","entities":[{"start":14,"end":21,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-25","text":"ho parlato con Ελένη Νικολαΐδης allo sportello","style":"as-written","entities":[{"start":15,"end":31,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-26","text":"Buongiorno, mi chiamo Κατερίνα Νικολαΐδης e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":41,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-27","text":"il pacco è per Νίκος Μακρής, terzo piano","style":"as-written","entities":[{"start":15,"end":27,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-28","text":"Γιώργος Μακρής ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":14,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-29","text":"delego Δήμητρα al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":14,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-30","text":"Sono Σταύρος Αντωνίου, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":21,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-31","text":"la prenotazione è a nome di Δήμητρα Μακρής","style":"as-written","entities":[{"start":28,"end":42,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-32","text":"Γιώργος Αντωνίου","style":"as-written","entities":[{"start":0,"end":16,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-33","text":"può richiamare Κατερίνα Παπαδοπούλου domani?","style":"as-written","entities":[{"start":15,"end":36,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-34","text":"Intestatario: Σταύρος","style":"as-written","entities":[{"start":14,"end":21,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-35","text":"ho parlato con Ιωάννα Παπαδοπούλου allo sportello","style":"as-written","entities":[{"start":15,"end":34,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-36","text":"Buongiorno, mi chiamo Γιώργος Οικονόμου e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":39,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-37","text":"il pacco è per Ιωάννα Παπαδοπούλου, terzo piano","style":"as-written","entities":[{"start":15,"end":34,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-38","text":"Δήμητρα Παπαδοπούλου ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":20,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-39","text":"delego Πέτρος al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":13,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-40","text":"Sono Κατερίνα Οικονόμου, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":23,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-41","text":"la prenotazione è a nome di Δήμητρα Νικολαΐδης","style":"as-written","entities":[{"start":28,"end":46,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-42","text":"Πέτρος Νικολαΐδης","style":"as-written","entities":[{"start":0,"end":17,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-43","text":"può richiamare Ιωάννα Αντωνίου domani?","style":"as-written","entities":[{"start":15,"end":30,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-44","text":"Intestatario: Δήμητρα","style":"as-written","entities":[{"start":14,"end":21,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-45","text":"ho parlato con Ιωάννα Μακρής allo sportello","style":"as-written","entities":[{"start":15,"end":28,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-46","text":"Buongiorno, mi chiamo Ιωάννα Αντωνίου e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":37,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-47","text":"il pacco è per Δήμητρα Οικονόμου, terzo piano","style":"as-written","entities":[{"start":15,"end":32,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-48","text":"Σταύρος Γεωργίου ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":16,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-greek-49","text":"delego Γιώργος al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":14,"label":"person","tags":["greek"]}]}
+{"id":"alphabets-arabic-00","text":"Sono هدى المصري, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":15,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-01","text":"la prenotazione è a nome di كريم الفاسي","style":"as-written","entities":[{"start":28,"end":39,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-02","text":"هدى بنعلي","style":"as-written","entities":[{"start":0,"end":9,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-03","text":"può richiamare طارق بنعلي domani?","style":"as-written","entities":[{"start":15,"end":25,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-04","text":"Intestatario: هدى","style":"as-written","entities":[{"start":14,"end":17,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-05","text":"ho parlato con مريم الفاسي allo sportello","style":"as-written","entities":[{"start":15,"end":26,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-06","text":"Buongiorno, mi chiamo مريم الحداد e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":33,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-07","text":"il pacco è per مريم الفاسي, terzo piano","style":"as-written","entities":[{"start":15,"end":26,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-08","text":"هدى الصالح ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":10,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-09","text":"delego طارق al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":11,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-10","text":"Sono فاطمة الصالح, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":17,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-11","text":"la prenotazione è a nome di هدى العلوي","style":"as-written","entities":[{"start":28,"end":38,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-12","text":"هدى الحداد","style":"as-written","entities":[{"start":0,"end":10,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-13","text":"può richiamare طارق الفاسي domani?","style":"as-written","entities":[{"start":15,"end":26,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-14","text":"Intestatario: كريم","style":"as-written","entities":[{"start":14,"end":18,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-15","text":"ho parlato con فاطمة بنعلي allo sportello","style":"as-written","entities":[{"start":15,"end":26,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-16","text":"Buongiorno, mi chiamo عمر الحداد e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":32,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-17","text":"il pacco è per هدى الفاسي, terzo piano","style":"as-written","entities":[{"start":15,"end":25,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-18","text":"هدى المصري ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":10,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-19","text":"delego طارق al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":11,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-20","text":"Sono هدى الخطيب, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":15,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-21","text":"la prenotazione è a nome di عمر بنعلي","style":"as-written","entities":[{"start":28,"end":37,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-22","text":"عمر الفاسي","style":"as-written","entities":[{"start":0,"end":10,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-23","text":"può richiamare يوسف النجار domani?","style":"as-written","entities":[{"start":15,"end":26,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-24","text":"Intestatario: يوسف","style":"as-written","entities":[{"start":14,"end":18,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-25","text":"ho parlato con فاطمة الخطيب allo sportello","style":"as-written","entities":[{"start":15,"end":27,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-26","text":"Buongiorno, mi chiamo عمر بنعلي e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":31,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-27","text":"il pacco è per ليلى العلوي, terzo piano","style":"as-written","entities":[{"start":15,"end":26,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-28","text":"طارق المصري ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":11,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-29","text":"delego هدى al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":10,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-30","text":"Sono ليلى العلوي, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":16,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-31","text":"la prenotazione è a nome di ليلى العلوي","style":"as-written","entities":[{"start":28,"end":39,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-32","text":"عمر العلوي","style":"as-written","entities":[{"start":0,"end":10,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-33","text":"può richiamare هدى الحداد domani?","style":"as-written","entities":[{"start":15,"end":25,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-34","text":"Intestatario: فاطمة","style":"as-written","entities":[{"start":14,"end":19,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-35","text":"ho parlato con عمر النجار allo sportello","style":"as-written","entities":[{"start":15,"end":25,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-36","text":"Buongiorno, mi chiamo مريم النجار e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":33,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-37","text":"il pacco è per مريم الخطيب, terzo piano","style":"as-written","entities":[{"start":15,"end":26,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-38","text":"هدى الحداد ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":10,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-39","text":"delego كريم al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":11,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-40","text":"Sono هدى الفاسي, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":15,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-41","text":"la prenotazione è a nome di طارق الصالح","style":"as-written","entities":[{"start":28,"end":39,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-42","text":"كريم العلوي","style":"as-written","entities":[{"start":0,"end":11,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-43","text":"può richiamare ليلى النجار domani?","style":"as-written","entities":[{"start":15,"end":26,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-44","text":"Intestatario: فاطمة","style":"as-written","entities":[{"start":14,"end":19,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-45","text":"ho parlato con كريم الفاسي allo sportello","style":"as-written","entities":[{"start":15,"end":26,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-46","text":"Buongiorno, mi chiamo مريم بنعلي e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":32,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-47","text":"il pacco è per كريم النجار, terzo piano","style":"as-written","entities":[{"start":15,"end":26,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-48","text":"كريم الفاسي ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":11,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-arabic-49","text":"delego ليلى al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":11,"label":"person","tags":["arabic"]}]}
+{"id":"alphabets-han-00","text":"Sono 王娜, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":7,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-01","text":"la prenotazione è a nome di 黄芳","style":"as-written","entities":[{"start":28,"end":30,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-02","text":"王磊","style":"as-written","entities":[{"start":0,"end":2,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-03","text":"può richiamare 陈丽华 domani?","style":"as-written","entities":[{"start":15,"end":18,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-04","text":"Intestatario: 杨芳","style":"as-written","entities":[{"start":14,"end":16,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-05","text":"ho parlato con 王伟 allo sportello","style":"as-written","entities":[{"start":15,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-06","text":"Buongiorno, mi chiamo 李磊 e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":24,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-07","text":"il pacco è per 李芳, terzo piano","style":"as-written","entities":[{"start":15,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-08","text":"杨敏 ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":2,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-09","text":"delego 张伟 al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":9,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-10","text":"Sono 李娜, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":7,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-11","text":"la prenotazione è a nome di 张芳","style":"as-written","entities":[{"start":28,"end":30,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-12","text":"李娜","style":"as-written","entities":[{"start":0,"end":2,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-13","text":"può richiamare 刘静 domani?","style":"as-written","entities":[{"start":15,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-14","text":"Intestatario: 张丽华","style":"as-written","entities":[{"start":14,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-15","text":"ho parlato con 王静 allo sportello","style":"as-written","entities":[{"start":15,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-16","text":"Buongiorno, mi chiamo 黄芳 e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":24,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-17","text":"il pacco è per 李敏, terzo piano","style":"as-written","entities":[{"start":15,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-18","text":"陈磊 ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":2,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-19","text":"delego 周敏 al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":9,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-20","text":"Sono 陈丽华, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":8,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-21","text":"la prenotazione è a nome di 李芳","style":"as-written","entities":[{"start":28,"end":30,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-22","text":"陈敏","style":"as-written","entities":[{"start":0,"end":2,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-23","text":"può richiamare 黄伟 domani?","style":"as-written","entities":[{"start":15,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-24","text":"Intestatario: 周磊","style":"as-written","entities":[{"start":14,"end":16,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-25","text":"ho parlato con 陈娜 allo sportello","style":"as-written","entities":[{"start":15,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-26","text":"Buongiorno, mi chiamo 周伟 e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":24,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-27","text":"il pacco è per 杨丽华, terzo piano","style":"as-written","entities":[{"start":15,"end":18,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-28","text":"周芳 ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":2,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-29","text":"delego 杨伟 al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":9,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-30","text":"Sono 杨军, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":7,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-31","text":"la prenotazione è a nome di 杨丽华","style":"as-written","entities":[{"start":28,"end":31,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-32","text":"杨静","style":"as-written","entities":[{"start":0,"end":2,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-33","text":"può richiamare 张军 domani?","style":"as-written","entities":[{"start":15,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-34","text":"Intestatario: 陈敏","style":"as-written","entities":[{"start":14,"end":16,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-35","text":"ho parlato con 刘芳 allo sportello","style":"as-written","entities":[{"start":15,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-36","text":"Buongiorno, mi chiamo 王芳 e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":24,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-37","text":"il pacco è per 李娜, terzo piano","style":"as-written","entities":[{"start":15,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-38","text":"陈芳 ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":2,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-39","text":"delego 张磊 al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":9,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-40","text":"Sono 杨磊, chiamo per la mia pratica","style":"as-written","entities":[{"start":5,"end":7,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-41","text":"la prenotazione è a nome di 王芳","style":"as-written","entities":[{"start":28,"end":30,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-42","text":"杨磊","style":"as-written","entities":[{"start":0,"end":2,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-43","text":"può richiamare 刘伟 domani?","style":"as-written","entities":[{"start":15,"end":17,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-44","text":"Intestatario: 刘磊","style":"as-written","entities":[{"start":14,"end":16,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-45","text":"ho parlato con 杨丽华 allo sportello","style":"as-written","entities":[{"start":15,"end":18,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-46","text":"Buongiorno, mi chiamo 杨芳 e vorrei un appuntamento","style":"as-written","entities":[{"start":22,"end":24,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-47","text":"il pacco è per 李丽华, terzo piano","style":"as-written","entities":[{"start":15,"end":18,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-48","text":"刘丽华 ha firmato il modulo ieri","style":"as-written","entities":[{"start":0,"end":3,"label":"person","tags":["han"]}]}
+{"id":"alphabets-han-49","text":"delego 周伟 al ritiro dei documenti","style":"as-written","entities":[{"start":7,"end":9,"label":"person","tags":["han"]}]}

@@ -792,6 +792,11 @@ application ◀── "Dear mario.rossi@example.com, about IT60X0542811101000000
 
 ### 9.3 Decision K-12 — the token vault (accepted, P-9)
 
+**Amended on 2026-12-23 by the maintainer**, with the acceptance of the
+[pseudonymization proposal](pseudonymization-high-level-design.md) (S-4, S-5). The vault stays, but belongs to a *scope* named by
+the caller, not to the whole tenant; without a scope, tokens live for one call and nothing is stored. Tokens are numbers
+unique in the scope (`<EMAIL_1>`), not random codes, and each word of a name has its own. The text below is kept as it was accepted.
+
 **The question.** To restore personal data, something must remember which token stands for which
 value. Where is that kept, and for how long?
 
@@ -946,6 +951,8 @@ organizations are written once, in the right place.
 
 ### 11.4 Epic 16 — Pseudonymization (v0.7)
 
+*Superseded by the plan of [epic 16](../epics/16-pseudonymization/epic.md) (2026-12-23): five sprints, the recognizer first.*
+
 | Sprint | What it does |
 |---|---|
 | 16.1 The token vault | The module and its token vault: random tokens, blind index, values encrypted; the direct protect and restore API; the restore permission; retention and erasure of a person's entries; audit without personal values. |
@@ -999,4 +1006,4 @@ Then, after the second and third versions of this document:
 | P-6 | Pseudonymization inside `llm-gateway`, or a separate module used through a port? | A separate module with an optional dependency (K-11, section 9.4) |
 | P-7 | Module names | `llm-gateway`, `credential-broker`, `pseudonymization`; Go packages `llmgateway`, `credentialbroker`, `pseudonymization` (section 5.3) |
 | P-8 | Where do the modules' secrets live? | The kernel holds the keys and offers a sealed-value library with its cache; each module keeps its own data in its own tables (sections 5.3, 9.1). Reopened once: a first answer placed a shared credential store in the kernel; the criterion "the kernel holds keys, modules hold data" replaced it |
-| P-9 | Where are personal values and tokens kept? | In a token vault owned by the `pseudonymization` module: random short tokens, a blind index, values encrypted in the module's key domain; erasure per person, retention set by the tenant (K-12, section 9.3). Reopened twice: a first answer kept tokens only in memory for one call, which breaks when an application compacts its history between calls |
+| P-9 | Where are personal values and tokens kept? | In a token vault owned by the `pseudonymization` module: random short tokens, a blind index, values encrypted in the module's key domain; erasure per person, retention set by the tenant (K-12, section 9.3). Reopened twice: a first answer kept tokens only in memory for one call, which breaks when an application compacts its history between calls. Amended on 2026-12-23: the vault belongs to a scope (section 9.3) |

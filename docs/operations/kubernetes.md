@@ -344,6 +344,9 @@ another namespace, that the administration and health ports refuse and the infer
 namespace only; it runs that test only when the cluster's CNI enforces policies (a control policy decides) and
 records it as not run otherwise.
 
+The optional [recognizer of personal data](recognizer.md#installing-it-with-the-chart) (`recognizer.enabled`) is a
+sidecar on loopback and adds no flow that leaves the pod.
+
 ## 9. Upgrading
 
 **A rolling minor.** `helm upgrade` runs the job `R-migrate` first (`pre-upgrade`), with `migrate --rolling-only`: it

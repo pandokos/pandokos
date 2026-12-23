@@ -4,7 +4,7 @@ Every message Pandokos writes to standard output, with its level and its fields.
 
 The log is JSON, one object per line, with the fields `time`, `level` and `msg` and then the fields of the message. Every logger of the product is built on one handler ([ADR 0063](../adr/0063-the-log-redaction-and-the-log-reference.md)) that replaces the value of a sensitive key (a password, a token, a key, a secret, an authorization header) with `[REDACTED]` and, in the message and in every value, anything that has the shape of a Pandokos secret: a virtual or platform key, a session token, a bearer value, a compact JWS. Each redaction by shape is counted by the metric `pandokos.log.redactions`; a value above zero means a secret reached a logger by mistake, and is a bug to report.
 
-What a line may say about a tenant is decided by [ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md): no tenant, caller, key, model, credential, size, usage, cost or limit rule. The only identifiers that appear are `request_id` and `trace_id`, which name a request and not its owner, and the identities of platform principals in the two lines marked below: `key_id` in `bootstrap key active` and `principal_id` and `key_id` in `admin request`.
+What a line may say about a tenant is decided by [ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md): no tenant, caller, key, model, credential, size, usage, cost or limit rule. The only identifiers that appear are `request_id` and `trace_id`, which name a request and not its owner, and the identities of platform principals in the two lines marked below: `key_id` in `bootstrap key active` and `principal_id` and `key_id` in `admin request`. The `model` of `recognizer available` and `recognizer model changed` names the recognizer's model of the installation, not a model that a caller or a tenant uses.
 
 This page is a contract checked by tests: a message or a field that is not listed here fails them, and so does a tenant identifier in the output of a process of the end-to-end suite. Adding a log line means adding a row here in the same change. Each row below gives the level (or levels) of the message, its fields, and when it is written and what to do about it. The rows are grouped by the component that writes them.
 
@@ -45,6 +45,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `complete` | boolean | Whether the upgrade to identity by level was declared complete. |
 | `config` | object | The configuration of an OpenTelemetry provider, as the SDK reports it; no value of a secret. |
 | `constraint` | string | The name of the database constraint a record broke. |
+| `contract` | string | The version of the interface the recognizer declares, major.minor. |
 | `count` | integer | The number of occurrences since the last line. |
 | `created` | integer | Rows created. |
 | `data_key_version` | integer | The version of a data key. |
@@ -101,6 +102,8 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `members` | integer | The live instances that share the counter store, or, on `installation settings differ`, the instances whose installation settings differ from this one. |
 | `method` | string | The HTTP method, or OTHER outside the usual set. |
 | `missing` | integer | The number of records missing at the end of the ledger. |
+| `model` | string | The name of the model the recognizer answers with. |
+| `model_digest` | string | The digest of that model: `sha256:` and 64 hexadecimal digits. |
 | `msg` | string | The message. |
 | `name` | string | The name of an OpenTelemetry scope. |
 | `newest_version` | integer | The latest version of the transit key. |
@@ -112,7 +115,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `other_tenants` | integer | How many tenants and organizations the database holds outside the pin of the cell, in any state. |
 | `outage_ms` | integer | How long the counter store was unreachable, in milliseconds. |
 | `outage_seconds` | integer | The seconds the key service did not answer. |
-| `outcome` | string | How the request ended: ok, pandokos_error, client_error, client_cancelled, shutdown_aborted, timeout or upstream_aborted. A caller that goes away after the answer was written completely does not make a request client_cancelled. In `token request` it is ok or the class of the failure. |
+| `outcome` | string | How the request ended: ok, pandokos_error, client_error, client_cancelled, shutdown_aborted, timeout or upstream_aborted. A caller that goes away after the answer was written completely does not make a request client_cancelled. In `token request` it is ok or the class of the failure. In the lines of the recognizer it is the value of `pandokos.recognizer.outcome` ([metrics](metrics.md)). |
 | `overridden` | integer | Rows overridden. |
 | `panic_type` | string | The Go type of a recovered panic, never its value. |
 | `partitions` | integer | Usage partitions dropped by a retention run, in total over the installation. |
@@ -147,7 +150,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `source` | string | The source of a price import: embedded or remote. |
 | `sqlstate` | string | The five-character SQLSTATE of a database error. |
 | `stack` | string | The stack of a recovered panic. |
-| `status` | integer | The HTTP status written, or the one the token endpoint answered in `token request`; 0 when none was. |
+| `status` | integer | The HTTP status written, or the one the token endpoint answered in `token request`; 0 when none was. In `recognizer request failed` it is the status of the answer of the recognizer. |
 | `step` | string | The step of a tenant deletion, as a closed word, or `unknown` after a restart. |
 | `steps` | integer | Steps of a job that failed since the last line. |
 | `store` | string | Where the limit counters live: `memory` or `valkey`. |
@@ -1419,3 +1422,37 @@ Level: warn
 Fields: `check`, `error`
 
 A readiness check failed, so `/readyz` answers 503; `check` names it. Look at the cause in `error`.
+
+## Recognizer
+
+The lines of the client of the recognizer, written by a process with the role `gateway` or `admin` and `pseudonymization.recognizer.address`. None holds a text, a part of a request or of an answer, or the address.
+
+### `recognizer available`
+
+Level: info
+Fields: `model`, `model_digest`, `contract`
+Platform identities: `model`
+
+A probe of the recognizer passed: the first one, or the first after a failure. `model` and `model_digest` name the model it answers with, `contract` the version of its interface. Needs no action.
+
+### `recognizer unavailable`
+
+Level: warn
+Fields: `outcome`
+
+A probe failed; written once for each change of `outcome`. The process keeps serving and stays ready. `unavailable` or `timeout`: the recognizer is not running or not reachable; `blocked`: the address is outside what `pseudonymization.recognizer.local_networks` or the rules of outbound connections allow; `contract_mismatch`: run the recognizer of this release; `model_mismatch`: the model is not the one of `pseudonymization.recognizer.model_digest`.
+
+### `recognizer model changed`
+
+Level: warn
+Fields: `model`, `model_digest`
+Platform identities: `model`
+
+The recognizer answers with another model than before, and no digest is pinned. Check that the change is wanted.
+
+### `recognizer request failed`
+
+Level: warn
+Fields: `request_id`, `outcome`, `status`
+
+A request to analyze texts failed with `outcome`; `status` is the HTTP status of the answer, 0 without one.

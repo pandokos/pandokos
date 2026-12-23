@@ -55,14 +55,14 @@ var (
 	brokerSchemes = []string{"api_key_header", "bearer", "basic", "oauth2_client_credentials", "oauth2_authorization_code"}
 )
 
-// TestBrokerMatchesTheMap is T-R152 (T-R138 extended to two modules): the list of the binary and the ownership map
-// agree on the name, package, tables and permission owners of both; a module's New is called in non-test files by
+// TestBrokerMatchesTheMap is T-R152 (T-R138 extended to the broker): the list of the binary and the ownership map
+// agree on the number of modules and on the broker's name, package, tables and permission owners; a module's New is called in non-test files by
 // internal/composition only (checked by TestModuleMatchesTheMap).
 func TestBrokerMatchesTheMap(t *testing.T) {
 	m := contractMap(t)
 	mods := contractModules()
-	if len(mods) != 2 || len(m.Modules) != 2 {
-		t.Fatalf("the list has %d modules and the map %d, want 2 each", len(mods), len(m.Modules))
+	if len(mods) != 3 || len(m.Modules) != 3 {
+		t.Fatalf("the list has %d modules and the map %d, want 3 each", len(mods), len(m.Modules))
 	}
 	b := mods[1]
 	if b.Name != brokerName || b.Package != "credentialbroker" || m.Modules[1].Name != brokerName || m.Modules[1].Package != b.Package {
@@ -86,7 +86,7 @@ func TestBrokerMatchesTheMap(t *testing.T) {
 		ast.Inspect(contractParse(t, rel, 0), func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
 				if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "New" {
-					if id, ok := s.X.(*ast.Ident); ok && (id.Name == "llmgateway" || id.Name == "credentialbroker") && !strings.HasPrefix(rel, "internal/composition/") {
+					if id, ok := s.X.(*ast.Ident); ok && (id.Name == "llmgateway" || id.Name == "credentialbroker" || id.Name == "pseudonymization") && !strings.HasPrefix(rel, "internal/composition/") {
 						t.Errorf("%s calls %s.New: only internal/composition does", rel, id.Name)
 					}
 				}

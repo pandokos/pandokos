@@ -20,6 +20,10 @@ sprint 15.3 of the credential broker, and the statistical detection of names and
 16.3 of pseudonymization. Epics 15 and 16 are designed together with that integrator. The order of
 the releases does not change.
 
+Amended on 2026-12-23 by the maintainer, with the acceptance of the
+[pseudonymization proposal](proposals/pseudonymization-high-level-design.md): in epic 16 the recognizer of names and
+addresses is now the first sprint, 16.1, and runs in a second, optional container. The number of sprints does not change.
+
 ## Releases
 
 A release is the tag `vMAJOR.MINOR.PATCH` on the commit of `main` that met its acceptance criteria
@@ -127,11 +131,11 @@ flowchart LR
 | 15.4 | Lifecycle and proof | Export, deletion and move of a tenant's connections; organization and cell behaviour; end-to-end tests against real HTTP services and an OAuth 2.0 authorization server; operator and user documentation | done |
 | | **v0.7.0 — Pseudonymization** | | |
 | **16** | **[Pseudonymization](epics/16-pseudonymization/epic.md)** | | |
-| 16.1 | The token vault | The `pseudonymization` module and its token vault: random short tokens, blind index, values encrypted; the direct protect and restore API; the restore permission; retention and erasure of a person's entries; audit without personal values | |
-| 16.2 | Detection and rules | The tenant's rules: kinds of personal data, patterns, term lists, scope by service account and model; detection in free text | |
-| 16.3 | Names and addresses | Statistical detection of names of people and addresses in free text, as kinds a tenant's rules can protect; the recognizer chosen by comparative tests, with measured false negatives and positives per supported language; where it runs, inside the process or beside it | |
-| 16.4 | Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; requests protected and answers restored through the vault with one query per request, streaming included, for every provider family | |
-| 16.5 | Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch | |
+| 16.1 | The recognizer | A second container, optional and without state, finds names of people and addresses in free text; its contract with Pandokos, the rules and lists of names around it; coverage, memory and time measured on the reference server | |
+| 16.2 | The token vault and the direct API | The `pseudonymization` module and its vault by scope: a token for each word of a name, the register of known people, similar words; protect, restore, check, register, remove, erase and retire; JSON stays valid; retention and erasure; audit without personal values | |
+| 16.3 | Detection and policies | Known values, checked patterns, the tenant's terms and the recognizer in order; policies bound to service accounts, with a tenant default and exemptions; a call that cannot be protected is refused | |
+| 16.4 | Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; the request pseudonymized, whole or where marked, and the answer restored, streaming included, for every provider family; the text of protected calls exported over OTLP | |
+| 16.5 | Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch; a guide for applications that mark their texts | |
 | | **v1.0.0 — Hardening** | | |
 | **10** | **[Hardening](epics/10-hardening/epic.md)** | Extended to `credential-broker` and `pseudonymization`; the sprint count is re-estimated when epic 16 is designed | |
 | 10.1 | Performance and resilience | Load tests against the targets, the organization level included; failure injection for every dependency; published figures | |
@@ -198,10 +202,11 @@ of it is scheduled, and the plan to 1.0 above is unchanged.
   nothing more: the smallest second module that proves the module contract. Pseudonymization is the
   riskier epic: `llm-gateway` uses it through a port, and its design must settle streaming answers,
   tokens altered by the model, the limits of detection and where the recognizer of names and addresses
-  runs before 16.1 starts.
+  runs before 16.1 starts. Settled on 2026-12-23: it runs in a second container, and is built first because
+  it can stop the epic.
 - **Two items entered the plan on 2026-12-21** and make both releases larger: renewing credentials
   (15.3) turns the broker from a store that admins write into one that writes its own state, and the
-  statistical detection of names and addresses (16.3) may bring the first component that is not Go
+  statistical detection of names and addresses (16.1 since 2026-12-23) brings the first component that is not Go
   code in the binary. Both are designed with the first integrator, whose connections and conversations
   are the cases they must serve. If either proves too large for its release, it is split into a
   release of its own rather than dropped.

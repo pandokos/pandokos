@@ -62,6 +62,7 @@ type process struct {
 	horizon                      time.Duration
 	fetchPrices                  func(ctx context.Context, url string) ([]byte, error)
 	keyCache                     *jwks.Cache // the issuer keys of the roles that authenticate tokens
+	recognizer                   *recognizerParts
 	tokens                       authn.TokenOptions
 	resource                     *telemetry.Resource
 	sources                      telemetry.Sources

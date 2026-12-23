@@ -1,0 +1,26 @@
+The image of the Pandokos recognizer holds the following work of others. The texts of the licences are in the
+files beside this one.
+
+The model: rizzo-pii-0.3B (huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), used with its weights in 8 bits and
+its vocabulary cut to the entries that Italian uses; model.lock names the revision. MIT License, Copyright (c)
+2026 Simone Rizzo - Rizzo AI Academy (rizzo-pii-MIT.txt, from github.com/Rizzo-AI-Academy/rizzo-pii; the
+repository of the model declares MIT on its card and holds no licence file).
+
+Its base model: mmBERT-base (huggingface.co/jhu-clsp/mmBERT-base), by the Center for Language and Speech
+Processing of Johns Hopkins University, MIT License as its model card states.
+
+Training data: the authors of the model trained it also on AI4Privacy and DeepMount data, which have their own
+terms; these concern first of all who redistributes the data, which this image does not.
+
+The vocabulary of the model was chosen with Italian sentences and lists of names: vocabulary-sources.md.
+
+The packages, each also with its own metadata under /app/site-packages:
+
+- onnxruntime 1.32.0, MIT License (onnxruntime-MIT.txt); the notices of what it includes are in
+  /app/site-packages/onnxruntime/ThirdPartyNotices.txt.
+- tokenizers 0.23.3, Apache License 2.0 (tokenizers-Apache-2.0.txt).
+- numpy 2.5.5, BSD 3-Clause and the licences of what it includes (numpy.txt, and
+  /app/site-packages/numpy-2.5.5.dist-info/licenses).
+
+Python 3.13 and the other packages of the base image (gcr.io/distroless/python3-debian13): the licence of Python
+is in python.txt; those of the other packages are in the image under /usr/share/doc.

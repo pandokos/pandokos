@@ -105,6 +105,7 @@ func validate(c *Config, purpose Purpose, roles Roles) []Problem {
 	}
 	if purpose == PurposeServe {
 		ps = append(ps, validateTransit(c)...)
+		ps = append(ps, validateRecognizer(c)...)
 	}
 	if n := c.Limits.MaxRequestBodyBytes; n < 1 || n > 104857600 {
 		add("limits.max_request_body_bytes", "must be between 1 and 104857600")

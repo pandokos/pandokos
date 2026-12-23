@@ -11,6 +11,12 @@ sbom.*.json
 go.work
 go.work.sum
 
+# Models are built, never committed; Python's caches
+*.onnx
+*.onnx_data
+*.safetensors
+__pycache__/
+
 # Local configuration and secrets
 .env
 .envrc

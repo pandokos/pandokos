@@ -116,18 +116,26 @@ func TestFuzzRunsInCI(t *testing.T) {
 			t.Errorf("%s names a fuzz target: the workflows call make fuzz", name)
 		}
 	}
+	// The list both workflows run has the two targets of the recognizer (sprint 16.1).
+	for _, target := range []string{"FuzzFind", "FuzzDecode"} {
+		if !strings.Contains(read(t, "Makefile"), "-fuzz '^"+target+"$$'") {
+			t.Errorf("make fuzz does not run %s", target)
+		}
+	}
 }
 
 var (
 	pinnedImageRE = regexp.MustCompile(`^[^\s:@$]+(:[^\s@$]+)?@sha256:[0-9a-f]{64}$`)
-	// The two variables of the Pandokos image that Compose files may hold (T-R93).
-	imageVariableRE = regexp.MustCompile(`^\$\{PANDOKOS_IMAGE:-ghcr\.io/pandokos/pandokos:[0-9]+\.[0-9]+\}$|^\$\{PANDOKOS_TEST_IMAGE:\?\}$`)
-	goRunRE         = regexp.MustCompile(`\bgo (run|install)\s+((?:-[^\s]+\s+)*)(\S+)`)
-	exactVersionRE  = regexp.MustCompile(`@v\d+\.\d+\.\d+([-+][0-9A-Za-z.+-]+)?$`)
+	// The two variables of the Pandokos image and the two of the recognizer's that Compose files may hold (T-R93).
+	imageVariableRE = regexp.MustCompile(`^\$\{PANDOKOS_IMAGE:-ghcr\.io/pandokos/pandokos:[0-9]+\.[0-9]+\}$|^\$\{PANDOKOS_TEST_IMAGE:\?\}$|` +
+		`^\$\{PANDOKOS_RECOGNIZER_IMAGE:-ghcr\.io/pandokos/pandokos-recognizer:[0-9]+\.[0-9]+\}$|^\$\{PANDOKOS_TEST_RECOGNIZER_IMAGE:\?\}$`)
+	goRunRE        = regexp.MustCompile(`\bgo (run|install)\s+((?:-[^\s]+\s+)*)(\S+)`)
+	exactVersionRE = regexp.MustCompile(`@v\d+\.\d+\.\d+([-+][0-9A-Za-z.+-]+)?$`)
 )
 
 // TestEverythingPinned is T-R93: every image of every Compose file of the repository and every FROM
-// of every Dockerfile is name:tag@sha256:<64 hex>, except the two variables of the Pandokos image;
+// of every Dockerfile is name:tag@sha256:<64 hex>, except the two variables of the Pandokos image and the two of the
+// recognizer's;
 // every go run and go install of a module in a workflow or the Makefile names an exact version; no
 // workflow uses @latest, @main or @master anywhere. The PostgreSQL and Valkey servers carry the exact version
 // as their tag (ADR 0080), not a major that moves: a new patch arrives as a new version, not only a new digest.
@@ -170,7 +178,9 @@ func TestEverythingPinned(t *testing.T) {
 		for _, f := range []string{"deploy/compose/replicas/compose.yaml", "deploy/compose/replicas/compose.haproxy.yaml", "deploy/compose/replicas/compose.traefik.yaml",
 			"test/valkey/compose.yaml", "test/valkey/compose.sentinel.yaml",
 			// The supported majors (ADR 0080): each has an image of its own.
-			"test/valkey/floor/compose.yaml", "test/db/latest/compose.yaml", "test/db/pg17/compose.yaml", "test/db/pg18/compose.yaml"} {
+			"test/valkey/floor/compose.yaml", "test/db/latest/compose.yaml", "test/db/pg17/compose.yaml", "test/db/pg18/compose.yaml",
+			// The override of the recognizer (sprint 16.1).
+			"deploy/compose/recognizer/compose.yaml"} {
 			if len(images[f]) == 0 {
 				t.Errorf("%s has no image of its own among the Compose files of the repository", f)
 			}
@@ -376,10 +386,17 @@ func TestReleaseVerifiesWhatItPublishes(t *testing.T) {
 		if len(commands) < 4 {
 			t.Errorf("%d cosign and gh attestation commands in release.yml", len(commands))
 		}
+		second := 0
 		for _, c := range commands {
-			if !strings.Contains(c, "${IMAGE}@${DIGEST}") {
+			// The recognizer's image is the second one the release publishes (sprint 16.1).
+			if strings.Contains(c, "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}") {
+				second++
+			} else if !strings.Contains(c, "${IMAGE}@${DIGEST}") {
 				t.Errorf("a command that does not name ${IMAGE}@${DIGEST}: %s", c)
 			}
+		}
+		if second < 4 {
+			t.Errorf("%d commands of release.yml name ${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}: it is signed, attested and verified", second)
 		}
 	})
 
@@ -424,10 +441,13 @@ func TestReleaseVerifiesWhatItPublishes(t *testing.T) {
 		}
 		// A command can continue on the next lines with a backslash.
 		section = regexp.MustCompile(`\\\n\s*`).ReplaceAllString(section, " ")
-		got := map[string]bool{}
+		got, recognizer := map[string]bool{}, map[string]bool{}
 		for _, c := range verifyCommandRE.FindAllStringSubmatch(section, -1) {
 			head := c[1]
 			got[head] = true
+			if strings.Contains(c[0], "pandokos-recognizer@sha256:") {
+				recognizer[head] = true
+			}
 			if !strings.Contains(c[0], "@sha256:") {
 				t.Errorf("a command of the guide that does not name @sha256: %s", c[0])
 			}
@@ -438,6 +458,9 @@ func TestReleaseVerifiesWhatItPublishes(t *testing.T) {
 			}
 			if !got[c[1]] {
 				t.Errorf("the workflow runs %q and the guide has no such command", c[1])
+			}
+			if strings.Contains(c[0], "RECOGNIZER_IMAGE") && !recognizer[c[1]] {
+				t.Errorf("the workflow runs %q on the recognizer's image and the guide has no such command for it", c[1])
 			}
 		}
 	})
@@ -545,6 +568,16 @@ func TestScheduledChecks(t *testing.T) {
 				t.Errorf("scheduled.yml has a permission beyond contents: read: %s", strings.TrimSpace(l))
 			}
 		}
+	}
+	// The newest released recognizer image is scanned too (sprint 16.1).
+	scans := 0
+	for _, step := range regexp.MustCompile(`(?m)^      - `).Split(text, -1) {
+		if strings.Contains(step, "uses: anchore/scan-action@") {
+			scans++
+		}
+	}
+	if scans < 2 || !strings.Contains(text, "ghcr.io/pandokos/pandokos-recognizer") {
+		t.Errorf("scheduled.yml scans %d images and not the recognizer's", scans)
 	}
 	want := regexp.MustCompile(`GOVULNCHECK := \S+@(v\S+)`).FindStringSubmatch(read(t, "Makefile"))
 	if want == nil {

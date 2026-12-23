@@ -1,0 +1,301 @@
+id	text	marked	verdict	note
+tuning:tuning-1625	l'indirizzo è via dante alighieri 72 - bologna	address=via dante alighieri 72 - bologna	ok	
+tuning:tuning-0832	abitiamo in traversa Marconi n. 41	address=traversa Marconi n. 41	ok	
+tuning:tuning-0626	Gentile dott. El Amrani, le scrivo per conto di Fra Lo Russo.	person=El Amrani | person=Fra Lo Russo	ok	
+tuning:tuning-2471	SCRIVETEMI A XHENSILA_MARCHETTI@MAIL.EXAMPLE.NET	email=XHENSILA_MARCHETTI@MAIL.EXAMPLE.NET	ok	
+tuning:tuning-2024	il mio numero è 3988546219	phone=3988546219	ok	
+tuning:tuning-1756	abitiamo in V.le Kennedy 125 - Bologna	address=V.le Kennedy 125 - Bologna	ok	
+tuning:tuning-0515	Tommaso e Ilaria arrivano insieme alle 5	person=Tommaso | person=Ilaria	ok	
+tuning:tuning-2279	scrivetemi a silvia.lombardi@example.com	email=silvia.lombardi@example.com	ok	
+tuning:tuning-1385	l'indirizzo è via Garibaldi, n. 139 - 40121 Bologna	address=via Garibaldi, n. 139 - 40121 Bologna	ok	
+tuning:tuning-0505	da parte di valentina e famiglia tanti auguri	person=valentina	ok	
+tuning:tuning-0440	ok 15:30 Tseta Tommaso	person=Tseta Tommaso	ok	
+tuning:tuning-1877	bonifico su IT02 B999 9934 7661 6827 5782 097	iban=IT02 B999 9934 7661 6827 5782 097	ok	
+tuning:tuning-0751	ciao sono camilla il fratello di teresa	person=camilla | person=teresa	unnatural	'il fratello' with the feminine name camilla
+tuning:tuning-2726	codice fiscale dstgli39r27a000y	tax_code=dstgli39r27a000y	ok	
+tuning:tuning-0087	Ayoub: ho finito\nNico: arrivo	person=Ayoub | person=Nico	ok	
+tuning:tuning-1338	può consegnare in via garibaldi, 83/b, 40121 bologna?	address=via garibaldi, 83/b, 40121 bologna	ok	
+tuning:tuning-0132	Bea nn riesce a entrare nel portale	person=Bea	ok	
+tuning:tuning-0000	salve, sono paolo palumbo, volevo disdire la lezione di giovedì	person=paolo palumbo	ok	
+tuning:tuning-0110	ok 15:30 Ayoub Palumbo	person=Ayoub Palumbo	ok	
+tuning:tuning-1516	abitiamo in largo aldo moro n. 64 - bologna	address=largo aldo moro n. 64 - bologna	ok	
+tuning:tuning-0261	le passo fra che le spiega meglio	person=fra	ok	
+tuning:tuning-1498	il guasto è in p.zza Cavour 33, citofono Palumbo	address=p.zza Cavour 33 | person=Palumbo	ok	
+tuning:tuning-0293	ha parlato con Chukwuemeka?	person=Chukwuemeka	ok	
+tuning:tuning-2898	buongiorno		ok	
+tuning:tuning-1598	la casa di alba è in corso vittorio emanuele 18 int 3, 40121 bologna	person=alba | address=corso vittorio emanuele 18 int 3, 40121 bologna	ok	
+tuning:tuning-0450	Salve, sono Ionut caputo, volevo disdire la lezione di giovedì	person=Ionut caputo	ok	
+tuning:tuning-1720	abitiamo in largo aldo moro 135, sassari	address=largo aldo moro 135, sassari	ok	
+tuning:tuning-1546	il guasto è in via dei Mille 6 int 3 Cuneo, citofono Kovalenko	address=via dei Mille 6 int 3 Cuneo | person=Kovalenko	ok	
+tuning:tuning-0656	Gentile dott. Marchetti, le scrivo per conto di Gabri marchetti.	person=Marchetti | person=Gabri marchetti	ok	
+tuning:tuning-1197	traversa marconi 73, lecce (le)	address=traversa marconi 73, lecce (le)	ok	
+tuning:tuning-2482	398-9612838	phone=398-9612838	ok	
+tuning:tuning-2299	ECCO L'IBAN: IT21U9999966428801619041631 INTESTATO A MARHCETTI UGO	iban=IT21U9999966428801619041631 | person=MARHCETTI UGO	ok	
+tuning:tuning-1334	la casa di rosa è in p.zza cavour 170 bologna	person=rosa | address=p.zza cavour 170 bologna	ok	
+tuning:tuning-0354	devo iscrivere Vincenzo De Santis al torneo	person=Vincenzo De Santis	ok	
+tuning:tuning-1186	il guasto è in loc. Pian del Lago, 164, citofono Di Stefano	address=loc. Pian del Lago, 164 | person=Di Stefano	ok	
+tuning:tuning-2428	cf di yasmine porta: mrcpcc89h21a000h	person=yasmine porta | tax_code=mrcpcc89h21a000h	ok	
+tuning:tuning-0312	nicola nn riesce a entrare nel portale	person=nicola	ok	
+tuning:tuning-0098	porta emanuele viene al posto mio	person=porta emanuele	ok	
+tuning:tuning-0897	traversa Marconi, 122 Cuneo	address=traversa Marconi, 122 Cuneo	ok	
+tuning:tuning-2660	il mio numero è 395/9434624	phone=395/9434624	ok	
+tuning:tuning-0617	Caputo Ayoub 42 anni, ginocchio operato	person=Caputo Ayoub	ok	
+tuning:tuning-2572	CF di Tommaso Porta: MRCLRI13B05A000H	person=Tommaso Porta | tax_code=MRCLRI13B05A000H	ok	
+tuning:tuning-1237	mandate il tecnico a loc. Pian del Lago, 179 - Lecce (LE) dopo le 18	address=loc. Pian del Lago, 179 - Lecce (LE)	ok	
+tuning:tuning-1320	residente in vico ii carmine 2/b sassari.	address=vico ii carmine 2/b sassari	ok	
+tuning:tuning-1425	via dei mille, 46/b, sassari	address=via dei mille, 46/b, sassari	ok	
+tuning:tuning-0161	scusi x il disturbo, sn matteo greco	person=matteo greco	ok	
+tuning:tuning-2319	MRCLBR43M41A000A	tax_code=MRCLBR43M41A000A	ok	
+tuning:tuning-1137	piazza san nicola, 86 int 3 - bologna	address=piazza san nicola, 86 int 3 - bologna	ok	
+tuning:tuning-0507	ilaria: ho finito\nyasmine: arrivo	person=ilaria | person=yasmine	ok	
+tuning:tuning-0742	il corso lo fanno Greco Letizia e Lo uRsso Teresa	person=Greco Letizia | person=Lo uRsso Teresa	ok	
+tuning:tuning-0051	le passo Pinuccio che le spiega meglio	person=Pinuccio	ok	
+tuning:tuning-1995	dstlea95d65a000j	tax_code=dstlea95d65a000j	ok	
+tuning:tuning-0597	claudia: ho finito\nletizia: arrivo	person=claudia | person=letizia	ok	
+tuning:tuning-1804	cf di libero guerra: mntcll62m62a000g	person=libero guerra | tax_code=mntcll62m62a000g	ok	
+tuning:tuning-1534	il guasto è in lungomare colombo, 81, rimini, citofono porta	address=lungomare colombo, 81, rimini | person=porta	ok	
+tuning:tuning-0155	Tommaso e Celeste arrivano insieme alle 5	person=Tommaso | person=Celeste	ok	
+tuning:tuning-1913	bonifico su it36u9999952046499341624587	iban=it36u9999952046499341624587	ok	
+tuning:tuning-0405	Per Caputo Fra	person=Caputo Fra	ok	
+tuning:tuning-0239	la caldaia è intestata a della valle Bea, io sono l'inquilino	person=della valle Bea	ok	
+tuning:tuning-2345	bonifico su it48p9999945390663607073284	iban=it48p9999945390663607073284	ok	
+tuning:tuning-0854	la casa di martina è in viale della repubblica 90 cuneo	person=martina | address=viale della repubblica 90 cuneo	ok	
+tuning:tuning-2502	it31u9999955317215275748336	iban=it31u9999955317215275748336	ok	
+tuning:tuning-0182	può preparare la fattura a nome Valentina Monti?	person=Valentina Monti	ok	
+tuning:tuning-0760	abitiamo in corso Vittorio Emanuele - Lecce (LE)	address=corso Vittorio Emanuele - Lecce (LE)	ok	
+tuning:tuning-1179	ritiro in contrada torre vecchia, 80 o spedizione?	address=contrada torre vecchia, 80	ok	
+tuning:tuning-1578	può consegnare in V.le Kennedy, 6, 40121 Bologna?	address=V.le Kennedy, 6, 40121 Bologna	ok	
+tuning:tuning-0309	allora Ilaria sta molto meglio, grazie	person=Ilaria	ok	
+tuning:tuning-2285	bonifico su IT78D9999933303404081511737	iban=IT78D9999933303404081511737	ok	
+tuning:tuning-1517	l'indirizzo è lungomare Colombo, 48 int 3, Cuneo	address=lungomare Colombo, 48 int 3, Cuneo	ok	
+tuning:tuning-0015	Per Nicola Marchetti	person=Nicola Marchetti	ok	
+tuning:tuning-0667	ho lasciato il pacco a fra al secondo piano	person=fra	ok	
+tuning:tuning-2159	scrivetemi a fioregreco88@posta.example	email=fioregreco88@posta.example	ok	
+tuning:tuning-2436	ROBERTALORUSSO@EXAMPLE.COM	email=ROBERTALORUSSO@EXAMPLE.COM	ok	
+tuning:tuning-2058	it68g9999967044411542006371	iban=it68g9999967044411542006371	ok	
+tuning:tuning-2268	stefanobruno2@example.com	email=stefanobruno2@example.com	ok	
+tuning:tuning-1111	la fattura va intestata a Ionut Bruno, corso Vittorio Emanuele 85/B 40121 Bologna	person=Ionut Bruno | address=corso Vittorio Emanuele 85/B 40121 Bologna	ok	
+tuning:tuning-1791	MRCRSO30R27A000P	tax_code=MRCRSO30R27A000P	ok	
+tuning:tuning-2528	il mio numero è 398.058.3652	phone=398.058.3652	ok	
+tuning:tuning-0554	Kovalenko mEanuele	person=Kovalenko mEanuele	ok	
+tuning:tuning-0569	la caldaia è intestata a Della Valle Lea, io sono l'inquilino	person=Della Valle Lea	ok	
+tuning:tuning-2128	cf di caputo valentina: lmbrso43t25a000y	person=caputo valentina | tax_code=lmbrso43t25a000y	ok	
+tuning:tuning-2185	la mail di Teresa è valentinakovalenko@example.com	person=Teresa | email=valentinakovalenko@example.com	ok	
+tuning:tuning-0635	rosa e vincenzo arrivano insieme alle 5	person=rosa | person=vincenzo	ok	
+tuning:tuning-0282	aurora nn riesce a entrare nel portale	person=aurora	ok	
+tuning:tuning-1276	abitiamo in contrada Torre Vecchia n. 1, 40121 Bologna	address=contrada Torre Vecchia n. 1, 40121 Bologna	ok	
+tuning:tuning-0169	mi ha chiamato il geometra El Amrani stamattina	person=El Amrani	ok	
+tuning:tuning-0612	Pinuccio nn riesce a entrare nel portale	person=Pinuccio	ok	
+tuning:tuning-2487	KVLRFL01D12A000H	tax_code=KVLRFL01D12A000H	ok	
+tuning:tuning-1244	ci siamo trasferiti in via dei Mille n. 126 Bologna da poco	address=via dei Mille n. 126 Bologna	ok	
+tuning:tuning-1209	strada provinciale 231 km 46 int 3	address=strada provinciale 231 km 46 int 3	ok	
+tuning:tuning-2558	codice fiscale SLAMEI60C22A000E	tax_code=SLAMEI60C22A000E	ok	
+tuning:tuning-0322	il corso lo fanno raffaele d'angelo e lo russo bea	person=raffaele d'angelo | person=lo russo bea	ok	
+tuning:tuning-1034	la casa di Silvia è in piazza San Nicola 40121 Bologna	person=Silvia | address=piazza San Nicola 40121 Bologna	ok	
+tuning:tuning-0740	ok 15:30 Greco Raffaele	person=Greco Raffaele	ok	
+tuning:tuning-0975	ritiro in via dei Mille n. 30 - Rimini o spedizione?	address=via dei Mille n. 30 - Rimini	ok	
+tuning:tuning-0288	nome: yasmine\ncognome: porta	person=yasmine | person=porta	ok	
+tuning:tuning-0468	Nome: Fiore\nCognome: De Santis	person=Fiore | person=De Santis	ok	
+tuning:tuning-0682	il corso lo fanno bruno mei e lombardi valentina	person=bruno mei | person=lombardi valentina	ok	
+tuning:tuning-1862	codice fiscale LMBMEI95C26A000R	tax_code=LMBMEI95C26A000R	ok	
+tuning:tuning-2612	il mio numero è 395.070.5013	phone=395.070.5013	ok	
+test:test-1166	mio figlio bianca abita in p.za matteotti, 84 bis, pisa	person=bianca | address=p.za matteotti, 84 bis, pisa	unnatural	'mio figlio' with the feminine name bianca
+test:test-2110	00393958191806 pia	phone=00393958191806 | person=pia	ok	
+test:test-0263	ha già pagato Davide ieri sera	person=Davide	ok	
+test:test-1950	IT77B9999979737226889845139	iban=IT77B9999979737226889845139	ok	
+test:test-1649	spedite a C.so Italia, 153, Terni (TR) per cortesia	address=C.so Italia, 153, Terni (TR)	ok	
+test:test-1079	il negozio di C.so Italia, 25 è chiuso?	address=C.so Italia, 25	ok	
+test:test-1593	indirizzo di consegna: via 4 novembre 31	address=via 4 novembre 31	ok	
+test:test-1343	il negozio di viale dei Tigli 152 è chiuso?	address=viale dei Tigli 152	ok	
+test:test-2206	398/7509132 Salvatore	phone=398/7509132 | person=Salvatore	ok	
+test:test-0185	saluti da Thiago	person=Thiago	ok	
+test:test-0984	passate da via 4 novembre n° 157, suonate moretti	address=via 4 novembre n° 157 | person=moretti	ok	
+test:test-0440	vorrei il certificato di ngozi colombo per la scuola	person=ngozi colombo	ok	
+test:test-1333	Domicilio: Via Alessandro Volta, 22 bis - Terni (TR)	address=Via Alessandro Volta, 22 bis - Terni (TR)	ok	
+test:test-0666	spett.le studio piras, in allegato i documenti di caterina leone.	person=piras | person=caterina leone	ok	
+test:test-1544	la perdita è in c.so italia, terni (tr) al terzo piano	address=c.so italia, terni (tr)	ok	
+test:test-2799	ore 18		ok	
+test:test-1331	il negozio di p.za matteotti, 152 è chiuso?	address=p.za matteotti, 152	ok	
+test:test-1120	sto in via XXV Aprile, 174 bis Pisa	address=via XXV Aprile, 174 bis Pisa	ok	
+test:test-0505	saluti da Michele	person=Michele	ok	
+test:test-0892	sto in via xxv aprile 159 verona	address=via xxv aprile 159 verona	ok	
+test:test-2798	mattina		ok	
+test:test-1644	passate da Via Alessandro Volta, 138/a, suonate Barbieri	address=Via Alessandro Volta, 138/a | person=Barbieri	ok	
+test:test-2058	IT46N9999992386363784167183	iban=IT46N9999992386363784167183	ok	
+test:test-1874	il c.f. è MRTKRY71S41A000X	tax_code=MRTKRY71S41A000X	ok	
+test:test-2136	MARGHERITADIMARCO92@MAIL.EXAMPLE.NET	email=MARGHERITADIMARCO92@MAIL.EXAMPLE.NET	ok	
+test:test-0508	ho confuso davide con elena, scusate	person=davide | person=elena	ok	
+test:test-1172	la perdita è in corso Umberto I 161 - Terni (TR) al terzo piano	address=corso Umberto I 161 - Terni (TR)	ok	
+test:test-1118	mio figlio Sofi abita in strada statale 16 km 14/a - Terni (TR)	person=Sofi | address=strada statale 16 km 14/a - Terni (TR)	unnatural	'mio figlio' with Sofi (short for Sofia); also a km marker with a letter, '16 km 14/a'
+test:test-2961	APERTO DAL MARTEDÌ AL SABATO 8:30-12:30		ok	
+test:test-2642	il c.f. è CLMVLI97C08A000R	tax_code=CLMVLI97C08A000R	ok	
+test:test-2375	mandi tutto a saradeluca56@example.org grazie	email=saradeluca56@example.org	ok	
+test:test-0795	ok allora via XXV Aprile 139/a alle 10	address=via XXV Aprile 139/a	ok	
+test:test-0619	x favore avvisi la rocca Elena	person=la rocca Elena	ok	
+test:test-2111	mandi tutto a enrico.dalpozzo@example.org grazie	email=enrico.dalpozzo@example.org	ok	
+test:test-2302	395 056 6043 Davide	phone=395 056 6043 | person=Davide	ok	
+test:test-1413	INDIRIZZO DI CONSEGNA: FRAZ. BORGO ALTO	address=FRAZ. BORGO ALTO	ok	
+test:test-2548	Salvatore Dal Pozzo MRTGPP36C04A000Y	person=Salvatore Dal Pozzo | tax_code=MRTGPP36C04A000Y	ok	
+test:test-0636	ho confuso bianca con kateryna, scusate	person=bianca | person=kateryna	ok	
+test:test-1161	indirizzo di consegna: strada statale 16 km 48 scala C interno 7 - Terni (TR)	address=strada statale 16 km 48 scala C interno 7 - Terni (TR)	ok	
+test:test-1208	la perdita è in strada statale 16 km, 170 bis al terzo piano	address=strada statale 16 km, 170 bis	unnatural	'strada statale 16 km, 170 bis': comma between km and its number, and a km marker with 'bis'
+test:test-2316	elena_ferrero@posta.example	email=elena_ferrero@posta.example	ok	
+test:test-0529	Pasquale Gatti, 9 anni, prima volta	person=Pasquale Gatti	ok	
+test:test-0792	passate da via xxv aprile terni (tr), suonate ionescu	address=via xxv aprile terni (tr) | person=ionescu	ok	
+test:test-2105	rimborso qui: it12x9999982836914872047755	iban=it12x9999982836914872047755	ok	
+test:test-0348	ho confuso Margherita con Filippo, scusate	person=Margherita | person=Filippo	ok	
+test:test-0121	saluti da Wei	person=Wei	ok	
+test:test-2589	se non rispondo provi 395-3725320	phone=395-3725320	ok	
+test:test-2462	il c.f. è FNTLNE68H42A000W	tax_code=FNTLNE68H42A000W	ok	
+test:test-0341	parlo a nome di giuseppe, sono la vicina	person=giuseppe	ok	
+test:test-0219	[ore 9] eli: ci siete?\n[ore 9] ngozi: sì	person=eli | person=ngozi	ok	
+test:test-0635	[ore 9] Rajesh: ci siete?\n[ore 9] Amina: sì	person=Rajesh | person=Amina	ok	
+test:test-1821	se non rispondo provi 395.798.8920	phone=395.798.8920	ok	
+test:test-2730	it29 i999 9966 9567 4868 8718 964	iban=it29 i999 9966 9567 4868 8718 964	ok	
+test:test-1233	indirizzo di consegna: via xxv aprile 11/a, pisa	address=via xxv aprile 11/a, pisa	ok	
+test:test-2313	se non rispondo provi 398 819 3309	phone=398 819 3309	ok	
+test:test-1530	ci vediamo davanti a C.so Italia 30 bis	address=C.so Italia 30 bis	ok	
+test:test-1735	patrizia rinaldi\nfraz. borgo alto	person=patrizia rinaldi | address=fraz. borgo alto	ok	
+test:test-2405	rimborso qui: it35u9999971874789275086750	iban=it35u9999971874789275086750	ok	
+test:test-1134	ci vediamo davanti a largo Donatori di Sangue	address=largo Donatori di Sangue	ok	
+test:test-2054	il c.f. è brbbnc88b17a000j	tax_code=brbbnc88b17a000j	ok	
+test:test-2475	brbmmd25r50a000y	tax_code=brbmmd25r50a000y	ok	
+test:test-0120	vorrei il certificato di Leone Costa per la scuola	person=Leone Costa	ok	
+test:test-0729	saluti da Salvatore	person=Salvatore	ok	
+test:test-2263	l'iban di Wei è IT44D9999909305633958865014	person=Wei | iban=IT44D9999909305633958865014	ok	
+test:test-1159	Patrizia barbieri\nviale dei Tigli 98/a - Terni (TR)	person=Patrizia barbieri | address=viale dei Tigli 98/a - Terni (TR)	ok	
+test:test-1875	FNTPRZ42R68A000E	tax_code=FNTPRZ42R68A000E	ok	
+test:test-0217	saluti da azzurra	person=azzurra	ok	
+test:test-1628	la perdita è in viale dei Tigli 67 bis - Terni (TR) al terzo piano	address=viale dei Tigli 67 bis - Terni (TR)	ok	
+test:test-0937	Domicilio: C.so Italia, 122	address=C.so Italia, 122	ok	
+test:test-2164	Leone Colombo MRTRSH90B41A000I	person=Leone Colombo | tax_code=MRTRSH90B41A000I	ok	
+test:test-2753	rimborso qui: IT20M9999925689369357452531	iban=IT20M9999925689369357452531	ok	
+test:test-0426	Davide preferisce la mattina	person=Davide	ok	
+test:test-1276	sto in fraz. borgo alto, 12 terni (tr)	address=fraz. borgo alto, 12 terni (tr)	ok	
+test:test-0629	parlo a nome di allegra, sono la vicina	person=allegra	ok	
+test:test-0854	mio figlio Viola abita in contrada Fonte Nuova	person=Viola | address=contrada Fonte Nuova	unnatural	'mio figlio' with the feminine name Viola
+test:test-0288	Buonasera sono Sofi Moretti, avrei bisogno di spostare la prova	person=Sofi Moretti	ok	
+test:test-0812	la perdita è in via alessandro volta 65/a al terzo piano	address=via alessandro volta 65/a	ok	
+test:test-0742	la tessera di Bassi Rajesh non funziona	person=Bassi Rajesh	ok	
+test:test-1037	spedite a viale dei Tigli 26 scala C interno 7, Terni (TR) per cortesia	address=viale dei Tigli 26 scala C interno 7, Terni (TR)	ok	
+test:test-2280	alberto_moretti@mail.example.net	email=alberto_moretti@mail.example.net	ok	
+test:test-2809	il morbo di parkinson è ereditario?		ok	
+test:test-2504	cell 398.748.8874	phone=398.748.8874	ok	
+test:test-1316	la perdita è in C.so Italia, 164 Verona al terzo piano	address=C.so Italia, 164 Verona	ok	
+test:test-0281	saluti da Ngozi	person=Ngozi	ok	
+test:test-1851	frrzrr91s67a000r	tax_code=frrzrr91s67a000r	ok	
+test:test-1300	sto in viale dei Tigli 171 bis	address=viale dei Tigli 171 bis	ok	
+test:test-1738	ho cambiato casa, ora sono in strada statale 16 km 85 scala C interno 7, 37121 Verona	address=strada statale 16 km 85 scala C interno 7, 37121 Verona	ok	
+test:test-1922	il c.f. è DLPNGL65E28A000I	tax_code=DLPNGL65E28A000I	ok	
+test:test-0958	ho cambiato casa, ora sono in corso umberto i 163 verona	address=corso umberto i 163 verona	ok	
+test:test-2072	cell +393952891924	phone=+393952891924	ok	
+test:test-0419	sn Filippo,ho il motorino fermo	person=Filippo	ok	
+test:test-0004	oleksandr si è fatto male al polso in palestra	person=oleksandr	ok	
+test:test-1200	passate da contrada Fonte Nuova Terni (TR), suonate Piras	address=contrada Fonte Nuova Terni (TR) | person=Piras	ok	
+test:test-2700	amina.bensalah@posta.example	email=amina.bensalah@posta.example	ok	
+test:test-0564	va bene lunedi barbieri beatrice	person=barbieri beatrice	ok	
+test:test-1491	ok allora largo Donatori di Sangue, 147, 37121 Verona alle 10	address=largo Donatori di Sangue, 147, 37121 Verona	ok	
+test:test-1814	IL C.F. È DLCMHL15T01A000G	tax_code=DLCMHL15T01A000G	ok	
+test:test-0686	Viola Villa	person=Viola Villa	ok	
+test:test-0853	domicilio: largo donatori di sangue 143 - catanzaro	address=largo donatori di sangue 143 - catanzaro	ok	
+test:test-1548	passate da via mazzini 84/a, catanzaro, suonate ben salah	address=via mazzini 84/a, catanzaro | person=ben salah	ok	
+holdout:holdout-0245	posso mandare Andrea con la delega?	person=Andrea	ok	
+holdout:holdout-0324	è Fede che paga, non Veornica	person=Fede | person=Veornica	ok	
+holdout:holdout-2562	IT53 Q999 9958 1150 8041 5413 883	iban=IT53 Q999 9958 1150 8041 5413 883	ok	
+holdout:holdout-2323	accredito a Zoran Bellini su IT23 H999 9928 3018 0582 4968 331	person=Zoran Bellini | iban=IT23 H999 9928 3018 0582 4968 331	ok	
+holdout:holdout-2293	rispondete a toto_cattaneo@posta.example e non a me	email=toto_cattaneo@posta.example	ok	
+holdout:holdout-1340	sede legale corso Francia 19, 10121 Torino	address=corso Francia 19, 10121 Torino	ok	
+holdout:holdout-1376	sede legale borgo San Lorenzo, 10121 Torino	address=borgo San Lorenzo, 10121 Torino	ok	
+holdout:holdout-0069	eleonora conti e fede basile	person=eleonora conti | person=fede basile	ok	
+holdout:holdout-0708	x Sunita solo acqua naturale	person=Sunita	ok	
+holdout:holdout-1272	da via i maggio, 92 interno 4 parma alla stazione quanto ci vuole?	address=via i maggio, 92 interno 4 parma	unnatural	nobody gives the flat number (interno 4) when asking the distance to the station
+holdout:holdout-0157	l'idraulico Serra non è ancora passato	person=Serra	ok	
+holdout:holdout-1246	la buca davanti a piazza san marco 4 interno 4 parma è pericolosa	address=piazza san marco 4 interno 4 parma	unnatural	a pothole in front of a flat number (interno 4)
+holdout:holdout-1584	da strada comunale delle fornaci 33 - siena (si) alla stazione quanto ci vuole?	address=strada comunale delle fornaci 33 - siena (si)	ok	
+holdout:holdout-2136	francesca_bondarenko35@mail.example.net	email=francesca_bondarenko35@mail.example.net	ok	
+holdout:holdout-2633	IBAN IT17Z9999936432787705704556	iban=IT17Z9999936432787705704556	ok	
+holdout:holdout-0858	calle dei fabbri 88, pescara	address=calle dei fabbri 88, pescara	ok	
+holdout:holdout-2480	chiamate il 395 454 9074	phone=395 454 9074	ok	
+holdout:holdout-2017	rispondete a gemma_digiacomo@posta.example e non a me	email=gemma_digiacomo@posta.example	ok	
+holdout:holdout-2577	whatsapp +393958328698 (Sunita)	phone=+393958328698 | person=Sunita	ok	
+holdout:holdout-2291	la mia email: giulydagostino37@posta.example	email=giulydagostino37@posta.example	ok	
+holdout:holdout-0754	totò arriva tardi, iniziate pure	person=totò	ok	
+holdout:holdout-2109	whatsapp 398/1502238 (Andrea)	phone=398/1502238 | person=Andrea	ok	
+holdout:holdout-2058	it24 e999 9946 4517 3019 1166 277	iban=it24 e999 9946 4517 3019 1166 277	ok	
+holdout:holdout-2191	accredito a luigi dalla costa su it14n9999969920976138721373	person=luigi dalla costa | iban=it14n9999969920976138721373	ok	
+holdout:holdout-1718	cambio residenza: vicolo Stretto, 39 Pescara	address=vicolo Stretto, 39 Pescara	ok	
+holdout:holdout-0279	chiara mancini e giorgio lo bianco	person=chiara mancini | person=giorgio lo bianco	ok	
+holdout:holdout-2642	cod. fisc. LMSZRN87T47A000H	tax_code=LMSZRN87T47A000H	ok	
+holdout:holdout-1317	Sorrentino Eleonora, P.zza Garibaldi, 17 - 10121 Torino	person=Sorrentino Eleonora | address=P.zza Garibaldi, 17 - 10121 Torino	ok	
+holdout:holdout-0761	consegna: v. leopardi - pescara	address=v. leopardi - pescara	ok	
+holdout:holdout-1178	cambio residenza: via Verdi 145, piano 2, Parma	address=via Verdi 145, piano 2, Parma	ok	
+holdout:holdout-2552	chiamate il 3983612609	phone=3983612609	ok	
+holdout:holdout-0224	Olena ha scordato gli occhiali da voi	person=Olena	ok	
+holdout:holdout-1771	accredito a Asia Bondarenko su IT83G9999991248051430225522	person=Asia Bondarenko | iban=IT83G9999991248051430225522	ok	
+holdout:holdout-1564	l'appuntamento è in Via Giovanni Pascoli 120, Trieste	address=Via Giovanni Pascoli 120, Trieste	ok	
+holdout:holdout-0546	la prenotazione Munteanu è confermata?	person=Munteanu	ok	
+holdout:holdout-2765	la croce rossa è già arrivata		ok	
+holdout:holdout-0576	la prenotazione Conti è confermata?	person=Conti	ok	
+holdout:holdout-0873	sole basile, viale europa, trieste	person=sole basile | address=viale europa, trieste	ok	
+holdout:holdout-2415	lmslgu13m58a000r	tax_code=lmslgu13m58a000r	ok	
+holdout:holdout-1672	l'appuntamento è in viale europa, 67 interno 4 parma	address=viale europa, 67 interno 4 parma	ok	
+holdout:holdout-1483	vivo in via Verdi 10121 Torino da un anno	address=via Verdi 10121 Torino	ok	
+holdout:holdout-2553	whatsapp 3952124754 (fortunata)	phone=3952124754 | person=fortunata	ok	
+holdout:holdout-0044	jiahao ha scordato gli occhiali da voi	person=jiahao	ok	
+holdout:holdout-0821	consegna: borgo San Lorenzo 88 Pescara	address=borgo San Lorenzo 88 Pescara	ok	
+holdout:holdout-2409	whatsapp 3950401155 (Francesca)	phone=3950401155 | person=Francesca	ok	
+holdout:holdout-2631	pcarni13d59a000l	tax_code=pcarni13d59a000l	ok	
+holdout:holdout-0860	sede legale via verdi 22, siena (si)	address=via verdi 22, siena (si)	ok	
+holdout:holdout-1279	vivo in largo della Pace, 95 interno 4 Pescara da un anno	address=largo della Pace, 95 interno 4 Pescara	ok	
+holdout:holdout-1450	la buca davanti a piazza San Marco nr. 11 Pescara è pericolosa	address=piazza San Marco nr. 11 Pescara	ok	
+holdout:holdout-0938	cambio residenza: V. Leopardi 90 interno 4 - Parma	address=V. Leopardi 90 interno 4 - Parma	ok	
+holdout:holdout-2467	accredito a santo cattaneo su it42y9999974850977994882404	person=santo cattaneo | iban=it42y9999974850977994882404	ok	
+holdout:holdout-1605	Primo Dalla Costa, calle dei Fabbri, 115, piano 2 - Parma	person=Primo Dalla Costa | address=calle dei Fabbri, 115, piano 2 - Parma	ok	
+holdout:holdout-0048	x giuly solo acqua naturale	person=giuly	ok	
+holdout:holdout-2466	IT21E9999991344435439459722	iban=IT21E9999991344435439459722	ok	
+holdout:holdout-1692	da località Le Querce 171 - Trieste alla stazione quanto ci vuole?	address=località Le Querce 171 - Trieste	ok	
+holdout:holdout-1663	vivo in località Le Querce 63 - Siena (SI) da un anno	address=località Le Querce 63 - Siena (SI)	ok	
+holdout:holdout-0719	Cattaneo Asia, abbonamento annuale	person=Cattaneo | person=Asia	wrong	one person marked as two: should be person=Cattaneo Asia (surname + first name), as in the other lines of this kind
+holdout:holdout-1103	MI TROVA IN VIA VERDI NR. 76 - 10121 TORINO, CHIEDA DI MARIAM	address=VIA VERDI NR. 76 - 10121 TORINO | person=MARIAM	ok	
+holdout:holdout-2267	la mia email: luigi_deangelis65@example.com	email=luigi_deangelis65@example.com	ok	
+holdout:holdout-2313	whatsapp 395-9184387 (Gemma)	phone=395-9184387 | person=Gemma	ok	
+holdout:holdout-2315	la mia email: sunita.mancini@example.com	email=sunita.mancini@example.com	ok	
+holdout:holdout-1683	sono fermo in vicolo Stretto 163/C - 10121 Torino con la gomma a terra	address=vicolo Stretto 163/C - 10121 Torino	ok	
+holdout:holdout-2325	whatsapp 398-3715581 (andrea)	phone=398-3715581 | person=andrea	ok	
+holdout:holdout-0243	sono kwame!mi sente?	person=kwame	ok	
+holdout:holdout-1840	PCAMRT91P52A000E Olena bondarenko	tax_code=PCAMRT91P52A000E | person=Olena bondarenko	ok	
+holdout:holdout-0499	basile francesca classe 1980, prima visita	person=basile francesca	ok	
+holdout:holdout-1423	vivo in vicolo Stretto, 161/C da un anno	address=vicolo Stretto, 161/C	ok	
+holdout:holdout-2813	domani sono a Napoli		ok	
+holdout:holdout-0266	da fabio: arrivo tra 5 minuti	person=fabio	ok	
+holdout:holdout-0000	buondì, qui Longo Zoran, chiedo di rinviare il collaudo	person=Longo Zoran	ok	
+holdout:holdout-0795	sono fermo in piazza San Marco, 14 con la gomma a terra	address=piazza San Marco, 14	ok	
+holdout:holdout-0290	Domenico e io veniamo alle 8	person=Domenico	ok	
+holdout:holdout-0037	l'idraulico Pace non è ancora passato	person=Pace	ok	
+holdout:holdout-0827	mi trova in via Monte Grappa 135, piano 2, 10121 Torino, chieda di Fortunata	address=via Monte Grappa 135, piano 2, 10121 Torino | person=Fortunata	ok	
+holdout:holdout-2511	mntrox77d11a000a	tax_code=mntrox77d11a000a	ok	
+holdout:holdout-2475	lbnmmm83a21a000q	tax_code=lbnmmm83a21a000q	ok	
+holdout:holdout-2963	DOMANI SONO A NAPOLI		ok	
+holdout:holdout-1365	primo bondarenko, vicolo stretto, 85/c, reggio calabria	person=primo bondarenko | address=vicolo stretto, 85/c, reggio calabria	ok	
+holdout:holdout-2541	whatsapp +393953413716 (domenico)	phone=+393953413716 | person=domenico	ok	
+holdout:holdout-0132	Intestatario: Florin De Angelis	person=Florin De Angelis	ok	
+holdout:holdout-0181	risponde Anna, la figlia di Domenico	person=Anna | person=Domenico	ok	
+holdout:holdout-2025	whatsapp 3983347426 (ahmed)	phone=3983347426 | person=ahmed	ok	
+holdout:holdout-1907	la mia email: luigi_digiacomo@posta.example	email=luigi_digiacomo@posta.example	ok	
+holdout:holdout-1258	la buca davanti a viale Europa Parma è pericolosa	address=viale Europa Parma	unnatural	'davanti a' a whole avenue without number, with the town just appended
+holdout:holdout-0071	chiedo per sole, mio cugino	person=sole	unnatural	'mio cugino' with the feminine name sole
+holdout:holdout-1566	V. Leopardi, nr. 24	address=V. Leopardi, nr. 24	ok	
+holdout:holdout-2640	fede.lobianco@example.org	email=fede.lobianco@example.org	ok	
+holdout:holdout-1382	cambio residenza: largo della pace, 8 interno 4, pescara	address=largo della pace, 8 interno 4, pescara	ok	
+holdout:holdout-1082	cambio residenza: viale Europa, 128 - Reggio Calabria	address=viale Europa, 128 - Reggio Calabria	ok	
+holdout:holdout-0621	ieri vale nn c'era	person=vale	ok	
+holdout:holdout-2747	la mia email: andreadeangelis47@posta.example	email=andreadeangelis47@posta.example	ok	
+holdout:holdout-1767	BSLFBA51R05A000M	tax_code=BSLFBA51R05A000M	ok	
+holdout:holdout-1558	la buca davanti a corso Francia 6, piano 2 Pescara è pericolosa	address=corso Francia 6, piano 2 Pescara	unnatural	a pothole in front of a second floor (piano 2)
+holdout:holdout-0538	come sta Monica?	person=Monica	ok	
+holdout:holdout-1123	vivo in largo della pace 109 interno 4 trieste da un anno	address=largo della pace 109 interno 4 trieste	ok	
+holdout:holdout-0448	come sta carlo?	person=carlo	ok	
+holdout:holdout-2566	+39 395 272 6796	phone=+39 395 272 6796	ok	
+holdout:holdout-2244	gianluca.sorrentino49@posta.example	email=gianluca.sorrentino49@posta.example	ok	
+holdout:holdout-2216	chiamate il 398/4263529	phone=398/4263529	ok	
+holdout:holdout-2516	chiamate il +393950086512	phone=+393950086512	ok	
