@@ -5,8 +5,8 @@ checked them.**
 
 ## How they were kept apart from the rules
 
-Both were done by an AI agent of the project's tooling in a context of its own, which was told not to open, and did
-not open, `rules.py`, `words.py`, `holdout.py`, the Go rules, the lists of names or the tuning and holdout files; the
+Both were done in a working context of their own, under the instruction not to open, and without opening,
+`rules.py`, `words.py`, `holdout.py`, the Go rules, the lists of names or the tuning and holdout files; the
 check read only its sample. The files were committed before anything was measured on them and have not been changed
 since. The separation is one of context, not of people: it does not make the set independent of the project.
 
