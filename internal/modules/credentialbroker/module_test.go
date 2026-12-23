@@ -40,8 +40,8 @@ func broker(t *testing.T) module.Module {
 	return nil
 }
 
-// T-1654: module.Check accepts the binary's list; composition.Declared is llm-gateway and credential-broker in this
-// order; the module's declarations.
+// T-1654: module.Check accepts the binary's list; composition.Declared is llm-gateway, credential-broker and
+// pseudonymization in this order; the module's declarations.
 func TestModuleDeclarations(t *testing.T) {
 	list := composition.Declared()
 	if err := module.Check(list); err != nil {
@@ -51,7 +51,7 @@ func TestModuleDeclarations(t *testing.T) {
 	for _, m := range list {
 		names = append(names, m.Name())
 	}
-	if want := []string{"llm-gateway", "credential-broker"}; !slices.Equal(names, want) {
+	if want := []string{"llm-gateway", "credential-broker", "pseudonymization"}; !slices.Equal(names, want) {
 		t.Fatalf("composition.Declared() is %v, want %v", names, want)
 	}
 	m := broker(t)

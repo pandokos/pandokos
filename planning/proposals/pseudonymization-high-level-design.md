@@ -546,8 +546,8 @@ of personal data, used as published except for two conversions: weights in 8 bit
 **Licences.** The model is MIT, which allows commercial use, hosted or distributed, provided the copyright
 notice goes with every copy. A service that only runs it gives no copy to anyone; the public image of S-7 does,
 so it carries the notice. The authors trained it also on AI4Privacy and DeepMount data, which have their own
-terms: these concern first of all who redistributes the data, which we do not. Municipal lists are CC BY 4.0
-and must be credited in the product.
+terms: these concern first of all who redistributes the data, which we do not. Municipal lists are CC BY 4.0,
+one IODL 2.0, and must be credited in the product.
 
 **Alternative, if a check of section 9 fails**: the DeBERTa above, MIT, with the same rules and lists.
 
@@ -672,8 +672,8 @@ or directory of their own, outside the product.
 
 | # | Question | How | Done when | Needed by |
 |---|---|---|---|---|
-| X-1 | Do we have a corpus that resembles real messages? | **Mostly done**: 8,310 invented messages and 480 dialogues. Left: long texts, texts with medicines and diseases in quantity, names in other alphabets | a second person has checked a sample | 16.1 |
-| X-2 | Which recognizer? | **Done**: S-11 | names reach 95% at the lower end of the interval too, on messages not written by the author of the rules | 16.1 |
+| X-1 | Do we have a corpus that resembles real messages? | **Mostly done**: 8,310 invented messages and 480 dialogues. Left: long texts, texts with medicines and diseases in quantity, names in other alphabets | a sample has been checked apart from the rules (amended on 2026-12-23: no second person is available) | 16.1 |
+| X-2 | Which recognizer? | **Done**: S-11 | names reach 95% at the lower end of the interval too, on messages written apart from the rules (amended as X-1) | 16.1 |
 | X-3 | Does it fit the small server? | **Partly done**: memory and time of the model alone, on 2 vCPU. Left: in its container beside PostgreSQL and Pandokos; histories of 1, 10 and 50 messages; 1, 4 and 8 calls at once; whether dividing long texts loses names | within the budget, with the maximum useful load written down | 16.1 |
 | X-4 | Do models understand and copy the tokens? | **Done on two models** (S-5). Left: tool calls through the API, long histories, agreement of gender, a new count with spaces accepted | altered tokens under 0.5% in at least 600 answers for the chosen shape; people understood no worse than with one token per form | 16.2 |
 | X-5 | Can streams be rewritten? | A prototype on recorded streams of both families, cut at every byte, with interleaved blocks and tool arguments | the restored stream equals the restored whole answer at every cut | 16.4 |

@@ -3,3 +3,8 @@
 !go.sum
 !cmd/
 !internal/
+!recognizer/
+**/*.onnx
+**/*.onnx_data
+**/*.safetensors
+**/__pycache__

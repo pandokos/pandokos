@@ -1,0 +1,34 @@
+# Add the recognizer of personal data to the reference deployment (docs/operations/recognizer.md), from
+# deploy/compose:
+#   docker compose -f compose.yaml -f recognizer/compose.yaml up -d --wait
+# It runs on a network of its own, internal and joined by Pandokos only: it has no route to anything else, and
+# publishes no port. PANDOKOS_RECOGNIZER_SUBNET moves that network when the default collides with another.
+services:
+  recognizer:
+    image: ${PANDOKOS_RECOGNIZER_IMAGE:-ghcr.io/pandokos/pandokos-recognizer:0.7}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 600m
+    networks: [recognizer]
+    healthcheck:
+      test: ["CMD", "python3", "-I", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8091/readyz', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Pandokos does not wait for the recognizer: it is optional, and asked for its state while Pandokos runs.
+  pandokos:
+    environment:
+      PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS: http://recognizer:8090
+      # http is accepted on a container network only when it is named.
+      PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_LOCAL_NETWORKS: ${PANDOKOS_RECOGNIZER_SUBNET:-172.31.254.0/29}
+    networks: [recognizer]
+
+networks:
+  recognizer:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${PANDOKOS_RECOGNIZER_SUBNET:-172.31.254.0/29}

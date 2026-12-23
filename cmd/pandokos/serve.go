@@ -225,6 +225,9 @@ func (p *process) serve(ctx context.Context) int {
 	if err != nil {
 		return p.fail(err)
 	}
+	if err := p.setupRecognizer(func() *telemetry.Metrics { return keyMetrics.Load() }); err != nil {
+		return p.fail(err)
+	}
 	if err := p.registerModules(); err != nil {
 		return p.fail(err)
 	}
@@ -384,6 +387,9 @@ func (p *process) serve(ctx context.Context) int {
 	defer p.stopSurvivors()
 	if p.tp != nil {
 		p.run(jobEvery, "Key service token renewal", p.tp.Run)
+	}
+	if p.recognizer != nil {
+		p.run(jobEvery, "Recognizer probe", p.recognizer.probe)
 	}
 	if p.adm != nil {
 		p.startAdmin(ctx)

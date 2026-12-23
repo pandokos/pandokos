@@ -27,6 +27,59 @@
       },
       "additionalProperties": false
     },
+    "recognizer": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "image": {
+          "type": "object",
+          "properties": {
+            "repository": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tag": {
+              "type": "string"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^(sha256:[0-9a-f]{64})?$"
+            },
+            "pullPolicy": {
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "resources": {
+          "type": "object"
+        },
+        "env": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "RECOGNIZER_THREADS",
+              "RECOGNIZER_QUEUE",
+              "RECOGNIZER_PART_CHARS",
+              "RECOGNIZER_PART_OVERLAP"
+            ]
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "imagePullSecrets": {
       "type": "array",
       "items": {

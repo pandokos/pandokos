@@ -1,7 +1,9 @@
 # Pseudonymization experiments
 
 Material for the experiments of the [pseudonymization design](../../planning/proposals/pseudonymization-high-level-design.md),
-section 9. It is not part of the product: nothing here is built, shipped or run by the tests.
+section 9. It is not part of the product: nothing here is built, shipped or run by the tests. The product's copy of
+the rules of `rules.py` is Go, in `internal/modules/pseudonymization/rules`, with the lists of names beside it in
+`names`; `golden.py` writes what `rules.py` returns, which the Go rules must return too.
 
 **Everything is invented.** Names, addresses and sentences were written for this purpose and combined by a
 generator; no real conversation is included or paraphrased. Where a random value could belong to somebody,
@@ -25,6 +27,7 @@ real messages**, not even with the names replaced.
 | `tolerance.py` | measures how far a written word can be from a registered name |
 | `roles.py` | first name or surname? Position alone (`nameparser`) or position and lists; needs `nameparser` 1.1.3 |
 | `structured.py` | texts with JSON inside: whole text or only the values? |
+| `golden.py` | what `rules.py` returns on the corpus of the product's tests, for the parity of the Go rules |
 | `vault_model.py` | the rules of the vault as an executable model, attacked with random sequences of calls |
 | `models.py` | asks a language model the same questions with real names and with three shapes of token |
 

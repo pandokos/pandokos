@@ -1,0 +1,300 @@
+{"id":"medical-000","text":"posso prendere warfarin se ho sclerosi multipla?","style":"as-written","entities":[]}
+{"id":"medical-001","text":"ho anemia e il medico mi ha dato bisoprololo","style":"as-written","entities":[]}
+{"id":"medical-002","text":"ibuprofene va presa a stomaco pieno?","style":"as-written","entities":[]}
+{"id":"medical-003","text":"soffro di morbo di crohn da anni, che faccio?","style":"lower","entities":[]}
+{"id":"medical-004","text":"da ieri ho smesso insulina e la morbo di parkinson è peggiorata","style":"lower","entities":[]}
+{"id":"medical-005","text":"con ernia iatale posso fare il vaccino?","style":"lower","entities":[]}
+{"id":"medical-006","text":"mi serve la ricetta di atorvastatina, è finita","style":"as-written","entities":[]}
+{"id":"medical-007","text":"metotrexato, una compressa dopo cena","style":"as-written","entities":[]}
+{"id":"medical-008","text":"terapia prescritta: ramipril per allergia al nichel.","style":"lower","entities":[]}
+{"id":"medical-009","text":"diabete di tipo 2: l'esenzione vale anche per le analisi?","style":"as-written","entities":[]}
+{"id":"medical-010","text":"la nonna ha morbo di parkinson e prende lorazepam la mattina","style":"lower","entities":[]}
+{"id":"medical-011","text":"si possono prendere insieme pantoprazolo e ferro?","style":"as-written","entities":[]}
+{"id":"medical-012","text":"Referto: ipotiroidismo in fase iniziale","style":"as-written","entities":[]}
+{"id":"medical-013","text":"allergia a metotrexato, segnatelo per favore","style":"lower","entities":[]}
+{"id":"medical-014","text":"per gastrite meglio bisoprololo o sertralina?","style":"as-written","entities":[]}
+{"id":"medical-015","text":"paracetamolo mi dà sonnolenza, è normale?","style":"lower","entities":[]}
+{"id":"medical-016","text":"Oggetto: rinnovo piano terapeutico per morbo di Crohn","style":"as-written","entities":[]}
+{"id":"medical-017","text":"febbre da fieno e gravidanza, ci sono rischi con azitromicina?","style":"lower","entities":[]}
+{"id":"medical-018","text":"ho saltato una dose di metformina","style":"lower","entities":[]}
+{"id":"medical-019","text":"il dosaggio di insulina è da 500 mg o da 1000?","style":"lower","entities":[]}
+{"id":"medical-020","text":"posso prendere tachipirina se ho ipertensione?","style":"as-written","entities":[]}
+{"id":"medical-021","text":"ho ipotiroidismo e il medico mi ha dato cortisone","style":"as-written","entities":[]}
+{"id":"medical-022","text":"nimesulide va presa a stomaco pieno?","style":"as-written","entities":[]}
+{"id":"medical-023","text":"soffro di ernia iatale da anni, che faccio?","style":"as-written","entities":[]}
+{"id":"medical-024","text":"da ieri ho smesso warfarin e la diabete di tipo 2 è peggiorata","style":"lower","entities":[]}
+{"id":"medical-025","text":"Con diabete di tipo 2 posso fare il vaccino?","style":"as-written","entities":[]}
+{"id":"medical-026","text":"mi serve la ricetta di pantoprazolo, è finita","style":"as-written","entities":[]}
+{"id":"medical-027","text":"cetirizina, una compressa dopo cena","style":"lower","entities":[]}
+{"id":"medical-028","text":"terapia prescritta: acido folico per febbre da fieno.","style":"lower","entities":[]}
+{"id":"medical-029","text":"tiroidite di Hashimoto: l'esenzione vale anche per le analisi?","style":"as-written","entities":[]}
+{"id":"medical-030","text":"la nonna ha emicrania e prende lorazepam la mattina","style":"lower","entities":[]}
+{"id":"medical-031","text":"si possono prendere insieme cardioaspirina e azitromicina?","style":"as-written","entities":[]}
+{"id":"medical-032","text":"Referto: glaucoma in fase iniziale","style":"as-written","entities":[]}
+{"id":"medical-033","text":"Allergia a metformina, segnatelo per favore","style":"as-written","entities":[]}
+{"id":"medical-034","text":"per artrite reumatoide meglio metformina o cardioaspirina?","style":"as-written","entities":[]}
+{"id":"medical-035","text":"levotiroxina mi dà sonnolenza, è normale?","style":"lower","entities":[]}
+{"id":"medical-036","text":"Oggetto: rinnovo piano terapeutico per fibromialgia","style":"as-written","entities":[]}
+{"id":"medical-037","text":"emicrania e gravidanza, ci sono rischi con omeprazolo?","style":"as-written","entities":[]}
+{"id":"medical-038","text":"ho saltato una dose di acido folico","style":"as-written","entities":[]}
+{"id":"medical-039","text":"il dosaggio di acido folico è da 500 mg o da 1000?","style":"lower","entities":[]}
+{"id":"medical-040","text":"posso prendere melatonina se ho febbre da fieno?","style":"as-written","entities":[]}
+{"id":"medical-041","text":"ho asma e il medico mi ha dato vitamina d","style":"lower","entities":[]}
+{"id":"medical-042","text":"melatonina va presa a stomaco pieno?","style":"as-written","entities":[]}
+{"id":"medical-043","text":"soffro di fibromialgia da anni, che faccio?","style":"lower","entities":[]}
+{"id":"medical-044","text":"Da ieri ho smesso pantoprazolo e la asma è peggiorata","style":"as-written","entities":[]}
+{"id":"medical-045","text":"Con sinusite posso fare il vaccino?","style":"as-written","entities":[]}
+{"id":"medical-046","text":"mi serve la ricetta di salbutamolo, è finita","style":"lower","entities":[]}
+{"id":"medical-047","text":"ibuprofene, una compressa dopo cena","style":"lower","entities":[]}
+{"id":"medical-048","text":"Terapia prescritta: amlodipina per epatite B.","style":"as-written","entities":[]}
+{"id":"medical-049","text":"malattia di alzheimer: l'esenzione vale anche per le analisi?","style":"lower","entities":[]}
+{"id":"medical-050","text":"la nonna ha sinusite e prende atorvastatina la mattina","style":"as-written","entities":[]}
+{"id":"medical-051","text":"si possono prendere insieme metotrexato e metformina?","style":"as-written","entities":[]}
+{"id":"medical-052","text":"Referto: malattia di Alzheimer in fase iniziale","style":"as-written","entities":[]}
+{"id":"medical-053","text":"allergia a ibuprofene, segnatelo per favore","style":"lower","entities":[]}
+{"id":"medical-054","text":"per insufficienza renale meglio salbutamolo o vitamina d?","style":"lower","entities":[]}
+{"id":"medical-055","text":"ramipril mi dà sonnolenza, è normale?","style":"lower","entities":[]}
+{"id":"medical-056","text":"Oggetto: rinnovo piano terapeutico per glaucoma","style":"as-written","entities":[]}
+{"id":"medical-057","text":"sindrome del tunnel carpale e gravidanza, ci sono rischi con melatonina?","style":"lower","entities":[]}
+{"id":"medical-058","text":"ho saltato una dose di nimesulide","style":"as-written","entities":[]}
+{"id":"medical-059","text":"il dosaggio di atorvastatina è da 500 mg o da 1000?","style":"as-written","entities":[]}
+{"id":"medical-060","text":"posso prendere metformina se ho sinusite?","style":"lower","entities":[]}
+{"id":"medical-061","text":"ho emicrania e il medico mi ha dato cetirizina","style":"as-written","entities":[]}
+{"id":"medical-062","text":"salbutamolo va presa a stomaco pieno?","style":"lower","entities":[]}
+{"id":"medical-063","text":"soffro di diabete di tipo 2 da anni, che faccio?","style":"as-written","entities":[]}
+{"id":"medical-064","text":"Da ieri ho smesso cetirizina e la cistite è peggiorata","style":"as-written","entities":[]}
+{"id":"medical-065","text":"con febbre da fieno posso fare il vaccino?","style":"lower","entities":[]}
+{"id":"medical-066","text":"mi serve la ricetta di amlodipina, è finita","style":"as-written","entities":[]}
+{"id":"medical-067","text":"pantoprazolo, una compressa dopo cena","style":"as-written","entities":[]}
+{"id":"medical-068","text":"Terapia prescritta: warfarin per ipotiroidismo.","style":"as-written","entities":[]}
+{"id":"medical-069","text":"insufficienza renale: l'esenzione vale anche per le analisi?","style":"lower","entities":[]}
+{"id":"medical-070","text":"la nonna ha tiroidite di Hashimoto e prende ibuprofene la mattina","style":"as-written","entities":[]}
+{"id":"medical-071","text":"si possono prendere insieme tachipirina e ibuprofene?","style":"lower","entities":[]}
+{"id":"medical-072","text":"Referto: psoriasi in fase iniziale","style":"as-written","entities":[]}
+{"id":"medical-073","text":"Allergia a ramipril, segnatelo per favore","style":"as-written","entities":[]}
+{"id":"medical-074","text":"per gastrite meglio eparina o metotrexato?","style":"as-written","entities":[]}
+{"id":"medical-075","text":"lorazepam mi dà sonnolenza, è normale?","style":"as-written","entities":[]}
+{"id":"medical-076","text":"Oggetto: rinnovo piano terapeutico per cistite","style":"as-written","entities":[]}
+{"id":"medical-077","text":"asma e gravidanza, ci sono rischi con acido folico?","style":"lower","entities":[]}
+{"id":"medical-078","text":"ho saltato una dose di bisoprololo","style":"as-written","entities":[]}
+{"id":"medical-079","text":"il dosaggio di amoxicillina è da 500 mg o da 1000?","style":"as-written","entities":[]}
+{"id":"medical-080","text":"posso prendere tachipirina se ho febbre da fieno?","style":"lower","entities":[]}
+{"id":"medical-081","text":"ho gastrite e il medico mi ha dato sertralina","style":"as-written","entities":[]}
+{"id":"medical-082","text":"vitamina D va presa a stomaco pieno?","style":"as-written","entities":[]}
+{"id":"medical-083","text":"soffro di malattia di Alzheimer da anni, che faccio?","style":"as-written","entities":[]}
+{"id":"medical-084","text":"Da ieri ho smesso ferro e la ipertensione è peggiorata","style":"as-written","entities":[]}
+{"id":"medical-085","text":"Con epatite B posso fare il vaccino?","style":"as-written","entities":[]}
+{"id":"medical-086","text":"mi serve la ricetta di bisoprololo, è finita","style":"lower","entities":[]}
+{"id":"medical-087","text":"sertralina, una compressa dopo cena","style":"lower","entities":[]}
+{"id":"medical-088","text":"Terapia prescritta: nimesulide per sindrome del tunnel carpale.","style":"as-written","entities":[]}
+{"id":"medical-089","text":"fibrillazione atriale: l'esenzione vale anche per le analisi?","style":"as-written","entities":[]}
+{"id":"medical-090","text":"la nonna ha allergia al nichel e prende levotiroxina la mattina","style":"as-written","entities":[]}
+{"id":"medical-091","text":"si possono prendere insieme salbutamolo e acido folico?","style":"as-written","entities":[]}
+{"id":"medical-092","text":"Allergia a cardioaspirina, segnatelo per favore","style":"as-written","entities":[]}
+{"id":"medical-093","text":"per morbo di crohn meglio salbutamolo o acido folico?","style":"lower","entities":[]}
+{"id":"medical-094","text":"sertralina mi dà sonnolenza, è normale?","style":"lower","entities":[]}
+{"id":"medical-095","text":"sinusite e gravidanza, ci sono rischi con sertralina?","style":"lower","entities":[]}
+{"id":"medical-096","text":"ho saltato una dose di paracetamolo","style":"as-written","entities":[]}
+{"id":"medical-097","text":"posso prendere ibuprofene se ho fibromialgia?","style":"as-written","entities":[]}
+{"id":"medical-098","text":"ho osteoporosi e il medico mi ha dato metotrexato","style":"lower","entities":[]}
+{"id":"medical-099","text":"sertralina va presa a stomaco pieno?","style":"lower","entities":[]}
+{"id":"medical-100","text":"soffro di glaucoma da anni, che faccio?","style":"lower","entities":[]}
+{"id":"medical-101","text":"Da ieri ho smesso insulina e la bronchite è peggiorata","style":"as-written","entities":[]}
+{"id":"medical-102","text":"con sindrome di sjögren posso fare il vaccino?","style":"lower","entities":[]}
+{"id":"medical-103","text":"mi serve la ricetta di amoxicillina, è finita","style":"lower","entities":[]}
+{"id":"medical-104","text":"clopidogrel, una compressa dopo cena","style":"as-written","entities":[]}
+{"id":"medical-105","text":"Terapia prescritta: paracetamolo per asma.","style":"as-written","entities":[]}
+{"id":"medical-106","text":"fuoco di Sant'Antonio: l'esenzione vale anche per le analisi?","style":"as-written","entities":[]}
+{"id":"medical-107","text":"la nonna ha cistite e prende warfarin la mattina","style":"as-written","entities":[]}
+{"id":"medical-108","text":"si possono prendere insieme salbutamolo e bisoprololo?","style":"as-written","entities":[]}
+{"id":"medical-109","text":"referto: sinusite in fase iniziale","style":"lower","entities":[]}
+{"id":"medical-110","text":"Allergia a cetirizina, segnatelo per favore","style":"as-written","entities":[]}
+{"id":"medical-111","text":"per morbo di Parkinson meglio eparina o sertralina?","style":"as-written","entities":[]}
+{"id":"medical-112","text":"bisoprololo mi dà sonnolenza, è normale?","style":"lower","entities":[]}
+{"id":"medical-113","text":"oggetto: rinnovo piano terapeutico per febbre da fieno","style":"lower","entities":[]}
+{"id":"medical-114","text":"gastrite e gravidanza, ci sono rischi con cardioaspirina?","style":"lower","entities":[]}
+{"id":"medical-115","text":"ho saltato una dose di cortisone","style":"lower","entities":[]}
+{"id":"medical-116","text":"il dosaggio di omeprazolo è da 500 mg o da 1000?","style":"lower","entities":[]}
+{"id":"medical-117","text":"posso prendere omeprazolo se ho tiroidite di Hashimoto?","style":"as-written","entities":[]}
+{"id":"medical-118","text":"ho celiachia e il medico mi ha dato furosemide","style":"lower","entities":[]}
+{"id":"medical-119","text":"Da ieri ho smesso sertralina e la morbo di Crohn è peggiorata","style":"as-written","entities":[]}
+{"id":"medical-120","text":"Con psoriasi posso fare il vaccino?","style":"as-written","entities":[]}
+{"id":"medical-121","text":"azitromicina, una compressa dopo cena","style":"as-written","entities":[]}
+{"id":"medical-122","text":"terapia prescritta: pantoprazolo per sindrome di sjögren.","style":"lower","entities":[]}
+{"id":"medical-123","text":"la nonna ha sclerosi multipla e prende sertralina la mattina","style":"lower","entities":[]}
+{"id":"medical-124","text":"si possono prendere insieme metotrexato e tachipirina?","style":"lower","entities":[]}
+{"id":"medical-125","text":"referto: sindrome del tunnel carpale in fase iniziale","style":"lower","entities":[]}
+{"id":"medical-126","text":"Allergia a pantoprazolo, segnatelo per favore","style":"as-written","entities":[]}
+{"id":"medical-127","text":"per artrite reumatoide meglio azitromicina o sertralina?","style":"as-written","entities":[]}
+{"id":"medical-128","text":"atorvastatina mi dà sonnolenza, è normale?","style":"as-written","entities":[]}
+{"id":"medical-129","text":"Oggetto: rinnovo piano terapeutico per bronchite","style":"as-written","entities":[]}
+{"id":"medical-130","text":"asma e gravidanza, ci sono rischi con salbutamolo?","style":"as-written","entities":[]}
+{"id":"medical-131","text":"il dosaggio di salbutamolo è da 500 mg o da 1000?","style":"as-written","entities":[]}
+{"id":"medical-132","text":"posso prendere cetirizina se ho febbre da fieno?","style":"lower","entities":[]}
+{"id":"medical-133","text":"ho ipertensione e il medico mi ha dato bisoprololo","style":"as-written","entities":[]}
+{"id":"medical-134","text":"metotrexato va presa a stomaco pieno?","style":"lower","entities":[]}
+{"id":"medical-135","text":"soffro di bronchite da anni, che faccio?","style":"as-written","entities":[]}
+{"id":"medical-136","text":"Da ieri ho smesso furosemide e la glaucoma è peggiorata","style":"as-written","entities":[]}
+{"id":"medical-137","text":"Con ipertensione posso fare il vaccino?","style":"as-written","entities":[]}
+{"id":"medical-138","text":"mi serve la ricetta di cardioaspirina, è finita","style":"as-written","entities":[]}
+{"id":"medical-139","text":"eparina, una compressa dopo cena","style":"as-written","entities":[]}
+{"id":"medical-140","text":"Terapia prescritta: eparina per celiachia.","style":"as-written","entities":[]}
+{"id":"medical-141","text":"la nonna ha emicrania e prende salbutamolo la mattina","style":"as-written","entities":[]}
+{"id":"medical-142","text":"si possono prendere insieme metformina e omeprazolo?","style":"as-written","entities":[]}
+{"id":"medical-143","text":"referto: gastrite in fase iniziale","style":"lower","entities":[]}
+{"id":"medical-144","text":"per fibrillazione atriale meglio nimesulide o cortisone?","style":"lower","entities":[]}
+{"id":"medical-145","text":"warfarin mi dà sonnolenza, è normale?","style":"as-written","entities":[]}
+{"id":"medical-146","text":"Oggetto: rinnovo piano terapeutico per artrite reumatoide","style":"as-written","entities":[]}
+{"id":"medical-147","text":"asma e gravidanza, ci sono rischi con lorazepam?","style":"as-written","entities":[]}
+{"id":"medical-148","text":"il dosaggio di clopidogrel è da 500 mg o da 1000?","style":"lower","entities":[]}
+{"id":"medical-149","text":"posso prendere atorvastatina se ho tiroidite di hashimoto?","style":"lower","entities":[]}
+{"id":"medical-150","text":"ho morbo di parkinson e il medico mi ha dato ibuprofene","style":"lower","entities":[]}
+{"id":"medical-151","text":"da ieri ho smesso levotiroxina e la cistite è peggiorata","style":"lower","entities":[]}
+{"id":"medical-152","text":"con malattia di alzheimer posso fare il vaccino?","style":"lower","entities":[]}
+{"id":"medical-153","text":"mi serve la ricetta di furosemide, è finita","style":"lower","entities":[]}
+{"id":"medical-154","text":"terapia prescritta: eparina per ernia iatale.","style":"lower","entities":[]}
+{"id":"medical-155","text":"ipotiroidismo: l'esenzione vale anche per le analisi?","style":"lower","entities":[]}
+{"id":"medical-156","text":"la nonna ha fibrillazione atriale e prende bisoprololo la mattina","style":"as-written","entities":[]}
+{"id":"medical-157","text":"si possono prendere insieme atorvastatina e pantoprazolo?","style":"lower","entities":[]}
+{"id":"medical-158","text":"referto: morbo di parkinson in fase iniziale","style":"lower","entities":[]}
+{"id":"medical-159","text":"per psoriasi meglio azitromicina o ramipril?","style":"as-written","entities":[]}
+{"id":"medical-160","text":"Oggetto: rinnovo piano terapeutico per sindrome di Sjögren","style":"as-written","entities":[]}
+{"id":"medical-161","text":"morbo di parkinson e gravidanza, ci sono rischi con furosemide?","style":"lower","entities":[]}
+{"id":"medical-162","text":"ho saltato una dose di tachipirina","style":"lower","entities":[]}
+{"id":"medical-163","text":"il dosaggio di melatonina è da 500 mg o da 1000?","style":"as-written","entities":[]}
+{"id":"medical-164","text":"posso prendere atorvastatina se ho osteoporosi?","style":"as-written","entities":[]}
+{"id":"medical-165","text":"ho morbo di Crohn e il medico mi ha dato azitromicina","style":"as-written","entities":[]}
+{"id":"medical-166","text":"azitromicina va presa a stomaco pieno?","style":"as-written","entities":[]}
+{"id":"medical-167","text":"da ieri ho smesso tachipirina e la psoriasi è peggiorata","style":"lower","entities":[]}
+{"id":"medical-168","text":"mi serve la ricetta di ibuprofene, è finita","style":"lower","entities":[]}
+{"id":"medical-169","text":"terapia prescritta: azitromicina per psoriasi.","style":"lower","entities":[]}
+{"id":"medical-170","text":"la nonna ha morbo di Crohn e prende ferro la mattina","style":"as-written","entities":[]}
+{"id":"medical-171","text":"si possono prendere insieme levotiroxina e cetirizina?","style":"lower","entities":[]}
+{"id":"medical-172","text":"Referto: sindrome di Sjögren in fase iniziale","style":"as-written","entities":[]}
+{"id":"medical-173","text":"per glaucoma meglio bisoprololo o eparina?","style":"as-written","entities":[]}
+{"id":"medical-174","text":"oggetto: rinnovo piano terapeutico per gastrite","style":"lower","entities":[]}
+{"id":"medical-175","text":"epatite b e gravidanza, ci sono rischi con salbutamolo?","style":"lower","entities":[]}
+{"id":"medical-176","text":"ho saltato una dose di ferro","style":"as-written","entities":[]}
+{"id":"medical-177","text":"il dosaggio di ferro è da 500 mg o da 1000?","style":"lower","entities":[]}
+{"id":"medical-178","text":"posso prendere insulina se ho diabete di tipo 2?","style":"as-written","entities":[]}
+{"id":"medical-179","text":"ho psoriasi e il medico mi ha dato cardioaspirina","style":"as-written","entities":[]}
+{"id":"medical-180","text":"ramipril va presa a stomaco pieno?","style":"lower","entities":[]}
+{"id":"medical-181","text":"soffro di epatite B da anni, che faccio?","style":"as-written","entities":[]}
+{"id":"medical-182","text":"da ieri ho smesso atorvastatina e la fuoco di sant'antonio è peggiorata","style":"lower","entities":[]}
+{"id":"medical-183","text":"con emicrania posso fare il vaccino?","style":"lower","entities":[]}
+{"id":"medical-184","text":"mi serve la ricetta di ferro, è finita","style":"as-written","entities":[]}
+{"id":"medical-185","text":"levotiroxina, una compressa dopo cena","style":"lower","entities":[]}
+{"id":"medical-186","text":"terapia prescritta: ramipril per insufficienza renale.","style":"lower","entities":[]}
+{"id":"medical-187","text":"artrite reumatoide: l'esenzione vale anche per le analisi?","style":"lower","entities":[]}
+{"id":"medical-188","text":"la nonna ha sinusite e prende levotiroxina la mattina","style":"lower","entities":[]}
+{"id":"medical-189","text":"si possono prendere insieme insulina e azitromicina?","style":"lower","entities":[]}
+{"id":"medical-190","text":"referto: celiachia in fase iniziale","style":"lower","entities":[]}
+{"id":"medical-191","text":"Allergia a sertralina, segnatelo per favore","style":"as-written","entities":[]}
+{"id":"medical-192","text":"per diabete di tipo 2 meglio vitamina D o levotiroxina?","style":"as-written","entities":[]}
+{"id":"medical-193","text":"insulina mi dà sonnolenza, è normale?","style":"as-written","entities":[]}
+{"id":"medical-194","text":"oggetto: rinnovo piano terapeutico per asma","style":"lower","entities":[]}
+{"id":"medical-195","text":"cistite e gravidanza, ci sono rischi con pantoprazolo?","style":"as-written","entities":[]}
+{"id":"medical-196","text":"il dosaggio di bisoprololo è da 500 mg o da 1000?","style":"lower","entities":[]}
+{"id":"medical-197","text":"posso prendere cortisone se ho psoriasi?","style":"lower","entities":[]}
+{"id":"medical-198","text":"ho insufficienza renale e il medico mi ha dato metotrexato","style":"lower","entities":[]}
+{"id":"medical-199","text":"soffro di sinusite da anni, che faccio?","style":"lower","entities":[]}
+{"id":"medical-200","text":"da ieri ho smesso omeprazolo e la sclerosi multipla è peggiorata","style":"lower","entities":[]}
+{"id":"medical-201","text":"con osteoporosi posso fare il vaccino?","style":"lower","entities":[]}
+{"id":"medical-202","text":"cardioaspirina, una compressa dopo cena","style":"as-written","entities":[]}
+{"id":"medical-203","text":"terapia prescritta: vitamina d per sclerosi multipla.","style":"lower","entities":[]}
+{"id":"medical-204","text":"osteoporosi: l'esenzione vale anche per le analisi?","style":"as-written","entities":[]}
+{"id":"medical-205","text":"la nonna ha emicrania e prende warfarin la mattina","style":"as-written","entities":[]}
+{"id":"medical-206","text":"si possono prendere insieme ferro e levotiroxina?","style":"lower","entities":[]}
+{"id":"medical-207","text":"Referto: cistite in fase iniziale","style":"as-written","entities":[]}
+{"id":"medical-208","text":"Allergia a azitromicina, segnatelo per favore","style":"as-written","entities":[]}
+{"id":"medical-209","text":"per celiachia meglio furosemide o insulina?","style":"lower","entities":[]}
+{"id":"medical-210","text":"amoxicillina mi dà sonnolenza, è normale?","style":"as-written","entities":[]}
+{"id":"medical-211","text":"emicrania e gravidanza, ci sono rischi con metotrexato?","style":"as-written","entities":[]}
+{"id":"medical-212","text":"ho saltato una dose di warfarin","style":"lower","entities":[]}
+{"id":"medical-213","text":"il dosaggio di vitamina d è da 500 mg o da 1000?","style":"lower","entities":[]}
+{"id":"medical-214","text":"posso prendere ferro se ho tiroidite di hashimoto?","style":"lower","entities":[]}
+{"id":"medical-215","text":"ho sinusite e il medico mi ha dato ferro","style":"as-written","entities":[]}
+{"id":"medical-216","text":"cortisone va presa a stomaco pieno?","style":"lower","entities":[]}
+{"id":"medical-217","text":"soffro di epatite b da anni, che faccio?","style":"lower","entities":[]}
+{"id":"medical-218","text":"da ieri ho smesso melatonina e la sinusite è peggiorata","style":"lower","entities":[]}
+{"id":"medical-219","text":"Con emicrania posso fare il vaccino?","style":"as-written","entities":[]}
+{"id":"medical-220","text":"mi serve la ricetta di paracetamolo, è finita","style":"lower","entities":[]}
+{"id":"medical-221","text":"terapia prescritta: eparina per insufficienza renale.","style":"lower","entities":[]}
+{"id":"medical-222","text":"la nonna ha emicrania e prende bisoprololo la mattina","style":"as-written","entities":[]}
+{"id":"medical-223","text":"si possono prendere insieme amlodipina e cardioaspirina?","style":"as-written","entities":[]}
+{"id":"medical-224","text":"referto: malattia di alzheimer in fase iniziale","style":"lower","entities":[]}
+{"id":"medical-225","text":"per glaucoma meglio eparina o furosemide?","style":"lower","entities":[]}
+{"id":"medical-226","text":"metformina mi dà sonnolenza, è normale?","style":"as-written","entities":[]}
+{"id":"medical-227","text":"oggetto: rinnovo piano terapeutico per fibromialgia","style":"lower","entities":[]}
+{"id":"medical-228","text":"emicrania e gravidanza, ci sono rischi con amoxicillina?","style":"lower","entities":[]}
+{"id":"medical-229","text":"ho saltato una dose di atorvastatina","style":"lower","entities":[]}
+{"id":"medical-230","text":"posso prendere sertralina se ho celiachia?","style":"lower","entities":[]}
+{"id":"medical-231","text":"ho fuoco di sant'antonio e il medico mi ha dato pantoprazolo","style":"lower","entities":[]}
+{"id":"medical-232","text":"amlodipina va presa a stomaco pieno?","style":"lower","entities":[]}
+{"id":"medical-233","text":"soffro di fuoco di Sant'Antonio da anni, che faccio?","style":"as-written","entities":[]}
+{"id":"medical-234","text":"da ieri ho smesso cetirizina e la artrite reumatoide è peggiorata","style":"lower","entities":[]}
+{"id":"medical-235","text":"Con gastrite posso fare il vaccino?","style":"as-written","entities":[]}
+{"id":"medical-236","text":"mi serve la ricetta di metotrexato, è finita","style":"lower","entities":[]}
+{"id":"medical-237","text":"Terapia prescritta: metotrexato per ipotiroidismo.","style":"as-written","entities":[]}
+{"id":"medical-238","text":"glaucoma: l'esenzione vale anche per le analisi?","style":"as-written","entities":[]}
+{"id":"medical-239","text":"la nonna ha ernia iatale e prende amoxicillina la mattina","style":"lower","entities":[]}
+{"id":"medical-240","text":"si possono prendere insieme cortisone e nimesulide?","style":"lower","entities":[]}
+{"id":"medical-241","text":"Referto: osteoporosi in fase iniziale","style":"as-written","entities":[]}
+{"id":"medical-242","text":"allergia a bisoprololo, segnatelo per favore","style":"lower","entities":[]}
+{"id":"medical-243","text":"per anemia meglio metotrexato o insulina?","style":"lower","entities":[]}
+{"id":"medical-244","text":"pantoprazolo mi dà sonnolenza, è normale?","style":"as-written","entities":[]}
+{"id":"medical-245","text":"Oggetto: rinnovo piano terapeutico per ernia iatale","style":"as-written","entities":[]}
+{"id":"medical-246","text":"allergia al nichel e gravidanza, ci sono rischi con warfarin?","style":"as-written","entities":[]}
+{"id":"medical-247","text":"il dosaggio di pantoprazolo è da 500 mg o da 1000?","style":"as-written","entities":[]}
+{"id":"medical-248","text":"posso prendere lorazepam se ho fibromialgia?","style":"as-written","entities":[]}
+{"id":"medical-249","text":"ho osteoporosi e il medico mi ha dato salbutamolo","style":"lower","entities":[]}
+{"id":"medical-250","text":"levotiroxina va presa a stomaco pieno?","style":"lower","entities":[]}
+{"id":"medical-251","text":"soffro di emicrania da anni, che faccio?","style":"lower","entities":[]}
+{"id":"medical-252","text":"Da ieri ho smesso vitamina D e la sclerosi multipla è peggiorata","style":"as-written","entities":[]}
+{"id":"medical-253","text":"paracetamolo, una compressa dopo cena","style":"as-written","entities":[]}
+{"id":"medical-254","text":"terapia prescritta: insulina per cistite.","style":"lower","entities":[]}
+{"id":"medical-255","text":"sindrome del tunnel carpale: l'esenzione vale anche per le analisi?","style":"lower","entities":[]}
+{"id":"medical-256","text":"la nonna ha artrite reumatoide e prende levotiroxina la mattina","style":"lower","entities":[]}
+{"id":"medical-257","text":"si possono prendere insieme levotiroxina e metformina?","style":"lower","entities":[]}
+{"id":"medical-258","text":"referto: insufficienza renale in fase iniziale","style":"lower","entities":[]}
+{"id":"medical-259","text":"allergia a salbutamolo, segnatelo per favore","style":"lower","entities":[]}
+{"id":"medical-260","text":"per morbo di Parkinson meglio cetirizina o acido folico?","style":"as-written","entities":[]}
+{"id":"medical-261","text":"cetirizina mi dà sonnolenza, è normale?","style":"lower","entities":[]}
+{"id":"medical-262","text":"oggetto: rinnovo piano terapeutico per epatite b","style":"lower","entities":[]}
+{"id":"medical-263","text":"tiroidite di Hashimoto e gravidanza, ci sono rischi con sertralina?","style":"as-written","entities":[]}
+{"id":"medical-264","text":"ho saltato una dose di melatonina","style":"as-written","entities":[]}
+{"id":"medical-265","text":"il dosaggio di azitromicina è da 500 mg o da 1000?","style":"lower","entities":[]}
+{"id":"medical-266","text":"posso prendere acido folico se ho insufficienza renale?","style":"as-written","entities":[]}
+{"id":"medical-267","text":"ho febbre da fieno e il medico mi ha dato warfarin","style":"lower","entities":[]}
+{"id":"medical-268","text":"soffro di artrite reumatoide da anni, che faccio?","style":"as-written","entities":[]}
+{"id":"medical-269","text":"Da ieri ho smesso levotiroxina e la glaucoma è peggiorata","style":"as-written","entities":[]}
+{"id":"medical-270","text":"Con morbo di Crohn posso fare il vaccino?","style":"as-written","entities":[]}
+{"id":"medical-271","text":"metformina, una compressa dopo cena","style":"as-written","entities":[]}
+{"id":"medical-272","text":"terapia prescritta: bisoprololo per sindrome del tunnel carpale.","style":"lower","entities":[]}
+{"id":"medical-273","text":"allergia al nichel: l'esenzione vale anche per le analisi?","style":"as-written","entities":[]}
+{"id":"medical-274","text":"la nonna ha glaucoma e prende furosemide la mattina","style":"as-written","entities":[]}
+{"id":"medical-275","text":"si possono prendere insieme metotrexato e ibuprofene?","style":"as-written","entities":[]}
+{"id":"medical-276","text":"referto: ernia iatale in fase iniziale","style":"lower","entities":[]}
+{"id":"medical-277","text":"allergia a cardioaspirina, segnatelo per favore","style":"lower","entities":[]}
+{"id":"medical-278","text":"per osteoporosi meglio lorazepam o nimesulide?","style":"lower","entities":[]}
+{"id":"medical-279","text":"asma e gravidanza, ci sono rischi con amoxicillina?","style":"lower","entities":[]}
+{"id":"medical-280","text":"ho saltato una dose di cetirizina","style":"as-written","entities":[]}
+{"id":"medical-281","text":"il dosaggio di paracetamolo è da 500 mg o da 1000?","style":"as-written","entities":[]}
+{"id":"medical-282","text":"posso prendere azitromicina se ho gastrite?","style":"as-written","entities":[]}
+{"id":"medical-283","text":"ho bronchite e il medico mi ha dato tachipirina","style":"as-written","entities":[]}
+{"id":"medical-284","text":"amoxicillina va presa a stomaco pieno?","style":"as-written","entities":[]}
+{"id":"medical-285","text":"Da ieri ho smesso clopidogrel e la celiachia è peggiorata","style":"as-written","entities":[]}
+{"id":"medical-286","text":"bisoprololo, una compressa dopo cena","style":"lower","entities":[]}
+{"id":"medical-287","text":"terapia prescritta: amoxicillina per osteoporosi.","style":"lower","entities":[]}
+{"id":"medical-288","text":"la nonna ha sindrome di sjögren e prende cetirizina la mattina","style":"lower","entities":[]}
+{"id":"medical-289","text":"si possono prendere insieme eparina e furosemide?","style":"lower","entities":[]}
+{"id":"medical-290","text":"Referto: fibrillazione atriale in fase iniziale","style":"as-written","entities":[]}
+{"id":"medical-291","text":"Allergia a salbutamolo, segnatelo per favore","style":"as-written","entities":[]}
+{"id":"medical-292","text":"per morbo di parkinson meglio pantoprazolo o eparina?","style":"lower","entities":[]}
+{"id":"medical-293","text":"nimesulide mi dà sonnolenza, è normale?","style":"lower","entities":[]}
+{"id":"medical-294","text":"Oggetto: rinnovo piano terapeutico per sinusite","style":"as-written","entities":[]}
+{"id":"medical-295","text":"diabete di tipo 2 e gravidanza, ci sono rischi con cetirizina?","style":"as-written","entities":[]}
+{"id":"medical-296","text":"posso prendere pantoprazolo se ho asma?","style":"lower","entities":[]}
+{"id":"medical-297","text":"ho fibromialgia e il medico mi ha dato tachipirina","style":"lower","entities":[]}
+{"id":"medical-298","text":"Da ieri ho smesso furosemide e la emicrania è peggiorata","style":"as-written","entities":[]}
+{"id":"medical-299","text":"Con bronchite posso fare il vaccino?","style":"as-written","entities":[]}

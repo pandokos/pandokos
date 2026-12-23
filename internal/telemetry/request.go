@@ -271,6 +271,8 @@ type instruments struct {
 	upgradePending, installationDEK, identityLegacy metric.Int64Gauge
 	organizationKeysPending                         metric.Int64Gauge
 	legacyTokens, organizationEvents                metric.Int64Counter
+	recognizerRequests                              metric.Int64Counter
+	recognizerDur                                   metric.Float64Histogram
 
 	mu   sync.RWMutex
 	sets map[setKey]metric.MeasurementOption // the options of the attribute sets seen, kept boxed once
@@ -316,6 +318,8 @@ func newInstruments(k *maker) *instruments {
 	in.brokerEchoes = k.int64Counter(nameBrokerEchoes)
 	in.brokerToken = k.float64Histogram(nameBrokerToken)
 	in.brokerConsents = k.int64Counter(nameBrokerConsents)
+	in.recognizerRequests = k.int64Counter(nameRecognizerRequests)
+	in.recognizerDur = k.float64Histogram(nameRecognizerDuration)
 	return in
 }
 

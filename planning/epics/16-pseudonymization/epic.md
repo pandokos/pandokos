@@ -1,7 +1,7 @@
 ---
 id: EPIC-16
 title: Pseudonymization
-status: todo
+status: in-progress
 release: v0.7
 depends_on: [EPIC-14, EPIC-13]
 ---
@@ -75,8 +75,8 @@ The riskiest part, and the only one that adds something to the installation.
 600 MB, 100 ms for a chat message and 1 s for 1,500 new characters. Names were at 94.5% in the experiments. If the gate is missed, the
 maintainer decides before 16.2 is designed: more rules, the alternative model, or a stated lower figure.
 
-**Needed from people**: someone other than the author of the rules checks a sample of the corpus and writes the
-messages of the last measurement.
+**No second person** (maintainer, 2026-12-23): nobody other than the project can check a sample of the corpus and write the
+messages of the last measurement. The sprint does both, apart from the rules, and its result is the accepted outcome.
 
 Requirements: PSN-12; PSN-09 (the recognizer).
 

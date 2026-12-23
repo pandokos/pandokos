@@ -20,6 +20,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization"
 )
 
 // moduleEventTypes returns the event types that the modules declare: those a tenant's destinations can
@@ -74,7 +75,11 @@ func (p *process) moduleOptions() composition.Options {
 	if cfg.Pricing.Refresh.Enabled {
 		o.Refresh = gwadmin.RefreshOptions{Enabled: true, URL: cfg.Pricing.Refresh.ParsedURL.String(), Fetch: p.fetchPrices}
 	}
-	return composition.Options{Gateway: o, Broker: credentialbroker.Options{PrivateNetworks: cfg.CredentialBroker.PrivateNetworks, RedirectURI: cfg.CredentialBroker.RedirectURI(),
+	var ps pseudonymization.Options
+	if p.recognizer != nil {
+		ps.Recognizer = p.recognizer.client
+	}
+	return composition.Options{Pseudonymization: ps, Gateway: o, Broker: credentialbroker.Options{PrivateNetworks: cfg.CredentialBroker.PrivateNetworks, RedirectURI: cfg.CredentialBroker.RedirectURI(),
 		CallRecordRetention: time.Duration(cfg.CredentialBroker.Call.RecordRetention)}}
 }
 

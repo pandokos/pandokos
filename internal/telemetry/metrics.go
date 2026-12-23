@@ -61,6 +61,8 @@ type Sources struct {
 	// Cell is M77: the last count of "cell-pin-check" of a silo cell; ok is false in a pool cell and before the
 	// first count, and the instrument is then left out (sprint 8.3, section 5.2).
 	Cell func() (otherTenants int64, ok bool)
+	// Recognizer is the state of the recognizer (M90); nil without one.
+	Recognizer func() RecognizerStats
 }
 
 // InstrumentSpec describes one instrument of the catalogue (the table of the metrics reference).

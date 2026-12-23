@@ -152,6 +152,15 @@ docker compose -f compose.yaml -f observability/compose.yaml up -d --wait
   volumes too). Stopping the collector only is harmless: Pandokos logs `metric export failing` and goes
   on.
 
+## The recognizer override
+
+`deploy/compose/recognizer/` adds the optional [recognizer of personal data](recognizer.md#installing-it-with-compose)
+on a network of its own with no route out:
+
+```sh
+docker compose -f compose.yaml -f recognizer/compose.yaml up -d --wait
+```
+
 ## What the choices are, and why
 
 | Concern | Choice |

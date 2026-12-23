@@ -1,0 +1,5 @@
+go test fuzz v1
+string("MARIO DE LUCA\n12/03 \U0001F600 dell\u2019olio")
+int(0)
+int(13)
+float64(0.99)

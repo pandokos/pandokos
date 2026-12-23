@@ -1,0 +1,486 @@
+{
+ "first": [
+  {
+   "name": "Gioia",
+   "tags": [
+    "common"
+   ]
+  },
+  {
+   "name": "Serena",
+   "tags": [
+    "common"
+   ]
+  },
+  {
+   "name": "Perla",
+   "tags": [
+    "common"
+   ]
+  },
+  {
+   "name": "Felice",
+   "tags": [
+    "common"
+   ]
+  },
+  {
+   "name": "Costante",
+   "tags": [
+    "common"
+   ]
+  },
+  {
+   "name": "Vittoria",
+   "tags": [
+    "common"
+   ]
+  },
+  {
+   "name": "Ambra",
+   "tags": [
+    "common"
+   ]
+  },
+  {
+   "name": "Stella",
+   "tags": [
+    "common"
+   ]
+  },
+  {
+   "name": "Dmytro",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Fatou",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Mihaela",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Youssef",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Nadezhda",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Jiawei",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Kofi",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Priyanka",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Ale",
+   "tags": [
+    "nick"
+   ]
+  },
+  {
+   "name": "Peppe",
+   "tags": [
+    "nick"
+   ]
+  },
+  {
+   "name": "Titti",
+   "tags": [
+    "nick"
+   ]
+  },
+  {
+   "name": "Lollo",
+   "tags": [
+    "nick"
+   ]
+  },
+  {
+   "name": "Manu",
+   "tags": [
+    "nick"
+   ]
+  },
+  {
+   "name": "Cate",
+   "tags": [
+    "nick"
+   ]
+  },
+  {
+   "name": "Riccardo",
+   "tags": []
+  },
+  {
+   "name": "Ornella",
+   "tags": []
+  },
+  {
+   "name": "Giacomo",
+   "tags": []
+  },
+  {
+   "name": "Loredana",
+   "tags": []
+  },
+  {
+   "name": "Edoardo",
+   "tags": []
+  },
+  {
+   "name": "Simona",
+   "tags": []
+  },
+  {
+   "name": "Umberto",
+   "tags": []
+  },
+  {
+   "name": "Marcella",
+   "tags": []
+  },
+  {
+   "name": "Fabrizio",
+   "tags": []
+  },
+  {
+   "name": "Antonella",
+   "tags": []
+  },
+  {
+   "name": "Ettore",
+   "tags": []
+  },
+  {
+   "name": "Noemi",
+   "tags": []
+  },
+  {
+   "name": "Gennaro",
+   "tags": []
+  },
+  {
+   "name": "Assunta",
+   "tags": []
+  },
+  {
+   "name": "Samuele",
+   "tags": []
+  },
+  {
+   "name": "Ludovica",
+   "tags": []
+  },
+  {
+   "name": "Corrado",
+   "tags": []
+  },
+  {
+   "name": "Rosalba",
+   "tags": []
+  }
+ ],
+ "last": [
+  {
+   "name": "Dell'Acqua",
+   "tags": [
+    "particle"
+   ]
+  },
+  {
+   "name": "De Vito",
+   "tags": [
+    "particle"
+   ]
+  },
+  {
+   "name": "D'Amore",
+   "tags": [
+    "particle"
+   ]
+  },
+  {
+   "name": "Lo Presti",
+   "tags": [
+    "particle"
+   ]
+  },
+  {
+   "name": "Di Girolamo",
+   "tags": [
+    "particle"
+   ]
+  },
+  {
+   "name": "Hoxha",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Popescu",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Diallo",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Shevchuk",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Bouzid",
+   "tags": [
+    "foreign"
+   ]
+  },
+  {
+   "name": "Ferrante",
+   "tags": []
+  },
+  {
+   "name": "Zanella",
+   "tags": []
+  },
+  {
+   "name": "Bertolini",
+   "tags": []
+  },
+  {
+   "name": "Carboni",
+   "tags": []
+  },
+  {
+   "name": "Pellegrino",
+   "tags": []
+  },
+  {
+   "name": "Vitale",
+   "tags": []
+  },
+  {
+   "name": "Tagliaferri",
+   "tags": []
+  },
+  {
+   "name": "Nardi",
+   "tags": []
+  },
+  {
+   "name": "Cocco",
+   "tags": []
+  },
+  {
+   "name": "Grassi",
+   "tags": []
+  },
+  {
+   "name": "Quaranta",
+   "tags": []
+  },
+  {
+   "name": "Scarpa",
+   "tags": []
+  },
+  {
+   "name": "Locatelli",
+   "tags": []
+  },
+  {
+   "name": "Murgia",
+   "tags": []
+  },
+  {
+   "name": "Fumagalli",
+   "tags": []
+  }
+ ],
+ "streets": [
+  "via della Fornace",
+  "via Luigi Settembrini",
+  "via 2 Giugno",
+  "viale delle Magnolie",
+  "viale Trento",
+  "piazza del Popolo",
+  "piazza Santa Lucia",
+  "corso Mazzini",
+  "corso Cavallotti",
+  "largo dei Tessitori",
+  "largo Santa Chiara",
+  "vicolo del Pozzo",
+  "strada Vecchia del Mulino",
+  "contrada Serra Alta",
+  "località Poggio ai Pini"
+ ],
+ "towns": [
+  "Milano",
+  "Perugia",
+  "Foggia",
+  "L'Aquila",
+  "Ivrea",
+  "Sulmona",
+  "Modica",
+  "Castelfranco Veneto"
+ ],
+ "person": [
+  "Salve sono {P}, ieri ho lasciato la giacca da voi in sala d'attesa mi sa",
+  "buongiorno avrei una visita domattina a nome {P} ma ho la febbre, che faccio vengo lo stesso?",
+  "{P} risulta tra gli iscritti? perché a me la conferma nn è mai arrivata",
+  "mi scusi eh ma il contratto è ancora intestato a {P} che non abita più qui da due anni",
+  "Il pacco l'ha firmato un tale {P}, io non so chi sia",
+  "ho fatto il bonifico adesso, nella causale ho messo {P} e il numero dell'ordine",
+  "no guardi c'è un errore, sulla ricevuta avete scritto un altro nome, io mi chiamo {P}",
+  "Prenotazione per 4 stasera alle 21, {P}. Se si può fuori meglio",
+  "allora ricapitolo: la chiave ce l'ha {P}, il contatore è nel sottoscala, il cane non morde",
+  "può girare la pratica a {P} dell'ufficio tecnico? grazie mille",
+  "Firmato {P}, un cliente molto ma molto arrabbiato",
+  "eh niente, {P} mi ha detto di scrivere qua perché al telefono non risponde nessuno",
+  "quando chiamate in sala dite {P} per intero che c'è un'altra persona con lo stesso cognome",
+  "Vi mando la delega di {P} così passo io a ritirare gli esami",
+  "ma scusate la lavatrice la porta {P} o un altro corriere? no perché l'ultima volta è stato un disastro",
+  "{P}, interno 5, segnalo che l'ascensore è fermo da sabato",
+  "sto cercando {P}, lavora ancora lì da voi?",
+  "Le confermo i due nominativi per il corso sicurezza: {P} e {P}",
+  "buonasera, a chi devo intestare l'assegno della caparra, a {P} o all'agenzia?",
+  "grazie di tutto siete stati gentilissimi, a presto. {P}",
+  "è la terza volta che scrivo!!! la pratica è quella di {P}, aperta a settembre",
+  "come testimone metta pure {P}, ha visto tutto dal balcone",
+  "mia suocera dice che il preventivo glielo aveva fatto {P} l'anno scorso e costava la metà",
+  "Oggetto: disdetta palestra. Il sottoscritto {P} chiede di non rinnovare l'abbonamento",
+  "vabbè dai segni {P} per le dieci e mezza, poi se tarda pazienza",
+  "ciao sono {G}, quella cosa di ieri poi l'hai sistemata?",
+  "{G} mi sa che oggi non ce la fa, ha perso il treno",
+  "uè {G} ma le chiavi del furgone dove stanno",
+  "ho parlato stamattina con {G} al banco e mi ha detto che il pezzo arrivava in giornata, invece ancora niente",
+  "Domenica festeggiamo {G}, ci servirebbe una torta per una quindicina di persone",
+  "senti {G}, il rubinetto gocciola di nuovo, non è che puoi fare un salto?",
+  "si può spostare la lezione di {G} al giovedì? al martedì adesso ha nuoto",
+  "no aspetta non era {G}, era l'altra persona con gli occhiali",
+  "Ok perfetto ci vediamo lì. {G}",
+  "di solito mi taglia i capelli {G}, sabato c'è?",
+  "{G} e {G} dormono nella stessa camera, quindi bastano due stanze in tutto",
+  "mannaggia ho dato il numero sbagliato a {G}, se chiama glielo dite voi?",
+  "per la merenda di {G} niente frutta secca mi raccomando",
+  "da ieri {G} ha la tosse e non mangia quasi niente, che dite veniamo oggi?",
+  "Che poi {G} me l'aveva detto di non fidarmi del preventivo a voce",
+  "il compleanno di {G} cade di lunedì, voi il lunedì siete chiusi giusto?",
+  "passa {G} verso le sei a prendere la teglia, è già pagata",
+  "grazie {G}!! mi hai salvato la giornata",
+  "aggiungete pure {G} al gruppo che così sente anche gli orari",
+  "boh io ho chiesto a {G} e pure lì nessuno sa niente della riunione",
+  "Buongiorno, famiglia {S}, terzo piano. Stanotte l'acqua veniva giù dal soffitto",
+  "dott. {S} mi perdoni il disturbo, le analisi le porto direttamente lunedì?",
+  "l'avvocato {S} aveva detto entro venerdì, oggi è mercoledì e tutto tace",
+  "sul citofono c'è scritto {S} ma suoni forte che è mezzo rotto",
+  "chiedevo se la signora {S} riceve anche di sabato mattina",
+  "Tavolo {S}, siamo diventati sei invece di cinque",
+  "il ragioniere, come si chiama, {S}, può richiamarmi dopo pranzo?",
+  "ditta {S}, siamo sotto col camion, chi ci apre il cancello?",
+  "ma il geom. {S} viene lui o manda qualcuno",
+  "gli {S} del piano di sopra spostano i mobili a mezzanotte, non se ne può più",
+  "a scuola la chiamano tutti prof {S}, il nome di battesimo non lo so proprio",
+  "Fattura 212 {S}: manca lo sconto che avevamo concordato",
+  "è passato l'ing. {S} con {G}, hanno fatto le foto alla crepa e sono andati via",
+  "la maestra {S} dice che {G} deve portare il grembiule nuovo",
+  "mio cognato di cognome fa {S}, provate a cercare così che magari esce"
+ ],
+ "address": [
+  "il divano va portato in {A}, attenzione che la scala è stretta",
+  "Buongiorno abito in {A} e da stamattina non c'è luce in tutto il palazzo",
+  "{A}. Suonate due volte che il campanello fa i capricci",
+  "mi sono trasferito, il nuovo indirizzo sarebbe {A}",
+  "ma per arrivare in {A} conviene uscire dalla tangenziale o passo dal centro?",
+  "ho messo in vendita un trilocale in {A}, mi fate una valutazione?",
+  "Ma scusi se io sto in {A} perché il pacco è finito dall'altra parte della città",
+  "taxi per le 5 e 40 di mattina, {A}, abbiamo tre valigie grosse",
+  "sulla bolletta c'è {A} che è quello vecchio, va cambiato",
+  "La raccomandata speditela in {A}, non in ufficio per favore",
+  "c'è una perdita d'acqua in strada proprio in {A}, sta diventando un lago",
+  "residenza {A}, domicilio uguale",
+  "l'appartamento che ho visto sul sito, quello in {A}, è ancora libero?",
+  "venite pure col furgone, {A}, c'è il passo carrabile e potete entrare",
+  "niente il navigatore non lo trova: {A}, dopo il benzinaio a destra",
+  "il sopralluogo lo facciamo in {A} alle tre, porti il metro",
+  "allora scrivo qui così resta: {A}. è la casa di mia mamma, lei è sempre dentro",
+  "oh ma il tecnico è andato in {A}? perché qui non si è visto nessuno",
+  "Per il rinfresco servono 40 sedie, consegna in {A} entro mezzogiorno",
+  "Il condominio di {A} non ha ancora ricevuto il verbale dell'assemblea",
+  "da settembre affitto una stanza in {A}, spese comprese, solo studenti",
+  "si è rotta la serranda del garage, siamo in {A}, quanto prendete per l'uscita?",
+  "fate consegne anche fuori zona? io sarei in {A}",
+  "vorrei far mettere il contatore del gas in {A}, da dove comincio",
+  "Indirizzo giusto {A}, quello di prima l'ha scritto il correttore a caso"
+ ],
+ "none": [
+  "a che ora chiudete oggi?",
+  "Il Comune dice una cosa e le Poste un'altra, io non ci capisco più niente",
+  "si può pagare con la carta o solo contanti",
+  "mi è arrivato il frigo ammaccato sul fianco, voglio il cambio non lo sconto",
+  "Buon Natale a tutto lo Staff e grazie della pazienza!",
+  "quanto viene rifare il bagno piccolo, così a occhio",
+  "oh finalmente una risposta, erano tre giorni che scrivevo",
+  "Il modulo ISEE lo devo portare stampato oppure basta la foto?",
+  "la caldaia fa un rumore strano tipo una moka quando parte",
+  "Per Ferragosto siete aperti o fate il ponte?",
+  "avete la stessa scarpa nel 41? quella blu, non quella nera",
+  "domenica piove quindi l'escursione la rimandiamo dai",
+  "Ho aperto la app e mi dice Errore Interno, che devo fare",
+  "il cane del vicino abbaia dalle sei, ma si può?",
+  "posso prendere il paracetamolo se sto già facendo l'antibiotico?",
+  "ho finito la metformina e la ricetta è scaduta ieri, si riesce a rinnovarla?",
+  "da quando prendo la levotiroxina dormo malissimo, è normale?",
+  "Mi hanno trovato la celiachia a quarant'anni, avete il menù adatto?",
+  "L'Ibuprofene a stomaco vuoto meglio di no vero",
+  "con la psoriasi posso fare la tinta oppure mi rovino la testa",
+  "soffro di ipertensione, la sauna me la sconsigliate?",
+  "l'amoxicillina va tenuta in frigo una volta aperta?",
+  "Il Diabete di tipo 2 rientra nell'esenzione o devo fare un'altra domanda?",
+  "dopo il fuoco di sant'Antonio quanto devo aspettare per il vaccino",
+  "Lunedì, Mercoledì e Venerdì vanno bene, gli altri giorni lavoro",
+  "il preventivo l'ho letto ma la voce Varie ed Eventuali da 300 euro che roba è",
+  "che faccio lo butto o si ripara? il motore gira ma non scarica",
+  "La Guardia Medica mi ha detto di sentire voi, voi mi dite di sentire loro. Bravi",
+  "vabbè lasci perdere ho risolto da me, bastava staccare e riattaccare la spina",
+  "mi sa che ho sbagliato chat, volevo scrivere all'idraulico"
+ ],
+ "long": [
+  "Oggetto: infiltrazione al secondo piano, di nuovo\n\nBuongiorno,\nscrivo a nome di {P1}, che in questi giorni è fuori per lavoro e mi ha chiesto di seguire la faccenda. L'appartamento è quello in {A1}, lo stesso della segnalazione di ottobre. Dopo il temporale di giovedì la macchia sul soffitto della cucina si è allargata e adesso l'intonaco viene via a pezzi, tanto che abbiamo dovuto spostare il tavolo e mettere due secchi per terra.\n\nA ottobre era venuto a vedere un vostro incaricato, {P2}, che aveva fatto le foto e aveva promesso una relazione entro due settimane. La relazione non è mai arrivata. Ho richiamato tre volte e ogni volta mi è stato risposto che la pratica era in lavorazione. Capisco che ci siano tante richieste, però qui parliamo di acqua che scende vicino a un lampadario, non di un graffio sulla porta delle scale.\n\nVi chiedo quindi tre cose. La prima, che qualcuno passi entro questa settimana, anche solo per dirci se possiamo accendere la luce senza rischi. La seconda, una copia della relazione di {S2}, se esiste. La terza, i dati dell'assicurazione del condominio, perché {G1} vorrebbe aprire il sinistro prima della fine del mese.\n\nPer l'accesso non c'è problema: le chiavi le ha {P3}, al piano terra, che è in casa quasi sempre tranne il mercoledì mattina. Se preferite avvisare prima, scrivete pure a questo indirizzo e giro io il messaggio a {G3}.\n\nResto in attesa di un riscontro, possibilmente questa volta con una data precisa e non con il solito vi faremo sapere.\n\nCordiali saluti e buona giornata",
+  "Ciao {G1},\nscusa se rispondo solo adesso ma è stata una settimana infernale, tra il trasloco del magazzino e la fiera non ho avuto un minuto libero.\n\nAllora, per il corso di ceramica le cose stanno così. Gli iscritti sono undici, ne manca uno per arrivare a dodici e partire senza rimetterci. {P2} ha confermato ieri sera e paga tutto insieme, mentre {P3} vuole prima fare una lezione di prova perché ha paura di non riuscire con gli orari del lavoro. Io direi di sì, tanto un posto al tornio c'è e la creta avanzata dell'anno scorso va comunque finita.\n\nIl problema vero è il forno. Il tecnico dice che la resistenza va cambiata e che il pezzo arriva dalla Germania, quindi se va bene tre settimane. Nel frattempo si potrebbe chiedere al laboratorio di {S4}, che ha il forno grande e lo usa solo nel fine settimana. So che tra voi due non corre buon sangue dopo la storia del mercatino, quindi se vuoi telefono io e tu ne resti fuori.\n\nUltima cosa, poi ti lascio in pace: la quota. L'anno scorso avevamo chiesto 180 euro con i materiali compresi e alla fine ci siamo stati dentro per un pelo. Con la luce che è aumentata io salirei a 200, spiegando bene che cosa comprende. {G2} mi ha già detto che per il gruppo venti euro in più non cambiano la vita, basta saperlo prima.\n\nFammi sapere entro domenica così lunedì mando il messaggio a tutti e chiudiamo le iscrizioni. E riposati un po', che l'ultima volta avevi una faccia!\n\nUn abbraccio,\n{P5}",
+  "Resoconto telefonata delle 10:20, durata circa dodici minuti.\n\nHa chiamato {P1} per la caldaia installata a marzo. Dice che da lunedì l'acqua calda arriva a singhiozzo e che sul display compare un codice, prima E4 e poi E9. Ha già provato a spegnere e riaccendere, senza risultato. In casa c'è una persona anziana, {P2}, quindi chiede di avere la precedenza rispetto agli altri interventi in lista.\n\nHo spiegato che i codici di quel tipo di solito dipendono dalla pressione e ho chiesto di leggere il manometro: segna 0,6, cioè troppo bassa. Al telefono abbiamo provato a caricare l'impianto dal rubinetto sotto la caldaia, la pressione è salita a 1,3 ma dopo cinque minuti era già scesa di nuovo. A questo punto è probabile che ci sia una perdita, forse sul tubo che passa dietro la lavatrice, dove a quanto pare il muro è umido da un pezzo.\n\nIl tono all'inizio era piuttosto nervoso, perché l'installatore, {S3}, non risponde da giorni al cellulare. Ho evitato commenti e ho detto che per la garanzia possiamo muoverci noi direttamente, basta la foto della fattura e del libretto. {G1} manderà tutto entro stasera, via messaggio.\n\nIntervento fissato per domani tra le 8 e le 10 in {A1}. Il citofono non funziona, bisogna chiamare quando si è sotto. Parcheggio possibile nel cortile interno, il cancello resta aperto fino alle nove.\n\nDa fare: avvisare il tecnico di portare il rilevatore di umidità e una valvola di scorta; preparare il modulo di garanzia; richiamare {S1} nel pomeriggio di domani per sapere se l'acqua calda è tornata stabile e se la pressione tiene.",
+  "allora ti scrivo com'è andata la telefonata con lo studio, così non me la dimentico\n\nmi ha risposto {G1} della segreteria, molto gentile devo dire, ma prima di arrivarci sono stato venti minuti ad ascoltare la musichetta. ho spiegato che la visita di controllo era fissata per il 14 e che nessuno mi aveva avvisato dello spostamento. lei o lui, dalla voce non ho capito bene, ha guardato sul computer e ha detto che la visita risultava a nome {P2} e non a nome {P3}, praticamente hanno scambiato le due schede. per questo il messaggio era andato a un altro numero\n\nho chiesto se adesso i referti sono a posto perché insomma, se scambiano i nomi non vorrei che avessero scambiato pure le analisi. mi ha messo in attesa un'altra volta, poi è tornata la voce e mi ha detto che il dott. {S4} ha ricontrollato di persona e che i referti sono giusti, era sbagliato solo l'appuntamento. ci credo? mah, diciamo di sì, però quando andiamo io la data di nascita sul foglio la guardo due volte\n\nil nuovo appuntamento è martedì alle 15 e 45, bisogna arrivare un quarto d'ora prima e portare la tessera sanitaria, l'impegnativa e gli esami vecchi. non serve il digiuno. se c'è da fare anche l'ecografia la fanno subito dopo, nella stanza accanto, e si paga tutto insieme alla cassa\n\nah, ho chiesto anche del parcheggio: quello dietro è chiuso per lavori, meglio lasciare la macchina al supermercato e fare due passi\n\nio martedì non ci sono, quindi accompagna {G5}. ho già avvisato lo studio che per il ritiro dei documenti c'è la delega firmata, e {S4} in ogni caso richiama lui se manca qualcosa. direi che è tutto, se mi viene in mente altro ti scrivo",
+  "{\n  \"tool\": \"cerca_ordini\",\n  \"stato\": \"ok\",\n  \"durata_ms\": 412,\n  \"filtri\": {\"periodo\": \"ultimi 30 giorni\", \"canale\": \"negozio online\", \"solo_aperti\": true},\n  \"totale\": 3,\n  \"risultati\": [\n    {\n      \"ordine\": \"ORD-20417\",\n      \"cliente\": \"{P1}\",\n      \"articolo\": \"Tavolo allungabile in rovere, 160 cm\",\n      \"importo\": 389.0,\n      \"valuta\": \"EUR\",\n      \"stato_ordine\": \"in consegna\",\n      \"indirizzo_consegna\": \"{A1}\",\n      \"note\": \"Chiamare prima di partire. Se non risponde nessuno lasciare tutto a {G2}, al piano rialzato.\"\n    },\n    {\n      \"ordine\": \"ORD-20433\",\n      \"cliente\": \"{P3}\",\n      \"articolo\": \"Lampada da terra, colore ottone\",\n      \"importo\": 74.5,\n      \"valuta\": \"EUR\",\n      \"stato_ordine\": \"reso richiesto\",\n      \"indirizzo_consegna\": null,\n      \"note\": \"Paralume rotto all'arrivo, foto ricevute. {S3} preferisce il rimborso e non la sostituzione, perché ha già comprato altro.\"\n    },\n    {\n      \"ordine\": \"ORD-20458\",\n      \"cliente\": \"{P4}\",\n      \"articolo\": \"Set di 6 sedie impilabili, verde salvia\",\n      \"importo\": 210.0,\n      \"valuta\": \"EUR\",\n      \"stato_ordine\": \"in attesa di pagamento\",\n      \"indirizzo_consegna\": null,\n      \"note\": \"Ritiro in negozio. Il bonifico risulta partito dal conto di {P5}, verificare la causale prima di sbloccare.\"\n    }\n  ],\n  \"avvisi\": [\n    \"Il corriere segnala ritardi di uno o due giorni per la neve.\",\n    \"Per i resi aperti da oltre 14 giorni serve l'approvazione del responsabile.\"\n  ],\n  \"prossima_pagina\": null\n}",
+  "Appunti riunione di condominio, brutta copia da sistemare\n\n- presenti 14 su 22, quindi in seconda convocazione siamo validi. Presiede {P1}, il verbale lo scrivo io\n- tetto: tre preventivi, il più basso è di 18.400 euro ma non comprende il ponteggio (!!). Si chiede di rifarlo completo, se no il confronto non ha senso\n- {S2} contesta la divisione per millesimi, dice che il box non va contato. Discussione lunga, voci alte, alla fine si rimanda e si sente un parere esterno\n- ascensore: fermo quattro volte in due mesi. La ditta va cambiata oppure bisogna farsi scalare il canone. Votazione: 11 favorevoli, 2 contrari, 1 astenuto\n- biciclette nell'androne: vanno tolte entro fine mese. {P3} propone di usare il locale vecchio delle caldaie, idea buona, prima però va svuotato e serve qualcuno col furgone\n- pulizia scale: lamentele sul secondo e sul terzo piano, il lunedì non passa nessuno. Parlare con l'impresa prima di cambiare\n- morosi: niente nomi nel verbale, solo il totale, che è 2.960 euro. La lettera di sollecito parte la settimana prossima\n- giardino: {G4} si offre di potare la siepe gratis, applausi. Il condominio paga i sacchi e lo smaltimento\n- cane del primo piano: abbaia quando è da solo. {G3} ci parla con calma, niente lettere per ora\n- luci delle cantine: mettere il sensore, spesa sotto i 200 euro, approvata senza voto\n- prossima riunione a febbraio, giovedì, ore 20:30, stessa sala della parrocchia. Portare 2 euro a testa per il riscaldamento\n\nDa fare io: mandare la bozza a {S1} entro venerdì, chiedere il preventivo nuovo, comprare la lampadina del pianerottolo che è bruciata da Pasqua"
+ ]
+}

@@ -303,6 +303,16 @@ linters:
           deny:
             - pkg: github.com/pandokos/pandokos/internal/modules
               desc: a module never imports another module; declare a port (ADR 0088)
+        pseudonymization-imports-no-other-module:
+          list-mode: lax
+          files:
+            - "**/internal/modules/pseudonymization/**"
+            - "!$test"
+          allow:
+            - github.com/pandokos/pandokos/internal/modules/pseudonymization
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal/modules
+              desc: a module never imports another module; declare a port (ADR 0088)
         llm-gateway-imports-no-other-module:
           list-mode: lax
           files:

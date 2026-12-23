@@ -114,6 +114,10 @@ var wantCatalogue = []want{
 	{"M87", "pandokos.broker.echo_removed", "C", "{header}", nil, "pandokos_broker_echo_removed_total"},
 	{"M88", "pandokos.broker.token.duration", "H", "s", []string{"pandokos.broker.grant", "pandokos.broker.token.outcome"}, "pandokos_broker_token_duration_seconds"},
 	{"M89", "pandokos.broker.consents", "C", "{consent}", []string{"pandokos.broker.consent.outcome"}, "pandokos_broker_consents_total"},
+	// Sprint 16.1 (T-1885): the recognizer. The unit of M90 is not part of the design.
+	{"M90", "pandokos.recognizer.up", "G", "{recognizer}", nil, "pandokos_recognizer_up"},
+	{"M91", "pandokos.recognizer.requests", "C", "{request}", []string{"pandokos.recognizer.outcome"}, "pandokos_recognizer_requests_total"},
+	{"M92", "pandokos.recognizer.duration", "H", "s", []string{"pandokos.recognizer.outcome"}, "pandokos_recognizer_duration_seconds"},
 }
 
 // wantByName indexes wantCatalogue.
@@ -166,6 +170,7 @@ func fullSources() telemetry.Sources {
 			return telemetry.LedgerStats{Written: 105, Rejected: 7, Unwritten: 3, Refused: 11, InUse: 13, Queued: 5}
 		},
 		LedgerLimit: 256,
+		Recognizer:  func() telemetry.RecognizerStats { return telemetry.RecognizerStats{Up: true} },
 		Egress: func() telemetry.EgressStats {
 			return telemetry.EgressStats{Blocked: map[string]int64{"private_address": 4, "scheme": 2}}
 		},

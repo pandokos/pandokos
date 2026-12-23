@@ -191,6 +191,36 @@ jobs:
           only-fixed: true
           output-format: table
 
+  recognizer-image:
+    if: github.repository == 'pandokos/pandokos'
+    runs-on: ubuntu-24.04
+    steps:
+      # There is an image to scan once a release carries its SBOM; from then on a failed pull fails the job.
+      - name: Resolve the released recognizer image
+        id: img
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          assets=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.prerelease | not) | .assets[].name')
+          if ! printf '%s\n' "$assets" | grep -qxF sbom-recognizer.spdx.json; then
+            echo "::notice::no release has the recognizer's image yet: nothing to scan"
+            exit 0
+          fi
+          docker pull ghcr.io/pandokos/pandokos-recognizer:latest
+          ref=$(docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/pandokos/pandokos-recognizer:latest)
+          echo "$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: Scan the released recognizer image
+        if: steps.img.outputs.ref != ''
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ steps.img.outputs.ref }}
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+
   settings:
     if: github.repository == 'pandokos/pandokos'
     runs-on: ubuntu-24.04

@@ -13,6 +13,9 @@ import (
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
+// recognizerOutcomes are the outcomes of a request to the recognizer (sprint 16.1, section 5.3).
+var recognizerOutcomes = []string{"ok", "too_large", "timeout", "unavailable", "overloaded", "blocked", "invalid_response", "contract_mismatch", "model_mismatch"}
+
 // errorCodes are the error codes of ADR 0020, the family.ErrorCode constants.
 var errorCodes = []string{
 	string(family.CodeUnauthenticated), string(family.CodeEndpointNotSupported), string(family.CodeRequestTooLarge),
@@ -43,6 +46,8 @@ func in(v string, list ...[]string) bool {
 // gave), or the credential ID the test gave on M9.
 func closedValue(instrument, key, value string, catalogue map[string]bool) bool {
 	switch key {
+	case "pandokos.recognizer.outcome":
+		return in(value, recognizerOutcomes)
 	case "http.request.method":
 		return in(value, []string{"GET", "POST", "HEAD", "PUT", "DELETE", "PATCH", "OPTIONS", "_OTHER"})
 	case "url.scheme":
