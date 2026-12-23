@@ -1185,11 +1185,12 @@ const lockOrganization = `-- name: LockOrganization :one
 SELECT id, name, display_name, state, max_tenants, billing_currency, created_at, updated_at, state_changed_at
   FROM pandokos.organization
  WHERE id = $1::uuid
-   FOR UPDATE
+   FOR NO KEY UPDATE
 `
 
-// Platform scope: reads an organization and locks its row for update until the transaction ends, so that two
-// changes of the organization (a rotation of its key) run one after the other.
+// Platform scope: reads an organization and locks its row until the transaction ends, so that two changes of the
+// organization (a rotation of its key) run one after the other. NO KEY: a writer of the organization's audit log
+// holds the head of the chain and asks for this row FOR KEY SHARE; FOR UPDATE would deadlock with it.
 func (q *Queries) LockOrganization(ctx context.Context, id string) (PandokosOrganization, error) {
 	row := q.db.QueryRow(ctx, lockOrganization, id)
 	var i PandokosOrganization

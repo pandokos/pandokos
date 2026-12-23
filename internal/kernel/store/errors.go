@@ -85,6 +85,10 @@ func IsUnavailable(err error) bool {
 	return strings.Contains(err.Error(), "failed to connect") || strings.Contains(err.Error(), "conn closed")
 }
 
+// IsDeadlock reports whether err is PostgreSQL ending the transaction to resolve a deadlock: nothing of it was
+// written, and the same transaction can be run again.
+func IsDeadlock(err error) bool { return SQLState(err) == "40P01" }
+
 // ErrorMessage returns the message of a database error, or "". It identifies what a trigger raised
 // when the error carries no constraint name.
 func ErrorMessage(err error) string {

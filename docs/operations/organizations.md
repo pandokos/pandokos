@@ -54,8 +54,9 @@ stay unique in the whole installation for now: a `409` on a name can reveal a na
 Who suspended a tenant matters. A tenant the organization suspended is reactivated by the organization. A tenant
 suspended by the platform (alone, or by suspending the organization) is not: the organization is answered
 `409 suspended_by_platform`, and the platform reactivates it. Any later change of state by someone else makes a
-suspension the platform's. The organization cancels a deletion it requested and not one the platform requested; after a
-cancelled deletion the tenant stays suspended. The deletion itself is the staged one of the
+suspension the platform's. The organization cancels a deletion it requested, with a key or as a signed-in user of the
+organization, whoever of the two asks, and not one the platform requested; after a cancelled deletion the tenant stays
+suspended. The deletion itself is the staged one of the
 [tenant deletion guide](tenant-deletion.md).
 
 ## 3. Suspending and deleting an organization

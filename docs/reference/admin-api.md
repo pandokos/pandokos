@@ -94,7 +94,7 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `idempotency_in_progress` | 409 | the first request with the key is still running (`Retry-After`) |
 | `idempotency_response_lost` | 409 | the first request succeeded and its response was not kept |
 | `internal` | 500 | an unexpected failure |
-| `unavailable` | 503 | the database cannot be reached |
+| `unavailable` | 503 | the database cannot be reached, or it ended the transaction to resolve a deadlock: nothing was written, repeat the request |
 
 ## Users, sessions and members (sprint 4.2)
 
