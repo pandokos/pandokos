@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -32,11 +33,28 @@ type consentBench struct {
 	*bench
 	apiURL string
 	extra  []string
+	// proxied lists the requests the proxy received.
+	proxied func() []*http.Request
+}
+
+// connects counts the tunnels the proxy was asked for towards the host of address.
+func (b *consentBench) connects(address string) (n int) {
+	b.t.Helper()
+	u, err := url.Parse(address)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	for _, r := range b.proxied() {
+		if r.Method == http.MethodConnect && r.Host == u.Host {
+			n++
+		}
+	}
+	return n
 }
 
 func newConsentBench(t *testing.T, extra ...string) *consentBench {
 	t.Helper()
-	proxy, _ := testutil.ConnectProxy(t)
+	proxy, proxied := testutil.ConnectProxy(t)
 	b := newBench(t, extra...)
 	cert, key, err := b.ca.Issue([]string{"localhost"}, []net.IP{net.ParseIP("127.0.0.1")}, time.Now().Add(-time.Minute), time.Now().Add(time.Hour))
 	if err != nil {
@@ -56,7 +74,7 @@ func newConsentBench(t *testing.T, extra ...string) *consentBench {
 	}
 	ca = append(ca, b.ca.CertPEM()...)
 	// The proxy dials the name, so the addresses name "localhost".
-	c := &consentBench{bench: b, apiURL: strings.Replace(tlsAPI.URL, "127.0.0.1", "localhost", 1)}
+	c := &consentBench{bench: b, proxied: proxied, apiURL: strings.Replace(tlsAPI.URL, "127.0.0.1", "localhost", 1)}
 	c.extra = append([]string{"PANDOKOS_CREDENTIAL_BROKER_OAUTH_PUBLIC_ORIGIN=" + publicOrigin, "PANDOKOS_UPSTREAM_PROXY_URL=" + proxy.String(),
 		"PANDOKOS_UPSTREAM_TLS_CA_FILE=" + writeFile(t, "upstream.pem", ca)}, extra...)
 	b.idp.RegisterRedirectURI(publicOrigin + "/-/oauth/callback")
@@ -141,6 +159,11 @@ func TestBrokerConsent(t *testing.T) {
 	if len(issued) == 0 || b.api.last(t).Get("Authorization") != "Bearer "+issued[len(issued)-1] {
 		t.Fatal("the call did not arrive with the token")
 	}
+	// The addresses of an application are public ones: the call to its base address and the token request are
+	// tunnelled through the proxy of the installation.
+	if b.connects(b.apiURL) == 0 || b.connects(b.idp.TokenURL()) == 0 {
+		t.Error("the base address or the token address of the application was not reached through the proxy")
+	}
 	b.cli(o.admin, "connection", "revoke-consent", "--tenant", o.tenant, "crm")
 	testutil.Eventually(t, 30*time.Second, "the revocation at the provider", func() bool { return len(b.idp.RevokeRequests()) == 1 })
 	expect(t, "after the revocation", b.get("/-/connections/crm/a", key), 409, "consent_required")
@@ -186,6 +209,11 @@ func TestBrokerTwoInstancesOneRefresh(t *testing.T) {
 	// A token of eight seconds is renewed once it is half used: at most one request per half lifetime.
 	if n := len(b.idp.TokenForms()) - requests; n < 1 || n > 6 {
 		t.Errorf("%d token requests in twenty seconds", n)
+	}
+	for _, p := range []string{b.proc.Stdout.String() + b.proc.Stderr.String(), second.Stdout.String() + second.Stderr.String()} {
+		if strings.Contains(p, `"outcome":"invalid_grant"`) {
+			t.Error("a replaced refresh token was sent again")
+		}
 	}
 	b.cli(o.admin, "connection", "revoke-consent", "--tenant", o.tenant, "crm")
 	testutil.Eventually(t, 30*time.Second, "the revocation", func() bool { return len(b.idp.RevokeRequests()) > 0 })
@@ -279,7 +307,12 @@ func TestBrokerConsentCanary(t *testing.T) {
 		return record(b.get("/-/connections/"+name+"/x", key)).status == 409
 	})
 	b.idp.SetTokenError(0, "")
-	b.consent(o, name)
+	again := b.signIn(b.start(o, name))
+	second, err := url.Parse(again)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record(b.get(again, ""))
 	b.cli(o.admin, "connection", "revoke-consent", "--tenant", o.tenant, name)
 	testutil.Eventually(t, 30*time.Second, "the revocation", func() bool { return len(b.idp.RevokeRequests()) > 0 })
 	for _, args := range [][]string{{"connection", "get", "--tenant", o.tenant, name}, {"connection", "applications", "--tenant", o.tenant},
@@ -288,7 +321,12 @@ func TestBrokerConsentCanary(t *testing.T) {
 	}
 	returned = append(returned, b.cli(o.orgKey, "organization", "oauth-application", "get", o.name, app))
 
-	values := []string{b.idp.ClientSecret(), described, code, state}
+	values := []string{b.idp.ClientSecret(), described, code, state, second.Query().Get("code"), second.Query().Get("state")}
+	for _, f := range b.idp.TokenForms() {
+		if v := f.Get("code_verifier"); v != "" {
+			values = append(values, v)
+		}
+	}
 	values = append(append(values, b.idp.IssuedRefresh()...), b.idp.Issued()...)
 	for _, v := range values {
 		if v == "" {
@@ -320,6 +358,31 @@ func TestBrokerConsentCanary(t *testing.T) {
 		"the return address": "zzreturn"} {
 		if strings.Contains(telemetry, v) {
 			t.Errorf("the telemetry names %s", what)
+		}
+	}
+	grants := map[string]bool{}
+	for line := range strings.SplitSeq(log, "\n") {
+		var fields map[string]any
+		if json.Unmarshal([]byte(line), &fields) != nil || fields["msg"] != "token request" {
+			continue
+		}
+		grant, _ := fields["grant"].(string)
+		grants[grant] = true
+		want := []string{"duration_ms", "grant", "level", "msg", "outcome", "request_id", "settled", "status", "time"}
+		if grant == "refresh_token" {
+			want = append(want, "rotated")
+		}
+		if grant != "revocation" { // sent by no request, so by no trace
+			want = append(want, "trace_id")
+		}
+		slices.Sort(want)
+		if got := slices.Sorted(maps.Keys(fields)); !slices.Equal(got, want) {
+			t.Errorf("a token request line of grant %q has the keys %v, want %v", grant, got, want)
+		}
+	}
+	for _, grant := range []string{"authorization_code", "refresh_token", "revocation"} {
+		if !grants[grant] {
+			t.Errorf("no line of a %s request", grant)
 		}
 	}
 	if !strings.Contains(metrics.String(), "pandokos.broker.consents") {
