@@ -327,6 +327,10 @@ or later, the forbidden class always refused, the check on the address dialled.
 | `http` | every address dialled is loopback or inside `local_networks` | S-7: "the loopback address or a private container network". A container network cannot be told from another host by its address, so the operator names it |
 | `https` | the certificate verifies against `tls.ca_file` (or the roots of the guard) **and** a client certificate is configured | S-7: "mutual TLS when it is on another host". Private addresses are accepted: the address is the operator's |
 
+**Unasked bytes** (added while building). Go's HTTP transport writes to the process log the first bytes a server sends
+outside an answer, so a faulty recognizer could put text there (PSN-09). This transport keeps no idle connection, reads
+nothing before its request is being written and speaks HTTP/1.1 only: one connection per request.
+
 **Probe.** A `serve` process with the gateway or the admin role and an `address` builds the client and asks
 `/v1/info` at start and every 30 s, in the background. **It is not a readiness check**: an account without protection
 must not feel a recognizer that is down (S-3), and a process out of rotation would be felt by all. The state is a
