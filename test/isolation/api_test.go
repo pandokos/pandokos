@@ -19,6 +19,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family/openai"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
@@ -39,6 +40,7 @@ type side struct {
 	inference  adminapi.VirtualKeyCreated // a key of a service account of its own, for the inference tests
 	cred       adminapi.Credential        // the default openai credential of the tenant
 	connection string                     // a connection of the credential broker (sprint 15.1), by name
+	org        *apitest.Organization      // the organization of the side
 
 	// The catalogue resources every side's params name (platform operations are called with a
 	// tenant key in these tests; the identifiers only have to exist).
@@ -72,7 +74,8 @@ func newSide(t *testing.T, api *apitest.API, name string) side {
 	var s side
 	// Each side is a tenant of an organization of its own: the issuers of an organization are for every tenant of it,
 	// and the isolation that these tests prove is between organizations as it is between tenants.
-	id, key := api.Organization(t, apitest.UniqueName("org-"+name), 5).Tenant(t, name)
+	s.org = api.Organization(t, apitest.UniqueName("org-"+name), 5)
+	id, key := s.org.Tenant(t, name)
 	got, err := api.Client(api.PlatformKey()).GetTenant(ctx(t), adminapi.GetTenantInput{Tenant: id})
 	if err != nil {
 		t.Fatal(err)
@@ -109,10 +112,13 @@ func newSide(t *testing.T, api *apitest.API, name string) side {
 
 func newAPIWorld(t *testing.T) *apiWorld {
 	t.Helper()
-	w := &apiWorld{api: apitest.NewPeople(t, apitest.PeopleConfig{})} // the member operations need local accounts
+	w := &apiWorld{api: apitest.NewPeople(t, apitest.PeopleConfig{ // the member operations need local accounts
+		Admin: apitest.WithBroker(credentialbroker.Options{RedirectURI: "https://broker.example.test/-/oauth/callback"})})}
 	w.a, w.b = newSide(t, w.api, "tenant-a"), newSide(t, w.api, "tenant-b")
 	w.api.DB.CompleteUpgrade(t) // a connection is created only once the upgrade that brings the broker is complete
 	w.a.connection, w.b.connection = w.newConnection(t, w.a), w.newConnection(t, w.b)
+	w.newApplication(t, w.a)
+	w.newApplication(t, w.b)
 
 	// The catalogue of sprint 2.2: a provider with a model for everybody and a model granted to
 	// tenant B only, a price version and a price import.
@@ -159,6 +165,36 @@ func (w *apiWorld) newConnection(t *testing.T, s side) string {
 	return name
 }
 
+// sideApplication is the OAuth application of each side's organization.
+const sideApplication = "side-app"
+
+func (w *apiWorld) newApplication(t *testing.T, s side) {
+	t.Helper()
+	if r := s.org.Do(t, "PUT", "/oauth-applications/"+sideApplication, map[string]any{"base_url": "https://api.example.test",
+		"authorization_url": "https://auth.example.test/authorize", "token_url": "https://auth.example.test/token",
+		"client_id": "side-client", "client_secret": strings.Repeat("c", 24)}, nil); r.Status != 200 {
+		t.Fatalf("registering the application: %d %s", r.Status, r.Body)
+	}
+}
+
+// newConsentConnection makes a connection of the side's application, with a consent started when asked, and returns
+// its name.
+func (w *apiWorld) newConsentConnection(t *testing.T, s side, started bool) string {
+	t.Helper()
+	name := apitest.UniqueName("conn")
+	base := "/v1/tenants/" + s.tenant.ID + "/connections"
+	if r := w.api.Do(t, "POST", base, s.adminKey, map[string]any{"name": name,
+		"scheme": map[string]any{"type": "oauth2_authorization_code", "application": sideApplication}}, nil); r.Status != 201 {
+		t.Fatalf("creating a connection of an application: %d %s", r.Status, r.Body)
+	}
+	if started {
+		if r := w.api.Do(t, "POST", base+"/"+name+"/consent", s.adminKey, nil, nil); r.Status != 200 {
+			t.Fatalf("starting a consent: %d %s", r.Status, r.Body)
+		}
+	}
+	return name
+}
+
 func (s side) params() apitest.Params {
 	return apitest.Params{Tenant: s.tenant.ID, ServiceAccount: s.sa.ID, VirtualKey: s.key.Key.ID, PlatformKey: "pabcdefghijklmnop", Credential: s.cred.ID,
 		Provider: s.provider, Endpoint: s.endpoint, Model: s.model, PriceVersion: s.priceVersion, PriceImport: s.priceImport,
@@ -190,7 +226,10 @@ func (w *apiWorld) fresh(t *testing.T, s side, op adminapi.Operation) apitest.Pa
 		p.Credential = w.api.Credential(t, s.tenant.ID, s.adminKey, "openai", apitest.UniqueName("extra")).ID
 	}
 	// The operations on a connection get one of their own: a removal leaves the others.
-	if strings.Contains(op.Path, "{connection}") {
+	switch {
+	case strings.HasSuffix(op.Path, "/{connection}/consent"): // the revocation needs a consent that was started
+		p.Connection = w.newConsentConnection(t, s, op.Method == "DELETE")
+	case strings.Contains(op.Path, "{connection}"):
 		p.Connection = w.newConnection(t, s)
 	}
 	if strings.Contains(op.Path, "{model}") {
@@ -769,8 +808,8 @@ func TestKeyOfOneTenantCannotAddressAnother(t *testing.T) {
 		}
 		n++
 	}
-	if n != 97 {
-		t.Errorf("%d tenant operations, want 97 (the list of OAuth applications of sprint 15.3, the seven of sprint 15.1 and the 92 below, less the three of a tenant's token issuers that sprint 13.2 removes: 24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
+	if n != 99 {
+		t.Errorf("%d tenant operations, want 99 (the two of the consent and the list of OAuth applications of sprint 15.3, the seven of sprint 15.1 and the 92 below, less the three of a tenant's token issuers that sprint 13.2 removes: 24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
 	}
 	if _, err := c.GetTenant(ctx(t), adminapi.GetTenantInput{Tenant: w.b.tenant.ID}); err == nil {
 		t.Error("a tenant key read a tenant")

@@ -39,7 +39,7 @@ func TestScheme(t *testing.T) {
 	if connection.SchemeAPIKeyHeader != "api_key_header" || connection.SchemeBearer != "bearer" || connection.SchemeBasic != "basic" {
 		t.Error("the schemes are not api_key_header, bearer and basic")
 	}
-	if want := []string{"api_key_header", "bearer", "basic", "oauth2_client_credentials"}; !slices.Equal(connection.Types, want) {
+	if want := []string{"api_key_header", "bearer", "basic", "oauth2_client_credentials", "oauth2_authorization_code"}; !slices.Equal(connection.Types, want) {
 		t.Errorf("Types = %v, want %v", connection.Types, want)
 	}
 	bearer := connection.Scheme{Type: connection.SchemeBearer}

@@ -6065,6 +6065,50 @@ paths:
         "409": {$ref: '#/components/responses/Conflict'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/connections/{connection}/consent:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    post:
+      operationId: startConnectionConsent
+      tags: [connections]
+      summary: Start a consent and get the address that the person opens
+      description: >-
+        For a connection of type oauth2_authorization_code. The address is a capability for one use, valid ten minutes;
+        a later start voids it. No Idempotency-Key is accepted, because the answer holds the state of the consent.
+      x-pandokos-permission: connection:rotate
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectionConsentStart'}
+      responses:
+        "200": {$ref: '#/components/responses/ConnectionConsent'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: revokeConnectionConsent
+      tags: [connections]
+      summary: Revoke the consent of a connection
+      description: >-
+        Deletes what was obtained and a consent that was started. When the application has a revocation address, the
+        service is told afterwards. Refused with invalid_state when there is neither.
+      x-pandokos-permission: connection:delete
+      responses:
+        "200": {$ref: '#/components/responses/ConnectionConsentRevoked'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
 components:
   securitySchemes:
     key:
@@ -6470,6 +6514,16 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/TenantOAuthApplicationList'}
+    ConnectionConsent:
+      description: The address that the person opens, and until when.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConnectionConsent'}
+    ConnectionConsentRevoked:
+      description: What becomes of the authorization at the service.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConnectionConsentRevoked'}
     ConnectionCreated:
       description: The new connection.
       content:
@@ -7744,7 +7798,7 @@ components:
     ConnectionSchemeType:
       type: string
       description: How the credential is presented to the external API.
-      enum: [api_key_header, bearer, basic, oauth2_client_credentials]
+      enum: [api_key_header, bearer, basic, oauth2_client_credentials, oauth2_authorization_code]
     ConnectionClientAuth:
       type: string
       description: How the client presents itself to the token endpoint.
@@ -7765,6 +7819,7 @@ components:
           maxItems: 64
           items: {type: string, maxLength: 255}
           description: The scopes asked for; oauth2_client_credentials only.
+        application: {$ref: '#/components/schemas/Name', description: 'The name of the OAuth application of the organization; oauth2_authorization_code only.'}
     ConnectionGrantFailure:
       type: object
       additionalProperties: false
@@ -7785,6 +7840,7 @@ components:
           description: The scopes the provider said it granted; those asked for when it said nothing.
         renewable: {type: boolean, description: Another access token can be obtained.}
         renewed_at: {type: string, format: date-time}
+        consented_at: {type: string, format: date-time, description: When the person consented; oauth2_authorization_code only.}
         access_token_expires_at: {type: string, format: date-time}
         failure: {$ref: '#/components/schemas/ConnectionGrantFailure'}
     ConnectionAccess:
@@ -7810,8 +7866,8 @@ components:
         written_at: {type: string, format: date-time}
     ConnectionStatus:
       type: string
-      description: ready, no_credential, disabled or renewal_failing. A client treats a value it does not know as not usable.
-      enum: [ready, no_credential, disabled, renewal_failing]
+      description: ready, no_credential, disabled, renewal_failing or consent_required. A client treats a value it does not know as not usable.
+      enum: [ready, no_credential, disabled, renewal_failing, consent_required]
     Connection:
       type: object
       additionalProperties: false
@@ -7833,11 +7889,11 @@ components:
     ConnectionCreate:
       type: object
       additionalProperties: false
-      required: [name, base_url, scheme]
+      required: [name, scheme]
       properties:
         name: {$ref: '#/components/schemas/Name'}
         description: {type: string, maxLength: 500}
-        base_url: {type: string, maxLength: 2048, description: 'https://host[:port][/path]; http only for a private connection.'}
+        base_url: {type: string, minLength: 1, maxLength: 2048, description: 'https://host[:port][/path]; http only for a private connection. Required, except for oauth2_authorization_code, whose base address is the application''s.'}
         private: {type: boolean, default: false}
         enabled: {type: boolean, default: true}
         scheme: {$ref: '#/components/schemas/ConnectionScheme'}
@@ -7918,6 +7974,28 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/TenantOAuthApplication'}}
+    ConnectionConsentStart:
+      type: object
+      additionalProperties: false
+      properties:
+        return_url: {type: string, maxLength: 2048, description: 'Where the browser goes when the consent ends: https, or http with a loopback host; no user information and no fragment.'}
+    ConnectionConsent:
+      type: object
+      additionalProperties: false
+      required: [authorization_url, expires_at]
+      properties:
+        authorization_url: {type: string, description: Where to send the person's browser.}
+        expires_at: {type: string, format: date-time}
+    ConnectionServiceRevocation:
+      type: string
+      description: queued (the service is told in a moment), not_configured (the application has no revocation address) or nothing_to_revoke.
+      enum: [queued, not_configured, nothing_to_revoke]
+    ConnectionConsentRevoked:
+      type: object
+      additionalProperties: false
+      required: [service_revocation]
+      properties:
+        service_revocation: {$ref: '#/components/schemas/ConnectionServiceRevocation'}
     ConnectionList:
       type: object
       additionalProperties: false

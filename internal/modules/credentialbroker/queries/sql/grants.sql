@@ -132,19 +132,22 @@ UPDATE pandokos.connection_grant
  WHERE connection_id = sqlc.arg(connection_id)::uuid;
 
 -- name: GetConnectionGrantView :one
--- What the administration shows of a grant: none of the sealed columns, at the settings of the connection.
+-- What the administration shows of a grant: none of the sealed columns, at the settings of the connection and the
+-- version of its application.
 SELECT g.access_id, g.access_obtained_at, g.access_expires_at, g.scope, g.failure, g.failed_at, g.retry_at,
-       now()::timestamptz AS db_now
+       g.refresh_id, g.consented_at, now()::timestamptz AS db_now
   FROM pandokos.connection_grant g
   JOIN pandokos.connection c ON c.id = g.connection_id AND c.settings_version = g.settings_version
- WHERE g.connection_id = sqlc.arg(connection_id)::uuid;
+  LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
+ WHERE g.connection_id = sqlc.arg(connection_id)::uuid AND g.application_version IS NOT DISTINCT FROM a.version;
 
 -- name: ListConnectionGrantViewsOf :many
 SELECT g.connection_id, g.access_id, g.access_obtained_at, g.access_expires_at, g.scope, g.failure, g.failed_at,
-       g.retry_at
+       g.retry_at, g.refresh_id, g.consented_at, now()::timestamptz AS db_now
   FROM pandokos.connection_grant g
   JOIN pandokos.connection c ON c.id = g.connection_id AND c.settings_version = g.settings_version
- WHERE g.connection_id = ANY(sqlc.arg(connection_ids)::uuid[]);
+  LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
+ WHERE g.connection_id = ANY(sqlc.arg(connection_ids)::uuid[]) AND g.application_version IS NOT DISTINCT FROM a.version;
 
 -- name: InsertConnectionConsent :exec
 -- The administration, when a consent starts; the earlier one of the connection is deleted first.

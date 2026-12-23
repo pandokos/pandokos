@@ -142,6 +142,7 @@ func grantClassification() map[string]kind {
 		// Sprint 15.3: an application gives no permission of Pandokos.
 		"listTenantOAuthApplications": grantNone, "listOrganizationOAuthApplications": grantNone, "getOrganizationOAuthApplication": grantNone,
 		"putOrganizationOAuthApplication": grantNone, "deleteOrganizationOAuthApplication": grantNone,
+		"startConnectionConsent": grantNone, "revokeConnectionConsent": grantNone,
 		"createEndpoint":                       grantNone,
 		"createLimit":                          grantNone,
 		"createMember":                         grantConfers,

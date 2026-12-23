@@ -19,9 +19,17 @@ SELECT * FROM pandokos.connection c WHERE c.name = sqlc.arg(name)::text FOR UPDA
 
 -- name: ListConnections :many
 SELECT c.* FROM pandokos.connection c
+  LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
   LEFT JOIN pandokos.connection_grant g ON g.connection_id = c.id AND g.settings_version = c.settings_version
+        AND g.application_version IS NOT DISTINCT FROM a.version
  WHERE (sqlc.arg(status)::text = '' OR sqlc.arg(status)::text = CASE
             WHEN NOT c.enabled THEN 'disabled'
+            WHEN c.application_id IS NOT NULL THEN CASE
+                WHEN NOT COALESCE(a.enabled, false) THEN 'no_credential'
+                WHEN g.refresh_id IS NULL AND NOT (g.access_id IS NOT NULL
+                        AND (g.access_expires_at IS NULL OR g.access_expires_at > now())) THEN 'consent_required'
+                WHEN g.failure <> '' THEN 'renewal_failing'
+                ELSE 'ready' END
             WHEN NOT EXISTS (SELECT 1 FROM pandokos.connection_credential k WHERE k.connection_id = c.id)
                 THEN 'no_credential'
             WHEN g.failure <> '' THEN 'renewal_failing'

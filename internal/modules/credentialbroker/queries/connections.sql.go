@@ -362,9 +362,17 @@ func (q *Queries) ListConnectionCredentialsOf(ctx context.Context, connectionIds
 
 const listConnections = `-- name: ListConnections :many
 SELECT c.tenant_id, c.id, c.name, c.description, c.base_url, c.private, c.scheme, c.header_name, c.username, c.enabled, c.use_all, c.created_at, c.updated_at, c.token_url, c.client_id, c.client_auth, c.scopes, c.settings_version, c.application_id FROM pandokos.connection c
+  LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
   LEFT JOIN pandokos.connection_grant g ON g.connection_id = c.id AND g.settings_version = c.settings_version
+        AND g.application_version IS NOT DISTINCT FROM a.version
  WHERE ($1::text = '' OR $1::text = CASE
             WHEN NOT c.enabled THEN 'disabled'
+            WHEN c.application_id IS NOT NULL THEN CASE
+                WHEN NOT COALESCE(a.enabled, false) THEN 'no_credential'
+                WHEN g.refresh_id IS NULL AND NOT (g.access_id IS NOT NULL
+                        AND (g.access_expires_at IS NULL OR g.access_expires_at > now())) THEN 'consent_required'
+                WHEN g.failure <> '' THEN 'renewal_failing'
+                ELSE 'ready' END
             WHEN NOT EXISTS (SELECT 1 FROM pandokos.connection_credential k WHERE k.connection_id = c.id)
                 THEN 'no_credential'
             WHEN g.failure <> '' THEN 'renewal_failing'

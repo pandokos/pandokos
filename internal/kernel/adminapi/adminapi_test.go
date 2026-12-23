@@ -428,6 +428,41 @@ func (f *fake) WriteConnectionCredential(_ context.Context, in adminapi.WriteCon
 	f.rec("writeConnectionCredential", in)
 	return &adminapi.Connection{}, nil
 }
+func (f *fake) ListOrganizationOAuthApplications(_ context.Context, in adminapi.ListOrganizationOAuthApplicationsInput) (*adminapi.OrganizationOAuthApplicationList, error) {
+	f.rec("listOrganizationOAuthApplications", in)
+	return &adminapi.OrganizationOAuthApplicationList{}, nil
+}
+
+func (f *fake) GetOrganizationOAuthApplication(_ context.Context, in adminapi.GetOrganizationOAuthApplicationInput) (*adminapi.OrganizationOAuthApplication, error) {
+	f.rec("getOrganizationOAuthApplication", in)
+	return &adminapi.OrganizationOAuthApplication{}, nil
+}
+
+func (f *fake) PutOrganizationOAuthApplication(_ context.Context, in adminapi.PutOrganizationOAuthApplicationInput) (*adminapi.OrganizationOAuthApplication, error) {
+	f.rec("putOrganizationOAuthApplication", in)
+	return &adminapi.OrganizationOAuthApplication{}, nil
+}
+
+func (f *fake) DeleteOrganizationOAuthApplication(_ context.Context, in adminapi.DeleteOrganizationOAuthApplicationInput) (*adminapi.NoContent, error) {
+	f.rec("deleteOrganizationOAuthApplication", in)
+	return &adminapi.NoContent{}, nil
+}
+
+func (f *fake) ListTenantOAuthApplications(_ context.Context, in adminapi.ListTenantOAuthApplicationsInput) (*adminapi.TenantOAuthApplicationList, error) {
+	f.rec("listTenantOAuthApplications", in)
+	return &adminapi.TenantOAuthApplicationList{}, nil
+}
+
+func (f *fake) StartConnectionConsent(_ context.Context, in adminapi.StartConnectionConsentInput) (*adminapi.ConnectionConsent, error) {
+	f.rec("startConnectionConsent", in)
+	return &adminapi.ConnectionConsent{}, nil
+}
+
+func (f *fake) RevokeConnectionConsent(_ context.Context, in adminapi.RevokeConnectionConsentInput) (*adminapi.ConnectionConsentRevoked, error) {
+	f.rec("revokeConnectionConsent", in)
+	return &adminapi.ConnectionConsentRevoked{ServiceRevocation: adminapi.ConnectionServiceRevocationQueued}, nil
+}
+
 func (f *fake) RevokeConnectionCredential(_ context.Context, in adminapi.RevokeConnectionCredentialInput) (*adminapi.Connection, error) {
 	f.rec("revokeConnectionCredential", in)
 	return &adminapi.Connection{}, nil
@@ -2434,8 +2469,36 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.RevokeConnectionCredentialInput{Tenant: tid, Connection: "crm"}
 			add("revokeConnectionCredential", in, func() error { _, err := c.RevokeConnectionCredential(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 276 {
-			t.Fatalf("%d operations, want 276 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1)", len(adminapi.Operations))
+		{
+			in := adminapi.ListOrganizationOAuthApplicationsInput{Organization: "acme-org"}
+			add("listOrganizationOAuthApplications", in, func() error { _, err := c.ListOrganizationOAuthApplications(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationOAuthApplicationInput{Organization: "acme-org", Name: "crm-app"}
+			add("getOrganizationOAuthApplication", in, func() error { _, err := c.GetOrganizationOAuthApplication(ctx, in); return err })
+		}
+		{
+			in := adminapi.PutOrganizationOAuthApplicationInput{Organization: "acme-org", Name: "crm-app", Body: adminapi.OrganizationOAuthApplicationPut{BaseURL: "https://api.example.test", AuthorizationURL: "https://auth.example.test/authorize", TokenURL: "https://auth.example.test/token", ClientID: "c", Scopes: []string{"read"}, Enabled: true}}
+			add("putOrganizationOAuthApplication", in, func() error { _, err := c.PutOrganizationOAuthApplication(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteOrganizationOAuthApplicationInput{Organization: "acme-org", Name: "crm-app"}
+			add("deleteOrganizationOAuthApplication", in, func() error { _, err := c.DeleteOrganizationOAuthApplication(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListTenantOAuthApplicationsInput{Tenant: tid}
+			add("listTenantOAuthApplications", in, func() error { _, err := c.ListTenantOAuthApplications(ctx, in); return err })
+		}
+		{
+			in := adminapi.StartConnectionConsentInput{Tenant: tid, Connection: "crm", Body: adminapi.ConnectionConsentStart{ReturnURL: "https://app.example.test/done"}}
+			add("startConnectionConsent", in, func() error { _, err := c.StartConnectionConsent(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeConnectionConsentInput{Tenant: tid, Connection: "crm"}
+			add("revokeConnectionConsent", in, func() error { _, err := c.RevokeConnectionConsent(ctx, in); return err })
+		}
+		if len(adminapi.Operations) != 283 {
+			t.Fatalf("%d operations, want 283 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

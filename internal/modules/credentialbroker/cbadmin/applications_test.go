@@ -226,7 +226,7 @@ func TestOAuthApplicationDeletion(t *testing.T) {
 	if strings.Contains(string(r.Body), w.tid) {
 		t.Error("the refusal names a tenant")
 	}
-	if r := w.do(t, "DELETE", w.path("crm"), nil); r.Status != 204 {
+	if r := w.do(t, "DELETE", w.path("crm"), nil); r.Status != 200 {
 		t.Fatalf("delete the connection: %d %s", r.Status, r.Body)
 	}
 	if r := w.org.Do(t, "DELETE", "/oauth-applications/crm-app", nil, nil); r.Status != 204 {

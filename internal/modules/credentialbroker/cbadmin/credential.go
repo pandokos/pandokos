@@ -19,6 +19,9 @@ func (s *Server) WriteConnectionCredential(ctx context.Context, in adminapi.Writ
 		if err != nil {
 			return err
 		}
+		if c.ApplicationID != nil {
+			return admin.InvalidState("scheme.type", "the secret of a connection of an application is the application's")
+		}
 		if err := schemeOf(c).CheckSecret(value); err != nil {
 			return admin.FieldsError(fieldError(err))
 		}
@@ -69,6 +72,9 @@ func (s *Server) RevokeConnectionCredential(ctx context.Context, in adminapi.Rev
 		c, err := ses.lock(ctx, in.Connection)
 		if err != nil {
 			return err
+		}
+		if c.ApplicationID != nil {
+			return admin.InvalidState("scheme.type", "a connection of an application has no credential to revoke: revoke its consent")
 		}
 		revoked, err := ses.q.DeleteConnectionCredential(ctx, c.ID)
 		if admin.IsNoRowsErr(err) {

@@ -66,14 +66,18 @@ func (s *Server) ListConnections(ctx context.Context, in adminapi.ListConnection
 		}
 		grants := map[string]connection.Grant{}
 		for _, g := range views {
-			grants[g.ConnectionID] = grantOf(g.AccessID, g.AccessObtainedAt, g.AccessExpiresAt, g.Scope, g.Failure, g.FailedAt, g.RetryAt)
+			grants[g.ConnectionID] = grantOf(g)
 		}
 		for _, r := range rows {
 			names, err := ses.accountNames(ctx, accounts[r.ID])
 			if err != nil {
 				return err
 			}
-			out.Items = append(out.Items, view(r, adminapi.ConnectionAccess{All: r.UseAll, ServiceAccounts: names}, stored[r.ID], grants[r.ID]))
+			app, err := ses.application(ctx, r)
+			if err != nil {
+				return err
+			}
+			out.Items = append(out.Items, view(r, adminapi.ConnectionAccess{All: r.UseAll, ServiceAccounts: names}, stored[r.ID], grants[r.ID], app))
 		}
 		return nil
 	})
@@ -161,7 +165,10 @@ func schemeDetail(s connection.Scheme) map[string]any {
 	if s.Username != "" {
 		out["username"] = s.Username
 	}
-	if s.OAuth() {
+	if s.Type == connection.TypeOAuth2AuthorizationCode {
+		out["application"] = s.Application
+	}
+	if s.Type == connection.TypeOAuth2ClientCredentials {
 		out["token_url"], out["client_id"], out["client_auth"] = s.TokenURL, s.ClientID, s.ClientAuth
 		out["scopes"] = append([]string{}, s.Scopes...)
 	}
@@ -171,7 +178,7 @@ func schemeDetail(s connection.Scheme) map[string]any {
 // checkTokenAddress applies the rules of the private mark to the token address of a renewing scheme, which is
 // reached as the base address is; the fault is named after the token address.
 func (s *Server) checkTokenAddress(scheme connection.Scheme, private bool) error {
-	if !scheme.OAuth() {
+	if scheme.Type != connection.TypeOAuth2ClientCredentials {
 		return nil
 	}
 	err := connection.CheckAddress(scheme.TokenURL, private, s.o.PrivateNetworks)
@@ -205,12 +212,17 @@ func (s *Server) CreateConnection(ctx context.Context, in adminapi.CreateConnect
 	}
 	b := in.Body
 	scheme, schemeErr := requestScheme(b.Scheme).Canonical(b.Private)
-	base, baseErr := connection.CanonicalBaseURL(b.BaseURL, b.Private)
-	if baseErr == nil {
-		baseErr = connection.CheckAddress(base, b.Private, s.o.PrivateNetworks)
-	}
-	if baseErr == nil && schemeErr == nil {
-		schemeErr = s.checkTokenAddress(scheme, b.Private)
+	var base string
+	var baseErr error
+	if scheme.Type == connection.TypeOAuth2AuthorizationCode {
+		baseErr = connection.CheckApplicationConnection(admin.NilIfEmpty(b.BaseURL), b.Private)
+	} else {
+		if base, baseErr = connection.CanonicalBaseURL(b.BaseURL, b.Private); baseErr == nil {
+			baseErr = connection.CheckAddress(base, b.Private, s.o.PrivateNetworks)
+		}
+		if baseErr == nil && schemeErr == nil {
+			schemeErr = s.checkTokenAddress(scheme, b.Private)
+		}
 	}
 	if err := admin.FieldsError(fieldError(connection.CheckName(b.Name)), fieldError(connection.CheckDescription(b.Description)),
 		fieldError(baseErr), fieldError(schemeErr)); err != nil {
@@ -229,12 +241,20 @@ func (s *Server) CreateConnection(ctx context.Context, in adminapi.CreateConnect
 		if err != nil {
 			return err
 		}
+		var applicationID *string
+		if scheme.Type == connection.TypeOAuth2AuthorizationCode {
+			id, err := ses.applicationID(ctx, scheme.Application)
+			if err != nil {
+				return err
+			}
+			applicationID = &id
+		}
 		c, err := ses.q.CreateConnection(ctx, queries.CreateConnectionParams{
 			TenantID: ses.tid.String(), Name: b.Name, Description: b.Description, BaseUrl: admin.NilIfEmpty(base), Private: b.Private,
 			Scheme: string(scheme.Type), HeaderName: admin.NilIfEmpty(scheme.HeaderName), Username: admin.NilIfEmpty(scheme.Username),
 			TokenUrl: admin.NilIfEmpty(scheme.TokenURL), ClientID: admin.NilIfEmpty(scheme.ClientID),
 			ClientAuth: admin.NilIfEmpty(scheme.ClientAuth), Scopes: append([]string{}, scheme.Scopes...),
-			Enabled: b.Enabled, UseAll: access.All,
+			Enabled: b.Enabled, UseAll: access.All, ApplicationID: applicationID,
 		})
 		if err != nil {
 			return err
@@ -246,7 +266,7 @@ func (s *Server) CreateConnection(ctx context.Context, in adminapi.CreateConnect
 			return err
 		}
 		return ses.record(ctx, "connection.create", c.ID, map[string]any{
-			"name": c.Name, "base_url": stringOf(c.BaseUrl), "private": c.Private, "enabled": c.Enabled,
+			"name": c.Name, "base_url": out.BaseURL, "private": c.Private, "enabled": c.Enabled,
 			"scheme": schemeDetail(scheme), "access": accessDetail(out.Access),
 		})
 	})
@@ -270,11 +290,25 @@ func (s *Server) UpdateConnection(ctx context.Context, in adminapi.UpdateConnect
 		if err != nil {
 			return err
 		}
-		want, scheme, err := s.wanted(cur, b)
+		curScheme := schemeOf(cur)
+		app, err := ses.application(ctx, cur)
 		if err != nil {
 			return err
 		}
-		curScheme := schemeOf(cur)
+		if app != nil {
+			curScheme.Application, curScheme.Scopes = app.Name, nil
+		}
+		want, scheme, err := s.wanted(cur, curScheme, b)
+		if err != nil {
+			return err
+		}
+		if scheme.Type == connection.TypeOAuth2AuthorizationCode {
+			id, err := ses.applicationID(ctx, scheme.Application)
+			if err != nil {
+				return err
+			}
+			want.ApplicationID = &id
+		}
 		discard := connection.DiscardOf(stringOf(cur.BaseUrl), cur.Private, curScheme, stringOf(want.BaseUrl), want.Private, scheme)
 		detail := map[string]any{}
 		if want.Description != cur.Description {
@@ -313,12 +347,13 @@ func (s *Server) UpdateConnection(ctx context.Context, in adminapi.UpdateConnect
 			return err
 		}
 		if discard.Grant {
-			// Read before the change: the database removes what was obtained with it.
-			held, err := ses.grant(ctx, cur)
+			// Before the change, with which the database removes it: a grant of an earlier version of the application is
+			// discarded too, though no view shows it.
+			held, err := ses.q.DeleteConnectionGrant(ctx, cur.ID)
 			if err != nil {
 				return err
 			}
-			if held.Present {
+			if held > 0 {
 				detail["grant_discarded"] = true
 			}
 		}
@@ -358,12 +393,12 @@ func (s *Server) UpdateConnection(ctx context.Context, in adminapi.UpdateConnect
 // wanted returns the row that an update asks for, with its scheme; the access is the caller's to apply. Only what
 // the request changes is checked, so that a stored connection stays editable after the operator narrowed the
 // private networks.
-func (s *Server) wanted(cur queries.PandokosConnection, b adminapi.ConnectionUpdate) (queries.UpdateConnectionParams, connection.Scheme, error) {
+func (s *Server) wanted(cur queries.PandokosConnection, scheme connection.Scheme, b adminapi.ConnectionUpdate) (queries.UpdateConnectionParams, connection.Scheme, error) {
 	p := queries.UpdateConnectionParams{
 		ID: cur.ID, Description: cur.Description, BaseUrl: cur.BaseUrl, Private: cur.Private, Enabled: cur.Enabled, UseAll: cur.UseAll,
 		ApplicationID: cur.ApplicationID,
 	}
-	scheme := schemeOf(cur)
+	curScheme := scheme
 	var descErr, baseErr, schemeErr error
 	if b.Description.Set {
 		p.Description, descErr = b.Description.Value, connection.CheckDescription(b.Description.Value)
@@ -374,7 +409,19 @@ func (s *Server) wanted(cur queries.PandokosConnection, b adminapi.ConnectionUpd
 	if b.Private.Set {
 		p.Private = b.Private.Value
 	}
-	if b.BaseURL.Set || b.Private.Set {
+	// What the request makes of the connection decides which members of the destination it may state.
+	ofApplication := scheme.Type == connection.TypeOAuth2AuthorizationCode
+	if b.Scheme.Set {
+		ofApplication = b.Scheme.Value.Type == adminapi.ConnectionSchemeType(connection.TypeOAuth2AuthorizationCode)
+	}
+	switch {
+	case ofApplication:
+		var stated *string
+		if b.BaseURL.Set {
+			stated = &b.BaseURL.Value
+		}
+		baseErr, p.BaseUrl = connection.CheckApplicationConnection(stated, p.Private), nil
+	case b.BaseURL.Set || b.Private.Set || curScheme.Type == connection.TypeOAuth2AuthorizationCode:
 		raw := stringOf(cur.BaseUrl)
 		if b.BaseURL.Set {
 			raw = b.BaseURL.Value
@@ -386,14 +433,15 @@ func (s *Server) wanted(cur queries.PandokosConnection, b adminapi.ConnectionUpd
 				baseErr = connection.CheckAddress(base, p.Private, s.o.PrivateNetworks)
 			}
 		}
+		p.ApplicationID = nil
 	}
 	switch {
 	case b.Scheme.Set:
 		scheme, schemeErr = requestScheme(b.Scheme.Value).Canonical(p.Private)
-	case scheme.OAuth() && p.Private != cur.Private: // an http token address needs the mark
+	case scheme.Type == connection.TypeOAuth2ClientCredentials && p.Private != cur.Private: // an http token address needs the mark
 		scheme, schemeErr = scheme.Canonical(p.Private)
 	}
-	if baseErr == nil && schemeErr == nil && (scheme.TokenURL != schemeOf(cur).TokenURL || p.Private != cur.Private) {
+	if baseErr == nil && schemeErr == nil && (scheme.TokenURL != curScheme.TokenURL || p.Private != cur.Private) {
 		schemeErr = s.checkTokenAddress(scheme, p.Private)
 	}
 	p.Scheme, p.HeaderName, p.Username = string(scheme.Type), admin.NilIfEmpty(scheme.HeaderName), admin.NilIfEmpty(scheme.Username)
@@ -413,10 +461,18 @@ func (s *Server) DeleteConnection(ctx context.Context, in adminapi.DeleteConnect
 		if out, err = ses.read(ctx, c); err != nil {
 			return err
 		}
+		// Before the row goes: a token that can be revoked at the service is queued.
+		revocation, err := ses.q.RevokeConnectionGrant(ctx, c.ID)
+		if err != nil {
+			return err
+		}
 		if _, err := ses.q.DeleteConnection(ctx, c.ID); err != nil {
 			return err
 		}
-		detail := map[string]any{"name": c.Name, "base_url": stringOf(c.BaseUrl), "credential_stored": out.Credential != nil}
+		detail := map[string]any{"name": c.Name, "base_url": out.BaseURL, "credential_stored": out.Credential != nil}
+		if revocation != "" {
+			detail["service_revocation"] = revocation
+		}
 		if out.Grant != nil {
 			detail["grant_discarded"] = true
 		}

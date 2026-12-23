@@ -2,6 +2,7 @@ package cbadmin
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -23,6 +24,8 @@ type session struct {
 	kq  *kqueries.Queries
 	// names are the names of the service accounts read so far.
 	names map[string]string
+	// apps are the applications of the tenant's organization by ID, read once.
+	apps map[string]queries.ListTenantOAuthApplicationsRow
 }
 
 func (s *Server) inTenant(ctx context.Context, tenantText string, fn func(ctx context.Context, ses *session) error) error {
@@ -94,8 +97,58 @@ func (ses *session) read(ctx context.Context, c queries.PandokosConnection) (*ad
 	if err != nil {
 		return nil, err
 	}
-	out := view(c, access, k, g)
+	app, err := ses.application(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	out := view(c, access, k, g, app)
 	return &out, nil
+}
+
+// applications are the applications that the tenant's connections can name, by ID.
+func (ses *session) applications(ctx context.Context) (map[string]queries.ListTenantOAuthApplicationsRow, error) {
+	if ses.apps != nil {
+		return ses.apps, nil
+	}
+	rows, err := ses.q.ListTenantOAuthApplications(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ses.apps = map[string]queries.ListTenantOAuthApplicationsRow{}
+	for _, r := range rows {
+		ses.apps[r.ID] = r
+	}
+	return ses.apps, nil
+}
+
+// application is the one that a connection names; nil for a connection that names none.
+func (ses *session) application(ctx context.Context, c queries.PandokosConnection) (*queries.ListTenantOAuthApplicationsRow, error) {
+	if c.ApplicationID == nil {
+		return nil, nil
+	}
+	apps, err := ses.applications(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a, ok := apps[*c.ApplicationID]
+	if !ok {
+		return nil, fmt.Errorf("cbadmin: the application of the connection %s is not of the tenant's organization", c.ID)
+	}
+	return &a, nil
+}
+
+// applicationID is the ID of the application that a request names.
+func (ses *session) applicationID(ctx context.Context, name string) (string, error) {
+	apps, err := ses.applications(ctx)
+	if err != nil {
+		return "", err
+	}
+	for id, a := range apps {
+		if a.Name == name {
+			return id, nil
+		}
+	}
+	return "", admin.Invalid("scheme.application", "must name an OAuth application of the organization")
 }
 
 // grant is what was obtained for a connection at its current settings; only a renewing scheme has one.
@@ -110,21 +163,28 @@ func (ses *session) grant(ctx context.Context, c queries.PandokosConnection) (co
 	if err != nil {
 		return connection.Grant{}, err
 	}
-	return grantOf(g.AccessID, g.AccessObtainedAt, g.AccessExpiresAt, g.Scope, g.Failure, g.FailedAt, g.RetryAt), nil
+	return grantOf(queries.ListConnectionGrantViewsOfRow{ConnectionID: c.ID, AccessID: g.AccessID, AccessObtainedAt: g.AccessObtainedAt,
+		AccessExpiresAt: g.AccessExpiresAt, Scope: g.Scope, Failure: g.Failure, FailedAt: g.FailedAt, RetryAt: g.RetryAt,
+		RefreshID: g.RefreshID, ConsentedAt: g.ConsentedAt, DbNow: g.DbNow}), nil
 }
 
-func grantOf(accessID *string, obtained, expires *time.Time, scope, failure string, failed, retry *time.Time) connection.Grant {
-	return connection.Grant{Present: true, HasAccess: accessID != nil, RenewedAt: obtained, AccessExpiresAt: expires,
-		Scope: scope, Failure: failure, FailedAt: failed, RetryAt: retry}
+func grantOf(g queries.ListConnectionGrantViewsOfRow) connection.Grant {
+	return connection.Grant{Present: true, HasAccess: g.AccessID != nil, RenewedAt: g.AccessObtainedAt, AccessExpiresAt: g.AccessExpiresAt,
+		Scope: g.Scope, Failure: g.Failure, FailedAt: g.FailedAt, RetryAt: g.RetryAt,
+		HasRefresh: g.RefreshID != nil, ConsentedAt: g.ConsentedAt, Now: g.DbNow}
 }
 
 // apiGrant is the grant as the API shows it, nil when there is none. The scopes are those the provider said it
-// granted, and those asked for when it said nothing.
-func apiGrant(g connection.Grant, asked []string) *adminapi.ConnectionGrant {
+// granted, and those asked for when it said nothing. Client credentials always give another token; a consent only
+// with a refresh token.
+func apiGrant(g connection.Grant, scheme connection.SchemeType, asked []string) *adminapi.ConnectionGrant {
 	if !g.Present {
 		return nil
 	}
 	out := &adminapi.ConnectionGrant{Renewable: true, RenewedAt: utc(g.RenewedAt), AccessTokenExpiresAt: utc(g.AccessExpiresAt)}
+	if scheme == connection.TypeOAuth2AuthorizationCode {
+		out.Renewable, out.ConsentedAt = g.HasRefresh, utc(g.ConsentedAt)
+	}
 	if g.HasAccess {
 		if out.Scopes = strings.Fields(g.Scope); len(out.Scopes) == 0 {
 			out.Scopes = asked
@@ -152,12 +212,20 @@ func stringOf(v *string) string {
 	return *v
 }
 
-func view(c queries.PandokosConnection, access adminapi.ConnectionAccess, k *queries.GetConnectionCredentialRow, g connection.Grant) adminapi.Connection {
+// view is the representation of a connection; app is the application it names, whose base address and scopes it
+// shows as its own, and whose being enabled is its having a credential.
+func view(c queries.PandokosConnection, access adminapi.ConnectionAccess, k *queries.GetConnectionCredentialRow, g connection.Grant,
+	app *queries.ListTenantOAuthApplicationsRow) adminapi.Connection {
 	scheme := schemeOf(c)
+	base, hasCredential, asked := stringOf(c.BaseUrl), k != nil, scheme.Scopes
+	if app != nil {
+		scheme.Application, scheme.Scopes = app.Name, nil
+		base, hasCredential, asked = app.BaseUrl, app.Enabled, app.Scopes
+	}
 	out := adminapi.Connection{
-		ID: c.ID, Name: c.Name, Description: c.Description, BaseURL: stringOf(c.BaseUrl), Private: c.Private, Enabled: c.Enabled,
-		Scheme: apiScheme(scheme), Access: access, Grant: apiGrant(g, scheme.Scopes),
-		Status:    adminapi.ConnectionStatus(connection.StatusOf(c.Enabled, k != nil, c.Scheme, g)),
+		ID: c.ID, Name: c.Name, Description: c.Description, BaseURL: base, Private: c.Private, Enabled: c.Enabled,
+		Scheme: apiScheme(scheme), Access: access, Grant: apiGrant(g, scheme.Type, asked),
+		Status:    adminapi.ConnectionStatus(connection.StatusOf(c.Enabled, hasCredential, c.Scheme, g)),
 		CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC(),
 	}
 	if k != nil {
@@ -190,10 +258,11 @@ func schemeOf(c queries.PandokosConnection) connection.Scheme {
 
 func requestScheme(s adminapi.ConnectionScheme) connection.Scheme {
 	return connection.Scheme{Type: connection.SchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username,
-		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: string(s.ClientAuth), Scopes: s.Scopes}
+		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: string(s.ClientAuth), Scopes: s.Scopes, Application: s.Application}
 }
 
 func apiScheme(s connection.Scheme) adminapi.ConnectionScheme {
 	return adminapi.ConnectionScheme{Type: adminapi.ConnectionSchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username,
-		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: adminapi.ConnectionClientAuth(s.ClientAuth), Scopes: s.Scopes}
+		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: adminapi.ConnectionClientAuth(s.ClientAuth), Scopes: s.Scopes,
+		Application: s.Application}
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/fixtures"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -230,7 +231,7 @@ func (f *fixt) steps(t *testing.T) []step {
 	var orgReader adminapi.OrganizationAPIKeyCreated
 	var newTenant adminapi.OrganizationTenantCreated
 	closing := f.closing
-	var conn adminapi.Connection
+	var conn, consentConn adminapi.Connection
 	var appID string
 	var cred1, cred2, rotated adminapi.Credential
 	var newRole adminapi.Role
@@ -709,6 +710,48 @@ func (f *fixt) steps(t *testing.T) []step {
 				return []auditRow{f.orgActor(auditRow{Action: "organization_oauth_application.create", ResourceType: "organization_oauth_application", ResourceID: appID, RequestID: rid(r),
 					Detail: detail}, w.org.ID, w.org.AdminKeyID)}
 			}},
+		// The consent of a connection of the application: started, revoked while it waits for the person, and the
+		// connection deleted so that the application can go.
+		{"createConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", w.adminKey, map[string]any{
+					"name": "audited-consent", "scheme": map[string]any{"type": "oauth2_authorization_code", "application": "audited-app"}}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				decode(r, &consentConn)
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.create", ResourceType: "connection", ResourceID: consentConn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-consent", "base_url": "https://api.example.test", "private": false, "enabled": true,
+						"scheme": map[string]any{"type": "oauth2_authorization_code", "application": "audited-app"},
+						"access": map[string]any{"all": false, "service_accounts": []any{}}}}, tid)}
+			}},
+		{"startConnectionConsent",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/tenants/"+tid+"/connections/audited-consent/consent", w.adminKey,
+					map[string]any{"return_url": "https://app.example.test/done?x=1"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				var started adminapi.ConnectionConsent
+				decode(r, &started)
+				return []auditRow{f.tenantActor(auditRow{Action: "connection_consent.start", ResourceType: "connection", ResourceID: consentConn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-consent", "application": "audited-app", "return_host": "app.example.test",
+						"expires_at": started.ExpiresAt.UTC().Format(time.RFC3339)}}, tid)}
+			}},
+		{"revokeConnectionConsent",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/audited-consent/consent", w.adminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection_consent.revoke", ResourceType: "connection", ResourceID: consentConn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-consent", "service_revocation": "nothing_to_revoke"}}, tid)}
+			}},
+		{"deleteConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/audited-consent", w.adminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.delete", ResourceType: "connection", ResourceID: consentConn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-consent", "base_url": "https://api.example.test", "credential_stored": false}}, tid)}
+			}},
 		{"deleteOrganizationOAuthApplication",
 			func() *apitest.Response {
 				return w.api.Do(t, "DELETE", "/v1/organizations/"+w.org.ID+"/oauth-applications/audited-app", w.org.AdminKey, nil, nil)
@@ -911,7 +954,7 @@ func (f *fixt) steps(t *testing.T) []step {
 // on credentials write the rows of section 5.10, and createTenant writes data_key.create.
 func TestEveryChangeIsAudited(t *testing.T) {
 	t.Parallel()
-	f := newFixtures(t)
+	f := newFixtures(t, withConsents())
 	api := f.w.api
 	f.catalogue(t) // writes platform audit rows: before the rows that exist are marked seen
 	steps := f.steps(t)
@@ -1100,7 +1143,7 @@ func TestEveryChangeIsAudited(t *testing.T) {
 // as it was.
 func TestAuditIsAtomic(t *testing.T) {
 	t.Parallel()
-	f := newFixtures(t)
+	f := newFixtures(t, withConsents())
 	api := f.w.api
 	w := f.w
 	tid := f.w.tenant.ID
@@ -1142,6 +1185,20 @@ func TestAuditIsAtomic(t *testing.T) {
 	decode[adminapi.OrganizationEventWebhookCreated](t, w.org.Do(t, "PUT", "/event-webhook", map[string]any{"url": "https://hooks.example.test/atomic"}, nil), 200)
 	if r := w.org.Do(t, "PUT", "/signin-provider", map[string]any{"issuer": "https://idp.example.test/realm", "client_id": "atomic-client", "client_secret": strings.Repeat("c", 24)}, nil); r.Status != 200 {
 		t.Fatalf("registering the sign-in provider: %d %s", r.Status, r.Body)
+	}
+
+	// A consent that waits for the person, at an application of its own: the other one must stay free to be deleted.
+	if r := w.org.Do(t, "PUT", "/oauth-applications/atomic-consent-app", map[string]any{"base_url": "https://api.example.test",
+		"authorization_url": "https://auth.example.test/authorize", "token_url": "https://auth.example.test/token",
+		"client_id": "pandokos", "client_secret": strings.Repeat("c", 24)}, nil); r.Status != 200 {
+		t.Fatalf("the application of the consent: %d %s", r.Status, r.Body)
+	}
+	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", f.w.adminKey, map[string]any{"name": "atomic-consent",
+		"scheme": map[string]any{"type": "oauth2_authorization_code", "application": "atomic-consent-app"}}, nil); r.Status != 201 {
+		t.Fatalf("creating the connection of the consent: %d %s", r.Status, r.Body)
+	}
+	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/connections/atomic-consent/consent", f.w.adminKey, nil, nil); r.Status != 200 {
+		t.Fatalf("starting the consent: %d %s", r.Status, r.Body)
 	}
 
 	// What the role and support calls act on, made before the failing trigger exists.
@@ -1259,6 +1316,12 @@ func TestAuditIsAtomic(t *testing.T) {
 		"putOrganizationOAuthApplication": func() *apitest.Response {
 			return w.org.Do(t, "PUT", "/oauth-applications/atomic-app", map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
 				"token_url": "https://auth.example.test/token", "client_id": "pandokos", "description": "changed"}, nil)
+		},
+		"startConnectionConsent": func() *apitest.Response {
+			return api.Do(t, "POST", "/v1/tenants/"+tid+"/connections/atomic-consent/consent", f.w.adminKey, nil, nil)
+		},
+		"revokeConnectionConsent": func() *apitest.Response {
+			return api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/atomic-consent/consent", f.w.adminKey, nil, nil)
 		},
 		"deleteOrganizationOAuthApplication": func() *apitest.Response {
 			return w.org.Do(t, "DELETE", "/oauth-applications/atomic-app", nil, nil)
@@ -1567,6 +1630,11 @@ func TestAuthenticationFailuresAreAudited(t *testing.T) {
 }
 
 // auditedApplication are the members that the audit rows of the application of the steps say.
+// withConsents gives the broker the address of the return of a consent, without which none is started.
+func withConsents() func(*admin.Options) {
+	return apitest.WithBroker(credentialbroker.Options{RedirectURI: "https://broker.example.test/-/oauth/callback"})
+}
+
 func auditedApplication() map[string]any {
 	return map[string]any{"name": "audited-app", "description": "", "base_url": "https://api.example.test",
 		"authorization_url": "https://auth.example.test/authorize", "token_url": "https://auth.example.test/token", "revocation_url": "",

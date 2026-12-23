@@ -321,6 +321,8 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	case "putOrganizationOAuthApplication":
 		body = map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
 			"token_url": "https://auth.example.test/token", "client_id": "pandokos", "client_secret": fixtures.CanaryCredential}
+	case "startConnectionConsent", "revokeConnectionConsent":
+		// Sprint 15.3: the start of a consent takes no member; the revocation is one that a refused call leaves alone.
 	case "createConnection":
 		body = map[string]any{"name": UniqueName("conn"), "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}
 	case "updateConnection":

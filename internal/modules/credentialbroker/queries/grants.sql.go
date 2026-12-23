@@ -211,10 +211,11 @@ func (q *Queries) FinishConnectionRevocation(ctx context.Context, arg FinishConn
 
 const getConnectionGrantView = `-- name: GetConnectionGrantView :one
 SELECT g.access_id, g.access_obtained_at, g.access_expires_at, g.scope, g.failure, g.failed_at, g.retry_at,
-       now()::timestamptz AS db_now
+       g.refresh_id, g.consented_at, now()::timestamptz AS db_now
   FROM pandokos.connection_grant g
   JOIN pandokos.connection c ON c.id = g.connection_id AND c.settings_version = g.settings_version
- WHERE g.connection_id = $1::uuid
+  LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
+ WHERE g.connection_id = $1::uuid AND g.application_version IS NOT DISTINCT FROM a.version
 `
 
 type GetConnectionGrantViewRow struct {
@@ -225,10 +226,13 @@ type GetConnectionGrantViewRow struct {
 	Failure          string
 	FailedAt         *time.Time
 	RetryAt          *time.Time
+	RefreshID        *string
+	ConsentedAt      *time.Time
 	DbNow            time.Time
 }
 
-// What the administration shows of a grant: none of the sealed columns, at the settings of the connection.
+// What the administration shows of a grant: none of the sealed columns, at the settings of the connection and the
+// version of its application.
 func (q *Queries) GetConnectionGrantView(ctx context.Context, connectionID string) (GetConnectionGrantViewRow, error) {
 	row := q.db.QueryRow(ctx, getConnectionGrantView, connectionID)
 	var i GetConnectionGrantViewRow
@@ -240,6 +244,8 @@ func (q *Queries) GetConnectionGrantView(ctx context.Context, connectionID strin
 		&i.Failure,
 		&i.FailedAt,
 		&i.RetryAt,
+		&i.RefreshID,
+		&i.ConsentedAt,
 		&i.DbNow,
 	)
 	return i, err
@@ -333,10 +339,11 @@ func (q *Queries) IsCurrentGrantToken(ctx context.Context, arg IsCurrentGrantTok
 
 const listConnectionGrantViewsOf = `-- name: ListConnectionGrantViewsOf :many
 SELECT g.connection_id, g.access_id, g.access_obtained_at, g.access_expires_at, g.scope, g.failure, g.failed_at,
-       g.retry_at
+       g.retry_at, g.refresh_id, g.consented_at, now()::timestamptz AS db_now
   FROM pandokos.connection_grant g
   JOIN pandokos.connection c ON c.id = g.connection_id AND c.settings_version = g.settings_version
- WHERE g.connection_id = ANY($1::uuid[])
+  LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
+ WHERE g.connection_id = ANY($1::uuid[]) AND g.application_version IS NOT DISTINCT FROM a.version
 `
 
 type ListConnectionGrantViewsOfRow struct {
@@ -348,6 +355,9 @@ type ListConnectionGrantViewsOfRow struct {
 	Failure          string
 	FailedAt         *time.Time
 	RetryAt          *time.Time
+	RefreshID        *string
+	ConsentedAt      *time.Time
+	DbNow            time.Time
 }
 
 func (q *Queries) ListConnectionGrantViewsOf(ctx context.Context, connectionIds []string) ([]ListConnectionGrantViewsOfRow, error) {
@@ -368,6 +378,9 @@ func (q *Queries) ListConnectionGrantViewsOf(ctx context.Context, connectionIds 
 			&i.Failure,
 			&i.FailedAt,
 			&i.RetryAt,
+			&i.RefreshID,
+			&i.ConsentedAt,
+			&i.DbNow,
 		); err != nil {
 			return nil, err
 		}

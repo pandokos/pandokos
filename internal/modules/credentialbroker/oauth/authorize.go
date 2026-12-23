@@ -5,24 +5,62 @@ package oauth
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
+	"maps"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
 var errNotImplemented = errors.New("oauth: not implemented")
 
+// reState is the form of a state and of a verifier: 32 bytes in unpadded base64url.
+var reState = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+
+func random() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
 // NewState returns the state of a consent, 43 characters of base64url, and its SHA-256.
-func NewState() (state string, hash [32]byte, err error) { return "", hash, errNotImplemented }
+func NewState() (state string, hash [32]byte, err error) {
+	if state, err = random(); err != nil {
+		return "", hash, err
+	}
+	return state, sha256.Sum256([]byte(state)), nil
+}
 
 // HashState returns the SHA-256 of a state that has the form of one.
-func HashState(string) (hash [32]byte, ok bool) { return hash, false }
+func HashState(state string) (hash [32]byte, ok bool) {
+	if !reState.MatchString(state) {
+		return hash, false
+	}
+	return sha256.Sum256([]byte(state)), true
+}
 
 // NewVerifier returns a code verifier, 43 characters of base64url.
-func NewVerifier() (secret.Secret, error) { return secret.Secret{}, errNotImplemented }
+func NewVerifier() (secret.Secret, error) {
+	v, err := random()
+	if err != nil {
+		return secret.Secret{}, err
+	}
+	return secret.New(v), nil
+}
 
 // Challenge is the S256 code challenge of a verifier.
-func Challenge(secret.Secret) string { return "" }
+func Challenge(verifier secret.Secret) string {
+	sum := sha256.Sum256([]byte(verifier.Reveal()))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
 
 // AuthorizeRequest is what an authorization address is built from.
 type AuthorizeRequest struct {
@@ -32,8 +70,31 @@ type AuthorizeRequest struct {
 	Params map[string]string
 }
 
-// AuthorizeURL is the address that the person's browser opens to consent.
-func AuthorizeURL(AuthorizeRequest) string { return "" }
+// AuthorizeURL is the address that the person's browser opens to consent: the parameters of the grant, then those of
+// the application in the order of their names. The authorization address holds no query of its own.
+func AuthorizeURL(r AuthorizeRequest) string {
+	var b strings.Builder
+	b.WriteString(r.AuthorizationURL)
+	sep := byte('?')
+	add := func(name, value string) {
+		b.WriteByte(sep)
+		sep = '&'
+		b.WriteString(url.QueryEscape(name) + "=" + url.QueryEscape(value))
+	}
+	add("response_type", "code")
+	add("client_id", r.ClientID)
+	add("redirect_uri", r.RedirectURI)
+	if len(r.Scopes) > 0 {
+		add("scope", strings.Join(r.Scopes, " "))
+	}
+	add("state", r.State)
+	add("code_challenge", r.Challenge)
+	add("code_challenge_method", "S256")
+	for _, name := range slices.Sorted(maps.Keys(r.Params)) {
+		add(name, r.Params[name])
+	}
+	return b.String()
+}
 
 // Exchange asks for the tokens of a code. An error is an *Error.
 func (c *Client) Exchange(context.Context, Endpoint, string, string, secret.Secret) (Tokens, error) {

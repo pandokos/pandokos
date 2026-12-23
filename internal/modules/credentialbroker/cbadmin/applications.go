@@ -259,8 +259,7 @@ func (s *Server) DeleteOrganizationOAuthApplication(ctx context.Context, in admi
 		n, err := kqueries.New(tx).DeleteOrganizationSecretRecord(ctx, kqueries.DeleteOrganizationSecretRecordParams{
 			Organization: org.String(), ID: row.ID, Purpose: application.Purpose})
 		if kind, _, ok := store.ConstraintViolation(err); ok && kind == "foreign_key" {
-			// A connection names the application: the organization disables it instead.
-			return admin.ErrInvalidState
+			return admin.InvalidState("name", "a connection names the application: disable it instead")
 		}
 		if err != nil {
 			return err

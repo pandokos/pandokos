@@ -153,7 +153,7 @@ func TestApplicationConnectionInADocument(t *testing.T) {
 		t.Fatalf("the plan is %v, want %v", got, want)
 	}
 	in.apply(t, p)
-	if got := in.body(t, "/connections/crm"); !strings.Contains(got, `"crm-app"`) || strings.Contains(got, "base_url") {
+	if got := in.body(t, "/connections/crm"); !strings.Contains(got, `"crm-app"`) || !strings.Contains(got, `"base_url"`) {
 		t.Errorf("the connection: %s", got)
 	}
 	if again := in.plan(t, declaredApplication); len(lines(again)) != 0 {

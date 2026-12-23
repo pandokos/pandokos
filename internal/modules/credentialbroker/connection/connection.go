@@ -39,7 +39,8 @@ const TypeOAuth2ClientCredentials = "oauth2_client_credentials" //nolint:gosec /
 const TypeOAuth2AuthorizationCode = "oauth2_authorization_code" //nolint:gosec // the name of a scheme, not a credential
 
 // Types are the scheme types, in the order of the API document.
-var Types = []string{string(SchemeAPIKeyHeader), string(SchemeBearer), string(SchemeBasic), TypeOAuth2ClientCredentials}
+var Types = []string{string(SchemeAPIKeyHeader), string(SchemeBearer), string(SchemeBasic), TypeOAuth2ClientCredentials,
+	TypeOAuth2AuthorizationCode}
 
 // Scheme is a presentation scheme with its members.
 type Scheme struct {
@@ -60,7 +61,9 @@ const (
 )
 
 // OAuth reports whether the credential of the scheme is obtained and renewed by the broker.
-func (s Scheme) OAuth() bool { return s.Type == TypeOAuth2ClientCredentials }
+func (s Scheme) OAuth() bool {
+	return s.Type == TypeOAuth2ClientCredentials || s.Type == TypeOAuth2AuthorizationCode
+}
 
 // Equal reports whether two schemes say the same; the scopes are a set, so their order says nothing.
 func (s Scheme) Equal(o Scheme) bool {
@@ -70,7 +73,7 @@ func (s Scheme) Equal(o Scheme) bool {
 // sameClient reports whether two schemes differ in the scopes at most.
 func (s Scheme) sameClient(o Scheme) bool {
 	return s.Type == o.Type && s.HeaderName == o.HeaderName && s.Username == o.Username &&
-		s.TokenURL == o.TokenURL && s.ClientID == o.ClientID && s.ClientAuth == o.ClientAuth
+		s.TokenURL == o.TokenURL && s.ClientID == o.ClientID && s.ClientAuth == o.ClientAuth && s.Application == o.Application
 }
 
 // CanonicalEndpointURL returns the canonical form of a token address: that of a base address, but for a trailing
@@ -148,25 +151,40 @@ const (
 // StatusConsentRequired is the status of a connection of an application whose use needs a consent.
 const StatusConsentRequired = "consent_required"
 
-// StatusOf is what a consumer reads to know whether a connection is usable. A renewing connection whose last
-// token request failed says so until one succeeds, whether or not a token is still valid; one that was never
-// called is ready.
+// StatusOf is what a consumer reads to know whether a connection is usable. hasCredential is that of the type: a
+// stored secret, or, for a connection of an application, that the application is enabled. A renewing connection
+// whose last token request failed says so until one succeeds, whether or not a token is still valid; one of client
+// credentials that was never called is ready. A connection of an application needs a consent when what was
+// obtained holds neither a refresh token nor an access token that is still valid.
 func StatusOf(enabled, hasCredential bool, schemeType string, g Grant) string {
 	switch {
 	case !enabled:
 		return StatusDisabled
 	case !hasCredential:
 		return StatusNoCredential
-	case schemeType == TypeOAuth2ClientCredentials && g.Present && g.Failure != "":
+	case schemeType == TypeOAuth2AuthorizationCode && !g.usable():
+		return StatusConsentRequired
+	case (Scheme{Type: SchemeType(schemeType)}).OAuth() && g.Present && g.Failure != "":
 		return StatusRenewalFailing
 	}
 	return StatusReady
 }
 
+// usable reports whether a token can be had without a person: a refresh token, or an access token still valid.
+func (g Grant) usable() bool {
+	return g.Present && (g.HasRefresh || g.HasAccess && (g.AccessExpiresAt == nil || g.AccessExpiresAt.After(g.Now)))
+}
+
 // CheckApplicationConnection checks the two members outside the scheme that a connection of an application does
 // not take: its base address is the application's and it is never private.
-func CheckApplicationConnection(*string, bool) error {
-	return invalid("scheme.application", "not implemented")
+func CheckApplicationConnection(baseURL *string, private bool) error {
+	switch {
+	case baseURL != nil:
+		return invalid("base_url", "must be absent: the base address is the application's")
+	case private:
+		return invalid("private", "must be false: an application is reached at a public address")
+	}
+	return nil
 }
 
 // Limits of the members of a connection.
@@ -343,7 +361,10 @@ func CheckAddress(canonical string, private bool, nets []netip.Prefix) error {
 // is the mark of the connection, which allows an http token address.
 func (s Scheme) Canonical(private bool) (Scheme, error) {
 	if !slices.Contains(Types, string(s.Type)) {
-		return s, invalid("scheme.type", "must be api_key_header, bearer, basic or oauth2_client_credentials")
+		return s, invalid("scheme.type", "must be api_key_header, bearer, basic, oauth2_client_credentials or oauth2_authorization_code")
+	}
+	if s.Application != "" && s.Type != TypeOAuth2AuthorizationCode {
+		return s, invalid("scheme.application", "belongs to the scheme oauth2_authorization_code only")
 	}
 	if s.HeaderName != "" && s.Type != SchemeAPIKeyHeader {
 		return s, invalid("scheme.header_name", "belongs to the scheme api_key_header only")
@@ -351,7 +372,7 @@ func (s Scheme) Canonical(private bool) (Scheme, error) {
 	if s.Username != "" && s.Type != SchemeBasic {
 		return s, invalid("scheme.username", "belongs to the scheme basic only")
 	}
-	if !s.OAuth() {
+	if s.Type != TypeOAuth2ClientCredentials {
 		for _, m := range []struct {
 			field string
 			set   bool
@@ -394,6 +415,10 @@ func (s Scheme) Canonical(private bool) (Scheme, error) {
 		if err := CheckScopes(s.Scopes); err != nil {
 			return s, err
 		}
+	case TypeOAuth2AuthorizationCode:
+		if s.Application == "" {
+			return s, invalid("scheme.application", "is required")
+		}
 	}
 	return s, nil
 }
@@ -414,7 +439,7 @@ func (s Scheme) CheckSecret(v secret.Secret) error {
 			return invalid(field, "must be UTF-8 without control characters")
 		}
 	default:
-		return invalid("scheme.type", "must be api_key_header, bearer, basic or oauth2_client_credentials")
+		return invalid("scheme.type", "must be api_key_header, bearer, basic or oauth2_client_credentials: the others take no secret")
 	}
 	return nil
 }

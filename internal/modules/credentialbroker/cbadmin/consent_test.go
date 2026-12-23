@@ -53,7 +53,7 @@ func TestAuthorizationCodeConnection(t *testing.T) {
 		t.Errorf("created: %+v", got)
 	}
 	r := w.do(t, "GET", w.path("crm"), nil)
-	if strings.Contains(string(r.Body), `"base_url"`) || !strings.Contains(string(r.Body), `"application":"crm-app"`) {
+	if !strings.Contains(string(r.Body), `"base_url":"https://api.example.test/v1"`) || !strings.Contains(string(r.Body), `"application":"crm-app"`) {
 		t.Errorf("the view: %s", r.Body)
 	}
 	refuse := func(what, field string, body obj) {
@@ -240,7 +240,7 @@ func TestDeleteWithConsent(t *testing.T) {
 	w.create(t, body("static"))
 	w.consented(t, with.ID, true)
 	for _, name := range []string{"crm", "bare", "static"} {
-		if r := w.do(t, "DELETE", w.path(name), nil); r.Status != 204 {
+		if r := w.do(t, "DELETE", w.path(name), nil); r.Status != 200 {
 			t.Fatalf("delete %s: %d %s", name, r.Status, r.Body)
 		}
 	}
