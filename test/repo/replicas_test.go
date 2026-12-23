@@ -109,9 +109,10 @@ func TestStoreLayering(t *testing.T) {
 		if !hasLib {
 			t.Errorf("go.mod has no direct requirement of %s", valkeyLib)
 		}
-		// Fourteen before sprint 8.1 (TestDependencies lists them), and the client library.
-		if direct != 15 {
-			t.Errorf("go.mod has %d direct requirements, want 15: the fourteen of v0.3 and %s", direct, valkeyLib)
+		// Fourteen before sprint 8.1 (TestDependencies lists them), the client library, and golang.org/x/text, which
+		// pseudonymization needs for the normal form of a value (sprint 16.2).
+		if direct != 16 {
+			t.Errorf("go.mod has %d direct requirements, want 16: the fourteen of v0.3, %s and golang.org/x/text", direct, valkeyLib)
 		}
 	})
 }
