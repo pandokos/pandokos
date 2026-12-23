@@ -346,6 +346,9 @@ applications disabled, of organization webhooks disabled, of their previous secr
 providers disabled, of organization keys destroyed and of data keys relabelled; run again, or for a version that does
 not exist, it changes nothing. It needs the schema of its release: on an older backup run `pandokos migrate` first (step
 4.3).
+The script also removes the values of the [pseudonymization](pseudonymization.md) vault sealed under those data keys,
+and deletes the scopes that were erased whole, with their counters: a text that still holds old tokens of such a name
+must not be restored under it again ([vault guide](vault.md#5-what-its-loss-means)).
 It writes no audit row: it is an act of the database administrator outside the product, so record it in your own
 log. Then start with a new key (step 6.4). Tenants whose data keys were under another version are not touched (proved by `TestLostKeyRecovery`, `internal/kernel/vault/sealer_db_test.go`; every tenant of a drill world is under the lost version).
 The tenant **enters its credentials again** and **makes the new credential the default** of its provider:

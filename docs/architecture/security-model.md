@@ -29,6 +29,7 @@
 | Usage ledger and audit log | They are the evidence for what was spent and for investigations |
 | A tenant's usage records, limit events and price lists | They describe what a tenant consumes and what it pays. Through the product only the tenant reads them: row-level security on their tables, tenant-scoped permissions that no platform role holds, no platform operation or definer function that returns them, and a request log and traces that hold no tenant data: no tenant or caller identifier, model, usage, cost or limit rule ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md), [ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md)). The platform sees operational indicators of the installation, with no tenant and no cost. The metrics are aggregates per installation, model and currency with no tenant, caller, key or request attribute; the one identifier is the provider credential ID on the counter of the provider's 429 answers, which leads to a tenant only through the audited `tenant_credential:read`; and where a single tenant uses a model or a currency, the total for it is that tenant's, a residual the operator accepts ([ADR 0062](../adr/0062-metrics-instruments-attributes-cardinality-and-scrape.md)) |
 | Webhook destinations and their signing secrets | A destination is a way out for a tenant's usage data, and its secret lets a sender be believed. A secret that leaks lets a third party forge events to the tenant's receiver; a destination that is redirected sends a tenant's events elsewhere |
+| Personal values of the pseudonymization vault, and the texts sent to protect or restore | They are personal data of the tenant's own people |
 | Content in transit | Prompts and completions pass through memory and must leave no trace |
 | Availability and spend | A caller must not exhaust the service or a budget that is not theirs |
 
@@ -212,7 +213,8 @@ administration process reach a second container that receives texts and returns 
 0102](../adr/0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md)). Its
 answer is input, checked whole. It holds no database, key or tenant and writes nothing, and it authenticates
 nobody on loopback and on the container network: whoever reaches the port can have a text analysed and learns
-nothing it did not send. In this release no text is sent to it. It needs no outbound connection; in a pod it
+nothing it did not send. The texts sent to it are those of the direct API of pseudonymization, in clear
+([below](#the-vault-of-pseudonymization)). It needs no outbound connection; in a pod it
 shares Pandokos's network, where the switched-off telemetry of its inference library is what stops it calling
 out.
 
@@ -701,6 +703,32 @@ TM-113 hold the controls with their code and proofs. In short, for the consent:
 | A tenant using the application against a person | Audited in the tenant's log; the application's `enabled` stops it |
 
 Residuals of renewal, consent and revocation are in ADR 0100.
+
+## The vault of pseudonymization
+
+The module `pseudonymization` keeps the link between tokens and personal values
+([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md),
+[guide](../operations/pseudonymization.md)). It has no row in the table of threats yet: it is added with the next review
+record, when it has been reviewed.
+
+**The administration role opens the vault.** The direct API is part of the administration API, so the process with that
+role holds personal values in clear: it receives the texts, opens sealed values through its data keys and calls the
+recognizer. It never read a readable secret before: the administration role still cannot select a sealed credential.
+Whoever controls that process, or the database and the key-encryption key, can read every value of every tenant. The
+gateway role has no privilege on the tables of the vault, and the worker role cannot select a sealed value.
+
+**Controls.** Forced row-level security on the six tables. Values are sealed under the tenant's data key and found by a
+keyed fingerprint that holds the scope, so two scopes show nothing in common; the token is sealed with its value and
+compared when opened. Restoring needs a permission of its own that only `owner` and `tenant-admin` hold among built-in
+roles, and is audited with tokens, never values. No value is in a log, metric, trace, audit row, event, error or stored
+idempotency record; tests plant values and search for them.
+
+**What it does not protect against.** A scope is not an access control: any account of the tenant with the permission
+can name any scope. A name the recognizer misses reaches the caller's destination in clear. A log of PostgreSQL can show
+the name of a scope and the identifier of a person, which the caller must keep free of personal data. Erasure deletes
+rows and is not cryptographic erasure: a backup still opens them until it expires
+([guide](../operations/pseudonymization.md#what-erasure-does-and-does-not)). A process with the administration role
+alone may keep the derived keys of a deleted tenant for the lifetime of its cache.
 
 ## Credentials issued by Pandokos
 
