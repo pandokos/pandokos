@@ -502,3 +502,57 @@ func TestInvented(t *testing.T) {
 		t.Errorf("only %d texts replaced in 400 documents", replaced)
 	}
 }
+
+// TestEscapesOfAnyText is T-1911: \r, \b and \f are decoded in a text that is no document too.
+func TestEscapesOfAnyText(t *testing.T) {
+	v := decode(t, `a\rMario\bb\fc`, true)
+	if v.Text() != "a\rMario\bb\fc" {
+		t.Fatalf("the view has %d bytes", len(v.Text()))
+	}
+	if got := rewrite(t, v, at(t, v, "Mario", 0, "<X_1>")); got != `a\r<X_1>\bb\fc` {
+		t.Errorf("got %d bytes, or other bytes", len(got))
+	}
+}
+
+// TestNumbersAndStringsOfDocuments is T-1912: a number touched in part is taken whole, brackets are written as
+// they are, a lone surrogate stays as written, and a string that holds a document is no leaf.
+func TestNumbersAndStringsOfDocuments(t *testing.T) {
+	v := decode(t, `{"a":3331234567,"b":"x"}`, true)
+	start := strings.Index(v.Text(), "3331234567")
+	got := v.Clip(start+3, start+5)
+	if len(got) != 1 || got[0] != [2]int{start, start + 10} {
+		t.Errorf("a number touched in part: %d pieces, or others", len(got))
+	}
+	part := jsontext.Replacement{Start: start, End: start + 3, With: "<X_1>"}
+	if _, err := v.Rewrite([]jsontext.Replacement{part}); !errors.Is(err, jsontext.ErrNotPreserved) {
+		t.Errorf("a part of a number: %v, want ErrNotPreserved", err)
+	}
+	if out := rewrite(t, v, at(t, v, "3331234567", 0, "<PHONE_1>")); out != `{"a":"<PHONE_1>","b":"x"}` {
+		t.Errorf("brackets: %d bytes, or other bytes", len(out))
+	}
+
+	source := `{"\ud800":"Mario \udc00","\\ud800":1}`
+	v = decode(t, source, true)
+	if out := rewrite(t, v, at(t, v, "Mario", 0, "<X_1>")); out != strings.Replace(source, "Mario", "<X_1>", 1) {
+		t.Errorf("lone surrogates: %d bytes, or other bytes", len(out))
+	}
+
+	if got, want := leaves(decode(t, `{"p":"[\"Mario\"]"}`, true)), []leaf{{"p", true, false, 1}, {"Mario", false, false, 2}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("a string that holds a document: %d leaves, or others", len(got))
+	}
+}
+
+// TestAnyDepthOfBrackets is T-1912: a document is read and rewritten however deep its brackets are, also past the
+// depth json.Valid stops at, so that it is never taken for a plain text.
+func TestAnyDepthOfBrackets(t *testing.T) {
+	const depth = 100_000
+	source := strings.Repeat(`[{"a":`, depth) + `"Mario"` + strings.Repeat(`}]`, depth)
+	v := decode(t, source, true)
+	if n := len(v.Leaves()); n != depth+1 {
+		t.Fatalf("%d leaves", n)
+	}
+	out := rewrite(t, v, at(t, v, "Mario", 0, `a"b`))
+	if out != strings.Replace(source, "Mario", `a\"b`, 1) {
+		t.Errorf("the innermost leaf: %d bytes, or other bytes", len(out))
+	}
+}

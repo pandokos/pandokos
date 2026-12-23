@@ -47,6 +47,15 @@ func FuzzDocument(f *testing.F) {
 		if !slices.ContainsFunc(v.Leaves(), func(l jsontext.Leaf) bool { return l.Key && l.Level == 1 && v.Text()[l.Start:l.End] == "k" }) {
 			t.Fatal("the key of a wrapped text is not a leaf")
 		}
+		// A text is read as a document exactly when json.Valid accepts it, seen here as the element of an array.
+		member := "[0," + text + "]"
+		probe, err := jsontext.Decode(member, false)
+		if err != nil {
+			t.Fatalf("Decode of %d bytes: %v", len(member), err)
+		}
+		if got, want := len(probe.Leaves()) > 0, json.Valid([]byte(member)); got != want {
+			t.Fatalf("%d bytes read as a document: %v, want %v", len(member), got, want)
+		}
 		for _, source := range []string{text, wrapped} {
 			v, err := jsontext.Decode(source, true)
 			if errors.Is(err, jsontext.ErrTooDeep) {
