@@ -214,7 +214,7 @@ The target is 95% at the lower end. The maintainer accepted the measured figure 
 90%. The holdout was written by the same person as the rules, with most of the names in the lists, so it compares
 solutions and does not predict the coverage of an installation.
 
-**The final set** was prepared inside the project, apart from the rules, and **no independent person checked it**. Nor
+**The final set** was prepared inside the project, apart from the rules, and **no person checked it**. Nor
 was the sample of the corpus checked by anyone outside: of 300 messages, 289 were judged right, 10 unnatural and 1
 wrong (one person marked as two), whose effect on the figures is at most one or two names.
 

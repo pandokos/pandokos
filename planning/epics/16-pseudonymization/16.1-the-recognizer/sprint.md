@@ -470,7 +470,7 @@ The epic asked for a person other than the author of the rules. Nobody is availa
 that the sprint does both tasks itself and that its result is the accepted outcome. What is kept is the **separation**:
 both tasks are done in a context that has not read `rules.py`, `words.py`, `holdout.py`, the Go rules, the lists or the
 tuning and holdout files (the check reads only its sample). The guide and ADR 0102 say plainly that the final set was
-prepared inside the project and that no independent person checked it.
+prepared inside the project and that no person checked it.
 
 1. **Check a sample.** `test/recognizer/review/sample.tsv`: 300 messages, 100 from each of tuning, test and holdout, with
    the values marked in each. For each line a `verdict` — `ok`, `unnatural` (nobody would write this), `wrong` (a value

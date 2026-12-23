@@ -73,7 +73,7 @@ Measured on the built image, with the prototype's rules; the Go rules are held t
 **The verdict of the gate on the holdout**: names are under the target of 95% at the lower end and above the 90% the
 maintainer accepts; addresses meet the target. The image is 224.6 MB gzipped and ready in about 2 s.
 
-**The final set** was prepared inside the project, apart from the rules, and **no independent person checked it**.
+**The final set** was prepared inside the project, apart from the rules, and **no person checked it**.
 
 <!-- figures measured at the closing of the sprint: begin -->
 **Figures measured at the closing of the sprint**, on the image as built, with the Go rules.
