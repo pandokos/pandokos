@@ -87,5 +87,7 @@ var movedOrganizationTables = []move.Table{
 // movePart is the module's part of the move of an organization between cells.
 func movePart() move.Part {
 	return move.Part{Owner: Name, Tables: append([]move.Table(nil), movedTables...),
-		OrganizationTables: append([]move.Table(nil), movedOrganizationTables...)}
+		OrganizationTables: append([]move.Table(nil), movedOrganizationTables...),
+		Columns:            map[string][]string{"connection_credential": columnsCredential, "connection_grant": columnsGrant},
+		CheckSecrets:       checkSecrets}
 }

@@ -45,9 +45,11 @@ func (*broker) Tables() []string {
 	return []string{"connection", "connection_call", "connection_consent", "connection_credential", "connection_grant",
 		"connection_revocation", "connection_service_account", "organization_oauth_application"}
 }
-func (*broker) EventTypes() []outbox.EventType   { return outbox.ReadTypes(events.FS) }
-func (*broker) Sections() []declare.Section      { return cbdeclare.Sections() }
-func (*broker) ExportKinds() []tenantexport.Kind { return nil }
+func (*broker) EventTypes() []outbox.EventType { return outbox.ReadTypes(events.FS) }
+func (*broker) Sections() []declare.Section    { return cbdeclare.Sections() }
+func (*broker) ExportKinds() []tenantexport.Kind {
+	return append([]tenantexport.Kind(nil), exportKinds...)
+}
 func (*broker) Lifecycle() module.Lifecycle {
 	return module.Lifecycle{Erase: erase, Move: movePart()}
 }
