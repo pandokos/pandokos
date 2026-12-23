@@ -14,7 +14,7 @@ LDFLAGS := -s -w -buildid= -X $(PKG)/internal/buildinfo.Version=$(VERSION) -X $(
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 GITLEAKS := github.com/zricethezav/gitleaks/v8@v8.30.1
 SQLC := github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
-GENERATED := internal/kernel/adminapi internal/kernel/store/queries internal/modules/llmgateway/queries internal/modules/credentialbroker/queries docs/reference/permissions.md docs/reference/tenant-export.v1.schema.json internal/kernel/tenantexport docs/reference/events
+GENERATED := internal/kernel/adminapi internal/kernel/store/queries internal/modules/llmgateway/queries internal/modules/credentialbroker/queries internal/modules/pseudonymization/queries docs/reference/permissions.md docs/reference/tenant-export.v1.schema.json internal/kernel/tenantexport docs/reference/events
 FUZZTIME ?= 30s
 
 # Loads local/testdb/env (written by make db-up) unless the variable is already set.

@@ -86,10 +86,21 @@ packages:
     - internal/modules/llmgateway/usage
   pseudonymization:
     - internal/modules/pseudonymization
+    - internal/modules/pseudonymization/canon
+    - internal/modules/pseudonymization/detect
+    - internal/modules/pseudonymization/jsontext
+    - internal/modules/pseudonymization/migrations
     - internal/modules/pseudonymization/names
     - internal/modules/pseudonymization/names/namesgen
+    - internal/modules/pseudonymization/perm
+    - internal/modules/pseudonymization/psadmin
+    - internal/modules/pseudonymization/psstore
+    - internal/modules/pseudonymization/queries
     - internal/modules/pseudonymization/recognizer
+    - internal/modules/pseudonymization/role
     - internal/modules/pseudonymization/rules
+    - internal/modules/pseudonymization/scope
+    - internal/modules/pseudonymization/token
   shell:
     - cmd/pandokos
     - internal/apigen
