@@ -223,8 +223,8 @@ func TestRoles(t *testing.T) {
 		{perm.RoleInference, authz.ScopeTenant, []string{perm.ModelInvoke, perm.CredentialUse}},
 	}
 	roles := authz.Roles()
-	if len(roles) != 14 {
-		t.Fatalf("%d roles, want 14 (the three of sprint 1.3, the seven of sprint 4.3, the three of sprint 13.1 and connection-user)", len(roles))
+	if len(roles) != 15 {
+		t.Fatalf("%d roles, want 15 (the three of sprint 1.3, the seven of sprint 4.3, the three of sprint 13.1, connection-user and pseudonymization-user)", len(roles))
 	}
 	byName := map[string]authz.Role{}
 	for _, r := range roles {

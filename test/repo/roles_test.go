@@ -106,12 +106,12 @@ func TestPermissionReferenceIsGenerated(t *testing.T) {
 }
 
 // TestBuiltinNamesInMigration is T-R60: the names that the database refuses for a custom role (the check of
-// migration 0014, replaced by 0029) are exactly the names of the built-in roles, and the two prefixes are there.
+// migration 0014, replaced by 0029 and then by 0039) are exactly the names of the built-in roles, and the two prefixes are there.
 func TestBuiltinNamesInMigration(t *testing.T) {
-	sql := read(t, "internal/kernel/store/migrations/sql/0029_role_names.sql")
+	sql := read(t, "internal/kernel/store/migrations/sql/0039_role_names.sql")
 	m := regexp.MustCompile(`(?s)tenant_role_name_not_builtin CHECK \(\s*name NOT IN \((.*?)\)`).FindStringSubmatch(sql)
 	if m == nil {
-		t.Fatal("migration 0029 has no constraint tenant_role_name_not_builtin of the form name NOT IN (...)")
+		t.Fatal("migration 0039 has no constraint tenant_role_name_not_builtin of the form name NOT IN (...)")
 	}
 	var got []string
 	for _, n := range regexp.MustCompile(`'([^']+)'`).FindAllStringSubmatch(m[1], -1) {
@@ -398,7 +398,7 @@ func TestRolesBelongToTheirOwner(t *testing.T) {
 			names = append(names, r.Name)
 		}
 	}
-	if got, want := strings.Join(names, " "), "usage-viewer inference connection-user"; got != want {
+	if got, want := strings.Join(names, " "), "usage-viewer inference connection-user pseudonymization-user"; got != want {
 		t.Errorf("the roles of the modules are %q, want %q", got, want)
 	}
 	for _, p := range authz.Catalogue() {
@@ -413,6 +413,7 @@ func TestRolesBelongToTheirOwner(t *testing.T) {
 		"internal/kernel/authz":                  "kernel",
 		"internal/modules/llmgateway/perm":       "llm-gateway",
 		"internal/modules/credentialbroker/perm": "credential-broker",
+		"internal/modules/pseudonymization/perm": "pseudonymization",
 	}
 	declaring := map[string]bool{}
 	reads := map[string]bool{"Roles": true, "RolesOf": true, "RoleByName": true, "Catalogue": true, "Lookup": true}

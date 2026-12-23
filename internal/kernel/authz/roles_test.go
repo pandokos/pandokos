@@ -56,8 +56,8 @@ func TestCatalogueAdditions(t *testing.T) {
 			support = append(support, p)
 		}
 	}
-	if count[authz.ScopeTenant] != 43 || count[authz.ScopePlatform] != 38 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 37 || len(authz.Catalogue()) != 120 {
-		t.Errorf("scopes %v (%d permissions), want 43 tenant, 38 platform, 2 self, 37 organization (120)", count, len(authz.Catalogue()))
+	if count[authz.ScopeTenant] != 46 || count[authz.ScopePlatform] != 38 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 37 || len(authz.Catalogue()) != 123 {
+		t.Errorf("scopes %v (%d permissions), want 46 tenant, 38 platform, 2 self, 37 organization (123)", count, len(authz.Catalogue()))
 	}
 	wantInTenant := []string{"tenant_connection:read", "tenant_connection:revoke", "tenant_credential:read", "tenant_credential:revoke", "tenant_support:open", "tenant_support:read"}
 	if got := names(inTenant); !reflect.DeepEqual(got, wantInTenant) {
@@ -91,7 +91,7 @@ func TestCatalogueAdditions(t *testing.T) {
 			t.Errorf("%s has the resource %s, which a support action or the platform must never reach", p.Name, resourceOf(p.Name))
 		}
 	}
-	if got := authz.TenantPermissions(); len(got) != 43 || !sort.StringsAreSorted(got) {
+	if got := authz.TenantPermissions(); len(got) != 46 || !sort.StringsAreSorted(got) {
 		t.Errorf("TenantPermissions: %d names, sorted %v", len(got), sort.StringsAreSorted(got))
 	}
 }
@@ -155,8 +155,8 @@ func diff(a, b []string) []string {
 func TestBuiltinRolesGolden(t *testing.T) {
 	order, golden := readGolden(t)
 	roles := authz.Roles()
-	if len(roles) != 14 || len(order) != 14 {
-		t.Fatalf("%d roles and %d golden lines, want fourteen of each", len(roles), len(order))
+	if len(roles) != 15 || len(order) != 15 {
+		t.Fatalf("%d roles and %d golden lines, want fifteen of each", len(roles), len(order))
 	}
 	for i, r := range roles {
 		if r.Name != order[i] {
@@ -183,8 +183,8 @@ func TestBuiltinRolesGolden(t *testing.T) {
 			members = append(members, r.Name)
 		}
 	}
-	if !reflect.DeepEqual(members, []string{perm.RoleInference, authz.RoleOrganizationAdmin, authz.RoleOrganizationAuditor, authz.RoleOrganizationBilling, "connection-user"}) {
-		t.Errorf("the roles a person cannot hold are %v, want inference, the three of an organization and connection-user", members)
+	if !reflect.DeepEqual(members, []string{perm.RoleInference, authz.RoleOrganizationAdmin, authz.RoleOrganizationAuditor, authz.RoleOrganizationBilling, "connection-user", "pseudonymization-user"}) {
+		t.Errorf("the roles a person cannot hold are %v, want inference, the three of an organization, connection-user and pseudonymization-user", members)
 	}
 
 	// By construction: the golden file is checked against the catalogue, not against itself.
@@ -232,7 +232,7 @@ func TestBuiltinRolesGolden(t *testing.T) {
 		}
 		// inference and connection-user are the roles of programs without identity:read (§5.2: "unchanged"; maintainer's decision at part A); the roles of an
 		// organization hold the permissions of its scope and nothing else (§5.4).
-		if !contains(g.permissions, authz.IdentityRead) && name != perm.RoleInference && name != "connection-user" && g.scope != authz.ScopeOrganization {
+		if !contains(g.permissions, authz.IdentityRead) && name != perm.RoleInference && name != "connection-user" && name != "pseudonymization-user" && g.scope != authz.ScopeOrganization {
 			t.Errorf("%s lacks identity:read", name)
 		}
 	}
