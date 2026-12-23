@@ -460,6 +460,8 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Address a name resolved to | `egress.Classify` | `egress.FuzzClassify` |
 | Answer of the recognizer | `recognizer` (the decoding of an answer) | `recognizer.FuzzDecode` |
 | A text to be protected, written by a caller | `rules.Find` | `rules.FuzzFind` |
+| A text with tokens in it, or that imitates them, written by a caller or a model | `token.Scan`, `token.ScanBare` | `token.FuzzScan` |
+| A text that holds JSON escapes or documents, written by a caller or a model | `jsontext.Decode` | `jsontext.FuzzDocument` |
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |
 | Roles and grants (data of the database, reached by the API) | `authz` (`Effective`) | `authz.FuzzEffective` |
 | Manifest of a tenant's move bundle (a file the operator carries between cells, not network input; kept) | `move.ReadManifest` | `move.FuzzReadManifest` |
