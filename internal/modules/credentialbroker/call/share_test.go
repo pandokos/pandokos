@@ -107,8 +107,15 @@ func TestCallThatComesBack(t *testing.T) {
 	b := newBroker(t, api, func(o *call.Options) { o.MaxConcurrent, o.MaxConcurrentPerTenant = 8, 8 })
 
 	apiAnswer(t, "an ordinary call", b.do(t, "GET", "/-/connections/crm", "", http.Header{"X_Pandokos_Hop": {"7"}}), 200)
-	if got := api.last(t).Header; len(got.Values(call.HeaderHop)) != 1 || got.Get(call.HeaderHop) != "1" || got["X_Pandokos_Hop"] != nil {
-		t.Errorf("the external API got the marks %q and %q", got.Values(call.HeaderHop), got["X_Pandokos_Hop"])
+	got := api.last(t).Header
+	if marks := got.Values(call.HeaderHop); len(marks) != 1 || marks[0] != "1" {
+		t.Errorf("the external API got the marks %q", marks)
+	}
+	// An underscore is read as a hyphen by some servers, so the caller's other spelling must not pass either.
+	for name, values := range got {
+		if name != call.HeaderHop && strings.EqualFold(strings.ReplaceAll(name, "_", "-"), call.HeaderHop) {
+			t.Errorf("the external API got %s %q", name, values)
+		}
 	}
 
 	self, err := url.Parse(b.srv.URL + "/-/connections/crm")
