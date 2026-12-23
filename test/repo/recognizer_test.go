@@ -1,11 +1,13 @@
 package repo
 
 import (
+	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -273,11 +275,6 @@ func TestRecognizerCorpus(t *testing.T) {
 		t.Fatalf("%d Go files read: %v", read1, err)
 	}
 
-	corpus := "test/recognizer/corpus"
-	readme := read(t, corpus+"/README.md")
-	if !strings.Contains(strings.ToLower(readme), "invented") {
-		t.Errorf("%s/README.md does not say that everything is invented", corpus)
-	}
 	var rules []*regexp.Regexp
 	for _, m := range regexp.MustCompile(`(?m)^regex\s*=\s*'''(.*)'''\s*$`).FindAllStringSubmatch(read(t, ".gitleaks.toml"), -1) {
 		rules = append(rules, regexp.MustCompile(m[1]))
@@ -285,24 +282,67 @@ func TestRecognizerCorpus(t *testing.T) {
 	if len(rules) == 0 {
 		t.Fatal("no rule read from .gitleaks.toml")
 	}
-	files, err := filepath.Glob(filepath.Join(root(t), corpus, "*.jsonl"))
+	// Every file of data, the compressed ones as they read: its directory says that the content is invented.
+	base := filepath.Join(root(t), "test", "recognizer")
+	readmes := map[string]string{}
+	seen := map[string]int{}
+	err = filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		ext := filepath.Ext(path)
+		if ext != ".jsonl" && ext != ".json" && ext != ".tsv" && ext != ".gz" {
+			return nil
+		}
+		rel, err := filepath.Rel(base, path)
+		if err != nil {
+			return err
+		}
+		dir, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+		readme, ok := readmes[dir]
+		if !ok {
+			b, err := os.ReadFile(filepath.Join(base, dir, "README.md"))
+			if err != nil {
+				t.Errorf("test/recognizer/%s holds data and has no README.md", dir)
+			} else if !strings.Contains(strings.ToLower(string(b)), "invented") {
+				t.Errorf("test/recognizer/%s/README.md does not say that its content is invented", dir)
+			}
+			readme, readmes[dir] = string(b), string(b)
+		}
+		seen[dir]++
+		if dir == "corpus" && !strings.Contains(readme, strings.TrimSuffix(filepath.Base(path), ".jsonl")) {
+			t.Errorf("test/recognizer/corpus/README.md does not say how %s is made", filepath.Base(path))
+		}
+		f, err := os.Open(path) // #nosec G304 G122 -- a file of the repository's tree
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+		var r io.Reader = f
+		if ext == ".gz" {
+			if r, err = gzip.NewReader(f); err != nil {
+				return err
+			}
+		}
+		content, err := io.ReadAll(r)
+		if err != nil {
+			return err
+		}
+		for i, line := range strings.Split(string(content), "\n") {
+			for _, re := range rules {
+				if re.MatchString(line) {
+					t.Errorf("test/recognizer/%s line %d matches a rule of the secret scan", rel, i+1)
+				}
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) < 4 {
-		t.Errorf("%d files in %s", len(files), corpus)
-	}
-	for _, f := range files {
-		name := filepath.Base(f)
-		if !strings.Contains(readme, strings.TrimSuffix(name, ".jsonl")) {
-			t.Errorf("%s/README.md does not say how %s is made", corpus, name)
-		}
-		for i, line := range strings.Split(read(t, corpus+"/"+name), "\n") {
-			for _, re := range rules {
-				if re.MatchString(line) {
-					t.Errorf("%s line %d matches a rule of the secret scan", name, i+1)
-				}
-			}
+	for dir, least := range map[string]int{"corpus": 4, "final": 1, "review": 1, "recorded": 5} {
+		if seen[dir] < least {
+			t.Errorf("%d files of data in test/recognizer/%s, want at least %d", seen[dir], dir, least)
 		}
 	}
 }

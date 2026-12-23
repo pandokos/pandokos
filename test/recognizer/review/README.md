@@ -21,7 +21,7 @@ everything invented, written as people type in a chat.
 
 ## The check of the sample
 
-`sample.tsv`: 300 messages, 100 from each of the tuning, test and holdout halves of the corpus, with the values marked
+`sample.tsv`: 300 messages, everything in them invented, 100 from each of the tuning, test and holdout halves of the corpus, with the values marked
 in each. Every line was read on its own and given one verdict:
 
 - `wrong`: a value is marked badly or missed, so that the line would count badly in a figure;
