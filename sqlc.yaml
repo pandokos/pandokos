@@ -99,3 +99,28 @@ sql:
           - db_type: pg_catalog.numeric
             nullable: true
             go_type: {type: string, pointer: true}
+  - engine: postgresql
+    schema:
+      - internal/kernel/store/migrations/sql
+      - internal/modules/llmgateway/migrations/sql
+      - internal/modules/credentialbroker/migrations/sql
+      - internal/modules/pseudonymization/migrations/sql
+    queries: internal/modules/pseudonymization/queries/sql
+    gen:
+      go:
+        package: queries
+        out: internal/modules/pseudonymization/queries
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        emit_empty_slices: true
+        omit_unused_structs: true
+        # Identifiers stay pgtype.UUID: the only parameters of type string of this module are the ones a test lists,
+        # so that no value in clear can reach a statement.
+        overrides:
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type: {import: time, type: Time, pointer: true}
+          - db_type: date
+            go_type: time.Time
