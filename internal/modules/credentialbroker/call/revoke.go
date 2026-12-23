@@ -94,10 +94,8 @@ func (r *Revoker) run(ctx context.Context) {
 // Pass takes and finishes the due rows one after the other, at most sixteen, and returns how many it took. A row
 // is leased by the statement that takes it; one that cannot be finished is taken again when its lease ends.
 func (r *Revoker) Pass(ctx context.Context) (int, error) {
-	for n := 0; n < revocationBatch; n++ {
-		if ctx.Err() != nil {
-			return n, nil
-		}
+	n := 0
+	for ; n < revocationBatch && ctx.Err() == nil; n++ {
 		var row queries.TakeConnectionRevocationRow
 		err := r.o.DB.Unscoped(ctx, func(ctx context.Context, tx store.Tx) (err error) {
 			row, err = queries.New(tx).TakeConnectionRevocation(ctx)
@@ -116,7 +114,7 @@ func (r *Revoker) Pass(ctx context.Context) (int, error) {
 		// A row that is taken is finished also when the process is told to stop: the request has its own time.
 		r.send(context.WithoutCancel(ctx), tid, row.ID)
 	}
-	return revocationBatch, nil
+	return n, nil
 }
 
 // send makes the one attempt of a taken row and records what became of it.
