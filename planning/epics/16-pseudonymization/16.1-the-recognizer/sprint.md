@@ -261,7 +261,7 @@ read. Precedent: the price catalogue embedded by sprint 2.2 (820 KB).
 - **Sources**, in `sources.json`: for each, its address, publisher, licence, the text of the attribution, the day it
   was read, the SHA-256 of the file as downloaded and its rows; for each output file, its SHA-256 and entries.
   Names and surnames of residents published by seven municipalities (CC BY 4.0; Vittorio Veneto IODL 2.0); names and surnames from Wikidata
-  (CC0); municipalities from ISTAT (CC BY); sentences from Tatoeba (CC BY 2.0 FR), used only to count how often a
+  (CC0); municipalities from Wikidata too (O-13); sentences from Tatoeba (CC BY 2.0 FR), used only to count how often a
   word is written in lower case.
 - **The committed files are the source of truth**, not the addresses: three sources are published spreadsheets and two
   are live queries, which change. `namesgen` is deterministic on the downloaded files; a new snapshot is a reviewed
@@ -578,7 +578,7 @@ IDs continue from T-1864 and T-R172. *contract* marks the tests another engine m
 
 ## 10. Definition of done for this sprint
 
-- Every test of §9 passes; `make check generate-check secrets` pass; the job `recognizer` is green on the pull
+- Every test of §9 passes, the full suite in CI; `make generate-check secrets` pass; the job `recognizer` is green on the pull
   request; the release workflow is changed and reviewed by the maintainer (O-2).
 - **The gate is answered in §13 with figures**, each with its lower end and the machine: names and addresses on the
   holdout and on the final set (who prepared it is said plainly), the peak of memory, the 95th percentile of a chat
@@ -692,7 +692,7 @@ in the Go process; the telemetry of the library actually sending (only that the 
 | O-10 | A sidecar, as recommended |
 | O-11 | The model is built in the image build. The check of A0 passed between two environments on one machine; CI is the proof on another one. If it differs there, the fallback goes to the maintainer |
 | O-12 | No `doctor` |
-| O-13 | The generator stops when a source does not answer |
+| O-13 | The generator stops when a source does not answer. `www.istat.it` refuses connections from the build environment and its licence could not be read, so the municipalities come from Wikidata (CC0): items that are an instance of Q747074 and not dissolved, Italian label, 7,832 names on 2026-12-23. One source and one licence less to carry |
 | O-14 | The chart is tested by rendering |
 
 ### Maintainer decisions on the open points (2026-12-23)

@@ -288,7 +288,8 @@ exist, `make secrets` is clean, the report gives the holdout table.
    `knowledge.py` into `local/names-raw/`, with a generic client name, stops on the first failure and prints the
    sums. **For each source read its licence on the publisher's page in this run** and record licence, attribution
    and the address of that page; a source whose licence is not as `knowledge.py` says is left out and reported
-   (O-3). A source that does not answer stops the step (O-13): report it, do not substitute.
+   (O-3). A source that does not answer stops the step (O-13): report it, do not substitute. **Municipalities come from
+   Wikidata, not from ISTAT** (decided on 2026-12-23, sprint.md §12).
 2. `names/namesgen` (`go run ./internal/modules/pseudonymization/names/namesgen -raw local/names-raw`): reproduces
    `knowledge.py` (the same columns, separators, encodings, the split of first names, the one sentence in four left
    out, words seen at least twice) and writes the four files of §5.4 with `holders` (the sum of the counts of the
@@ -387,8 +388,9 @@ tests of the two references pass.
 ### D2. Helm (commit: `chart: the recognizer sidecar, off by default`)
 
 `values.yaml` and `values.schema.json`: `recognizer.{enabled,image.{repository,tag,digest,pullPolicy},resources,env}`;
-`templates/deployment.yaml`: the sidecar in `gateway` and `single`, and the two configuration keys through the
-mechanism of `_config.tpl`; `ci/recognizer.yaml`; `README.md` of the chart. The network policy is not changed: the
+`templates/deployment.yaml`: the sidecar in `gateway` and `single`, and the address as an environment variable of the
+container that has the sidecar beside it, not in the ConfigMap that every role shares (a split admin pod has no sidecar
+and would report the recognizer down for ever); `ci/recognizer.yaml`; `README.md` of the chart. The network policy is not changed: the
 sidecar adds no flow that leaves the pod. **Done when:** T-1901 and `make chart-lint` pass.
 
 ### D3. CI and the nightly scan (commit: `ci: build, test and scan the recognizer image`)
@@ -529,6 +531,7 @@ than it finds names is dropped.
   sprint 15.1 did ("Maintainer decisions on the open points").
 - Write §13 "As built": the figures, the verdict, what is left of X-1 to X-3 with its answer,
   deviations, what was not run and why.
-- `make check generate-check secrets`; the walk of `CONTRIBUTING.md`, "Modules".
+- The targeted tests of the packages touched, lint, `make generate-check secrets`; **not the full suite, which CI runs on
+  the pull request** (maintainer, 2026-12-23); the walk of `CONTRIBUTING.md`, "Modules".
 
 **Done when:** §10 holds.
