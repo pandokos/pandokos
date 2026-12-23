@@ -145,7 +145,8 @@ func TestRecordAndOversightCommands(t *testing.T) {
 			request{method: "POST", path: organization + "/crm/disable", body: `{"reason":"abuse"}`}},
 		{[]string{"organization-connection", "revoke", "--organization", org, "--tenant", tid, "--reason", "abuse", "crm"},
 			request{method: "POST", path: organization + "/crm/revoke", body: `{"reason":"abuse"}`}},
-		{[]string{"organization", "oauth-application", "connections", "--organization", org, "crm-app"},
+		// The form of the commands of the applications, the organization before the name.
+		{[]string{"organization", "oauth-application", "connections", org, "crm-app"},
 			request{method: "GET", path: "/v1/organizations/" + org + "/oauth-applications/crm-app/connections"}},
 	}
 	for _, c := range cases {

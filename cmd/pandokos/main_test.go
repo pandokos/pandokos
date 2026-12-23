@@ -300,6 +300,8 @@ func TestInitAndClientUsage(t *testing.T) {
 			"platform-key list|create|get|revoke",
 			"credential list|create|get|update|replace|disable|enable|set-default|revoke|delete",
 			"tenant-credential list|get|disable|revoke",
+			"tenant-connection list|get|disable|revoke",
+			"organization-connection list|get|disable|revoke",
 			"provider list|create|get|update|delete",
 			"endpoint list|create|get|update|delete",
 			"model list|create|get|update|delete|grants|grant|revoke",
@@ -326,7 +328,7 @@ func TestInitAndClientUsage(t *testing.T) {
 	})
 	t.Run("a command group needs a sub-command", func(t *testing.T) {
 		for _, args := range [][]string{
-			{"tenant"}, {"service-account"}, {"key"}, {"platform-key"}, {"credential"}, {"tenant-credential"}, {"kek"},
+			{"tenant"}, {"service-account"}, {"key"}, {"platform-key"}, {"credential"}, {"tenant-credential"}, {"tenant-connection"}, {"organization-connection"}, {"kek"},
 			{"provider"}, {"endpoint"}, {"model"}, {"price"}, {"price-import"}, {"tenant-model"}, {"model-restriction"}, {"capability"}, {"usage"},
 			{"provider", "frobnicate"}, {"model", "frobnicate"}, {"price", "frobnicate"}, {"price-import", "delete"}, {"tenant-model", "get"}, {"model-restriction", "list"},
 			{"tenant", "frobnicate"}, {"key", "delete"}, {"platform-key", "list", "extra"},
