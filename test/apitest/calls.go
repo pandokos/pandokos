@@ -330,6 +330,24 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 			"token_url": "https://auth.example.test/token", "client_id": "pandokos", "client_secret": fixtures.CanaryCredential}
 	case "startConnectionConsent", "revokeConnectionConsent":
 		// Sprint 15.3: the start of a consent takes no member; the revocation is one that a refused call leaves alone.
+	// The operations of pseudonymization: the scope is a member of the body.
+	case "listScopes", "getPseudonymizationSettings":
+	case "protectTexts":
+		body = map[string]any{"scope": "a-scope", "texts": []any{map[string]any{"text": "a text"}}, "detect": "known"}
+	case "restoreTexts", "checkTexts":
+		body = map[string]any{"scope": "a-scope", "texts": []any{"a text"}}
+	case "registerPeople":
+		body = map[string]any{"scope": "a-scope", "people": []any{map[string]any{"id": "a-person"}}}
+	case "removePeople":
+		body = map[string]any{"scope": "a-scope", "people": []any{"a-person"}}
+	case "eraseValues":
+		body = map[string]any{"scope": "a-scope", "all": true}
+	case "retireScope":
+		body = map[string]any{"scope": "a-scope", "into": "another-scope"}
+	case "configureScope", "describeScope":
+		body = map[string]any{"scope": "a-scope"}
+	case "updatePseudonymizationSettings":
+		body = map[string]any{}
 	case "createConnection":
 		body = map[string]any{"name": UniqueName("conn"), "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}
 	case "updateConnection":

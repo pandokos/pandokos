@@ -39,8 +39,9 @@ type Spans struct {
 	results []recognizer.Result
 }
 
-// Error is a refusal of a call: a code, never a text.
-type Error struct{ Code string }
+// Error is a refusal of a call: a code, never a text. Outcome is that of the call to the recognizer in the words of
+// package recognizer, empty when none was made.
+type Error struct{ Code, Outcome string }
 
 func (e *Error) Error() string { return "detect: " + e.Code }
 
@@ -71,13 +72,16 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 		texts[i] = v.Text()
 	}
 	answer, err := p.Recognizer.Analyze(ctx, texts, options...)
+	refused := func(code string) (Spans, error) {
+		return Spans{}, &Error{Code: code, Outcome: recognizer.Outcome(err)}
+	}
 	switch {
 	case errors.Is(err, recognizer.ErrTooLarge):
-		return Spans{}, &Error{Code: "recognizer_too_large"}
+		return refused("recognizer_too_large")
 	case errors.Is(err, recognizer.ErrTimeout):
-		return Spans{}, &Error{Code: "recognizer_timeout"}
+		return refused("recognizer_timeout")
 	case err != nil || len(answer.Results) != len(texts):
-		return Spans{}, &Error{Code: "recognizer_unavailable"}
+		return refused("recognizer_unavailable")
 	}
 	return Spans{asked: true, results: answer.Results}, nil
 }
