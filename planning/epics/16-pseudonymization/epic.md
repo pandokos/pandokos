@@ -10,136 +10,184 @@ depends_on: [EPIC-14, EPIC-13]
 
 ## Outcome
 
-The personal data a tenant chooses to protect does not leave its perimeter in clear. Before a request
-reaches a model provider, the values the tenant's rules recognise (e-mail, phone, IBAN, tax code, card
-number, custom patterns and term lists, and the names of people and the addresses found in free text)
-are replaced with short tokens such as `[EMAIL_K7Q2]`; when the
-answer comes back, streaming included, the tokens are replaced with the original values. The same value
-gets the same token in every call of the tenant, so conversations that span several calls, compacted
-histories and multi-agent work keep working, and the provider's prompt cache stays effective. A direct
-API serves any other use: a program protects a value or a text and an authorized program restores it,
-even much later. A person's entries can be erased on request.
+The personal data a tenant chooses to protect does not reach a model provider in clear. For a service account the
+tenant has protected, the request that goes to the model is **pseudonymized** — e-mail addresses, phones, tax codes,
+IBANs, cards, the tenant's own patterns and terms, names of people and addresses become short tokens such as
+`<EMAIL_1>` or `<NAME_1> <SURNAME_2>` — and the answer that comes back is **restored**, streaming included. These are
+the only two operations; no part of a request has rules of its own. If protection is required and cannot be given, the
+call is refused and nothing is forwarded. For every other account nothing changes.
 
-This is the third module on the kernel of epic 14, `pseudonymization` (Go package `pseudonymization`).
-It keeps the link between tokens and values in its own **token vault**: random tokens, a blind index to
-find a value already known, and the values encrypted in the module's key domain. `llm-gateway` uses it
-through a port of its own, `Pseudonymizer`, connected in the composition root; without the module, or
-for a tenant without rules, the gateway works as before. Pseudonymized data is still personal data
-(GDPR, article 4(5)): the module lowers the risk, it does not remove the obligations.
+Tokens belong to a **scope** chosen by the caller, for example a contact: inside it a value keeps its token from one
+call to the next, and erasing the scope erases the person. Without a scope, tokens live for one call and nothing is
+stored. A direct API gives the same two operations to programs that keep or move the data themselves.
 
-The design is the accepted
-[kernel and modules proposal](../../proposals/kernel-and-modules-high-level-design.md); section numbers
-below refer to it (sections 9.2, 9.3, 9.4 and 11.4 above all).
+What to protect is the responsibility of the caller: Pandokos offers the service and is an intermediary. Pseudonymized
+data is still personal data (GDPR, article 4(5)): the module lowers the risk, it does not remove the obligations.
 
-**Amended on 2026-12-21 by the maintainer.** The proposal left the statistical detection of names and
-addresses to a later decision (section 11.6). The first integrator needs it in this release: the
-personal data of its conversations is mostly names, written in free text, that no pattern recognises.
-It is therefore part of this epic (sprint 16.3), and the epic is designed together with that integrator.
+This is the third module on the kernel of epic 14, `pseudonymization` (Go package `pseudonymization`). `llm-gateway`
+uses it through a port of its own, `Pseudonymizer`. Names and addresses are found by a **recognizer** that runs in a
+second container, optional and without state; everything else is Go code in the binary.
+
+The design is the accepted [pseudonymization proposal](../../proposals/pseudonymization-high-level-design.md); the
+identifiers `S-n` and `X-n` and the section numbers below refer to it. It amends sections 9.2, 9.3 and 11.4 of the
+[kernel and modules proposal](../../proposals/kernel-and-modules-high-level-design.md).
+
+**Amended on 2026-12-23 by the maintainer**, with the acceptance of that proposal: the recognizer moves from the third
+sprint to the first, because it can stop the epic; the vault belongs to a scope and no longer to the whole tenant; the
+text of protected calls can be exported to the tenant's trace viewer. The first integrator uses the protection inside
+the gateway, with markers and similar words from the start, so it needs every sprint up to 16.4.
 
 ## Decisions it implements
 
-None yet: the ADRs are written by the sprints. The decisions are in the proposal: K-11 and P-6 (a separate
-module, an optional dependency of `llm-gateway` through a port, section 9.4); K-12 and P-9 (the token
-vault, section 9.3); P-3 and K-8 (key domains for the values and for the blind index); K-9 (mode A
-only); P-1 (pseudonymization in v0.7, after the broker). Expected records: the token vault, its token
-format, retention and erasure; detection and the tenant's rules; the recognizer of names and addresses,
-where it runs and how it was chosen; the `Pseudonymizer` port and the restoration of streamed answers.
+The ADRs are written by the sprints. Expected records:
+
+| Record | Decisions | Sprint |
+|---|---|---|
+| The recognizer: a second container, its contract, the model and how it was chosen | S-7, S-11 | 16.1 |
+| The token vault: scopes, tokens per word, the register, erasure | S-4, S-5, S-12; amends K-12 and P-9 | 16.2 |
+| Detection, policies and refusal | S-2, S-3, S-6, S-13 | 16.3 |
+| The `Pseudonymizer` port and the restoration of answers | S-1, S-8, S-9, S-14; K-6, K-11, P-6 | 16.4 |
+| The text of protected calls over OTLP; complements [ADR 0015](../../../docs/adr/0015-observability.md) and [ADR 0055](../../../docs/adr/0055-operational-telemetry-holds-no-tenant-data.md) | S-15 | 16.4 |
+
+From the kernel and modules proposal: P-3 and K-8 (key domains), K-9 (mode A only), K-10 (the module contract), P-1
+(after the broker).
 
 ## Sprints
 
-### 16.1 The token vault
+### 16.1 The recognizer
 
-- The `pseudonymization` module, registered in the composition root, with its own tables and migrations.
-- The token vault, one table under row-level security (section 9.3): a token random and short, unique
-  within the tenant and not computed from the value; the kind of personal data; the blind index, the
-  keyed fingerprint of the value in the domain (`pseudonymization`, index); the value encrypted in the
-  domain (`pseudonymization`, values), bound by associated data to tenant, token and key version; key
-  version, creation and last use.
-- The direct protect and restore API; the restore permission; restoration gives only values of the
-  caller's tenant, and every restoration is audited with the token, never the value.
-- Retention and erasure: a person's entries deleted on request; unused entries deleted by the worker
-  after a period the tenant admin sets; a tenant's values erased with its data key.
-- No personal value in logs, traces, metrics, events or audit records; canary tests with planted
-  personal values.
+The riskiest part, and the only one that adds something to the installation.
 
-Requirements: PSN-01, PSN-04, PSN-05, PSN-08, PSN-09.
+- The recognizer: Rizzo-PII with a reduced vocabulary and 8-bit weights, in a second signed image with ONNX Runtime. It
+  takes texts and returns positions, kinds and scores. It has no database, no keys and no tenant, and writes nothing.
+- The HTTP contract between Pandokos and the recognizer, small and versioned, with the name and digest of the model;
+  positions in Unicode characters, emoji among the test cases. The client in Go, with time and size limits.
+- In Go, in the package of the module: the rules and the lists of names that correct the answer of the recognizer
+  (S-11). They come now and not with the other stages because the coverage is reached only with them. The notices of
+  the model and of the lists go with what is published.
+- What is left of X-1, X-2 and X-3: long texts, medicines and diseases, names in other alphabets; the coverage repeated on
+  the built image and the Go code; memory and time in its container beside PostgreSQL and Pandokos, with long histories
+  and simultaneous calls.
+- Installation of the second container in Compose and in the Helm chart, off by default. No text and no detected value
+  in any of its outputs; canary tests.
 
-### 16.2 Detection and rules
+**Exit gate.** On 2 vCPU and 4 GB: names and addresses covered at 95% or more at the lower end of the interval, within
+600 MB, 100 ms for a chat message and 1 s for 1,500 new characters. Names were at 94.5% in the experiments. If the gate is missed, the
+maintainer decides before 16.2 is designed: more rules, the alternative model, or a stated lower figure.
 
-- The tenant's rules: the kinds of personal data protected, custom patterns and term lists, and the
-  scope, by service account and by model (section 9.2).
-- Detection in free text, with patterns for well-formed data (e-mail, phone, IBAN, tax code, card
-  numbers, with checksums where the format has one) and term lists.
-- Rules as a declarative kind and in the administration API, with permissions and audit.
+**Needed from people**: someone other than the author of the rules checks a sample of the corpus and writes the
+messages of the last measurement.
 
-Requirements: PSN-02, PSN-03.
+Requirements: PSN-12; PSN-09 (the recognizer).
 
-### 16.3 Names and addresses
+### 16.2 The token vault and the direct API
 
-- Statistical detection of the names of people and of addresses in free text, as kinds of personal
-  data a tenant's rules can protect, beside the patterns and the term lists of 16.2.
-- The recognizer chosen by comparative tests on texts of the languages the release supports, with
-  measured false negatives and false positives; the languages, the test set and the figures are part
-  of the release.
-- Where the recognizer runs: inside the process or beside it. The design settles it before 16.1
-  starts, because it decides what the installation needs (memory, a model file, possibly a second
-  process) and what the latency of a call becomes.
-- The same person written in different ways (a first name alone, a diminutive, a name with a title)
-  and the token each form gets: the design says what is linked and what is not.
-- No text and no detected value in any output of the recognizer; canary tests as for the vault.
+- The module registered in the composition root, with its tables under row-level security, its migrations, its key domain
+  and its permissions: protect, restore, manage.
+- The vault by scope (S-4, S-5): a token for each word of a name, with its label; one for the whole value of the other
+  kinds; numbers never reused. The options `restore` (`normalized` or `exact`) and `similar_words` (off by default). Creation
+  under a lock on the scope, a unique constraint as last defence.
+- The optional register of known people (S-12) and the form `<PERSON_1:NAME_1 SURNAME_2>`.
+- The direct API (S-10): protect, restore, check, register, remove, erase, retire. A scope is required. Here protect finds
+  the values known to the scope and, through 16.1, names and addresses; patterns, terms and policies come with 16.3.
+- Texts with JSON inside (S-13): a valid document stays valid after protection and after restoration.
+- In the kernel library, sealing and opening several values with one use of the data key.
+- Unused entries deleted by the worker after the period the tenant sets; none by default.
+- Audit of restorations with the tokens, never the values; its load is measured before the rule is confirmed. Canary
+  tests with planted personal values.
+- The rules of the executable model (section 4.2) as property tests of the product, with concurrency, retired scopes
+  and texts already protected added.
+- X-6 completed on foreign names before `similar_words` is built; what is left of X-4 on the shape of the tokens.
 
-Requirements: PSN-12.
+Requirements: PSN-01, PSN-04, PSN-05, PSN-08, PSN-09, PSN-14, PSN-16.
+
+### 16.3 Detection and policies
+
+- The four stages in order (S-6): known values, checked patterns with their checksums, terms of the tenant, recognizer;
+  overlaps, whole words, the allow list, known words that are also ordinary words.
+- The tenant's policies (S-2): kinds, custom patterns, terms, allow list, and what to do with content that cannot be read. One default for the
+  tenant; a service account bound to another policy or exempted; models exempted.
+- Policies in the administration API, the command line and the declarative documents, with audit. Weakening or removing a
+  protection has a permission of its own.
+- Refusal (S-3), with stable error codes, only for protected accounts: a policy that needs the recognizer is refused when none is configured.
+- Coverage of the structured kinds measured: 99% or more.
+
+Requirements: PSN-02, PSN-03, PSN-12 (as kinds of a policy), PSN-13 (the direct API).
 
 ### 16.4 Inside the gateway
 
-- The `Pseudonymizer` port of `llm-gateway`, owned by the gateway, with its adapter in the composition
-  root and a null implementation when the module is absent or the tenant has no rules (K-6, K-11).
-- Requests protected and answers restored through the vault with one query per request: detect, compute
-  the blind indexes, find the known tokens and create the new ones, protect, restore with the list just
-  read (section 9.3).
-- Streaming answers restored event by event, holding back only the characters that may be the start of
-  a token; unknown or altered tokens left untouched; a token format easy for a model to copy exactly.
-- Every provider family of `llm-gateway`; counts of protected values per tenant in the usage, never the
-  values.
+The largest sprint. It is built in two parts, each reviewed on its own: the pseudonymized call, then the export of its text.
 
-Requirements: PSN-06, PSN-07; KRN-05 (the first port between modules).
+*The pseudonymized call*
+
+- X-5 first: a prototype on recorded streams of both families, cut at every byte. The sprint design is frozen on its result.
+- The `Pseudonymizer` port of `llm-gateway` (S-1), its adapter in the composition root and the null implementation, which
+  refuses the calls of accounts that have a policy.
+- The scope in a header that is not forwarded, logged or recorded; without it, tokens for one call. A policy can require it.
+- The request of a protected account pseudonymized (S-8), whole or only where marked, as its policy says (S-14):
+  `<<pandokos:CODE:protect>> … <<pandokos:CODE:end>>`. What is not marked passes unchanged and unchecked. Content that cannot
+  be read is refused, unless the policy allows it.
+- The answer restored (S-9), streamed or not, arguments of tools included, for the OpenAI and the Anthropic families.
+  Tokens altered or invented by the model stay as they are and are reported to the caller; the design settles where a
+  stream reports them.
+- The cache of the recognizer's results, in memory, positions only. Counts of protected values per tenant in the usage.
+
+*The export of its text (S-15)*
+
+- The request as sent and the answer before it is restored, over OTLP, to a destination of the tenant or its
+  organization. Off by default, audited, only for calls that were protected, never slowing or stopping one.
+
+Requirements: PSN-06, PSN-07, PSN-13, PSN-15, PSN-17, PSN-18; KRN-05 (the first port between modules).
 
 ### 16.5 Lifecycle and proof
 
-- Export, deletion and move of the tenant's rules and token vault through the module contract.
-- Tests with the provider SDKs, streaming and non-streaming, with tokens split across stream events.
-- Documentation of what detection does and does not catch, of what the provider sees (the same token
-  for the same person), of retention and erasure, and of the status of pseudonymized data under the GDPR.
+- Export, deletion and move of policies, scopes and vault through the module contract. The sprint design settles in what
+  form the export carries the values of the vault (PSN-10).
+- Tests with the provider SDKs, streamed or not, with tokens split across events, tools and long histories; the last
+  count of altered tokens of X-4, on the product.
+- Documentation: what detection catches, with the measured figures, and what it does not; what the provider sees; dates of birth, which
+  stay in clear; retention, erasure and backups; the installation with and without the recognizer; a guide for the
+  application that marks its texts.
 
 Requirements: PSN-10, PSN-11.
 
 Exit for the epic: the acceptance criteria of R7 in the requirements.
 
+## Out of scope
+
+- Training or tuning a model of our own.
+- Reading images, audio and files.
+- Replacing values with realistic invented ones.
+- Deciding by itself who is who: people are declared by the caller.
+- Languages other than Italian for the lists and the measured figures; patterns and terms work in any language.
+- Router mode, after 1.0, which reuses the port and the module.
+
+## Open points
+
+| Point | Settled by |
+|---|---|
+| Dates of birth stay in clear. The first integrator tests sending the age instead; a pattern after words such as "nato il" is possible | the design of 16.3 |
+| Whether every restoration is audited, given the lock on the tenant's audit log | a measurement in 16.2 |
+| Where a stream reports the tokens it did not restore | the design of 16.4 |
+| In what form the tenant's export carries the vault's values | the design of 16.5 |
+
 ## Risks
 
-- **Streaming answers.** Models send the answer in small pieces, and a token can be split between two of
-  them. Restoration must hold back the last few characters of each piece until it knows they are not the
-  start of a token, without buffering the whole answer (GW-03) and without adding visible latency.
-- **What the model does with tokens.** A model may change a token's format (spacing, case) or invent a
-  token that was never issued. The token format must be easy for a model to copy exactly, and restoration
-  must leave unknown tokens untouched rather than guess; the provider SDK tests measure it.
-- **Detection is not perfect.** Data that the rules do not recognise reaches the provider (a false
-  negative), and harmless text can be replaced (a false positive). The documentation must say so
-  plainly: pseudonymization lowers the risk, it does not guarantee the absence of personal data.
-- **Personal data held by Pandokos.** The token vault keeps personal values. They are encrypted in the
-  module's key domain, erased with the tenant's data key, deleted per person and after the tenant's
-  retention period, and never written to any output; a mistake here makes Pandokos the leak it is
-  meant to prevent, which is why the vault and its canary tests come first.
-- **The cost per call.** One vault query per request adds a few milliseconds against the seconds of a
-  model call; the load tests of epic 10 measure it. Statistical detection costs far more than a pattern:
-  its time per request and its memory are measured in 16.3 and bound what a replica needs.
-- **A recognizer in a product that is one Go binary.** The mature recognizers of names are libraries
-  and models of other ecosystems. Running one inside the process, through an inference runtime, adds a
-  native dependency and a model file to a signed, minimal container; running it beside the process is
-  the first out-of-process component, which the kernel and modules design left for when it is needed
-  (K-7: such a component needs a workload identity). Either choice changes the installation, and it is the largest unknown of the epic.
-- **Names are the hard case of detection.** A name can be a common word, be misspelled, appear without
-  a capital letter or in another language. The false negatives here are the ones that matter most, and
-  the documentation of 16.5 must give the measured figures, not an assurance.
-- **The dependency between modules.** It is the first port between two modules (K-6); a design that
-  leaks the module's types into `llm-gateway` would defeat the boundary of epic 14.
+- **The recognizer misses the target on real messages.** Its place in 16.1, before anything else is built, exists for
+  this. Values already known to a scope do not depend on it.
+- **It does not fit a small server.** The memory and the time of the model alone are measured; those beside PostgreSQL and
+  Pandokos are not. About 8 s are extrapolated for 15,000 new characters: too much for a chat, unless each message is
+  analysed when it arrives.
+- **A second image** to build, sign, scan and update, with components that are not Go. It is optional, and stages 1 to 3
+  work without it: an installation of one container and PostgreSQL stays complete.
+- **Rewriting streams.** The gateway today only reads them. It is new work in every provider family and the largest part
+  of the code; X-5 tests it before the design of 16.4.
+- **16.4 is large.** The export is the part that can be split off into a sprint of its own, still in v0.7. If more has to
+  move, tokens for one call can wait; markers and similar words cannot, because the first integrator needs them.
+- **A forgotten marker sends its text in clear.** This follows from the responsibility of the caller, and the guide says so.
+- **A wrong name in an answer**, through a similar word: at most 0.06% in the experiments, off by default, always
+  reported and recorded.
+- **The vault is a collection of personal data.** Encryption, scopes, erasure and canary tests answer it. A mistake here
+  makes Pandokos the leak it is meant to prevent.
+- **The dependency between modules.** It is the first port between two modules (K-6): a design that leaks the module's
+  types into `llm-gateway` would defeat the boundary of epic 14.

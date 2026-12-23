@@ -32,8 +32,8 @@ designed; the content listed here is the minimum.
 - Failure injection for PostgreSQL, Valkey, the key provider, the identity provider, the collector
   and the provider, and for the external API of a brokered call; behaviour checked against the
   documented table.
-- The cost of pseudonymization in a model call (one vault query per request, the restoration of
-  streamed answers) measured with the rest.
+- The cost of pseudonymization in a model call (one vault query per request, the recognizer, the
+  restoration of streamed answers) measured with the rest; the recognizer stopped or slow among the injected failures.
 - Published benchmark method and figures.
 
 Requirements: GW-17, OPS-11 (tested), both at the organization level too.
@@ -64,7 +64,7 @@ Requirements: GW-17, OPS-11 (tested), both at the organization level too.
   sign-in provider.
 - The scope of the assessment includes `credential-broker` (connections, presentation schemes, the egress
   of tenant-chosen addresses) and `pseudonymization` (the token vault, the restore permission, detection,
-  restoration of streamed answers), and the kernel boundary itself (the import rule, key domains).
+  the recognizer and its image, restoration of streamed answers, the export of the text of protected calls), and the kernel boundary itself (the import rule, key domains).
 - The threat model extended to the two modules and reviewed against the code; fuzzing targets for the
   brokered call (requests and presentation schemes) and for pseudonymization (detection, the restoration
   of tokens split across stream events).

@@ -46,7 +46,8 @@ These are constraints on every requirement and every design decision.
 8. **No content.** Prompts and completions are not stored, logged or exported. There is no
    switch that turns this on. From R7 the one exception is the personal values that pseudonymization
    replaces with tokens: they are kept encrypted in its token vault, so that they can be restored, and
-   never logged or sent to telemetry (PSN-04, PSN-09).
+   never logged or sent to operational telemetry (PSN-04, PSN-09). A tenant can also have the text of its
+   protected calls exported, with tokens, to a trace viewer of its own (PSN-18): off by default.
 9. **Control plane and data plane are separate** concerns, with separate network exposure.
 10. **Operable anywhere.** A single container with PostgreSQL is a complete installation.
     Kubernetes is supported, never required.
@@ -107,8 +108,10 @@ broker injects a credential into calls to the connections a tenant defines, and 
 | Credential injection | The caller sends its request without the secret and Pandokos adds the secret to the outgoing request; the secret never reaches the caller |
 | Connection | An external API defined by a tenant for the credential broker: its base address, how the credential is presented and the credential itself |
 | Pseudonymization | Replacing personal data with tokens so that it can no longer be attributed to a person without additional information kept separately and protected (GDPR, article 4(5)). Pseudonymized data is still personal data; it is not anonymization |
-| Token (pseudonymization) | The substitute of one personal value, for example `[EMAIL_K7Q2]`. Not an access token |
-| Token vault | The table of the `pseudonymization` module that links each token to the personal value it replaces, so that the value can be restored |
+| Token (pseudonymization) | The substitute of one personal value, for example `<EMAIL_1>`. Not an access token |
+| Scope (pseudonymization) | The person or matter inside a tenant, named by the caller, that a set of tokens belongs to. Erasing it erases its tokens |
+| Recognizer | The statistical component that finds names of people and addresses in free text; it runs in a second container, optional and without state |
+| Token vault | The table of the `pseudonymization` module that links each token to the personal value it replaces, so that the value can be restored. It belongs to a scope |
 | Blind index | A keyed fingerprint of a value, stored next to its encrypted copy, so that the value can be searched for without being stored in clear |
 
 Actors: platform admin, platform auditor; organization admin, organization auditor, organization billing; tenant owner, tenant admin,
@@ -326,7 +329,7 @@ export remain the record. The requirement keeps its text.
 | OBS-01 | Pandokos is instrumented with OpenTelemetry and exports traces and metrics over OTLP. Logs are structured and written to standard output | M | R1 (traces), R2 (metrics) | OTEL-01, OTEL-02 |
 | OBS-02 | Each provider call produces one span, attached to the caller's trace through W3C Trace Context. Trace headers are never used for authentication or authorization | M | R1 | OTEL-03 to 05 |
 | OBS-03 | Metrics follow the OpenTelemetry GenAI semantic conventions; spans carry only the attributes the conventions mark Required, and nothing of a tenant's usage (ADR 0055). The adopted version is pinned and documented, and changes are announced in release notes | M | R2 | OTEL-06, OTEL-12 |
-| OBS-04 | Telemetry holds no content and no secrets | M | R1 | OTEL-07 |
+| OBS-04 | Operational telemetry holds no content and no secrets. The text of protected calls has a channel of its own (PSN-18) | M | R1 | OTEL-07 |
 | OBS-05 | Endpoint, protocol, headers, sampling and resource attributes are configurable. A failing collector never blocks or slows inference | M | R1 | OTEL-08, OTEL-09, NFR-AV-03 |
 | OBS-06 | Metrics cover requests, errors, time to first byte, total latency, tokens, estimated cost and limit rejections, by provider, model and outcome | M | R2 | OTEL-10 |
 | OBS-07 | Tenant, caller and request identifiers are never metric labels, and no setting adds them. A tenant dimension of operational telemetry, without the tenant's identity in clear, is designed in issue #52 (ADR 0055) | M | R2 | OTEL-11 |
@@ -468,20 +471,29 @@ later extensions, each a separate decision. `llm-gateway` does not use the broke
 
 ### 5.19 Pseudonymization
 
+Sources `S-n` are the decisions of the accepted
+[pseudonymization proposal](../../planning/proposals/pseudonymization-high-level-design.md).
+
 | ID | Requirement | Pri | Rel | Source |
 |---|---|---|---|---|
 | PSN-01 | The `pseudonymization` module replaces the personal data a tenant chooses to protect with tokens and lets authorized code restore it. Pseudonymized data is still personal data (GDPR, article 4(5)); the module does not anonymize, and the documentation says so | M | R7 | §1.3, §9.2 |
-| PSN-02 | The rules belong to the tenant: the tenant admin chooses which kinds of personal data are protected (e-mail, phone, IBAN, tax code, card number, custom patterns, term lists) and for which of its service accounts and models. Without rules nothing is replaced. Rules are managed through the administration API and are a declarative kind, with audit | M | R7 | §9.2, §11.4 |
+| PSN-02 | The policies belong to the tenant: which kinds of personal data are protected (e-mail, phone, IBAN, tax code, card number, VAT number, custom patterns, term lists, names and addresses), an allow list of values never replaced, and what to do with content that cannot be read. A tenant has at most one default policy; a service account can be bound to another or exempted, and models can be exempted. Without a policy nothing is replaced and nothing is refused. The caller cannot weaken a policy; weakening or removing protection needs a permission of its own. Policies are managed through the administration API and are a declarative kind, with audit | M | R7 | S-2, §9.2, §11.4 |
 | PSN-03 | Personal data is detected in free text with the tenant's rules: patterns for well-formed data and term lists. Names and addresses are detected under PSN-12 (amended on 2026-12-21) | M | R7 | §1.3, §9.2 |
-| PSN-04 | The link between tokens and values is kept in a token vault owned by the module, under row-level security. A token is random and short, unique within the tenant and not computed from the value; the same value gets the same token in every call of the tenant, and another token in another tenant. A value is found with a blind index, a keyed fingerprint in the domain (`pseudonymization`, index), and stored encrypted in the domain (`pseudonymization`, values), bound to tenant, token and key version | M | R7 | K-12, P-9, §9.3 |
-| PSN-05 | A direct API protects a value or a text and restores tokens, even much later. Restoring needs a permission of its own, gives back only values of the caller's tenant and leaves tokens it does not know untouched | M | R7 | §9.2, §9.3 |
-| PSN-06 | `llm-gateway` uses the module through a port of its own: the request is protected before it leaves and the answer restored when it comes back, with one vault query per request, for every provider family. Without the module, or for a tenant without rules, the gateway works as before. Restoring an answer is part of the call the caller was allowed to make | M | R7 | K-11, P-6, §9.3, §9.4 |
-| PSN-07 | Streaming answers are restored event by event (GW-03): only the characters that may be the start of a token are held back until the next event. Tokens have a format that a model can copy exactly; a token altered by the model or never issued is left untouched | M | R7 | §9.2 |
-| PSN-08 | A person's entries are deleted on request, after which their tokens can no longer be restored. Entries unused for a period the tenant admin sets are deleted by the worker. Deleting a tenant destroys its data key and with it every value, backups included (VLT-11) | M | R7 | §9.3 |
+| PSN-04 | The link between tokens and values is kept in a token vault owned by the module, under row-level security, and belongs to a scope that the caller names. Inside a scope the same value gets the same token in every call; each word of a name has its own. Tokens are numbered by kind, unique in the scope, never reused and not computed from the value. A value is found with a blind index and stored encrypted in the module's key domain, bound to tenant, token and key version. Without a scope, tokens live for one call and nothing is stored | M | R7 | S-4, S-5, amends K-12 and P-9 |
+| PSN-05 | A direct API protects texts and restores tokens within a scope, even much later. Restoring needs a permission of its own, gives back only values of that scope, leaves tokens it does not know untouched and lists them; on request it refuses instead of restoring in part. A caller can check tokens without seeing values, declare known people and end the declaration, and retire a scope into another. A scope restores values normalized or exactly as written, and can link a typing error to the known word it resembles, off by default | M | R7 | S-5, S-10, S-12 |
+| PSN-06 | `llm-gateway` uses the module through a port of its own: the request of a protected service account is pseudonymized before it leaves and the answer restored when it comes back, for every provider family, with one vault query per request, and none without a scope. Without the module the calls of accounts that have a policy are refused; for the others the gateway works as before. Restoring an answer is part of the call the caller was allowed to make | M | R7 | K-11, P-6, S-1, S-3, S-8 |
+| PSN-07 | Streaming answers are restored event by event (GW-03): only the characters that may be the start of a token are held back until the next event. Arguments of tools are restored too. The gateway restores only the tokens issued for the call; a token altered by the model or never issued is left untouched and reported to the caller. Spaces next to the brackets of a token are accepted | M | R7 | S-5, S-9 |
+| PSN-08 | A person is erased by erasing a scope, or one declared person in it; a single value can be erased too. Their tokens can no longer be restored. Entries unused for a period the tenant admin sets are deleted by the worker. Deleting a tenant destroys its data key and with it every value, backups included (VLT-11) | M | R7 | S-4, S-12, §9.3 |
 | PSN-09 | No personal value appears in logs, traces, metrics, events, error messages or audit records; a restoration is audited with the token, never the value. Usage counts the protected values per tenant. Canary tests plant personal values and search every output for them | M | R7 | §9.2, §9.3, VLT-14 |
-| PSN-10 | A tenant's rules and token vault are part of its export, its deletion and the move of its organization between cells. The design of epic 16 settles in what form the export carries the vault's values | M | R7 | §11.4, TEN-11, TEN-12, ORG-27 |
-| PSN-11 | The documentation states the limits plainly: detection is not perfect, and data the rules do not recognise reaches the provider; the provider sees the same token for the same person in every call of the tenant; pseudonymization lowers the risk and does not guarantee the absence of personal data | M | R7 | §9.2, §9.3, PRV-02 |
-| PSN-12 | Names of people and addresses are detected in free text by a statistical recognizer and are kinds of personal data a tenant's rules can protect, like the others (PSN-02). The recognizer is chosen by comparative tests; the release states the languages it supports and the measured false negatives and false positives on its test set. Neither the text nor a detected value appears in any output of the recognizer (PSN-09). Added on 2026-12-21 | M | R7 | maintainer, 2026-12-21 |
+| PSN-10 | A tenant's policies and token vault are part of its export, its deletion and the move of its organization between cells. The design of sprint 16.5 settles in what form the export carries the vault's values | M | R7 | §11.4, TEN-11, TEN-12, ORG-27 |
+| PSN-11 | The documentation states the limits plainly: detection is not perfect, and data the policy does not recognise, or the application does not mark, reaches the provider; dates of birth stay in clear; with a scope the provider sees the same token for the same person in every call of that scope, without one it sees no stable token; pseudonymization lowers the risk and does not guarantee the absence of personal data | M | R7 | S-4, S-13, S-14, PRV-02 |
+| PSN-12 | Names of people and addresses are detected in free text by a statistical recognizer and are kinds of personal data a policy can protect, like the others (PSN-02). The recognizer is chosen by comparative tests, runs in a separate container and is optional: without it the other kinds work. At least 95% of names and addresses and 99% of the structured kinds are covered, at the lower end of the 95% confidence interval; the recognizer stays within 600 MB, 100 ms at the 95th percentile for a chat message and 1 s for 1,500 characters not seen before, on 2 vCPU and 4 GB. The release states the languages it supports and the measured false negatives and false positives. Neither the text nor a detected value appears in any output of the recognizer (PSN-09). Added on 2026-12-21, amended on 2026-12-23 | M | R7 | maintainer, S-7, S-11, section 5.1 of the proposal |
+| PSN-13 | A call of a protected service account that needs protection and cannot have it is refused with a stable error code, and nothing is forwarded. No setting continues in clear | M | R7 | S-3 |
+| PSN-14 | Values already known to a scope, or declared by the caller, are found without the recognizer | M | R7 | S-6 |
+| PSN-15 | In a call of a protected service account, content that cannot be analysed (images, audio, files, text kept at the provider) is refused unless the policy allows it | M | R7 | S-8 |
+| PSN-16 | A valid JSON document stays valid after protection and after restoration | M | R7 | S-13 |
+| PSN-17 | The policy says whether the whole request is pseudonymized or only the parts the application marks. What is not marked passes unchanged and unchecked: what to protect is the responsibility of the caller | M | R7 | S-14 |
+| PSN-18 | The text of a call can be exported over OTLP, with tokens, as the model saw it: only for protected accounts, only when enabled, with audit, to a destination of the tenant or its organization, never to operational telemetry. A failing destination never blocks or slows the call | M | R7 | S-15 |
 
 **Decisions.** The source column of sections 5.17 to 5.19 names the decisions of the
 [kernel and modules design](../../planning/proposals/kernel-and-modules-high-level-design.md) (K-n for the decisions of
@@ -513,7 +525,7 @@ written by the sprints of epics 14, 15 and 16.
 | UC-20 | An operator pins a cell to an organization and moves the organization between cells (delivered in sprint 13.4) | R5 | ORG-26, ORG-27 |
 | UC-21 | A tenant admin defines a connection to an external API and stores its credential | R6 | BRK-01, BRK-02, BRK-08 |
 | UC-22 | A program of the tenant calls the external API through the connection without holding its credential; a call to another address, or by an account without the permission, is refused | R6 | BRK-03 to BRK-07 |
-| UC-23 | A tenant admin sets pseudonymization rules; a service calls a model, streaming, and the personal data is replaced with tokens before the request leaves and restored in the answer | R7 | PSN-02, PSN-03, PSN-06, PSN-07 |
+| UC-23 | A tenant admin sets pseudonymization rules; a service calls a model, streaming, and the personal data is replaced with tokens before the request leaves and restored in the answer | R7 | PSN-02, PSN-03, PSN-06, PSN-07, PSN-13, PSN-17 |
 | UC-24 | A program protects personal values through the direct API and, later, a program holding the restore permission restores them | R7 | PSN-04, PSN-05 |
 | UC-25 | A person asks to be erased: the tenant deletes that person's entries from the token vault and their tokens can no longer be restored | R7 | PSN-08 |
 
@@ -579,14 +591,16 @@ A connection to an API that issues expiring tokens keeps working across the expi
 without the program or an admin doing anything; when the consent is revoked, its calls are refused
 with the documented code and the tenant is told.
 
-**R7 — v0.7.** With the tenant's rules, the personal values they recognise reach the provider as tokens,
-the same value with the same token in every call of the tenant, and the answer comes back with the
+**R7 — v0.7.** With the tenant's policy, the personal values it recognises reach the provider as tokens,
+the same value with the same token in every call of the same scope, and the answer comes back with the
 original values, streaming included and with tokens split across events, through the official SDKs. A
-tenant without rules sees no change. The direct API protects and restores, and restoring without the
+service account without a policy sees no change; for a protected one, a call whose protection cannot be given is refused and nothing
+is forwarded. With markers, only what the application marked is replaced. The direct API protects and restores, and restoring without the
 permission is refused. A person's entries are erased on request and their tokens are no longer
 restored. No personal value is in any log, metric, trace, event or audit record. Names of people
 and addresses written in free text are replaced too, in the supported languages, with the measured
-rates of the release. The documentation states what detection does not catch.
+rates of the release and within its hardware budget. The text of a call is exported only for a protected account, with tokens, and only
+when enabled. The documentation states what detection does not catch.
 
 **R8 — v1.0.** Published performance figures meet the targets or the targets are revised, and the
 load tests and the failure injection cover the organization level and the three modules; the
@@ -660,7 +674,9 @@ unscheduled). Hardening moves after organizations.
 kernel: the credential broker (BRK-01 to BRK-09, R6) and pseudonymization (PSN-01 to PSN-11, R7), with use cases
 UC-21 to UC-25. On 2026-12-21 the maintainer added BRK-10 (credentials that renew themselves) to R6 and PSN-12
 (statistical detection of names and addresses) to R7, and amended PSN-03: both had been left for after 1.0, and the
-first integrator needs them. Principles 5, 8 and 12 and the non-goals state the two exceptions the new modules bring. Hardening
+first integrator needs them. On 2026-12-23, with the acceptance of the
+[pseudonymization proposal](../../planning/proposals/pseudonymization-high-level-design.md), PSN-02 and PSN-04 to PSN-12 were
+amended and PSN-13 to PSN-18 added. Principles 5, 8 and 12 and the non-goals state the two exceptions the new modules bring. Hardening
 becomes R8; IAM-17, GW-17, SEC-09 and the removal of ORG-28 move with it.
 
 **Rescoped.** The fifteen named providers became three tiers by API family (CAT-02): supporting

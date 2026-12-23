@@ -1,6 +1,6 @@
 ---
 title: Pseudonymization — requirements, high-level design and experiments
-status: proposed
+status: accepted
 date: 2026-12-23
 ---
 
@@ -18,7 +18,7 @@ earlier bodies of work and joins them:
   today (pattern rules, Presidio and spaCy).
 
 Where the two disagree, this document proposes one answer and says why. Every decision has an
-identifier (`S-1`, `S-2`, …). They are proposals until the maintainer accepts them. **The
+identifier (`S-1`, `S-2`, …). The maintainer accepted them on 2026-12-23; the plan of record is the epic. **The
 model that recognises names and addresses has been chosen by the maintainer** after the measurements of
 section 5.2: Rizzo-PII, reduced (S-11). Section 9 lists what is still to be measured. The vault, the tokens and the
 register (section 4) come from a review in three rounds against the literature and an executable model of the rules.
@@ -700,15 +700,16 @@ changes the installation.
 
 | Sprint | Content | Before |
 |---|---|---|
-| **16.1 The recognizer** | X-1, X-2 and X-3; the contract, the image, its limits and its canary tests | part of 16.3 |
+| **16.1 The recognizer** | X-1, X-2 and X-3; the contract, the image, the rules and lists of S-11, its limits and its canary tests | part of 16.3 |
 | **16.2 Vault and direct API** | X-4 and X-6; vault by scope, tokens per word, `restore`, `similar_words`; register, remove, erase, retire; protect, restore, check, with JSON (S-13); batch sealing in the kernel | 16.1 |
-| **16.3 Detection and policies** | the four stages, checked patterns, lists; policies and their binding to accounts; refusal rules | 16.2 and 16.3 |
+| **16.3 Detection and policies** | the four stages, checked patterns, the tenant's terms; policies and their binding to accounts; refusal rules | 16.2 and 16.3 |
 | **16.4 Inside the gateway** | X-5; the port, the analysis of requests and the restoration of answers for both families; the report of tokens not restored; the cache of results; the export of S-15 | 16.4 |
 | **16.5 Lifecycle and proof** | export, deletion and move; provider SDK tests; documentation of measured limits | 16.5 |
 
 **The first integrator needs 16.4**, which can no longer be moved to a later release. If the epic proves too large, tokens for one call can wait, because this
 integrator always names a scope. **Markers inside a text and `similar_words` cannot**: it needs both from the start (maintainer, 2026-12-23). `similar_words` is part of 16.2, with the vault,
-after X-6 is completed on foreign names. The mode `marked` starts with the direct API; markers inside a text come with 16.4, where they are needed. Router mode, after 1.0, reuses the port and the module; only the search for text in a body is
+after X-6 is completed on foreign names. Markers, and with them the mode `marked`, come with 16.4: in the direct API a caller sends only the
+texts it wants protected. Router mode, after 1.0, reuses the port and the module; only the search for text in a body is
 rewritten.
 
 ## 11. Changes to the requirements, once accepted
