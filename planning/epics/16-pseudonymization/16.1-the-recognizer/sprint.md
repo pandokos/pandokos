@@ -3,7 +3,7 @@ id: SPRINT-16.1
 title: The recognizer
 epic: EPIC-16
 release: v0.7
-status: in-progress
+status: done
 design: accepted 2026-12-23
 ---
 
@@ -735,8 +735,8 @@ accepted and no rule was added; **O-8**, 400 characters with 80 of overlap (§13
 
 ## 13. As built
 
-Closed on 2026-12-23 for what the sprint builds and measures; `status` stays `in-progress` until the pull request is
-merged. The image is that of model `sha256:e011d4690b2ac18b8eb6165eced478f41e335bcb3a1610c58dbdc876b065ca14`.
+Closed on 2026-12-23 with [pull request 206](https://github.com/pandokos/pandokos/pull/206), after four rounds of
+review. The image is that of model `sha256:e011d4690b2ac18b8eb6165eced478f41e335bcb3a1610c58dbdc876b065ca14`.
 
 ### Figures
 
@@ -850,9 +850,11 @@ recorded answers for the four sets are those of before, byte for byte.
 
 ### Not run, and not verified
 
-- A Docker build that downloads: the sandbox's proxy authority is not trusted inside a build. The recognizer's image
-  was built with the model and the packages made on the host (`--build-context`); the product's image for T-1899 and
-  T-1900 with a binary built on the host and a throwaway Dockerfile outside the repository. CI runs the real builds.
-- arm64: the image is not built or run for it here; the model's bytes on another processor are not verified.
-- The CI job on a hosted runner, its duration, and the release workflow, which runs only at a release.
+- A Docker build that downloads, on the machine of the measures: the recognizer's image was built there with the model and the packages made on the host (`--build-context`); the product's image for T-1899 and
+  T-1900 with a binary built on the host and a throwaway Dockerfile outside the repository. CI runs the real builds: on a hosted runner the build that
+  downloads gives a model with the digest of `model.lock`.
+- arm64: CI builds the image and nobody has run it; the model's bytes made on another processor are not verified.
+- The release workflow for the second image, which runs only at a release.
+- The figures of time and memory after the last two changes of the review (connections, bodies and headers in
+  reading), which do not touch the analysis.
 - The full test suite: CI runs it on the pull request.
