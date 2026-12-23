@@ -950,6 +950,9 @@ The maintainer delegated these and reads them at the end.
 - **What `detect` does not find**, for the guide: a value that is percent-encoded itself ("mario%40example.com"), a label glued
   with no punctuation ("tel3331234567"), an Arabic or Hebrew prefix written with the name. A text made only of short
   groups of digits costs about 3 s for 200 KB, in proportion to its length: 16.4 decides its own bound.
+- **The store.** Retiring a scope into itself is `invalid_request` on `into`, before the database. When the key of the text to
+  restore is not the key of the text as written (double spaces, some letters of other languages), the sealed value has a second
+  format, version byte `0x02`, which holds the key too; otherwise the value would not be found again after a read.
 - **Size of the golden files.** They are compressed, and as many histories as fit in about 1 MB in all.
 - **Decided while writing the handlers.**
   - `PATCH /settings`: `unused_retention_days` is nullable and null means never; outside 1 to 3650 it is
