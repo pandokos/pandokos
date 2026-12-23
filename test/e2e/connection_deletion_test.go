@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -15,11 +16,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
+	connectiondomain "github.com/pandokos/pandokos/internal/modules/credentialbroker/connection"
 	"github.com/pandokos/pandokos/test/fakeidp"
 	"github.com/pandokos/pandokos/test/instance"
 	"github.com/pandokos/pandokos/test/testcert"
 	"github.com/pandokos/pandokos/test/testutil"
+	"github.com/pandokos/pandokos/test/vaulttest"
 )
 
 // TestDeletionOfATenantWithConnections is T-1859: a tenant with a connection of every type, what the broker
@@ -163,6 +168,41 @@ func TestDeletionOfATenantWithConnections(t *testing.T) {
 	if n := strings.Count(string(records), "\n"); n != 5503 {
 		t.Errorf("%d records exported, want 5503", n)
 	}
+	// A copy of the sealed credential of the static connection, as somebody who read the database would hold it. It
+	// opens now, and must not once the tenant's data key is gone.
+	var record string
+	var keyVersion int
+	var sealed []byte
+	if err := p.db.Super(t).QueryRow(t.Context(), `SELECT k.id::text, k.key_version, k.sealed FROM pandokos.connection_credential k
+		JOIN pandokos.connection c ON c.tenant_id = k.tenant_id AND c.id = k.connection_id
+		WHERE k.tenant_id = $1::uuid AND c.name = 'static'`, doomed).Scan(&record, &keyVersion, &sealed); err != nil {
+		t.Fatal(err)
+	}
+	unseal := func() (string, error) {
+		db := p.db.Open(t, store.RoleGateway)
+		// The tenant is in an organization: its data key is wrapped with the organization's key, which the keyring reads.
+		keys, err := vault.NewKeyring(vault.KeyringOptions{Provider: vaulttest.ProviderFor(t, p.db), DB: db})
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := vault.NewUnsealer(vault.UnsealerOptions{DB: db, Keyring: keys,
+			Logger: slog.New(slog.DiscardHandler), DataKeyTTL: time.Minute, Domain: connectiondomain.CredentialDomain()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tid, err := tenant.ParseID(doomed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := u.Unseal(t.Context(), tid, record, int32(keyVersion), sealed) //nolint:gosec // a version is small
+		if err != nil {
+			return "", err
+		}
+		return v.Reveal(), nil
+	}
+	if got, err := unseal(); err != nil || got != value {
+		t.Fatalf("the copied credential before the deletion: %v", err)
+	}
 	name := cliJSON(t, p, boot, "tenant", "get", doomed)["name"].(string)
 	p.mustCLI(t, boot, "tenant", "delete", doomed, "--reason", "end of contract", "--confirm-name", name)
 	id, err := tenant.ParseID(doomed)
@@ -175,6 +215,9 @@ func TestDeletionOfATenantWithConnections(t *testing.T) {
 		if n := rows(table, doomed); n != 0 {
 			t.Errorf("%d rows of %s stay after the deletion", n, table)
 		}
+	}
+	if _, err := unseal(); err == nil {
+		t.Error("the copied credential still opens after the deletion")
 	}
 	d := cliJSON(t, p, boot, "tenant", "deletion", "get", doomed)
 	if d["state"] != "completed" || d["step"] != "done" {

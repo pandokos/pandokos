@@ -221,6 +221,13 @@ func TestBrokerLifecycleCanary(t *testing.T) {
 		canary(v)
 	}
 
+	// The sealed bytes of every value stored now, before the revocations destroy them.
+	sealedTables := []string{"connection_credential", "connection_grant", "connection_consent", "connection_revocation"}
+	stored := b.db.StoredBytes(t, sealedTables...)
+	if len(stored) == 0 {
+		t.Fatal("no sealed value is stored")
+	}
+
 	outputs := map[string]string{}
 	run := func(keyFile string, args ...string) {
 		t.Helper()
@@ -286,6 +293,14 @@ func TestBrokerLifecycleCanary(t *testing.T) {
 	outputs["the outputs of the move"], outputs["the bundle"] = out+errs, files(t, bundle)
 
 	for place, text := range outputs {
+		// A sealed value is in the bundle, as it must be, and in no other output.
+		if place != "the bundle" {
+			for i, v := range stored {
+				if strings.Contains(text, v) {
+					t.Errorf("%s holds the stored sealed value %d", place, i)
+				}
+			}
+		}
 		for i, v := range values {
 			// A sealed value is in the bundle, as it must be; no plaintext is, in any spelling.
 			for _, form := range []string{v, hex.EncodeToString([]byte(v)), base64.StdEncoding.EncodeToString([]byte(v))} {
