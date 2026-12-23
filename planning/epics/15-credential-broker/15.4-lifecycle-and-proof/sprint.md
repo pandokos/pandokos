@@ -910,4 +910,43 @@ Taken so that the work proceeds; the maintainer reviews them before the epic is 
 
 ## 13. As built
 
-Written at closing.
+Parts A to E. The closing run (part F) adds the counts of the table of expected values, the walk of the table of R6
+(§9) test by test, the results of the whole suite, `make test-upgrade` and `make vuln`, and what it finds.
+
+**The kernel is unchanged** since the base (`main` after 15.3): no non-test file under `internal/kernel` but the two
+generated from the API document (`adminapi.gen.go`, `tenant-export.v1.schema.json`), and none under
+`internal/modules/llmgateway`.
+
+**At Keycloak** (26.8.3 of `make idp-up`, everything read on the running server). Refresh tokens replaced on use are
+`revokeRefreshToken: true` with `refreshTokenMaxReuse: 0`; a replayed token is refused and Keycloak then drops the
+whole session, so the replay is the last step of T-1856. Introspection answers `active: false` unless the
+introspecting client is in the token's audience, so the two clients have an audience mapper. Ending a person's
+sessions and revoking a refresh token both end the session. All five proofs (T-1854 to T-1858) are made at Keycloak;
+none fell back to the fake provider. T-1856 keeps the refresh tokens through a recorder that forwards to the token
+endpoint. The tests are named `TestKeycloak*`: `-run Broker` of the plan matches nothing, `make test-idp` runs them.
+
+**Deviations, and why.**
+
+| Where | Deviation |
+|---|---|
+| §5.6, plan | There is no tag `oauth-applications`: the module's operations on applications are tagged `connections`, the list of the connections of an application too. The module gains two tags only |
+| §5.5, plan C4 | The answer of a revocation has the optional member `service_revocation` (the plan said the body gains nothing else; §5.5 says it answers it) |
+| §5.5 | The audit detail `stop_cleared` holds who had stopped the connection, not a boolean |
+| §5.5 | The return of a consent reads the stop again after it stored the tokens and fails if one committed meanwhile (`IsConnectionStopped`): `StoreConsentGrant`'s `stopped_by IS NULL` alone does not see a stop that committed while the statement waited for the connection's row |
+| §5.5 | No statement `ClearConnectionStop`: the update of a connection clears the three columns when it enables it |
+| §5.6, plan | The CLI is `organization oauth-application connections ORG NAME`, the organization positional as in its sibling commands (the plan had `--organization`) |
+| §5.4 | The check is in `movecheck.go`, which the repository rule about data keys now names beside the gateway's. The move accepts a column appended after the listed ones, so §5.4 overstates what `Columns` refuses: T-1843 renames a listed column |
+| §5.3 | The job does nothing with a retention under an hour (the configuration refuses less than 24 h): a cut-off of "now" would remove every record |
+| §5.9, §5.10 | The evidence of KRN-06 says one worker job for this sprint, not two: the hygiene job is 15.3's |
+| §9 | Tests of part B that were too weak were strengthened by part C (stored sealed bytes in T-1861, a copied sealed value in T-1859, rows counted in T-1845, each ending looked for in its own audit row in T-1858); counts and lists that part B had missed were corrected in commits of their own; `TestConsentOvertakenWhileStoring` is new; the tests of the kernel's admin audit, the isolation API test and two repository tests also walk the broker's handlers |
+
+**What a reader should know that the design does not say.**
+
+- A consent whose return was already being exchanged when a revocation from outside committed stores nothing only
+  while the stop stands: a tenant that enables the connection in those seconds lets it complete.
+- A stop writes no event: the tenant learns of it from `stopped` on the connection and from its audit log.
+- A second stop of an already stopped connection keeps the first author and reason; a revocation by the other level
+  that destroys something writes its own audit row and leaves `stopped` as it was.
+
+**Inherited by the closing of the epic** (§11), besides: the guide for integrators was checked by running its `curl`
+commands against a built instance (the addresses of the external API replaced by a local one).

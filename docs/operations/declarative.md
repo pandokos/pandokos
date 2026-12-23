@@ -41,11 +41,12 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `event_webhook` | none | `url`, `enabled`; **the signing secret is never in a document**: `apply` writes the one it creates once to the file `organization-event-webhook` of `--secrets-out`, and without `--secrets-out` an absent webhook is skipped and the plan says so |
 | | `signin_provider` | none | `issuer`, `client_id`, `client_auth`, `scopes`, `algorithms`, `name_claim`, `email_claim`, `groups_claim`, `group_rules`, `auto_provision`, `display_name`, `enabled`; **the client secret is never in a document** (a document that carries it is refused): `apply` changes a registered provider and keeps its secret, a provider the cell does not have, and a new `issuer` (the kept secret does not follow it), are conflicts ("register it with its client secret first", "register it again with its client secret"; `organization signin-provider set`), and a document without the section leaves the provider alone |
 | | `tenants` | `name` | `external_reference`. This section **never creates a tenant**: a name that is not a tenant of the organization is a `conflict`, and the reference is the one member the organization sets |
+| | `oauth_applications` | `name` | `description`, `base_url`, `authorization_url`, `token_url`, `revocation_url`, `client_id`, `client_auth`, `scopes`, `authorization_params`, `enabled`; **never the client secret**. An application the cell does not have, and a change that ends every consent, are a `conflict` ([connections guide](connections.md#the-applications-of-an-organization)). Reading an organization needs `organization_oauth_application:read` |
 | `tenant` | `settings` | none | `time_zone`, `active_currency`, `metadata_keys` |
 | | `model_restriction` | none | `models` (`provider/model` references) |
 | | `roles` | `name` (custom roles only) | `description`, `permissions` |
 | | `service_accounts` | `name` | `description`, `valid_from`, `valid_until`, `roles` |
-| | `connections` | `name` | `description`, `base_url`, `private`, `enabled`, `scheme` (`type`, `header_name`, `username`, `token_url`, `client_id`, `client_auth`, `scopes`, `application`), `access` (`all`, `service_accounts` by name); **never the credential or a consent**. An update that would discard a stored credential or a consent is a `conflict`; a change of the scopes is an update ([connections guide](connections.md#8-configuration-as-a-document)). Reading a tenant needs `connection:read` |
+| | `connections` | `name` | `description`, `base_url`, `private`, `enabled`, `scheme` (`type`, `header_name`, `username`, `token_url`, `client_id`, `client_auth`, `scopes`, `application`), `access` (`all`, `service_accounts` by name); **never the credential or a consent**. An update that would discard a stored credential or a consent is a `conflict`; a change of the scopes is an update; an entry that would enable a connection stopped by the platform or the organization is a `conflict` ([connections guide](connections.md#8-configuration-as-a-document)). Reading a tenant needs `connection:read` |
 | | `limits` | `subject`, `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds` |
 | | `price_lists` | `currency` | `versions` |
 | | `price_lists[].versions` | `provider`, `model`, `valid_from` | `note`, `rates` (`category`, `threshold`, `rate`) |
@@ -113,7 +114,8 @@ API, compares it with the document by natural key and plans:
   pending included, so a document just exported compares equal.
 - **Order.** Platform: providers, endpoints, models, grants, overrides, ceilings, the external references of tenants,
   then the platform service accounts, the platform issuers and the platform mappings. Organization: tenants, service
-  accounts, token issuers, subject mappings. Tenant: time zone and metadata keys, custom roles, service accounts
+  accounts, token issuers, subject mappings, and the sections of the modules after those of the kernel, the OAuth
+  applications last. Tenant: time zone and metadata keys, custom roles, service accounts
   and their roles, connections, model restriction, subject mappings, limits, price lists, the active currency
   (a budget may need its price list first), and the destinations last.
 - **Updates.** An **absent** member leaves the stored value unchanged; an **explicitly empty** one clears it. This

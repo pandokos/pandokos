@@ -45,7 +45,7 @@ Significant design choices are recorded as short Architecture Decision Records i
 3. Declare its permissions, event types, sections, export kinds, move part and, if a table is not erased by the shared history, its eraser.
 4. Give it a migration directory, numbered after the kernel's, and a query directory; add both to `sqlc.yaml`.
 5. Add a tag with its owner for each of its operations.
-6. Seal its secrets in its own key domain; it never receives a key.
+6. Seal its secrets in its own key domain; it never receives a key. A table with a sealed column is named in the `Columns` of its move part and opened by `CheckSecrets` (or left out of the bundle), so that `organization-move rewrap` checks it.
 7. Add its linter rules beside those of `llm-gateway` in `.golangci.yml`.
 8. Declare the role that lets a service account use the module: one `authz.DeclareRoles` in its `perm` package, with an order above the last one, `Members` false, and return it from `Roles()`. Add its line to the role golden file and its name to the reserved names of custom roles with a kernel migration of the same release, in the form of `0029_role_names.sql` (a check `NOT VALID`, named in the lint of rolling migrations). What the role allows must not be usable before `pandokos upgrade complete` of that release, because a custom role that already has the name is excluded only then. A module's role cannot hold another module's permission: a role that spans modules is the kernel's ([ADR 0060](docs/adr/0060-built-in-roles-custom-roles-and-the-rule-against-escalation.md)).
 9. Run `go test ./test/repo/ ./test/ownership/`; `test/probe` shows the contract with a module that exists in tests only.

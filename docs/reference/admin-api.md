@@ -632,6 +632,13 @@ of `base_url`, `private` or `scheme`. `createConnection` answers `upgrade_pendin
 | `revokeConnectionConsent` | `DELETE .../connections/{connection}/consent` | `connection:delete` |
 
 | `listTenantOAuthApplications` | `GET /v1/tenants/{tenant}/oauth-applications` | `connection:read` |
+| `listConnectionCalls` | `GET /v1/tenants/{tenant}/connection-calls` | `connection_call:read` |
+
+`listConnectionCalls` lists the records of the brokered calls, newest first, 50 in a page by default and at most 200,
+with the optional filters `from` and `to` (`from` before `to`), `connection` (a name), `service_account` (an ID) and
+`request_id`; a cursor holds only with the filters it was issued for. The CLI is `pandokos connection calls`. A
+connection has the optional member `stopped` (`by`, `reason`, `at`) while the platform or the organization has stopped it;
+enabling it (`updateConnection`) removes it.
 
 The CLI has a command for each operation on a connection:
 `pandokos connection list|get|create|update|delete|set-credential|revoke-credential|consent|revoke-consent`;
@@ -656,6 +663,25 @@ scopes, for every tenant. The organization manages it under `/v1/organizations/{
 | `getOrganizationOAuthApplication` | `GET .../oauth-applications/{name}` | `organization_oauth_application:read` |
 | `putOrganizationOAuthApplication` | `PUT .../oauth-applications/{name}` | `organization_oauth_application:write` |
 | `deleteOrganizationOAuthApplication` | `DELETE .../oauth-applications/{name}` | `organization_oauth_application:write` |
+| `listOrganizationOAuthApplicationConnections` | `GET .../oauth-applications/{name}/connections` | `organization_connection:read` |
+
+The **oversight** of connections belongs to the platform and to the organization of a tenant. Each operation answers the
+representation a tenant reads and accepts no secret; the four changes need a reason. A connection of an application
+also answers `service_revocation` to a revocation (`queued`, `not_configured`, `nothing_to_revoke`, or `not_sent` when
+the tenant is not active). A tenant being deleted answers `409 invalid_state` to a change, a deleted or foreign one
+`404`. The CLI has `tenant-connection list|get|disable|revoke`, `organization-connection list|get|disable|revoke` and
+`organization oauth-application connections`.
+
+| Operation | Method and path | Permission |
+|---|---|---|
+| `listTenantConnections` | `GET /v1/tenant-connections/{tenant}` | `tenant_connection:read` |
+| `getTenantConnection` | `GET /v1/tenant-connections/{tenant}/{connection}` | `tenant_connection:read` |
+| `disableTenantConnection` | `POST /v1/tenant-connections/{tenant}/{connection}/disable` | `tenant_connection:revoke` |
+| `revokeTenantConnection` | `POST /v1/tenant-connections/{tenant}/{connection}/revoke` | `tenant_connection:revoke` |
+| `listOrganizationTenantConnections` | `GET /v1/organizations/{organization}/tenants/{tenant}/connections` | `organization_connection:read` |
+| `getOrganizationTenantConnection` | `GET .../connections/{connection}` | `organization_connection:read` |
+| `disableOrganizationTenantConnection` | `POST .../connections/{connection}/disable` | `organization_connection:revoke` |
+| `revokeOrganizationTenantConnection` | `POST .../connections/{connection}/revoke` | `organization_connection:revoke` |
 
 ### Token issuers and subject mappings
 

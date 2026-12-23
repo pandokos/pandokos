@@ -40,10 +40,11 @@ connections are to APIs that issue expiring tokens. Renewal is therefore part of
 ## Decisions it implements
 
 The ADRs are written by the sprints: [0098](../../../docs/adr/0098-connections-of-the-credential-broker.md)
-(connections) and [0099](../../../docs/adr/0099-the-brokered-call.md) (the brokered call). The decisions are in the proposal: P-1 (the broker
+(connections), [0099](../../../docs/adr/0099-the-brokered-call.md) (the brokered call),
+[0100](../../../docs/adr/0100-credentials-that-renew-themselves.md) (credentials that renew themselves) and
+[0101](../../../docs/adr/0101-records-export-and-oversight-of-connections.md) (records, export and oversight). The decisions are in the proposal: P-1 (the broker
 comes first, in v0.6), P-3 and K-8 (a key domain of its own), P-8 (the kernel holds the keys and the
-sealed-value library, the module holds its data), K-10 (the module contract). Still expected: the record of
-credentials that renew themselves, the consent that creates one and the state of a connection whose renewal fails.
+sealed-value library, the module holds its data), K-10 (the module contract).
 
 ## Sprints
 
@@ -113,7 +114,13 @@ Requirements: BRK-10.
   their kind in the tenant export and their retention.
 - Organization and cell behaviour: connections belong to a tenant; OAuth applications belong to an
   organization; service accounts of the organization or of the platform administer and make no
-  brokered call.
+  brokered call. To administer is the oversight of a tenant's connections, four operations of each
+  level: list and read (`tenant_connection:read`, `organization_connection:read`), disable and revoke
+  with a reason (`tenant_connection:revoke`, `organization_connection:revoke`); and, for an
+  organization, the connections that use an application. None of them gives `connection:use`.
+  The permission of the records of calls (`connection_call:read`) and the five new ones take the
+  ranks 1190 to 1230 (15.3 took 1170 and 1180). The calls of accounts of the platform and of an
+  organization are refused by name in the tests from this sprint (no earlier one did).
 - From sprint 15.3: the grant's metadata in the export kind of a connection; the check of a tenant
   bundle's sealed values covers `connection_grant`; the organization's declarative member for its OAuth
   applications; the organization's view of the connections that use an application.

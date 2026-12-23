@@ -193,3 +193,9 @@ The client secret is sealed under the organization's key. **Every tenant of the 
 name and may use it**; a customer that needs a registration of its own at the provider is an organization of its own.
 Connections belong to a tenant and applications to the organization: they are erased with it, move with it, and
 a change of their addresses or scopes ends every tenant's consents.
+
+The organization sees which connections of which tenants use an application
+(`pandokos organization oauth-application connections ORG NAME`), keeps its applications in its
+[document](declarative.md) without their secrets, and, with `organization_connection:read` and `revoke`, reads the
+connections of its tenants, stops one or revokes what it holds, with a reason the tenant reads
+([connections guide, oversight](connections.md#5b-oversight-by-the-platform-and-by-an-organization)).

@@ -34,14 +34,19 @@ and adds its permissions to the kernel's roles of a person's job (`credential-ma
 holds `connection:use` (`connection-user`, or a custom role that holds it) and the connection admits the account.
 `inference` does not hold `connection:use`, and an upgrade gives it to no account.
 
+**Oversight of connections** is held by the platform and the organization, never with the power to use them:
+`platform-admin` holds `tenant_connection:read` and `revoke`, `platform-auditor` the read; `organization-admin` holds
+`organization_connection:read` and `revoke`, `organization-auditor` the read ([connections
+guide](connections.md#5b-oversight-by-the-platform-and-by-an-organization)).
+
 | Role | Scope | What it is for |
 |---|---|---|
 | `owner` | tenant | Everything in the tenant, now and when permissions are added; the only role that ends a support action of the platform |
 | `tenant-admin` | tenant | Day-to-day administration: every tenant permission except those kept for owners (today `support_action:end`) |
-| `credential-manager` | tenant | Manages the credentials of the tenant: provider credentials (read, create, rotate, delete) and connections (`connection:read`, `write`, `rotate`, `delete`); reads the models. Holds neither `credential:use` nor `connection:use` |
+| `credential-manager` | tenant | Manages the credentials of the tenant: provider credentials (read, create, rotate, delete) and connections (`connection:read`, `write`, `rotate`, `delete`) with the records of their calls (`connection_call:read`); reads the models. Holds neither `credential:use` nor `connection:use` |
 | `usage-viewer` | tenant | Reads usage, prices, limits and models |
-| `auditor` | tenant | Reads how the tenant is configured, who may do what and what the platform did in it, its connections (`connection:read`), and the tenant's audit log (`audit:read`); reads neither usage nor prices, so the rates in the audit details are withheld from it |
-| `developer` | tenant | Issues and revokes virtual keys and calls models; reads usage, limits and connections |
+| `auditor` | tenant | Reads how the tenant is configured, who may do what and what the platform did in it, its connections (`connection:read`) and the records of their calls (`connection_call:read`), and the tenant's audit log (`audit:read`); reads neither usage nor prices, so the rates in the audit details are withheld from it |
+| `developer` | tenant | Issues and revokes virtual keys and calls models; reads usage, limits and connections, but not the records of calls |
 | `inference` | tenant | Calls models: `model:invoke` and `credential:use`. A workload role; a person cannot hold it |
 | `read-only` | tenant | Every tenant permission whose action is `read` |
 | `connection-user` | tenant | Calls external APIs through the connections that admit the account: `connection:use`. A workload role; a person cannot hold it |

@@ -5,7 +5,10 @@ service accounts may use it. The `credential-broker` module keeps the credential
 program can reach the API without holding it. The reasons for the rules of this page are in
 [ADR 0098](../adr/0098-connections-of-the-credential-broker.md) and, for the call,
 [ADR 0099](../adr/0099-the-brokered-call.md), for a credential that expires,
-[ADR 0100](../adr/0100-credentials-that-renew-themselves.md).
+[ADR 0100](../adr/0100-credentials-that-renew-themselves.md), and for the records, the export and the oversight,
+[ADR 0101](../adr/0101-records-export-and-oversight-of-connections.md). If you are writing the program that calls
+through connections, or the back office that sets them up, start from the
+[guide for integrators](connections-integration.md).
 
 A program calls the external API through Pandokos ([section 10](#10-calling-through-a-connection)). Brokered calls are
 **off by default**: with `credential-broker.call.enabled` false, connections and their credentials are managed as
@@ -25,6 +28,7 @@ described here, and every call answers 404.
 | `credential` | Read only, absent while none is stored: `fingerprint`, `hint`, `key_version`, `written_at` |
 | `grant` | Read only, of a connection whose token Pandokos obtains, once it has one (sections 2a and 2c) |
 | `status` | Read only (section 3) |
+| `stopped` | Read only, present while the platform or the organization has stopped the connection: `by`, `reason`, `at` ([section 5b](#5b-oversight-by-the-platform-and-by-an-organization)) |
 
 The base address is stored in one canonical form: scheme and host in lower case, no trailing slash, at most 2048
 printable ASCII characters (an internationalized name in its ASCII form). User information, a query, a fragment, a
@@ -275,8 +279,9 @@ application of the organization: enough to choose one and to tell a person what 
 `409 invalid_state` on this type. Naming another application discards the consent and what was obtained.
 
 `startConnectionConsent` (`connection:rotate`) answers `{"authorization_url": "…", "expires_at": "…"}`. It is refused
-with `409 invalid_state` for another scheme, a disabled application, or an installation without
-`credential-broker.oauth.public_origin`. No `Idempotency-Key` is accepted.
+with `409 invalid_state` for another scheme, a connection stopped by the platform or the organization
+([section 5b](#5b-oversight-by-the-platform-and-by-an-organization)), a disabled application, or an installation
+without `credential-broker.oauth.public_origin`. No `Idempotency-Key` is accepted.
 
 ### The three steps of the caller
 
@@ -308,7 +313,7 @@ that the provider sees begins with an internal identifier of the tenant, which o
 | `denied` | The person refused at the provider |
 | `provider_error` | The provider sent another error, or no code |
 | `expired` | More than ten minutes passed |
-| `connection_changed` | The connection, its application or what it holds changed meanwhile: a settings change, a disabled application, a revocation, another consent |
+| `connection_changed` | The connection, its application or what it holds changed meanwhile: a settings change, a disabled application, a revocation, another consent, a stop by the platform or the organization |
 | `exchange_failed` | The token endpoint refused the code, or was not reached or understood |
 | `unavailable` | The database or the key service is away: start again |
 
@@ -367,7 +372,7 @@ service.
 
 | `status` | Meaning |
 |---|---|
-| `disabled` | `enabled` is `false` |
+| `disabled` | `enabled` is `false`; `stopped`, when present, says that the platform or the organization did it |
 | `no_credential` | Enabled, and no credential is stored; for a connection of an application, the application is disabled |
 | `consent_required` | A connection of an application with no refresh token and no valid access token (section 2c) |
 | `renewal_failing` | The last token request failed (sections 2a and 2c) |
@@ -408,6 +413,9 @@ Check the address shown in the answer before you enter a secret again: the rule 
 | `connection:rotate` | Writing and replacing the credential; starting a consent | `credential-manager` |
 | `connection:delete` | Revoking the credential or a consent; deleting a connection | `credential-manager` |
 | `connection:use` | Calling an external API through a connection that admits the account | `connection-user` |
+| `connection_call:read` | Reading the records of the calls made through the tenant's connections ([section 10](#the-record-of-every-call)) | `credential-manager`, `auditor` |
+
+`developer` and `connection-user` do not read the records.
 
 The OAuth applications have two permissions of the organization scope, `organization_oauth_application:read` and
 `organization_oauth_application:write` (section 2b).
@@ -431,6 +439,80 @@ pandokos connection update crm --tenant acme --no-service-accounts
 `connection:use`, otherwise it is refused with `403 escalation_refused` and nothing is written. A `credential-manager`
 keeps the credentials and does not decide who uses them; an `owner` or a `tenant-admin` does. Service accounts of an
 organization or of the platform hold no permission of a tenant and reach no connection.
+
+## 5b. Oversight by the platform and by an organization
+
+The platform administrator, and the organization of a tenant, can **see** the tenant's connections, **stop** one and
+**revoke** what it holds. They cannot create or change a connection, enable it, write a credential, start a consent,
+or read a secret: there is no operation for any of these. It is the model of the oversight of provider credentials.
+
+| Permission | Who holds it | Allows |
+|---|---|---|
+| `tenant_connection:read` | `platform-admin`, `platform-auditor` | Listing and reading the connections of a tenant |
+| `tenant_connection:revoke` | `platform-admin` | Disabling one, or revoking what it holds, with a reason |
+| `organization_connection:read` | `organization-admin`, `organization-auditor` | The same reads for the tenants of the organization, and the connections that use an application |
+| `organization_connection:revoke` | `organization-admin` | The same two actions for the tenants of the organization |
+
+```sh
+pandokos tenant-connection list --tenant acme
+pandokos tenant-connection disable crm --tenant acme --reason "abuse report 4711, contact support"
+pandokos organization-connection get crm --organization acme-org --tenant acme
+pandokos organization-connection revoke crm --organization acme-org --tenant acme --reason "key leaked"
+```
+
+The operations are under `/v1/tenant-connections/{tenant}` and
+`/v1/organizations/{organization}/tenants/{tenant}/connections`
+([administration API reference](../reference/admin-api.md#connections)). They answer the same representation the
+tenant reads: the definition, the access list, the metadata of the credential and of the grant, the status.
+
+- **Disable** sets `enabled: false` and writes the stop on the connection: who (`platform` or `organization`), the
+  reason and the time, in `stopped`, **where the tenant reads them**. A connection the tenant had disabled itself
+  gains the stop. A connection already stopped from outside is answered as it is, with no write and no audit row, so
+  the first stop keeps its author and reason.
+- **Revoke** disables and, in the same transaction, destroys what the connection holds: the stored credential with its
+  access token (static schemes and client credentials), or the tokens and a started consent (an application). With
+  nothing to destroy the connection is still stopped, and there is no `409`. A connection of an application answers
+  `service_revocation`, what becomes of the authorization at the service: `queued`, `not_configured`,
+  `nothing_to_revoke` (as in [section 2c](#revoking-a-consent)) or `not_sent`. The other schemes have no such member.
+- Use **disable** when stopping is enough: a revocation of a consent needs a person to consent again.
+
+**A stop is not a lock.** The tenant can enable the connection again (`pandokos connection update crm --tenant acme --disabled=false`,
+`connection:write`); the audit record of that update says `stop_cleared` with who had stopped it, and the stop is
+removed from the connection. After a revocation the tenant must also write the credential or consent again. What a
+tenant cannot undo is its own suspension. A declarative `apply` never enables a connection stopped from outside: it is
+a `conflict` line that says who stopped it ([section 8](#8-configuration-as-a-document)).
+
+**Calls** meet a stop as they meet a disabled connection (`409 connection_disabled`), in every instance at the commit
+and within `cache.credential_ttl` at most. A call already forwarded ends with the credential it was given. No consent
+starts on a stopped connection, and one already at the provider ends with `connection_changed` while the stop stands.
+
+**The tenant's state.**
+
+- **Suspended**: the oversight works (that is when it is most wanted). Nothing is queued for a suspended tenant, so
+  revoking a connection of an application that holds a token destroys it and answers **`not_sent`**: **the service was
+  not told; end the consent at the provider.**
+- **Being deleted**: reads work; disable and revoke answer `409 invalid_state` (field `tenant`) before anything is
+  written. **Deleted**: `404`.
+
+**A residual.** Starting or completing a consent drops the queued revocations of that application for the tenant, so
+that a late one does not end the new consent. A consent started again within a few minutes of a revocation therefore
+cancels the telling of the old token. **The provider's own page is where a consent is ended for certain.**
+
+Each change is a row of the **tenant's** audit log (`connection.disable`, `connection.revoke`, with the reason and the
+platform or organization principal as actor; [section 7](#7-audit)).
+
+### Which connections use an application
+
+An organization reads it before it disables an application, changes a member that ends every consent, or looks for why
+a deletion was refused (that `409` names no tenant):
+
+```sh
+pandokos organization oauth-application connections acme-org crm-app
+```
+
+`listOrganizationOAuthApplicationConnections` (`organization_connection:read`) lists, across the organization's tenants,
+`tenant_id`, `connection`, `enabled` and `consented` (a consent given through the current version of the application
+is stored and usable). With the tenant's ID the operations above go on from there.
 
 ## 6. Private addresses
 
@@ -458,8 +540,10 @@ nothing writes none.
 | Action | Detail |
 |---|---|
 | `connection.create` | name, `base_url`, `private`, `enabled`, scheme, access |
-| `connection.update` | name, each changed member as old and new, `credential_discarded` and `grant_discarded` when true |
+| `connection.update` | name, each changed member as old and new, `credential_discarded` and `grant_discarded` when true, `stop_cleared` (`platform` or `organization`) when it enables a stopped connection |
 | `connection.delete` | name, `base_url`, whether a credential was stored, `grant_discarded` when a grant was held, `service_revocation` when a consent was revoked with it |
+| `connection.disable` | name, `by` (`platform` or `organization`); the reason is the row's |
+| `connection.revoke` | name, `by`, `credential_discarded`, `grant_discarded` when true, `service_revocation` for a connection of an application; the reason is the row's |
 | `connection_credential.write` | name, fingerprint, hint, key version, `replaced` |
 | `connection_credential.revoke` | name, fingerprint, `grant_discarded` when true |
 | `connection_consent.start` | name, application, `expires_at`, `return_host` (the host only) |
@@ -481,26 +565,80 @@ connection that is not in the document is reported and never deleted; an update 
 ordinary update: the next call obtains a token again. An entry of the authorization-code type names its `application`
 and has no `base_url`; `export` lists `connection <name>: consent` as left out, and an update that would discard a
 consent (naming another application) is a `conflict` (revoke the consent first). `export` never holds a client secret
-or a token. An organization's document has no member for applications yet. A plan decides on
+or a token. An entry that would enable a connection that the platform or the
+organization stopped (`enabled: true`, or no `enabled`) is a `conflict` that says who stopped it, and no call is made for
+it. A plan decides on
 what it read: a credential written after the plan was read is discarded by the update, and the audit record says so.
 
 Reading a tenant for `export` or `apply` reads its connections, so **the caller needs `connection:read`**, whatever the
 document holds. Setting `access` needs `connection:use`.
+
+### The applications of an organization
+
+An organization [document](declarative.md) has the member `oauth_applications`: the members of an application but the
+client secret, which no document can hold (a member it does not know is refused).
+
+```yaml
+oauth_applications:
+  - name: crm-app
+    description: The CRM of the group
+    base_url: https://api.example.com/v1
+    authorization_url: https://login.example.com/oauth2/authorize
+    token_url: https://login.example.com/oauth2/token
+    revocation_url: https://login.example.com/oauth2/revoke
+    client_id: <client-id>
+    client_auth: basic
+    scopes: [contacts.read]
+    authorization_params: {prompt: consent}
+    enabled: true
+```
+
+`export` writes every application, sorted by name, and lists `oauth_application <name>: client secret` as left out.
+On a plan:
+
+| The document and the cell | Plan |
+|---|---|
+| An application the cell does not have | **conflict**: register it with its secret first (`organization oauth-application set`) |
+| A difference in `base_url`, `authorization_url`, `token_url`, `revocation_url`, `client_id` or the set of `scopes` | **conflict**: the change ends every consent given through the application (and, for a changed `token_url`, `revocation_url` or `client_id`, needs the secret again); make it with `organization oauth-application set` |
+| A difference in `description`, `client_auth`, `authorization_params` or `enabled` only | **update**, which keeps the secret and the consents |
+| An application of the cell that the document does not name | `not in document`, never deleted |
+
+`client_auth` left out means `basic`, `enabled` left out means `true`, `description` and `revocation_url` left out mean
+empty. An apply is often run by a pipeline, so it never ends the consents of every tenant. Reading an organization for
+`export` or `apply` reads its applications, so **the caller needs `organization_oauth_application:read`** (the
+organization's administrator and auditor do).
 
 ## 9. After an upgrade, deletion and moves
 
 - **After an upgrade** from a release without connections, `createConnection` answers `409 upgrade_pending` until the
   operator ran `pandokos upgrade complete` ([upgrade guide](upgrade.md#the-upgrade-to-v06-connections)): a worker of the
   previous release would not erase connections with a tenant. A new installation has no such wait.
-- **A suspended tenant**, like a tenant being deleted, is refused on every operation, reads included.
-- **Deleting a tenant** removes its connections, credentials, consents and access lists, and its data key goes with the
-  tenant. Queued revocations are deleted unsent; the applications are the organization's and stay.
+- **A suspended tenant**, like a tenant being deleted, is refused on every operation of the tenant, reads included.
+- **The export of a tenant** ([export guide](tenant-export.md)) has `connections.ndjson`, every connection as the
+  tenant reads it, and `connection_calls.ndjson`, every record of a call that the retention kept. No secret and no
+  ciphertext is in either. It needs `connection:read` and `connection_call:read` besides the other read permissions.
+- **Deleting a tenant** removes its connections, credentials, consents, access lists and records of calls, and its data
+  key goes with the tenant, so a copy of a sealed value does not open afterwards. Queued revocations are deleted
+  unsent; the applications are the organization's and stay.
 - **Deleting an organization** removes its applications and their secrets.
-- **Moving an organization** carries connections, applications and grants; the credentials and tokens cross sealed, with
-  the data keys. A started consent and a queued revocation stay with the cell. The `rewrap` step of a move opens the
-  applications' secrets as a check, but not yet the credentials and tokens of connections
-  ([move guide](organization-move.md#8-the-keys-and-the-bundle)). The consents stay valid; the redirect address is the
-  destination cell's, to be registered at the provider before the next consent there.
+- **Moving an organization** carries connections, applications, grants and records of calls; the credentials and
+  tokens cross sealed, with the data keys. The `rewrap` step of a move opens, in memory, every data key, every
+  application secret and **every credential and token of the connections**, and refuses a bundle in which one does not
+  open or a credential does not match its fingerprint ([move guide](organization-move.md#8-the-keys-and-the-bundle)).
+  A connection stopped from outside stays stopped.
+
+### What does not travel with a move
+
+The command says none of this, so check it **before the export**:
+
+| Before the export | At the destination |
+|---|---|
+| A consent that was started and not completed stays behind | Start it again |
+| A revocation queued and not yet told to its service will not be told | End that consent at the provider |
+| A private connection reaches only the networks of `credential-broker.private_networks` | List its network in the destination's configuration |
+| The redirect address is the cell's: `<public_origin>/-/oauth/callback` | Register it at the provider of each application before the next consent there |
+
+The consents already given stay valid.
 
 ## 10. Calling through a connection
 
@@ -664,7 +802,24 @@ ID, the connection (ID and name), the service account (ID and name), the key or 
 holds no path, no query, no body and no outcome: how the call ended is in your answer and, by the request ID, in the
 operator's line `brokered call`. A call that was refused before (401 to 409, 503 for no free place) has no row; one that
 failed afterwards (413, `destination_not_allowed`, 502, 504) has one. When the row cannot be written, the call is
-refused with `503` and nothing is sent. No operation of the API reads these rows yet. They are deleted with the tenant.
+refused with `503` and nothing is sent.
+
+**Reading them.** `listConnectionCalls` (`GET /v1/tenants/{tenant}/connection-calls`, permission
+`connection_call:read`) lists them newest first, 50 in a page by default and at most 200. The filters are optional and
+combine: `from` and `to` (RFC 3339, the calls begun in `[from, to)`), `connection` (the name: a record outlives its
+connection), `service_account` (an ID) and `request_id`. A cursor holds only with the filters it was issued for. Only
+the tenant reads them: neither the platform nor the organization has an operation for it.
+
+```sh
+pandokos connection calls --tenant acme --connection crm --from 2026-01-01T00:00:00Z
+pandokos connection calls --tenant acme --request-id <32 hex digits>
+```
+
+**How long they are kept.** `credential-broker.call.record_retention`
+(`PANDOKOS_CREDENTIAL_BROKER_CALL_RECORD_RETENTION`) is **90 days** by default, between 24 hours and ten years, in
+whole hours; there is no setting that keeps them for ever. The worker removes older records, at start and then every
+hour, for active and suspended tenants, so a record can outlive the time by up to one pass. A tenant that needs them
+longer exports them in time ([export guide](tenant-export.md)). The records are also deleted with the tenant.
 
 The operator's log, traces and metrics name no tenant, account, key, connection, host, path or query
 ([log reference](../reference/logs.md#credential-broker), [metrics reference](../reference/metrics.md)).
@@ -687,6 +842,17 @@ The operator's log, traces and metrics name no tenant, account, key, connection,
   stands until it renews.
 - **It does not serve an application on a private network**, extra parameters of the token request, public clients,
   client authentication by assertion or certificate, or the device, password or token-exchange grants.
+- **The records of calls have no outcome, path or query**, and the platform and an organization do not read them.
+- **A stop from outside is not a lock**: the tenant enables the connection again.
+- **It does not retry or replay** anything on the program's behalf. After a `401` of the API with a token that the API
+  stopped accepting early, the answer is returned as it is and the token is renewed for the calls that follow.
+- **A process that stops between the provider's answer and the commit can lose a replaced refresh token** (a provider
+  that replaces them on use then refuses the old one, and a person consents again).
+- **The tenant is told of an ended consent by an event of its own log**; an organization is told only by
+  `client_refused_at` on its application, which is about its client and not about a tenant's consent.
+- **The two grants are proved against a real authorization server (Keycloak) and against a fake of the test suite**;
+  other providers have their own ways (refresh tokens that end, parameters for offline access), which the guide above
+  tells you to set and which are not tested against them.
 - **It does not check names behind a proxy:** the proxy must refuse internal destinations (section 10).
 - A connection with a private address is reached without the proxy, and only inside the listed networks.
 - An API that reads a path in a way Pandokos does not foresee (another character as a separator, say) could be led out
