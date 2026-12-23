@@ -194,7 +194,8 @@ func TestRecognizerProbe(t *testing.T) {
 
 	t.Run("down, then up", func(t *testing.T) {
 		f := newProbedRecognizer(t, false, "1.0")
-		p, health, metrics := recognizerServe(t, "gateway", address+f.URL)
+		// A gateway alone is not ready until it has seen a worker, whatever the recognizer does.
+		p, health, metrics := recognizerServe(t, "gateway,worker", address+f.URL)
 		unavailable(t, p, "unavailable")
 		testutil.Eventually(t, 30*time.Second, "ready with the recognizer down", func() bool { code, _ := ready(t, health); return code == 200 })
 		if got := upMetric(metrics()); got != "0" {
