@@ -163,8 +163,8 @@ message. No line holds a text, a size or a count. It has no metrics endpoint.
 | Characters of one text, of all texts | 20,000 and 60,000 | `413 too_large` |
 | Requests waiting | `RECOGNIZER_QUEUE` (16), besides the one served | `503 overloaded`, `Retry-After: 1` |
 | Time of a request | `timeout_ms`, 30 s without it | `504 timeout` |
-| Reading a request | 10 s for headers and body together, from the connection, the TLS handshake included | the connection is closed |
-| Requests in reading | 32 on each listener | `503 overloaded` without reading, `Retry-After: 1`; far over it, the connection is closed with no answer |
+| Reading a request | 10 s from the connection, of which 3 s for the TLS handshake and the headers | the connection is closed |
+| In reading at one time, on each listener | 256 connections and 32 bodies | `503 overloaded` without reading, `Retry-After: 1`; far over it, the connection is closed with no answer |
 | Requests of a connection | 1 | the answer says `Connection: close` |
 | Tokens of one run of the model | 512, special tokens included | the part is divided again: nothing is refused |
 
@@ -214,8 +214,8 @@ The target is 95% at the lower end. The maintainer accepted the measured figure 
 90%. The holdout was written by the same person as the rules, with most of the names in the lists, so it compares
 solutions and does not predict the coverage of an installation.
 
-**The final set** was prepared inside the project, apart from the rules, and **no person checked it**. Nor
-was the sample of the corpus checked by anyone outside: of 300 messages, 289 were judged right, 10 unnatural and 1
+**The final set** was prepared inside the project, apart from the rules, and **no person checked it**. The
+sample of the corpus was judged by an automated process, and by no person: of 300 messages, 289 were judged right, 10 unnatural and 1
 wrong (one person marked as two), whose effect on the figures is at most one or two names.
 
 <!-- figures measured at the closing of the sprint: begin -->

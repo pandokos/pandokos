@@ -143,7 +143,8 @@ the peak of the container with parts of 4,000 characters on 2 CPUs: 341 MiB with
 768, 494 with 1,024.
 
 **One request of a connection** (amended by the review). A request, headers and body, is read within 10 s of its
-connection; at most 32 requests of a listener are in reading, and one more is answered `503 overloaded` unread; the
+connection, the TLS handshake and the headers within 3 s, so that silent peers do not shut a listener, the health one
+included; a listener reads at most 256 connections and 32 bodies, and one more is answered `503 overloaded` unread; the
 queue of §5.1 is taken once the body is read; the connection closes after the answer.
 
 **Spans.** For each token the score is one minus the probability of "no personal data"; the kind is the most likely
@@ -525,7 +526,7 @@ IDs continue from T-1864 and T-R172. *contract* marks the tests another engine m
 | T-1868 | `rules`: **parity**. On the recorded answers of tuning and holdout, on the 400 structured documents and on the edge set (apostrophes `'` and `’`, emoji, combining accents, capitals, CRLF, tabs, 2,000 lines), `Find` returns exactly the spans of `rules.find`, from golden files written by the prototype |
 | T-1869 | `rules`: one table per family: particles; apostrophes; titles and labels; streets with number, staircase, postcode, town; a word with a digit; a text all in capitals; an ambiguous word with and without a second sign; dates and times |
 | T-1870 | `rules`: offsets are on rune boundaries and whole words with emoji, joined emoji, combining marks, astral letters |
-| T-1871 | `rules`: 100,000 characters in under 1 s; `FuzzFind` never panics and returns sorted, non-overlapping spans inside the text |
+| T-1871 | `rules`: 100,000 characters in under 1 s (the job `recognizer` runs it without the race detector; 15 s with it); `FuzzFind` never panics and returns sorted, non-overlapping spans inside the text |
 | T-1872 | `rules`: with no span (no recognizer) the counts on the holdout are those of the golden file made the same way |
 | T-1873 | Coverage on the recorded holdout: the counts of names and addresses and of harmless words equal the golden ones; the table with the lower ends is printed |
 | T-1874 | `recognizer`: against a fake server: order of results, decoding, code points to bytes (emoji before, inside and after a name), `timeout_ms` sent, the request ID sent |
@@ -549,7 +550,7 @@ IDs continue from T-1864 and T-R172. *contract* marks the tests another engine m
 | T-1887 | *contract* `/v1/info` has every member of §5.2 with the right types; `/v1/analyze` answers one result per text in order, for 0, 1 and 256 texts and for an empty text; the digest is the same in both |
 | T-1888 | *contract* Positions: for 30 texts with emoji, joined emoji, flags, combining accents, astral letters, CRLF and tabs around a name, the code points `start` to `end` are the expected name |
 | T-1889 | *contract* Each error of §5.2 is produced and has its status, code and fixed message: broken JSON, wrong types, an unknown member, an unpaired surrogate, bytes that are not UTF-8, a body over the limit with and without `Content-Length`, 257 texts, a text of 20,001 characters, a total over the limit, wrong method, path and content type |
-| T-1890 | Queue and time: with more slow callers than the queue holds, the surplus gets `503 overloaded` with `Retry-After` and nobody hangs; `timeout_ms` of 1 gives 504 on a long text; `/healthz` answers in 100 ms throughout; a short message sent during a 15,000-character text is answered before it |
+| T-1890 | Queue and time: with more slow callers than the queue holds, the surplus gets `503 overloaded` with `Retry-After` and nobody hangs; `timeout_ms` of 1 gives 504 on a long text; `/healthz` answers in 100 ms throughout; silent or slow peers shut neither listener; a short message sent during a 15,000-character text is answered before it |
 | T-1891 | **Canary, image.** Planted values in valid requests and in each invalid request of T-1889. Searched: every answer, body and headers; the whole log of the container; `docker diff` is empty. The container runs read-only with no volume |
 | T-1892 | No way out: on an internal network where another container answers for `mobile.events.data.microsoft.com` and for any other name, on 80 and 443, no connection arrives in the 30 s after start and 50 requests |
 | T-1893 | Hardening and identity: user 65532, no shell, read-only root accepted; the labels of the model; `/licenses` holds the notices; the digest of `/v1/info`, of the label and of `model.lock` are one |
@@ -789,8 +790,8 @@ The image is 224.6 MB gzipped and ready in 1.8 to 1.9 s.
 
 **The gate on names (O-6): accepted, under the target.** The lower end is 93.2% on the final set and 94.5% on the
 holdout: over the 90% the maintainer accepts, under the 95% of PSN-12. Addresses meet 95% on both. F3 was skipped: no
-rule was added. The final set was prepared inside the project, apart from the rules, and no independent person checked
-it or the sample.
+rule was added. The final set was prepared inside the project, apart from the rules, and no person checked it
+or the sample.
 
 **The size of the parts (O-8): 400 characters with 80 of overlap**, the default as it was. The three sizes find as many
 names within the interval (1,720, 1,718, 1,717 of 1,749), and 400 takes less memory.
@@ -805,8 +806,8 @@ long texts of them end in `504` or in `timeout`.
 
 - **X-1, a corpus like real messages.** Long texts: 1,720 of 1,749 names on the long set, which repeats six invented
   texts. Medicines and diseases: 76 harmless words in 300 sentences. Other alphabets: 56 of 200
-  names, so they are **not covered**. The sample of 300 messages, checked apart from the rules but by nobody
-  independent: 289 `ok`, 10 `unnatural`, 1 `wrong` (`holdout-0719`, one person marked as two; its effect on the figures
+  names, so they are **not covered**. The sample of 300 messages, judged apart from the rules by an automated process
+  and by no person: 289 `ok`, 10 `unnatural`, 1 `wrong` (`holdout-0719`, one person marked as two; its effect on the figures
   is at most one or two names).
 - **X-2, 95% at the lower end on messages written apart from the rules.** Not reached for names (93.2%).
 - **X-3, the small server.** Memory fits beside PostgreSQL and Pandokos; histories and callers are in the table;
@@ -817,7 +818,7 @@ long texts of them end in `504` or in `timeout`.
 
 A part was bounded in characters only, and the image of before was killed for memory on long texts of emoji, Chinese or
 Korean: a part of more than 512 tokens is now divided again, announced as `part_tokens` (§5.1, T-1903). A connection
-carries one request, read within 10 s, with at most 32 in reading; a request line with no version is refused instead of
+carries one request, read within 10 s, with at most 256 connections and 32 bodies in reading; a request line with no version is refused instead of
 failing in the handler. T-R176 covers every data file under `test/recognizer`. The chart takes `model_digest` and
 `request_timeout` with the sidecar in topology `split`. The figures above are of the image after these changes; its
 recorded answers for the four sets are those of before, byte for byte.

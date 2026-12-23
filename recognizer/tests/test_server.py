@@ -35,7 +35,7 @@ class Listener(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def start(self, **patched):
+    def start(self, listener="api", **patched):
         for name, value in patched.items():
             patcher = mock.patch.object(self.limits, name, value)
             patcher.start()
@@ -45,7 +45,7 @@ class Listener(unittest.TestCase):
             port = s.getsockname()[1]
         service = self.server.Service(self.limits.parse({}), {"name": "fake", "digest": FakeEngine.digest})
         service.engine = self.engine = FakeEngine()
-        listener = self.server.Server(f"127.0.0.1:{port}", "api", service)
+        listener = self.server.Server(f"127.0.0.1:{port}", listener, service)
         threading.Thread(target=listener.serve_forever, daemon=True).start()
         self.addCleanup(listener.server_close)
         self.addCleanup(listener.shutdown)
@@ -128,8 +128,37 @@ class Listener(unittest.TestCase):
             self.assertLess(time.monotonic() - began, 3)
         self.assertEqual(self.errors(), [])
 
-    def test_the_requests_being_read_are_bounded(self):
-        address = self.start(READING=2, READ_SECONDS=2)
+    def test_silent_peers_do_not_shut_a_listener(self):
+        for listener, path in (("health", b"/healthz"), ("api", b"/v1/info")):
+            with self.subTest(listener):
+                address = self.start(listener, HEAD_SECONDS=1)
+                held = [self.connect(address) for _ in range(40)]
+                time.sleep(0.2)
+                self.assertIn(b" 200 ", self.request(address, b"GET " + path + b" HTTP/1.1\r\n\r\n"))
+                began = time.monotonic()
+                for s in held:
+                    self.answer(s)
+                self.assertLess(time.monotonic() - began, 3, "a silent peer is held longer than its headers may take")
+        self.assertEqual(self.errors(), [])
+
+    def test_the_bodies_being_read_are_bounded(self):
+        address = self.start(READING=2, READ_SECONDS=2, HEAD_SECONDS=1)
+        head = b"POST /v1/analyze HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 15\r\n\r\n"
+        held = [self.connect(address) for _ in range(2)]
+        for s in held:
+            s.sendall(head + b"{")
+        time.sleep(0.2)
+        refused = self.request(address, head + b'{"texts":["a"]}')
+        self.assertIn(b" 503 ", refused)
+        self.assertIn(b'"overloaded"', refused)
+        self.assertIn(b"Retry-After: 1", refused)
+        self.assertIn(b" 200 ", self.request(address, b"GET /v1/info HTTP/1.1\r\n\r\n"))
+        for s in held:
+            self.answer(s)
+        self.assertIn(b" 200 ", self.request(address, head + b'{"texts":["a"]}'))
+
+    def test_the_connections_being_read_are_bounded(self):
+        address = self.start(CONNECTIONS=2, HEAD_SECONDS=2)
         held = [self.connect(address) for _ in range(2)]
         for s in held:
             s.sendall(b"GET /v1/in")
@@ -143,7 +172,7 @@ class Listener(unittest.TestCase):
         self.assertIn(b" 200 ", self.request(address, b"GET /v1/info HTTP/1.1\r\nConnection: close\r\n\r\n"))
 
     def test_a_request_that_was_read_holds_no_place(self):
-        address = self.start(READING=1)
+        address = self.start(READING=1, CONNECTIONS=1)
         self.engine.go.clear()
         body = b'{"texts":["a"]}'
         s = self.connect(address)

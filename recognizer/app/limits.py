@@ -19,7 +19,11 @@ PART_OVERLAP = 80
 # The most tokens of one run of the model, the special ones included. A part of characters that has more is divided
 # again: memory and time of a run follow its tokens, and a character is from a quarter of one to four of them.
 PART_TOKENS = 512
-# The requests that may be in reading at one time on a listener, and the seconds each has to be read whole.
+# The connections that a listener reads at one time, and the seconds each has for its handshake and headers: short,
+# so that silent peers do not hold the places. A body takes memory, so fewer are read at one time; the last is the
+# seconds a request has to be read whole.
+CONNECTIONS = 256
+HEAD_SECONDS = 3
 READING = 32
 READ_SECONDS = 10
 

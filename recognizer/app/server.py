@@ -214,13 +214,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
     timeout = SOCKET_TIMEOUT
 
     def setup(self):
-        deadline = time.monotonic() + limits.READ_SECONDS
+        began = time.monotonic()
+        self.whole = began + limits.READ_SECONDS
         # The handshake of TLS is bounded as a whole by the socket's timeout.
-        self.timeout = limits.READ_SECONDS
+        self.timeout = min(limits.HEAD_SECONDS, limits.READ_SECONDS)
         super().setup()
         if isinstance(self.connection, ssl.SSLSocket):
             self.connection.do_handshake()
-        self.reading = _Reading(self.connection, deadline)
+        self.reading = _Reading(self.connection, began + self.timeout)  # the headers; _serve gives it the rest
         self.rfile = io.BufferedReader(self.reading)
 
     def handle(self):
@@ -259,6 +260,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _serve(self):
         arrived = time.monotonic()
+        self.reading.deadline = self.whole
         waited = [0.0]
         listener = self.server.listener
         headers = []
@@ -334,7 +336,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         length = int(lengths[0])
         if length > limits.MAX_BODY_BYTES:
             raise Refused("too_large")
-        body = self.rfile.read(length)
+        if not self.server.bodies.acquire(blocking=False):
+            raise Refused("overloaded")
+        try:
+            body = self.rfile.read(length)
+        finally:
+            self.server.bodies.release()
         if len(body) != length:
             raise Refused("invalid_request")
         return body
@@ -366,6 +373,7 @@ class Server(http.server.ThreadingHTTPServer):
         self._places = threading.Lock()
         self._reading = set()  # the connections whose request is being read
         self._refusing = threading.BoundedSemaphore(limits.READING)
+        self.bodies = threading.BoundedSemaphore(limits.READING)
         super().__init__((host, port), Handler)
 
     def server_bind(self):
@@ -382,7 +390,7 @@ class Server(http.server.ThreadingHTTPServer):
 
     def process_request(self, request, client_address):
         with self._places:
-            admitted = len(self._reading) < limits.READING
+            admitted = len(self._reading) < limits.CONNECTIONS
             if admitted:
                 self._reading.add(request)
         if admitted:

@@ -15,7 +15,7 @@ combined by generators; no real conversation is included or paraphrased. Each li
 | `medical.jsonl` | `... gen medical`: 300 sentences with medicines and diseases and no name, from a list written in the generator |
 | `alphabets.jsonl` | `... gen alphabets`: 200 messages in Italian with a name in Cyrillic, Greek, Arabic or Chinese writing |
 
-The final set was prepared inside the project, apart from the rules, and no independent person checked it
+The final set was prepared inside the project, apart from the rules, and no person checked it
 (`../review/README.md`).
 
 ## Recorded answers and golden files

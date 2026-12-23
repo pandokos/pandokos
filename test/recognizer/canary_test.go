@@ -84,7 +84,7 @@ func TestT1890QueueAndTime(t *testing.T) {
 		}
 	})
 
-	// Peers that send a byte at a time hold the places of reading for ten seconds in all, and no longer.
+	// Peers that send a body a byte at a time hold the places of reading for ten seconds in all, and no longer.
 	t.Run("peers that send a byte at a time", func(t *testing.T) {
 		c := start(t, startOptions{})
 		var wg sync.WaitGroup
@@ -98,9 +98,11 @@ func TestT1890QueueAndTime(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				request := "POST /v1/analyze HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n" + strings.Repeat(" ", 1000)
-				for i := range len(request) {
-					if _, err := conn.Write([]byte{request[i]}); err != nil {
+				if _, err := conn.Write([]byte("POST /v1/analyze HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n")); err != nil {
+					return
+				}
+				for range 1000 {
+					if _, err := conn.Write([]byte(" ")); err != nil {
 						return
 					}
 					_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
@@ -113,7 +115,7 @@ func TestT1890QueueAndTime(t *testing.T) {
 			}()
 		}
 		time.Sleep(time.Second)
-		status, header, body, err := call(http.DefaultClient, "GET", "http://"+c.API+"/v1/info", nil, nil)
+		status, header, body, err := call(http.DefaultClient, "POST", "http://"+c.API+"/v1/analyze", requestOf(t, []string{"Buongiorno"}, nil), nil)
 		if err != nil || status != 503 || !strings.Contains(string(body), `"overloaded"`) || header.Get("Retry-After") != "1" {
 			t.Errorf("one more than are read: %d %v %s", status, err, body)
 		}
@@ -131,6 +133,26 @@ func TestT1890QueueAndTime(t *testing.T) {
 			t.Errorf("the slow peers were read for %s", d)
 		}
 		c.analyze(t, "Sono Maria Bianchi")
+	})
+
+	// More silent connections than bodies may be read: both listeners answer, and close them after three seconds.
+	t.Run("silent peers", func(t *testing.T) {
+		c := start(t, startOptions{})
+		for _, u := range []string{c.Health, c.API} {
+			for range 100 {
+				conn, err := net.Dial("tcp", u)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer conn.Close()
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+		for _, u := range []string{c.Health + "/healthz", c.API + "/v1/info"} {
+			if status, _, body, err := call(http.DefaultClient, "GET", "http://"+u, nil, nil); err != nil || status != 200 {
+				t.Errorf("%s with silent peers: %d %v %s", u, status, err, body)
+			}
+		}
 	})
 
 	t.Run("timeout_ms and a short message", func(t *testing.T) {
