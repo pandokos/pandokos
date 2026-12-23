@@ -57,12 +57,16 @@ func (p *Preflight) tableAt(path, name string) (lines [][]byte, out []BundleRow,
 		}
 		p.cols[name] = cols
 	}
-	return bundleRows(p.dir, path, name, cols)
+	f, err := p.m.fileAt(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	return bundleRows(p.dir, f, cols)
 }
 
 // bundleRows reads a file of the bundle and decodes each row with the columns of the cell's table.
-func bundleRows(dir, path, name string, cols []string) (lines [][]byte, out []BundleRow, err error) {
-	text, err := readFile(dir, File{Table: name, File: path})
+func bundleRows(dir string, file File, cols []string) (lines [][]byte, out []BundleRow, err error) {
+	text, err := readFile(dir, file)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -72,7 +76,7 @@ func bundleRows(dir, path, name string, cols []string) (lines [][]byte, out []Bu
 	for _, l := range lines {
 		f := splitRow(l)
 		if len(f) != len(cols) {
-			return nil, nil, fmt.Errorf("a row of %s.copy has %d fields, the cell's table has %d columns", name, len(f), len(cols))
+			return nil, nil, fmt.Errorf("a row of %s.copy has %d fields, the cell's table has %d columns", file.Table, len(f), len(cols))
 		}
 		r := BundleRow{}
 		for i, c := range cols {
@@ -174,7 +178,7 @@ func checkThereAt(ctx context.Context, tx pgx.Tx, dir, path, table, sql string, 
 	if err != nil {
 		return err
 	}
-	_, rs, err := bundleRows(dir, path, table, cs)
+	_, rs, err := bundleRows(dir, File{Table: table, File: path}, cs)
 	if err != nil {
 		return err
 	}

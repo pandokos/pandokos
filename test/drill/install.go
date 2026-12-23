@@ -102,6 +102,7 @@ func NewWorld(t *testing.T, o Options) *World {
 	if o.Counters {
 		w.startCounters()
 	}
+	w.startBroker()
 	w.P.Up(t, nil, Source)
 	w.srcAddr = w.P.Port(t, Source, "5432")
 
@@ -130,6 +131,7 @@ func NewWorld(t *testing.T, o Options) *World {
 
 	for _, name := range worldTenants {
 		w.addTenant(name)
+		w.addConnections(name)
 	}
 	// The dataset of the figure case is written before the destinations exist: a destination starts at
 	// the head of its log and receives what is recorded after it, so the events of the bulk are not
@@ -227,7 +229,7 @@ func (w *World) env(addr string, k keyConf) []string {
 	if w.Opts.Counters {
 		env = append(env, w.counterEnv()...)
 	}
-	return env
+	return append(env, w.broker.env()...)
 }
 
 // ---- keys

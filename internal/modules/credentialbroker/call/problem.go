@@ -12,6 +12,13 @@ const (
 	HeaderRequestID = "X-Pandokos-Request-Id"
 )
 
+// HeaderHop is on every request that is forwarded, with hopMark as its value. A brokered call that arrives with it,
+// whatever its value, was sent by a Pandokos: it is refused, so a connection that points back is not a chain of calls.
+const (
+	HeaderHop = "X-Pandokos-Hop"
+	hopMark   = "1"
+)
+
 // The codes of an answer made by Pandokos.
 const (
 	CodeUnauthenticated       = "unauthenticated"

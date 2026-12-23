@@ -169,11 +169,11 @@ curl -sS -i "$PANDOKOS_DATA/-/connections/nowhere/v1" -H "Authorization: Bearer 
 | `no_credential` | 409 | Only after a credential is written; nothing sent | The tenant's administrator, or the organization when its application is disabled |
 | `consent_required` | 409 | Only after a consent; nothing sent | The tenant: start a consent ([section 3](#consent-the-three-steps)) |
 | `request_too_large` | 413 | No; the API may have received part of the body | The program (smaller body) or the operator (`max_request_body_bytes`) |
-| `destination_not_allowed` | 403 | No; nothing sent | The tenant's administrator (the address) or the operator (the networks) |
+| `destination_not_allowed` | 403 | No; nothing sent | The tenant's administrator (the address, also one that leads back to Pandokos) or the operator (the networks) |
 | `renewal_failed` | 502 | Yes, after `Retry-After`; nothing sent | The tenant's administrator or the organization: see the connection's `status` and `grant.failure` |
 | `upstream_unreachable` | 502 | Only a request that is safe to repeat | The operator (network, certificate authorities) or whoever runs the API |
 | `upstream_timeout` | 504 | Only a request that is safe to repeat: the API may have done it | Whoever runs the API, or the operator (`timeout`) |
-| `unavailable` | 503 | Yes, after `Retry-After`; nothing sent | The operator |
+| `unavailable` | 503 | Yes, after `Retry-After`; nothing sent | The program, when it has too many calls in flight (32 for the whole tenant in one instance, by default); otherwise the operator |
 | `internal` | 500 | Once; do not assume nothing was sent | The operator, with the request ID |
 
 ## 6. Watching the state

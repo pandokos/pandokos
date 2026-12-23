@@ -916,6 +916,26 @@ func TestVaultGuide(t *testing.T) {
 	if i, j := strings.Index(script, "pandokos.event_destination"), strings.Index(script, "DELETE FROM pandokos.tenant_data_key"); i < 0 || j < 0 || i > j {
 		t.Error("recover-lost-kek.sql does not touch the destinations before it deletes the data keys they are sealed under")
 	}
+	// Every table whose rows name the version of the key that sealed them is handled by a statement of the script, not
+	// only by its comments, whichever module owns it (F-1, F-34 and F-40 were three tables that the script did not know).
+	statements := regexp.MustCompile(`(?m)--.*$`).ReplaceAllString(script, "")
+	migrations, _ := filepath.Glob(filepath.Join(root(t), "internal/kernel/store/migrations/sql/*.sql"))
+	modules, _ := filepath.Glob(filepath.Join(root(t), "internal/modules/*/migrations/sql/*.sql"))
+	sealed := 0
+	for _, f := range append(migrations, modules...) {
+		for _, m := range regexp.MustCompile(`(?s)(?:CREATE|ALTER) TABLE pandokos\.([a-z_]+)\b([^;]*);`).FindAllStringSubmatch(read(t, relPath(t, f)), -1) {
+			if !regexp.MustCompile(`\b([a-z_]+_)?key_version\s+integer`).MatchString(m[2]) {
+				continue
+			}
+			sealed++
+			if !regexp.MustCompile(`(UPDATE|FROM|JOIN) pandokos\.` + m[1] + `\b`).MatchString(statements) {
+				t.Errorf("recover-lost-kek.sql has no statement on %s, whose rows are sealed under a key that can be lost", m[1])
+			}
+		}
+	}
+	if sealed < 9 {
+		t.Errorf("%d tables with sealed rows were found, want at least 9", sealed)
+	}
 	if last := script[strings.LastIndex(script, "COMMIT;"):]; !strings.Contains(last, "SELECT") {
 		t.Error("recover-lost-kek.sql does not end with a SELECT that reports the number of credentials revoked and of destinations disabled")
 	}

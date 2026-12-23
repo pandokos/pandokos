@@ -22,9 +22,11 @@ import (
 // written; then one transaction with the triggers off for it alone, which copies the files of the organization and of
 // each tenant as they are, rebuilds the directories, exports everything again and compares every digest with the
 // manifest, and, with the triggers back on, writes organization.move_in in the organization's log, tenant.move_in in
-// each tenant's and organization.move_in in the platform's. A difference rolls everything back.
+// each tenant's and organization.move_in in the platform's. A difference rolls everything back. A manifest that does not
+// have the digest given is refused before the database is opened, and every file that is copied has, in the bytes copied,
+// the digest the manifest gives it.
 func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
-	m, sum, err := ReadManifest(o.BundleDir)
+	m, sum, err := readGivenManifest(o.BundleDir, o.ManifestSHA256)
 	if err != nil {
 		return nil, err
 	}
@@ -633,7 +635,7 @@ func (p *Preflight) keys(o ImportOptions) error {
 		}
 		return fmt.Errorf("cannot read the key versions: %w", err)
 	}
-	orgKeys, err := readKeyRows(p.dir, p.org)
+	orgKeys, err := readKeyRows(p.dir, p.m, p.org)
 	if err != nil {
 		return err
 	}

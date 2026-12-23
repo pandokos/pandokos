@@ -147,7 +147,7 @@ func TestBrokerForcedShutdown(t *testing.T) {
 				Connections: brokerConnections{brokercall.Resolved{ID: "0192f0f0-0000-7000-8000-0000000000c1", Name: "crm", Base: base, Private: true,
 					Scheme: connection.Scheme{Type: connection.SchemeBearer}, Secret: secret.New("value")}},
 				Recorder: brokerRecorder{}, Public: guard.Transport(false), Private: guard.Within([]netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}),
-				Timeout: time.Minute, MaxDuration: time.Minute, MaxRequestBodyBytes: 1024, MaxConcurrent: 1, Tracer: tracenoop.NewTracerProvider(),
+				Timeout: time.Minute, MaxDuration: time.Minute, MaxRequestBodyBytes: 1024, MaxConcurrent: 1, MaxConcurrentPerTenant: 1, Tracer: tracenoop.NewTracerProvider(),
 			})
 			if err != nil {
 				t.Fatal(err)

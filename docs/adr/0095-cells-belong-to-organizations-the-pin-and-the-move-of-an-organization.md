@@ -40,7 +40,8 @@ replaced.
 5. **The unit of a move is the organization (D-5, D-6).** `pandokos organization-move` keeps the guarantees of ADR 0085: an
    owner-side command run as a transfer user, one constant `COPY` statement per table and direction, a bundle of text files with a
    manifest of digests, an import that is one transaction ending in a comparison, a release behind a receipt, both sides recorded
-   in the platforms' logs. A tenant's files are produced by the statements of v0.4 once for each tenant; the organization's rows
+   in the platforms' logs. `rewrap` and `import` take the digest of the manifest that the command before printed and refuse
+   another. A tenant's files are produced by the statements of v0.4 once for each tenant; the organization's rows
    are new files. The package is `internal/kernel/move`.
 6. **Keys cross wrapped, and only the organization keys are re-wrapped (D-7).** After the completion every data key and every
    secret of the organization is sealed by an organization key with associated data that names no cell, so they cross byte for
@@ -86,3 +87,4 @@ replaced.
 - 2026-12-17: proposed with sprint 13.4.
 - 2026-12-18: accepted by the maintainer after review, for release v0.5.0.
 - 2026-12-23: amended by [ADR 0101](0101-records-export-and-oversight-of-connections.md) (sprint 15.4): the module's part of the move lists the columns of its sealed tables and checks, at `rewrap`, every credential and token it carries. A started consent and a queued revocation stay with the cell; the guides list what to check before an export.
+- 2026-12-23: amended by decision of the maintainer, before v0.6.0 ([ADR 0085](0085-moving-a-tenant-between-cells.md), its last amendment; finding F-42 of the [threat model review](../architecture/threat-model-review-2026-12c.md)): `rewrap` and `import` require `--manifest-sha256` (point 5).

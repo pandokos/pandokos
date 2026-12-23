@@ -2,6 +2,7 @@ package cells
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -28,6 +29,19 @@ type MoveResult struct {
 	Outputs [][]byte
 }
 
+var printedDigest = regexp.MustCompile(`manifest(?:_sha256": "| )([0-9a-f]{64})`)
+
+// PrintedDigest is the digest of the manifest in what export or rewrap printed, as text or as JSON: the one that the
+// command after it is given.
+func PrintedDigest(tb testing.TB, out string) string {
+	tb.Helper()
+	m := printedDigest.FindStringSubmatch(out)
+	if m == nil {
+		tb.Fatalf("no digest of a manifest in %q", out)
+	}
+	return m[1]
+}
+
 // Move runs the commands of the move of the organization of a tenant from one cell to the other, as the built
 // binary, each with its world's configuration file: export at the source, rewrap, import at the destination and,
 // with WithRelease, release at the source. It does not suspend the organization, resume it or change the edge:
@@ -49,20 +63,21 @@ func Move(tb testing.TB, from, to *topology.World, tenantID string, opts ...Move
 		w.Inst.Canaries.Add(fixture.ReadTrim(passwordFile))
 		return user, passwordFile
 	}
-	step := func(w *topology.World, args ...string) {
+	step := func(w *topology.World, args ...string) string {
 		tb.Helper()
 		code, out, errs := w.Command(nil, args...)
 		res.Outputs = append(res.Outputs, []byte(out), []byte(errs))
 		if code != 0 {
 			tb.Fatalf("pandokos %s: exit %d\nstdout: %s\nstderr: %s", strings.Join(args[:2], " "), code, out, errs)
 		}
+		return out
 	}
 	fromUser, fromPW := userOf(from)
-	step(from, "organization-move", "export", "--config", from.ConfigFile(), "--user", fromUser, "--password-file", fromPW,
-		"--organization", organizationID, "--out", res.Bundle)
-	step(to, "organization-move", "rewrap", "--from-config", from.ConfigFile(), "--config", to.ConfigFile(), "--bundle", res.Bundle)
+	digest := PrintedDigest(tb, step(from, "organization-move", "export", "--config", from.ConfigFile(), "--user", fromUser, "--password-file", fromPW,
+		"--organization", organizationID, "--out", res.Bundle))
+	digest = PrintedDigest(tb, step(to, "organization-move", "rewrap", "--from-config", from.ConfigFile(), "--config", to.ConfigFile(), "--bundle", res.Bundle, "--manifest-sha256", digest))
 	toUser, toPW := userOf(to)
-	step(to, "organization-move", "import", "--config", to.ConfigFile(), "--user", toUser, "--password-file", toPW, "--bundle", res.Bundle)
+	step(to, "organization-move", "import", "--config", to.ConfigFile(), "--user", toUser, "--password-file", toPW, "--bundle", res.Bundle, "--manifest-sha256", digest)
 	if spec.release != "" {
 		step(from, "organization-move", "release", "--config", from.ConfigFile(), "--user", fromUser, "--password-file", fromPW,
 			"--bundle", res.Bundle, "--confirm", spec.release)

@@ -14,6 +14,16 @@ import (
 	"github.com/pandokos/pandokos/test/fixture"
 )
 
+// manifestDigest is the digest of the bundle's manifest as it is now: what the command before printed.
+func manifestDigest(t *testing.T, dir string) string {
+	t.Helper()
+	_, sum, err := move.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sum
+}
+
 // TestReleaseDestroysTheTransitKey is T-1607: release with --destroy-transit-key destroys the key of the organization in
 // the source's key service; without it the report names the key and the key exists.
 func TestReleaseDestroysTheTransitKey(t *testing.T) {
@@ -51,10 +61,10 @@ func TestReleaseDestroysTheTransitKey(t *testing.T) {
 			if _, err := move.Export(ctx, move.ExportOptions{Parts: parts, Target: srcTarget, Organization: org, OutDir: dir, Version: "test"}); err != nil {
 				t.Fatalf("export: %v", err)
 			}
-			if _, err := move.Rewrap(ctx, move.RewrapOptions{Parts: parts, From: src.config(t), To: dst.config(t), FromCell: "source", ToCell: "destination", BundleDir: dir}); err != nil {
+			if _, err := move.Rewrap(ctx, move.RewrapOptions{Parts: parts, From: src.config(t), To: dst.config(t), FromCell: "source", ToCell: "destination", BundleDir: dir, ManifestSHA256: manifestDigest(t, dir)}); err != nil {
 				t.Fatalf("rewrap: %v", err)
 			}
-			if _, err := move.Import(ctx, move.ImportOptions{Parts: parts, Target: dstTarget, BundleDir: dir, Version: "test"}); err != nil {
+			if _, err := move.Import(ctx, move.ImportOptions{Parts: parts, Target: dstTarget, BundleDir: dir, ManifestSHA256: manifestDigest(t, dir), Version: "test"}); err != nil {
 				t.Fatalf("import: %v", err)
 			}
 			rep, err := move.Release(ctx, move.ReleaseOptions{Parts: parts, Target: srcTarget, BundleDir: dir, Confirm: orgName, Config: src.config(t), DestroyTransitKey: destroy})

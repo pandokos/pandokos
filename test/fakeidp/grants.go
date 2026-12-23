@@ -2,6 +2,7 @@ package fakeidp
 
 import (
 	"encoding/json"
+	"html"
 	"io"
 	"maps"
 	"net/http"
@@ -231,6 +232,9 @@ func (s *Server) issue(w http.ResponseWriter, c *consent, refresh, scope string)
 	if refresh != "" {
 		out["refresh_token"] = refresh
 	}
+	// The scope is the one value of the request that the answer repeats. Code scanning follows it through
+	// http.ResponseWriter into every writer of the program, so it is escaped here, where it enters.
+	scope = html.EscapeString(scope)
 	if g.grantedScope != "" {
 		scope = g.grantedScope
 	}

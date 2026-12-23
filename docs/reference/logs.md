@@ -95,6 +95,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `limits_unverified` | boolean | True when a matching limit could not be evaluated. |
 | `listener` | string | The listener: inference, admin or health. |
 | `max_concurrent` | integer | Brokered calls that one instance serves at the same time. |
+| `max_concurrent_per_tenant` | integer | Brokered calls of one tenant that one instance serves at the same time. |
 | `migration` | string | The migration a line is about, as its file name without extension (`0019_next_probe`). |
 | `max_attempts` | integer | Attempts to deliver an event before it is parked as a dead letter. |
 | `members` | integer | The live instances that share the counter store, or, on `installation settings differ`, the instances whose installation settings differ from this one. |
@@ -127,7 +128,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `queued` | integer | Records waiting in the ledger buffer. |
 | `reason` | string | A closed word that says why. |
 | `records` | integer | Records of brokered calls that a pass of their retention removed. |
-| `refusal` | string | Why a brokered call was answered that there is no such connection: `unknown` (no connection of that name) or `not_admitted` (the caller may not use it). |
+| `refusal` | string | Why a brokered call was refused, where the answer does not say it: `unknown` (no connection of that name), `not_admitted` (the caller may not use it), `tenant_share` (the tenant has its share of the calls in flight) or `loop` (the call was already forwarded by a Pandokos). |
 | `request_id` | string | The request ID of the request the line is about (also the X-Pandokos-Request-Id header). |
 | `retention` | string | How long events are kept, as a duration. |
 | `rewrapped` | integer | Data keys this process re-wrapped under the active key version before it retired the replaced one. |
@@ -962,9 +963,9 @@ A pass of the retention failed; it is tried again. Written at most once in a whi
 ### `brokered calls enabled`
 
 Level: info
-Fields: `max_concurrent`, `private_networks`
+Fields: `max_concurrent`, `max_concurrent_per_tenant`, `private_networks`
 
-Written once by a process with the gateway role that serves brokered calls (`credential-broker.call.enabled`); `private_networks` is the number of networks of `credential-broker.private_networks`, never the networks.
+Written once by a process with the gateway role that serves brokered calls (`credential-broker.call.enabled`); `max_concurrent_per_tenant` is the share in force, never above `max_concurrent`; `private_networks` is the number of networks of `credential-broker.private_networks`, never the networks.
 
 ## Gateway
 

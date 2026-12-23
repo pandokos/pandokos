@@ -66,6 +66,11 @@ type Tenant struct {
 	Secret       string // the destination's signing secret, a canary
 
 	serviceAccount string // the ID of the inference service account
+
+	// The connections of the tenant (broker.go).
+	ConnectionKey    string            // the API key of the account that calls through them; never printed or recorded
+	staticCredential string            // the credential of the connection "static", a canary
+	tokens           map[string]string // the fingerprint of the access token stored at the first backup, by connection
 }
 
 // HeadRef is the head of an audit chain as it is kept outside the database: the hash and the seq.
@@ -107,6 +112,8 @@ type Backup struct {
 	Heads        Heads
 	KEKVersion   string
 	Ledger       map[string]int64 // rows of the ledger by tenant at this point
+	// ConnectionCalls are the records of brokered calls by tenant at this point.
+	ConnectionCalls map[string]int64
 }
 
 // KeyCase is what the operator still holds of the key when the restore starts (sprint.md 5.5).
@@ -166,6 +173,8 @@ type World struct {
 	conf           keyConf // what the source's serve reads to reach its key
 	keys           []*keyInfo
 	service        *service // the key service, when the case has one
+	broker         *brokerWorld
+	tokens         [2]int   // how many access and refresh tokens of the provider were registered as secrets
 	accepted       []string // the credentials the provider accepts
 	known          []string // every secret of the world, for the canaries and for redaction
 	knownMu        sync.Mutex

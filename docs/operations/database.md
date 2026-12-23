@@ -1148,3 +1148,10 @@ functions and changes no table, no grant and no row.
 - `organization_erase` is the exception: it keeps `FOR UPDATE`, to wait for whoever is adding an account or a secret to the
   organization, and never waits for the head of the chain. When another transaction holds it, the function removes nothing
   and answers `pending`; the worker tries again at its next pass.
+
+## 31. Migration 0037: a consent whose token has no expiry
+
+`0037_application_connections` (`credential-broker`) declares `compatible-from 27`; the schema is 37. It replaces the body of
+one function, `organization_oauth_application_connections`, and changes no table, no grant and no row: a consent whose access
+token has no expiry and that has no refresh token now counts as given (`consented: true`), as it does for the tenant. A
+`v0.5` instance that still runs does not call it.

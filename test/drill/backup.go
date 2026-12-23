@@ -113,10 +113,11 @@ func (w *World) deletionEvents(p *instance.Process) []string {
 func (w *World) newBackup(pt Point) *Backup {
 	w.T.Helper()
 	w.settle()
-	b := &Backup{Point: pt, Heads: w.readHeads(w.proc), KEKVersion: w.activeVersion(w.proc), Ledger: map[string]int64{}}
+	b := &Backup{Point: pt, Heads: w.readHeads(w.proc), KEKVersion: w.activeVersion(w.proc), Ledger: map[string]int64{}, ConnectionCalls: map[string]int64{}}
 	for _, name := range worldTenants {
 		if !w.deleted[name] {
 			b.Ledger[name] = w.rowsToday(Source, w.Tenants[name].ID)
+			b.ConnectionCalls[name] = w.connectionCalls(Source, w.Tenants[name].ID)
 		}
 	}
 	b.Schema = w.schemaDump(Source)

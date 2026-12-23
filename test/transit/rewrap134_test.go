@@ -111,7 +111,7 @@ func TestOrganizationRewrapAcrossKeyServices(t *testing.T) {
 				t.Fatalf("export: %v", err)
 			}
 			rep, err := move.Rewrap(context.Background(), move.RewrapOptions{From: src.config(t), To: dst.config(t),
-				FromCell: "source", ToCell: "destination", BundleDir: dir})
+				FromCell: "source", ToCell: "destination", BundleDir: dir, ManifestSHA256: manifestDigest(t, dir)})
 			if err != nil {
 				t.Fatalf("rewrap: %v", err)
 			}

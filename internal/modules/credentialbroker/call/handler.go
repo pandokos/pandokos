@@ -49,21 +49,23 @@ type FailureRecorder interface {
 
 // Options configure a Handler.
 type Options struct {
-	Logger              *slog.Logger         // required
-	Authenticator       Authenticator        // required
-	Failures            FailureRecorder      // optional
-	Connections         Connections          // required
-	Recorder            Recorder             // required
-	Public, Private     http.RoundTripper    // required: Guard.Transport(false), Guard.Within(networks)
-	Timeout             time.Duration        // to the answer headers; positive
-	MaxDuration         time.Duration        // the whole call; not below Timeout
-	MaxRequestBodyBytes int64                // positive
-	MaxConcurrent       int                  // positive
-	Tracer              trace.TracerProvider // required
-	PropagateTrace      bool
-	Metrics             Metrics          // optional
-	Now                 func() time.Time // optional
-	Callback            http.Handler     // the return of a consent, at /-/oauth/callback; optional
+	Logger              *slog.Logger      // required
+	Authenticator       Authenticator     // required
+	Failures            FailureRecorder   // optional
+	Connections         Connections       // required
+	Recorder            Recorder          // required
+	Public, Private     http.RoundTripper // required: Guard.Transport(false), Guard.Within(networks)
+	Timeout             time.Duration     // to the answer headers; positive
+	MaxDuration         time.Duration     // the whole call; not below Timeout
+	MaxRequestBodyBytes int64             // positive
+	MaxConcurrent       int               // positive
+	// MaxConcurrentPerTenant is the share of one tenant in MaxConcurrent, and never more than it; positive.
+	MaxConcurrentPerTenant int
+	Tracer                 trace.TracerProvider // required
+	PropagateTrace         bool
+	Metrics                Metrics          // optional
+	Now                    func() time.Time // optional
+	Callback               http.Handler     // the return of a consent, at /-/oauth/callback; optional
 }
 
 // The values of Retry-After: no slot, and a database or a key service out of reach.
@@ -108,7 +110,7 @@ type Handler struct {
 	timeout     time.Duration
 	maxDuration time.Duration
 	maxBody     int64
-	slots       chan struct{} // one per call in flight
+	places      *places // one per call in flight
 	tracer      trace.Tracer
 	propagate   bool
 	metrics     Metrics
@@ -122,7 +124,7 @@ func New(o Options) (*Handler, error) {
 	switch {
 	case o.Logger == nil || o.Authenticator == nil || o.Connections == nil || o.Recorder == nil || o.Public == nil || o.Private == nil || o.Tracer == nil:
 		return nil, errors.New("call: a handler needs a logger, an authenticator, connections, a recorder, two transports and a tracer")
-	case o.Timeout <= 0 || o.MaxDuration < o.Timeout || o.MaxRequestBodyBytes <= 0 || o.MaxConcurrent <= 0:
+	case o.Timeout <= 0 || o.MaxDuration < o.Timeout || o.MaxRequestBodyBytes <= 0 || o.MaxConcurrent <= 0 || o.MaxConcurrentPerTenant <= 0:
 		return nil, errors.New("call: the limits of a handler must be positive, and the maximum duration not below the timeout")
 	}
 	now := o.Now
@@ -130,7 +132,7 @@ func New(o Options) (*Handler, error) {
 		now = time.Now
 	}
 	h := &Handler{log: o.Logger, auth: o.Authenticator, failures: o.Failures, conns: o.Connections, records: o.Recorder,
-		timeout: o.Timeout, maxDuration: o.MaxDuration, maxBody: o.MaxRequestBodyBytes, slots: make(chan struct{}, o.MaxConcurrent),
+		timeout: o.Timeout, maxDuration: o.MaxDuration, maxBody: o.MaxRequestBodyBytes, places: newPlaces(o.MaxConcurrent, o.MaxConcurrentPerTenant),
 		tracer:    o.Tracer.Tracer("github.com/pandokos/pandokos", trace.WithInstrumentationVersion(buildinfo.Version)),
 		propagate: o.PropagateTrace, metrics: o.Metrics, now: now, callback: o.Callback}
 	h.proxy = &httputil.ReverseProxy{
@@ -209,15 +211,25 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(st, http.StatusForbidden, CodeForbidden)
 		return
 	}
-	select {
-	case h.slots <- struct{}{}:
+	// A call that a Pandokos sent, this one or another, would hold a place at every turn (HeaderHop).
+	if _, came := r.Header[HeaderHop]; came {
+		st.refusal = "loop"
+		problem(st, http.StatusForbidden, CodeDestinationNotAllowed)
+		return
+	}
+	switch h.places.take(p.TenantID) {
+	case placeTaken:
+	case shareFull:
+		st.refusal = "tenant_share"
+		retry(st, retryBusy)
+		return
 	default:
 		retry(st, retryBusy)
 		return
 	}
-	// The slot is given back on every way out, a panic included.
+	// The place is given back on every way out, a panic included.
 	defer func() {
-		<-h.slots
+		h.places.giveBack(p.TenantID)
 		h.measure(st.id, func(m Metrics) { m.Active(-1) })
 	}()
 	h.measure(st.id, func(m Metrics) { m.Active(1) })
@@ -404,6 +416,7 @@ func (h *Handler) forward(ctx context.Context, w http.ResponseWriter, r *http.Re
 		problem(st, http.StatusInternalServerError, CodeInternal)
 		return
 	}
+	header.Set(HeaderHop, hopMark)
 
 	st.forwardAt = h.now()
 	outCx, stop := context.WithTimeoutCause(ctx, h.maxDuration, errMaxDuration)

@@ -60,6 +60,7 @@ func TestOrganizationMoveCommand(t *testing.T) {
 	bundle := filepath.Join(t.TempDir(), "bundle")
 	exportArgs := []string{"organization-move", "export", "--config", src.w.ConfigFile(), "--user", suUser, "--password-file", suFile, "--organization", orgID, "--out", bundle}
 
+	digest := strings.Repeat("0", 64)
 	t.Run("usage errors are exit 2", func(t *testing.T) {
 		for name, args := range map[string][]string{
 			"no subcommand":                     {"organization-move"},
@@ -67,9 +68,12 @@ func TestOrganizationMoveCommand(t *testing.T) {
 			"no organization":                   {"organization-move", "export", "--config", src.w.ConfigFile(), "--user", suUser, "--password-file", suFile, "--out", bundle},
 			"no out":                            {"organization-move", "export", "--config", src.w.ConfigFile(), "--user", suUser, "--password-file", suFile, "--organization", orgID},
 			"an organization that is not an ID": {"organization-move", "export", "--config", src.w.ConfigFile(), "--user", suUser, "--password-file", suFile, "--organization", "acme", "--out", bundle},
-			"no bundle for import":              {"organization-move", "import", "--config", dst.w.ConfigFile(), "--user", deUser, "--password-file", deFile},
+			"no bundle for import":              {"organization-move", "import", "--config", dst.w.ConfigFile(), "--user", deUser, "--password-file", deFile, "--manifest-sha256", digest},
+			"import without --manifest-sha256":  {"organization-move", "import", "--config", dst.w.ConfigFile(), "--user", deUser, "--password-file", deFile, "--bundle", bundle},
+			"rewrap without --manifest-sha256":  {"organization-move", "rewrap", "--from-config", src.w.ConfigFile(), "--config", dst.w.ConfigFile(), "--bundle", bundle},
+			"a digest that is not one":          {"organization-move", "rewrap", "--from-config", src.w.ConfigFile(), "--config", dst.w.ConfigFile(), "--bundle", bundle, "--manifest-sha256", "abc"},
 			"release without --confirm":         {"organization-move", "release", "--config", src.w.ConfigFile(), "--user", suUser, "--password-file", suFile, "--bundle", bundle},
-			"rewrap without --from-config":      {"organization-move", "rewrap", "--config", dst.w.ConfigFile(), "--bundle", bundle},
+			"rewrap without --from-config":      {"organization-move", "rewrap", "--config", dst.w.ConfigFile(), "--bundle", bundle, "--manifest-sha256", digest},
 			"an unknown flag":                   {"organization-move", "verify", "--nonsense"},
 		} {
 			code, out, errs := src.run(t, &outs, args...)
@@ -149,8 +153,24 @@ func TestOrganizationMoveCommand(t *testing.T) {
 		if ts, _ := exp["tenants"].([]any); len(ts) != 1 {
 			t.Errorf("the export report lists %d tenants, want 1", len(ts))
 		}
-		report(dst, "organization-move", "rewrap", "--from-config", src.w.ConfigFile(), "--config", dst.w.ConfigFile(), "--bundle", bundle)
-		imp := report(dst, "organization-move", "import", "--config", dst.w.ConfigFile(), "--user", deUser, "--password-file", deFile, "--bundle", bundle)
+		exported, _ := exp["manifest_sha256"].(string)
+		rewrapArgs := []string{"organization-move", "rewrap", "--from-config", src.w.ConfigFile(), "--config", dst.w.ConfigFile(), "--bundle", bundle, "--manifest-sha256"}
+		importArgs := []string{"organization-move", "import", "--config", dst.w.ConfigFile(), "--user", deUser, "--password-file", deFile, "--bundle", bundle, "--manifest-sha256"}
+		// Another digest is exit 3 before a configuration, a key or a password is read: here there is none to read.
+		absent := filepath.Join(t.TempDir(), "absent")
+		for name, args := range map[string][]string{
+			"rewrap": {"organization-move", "rewrap", "--from-config", absent, "--config", absent, "--bundle", bundle, "--manifest-sha256", digest},
+			"import": {"organization-move", "import", "--config", absent, "--user", deUser, "--password-file", absent, "--bundle", bundle, "--manifest-sha256", digest},
+		} {
+			if code, out, errs := dst.run(t, &outs, args...); code != 3 || !strings.Contains(errs, "refused: ") {
+				t.Errorf("%s with another digest: exit %d, want 3 and its reason\n%s%s", name, code, out, errs)
+			}
+		}
+		rewrapped, _ := report(dst, append(rewrapArgs, exported)...)["manifest_sha256"].(string)
+		if code, out, errs := dst.run(t, &outs, append(importArgs, exported)...); code != 3 {
+			t.Errorf("import with the digest of the export: exit %d, want 3\n%s%s", code, out, errs)
+		}
+		imp := report(dst, append(importArgs, rewrapped)...)
 		if _, ok := imp["tables"]; !ok {
 			t.Errorf("the import report has no tables: %v", imp)
 		}

@@ -392,7 +392,7 @@ The key service is backed up by its own **storage snapshot**, not by the transit
 one needs an exportable key, which Pandokos refuses); the procedure is the service's and Pandokos cannot see it. For OpenBao with integrated storage it is `GET sys/storage/raft/snapshot` (`bao operator raft snapshot
 save`), restored into an empty, initialised server with `POST sys/storage/raft/snapshot-force`, then unsealed
 with the **original** unseal share: the original root token and the token or AppRole of Pandokos work again, and
-the tokens of the new server do not. The restore is drilled with OpenBao ([record](restore-drill-2026-11.md));
+the tokens of the new server do not. The restore is drilled with OpenBao ([record](restore-drill-2026-12b.md));
 HashiCorp Vault's snapshot is its own documented procedure and is not drilled. What matters here:
 
 - **A database backup needs the key versions that wrapped its data keys** (since v0.5, its organization keys, which the
@@ -423,16 +423,16 @@ HashiCorp Vault's snapshot is its own documented procedure and is not drilled. W
 **The key or a version lost.** A key deleted in the service, or a version trimmed, is the lost-key case of
 the [vault guide](vault.md#5-what-its-loss-means): every credential wrapped under that version can never be
 opened. Run `deploy/postgres/recover-lost-kek.sql` with the lost version, activate a new key (a new version
-in the service, or `pandokos kek generate`), and every tenant enters its credentials again. Nothing else is
-lost. The key is protected in the service by `deletion_allowed: false`; keep it that way.
+in the service, or `pandokos kek generate`), and every tenant enters its credentials again, those of its connections
+included, once its organization has set its OAuth applications again. Nothing else is lost. The key is protected in the service by `deletion_allowed: false`; keep it that way.
 
 There are three forms of the loss, and the recovery is the same for each: the key **deleted** in the service (create
 it again; Pandokos's policy cannot), the service **lost with no snapshot** (install it again with a new key, the policy
 and a token), and **a snapshot older than a rotation** restored while the database backup was taken after the re-wrap
 (the service holds only the older version and `serve` refuses with `the configured key-encryption key version … was
 replaced by …`). Run the script for every version the database names, start Pandokos on the service, and every
-tenant enters its credentials again and rotates its destinations' signing secrets (step 6.3s of the [backup
-guide](backup-and-restore.md)).
+tenant enters its credentials again, rotates its destinations' signing secrets and brings its connections back (steps
+6.3 and 6.3s of the [backup guide](backup-and-restore.md#step-6-3)).
 
 **The token or the secret ID leaked.** With the database, it unwraps every data key while it lives.
 

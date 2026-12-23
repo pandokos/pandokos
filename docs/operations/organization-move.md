@@ -81,10 +81,10 @@ elsewhere).
    always. From now their callers are refused.
 3. **Wait** for the requests in flight (the longest request of your providers) and for the usage writer to flush
    its queue: the export is one snapshot, and what is written after it is not in the bundle.
-4. **Export** at the source (step 1 of section 4).
+4. **Export** at the source (step 1 of section 4). Write down the digest it prints (`manifest …`), apart from the bundle.
 5. **Re-wrap** with both configurations (step 2 of section 4), on a host that holds both key-encryption keys and no
-   database connection.
-6. **Import** at the destination (step 3 of section 4). The organization and its tenants arrive suspended.
+   database connection, giving it the digest of the export. Write down the digest it prints: it is a new one.
+6. **Import** at the destination (step 3 of section 4), giving it the digest of the re-wrap. The organization and its tenants arrive suspended.
 7. **Verify** (step 4 of section 4), at the destination, as often as you like.
 8. **Edge**: point the hosts of the organization's tenants at the destination (the [bridge](cells.md#5-the-bridge):
    the map of the edge, or DNS).
@@ -110,25 +110,35 @@ elsewhere).
    the heads of the audit chains, the migration ledger and the way the organization's keys are wrapped. The
    directory is written as `bundle.partial` and renamed, with mode 0600 (0700 for the directories).
    `organization.export_for_move` is written in the platform's audit log of the source. `-o json` prints the report
-   with `organization` and `tenants` members.
+   with `organization` and `tenants` members. The command prints the digest of the manifest (`exported: manifest …`,
+   or `manifest_sha256` with `-o json`): the next command asks for it.
 2. **Re-wrap**, with both configurations, and no database:
 
    ```
-   pandokos organization-move rewrap --config destination.yaml --from-config source.yaml --bundle ./bundle
+   pandokos organization-move rewrap --config destination.yaml --from-config source.yaml --bundle ./bundle \
+       --manifest-sha256 <the digest that export printed>
    ```
+
+   A bundle whose manifest has another digest is refused (exit 3) before a configuration or a key is read.
 
    Only the organization's keys are re-wrapped: each live version is opened with the source's provider (the
    installation key, or the organization's own key in the key service) and wrapped with the destination's
    installation key; the data keys of the tenants cross as they are. Every sealed secret of the bundle is opened in
    memory to prove the keys are right, the credentials and tokens of connections included (a credential must also match its
    fingerprint). The vault settings of `--from-config` come from that file alone: the
-   environment of the process is the destination's. Running it again for the same destination changes nothing. The
-   manifest keeps the digest it had in `keys.source_sha256`.
+   environment of the process is the destination's. Running it again for the same destination changes nothing, and
+   takes the digest that the first run printed, because the first run rewrote the manifest. The manifest keeps the digest it
+   had in `keys.source_sha256`. The command prints the digest of the manifest as it is now: the import asks for it.
 3. **Import**, at the destination:
 
    ```
-   pandokos organization-move import --config destination.yaml --user transfer --password-file ./pw --bundle ./bundle
+   pandokos organization-move import --config destination.yaml --user transfer --password-file ./pw --bundle ./bundle \
+       --manifest-sha256 <the digest that rewrap printed>
    ```
+
+   A bundle whose manifest has another digest is refused (exit 3) before a configuration, a password, a key or the database
+   is read. The bytes that are copied are checked against the manifest too, each file as it is used: one replaced while the
+   import runs fails it, and nothing stays.
 
    A preflight collects every reason the import cannot proceed (the ledger differs, the cell is pinned to another
    organization, an ID or a name exists, a dependency conflicts, a user exists, a key ID or issuer is taken, the keys
@@ -205,8 +215,8 @@ elsewhere).
 |---|---|
 | 0 | done |
 | 1 | failed; what was changed, if anything, is said (a transaction that rolled back changed nothing) |
-| 2 | usage: a missing or unknown flag, an organization that is not an ID |
-| 3 | refused by a preflight, with each reason on a line that starts with `refused:` |
+| 2 | usage: a missing or unknown flag, an organization that is not an ID, a digest that is not 64 hexadecimal digits |
+| 3 | refused, by a preflight or because the manifest does not have the digest given, with each reason on a line that starts with `refused:` |
 
 `-o json` prints the report as one JSON object, with the members `organization` and `tenants` beside the command's own.
 A wrong or missing password file is exit 1. The former `tenant-move` command exits 2 and names `organization-move`.
@@ -361,6 +371,15 @@ Treat it as a backup of the organization: a directory only the operator can read
 are, never in a repository, never left after the move. It holds no clear secret, and the tool never prints its
 content.
 
+**The digest is what says that the bundle is the one you exported.** The manifest names every file by its SHA-256, and
+whoever can write the directory could change a file and the manifest together: a membership, a key's hash, the address a
+connection sends its credential to. `rewrap` and `import` therefore take the digest of the manifest from you, with
+`--manifest-sha256`, and refuse any other bundle. It protects only as far as you carry it apart from the bundle: copy it
+from the output of the command before, into your notes or the ticket of the move, and never compute it from the
+bundle (`sha256sum manifest.json`) or keep it in the same directory. The digest of the export is also in the source's
+platform audit log (`organization.export_for_move`), if the output was lost. What it does not cover: a host where the
+command itself runs under somebody else's control, and what `release` reads, which it compares with the source's own rows.
+
 ## 9. The audit rows of both sides
 
 The chains move verbatim: the hash of a row covers the organization or the tenant and the row, not the installation,
@@ -384,6 +403,10 @@ same key service, namespace and mount under the same prefix: the destination the
 
 - A refused or failed export, rewrap, import or verify leaves the source as it was; a failed import leaves no row at
   the destination. Run it again after the reason is removed.
+- **"The manifest does not have the digest given"**: check that you gave the digest of the command just before (the
+  export's for `rewrap`; the re-wrap's for `import` and for another `rewrap`). If you did, the bundle was changed after that
+  command: do not import it, destroy it, find out who could write the directory, and export again. The same for a file that
+  "does not have the digest the manifest gives it".
 - **Before the release**, to go back: resume the organization and its tenants at the source, point the edge back, and
   remove nothing; the destination's copy can be released the same way (a move in the other direction) or deleted with
   the [deletion](tenant-deletion.md) procedure.

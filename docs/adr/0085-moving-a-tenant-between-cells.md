@@ -88,8 +88,19 @@ replaces `pandokos tenant-move` by `pandokos organization-move`. Point 5 applies
 point 6 becomes the re-wrap of the organization's key versions only (the data keys cross as they are), point 7 names the organization's chain
 and each tenant's, and `import --without-secrets` is no longer offered. Points 1 to 4 and 8 to 10 stand.
 
+## Amendment (v0.6.0, the digest given to the commands)
+
+Point 9 left the manifest unauthenticated: whoever could write the bundle between two commands could change a file and its
+digest together (findings F-30, F-39 and F-42 of the threat model reviews). `rewrap` and `import` now require
+`--manifest-sha256`, the digest that the command before printed (`export` for `rewrap`, `rewrap` for `import` and for a
+repeated `rewrap`), and refuse any other manifest before a configuration, a key or the database is opened. The bytes that
+are used are held to the manifest when they are read, so a file replaced while a command runs is refused too. The
+operator carries the digest apart from the bundle; no key is shared between the cells, and a signature, which would need
+one, was not chosen. `verify` and `release` take no digest: they compare the bundle with the rows of the cell.
+
 ## History
 
 - 2026-12-04: proposed with sprint 8.3.
 - 2026-12-10: accepted by the maintainer after review, for release v0.4.0.
 - 2026-12-17: amended by sprint 13.4 ([ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md)): the unit is the organization, `tenant-move` is removed, points 5 to 7.
+- 2026-12-23: amended by decision of the maintainer, before v0.6.0 (finding F-42 of the [threat model review](../architecture/threat-model-review-2026-12c.md)): point 9, the digest of the manifest is required by `rewrap` and `import`.

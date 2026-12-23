@@ -3,7 +3,7 @@
 How to back Pandokos up, including its keys, and how to restore it (OPS-10). The procedure on this page is
 executed step by step by an automated drill against PostgreSQL servers and a key service that it starts and
 destroys; the steps carry the identifiers the drill uses, and the page and the drill change together (section
-7, [the record](restore-drill-2026-12.md)). It follows from the vault ([vault guide](vault.md)), the audit
+7, [the record](restore-drill-2026-12b.md)). It follows from the vault ([vault guide](vault.md)), the audit
 chains ([audit guide](audit.md)) and the deletion of tenants ([deletion guide](tenant-deletion.md)); the
 erasure rule for backups is [ADR 0068](../adr/0068-key-encryption-key-versions-rotation-and-erasure-in-backups.md).
 
@@ -203,6 +203,9 @@ Then:
   and a quota refuses at the count that the restored ledger gives.
 - `pandokos kek-version list` shows the versions and their state.
 - A destination receives a new event, signed with the secret it had when the backup was made.
+- With connections ([connections guide](connections.md)): a call through one of each kind reaches the external API with
+  the credential of the backup, `GET /-/connections/<connection>/<path>` with the key of a program that may use it. An
+  access token of the backup that is still valid is used as it is; one that has expired is renewed at that call.
 
 <a id="step-4-7"></a>
 **4.7 Rotate nothing** until the checks pass.
@@ -272,6 +275,16 @@ restored head**, or it misses the events that reuse the numbers it already passe
 the usage export reads it. Destinations are in the backup, with their sealed secrets: a restore needs the key
 of the version that sealed them, like any credential.
 
+<a id="step-5-g"></a>
+**5.g The credentials of connections are those of the backup.** A credential replaced after the backup is the old one
+again: write the current one (`pandokos connection set-credential`), or the service refuses the calls once it no longer
+accepts the old one. A refresh token that the provider **replaced after the backup** is the old one again too, and the
+provider refuses it: calls work while the stored access token is valid, then answer `409 consent_required`, and
+the person consents again (`pandokos connection consent`). `pandokos connection list --status consent_required` shows a
+tenant which ones. A provider that does not replace refresh tokens needs nothing: the renewal goes on. A consent revoked
+after the backup is stored again; if the provider honoured the revocation it refuses the token in the same way,
+otherwise revoke it again. The records of the calls made after the backup are missing.
+
 ## 6. The four cases of the key
 
 What the restore needs depends on which key you still hold ([vault guide](vault.md)). With a key service, read
@@ -281,8 +294,8 @@ What the restore needs depends on which key you still hold ([vault guide](vault.
 |---|---|---|---|
 | 1 | The backup and its key (the file of every version it needs) | The backup, and the service with the versions that wrapped its data keys in range of `min_decryption_version`; or the service **restored from its own snapshot** into an empty server, with the same `vault.kek.transit.*` settings and credentials | Everything works; nothing is entered again |
 | 2 | A backup older than a rotation, and the old key kept | The same backup, and the service after a rotation with the old version still in range | Everything works; the worker re-wraps again; no tenant action |
-| 3 | The same backup, without the old key | The same backup, after the old version was **trimmed** in the service | The credentials and signing secrets sealed under data keys of that version can never be opened: recover (below) |
-| 4 | The key lost entirely | The key deleted in the service, or the service lost with no snapshot, or **a snapshot older than a rotation with a database backup taken after the re-wrap** | The same for every version: recover for each, a new key, every tenant enters its credentials again; nothing else is lost |
+| 3 | The same backup, without the old key | The same backup, after the old version was **trimmed** in the service | The credentials, the signing secrets and what connections hold (credentials, tokens, consents) sealed under data keys of that version can never be opened, nor the client secrets of the organizations' applications: recover (below) |
+| 4 | The key lost entirely | The key deleted in the service, or the service lost with no snapshot, or **a snapshot older than a rotation with a database backup taken after the re-wrap** | The same for every version: recover for each, a new key, every tenant enters its credentials again, those of its connections included; nothing else is lost |
 
 <a id="step-6-1"></a>
 **6.1 The backup and its key.** Start with it as `key_file` (and `unwrap_key_files` for more than one).
@@ -318,9 +331,21 @@ the provider (its issuer, client ID and rules stay), so that its people are told
 is away, and an administrator of the organization registers it again with the client secret
 (`pandokos organization signin-provider set`, [sign-in guide](sign-in.md)); an administrator who signs in only
 through that provider needs a key of the organization or a local account for it, or the platform's
-`createOrganizationAdministrator`. It prints the number of
-credentials revoked, of destinations disabled, of previous secrets dropped, of organization webhooks disabled, of
-their previous secrets dropped, of organization sign-in providers disabled, of organization keys destroyed and of data keys relabelled; run again, or for a version that does not exist, it changes nothing.
+`createOrganizationAdministrator`.
+
+Since v0.6 it does the same for connections. What a connection holds under a lost data key (its credential, its access
+and refresh tokens, a started consent, a queued revocation) is **removed**: a stored token that nothing can open and
+that is not due would keep the calls failing after the credential was written again. The connections stay, with their
+settings, access lists and records of calls, and show `no_credential`. The **OAuth applications** of an organization
+whose client secret was sealed under a lost organization key are **disabled** (their addresses, client ID and scopes
+stay). What brings them back is below.
+
+The script prints the number of credentials revoked, of destinations disabled, of previous secrets dropped, of
+connection credentials and connection tokens removed, of started consents and queued revocations removed, of OAuth
+applications disabled, of organization webhooks disabled, of their previous secrets dropped, of organization sign-in
+providers disabled, of organization keys destroyed and of data keys relabelled; run again, or for a version that does
+not exist, it changes nothing. It needs the schema of its release: on an older backup run `pandokos migrate` first (step
+4.3).
 It writes no audit row: it is an act of the database administrator outside the product, so record it in your own
 log. Then start with a new key (step 6.4). Tenants whose data keys were under another version are not touched (proved by `TestLostKeyRecovery`, `internal/kernel/vault/sealer_db_test.go`; every tenant of a drill world is under the lost version).
 The tenant **enters its credentials again** and **makes the new credential the default** of its provider:
@@ -333,12 +358,29 @@ pandokos credential set-default <ID of the new credential> --reason "recovery af
 ```
 
 The owner of each destination runs `pandokos event-destination rotate-secret`, gives the receiver the new secret
-and enables the destination. Everything else restores.
+and enables the destination.
+
+For the connections, in this order: an administrator of the organization sets each disabled application again with its
+client secret, which also enables it (`set` replaces the whole application, so give every member; `get` shows them),
+then the tenant writes the credential of each of its own connections and has a person consent again to each connection
+of an application. `pandokos connection list --status no_credential`, and then `--status consent_required`, list what is
+left to do:
+
+```sh
+pandokos organization oauth-application set --base-url <URL> --authorization-url <URL> --token-url <URL> --client-id <ID> --scope <scope> --client-secret-file <file> <organization> <application>
+pandokos connection set-credential --tenant <tenant ID> --secret-file <file> <connection>
+pandokos connection consent --tenant <tenant ID> <connection>
+```
+
+Nothing has to be revoked first. A consent that was lost is still valid at the provider: end it there when it must not
+be. An application that was already disabled is not counted and needs its secret too before it is enabled. Set or
+delete the applications before the organization is moved to another cell: a move refuses a secret that does not open.
+Everything else restores.
 
 <a id="step-6-4"></a>
 **6.4 The key lost entirely.** The same, for every version in the database: the recovery script for each, then
-a new key, and every tenant enters its credentials again, makes each new one the default as in 6.3, and rotates
-its destinations' secrets. Nothing else is lost.
+a new key, and every tenant enters its credentials again, makes each new one the default as in 6.3, rotates
+its destinations' secrets and brings its connections back as in 6.3. Nothing else is lost.
 
 ```sh
 pandokos kek generate --out <new key file>
@@ -359,8 +401,8 @@ worker re-wraps.
 <a id="step-6-3s"></a>
 **6.3s The old version trimmed.** The identifier of a version of a key service is `transit-…`; take it from the
 refusal or from `pandokos kek-version list` kept before the loss. Run the script with it, then start Pandokos on
-the service (it already has a newer version): tenants enter their credentials again and make them the default, and
-destinations are rotated, as in 6.3.
+the service (it already has a newer version): tenants enter their credentials again and make them the default,
+destinations are rotated and connections are brought back, as in 6.3.
 
 ```sh
 psql -U postgres -d <database> -v kek_version=<transit-version> -f deploy/postgres/recover-lost-kek.sql
@@ -372,7 +414,8 @@ the policy of Pandokos does not delete or create keys), the service lost with no
 new key, policy and token), and a snapshot older than a rotation with a database backup taken after the re-wrap
 (the service holds only the older version; `serve` refuses with `the configured key-encryption key version … was
 replaced by …`). In all three, run the script of 6.3s for every version the database names, start Pandokos on
-the service, and every tenant enters its credentials again and makes them the default, as in 6.3.
+the service, and every tenant enters its credentials again, makes them the default and brings its connections back, as
+in 6.3.
 
 Choosing whether to keep an old key is a choice about erasure: an old backup with its old key keeps the
 credentials of tenants deleted before the rotation recoverable. See
@@ -383,9 +426,11 @@ credentials of tenants deleted before the rotation recoverable. See
 The procedure of sections 1 to 6 is run by a suite (`make test-drill`, needs Docker only): a logical and a
 physical restore into an empty server, a restore with a counter store that kept its data (with and without step 4.4a), the restore after a loss with both audit chains verified, a restore on a
 later PostgreSQL major, the four cases of the key with a key file and with an OpenBao key service, a deletion
-replayed after a restore, and the recovery after a lost key with destinations. Every step of this page that
+replayed after a restore, and the recovery after a lost key with destinations. Every tenant of the drill has
+connections with a static credential, with client credentials and with a person's consent, and calls through each are
+made after every restore and after every recovery. Every step of this page that
 carries an identifier is a step of the suite, and a test of the repository holds the two equal. The
-[record of the drill](restore-drill-2026-12.md) (the case R1 is the counter store; the [earlier record](restore-drill-2026-11.md) stays) says what was drilled, what was found, what cannot be recovered
+[record of the drill](restore-drill-2026-12b.md) (the cases R1, the counter store, and CB, the connections; the earlier records, [November](restore-drill-2026-11.md) and [December](restore-drill-2026-12.md), stay) says what was drilled, what was found, what cannot be recovered
 and what must be entered again, with the figures of one run. Repeat the drill, with a new dated record, when the
 procedure changes, when a migration changes a table the vault or the chains use, and on every release candidate.
 

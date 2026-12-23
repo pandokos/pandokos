@@ -629,7 +629,28 @@ organization's administrator and auditor do).
   tokens cross sealed, with the data keys. The `rewrap` step of a move opens, in memory, every data key, every
   application secret and **every credential and token of the connections**, and refuses a bundle in which one does not
   open or a credential does not match its fingerprint ([move guide](organization-move.md#8-the-keys-and-the-bundle)).
+  The addresses of the connections are plain text in the bundle: the digest given to `rewrap` and to `import` is what
+  refuses one that was changed on the way.
   A connection stopped from outside stays stopped.
+
+### After a restore, and after a lost key
+
+After a **restore** a connection holds what the backup held: a credential replaced since is the old one, and a refresh
+token that the provider replaced since is refused, so the connection becomes `consent_required` once its access token
+expires ([backup guide](backup-and-restore.md#step-5-g)).
+
+After the **loss of the key-encryption key** nothing that was sealed can be opened. The operator's recovery script
+removes the credentials, the tokens, the started consents and the queued revocations of the connections, and disables
+the applications whose client secret is lost. Connections, access lists and records of calls stay. Calls answer
+`409 no_credential` until, in this order:
+
+1. an administrator of the organization sets each application again with its client secret
+   (`organization oauth-application set`), which also enables it;
+2. the tenant writes the credential of each connection of its own (`connection set-credential`);
+3. a person consents again to each connection of an application (`connection consent`), which shows `consent_required`.
+
+Writing the credential is enough: nothing has to be revoked first. A lost consent stays valid at the provider until it
+is ended there ([backup guide](backup-and-restore.md#step-6-3)).
 
 ### What does not travel with a move
 
@@ -712,8 +733,13 @@ removed where `X-Api-Key` is).
 | Trace context | `Traceparent`, `Tracestate`, `Baggage` |
 | Set by Pandokos | `Host` (the base address's), `Content-Length` (computed again) |
 
-Then the connection's scheme writes the credential ([section 2](#2-schemes)). Pandokos adds no forwarding header and no
-`User-Agent`.
+Then the connection's scheme writes the credential ([section 2](#2-schemes)), and Pandokos adds its own mark,
+`X-Pandokos-Hop: 1`, which the external API receives and can ignore. It adds no forwarding header and no `User-Agent`.
+
+**A call that comes back is refused.** A request to `/-/connections/…` that carries `X-Pandokos-Hop`, with any value, is
+answered `403 destination_not_allowed`: it was already forwarded by a Pandokos, through a connection whose address leads
+back here, and would take one more place at every turn. So a connection cannot call the connections of another Pandokos
+installation either, and a program must not send this header itself.
 
 ### Headers removed from the answer
 
@@ -748,11 +774,11 @@ Absent: the answer is the external API's, whatever its status, `401`, `404` or `
 | `no_credential` | 409 | No credential is stored: write one (also after a change of destination, [section 4](#4-the-credential)); or the connection's application is disabled |
 | `consent_required` | 409 | A connection of an application needs a person's consent ([section 2c](#2c-a-persons-consent)) |
 | `request_too_large` | 413 | The body is over `credential-broker.call.max_request_body_bytes` |
-| `destination_not_allowed` | 403 | The address resolves to one the connection may not reach ([section 6](#6-private-addresses)) |
+| `destination_not_allowed` | 403 | The address resolves to one the connection may not reach ([section 6](#6-private-addresses)), or the call was already forwarded by a Pandokos (`X-Pandokos-Hop`, above) |
 | `renewal_failed` | 502 | No token is valid and none could be obtained; `Retry-After` says when the next attempt is (1 to 300 s). See [section 2a](#when-a-renewal-fails) |
 | `upstream_unreachable` | 502 | No connection to the API, a TLS failure (its authority in `upstream.tls.ca_file`), a broken answer |
 | `upstream_timeout` | 504 | No answer headers in time |
-| `unavailable` | 503 | Too many calls in flight, or the database or the key service is out of reach; `Retry-After` says when |
+| `unavailable` | 503 | Too many calls in flight, of the instance or of the tenant, or the database or the key service is out of reach; `Retry-After` says when |
 | `internal` | 500 | Unexpected failure: give the request ID to the operator |
 
 **On `connection_not_found`** check, in order:
@@ -765,7 +791,9 @@ Absent: the answer is the external API's, whatever its status, `401`, `404` or `
    A name that no connection can have (an upper-case letter, a forbidden character) is answered `404` before this check.
 
 A connection that does not exist and one that does not admit the account answer alike on purpose. The operator's log
-line of the request ID says which (`refusal`: `unknown` or `not_admitted`).
+line of the request ID says which (`refusal`: `unknown` or `not_admitted`). The same field says why a call got no place
+(`tenant_share`: the tenant has its share in flight; absent when the instance is full) or was refused as one that came
+back (`loop`).
 
 A failure after the status of the API's answer was sent (the API stalls or breaks, the maximum duration passes) cuts the
 connection: the answer is incomplete, and no second status follows.
@@ -785,6 +813,12 @@ header, here your Pandokos key, to the new host.
 | `max_duration` | `5m` | The whole call, streaming included |
 | `max_request_body_bytes` | 10 MiB | Larger bodies get `413` |
 | `max_concurrent` | `128` | Calls in flight in one instance; one more gets `503` with `Retry-After: 1` at once, nothing is queued |
+| `max_concurrent_per_tenant` | `32` | The same for the calls of one tenant in one instance, so that a tenant with many slow calls leaves places to the others. A value above `max_concurrent` counts as `max_concurrent`, which is no share |
+
+The share is of a tenant, not of a program, a connection or an organization, and each instance counts its own calls: with
+three gateways a tenant has at most three times the share. With the defaults four tenants at their share fill an
+instance: raise `max_concurrent` with the number of tenants that call at the same time. A tenant that needs more calls at
+once than its share gets `503` where it did not before the share existed: raise the key for the installation.
 
 `upstream.connect_timeout` bounds the connection and the TLS handshake. There is no idle timeout inside a body. Your own
 connection to Pandokos gets the same bound: a few seconds after `max_duration` it is no longer read or written, so send
@@ -804,7 +838,7 @@ revoke a token or the client at the provider; revoking a consent tells the provi
 Before the credential is used, Pandokos writes one row in the tenant's table `connection_call`: the time, the request
 ID, the connection (ID and name), the service account (ID and name), the key or subject mapping, and the method. It
 holds no path, no query, no body and no outcome: how the call ended is in your answer and, by the request ID, in the
-operator's line `brokered call`. A call that was refused before (401 to 409, 503 for no free place) has no row; one that
+operator's line `brokered call`. A call that was refused before (401 to 409, a call that came back, 503 for no free place) has no row; one that
 failed afterwards (413, `destination_not_allowed`, 502, 504) has one. When the row cannot be written, the call is
 refused with `503` and nothing is sent.
 
@@ -840,6 +874,8 @@ The operator's log, traces and metrics name no tenant, account, key, connection,
   passes, to the connection's address.
 - **No cookies:** `Cookie` is not forwarded and `Set-Cookie` is not returned, so APIs that work by session are not served.
 - **No protocol upgrade, no retry, no transformation, no limits per connection.**
+- **It gives no share of the places to an organization**: each tenant has its own, so an organization with several tenants
+  can take as many places as their shares add up to, and tenants together can fill an instance.
 - **It does not revoke at the provider** an access token it discards: the token ends when the provider says. Only a
   revoked consent, and a deleted connection that had one, are told to it, without a guarantee.
 - **It does not learn who consented** (no ID token is read), and it does not ask the provider whether a consent still

@@ -152,3 +152,44 @@ func TestEventsAfterRestore(t *testing.T) {
 	})
 	w.Finish("EV")
 }
+
+// TestConnectionsAfterRestore is row 5.g (F-41): what changed after the backup in the credentials of connections. A
+// credential replaced after the backup is the old one again. A provider that replaces refresh tokens refuses the one
+// of the backup once the source has used it: the stored access token works while it is valid, then the call asks for a
+// new consent, and a consent is enough. A connection whose token was not renewed after the backup goes on by itself.
+func TestConnectionsAfterRestore(t *testing.T) {
+	t.Parallel()
+	w := NewWorld(t, Options{})
+	w.broker.idp.SetRotateRefresh(true)
+	b1 := w.BackupLogical(B1)
+	a := w.Tenants[TenantA]
+	before := a.staticCredential
+	w.setCredential(w.proc, TenantA, connStatic, w.reg("synthetic-drill-connection-a-replaced-"+randomHex(t, 6)))
+	w.awaitConnection(w.proc, TenantA, connStatic, "with the credential replaced after the backup", 200, "")
+	w.expireToken(w.proc, Source, TenantA, connPerson)
+	if seen := w.awaitConnection(w.proc, TenantA, connPerson, "renewed after the backup", 200, ""); seen == a.tokens[connPerson] {
+		t.Fatal("the token was not renewed on the source: the case has nothing to show")
+	}
+	w.Disaster()
+
+	r := w.Restore(RestoreSpec{Backup: b1, Keys: K1})
+	w.Step(Step5g, func() {
+		if status, code, seen := w.connectionCall(r.Proc, TenantA, connStatic); status != 200 || seen != Fingerprint(before) {
+			t.Errorf("a credential replaced after the backup: %d %q, credential %q, want 200 and the credential of the backup", status, code, seen)
+		}
+		if status, code, seen := w.connectionCall(r.Proc, TenantA, connPerson); status != 200 || seen != a.tokens[connPerson] {
+			t.Errorf("the stored access token of the backup: %d %q, credential %q, want 200 and the token of the backup", status, code, seen)
+		}
+		w.expireToken(r.Proc, r.service, TenantA, connPerson)
+		w.awaitConnection(r.Proc, TenantA, connPerson, "with a refresh token that the provider has replaced", 409, "consent_required")
+		if got := r.ConnectionStatus(TenantA, connPerson); got != "consent_required" {
+			t.Errorf("the status of the connection is %q, want consent_required", got)
+		}
+		w.consent(r.Proc, TenantA)
+		if seen := w.awaitConnection(r.Proc, TenantA, connPerson, "after a new consent", 200, ""); seen != w.issuedNow() {
+			t.Error("the call did not arrive with the token of the new consent")
+		}
+		assertBrokered(t, r, b1, TenantB)
+	})
+	w.Finish("CB")
+}
