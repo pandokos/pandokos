@@ -39,6 +39,8 @@ func set(words string) map[string]struct{} {
 // apostrophe ("d angelo"). Lists are not changed after they are built.
 type Lists struct {
 	first, last map[string]int // how many residents have the word as first name, as surname
+	firsts      int            // the holders of all the first names
+	lasts       int            // the holders of all the surnames
 	towns       map[string]struct{}
 	common      map[string]int // how often the word is written in lower case
 }
@@ -105,6 +107,12 @@ func parse(first, last, towns, common string) (*Lists, error) {
 			f.add(name, n)
 		}
 	}
+	for _, n := range l.first {
+		l.firsts += n
+	}
+	for _, n := range l.last {
+		l.lasts += n
+	}
 	return l, nil
 }
 
@@ -151,6 +159,23 @@ func (l *Lists) Pair(first string, last []string, capitals bool) bool {
 
 // Holders gives how many residents have the word as first name and as surname.
 func (l *Lists) Holders(w string) (first, last int) { return l.first[w], l.last[w] }
+
+// Listed reports whether w is in the list of first names and in that of surnames. A word can be in a list with no
+// holder counted.
+func (l *Lists) Listed(w string) (first, last bool) {
+	_, first = l.first[w]
+	_, last = l.last[w]
+	return first, last
+}
+
+// Totals gives the holders of all first names and of all surnames of the lists.
+func (l *Lists) Totals() (first, last int) { return l.firsts, l.lasts }
+
+// Particle reports whether w, in lower case, is a particle of a surname or an address.
+func Particle(w string) bool {
+	_, ok := particles[w]
+	return ok
+}
 
 // Town reports whether w is the name of a town.
 func (l *Lists) Town(w string) bool {

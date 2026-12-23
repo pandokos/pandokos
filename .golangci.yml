@@ -39,6 +39,7 @@ linters:
             - github.com/go-jose/go-jose/v4
             - golang.org/x/crypto
             - github.com/valkey-io/valkey-go
+            - golang.org/x/text/unicode/norm # pseudonymization: the normal form of a value, for its key
         argon2-only-in-password:
           list-mode: lax
           files:
