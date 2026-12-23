@@ -25,7 +25,7 @@ func TestUpgrade0036(t *testing.T) {
 	super, admin := d.Super(t), d.Connect(t, "admin")
 	const grants = `SELECT string_agg(p.proname || ' ' || p.prosecdef || ' ' || p.proowner::regrole || ' ' || p.proacl::text, '; ' ORDER BY p.proname)
 		FROM pg_catalog.pg_proc p WHERE p.pronamespace = 'pandokos'::regnamespace
-		 AND p.proname IN ('organization_tenant_create', 'organization_set_state', 'organization_tenant_cancel_deletion')`
+		 AND p.proname IN ('organization_tenant_create', 'organization_set_state', 'organization_tenant_cancel_deletion', 'organization_erase')`
 	var before, after string
 	if err := super.QueryRow(ctx, grants).Scan(&before); err != nil {
 		t.Fatal(err)

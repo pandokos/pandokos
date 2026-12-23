@@ -301,7 +301,7 @@ the kernel's `0029` roll (section 5). Follow the procedure of a minor upgrade, t
   organization; nothing is to be done. Set `credential-broker.call.record_retention` before the first call if the
   records must be kept longer than 90 days. A custom role used to export a tenant needs `connection_call:read` too, and
   one that exports or applies an organization document needs `organization_oauth_application:read`.
-- **Corrections for organizations** (schema 36): the kernel's `0036` rolls, `compatible-from 27`. It replaces three
+- **Corrections for organizations** (schema 36): the kernel's `0036` rolls, `compatible-from 27`. It replaces four
   functions; nothing is to be done. The deletions already scheduled by a user of an organization can be cancelled by the
   organization as soon as it is applied.
 

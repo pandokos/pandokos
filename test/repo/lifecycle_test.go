@@ -62,7 +62,7 @@ func TestErasureOnlyInTheDatabase(t *testing.T) {
 		// Migration 0027 names it too (the erasure of an organization, with its provider and identities).
 		// Sprint 15.3: migration 0033 names it too (the same function, with the secrets of the organization), and the broker's
 		// 0034 (the two functions that read the state of a tenant without a session).
-		// Migration 0036 names it too (two functions of 0021 with another lock of the organization's row).
+		// Migration 0036 names it too (two functions of 0021 and the erasure of an organization, with other locks).
 		if !strings.HasPrefix(base, "0015_") && !strings.HasPrefix(base, "0016_") && !strings.HasPrefix(base, "0017_") && !strings.HasPrefix(base, "0019_") && !strings.HasPrefix(base, "0021_") && !strings.HasPrefix(base, "0022_") && !strings.HasPrefix(base, "0023_") && !strings.HasPrefix(base, "0026_") && !strings.HasPrefix(base, "0027_") && !strings.HasPrefix(base, "0033_") && !strings.HasPrefix(base, "0034_") && !strings.HasPrefix(base, "0036_") {
 			t.Errorf("%s names a setting of the erasure: only migrations 0015, 0016, 0017, 0019, 0021, 0022, 0023, 0026, 0027, 0033, 0034 and 0036 do", rel)
 		}

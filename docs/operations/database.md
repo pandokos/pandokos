@@ -1134,8 +1134,8 @@ it.
 
 ## 30. Migration 0036: the functions by which an organization administers its tenants
 
-`0036_organization_tenants` (kernel) declares `compatible-from 27`; the schema is 36. It replaces the bodies of three
-functions of `0021` and changes no table, no grant and no row.
+`0036_organization_tenants` (kernel) declares `compatible-from 27`; the schema is 36. It replaces the bodies of four
+functions and changes no table, no grant and no row.
 
 - `organization_tenant_cancel_deletion` also cancels a deletion that a user of the organization requested. The request
   of a user of the platform is recorded with the same `requested_by_type` (`user`): a request is the organization's when
@@ -1145,3 +1145,6 @@ functions of `0021` and changes no table, no grant and no row.
   of `FOR UPDATE`, and so does the rotation of an organization's key. A writer of the organization's audit log holds the
   head of the chain and then needs `FOR KEY SHARE` on that row, by the foreign key: `FOR UPDATE` deadlocked with it.
   **A transaction that locks the row of an organization and writes its audit log uses `FOR NO KEY UPDATE`.**
+- `organization_erase` is the exception: it keeps `FOR UPDATE`, to wait for whoever is adding an account or a secret to the
+  organization, and never waits for the head of the chain. When another transaction holds it, the function removes nothing
+  and answers `pending`; the worker tries again at its next pass.
