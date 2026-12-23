@@ -3,7 +3,7 @@
 # docs/operations/load-balancer.md.
 services:
   lb:
-    image: haproxy:3.4.9-alpine@sha256:05e6ea5c22194aca35e5a415342706cebe04a01f512fcc4b814e1a3d0c9e7e1a
+    image: haproxy:3.5.1-alpine@sha256:41d4b184a81d499ecd2fbb5cd3e268a7c93d7c0a4398c26133e1efada4766cd4
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
