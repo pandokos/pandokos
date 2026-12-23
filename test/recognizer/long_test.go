@@ -88,7 +88,8 @@ func TestT1897LongTexts(t *testing.T) {
 			if one, two := c.analyze(t, long), c.analyze(t, long); !reflect.DeepEqual(one, two) {
 				t.Error("two answers for one text")
 			}
-			got := coverage.Score(rows, found(rows, c.live(t, rows)))
+			answers := found(rows, c.live(t, rows))
+			got := coverage.Score(rows, answers)
 			byLength := map[string][]coverage.Row{}
 			for _, r := range rows {
 				n := utf8.RuneCountInString(r.Text)
@@ -102,7 +103,6 @@ func TestT1897LongTexts(t *testing.T) {
 				byLength[key] = append(byLength[key], r)
 			}
 			text := got.String()
-			answers := found(rows, c.live(t, rows))
 			for _, key := range []string{"about 1,500", "about 6,000", "about 15,000"} {
 				text += key + "\n" + coverage.Score(byLength[key], answers).String()
 			}
