@@ -17,13 +17,13 @@ described here, and every call answers 404.
 |---|---|
 | `name` | Unique in the tenant, never changes: 1 to 63 lower-case letters, digits and hyphens, no hyphen at either end. The connection is addressed by it |
 | `description` | Up to 500 characters |
-| `base_url` | The base address of the API, `https://host[:port][/path]` |
+| `base_url` | The base address of the API, `https://host[:port][/path]`; of a connection of an application, read only: the application's |
 | `private` | The address is in a private network (section 6); `false` by default |
-| `scheme` | How the credential is obtained and presented (sections 2 and 2a) |
+| `scheme` | How the credential is obtained and presented (sections 2 to 2c) |
 | `enabled` | `true` by default |
 | `access` | The service accounts the connection admits (section 5); nobody by default |
 | `credential` | Read only, absent while none is stored: `fingerprint`, `hint`, `key_version`, `written_at` |
-| `grant` | Read only, of a connection with client credentials, once a token was asked for (section 2a) |
+| `grant` | Read only, of a connection whose token Pandokos obtains, once it has one (sections 2a and 2c) |
 | `status` | Read only (section 3) |
 
 The base address is stored in one canonical form: scheme and host in lower case, no trailing slash, at most 2048
@@ -46,8 +46,10 @@ from an argument.
 
 ## 2. Schemes
 
-There are four. Three present a static secret as it is, and the fourth obtains a token that expires
-([section 2a](#2a-client-credentials-a-token-that-expires)). None puts a credential in the query string or in the body
+There are five. Three present a static secret as it is; the other two present a token that expires, obtained with the
+tenant's own client ([section 2a](#2a-client-credentials-a-token-that-expires)) or with the consent of a person
+through an application of the tenant's organization ([sections 2b](#2b-oauth-applications-of-an-organization) and
+[2c](#2c-a-persons-consent)). None puts a credential in the query string or in the body
 of a call to the API.
 
 | `scheme.type` | Other member | The secret is | Presented as |
@@ -56,6 +58,7 @@ of a call to the API.
 | `bearer` | none | the token | `Authorization: Bearer <secret>` |
 | `basic` | `username` (not a secret) | the password | `Authorization: Basic` with `base64(username:secret)` |
 | `oauth2_client_credentials` | `token_url`, `client_id`, `client_auth`, `scopes` | the client secret | `Authorization: Bearer <access token>`, obtained by Pandokos |
+| `oauth2_authorization_code` | `application` (and no `base_url`, no `private: true`) | none of the connection: the application's | `Authorization: Bearer <access token>`, obtained with a person's consent |
 
 A member that does not belong to the scheme is refused.
 
@@ -155,9 +158,11 @@ as any call during such an outage, and neither the status nor `grant.failure` ch
 
 ### The event
 
-When the failure becomes `invalid_client` or `refused`, the event `io.pandokos.connection.renewal_failed.v1` is written
-in the tenant's log: each time the recorded class changes to one of the two, so not at each retry, and again after a
-success and a new refusal ([event reference](../reference/events.md)). The other classes usually
+When the failure becomes `invalid_client`, `refused`, `invalid_grant` or `expired` (the last two ask for a new
+consent, section 2c), the event `io.pandokos.connection.renewal_failed.v1` is written
+in the tenant's log: each time the recorded class changes to one of these, so not at each retry, and again after a
+success and a new refusal ([event reference](../reference/events.md)). Its data says the `grant`, the `application` when
+there is one, and `consent_required`. The other classes usually
 pass by themselves and write none. A destination that names no type receives it with the others; to receive it alone:
 
 ```sh
@@ -165,13 +170,202 @@ pandokos event-destination create renewals --tenant acme --url https://ops.examp
   --event-type io.pandokos.connection.renewal_failed.v1
 ```
 
+## 2b. OAuth applications of an organization
+
+For an API where **a person** of the tenant consents once and Pandokos keeps the refresh token (the authorization-code
+grant with PKCE). The client is registered at the external service by the tenant's **organization**, which registers it
+in Pandokos as an **application**. An application holds everything that is the same for every tenant; a tenant
+chooses one and sets nothing of it.
+
+**One application is one API, with one set of scopes, for every tenant of the organization.** Register one for each
+service, endpoint or set of scopes. **Every tenant of the organization sees its name and may use it**; there is no
+application for some tenants only. A customer with its own registration at the provider is an organization of its own.
+
+| Member | Meaning |
+|---|---|
+| `name` | In the path; the form of a connection's name; never changes |
+| `description` | Up to 500 characters |
+| `base_url` | The base address of the API, `https`, public. One for each application |
+| `authorization_url` | Where the person's browser is sent. Pandokos never dials it |
+| `token_url` | The token endpoint, `https`, public |
+| `revocation_url` | Optional: the revocation endpoint (RFC 7009), `https`, public |
+| `client_id` | 1 to 512 printable ASCII characters |
+| `client_secret` | Write only, 1 to 8192 printable ASCII characters with no space at either end; never returned (the view has `secret_set_at`) |
+| `client_auth` | `basic` (default) or `post`, as in section 2a |
+| `scopes` | As in section 2a: a set |
+| `authorization_params` | Up to 16 extra parameters of the authorization address (`access_type`, `prompt`, …). Names `^[a-z][a-z0-9_.]{0,63}$`, values 1 to 255 printable ASCII. Refused, in any letter case: `response_type`, `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge`, `code_challenge_method`, `response_mode`, `request`, `request_uri`, `nonce`, `client_secret`, `code`, `code_verifier`, `grant_type`, `refresh_token` |
+| `enabled` | `true` by default |
+| `client_refused_at` | Read only: when the provider last refused the client (below) |
+
+```sh
+pandokos organization oauth-application set acme-org crm-app \
+  --base-url https://api.example.com/v1 \
+  --authorization-url https://login.example.com/oauth2/authorize \
+  --token-url https://login.example.com/oauth2/token \
+  --revocation-url https://login.example.com/oauth2/revoke \
+  --client-id <client-id> --client-secret-file app.secret \
+  --scope contacts.read --param prompt=consent
+pandokos organization oauth-application list acme-org
+```
+
+The commands are `pandokos organization oauth-application list|get|set|delete`; the operations are in the
+[administration API reference](../reference/admin-api.md#connections). They need
+`organization_oauth_application:read` (the organization's administrator and auditor) or
+`organization_oauth_application:write` (the administrator); no platform or tenant account reaches them. A `set`
+replaces the whole application: a member left out takes its default, but the secret is kept. Until
+`pandokos upgrade complete` was run, `set` answers `409 upgrade_pending`.
+
+**The redirect address to register at the provider** is `<credential-broker.oauth.public_origin>/-/oauth/callback`
+([configuration](configuration.md)): one address for the installation, registered once for each application. Ask the
+operator for it.
+
+**Parameters for a refresh token.** Some providers give a refresh token only when asked for it, or only at the first
+consent unless the consent is asked again. Put in `authorization_params` (or in `scopes`) what makes your provider
+give one **at every consent**: without it a connection works until its first access token ends and then needs a new
+consent.
+
+### What a change ends
+
+**A change of `base_url`, `authorization_url`, `token_url`, `revocation_url`, `client_id` or `scopes` ends every
+consent given through the application, in every tenant**, at once and without asking: each connection becomes
+`consent_required` and a person has to consent again. The answer and the audit record say `consents_voided: true`.
+Make such a change knowing that. The same scopes in another order change nothing.
+
+A change of `token_url`, `revocation_url` or `client_id` also needs `client_secret` again, so that whoever can write an
+application cannot send a stored secret to an address of their choosing.
+
+Changing `client_secret`, `client_auth`, `authorization_params`, `description` or `enabled` keeps the consents. To
+**rotate the secret**, set the application again with `--client-secret-file` (with every other member as it is): the
+next token request uses the new one. A request that was in flight may still record a refusal of the old one; the next
+success clears it.
+
+### Disabling, deleting, a refused client
+
+- **`--disabled` is the stop.** No consent starts, no token is asked for and no call passes, within seconds
+  (`cache.credential_ttl` at most); the connections read `no_credential`. The consents are kept: enabling restores
+  them.
+- **Deleting is refused** (`409 invalid_state`) while a connection of any tenant names the application; the answer names
+  no tenant. Disable it instead.
+- **`client_refused_at`** is set when the provider answers that it does not accept the client (`invalid_client`) to a
+  renewal, an exchange or a revocation, and cleared by the next renewal or consent that succeeds. It is the
+  organization's to repair: check `client_id`, `client_auth` and the secret.
+- **The revocation address** decides whether revoking a consent in Pandokos is told to the provider
+  ([section 2c](#revoking-a-consent)). Some providers end, with one revocation, **every** consent that the same person
+  gave to the application, in this tenant and in others. Leave `revocation_url` out if that is not acceptable.
+- **What a tenant can do with the application**: ask anybody to consent under the organization's name to its scopes,
+  and, by revoking, end at such a provider the person's other consents. Every consent is in the tenant's audit log;
+  `enabled` is the stop. A tenant cannot receive a token: the destination of the calls is the application's.
+- **The operator** publishes to browsers `/-/oauth/callback` of the inference listener, and nothing else under `/-/`:
+  `/-/connections/…` is for programs ([section 10](#10-calling-through-a-connection)). After a move of the organization to
+  another cell the redirect address is the destination's: register it at the provider before the next consent
+  ([move guide](organization-move.md)).
+
+## 2c. A person's consent
+
+A connection of type `oauth2_authorization_code` names an application and holds nothing else of where or how:
+
+```sh
+pandokos connection applications --tenant acme
+pandokos connection create crm --tenant acme --scheme oauth2_authorization_code --application crm-app
+pandokos connection update crm --tenant acme --service-account crm-agent
+pandokos connection consent crm --tenant acme --return-url https://app.example.com/connected?session=<yours>
+```
+
+`connection applications` (`connection:read`) lists the name, description, base address, scopes and `enabled` of every
+application of the organization: enough to choose one and to tell a person what will be asked. `.../credential` is
+`409 invalid_state` on this type. Naming another application discards the consent and what was obtained.
+
+`startConnectionConsent` (`connection:rotate`) answers `{"authorization_url": "…", "expires_at": "…"}`. It is refused
+with `409 invalid_state` for another scheme, a disabled application, or an installation without
+`credential-broker.oauth.public_origin`. No `Idempotency-Key` is accepted.
+
+### The three steps of the caller
+
+**The address is a capability**: whoever opens it and consents binds **their** account at the provider to the
+connection. Pandokos cannot know who that is and sets no cookie. So the program that starts the consent:
+
+1. **gives the address to the person inside its own authenticated session**, never in a mail or a page that others
+   read;
+2. **at the return, checks that the browser that comes back is the one it sent**: put in `return_url` what ties the
+   return to that session, and compare;
+3. **revokes the consent on a mismatch** (`pandokos connection revoke-consent`).
+
+The address is valid **ten minutes** and for **one use**; a later start voids it. A return that failed needs a new
+start. `return_url` is optional: `https` (or `http` with a loopback host), at most 2048 characters, no user
+information and no fragment.
+
+### The return
+
+The browser comes back to `GET /-/oauth/callback` on the inference listener (it exists where brokered calls are on).
+With a `return_url` it is sent there (`303`) with `consent=connected`, or `consent=failed&error=<outcome>`; without
+one the answer is `{"status": "connected"}`, or `{"status": "failed", "error": "<outcome>"}` with `400` (`503` for
+`unavailable`).
+
+| Outcome | What happened |
+|---|---|
+| `connected` | The tokens are stored |
+| `denied` | The person refused at the provider |
+| `provider_error` | The provider sent another error, or no code |
+| `expired` | More than ten minutes passed |
+| `connection_changed` | The connection, its application or what it holds changed meanwhile: a settings change, a disabled application, a revocation, another consent |
+| `exchange_failed` | The token endpoint refused the code, or was not reached or understood |
+| `unavailable` | The tenant is suspended, or the database or the key service is away: start again |
+
+A state that is unknown (used, replaced, revoked, or invented) is `400 invalid_request`, never a redirect. A consent
+that fails leaves what the connection already had as it is. **A revocation made while the first consent of a
+connection is being exchanged finds nothing** (`409 invalid_state`) and the consent then completes: revoke again once
+the connection is `ready`.
+
+### The grant and the states
+
+A connection of this type shows `grant` with `consented_at` and `renewable` (Pandokos holds a refresh token) besides the
+members of section 2a. A provider that gave no refresh token is still `connected`: the connection works until the
+access token ends, then it is `consent_required`. A second consent that brings none replaces the first all the same.
+
+| `status` | Whose to repair |
+|---|---|
+| `consent_required` | The tenant: start a consent. None was ever given, it was revoked, the provider ended it (`invalid_grant`), the access token ended without a refresh token (`expired`), or the organization changed its application |
+| `no_credential` | The organization: its application is disabled |
+| `renewal_failing` with `invalid_client` | The organization: the provider refuses the application's client |
+| `renewal_failing` with `refused` | The provider's console: what it allows the client |
+
+A call with no usable token and no refresh token is `409 consent_required`. Refresh tokens can end at the provider (a
+provider may end them after days for an application under test, after months without use, or beyond a number for each
+account): the next renewal then says `invalid_grant` and a person consents again.
+
+### Revoking a consent
+
+`revokeConnectionConsent` (`connection:delete`; `pandokos connection revoke-consent <name>`) destroys what was
+obtained and a started consent: the connection stops being usable at that moment. It answers `409 invalid_state` when
+there is neither. The answer says `service_revocation`:
+
+| Value | Meaning |
+|---|---|
+| `queued` | The provider is told afterwards |
+| `not_configured` | The application has no `revocation_url`: the copy in Pandokos is destroyed, the provider is not told |
+| `nothing_to_revoke` | No token to tell of |
+
+Pandokos sends the token to `revocation_url` (RFC 7009) from the gateway, without the caller waiting: three attempts,
+the second no sooner than one minute and the third no sooner than four minutes after the revocation, and then the
+outcome is `revoked`, `refused` (another answer than `429` or `5xx`) or `gave_up`, in the tenant's audit log. **It is
+not guaranteed.** A revocation is also dropped, unsent and with no audit record of its own, when a consent through the
+same application starts or completes in the tenant (so that it does not end the new one), when no gateway sent it
+within fifteen minutes, when the application is deleted, or with the tenant. One already on its way when a new consent
+completes may end that consent at the provider.
+
+**Deleting a connection** revokes in the same way. These tell the provider **nothing**: a new consent that replaces a
+working one, a change of settings that discards the consent, a change or a disabling of the application, and deleting a
+tenant. **Revoke before** deleting a tenant, or before naming another application, when the old consent must end at the
+service.
+
 ## 3. Status
 
 | `status` | Meaning |
 |---|---|
 | `disabled` | `enabled` is `false` |
-| `no_credential` | Enabled, and no credential is stored |
-| `renewal_failing` | Client credentials: the last token request failed (section 2a) |
+| `no_credential` | Enabled, and no credential is stored; for a connection of an application, the application is disabled |
+| `consent_required` | A connection of an application with no refresh token and no valid access token (section 2c) |
+| `renewal_failing` | The last token request failed (sections 2a and 2c) |
 | `ready` | Enabled, with a credential. With client credentials, also before the first call asked for a token |
 
 The first that applies wins. Later releases may add values: treat an unknown one as not usable.
@@ -206,9 +400,12 @@ Check the address shown in the answer before you enter a secret again: the rule 
 |---|---|---|
 | `connection:read` | Reading and listing connections | `credential-manager`, `auditor`, `developer` |
 | `connection:write` | Creating and changing a connection; enabling and disabling it | `credential-manager` |
-| `connection:rotate` | Writing and replacing the credential | `credential-manager` |
-| `connection:delete` | Revoking the credential; deleting a connection | `credential-manager` |
+| `connection:rotate` | Writing and replacing the credential; starting a consent | `credential-manager` |
+| `connection:delete` | Revoking the credential or a consent; deleting a connection | `credential-manager` |
 | `connection:use` | Calling an external API through a connection that admits the account | `connection-user` |
+
+The OAuth applications have two permissions of the organization scope, `organization_oauth_application:read` and
+`organization_oauth_application:write` (section 2b).
 
 Using a connection takes **both**:
 
@@ -257,11 +454,16 @@ nothing writes none.
 |---|---|
 | `connection.create` | name, `base_url`, `private`, `enabled`, scheme, access |
 | `connection.update` | name, each changed member as old and new, `credential_discarded` and `grant_discarded` when true |
-| `connection.delete` | name, `base_url`, whether a credential was stored, `grant_discarded` when a grant was held |
+| `connection.delete` | name, `base_url`, whether a credential was stored, `grant_discarded` when a grant was held, `service_revocation` when a consent was revoked with it |
 | `connection_credential.write` | name, fingerprint, hint, key version, `replaced` |
 | `connection_credential.revoke` | name, fingerprint, `grant_discarded` when true |
+| `connection_consent.start` | name, application, `expires_at`, `return_host` (the host only) |
+| `connection_consent.complete` | name, `outcome`, and on success `renewable` and the granted scopes; actor `anonymous`, outcome `success` or `failure` |
+| `connection_consent.revoke` | name, `consented_at`, `service_revocation` |
+| `connection_consent.revoke_service` | name, `outcome`, `attempts`; actor `host` |
+| `organization_oauth_application.create`, `organization_oauth_application.update`, `organization_oauth_application.delete` | in the **organization's** log: name and members (none is a secret), `secret_changed` and `consents_voided` for the first two |
 
-A renewal of a token is not audited. The first secret sealed for a tenant also creates its data key, which writes its own row.
+A renewal of a token is not audited, and neither is a queued revocation that is dropped unsent (section 2c). The first secret sealed for a tenant also creates its data key, which writes its own row.
 
 ## 8. Configuration as a document
 
@@ -271,7 +473,10 @@ has one. `apply` creates what is missing and updates what differs; a member left
 (`description: ""` clears the description); an entry whose `base_url` is `http` states `private: true`; a
 connection that is not in the document is reported and never deleted; an update that would discard a stored credential is a
 `conflict` and is not made (revoke the credential first). A change of the scopes keeps the client secret, so it is an
-ordinary update: the next call obtains a token again. `export` never holds a client secret or a token. A plan decides on
+ordinary update: the next call obtains a token again. An entry of the authorization-code type names its `application`
+and has no `base_url`; `export` lists `connection <name>: consent` as left out, and an update that would discard a
+consent (naming another application) is a `conflict` (revoke the consent first). `export` never holds a client secret
+or a token. An organization's document has no member for applications yet. A plan decides on
 what it read: a credential written after the plan was read is discarded by the update, and the audit record says so.
 
 Reading a tenant for `export` or `apply` reads its connections, so **the caller needs `connection:read`**, whatever the
@@ -283,9 +488,14 @@ document holds. Setting `access` needs `connection:use`.
   operator ran `pandokos upgrade complete` ([upgrade guide](upgrade.md#the-upgrade-to-v06-connections)): a worker of the
   previous release would not erase connections with a tenant. A new installation has no such wait.
 - **A suspended tenant**, like a tenant being deleted, is refused on every operation, reads included.
-- **Deleting a tenant** removes its connections, credentials and access lists, and its data key goes with the tenant.
-- **Moving an organization** carries them; the credentials and access tokens cross sealed, with the data keys. The `rewrap` step of a move
-  does not open them as a check yet ([move guide](organization-move.md#8-the-keys-and-the-bundle)).
+- **Deleting a tenant** removes its connections, credentials, consents and access lists, and its data key goes with the
+  tenant. Queued revocations are deleted unsent; the applications are the organization's and stay.
+- **Deleting an organization** removes its applications and their secrets.
+- **Moving an organization** carries connections, applications and grants; the credentials and tokens cross sealed, with
+  the data keys. A started consent and a queued revocation stay with the cell. The `rewrap` step of a move opens the
+  applications' secrets as a check, but not yet the credentials and tokens of connections
+  ([move guide](organization-move.md#8-the-keys-and-the-bundle)). The consents stay valid; the redirect address is the
+  destination cell's, to be registered at the provider before the next consent there.
 
 ## 10. Calling through a connection
 
@@ -307,7 +517,8 @@ directions.
 Set `credential-broker.call.enabled: true` (`PANDOKOS_CREDENTIAL_BROKER_CALL_ENABLED=true`) on the processes with the
 gateway role and restart them. There is no new port or listener: whoever reaches inference reaches the path, unless a
 proxy or an ingress in front filters `/-/`. When it is off, `/-/...` answers the gateway's `404 endpoint_not_supported`;
-connections and credentials are managed as before. After an upgrade, turn it on when no instance of the previous release
+connections and credentials are managed as before, and the return of a consent (`/-/oauth/callback`,
+[section 2c](#the-return)) is off with it. After an upgrade, turn it on when no instance of the previous release
 runs ([upgrade guide](upgrade.md#the-upgrade-to-v06-connections)). The addresses a connection points at must be
 reachable from the gateway processes (firewall, Kubernetes network policy).
 
@@ -382,12 +593,13 @@ Absent: the answer is the external API's, whatever its status, `401`, `404` or `
 |---|---|---|
 | `unauthenticated` | 401 | The key or token is missing, not in `Authorization: Bearer`, or not accepted |
 | `invalid_request` | 400, 405 | The path or the query is refused (above), or the method is not forwarded (`Allow` lists those that are) |
-| `not_found` | 404 | A path under `/-/` that is not `/-/connections/<name>` |
+| `not_found` | 404 | A path under `/-/` that is not `/-/connections/<name>` or the return of a consent |
 | `tenant_suspended` | 403 | The tenant is not active |
 | `forbidden` | 403 | The account, or the scopes of its key, do not have `connection:use` |
 | `connection_not_found` | 404 | See below |
 | `connection_disabled` | 409 | The connection is disabled |
-| `no_credential` | 409 | No credential is stored: write one (also after a change of destination, [section 4](#4-the-credential)) |
+| `no_credential` | 409 | No credential is stored: write one (also after a change of destination, [section 4](#4-the-credential)); or the connection's application is disabled |
+| `consent_required` | 409 | A connection of an application needs a person's consent ([section 2c](#2c-a-persons-consent)) |
 | `request_too_large` | 413 | The body is over `credential-broker.call.max_request_body_bytes` |
 | `destination_not_allowed` | 403 | The address resolves to one the connection may not reach ([section 6](#6-private-addresses)) |
 | `renewal_failed` | 502 | No token is valid and none could be obtained; `Retry-After` says when the next attempt is (1 to 300 s). See [section 2a](#when-a-renewal-fails) |
@@ -437,7 +649,8 @@ retries nothing. The limits of the gateway (requests, tokens, budgets) do not ap
 A change of a connection, of its credential or of its access takes effect at its commit in every instance, and within
 `cache.credential_ttl` (30 s by default, at most 60 s) even when notifications are not delivered. Disabling a key or
 taking a role away works as for inference. A call already forwarded ends with the credential it was given. Revoking a client secret in Pandokos does not
-revoke a token or the client at the provider.
+revoke a token or the client at the provider; revoking a consent tells the provider when the application says how
+([section 2c](#revoking-a-consent)).
 
 ### The record of every call
 
@@ -463,7 +676,12 @@ The operator's log, traces and metrics name no tenant, account, key, connection,
   passes, to the connection's address.
 - **No cookies:** `Cookie` is not forwarded and `Set-Cookie` is not returned, so APIs that work by session are not served.
 - **No protocol upgrade, no retry, no transformation, no limits per connection.**
-- **It does not revoke at the provider** an access token it discards: the token ends when the provider says.
+- **It does not revoke at the provider** an access token it discards: the token ends when the provider says. Only a
+  revoked consent, and a deleted connection that had one, are told to it, without a guarantee.
+- **It does not learn who consented** (no ID token is read), and it does not ask the provider whether a consent still
+  stands until it renews.
+- **It does not serve an application on a private network**, extra parameters of the token request, public clients,
+  client authentication by assertion or certificate, or the device, password or token-exchange grants.
 - **It does not check names behind a proxy:** the proxy must refuse internal destinations (section 10).
 - A connection with a private address is reached without the proxy, and only inside the listed networks.
 - An API that reads a path in a way Pandokos does not foresee (another character as a separator, say) could be led out

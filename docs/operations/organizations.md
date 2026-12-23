@@ -184,3 +184,12 @@ An organization registers one OpenID Connect provider for its people ([sign-in g
 and an installation with the transit provider can give it a key of its own in the key service
 ([external key guide, section 13](external-key.md#13-a-transit-key-for-each-organization)). Both follow the organization when it
 moves, and both are erased with it.
+
+## 11. OAuth applications
+
+An organization registers the applications it has at external services, one for each API and set of scopes, and its
+tenants connect to them with the consent of their people ([connections guide, section 2b](connections.md#2b-oauth-applications-of-an-organization)).
+The client secret is sealed under the organization's key. **Every tenant of the organization sees each application's
+name and may use it**; a customer that needs a registration of its own at the provider is an organization of its own.
+Connections belong to a tenant and applications to the organization: they are erased with it, move with it, and
+a change of their addresses or scopes ends every tenant's consents.

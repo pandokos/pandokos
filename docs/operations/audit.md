@@ -42,6 +42,11 @@ There are three logs: each tenant's, each organization's, and the platform's.
   one per change, with resource type `connection`: `connection.create`, `connection.update`, `connection.delete`,
   `connection_credential.write` and `connection_credential.revoke`. No detail holds a secret. A change that discards the
   access token of a connection with client credentials says `grant_discarded`; a renewal of a token is not audited.
+  A consent adds `connection_consent.start`, `.complete` (actor `anonymous`: whoever came back with the state),
+  `.revoke` and `.revoke_service` (actor `host`), with no address but the host of the return and no secret.
+- **OAuth applications of an organization** are rows of the **organization's** log:
+  `organization_oauth_application.create`, `.update` (with `secret_changed` and `consents_voided`) and `.delete`;
+  `organization_secret.reseal` is written when the worker seals a client secret again after a rotation.
 - Reading is not audited.
 
 ## 2. Reading and filtering

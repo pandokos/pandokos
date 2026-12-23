@@ -299,6 +299,13 @@ The table above is the one of each tenant's files (`tenants/<id>/tables/`). The 
 | `rebuilt` | the directories, and `issuer_directory` for the organization's issuers |
 | `excluded` | `organization_transit_key` (the cell's), `idempotency_key`, `user_session`, `signin_throttle`, `oidc_login`, `upgrade_completed`, `governance_state`, the counters |
 
+The OAuth applications of the organization cross with it, each client secret a record of `organization_secret` that the
+bundle's check opens and wraps for the destination; they are imported before the connections that name them. A
+consent stays valid after the move, but the redirect address is the destination cell's: register
+`<public_origin>/-/oauth/callback` of the destination at the provider, once for each application, before the next
+consent there. Started consents and queued revocations stay behind and are deleted at release
+([connections guide](connections.md#9-after-an-upgrade-deletion-and-moves)).
+
 The sign-in provider of the organization, with its client secret sealed under the organization's key, crosses with the
 organization like the webhook's secret: the secret is never in clear in the bundle. Rows of the tables of v0.4 that
 are still legacy travel as they are and stay legacy at the destination.

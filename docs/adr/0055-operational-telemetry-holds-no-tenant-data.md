@@ -102,3 +102,4 @@ tenant's usage; the conventions do not require them.
 - 2026-12-05: changed by [ADR 0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md), sprint 8.4: nothing of a client certificate (thumbprint, subject, name, serial number, authority) is in any log line, metric, span or error text; the only new attribute is whether an accepted token was bound.
 - 2026-12-22: sprint 15.2 adds point 10 ([ADR 0099](0099-the-brokered-call.md)).
 - 2026-12-22: sprint 15.3 adds the line `token request` and the instrument M88, which name no tenant, connection, host or client ([ADR 0100](0100-credentials-that-renew-themselves.md)).
+- 2026-12-23: sprint 15.3 adds the instrument M89 and the log lines of the consent and of the revocations, which name no tenant, organization, connection, application, host, scope or client ([ADR 0100](0100-credentials-that-renew-themselves.md)).

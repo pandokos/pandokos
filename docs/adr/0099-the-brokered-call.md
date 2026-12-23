@@ -159,3 +159,4 @@ data key; a data-plane handler needs components that do not exist when `Register
 ## History
 
 - 2026-12-22: sprint 15.3 amends this record ([ADR 0100](0100-credentials-that-renew-themselves.md)): there are fifteen codes, with `renewal_failed` (`502`, no token is valid and none could be obtained); a `401` of the API marks a renewable access token, and the answer still passes unchanged; a renewal of the token precedes the record of the call of point 11 and has no row of its own.
+- 2026-12-23: sprint 15.3 amends this record again ([ADR 0100](0100-credentials-that-renew-themselves.md)): there are sixteen codes, with `consent_required` (`409`); `GET /-/oauth/callback` is the one target under `/-/` that takes no Pandokos credential.

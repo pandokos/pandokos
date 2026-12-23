@@ -1169,7 +1169,7 @@ state or keys change).
 
 ### The decisions, as tracked
 
-What the maintainer was asked, what he decided and why. All on 2026-12-22.
+What the maintainer was asked, what he decided and why. All on 2026-12-22 (17 and 18 before the second half started).
 
 | # | Question | Decision |
 |---|---|---|
@@ -1189,6 +1189,8 @@ What the maintainer was asked, what he decided and why. All on 2026-12-22.
 | 14 | Who is told that a renewal failed? | The tenant, always, by its event; the organization sees `client_refused_at` on its application, cleared by the next success. No event of the organization |
 | 15 | May an application be limited to some tenants of its organization? | **No** (note below) |
 | 16 | Must a change that ends every consent of an application be confirmed by the caller (`void_consents`)? | **No**, against the proposal: it is carried out at once and the answer says it |
+| 17 | What does a tenant read of its organization's applications? | The name, the description, `enabled`, the base address and the scopes, as designed (D-9) |
+| 18 | Is the automatic cleaning of what is left behind done by the worker, as designed (§5.11)? | Yes, as designed |
 
 Decided by the design and its review, without a question to the maintainer: a private API is not served through
 an application, and an application has no private mark; the kernel's check of event types is replaced, not
@@ -1228,16 +1230,46 @@ organization, and that is not admitted inside one: it is given its own organizat
 not a residual; several applications of one organization are for several services or sets of scopes, and the
 guide says that every tenant of the organization sees their names.
 
-### Open points
+### The requirement
 
-Both belong to the second half and are put to the maintainer before it starts; none touches the first.
-
-- **What a tenant reads of an application** now includes the base address and the scopes (D-9). It follows from
-  decisions 12 and 13 (a tenant must see where its calls go and what a person is asked) but was not put to the
-  maintainer as a question.
-- **The worker's job** (§5.11) is the first of the module in the worker. Its fifteen minutes and its silence in
-  the audit log are choices of the design.
+BRK-10 is not edited by the sprint. The wording **proposed to the maintainer**, for its first sentence: "… (OAuth 2.0:
+the grant in which a person consents once, through an application that the tenant's organization registers; and the
+grant with the tenant's own client credentials)", and at the end: "Revoking a consent destroys it in Pandokos and tells
+the provider where the application says how".
 
 ## 13. As built
 
-Written at closing.
+### The second half: applications of an organization, consent, revocation
+
+Built as §5 designs it (kernel migration `0033`, module migration `0034`, seven operations, two permissions, the
+return on the inference listener, the sender of revocations and the worker's job), with these differences.
+
+| # | What is different | Why |
+|---|---|---|
+| 1 | The return stores nothing (`connection_changed`) when the grant was revoked, or written by another consent, between the read before the exchange and the write after it (§5.5 fenced only the settings and the application's version) | A return already taken when the tenant revoked stored a new grant: a revocation must end what it answered for |
+| 2 | With **no** earlier grant, a revocation during the exchange still answers `409 invalid_state` and the consent completes | There is nothing to revoke and nothing to compare. Accepted and documented; a stop from outside the tenant is left to 15.4 |
+| 3 | `SettleGrant`, `FailGrant` and `DropGrantTokens` are also fenced on the application's version | A change of the application voids the grant: a result obtained before it must neither be stored nor mark or delete anything |
+| 4 | A queued revocation is attempted again no sooner than 1 and then 4 minutes after it was queued | The steps of 1 and 3 minutes of the plan could not satisfy the frozen test |
+| 5 | A key service or a database that does not open a queued token counts as an attempt; a record that cannot be decrypted is `gave_up` at once | A row must end: the first may pass, the second cannot |
+| 6 | The interface of the applications has a method that returns the client secret | A module may not call `OpenSecret` (T-R143) |
+| 7 | The worker has one job of the module, and there are 89 instruments | T-1686 counts them |
+| 8 | A token request's report says whether the refresh token was replaced, and a revocation answered `200` writes its `token request` line too | Without it a successful revocation left no line |
+| 9 | The hygiene job runs every 5 minutes and drops revocations older than 15 | As §5.11 has it |
+| 10 | The log reference and the failure reference gained rows | The design's table of the configuration said no new line; the lines of the return, of the revocations and of the job are needed to operate them |
+| 11 | The revocation functions go through the tenants one scope at a time, the list of the tenants with applications is an invoker function, and the guard of a connection's application checks only inside a tenant's scope | The schema lint refuses a policy for the owner on tenant tables (L-09); an import writes with no tenant scope |
+| 12 | A refresh that keeps its refresh token seals it again when the data key of the new access token is another | One `key_version` covers both sealed values |
+
+Residuals, all in ADR 0100, two of them found while building:
+
+- **A holder back after its lease** stores its result only before the other instance processes `invalid_grant` for the
+  replaced refresh token; in the other order both tokens are dropped and a person consents again (T-1782).
+- **The revocation during a first consent** of row 2.
+
+Found while the documents were written, described there as the code does it and left to review:
+
+- A consent that starts or completes deletes the tenant's queued revocations for the application **with no audit row**:
+  §5.5 lists three endings without one, this is a fourth.
+- `FailGrant` of a connection of an application is fenced on the application's version and not on its client secret,
+  which is replaced under the same record: a refusal of a request made with the old secret can be recorded and mark the
+  application after a rotation, until the next success (§5.7 step 5 fences on the client secret used).
+- The return spends the state before it can answer `unavailable`, which carries a `Retry-After` that a retry cannot use.

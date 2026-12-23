@@ -363,6 +363,7 @@ All problems are reported together, not only the first. Each is attached to a ke
 | `credential-broker.call.timeout`, `credential-broker.call.max_duration` | 1s to 10m; 1s to 1h and not below the timeout (`serve` only) |
 | `credential-broker.call.max_request_body_bytes`, `credential-broker.call.max_concurrent` | 1 to 1073741824; 1 to 10000 (`serve` only) |
 | `credential-broker.oauth.token_timeout` | 1s to 60s (`serve` only) |
+| `credential-broker.oauth.public_origin` | empty, or `https://host[:port]` (`http://` with a loopback host) in lower case, with no default port, path, query, fragment or user information (`serve` only) |
 | `tenant_deletion.grace_period`, `tenant_deletion.interval` | `0` to `2160h`; `10s` to `1h` (`serve` only) |
 | `database.direct_address` | when set, the three address rules of `database.address` |
 | `ledger.flush_interval`, `ledger.shutdown_flush_timeout` | 1ms to 10s; 1s to 5m (`serve` only) |

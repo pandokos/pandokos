@@ -86,3 +86,4 @@ transparency principle.
 - 2026-11-22: sprint 4.3 adds three codes: `escalation_refused` (403), `support_disabled` (403) and `role_in_use` (409) ([ADR 0060](0060-built-in-roles-custom-roles-and-the-rule-against-escalation.md), [ADR 0061](0061-support-actions-and-reasons-how-the-platform-acts-inside-a-tenant.md)).
 - 2026-12-22: sprint 15.2 adds `connection_not_found`, `connection_disabled` and `destination_not_allowed`, and says the shape of the errors of a brokered call ([ADR 0099](0099-the-brokered-call.md)).
 - 2026-12-22: sprint 15.3 adds the code `renewal_failed` (`502`) of a brokered call ([ADR 0100](0100-credentials-that-renew-themselves.md)).
+- 2026-12-23: sprint 15.3 adds the code `consent_required` (`409`) of a brokered call ([ADR 0100](0100-credentials-that-renew-themselves.md)).
