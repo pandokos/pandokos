@@ -191,10 +191,11 @@ type Table struct {
 }
 
 // Expected is test/recognizer/recorded/<digest>/expected.json: the counts of score.py on the golden file of the
-// holdout and, once the medical set exists, the harmless words marked on it.
+// holdout, those measured on the final set and the harmless words marked on the medical set.
 type Expected struct {
 	Table
-	MedicalHarmless *int `json:"medical_harmless_words"`
+	Final           *Table `json:"final"`
+	MedicalHarmless *int   `json:"medical_harmless_words"`
 }
 
 // ReadExpected reads expected.json.

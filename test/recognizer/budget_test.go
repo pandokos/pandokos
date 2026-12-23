@@ -203,8 +203,8 @@ func TestT1899Budget(t *testing.T) {
 		c.measure(t, "1,500 characters of codes", []string{codes}, 40, 1, 0),
 		c.measure(t, "15,000 characters", []string{fill(prose)[:15000]}, 10, 1, 0))
 	largest := 0
-	for _, rate := range []int{5, 10, 20, 40, 80} {
-		l := c.measure(t, fmt.Sprintf("chat messages at %d a second", rate), []string{chat}, 10*rate, 0, rate)
+	for _, rate := range []int{1, 2, 3, 4, 5, 10, 20, 40, 80} {
+		l := c.measure(t, fmt.Sprintf("chat messages at %d a second", rate), []string{chat}, max(10*rate, 50), 0, rate)
 		loads = append(loads, l)
 		if l.Failed != 0 || l.P95 >= 100 {
 			break

@@ -138,7 +138,7 @@ func TestT1895Holdout(t *testing.T) {
 }
 
 // TestT1896Final is T-1896: the table of the final set and the verdict of the gate on the names. The target is a
-// lower end of 95%; over 90% is accepted. No floor fails the test before the verdict.
+// lower end of 95%; over 90% is accepted. After the verdict, the counts stay within the floors of those measured.
 func TestT1896Final(t *testing.T) {
 	image(t)
 	rows := coverage.Corpus(t, "final", "F1")
@@ -159,4 +159,13 @@ func TestT1896Final(t *testing.T) {
 	report(t, fmt.Sprintf("final set, parts %d/%d", size, overlap),
 		fmt.Sprintf("%s%slower end of the names %.1f%%: %s", got, byClass(got), 100*low, verdict),
 		map[string]any{"table": got, "lower_end_names": low, "verdict": verdict})
+	// The floors come from the counts measured at the closing of the sprint, with the margins of T-1895.
+	measured := coverage.ReadExpected(t).Final
+	if measured == nil {
+		t.Fatal("expected.json has no counts of the final set")
+	}
+	if got.Names.Covered < measured.Names.Covered-3 || got.Addresses.Covered < measured.Addresses.Covered-3 || got.Harmless > measured.Harmless+10 {
+		t.Errorf("below the floors: %swant at least %d names, %d addresses and at most %d harmless words",
+			got, measured.Names.Covered-3, measured.Addresses.Covered-3, measured.Harmless+10)
+	}
 }

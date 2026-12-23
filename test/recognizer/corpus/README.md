@@ -22,7 +22,8 @@ The final set was prepared inside the project, apart from the rules, and no inde
 
 `../recorded/<digest of the model>/<set>.jsonl.gz` holds what the recognizer answered, spans in code points and no
 text: `go run ./test/recognizer/gen record` against a running image. Beside them `expected.json` holds the counts of
-the holdout. The golden files of the rules, `rules/testdata/parity` of the module, are what `rules.py` of the
+the holdout, and, written from the measures of `T-1896` and `T-1898`, those of the final set and the harmless words of
+the medical set, from which the floors of those tests come. The golden files of the rules, `rules/testdata/parity` of the module, are what `rules.py` of the
 prototype returned on those answers: `python3 experiments/pseudonymization/golden.py <digest, 64 hexadecimal digits>`
 writes them and prints the counts of `expected.json`.
 
