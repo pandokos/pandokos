@@ -10,7 +10,7 @@
 {{- $name := $c.name -}}
 {{- $role := $name -}}
 {{- $comp := get $.Values $name -}}
-{{- $recognizer := and $.Values.recognizer.enabled (or (eq $name "gateway") (eq $name "single")) -}}
+{{- $recognizer := and $.Values.recognizer.enabled (ne $name "worker") -}}
 {{- $dep := include "pandokos.deploymentName" (dict "root" $ "component" $name) }}
 ---
 apiVersion: apps/v1

@@ -961,6 +961,10 @@ The maintainer delegated these and reads them at the end.
   - The retention job runs for a suspended tenant too, since deleting is a duty; its API answers as for every
     suspended tenant.
   - "No default holder" of restore and manage means none besides `owner` and `tenant-admin`.
+- **The sidecar in the chart.** With `recognizer.enabled` the sidecar and its address go to the gateway and the
+  administration pods, not to the worker: the direct API runs in the administration role, where `protect` detects by
+  default and would otherwise always answer `recognizer_not_configured`. No new value; each `admin` pod of `split` costs
+  600 MiB of memory and a request of 1 CPU more.
 
 ## 9. Tests
 

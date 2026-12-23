@@ -45,25 +45,27 @@ recognizer:
   enabled: true
 ```
 
-The chart adds a **sidecar** to the pods that serve the gateway (`gateway` with topology `split`, or `single`),
-listening on `127.0.0.1:8090`, and sets `pseudonymization.recognizer.address` on the container beside it: no
+The chart adds a **sidecar** to the pods that serve the gateway or the administration API (`gateway` and `admin` with
+topology `split`, or `single`; never the `worker`), listening on `127.0.0.1:8090`, and sets
+`pseudonymization.recognizer.address` on the container beside it: no
 certificate and no network rule. Values: `recognizer.image.{repository,tag,digest,pullPolicy}`,
 `recognizer.resources` (by default a request of 1 CPU and 600 MiB, a memory limit of 600 MiB, no CPU limit) and
 `recognizer.env`, which takes `RECOGNIZER_THREADS`, `RECOGNIZER_QUEUE`, `RECOGNIZER_PART_CHARS` and
-`RECOGNIZER_PART_OVERLAP`. Each gateway pod loads the model once. With no CPU limit the threads default to every CPU
+`RECOGNIZER_PART_OVERLAP`. Each pod with the sidecar loads the model once. With no CPU limit the threads default to every CPU
 of the node that the pod may use: set `RECOGNIZER_THREADS` to what you give it.
 
 - `config.pseudonymization.recognizer.address` is refused with `recognizer.enabled`: the chart sets it.
 - With topology `split`, `config.pseudonymization.recognizer.model_digest` and `.request_timeout` become environment
-  variables of the gateway container and are left out of the file that every role reads. The chart refuses the other
-  keys of the section there: a role without the address would not start with them.
-- The administration pods of `split` have no sidecar and no address, so only the gateway pods have the probe and the
-  metrics, and the direct API of [pseudonymization](pseudonymization.md#3-setting-it-up) has no recognizer there.
+  variables of the gateway and administration containers and are left out of the file that every role reads. The chart
+  refuses the other keys of the section there: the worker has no address and would not start with them.
+- The `admin` pods of `split` have the sidecar because the direct API of
+  [pseudonymization](pseudonymization.md#3-setting-it-up) runs there. The price is 600 MiB more memory and, by default,
+  a request of 1 CPU more in each of them.
 - The sidecar has a liveness probe on `:8091` and **no readiness probe**, on purpose: a recognizer that loads or is
-  slow must not take the gateway out of service. A pod is still not ready while one of its containers is stopped, so
+  slow must not take its pod out of service. A pod is still not ready while one of its containers is stopped, so
   a recognizer that is killed, for example for memory, takes its pod out of the Service until it has restarted.
-- In a pod the recognizer shares the network of Pandokos, and the gateway's network policy lets it reach the
-  internet on 443: see [no way out](#no-way-out).
+- In a pod the recognizer shares the network of Pandokos, and the network policies of the gateway and the
+  administration pods let it reach the internet on 443: see [no way out](#no-way-out).
 
 ## A recognizer on another host
 

@@ -72,7 +72,7 @@ shutdown.readiness_delay: shutdown.readinessDelay
 {{/*
 With the recognizer's sidecar its address is an environment variable of the container that has the sidecar. In
 topology split the model's digest and the time of a request are variables of that container too, and left out of the
-file every role reads; the other keys of the recognizer are refused, because a role without the address does not
+file every role reads; the other keys of the recognizer are refused, because the worker has no address and does not
 start with them.
 */}}
 {{- define "pandokos.checkRecognizerKeys" -}}
@@ -81,7 +81,7 @@ start with them.
 {{- if eq $key "address" -}}
 {{- fail "config.pseudonymization.recognizer.address is set by the chart: use recognizer.enabled" -}}
 {{- else if and (eq $.Values.topology "split") (not (has $key (list "model_digest" "request_timeout"))) -}}
-{{- fail (printf "config.pseudonymization.recognizer.%s cannot be set with recognizer.enabled and topology split: the administration and worker pods have no address" $key) -}}
+{{- fail (printf "config.pseudonymization.recognizer.%s cannot be set with recognizer.enabled and topology split: the worker pods have no address" $key) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
