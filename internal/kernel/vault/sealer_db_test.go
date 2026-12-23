@@ -573,6 +573,83 @@ func TestLostKeyRecovery(t *testing.T) {
 		}
 	}
 
+	// F-40: the credential broker seals under both keys: what a connection holds under the tenant's data key, the
+	// client secret of an OAuth application under the organization's. One set of an organization and a tenant whose
+	// keys are lost, one of an organization and a tenant whose keys stay. Rows only, with the guards off: the sealed
+	// bytes are nobody's. The call that works again after the recovery is instance.TestBrokerLostKeyRecovery.
+	for _, s := range []struct {
+		org    string
+		tenant tenant.ID
+	}{{orgLost.String(), tOrgLost}, {orgKept.String(), tOrgMoved}} {
+		if _, err := w.d.Super(t).Exec(ctx(t), strings.NewReplacer("{org}", s.org, "{tenant}", s.tenant.String()).Replace(`BEGIN;
+			SET LOCAL session_replication_role = replica;
+			INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version)
+			SELECT '{org}', pandokos.uuid_v7(), 'credential-broker/oauth-application', decode(repeat('ab', 40), 'hex'), 1;
+			INSERT INTO pandokos.organization_oauth_application (organization_id, id, name, base_url, authorization_url, token_url, client_id)
+			SELECT organization_id, id, 'crm-app', 'https://api.example.test', 'https://auth.example.test/authorize', 'https://auth.example.test/token', 'pandokos'
+			  FROM pandokos.organization_secret WHERE organization_id = '{org}';
+			INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme) VALUES
+				('{tenant}', 'static', 'https://api.example.test', 'bearer'), ('{tenant}', 'stopped', 'https://api.example.test', 'bearer');
+			UPDATE pandokos.connection SET enabled = false WHERE tenant_id = '{tenant}' AND name = 'stopped';
+			INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme, token_url, client_id, client_auth) VALUES
+				('{tenant}', 'machine', 'https://api.example.test', 'oauth2_client_credentials', 'https://auth.example.test/token', 'machine', 'basic');
+			INSERT INTO pandokos.connection (tenant_id, name, scheme, application_id)
+			SELECT '{tenant}', n, 'oauth2_authorization_code', a.id
+			  FROM pandokos.organization_oauth_application a, unnest(ARRAY['person', 'started', 'refused']) n WHERE a.organization_id = '{org}';
+			INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_version, sealed, fingerprint)
+			SELECT tenant_id, pandokos.uuid_v7(), id, 1, decode(repeat('ab', 40), 'hex'), repeat('0', 32)
+			  FROM pandokos.connection WHERE tenant_id = '{tenant}' AND application_id IS NULL;
+			INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, key_version, access_id, access_sealed, access_obtained_at)
+			SELECT tenant_id, id, 1, 1, pandokos.uuid_v7(), decode(repeat('ab', 40), 'hex'), now()
+			  FROM pandokos.connection WHERE tenant_id = '{tenant}' AND name IN ('machine', 'person');
+			INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, failure, failed_at)
+			SELECT tenant_id, id, 1, 'invalid_grant', now() FROM pandokos.connection WHERE tenant_id = '{tenant}' AND name = 'refused';
+			INSERT INTO pandokos.connection_consent (tenant_id, connection_id, id, settings_version, application_version, state_hash, key_version, verifier_sealed, redirect_uri, expires_at)
+			SELECT tenant_id, id, pandokos.uuid_v7(), 1, 1, sha256(id::text::bytea), 1, decode(repeat('ab', 40), 'hex'), 'https://broker.example.test/-/oauth/callback', now() + interval '10 minutes'
+			  FROM pandokos.connection WHERE tenant_id = '{tenant}' AND name = 'started';
+			INSERT INTO pandokos.connection_revocation (tenant_id, id, connection_id, connection_name, application_id, application_version, key_version, token_id, token_sealed, refresh)
+			SELECT tenant_id, pandokos.uuid_v7(), id, name, application_id, 1, 1, pandokos.uuid_v7(), decode(repeat('ab', 40), 'hex'), true
+			  FROM pandokos.connection WHERE tenant_id = '{tenant}' AND name = 'refused';
+			COMMIT`)); err != nil {
+			t.Fatalf("seed the rows of the credential broker: %v", err)
+		}
+	}
+	// brokerState is what is left of a set: connections, credentials, grants, those with a token, started consents,
+	// queued revocations and enabled applications.
+	brokerState := func(org string, id tenant.ID) (s [7]int) {
+		t.Helper()
+		if err := w.d.Super(t).QueryRow(ctx(t), `SELECT (SELECT count(*) FROM pandokos.connection WHERE tenant_id = $1::uuid),
+			(SELECT count(*) FROM pandokos.connection_credential WHERE tenant_id = $1::uuid),
+			(SELECT count(*) FROM pandokos.connection_grant WHERE tenant_id = $1::uuid),
+			(SELECT count(*) FROM pandokos.connection_grant WHERE tenant_id = $1::uuid AND key_version IS NOT NULL),
+			(SELECT count(*) FROM pandokos.connection_consent WHERE tenant_id = $1::uuid),
+			(SELECT count(*) FROM pandokos.connection_revocation WHERE tenant_id = $1::uuid),
+			(SELECT count(*) FROM pandokos.organization_oauth_application WHERE organization_id = $2::uuid AND enabled)`, id.String(), org).
+			Scan(&s[0], &s[1], &s[2], &s[3], &s[4], &s[5], &s[6]); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	brokerWhole := [7]int{6, 3, 3, 2, 1, 1, 1}
+	for _, s := range [][7]int{brokerState(orgLost.String(), tOrgLost), brokerState(orgKept.String(), tOrgMoved)} {
+		if s != brokerWhole {
+			t.Fatalf("the seeded rows of the credential broker: %v, want %v", s, brokerWhole)
+		}
+	}
+	// recoverVersion runs the script for a version and returns its report.
+	recoverVersion := func(src, version string) (map[string]string, error) {
+		t.Helper()
+		results, err := w.d.Super(t).PgConn().Exec(ctx(t), strings.ReplaceAll(src, ":'kek_version'", "'"+version+"'")).ReadAll()
+		if err != nil {
+			return nil, err
+		}
+		report := map[string]string{}
+		for _, row := range results[len(results)-1].Rows {
+			report[string(row[0])] = string(row[1])
+		}
+		return report, nil
+	}
+
 	// The script, with its one variable replaced by a quoted literal.
 	script, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "deploy", "postgres", "recover-lost-kek.sql"))
 	if err != nil {
@@ -593,8 +670,29 @@ func TestLostKeyRecovery(t *testing.T) {
 	if got := destState(dLost); got != lostBefore || destState(dKept) != keptBefore {
 		t.Errorf("a run for a version that does not exist changed a destination: %+v then %+v", lostBefore, got)
 	}
-	if _, err := w.d.Super(t).Exec(ctx(t), strings.ReplaceAll(src, ":'kek_version'", "'"+lostVersion+"'")); err != nil {
+	if got := brokerState(orgLost.String(), tOrgLost); got != brokerWhole {
+		t.Errorf("a run for a version that does not exist changed the rows of the credential broker: %v", got)
+	}
+	report, err := recoverVersion(src, lostVersion)
+	if err != nil {
 		t.Fatalf("the script failed: %v", err)
+	}
+	// F-40: nothing that the lost key sealed is left to be opened, the connections stay, a grant that holds only a
+	// failure stays, the application is stopped, and each number is reported; the other set is untouched.
+	if got, want := brokerState(orgLost.String(), tOrgLost), ([7]int{6, 0, 1, 0, 0, 0, 0}); got != want {
+		t.Errorf("the credential broker of the lost keys after the script (connections, credentials, grants, with a token, started consents, queued revocations, enabled applications): %v, want %v", got, want)
+	}
+	if got := brokerState(orgKept.String(), tOrgMoved); got != brokerWhole {
+		t.Errorf("the credential broker of the kept keys was touched: %v, want %v", got, brokerWhole)
+	}
+	if n := count(t, w, `SELECT count(*) FROM pandokos.organization_oauth_application WHERE organization_id = $1::uuid`, orgLost.String()); n != 1 {
+		t.Error("the application was deleted: its addresses, client and scopes are configuration the organization keeps")
+	}
+	for what, want := range map[string]string{"connection credentials removed": "3", "connection tokens removed": "2", "started consents removed": "1",
+		"queued revocations removed": "1", "OAuth applications disabled": "1", "credentials revoked": "2"} {
+		if report[what] != want {
+			t.Errorf("the script reports %q %q, want %s: %v", what, report[what], want, report)
+		}
 	}
 	// F-1: the destination whose secret the lost key sealed is disabled, its cursor and configuration
 	// kept, its previous secret dropped; the other destination is untouched.
@@ -625,8 +723,14 @@ func TestLostKeyRecovery(t *testing.T) {
 	}
 	// The script run twice changes nothing more.
 	afterOnce := destState(dLost)
-	if _, err := w.d.Super(t).Exec(ctx(t), strings.ReplaceAll(src, ":'kek_version'", "'"+lostVersion+"'")); err != nil {
+	again, err := recoverVersion(src, lostVersion)
+	if err != nil {
 		t.Fatalf("the second run of the script failed: %v", err)
+	}
+	for what, n := range again {
+		if n != "0" {
+			t.Errorf("a second run of the script reports %s %s, want 0", n, what)
+		}
 	}
 	if destState(dLost) != afterOnce || destState(dKept) != keptBefore {
 		t.Error("a second run of the script changed a destination")

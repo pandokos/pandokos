@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: Pandokos administration API
-  version: 0.5.0
+  version: 0.6.0
   description: >-
     Control plane of Pandokos. An operation is called with one of three credentials: a virtual
     key or a platform key in the Authorization header (or, where the installation allows it, a
@@ -8302,7 +8302,7 @@ components:
         tenant_id: {$ref: '#/components/schemas/ID'}
         connection: {$ref: '#/components/schemas/Name'}
         enabled: {type: boolean}
-        consented: {type: boolean, description: 'A consent given through the current version of the application is stored and usable (a refresh token, or an access token not yet expired).'}
+        consented: {type: boolean, description: 'A consent given through the current version of the application is stored and usable (a refresh token, or an access token that has not expired or has no expiry).'}
     OAuthApplicationConnectionList:
       type: object
       additionalProperties: false

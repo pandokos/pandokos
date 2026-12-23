@@ -183,7 +183,7 @@ func TestOrganizationImportPreflight(t *testing.T) {
 			}
 			before := dst.w.DB.OrganizationDigests(t, org.ID, org.tenantIDs())
 			_, err := move.Import(context.Background(), move.ImportOptions{Parts: moveParts(), Target: dst.target("destination", tc.pin),
-				BundleDir: dir, Version: "test", Provider: tc.provider})
+				BundleDir: dir, ManifestSHA256: manifestDigest(t, dir), Version: "test", Provider: tc.provider})
 			var r *move.Refusal
 			if !errors.As(err, &r) {
 				t.Fatalf("the import returned %v, want a refusal", err)
@@ -264,7 +264,7 @@ func TestOrganizationImportIsAtomic(t *testing.T) {
 	depsBefore := deps()
 	for _, table := range tables {
 		boom := errors.New("injected after " + table)
-		_, err := move.Import(context.Background(), move.ImportOptions{Parts: moveParts(), Target: dst.target("destination", tenant.Pin{}), BundleDir: dir, Version: "test",
+		_, err := move.Import(context.Background(), move.ImportOptions{Parts: moveParts(), Target: dst.target("destination", tenant.Pin{}), BundleDir: dir, ManifestSHA256: manifestDigest(t, dir), Version: "test",
 			Hooks: &move.Hooks{AfterTable: func(done string) error {
 				if done == table {
 					return boom

@@ -199,8 +199,8 @@ What the product can promise ([ADR 0068](../adr/0068-key-encryption-key-versions
    is the operator's act too, Pandokos does not do it ([external key
    guide](external-key.md#8-erasure-in-backups)).
 5. **The price:** a backup taken before the rotation opens no credential once the old key is destroyed.
-   Everything else in it restores; the tenants' credentials are then revoked with `recover-lost-kek.sql` and
-   entered again. An operator who keeps the old key to keep old backups whole keeps the deleted tenants'
+   Everything else in it restores; the tenants' credentials are then revoked, and those of their connections removed,
+   with `recover-lost-kek.sql`, and entered again. An operator who keeps the old key to keep old backups whole keeps the deleted tenants'
    credentials recoverable from them: choose explicitly.
 6. **A restored backup brings deleted tenants back** with their state of that time, and takes the platform's
    log back with it. Keep the output of `pandokos tenant deletion list` outside the database and request
@@ -241,5 +241,5 @@ completion waits two minutes after the start for exactly this case.
 - **Events of the platform only.** "Deletion requested", "deletion cancelled" and "tenant deleted" are events of the
   platform's log, pulled with `pandokos platform-event export`; there is no platform webhook
   ([events guide](events.md#7-the-platforms-events)).
-- **No automatic rotation after a deletion** (section 6) and the restore of a deletion is drilled: after a restore the deletion is requested again ([record](restore-drill-2026-11.md)).
+- **No automatic rotation after a deletion** (section 6) and the restore of a deletion is drilled: after a restore the deletion is requested again ([record](restore-drill-2026-12b.md)).
 - Nothing waits two minutes in tests: they move the clocks of the row; in production the settle time is real.

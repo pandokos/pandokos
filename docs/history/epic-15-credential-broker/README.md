@@ -1,6 +1,6 @@
 # Epic 15 — Credential broker: record
 
-Completed 2026-12-23 for v0.6.0, which is not released yet ([draft notes](../../releases/v0.6.0-draft.md)). Epic file
+Completed 2026-12-23 for v0.6.0 ([release page](../../releases/v0.6.0.md)). Epic file
 as closed: [epic.md](epic.md). The maintainer reviewed every decision of the epic
 before it was closed ([decisions of the review](#decisions-of-the-review)).
 

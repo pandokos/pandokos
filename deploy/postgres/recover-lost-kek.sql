@@ -23,12 +23,25 @@
 -- is disabled (its issuer, its client ID and its rules stay); an administrator of the organization registers it
 -- again with the client secret (`pandokos organization signin-provider set`), which is then sealed under the new
 -- organization key version, and its people sign in through it again.
--- The secrets that modules own for an organization (organization_secret) are sealed under the organization key too,
--- and are lost with it. The script does not touch them: what names such a record fails to open until the
--- organization writes its secret again, under the new organization key version.
+-- What the connections of the credential broker hold is sealed under the tenant's data keys. The script removes the
+-- stored credentials, the tokens, the started consents and the queued revocations sealed under a lost one; the
+-- connections stay, with their settings, access lists and records of calls, and read no_credential or
+-- consent_required. The tenant writes each credential again (`pandokos connection set-credential`) or a person
+-- consents again (`pandokos connection consent`). The tokens have to go: a stored token that nothing can open and that
+-- is not due would keep the calls failing after the credential was written again. A consent whose revocation was still
+-- queued is ended at its provider by hand.
+-- The client secret of an organization's OAuth application (organization_secret, the secrets that modules own for an
+-- organization) is sealed under the organization key and is lost with it. The application is disabled (its addresses,
+-- client ID and scopes stay); an administrator of the organization sets it again with the client secret
+-- (`pandokos organization oauth-application set`), which is then sealed under the new organization key version. The
+-- row of organization_secret stays until then: the application hangs on it. An application that was already disabled
+-- needs its secret too before it is enabled.
 -- It ends by printing the number of credentials revoked, of destinations disabled, of previous
--- secrets dropped, of organization webhooks disabled, of their previous secrets dropped, of organization sign-in
--- providers disabled, of organization key versions destroyed and of data keys relabelled. Run for a version that does not exist, or run again, it changes nothing.
+-- secrets dropped, of connection credentials, connection tokens, started consents and queued revocations removed, of
+-- OAuth applications disabled, of organization webhooks disabled, of their previous secrets dropped, of organization
+-- sign-in providers disabled, of organization key versions destroyed and of data keys relabelled. Run for a version
+-- that does not exist, or run again, it changes nothing. It needs the schema of its release: run `pandokos migrate`
+-- first on an older backup.
 -- After it, no version may be active, and the next start of `serve` activates the new key.
 BEGIN;
 CREATE TEMPORARY TABLE IF NOT EXISTS pg_temp.lost_kek_report (what text PRIMARY KEY, n bigint NOT NULL);
@@ -73,6 +86,28 @@ WITH dropped AS (
                     WHERE d.tenant_id = e.tenant_id AND d.version = e.previous_secret_key_version)
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'previous secrets dropped', count(*) FROM dropped;
+-- The connections of the credential broker: what is sealed under such a data key is removed, one row for each
+-- connection in the first three; a grant that holds no token (a failure only) stays.
+WITH removed AS (
+    DELETE FROM pandokos.connection_credential c
+     WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key d WHERE d.tenant_id = c.tenant_id AND d.version = c.key_version)
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'connection credentials removed', count(*) FROM removed;
+WITH removed AS (
+    DELETE FROM pandokos.connection_grant g
+     WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key d WHERE d.tenant_id = g.tenant_id AND d.version = g.key_version)
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'connection tokens removed', count(*) FROM removed;
+WITH removed AS (
+    DELETE FROM pandokos.connection_consent s
+     WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key d WHERE d.tenant_id = s.tenant_id AND d.version = s.key_version)
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'started consents removed', count(*) FROM removed;
+WITH removed AS (
+    DELETE FROM pandokos.connection_revocation r
+     WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key d WHERE d.tenant_id = r.tenant_id AND d.version = r.key_version)
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'queued revocations removed', count(*) FROM removed;
 -- The data keys in the organization form that carry the lost label but whose organization key is wrapped by
 -- another version stay openable: they take the label of that version (the version row cannot be deleted while a
 -- row names it). The guards of the table check a wrap in flight, not a label that moves to where the key already is.
@@ -113,6 +148,16 @@ WITH disabled AS (
                     WHERE k.organization_id = p.organization_id AND k.version = p.client_secret_key_version AND k.kek_version = :'kek_version')
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'organization sign-in providers disabled', count(*) FROM disabled;
+-- The OAuth applications of an organization whose client secret is sealed under an organization key that the lost
+-- version wraps: disabled, so that no consent is started that could not be completed. Before the keys are retired.
+WITH disabled AS (
+    UPDATE pandokos.organization_oauth_application a SET enabled = false
+     WHERE a.enabled
+       AND EXISTS (SELECT 1 FROM pandokos.organization_secret s
+                     JOIN pandokos.organization_kek k ON k.organization_id = s.organization_id AND k.version = s.key_version
+                    WHERE s.organization_id = a.organization_id AND s.id = a.id AND k.kek_version = :'kek_version')
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'OAuth applications disabled', count(*) FROM disabled;
 -- The organization keys that the lost version wraps: retired (the guard of the table removes the wrapped key
 -- and the label); the version is not deleted, the audit and the usage counts keep naming it.
 WITH retired AS (

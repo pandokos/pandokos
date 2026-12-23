@@ -48,9 +48,10 @@ type dataKeyRow struct {
 // the key service), wrapped with the destination's installation provider, and relabelled with the destination's
 // active version in organization_kek and in every tenant_data_key. Before anything is written every key opens again
 // with the destination, every data key opens with its key, and every sealed secret of the bundle opens. It needs no
-// database. Running it again for the same destination changes nothing.
+// database. Running it again for the same destination changes nothing. A manifest that does not have the digest given
+// is refused before a key is opened.
 func Rewrap(ctx context.Context, o RewrapOptions) (*RewrapReport, error) {
-	m, sum, err := ReadManifest(o.BundleDir)
+	m, sum, err := readGivenManifest(o.BundleDir, o.ManifestSHA256)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +75,7 @@ func Rewrap(ctx context.Context, o RewrapOptions) (*RewrapReport, error) {
 		return nil, fmt.Errorf("the destination's key provider: %w", err)
 	}
 
-	orgKeys, err := readKeyRows(o.BundleDir, org)
+	orgKeys, err := readKeyRows(o.BundleDir, m, org)
 	if err != nil {
 		return nil, err
 	}
@@ -223,8 +224,8 @@ func fieldText(r Row, i int) (string, bool, error) {
 
 // readKeyRows reads organization_kek.copy of a bundle. The positions are those of columnsOrganizationKEK, which export
 // and import check against the catalogue. A retired version has no key.
-func readKeyRows(dir string, org organization.ID) ([]*keyRow, error) {
-	rs, err := ReadRows(dir, OrganizationTablePath("organization_kek"))
+func readKeyRows(dir string, m *Manifest, org organization.ID) ([]*keyRow, error) {
+	rs, err := m.readRows(dir, OrganizationTablePath("organization_kek"))
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +273,7 @@ func readKeyRows(dir string, org organization.ID) ([]*keyRow, error) {
 func readDataKeys(dir string, m *Manifest) (map[string][]*dataKeyRow, error) {
 	out := map[string][]*dataKeyRow{}
 	for _, t := range m.Tenants {
-		rs, err := ReadRows(dir, TenantTablePath(t.TenantID, "tenant_data_key"))
+		rs, err := m.readRows(dir, TenantTablePath(t.TenantID, "tenant_data_key"))
 		if err != nil {
 			return nil, err
 		}

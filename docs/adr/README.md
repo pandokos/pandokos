@@ -129,5 +129,5 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | 17, 18. Events for external systems | 0014, 0070, 0071, 0072, 0094 |
 | 19. Kubernetes topologies and silos | 0016, 0084, 0085, 0095, 0079 (replicas behind a load balancer), 0081, 0082, 0083 (separate roles, the rolling upgrade, the Helm chart) |
 | 20. Service-level objectives | Targets in requirement GW-17; validated in epic 10 |
-| 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, 0097, data model; the restore is drilled ([record](../operations/restore-drill-2026-12.md)) |
+| 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, 0097, data model; the restore is drilled ([record](../operations/restore-drill-2026-12b.md)) |
 | 22. Trust boundaries and threats | [Security model](../architecture/security-model.md), [review record](../architecture/threat-model-review-2026-11.md), 0074 |

@@ -64,7 +64,7 @@ func bundleUsers(dir string, m *Manifest) (map[string]bool, error) {
 	}
 	out := map[string]bool{}
 	for _, path := range paths {
-		rs, err := ReadRows(dir, path)
+		rs, err := m.readRows(dir, path)
 		if err != nil {
 			return nil, err
 		}

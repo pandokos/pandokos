@@ -1,12 +1,15 @@
 ---
 id: EPIC-8
 title: Scale-out and deployment
-status: in-progress
+status: done
 release: v0.4
 depends_on: [EPIC-12]
 ---
 
 # Epic 8 — Scale-out and deployment
+
+*State:* done. Sprints 8.1 to 8.4 are part of release [v0.4.0](../../../docs/releases/v0.4.0.md). The epic is complete;
+its record, written on 2026-12-23 after the release, is in [docs/history](../../../docs/history/epic-08-scale-out/README.md).
 
 ## Outcome
 

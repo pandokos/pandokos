@@ -35,7 +35,8 @@ for the platform is that the credential of a tenant leaves the process towards a
    authenticator, the principal cache, the pin of a silo cell, certificate-bound tokens and the audit of failures are
    those of inference.
 3. **The order of the checks and what a refusal reveals** (D-6, D-12): authenticate; the method and the target; the
-   permission `connection:use`; one of `call.max_concurrent` places; the connection, its access, its state and its
+   permission `connection:use`; the mark of a call that comes back (point 5); a place, within `call.max_concurrent` for the
+   instance and `call.max_concurrent_per_tenant` for the tenant; the connection, its access, its state and its
    credential; the record of the call; the forward. A caller without a credential learns nothing, and an account
    without the permission cannot probe names. A connection that does not exist and one that does not admit the account
    answer the same `404 connection_not_found`; the operator's line tells them apart (`refusal`). Nothing is opened, and
@@ -58,7 +59,9 @@ for the platform is that the credential of a tenant leaves the process towards a
    `Host` is then the base address's, `Content-Length` is computed again, and Pandokos adds no forwarding header and no
    `User-Agent` (with `telemetry.traces.propagate`, the context of its client span is written). After the removal the
    scheme of the connection **injects** exactly one value: `<header_name>: <secret>`, `Authorization: Bearer <secret>`
-   or `Authorization: Basic base64(<username>:<secret>)`.
+   or `Authorization: Basic base64(<username>:<secret>)`. Pandokos then adds `X-Pandokos-Hop: 1`. A call that arrives with a
+   header of that name, whatever its value, was already forwarded by a Pandokos and is refused before it takes a place:
+   without the mark, a connection whose address leads back to Pandokos takes one more place at every turn.
 6. **Answer headers: a closed list is removed, everything else is returned** (D-9).
    - Names: `Connection`, `Keep-Alive`, `Te`, `Trailer`, `Transfer-Encoding`, `Upgrade`, `Set-Cookie`, `Set-Cookie2`,
      `Authentication-Info`, `Alt-Svc`.
@@ -87,10 +90,10 @@ for the platform is that the credential of a tenant leaves the process towards a
    | `connection_disabled` | 409 | The connection is disabled (new) |
    | `no_credential` | 409 | The connection has no credential |
    | `request_too_large` | 413 | The body is over `credential-broker.call.max_request_body_bytes` |
-   | `destination_not_allowed` | 403 | The egress guard refused the address (new) |
+   | `destination_not_allowed` | 403 | The egress guard refused the address, or the call came back to Pandokos (new) |
    | `upstream_unreachable` | 502 | No connection, a TLS failure, a broken answer, an answer `101` |
    | `upstream_timeout` | 504 | No answer headers within the timeout, or the maximum duration passed before them |
-   | `unavailable` | 503 | No free place, or the database or the key service is out of reach |
+   | `unavailable` | 503 | No free place in the instance or in the tenant's share, or the database or the key service is out of reach |
    | `internal` | 500 | Unexpected failure |
 
    Once the status of the API's answer was sent, a failure aborts the connection to the caller.
@@ -106,7 +109,8 @@ for the platform is that the credential of a tenant leaves the process towards a
    read holds its place for `max_duration` plus 5 s**, not for longer (tested: the stalled body with HTTP/1.1 and
    HTTP/2, the unread answer with HTTP/1.1).
    Bodies are streamed, the request's under a size limit; nothing is retried by Pandokos; a call over
-   `call.max_concurrent` is refused at once.
+   `call.max_concurrent`, or over the tenant's share of it (`call.max_concurrent_per_tenant`, 32 by default), is refused at
+   once.
 10. **The cache and the notification** (D-20, D-21). A ready connection with its opened secret and its access is kept
     for `cache.credential_ttl`, at most 10 000 entries; access is checked on every call. Migration `0030` puts
     `pandokos.notify_vault()` on the three tables of ADR 0098, so every change of a connection, of its credential or of
@@ -146,6 +150,12 @@ for the platform is that the credential of a tenant leaves the process towards a
   provider refused a token serves the following calls. **15.4** adds the operation that reads the records, their kind
   in the tenant export and their retention.
 
+- **Residual of the shares:** a share is of a tenant in one instance. There is none for an organization, whose tenants can
+  add theirs up, and with the defaults four tenants at their share fill an instance. A share above `call.max_concurrent`
+  counts as it, instead of stopping the start, so that an installation that lowered only the bound still starts.
+- **Two installations of Pandokos cannot be chained** by a connection of one to the connections of the other: the mark does
+  not say whose it is. None is known to do it; an identity in the mark is the way if one must.
+
 ## Alternatives considered
 
 **A listener of the broker's own.** It would expose the broker separately, at the cost of a fourth listener in the
@@ -162,3 +172,4 @@ data key; a data-plane handler needs components that do not exist when `Register
 - 2026-12-23: sprint 15.3 amends this record again ([ADR 0100](0100-credentials-that-renew-themselves.md)): there are sixteen codes, with `consent_required` (`409`); `GET /-/oauth/callback` is the one target under `/-/` that takes no Pandokos credential.
 - 2026-12-23: sprint 15.4 ([ADR 0101](0101-records-export-and-oversight-of-connections.md)) builds what this record left to it: the read of the records of calls, their kind in the tenant export and their retention.
 - 2026-12-23: accepted by the maintainer after review, for release v0.6.0.
+- 2026-12-23: amended by decision of the maintainer, before v0.6.0 (finding F-43 of the [threat model review](../architecture/threat-model-review-2026-12c.md)): a share of the places for each tenant (points 3, 8 and 9) and the mark that refuses a call that comes back (points 3, 5 and 8).

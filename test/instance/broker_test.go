@@ -575,6 +575,35 @@ func TestBrokerCanary(t *testing.T) {
 	}
 }
 
+// TestBrokerTenantShare (F-43): a tenant whose calls hold its share of the places gets 503, and another tenant's call
+// through its own connection is served by the same instance.
+func TestBrokerTenantShare(t *testing.T) {
+	t.Parallel()
+	const share = 2
+	b := newBench(t, "PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_CONCURRENT=4", "PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_CONCURRENT_PER_TENANT=2")
+	busy, neighbour := b.organization("busy"), b.organization("neighbour")
+	keys := map[string]string{}
+	for _, o := range []organization{busy, neighbour} {
+		_, keys[o.name] = b.account(o, "adapter", "connection-user")
+		b.connection(o, "crm", "value-"+random(), "--base-url", b.api.srv.URL, "--private", "--scheme", "bearer", "--all-service-accounts")
+	}
+	for range share {
+		req, _ := http.NewRequest("GET", "https://"+b.proc.Inference+"/-/connections/crm/stall", nil)
+		req.Header.Set("Authorization", "Bearer "+keys[busy.name])
+		client := b.client()
+		go func() {
+			if resp, err := client.Do(req); err == nil {
+				resp.Body.Close()
+			}
+		}()
+		b.api.awaitStall(t)
+	}
+	expect(t, "over the share of the tenant", b.get("/-/connections/crm", keys[busy.name]), 503, "unavailable")
+	if a := b.get("/-/connections/crm", keys[neighbour.name]); a.status != 200 || a.body != "external" {
+		t.Errorf("the neighbour: %d %s", a.status, a.body)
+	}
+}
+
 // T-1748: with every slot held by a stalled API, inference on the same listener is answered and no connection of the
 // database pool is held.
 func TestBrokerStarvation(t *testing.T) {

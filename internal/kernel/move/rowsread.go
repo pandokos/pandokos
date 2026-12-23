@@ -10,9 +10,13 @@ type Value struct {
 	Null bool
 }
 
-// ReadRows returns the rows of a file of the bundle at dir, by its path (TenantTablePath, OrganizationTablePath).
-func ReadRows(dir, path string) ([]Row, error) {
-	text, err := readFile(dir, File{Table: path, File: path})
+// ReadRows returns the rows of a file of the bundle at dir, by its path (TenantTablePath, OrganizationTablePath). It
+// does not hold the bytes to the manifest's digest: it is for checks whose answer is about the bundle, never for rows that
+// are written.
+func ReadRows(dir, path string) ([]Row, error) { return readRowsOf(dir, File{Table: path, File: path}) }
+
+func readRowsOf(dir string, f File) ([]Row, error) {
+	text, err := readFile(dir, f)
 	if err != nil {
 		return nil, err
 	}

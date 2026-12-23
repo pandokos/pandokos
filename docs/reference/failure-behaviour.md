@@ -8,7 +8,7 @@ the default; the exceptions are named and configured (`limits.on_store_failure`)
 
 Section 1a is the counter store, section 6a is the inventory of the worker's jobs with several instances and section 5b is what happens when a role is not running ([replicas guide](../operations/replicas.md#11-roles)). A repository test (T-R80) keeps this page true: every dependency and every job of the worker has a row, and
 every test, log line, instrument and configuration key a row cites exists. Failure injection for every
-dependency as a suite, and published figures, are sprint 10.1; the restore is drilled ([record](../operations/restore-drill-2026-11.md)). Log lines are in
+dependency as a suite, and published figures, are sprint 10.1; the restore is drilled ([record](../operations/restore-drill-2026-12b.md)). Log lines are in
 the [log reference](logs.md), instruments in the [metrics reference](metrics.md).
 
 ## 1. PostgreSQL
@@ -70,7 +70,7 @@ is section 2a.
 | Key file: start | `serve` does not start when a version the database still needs (`active` or `retiring`) is missing from the configuration, or when the configured version was replaced; the message names the versions | Nothing | `startup failed` | none | Put the key of the active version in `vault.kek.local.key_file` and the others in `vault.kek.local.unwrap_key_files` | `TestActivateAtStart`, `TestCheck` |
 | Key file: opening a credential | A call whose credential cannot be opened is not forwarded: `503 unavailable`; calls with a cached credential or data key continue until `cache.credential_ttl` and `cache.data_key_ttl` | Nothing; the credential is untouched | `credential cannot be opened` | none | Restore the key version; the next call opens it | `TestOpenerDB`, `TestOpenerCache` |
 | Key file: sealing a credential | A write of a secret fails with `503 unavailable`; an instance whose key was replaced cannot create a data key (`cause: kek_replaced`) but still opens | Nothing is stored | `credential cannot be sealed` | none | Restart with the key of the active version | `TestFailSealLog`, `TestNoDataKeyForAClosedTenant` |
-| Key file: lost | Every credential sealed under the lost version is unreadable | Everything but the credentials | `credential cannot be opened` | `pandokos.vault.kek.versions` | `recover-lost-kek.sql`, a new key, tenants enter credentials again ([vault guide](../operations/vault.md#5-what-its-loss-means)) | `TestLostKeyRecovery` |
+| Key file: lost | Every credential sealed under the lost version is unreadable, those of connections and the client secrets of applications included; after the script calls through them answer `409 no_credential` | Everything but the credentials | `credential cannot be opened` | `pandokos.vault.kek.versions` | `recover-lost-kek.sql`, a new key, organizations set their applications and tenants enter credentials again ([vault guide](../operations/vault.md#5-what-its-loss-means)) | `TestLostKeyRecovery`, `TestBrokerLostKeyRecovery` |
 | Key file: backup older than a rotation | A backup restored with only the current key refuses to start and opens no credential | The backup's credentials, once the old key is destroyed | `startup failed` | none | The old key as an unwrap key, or the recovery script ([backup guide](../operations/backup-and-restore.md)) | `TestBackupBeforeDeletionYieldsNothing` |
 
 ## 2a. The key service

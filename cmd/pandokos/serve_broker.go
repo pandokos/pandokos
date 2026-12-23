@@ -107,27 +107,29 @@ func (p *process) brokerOptions(o *server.Options, m *telemetry.Metrics, tracer 
 		DB: p.gatewayDB, Unsealer: p.gw.broker.Unsealer(), Applications: parts.apps, OAuth: parts.client, Logger: p.logger,
 	})
 	h, err := call.New(call.Options{
-		Callback:            callback,
-		Logger:              p.logger,
-		Authenticator:       gatewayAuth{p.gw.auth},
-		Failures:            brokerFailures{o.Failures},
-		Connections:         p.gw.broker,
-		Recorder:            call.NewRecorder(p.gatewayDB),
-		Public:              p.guard.Transport(false),
-		Private:             p.guard.Within(networks),
-		Timeout:             time.Duration(c.Timeout),
-		MaxDuration:         time.Duration(c.MaxDuration),
-		MaxRequestBodyBytes: c.MaxRequestBodyBytes,
-		MaxConcurrent:       c.MaxConcurrent,
-		Tracer:              tracer,
-		PropagateTrace:      p.cfg.Telemetry.Traces.Propagate,
-		Metrics:             brokerMetrics{m},
+		Callback:               callback,
+		Logger:                 p.logger,
+		Authenticator:          gatewayAuth{p.gw.auth},
+		Failures:               brokerFailures{o.Failures},
+		Connections:            p.gw.broker,
+		Recorder:               call.NewRecorder(p.gatewayDB),
+		Public:                 p.guard.Transport(false),
+		Private:                p.guard.Within(networks),
+		Timeout:                time.Duration(c.Timeout),
+		MaxDuration:            time.Duration(c.MaxDuration),
+		MaxRequestBodyBytes:    c.MaxRequestBodyBytes,
+		MaxConcurrent:          c.MaxConcurrent,
+		MaxConcurrentPerTenant: c.MaxConcurrentPerTenant,
+		Tracer:                 tracer,
+		PropagateTrace:         p.cfg.Telemetry.Traces.Propagate,
+		Metrics:                brokerMetrics{m},
 	})
 	if err != nil {
 		return err
 	}
 	o.Broker = h
-	p.logger.Info("brokered calls enabled", "max_concurrent", c.MaxConcurrent, "private_networks", len(networks))
+	p.logger.Info("brokered calls enabled", "max_concurrent", c.MaxConcurrent,
+		"max_concurrent_per_tenant", min(c.MaxConcurrentPerTenant, c.MaxConcurrent), "private_networks", len(networks))
 	return nil
 }
 

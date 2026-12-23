@@ -3593,7 +3593,7 @@ type OAuthApplicationConnection struct {
 	TenantID   string `json:"tenant_id"`
 	Connection string `json:"connection"`
 	Enabled    bool   `json:"enabled"`
-	// A consent given through the current version of the application is stored and usable (a refresh token, or an access token not yet expired).
+	// A consent given through the current version of the application is stored and usable (a refresh token, or an access token that has not expired or has no expiry).
 	Consented bool `json:"consented"`
 }
 

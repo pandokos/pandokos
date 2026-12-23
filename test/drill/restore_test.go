@@ -149,5 +149,6 @@ func TestRestoreOnLaterMajor(t *testing.T) {
 			t.Errorf("the chain of tenant %s on the later major: exit %d\n%s", name, code, out)
 		}
 	}
+	assertBrokered(t, r, b2, worldTenants...)
 	w.Finish("N1")
 }

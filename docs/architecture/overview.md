@@ -463,7 +463,7 @@ internal/
       internal/modules/credentialbroker/oauth           the token requests of renewing connections and of consents
       internal/modules/credentialbroker/application     the rules of an organization's OAuth application
       internal/modules/credentialbroker/events          its event types and their schemas
-      internal/modules/credentialbroker/migrations      its migrations (0028, 0030, 0032, 0034, 0035)
+      internal/modules/credentialbroker/migrations      its migrations (0028, 0030, 0032, 0034, 0035, 0037)
   composition/           the list of the modules of the binary (runtime shell)
   server/  config/  cli/  telemetry/  health/           the runtime shell: listeners and wiring, settings, CLI, traces, metrics and logs
   requestid/  buildinfo/  valkey/  apigen/  permdoc/    request ID; version set at link time; counter store client; the generators
