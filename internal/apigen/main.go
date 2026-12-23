@@ -612,12 +612,16 @@ func (g *generator) object(name string, s *schema) error {
 		}
 		tag := pn
 		optional := g.update[name] && !required[pn] && !f.nullable
+		// The type of a nested object, before an update schema wraps it in Optional.
+		target := strings.TrimLeft(f.goType, "[]*")
 		switch {
 		case optional:
 			switch f.kind {
 			case "string", "enum", "int", "bool", "strings", "enums", "ints", "stringmap", "time":
+			case "object":
+				f.goType = target // the Optional says whether the object was sent; it is replaced whole
 			default:
-				return fmt.Errorf("property %s: an optional member of an update schema must be a string, enum, integer, boolean, date-time, array of strings, enums or integers, or map of strings", pn)
+				return fmt.Errorf("property %s: an optional member of an update schema must be a string, enum, integer, boolean, date-time, component object, array of strings, enums or integers, or map of strings", pn)
 			}
 			f.goType = "Optional[" + f.goType + "]"
 			tag += ",omitzero"
@@ -641,7 +645,6 @@ func (g *generator) object(name string, s *schema) error {
 		}
 		g.p("%s %s `json:%q`", fieldName(pn), f.goType, tag)
 		if f.kind == "object" || f.kind == "objects" {
-			target := strings.TrimLeft(f.goType, "[]*")
 			many := ""
 			if f.kind == "objects" {
 				many = "Many: true, "

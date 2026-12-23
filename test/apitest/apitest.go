@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -25,6 +26,8 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/cbadmin"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
@@ -128,6 +131,14 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 	if a.Sealer, err = vault.NewSealer(a.Keyring, domain); err != nil {
 		tb.Fatal(err)
 	}
+	brokerDomain, err := vault.NewDomain("credential-broker", "connection-credentials")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	brokerSealer, err := vault.NewSealer(a.Keyring, brokerDomain)
+	if err != nil {
+		tb.Fatal(err)
+	}
 	kernelDomain, err := vault.NewDomain("kernel", "webhook-secret")
 	if err != nil {
 		tb.Fatal(err)
@@ -145,6 +156,7 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 	// WithGateway, and the handler is composed again from what they left).
 	st := &build{
 		base: admin.BaseOptions{Logger: logger, DB: a.Admin, Zones: gwadmin.Zones(zones), PriceDetailRead: perm.PriceListRead},
+		cb:   cbadmin.Options{Sealer: brokerSealer, Keys: a.Keyring},
 		gw:   gwadmin.Options{Sealer: a.Sealer, Snapshot: genaiprices.Snapshot(), Zones: zones, Ledger: limits.NewLedger(a.Admin), OrganizationLedger: limits.NewOrganizationLedger(a.Admin)},
 	}
 	o := admin.Options{Authenticator: auth, Sealer: kernelSealer, Keyring: a.Keyring}
@@ -469,19 +481,21 @@ func (a *API) SnapshotTenant(tb testing.TB, tenantID string) string {
 
 func pgxIdent(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
 
-// build is what NewWithServer composes the handler from: the kit's options and the gateway's. A mutate
-// function reaches it through WithBase and WithGateway.
+// build is what NewWithServer composes the handler from: the kit's options, the gateway's and the broker's. A
+// mutate function reaches it through WithBase, WithGateway, WithBroker and WithBrokerSealer.
 type build struct {
 	base  admin.BaseOptions
 	gw    gwadmin.Options
+	cb    cbadmin.Options
 	dirty bool
 }
 
 // states maps the options a mutate function receives to the build they belong to.
 var states sync.Map // *admin.Options -> *build
 
-// compose builds the kit and the gateway's part from b and sets them in o: Base, and the part of llm-gateway
-// in o.Parts (after the parts o already holds from other owners).
+// compose builds the kit and the modules' parts from b and sets them in o: Base, and the parts of llm-gateway and
+// credential-broker in o.Parts (after the parts o already holds from other owners). The broker's part is left out
+// while it has no route.
 func (b *build) compose(tb testing.TB, o *admin.Options) {
 	tb.Helper()
 	base, err := admin.NewBase(b.base)
@@ -496,11 +510,17 @@ func (b *build) compose(tb testing.TB, o *admin.Options) {
 	}
 	var parts []admin.Part
 	for _, p := range o.Parts {
-		if p.Owner != gwadmin.Owner {
+		if p.Owner != gwadmin.Owner && p.Owner != cbadmin.Owner {
 			parts = append(parts, p)
 		}
 	}
-	o.Base, o.Parts = base, append(parts, h.Part())
+	parts = append(parts, h.Part())
+	cb := b.cb
+	cb.Base = base
+	if p := cbadmin.New(cb).Part(); !reflect.ValueOf(p.Routes).IsZero() {
+		parts = append(parts, p)
+	}
+	o.Base, o.Parts = base, parts
 	b.dirty = false
 }
 
@@ -528,6 +548,27 @@ func WithGateway(f func(*gwadmin.Options)) func(*admin.Options) {
 	return func(o *admin.Options) {
 		st := buildOf(o)
 		f(&st.gw)
+		st.dirty = true
+	}
+}
+
+// WithBroker returns a mutate function that sets the options of the credential broker: the networks that private
+// connections may reach (none by default).
+func WithBroker(opts credentialbroker.Options) func(*admin.Options) {
+	return func(o *admin.Options) {
+		st := buildOf(o)
+		st.cb.PrivateNetworks = opts.PrivateNetworks
+		st.cb.Consent.RedirectURI = opts.RedirectURI
+		st.dirty = true
+	}
+}
+
+// WithBrokerSealer returns a mutate function that replaces the sealer of the broker's handlers (a key provider
+// that fails).
+func WithBrokerSealer(s *vault.Sealer) func(*admin.Options) {
+	return func(o *admin.Options) {
+		st := buildOf(o)
+		st.cb.Sealer = s
 		st.dirty = true
 	}
 }

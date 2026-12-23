@@ -101,3 +101,14 @@ minor" cannot be computed. Only one release (v0.3) exists and it has none of thi
   - **A foreign key may give way to constraint triggers of its name.** The replacement of a foreign key by constraint triggers that raise the same error (the SQLSTATE, the constraint name and the message of the key) is accepted, so that a referenced table can have two owners of rows during the roll-out; the first use is `limit_rule_subject_mapping_fkey` in the gateway's migration `0024_limit_identity.sql` ([ADR 0088](0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md)). The triggers assume `READ COMMITTED` writers.
   - The identity migration also shows the rule of the rolling window: what v0.4 cannot follow is refused by v0.5 until `pandokos upgrade complete` (`upgrade_pending`) instead of being written in both models.
 - 2026-12-16: sprint 13.3 ([ADR 0092](0092-ceilings-by-level-and-the-counters-of-an-organization.md)): the files of the release are the kernel's `0021` to `0023` and the gateway's `0024_limit_identity` (renumbered from `0023`, text unchanged, nothing above 0020 having been released), `0025_governance` and the probe's `0026`; all are compatible from 20.
+- 2026-12-22: amended by sprint 15.1 ([ADR 0060](0060-built-in-roles-custom-roles-and-the-rule-against-escalation.md)):
+  **L-24 allows a longer list of reserved names.** A check `col NOT IN (…)` may be replaced, in one statement, by one
+  whose list holds every old value, `NOT VALID`, for the constraints named in the lint (today
+  `tenant_role_name_not_builtin`): those whose violation an older binary reports as a client error, so it survives the
+  refusal of a name it does not know. `NOT VALID` keeps a row that already has the name from failing the upgrade.
+- 2026-12-22: amended by sprint 15.3 ([ADR 0100](0100-credentials-that-renew-themselves.md)), the fourth amendment of L-24:
+  **L-24 allows the closed list of the event types of a destination to give way to a check of form.** The two actions
+  `DROP CONSTRAINT event_destination_event_types_valid`, `ADD CONSTRAINT` of the same name, of one statement, where
+  the new check keeps the bound of 16 names and holds no list. A binary of the earlier schema writes only names it
+  knows, which have the form of a type; its administration refuses to update a destination that already names a type
+  it does not know.

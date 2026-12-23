@@ -88,7 +88,7 @@ func setDecimal(f func(c *Config) *float64) func(*Config, string) error {
 }
 
 func envName(key string) string {
-	return "PANDOKOS_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
+	return "PANDOKOS_" + strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(key))
 }
 
 func def(name, typ, dflt, desc string, set func(*Config, string) error) keyDef {
@@ -212,7 +212,7 @@ var keyTable = []keyDef{
 		setDuration(func(c *Config) *Duration { return &c.Shutdown.ReadinessDelay })),
 	def("cache.principal_ttl", "duration", "30s", "Lifetime of a cached principal in the gateway: the upper bound on the time a revocation or a suspension takes to reach the inference listener",
 		setDuration(func(c *Config) *Duration { return &c.Cache.PrincipalTTL })),
-	def("cache.credential_ttl", "duration", "30s", "Lifetime of a cached credential in the gateway: the upper bound on the time a disable, revocation or replacement takes to reach the inference listener when notifications are not delivered; 1s to 60s",
+	def("cache.credential_ttl", "duration", "30s", "Lifetime of a cached credential in the gateway role: the upper bound on the time a disable, revocation or replacement of a provider credential or of a connection's credential takes to reach a call when notifications are not delivered; 1s to 60s",
 		setDuration(func(c *Config) *Duration { return &c.Cache.CredentialTTL })),
 	def("cache.data_key_ttl", "duration", "5m", "Lifetime of an unwrapped data key in the gateway; 1s to 15m",
 		setDuration(func(c *Config) *Duration { return &c.Cache.DataKeyTTL })),
@@ -377,6 +377,8 @@ var keyTable = []keyDef{
 }
 
 func init() { keyTable = append(keyTable, authKeys()...) }
+
+func init() { keyTable = append(keyTable, brokerKeys()...) }
 
 // serveDef is def for a key that only serve reads.
 func serveDef(name, typ, dflt, desc string, set func(*Config, string) error) keyDef {

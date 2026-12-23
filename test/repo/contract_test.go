@@ -125,9 +125,8 @@ func TestNoExceptionLeft(t *testing.T) {
 }
 
 // TestModuleMatchesTheMap is T-R138: for the list of the binary, Name and the Go package are the map's,
-// Tables equal the map's tables of the module, and its permissions carry its name as owner. llmgateway.New is
-// called in non-test files by cmd/pandokos/modules.go, internal/apigen and internal/permdoc only; test/probe
-// is imported by test files only.
+// Tables equal the map's tables of the module, and its permissions carry its name as owner. A module's New is
+// called in non-test files by internal/composition only; test/probe is imported by test files only.
 func TestModuleMatchesTheMap(t *testing.T) {
 	m := contractMap(t)
 	mods := contractModules()
@@ -151,7 +150,10 @@ func TestModuleMatchesTheMap(t *testing.T) {
 		}
 	}
 
-	allowed := map[string]bool{"cmd/pandokos/modules.go": true}
+	packages := map[string]bool{}
+	for _, mod := range m.Modules {
+		packages[mod.Package] = true
+	}
 	probeImport := ownership.ModulePath + "/test/probe"
 	for _, rel := range contractSources(t, "cmd", "internal", "test") {
 		f := contractParse(t, rel, parser.ParseComments)
@@ -160,23 +162,16 @@ func TestModuleMatchesTheMap(t *testing.T) {
 				t.Errorf("%s imports test/probe: only test files do", rel)
 			}
 		}
-		if strings.HasPrefix(rel, "internal/modules/llmgateway/") && !strings.Contains(rel, "/") {
-			continue
-		}
-		calls := false
 		ast.Inspect(f, func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
 				if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "New" {
-					if id, ok := s.X.(*ast.Ident); ok && id.Name == "llmgateway" {
-						calls = true
+					if id, ok := s.X.(*ast.Ident); ok && packages[id.Name] && !strings.HasPrefix(rel, "internal/composition/") {
+						t.Errorf("%s calls %s.New: only internal/composition does", rel, id.Name)
 					}
 				}
 			}
 			return true
 		})
-		if calls && !allowed[rel] && !strings.HasPrefix(rel, "internal/apigen/") && !strings.HasPrefix(rel, "internal/permdoc/") {
-			t.Errorf("%s calls llmgateway.New: only cmd/pandokos/modules.go, internal/apigen and internal/permdoc do", rel)
-		}
 	}
 }
 
@@ -271,8 +266,14 @@ func TestStatementsPerOwner(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(read(t, "sqlc.yaml")), &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.SQL) != 1+len(dirs) {
-		t.Fatalf("sqlc.yaml has %d entries, want one per owner (%d)", len(cfg.SQL), 1+len(dirs))
+	owning := 1 // the kernel, and each module that has statements
+	for _, d := range dirs {
+		if files, _ := filepath.Glob(filepath.Join(root(t), d, "queries/sql/*.sql")); len(files) > 0 {
+			owning++
+		}
+	}
+	if len(cfg.SQL) != owning {
+		t.Fatalf("sqlc.yaml has %d entries, want one per owner with statements (%d)", len(cfg.SQL), owning)
 	}
 	var holding []string
 	for _, d := range append([]string{"internal/kernel/store/migrations/sql"}, contractMigrationDirs(m)...) {
@@ -280,6 +281,7 @@ func TestStatementsPerOwner(t *testing.T) {
 			holding = append(holding, d)
 		}
 	}
+	sort.Strings(holding)
 	for _, e := range cfg.SQL {
 		var schema []string
 		if e.Schema.Kind == yaml.SequenceNode {
@@ -546,8 +548,8 @@ func TestOperationOwners(t *testing.T) {
 			t.Errorf("%s: owner %s, but its permission %s belongs to %q", id, owner, op.Permission, permOwner[op.Permission])
 		}
 	}
-	if count["kernel"] != 178 || count["llm-gateway"] != 91 || len(opOwner) != 269 {
-		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 178 and llm-gateway 91", count, len(opOwner))
+	if count["kernel"] != 178 || count["llm-gateway"] != 91 || count["credential-broker"] != 24 || len(opOwner) != 293 {
+		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 178, llm-gateway 91 and credential-broker 24", count, len(opOwner))
 	}
 	if !strings.Contains(read(t, "docs/reference/admin-api.md"), "x-pandokos-owner") {
 		t.Error("docs/reference/admin-api.md does not document x-pandokos-owner")
@@ -683,7 +685,7 @@ func contractSetIs(set map[string]bool, names ...string) bool {
 // OpenSecret, no vault.NewDomain whose first argument is not the literal name of the module of the package
 // (a module has its own key domains only, never "kernel" or another module's), no method call on a
 // vault.KeyProvider value (they are the Wrap and Unwrap above), no type vault.DataKey except in the signature
-// and body of CheckSecrets of gwmove, and no import of store/migrate. The strings pandokos/vault/v1/,
+// and body of CheckSecrets of gwmove and in the broker's movecheck.go, and no import of store/migrate. The strings pandokos/vault/v1/,
 // pandokos/credential/v1 and pandokos/webhook-secret/v1 occur, in non-test Go files, in
 // internal/kernel/vault/domain.go and named.go only.
 func TestKeysStayInTheKernel(t *testing.T) {
@@ -695,6 +697,8 @@ func TestKeysStayInTheKernel(t *testing.T) {
 	}
 	for _, rel := range contractSources(t, "internal/modules") {
 		f := contractParse(t, rel, 0)
+		// The broker's check of a bundle of a move is the other place that is handed a data key (sprint 15.4).
+		moveCheck := rel == brokerMoveCheck
 		name := names[strings.Split(strings.TrimPrefix(rel, "internal/modules/"), "/")[0]]
 		if name == "" {
 			t.Errorf("%s is in no package of a module of the map", rel)
@@ -729,7 +733,7 @@ func TestKeysStayInTheKernel(t *testing.T) {
 					if slices.Contains(forbidden, x.Sel.Name) {
 						t.Errorf("%s names %s: the keys stay in the kernel", rel, x.Sel.Name)
 					}
-					if id, ok := x.X.(*ast.Ident); ok && id.Name == "vault" && x.Sel.Name == "DataKey" && !inCheckSecrets {
+					if id, ok := x.X.(*ast.Ident); ok && id.Name == "vault" && x.Sel.Name == "DataKey" && !inCheckSecrets && !moveCheck {
 						t.Errorf("%s names vault.DataKey outside CheckSecrets of gwmove", rel)
 					}
 				}
@@ -789,6 +793,18 @@ func mixedFunctions(t *testing.T, m *ownership.Map, files []contractMigration, f
 	return out
 }
 
+// moduleEventWriters are the functions of a module's migrations that write the event log of a tenant, a table of
+// the kernel: triggers on the module's own tables, running as their owner (ADR 0100, amending ADR 0088).
+var moduleEventWriters = map[string]bool{"connection_grant_event": true}
+
+// moduleKernelAccess are the definer functions of a module that name one table of the kernel, each with that table:
+// the tenant's state, read by those that work without a session, and the tenant's audit log, for the two facts that
+// no administration request writes (ADR 0100).
+var moduleKernelAccess = map[string]string{
+	"connection_revocation_take": "tenant",
+	"connection_consent_record":  "audit_event", "connection_revocation_finish": "audit_event",
+}
+
 // TestSharedHistory is T-R144: the functions that migrations 0001 to 0020 leave and whose body names
 // pandokos.<table> of both owners are the eight of §5.13; the gateway's columns on kernel tables are the four
 // groups; no migration above 0020 creates or replaces a function that names tables of two owners, or adds to a
@@ -799,7 +815,7 @@ func TestSharedHistory(t *testing.T) {
 	if got := mixedFunctions(t, m, files, 1, 20); !slices.Equal(got, sharedFunctions) {
 		t.Errorf("the functions of 0001 to 0020 that name tables of both owners are %v, want %v", got, sharedFunctions)
 	}
-	if got := mixedFunctions(t, m, files, 21, 1<<30); len(got) != 0 {
+	if got := slices.DeleteFunc(mixedFunctions(t, m, files, 21, 1<<30), func(f string) bool { return moduleEventWriters[f] || moduleKernelAccess[f] != "" }); len(got) != 0 {
 		t.Errorf("a migration above 0020 defines %v, which name tables of two owners", got)
 	}
 

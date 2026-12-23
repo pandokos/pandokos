@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/fixtures"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -84,7 +84,7 @@ func TestTenantExportHoldsNoSecretOrForeignData(t *testing.T) {
 	}
 
 	// A key that may not read everything stops the export and names what it lacks; nothing is written.
-	viewer := p.keyWithRole(t, a.adminFile, a.id, authz.RoleUsageViewer)
+	viewer := p.keyWithRole(t, a.adminFile, a.id, perm.RoleUsageViewer)
 	viewerFile := filepath.Join(t.TempDir(), "viewer.key")
 	if err := os.WriteFile(viewerFile, []byte(viewer+"\n"), 0o600); err != nil {
 		t.Fatal(err)

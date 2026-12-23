@@ -13,6 +13,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
@@ -320,6 +321,19 @@ func TestOrganizationImportWorks(t *testing.T) {
 	src.w.Stop(p)
 	want := strings.TrimSpace(readFile(t, secretFile))
 	dst.w.Inst.Canaries.Add(want)
+	// A secret that the organization holds for a module travels with it.
+	const recordID, purpose = "0192f0f0-7777-7000-8000-000000000001", "moved/secret"
+	moduleSecret := "module-" + org.ID.String()
+	dst.w.Inst.Canaries.Add(moduleSecret)
+	srcKeys, err := vault.NewKeyring(vault.KeyringOptions{DB: src.w.DB.Open(t, store.RoleAdmin), Provider: src.localProvider(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := src.w.DB.Open(t, store.RoleAdmin).WithOrganization(context.Background(), org.ID, func(c context.Context, tx store.Tx) error {
+		return srcKeys.PutOrganizationSecret(c, tx, org.ID, purpose, recordID, secret.New(moduleSecret))
+	}); err != nil {
+		t.Fatalf("the module's secret at the source: %v", err)
+	}
 
 	dst.w.DB.CompleteUpgrade(t)
 	dir := src.exportOrganization(t, org)
@@ -346,6 +360,25 @@ func TestOrganizationImportWorks(t *testing.T) {
 	})
 	if err != nil || got != want {
 		t.Errorf("the webhook's secret at the destination: %v, equal to the source's: %v", err, got == want)
+	}
+
+	// The secret of the module opens at the destination, in the session of a tenant that travelled.
+	gatewayDB := dst.w.DB.Open(t, store.RoleGateway)
+	gatewayKeys, err := vault.NewKeyring(vault.KeyringOptions{DB: gatewayDB, Provider: dst.localProvider(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := tenant.ParseID(org.Tenants[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = gatewayDB.WithTenant(context.Background(), moved, func(c context.Context, tx store.Tx) error {
+		s, err := gatewayKeys.OpenTenantOrganizationSecret(c, tx, purpose, recordID)
+		got = s.Reveal()
+		return err
+	})
+	if err != nil || got != moduleSecret {
+		t.Errorf("the module's secret at the destination: %v, equal to the source's: %v", err, got == moduleSecret)
 	}
 
 	// The worker, the gateway and the administration of the destination.

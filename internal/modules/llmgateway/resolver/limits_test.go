@@ -16,6 +16,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/resolver"
 	"github.com/pandokos/pandokos/test/limitstest"
@@ -111,7 +112,7 @@ func adapter(t *testing.T, rules []limits.Rule, st *fakeStore, loadErr error) (*
 
 func limitPrincipal(id tenant.ID, sa, key, issuer string) authz.Principal {
 	return authz.Principal{Kind: authz.KindServiceAccount, ID: sa, KeyID: key, IssuerID: issuer, TenantID: id,
-		TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}}
+		TenantState: tenant.StateActive, Roles: []string{perm.RoleInference}}
 }
 
 // TestLimitsAdapter is T-637.

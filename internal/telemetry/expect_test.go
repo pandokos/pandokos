@@ -107,6 +107,13 @@ var wantCatalogue = []want{
 	{"M82", "pandokos.organization.events", "C", "{event}", []string{"outcome"}, "pandokos_organization_events_total"},
 	// Sprint 13.4: the organization keys not in the configured form.
 	{"M83", "pandokos.vault.organization_keys_pending", "G", "{key}", nil, "pandokos_vault_organization_keys_pending"},
+	// Sprint 15.2: the brokered call.
+	{"M84", "pandokos.broker.call.duration", "H", "s", []string{"http.request.method", "pandokos.broker.outcome", "pandokos.broker.status_class"}, "pandokos_broker_call_duration_seconds"},
+	{"M85", "pandokos.broker.errors", "C", "{call}", []string{"pandokos.error.code"}, "pandokos_broker_errors_total"},
+	{"M86", "pandokos.broker.calls.active", "UD", "{call}", nil, "pandokos_broker_calls_active"},
+	{"M87", "pandokos.broker.echo_removed", "C", "{header}", nil, "pandokos_broker_echo_removed_total"},
+	{"M88", "pandokos.broker.token.duration", "H", "s", []string{"pandokos.broker.grant", "pandokos.broker.token.outcome"}, "pandokos_broker_token_duration_seconds"},
+	{"M89", "pandokos.broker.consents", "C", "{consent}", []string{"pandokos.broker.consent.outcome"}, "pandokos_broker_consents_total"},
 }
 
 // wantByName indexes wantCatalogue.
@@ -125,6 +132,8 @@ func dataKind(kind string) (shape string, monotonic bool) {
 		return "histogram", false
 	case "G":
 		return "gauge", false
+	case "UD": // an up-down counter
+		return "sum", false
 	default:
 		return "sum", true
 	}

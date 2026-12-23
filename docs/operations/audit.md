@@ -38,6 +38,19 @@ There are three logs: each tenant's, each organization's, and the platform's.
   never the address or the secret), `organization_usage.export` in the organization's and `platform_usage.export` in the
   platform's. `governance.convert` is in the platform's log only, written once when the conversion of the upgrade completes,
   with the counts of grants, ceilings and time zones it converted. Reading a report is not audited; an export is.
+- **Connections of the credential broker** ([connections guide](connections.md#7-audit)) are rows of the tenant's log,
+  one per change, with resource type `connection`: `connection.create`, `connection.update`, `connection.delete`,
+  `connection_credential.write` and `connection_credential.revoke`. No detail holds a secret. A change that discards the
+  access token of a connection with client credentials says `grant_discarded`; a renewal of a token is not audited.
+  A consent adds `connection_consent.start`, `.complete` (actor `anonymous`: whoever came back with the state),
+  `.revoke` and `.revoke_service` (actor `host`), with no address but the host of the return and no secret.
+  A stop by the platform or by the organization adds `connection.disable` and `connection.revoke`, rows of the tenant's
+  log with the reason and the outside principal as actor (a row an organization writes names it); a request that finds
+  nothing left to do writes none. The tenant's `connection.update` that enables a stopped connection says
+  `stop_cleared` with who had stopped it.
+- **OAuth applications of an organization** are rows of the **organization's** log:
+  `organization_oauth_application.create`, `.update` (with `secret_changed` and `consents_voided`) and `.delete`;
+  `organization_secret.reseal` is written when the worker seals a client secret again after a rotation.
 - Reading is not audited.
 
 ## 2. Reading and filtering

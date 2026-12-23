@@ -56,6 +56,8 @@ func TestUpgrade0027(t *testing.T) {
 	if err != nil || len(res.Applied) != 1 || res.Applied[0].Version != 27 {
 		t.Fatalf("the upgrade: %+v %v", res, err)
 	}
+	// The helpers below open the store of the binary, which asks for the tree's latest schema.
+	d.MigrateTo(t, len(embeddedMigrations(t)))
 
 	d.ActivateKEK(t, d.KEKVersion(t))
 	d.SeedOrganizationKEK(t, org)
@@ -261,7 +263,7 @@ func TestUpgrade0027(t *testing.T) {
 		if got := scalar(`SELECT name || ':' || compatible_from FROM pandokos.schema_migration WHERE version = 27`); got != "organization_signin:20" {
 			t.Errorf("row 27 is %q, want organization_signin:20", got)
 		}
-		res, err := migrate.Apply(ctx, d.Connect(t, "owner"), embeddedMigrations(t)[:27], "v-test")
+		res, err := migrate.Apply(ctx, d.Connect(t, "owner"), embeddedMigrations(t), "v-test")
 		if err != nil || len(res.Applied) != 0 {
 			t.Fatalf("a second run: %+v %v, want nothing applied", res, err)
 		}

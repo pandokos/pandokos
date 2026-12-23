@@ -13,8 +13,8 @@ import (
 // Operation.ReasonRequired on exactly the operations of section 5.8 of sprint 5.4, 5.12 of sprint 6.3 and 5.10 of sprint 13.2 and generates the
 // check of the trimmed reason, so that no handler has to remember it.
 func TestReasonConstruct(t *testing.T) {
-	want := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableOrganizationTenantCredential", "disableTenantCredential", "openOrganizationSupportAction", "openSupportAction", "reactivateOrganization",
-		"reactivateOrganizationTenant", "reactivateTenant", "requestOrganizationDeletion", "requestOrganizationTenantDeletion", "requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeOrganizationTenantCredential", "revokeTenantCredential",
+	want := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableOrganizationTenantConnection", "disableOrganizationTenantCredential", "disableTenantConnection", "disableTenantCredential", "openOrganizationSupportAction", "openSupportAction", "reactivateOrganization",
+		"reactivateOrganizationTenant", "reactivateTenant", "requestOrganizationDeletion", "requestOrganizationTenantDeletion", "requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeOrganizationTenantConnection", "revokeOrganizationTenantCredential", "revokeTenantConnection", "revokeTenantCredential",
 		"suspendOrganization", "suspendOrganizationTenant", "suspendTenant"}
 	var got []string
 	for _, op := range adminapi.Operations {
@@ -31,7 +31,7 @@ func TestReasonConstruct(t *testing.T) {
 	}
 
 	fill := regexp.MustCompile(`\{(\w+)\}`)
-	values := map[string]string{"tenant": tid, "credential": cid, "user": sid, "role": "reader", "action": sid, "organization": "acme"}
+	values := map[string]string{"tenant": tid, "credential": cid, "user": sid, "role": "reader", "action": sid, "organization": "acme", "connection": "crm"}
 	pathOf := func(op adminapi.Operation) string {
 		return fill.ReplaceAllStringFunc(op.Path, func(m string) string {
 			v, ok := values[m[1:len(m)-1]]

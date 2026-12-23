@@ -317,6 +317,7 @@ var newDefiners = map[string]string{
 	"organization_tenants":                 "TABLE(id uuid, name text, display_name text, state text, external_reference text, time_zone text, created_at timestamp with time zone, updated_at timestamp with time zone, state_changed_at timestamp with time zone, suspended_by text, deletion_state text, deletion_not_before timestamp with time zone)",
 	"record_organization_auth_failure":     "boolean",
 	"tenant_organization_kek":              "TABLE(organization_id uuid, version integer, state text, kek_version text, wrapped_key bytea)",
+	"tenant_organization_secret":           "TABLE(organization_id uuid, key_version integer, sealed bytea)",
 	"upgrade_complete":                     "text",
 }
 
@@ -331,25 +332,27 @@ var cellDefiners = map[string]string{
 
 // governanceDefiners are the definer functions of sprint 13.3 (migrations 0023 and 0025) with what each returns.
 var governanceDefiners = map[string]string{
-	"governance_convert":            "jsonb",
-	"governance_purge":              "bigint",
-	"organization_ceiling_event":    "boolean",
-	"organization_grant_set":        "boolean",
-	"organization_known":            "boolean",
-	"organization_outbox_retention": "bigint",
-	"organization_outbox_sequence":  "bigint",
-	"organization_session_kek":      "TABLE(organization_id uuid, version integer, state text, kek_version text, wrapped_key bytea)",
-	"organization_tenant_event":     "void",
-	"organization_tenant_grants":    "TABLE(model_id uuid, tenant_id uuid, created_at timestamp with time zone)",
-	"organization_tenant_outbox":    "trigger",
-	"organization_time_zones":       "TABLE(organization_id uuid, time_zone text)",
-	"organization_usage_for_limits": "TABLE(minute bigint, provider_id text, model_id text, currency text, requests bigint, tokens numeric, cost numeric)",
-	"organization_usage_report":     "TABLE(tenant_id uuid, period_start timestamp with time zone, provider text, model text, currency text, requests bigint, input_tokens bigint, output_tokens bigint, cost numeric, unpriced_requests bigint, complete_until timestamp with time zone)",
-	"organization_webhooks_due":     "SETOF uuid",
-	"platform_grant_revoke":         "integer",
-	"platform_usage_report":         "TABLE(organization_id uuid, period_start timestamp with time zone, provider text, model text, currency text, requests bigint, input_tokens bigint, output_tokens bigint, cost numeric, unpriced_requests bigint, complete_until timestamp with time zone)",
-	"tenant_is_closed":              "boolean",
-	"tenant_organization":           "TABLE(id uuid, name text, display_name text, billing_currency text)",
+	"governance_convert":         "jsonb",
+	"governance_purge":           "bigint",
+	"organization_ceiling_event": "boolean",
+	"organization_grant_set":     "boolean",
+	"organization_known":         "boolean",
+	// Sprint 15.4: the connections of an organization's tenants that use one of its OAuth applications.
+	"organization_oauth_application_connections": "TABLE(tenant_id uuid, connection_id uuid, connection_name text, enabled boolean, consented boolean)",
+	"organization_outbox_retention":              "bigint",
+	"organization_outbox_sequence":               "bigint",
+	"organization_session_kek":                   "TABLE(organization_id uuid, version integer, state text, kek_version text, wrapped_key bytea)",
+	"organization_tenant_event":                  "void",
+	"organization_tenant_grants":                 "TABLE(model_id uuid, tenant_id uuid, created_at timestamp with time zone)",
+	"organization_tenant_outbox":                 "trigger",
+	"organization_time_zones":                    "TABLE(organization_id uuid, time_zone text)",
+	"organization_usage_for_limits":              "TABLE(minute bigint, provider_id text, model_id text, currency text, requests bigint, tokens numeric, cost numeric)",
+	"organization_usage_report":                  "TABLE(tenant_id uuid, period_start timestamp with time zone, provider text, model text, currency text, requests bigint, input_tokens bigint, output_tokens bigint, cost numeric, unpriced_requests bigint, complete_until timestamp with time zone)",
+	"organization_webhooks_due":                  "SETOF uuid",
+	"platform_grant_revoke":                      "integer",
+	"platform_usage_report":                      "TABLE(organization_id uuid, period_start timestamp with time zone, provider text, model text, currency text, requests bigint, input_tokens bigint, output_tokens bigint, cost numeric, unpriced_requests bigint, complete_until timestamp with time zone)",
+	"tenant_is_closed":                           "boolean",
+	"tenant_organization":                        "TABLE(id uuid, name text, display_name text, billing_currency text)",
 }
 
 // identityDefiners are the definer functions of migration 0022 that the organization lints reach by name, with
@@ -369,7 +372,8 @@ var identityDefiners = map[string]string{
 }
 
 // TestOrganizationGatewayHoldsNothing is T-1407: the gateway role holds no privilege on any table that 0021 adds
-// but the link row and the record of completed upgrades (select), and executes only tenant_organization_kek
+// but the link row and the record of completed upgrades (select), and executes only tenant_organization_kek,
+// tenant_organization_secret (0033)
 // and the functions that policies and the key guard call.
 func TestOrganizationGatewayHoldsNothing(t *testing.T) {
 	t.Parallel()
@@ -409,7 +413,7 @@ func TestOrganizationGatewayHoldsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The two helpers of the policies and the reader of the form of a data key are callable by every role.
-	want := []string{"current_organization_id", "data_key_organization_version", "organization_scope", "tenant_organization_kek"}
+	want := []string{"current_organization_id", "data_key_organization_version", "organization_scope", "tenant_organization_kek", "tenant_organization_secret"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the gateway executes %v, want %v", got, want)
 	}

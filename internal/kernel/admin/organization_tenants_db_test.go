@@ -2,9 +2,11 @@ package admin_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -103,6 +105,84 @@ func TestOrganizationCannotCancelPlatformDeletion(t *testing.T) {
 	}
 }
 
+// A person of the organization cancels the deletion that a person or a key of the organization requested, a key the one
+// that a person requested; the platform user's stays (issue 198).
+func TestOrganizationUsersCancelDeletion(t *testing.T) {
+	api, org := apitest.NewOrganization(t)
+	_, first := apitest.NewOrganizationUser(t, org)
+	_, second := apitest.NewOrganizationUser(t, org)
+	_, platform := api.PlatformAs(t, authz.RolePlatformAdmin)
+	type caller interface {
+		Do(tb testing.TB, method, path string, body any, hdr http.Header) *apitest.Response
+	}
+	for name, c := range map[string]struct{ request, cancel caller }{
+		"the-same-person": {first, first}, "another-person": {first, second}, "a-key": {first, org.Admin}, "of-a-key": {org.Admin, first},
+	} {
+		id, _ := org.Tenant(t, name)
+		path := org.Path("/tenants/" + id)
+		ok(t, c.request.Do(t, "POST", path+"/deletion", map[string]any{"reason": "test", "confirm_name": name}, nil), http.StatusOK, nil)
+		var out adminapi.OrganizationTenant
+		ok(t, c.cancel.Do(t, "DELETE", path+"/deletion", nil, nil), http.StatusOK, &out)
+		if out.State != "suspended" || out.Deletion != nil {
+			t.Errorf("%s: %+v, want suspended without a deletion", name, out)
+		}
+		ok(t, c.cancel.Do(t, "POST", path+"/reactivate", orgReason, nil), http.StatusOK, nil)
+	}
+	id, _ := org.Tenant(t, "platforms")
+	ok(t, platform.Do(t, "POST", "/v1/tenants/"+id+"/deletion", map[string]any{"reason": apitest.Reason("close"), "confirm_name": "platforms"}, nil), http.StatusOK, nil)
+	expect(t, first.Do(t, "DELETE", org.Path("/tenants/"+id+"/deletion"), nil, nil), http.StatusConflict, adminapi.ProblemCodeSuspendedByPlatform)
+}
+
+// Operations that hold the row of the organization run together with others that write its audit log, and none is ended
+// by a deadlock (issue 199).
+func TestOrganizationOperationsDoNotDeadlock(t *testing.T) {
+	t.Parallel()
+	type call func(t *testing.T, org *apitest.Organization, round int) *apitest.Response
+	for name, first := range map[string]call{
+		"the creation of a tenant": func(t *testing.T, org *apitest.Organization, round int) *apitest.Response {
+			return org.Do(t, "POST", "/tenants", map[string]any{"name": fmt.Sprintf("round-%d", round)}, nil)
+		},
+		"a rotation of the key": func(t *testing.T, org *apitest.Organization, _ int) *apitest.Response {
+			return org.API.Do(t, "POST", org.Path("/key-versions"), org.API.PlatformKey(), nil, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api, org := apitest.NewOrganization(t)
+			api.DB.CompleteUpgrade(t)
+			var accounts []string
+			for range 4 {
+				a, _ := apitest.NewOrganizationServiceAccount(t, org, "organization-auditor")
+				accounts = append(accounts, a.ID)
+			}
+			for round := range 8 {
+				verb := []string{"disable", "enable"}[round%2]
+				start := make(chan struct{})
+				var wg sync.WaitGroup
+				run := func(what string, f func() *apitest.Response) {
+					wg.Go(func() {
+						<-start
+						if r := f(); r.Status >= 300 {
+							t.Errorf("round %d, %s: %d %s", round, what, r.Status, r.Body)
+						}
+					})
+				}
+				run(name, func() *apitest.Response { return first(t, org, round) })
+				for _, id := range accounts {
+					run(verb, func() *apitest.Response {
+						return org.Do(t, "POST", "/service-accounts/"+id+"/"+verb, orgReason, nil)
+					})
+				}
+				close(start)
+				wg.Wait()
+			}
+			if strings.Contains(api.Logs.String(), "40P01") {
+				t.Error("the database resolved a deadlock")
+			}
+		})
+	}
+}
+
 // T-1448 is also the update of a tenant by the organization.
 func TestOrganizationRenamesTenant(t *testing.T) {
 	_, org := apitest.NewOrganization(t)
@@ -132,18 +212,22 @@ func TestOrganizationOperationsAreIsolated(t *testing.T) {
 	tb, _ := b.Tenant(t, "b")
 	reason := map[string]any{"reason": "test"}
 	bodies := map[string]any{
-		"createOrganizationTenant":           map[string]any{"name": "x"},
-		"updateOrganizationTenant":           map[string]any{"name": "x"},
-		"updateOrganization":                 map[string]any{"name": "x"},
-		"createOrganizationKey":              map[string]any{"roles": []string{"organization-auditor"}},
-		"revokeOrganizationKey":              map[string]any{},
-		"suspendOrganizationTenant":          reason,
-		"reactivateOrganizationTenant":       reason,
-		"requestOrganizationTenantDeletion":  map[string]any{"reason": "test", "confirm_name": "b"},
-		"suspendOrganization":                reason,
-		"reactivateOrganization":             reason,
-		"requestOrganizationDeletion":        map[string]any{"reason": "test", "confirm_name": b.Name},
-		"createOrganizationAdministratorKey": map[string]any{},
+		"createOrganizationTenant":            map[string]any{"name": "x"},
+		"updateOrganizationTenant":            map[string]any{"name": "x"},
+		"updateOrganization":                  map[string]any{"name": "x"},
+		"createOrganizationKey":               map[string]any{"roles": []string{"organization-auditor"}},
+		"revokeOrganizationKey":               map[string]any{},
+		"suspendOrganizationTenant":           reason,
+		"disableOrganizationTenantConnection": reason,
+		"revokeOrganizationTenantConnection":  reason,
+		"reactivateOrganizationTenant":        reason,
+		"requestOrganizationTenantDeletion":   map[string]any{"reason": "test", "confirm_name": "b"},
+		"suspendOrganization":                 reason,
+		"reactivateOrganization":              reason,
+		"requestOrganizationDeletion":         map[string]any{"reason": "test", "confirm_name": b.Name},
+		"createOrganizationAdministratorKey":  map[string]any{},
+		"putOrganizationOAuthApplication": map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
+			"token_url": "https://auth.example.test/token", "client_id": "pandokos", "client_secret": "a-client-value"},
 	}
 	prefix := "/v1/organizations/{organization}"
 	n, compared := 0, 0
@@ -159,6 +243,7 @@ func TestOrganizationOperationsAreIsolated(t *testing.T) {
 		fill := func(org, tenant, key string) string {
 			p := strings.ReplaceAll(op.Path, "{organization}", org)
 			p = strings.ReplaceAll(p, "{tenant}", tenant)
+			p = strings.ReplaceAll(p, "{name}", apitest.NoApplication)
 			return strings.ReplaceAll(p, "{key}", key)
 		}
 		call := func(org, tenant, key string) *apitest.Response {

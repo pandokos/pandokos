@@ -21,6 +21,7 @@ import (
 type Module interface {
 	Name() string                         // "llm-gateway": a label, never a credential (KRN-11)
 	Permissions() []authz.Permission      // what it declared to the catalogue
+	Roles() []authz.Role                  // the built-in roles it declared
 	Migrations() fs.FS                    // its migration files at the root of the file system; nil when it has none
 	Tables() []string                     // the tables it owns, sorted
 	EventTypes() []outbox.EventType       // the types it publishes, with their schemas
@@ -33,7 +34,8 @@ type Module interface {
 // Lifecycle is how a module's data of one tenant is deleted and moved. The export is ExportKinds.
 type Lifecycle struct {
 	// Erase removes rows of the tenant of the session from the module's tables that the erasure of the
-	// shared history does not know, at most batch rows a call; it returns how many are left. Nil when
+	// shared history does not know, at most batch rows a call; it returns how many are left. The deleter calls it
+	// with each step, and at the end again, each call in a transaction of its own, until none is left. Nil when
 	// every table of the module is erased by the shared history.
 	Erase func(ctx context.Context, tx store.Tx, batch int) (left int64, err error)
 	// Move is the module's part of the move between cells; the zero value moves nothing.

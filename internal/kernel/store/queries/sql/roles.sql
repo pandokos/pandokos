@@ -32,6 +32,10 @@ SELECT t.id, t.tenant_id, t.name, t.description, t.permissions, t.state, t.creat
           CASE WHEN sqlc.arg(sort)::text = '-name'       THEN t.id END DESC
  LIMIT sqlc.arg(page_size)::integer;
 
+-- name: ListTenantRoleNames :many
+-- The names of the custom roles of a tenant, for the check of the upgrade against the names of built-in roles.
+SELECT name FROM pandokos.tenant_role ORDER BY name;
+
 -- name: CountTenantRoles :one
 SELECT count(*)::bigint AS roles FROM pandokos.tenant_role;
 

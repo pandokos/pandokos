@@ -98,6 +98,7 @@ func validate(c *Config, purpose Purpose, roles Roles) []Problem {
 		ps = append(ps, validateEvents(c)...)
 		ps = append(ps, validateTelemetry(c)...)
 		ps = append(ps, validateTokens(c)...)
+		ps = append(ps, validateBroker(c)...)
 	}
 	if p := c.Vault.KEK.Provider; p != "local" && p != "transit" {
 		add("vault.kek.provider", "must be local or transit")

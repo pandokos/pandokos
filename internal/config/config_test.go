@@ -388,6 +388,15 @@ var wantKeys = []string{
 	"idempotency.retention",
 	"support.enabled",
 	"support.max_duration",
+	"credential-broker.private_networks",
+	"credential-broker.call.enabled",
+	"credential-broker.call.timeout",
+	"credential-broker.call.max_duration",
+	"credential-broker.call.max_request_body_bytes",
+	"credential-broker.call.max_concurrent",
+	"credential-broker.call.record_retention",
+	"credential-broker.oauth.token_timeout",
+	"credential-broker.oauth.public_origin",
 	"tenant_deletion.grace_period",
 	"tenant_deletion.interval",
 	"reports.rollup_interval",
@@ -421,7 +430,7 @@ var wantDefaultText = []string{"info", "0.0.0.0:8080", "10s", "120s", "65536", "
 	"50ms", "500", "10000", "10s", "", "http/protobuf", "", "10s", "1", "false", "true", "60s", "false", "",
 	"true", "8192", "60s", "24h", "", "5s", "15m", "10s", "6h",
 	"false", "", "true", "12", "72h", "10", "15m", "15m", "50", "65536", "3", "1", "4", "30m", "12h", "10",
-	"false", "", "", "", "basic", "openid profile email", "RS256 ES256", "Single sign-on", "name", "email", "groups", "", "false", "", "/", "true", "", "24h", "true", "1h", "168h", "1m", "1m", "0", "0",
+	"false", "", "", "", "basic", "openid profile email", "RS256 ES256", "Single sign-on", "name", "email", "groups", "", "false", "", "/", "true", "", "24h", "true", "1h", "", "false", "60s", "5m", "10485760", "128", "2160h", "10s", "", "168h", "1m", "1m", "0", "0",
 	"urn:pandokos", "168h", "1s", "4", "100", "10s", "10", "15m", ""}
 
 func leafKeys(t reflect.Type, prefix string, out *[]string) {
@@ -446,7 +455,7 @@ func TestKeysTable(t *testing.T) {
 	seenEnv := map[string]bool{}
 	for _, k := range keys {
 		names = append(names, k.Name)
-		want := "PANDOKOS_" + strings.ToUpper(strings.ReplaceAll(k.Name, ".", "_"))
+		want := "PANDOKOS_" + strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(k.Name))
 		if k.Env != want {
 			t.Errorf("%s: env %q, want %q", k.Name, k.Env, want)
 		}
@@ -529,6 +538,13 @@ func keyCases(t *testing.T) []keyCase {
 		{key: "cache.principal_ttl", a: "11s", b: "12s"},
 		{key: "cache.credential_ttl", a: "13s", b: "14s"},
 		{key: "cache.data_key_ttl", a: "3m", b: "4m"},
+		{key: "credential-broker.call.enabled", a: "true", b: "false", yamlBool: true},
+		{key: "credential-broker.call.timeout", a: "31s", b: "32s"},
+		{key: "credential-broker.call.max_duration", a: "6m", b: "7m"},
+		{key: "credential-broker.call.max_request_body_bytes", a: "2048", b: "4096", yamlInt: true},
+		{key: "credential-broker.call.max_concurrent", a: "7", b: "8", yamlInt: true},
+		{key: "credential-broker.oauth.token_timeout", a: "9s", b: "11s"},
+		{key: "credential-broker.oauth.public_origin", a: "https://a.example.test", b: "https://b.example.test:8443"},
 		{key: "database.direct_address", a: "db-direct-a.example.test:5432", b: "db-direct-b.example.test:6432"},
 		{key: "limits.max_request_body_bytes", a: "2048", b: "4096", yamlInt: true},
 		{key: "limits.request_body_read_timeout", a: "31s", b: "32s"},
@@ -667,12 +683,26 @@ func field(c *Config, key string) string {
 		return c.Upstream.TLS.CAFile
 	case "upstream.proxy.url":
 		return c.Upstream.Proxy.URL
+	case "credential-broker.call.enabled":
+		return strconv.FormatBool(c.CredentialBroker.Call.Enabled)
+	case "credential-broker.call.timeout":
+		return time.Duration(c.CredentialBroker.Call.Timeout).String()
+	case "credential-broker.call.max_duration":
+		return time.Duration(c.CredentialBroker.Call.MaxDuration).String()
+	case "credential-broker.call.max_request_body_bytes":
+		return strconv.FormatInt(c.CredentialBroker.Call.MaxRequestBodyBytes, 10)
+	case "credential-broker.call.max_concurrent":
+		return strconv.Itoa(c.CredentialBroker.Call.MaxConcurrent)
+	case "credential-broker.oauth.token_timeout":
+		return time.Duration(c.CredentialBroker.OAuth.TokenTimeout).String()
+	case "credential-broker.oauth.public_origin":
+		return c.CredentialBroker.OAuth.PublicOrigin
 	}
 	panic("unknown key " + key)
 }
 
 func normalize(key, v string) string {
-	if strings.HasSuffix(key, "_timeout") || strings.HasSuffix(key, "_ttl") {
+	if strings.HasSuffix(key, "_timeout") || strings.HasSuffix(key, "_ttl") || strings.HasPrefix(key, "credential-broker.call.") && (strings.HasSuffix(key, ".timeout") || strings.HasSuffix(key, ".max_duration")) {
 		d, err := time.ParseDuration(v)
 		if err != nil {
 			panic(err)

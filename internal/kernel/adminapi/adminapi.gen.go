@@ -32,32 +32,32 @@ var (
 	re7  = regexp.MustCompile("^1\\.0$")
 	re8  = regexp.MustCompile("^[0-9]+$")
 	re9  = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
-	re10 = regexp.MustCompile("^https?://[^/?#@\\s]+(/[^?#\\s]*)?$")
-	re11 = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,62}$")
-	re12 = regexp.MustCompile("^([a-z0-9][a-z0-9-]{0,62})?$")
-	re13 = regexp.MustCompile("^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$")
-	re14 = regexp.MustCompile("^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$")
-	re15 = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,31}$")
-	re16 = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$")
-	re17 = regexp.MustCompile("^[!-~]+$")
-	re18 = regexp.MustCompile("^(text|vision|audio|tools|reasoning|embeddings|structured_output|streaming)$")
-	re19 = regexp.MustCompile("^o[a-z2-7]{16}$")
-	re20 = regexp.MustCompile("^https://[^\\s?#@]+$")
-	re21 = regexp.MustCompile("^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$")
-	re22 = regexp.MustCompile("^[A-Za-z0-9_.:/-]{1,64}$")
-	re23 = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2}$")
-	re24 = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
-	re25 = regexp.MustCompile("^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$")
-	re26 = regexp.MustCompile("^([A-Za-z0-9_.:/-]{1,64})?$")
-	re27 = regexp.MustCompile("^p[a-z2-7]{16}$")
-	re28 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
-	re29 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
-	re30 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
-	re31 = regexp.MustCompile("^t[a-z2-7]{16}$")
-	re32 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
-	re33 = regexp.MustCompile("^[a-z_]{1,64}$")
-	re34 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
-	re35 = regexp.MustCompile("^[0-9a-f]{32}$")
+	re10 = regexp.MustCompile("^[0-9a-f]{32}$")
+	re11 = regexp.MustCompile("^https?://[^/?#@\\s]+(/[^?#\\s]*)?$")
+	re12 = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,62}$")
+	re13 = regexp.MustCompile("^([a-z0-9][a-z0-9-]{0,62})?$")
+	re14 = regexp.MustCompile("^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$")
+	re15 = regexp.MustCompile("^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$")
+	re16 = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,31}$")
+	re17 = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$")
+	re18 = regexp.MustCompile("^[!-~]+$")
+	re19 = regexp.MustCompile("^(text|vision|audio|tools|reasoning|embeddings|structured_output|streaming)$")
+	re20 = regexp.MustCompile("^o[a-z2-7]{16}$")
+	re21 = regexp.MustCompile("^https://[^\\s?#@]+$")
+	re22 = regexp.MustCompile("^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$")
+	re23 = regexp.MustCompile("^[A-Za-z0-9_.:/-]{1,64}$")
+	re24 = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2}$")
+	re25 = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
+	re26 = regexp.MustCompile("^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$")
+	re27 = regexp.MustCompile("^([A-Za-z0-9_.:/-]{1,64})?$")
+	re28 = regexp.MustCompile("^p[a-z2-7]{16}$")
+	re29 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
+	re30 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
+	re31 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
+	re32 = regexp.MustCompile("^t[a-z2-7]{16}$")
+	re33 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
+	re34 = regexp.MustCompile("^[a-z_]{1,64}$")
+	re35 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
 	re36 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
 )
 
@@ -577,6 +577,615 @@ func (v *CloudEvent) Validate() []FieldError {
 	return errs
 }
 
+// Connection is a schema of the administration API.
+type Connection struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// The base address of the external API in canonical form.
+	BaseURL string `json:"base_url"`
+	// The connection reaches a private network of the installation and only that.
+	Private    bool                  `json:"private"`
+	Enabled    bool                  `json:"enabled"`
+	Scheme     ConnectionScheme      `json:"scheme"`
+	Access     ConnectionAccess      `json:"access"`
+	Credential *ConnectionCredential `json:"credential,omitempty"`
+	Grant      *ConnectionGrant      `json:"grant,omitempty"`
+	Status     ConnectionStatus      `json:"status"`
+	Stopped    *ConnectionStop       `json:"stopped,omitempty"`
+	// In the answer of a revocation by the platform or by the organization only
+	ServiceRevocation ConnectionServiceRevocation `json:"service_revocation,omitempty"`
+	CreatedAt         time.Time                   `json:"created_at"`
+	UpdatedAt         time.Time                   `json:"updated_at"`
+}
+
+var requiredConnection = []string{"id", "name", "description", "base_url", "private", "enabled", "scheme", "access", "status", "created_at", "updated_at"}
+
+var nestedConnection = []nestedSpec{{Name: "scheme", Required: requiredConnectionScheme, Nested: nestedConnectionScheme}, {Name: "access", Required: requiredConnectionAccess, Nested: nestedConnectionAccess}, {Name: "credential", Required: requiredConnectionCredential, Nested: nestedConnectionCredential}, {Name: "grant", Required: requiredConnectionGrant, Nested: nestedConnectionGrant}, {Name: "stopped", Required: requiredConnectionStop, Nested: nestedConnectionStop}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *Connection) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ID) {
+		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	for _, e := range v.Scheme.Validate() {
+		errs = append(errs, FieldError{Field: "scheme." + e.Field, Message: e.Message})
+	}
+	for _, e := range v.Access.Validate() {
+		errs = append(errs, FieldError{Field: "access." + e.Field, Message: e.Message})
+	}
+	if v.Credential != nil {
+		for _, e := range v.Credential.Validate() {
+			errs = append(errs, FieldError{Field: "credential." + e.Field, Message: e.Message})
+		}
+	}
+	if v.Grant != nil {
+		for _, e := range v.Grant.Validate() {
+			errs = append(errs, FieldError{Field: "grant." + e.Field, Message: e.Message})
+		}
+	}
+	if !v.Status.Valid() {
+		errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing, consent_required"})
+	}
+	if v.Stopped != nil {
+		for _, e := range v.Stopped.Validate() {
+			errs = append(errs, FieldError{Field: "stopped." + e.Field, Message: e.Message})
+		}
+	}
+	if v.ServiceRevocation != "" && !v.ServiceRevocation.Valid() {
+		errs = append(errs, FieldError{Field: "service_revocation", Message: "must be one of queued, not_configured, nothing_to_revoke, not_sent"})
+	}
+	return errs
+}
+
+// ConnectionAccess is a schema of the administration API.
+type ConnectionAccess struct {
+	// Every service account of the tenant may use the connection.
+	All bool `json:"all"`
+	// The names of the service accounts that may use the connection; empty when all is true.
+	ServiceAccounts []string `json:"service_accounts"`
+}
+
+var requiredConnectionAccess = []string{"all", "service_accounts"}
+
+var nestedConnectionAccess []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionAccess) Validate() []FieldError {
+	var errs []FieldError
+	if len(v.ServiceAccounts) > 200 {
+		errs = append(errs, FieldError{Field: "service_accounts", Message: "must have at most 200 items"})
+	}
+	if !unique(v.ServiceAccounts) {
+		errs = append(errs, FieldError{Field: "service_accounts", Message: "must not repeat an item"})
+	}
+	for _, item := range v.ServiceAccounts {
+		if !re9.MatchString(item) {
+			errs = append(errs, FieldError{Field: "service_accounts", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+		}
+	}
+	return errs
+}
+
+// ConnectionCall is a schema of the administration API.
+type ConnectionCall struct {
+	ID             string    `json:"id"`
+	StartedAt      time.Time `json:"started_at"`
+	RequestID      string    `json:"request_id"`
+	ConnectionID   string    `json:"connection_id"`
+	ConnectionName string    `json:"connection_name"`
+	// The service account that called.
+	ActorID   string `json:"actor_id"`
+	ActorName string `json:"actor_name"`
+	// The key, or the subject mapping of a token.
+	KeyID  string `json:"key_id"`
+	Method string `json:"method"`
+}
+
+var requiredConnectionCall = []string{"id", "started_at", "request_id", "connection_id", "connection_name", "actor_id", "actor_name", "key_id", "method"}
+
+var nestedConnectionCall []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionCall) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ID) {
+		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re10.MatchString(v.RequestID) {
+		errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
+	}
+	if !re2.MatchString(v.ConnectionID) {
+		errs = append(errs, FieldError{Field: "connection_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.ConnectionName) {
+		errs = append(errs, FieldError{Field: "connection_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
+// ConnectionCallList is a schema of the administration API.
+type ConnectionCallList struct {
+	Items []ConnectionCall `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredConnectionCallList = []string{"items"}
+
+var nestedConnectionCallList = []nestedSpec{{Name: "items", Many: true, Required: requiredConnectionCall, Nested: nestedConnectionCall}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionCallList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// ConnectionClientAuth: How the client presents itself to the token endpoint.
+type ConnectionClientAuth string
+
+// Values of ConnectionClientAuth.
+const (
+	ConnectionClientAuthBasic ConnectionClientAuth = "basic"
+	ConnectionClientAuthPost  ConnectionClientAuth = "post"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v ConnectionClientAuth) Valid() bool {
+	switch v {
+	case ConnectionClientAuthBasic, ConnectionClientAuthPost:
+		return true
+	}
+	return false
+}
+
+// ConnectionConsent is a schema of the administration API.
+type ConnectionConsent struct {
+	// Where to send the person's browser.
+	AuthorizationURL string    `json:"authorization_url"`
+	ExpiresAt        time.Time `json:"expires_at"`
+}
+
+var requiredConnectionConsent = []string{"authorization_url", "expires_at"}
+
+var nestedConnectionConsent []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionConsent) Validate() []FieldError {
+	var errs []FieldError
+	return errs
+}
+
+// ConnectionConsentRevoked is a schema of the administration API.
+type ConnectionConsentRevoked struct {
+	ServiceRevocation ConnectionServiceRevocation `json:"service_revocation"`
+}
+
+var requiredConnectionConsentRevoked = []string{"service_revocation"}
+
+var nestedConnectionConsentRevoked []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionConsentRevoked) Validate() []FieldError {
+	var errs []FieldError
+	if !v.ServiceRevocation.Valid() {
+		errs = append(errs, FieldError{Field: "service_revocation", Message: "must be one of queued, not_configured, nothing_to_revoke, not_sent"})
+	}
+	return errs
+}
+
+// ConnectionConsentStart is a schema of the administration API.
+type ConnectionConsentStart struct {
+	// Where the browser goes when the consent ends: https, or http with a loopback host; no user information and no fragment.
+	ReturnURL string `json:"return_url,omitempty"`
+}
+
+var requiredConnectionConsentStart = []string{}
+
+var nestedConnectionConsentStart []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionConsentStart) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.ReturnURL) > 2048 {
+		errs = append(errs, FieldError{Field: "return_url", Message: "length must be at most 2048"})
+	}
+	return errs
+}
+
+// ConnectionCreate is a schema of the administration API.
+type ConnectionCreate struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	// https://host[:port][/path]; http only for a private connection. Required, except for oauth2_authorization_code, whose base address is the application's.
+	BaseURL string            `json:"base_url,omitempty"`
+	Private bool              `json:"private,omitempty"`
+	Enabled bool              `json:"enabled"`
+	Scheme  ConnectionScheme  `json:"scheme"`
+	Access  *ConnectionAccess `json:"access,omitempty"`
+}
+
+var requiredConnectionCreate = []string{"name", "scheme"}
+
+var nestedConnectionCreate = []nestedSpec{{Name: "scheme", Required: requiredConnectionScheme, Nested: nestedConnectionScheme}, {Name: "access", Required: requiredConnectionAccess, Nested: nestedConnectionAccess}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionCreate) Validate() []FieldError {
+	var errs []FieldError
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	if runeCount(v.Description) > 500 {
+		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
+	}
+	if v.BaseURL != "" && runeCount(v.BaseURL) < 1 {
+		errs = append(errs, FieldError{Field: "base_url", Message: "length must be at least 1"})
+	}
+	if runeCount(v.BaseURL) > 2048 {
+		errs = append(errs, FieldError{Field: "base_url", Message: "length must be at most 2048"})
+	}
+	for _, e := range v.Scheme.Validate() {
+		errs = append(errs, FieldError{Field: "scheme." + e.Field, Message: e.Message})
+	}
+	if v.Access != nil {
+		for _, e := range v.Access.Validate() {
+			errs = append(errs, FieldError{Field: "access." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// ConnectionCredential is a schema of the administration API.
+type ConnectionCredential struct {
+	// Keyed hash of the secret, 32 hexadecimal characters. Equal secrets of one tenant have equal fingerprints; it cannot be computed outside Pandokos.
+	Fingerprint string `json:"fingerprint"`
+	// The last four characters of the secret; empty when the secret is shorter than 16 characters.
+	Hint string `json:"hint"`
+	// Version of the data key that the secret is sealed under.
+	KeyVersion int       `json:"key_version"`
+	WrittenAt  time.Time `json:"written_at"`
+}
+
+var requiredConnectionCredential = []string{"fingerprint", "hint", "key_version", "written_at"}
+
+var nestedConnectionCredential []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionCredential) Validate() []FieldError {
+	var errs []FieldError
+	return errs
+}
+
+// ConnectionGrant: What was obtained for a connection whose credential is renewed. No member holds a token.
+type ConnectionGrant struct {
+	// The scopes the provider said it granted; those asked for when it said nothing.
+	Scopes []string `json:"scopes,omitempty"`
+	// Another access token can be obtained.
+	Renewable bool       `json:"renewable"`
+	RenewedAt *time.Time `json:"renewed_at,omitempty"`
+	// When the person consented; oauth2_authorization_code only.
+	ConsentedAt          *time.Time              `json:"consented_at,omitempty"`
+	AccessTokenExpiresAt *time.Time              `json:"access_token_expires_at,omitempty"`
+	Failure              *ConnectionGrantFailure `json:"failure,omitempty"`
+}
+
+var requiredConnectionGrant = []string{"renewable"}
+
+var nestedConnectionGrant = []nestedSpec{{Name: "failure", Required: requiredConnectionGrantFailure, Nested: nestedConnectionGrantFailure}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionGrant) Validate() []FieldError {
+	var errs []FieldError
+	if v.Failure != nil {
+		for _, e := range v.Failure.Validate() {
+			errs = append(errs, FieldError{Field: "failure." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// ConnectionGrantFailure is a schema of the administration API.
+type ConnectionGrantFailure struct {
+	// Why the last token request failed: invalid_client, refused, status, unreachable, answer or egress.
+	Class string    `json:"class"`
+	At    time.Time `json:"at"`
+	// No token request is sent before this time.
+	RetryAt *time.Time `json:"retry_at,omitempty"`
+}
+
+var requiredConnectionGrantFailure = []string{"class", "at"}
+
+var nestedConnectionGrantFailure []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionGrantFailure) Validate() []FieldError {
+	var errs []FieldError
+	return errs
+}
+
+// ConnectionList is a schema of the administration API.
+type ConnectionList struct {
+	Items []Connection `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredConnectionList = []string{"items"}
+
+var nestedConnectionList = []nestedSpec{{Name: "items", Many: true, Required: requiredConnection, Nested: nestedConnection}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// ConnectionScheme is a schema of the administration API.
+type ConnectionScheme struct {
+	Type ConnectionSchemeType `json:"type"`
+	// The header that carries the credential; api_key_header only.
+	HeaderName string `json:"header_name,omitempty"`
+	// The user name, which is not a secret; basic only.
+	Username string `json:"username,omitempty"`
+	// The token endpoint; http only for a private connection. oauth2_client_credentials only.
+	TokenURL string `json:"token_url,omitempty"`
+	// The identifier of the client, which is not a secret; oauth2_client_credentials only.
+	ClientID   string               `json:"client_id,omitempty"`
+	ClientAuth ConnectionClientAuth `json:"client_auth,omitempty"`
+	// The scopes asked for; oauth2_client_credentials only.
+	Scopes []string `json:"scopes,omitempty"`
+	// The name of the OAuth application of the organization; oauth2_authorization_code only.
+	Application string `json:"application,omitempty"`
+}
+
+var requiredConnectionScheme = []string{"type"}
+
+var nestedConnectionScheme []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionScheme) Validate() []FieldError {
+	var errs []FieldError
+	if !v.Type.Valid() {
+		errs = append(errs, FieldError{Field: "type", Message: "must be one of api_key_header, bearer, basic, oauth2_client_credentials, oauth2_authorization_code"})
+	}
+	if runeCount(v.HeaderName) > 64 {
+		errs = append(errs, FieldError{Field: "header_name", Message: "length must be at most 64"})
+	}
+	if v.Username != "" && runeCount(v.Username) < 1 {
+		errs = append(errs, FieldError{Field: "username", Message: "length must be at least 1"})
+	}
+	if runeCount(v.Username) > 255 {
+		errs = append(errs, FieldError{Field: "username", Message: "length must be at most 255"})
+	}
+	if runeCount(v.TokenURL) > 2048 {
+		errs = append(errs, FieldError{Field: "token_url", Message: "length must be at most 2048"})
+	}
+	if runeCount(v.ClientID) > 512 {
+		errs = append(errs, FieldError{Field: "client_id", Message: "length must be at most 512"})
+	}
+	if v.ClientAuth != "" && !v.ClientAuth.Valid() {
+		errs = append(errs, FieldError{Field: "client_auth", Message: "must be one of basic, post"})
+	}
+	if len(v.Scopes) > 64 {
+		errs = append(errs, FieldError{Field: "scopes", Message: "must have at most 64 items"})
+	}
+	for _, item := range v.Scopes {
+		if runeCount(item) > 255 {
+			errs = append(errs, FieldError{Field: "scopes", Message: "length must be at most 255"})
+		}
+	}
+	if v.Application != "" && !re9.MatchString(v.Application) {
+		errs = append(errs, FieldError{Field: "application", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
+// ConnectionSchemeType: How the credential is presented to the external API.
+type ConnectionSchemeType string
+
+// Values of ConnectionSchemeType.
+const (
+	ConnectionSchemeTypeApiKeyHeader            ConnectionSchemeType = "api_key_header"
+	ConnectionSchemeTypeBearer                  ConnectionSchemeType = "bearer"
+	ConnectionSchemeTypeBasic                   ConnectionSchemeType = "basic"
+	ConnectionSchemeTypeOauth2ClientCredentials ConnectionSchemeType = "oauth2_client_credentials"
+	ConnectionSchemeTypeOauth2AuthorizationCode ConnectionSchemeType = "oauth2_authorization_code"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v ConnectionSchemeType) Valid() bool {
+	switch v {
+	case ConnectionSchemeTypeApiKeyHeader, ConnectionSchemeTypeBearer, ConnectionSchemeTypeBasic, ConnectionSchemeTypeOauth2ClientCredentials, ConnectionSchemeTypeOauth2AuthorizationCode:
+		return true
+	}
+	return false
+}
+
+// ConnectionSecret is a schema of the administration API.
+type ConnectionSecret struct {
+	// The credential as its scheme presents it. Write-only: no operation returns it.
+	Secret string `json:"secret"`
+}
+
+var requiredConnectionSecret = []string{"secret"}
+
+var nestedConnectionSecret []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionSecret) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.Secret) < 1 {
+		errs = append(errs, FieldError{Field: "secret", Message: "length must be at least 1"})
+	}
+	if runeCount(v.Secret) > 8192 {
+		errs = append(errs, FieldError{Field: "secret", Message: "length must be at most 8192"})
+	}
+	return errs
+}
+
+// ConnectionServiceRevocation: queued (the service is told in a moment), not_configured (the application has no revocation address), nothing_to_revoke, or not_sent (the tenant is not active, so the service was not told: revoke at the provider).
+type ConnectionServiceRevocation string
+
+// Values of ConnectionServiceRevocation.
+const (
+	ConnectionServiceRevocationQueued          ConnectionServiceRevocation = "queued"
+	ConnectionServiceRevocationNotConfigured   ConnectionServiceRevocation = "not_configured"
+	ConnectionServiceRevocationNothingToRevoke ConnectionServiceRevocation = "nothing_to_revoke"
+	ConnectionServiceRevocationNotSent         ConnectionServiceRevocation = "not_sent"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v ConnectionServiceRevocation) Valid() bool {
+	switch v {
+	case ConnectionServiceRevocationQueued, ConnectionServiceRevocationNotConfigured, ConnectionServiceRevocationNothingToRevoke, ConnectionServiceRevocationNotSent:
+		return true
+	}
+	return false
+}
+
+// ConnectionStatus: ready, no_credential, disabled, renewal_failing or consent_required. A client treats a value it does not know as not usable.
+type ConnectionStatus string
+
+// Values of ConnectionStatus.
+const (
+	ConnectionStatusReady           ConnectionStatus = "ready"
+	ConnectionStatusNoCredential    ConnectionStatus = "no_credential"
+	ConnectionStatusDisabled        ConnectionStatus = "disabled"
+	ConnectionStatusRenewalFailing  ConnectionStatus = "renewal_failing"
+	ConnectionStatusConsentRequired ConnectionStatus = "consent_required"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v ConnectionStatus) Valid() bool {
+	switch v {
+	case ConnectionStatusReady, ConnectionStatusNoCredential, ConnectionStatusDisabled, ConnectionStatusRenewalFailing, ConnectionStatusConsentRequired:
+		return true
+	}
+	return false
+}
+
+// ConnectionStop: Present while the connection is disabled by the platform or by the organization. Enabling the connection removes it.
+type ConnectionStop struct {
+	By     ConnectionStopper `json:"by"`
+	Reason string            `json:"reason"`
+	At     time.Time         `json:"at"`
+}
+
+var requiredConnectionStop = []string{"by", "reason", "at"}
+
+var nestedConnectionStop []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionStop) Validate() []FieldError {
+	var errs []FieldError
+	if !v.By.Valid() {
+		errs = append(errs, FieldError{Field: "by", Message: "must be one of platform, organization"})
+	}
+	return errs
+}
+
+// ConnectionStopper: Who disabled a connection from outside its tenant.
+type ConnectionStopper string
+
+// Values of ConnectionStopper.
+const (
+	ConnectionStopperPlatform     ConnectionStopper = "platform"
+	ConnectionStopperOrganization ConnectionStopper = "organization"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v ConnectionStopper) Valid() bool {
+	switch v {
+	case ConnectionStopperPlatform, ConnectionStopperOrganization:
+		return true
+	}
+	return false
+}
+
+// ConnectionUpdate is a schema of the administration API.
+type ConnectionUpdate struct {
+	Description Optional[string] `json:"description,omitzero"`
+	// A change discards the stored credential.
+	BaseURL Optional[string] `json:"base_url,omitzero"`
+	// A change discards the stored credential.
+	Private Optional[bool]             `json:"private,omitzero"`
+	Enabled Optional[bool]             `json:"enabled,omitzero"`
+	Scheme  Optional[ConnectionScheme] `json:"scheme,omitzero"`
+	Access  Optional[ConnectionAccess] `json:"access,omitzero"`
+}
+
+var requiredConnectionUpdate = []string{}
+
+var nestedConnectionUpdate = []nestedSpec{{Name: "scheme", Required: requiredConnectionScheme, Nested: nestedConnectionScheme}, {Name: "access", Required: requiredConnectionAccess, Nested: nestedConnectionAccess}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionUpdate) Validate() []FieldError {
+	var errs []FieldError
+	if v.Description.Set {
+		if runeCount(v.Description.Value) > 500 {
+			errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
+		}
+	}
+	if v.BaseURL.Set {
+		if runeCount(v.BaseURL.Value) > 2048 {
+			errs = append(errs, FieldError{Field: "base_url", Message: "length must be at most 2048"})
+		}
+	}
+	if v.Private.Set {
+	}
+	if v.Enabled.Set {
+	}
+	if v.Scheme.Set {
+		for _, e := range v.Scheme.Value.Validate() {
+			errs = append(errs, FieldError{Field: "scheme." + e.Field, Message: e.Message})
+		}
+	}
+	if v.Access.Set {
+		for _, e := range v.Access.Value.Validate() {
+			errs = append(errs, FieldError{Field: "access." + e.Field, Message: e.Message})
+		}
+	}
+	{
+		n := 0
+		if v.Description.Set {
+			n++
+		}
+		if v.BaseURL.Set {
+			n++
+		}
+		if v.Private.Set {
+			n++
+		}
+		if v.Enabled.Set {
+			n++
+		}
+		if v.Scheme.Set {
+			n++
+		}
+		if v.Access.Set {
+			n++
+		}
+		if n < 1 {
+			errs = append(errs, FieldError{Field: "body", Message: "must have at least 1 members"})
+		}
+	}
+	return errs
+}
+
 // Credential is a schema of the administration API.
 type Credential struct {
 	ID          string          `json:"id"`
@@ -919,7 +1528,7 @@ func (v *EndpointCreate) Validate() []FieldError {
 	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
-	if !re10.MatchString(v.BaseURL) {
+	if !re11.MatchString(v.BaseURL) {
 		errs = append(errs, FieldError{Field: "base_url", Message: "must match ^https?://[^/?#@\\s]+(/[^?#\\s]*)?$"})
 	}
 	if runeCount(v.BaseURL) < 8 {
@@ -928,7 +1537,7 @@ func (v *EndpointCreate) Validate() []FieldError {
 	if runeCount(v.BaseURL) > 2048 {
 		errs = append(errs, FieldError{Field: "base_url", Message: "length must be at most 2048"})
 	}
-	if v.Region != "" && !re11.MatchString(v.Region) {
+	if v.Region != "" && !re12.MatchString(v.Region) {
 		errs = append(errs, FieldError{Field: "region", Message: "must match ^[a-z0-9][a-z0-9-]{0,62}$"})
 	}
 	if runeCount(v.Description) > 500 {
@@ -978,7 +1587,7 @@ var nestedEndpointUpdate []nestedSpec
 func (v *EndpointUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.BaseURL.Set {
-		if !re10.MatchString(v.BaseURL.Value) {
+		if !re11.MatchString(v.BaseURL.Value) {
 			errs = append(errs, FieldError{Field: "base_url", Message: "must match ^https?://[^/?#@\\s]+(/[^?#\\s]*)?$"})
 		}
 		if runeCount(v.BaseURL.Value) < 8 {
@@ -989,7 +1598,7 @@ func (v *EndpointUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Region.Set {
-		if !re12.MatchString(v.Region.Value) {
+		if !re13.MatchString(v.Region.Value) {
 			errs = append(errs, FieldError{Field: "region", Message: "must match ^([a-z0-9][a-z0-9-]{0,62})?$"})
 		}
 	}
@@ -1028,7 +1637,7 @@ var nestedEventDeadLetter []nestedSpec
 func (v *EventDeadLetter) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Type.Valid() {
-		errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
+		errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1"})
 	}
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of dead, replay"})
@@ -1217,7 +1826,7 @@ func (v *EventDestination) Validate() []FieldError {
 	}
 	for _, item := range v.EventTypes {
 		if !item.Valid() {
-			errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
+			errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1"})
 		}
 	}
 	for _, e := range v.Delivery.Validate() {
@@ -1267,7 +1876,7 @@ func (v *EventDestinationCreate) Validate() []FieldError {
 	}
 	for _, item := range v.EventTypes {
 		if !item.Valid() {
-			errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
+			errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1"})
 		}
 	}
 	return errs
@@ -1443,7 +2052,7 @@ func (v *EventDestinationUpdate) Validate() []FieldError {
 		}
 		for _, item := range v.EventTypes.Value {
 			if !item.Valid() {
-				errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
+				errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1"})
 			}
 		}
 	}
@@ -1478,15 +2087,16 @@ type EventType string
 
 // Values of EventType.
 const (
-	EventTypeIoPandokosUsageRecordedV1         EventType = "io.pandokos.usage.recorded.v1"
-	EventTypeIoPandokosLimitThresholdReachedV1 EventType = "io.pandokos.limit.threshold_reached.v1"
-	EventTypeIoPandokosLimitExhaustedV1        EventType = "io.pandokos.limit.exhausted.v1"
+	EventTypeIoPandokosUsageRecordedV1           EventType = "io.pandokos.usage.recorded.v1"
+	EventTypeIoPandokosLimitThresholdReachedV1   EventType = "io.pandokos.limit.threshold_reached.v1"
+	EventTypeIoPandokosLimitExhaustedV1          EventType = "io.pandokos.limit.exhausted.v1"
+	EventTypeIoPandokosConnectionRenewalFailedV1 EventType = "io.pandokos.connection.renewal_failed.v1"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v EventType) Valid() bool {
 	switch v {
-	case EventTypeIoPandokosUsageRecordedV1, EventTypeIoPandokosLimitThresholdReachedV1, EventTypeIoPandokosLimitExhaustedV1:
+	case EventTypeIoPandokosUsageRecordedV1, EventTypeIoPandokosLimitThresholdReachedV1, EventTypeIoPandokosLimitExhaustedV1, EventTypeIoPandokosConnectionRenewalFailedV1:
 		return true
 	}
 	return false
@@ -1945,7 +2555,7 @@ func (v *LimitRuleCreate) Validate() []FieldError {
 	if v.Limit > 1000000000000 {
 		errs = append(errs, FieldError{Field: "limit", Message: "must be at most 1000000000000"})
 	}
-	if v.Amount != "" && !re13.MatchString(v.Amount) {
+	if v.Amount != "" && !re14.MatchString(v.Amount) {
 		errs = append(errs, FieldError{Field: "amount", Message: "must match ^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$"})
 	}
 	if v.Currency != "" && !re1.MatchString(v.Currency) {
@@ -2038,7 +2648,7 @@ func (v *LimitRuleUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Amount.Set {
-		if !re13.MatchString(v.Amount.Value) {
+		if !re14.MatchString(v.Amount.Value) {
 			errs = append(errs, FieldError{Field: "amount", Message: "must match ^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$"})
 		}
 	}
@@ -2269,7 +2879,7 @@ func (v *Member) Validate() []FieldError {
 	if !v.SignIn.Valid() {
 		errs = append(errs, FieldError{Field: "sign_in", Message: "must be one of local, oidc"})
 	}
-	if v.Username != "" && !re14.MatchString(v.Username) {
+	if v.Username != "" && !re15.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -2333,7 +2943,7 @@ func (v *MemberCreate) Validate() []FieldError {
 	if !v.Account.Valid() {
 		errs = append(errs, FieldError{Field: "account", Message: "must be one of new, existing"})
 	}
-	if v.Username != "" && !re14.MatchString(v.Username) {
+	if v.Username != "" && !re15.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if v.UserID != "" && !re2.MatchString(v.UserID) {
@@ -2523,7 +3133,7 @@ func (v *MetadataKeysSet) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "keys", Message: "must have at most 64 items"})
 	}
 	for _, item := range v.Keys {
-		if !re15.MatchString(item) {
+		if !re16.MatchString(item) {
 			errs = append(errs, FieldError{Field: "keys", Message: "must match ^[a-z0-9][a-z0-9_-]{0,31}$"})
 		}
 	}
@@ -2575,7 +3185,7 @@ func (v *Model) Validate() []FieldError {
 	if !re5.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
-	if !re16.MatchString(v.Ref) {
+	if !re17.MatchString(v.Ref) {
 		errs = append(errs, FieldError{Field: "ref", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
 	if !v.Status.Valid() {
@@ -2633,7 +3243,7 @@ func (v *ModelCreate) Validate() []FieldError {
 	if !re5.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
-	if v.UpstreamID != "" && !re17.MatchString(v.UpstreamID) {
+	if v.UpstreamID != "" && !re18.MatchString(v.UpstreamID) {
 		errs = append(errs, FieldError{Field: "upstream_id", Message: "must match ^[!-~]+$"})
 	}
 	if runeCount(v.UpstreamID) > 256 {
@@ -2658,7 +3268,7 @@ func (v *ModelCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "capabilities", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Capabilities {
-		if !re18.MatchString(item) {
+		if !re19.MatchString(item) {
 			errs = append(errs, FieldError{Field: "capabilities", Message: "must match ^(text|vision|audio|tools|reasoning|embeddings|structured_output|streaming)$"})
 		}
 	}
@@ -2793,7 +3403,7 @@ var nestedModelRestriction []nestedSpec
 func (v *ModelRestriction) Validate() []FieldError {
 	var errs []FieldError
 	for _, item := range v.Models {
-		if !re16.MatchString(item) {
+		if !re17.MatchString(item) {
 			errs = append(errs, FieldError{Field: "models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
 	}
@@ -2819,7 +3429,7 @@ func (v *ModelRestrictionSet) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "models", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Models {
-		if !re16.MatchString(item) {
+		if !re17.MatchString(item) {
 			errs = append(errs, FieldError{Field: "models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
 	}
@@ -2869,7 +3479,7 @@ var nestedModelUpdate []nestedSpec
 func (v *ModelUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.UpstreamID.Set {
-		if !re17.MatchString(v.UpstreamID.Value) {
+		if !re18.MatchString(v.UpstreamID.Value) {
 			errs = append(errs, FieldError{Field: "upstream_id", Message: "must match ^[!-~]+$"})
 		}
 		if runeCount(v.UpstreamID.Value) > 256 {
@@ -2904,7 +3514,7 @@ func (v *ModelUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "capabilities", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Capabilities.Value {
-			if !re18.MatchString(item) {
+			if !re19.MatchString(item) {
 				errs = append(errs, FieldError{Field: "capabilities", Message: "must match ^(text|vision|audio|tools|reasoning|embeddings|structured_output|streaming)$"})
 			}
 		}
@@ -2976,6 +3586,53 @@ func (v NamedSort) Valid() bool {
 		return true
 	}
 	return false
+}
+
+// OAuthApplicationConnection is a schema of the administration API.
+type OAuthApplicationConnection struct {
+	TenantID   string `json:"tenant_id"`
+	Connection string `json:"connection"`
+	Enabled    bool   `json:"enabled"`
+	// A consent given through the current version of the application is stored and usable (a refresh token, or an access token not yet expired).
+	Consented bool `json:"consented"`
+}
+
+var requiredOAuthApplicationConnection = []string{"tenant_id", "connection", "enabled", "consented"}
+
+var nestedOAuthApplicationConnection []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OAuthApplicationConnection) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.TenantID) {
+		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.Connection) {
+		errs = append(errs, FieldError{Field: "connection", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
+// OAuthApplicationConnectionList is a schema of the administration API.
+type OAuthApplicationConnectionList struct {
+	Items []OAuthApplicationConnection `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredOAuthApplicationConnectionList = []string{"items"}
+
+var nestedOAuthApplicationConnectionList = []nestedSpec{{Name: "items", Many: true, Required: requiredOAuthApplicationConnection, Nested: nestedOAuthApplicationConnection}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OAuthApplicationConnectionList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
 }
 
 // OidcAuthMethod is a schema of the administration API.
@@ -3060,7 +3717,7 @@ func (v *OrganizationAPIKey) Validate() []FieldError {
 	if !re2.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re19.MatchString(v.KeyID) {
+	if !re20.MatchString(v.KeyID) {
 		errs = append(errs, FieldError{Field: "key_id", Message: "must match ^o[a-z2-7]{16}$"})
 	}
 	for _, e := range v.ServiceAccount.Validate() {
@@ -3116,7 +3773,7 @@ func (v *OrganizationAPIKeyCreated) Validate() []FieldError {
 	if !re2.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re19.MatchString(v.KeyID) {
+	if !re20.MatchString(v.KeyID) {
 		errs = append(errs, FieldError{Field: "key_id", Message: "must match ^o[a-z2-7]{16}$"})
 	}
 	for _, e := range v.ServiceAccount.Validate() {
@@ -3177,7 +3834,7 @@ func (v *OrganizationAdministrator) Validate() []FieldError {
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if v.Username != "" && !re14.MatchString(v.Username) {
+	if v.Username != "" && !re15.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -3236,7 +3893,7 @@ func (v *OrganizationAdministratorKey) Validate() []FieldError {
 	if !re2.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re19.MatchString(v.KeyID) {
+	if !re20.MatchString(v.KeyID) {
 		errs = append(errs, FieldError{Field: "key_id", Message: "must match ^o[a-z2-7]{16}$"})
 	}
 	if v.ServiceAccount != nil {
@@ -3283,7 +3940,7 @@ func (v *OrganizationAdministratorUser) Validate() []FieldError {
 	if !re2.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re14.MatchString(v.Username) {
+	if !re15.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	return errs
@@ -3591,7 +4248,7 @@ func (v *OrganizationIssuer) Validate() []FieldError {
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re20.MatchString(v.Issuer) {
+	if !re21.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -3616,11 +4273,11 @@ func (v *OrganizationIssuer) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re21.MatchString(item) {
+		if !re22.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if !re22.MatchString(v.SubjectClaim) {
+	if !re23.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -3681,7 +4338,7 @@ func (v *OrganizationIssuerCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re20.MatchString(v.Issuer) {
+	if !re21.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -3706,11 +4363,11 @@ func (v *OrganizationIssuerCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re21.MatchString(item) {
+		if !re22.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if v.SubjectClaim != "" && !re22.MatchString(v.SubjectClaim) {
+	if v.SubjectClaim != "" && !re23.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -3782,7 +4439,7 @@ func (v *OrganizationIssuerUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Issuer.Set {
-		if !re20.MatchString(v.Issuer.Value) {
+		if !re21.MatchString(v.Issuer.Value) {
 			errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 		}
 		if runeCount(v.Issuer.Value) > 255 {
@@ -3813,13 +4470,13 @@ func (v *OrganizationIssuerUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Algorithms.Value {
-			if !re21.MatchString(item) {
+			if !re22.MatchString(item) {
 				errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 			}
 		}
 	}
 	if v.SubjectClaim.Set {
-		if !re22.MatchString(v.SubjectClaim.Value) {
+		if !re23.MatchString(v.SubjectClaim.Value) {
 			errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 		}
 	}
@@ -4000,7 +4657,7 @@ func (v *OrganizationLimitCreate) Validate() []FieldError {
 	if v.Limit > 1000000000000 {
 		errs = append(errs, FieldError{Field: "limit", Message: "must be at most 1000000000000"})
 	}
-	if v.Amount != "" && !re13.MatchString(v.Amount) {
+	if v.Amount != "" && !re14.MatchString(v.Amount) {
 		errs = append(errs, FieldError{Field: "amount", Message: "must match ^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$"})
 	}
 	if v.Currency != "" && !re1.MatchString(v.Currency) {
@@ -4056,7 +4713,7 @@ var nestedOrganizationLimitTimeZone []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationLimitTimeZone) Validate() []FieldError {
 	var errs []FieldError
-	if !re23.MatchString(v.TimeZone) {
+	if !re24.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2}$"})
 	}
 	if runeCount(v.TimeZone) < 1 {
@@ -4163,6 +4820,137 @@ func (v *OrganizationModelGrantTenant) Validate() []FieldError {
 	}
 	if !re9.MatchString(v.TenantName) {
 		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
+// OrganizationOAuthApplication is a schema of the administration API.
+type OrganizationOAuthApplication struct {
+	Name                string               `json:"name"`
+	Description         string               `json:"description"`
+	BaseURL             string               `json:"base_url"`
+	AuthorizationURL    string               `json:"authorization_url"`
+	TokenURL            string               `json:"token_url"`
+	RevocationURL       string               `json:"revocation_url,omitempty"`
+	ClientID            string               `json:"client_id"`
+	ClientAuth          ConnectionClientAuth `json:"client_auth"`
+	Scopes              []string             `json:"scopes"`
+	AuthorizationParams map[string]string    `json:"authorization_params"`
+	Enabled             bool                 `json:"enabled"`
+	SecretSetAt         time.Time            `json:"secret_set_at"`
+	// Since when the provider refuses the client.
+	ClientRefusedAt *time.Time `json:"client_refused_at,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+	// In the answer of a PUT only: the change ended the consents given through the application. Absent, never null, in a read.
+	ConsentsVoided Nullable[bool] `json:"consents_voided,omitzero"`
+}
+
+var requiredOrganizationOAuthApplication = []string{"name", "description", "base_url", "authorization_url", "token_url", "client_id", "client_auth", "scopes", "authorization_params", "enabled", "secret_set_at", "created_at", "updated_at"}
+
+var nestedOrganizationOAuthApplication []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationOAuthApplication) Validate() []FieldError {
+	var errs []FieldError
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	if !v.ClientAuth.Valid() {
+		errs = append(errs, FieldError{Field: "client_auth", Message: "must be one of basic, post"})
+	}
+	return errs
+}
+
+// OrganizationOAuthApplicationList is a schema of the administration API.
+type OrganizationOAuthApplicationList struct {
+	Items []OrganizationOAuthApplication `json:"items"`
+}
+
+var requiredOrganizationOAuthApplicationList = []string{"items"}
+
+var nestedOrganizationOAuthApplicationList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganizationOAuthApplication, Nested: nestedOrganizationOAuthApplication}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationOAuthApplicationList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationOAuthApplicationPut is a schema of the administration API.
+type OrganizationOAuthApplicationPut struct {
+	Description string `json:"description,omitempty"`
+	// The base address of the API, https://host[:port][/path], on a public address.
+	BaseURL string `json:"base_url"`
+	// Where a person's browser is sent to consent; https.
+	AuthorizationURL string `json:"authorization_url"`
+	// The token endpoint; https, on a public address.
+	TokenURL string `json:"token_url"`
+	// The revocation endpoint (RFC 7009), when the service has one.
+	RevocationURL string `json:"revocation_url,omitempty"`
+	ClientID      string `json:"client_id"`
+	// Required on creation and when token_url
+	ClientSecret string `json:"client_secret,omitempty"`
+	// Default: basic.
+	ClientAuth ConnectionClientAuth `json:"client_auth,omitempty"`
+	// The scopes asked of the person.
+	Scopes []string `json:"scopes,omitempty"`
+	// Further parameters of the authorization address.
+	AuthorizationParams map[string]string `json:"authorization_params,omitempty"`
+	Enabled             bool              `json:"enabled"`
+}
+
+var requiredOrganizationOAuthApplicationPut = []string{"base_url", "authorization_url", "token_url", "client_id"}
+
+var nestedOrganizationOAuthApplicationPut []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationOAuthApplicationPut) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.Description) > 500 {
+		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
+	}
+	if runeCount(v.BaseURL) > 2048 {
+		errs = append(errs, FieldError{Field: "base_url", Message: "length must be at most 2048"})
+	}
+	if runeCount(v.AuthorizationURL) > 2048 {
+		errs = append(errs, FieldError{Field: "authorization_url", Message: "length must be at most 2048"})
+	}
+	if runeCount(v.TokenURL) > 2048 {
+		errs = append(errs, FieldError{Field: "token_url", Message: "length must be at most 2048"})
+	}
+	if runeCount(v.RevocationURL) > 2048 {
+		errs = append(errs, FieldError{Field: "revocation_url", Message: "length must be at most 2048"})
+	}
+	if runeCount(v.ClientID) > 512 {
+		errs = append(errs, FieldError{Field: "client_id", Message: "length must be at most 512"})
+	}
+	if runeCount(v.ClientSecret) > 8192 {
+		errs = append(errs, FieldError{Field: "client_secret", Message: "length must be at most 8192"})
+	}
+	if v.ClientAuth != "" && !v.ClientAuth.Valid() {
+		errs = append(errs, FieldError{Field: "client_auth", Message: "must be one of basic, post"})
+	}
+	if len(v.Scopes) > 64 {
+		errs = append(errs, FieldError{Field: "scopes", Message: "must have at most 64 items"})
+	}
+	for _, item := range v.Scopes {
+		if runeCount(item) > 255 {
+			errs = append(errs, FieldError{Field: "scopes", Message: "length must be at most 255"})
+		}
+	}
+	if len(v.AuthorizationParams) > 16 {
+		errs = append(errs, FieldError{Field: "authorization_params", Message: "must have at most 16 members"})
+	}
+	for _, item := range v.AuthorizationParams {
+		if runeCount(item) > 255 {
+			errs = append(errs, FieldError{Field: "authorization_params", Message: "length must be at most 255"})
+		}
 	}
 	return errs
 }
@@ -4587,13 +5375,13 @@ func (v *OrganizationTenant) Validate() []FieldError {
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
 	}
-	if !re24.MatchString(v.ExternalReference) {
+	if !re25.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "length must be at most 255"})
 	}
-	if !re25.MatchString(v.TimeZone) {
+	if !re26.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -4635,7 +5423,7 @@ func (v *OrganizationTenantCreate) Validate() []FieldError {
 	if runeCount(v.DisplayName) > 200 {
 		errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 200"})
 	}
-	if v.TimeZone != "" && !re25.MatchString(v.TimeZone) {
+	if v.TimeZone != "" && !re26.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -4644,7 +5432,7 @@ func (v *OrganizationTenantCreate) Validate() []FieldError {
 	if v.AdminServiceAccountName != "" && !re9.MatchString(v.AdminServiceAccountName) {
 		errs = append(errs, FieldError{Field: "admin_service_account_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
-	if v.ExternalReference != "" && !re24.MatchString(v.ExternalReference) {
+	if v.ExternalReference != "" && !re25.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
@@ -4767,7 +5555,7 @@ func (v *OrganizationTenantUpdate) Validate() []FieldError {
 		}
 	}
 	if v.TimeZone.Set {
-		if !re25.MatchString(v.TimeZone.Value) {
+		if !re26.MatchString(v.TimeZone.Value) {
 			errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 		}
 		if runeCount(v.TimeZone.Value) > 64 {
@@ -4775,7 +5563,7 @@ func (v *OrganizationTenantUpdate) Validate() []FieldError {
 		}
 	}
 	if v.ExternalReference.Set {
-		if !re24.MatchString(v.ExternalReference.Value) {
+		if !re25.MatchString(v.ExternalReference.Value) {
 			errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 		}
 		if runeCount(v.ExternalReference.Value) > 255 {
@@ -4963,7 +5751,7 @@ func (v *OrganizationUser) Validate() []FieldError {
 	if !v.SignIn.Valid() {
 		errs = append(errs, FieldError{Field: "sign_in", Message: "must be one of local, oidc"})
 	}
-	if v.Username != "" && !re14.MatchString(v.Username) {
+	if v.Username != "" && !re15.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -5003,7 +5791,7 @@ var nestedOrganizationUserCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationUserCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re14.MatchString(v.Username) {
+	if !re15.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -5351,7 +6139,7 @@ func (v *PlatformIssuer) Validate() []FieldError {
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re20.MatchString(v.Issuer) {
+	if !re21.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -5376,14 +6164,14 @@ func (v *PlatformIssuer) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re21.MatchString(item) {
+		if !re22.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if !re22.MatchString(v.SubjectClaim) {
+	if !re23.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
-	if v.TenantClaim != "" && !re22.MatchString(v.TenantClaim) {
+	if v.TenantClaim != "" && !re23.MatchString(v.TenantClaim) {
 		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -5485,7 +6273,7 @@ func (v *PlatformIssuerCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re20.MatchString(v.Issuer) {
+	if !re21.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -5510,14 +6298,14 @@ func (v *PlatformIssuerCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re21.MatchString(item) {
+		if !re22.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if v.SubjectClaim != "" && !re22.MatchString(v.SubjectClaim) {
+	if v.SubjectClaim != "" && !re23.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
-	if v.TenantClaim != "" && !re22.MatchString(v.TenantClaim) {
+	if v.TenantClaim != "" && !re23.MatchString(v.TenantClaim) {
 		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -5647,7 +6435,7 @@ func (v *PlatformIssuerUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Issuer.Set {
-		if !re20.MatchString(v.Issuer.Value) {
+		if !re21.MatchString(v.Issuer.Value) {
 			errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 		}
 		if runeCount(v.Issuer.Value) > 255 {
@@ -5678,18 +6466,18 @@ func (v *PlatformIssuerUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Algorithms.Value {
-			if !re21.MatchString(item) {
+			if !re22.MatchString(item) {
 				errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 			}
 		}
 	}
 	if v.SubjectClaim.Set {
-		if !re22.MatchString(v.SubjectClaim.Value) {
+		if !re23.MatchString(v.SubjectClaim.Value) {
 			errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 		}
 	}
 	if v.TenantClaim.Set {
-		if !re26.MatchString(v.TenantClaim.Value) {
+		if !re27.MatchString(v.TenantClaim.Value) {
 			errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^([A-Za-z0-9_.:/-]{1,64})?$"})
 		}
 	}
@@ -5737,7 +6525,7 @@ var nestedPlatformKey = []nestedSpec{{Name: "service_account", Required: require
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re27.MatchString(v.ID) {
+	if !re28.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^p[a-z2-7]{16}$"})
 	}
 	if v.ServiceAccount != nil {
@@ -5926,7 +6714,7 @@ func (v *PlatformLimitCreate) Validate() []FieldError {
 	if v.Limit > 1000000000000 {
 		errs = append(errs, FieldError{Field: "limit", Message: "must be at most 1000000000000"})
 	}
-	if v.Amount != "" && !re13.MatchString(v.Amount) {
+	if v.Amount != "" && !re14.MatchString(v.Amount) {
 		errs = append(errs, FieldError{Field: "amount", Message: "must match ^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$"})
 	}
 	if v.Currency != "" && !re1.MatchString(v.Currency) {
@@ -6522,7 +7310,7 @@ func (v *PriceRate) Validate() []FieldError {
 	if v.Threshold > 100000000 {
 		errs = append(errs, FieldError{Field: "threshold", Message: "must be at most 100000000"})
 	}
-	if !re28.MatchString(v.Rate) {
+	if !re29.MatchString(v.Rate) {
 		errs = append(errs, FieldError{Field: "rate", Message: "must match ^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$"})
 	}
 	return errs
@@ -6779,7 +7567,7 @@ func (v *ProviderCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 500 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
 	}
-	if v.DatasetProvider != "" && !re29.MatchString(v.DatasetProvider) {
+	if v.DatasetProvider != "" && !re30.MatchString(v.DatasetProvider) {
 		errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^[a-z0-9][a-z0-9_.-]{0,62}$"})
 	}
 	if v.StreamUsageOption != "" && !v.StreamUsageOption.Valid() {
@@ -6840,7 +7628,7 @@ func (v *ProviderUpdate) Validate() []FieldError {
 	if v.Enabled.Set {
 	}
 	if v.DatasetProvider.Set {
-		if !re30.MatchString(v.DatasetProvider.Value) {
+		if !re31.MatchString(v.DatasetProvider.Value) {
 			errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^([a-z0-9][a-z0-9_.-]{0,62})?$"})
 		}
 	}
@@ -7347,7 +8135,7 @@ func (v *SessionUser) Validate() []FieldError {
 	if !v.SignIn.Valid() {
 		errs = append(errs, FieldError{Field: "sign_in", Message: "must be one of local, oidc"})
 	}
-	if v.Username != "" && !re14.MatchString(v.Username) {
+	if v.Username != "" && !re15.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -7896,7 +8684,7 @@ func (v *Tenant) Validate() []FieldError {
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
 	}
-	if !re25.MatchString(v.TimeZone) {
+	if !re26.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -7905,7 +8693,7 @@ func (v *Tenant) Validate() []FieldError {
 	if !re0.MatchString(v.ActiveCurrency) {
 		errs = append(errs, FieldError{Field: "active_currency", Message: "must match ^([A-Z]{3})?$"})
 	}
-	if !re24.MatchString(v.ExternalReference) {
+	if !re25.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
@@ -7953,7 +8741,7 @@ func (v *TenantDeletion) Validate() []FieldError {
 	if !re2.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re24.MatchString(v.ExternalReference) {
+	if !re25.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
@@ -8228,6 +9016,48 @@ func (v *TenantModelList) Validate() []FieldError {
 	return errs
 }
 
+// TenantOAuthApplication is a schema of the administration API.
+type TenantOAuthApplication struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	BaseURL     string   `json:"base_url"`
+	Scopes      []string `json:"scopes"`
+	Enabled     bool     `json:"enabled"`
+}
+
+var requiredTenantOAuthApplication = []string{"name", "description", "base_url", "scopes", "enabled"}
+
+var nestedTenantOAuthApplication []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *TenantOAuthApplication) Validate() []FieldError {
+	var errs []FieldError
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
+// TenantOAuthApplicationList is a schema of the administration API.
+type TenantOAuthApplicationList struct {
+	Items []TenantOAuthApplication `json:"items"`
+}
+
+var requiredTenantOAuthApplicationList = []string{"items"}
+
+var nestedTenantOAuthApplicationList = []nestedSpec{{Name: "items", Many: true, Required: requiredTenantOAuthApplication, Nested: nestedTenantOAuthApplication}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *TenantOAuthApplicationList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
 // TenantPlatformIssuer: What a tenant sees of a platform-level registration that lists it.
 type TenantPlatformIssuer struct {
 	ID           string `json:"id"`
@@ -8257,16 +9087,16 @@ func (v *TenantPlatformIssuer) Validate() []FieldError {
 	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
-	if !re20.MatchString(v.Issuer) {
+	if !re21.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
 		errs = append(errs, FieldError{Field: "issuer", Message: "length must be at most 255"})
 	}
-	if !re22.MatchString(v.SubjectClaim) {
+	if !re23.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
-	if !re22.MatchString(v.TenantClaim) {
+	if !re23.MatchString(v.TenantClaim) {
 		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	return errs
@@ -8540,7 +9370,7 @@ var nestedTenantTimeZone []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantTimeZone) Validate() []FieldError {
 	var errs []FieldError
-	if !re25.MatchString(v.TimeZone) {
+	if !re26.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -8561,7 +9391,7 @@ var nestedTenantTimeZoneSet []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantTimeZoneSet) Validate() []FieldError {
 	var errs []FieldError
-	if !re25.MatchString(v.TimeZone) {
+	if !re26.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -8599,7 +9429,7 @@ func (v *TokenIssuer) Validate() []FieldError {
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re20.MatchString(v.Issuer) {
+	if !re21.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -8611,7 +9441,7 @@ func (v *TokenIssuer) Validate() []FieldError {
 	if runeCount(v.Audience) > 255 {
 		errs = append(errs, FieldError{Field: "audience", Message: "length must be at most 255"})
 	}
-	if !re22.MatchString(v.SubjectClaim) {
+	if !re23.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	return errs
@@ -8922,7 +9752,7 @@ func (v *User) Validate() []FieldError {
 	if !v.SignIn.Valid() {
 		errs = append(errs, FieldError{Field: "sign_in", Message: "must be one of local, oidc"})
 	}
-	if v.Username != "" && !re14.MatchString(v.Username) {
+	if v.Username != "" && !re15.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -8962,7 +9792,7 @@ func (v *UserCreate) Validate() []FieldError {
 	if !v.SignIn.Valid() {
 		errs = append(errs, FieldError{Field: "sign_in", Message: "must be one of local, oidc"})
 	}
-	if v.Username != "" && !re14.MatchString(v.Username) {
+	if v.Username != "" && !re15.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if v.Subject != "" && runeCount(v.Subject) < 1 {
@@ -9134,7 +9964,7 @@ var nestedVirtualKey []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *VirtualKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re31.MatchString(v.ID) {
+	if !re32.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^t[a-z2-7]{16}$"})
 	}
 	if !re2.MatchString(v.TenantID) {
@@ -9147,7 +9977,7 @@ func (v *VirtualKey) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "credential_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	for _, item := range v.Models {
-		if !re16.MatchString(item) {
+		if !re17.MatchString(item) {
 			errs = append(errs, FieldError{Field: "models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
 	}
@@ -9193,7 +10023,7 @@ func (v *VirtualKeyCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "models", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Models {
-		if !re16.MatchString(item) {
+		if !re17.MatchString(item) {
 			errs = append(errs, FieldError{Field: "models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
 	}
@@ -9300,7 +10130,7 @@ var Operations = []Operation{
 	{ID: "rotateOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/key-versions", Permission: "kek:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationKeys", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/keys", Permission: "organization_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "createOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/keys", Permission: "organization_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
-	{ID: "revokeOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/keys/{key}/revoke", Permission: "organization_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "key", Pattern: re19}}},
+	{ID: "revokeOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/keys/{key}/revoke", Permission: "organization_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "key", Pattern: re20}}},
 	{ID: "getOrganizationLimitTimeZone", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/limit-time-zone", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "setOrganizationLimitTimeZone", Owner: "llm-gateway", Method: "PUT", Path: "/v1/organizations/{organization}/limit-time-zone", Permission: "platform_limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/limits", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
@@ -9311,6 +10141,11 @@ var Operations = []Operation{
 	{ID: "listOrganizationModelGrants", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/model-grants", Permission: "organization_grant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "grantOrganizationModel", Owner: "llm-gateway", Method: "PUT", Path: "/v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}", Permission: "organization_grant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
 	{ID: "revokeOrganizationModel", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}", Permission: "organization_grant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
+	{ID: "listOrganizationOAuthApplications", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications", Permission: "organization_oauth_application:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "getOrganizationOAuthApplication", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "name", Pattern: re9}}},
+	{ID: "putOrganizationOAuthApplication", Owner: "credential-broker", Method: "PUT", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "name", Pattern: re9}}},
+	{ID: "deleteOrganizationOAuthApplication", Owner: "credential-broker", Method: "DELETE", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "name", Pattern: re9}}},
+	{ID: "listOrganizationOAuthApplicationConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications/{name}/connections", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "name", Pattern: re9}}},
 	{ID: "listOrganizationPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/platform-limits", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "reactivateOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/reactivate", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationServiceAccounts", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/service-accounts", Permission: "organization_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
@@ -9331,6 +10166,10 @@ var Operations = []Operation{
 	{ID: "createOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants", Permission: "organization_tenant:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "getOrganizationTenant", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}", Permission: "organization_tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
 	{ID: "updateOrganizationTenant", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/tenants/{tenant}", Permission: "organization_tenant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
+	{ID: "listOrganizationTenantConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
+	{ID: "getOrganizationTenantConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "disableOrganizationTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/disable", Permission: "organization_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "revokeOrganizationTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/revoke", Permission: "organization_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
 	{ID: "listOrganizationTenantCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials", Permission: "organization_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
 	{ID: "getOrganizationTenantCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}", Permission: "organization_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
 	{ID: "disableOrganizationTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}/disable", Permission: "organization_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
@@ -9353,16 +10192,16 @@ var Operations = []Operation{
 	{ID: "getOrganizationUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/usage-report", Permission: "organization_usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationUsers", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "createOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users", Permission: "organization_user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
-	{ID: "getOrganizationUser", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users/{user}", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re14}}},
-	{ID: "updateOrganizationUser", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/users/{user}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re14}}},
-	{ID: "disableOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/disable", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re14}}},
-	{ID: "enableOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/enable", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re14}}},
-	{ID: "resetOrganizationUserPassword", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/reset-password", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re14}}},
-	{ID: "revokeOrganizationUserSessions", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/revoke-sessions", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re14}}},
-	{ID: "getOrganizationUserMembership", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re14}, {Name: "tenant", Pattern: re2}}},
-	{ID: "putOrganizationUserMembership", Owner: "kernel", Method: "PUT", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re14}, {Name: "tenant", Pattern: re2}}},
-	{ID: "deleteOrganizationUserMembership", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re14}, {Name: "tenant", Pattern: re2}}},
-	{ID: "unlockOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/unlock", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re14}}},
+	{ID: "getOrganizationUser", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users/{user}", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re15}}},
+	{ID: "updateOrganizationUser", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/users/{user}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re15}}},
+	{ID: "disableOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/disable", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re15}}},
+	{ID: "enableOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/enable", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re15}}},
+	{ID: "resetOrganizationUserPassword", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/reset-password", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re15}}},
+	{ID: "revokeOrganizationUserSessions", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/revoke-sessions", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re15}}},
+	{ID: "getOrganizationUserMembership", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re15}, {Name: "tenant", Pattern: re2}}},
+	{ID: "putOrganizationUserMembership", Owner: "kernel", Method: "PUT", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re15}, {Name: "tenant", Pattern: re2}}},
+	{ID: "deleteOrganizationUserMembership", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re15}, {Name: "tenant", Pattern: re2}}},
+	{ID: "unlockOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/unlock", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re15}}},
 	{ID: "listPermissions", Owner: "kernel", Method: "GET", Path: "/v1/permissions", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listPlatformAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-audit-events", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "exportPlatformAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-audit-events/export", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
@@ -9378,8 +10217,8 @@ var Operations = []Operation{
 	{ID: "deletePlatformIssuerTenant", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
 	{ID: "listPlatformKeys", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys", Permission: "platform_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re27}}},
-	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re27}}},
+	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re28}}},
+	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re28}}},
 	{ID: "listPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/platform-limits", Permission: "platform_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getPlatformLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
@@ -9411,6 +10250,10 @@ var Operations = []Operation{
 	{ID: "updateEndpoint", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
 	{ID: "deleteEndpoint", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
 	{ID: "listBuiltinRoles", Owner: "kernel", Method: "GET", Path: "/v1/roles", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "listTenantConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/tenant-connections/{tenant}", Permission: "tenant_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getTenantConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/tenant-connections/{tenant}/{connection}", Permission: "tenant_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "disableTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenant-connections/{tenant}/{connection}/disable", Permission: "tenant_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "revokeTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenant-connections/{tenant}/{connection}/revoke", Permission: "tenant_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
 	{ID: "listTenantCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenant-credentials/{tenant}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getTenantCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenant-credentials/{tenant}/{credential}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
 	{ID: "disableTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenant-credentials/{tenant}/{credential}/disable", Permission: "tenant_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
@@ -9428,6 +10271,16 @@ var Operations = []Operation{
 	{ID: "exportAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events/export", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-head", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getCapability", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/capability", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listConnectionCalls", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connection-calls", Permission: "connection_call:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connections", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenants/{tenant}/connections", Permission: "connection:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "updateConnection", Owner: "credential-broker", Method: "PATCH", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "deleteConnection", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "startConnectionConsent", Owner: "credential-broker", Method: "POST", Path: "/v1/tenants/{tenant}/connections/{connection}/consent", Permission: "connection:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "revokeConnectionConsent", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}/consent", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "writeConnectionCredential", Owner: "credential-broker", Method: "PUT", Path: "/v1/tenants/{tenant}/connections/{connection}/credential", Permission: "connection:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "revokeConnectionCredential", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}/credential", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
 	{ID: "listCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "createCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
@@ -9478,6 +10331,7 @@ var Operations = []Operation{
 	{ID: "setModelRestriction", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "clearModelRestriction", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listTenantModels", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/models", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listTenantOAuthApplications", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/oauth-applications", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listTenantOrganizationLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/organization-limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listTenantPlatformIssuers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/platform-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listPriceLists", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/price-lists", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
@@ -9516,8 +10370,8 @@ var Operations = []Operation{
 	{ID: "getUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listVirtualKeys", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "createVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re31}}},
-	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re31}}},
+	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re32}}},
+	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re32}}},
 	{ID: "listUsers", Owner: "kernel", Method: "GET", Path: "/v1/users", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createUser", Owner: "kernel", Method: "POST", Path: "/v1/users", Permission: "user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getUser", Owner: "kernel", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
@@ -9863,6 +10717,38 @@ type RevokeOrganizationModelInput struct {
 	Tenant       string // path
 }
 
+// ListOrganizationOAuthApplicationsInput is the input of listOrganizationOAuthApplications.
+type ListOrganizationOAuthApplicationsInput struct {
+	Organization string // path
+}
+
+// GetOrganizationOAuthApplicationInput is the input of getOrganizationOAuthApplication.
+type GetOrganizationOAuthApplicationInput struct {
+	Organization string // path
+	Name         string // path
+}
+
+// PutOrganizationOAuthApplicationInput is the input of putOrganizationOAuthApplication.
+type PutOrganizationOAuthApplicationInput struct {
+	Organization string // path
+	Name         string // path
+	Body         OrganizationOAuthApplicationPut
+}
+
+// DeleteOrganizationOAuthApplicationInput is the input of deleteOrganizationOAuthApplication.
+type DeleteOrganizationOAuthApplicationInput struct {
+	Organization string // path
+	Name         string // path
+}
+
+// ListOrganizationOAuthApplicationConnectionsInput is the input of listOrganizationOAuthApplicationConnections.
+type ListOrganizationOAuthApplicationConnectionsInput struct {
+	Organization string // path
+	Name         string // path
+	Limit        int    // query; the zero value means absent
+	Cursor       string // query; the zero value means absent
+}
+
 // ListOrganizationPlatformLimitsInput is the input of listOrganizationPlatformLimits.
 type ListOrganizationPlatformLimitsInput struct {
 	Organization string // path
@@ -9997,6 +10883,39 @@ type UpdateOrganizationTenantInput struct {
 	Organization string // path
 	Tenant       string // path
 	Body         OrganizationTenantUpdate
+}
+
+// ListOrganizationTenantConnectionsInput is the input of listOrganizationTenantConnections.
+type ListOrganizationTenantConnectionsInput struct {
+	Organization string           // path
+	Tenant       string           // path
+	Limit        int              // query; the zero value means absent
+	Cursor       string           // query; the zero value means absent
+	Sort         NamedSort        // query; the zero value means absent
+	Status       ConnectionStatus // query; the zero value means absent
+}
+
+// GetOrganizationTenantConnectionInput is the input of getOrganizationTenantConnection.
+type GetOrganizationTenantConnectionInput struct {
+	Organization string // path
+	Tenant       string // path
+	Connection   string // path
+}
+
+// DisableOrganizationTenantConnectionInput is the input of disableOrganizationTenantConnection.
+type DisableOrganizationTenantConnectionInput struct {
+	Organization string // path
+	Tenant       string // path
+	Connection   string // path
+	Body         RequiredReason
+}
+
+// RevokeOrganizationTenantConnectionInput is the input of revokeOrganizationTenantConnection.
+type RevokeOrganizationTenantConnectionInput struct {
+	Organization string // path
+	Tenant       string // path
+	Connection   string // path
+	Body         RequiredReason
 }
 
 // ListOrganizationTenantCredentialsInput is the input of listOrganizationTenantCredentials.
@@ -10545,6 +11464,35 @@ type DeleteEndpointInput struct {
 type ListBuiltinRolesInput struct {
 }
 
+// ListTenantConnectionsInput is the input of listTenantConnections.
+type ListTenantConnectionsInput struct {
+	Tenant string           // path
+	Limit  int              // query; the zero value means absent
+	Cursor string           // query; the zero value means absent
+	Sort   NamedSort        // query; the zero value means absent
+	Status ConnectionStatus // query; the zero value means absent
+}
+
+// GetTenantConnectionInput is the input of getTenantConnection.
+type GetTenantConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+}
+
+// DisableTenantConnectionInput is the input of disableTenantConnection.
+type DisableTenantConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+	Body       RequiredReason
+}
+
+// RevokeTenantConnectionInput is the input of revokeTenantConnection.
+type RevokeTenantConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+	Body       RequiredReason
+}
+
 // ListTenantCredentialsInput is the input of listTenantCredentials.
 type ListTenantCredentialsInput struct {
 	Tenant   string          // path
@@ -10670,6 +11618,79 @@ type GetCapabilityInput struct {
 	Tenant   string // path
 	Provider string // query; the zero value means absent
 	Model    string // query; the zero value means absent
+}
+
+// ListConnectionCallsInput is the input of listConnectionCalls.
+type ListConnectionCallsInput struct {
+	Tenant         string // path
+	Limit          int    // query; the zero value means absent
+	Cursor         string // query; the zero value means absent
+	From           string // query; the zero value means absent
+	To             string // query; the zero value means absent
+	Connection     string // query; the zero value means absent
+	ServiceAccount string // query; the zero value means absent
+	RequestID      string // query; the zero value means absent
+}
+
+// ListConnectionsInput is the input of listConnections.
+type ListConnectionsInput struct {
+	Tenant string           // path
+	Limit  int              // query; the zero value means absent
+	Cursor string           // query; the zero value means absent
+	Sort   NamedSort        // query; the zero value means absent
+	Status ConnectionStatus // query; the zero value means absent
+}
+
+// CreateConnectionInput is the input of createConnection.
+type CreateConnectionInput struct {
+	Tenant         string // path
+	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
+	Body           ConnectionCreate
+}
+
+// GetConnectionInput is the input of getConnection.
+type GetConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+}
+
+// UpdateConnectionInput is the input of updateConnection.
+type UpdateConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+	Body       ConnectionUpdate
+}
+
+// DeleteConnectionInput is the input of deleteConnection.
+type DeleteConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+}
+
+// StartConnectionConsentInput is the input of startConnectionConsent.
+type StartConnectionConsentInput struct {
+	Tenant     string // path
+	Connection string // path
+	Body       ConnectionConsentStart
+}
+
+// RevokeConnectionConsentInput is the input of revokeConnectionConsent.
+type RevokeConnectionConsentInput struct {
+	Tenant     string // path
+	Connection string // path
+}
+
+// WriteConnectionCredentialInput is the input of writeConnectionCredential.
+type WriteConnectionCredentialInput struct {
+	Tenant     string // path
+	Connection string // path
+	Body       ConnectionSecret
+}
+
+// RevokeConnectionCredentialInput is the input of revokeConnectionCredential.
+type RevokeConnectionCredentialInput struct {
+	Tenant     string // path
+	Connection string // path
 }
 
 // ListCredentialsInput is the input of listCredentials.
@@ -11011,6 +12032,11 @@ type ListTenantModelsInput struct {
 	Limit    int    // query; the zero value means absent
 	Cursor   string // query; the zero value means absent
 	Provider string // query; the zero value means absent
+}
+
+// ListTenantOAuthApplicationsInput is the input of listTenantOAuthApplications.
+type ListTenantOAuthApplicationsInput struct {
+	Tenant string // path
 }
 
 // ListTenantOrganizationLimitsInput is the input of listTenantOrganizationLimits.
@@ -11724,6 +12750,58 @@ type KernelServer interface {
 	UnlockUser(ctx context.Context, in UnlockUserInput) (*User, error)
 }
 
+// CredentialBrokerServer is implemented by the handlers of the operations that credential-broker owns: one method per operation.
+type CredentialBrokerServer interface {
+	// ListOrganizationOAuthApplications: GET /v1/organizations/{organization}/oauth-applications. List the OAuth applications of the organization, by name
+	ListOrganizationOAuthApplications(ctx context.Context, in ListOrganizationOAuthApplicationsInput) (*OrganizationOAuthApplicationList, error)
+	// GetOrganizationOAuthApplication: GET /v1/organizations/{organization}/oauth-applications/{name}. Read an OAuth application of the organization
+	GetOrganizationOAuthApplication(ctx context.Context, in GetOrganizationOAuthApplicationInput) (*OrganizationOAuthApplication, error)
+	// PutOrganizationOAuthApplication: PUT /v1/organizations/{organization}/oauth-applications/{name}. Register or replace an OAuth application of the organization
+	PutOrganizationOAuthApplication(ctx context.Context, in PutOrganizationOAuthApplicationInput) (*OrganizationOAuthApplication, error)
+	// DeleteOrganizationOAuthApplication: DELETE /v1/organizations/{organization}/oauth-applications/{name}. Delete an OAuth application of the organization and its client secret
+	DeleteOrganizationOAuthApplication(ctx context.Context, in DeleteOrganizationOAuthApplicationInput) (*NoContent, error)
+	// ListOrganizationOAuthApplicationConnections: GET /v1/organizations/{organization}/oauth-applications/{name}/connections. List the connections of the organization's tenants that use an application
+	ListOrganizationOAuthApplicationConnections(ctx context.Context, in ListOrganizationOAuthApplicationConnectionsInput) (*OAuthApplicationConnectionList, error)
+	// ListOrganizationTenantConnections: GET /v1/organizations/{organization}/tenants/{tenant}/connections. List the connections of a tenant of the organization (metadata)
+	ListOrganizationTenantConnections(ctx context.Context, in ListOrganizationTenantConnectionsInput) (*ConnectionList, error)
+	// GetOrganizationTenantConnection: GET /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}. Read a connection of a tenant of the organization (metadata)
+	GetOrganizationTenantConnection(ctx context.Context, in GetOrganizationTenantConnectionInput) (*Connection, error)
+	// DisableOrganizationTenantConnection: POST /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/disable. Disable a connection of a tenant of the organization
+	DisableOrganizationTenantConnection(ctx context.Context, in DisableOrganizationTenantConnectionInput) (*Connection, error)
+	// RevokeOrganizationTenantConnection: POST /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/revoke. Revoke what a connection of a tenant of the organization holds
+	RevokeOrganizationTenantConnection(ctx context.Context, in RevokeOrganizationTenantConnectionInput) (*Connection, error)
+	// ListTenantConnections: GET /v1/tenant-connections/{tenant}. List the connections of a tenant as a platform administrator (metadata)
+	ListTenantConnections(ctx context.Context, in ListTenantConnectionsInput) (*ConnectionList, error)
+	// GetTenantConnection: GET /v1/tenant-connections/{tenant}/{connection}. Read a connection of a tenant as a platform administrator (metadata)
+	GetTenantConnection(ctx context.Context, in GetTenantConnectionInput) (*Connection, error)
+	// DisableTenantConnection: POST /v1/tenant-connections/{tenant}/{connection}/disable. Disable a connection of a tenant as a platform administrator
+	DisableTenantConnection(ctx context.Context, in DisableTenantConnectionInput) (*Connection, error)
+	// RevokeTenantConnection: POST /v1/tenant-connections/{tenant}/{connection}/revoke. Revoke what a connection of a tenant as a platform administrator holds
+	RevokeTenantConnection(ctx context.Context, in RevokeTenantConnectionInput) (*Connection, error)
+	// ListConnectionCalls: GET /v1/tenants/{tenant}/connection-calls. List the records of the calls made through the tenant's connections, newest first
+	ListConnectionCalls(ctx context.Context, in ListConnectionCallsInput) (*ConnectionCallList, error)
+	// ListConnections: GET /v1/tenants/{tenant}/connections. List the connections of a tenant
+	ListConnections(ctx context.Context, in ListConnectionsInput) (*ConnectionList, error)
+	// CreateConnection: POST /v1/tenants/{tenant}/connections. Create a connection to an external API
+	CreateConnection(ctx context.Context, in CreateConnectionInput) (*Connection, error)
+	// GetConnection: GET /v1/tenants/{tenant}/connections/{connection}. Read a connection
+	GetConnection(ctx context.Context, in GetConnectionInput) (*Connection, error)
+	// UpdateConnection: PATCH /v1/tenants/{tenant}/connections/{connection}. Change a connection
+	UpdateConnection(ctx context.Context, in UpdateConnectionInput) (*Connection, error)
+	// DeleteConnection: DELETE /v1/tenants/{tenant}/connections/{connection}. Delete a connection and its credential
+	DeleteConnection(ctx context.Context, in DeleteConnectionInput) (*Connection, error)
+	// StartConnectionConsent: POST /v1/tenants/{tenant}/connections/{connection}/consent. Start a consent and get the address that the person opens
+	StartConnectionConsent(ctx context.Context, in StartConnectionConsentInput) (*ConnectionConsent, error)
+	// RevokeConnectionConsent: DELETE /v1/tenants/{tenant}/connections/{connection}/consent. Revoke the consent of a connection
+	RevokeConnectionConsent(ctx context.Context, in RevokeConnectionConsentInput) (*ConnectionConsentRevoked, error)
+	// WriteConnectionCredential: PUT /v1/tenants/{tenant}/connections/{connection}/credential. Write or replace the credential of a connection
+	WriteConnectionCredential(ctx context.Context, in WriteConnectionCredentialInput) (*Connection, error)
+	// RevokeConnectionCredential: DELETE /v1/tenants/{tenant}/connections/{connection}/credential. Revoke the credential of a connection
+	RevokeConnectionCredential(ctx context.Context, in RevokeConnectionCredentialInput) (*Connection, error)
+	// ListTenantOAuthApplications: GET /v1/tenants/{tenant}/oauth-applications. List the OAuth applications that the tenant's connections can name
+	ListTenantOAuthApplications(ctx context.Context, in ListTenantOAuthApplicationsInput) (*TenantOAuthApplicationList, error)
+}
+
 // LlmGatewayServer is implemented by the handlers of the operations that llm-gateway owns: one method per operation.
 type LlmGatewayServer interface {
 	// ListModels: GET /v1/models. List the models of the catalogue
@@ -11913,6 +12991,7 @@ type LlmGatewayServer interface {
 // Server is implemented by the handlers of the administration API: the servers of every owner.
 type Server interface {
 	KernelServer
+	CredentialBrokerServer
 	LlmGatewayServer
 }
 
@@ -12385,7 +13464,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re32.MatchString(in.Action) {
+			if in.Action != "" && !re33.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -12394,7 +13473,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re33.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re34.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -12421,7 +13500,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re34.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re35.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -12436,7 +13515,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.RequestID = v
 			}
-			if in.RequestID != "" && !re35.MatchString(in.RequestID) {
+			if in.RequestID != "" && !re10.MatchString(in.RequestID) {
 				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 			}
 			if len(errs) > 0 {
@@ -13754,7 +14833,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Username = v
 			}
-			if in.Username != "" && !re14.MatchString(in.Username) {
+			if in.Username != "" && !re15.MatchString(in.Username) {
 				errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 			}
 			if len(errs) > 0 {
@@ -14079,7 +15158,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re32.MatchString(in.Action) {
+			if in.Action != "" && !re33.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -14088,7 +15167,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re33.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re34.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -14115,7 +15194,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re34.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re35.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -14130,7 +15209,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.RequestID = v
 			}
-			if in.RequestID != "" && !re35.MatchString(in.RequestID) {
+			if in.RequestID != "" && !re10.MatchString(in.RequestID) {
 				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 			}
 			if len(errs) > 0 {
@@ -15248,7 +16327,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re32.MatchString(in.Action) {
+			if in.Action != "" && !re33.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -15257,7 +16336,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re33.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re34.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -15284,7 +16363,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re34.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re35.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -15299,7 +16378,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.RequestID = v
 			}
-			if in.RequestID != "" && !re35.MatchString(in.RequestID) {
+			if in.RequestID != "" && !re10.MatchString(in.RequestID) {
 				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 			}
 			if v, ok := q["support_action_id"]; ok {
@@ -15798,7 +16877,7 @@ func KernelRoutes(s KernelServer) Routes {
 			for _, v := range ql["type"] {
 				in.Type = append(in.Type, EventType(v))
 				if !EventType(v).Valid() {
-					errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
+					errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1"})
 				}
 			}
 			if len(in.Type) > 16 {
@@ -15867,7 +16946,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Username = v
 			}
-			if in.Username != "" && !re14.MatchString(in.Username) {
+			if in.Username != "" && !re15.MatchString(in.Username) {
 				errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 			}
 			if len(errs) > 0 {
@@ -17052,7 +18131,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Username = v
 			}
-			if in.Username != "" && !re14.MatchString(in.Username) {
+			if in.Username != "" && !re15.MatchString(in.Username) {
 				errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 			}
 			if len(errs) > 0 {
@@ -17232,6 +18311,710 @@ func KernelRoutes(s KernelServer) Routes {
 				return
 			}
 			out, err := s.UnlockUser(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+	}}
+}
+
+// CredentialBrokerRoutes returns the routes of the operations that credential-broker owns, over their server.
+func CredentialBrokerRoutes(s CredentialBrokerServer) Routes {
+	return Routes{owner: "credential-broker", fns: map[string]routeFunc{
+		"listOrganizationOAuthApplications": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationOAuthApplicationsInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.ListOrganizationOAuthApplications(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getOrganizationOAuthApplication": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationOAuthApplicationInput
+			in.Organization = params["organization"]
+			in.Name = params["name"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationOAuthApplication(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"putOrganizationOAuthApplication": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in PutOrganizationOAuthApplicationInput
+			in.Organization = params["organization"]
+			in.Name = params["name"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.Body.Enabled = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationOAuthApplicationPut, nestedOrganizationOAuthApplicationPut, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.PutOrganizationOAuthApplication(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteOrganizationOAuthApplication": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteOrganizationOAuthApplicationInput
+			in.Organization = params["organization"]
+			in.Name = params["name"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteOrganizationOAuthApplication(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			_ = out
+			writeNoContent(w)
+		},
+		"listOrganizationOAuthApplicationConnections": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationOAuthApplicationConnectionsInput
+			in.Organization = params["organization"]
+			in.Name = params["name"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListOrganizationOAuthApplicationConnections(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listOrganizationTenantConnections": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationTenantConnectionsInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "status")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
+			}
+			if v, ok := q["status"]; ok {
+				in.Status = ConnectionStatus(v)
+			}
+			if in.Status != "" && !in.Status.Valid() {
+				errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing, consent_required"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListOrganizationTenantConnections(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getOrganizationTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationTenantConnectionInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"disableOrganizationTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DisableOrganizationTenantConnectionInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.DisableOrganizationTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeOrganizationTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeOrganizationTenantConnectionInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RevokeOrganizationTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listTenantConnections": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantConnectionsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "status")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
+			}
+			if v, ok := q["status"]; ok {
+				in.Status = ConnectionStatus(v)
+			}
+			if in.Status != "" && !in.Status.Valid() {
+				errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing, consent_required"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListTenantConnections(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetTenantConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"disableTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DisableTenantConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.DisableTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeTenantConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeTenantConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RevokeTenantConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listConnectionCalls": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListConnectionCallsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "from", "to", "connection", "service_account", "request_id")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if v, ok := q["from"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+				}
+				in.From = v
+			}
+			if runeCount(in.From) > 64 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
+			}
+			if v, ok := q["to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+				}
+				in.To = v
+			}
+			if runeCount(in.To) > 64 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
+			}
+			if v, ok := q["connection"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "connection", Message: "must not be empty"})
+				}
+				in.Connection = v
+			}
+			if in.Connection != "" && !re9.MatchString(in.Connection) {
+				errs = append(errs, FieldError{Field: "connection", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+			}
+			if v, ok := q["service_account"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "service_account", Message: "must not be empty"})
+				}
+				in.ServiceAccount = v
+			}
+			if in.ServiceAccount != "" && !re2.MatchString(in.ServiceAccount) {
+				errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+			}
+			if v, ok := q["request_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "request_id", Message: "must not be empty"})
+				}
+				in.RequestID = v
+			}
+			if in.RequestID != "" && !re10.MatchString(in.RequestID) {
+				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListConnectionCalls(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listConnections": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListConnectionsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "status")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
+			}
+			if v, ok := q["status"]; ok {
+				in.Status = ConnectionStatus(v)
+			}
+			if in.Status != "" && !in.Status.Valid() {
+				errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing, consent_required"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListConnections(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateConnectionInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			in.Body.Enabled = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredConnectionCreate, nestedConnectionCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredConnectionUpdate, nestedConnectionUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"startConnectionConsent": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in StartConnectionConsentInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredConnectionConsentStart, nestedConnectionConsentStart, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.StartConnectionConsent(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeConnectionConsent": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeConnectionConsentInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.RevokeConnectionConsent(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"writeConnectionCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in WriteConnectionCredentialInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredConnectionSecret, nestedConnectionSecret, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.WriteConnectionCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeConnectionCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeConnectionCredentialInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.RevokeConnectionCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listTenantOAuthApplications": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantOAuthApplicationsInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.ListTenantOAuthApplications(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -20088,6 +21871,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 func allRoutes(s Server) []Routes {
 	return []Routes{
 		KernelRoutes(s),
+		CredentialBrokerRoutes(s),
 		LlmGatewayRoutes(s),
 	}
 }
@@ -20789,6 +22573,62 @@ func (c *Client) RevokeOrganizationModel(ctx context.Context, in RevokeOrganizat
 	return &out, nil
 }
 
+// ListOrganizationOAuthApplications calls GET /v1/organizations/{organization}/oauth-applications. List the OAuth applications of the organization, by name
+func (c *Client) ListOrganizationOAuthApplications(ctx context.Context, in ListOrganizationOAuthApplicationsInput) (*OrganizationOAuthApplicationList, error) {
+	q := url.Values{}
+	var out OrganizationOAuthApplicationList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/oauth-applications", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetOrganizationOAuthApplication calls GET /v1/organizations/{organization}/oauth-applications/{name}. Read an OAuth application of the organization
+func (c *Client) GetOrganizationOAuthApplication(ctx context.Context, in GetOrganizationOAuthApplicationInput) (*OrganizationOAuthApplication, error) {
+	q := url.Values{}
+	var out OrganizationOAuthApplication
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/oauth-applications/"+url.PathEscape(in.Name)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PutOrganizationOAuthApplication calls PUT /v1/organizations/{organization}/oauth-applications/{name}. Register or replace an OAuth application of the organization
+func (c *Client) PutOrganizationOAuthApplication(ctx context.Context, in PutOrganizationOAuthApplicationInput) (*OrganizationOAuthApplication, error) {
+	q := url.Values{}
+	var out OrganizationOAuthApplication
+	if err := c.do(ctx, "PUT", "/v1/organizations/"+url.PathEscape(in.Organization)+"/oauth-applications/"+url.PathEscape(in.Name)+"", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteOrganizationOAuthApplication calls DELETE /v1/organizations/{organization}/oauth-applications/{name}. Delete an OAuth application of the organization and its client secret
+func (c *Client) DeleteOrganizationOAuthApplication(ctx context.Context, in DeleteOrganizationOAuthApplicationInput) (*NoContent, error) {
+	q := url.Values{}
+	var out NoContent
+	if err := c.do(ctx, "DELETE", "/v1/organizations/"+url.PathEscape(in.Organization)+"/oauth-applications/"+url.PathEscape(in.Name)+"", q, nil, 204, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListOrganizationOAuthApplicationConnections calls GET /v1/organizations/{organization}/oauth-applications/{name}/connections. List the connections of the organization's tenants that use an application
+func (c *Client) ListOrganizationOAuthApplicationConnections(ctx context.Context, in ListOrganizationOAuthApplicationConnectionsInput) (*OAuthApplicationConnectionList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	var out OAuthApplicationConnectionList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/oauth-applications/"+url.PathEscape(in.Name)+"/connections", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListOrganizationPlatformLimits calls GET /v1/organizations/{organization}/platform-limits. List the ceilings the platform sets for the organization
 func (c *Client) ListOrganizationPlatformLimits(ctx context.Context, in ListOrganizationPlatformLimitsInput) (*PlatformLimitList, error) {
 	q := url.Values{}
@@ -21041,6 +22881,58 @@ func (c *Client) UpdateOrganizationTenant(ctx context.Context, in UpdateOrganiza
 	q := url.Values{}
 	var out OrganizationTenant
 	if err := c.do(ctx, "PATCH", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListOrganizationTenantConnections calls GET /v1/organizations/{organization}/tenants/{tenant}/connections. List the connections of a tenant of the organization (metadata)
+func (c *Client) ListOrganizationTenantConnections(ctx context.Context, in ListOrganizationTenantConnectionsInput) (*ConnectionList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	if in.Sort != "" {
+		q.Set("sort", string(in.Sort))
+	}
+	if in.Status != "" {
+		q.Set("status", string(in.Status))
+	}
+	var out ConnectionList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/connections", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetOrganizationTenantConnection calls GET /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}. Read a connection of a tenant of the organization (metadata)
+func (c *Client) GetOrganizationTenantConnection(ctx context.Context, in GetOrganizationTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DisableOrganizationTenantConnection calls POST /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/disable. Disable a connection of a tenant of the organization
+func (c *Client) DisableOrganizationTenantConnection(ctx context.Context, in DisableOrganizationTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/disable", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RevokeOrganizationTenantConnection calls POST /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/revoke. Revoke what a connection of a tenant of the organization holds
+func (c *Client) RevokeOrganizationTenantConnection(ctx context.Context, in RevokeOrganizationTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/revoke", q, &in.Body, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -22137,6 +24029,58 @@ func (c *Client) ListBuiltinRoles(ctx context.Context, in ListBuiltinRolesInput)
 	return &out, nil
 }
 
+// ListTenantConnections calls GET /v1/tenant-connections/{tenant}. List the connections of a tenant as a platform administrator (metadata)
+func (c *Client) ListTenantConnections(ctx context.Context, in ListTenantConnectionsInput) (*ConnectionList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	if in.Sort != "" {
+		q.Set("sort", string(in.Sort))
+	}
+	if in.Status != "" {
+		q.Set("status", string(in.Status))
+	}
+	var out ConnectionList
+	if err := c.do(ctx, "GET", "/v1/tenant-connections/"+url.PathEscape(in.Tenant)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetTenantConnection calls GET /v1/tenant-connections/{tenant}/{connection}. Read a connection of a tenant as a platform administrator (metadata)
+func (c *Client) GetTenantConnection(ctx context.Context, in GetTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "GET", "/v1/tenant-connections/"+url.PathEscape(in.Tenant)+"/"+url.PathEscape(in.Connection)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DisableTenantConnection calls POST /v1/tenant-connections/{tenant}/{connection}/disable. Disable a connection of a tenant as a platform administrator
+func (c *Client) DisableTenantConnection(ctx context.Context, in DisableTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "POST", "/v1/tenant-connections/"+url.PathEscape(in.Tenant)+"/"+url.PathEscape(in.Connection)+"/disable", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RevokeTenantConnection calls POST /v1/tenant-connections/{tenant}/{connection}/revoke. Revoke what a connection of a tenant as a platform administrator holds
+func (c *Client) RevokeTenantConnection(ctx context.Context, in RevokeTenantConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "POST", "/v1/tenant-connections/"+url.PathEscape(in.Tenant)+"/"+url.PathEscape(in.Connection)+"/revoke", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListTenantCredentials calls GET /v1/tenant-credentials/{tenant}. List the credentials of a tenant as a platform administrator (metadata)
 func (c *Client) ListTenantCredentials(ctx context.Context, in ListTenantCredentialsInput) (*CredentialList, error) {
 	q := url.Values{}
@@ -22401,6 +24345,143 @@ func (c *Client) GetCapability(ctx context.Context, in GetCapabilityInput) (*Cap
 	}
 	var out Capability
 	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/capability", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListConnectionCalls calls GET /v1/tenants/{tenant}/connection-calls. List the records of the calls made through the tenant's connections, newest first
+func (c *Client) ListConnectionCalls(ctx context.Context, in ListConnectionCallsInput) (*ConnectionCallList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	if in.From != "" {
+		q.Set("from", string(in.From))
+	}
+	if in.To != "" {
+		q.Set("to", string(in.To))
+	}
+	if in.Connection != "" {
+		q.Set("connection", string(in.Connection))
+	}
+	if in.ServiceAccount != "" {
+		q.Set("service_account", string(in.ServiceAccount))
+	}
+	if in.RequestID != "" {
+		q.Set("request_id", string(in.RequestID))
+	}
+	var out ConnectionCallList
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connection-calls", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListConnections calls GET /v1/tenants/{tenant}/connections. List the connections of a tenant
+func (c *Client) ListConnections(ctx context.Context, in ListConnectionsInput) (*ConnectionList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	if in.Sort != "" {
+		q.Set("sort", string(in.Sort))
+	}
+	if in.Status != "" {
+		q.Set("status", string(in.Status))
+	}
+	var out ConnectionList
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateConnection calls POST /v1/tenants/{tenant}/connections. Create a connection to an external API
+func (c *Client) CreateConnection(ctx context.Context, in CreateConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var hdr map[string]string
+	if in.IdempotencyKey != "" {
+		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
+	}
+	var out Connection
+	if err := c.do(ctx, "POST", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections", q, &in.Body, 201, &out, hdr); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetConnection calls GET /v1/tenants/{tenant}/connections/{connection}. Read a connection
+func (c *Client) GetConnection(ctx context.Context, in GetConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateConnection calls PATCH /v1/tenants/{tenant}/connections/{connection}. Change a connection
+func (c *Client) UpdateConnection(ctx context.Context, in UpdateConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "PATCH", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteConnection calls DELETE /v1/tenants/{tenant}/connections/{connection}. Delete a connection and its credential
+func (c *Client) DeleteConnection(ctx context.Context, in DeleteConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "DELETE", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StartConnectionConsent calls POST /v1/tenants/{tenant}/connections/{connection}/consent. Start a consent and get the address that the person opens
+func (c *Client) StartConnectionConsent(ctx context.Context, in StartConnectionConsentInput) (*ConnectionConsent, error) {
+	q := url.Values{}
+	var out ConnectionConsent
+	if err := c.do(ctx, "POST", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/consent", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RevokeConnectionConsent calls DELETE /v1/tenants/{tenant}/connections/{connection}/consent. Revoke the consent of a connection
+func (c *Client) RevokeConnectionConsent(ctx context.Context, in RevokeConnectionConsentInput) (*ConnectionConsentRevoked, error) {
+	q := url.Values{}
+	var out ConnectionConsentRevoked
+	if err := c.do(ctx, "DELETE", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/consent", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// WriteConnectionCredential calls PUT /v1/tenants/{tenant}/connections/{connection}/credential. Write or replace the credential of a connection
+func (c *Client) WriteConnectionCredential(ctx context.Context, in WriteConnectionCredentialInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "PUT", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/credential", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RevokeConnectionCredential calls DELETE /v1/tenants/{tenant}/connections/{connection}/credential. Revoke the credential of a connection
+func (c *Client) RevokeConnectionCredential(ctx context.Context, in RevokeConnectionCredentialInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "DELETE", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/credential", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -23012,6 +25093,16 @@ func (c *Client) ListTenantModels(ctx context.Context, in ListTenantModelsInput)
 	}
 	var out TenantModelList
 	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/models", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListTenantOAuthApplications calls GET /v1/tenants/{tenant}/oauth-applications. List the OAuth applications that the tenant's connections can name
+func (c *Client) ListTenantOAuthApplications(ctx context.Context, in ListTenantOAuthApplicationsInput) (*TenantOAuthApplicationList, error) {
+	q := url.Values{}
+	var out TenantOAuthApplicationList
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/oauth-applications", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

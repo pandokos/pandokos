@@ -94,7 +94,7 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `idempotency_in_progress` | 409 | the first request with the key is still running (`Retry-After`) |
 | `idempotency_response_lost` | 409 | the first request succeeded and its response was not kept |
 | `internal` | 500 | an unexpected failure |
-| `unavailable` | 503 | the database cannot be reached |
+| `unavailable` | 503 | the database cannot be reached, or it ended the transaction to resolve a deadlock: nothing was written, repeat the request |
 
 ## Users, sessions and members (sprint 4.2)
 
@@ -121,7 +121,7 @@ The behaviour that the schemas cannot say, and the settings behind it, are in th
 ## Roles and support actions (sprint 4.3)
 
 Sixteen operations are added. `listPermissions` (`GET /v1/permissions`) and `listBuiltinRoles`
-(`GET /v1/roles`) return the catalogue and the ten built-in roles to any authenticated caller
+(`GET /v1/roles`) return the catalogue and the fourteen built-in roles to any authenticated caller
 (`identity:read`). A tenant's custom roles are `listRoles`, `getRole` (`role:read`), `createRole`,
 `updateRole`, `deactivateRole`, `activateRole` (`role:write`) and `deleteRole` (`role:delete`), under
 `/v1/tenants/{tenant}/roles`, a role addressed by its name. `deleteRole` answers `204` and
@@ -610,6 +610,78 @@ else; no flag or variable holds it. `create` takes the label as an argument and 
 description (an absent `--description` leaves it alone). `key create --credential ID` pins a virtual key.
 List commands take
 `--state`, `--sort`, `--limit`, `--cursor` and `--all`.
+
+### Connections
+
+A connection is the definition of an external API that a tenant calls through the credential broker. The
+operations are under `/v1/tenants/{tenant}/connections`; `{connection}` is the name, which never changes.
+The credential is written with its own call, is never returned by any operation, and is discarded by a change
+of `base_url`, `private` or `scheme`. `createConnection` answers `upgrade_pending` until an upgrade to schema
+28 is declared complete. An `access` other than nobody needs the caller to hold `connection:use`.
+
+| Operation | Method and path | Permission |
+|---|---|---|
+| `listConnections` | `GET /v1/tenants/{tenant}/connections` | `connection:read` |
+| `createConnection` | `POST /v1/tenants/{tenant}/connections` | `connection:write` |
+| `getConnection` | `GET .../connections/{connection}` | `connection:read` |
+| `updateConnection` | `PATCH .../connections/{connection}` | `connection:write` |
+| `deleteConnection` | `DELETE .../connections/{connection}` | `connection:delete` |
+| `writeConnectionCredential` | `PUT .../connections/{connection}/credential` | `connection:rotate` |
+| `revokeConnectionCredential` | `DELETE .../connections/{connection}/credential` | `connection:delete` |
+| `startConnectionConsent` | `POST .../connections/{connection}/consent` | `connection:rotate` |
+| `revokeConnectionConsent` | `DELETE .../connections/{connection}/consent` | `connection:delete` |
+
+| `listTenantOAuthApplications` | `GET /v1/tenants/{tenant}/oauth-applications` | `connection:read` |
+| `listConnectionCalls` | `GET /v1/tenants/{tenant}/connection-calls` | `connection_call:read` |
+
+`listConnectionCalls` lists the records of the brokered calls, newest first, 50 in a page by default and at most 200,
+with the optional filters `from` and `to` (`from` before `to`), `connection` (a name), `service_account` (an ID) and
+`request_id`; a cursor holds only with the filters it was issued for. The CLI is `pandokos connection calls`. A
+connection has the optional member `stopped` (`by`, `reason`, `at`) while the platform or the organization has stopped it;
+enabling it (`updateConnection`) removes it.
+
+The CLI has a command for each operation on a connection:
+`pandokos connection list|get|create|update|delete|set-credential|revoke-credential|consent|revoke-consent`;
+`pandokos connection applications` lists the OAuth applications that a connection of the tenant can name.
+
+A connection of type `oauth2_authorization_code` names an application and states no `base_url`: it shows the
+application's. It has no credential (`.../credential` answers `invalid_state`): a person consents at the address
+that `startConnectionConsent` answers, once, within ten minutes, and the connection is `consent_required` until
+then. Starting needs `credential-broker.oauth.public_origin`
+([configuration](../operations/configuration.md)).
+The [connections guide](../operations/connections.md) describes the members, the rules and the errors.
+
+An **OAuth application** is what an organization registered at an external service: one API, with one set of
+scopes, for every tenant. The organization manages it under `/v1/organizations/{organization}/oauth-applications`;
+`client_secret` is write-only. The CLI has
+`pandokos organization oauth-application list|get|set|delete`; `set` reads the secret from
+`--client-secret-file FILE` or standard input.
+
+| Operation | Method and path | Permission |
+|---|---|---|
+| `listOrganizationOAuthApplications` | `GET /v1/organizations/{organization}/oauth-applications` | `organization_oauth_application:read` |
+| `getOrganizationOAuthApplication` | `GET .../oauth-applications/{name}` | `organization_oauth_application:read` |
+| `putOrganizationOAuthApplication` | `PUT .../oauth-applications/{name}` | `organization_oauth_application:write` |
+| `deleteOrganizationOAuthApplication` | `DELETE .../oauth-applications/{name}` | `organization_oauth_application:write` |
+| `listOrganizationOAuthApplicationConnections` | `GET .../oauth-applications/{name}/connections` | `organization_connection:read` |
+
+The **oversight** of connections belongs to the platform and to the organization of a tenant. Each operation answers the
+representation a tenant reads and accepts no secret; the four changes need a reason. A connection of an application
+also answers `service_revocation` to a revocation (`queued`, `not_configured`, `nothing_to_revoke`, or `not_sent` when
+the tenant is not active). A tenant being deleted answers `409 invalid_state` to a change, a deleted or foreign one
+`404`. The CLI has `tenant-connection list|get|disable|revoke`, `organization-connection list|get|disable|revoke` and
+`organization oauth-application connections`.
+
+| Operation | Method and path | Permission |
+|---|---|---|
+| `listTenantConnections` | `GET /v1/tenant-connections/{tenant}` | `tenant_connection:read` |
+| `getTenantConnection` | `GET /v1/tenant-connections/{tenant}/{connection}` | `tenant_connection:read` |
+| `disableTenantConnection` | `POST /v1/tenant-connections/{tenant}/{connection}/disable` | `tenant_connection:revoke` |
+| `revokeTenantConnection` | `POST /v1/tenant-connections/{tenant}/{connection}/revoke` | `tenant_connection:revoke` |
+| `listOrganizationTenantConnections` | `GET /v1/organizations/{organization}/tenants/{tenant}/connections` | `organization_connection:read` |
+| `getOrganizationTenantConnection` | `GET .../connections/{connection}` | `organization_connection:read` |
+| `disableOrganizationTenantConnection` | `POST .../connections/{connection}/disable` | `organization_connection:revoke` |
+| `revokeOrganizationTenantConnection` | `POST .../connections/{connection}/revoke` | `organization_connection:revoke` |
 
 ### Token issuers and subject mappings
 

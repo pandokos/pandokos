@@ -359,18 +359,34 @@ func checkSecrets(dir string, m *Manifest, keys *vault.MoveKeys, datas map[strin
 }
 
 // organizationSecrets are the sealed secrets the organization owns: the files that hold them, the positions of a secret and
-// of its key version in a row, and the purpose they are sealed for.
+// of its key version in a row, and the purpose they are sealed for: a constant, or for the secrets that modules own
+// the purpose and the record of the row.
 var organizationSecrets = []struct {
 	table     string
 	positions [][2]int
-	purpose   string
+	purpose   func(Row) (string, error)
 }{
-	{"organization_event_webhook", [][2]int{{3, 4}, {6, 7}}, vault.PurposeEventWebhook},
-	{"organization_signin_provider", [][2]int{{4, 5}}, purposeSigninProvider},
+	{"organization_event_webhook", [][2]int{{3, 4}, {6, 7}}, fixedPurpose(vault.PurposeEventWebhook)},
+	{"organization_signin_provider", [][2]int{{4, 5}}, fixedPurpose(purposeSigninProvider)},
+	{"organization_secret", [][2]int{{3, 4}}, recordPurposeOf},
+}
+
+func fixedPurpose(purpose string) func(Row) (string, error) {
+	return func(Row) (string, error) { return purpose, nil }
+}
+
+// recordPurposeOf is the purpose of a row of organization_secret: its purpose column and its identifier.
+func recordPurposeOf(r Row) (string, error) {
+	id, nullID, err := fieldText(r, columnOrganizationSecretID)
+	purpose, nullPurpose, perr := fieldText(r, columnOrganizationSecretPurpose)
+	if err != nil || perr != nil || nullID || nullPurpose {
+		return "", errors.New("a row of organization_secret.copy has no record or no purpose")
+	}
+	return purpose + "#" + id, nil
 }
 
 // checkOrganizationSecrets opens the secrets of an organization's file, at the positions given.
-func checkOrganizationSecrets(dir, table string, secrets [][2]int, purpose string, keys *vault.MoveKeys) (int, error) {
+func checkOrganizationSecrets(dir, table string, secrets [][2]int, purposeOf func(Row) (string, error), keys *vault.MoveKeys) (int, error) {
 	rs, err := ReadRows(dir, OrganizationTablePath(table))
 	if err != nil {
 		return 0, err
@@ -396,6 +412,10 @@ func checkOrganizationSecrets(dir, table string, secrets [][2]int, purpose strin
 			v, perr := strconv.ParseInt(kv, 10, 32)
 			if err != nil || null || perr != nil {
 				return 0, fmt.Errorf("a sealed secret of %s has no key version", table)
+			}
+			purpose, err := purposeOf(r)
+			if err != nil {
+				return 0, err
 			}
 			if err := keys.CheckSecret(purpose, int32(v), raw); err != nil {
 				return 0, fmt.Errorf("a sealed secret of %s does not open with the organization's key", table)

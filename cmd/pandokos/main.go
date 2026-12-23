@@ -30,14 +30,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, environ [
 		return runInit(ctx, args[1:], stdout, stderr, environ)
 	case "import-prices":
 		return runImportPrices(ctx, args[1:], stdout, stderr, environ)
-	case "whoami", "tenant", "service-account", "key", "platform-key", "credential", "tenant-credential",
+	case "whoami", "tenant", "service-account", "key", "platform-key", "credential", "tenant-credential", "connection",
 		"provider", "endpoint", "model", "price", "price-import", "tenant-model", "model-restriction", "capability", "usage",
 		"token-issuer", "subject-mapping", "platform-issuer", "limit", "platform-limit", "price-list",
 		"platform-user", "member", "permission", "role", "tenant-support", "support-action",
 		"audit", "platform-audit", "metadata-keys", "export", "apply", "kek-version", "tenant-export",
 		"event-destination", "event", "platform-event", "organization", "platform-service-account", "platform-subject-mapping",
 		"organization-service-account", "organization-issuer", "organization-subject-mapping", "organization-user",
-		"organization-support", "organization-credential", "platform":
+		"organization-support", "organization-credential", "tenant-connection", "organization-connection", "platform":
 		return runClient(ctx, args, stdout, stderr, environ)
 	case "organization-move":
 		return runOrganizationMove(ctx, args[1:], stdout, stderr, environ)

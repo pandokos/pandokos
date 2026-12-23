@@ -54,8 +54,9 @@ stay unique in the whole installation for now: a `409` on a name can reveal a na
 Who suspended a tenant matters. A tenant the organization suspended is reactivated by the organization. A tenant
 suspended by the platform (alone, or by suspending the organization) is not: the organization is answered
 `409 suspended_by_platform`, and the platform reactivates it. Any later change of state by someone else makes a
-suspension the platform's. The organization cancels a deletion it requested and not one the platform requested; after a
-cancelled deletion the tenant stays suspended. The deletion itself is the staged one of the
+suspension the platform's. The organization cancels a deletion it requested, with a key or as a signed-in user of the
+organization, whoever of the two asks, and not one the platform requested; after a cancelled deletion the tenant stays
+suspended. The deletion itself is the staged one of the
 [tenant deletion guide](tenant-deletion.md).
 
 ## 3. Suspending and deleting an organization
@@ -184,3 +185,18 @@ An organization registers one OpenID Connect provider for its people ([sign-in g
 and an installation with the transit provider can give it a key of its own in the key service
 ([external key guide, section 13](external-key.md#13-a-transit-key-for-each-organization)). Both follow the organization when it
 moves, and both are erased with it.
+
+## 11. OAuth applications
+
+An organization registers the applications it has at external services, one for each API and set of scopes, and its
+tenants connect to them with the consent of their people ([connections guide, section 2b](connections.md#2b-oauth-applications-of-an-organization)).
+The client secret is sealed under the organization's key. **Every tenant of the organization sees each application's
+name and may use it**; a customer that needs a registration of its own at the provider is an organization of its own.
+Connections belong to a tenant and applications to the organization: they are erased with it, move with it, and
+a change of their addresses or scopes ends every tenant's consents.
+
+The organization sees which connections of which tenants use an application
+(`pandokos organization oauth-application connections ORG NAME`), keeps its applications in its
+[document](declarative.md) without their secrets, and, with `organization_connection:read` and `revoke`, reads the
+connections of its tenants, stops one or revokes what it holds, with a reason the tenant reads
+([connections guide, oversight](connections.md#5b-oversight-by-the-platform-and-by-an-organization)).

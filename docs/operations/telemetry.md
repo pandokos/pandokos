@@ -63,6 +63,15 @@ authenticate produces no span and no header is read from it).
 | server | `POST /{provider}/v1/chat/completions` (the route label), server | the caller's trace when its `traceparent` is valid, else a new trace | the start of the request to its end |
 | provider | `<operation> <model>` (the catalogue model name), client | the server span | the call to the provider, to the end of the response body |
 
+A [brokered call](connections.md#10-calling-through-a-connection) has a server span,
+`<method> /-/connections/{connection}`, and a client span for the call to the external API. A call that had to obtain a
+token first has one more client span, named `POST`, with `http.request.method` only, child of the server span.
+
+The return of a consent has a server span `GET /-/oauth/callback`, with the constant path only (the query, which holds
+the state and the code, is never an attribute), and the exchange of the code a client span `POST` under it. It has no
+log line of its own: `pandokos.broker.consents` counts it and the audit log records it. A revocation sent by the
+gateway has no trace.
+
 Attributes, the complete list: only those the OpenTelemetry semantic conventions mark **Required**,
 nothing else. The server span follows the HTTP server span, the provider span the GenAI inference span
 (`gen_ai.client.inference`).

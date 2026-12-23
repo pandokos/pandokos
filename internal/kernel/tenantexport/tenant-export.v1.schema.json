@@ -194,6 +194,353 @@
       "pattern": "^[A-Za-z0-9_.:/-]{1,64}$",
       "type": "string"
     },
+    "Connection": {
+      "additionalProperties": false,
+      "properties": {
+        "access": {
+          "$ref": "#/$defs/ConnectionAccess"
+        },
+        "base_url": {
+          "description": "The base address of the external API in canonical form.",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "credential": {
+          "$ref": "#/$defs/ConnectionCredential"
+        },
+        "description": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "grant": {
+          "$ref": "#/$defs/ConnectionGrant"
+        },
+        "id": {
+          "$ref": "#/$defs/ID"
+        },
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "private": {
+          "description": "The connection reaches a private network of the installation and only that.",
+          "type": "boolean"
+        },
+        "scheme": {
+          "$ref": "#/$defs/ConnectionScheme"
+        },
+        "service_revocation": {
+          "$ref": "#/$defs/ConnectionServiceRevocation",
+          "description": "In the answer of a revocation by the platform or by the organization only"
+        },
+        "status": {
+          "$ref": "#/$defs/ConnectionStatus"
+        },
+        "stopped": {
+          "$ref": "#/$defs/ConnectionStop"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "base_url",
+        "private",
+        "enabled",
+        "scheme",
+        "access",
+        "status",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
+    "ConnectionAccess": {
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "description": "Every service account of the tenant may use the connection.",
+          "type": "boolean"
+        },
+        "service_accounts": {
+          "description": "The names of the service accounts that may use the connection; empty when all is true.",
+          "items": {
+            "$ref": "#/$defs/Name"
+          },
+          "maxItems": 200,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "all",
+        "service_accounts"
+      ],
+      "type": "object"
+    },
+    "ConnectionCall": {
+      "additionalProperties": false,
+      "properties": {
+        "actor_id": {
+          "description": "The service account that called.",
+          "type": "string"
+        },
+        "actor_name": {
+          "type": "string"
+        },
+        "connection_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "connection_name": {
+          "$ref": "#/$defs/Name"
+        },
+        "id": {
+          "$ref": "#/$defs/ID"
+        },
+        "key_id": {
+          "description": "The key, or the subject mapping of a token.",
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "started_at",
+        "request_id",
+        "connection_id",
+        "connection_name",
+        "actor_id",
+        "actor_name",
+        "key_id",
+        "method"
+      ],
+      "type": "object"
+    },
+    "ConnectionClientAuth": {
+      "description": "How the client presents itself to the token endpoint.",
+      "enum": [
+        "basic",
+        "post"
+      ],
+      "type": "string"
+    },
+    "ConnectionCredential": {
+      "additionalProperties": false,
+      "properties": {
+        "fingerprint": {
+          "description": "Keyed hash of the secret, 32 hexadecimal characters. Equal secrets of one tenant have equal fingerprints; it cannot be computed outside Pandokos.",
+          "type": "string"
+        },
+        "hint": {
+          "description": "The last four characters of the secret; empty when the secret is shorter than 16 characters.",
+          "type": "string"
+        },
+        "key_version": {
+          "description": "Version of the data key that the secret is sealed under.",
+          "type": "integer"
+        },
+        "written_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fingerprint",
+        "hint",
+        "key_version",
+        "written_at"
+      ],
+      "type": "object"
+    },
+    "ConnectionGrant": {
+      "additionalProperties": false,
+      "description": "What was obtained for a connection whose credential is renewed. No member holds a token.",
+      "properties": {
+        "access_token_expires_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "consented_at": {
+          "description": "When the person consented; oauth2_authorization_code only.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "failure": {
+          "$ref": "#/$defs/ConnectionGrantFailure"
+        },
+        "renewable": {
+          "description": "Another access token can be obtained.",
+          "type": "boolean"
+        },
+        "renewed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "scopes": {
+          "description": "The scopes the provider said it granted; those asked for when it said nothing.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "renewable"
+      ],
+      "type": "object"
+    },
+    "ConnectionGrantFailure": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "class": {
+          "description": "Why the last token request failed: invalid_client, refused, status, unreachable, answer or egress.",
+          "type": "string"
+        },
+        "retry_at": {
+          "description": "No token request is sent before this time.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "class",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ConnectionScheme": {
+      "additionalProperties": false,
+      "properties": {
+        "application": {
+          "$ref": "#/$defs/Name",
+          "description": "The name of the OAuth application of the organization; oauth2_authorization_code only."
+        },
+        "client_auth": {
+          "$ref": "#/$defs/ConnectionClientAuth"
+        },
+        "client_id": {
+          "description": "The identifier of the client, which is not a secret; oauth2_client_credentials only.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "header_name": {
+          "description": "The header that carries the credential; api_key_header only.",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "scopes": {
+          "description": "The scopes asked for; oauth2_client_credentials only.",
+          "items": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
+        "token_url": {
+          "description": "The token endpoint; http only for a private connection. oauth2_client_credentials only.",
+          "maxLength": 2048,
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/ConnectionSchemeType"
+        },
+        "username": {
+          "description": "The user name, which is not a secret; basic only.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "ConnectionSchemeType": {
+      "description": "How the credential is presented to the external API.",
+      "enum": [
+        "api_key_header",
+        "bearer",
+        "basic",
+        "oauth2_client_credentials",
+        "oauth2_authorization_code"
+      ],
+      "type": "string"
+    },
+    "ConnectionServiceRevocation": {
+      "description": "queued (the service is told in a moment), not_configured (the application has no revocation address), nothing_to_revoke, or not_sent (the tenant is not active, so the service was not told: revoke at the provider).",
+      "enum": [
+        "queued",
+        "not_configured",
+        "nothing_to_revoke",
+        "not_sent"
+      ],
+      "type": "string"
+    },
+    "ConnectionStatus": {
+      "description": "ready, no_credential, disabled, renewal_failing or consent_required. A client treats a value it does not know as not usable.",
+      "enum": [
+        "ready",
+        "no_credential",
+        "disabled",
+        "renewal_failing",
+        "consent_required"
+      ],
+      "type": "string"
+    },
+    "ConnectionStop": {
+      "additionalProperties": false,
+      "description": "Present while the connection is disabled by the platform or by the organization. Enabling the connection removes it.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/ConnectionStopper"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "by",
+        "reason",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ConnectionStopper": {
+      "description": "Who disabled a connection from outside its tenant.",
+      "enum": [
+        "platform",
+        "organization"
+      ],
+      "type": "string"
+    },
     "Credential": {
       "additionalProperties": false,
       "properties": {
@@ -1604,6 +1951,12 @@
     "audit_event": {
       "$ref": "#/$defs/AuditEvent"
     },
+    "connection": {
+      "$ref": "#/$defs/Connection"
+    },
+    "connection_call": {
+      "$ref": "#/$defs/ConnectionCall"
+    },
     "credential": {
       "$ref": "#/$defs/Credential"
     },
@@ -1722,7 +2075,9 @@
               "role",
               "support_action",
               "usage_record",
-              "audit_event"
+              "audit_event",
+              "connection",
+              "connection_call"
             ]
           },
           "name": {

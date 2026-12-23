@@ -21,6 +21,7 @@
 | Asset | Why it matters |
 |---|---|
 | Provider credentials of tenants | They are spendable money and access to the tenant's provider account. They cannot be recreated by the platform |
+| Credentials of connections, and the client secrets and tokens that renew them | They act as the tenant at an external service |
 | Tenant separation | One tenant must not see or affect another's configuration, usage or spend |
 | Usage ledger and audit log | They are the evidence for what was spent and for investigations |
 | A tenant's usage records, limit events and price lists | They describe what a tenant consumes and what it pays. Through the product only the tenant reads them: row-level security on their tables, tenant-scoped permissions that no platform role holds, no platform operation or definer function that returns them, and a request log and traces that hold no tenant data: no tenant or caller identifier, model, usage, cost or limit rule ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md), [ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md)). The platform sees operational indicators of the installation, with no tenant and no cost. The metrics are aggregates per installation, model and currency with no tenant, caller, key or request attribute; the one identifier is the provider credential ID on the counter of the provider's 429 answers, which leads to a tenant only through the audited `tenant_credential:read`; and where a single tenant uses a model or a currency, the total for it is that tenant's, a residual the operator accepts ([ADR 0062](../adr/0062-metrics-instruments-attributes-cardinality-and-scrape.md)) |
@@ -405,6 +406,12 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | `Host`, `Origin` and forwarding headers of the admin API | `admin` (`splitHost`, `expectedOrigin`, `sourceAddr`) | `admin.FuzzOrigin` |
 | Session cookie | `session.ParseToken` | `session.FuzzParseToken` |
 | Webhook URL given by a tenant | `outbox.ValidateURL` | `outbox.FuzzValidateURL` |
+| Base address of a connection, written by a tenant | `connection.CanonicalBaseURL` | `connection.FuzzCanonicalBaseURL` |
+| Header name of a connection's presentation scheme | `connection` (the canonical form of a scheme) | `connection.FuzzHeaderName` |
+| Token address of a connection, written by a tenant | `connection.CanonicalEndpointURL` | `connection.FuzzEndpointURL` |
+| Answer of a token endpoint | `oauth` (the reading of an answer) | `oauth.FuzzTokenAnswer` |
+| Path and query of a brokered call, written by a caller | `call.parseTarget` | `call.FuzzTarget` |
+| Query of the return of a consent, written by whoever reaches the address | `call.parseReturn` | `call.FuzzParseReturn` |
 | Address a name resolved to | `egress.Classify` | `egress.FuzzClassify` |
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |
 | Roles and grants (data of the database, reached by the API) | `authz` (`Effective`) | `authz.FuzzEffective` |
@@ -412,7 +419,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | A row of a move bundle's file (text of the bulk copy format, not network input; kept) | `move.decodeField` | `move.FuzzCopyText` |
 | Stored password hash (not network input; kept) | `password.parse` (reached through the hasher's verification) | `password.FuzzParsePHC` |
 
-Not fuzzed, with the reason: a provider's error body and a webhook receiver's answer (never parsed: passed through or discarded); the answer of a credential validation (the status only); the trace context (parsed by the OpenTelemetry propagator after authentication and never used in a decision); the declarative file and the configuration (a local file of the operator, bounded by `declare.checkNode`); multipart bodies (no route accepts one).
+Not fuzzed, with the reason: a provider's error body and a webhook receiver's answer (never parsed: passed through or discarded); the answer of a credential validation (the status only); the trace context (parsed by the OpenTelemetry propagator after authentication and never used in a decision); the declarative file and the configuration (a local file of the operator, bounded by `declare.checkNode`); multipart bodies (no route accepts one); the answer of a revocation endpoint (only its status is read).
 
 ## Replay exposure
 
@@ -575,6 +582,7 @@ flowchart TB
   |---|---|---|---|
   | `llm-gateway/provider-credentials` | `pandokos/vault/v1/credential-encryption` | `pandokos/vault/v1/credential-fingerprint` | `pandokos/credential/v1` |
   | `kernel/webhook-secret` | `pandokos/vault/v1/credential-encryption` | none | `pandokos/webhook-secret/v1` |
+  | `credential-broker/connection-credentials` | `pandokos/credential-broker/v1/connection-credentials/encryption` | `pandokos/credential-broker/v1/connection-credentials/fingerprint` | `pandokos/credential-broker/v1/connection-credentials` |
 
   Every new domain has a subkey of its own. Deleting a tenant destroys its data key, so no domain of any module
   opens for it afterwards.
@@ -597,6 +605,43 @@ flowchart TB
   deleted tenants back and takes the platform's log with it: the backup guide says to keep the list of
   completed deletions outside the database. The [vault guide](../operations/vault.md) and the
   [backup guide](../operations/backup-and-restore.md) state the procedure.
+
+## Connections of the credential broker
+
+A connection is written by a tenant, which so chooses where its credential is sent
+([ADR 0098](../adr/0098-connections-of-the-credential-broker.md)). The credential is never read back, and the
+administration role cannot select it. A stored credential cannot be redirected: a change of address, private mark or
+scheme discards it, a database trigger refuses the change while it exists, and each write has a new record, so an old
+ciphertext put back does not open. Using a connection needs `connection:use` and the connection's access list, and
+admitting an account is a grant. A private address needs a network that the operator listed
+(`credential-broker.private_networks`, empty by default, deprecated). Residual: a person who enters the secret again
+without reading the new address. A brokered call checks the address it dials
+([ADR 0099](../adr/0099-the-brokered-call.md)). The platform and an organization read a tenant's connections, stop one
+and destroy what it holds, with a reason the tenant reads, and are given no secret; a stop is not a lock, since the
+tenant can enable the connection again. An export holds no secret and no sealed value
+([ADR 0101](../adr/0101-records-export-and-oversight-of-connections.md)).
+
+A connection with client credentials also names a token address, to which the gateway role sends the client secret
+([ADR 0100](../adr/0100-credentials-that-renew-themselves.md)): it is dialled through the egress guard as the base
+address is, no redirect is followed, the exchange is bounded in time and size, and `error_description` is never read.
+The access token it obtains is sealed with the tenant's data key under a record of its own; the administration role
+cannot select it, and a change of what it was obtained for discards it.
+
+A connection of an OAuth application holds no address and no secret: the organization chooses them all, a tenant's
+session reads them only through functions bound to its own organization, and the client secret, sealed under the
+organization's key, is opened by the gateway role alone. **The return of a consent** (`GET /-/oauth/callback`) is the
+one entry of the data plane without a Pandokos credential that a browser reaches. What answers each threat:
+
+| Threat | Answer |
+|---|---|
+| Forging a return, binding an attacker's account to a connection | The state holds 256 random bits, kept hashed, valid once and ten minutes, and the code is bound to it by PKCE. Residual: whoever obtains the authorization address in time decides the account; the caller binds the browser |
+| Open redirect | Only for a state that exists, to the address stored by an authenticated holder of `connection:rotate` |
+| Learning or using a tenant's identifier through the state | The state begins with the identifier of the tenant, in whose session alone the return works: it authorizes nothing, and an identifier of no active tenant gets the answer of an unknown state |
+| A code, a token or a client secret sent to an address an attacker chose | No tenant sets an address; a code goes only to the token address of the application at the version the consent started at |
+| Replay, reflection, flood | Single use of state and code; nothing of the request is answered; the form is checked before the database, sixteen at a time |
+| A tenant using the application against a person | Audited in the tenant's log; the application's `enabled` stops it |
+
+Residuals of renewal, consent and revocation are in ADR 0100.
 
 ## Credentials issued by Pandokos
 

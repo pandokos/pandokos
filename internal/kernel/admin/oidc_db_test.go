@@ -17,11 +17,12 @@ import (
 	"github.com/pandokos/pandokos/test/fakeidp"
 )
 
+// The subjects that are looked for in a log are long: a short one is found by chance in a random value.
 var idpPeople = map[string]fakeidp.Claims{
-	"ada":  {"name": "Ada Lovelace", "email": "ada@example.test", "groups": []string{"admins", "eng", "other"}},
-	"bob":  {"name": "Bob Builder", "email": "bob@example.test", "groups": []string{"admins", "eng"}},
-	"carl": {"name": "Carl", "email": "carl@example.test"},
-	"dan":  {"name": "Dan", "email": "dan@example.test", "groups": []string{"unmapped"}},
+	"ada":             {"name": "Ada Lovelace", "email": "ada@example.test", "groups": []string{"admins", "eng", "other"}},
+	"subject-of-bob":  {"name": "Bob Builder", "email": "bob@example.test", "groups": []string{"admins", "eng"}},
+	"subject-of-carl": {"name": "Carl", "email": "carl@example.test"},
+	"dan":             {"name": "Dan", "email": "dan@example.test", "groups": []string{"unmapped"}},
 }
 
 var reSessionCookie = regexp.MustCompile(`^__Host-pandokos_session=pds_[A-Za-z0-9_-]{43}; Path=/; HttpOnly; Secure; SameSite=Strict$`)
@@ -94,8 +95,8 @@ func TestOidcSignIn(t *testing.T) {
 	})
 
 	t.Run("a disabled user is refused", func(t *testing.T) {
-		bob := d.FederatedUser(t, issuer, "bob", nil, dbtest.Disabled())
-		o.IDP.SignInAs("bob")
+		bob := d.FederatedUser(t, issuer, "subject-of-bob", nil, dbtest.Disabled())
+		o.IDP.SignInAs("subject-of-bob")
 		b := api.NewBrowser()
 		end := last(o.SignIn(t, b))
 		if !failedRedirect(end, "/console", "sign_in_failed") || b.Token() != "" {
@@ -105,7 +106,7 @@ func TestOidcSignIn(t *testing.T) {
 		for _, r := range d.FailureRows(t, tenant.ID{}) {
 			if r.ResourceID == bob.ID {
 				reasons = append(reasons, r.Detail["reason"])
-				if r.Detail["method"] != "oidc" || r.Detail["listener"] != "admin" || r.Detail["subject"] != "bob" {
+				if r.Detail["method"] != "oidc" || r.Detail["listener"] != "admin" || r.Detail["subject"] != "subject-of-bob" {
 					t.Errorf("failure row %+v, want the verified subject in the detail", r)
 				}
 			}
@@ -120,7 +121,7 @@ func TestOidcSignIn(t *testing.T) {
 
 	t.Run("an unlinked subject without a rule is refused", func(t *testing.T) {
 		users := d.Count(t, "SELECT count(*) FROM pandokos.app_user")
-		o.IDP.SignInAs("carl")
+		o.IDP.SignInAs("subject-of-carl")
 		b := api.NewBrowser()
 		end := last(o.SignIn(t, b))
 		if !failedRedirect(end, "/console", "sign_in_failed") || b.Token() != "" {
@@ -134,7 +135,7 @@ func TestOidcSignIn(t *testing.T) {
 			if r.Detail["reason"] == "unmapped_subject" {
 				found = true
 				// The subject was verified (section 5.8, step 4): the audit row names it, no user.
-				if r.ResourceID != "" || r.Detail["subject"] != "carl" {
+				if r.ResourceID != "" || r.Detail["subject"] != "subject-of-carl" {
 					t.Errorf("the row of an unmapped subject: %+v, want the subject in the detail and no user", r)
 				}
 			}
@@ -143,7 +144,7 @@ func TestOidcSignIn(t *testing.T) {
 			t.Error("no auth.failure row with the reason unmapped_subject")
 		}
 		// The subject is for the audit log only, never for the operational log.
-		for _, sub := range []string{"bob", "carl"} {
+		for _, sub := range []string{"subject-of-bob", "subject-of-carl"} {
 			if strings.Contains(api.Logs.String(), sub) {
 				t.Errorf("the operational log holds the subject %q", sub)
 			}
@@ -165,7 +166,7 @@ func TestGroupReconciliation(t *testing.T) {
 	gtid, _ := tenant.ParseID(globex.ID)
 
 	ada := d.FederatedUser(t, issuer, "ada", nil)
-	bob := d.FederatedUser(t, issuer, "bob", []string{"platform-admin"})
+	bob := d.FederatedUser(t, issuer, "subject-of-bob", []string{"platform-admin"})
 	d.Member(t, p.tid, bob.ID, []string{"tenant-admin"}) // manual rows
 	d.Member(t, gtid, bob.ID, []string{"tenant-admin"})  // a tenant that no rule names
 
@@ -229,7 +230,7 @@ func TestGroupReconciliation(t *testing.T) {
 	}
 
 	// Manual rows are never touched and a role that exists as manual is not duplicated.
-	signIn("bob")
+	signIn("subject-of-bob")
 	if got := roles("platform", bob.ID); got != "platform-admin:manual" {
 		t.Errorf("bob's platform roles %q, want platform-admin:manual", got)
 	}
@@ -257,7 +258,7 @@ func TestGroupReconciliation(t *testing.T) {
 	if !removedRole || !removedMember {
 		t.Errorf("removals audited: platform role %v, member %v", removedRole, removedMember)
 	}
-	signIn("bob")
+	signIn("subject-of-bob")
 	if roles("platform", bob.ID) != "platform-admin:manual" || memberRoles(p.tid, bob.ID) != "tenant-admin:manual" || memberRoles(gtid, bob.ID) != "tenant-admin:manual" {
 		t.Error("a manual row did not survive the withdrawal of the groups")
 	}
@@ -321,7 +322,7 @@ func TestAutoProvision(t *testing.T) {
 		}
 
 		// A mapped group is needed: without one the subject is refused and no row is created.
-		for _, sub := range []string{"carl", "dan"} {
+		for _, sub := range []string{"subject-of-carl", "dan"} {
 			before := d.Count(t, "SELECT count(*) FROM pandokos.app_user")
 			o.IDP.SignInAs(sub)
 			b := api.NewBrowser()

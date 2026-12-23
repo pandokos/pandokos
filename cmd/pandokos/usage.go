@@ -41,6 +41,9 @@ Commands:
   platform-key list|create|get|revoke
   credential list|create|get|update|replace|disable|enable|set-default|revoke|delete
   tenant-credential list|get|disable|revoke
+  connection list|get|create|update|delete|set-credential|revoke-credential|consent|revoke-consent|applications
+  connection calls --tenant T [--connection N] [--service-account ID] [--request-id R] [--from T --to T]
+  tenant-connection list|get|disable|revoke
   provider list|create|get|update|delete
   endpoint list|create|get|update|delete
   model list|create|get|update|delete|grants|grant|revoke
@@ -67,6 +70,8 @@ Commands:
   organization-user list|create|get|update|disable|enable|unlock|reset-password|revoke-sessions|set-membership|remove-membership
   organization-support list|open|get|close
   organization-credential list|get|disable|revoke
+  organization-connection list|get|disable|revoke
+  organization oauth-application list|get|set|delete|connections
   limit list|create|get|update|delete|organization|events|usage
   platform-limit list|create|get|update|delete|time-zone show|set --organization ORG
   platform usage report|export [--organization ORG] [--from T --to T] [--period P]

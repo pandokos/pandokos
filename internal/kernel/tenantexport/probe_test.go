@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/test/probe"
 )
 
@@ -20,7 +19,7 @@ import (
 // {"note":"old"}, to probe_items.ndjson with an order after every kind of the other owners.
 func TestTenantExportKinds(t *testing.T) {
 	t.Parallel()
-	kinds := slices.Concat(tenantexport.Kinds, llmgateway.New(llmgateway.Options{}).ExportKinds())
+	kinds := slices.Concat(tenantexport.Kinds, binaryExportKinds())
 	write := func(t *testing.T, kinds []tenantexport.Kind) (tenantexport.Manifest, string) {
 		t.Helper()
 		f := newFakeAPI(t)

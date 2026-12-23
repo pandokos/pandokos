@@ -20,7 +20,8 @@ var governanceTables = map[string]string{
 }
 
 // TestGovernanceOwnership is T-R146: the tables of sprint 13.3 have the owners of the design, and no function that a module's
-// migration defines names a table of the kernel or the literal io.pandokos.organization.
+// migration defines names a table of the kernel or the literal io.pandokos.organization, but for
+// the writers of the event log (moduleEventWriters).
 func TestGovernanceOwnership(t *testing.T) {
 	m := contractMap(t)
 	owners := m.TableOwners()
@@ -38,7 +39,7 @@ func TestGovernanceOwnership(t *testing.T) {
 				t.Errorf("%s/%s: the function %s names the literal io.pandokos.organization", f.dir, f.name, g[1])
 			}
 			for _, n := range reTableRef.FindAllStringSubmatch(g[3], -1) {
-				if owners[n[1]] == "kernel" {
+				if owners[n[1]] == "kernel" && (n[1] != "outbox_event" || !moduleEventWriters[g[1]]) && moduleKernelAccess[g[1]] != n[1] {
 					t.Errorf("%s/%s: the function %s names %s, a table of the kernel", f.dir, f.name, g[1], n[1])
 				}
 			}

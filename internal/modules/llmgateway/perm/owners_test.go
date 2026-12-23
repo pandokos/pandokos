@@ -101,6 +101,7 @@ func TestDeclareChild(t *testing.T) {
 			}
 		}()
 		authz.Declare("probe", c.ps...)
+		authz.Catalogue() // the roles that a permission names are checked at the first read
 		return ""
 	}()
 	if msg == "" {

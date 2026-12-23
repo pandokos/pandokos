@@ -1,12 +1,15 @@
 package tenantexport_test
 
 import (
+	"context"
 	"flag"
 	"os"
 	"path/filepath"
 	"regexp"
 	"testing"
 	"time"
+
+	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 )
 
 var update = flag.Bool("update", false, "rewrite test/fixtures/v0.4/tenant-export from the code of v0.4")
@@ -16,12 +19,24 @@ var createdAt = regexp.MustCompile(`"created_at": "[^"]*"`)
 // TestTenantExportOfV04 is T-1392 as sprint 14.3 part A writes it: over the fake of the writer tests
 // and a fixed clock, the manifest (its created_at replaced by a constant) and every file of the
 // export equal test/fixtures/v0.4/tenant-export, and nothing else is written. The fixtures are
-// written from the code of v0.4 with -update and never again.
+// written from the code of v0.4 with -update and never again. The kinds that are written are those of
+// the fixtures' files, taken from the binary by file name: a kind added since v0.4 is not part of the
+// comparison, and a kind of v0.4 that the binary no longer has fails it.
 func TestTenantExportOfV04(t *testing.T) {
 	const fixtures = "../../../test/fixtures/v0.4/tenant-export"
 	f := newFakeAPI(t)
 	dir := filepath.Join(t.TempDir(), "export")
-	if _, err := export(t, f, dir, fixedNow.AddDate(0, 0, -70)); err != nil {
+	var kinds []tenantexport.Kind
+	for _, k := range allKinds() {
+		if _, err := os.Stat(filepath.Join(fixtures, k.File)); err == nil {
+			kinds = append(kinds, k)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := tenantexport.Write(ctx, f.client(), tenantID, dir, tenantexport.Options{
+		UsageFrom: fixedNow.AddDate(0, 0, -70), Now: func() time.Time { return fixedNow }, PandokosVersion: "v0.2.0-test", Kinds: kinds,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	read := func(root string) map[string]string {

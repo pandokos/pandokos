@@ -1,6 +1,7 @@
 package topology
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -72,7 +73,23 @@ func TestJobsRunInTheirProcess(t *testing.T) {
 		if got := received(); got != before {
 			t.Errorf("%d events were delivered with no worker running", got-before)
 		}
-		w.Start("worker", jobEnv...)
+		// The retention of the records of calls writes a line only when it removes, and passes when the worker starts.
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if _, err := w.DB.Super(t).Exec(ctx, `INSERT INTO pandokos.connection_call (tenant_id, started_at, request_id, connection_id, connection_name, actor_id, actor_name, key_id, method)
+			VALUES ($1::uuid, now() - interval '91 days', repeat('0', 32), pandokos.uuid_v7(), 'old', 'account', 'caller', 'key', 'GET')`, tn.ID); err != nil {
+			t.Fatal(err)
+		}
+		returned := w.Start("worker", jobEnv...)
 		testutil.Eventually(t, 90*time.Second, "the event to be delivered by the returned worker", func() bool { return received() > before })
+		const applied = "connection call retention applied"
+		testutil.Eventually(t, 60*time.Second, "the returned worker to remove the old record", func() bool {
+			return len(fixture.CompleteLines(returned.Stdout.String(), applied)) > 0
+		})
+		for name, p := range map[string]string{"gateway": gw.Stdout.String(), "admin": adm.Stdout.String()} {
+			if n := len(fixture.CompleteLines(p, applied)); n != 0 {
+				t.Errorf("the %s process logged %q %d times: the job is the worker's", name, applied, n)
+			}
+		}
 	})
 }

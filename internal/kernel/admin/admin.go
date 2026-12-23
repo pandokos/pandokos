@@ -823,6 +823,11 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		s.log.Error("credential cannot be sealed", attrs...)
 	case errors.Is(err, authz.ErrUnavailable) || store.IsUnavailable(err):
 		code = adminapi.ProblemCodeUnavailable
+	case store.IsDeadlock(err):
+		// Nothing was written and the caller can repeat the request. The line stays: transactions that lock in
+		// different orders are a defect to correct.
+		code = adminapi.ProblemCodeUnavailable
+		s.log.Error("transaction ended by a deadlock", "request_id", st.id, "operation", st.operation, "sqlstate", store.SQLState(err))
 	case constraintProblem(err, &code, &fields):
 	default:
 		attrs := []any{"request_id", st.id, "operation", st.operation}

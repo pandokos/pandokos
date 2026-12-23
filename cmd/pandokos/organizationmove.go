@@ -13,11 +13,11 @@ import (
 	"syscall"
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
 // The exit codes of organization-move (sprint 13.4, section 5.4; those of tenant-move before it).
@@ -134,7 +134,7 @@ func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.W
 	var err error
 	// The move has no process: the parts are those of the modules with their zero options, which hold the
 	// declarations only.
-	parts := moveParts(modules(llmgateway.Options{}))
+	parts := moveParts(composition.Declared())
 	switch sub {
 	case "rewrap":
 		// The key-encryption keys of the source are the ones its file names: the environment of this process

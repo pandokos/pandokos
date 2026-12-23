@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/pandokos/pandokos/test/testutil"
 )
 
 // Mode is what a Proxy does with the traffic.
@@ -90,7 +92,7 @@ func (p *Proxy) Set(m Mode) {
 			_ = p.ln.Close()
 			p.ln = nil
 			// Keep the port so that nothing else takes it until the mode changes.
-			if release, err := reservePort(p.addr); err != nil {
+			if release, err := testutil.ReservePort(p.addr); err != nil {
 				p.tb.Errorf("cannot keep the port %s while refusing: %v", p.addr, err)
 			} else {
 				p.release = release

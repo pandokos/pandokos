@@ -61,6 +61,8 @@ type Config struct {
 	TenantDeletion TenantDeletion `yaml:"tenant_deletion"`
 
 	Tenancy Tenancy `yaml:"tenancy"`
+
+	CredentialBroker CredentialBroker `yaml:"credential-broker"`
 }
 
 // Reports configures the usage rollup that the worker keeps (ADR 0064). Only serve reads and
@@ -549,12 +551,14 @@ func Defaults() *Config {
 				MaxStale:           Duration(6 * time.Hour),
 			},
 		},
-		Auth:           authDefaults(),
-		Idempotency:    Idempotency{Retention: Duration(24 * time.Hour)},
-		Events:         eventsDefaults(),
-		Reports:        Reports{RollupInterval: Duration(time.Minute)},
-		TenantDeletion: TenantDeletion{GracePeriod: Duration(168 * time.Hour), Interval: Duration(time.Minute)},
-		Support:        Support{Enabled: true, MaxDuration: Duration(time.Hour)},
+		Auth:        authDefaults(),
+		Idempotency: Idempotency{Retention: Duration(24 * time.Hour)},
+		Events:      eventsDefaults(),
+
+		CredentialBroker: CredentialBroker{Networks: []string{}, Call: defaultBrokerCall(), OAuth: defaultBrokerOAuth()},
+		Reports:          Reports{RollupInterval: Duration(time.Minute)},
+		TenantDeletion:   TenantDeletion{GracePeriod: Duration(168 * time.Hour), Interval: Duration(time.Minute)},
+		Support:          Support{Enabled: true, MaxDuration: Duration(time.Hour)},
 		Vault: Vault{KEK: VaultKEK{Provider: "local", Transit: VaultKEKTransit{
 			Mount:                 "transit",
 			Auth:                  VaultKEKTransitAuth{AppRole: VaultKEKTransitAppRole{Mount: "approle"}},

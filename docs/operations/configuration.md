@@ -73,7 +73,7 @@ replaced by `_`.
 | `shutdown.drain_timeout` | `PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT` | duration | `30s` | Time in-flight requests get to finish after a termination signal | `instance` |
 | `shutdown.readiness_delay` | `PANDOKOS_SHUTDOWN_READINESS_DELAY` | duration | `0s` | Time after a termination signal during which /readyz answers 503 and the listeners keep accepting, before the drain starts, so that a load balancer stops sending new requests first; up to 60s | `instance` |
 | `cache.principal_ttl` | `PANDOKOS_CACHE_PRINCIPAL_TTL` | duration | `30s` | Lifetime of a cached principal in the gateway: the upper bound on the time a revocation or a suspension takes to reach the inference listener (1s to 60s) | `instance` |
-| `cache.credential_ttl` | `PANDOKOS_CACHE_CREDENTIAL_TTL` | duration | `30s` | Lifetime of a cached provider credential in the gateway: the upper bound on the time a disable, revocation or replacement takes to reach the inference listener when notifications are not delivered (1s to 60s) | `instance` |
+| `cache.credential_ttl` | `PANDOKOS_CACHE_CREDENTIAL_TTL` | duration | `30s` | Lifetime of a cached credential in the gateway role: the upper bound on the time a disable, revocation or replacement of a provider credential or of a connection's credential takes to reach a call when notifications are not delivered (1s to 60s) | `instance` |
 | `cache.data_key_ttl` | `PANDOKOS_CACHE_DATA_KEY_TTL` | duration | `5m` | Lifetime of an unwrapped data key in the gateway (1s to 15m) | `instance` |
 | `cache.catalog_ttl` | `PANDOKOS_CACHE_CATALOG_TTL` | duration | `30s` | Lifetime of the cached catalogue and of a tenant's model access, active currency and price lists in the gateway: the upper bound on the time a catalogue, price, model-access, tenant price or active-currency change takes to reach the inference listener when notifications are not delivered (1s to 5m); see the [catalogue guide](catalogue.md) | `instance` |
 | `cache.limits_ttl` | `PANDOKOS_CACHE_LIMITS_TTL` | duration | `30s` | Lifetime of a tenant's cached limit rules in the gateway: the upper bound on the time a changed rule or a changed active currency takes to apply when no notification arrives (1s to 5m) | `instance` |
@@ -122,6 +122,15 @@ replaced by `_`.
 | `idempotency.retention` | `PANDOKOS_IDEMPOTENCY_RETENTION` | duration | `24h` | Time an idempotency key is kept; 1h to 7d | `installation` |
 | `support.enabled` | `PANDOKOS_SUPPORT_ENABLED` | boolean | `true` | Allow the platform to open support actions inside a tenant; `false`: none can be opened and none is honoured, and a tenant that loses its administrators cannot be recovered through the API (a warning at start) | `installation` |
 | `support.max_duration` | `PANDOKOS_SUPPORT_MAX_DURATION` | duration | `1h` | Default and longest life of a support action; 1m to 24h | `installation` |
+| `credential-broker.private_networks` | `PANDOKOS_CREDENTIAL_BROKER_PRIVATE_NETWORKS` | list | none | Deprecated: provisional and discouraged, one rule for every tenant. CIDR prefixes, separated by commas in the environment, of the networks that connections marked private may reach; empty means none | `installation` |
+| `credential-broker.call.enabled` | `PANDOKOS_CREDENTIAL_BROKER_CALL_ENABLED` | boolean | `false` | Serve brokered calls under `/-/` on the inference listener of the gateway role; with `upstream.proxy.url` set, the proxy must refuse internal destinations, because the egress guard cannot check the address the proxy connects to; `serve` only | `installation` |
+| `credential-broker.call.timeout` | `PANDOKOS_CREDENTIAL_BROKER_CALL_TIMEOUT` | duration | `60s` | Time allowed to the external API of a brokered call to send the headers of its answer (1s to 10m); `serve` only | `installation` |
+| `credential-broker.call.max_duration` | `PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_DURATION` | duration | `5m` | Longest life of a brokered call (1s to 1h, not below the timeout); `serve` only | `installation` |
+| `credential-broker.call.max_request_body_bytes` | `PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_REQUEST_BODY_BYTES` | integer | `10485760` | Larger bodies of a brokered call get 413 `request_too_large` (1 to 1073741824); `serve` only | `installation` |
+| `credential-broker.call.max_concurrent` | `PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_CONCURRENT` | integer | `128` | Brokered calls in flight in one instance, above which a call gets 503 (1 to 10000); `serve` only | `installation` |
+| `credential-broker.call.record_retention` | `PANDOKOS_CREDENTIAL_BROKER_CALL_RECORD_RETENTION` | duration | `2160h` | How long the records of brokered calls are kept, after which the worker removes them (24h to 87600h, whole hours); `serve` only | `installation` |
+| `credential-broker.oauth.token_timeout` | `PANDOKOS_CREDENTIAL_BROKER_OAUTH_TOKEN_TIMEOUT` | duration | `10s` | Time allowed to one token request of a connection whose credential is renewed (1s to 60s); `serve` only ([connections guide](connections.md#2a-client-credentials-a-token-that-expires)) | `installation` |
+| `credential-broker.oauth.public_origin` | `PANDOKOS_CREDENTIAL_BROKER_OAUTH_PUBLIC_ORIGIN` | URL | none | Origin at which browsers reach the data plane: https://host[:port], or http:// with a loopback host. The address of the return of a consent, `<origin>/-/oauth/callback`, is registered at providers; without it no consent can be started. `serve` only | `installation` |
 | `reports.rollup_interval` | `PANDOKOS_REPORTS_ROLLUP_INTERVAL` | duration | `1m` | How often the worker adds the new usage records to the rollup that reports and limit counters read; 10s to 1h; `serve` only ([usage guide](usage.md#13-rollup)) | `installation` |
 | `retention.usage_months` | `PANDOKOS_RETENTION_USAGE_MONTHS` | integer | `0` | Months of usage kept besides the current UTC month: `0` keeps everything, otherwise 2 to 120; older monthly partitions are dropped and the rollup and default-partition rows of the tenants removed, for good; `serve` only ([usage guide](usage.md#7-partitions)) | `installation` |
 | `retention.audit_months` | `PANDOKOS_RETENTION_AUDIT_MONTHS` | integer | `0` | Months of audit rows kept besides the current UTC month: `0` keeps everything, otherwise 1 to 1200; older rows are removed from the start of each chain and the anchor moves; a value below 12 is a start-up warning; `serve` only ([audit guide](audit.md#6-retention-of-the-logs)) | `installation` |
@@ -205,6 +214,14 @@ invite a password inside it). The address is one key, not a host and a port, on 
 named `database.port` would collide with the `PANDOKOS_DATABASE_PORT` variable that Kubernetes
 injects for a Service named `pandokos-database`. The database is described in the
 [database guide](database.md).
+
+**`credential-broker.private_networks` is deprecated from its first release: leave it empty.** One list of the
+installation opens a private network to the connections of every tenant, also of those that never asked for it, which
+nobody would expect. The need belongs to one organization or tenant, so the direction to evaluate is a request that
+starts from the tenant and goes up, through its organization, to the authorization of the platform; whether the need
+exists at all is open, since a service protected by OAuth 2.0 is normally exposed to the outside. Setting the key gives
+a warning at start. No removal date is promised. What it does is in the [connections guide](connections.md#6-private-addresses)
+and the reasoning in [ADR 0098](../adr/0098-connections-of-the-credential-broker.md).
 
 ## What makes an installation
 
@@ -344,6 +361,10 @@ All problems are reported together, not only the first. Each is attached to a ke
 | `vault.kek.local.key_file` with `provider: transit` | must be empty; list the file in `vault.kek.local.unwrap_key_files` while data keys are re-wrapped |
 | `vault.kek.local.key_file` | set; a readable regular file holding 32 bytes in standard base64 (44 characters); no message quotes the content |
 | `vault.kek.local.unwrap_key_files` | at most 8 entries, each a file as `key_file`; no entry equals `key_file` or another entry in content or path; `serve` only; no message quotes a content |
+| `credential-broker.call.timeout`, `credential-broker.call.max_duration` | 1s to 10m; 1s to 1h and not below the timeout (`serve` only) |
+| `credential-broker.call.max_request_body_bytes`, `credential-broker.call.max_concurrent` | 1 to 1073741824; 1 to 10000 (`serve` only) |
+| `credential-broker.oauth.token_timeout` | 1s to 60s (`serve` only) |
+| `credential-broker.oauth.public_origin` | empty, or `https://host[:port]` (`http://` with a loopback host) in lower case, with no default port, path, query, fragment or user information (`serve` only) |
 | `tenant_deletion.grace_period`, `tenant_deletion.interval` | `0` to `2160h`; `10s` to `1h` (`serve` only) |
 | `database.direct_address` | when set, the three address rules of `database.address` |
 | `ledger.flush_interval`, `ledger.shutdown_flush_timeout` | 1ms to 10s; 1s to 5m (`serve` only) |
@@ -398,6 +419,8 @@ they do not prevent start.
 | `vault.kek.local.unwrap_key_files` | an entry grants any permission to other users (mode `& 0007`) | the file can be accessed by other users; restrict it to the service user (chmod 600) |
 | `vault.kek.transit.address` | the address is `http` | the connection to the key service is not encrypted |
 | `vault.kek.transit.auth.token_file`, `.approle.role_id_file`, `.approle.secret_id_file` | the file grants any permission to other users (mode `& 0007`) | the file can be accessed by other users; restrict it to the service user (chmod 600) |
+| `credential-broker.private_networks` | the list is not empty | deprecated: one list opens a private network to the connections of every tenant; the key is provisional and may be replaced in a later release |
+| `credential-broker.call.enabled` | brokered calls are on and `upstream.proxy.url` is set | brokered calls to public destinations go through upstream.proxy.url, where the egress guard cannot check the address that is reached: the proxy must refuse internal destinations |
 | `support.enabled` | false | support actions are off: a tenant that loses its administrators cannot be recovered through the API |
 | `tokens.private_hosts` | the list is not empty (`serve` only) | issuer and key URLs of these hosts may resolve to private addresses: `<hosts>` |
 | `tokens.jwks.max_stale` | more than 24h | keys of an issuer are used for more than 24h after the last successful fetch: a key withdrawn by the issuer stays trusted that long while it is unreachable |

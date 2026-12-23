@@ -16,6 +16,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
@@ -104,8 +105,8 @@ func TestRoles(t *testing.T) {
 	w := newRW(t)
 
 	t.Run("the two catalogue operations", func(t *testing.T) {
-		viewer := w.api.AsRole(t, w.tenant.ID, authz.RoleUsageViewer)
-		for name, who := range map[string]apitest.Doer{"a key": viewer, "a member": w.api.MemberAs(t, w.tenant.ID, authz.RoleUsageViewer)} {
+		viewer := w.api.AsRole(t, w.tenant.ID, perm.RoleUsageViewer)
+		for name, who := range map[string]apitest.Doer{"a key": viewer, "a member": w.api.MemberAs(t, w.tenant.ID, perm.RoleUsageViewer)} {
 			perms := decode[adminapi.PermissionList](t, who.Do(t, "GET", "/v1/permissions", nil, nil), 200)
 			cat := authz.Catalogue()
 			if len(perms.Items) != len(cat) {

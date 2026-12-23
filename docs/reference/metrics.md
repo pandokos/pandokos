@@ -6,11 +6,11 @@ Every metric Pandokos exports, with its OpenTelemetry name, kind, unit, attribut
 
 The metrics follow the OpenTelemetry semantic conventions **1.41.0**, pinned by the import path `go.opentelemetry.io/otel/semconv/v1.41.0` and by the schema URL of the meter. Version 1.41.0 is the last that the Go semantic-convention packages ship with the GenAI conventions, which are in Development: names, units and attributes of `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `gen_ai.client.token.usage` and `http.server.request.duration` come from that package. A change of version is a change of the import path and a line in the release notes. The instruments of the `pandokos.` namespace are the product's own.
 
-The set is closed: 81 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
+The set is closed: 87 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
 
 ## Instruments
 
-Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. An attribute followed by `?` is present only when it applies. Every value of an attribute comes from the closed lists below or from the platform's catalogue (the provider and model names); no value is a tenant, caller, key, request or trace.
+Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `UD` counter that goes up and down (a gauge for Prometheus). An attribute followed by `?` is present only when it applies. Every value of an attribute comes from the closed lists below or from the platform's catalogue (the provider and model names); no value is a tenant, caller, key, request or trace.
 
 | Name | Id | Kind | Unit | Attributes | Prometheus name | Recorded |
 |---|---|---|---|---|---|---|
@@ -97,6 +97,12 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. A
 | `pandokos.authn.legacy_tokens` | M81 | C | `{token}` | none | `pandokos_authn_legacy_tokens_total` | Recorded as it happens, by every process that authenticates tokens: each token served by the path of v0.4, with the tenant claim. It stops growing when the identities that use it are converted. |
 | `pandokos.organization.events` | M82 | C | `{event}` | `outcome` | `pandokos_organization_events_total` | Recorded as it happens by the worker that delivers the events of an organization to its webhook: `delivered` for an event the receiver accepted, `failed` for an attempt that did not succeed, `skipped` for an event the delivery gave up after the last attempt (`events.delivery.max_attempts`); the organization recovers it from the export. It carries no organization attribute. |
 | `pandokos.vault.organization_keys_pending` | M83 | G | `{key}` | none | `pandokos_vault_organization_keys_pending` | Recorded by the worker at each pass of the re-wrap job: the live organization keys that are not in the form the configuration asks for (a transit key of the organization with `vault.kek.transit.organization_keys.enabled`, the installation's key without it). It reaches 0 once the pass has converted them; it is 0 with the setting off and no key left from when it was on. |
+| `pandokos.broker.call.duration` | M84 | H | `s` | `http.request.method`, `pandokos.broker.outcome`, `pandokos.broker.status_class` | `pandokos_broker_call_duration_seconds` | Every brokered call, when it ends. The status class is the one of the answer of the external API, `none` when there was none. |
+| `pandokos.broker.errors` | M85 | C | `{call}` | `pandokos.error.code` | `pandokos_broker_errors_total` | Each brokered call answered with an error of Pandokos. |
+| `pandokos.broker.calls.active` | M86 | UD | `{call}` | none | `pandokos_broker_calls_active` | Brokered calls in flight: those that hold one of the `credential-broker.call.max_concurrent` places. |
+| `pandokos.broker.echo_removed` | M87 | C | `{header}` | none | `pandokos_broker_echo_removed_total` | Each header of an answer of an external API removed because it held the credential. |
+| `pandokos.broker.token.duration` | M88 | H | `s` | `pandokos.broker.grant`, `pandokos.broker.token.outcome` | `pandokos_broker_token_duration_seconds` | Each token request of a connection whose credential is renewed, when it ends. |
+| `pandokos.broker.consents` | M89 | C | `{consent}` | `pandokos.broker.consent.outcome` | `pandokos_broker_consents_total` | Each return of a consent, when it ends; `invalid_request` is one whose state is not known. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 
@@ -115,7 +121,7 @@ Both ways out give the same names, so one dashboard serves both. The rule (rule 
 
 | Set | Instruments | Boundaries |
 |---|---|---|
-| Durations | `http.server.request.duration`, `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk` | 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92 (seconds) |
+| Durations | `http.server.request.duration`, `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `pandokos.broker.call.duration`, `pandokos.broker.token.duration` | 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92 (seconds) |
 | Token counts | `gen_ai.client.token.usage` | 1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864 |
 | Counter store durations | `pandokos.limits.store.duration` | 0.0005, 0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048 (seconds) |
 | Load waits | `pandokos.limits.load.duration` | 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5 (seconds) |
@@ -164,7 +170,13 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.cell.guard` | `store`, `authn`, `admin`, `create` |
 | `kind` | `platform_issuer`, `identity`, `tenant_issuer`, `user`, `federated_users` |
 | `pandokos.ledger.state` | `in_use`, `queued` |
-| `pandokos.egress.reason` | `not_tcp`, `unparsable`, `forbidden_address`, `private_address`, `scheme`, `user_info` |
+| `pandokos.egress.reason` | `not_tcp`, `unparsable`, `forbidden_address`, `private_address`, `scheme`, `user_info`, `network_not_allowed` |
+| `pandokos.broker.outcome` | `ok`, `pandokos_error`, `client_cancelled`, `client_error`, `timeout`, `upstream_aborted`, `shutdown_aborted` |
+| `pandokos.broker.status_class` | `2xx`, `3xx`, `4xx`, `5xx`, `none` |
+| `pandokos.error.code` | `unauthenticated`, `invalid_request`, `not_found`, `tenant_suspended`, `forbidden`, `connection_not_found`, `connection_disabled`, `no_credential`, `request_too_large`, `destination_not_allowed`, `upstream_unreachable`, `upstream_timeout`, `unavailable`, `internal`, `renewal_failed`, `consent_required` |
+| `pandokos.broker.grant` | `client_credentials`, `authorization_code`, `refresh_token`, `revocation` |
+| `pandokos.broker.token.outcome` | `ok`, `invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`, `invalid_grant` |
+| `pandokos.broker.consent.outcome` | `connected`, `denied`, `provider_error`, `expired`, `connection_changed`, `exchange_failed`, `unavailable`, `invalid_request` |
 | `pandokos.listener` | `inference`, `admin` |
 | `pandokos.authn.kind` | `key`, `token`, `unknown` |
 | `pandokos.authn.result` | `ok`, `failed`, `unavailable` |

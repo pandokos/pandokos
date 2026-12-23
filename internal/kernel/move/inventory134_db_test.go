@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/move"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
@@ -211,7 +210,11 @@ func TestUnclassedModuleTableFails(t *testing.T) {
 // ADR 0085 point 5 dropped is not dropped any more.
 func TestGatewayPartOfOrganizations(t *testing.T) {
 	t.Parallel()
-	gw := llmgateway.New(llmgateway.Options{}).Lifecycle().Move
+	var gw move.Part // the organization tables and dependencies of every module of the binary
+	for _, part := range moveParts() {
+		gw.OrganizationTables = append(gw.OrganizationTables, part.OrganizationTables...)
+		gw.OrganizationDependencies = append(gw.OrganizationDependencies, part.OrganizationDependencies...)
+	}
 	names := map[string]move.Class{}
 	for _, tb := range gw.OrganizationTables {
 		names[tb.Name] = tb.Class
@@ -224,8 +227,8 @@ func TestGatewayPartOfOrganizations(t *testing.T) {
 			t.Errorf("%s is %q among the gateway's organization tables, want a record", want, names[want])
 		}
 	}
-	if len(gw.OrganizationTables) != 4 {
-		t.Errorf("the gateway has %d organization tables, want 4", len(gw.OrganizationTables))
+	if len(gw.OrganizationTables) != 5 { // the gateway's four and the broker's OAuth applications
+		t.Errorf("the modules have %d organization tables, want 5", len(gw.OrganizationTables))
 	}
 	deps := map[string]bool{}
 	for _, tb := range gw.OrganizationDependencies {

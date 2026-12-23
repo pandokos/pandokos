@@ -381,7 +381,7 @@ func TestRevocationBoundWithoutNotifications(t *testing.T) {
 	auth, _ := newAuth(t, api.DB.Open(t, store.RoleGateway), 2*time.Second, authn.KindTenant)
 
 	t.Run("revoked key", func(t *testing.T) {
-		c := newKey(t, api, "revoke-me", authz.RoleInference)
+		c := newKey(t, api, "revoke-me", perm.RoleInference)
 		if _, err := auth.Authenticate(ctx(t), c.key); err != nil { // fills the cache
 			t.Fatal(err)
 		}
@@ -399,7 +399,7 @@ func TestRevocationBoundWithoutNotifications(t *testing.T) {
 	})
 
 	t.Run("disabled service account", func(t *testing.T) {
-		c := newKey(t, api, "disable-me", authz.RoleInference)
+		c := newKey(t, api, "disable-me", perm.RoleInference)
 		if _, err := auth.Authenticate(ctx(t), c.key); err != nil {
 			t.Fatal(err)
 		}
@@ -417,7 +417,7 @@ func TestRevocationBoundWithoutNotifications(t *testing.T) {
 	})
 
 	t.Run("removed role", func(t *testing.T) {
-		c := newKey(t, api, "unrole-me", authz.RoleInference)
+		c := newKey(t, api, "unrole-me", perm.RoleInference)
 		p, err := auth.Authenticate(ctx(t), c.key)
 		if err != nil || authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow {
 			t.Fatalf("%+v %v", p, err)
@@ -461,7 +461,7 @@ func TestRevocationByNotification(t *testing.T) {
 		return strings.Contains(logs.String(), `"msg":"cache listener connected"`)
 	})
 
-	c := newKey(t, api, "notify-me", authz.RoleInference)
+	c := newKey(t, api, "notify-me", perm.RoleInference)
 	if _, err := auth.Authenticate(ctx(t), c.key); err != nil {
 		t.Fatal(err)
 	}
@@ -475,7 +475,7 @@ func TestRevocationByNotification(t *testing.T) {
 	})
 
 	// Suspension: the principal carries the state, and the decision refuses it.
-	s := newKey(t, api, "suspend-me", authz.RoleInference)
+	s := newKey(t, api, "suspend-me", perm.RoleInference)
 	if p, err := auth.Authenticate(ctx(t), s.key); err != nil || authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow {
 		t.Fatalf("%+v %v", p, err)
 	}
@@ -502,7 +502,7 @@ func TestPrincipalCarriesThePin(t *testing.T) {
 	t.Parallel()
 	api := apitest.New(t)
 	auth, _ := newAuth(t, api.DB.Open(t, store.RoleGateway), 0, authn.KindTenant)
-	c := newKey(t, api, "pinned", authz.RoleInference)
+	c := newKey(t, api, "pinned", perm.RoleInference)
 	cl := api.Client(c.admin)
 	cred := api.Credential(t, c.tenant.ID, c.admin, "openai", "pinned")
 
@@ -537,7 +537,7 @@ func TestPrincipalCarriesTheModels(t *testing.T) {
 	t.Parallel()
 	api := apitest.New(t)
 	auth, _ := newAuth(t, api.DB.Open(t, store.RoleAdmin), 0, authn.KindTenant, authn.KindPlatform)
-	c := newKey(t, api, "listed", authz.RoleInference)
+	c := newKey(t, api, "listed", perm.RoleInference)
 	cl := api.Client(c.admin)
 	cat := api.Catalog(t)
 	api.DB.GrantModelToTenant(t, cat.Selected.ID, c.tenant.ID)

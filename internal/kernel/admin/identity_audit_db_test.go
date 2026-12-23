@@ -29,6 +29,15 @@ func TestIdentityAudit(t *testing.T) {
 	cred := api.Credential(t, tid, api.OwnerKey(t, tid), "openai", apitest.UniqueName("audited"))
 	cred2 := api.Credential(t, tid, api.OwnerKey(t, tid), "openai", apitest.UniqueName("audited"))
 	var secrets []string
+	if r := api.Do(t, http.MethodPost, "/v1/tenants/"+tid+"/connections", api.OwnerKey(t, tid), map[string]any{"name": "audited-oversight",
+		"base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil); r.Status != http.StatusCreated {
+		t.Fatalf("creating the connection: %d %s", r.Status, r.Body)
+	}
+	// Something for the revocation to destroy: one that finds nothing to do writes no row.
+	if r := api.Do(t, http.MethodPut, "/v1/tenants/"+tid+"/connections/audited-oversight/credential", api.OwnerKey(t, tid),
+		map[string]any{"secret": "a value of the audited connection"}, nil); r.Status != http.StatusOK {
+		t.Fatalf("writing its credential: %d %s", r.Status, r.Body)
+	}
 
 	var created, mapping, userID, action, issuerToDelete string
 	steps := []struct {
@@ -143,6 +152,12 @@ func TestIdentityAudit(t *testing.T) {
 		{"revokeOrganizationTenantCredential", func() *apitest.Response {
 			return org.Do(t, http.MethodPost, "/tenants/"+tid+"/credentials/"+cred2.ID+"/revoke", map[string]any{"reason": "audited"}, nil)
 		}, []string{"tenant:credential.revoke"}},
+		{"disableOrganizationTenantConnection", func() *apitest.Response {
+			return org.Do(t, http.MethodPost, "/tenants/"+tid+"/connections/audited-oversight/disable", map[string]any{"reason": "audited"}, nil)
+		}, []string{"tenant:connection.disable"}},
+		{"revokeOrganizationTenantConnection", func() *apitest.Response {
+			return org.Do(t, http.MethodPost, "/tenants/"+tid+"/connections/audited-oversight/revoke", map[string]any{"reason": "audited"}, nil)
+		}, []string{"tenant:connection.revoke"}},
 	}
 	_ = tenantID
 

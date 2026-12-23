@@ -5,6 +5,10 @@ tenant, with the tenant's stored credential. This page says what a caller sends,
 what Pandokos changes in a request, which errors it answers with, and how outbound connections are
 controlled. It applies from sprint 3.1; sprint 3.2 adds two operations, streaming details, caller metadata and the usage record; sprint 3.3 adds the `anthropic` family and OpenAI-compatible providers; sprint 4.1 adds tokens of trusted issuers as a second credential; sprint 5.1 adds limits (step 7b); sprint 5.2 adds quotas and budgets to that step.
 
+The same listener also serves, when `credential-broker.call.enabled` is true, the calls through the connections of the
+credential broker, under `/-/connections/`: no provider name starts with `-`, and nothing of this page applies to them
+([connections guide](connections.md#10-calling-through-a-connection)).
+
 ## 1. Base URLs
 
 The first path segment names a provider of the catalogue and the rest is the provider's own path.

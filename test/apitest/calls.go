@@ -41,6 +41,8 @@ type Params struct {
 	SupportAction     string // {action}; NoUser when empty (a well-formed identifier that no row has)
 	Destination       string // {destination} of an event destination; NoUser when empty
 
+	Connection string // {connection} of the credential broker, a name; NoConnection when empty
+
 	// The identities of sprint 13.2; each is NoUser when empty.
 	PlatformAccount string // {service_account} of /v1/platform-service-accounts
 	PlatformMapping string // {mapping} of /v1/platform-subject-mappings
@@ -58,6 +60,12 @@ const NoOrganization = "no-such-organization"
 // NoOrganizationKey is the {key} of a call on an organization's keys whose Params name none: a well-formed key ID that
 // no organization has.
 const NoOrganizationKey = "oaaaaaaaaaaaaaaaa"
+
+// NoConnection is the {connection} of a call whose Params name none: a well-formed name that no connection has.
+const NoConnection = "no-such-connection"
+
+// NoApplication is the {name} of an OAuth application in a call: a well-formed name that no application has.
+const NoApplication = "no-such-application"
 
 // NoRole is the {role} of a call whose Params name none: a well-formed name that no role has.
 const NoRole = "no-such-role"
@@ -306,6 +314,28 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"reason": "test", "permissions": []string{"member:read"}}
 	case "disableOrganizationTenantCredential", "revokeOrganizationTenantCredential":
 		body = map[string]any{"reason": "test"}
+	case "listConnections", "getConnection", "deleteConnection", "revokeConnectionCredential":
+		// Sprint 15.1: the reads and the removals of connections and of their credentials.
+	case "listConnectionCalls":
+		// Sprint 15.4: the records of calls.
+	case "listTenantConnections", "getTenantConnection", "listOrganizationTenantConnections", "getOrganizationTenantConnection",
+		"listOrganizationOAuthApplicationConnections":
+		// Sprint 15.4: the reads of the oversight and the connections of an application.
+	case "disableTenantConnection", "revokeTenantConnection", "disableOrganizationTenantConnection", "revokeOrganizationTenantConnection":
+		body = map[string]any{"reason": "test"}
+	case "listTenantOAuthApplications", "listOrganizationOAuthApplications", "getOrganizationOAuthApplication", "deleteOrganizationOAuthApplication":
+		// Sprint 15.3: the reads of OAuth applications, and the removal of one that a refused call leaves alone.
+	case "putOrganizationOAuthApplication":
+		body = map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
+			"token_url": "https://auth.example.test/token", "client_id": "pandokos", "client_secret": fixtures.CanaryCredential}
+	case "startConnectionConsent", "revokeConnectionConsent":
+		// Sprint 15.3: the start of a consent takes no member; the revocation is one that a refused call leaves alone.
+	case "createConnection":
+		body = map[string]any{"name": UniqueName("conn"), "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}
+	case "updateConnection":
+		body = map[string]any{"description": "changed by a test"}
+	case "writeConnectionCredential":
+		body = map[string]any{"secret": fixtures.CanaryCredential}
 	default:
 		tb.Fatalf("apitest.CallFor does not know the operation %s: add it", op.ID)
 	}
@@ -324,6 +354,8 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	path := strings.ReplaceAll(route, "{organization}", orDefault(p.Organization, NoOrganization))
 	path = strings.ReplaceAll(path, "{tenant}", p.Tenant)
 	path = strings.ReplaceAll(path, "{credential}", p.Credential)
+	path = strings.ReplaceAll(path, "{connection}", orDefault(p.Connection, NoConnection))
+	path = strings.ReplaceAll(path, "{name}", NoApplication)
 	path = strings.ReplaceAll(path, "{service_account}", p.ServiceAccount)
 	path = strings.ReplaceAll(path, "{provider}", p.Provider)
 	path = strings.ReplaceAll(path, "{endpoint}", p.Endpoint)

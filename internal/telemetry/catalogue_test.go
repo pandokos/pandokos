@@ -1,6 +1,7 @@
 package telemetry_test
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -55,6 +56,13 @@ func exercise(t *testing.T, r *rig) {
 	r.m.OrganizationEvent("delivered")
 	// M83: the organization keys not in the configured form (sprint 13.4).
 	r.m.OrganizationKeysPending(2)
+	// M84 to M87: the brokered calls (sprint 15.2).
+	r.m.ObserveBrokerCall(telemetry.BrokerCall{Method: "GET", Outcome: "pandokos_error", ErrorCode: "forbidden", Echoes: 1, Duration: time.Millisecond})
+	r.m.BrokerActive(1)
+	// M88: the token requests (sprint 15.3).
+	r.m.TokenRequest(context.Background(), "client_credentials", "ok", time.Millisecond)
+	// M89: the returns of consents.
+	r.m.Consent(context.Background(), "connected")
 }
 
 // exerciseRequests is a table of observations that touches every pushed instrument.

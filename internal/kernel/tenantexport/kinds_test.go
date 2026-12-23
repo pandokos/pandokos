@@ -7,13 +7,14 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
 // allKinds are the kinds of the product, the kernel's and llm-gateway's, in the order of the files.
 func allKinds() []tenantexport.Kind {
-	kinds := slices.Concat(tenantexport.Kinds, llmgateway.New(llmgateway.Options{}).ExportKinds())
+	kinds := slices.Concat(tenantexport.Kinds, binaryExportKinds())
 	slices.SortFunc(kinds, func(a, b tenantexport.Kind) int { return a.Order - b.Order })
 	return kinds
 }
@@ -28,6 +29,7 @@ func TestWriteFailsClosed(t *testing.T) {
 			withoutAudit = append(withoutAudit, k)
 		}
 	}
+	// "the gateway's alone" takes the gateway itself: the case is a list without the kernel's kinds.
 	for name, kinds := range map[string][]tenantexport.Kind{"no kinds": nil, "no audit log": withoutAudit, "the gateway's alone": llmgateway.New(llmgateway.Options{}).ExportKinds()} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -42,4 +44,12 @@ func TestWriteFailsClosed(t *testing.T) {
 			}
 		})
 	}
+}
+
+// binaryExportKinds are the export kinds of the modules of the binary.
+func binaryExportKinds() (out []tenantexport.Kind) {
+	for _, m := range composition.Declared() {
+		out = append(out, m.ExportKinds()...)
+	}
+	return out
 }

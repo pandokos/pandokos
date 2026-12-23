@@ -73,7 +73,7 @@ func TestTenantSeesAndEndsSupport(t *testing.T) {
 	otherAction := apitest.OpenSupport(t, w.key, other.ID, authz.MemberRead)
 
 	members := map[string]apitest.Doer{}
-	for _, role := range []string{authz.RoleAuditor, authz.RoleReadOnly, authz.RoleUsageViewer, authz.RoleTenantAdmin, authz.RoleOwner} {
+	for _, role := range []string{authz.RoleAuditor, authz.RoleReadOnly, perm.RoleUsageViewer, authz.RoleTenantAdmin, authz.RoleOwner} {
 		members[role] = w.api.AsRole(t, w.tenant.ID, role)
 		members[role+" (session)"] = w.api.MemberAs(t, w.tenant.ID, role)
 	}

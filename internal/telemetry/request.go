@@ -265,6 +265,9 @@ type instruments struct {
 	loadDur                                         metric.Float64Histogram
 	loadServed                                      metric.Int64Counter
 	cellRefusals                                    metric.Int64Counter
+	brokerDuration, brokerToken                     metric.Float64Histogram
+	brokerErrors, brokerEchoes, brokerConsents      metric.Int64Counter
+	brokerActive                                    metric.Int64UpDownCounter
 	upgradePending, installationDEK, identityLegacy metric.Int64Gauge
 	organizationKeysPending                         metric.Int64Gauge
 	legacyTokens, organizationEvents                metric.Int64Counter
@@ -307,6 +310,12 @@ func newInstruments(k *maker) *instruments {
 	in.legacyTokens = k.int64Counter(nameAuthnLegacy)
 	in.organizationEvents = k.int64Counter(nameOrgEvents)
 	in.organizationKeysPending = k.int64Gauge(nameOrgKeysPending)
+	in.brokerDuration = k.float64Histogram(nameBrokerDuration)
+	in.brokerErrors = k.int64Counter(nameBrokerErrors)
+	in.brokerActive = k.int64UpDownCounter(nameBrokerActive)
+	in.brokerEchoes = k.int64Counter(nameBrokerEchoes)
+	in.brokerToken = k.float64Histogram(nameBrokerToken)
+	in.brokerConsents = k.int64Counter(nameBrokerConsents)
 	return in
 }
 

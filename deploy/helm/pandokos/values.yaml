@@ -91,6 +91,20 @@ single:
 
 # The Pandokos configuration file, as YAML. Pandokos validates it, the chart does not. The keys the chart
 # manages (every *_file key it mounts, the three listener addresses, shutdown.readiness_delay) are refused.
+# Brokered calls (docs/operations/connections.md) are off by default. They are served by the inference Service and
+# Ingress and leave from the gateway pods: see networkPolicy.egress.
+#   config:
+#     credential-broker:
+#       call:
+#         enabled: true
+# The records of brokered calls are kept this long (default 2160h, 24h to 87600h).
+#         record_retention: 2160h
+# A connection whose credential is renewed has one token request at a time, bounded by this time (default 10s):
+#       oauth:
+#         token_timeout: 10s
+# A consent of a person returns to <public_origin>/-/oauth/callback on the inference listener: without the key no
+# consent can be started. Publish that path to browsers and nothing else under /-/.
+#         public_origin: https://api.example.com
 config: {}
 
 database:

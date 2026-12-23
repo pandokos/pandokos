@@ -339,7 +339,8 @@ func TestIdentityNewTablesAreAllCovered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	known := map[string]bool{"service_account": true, "subject_mapping": true, "organization_user_identity": true} // tables of v0.4 that the patterns also match, and the identities of sprint 13.4, which Spec.Organization covers
+	known := map[string]bool{"service_account": true, "subject_mapping": true, "organization_user_identity": true, // tables of v0.4 that the patterns also match, and the identities of sprint 13.4, which Spec.Organization covers
+		"connection_service_account": true} // the access list of a connection of the credential broker: no identity of its own
 	for _, n := range names {
 		if !slices.Contains(covered, n) && !known[n] {
 			t.Errorf("table %s looks like an identity table and the matrix of T-1472 does not name it", n)

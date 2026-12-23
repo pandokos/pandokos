@@ -185,6 +185,26 @@ func (q *Queries) CreateOrganizationTransitKey(ctx context.Context, arg CreateOr
 	return err
 }
 
+const deleteOrganizationSecretRecord = `-- name: DeleteOrganizationSecretRecord :execrows
+DELETE FROM pandokos.organization_secret
+ WHERE organization_id = $1::uuid AND id = $2::uuid AND purpose = $3::text
+`
+
+type DeleteOrganizationSecretRecordParams struct {
+	Organization string
+	ID           string
+	Purpose      string
+}
+
+// Organization scope, the administration: a record of a module's secret, with the rows that cascade from it.
+func (q *Queries) DeleteOrganizationSecretRecord(ctx context.Context, arg DeleteOrganizationSecretRecordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOrganizationSecretRecord, arg.Organization, arg.ID, arg.Purpose)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const eraseOrganization = `-- name: EraseOrganization :one
 SELECT pandokos.organization_erase($1::uuid)::text AS result
 `
@@ -790,6 +810,42 @@ func (q *Queries) ListOrganizationKeys(ctx context.Context, arg ListOrganization
 	return items, nil
 }
 
+const listOrganizationSecretTimes = `-- name: ListOrganizationSecretTimes :many
+SELECT id, set_at FROM pandokos.organization_secret
+ WHERE organization_id = $1::uuid AND purpose = $2::text
+`
+
+type ListOrganizationSecretTimesParams struct {
+	Organization string
+	Purpose      string
+}
+
+type ListOrganizationSecretTimesRow struct {
+	ID    string
+	SetAt time.Time
+}
+
+// Organization scope, the administration: when each record of one purpose was last written.
+func (q *Queries) ListOrganizationSecretTimes(ctx context.Context, arg ListOrganizationSecretTimesParams) ([]ListOrganizationSecretTimesRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationSecretTimes, arg.Organization, arg.Purpose)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrganizationSecretTimesRow{}
+	for rows.Next() {
+		var i ListOrganizationSecretTimesRow
+		if err := rows.Scan(&i.ID, &i.SetAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrganizationStates = `-- name: ListOrganizationStates :many
 SELECT id, state FROM pandokos.organization ORDER BY id
 `
@@ -1050,6 +1106,52 @@ func (q *Queries) ListOrganizations(ctx context.Context, arg ListOrganizationsPa
 	return items, nil
 }
 
+const listStaleOrganizationSecrets = `-- name: ListStaleOrganizationSecrets :many
+SELECT id, purpose, sealed, key_version, set_at FROM pandokos.organization_secret
+ WHERE organization_id = $1::uuid AND key_version <> $2::integer
+ ORDER BY id
+`
+
+type ListStaleOrganizationSecretsParams struct {
+	Organization string
+	KeyVersion   int32
+}
+
+type ListStaleOrganizationSecretsRow struct {
+	ID         string
+	Purpose    string
+	Sealed     []byte
+	KeyVersion int32
+	SetAt      time.Time
+}
+
+// Organization scope, the worker: the records sealed under another version than the active one.
+func (q *Queries) ListStaleOrganizationSecrets(ctx context.Context, arg ListStaleOrganizationSecretsParams) ([]ListStaleOrganizationSecretsRow, error) {
+	rows, err := q.db.Query(ctx, listStaleOrganizationSecrets, arg.Organization, arg.KeyVersion)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStaleOrganizationSecretsRow{}
+	for rows.Next() {
+		var i ListStaleOrganizationSecretsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Purpose,
+			&i.Sealed,
+			&i.KeyVersion,
+			&i.SetAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnlinkedTenantsForRewrap = `-- name: ListUnlinkedTenantsForRewrap :many
 SELECT t.id::uuid AS id
   FROM pandokos.tenant t
@@ -1083,11 +1185,12 @@ const lockOrganization = `-- name: LockOrganization :one
 SELECT id, name, display_name, state, max_tenants, billing_currency, created_at, updated_at, state_changed_at
   FROM pandokos.organization
  WHERE id = $1::uuid
-   FOR UPDATE
+   FOR NO KEY UPDATE
 `
 
-// Platform scope: reads an organization and locks its row for update until the transaction ends, so that two
-// changes of the organization (a rotation of its key) run one after the other.
+// Platform scope: reads an organization and locks its row until the transaction ends, so that two changes of the
+// organization (a rotation of its key) run one after the other. NO KEY: a writer of the organization's audit log
+// holds the head of the chain and asks for this row FOR KEY SHARE; FOR UPDATE would deadlock with it.
 func (q *Queries) LockOrganization(ctx context.Context, id string) (PandokosOrganization, error) {
 	row := q.db.QueryRow(ctx, lockOrganization, id)
 	var i PandokosOrganization
@@ -1315,6 +1418,38 @@ func (q *Queries) OrganizationsOfTenants(ctx context.Context, tenants []string) 
 	return items, nil
 }
 
+const putOrganizationSecretRecord = `-- name: PutOrganizationSecretRecord :execrows
+INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version)
+VALUES ($1::uuid, $2::uuid, $3::text, $4::bytea,
+        $5::integer)
+ON CONFLICT (organization_id, id) DO UPDATE SET sealed = $4::bytea, key_version = $5::integer
+ WHERE organization_secret.purpose = $3::text
+`
+
+type PutOrganizationSecretRecordParams struct {
+	Organization string
+	ID           string
+	Purpose      string
+	Sealed       []byte
+	KeyVersion   int32
+}
+
+// Organization scope, the administration: a record of a module's secret, inserted or replaced. A record of another
+// purpose is left alone.
+func (q *Queries) PutOrganizationSecretRecord(ctx context.Context, arg PutOrganizationSecretRecordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, putOrganizationSecretRecord,
+		arg.Organization,
+		arg.ID,
+		arg.Purpose,
+		arg.Sealed,
+		arg.KeyVersion,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const recordOrganizationAuthFailure = `-- name: RecordOrganizationAuthFailure :one
 SELECT pandokos.record_organization_auth_failure($1::text, $2::text,
                                                  $3::text)::boolean AS recorded
@@ -1365,6 +1500,34 @@ func (q *Queries) RequestOrganizationTenantDeletion(ctx context.Context, arg Req
 	var not_before time.Time
 	err := row.Scan(&not_before)
 	return not_before, err
+}
+
+const resealOrganizationSecretRecord = `-- name: ResealOrganizationSecretRecord :execrows
+UPDATE pandokos.organization_secret SET sealed = $1::bytea, key_version = $2::integer, resealed_at = now()
+ WHERE organization_id = $3::uuid AND id = $4::uuid AND set_at = $5::timestamptz
+`
+
+type ResealOrganizationSecretRecordParams struct {
+	Sealed       []byte
+	KeyVersion   int32
+	Organization string
+	ID           string
+	SetAt        time.Time
+}
+
+// Organization scope, the worker: the same secret under another version, unless it was replaced meanwhile.
+func (q *Queries) ResealOrganizationSecretRecord(ctx context.Context, arg ResealOrganizationSecretRecordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resealOrganizationSecretRecord,
+		arg.Sealed,
+		arg.KeyVersion,
+		arg.Organization,
+		arg.ID,
+		arg.SetAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const retireOrganizationKEKs = `-- name: RetireOrganizationKEKs :one
@@ -1510,6 +1673,43 @@ func (q *Queries) TenantOrganizationKEK(ctx context.Context, version *int32) ([]
 			&i.KekVersion,
 			&i.WrappedKey,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tenantOrganizationSecret = `-- name: TenantOrganizationSecret :many
+SELECT s.organization_id::uuid AS organization_id, s.key_version::integer AS key_version, s.sealed::bytea AS sealed
+  FROM pandokos.tenant_organization_secret($1::uuid, $2::text) s
+`
+
+type TenantOrganizationSecretParams struct {
+	ID      string
+	Purpose string
+}
+
+type TenantOrganizationSecretRow struct {
+	OrganizationID string
+	KeyVersion     int32
+	Sealed         []byte
+}
+
+// Tenant session, the gateway role: one record of one purpose of the tenant's own organization.
+func (q *Queries) TenantOrganizationSecret(ctx context.Context, arg TenantOrganizationSecretParams) ([]TenantOrganizationSecretRow, error) {
+	rows, err := q.db.Query(ctx, tenantOrganizationSecret, arg.ID, arg.Purpose)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TenantOrganizationSecretRow{}
+	for rows.Next() {
+		var i TenantOrganizationSecretRow
+		if err := rows.Scan(&i.OrganizationID, &i.KeyVersion, &i.Sealed); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

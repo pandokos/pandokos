@@ -60,6 +60,14 @@ it answers `done`. Each call is one transaction and one step (or one batch of 50
 recorded in the row, safe to repeat; a call that fails changes nothing and the next tick tries again.
 Go code issues no `DELETE` or `UPDATE` of a tenant's rows: the order and the content are in the database.
 
+The tables of a module that the function does not know (the connections and the records of calls of the
+credential broker) are erased by the module's eraser, in the transaction of each step once the deletion has
+begun, at most 5000 rows a call. What is left at the last step is erased in transactions of their own, each
+committed, for as long as the 30 seconds a pass gives a tenant, and then the step is asked for again. A tenant
+with more rows than one pass removes is finished by the following passes; a pass that ends with rows left is
+logged and counted as failed with the error class `module_residue`. A deletion never completes while a module
+holds rows of the tenant.
+
 | Step | What it does |
 |---|---|
 | `begin` | Only at or after `not_before`, and only for a `suspended` tenant. The tenant becomes `deleting` and is **closed**: from this commit every table that takes a tenant's rows refuses an insert for it. A salt for the pseudonyms is made. Platform log: `tenant.delete_start` |
@@ -91,6 +99,12 @@ requested; the platform's request is cancelled only by the platform. Deleting th
 lets the worker finish the organization: it destroys every version of the organization's key, deletes its keys and sets the
 state `deleted` ([organizations guide](organizations.md#3-suspending-and-deleting-an-organization)). The data key of
 the tenant is destroyed first: the organization key is the second lock.
+
+The credential broker's eraser also deletes the tenant's grants, started consents and queued revocations. Nothing is
+told to a provider: the data key that opens the tokens is destroyed with the tenant, and nothing of a deleted tenant is
+opened to send them. The records of calls go with the tenant too, whatever `credential-broker.call.record_retention`
+says, and an export taken before the deletion request is the way to keep them. **Revoke the consents before deleting a tenant** when the authorization at the service must end
+([connections guide](connections.md#revoking-a-consent)). The OAuth applications are the organization's and stay.
 
 ## 3. What is kept, and how it is pseudonymized
 

@@ -29,6 +29,7 @@ func TestGovernanceEndOfLife(t *testing.T) {
 	d.SeedOrganizationLimit(t, w.other, &w.c, "tokens_per_day", 10)
 
 	t.Run("a tenant's erasure removes the ceilings that name it", func(t *testing.T) {
+		// The gateway alone: the test is of its own migrations.
 		erase := llmgateway.New(llmgateway.Options{}).Lifecycle().Erase
 		if erase == nil {
 			t.Fatal("the gateway has no eraser for the ceilings of an organization")

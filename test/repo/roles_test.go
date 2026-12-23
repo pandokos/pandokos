@@ -105,13 +105,13 @@ func TestPermissionReferenceIsGenerated(t *testing.T) {
 	})
 }
 
-// TestBuiltinNamesInMigration is T-R60: the names that migration 0014 refuses for a custom role
-// are exactly the names of the built-in roles, and the two prefixes are there.
+// TestBuiltinNamesInMigration is T-R60: the names that the database refuses for a custom role (the check of
+// migration 0014, replaced by 0029) are exactly the names of the built-in roles, and the two prefixes are there.
 func TestBuiltinNamesInMigration(t *testing.T) {
-	sql := read(t, "internal/kernel/store/migrations/sql/0014_roles_support.sql")
+	sql := read(t, "internal/kernel/store/migrations/sql/0029_role_names.sql")
 	m := regexp.MustCompile(`(?s)tenant_role_name_not_builtin CHECK \(\s*name NOT IN \((.*?)\)`).FindStringSubmatch(sql)
 	if m == nil {
-		t.Fatal("migration 0014 has no constraint tenant_role_name_not_builtin of the form name NOT IN (...)")
+		t.Fatal("migration 0029 has no constraint tenant_role_name_not_builtin of the form name NOT IN (...)")
 	}
 	var got []string
 	for _, n := range regexp.MustCompile(`'([^']+)'`).FindAllStringSubmatch(m[1], -1) {
@@ -120,7 +120,7 @@ func TestBuiltinNamesInMigration(t *testing.T) {
 	var want []string
 	for _, r := range authz.Roles() {
 		// The names of the roles of an organization are refused by the API (createRole checks every built-in
-		// name); the constraint of migration 0014 is its backstop and is not changed by 0021.
+		// name); the constraint is its backstop and is not changed by 0021.
 		if r.Scope != authz.ScopeOrganization {
 			want = append(want, r.Name)
 		}
@@ -184,6 +184,8 @@ func TestNoDecisionByRoleName(t *testing.T) {
 		"internal/kernel/admin/platform_keys.go":        {"RolePlatformAdmin": true},
 		// The gateway's permissions name the roles that hold them (sprint 14.3, section 5.4): a declaration, not a decision.
 		"internal/modules/llmgateway/perm/perm.go": {"RoleCredentialManager": true, "RoleUsageViewer": true, "RoleAuditor": true, "RoleDeveloper": true, "RoleInference": true, "RolePlatformAuditor": true, "RoleOrganizationBilling": true},
+		// The broker's permissions do the same (sprint 15.1, section 5.6).
+		"internal/modules/credentialbroker/perm/perm.go": {"RoleCredentialManager": true, "RoleAuditor": true, "RoleDeveloper": true, "RoleInference": true, "RolePlatformAuditor": true},
 	}
 	fset := token.NewFileSet()
 	seen := 0
@@ -263,18 +265,8 @@ func TestNoDecisionByRoleName(t *testing.T) {
 func TestPlatformReadsNoTenantUsage(t *testing.T) {
 	stmts := usageStatements(t)
 	fset := token.NewFileSet()
-	body := map[string]*ast.FuncDecl{}
-	for _, file := range goFiles(t, "internal/kernel/admin", "internal/modules/llmgateway/gwadmin") {
-		f, err := parser.ParseFile(fset, file, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, d := range f.Decls {
-			if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
-				body[fn.Name.Name] = fn
-			}
-		}
-	}
+	sets := handlerBodies(t, fset)
+	var body map[string]*ast.FuncDecl
 	reaches := func(start string) bool {
 		seen := map[string]bool{}
 		var walk func(name string) bool
@@ -313,6 +305,7 @@ func TestPlatformReadsNoTenantUsage(t *testing.T) {
 			continue
 		}
 		handler := strings.ToUpper(op.ID[:1]) + op.ID[1:]
+		body = bodiesOf(sets, handler)
 		if body[handler] == nil {
 			t.Errorf("no handler %s for %s", handler, op.ID)
 			continue
@@ -390,5 +383,185 @@ func TestRolesGuide(t *testing.T) {
 		if !regexp.MustCompile(`(?m)^- Status: accepted\s*$`).MatchString(read(t, "docs/adr/"+name)) {
 			t.Errorf("%s is not accepted", name)
 		}
+	}
+}
+
+// TestRolesBelongToTheirOwner is T-R159: DeclareRoles is called by internal/kernel/authz for the kernel and by
+// the package perm of each module for its own name; the kernel holds the string of no role of a module and no
+// kernel permission names one; nothing reads the catalogue or the roles while packages initialize.
+func TestRolesBelongToTheirOwner(t *testing.T) {
+	moduleRoles := map[string]bool{}
+	var names []string
+	for _, r := range authz.Roles() {
+		if r.Owner != "kernel" && r.Owner != "" {
+			moduleRoles[r.Name] = true
+			names = append(names, r.Name)
+		}
+	}
+	if got, want := strings.Join(names, " "), "usage-viewer inference connection-user"; got != want {
+		t.Errorf("the roles of the modules are %q, want %q", got, want)
+	}
+	for _, p := range authz.Catalogue() {
+		for _, r := range p.Roles {
+			if p.Owner == "kernel" && moduleRoles[r] {
+				t.Errorf("the kernel permission %s names the role %s of a module", p.Name, r)
+			}
+		}
+	}
+
+	declarers := map[string]string{ // directory -> the owner it declares for
+		"internal/kernel/authz":                  "kernel",
+		"internal/modules/llmgateway/perm":       "llm-gateway",
+		"internal/modules/credentialbroker/perm": "credential-broker",
+	}
+	declaring := map[string]bool{}
+	reads := map[string]bool{"Roles": true, "RolesOf": true, "RoleByName": true, "Catalogue": true, "Lookup": true}
+	fset := token.NewFileSet()
+	for _, dir := range []string{"cmd", "internal"} {
+		err := filepath.WalkDir(filepath.Join(root(t), dir), func(path string, e os.DirEntry, err error) error {
+			if err != nil || e.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			f, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			rel, err := filepath.Rel(root(t), path)
+			if err != nil {
+				return err
+			}
+			rel = filepath.ToSlash(rel)
+			pkg := filepath.ToSlash(filepath.Dir(rel))
+			constants := map[string]string{} // string constants of the file, to read the owner of DeclareRoles
+			ast.Inspect(f, func(n ast.Node) bool {
+				if vs, ok := n.(*ast.ValueSpec); ok {
+					for i, id := range vs.Names {
+						if i < len(vs.Values) {
+							if lit, ok := vs.Values[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+								constants[id.Name] = strings.Trim(lit.Value, `"`)
+							}
+						}
+					}
+				}
+				return true
+			})
+			// called names a function of authz, from inside the package or through its import.
+			called := func(call *ast.CallExpr) string {
+				switch fn := call.Fun.(type) {
+				case *ast.Ident:
+					if pkg == "internal/kernel/authz" {
+						return fn.Name
+					}
+				case *ast.SelectorExpr:
+					if x, ok := fn.X.(*ast.Ident); ok && x.Name == "authz" {
+						return fn.Sel.Name
+					}
+				}
+				return ""
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.CallExpr:
+					if called(n) != "DeclareRoles" || len(n.Args) == 0 {
+						break
+					}
+					owner := ""
+					switch a := n.Args[0].(type) {
+					case *ast.BasicLit:
+						owner = strings.Trim(a.Value, `"`)
+					case *ast.Ident:
+						owner = constants[a.Name]
+					}
+					if want, ok := declarers[pkg]; !ok || owner != want {
+						t.Errorf("%s calls DeclareRoles for %q", rel, owner)
+					}
+					declaring[pkg] = true
+				case *ast.BasicLit:
+					// The listener of the data plane has the name of the role: a listener, not a role.
+					listener := rel == "internal/kernel/authn/token.go" && constants["ListenerInference"] == strings.Trim(n.Value, `"`)
+					if !listener && strings.HasPrefix(rel, "internal/kernel/") && n.Kind == token.STRING && moduleRoles[strings.Trim(n.Value, "\"`")] {
+						t.Errorf("%s holds %s, the name of a role of a module", rel, n.Value)
+					}
+				}
+				return true
+			})
+			for _, d := range f.Decls {
+				var initial []ast.Node
+				switch d := d.(type) {
+				case *ast.FuncDecl:
+					if d.Recv == nil && d.Name.Name == "init" {
+						initial = append(initial, d.Body)
+					}
+				case *ast.GenDecl:
+					if d.Tok == token.VAR {
+						initial = append(initial, d)
+					}
+				}
+				for _, n := range initial {
+					ast.Inspect(n, func(n ast.Node) bool {
+						if _, ok := n.(*ast.FuncLit); ok {
+							return false // runs when called
+						}
+						if call, ok := n.(*ast.CallExpr); ok && reads[called(call)] {
+							t.Errorf("%s reads %s while the package initializes", rel, called(call))
+						}
+						return true
+					})
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for dir := range declarers {
+		if !declaring[dir] {
+			t.Errorf("%s declares no role", dir)
+		}
+	}
+}
+
+// TestRolesRecord is T-R160: the documents name the new role and the amendments that record how roles are
+// declared.
+func TestRolesRecord(t *testing.T) {
+	for _, path := range []string{"docs/operations/roles.md", "docs/reference/permissions.md", "README.md"} {
+		if !strings.Contains(read(t, path), "connection-user") && !strings.Contains(read(t, path), "connection user") {
+			t.Errorf("%s does not name connection-user", path)
+		}
+	}
+	az := ""
+	for _, line := range strings.Split(read(t, "docs/requirements/README.md"), "\n") {
+		if strings.Contains(line, "AZ-03") {
+			az += line
+		}
+	}
+	if !strings.Contains(az, "connection user") && !strings.Contains(az, "connection-user") {
+		t.Errorf("requirement AZ-03 does not name the connection user: %q", az)
+	}
+	found := func(pattern string) string {
+		m, err := filepath.Glob(filepath.Join(root(t), pattern))
+		if err != nil || len(m) != 1 {
+			t.Fatalf("%s: %v %v", pattern, m, err)
+		}
+		b, err := os.ReadFile(m[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	amended := found("docs/adr/0060-*.md")
+	for _, want := range []string{"connection-user", "D-23", "D-27", "D-29"} {
+		if !strings.Contains(amended, want) {
+			t.Errorf("ADR 0060 does not name %s", want)
+		}
+	}
+	if !strings.Contains(found("docs/adr/0088-*.md"), "Roles()") {
+		t.Error("ADR 0088 does not name Roles()")
+	}
+	contributing := read(t, "CONTRIBUTING.md")
+	i := strings.Index(contributing, "Adding a module")
+	if i < 0 || !strings.Contains(contributing[i:], "DeclareRoles") {
+		t.Error("CONTRIBUTING.md, \"Adding a module\", has no step for the role of the module")
 	}
 }

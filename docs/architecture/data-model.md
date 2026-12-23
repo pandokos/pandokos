@@ -72,6 +72,8 @@ erDiagram
 | Support | `support_action` (global, three policies, a grant to the admin role only) | platform scope and the tenant of the row |
 | People | `app_user`, `local_account`, `user_identity`, `user_session`, `signin_throttle`, `oidc_login`, `idempotency_key` (global, with explicit policies and a grant to the admin role only), `membership_directory` (global, no grant to any runtime role) | global; the gateway and worker roles hold nothing on them |
 | Vault | `tenant_data_key`, `provider_credential` | tenant |
+| Connections (`credential-broker`, migration `0028`) | `connection` (no secret and no ciphertext), `connection_credential` (one per connection, never updated; the admin role cannot read `sealed`, the worker nothing), `connection_service_account` (the access list), `connection_call` (migration `0030`: one row per brokered call, without path, query or outcome; removed after the retention time; migration `0035` adds its index by time and, to `connection`, who stopped it from outside, why and when), `connection_grant` (migration `0032`: the sealed access token of a renewing connection, its failure and lease; migration `0034` adds the sealed refresh token and the application's version; the admin role cannot read the sealed columns), `connection_consent` and `connection_revocation` (migration `0034`: a started consent, its verifier sealed, and a revoked token still to be told to the service) | tenant |
+| OAuth applications (`credential-broker`, migration `0034`; secrets in the kernel's `organization_secret`, migration `0033`) | `organization_oauth_application` (no secret; `version` voids consents), `organization_secret` (sealed under the organization's key, form `0x04`, the record in the associated data; the admin role cannot read `sealed`, the gateway role reads one record through a definer function) | organization |
 | Policy | `tenant_model_restriction`, `limit_rule` | tenant |
 | Tenant prices | `tenant_price_version`, `tenant_price_rate` | tenant; no policy shows them to the platform scope |
 | Records | `usage_record`, `audit_event`, `platform_audit_event` | tenant, except the platform audit |
@@ -549,7 +551,10 @@ while it is scheduled the tenant cannot be reactivated, and the request can be c
 
 **The steps.** The worker calls one function, `tenant_erasure_step`, in the tenant's session until it
 answers `done`; each call is one transaction and one step (or one batch of 5000 ledger records), recorded
-in the row and safe to repeat.
+in the row and safe to repeat. The tables of a module that the function does not know are erased by the
+module's eraser, a batch in the transaction of each step and, at the last step, batch after committed batch
+until none is left; a deletion does not complete before
+([ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md), amended).
 
 1. `begin`: the tenant becomes `deleting` and enters `tenant_closed`; from then on every tenant-scoped
    table and five global tables refuse an insert for it (the trigger `tenant_open`).

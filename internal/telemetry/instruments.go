@@ -48,6 +48,12 @@ const (
 	nameAuthnLegacy     = "pandokos.authn.legacy_tokens"
 	nameOrgEvents       = "pandokos.organization.events"
 	nameOrgKeysPending  = "pandokos.vault.organization_keys_pending"
+	nameBrokerDuration  = "pandokos.broker.call.duration"
+	nameBrokerErrors    = "pandokos.broker.errors"
+	nameBrokerActive    = "pandokos.broker.calls.active"
+	nameBrokerEchoes    = "pandokos.broker.echo_removed"
+	nameBrokerToken     = "pandokos.broker.token.duration" //nolint:gosec // the name of an instrument, not a credential
+	nameBrokerConsents  = "pandokos.broker.consents"
 )
 
 // Attribute lists shared by several instruments.
@@ -168,6 +174,13 @@ var catalogue = []InstrumentSpec{
 	spec(nameOrgEvents, "C", "{event}", "Events of an organization settled by its webhook, by outcome.", AttrOrganizationEventOutcome),
 
 	spec(nameOrgKeysPending, "G", "{key}", "Live organization keys not in the form the configuration asks for (a transit key of their own, or the installation key), at the last pass of the re-wrap job."),
+
+	spec(nameBrokerDuration, "H", "s", "The time of one brokered call, by method, outcome and the class of the status of the external API.", "http.request.method", AttrBrokerOutcome, AttrBrokerStatusClass),
+	spec(nameBrokerErrors, "C", "{call}", "Brokered calls answered with an error of Pandokos, by code.", AttrBrokerErrorCode),
+	spec(nameBrokerActive, "UD", "{call}", "Brokered calls in flight."),
+	spec(nameBrokerEchoes, "C", "{header}", "Headers of the answers of external APIs removed because they held the credential."),
+	spec(nameBrokerToken, "H", "s", "The time of one token request of a connection, by grant and by outcome: ok or the class of the failure.", AttrBrokerGrant, AttrBrokerTokenOutcome),
+	spec(nameBrokerConsents, "C", "{consent}", "Returns of consents, by how they ended.", AttrBrokerConsentOutcome),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.
@@ -202,6 +215,13 @@ func (k *maker) fail(err error) { k.err = errors.Join(k.err, err) }
 func (k *maker) int64Counter(name string) metric.Int64Counter {
 	s := specOf(name)
 	c, err := k.meter.Int64Counter(name, metric.WithUnit(s.Unit), metric.WithDescription(s.Description))
+	k.fail(err)
+	return c
+}
+
+func (k *maker) int64UpDownCounter(name string) metric.Int64UpDownCounter {
+	s := specOf(name)
+	c, err := k.meter.Int64UpDownCounter(name, metric.WithUnit(s.Unit), metric.WithDescription(s.Description))
 	k.fail(err)
 	return c
 }
@@ -264,5 +284,7 @@ func views() []sdkmetric.View {
 		hist(nameKeyDuration, durationBounds),
 		hist(nameStoreDuration, storeBounds),
 		hist(nameLoadDuration, loadBounds),
+		hist(nameBrokerDuration, durationBounds),
+		hist(nameBrokerToken, durationBounds),
 	}
 }

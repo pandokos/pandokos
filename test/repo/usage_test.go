@@ -544,18 +544,8 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 	})
 
 	t.Run("no handler of a platform operation reaches one", func(t *testing.T) {
-		body := map[string]*ast.FuncDecl{}
-		for _, file := range goFiles(t, "internal/kernel/admin", "internal/modules/llmgateway/gwadmin") {
-			f, err := parser.ParseFile(fset, file, nil, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, d := range f.Decls {
-				if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
-					body[fn.Name.Name] = fn
-				}
-			}
-		}
+		sets := handlerBodies(t, fset)
+		var body map[string]*ast.FuncDecl
 		reaches := func(start string) bool {
 			seen := map[string]bool{}
 			var walk func(name string) bool
@@ -594,6 +584,7 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 				continue
 			}
 			handler := strings.ToUpper(op.ID[:1]) + op.ID[1:]
+			body = bodiesOf(sets, handler)
 			if body[handler] == nil {
 				t.Errorf("no handler %s for %s", handler, op.ID)
 				continue
@@ -634,4 +625,37 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 			t.Errorf("tenant fields are string literals in %d functions of the gateway (%v), want none", len(holders), holders)
 		}
 	})
+}
+
+// handlerBodies are the functions that a walk from a handler may enter, one set per module of handlers, so that two
+// modules with a function of one name do not hide each other: the kit with the gateway, and the kit with the broker.
+func handlerBodies(t *testing.T, fset *token.FileSet) []map[string]*ast.FuncDecl {
+	t.Helper()
+	var sets []map[string]*ast.FuncDecl
+	for _, module := range []string{"internal/modules/llmgateway/gwadmin", "internal/modules/credentialbroker/cbadmin"} {
+		body := map[string]*ast.FuncDecl{}
+		for _, file := range goFiles(t, "internal/kernel/admin", module) {
+			f, err := parser.ParseFile(fset, file, nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range f.Decls {
+				if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
+					body[fn.Name.Name] = fn
+				}
+			}
+		}
+		sets = append(sets, body)
+	}
+	return sets
+}
+
+// bodiesOf is the set that holds the handler; the first when none does, which the caller reports.
+func bodiesOf(sets []map[string]*ast.FuncDecl, handler string) map[string]*ast.FuncDecl {
+	for _, s := range sets {
+		if s[handler] != nil {
+			return s
+		}
+	}
+	return sets[0]
 }

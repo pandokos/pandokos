@@ -36,7 +36,7 @@ func TestMoveIsTheOrganizationsPackage(t *testing.T) {
 			}
 		}
 		if strings.Contains(text, `"github.com/pandokos/pandokos/internal/kernel/move"`) && !strings.HasPrefix(rel, "cmd/pandokos/") && !strings.HasPrefix(rel, "internal/kernel/move/") &&
-			!strings.HasPrefix(rel, "internal/kernel/module/") && !strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/") && !strings.HasPrefix(rel, "test/probe/") {
+			!strings.HasPrefix(rel, "internal/kernel/module/") && !strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/") && rel != brokerTables && rel != brokerMoveCheck && !strings.HasPrefix(rel, "test/probe/") {
 			t.Errorf("%s imports internal/kernel/move: only cmd/pandokos and the module contract may", rel)
 		}
 	}

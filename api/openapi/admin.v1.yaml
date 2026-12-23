@@ -131,6 +131,15 @@ tags:
   - name: organization-events
     x-pandokos-owner: kernel
     description: The event webhook of an organization and the export of its events
+  - name: connections
+    x-pandokos-owner: credential-broker
+    description: Connections of a tenant to external APIs and their credentials.
+  - name: tenant-connections
+    x-pandokos-owner: credential-broker
+    description: The connections of the tenants of the installation, which a platform administrator oversees
+  - name: organization-connections
+    x-pandokos-owner: credential-broker
+    description: The connections of the tenants of an organization, which it oversees
 paths:
   /v1/me:
     get:
@@ -2025,6 +2034,105 @@ paths:
         "415": {$ref: '#/components/responses/UnsupportedMediaType'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/connections:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listOrganizationTenantConnections
+      tags: [organization-connections]
+      summary: List the connections of a tenant of the organization (metadata)
+      description: >-
+        What the tenant reads about its connections. No secret is returned.
+      x-pandokos-permission: organization_connection:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/NamedSort'}
+        - {name: status, in: query, description: Only connections with this status., schema: {$ref: '#/components/schemas/ConnectionStatus'}}
+      responses:
+        "200": {$ref: '#/components/responses/ConnectionList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    get:
+      operationId: getOrganizationTenantConnection
+      tags: [organization-connections]
+      summary: Read a connection of a tenant of the organization (metadata)
+      x-pandokos-permission: organization_connection:read
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/disable:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    post:
+      operationId: disableOrganizationTenantConnection
+      tags: [organization-connections]
+      summary: Disable a connection of a tenant of the organization
+      description: >-
+        The reason is mandatory and is recorded in the audit logs of the tenant and of the organization and on the connection, where the tenant reads it. The tenant can enable the connection again. A connection already disabled by the platform or by the organization is answered as it is.
+      x-pandokos-permission: organization_connection:revoke
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequiredReason'}
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/revoke:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    post:
+      operationId: revokeOrganizationTenantConnection
+      tags: [organization-connections]
+      summary: Revoke what a connection of a tenant of the organization holds
+      description: >-
+        Disables the connection and destroys the stored credential or the consent, telling the external service where the application has a revocation address; it cannot be undone. The reason is mandatory and is recorded in the audit logs of the tenant and of the organization and on the connection, where the tenant reads it. The tenant can enable the connection again, and must then write the credential or consent again. In a tenant that is not active the service is not told.
+      x-pandokos-permission: organization_connection:revoke
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequiredReason'}
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
   /v1/kek-versions:
     get:
       operationId: listKEKVersions
@@ -2637,6 +2745,101 @@ paths:
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenant-connections/{tenant}:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listTenantConnections
+      tags: [tenant-connections]
+      summary: List the connections of a tenant as a platform administrator (metadata)
+      description: >-
+        What the tenant reads about its connections. No secret is returned.
+      x-pandokos-permission: tenant_connection:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/NamedSort'}
+        - {name: status, in: query, description: Only connections with this status., schema: {$ref: '#/components/schemas/ConnectionStatus'}}
+      responses:
+        "200": {$ref: '#/components/responses/ConnectionList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenant-connections/{tenant}/{connection}:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    get:
+      operationId: getTenantConnection
+      tags: [tenant-connections]
+      summary: Read a connection of a tenant as a platform administrator (metadata)
+      x-pandokos-permission: tenant_connection:read
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenant-connections/{tenant}/{connection}/disable:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    post:
+      operationId: disableTenantConnection
+      tags: [tenant-connections]
+      summary: Disable a connection of a tenant as a platform administrator
+      description: >-
+        The reason is mandatory and is recorded in the audit log of the tenant and on the connection, where the tenant reads it. The tenant can enable the connection again. A connection already disabled by the platform or by the organization is answered as it is.
+      x-pandokos-permission: tenant_connection:revoke
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequiredReason'}
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenant-connections/{tenant}/{connection}/revoke:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    post:
+      operationId: revokeTenantConnection
+      tags: [tenant-connections]
+      summary: Revoke what a connection of a tenant as a platform administrator holds
+      description: >-
+        Disables the connection and destroys the stored credential or the consent, telling the external service where the application has a revocation address; it cannot be undone. The reason is mandatory and is recorded in the audit log of the tenant and on the connection, where the tenant reads it. The tenant can enable the connection again, and must then write the credential or consent again. In a tenant that is not active the service is not told.
+      x-pandokos-permission: tenant_connection:revoke
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequiredReason'}
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
         "413": {$ref: '#/components/responses/RequestTooLarge'}
         "415": {$ref: '#/components/responses/UnsupportedMediaType'}
         "500": {$ref: '#/components/responses/Internal'}
@@ -5832,6 +6035,328 @@ paths:
         "403": {$ref: '#/components/responses/Forbidden'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/oauth-applications:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationOAuthApplications
+      tags: [connections]
+      summary: List the OAuth applications of the organization, by name
+      x-pandokos-permission: organization_oauth_application:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationOAuthApplicationList'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/oauth-applications/{name}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OAuthApplication'}
+    get:
+      operationId: getOrganizationOAuthApplication
+      tags: [connections]
+      summary: Read an OAuth application of the organization
+      x-pandokos-permission: organization_oauth_application:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationOAuthApplication'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    put:
+      operationId: putOrganizationOAuthApplication
+      tags: [connections]
+      summary: Register or replace an OAuth application of the organization
+      description: >-
+        One application is one API with one set of scopes, for every tenant of the organization. client_secret is required
+        when the application is created and when token_url, revocation_url or client_id change; it is never returned. A
+        change of base_url, authorization_url, token_url, revocation_url, client_id or scopes voids every consent given
+        through the application, and the answer says consents_voided.
+      x-pandokos-permission: organization_oauth_application:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationOAuthApplicationPut'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationOAuthApplication'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteOrganizationOAuthApplication
+      tags: [connections]
+      summary: Delete an OAuth application of the organization and its client secret
+      description: >-
+        Refused with invalid_state while a connection names the application.
+      x-pandokos-permission: organization_oauth_application:write
+      responses:
+        "204": {$ref: '#/components/responses/Deleted'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/oauth-applications/{name}/connections:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OAuthApplication'}
+    get:
+      operationId: listOrganizationOAuthApplicationConnections
+      tags: [connections]
+      summary: List the connections of the organization's tenants that use an application
+      description: >-
+        Ordered by tenant and connection. It is what an organization reads before it disables an application or changes a member that ends every consent.
+      x-pandokos-permission: organization_connection:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        "200": {$ref: '#/components/responses/OAuthApplicationConnectionList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/oauth-applications:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listTenantOAuthApplications
+      tags: [connections]
+      summary: List the OAuth applications that the tenant's connections can name
+      x-pandokos-permission: connection:read
+      responses:
+        "200": {$ref: '#/components/responses/TenantOAuthApplicationList'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/connection-calls:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listConnectionCalls
+      tags: [connections]
+      summary: List the records of the calls made through the tenant's connections, newest first
+      description: >-
+        One record for each call that began, newest first. A record says that a call began and nothing of its outcome: it has no path, query or status. The filters are optional and combine; a record of a deleted connection is found by its name. A cursor is valid only with the filters it was issued for. The records are removed after credential-broker.call.record_retention.
+      x-pandokos-permission: connection_call:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/ConnectionCallFrom'}
+        - {$ref: '#/components/parameters/ConnectionCallTo'}
+        - {$ref: '#/components/parameters/ConnectionCallConnection'}
+        - {$ref: '#/components/parameters/ConnectionCallServiceAccount'}
+        - {$ref: '#/components/parameters/ConnectionCallRequestID'}
+      responses:
+        "200": {$ref: '#/components/responses/ConnectionCallList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/connections:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listConnections
+      tags: [connections]
+      summary: List the connections of a tenant
+      x-pandokos-permission: connection:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/NamedSort'}
+        - name: status
+          in: query
+          description: Only connections with this status.
+          schema: {$ref: '#/components/schemas/ConnectionStatus'}
+      responses:
+        "200": {$ref: '#/components/responses/ConnectionList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createConnection
+      tags: [connections]
+      summary: Create a connection to an external API
+      description: >-
+        A connection is created without a credential: it is written with its own operation and no operation returns it. A new connection admits no service account unless access says so, which needs the permission connection:use.
+      x-pandokos-permission: connection:write
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectionCreate'}
+      responses:
+        "201": {$ref: '#/components/responses/ConnectionCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/connections/{connection}:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    get:
+      operationId: getConnection
+      tags: [connections]
+      summary: Read a connection
+      x-pandokos-permission: connection:read
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    patch:
+      operationId: updateConnection
+      tags: [connections]
+      summary: Change a connection
+      description: >-
+        The members that are present change; scheme and access are replaced whole. A change of base_url, private or the scheme discards the stored credential, which has to be written again. Setting access to anything but nobody needs the permission connection:use.
+      x-pandokos-permission: connection:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectionUpdate'}
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteConnection
+      tags: [connections]
+      summary: Delete a connection and its credential
+      description: >-
+        The response is the connection as it was.
+      x-pandokos-permission: connection:delete
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/connections/{connection}/credential:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    put:
+      operationId: writeConnectionCredential
+      tags: [connections]
+      summary: Write or replace the credential of a connection
+      description: >-
+        The secret is encrypted under the data key of the tenant and is never returned, by this or by any other operation. It replaces the stored one.
+      x-pandokos-permission: connection:rotate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectionSecret'}
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: revokeConnectionCredential
+      tags: [connections]
+      summary: Revoke the credential of a connection
+      description: >-
+        Removes the sealed secret. Refused with invalid_state when none is stored.
+      x-pandokos-permission: connection:delete
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/connections/{connection}/consent:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    post:
+      operationId: startConnectionConsent
+      tags: [connections]
+      summary: Start a consent and get the address that the person opens
+      description: >-
+        For a connection of type oauth2_authorization_code. The address is a capability for one use, valid ten minutes;
+        a later start voids it. No Idempotency-Key is accepted, because the answer holds the state of the consent.
+      x-pandokos-permission: connection:rotate
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectionConsentStart'}
+      responses:
+        "200": {$ref: '#/components/responses/ConnectionConsent'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: revokeConnectionConsent
+      tags: [connections]
+      summary: Revoke the consent of a connection
+      description: >-
+        Deletes what was obtained and a consent that was started. When the application has a revocation address, the
+        service is told afterwards. Refused with invalid_state when there is neither.
+      x-pandokos-permission: connection:delete
+      responses:
+        "200": {$ref: '#/components/responses/ConnectionConsentRevoked'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
 components:
   securitySchemes:
     key:
@@ -5844,6 +6369,7 @@ components:
       name: __Host-pandokos_session
       description: The session of a person who signed in (cookie set by signIn).
   parameters:
+    OAuthApplication: {name: name, in: path, required: true, description: Application name., schema: {$ref: '#/components/schemas/Name'}}
     Tenant:
       name: tenant
       in: path
@@ -5916,6 +6442,12 @@ components:
       required: true
       description: Credential ID.
       schema: {$ref: '#/components/schemas/ID'}
+    Connection:
+      name: connection
+      in: path
+      required: true
+      description: Connection name.
+      schema: {$ref: '#/components/schemas/Name'}
     Provider:
       name: provider
       in: path
@@ -6028,6 +6560,31 @@ components:
       in: query
       description: Maximum number of items in the page.
       schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+    ConnectionCallFrom:
+      name: from
+      in: query
+      description: Only records of calls that began at this instant or later, RFC 3339.
+      schema: {type: string, maxLength: 64}
+    ConnectionCallTo:
+      name: to
+      in: query
+      description: Only records of calls that began before this instant, RFC 3339.
+      schema: {type: string, maxLength: 64}
+    ConnectionCallConnection:
+      name: connection
+      in: query
+      description: Only records of calls through the connection of this name.
+      schema: {$ref: '#/components/schemas/Name'}
+    ConnectionCallServiceAccount:
+      name: service_account
+      in: query
+      description: Only records of calls of the service account with this ID.
+      schema: {$ref: '#/components/schemas/ID'}
+    ConnectionCallRequestID:
+      name: request_id
+      in: query
+      description: Only the record of the request with this ID.
+      schema: {type: string, pattern: '^[0-9a-f]{32}$'}
     Cursor:
       name: cursor
       in: query
@@ -6210,6 +6767,56 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/CredentialList'}
+    Connection:
+      description: The connection, with the metadata of its credential. The secret is never returned.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Connection'}
+    OrganizationOAuthApplication:
+      description: An OAuth application of the organization. The client secret is never returned.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationOAuthApplication'}
+    OrganizationOAuthApplicationList:
+      description: The OAuth applications of the organization.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationOAuthApplicationList'}
+    TenantOAuthApplicationList:
+      description: The OAuth applications of the tenant's organization, as a tenant reads them.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TenantOAuthApplicationList'}
+    ConnectionConsent:
+      description: The address that the person opens, and until when.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConnectionConsent'}
+    ConnectionConsentRevoked:
+      description: What becomes of the authorization at the service.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConnectionConsentRevoked'}
+    ConnectionCreated:
+      description: The new connection.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Connection'}
+    ConnectionList:
+      description: One page of connections.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConnectionList'}
+    OAuthApplicationConnectionList:
+      description: One page of connections that use the application.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OAuthApplicationConnectionList'}
+    ConnectionCallList:
+      description: One page of records of calls.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConnectionCallList'}
     CredentialRejected:
       description: 'The provider refused the secret; nothing was stored. Code: credential_rejected.'
       content:
@@ -7470,6 +8077,272 @@ components:
         items:
           type: array
           items: {$ref: '#/components/schemas/Credential'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    ConnectionSchemeType:
+      type: string
+      description: How the credential is presented to the external API.
+      enum: [api_key_header, bearer, basic, oauth2_client_credentials, oauth2_authorization_code]
+    ConnectionClientAuth:
+      type: string
+      description: How the client presents itself to the token endpoint.
+      enum: [basic, post]
+    ConnectionScheme:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: {$ref: '#/components/schemas/ConnectionSchemeType'}
+        header_name: {type: string, maxLength: 64, description: 'The header that carries the credential; api_key_header only.'}
+        username: {type: string, minLength: 1, maxLength: 255, description: 'The user name, which is not a secret; basic only.'}
+        token_url: {type: string, maxLength: 2048, description: 'The token endpoint; http only for a private connection. oauth2_client_credentials only.'}
+        client_id: {type: string, maxLength: 512, description: 'The identifier of the client, which is not a secret; oauth2_client_credentials only.'}
+        client_auth: {$ref: '#/components/schemas/ConnectionClientAuth'}
+        scopes:
+          type: array
+          maxItems: 64
+          items: {type: string, maxLength: 255}
+          description: The scopes asked for; oauth2_client_credentials only.
+        application: {$ref: '#/components/schemas/Name', description: 'The name of the OAuth application of the organization; oauth2_authorization_code only.'}
+    ConnectionGrantFailure:
+      type: object
+      additionalProperties: false
+      required: [class, at]
+      properties:
+        class: {type: string, description: 'Why the last token request failed: invalid_client, refused, status, unreachable, answer or egress.'}
+        at: {type: string, format: date-time}
+        retry_at: {type: string, format: date-time, description: No token request is sent before this time.}
+    ConnectionGrant:
+      type: object
+      additionalProperties: false
+      required: [renewable]
+      description: What was obtained for a connection whose credential is renewed. No member holds a token.
+      properties:
+        scopes:
+          type: array
+          items: {type: string}
+          description: The scopes the provider said it granted; those asked for when it said nothing.
+        renewable: {type: boolean, description: Another access token can be obtained.}
+        renewed_at: {type: string, format: date-time}
+        consented_at: {type: string, format: date-time, description: When the person consented; oauth2_authorization_code only.}
+        access_token_expires_at: {type: string, format: date-time}
+        failure: {$ref: '#/components/schemas/ConnectionGrantFailure'}
+    ConnectionAccess:
+      type: object
+      additionalProperties: false
+      required: [all, service_accounts]
+      properties:
+        all: {type: boolean, description: Every service account of the tenant may use the connection.}
+        service_accounts:
+          type: array
+          maxItems: 200
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/Name'}
+          description: The names of the service accounts that may use the connection; empty when all is true.
+    ConnectionCredential:
+      type: object
+      additionalProperties: false
+      required: [fingerprint, hint, key_version, written_at]
+      properties:
+        fingerprint: {type: string, description: 'Keyed hash of the secret, 32 hexadecimal characters. Equal secrets of one tenant have equal fingerprints; it cannot be computed outside Pandokos.'}
+        hint: {type: string, description: 'The last four characters of the secret; empty when the secret is shorter than 16 characters.'}
+        key_version: {type: integer, description: Version of the data key that the secret is sealed under.}
+        written_at: {type: string, format: date-time}
+    ConnectionStatus:
+      type: string
+      description: ready, no_credential, disabled, renewal_failing or consent_required. A client treats a value it does not know as not usable.
+      enum: [ready, no_credential, disabled, renewal_failing, consent_required]
+    Connection:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, base_url, private, enabled, scheme, access, status, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string}
+        base_url: {type: string, description: The base address of the external API in canonical form.}
+        private: {type: boolean, description: The connection reaches a private network of the installation and only that.}
+        enabled: {type: boolean}
+        scheme: {$ref: '#/components/schemas/ConnectionScheme'}
+        access: {$ref: '#/components/schemas/ConnectionAccess'}
+        credential: {$ref: '#/components/schemas/ConnectionCredential'}
+        grant: {$ref: '#/components/schemas/ConnectionGrant'}
+        status: {$ref: '#/components/schemas/ConnectionStatus'}
+        stopped: {$ref: '#/components/schemas/ConnectionStop'}
+        service_revocation: {$ref: '#/components/schemas/ConnectionServiceRevocation', description: In the answer of a revocation by the platform or by the organization only, for a connection of an application.}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ConnectionStop:
+      type: object
+      additionalProperties: false
+      required: [by, reason, at]
+      description: Present while the connection is disabled by the platform or by the organization. Enabling the connection removes it.
+      properties:
+        by: {$ref: '#/components/schemas/ConnectionStopper'}
+        reason: {type: string}
+        at: {type: string, format: date-time}
+    ConnectionStopper:
+      type: string
+      description: Who disabled a connection from outside its tenant.
+      enum: [platform, organization]
+    ConnectionCreate:
+      type: object
+      additionalProperties: false
+      required: [name, scheme]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string, maxLength: 500}
+        base_url: {type: string, minLength: 1, maxLength: 2048, description: 'https://host[:port][/path]; http only for a private connection. Required, except for oauth2_authorization_code, whose base address is the application''s.'}
+        private: {type: boolean, default: false}
+        enabled: {type: boolean, default: true}
+        scheme: {$ref: '#/components/schemas/ConnectionScheme'}
+        access: {$ref: '#/components/schemas/ConnectionAccess'}
+    ConnectionUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        description: {type: string, maxLength: 500}
+        base_url: {type: string, maxLength: 2048, description: A change discards the stored credential.}
+        private: {type: boolean, description: A change discards the stored credential.}
+        enabled: {type: boolean}
+        scheme: {$ref: '#/components/schemas/ConnectionScheme'}
+        access: {$ref: '#/components/schemas/ConnectionAccess'}
+    ConnectionSecret:
+      type: object
+      additionalProperties: false
+      required: [secret]
+      properties:
+        secret: {type: string, minLength: 1, maxLength: 8192, description: 'The credential as its scheme presents it. Write-only: no operation returns it.'}
+    OrganizationOAuthApplicationPut:
+      type: object
+      additionalProperties: false
+      required: [base_url, authorization_url, token_url, client_id]
+      properties:
+        description: {type: string, maxLength: 500}
+        base_url: {type: string, maxLength: 2048, description: 'The base address of the API, https://host[:port][/path], on a public address.'}
+        authorization_url: {type: string, maxLength: 2048, description: 'Where a person''s browser is sent to consent; https.'}
+        token_url: {type: string, maxLength: 2048, description: 'The token endpoint; https, on a public address.'}
+        revocation_url: {type: string, maxLength: 2048, description: 'The revocation endpoint (RFC 7009), when the service has one.'}
+        client_id: {type: string, maxLength: 512}
+        client_secret: {type: string, maxLength: 8192, writeOnly: true, description: Required on creation and when token_url, revocation_url or client_id change.}
+        client_auth: {$ref: '#/components/schemas/ConnectionClientAuth', description: 'Default: basic.'}
+        scopes: {type: array, maxItems: 64, items: {type: string, maxLength: 255}, description: The scopes asked of the person.}
+        authorization_params: {type: object, maxProperties: 16, additionalProperties: {type: string, maxLength: 255}, description: Further parameters of the authorization address.}
+        enabled: {type: boolean, default: true}
+    OrganizationOAuthApplication:
+      type: object
+      additionalProperties: false
+      required: [name, description, base_url, authorization_url, token_url, client_id, client_auth, scopes, authorization_params, enabled, secret_set_at, created_at, updated_at]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string}
+        base_url: {type: string}
+        authorization_url: {type: string}
+        token_url: {type: string}
+        revocation_url: {type: string}
+        client_id: {type: string}
+        client_auth: {$ref: '#/components/schemas/ConnectionClientAuth'}
+        scopes: {type: array, items: {type: string}}
+        authorization_params: {type: object, additionalProperties: {type: string}}
+        enabled: {type: boolean}
+        secret_set_at: {type: string, format: date-time}
+        client_refused_at: {type: string, format: date-time, description: Since when the provider refuses the client.}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        consents_voided: {type: [boolean, "null"], description: 'In the answer of a PUT only: the change ended the consents given through the application. Absent, never null, in a read.'}
+    OrganizationOAuthApplicationList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/OrganizationOAuthApplication'}}
+    TenantOAuthApplication:
+      type: object
+      additionalProperties: false
+      required: [name, description, base_url, scopes, enabled]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string}
+        base_url: {type: string}
+        scopes: {type: array, items: {type: string}}
+        enabled: {type: boolean}
+    TenantOAuthApplicationList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/TenantOAuthApplication'}}
+    ConnectionConsentStart:
+      type: object
+      additionalProperties: false
+      properties:
+        return_url: {type: string, maxLength: 2048, description: 'Where the browser goes when the consent ends: https, or http with a loopback host; no user information and no fragment.'}
+    ConnectionConsent:
+      type: object
+      additionalProperties: false
+      required: [authorization_url, expires_at]
+      properties:
+        authorization_url: {type: string, description: Where to send the person's browser.}
+        expires_at: {type: string, format: date-time}
+    ConnectionServiceRevocation:
+      type: string
+      description: 'queued (the service is told in a moment), not_configured (the application has no revocation address), nothing_to_revoke, or not_sent (the tenant is not active, so the service was not told: revoke at the provider).'
+      enum: [queued, not_configured, nothing_to_revoke, not_sent]
+    ConnectionConsentRevoked:
+      type: object
+      additionalProperties: false
+      required: [service_revocation]
+      properties:
+        service_revocation: {$ref: '#/components/schemas/ConnectionServiceRevocation'}
+    OAuthApplicationConnection:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, connection, enabled, consented]
+      properties:
+        tenant_id: {$ref: '#/components/schemas/ID'}
+        connection: {$ref: '#/components/schemas/Name'}
+        enabled: {type: boolean}
+        consented: {type: boolean, description: 'A consent given through the current version of the application is stored and usable (a refresh token, or an access token not yet expired).'}
+    OAuthApplicationConnectionList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OAuthApplicationConnection'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    ConnectionCall:
+      type: object
+      additionalProperties: false
+      required: [id, started_at, request_id, connection_id, connection_name, actor_id, actor_name, key_id, method]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        started_at: {type: string, format: date-time}
+        request_id: {type: string, pattern: '^[0-9a-f]{32}$'}
+        connection_id: {$ref: '#/components/schemas/ID'}
+        connection_name: {$ref: '#/components/schemas/Name'}
+        actor_id: {type: string, description: The service account that called.}
+        actor_name: {type: string}
+        key_id: {type: string, description: 'The key, or the subject mapping of a token.'}
+        method: {type: string}
+    ConnectionCallList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/ConnectionCall'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    ConnectionList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Connection'}
         next_cursor: {type: string, description: Absent on the last page.}
     RequiredReason:
       type: object
@@ -9634,7 +10507,7 @@ components:
           items: {$ref: '#/components/schemas/KEKVersion'}
     EventType:
       type: string
-      enum: [io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1]
+      enum: [io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1]
     PlatformEventType:
       type: string
       enum: [io.pandokos.tenant.deletion_requested.v1, io.pandokos.tenant.deletion_cancelled.v1, io.pandokos.tenant.deleted.v1,

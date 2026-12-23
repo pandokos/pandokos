@@ -1,6 +1,7 @@
 package admin_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/fixtures"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -229,6 +231,8 @@ func (f *fixt) steps(t *testing.T) []step {
 	var orgReader adminapi.OrganizationAPIKeyCreated
 	var newTenant adminapi.OrganizationTenantCreated
 	closing := f.closing
+	var conn, consentConn adminapi.Connection
+	var appID string
 	var cred1, cred2, rotated adminapi.Credential
 	var newRole adminapi.Role
 	var newAction adminapi.SupportAction
@@ -321,6 +325,81 @@ func (f *fixt) steps(t *testing.T) []step {
 				decode(r, &cred2)
 				return []auditRow{f.tenantActor(auditRow{Action: "credential.create", ResourceType: "credential", ResourceID: cred2.ID, RequestID: rid(r),
 					Detail: map[string]any{"provider": "anthropic", "label": "audited-second", "fingerprint": cred2.Fingerprint, "hint": cred2.Hint, "is_default": false, "validated": false}}, tid)}
+			}},
+		// Sprint 15.1: connections. One is created, changed, given a credential, loses it and is deleted.
+		{"createConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", w.adminKey, map[string]any{
+					"name": "audited-conn", "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				decode(r, &conn)
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.create", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "base_url": "https://api.example.test", "private": false, "enabled": true,
+						"scheme": map[string]any{"type": "bearer"}, "access": map[string]any{"all": false, "service_accounts": []any{}}}}, tid)}
+			}},
+		{"updateConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "PATCH", "/v1/tenants/"+tid+"/connections/audited-conn", w.adminKey, map[string]any{"description": "changed"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.update", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "description": map[string]any{"from": "", "to": "changed"}}}, tid)}
+			}},
+		// Sprint 15.4: the connection is stopped from outside and enabled again by the tenant, which lifts the stop.
+		{"disableTenantConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/tenant-connections/"+tid+"/audited-conn/disable", w.platform, map[string]any{"reason": "abuse report"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				row := f.platActor(auditRow{Action: "connection.disable", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r), Reason: "abuse report",
+					Detail: map[string]any{"name": "audited-conn", "by": "platform"}})
+				row.Log, row.TenantID = "tenant", tid
+				return []auditRow{row}
+			}},
+		{"updateConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "PATCH", "/v1/tenants/"+tid+"/connections/audited-conn", w.adminKey, map[string]any{"enabled": true}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.update", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "enabled": map[string]any{"from": false, "to": true}, "stop_cleared": "platform"}}, tid)}
+			}},
+		{"writeConnectionCredential",
+			func() *apitest.Response {
+				return w.api.Do(t, "PUT", "/v1/tenants/"+tid+"/connections/audited-conn/credential", w.adminKey, map[string]any{"secret": fixtures.CanaryCredential}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				decode(r, &conn)
+				return []auditRow{f.tenantActor(auditRow{Action: "connection_credential.write", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "fingerprint": conn.Credential.Fingerprint, "hint": conn.Credential.Hint,
+						"key_version": float64(conn.Credential.KeyVersion), "replaced": false}}, tid)}
+			}},
+		{"revokeConnectionCredential",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/audited-conn/credential", w.adminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection_credential.revoke", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "fingerprint": conn.Credential.Fingerprint}}, tid)}
+			}},
+		{"revokeTenantConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/tenant-connections/"+tid+"/audited-conn/revoke", w.platform, map[string]any{"reason": "abuse confirmed"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				row := f.platActor(auditRow{Action: "connection.revoke", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r), Reason: "abuse confirmed",
+					Detail: map[string]any{"name": "audited-conn", "by": "platform", "credential_discarded": false}})
+				row.Log, row.TenantID = "tenant", tid
+				return []auditRow{row}
+			}},
+		{"deleteConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/audited-conn", w.adminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.delete", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "base_url": "https://api.example.test", "credential_stored": false}}, tid)}
 			}},
 		{"createVirtualKey",
 			func() *apitest.Response {
@@ -644,6 +723,72 @@ func (f *fixt) steps(t *testing.T) []step {
 				return []auditRow{f.orgActor(auditRow{Action: "organization_signin_provider.delete", ResourceType: "organization_signin_provider", ResourceID: w.org.ID, RequestID: rid(r),
 					Detail: map[string]any{"issuer_host": "idp.example.test", "client_id": "audited-client", "rules": float64(1), "enabled": true, "secret_changed": false}}, w.org.ID, w.org.AdminKeyID)}
 			}},
+		// Sprint 15.3: the OAuth applications of an organization. The row holds every member and no secret.
+		{"putOrganizationOAuthApplication",
+			func() *apitest.Response {
+				return w.api.Do(t, "PUT", "/v1/organizations/"+w.org.ID+"/oauth-applications/audited-app", w.org.AdminKey, map[string]any{
+					"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
+					"token_url": "https://auth.example.test/token", "client_id": "audited-client", "client_secret": strings.Repeat("c", 24)}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				if err := w.api.Super(t).QueryRow(context.Background(), `SELECT id::text FROM pandokos.organization_oauth_application WHERE name = 'audited-app'`).Scan(&appID); err != nil {
+					t.Fatal(err)
+				}
+				detail := auditedApplication()
+				detail["secret_changed"], detail["consents_voided"] = true, false
+				return []auditRow{f.orgActor(auditRow{Action: "organization_oauth_application.create", ResourceType: "organization_oauth_application", ResourceID: appID, RequestID: rid(r),
+					Detail: detail}, w.org.ID, w.org.AdminKeyID)}
+			}},
+		// The consent of a connection of the application: started, revoked while it waits for the person, and the
+		// connection deleted so that the application can go.
+		{"createConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", w.adminKey, map[string]any{
+					"name": "audited-consent", "scheme": map[string]any{"type": "oauth2_authorization_code", "application": "audited-app"}}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				decode(r, &consentConn)
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.create", ResourceType: "connection", ResourceID: consentConn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-consent", "base_url": "https://api.example.test", "private": false, "enabled": true,
+						"scheme": map[string]any{"type": "oauth2_authorization_code", "application": "audited-app"},
+						"access": map[string]any{"all": false, "service_accounts": []any{}}}}, tid)}
+			}},
+		{"startConnectionConsent",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/tenants/"+tid+"/connections/audited-consent/consent", w.adminKey,
+					map[string]any{"return_url": "https://app.example.test/done?x=1"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				var started adminapi.ConnectionConsent
+				decode(r, &started)
+				return []auditRow{f.tenantActor(auditRow{Action: "connection_consent.start", ResourceType: "connection", ResourceID: consentConn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-consent", "application": "audited-app", "return_host": "app.example.test",
+						"expires_at": started.ExpiresAt.UTC().Format(time.RFC3339)}}, tid)}
+			}},
+		{"revokeConnectionConsent",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/audited-consent/consent", w.adminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection_consent.revoke", ResourceType: "connection", ResourceID: consentConn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-consent", "service_revocation": "nothing_to_revoke"}}, tid)}
+			}},
+		{"deleteConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/audited-consent", w.adminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.delete", ResourceType: "connection", ResourceID: consentConn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-consent", "base_url": "https://api.example.test", "credential_stored": false}}, tid)}
+			}},
+		{"deleteOrganizationOAuthApplication",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/organizations/"+w.org.ID+"/oauth-applications/audited-app", w.org.AdminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "organization_oauth_application.delete", ResourceType: "organization_oauth_application", ResourceID: appID, RequestID: rid(r),
+					Detail: auditedApplication()}, w.org.ID, w.org.AdminKeyID)}
+			}},
 		{"suspendOrganization",
 			func() *apitest.Response {
 				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/suspend", w.platform, map[string]any{"reason": "unpaid"}, nil)
@@ -838,7 +983,7 @@ func (f *fixt) steps(t *testing.T) []step {
 // on credentials write the rows of section 5.10, and createTenant writes data_key.create.
 func TestEveryChangeIsAudited(t *testing.T) {
 	t.Parallel()
-	f := newFixtures(t)
+	f := newFixtures(t, withConsents())
 	api := f.w.api
 	f.catalogue(t) // writes platform audit rows: before the rows that exist are marked seen
 	steps := f.steps(t)
@@ -958,6 +1103,11 @@ func TestEveryChangeIsAudited(t *testing.T) {
 	readAction := api.DB.SupportAction(t, readTenant, "platform", f.platID, "probe", time.Hour, authz.MemberRead)
 	orgAction := text(object(t, "open", f.w.org.Do(t, "POST", "/tenants/"+f.w.tenant.ID+"/support-actions",
 		map[string]any{"reason": "probe", "permissions": []string{authz.MemberRead}}, newIdem()), 201), "id")
+	const readConnection = "read-probe"
+	if r := api.Do(t, "POST", "/v1/tenants/"+f.w.tenant.ID+"/connections", f.w.adminKey, map[string]any{
+		"name": readConnection, "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil); r.Status != 201 {
+		t.Fatalf("creating the connection that is read: %d %s", r.Status, r.Body)
+	}
 	newRows(t, api, seen)
 	for _, op := range adminapi.Operations {
 		if op.Method != "GET" || op.Public || op.Permission == authz.SessionSelf {
@@ -975,6 +1125,7 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		params := f.w.params()
 		params.Role, params.SupportAction = readRole, readAction
 		params.OrganizationKey = f.w.org.AdminKeyID
+		params.Connection = readConnection
 		if strings.HasPrefix(op.Path, "/v1/organizations/") && strings.Contains(op.Path, "/support-actions") {
 			params.SupportAction = orgAction
 		}
@@ -992,7 +1143,8 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		c := apitest.CallFor(t, op, params)
 		// The tenant of the fixture is active: it has no deletion (404), and no log kept for a deleted tenant (409).
 		// The webhook and the sign-in provider of the steps are deleted by them (404).
-		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404, "getOrganizationSigninProvider": 404}[op.ID]
+		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404, "getOrganizationSigninProvider": 404, "getOrganizationOAuthApplication": 404,
+			"listOrganizationOAuthApplicationConnections": 404}[op.ID]
 		if want == 0 {
 			want = 200
 		}
@@ -1021,7 +1173,7 @@ func TestEveryChangeIsAudited(t *testing.T) {
 // as it was.
 func TestAuditIsAtomic(t *testing.T) {
 	t.Parallel()
-	f := newFixtures(t)
+	f := newFixtures(t, withConsents())
 	api := f.w.api
 	w := f.w
 	tid := f.w.tenant.ID
@@ -1065,6 +1217,20 @@ func TestAuditIsAtomic(t *testing.T) {
 		t.Fatalf("registering the sign-in provider: %d %s", r.Status, r.Body)
 	}
 
+	// A consent that waits for the person, at an application of its own: the other one must stay free to be deleted.
+	if r := w.org.Do(t, "PUT", "/oauth-applications/atomic-consent-app", map[string]any{"base_url": "https://api.example.test",
+		"authorization_url": "https://auth.example.test/authorize", "token_url": "https://auth.example.test/token",
+		"client_id": "pandokos", "client_secret": strings.Repeat("c", 24)}, nil); r.Status != 200 {
+		t.Fatalf("the application of the consent: %d %s", r.Status, r.Body)
+	}
+	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", f.w.adminKey, map[string]any{"name": "atomic-consent",
+		"scheme": map[string]any{"type": "oauth2_authorization_code", "application": "atomic-consent-app"}}, nil); r.Status != 201 {
+		t.Fatalf("creating the connection of the consent: %d %s", r.Status, r.Body)
+	}
+	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/connections/atomic-consent/consent", f.w.adminKey, nil, nil); r.Status != 200 {
+		t.Fatalf("starting the consent: %d %s", r.Status, r.Body)
+	}
+
 	// What the role and support calls act on, made before the failing trigger exists.
 	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/roles", f.w.adminKey, map[string]any{"name": "atomic-role", "permissions": []string{"usage:read"}}, nil); r.Status != 201 {
 		t.Fatalf("creating the role: %d %s", r.Status, r.Body)
@@ -1080,6 +1246,16 @@ func TestAuditIsAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	openAction := api.DB.SupportAction(t, parsed, "platform", f.platID, "atomic", time.Hour, "member:read")
+	if r := w.org.Do(t, "PUT", "/oauth-applications/atomic-app", map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
+		"token_url": "https://auth.example.test/token", "client_id": "pandokos", "client_secret": strings.Repeat("c", 24)}, nil); r.Status != 200 {
+		t.Fatalf("the atomic application: %d %s", r.Status, r.Body)
+	}
+	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", f.w.adminKey, map[string]any{"name": "atomic-conn", "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil); r.Status != 201 {
+		t.Fatalf("creating the connection: %d %s", r.Status, r.Body)
+	}
+	if r := api.Do(t, "PUT", "/v1/tenants/"+tid+"/connections/atomic-conn/credential", f.w.adminKey, map[string]any{"secret": "synthetic-atomic-value-0001"}, nil); r.Status != 200 {
+		t.Fatalf("writing its credential: %d %s", r.Status, r.Body)
+	}
 
 	calls := map[string]func() *apitest.Response{
 		"createRole": func() *apitest.Response {
@@ -1167,6 +1343,19 @@ func TestAuditIsAtomic(t *testing.T) {
 		"deleteOrganizationEventWebhook": func() *apitest.Response {
 			return w.org.Do(t, "DELETE", "/event-webhook", nil, nil)
 		},
+		"putOrganizationOAuthApplication": func() *apitest.Response {
+			return w.org.Do(t, "PUT", "/oauth-applications/atomic-app", map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
+				"token_url": "https://auth.example.test/token", "client_id": "pandokos", "description": "changed"}, nil)
+		},
+		"startConnectionConsent": func() *apitest.Response {
+			return api.Do(t, "POST", "/v1/tenants/"+tid+"/connections/atomic-consent/consent", f.w.adminKey, nil, nil)
+		},
+		"revokeConnectionConsent": func() *apitest.Response {
+			return api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/atomic-consent/consent", f.w.adminKey, nil, nil)
+		},
+		"deleteOrganizationOAuthApplication": func() *apitest.Response {
+			return w.org.Do(t, "DELETE", "/oauth-applications/atomic-app", nil, nil)
+		},
 		"putOrganizationSigninProvider": func() *apitest.Response {
 			return w.org.Do(t, "PUT", "/signin-provider", map[string]any{"issuer": "https://idp.example.test/realm", "client_id": "atomic-changed"}, nil)
 		},
@@ -1211,6 +1400,27 @@ func TestAuditIsAtomic(t *testing.T) {
 		},
 		"createCredential": func() *apitest.Response {
 			return api.Do(t, "POST", "/v1/tenants/"+tid+"/credentials", f.w.adminKey, map[string]any{"provider": "anthropic", "label": "atomic", "secret": "synthetic-atomic-secret-0001"}, nil)
+		},
+		"createConnection": func() *apitest.Response {
+			return api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", f.w.adminKey, map[string]any{"name": "atomic-new-conn", "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil)
+		},
+		"updateConnection": func() *apitest.Response {
+			return api.Do(t, "PATCH", "/v1/tenants/"+tid+"/connections/atomic-conn", f.w.adminKey, map[string]any{"description": "changed"}, nil)
+		},
+		"deleteConnection": func() *apitest.Response {
+			return api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/atomic-conn", f.w.adminKey, nil, nil)
+		},
+		"writeConnectionCredential": func() *apitest.Response {
+			return api.Do(t, "PUT", "/v1/tenants/"+tid+"/connections/atomic-conn/credential", f.w.adminKey, map[string]any{"secret": "synthetic-atomic-value-0002"}, nil)
+		},
+		"revokeConnectionCredential": func() *apitest.Response {
+			return api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/atomic-conn/credential", f.w.adminKey, nil, nil)
+		},
+		"disableTenantConnection": func() *apitest.Response {
+			return api.Do(t, "POST", "/v1/tenant-connections/"+tid+"/atomic-conn/disable", api.PlatformKey(), map[string]any{"reason": "atomic"}, nil)
+		},
+		"revokeTenantConnection": func() *apitest.Response {
+			return api.Do(t, "POST", "/v1/tenant-connections/"+tid+"/atomic-conn/revoke", api.PlatformKey(), map[string]any{"reason": "atomic"}, nil)
 		},
 		"updateCredential": func() *apitest.Response {
 			return api.Do(t, "PATCH", "/v1/tenants/"+tid+"/credentials/"+f.spare.ID, f.w.adminKey, map[string]any{"label": "atomic-renamed", "description": "changed"}, nil)
@@ -1453,4 +1663,16 @@ func TestAuthenticationFailuresAreAudited(t *testing.T) {
 		r := api.Do(t, "GET", "/v1/me", unknown.Reveal(), nil, nil)
 		expect(t, r, 401, adminapi.ProblemCodeUnauthenticated)
 	})
+}
+
+// auditedApplication are the members that the audit rows of the application of the steps say.
+// withConsents gives the broker the address of the return of a consent, without which none is started.
+func withConsents() func(*admin.Options) {
+	return apitest.WithBroker(credentialbroker.Options{RedirectURI: "https://broker.example.test/-/oauth/callback"})
+}
+
+func auditedApplication() map[string]any {
+	return map[string]any{"name": "audited-app", "description": "", "base_url": "https://api.example.test",
+		"authorization_url": "https://auth.example.test/authorize", "token_url": "https://auth.example.test/token", "revocation_url": "",
+		"client_id": "audited-client", "client_auth": "basic", "scopes": []any{}, "authorization_params": map[string]any{}, "enabled": true}
 }

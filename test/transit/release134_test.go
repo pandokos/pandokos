@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixture"
 )
@@ -18,7 +18,12 @@ import (
 // the source's key service; without it the report names the key and the key exists.
 func TestReleaseDestroysTheTransitKey(t *testing.T) {
 	target := newDoubleTarget(t)
-	parts := []move.Part{llmgateway.New(llmgateway.Options{}).Lifecycle().Move}
+	var parts []move.Part
+	for _, m := range composition.Declared() {
+		if part := m.Lifecycle().Move; part.Owner != "" {
+			parts = append(parts, part)
+		}
+	}
 	src := newTransitCell(t, target, true)
 	src.withOrganizationKeys(t, target)
 	dst := newTransitCell(t, target, false)

@@ -64,7 +64,7 @@ func TestTenants(t *testing.T) {
 		if m.PrincipalType != adminapi.PrincipalTypeServiceAccount || m.ID != sa.ID || m.Tenant == nil || m.Tenant.ID != out.Tenant.ID || m.Tenant.State != adminapi.TenantStateActive || m.Bootstrap {
 			t.Errorf("me: %+v", m)
 		}
-		if strings.Join(m.Roles, ",") != "owner" || len(m.Permissions) != 38 { // the first service account is an owner: the 37 tenant permissions (audit:read since sprint 6.2, the four of events since sprint 6.4; the two of the issuers went with sprint 13.2) and identity:read
+		if strings.Join(m.Roles, ",") != "owner" || len(m.Permissions) != 44 { // the first service account is an owner: the 43 tenant permissions (the six of the credential broker, audit:read since sprint 6.2, the four of events since sprint 6.4; the two of the issuers went with sprint 13.2) and identity:read
 			t.Errorf("roles %v, permissions %v", m.Roles, m.Permissions)
 		}
 		// The platform reads it, with its organization.
@@ -492,7 +492,7 @@ func TestPlatformKeys(t *testing.T) {
 	c := api.Client(boot)
 
 	m := me(t, api, boot)
-	if m.PrincipalType != adminapi.PrincipalTypePlatform || !m.Bootstrap || m.Tenant != nil || strings.Join(m.Roles, ",") != "platform-admin" || len(m.Permissions) != 37 {
+	if m.PrincipalType != adminapi.PrincipalTypePlatform || !m.Bootstrap || m.Tenant != nil || strings.Join(m.Roles, ",") != "platform-admin" || len(m.Permissions) != 39 {
 		t.Errorf("me: %+v", m)
 	}
 	r := api.Do(t, "GET", "/v1/me", boot, nil, nil)
@@ -597,8 +597,8 @@ func TestSuspensionBlocksAdministration(t *testing.T) {
 			}
 		}
 	}
-	if n != 96 {
-		t.Errorf("%d operations were exercised, want 96 (the 99 below, less the three of a tenant's token issuers that sprint 13.2 removes: getMe, the twenty tenant operations of epic 2.1, the four of sprint 2.2, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten members and the four own-session operations of sprint 4.2, the twelve of sprint 4.3, the nine of sprint 6.2 and the eleven tenant operations of sprint 6.4)", n)
+	if n != 107 {
+		t.Errorf("%d operations were exercised, want 107 (the list of the records of calls of sprint 15.4, the two of the consent and the tenant's list of OAuth applications of sprint 15.3, the seven of sprint 15.1 and the 99 below, less the three of a tenant's token issuers that sprint 13.2 removes: getMe, the twenty tenant operations of epic 2.1, the four of sprint 2.2, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten members and the four own-session operations of sprint 4.2, the twelve of sprint 4.3, the nine of sprint 6.2 and the eleven tenant operations of sprint 6.4)", n)
 	}
 	if after := w.api.SnapshotTenant(t, w.tenant.ID); after != before {
 		t.Error("a row of the suspended tenant changed")

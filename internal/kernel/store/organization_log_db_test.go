@@ -71,6 +71,82 @@ func (e *orgEnv) insertOrgEvent(org organization.ID, action string) error {
 	})
 }
 
+// TestOrganizationErasureAndWriters is the erasure of an organization next to others that write in it: it never waits for
+// the head of the organization's log, whose holder may be waiting for the organization (a deadlock, issue 199), and
+// comes back later; it does wait for an account that is being added, which it would otherwise leave behind.
+func TestOrganizationErasureAndWriters(t *testing.T) {
+	t.Parallel()
+	e := newOrgEnv(t)
+	org := dbtest.NewOrganization(t, e.d)
+	e.d.SeedOrganizationKey(t, org)
+	if err := e.insertOrgEvent(org, "test.first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.inPlatform(e.admin, func(c context.Context, _ store.Tx, q *queries.Queries) error {
+		_, err := q.SetOrganizationState(c, queries.SetOrganizationStateParams{Organization: org.String(), ToState: "deleting"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	erase := func() (out string, err error) {
+		err = e.inPlatform(e.worker, func(c context.Context, tx store.Tx, q *queries.Queries) error {
+			if _, err := tx.Exec(c, `SET LOCAL lock_timeout = '1s'`); err != nil {
+				return err
+			}
+			out, err = q.EraseOrganization(c, org.String())
+			return err
+		})
+		return out, err
+	}
+	accounts := func() int {
+		return e.d.Count(t, "SELECT count(*)::int FROM pandokos.organization_service_account WHERE organization_id = '"+org.String()+"'")
+	}
+
+	before := accounts()
+	if before == 0 {
+		t.Fatal("no account to erase")
+	}
+
+	// A writer of the log between the lock of the head and its foreign key.
+	writer, err := e.d.Super(t).Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Exec(ctx(t), `SELECT 1 FROM pandokos.organization_audit_chain WHERE organization_id = $1::uuid FOR UPDATE`, org.String()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := erase(); err != nil || got != "pending" {
+		t.Errorf("erase while the log is written: %q, %v, want pending", got, err)
+	}
+	if n := accounts(); n != before {
+		t.Errorf("a pending erasure left %d accounts of %d", n, before)
+	}
+	if err := writer.Rollback(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+
+	// An account that is being added: only its foreign key to the organization makes the erasure wait.
+	adder, err := e.d.Super(t).Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adder.Exec(ctx(t), `INSERT INTO pandokos.organization_service_account (organization_id, name, description, roles)
+		VALUES ($1::uuid, 'late', '', '{organization-auditor}')`, org.String()); err != nil {
+		t.Fatal(err)
+	}
+	_, err = erase()
+	wantDBError(t, "erase while an account is added", err, "55P03", "")
+	if err := adder.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := erase(); err != nil || got != "erased" {
+		t.Errorf("erase: %q, %v, want erased", got, err)
+	}
+	if n := accounts(); n != 0 {
+		t.Errorf("an erased organization has %d accounts", n)
+	}
+}
+
 // TestOrganizationErasure is T-1415: an organization is deleted only when every tenant is being deleted, the
 // worker's erase answers pending until the last tenant is deleted, then destroys every key version, deletes the
 // keys and writes the completion in both logs; a second call changes nothing.

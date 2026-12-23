@@ -6,10 +6,11 @@ its `data`, the published schemas and the rule that versions them. How to receiv
 [ADR 0070](../adr/0070-the-outbox-as-a-log-relay-by-destination-and-retention.md),
 [ADR 0071](../adr/0071-webhook-destinations-signature-secrets-and-egress.md) and
 [ADR 0072](../adr/0072-event-types-the-envelope-the-external-reference-and-platform-events.md); the eight types of an
-organization's log are [ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md).
+organization's log are [ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md); the type of the credential broker is
+[ADR 0100](../adr/0100-credentials-that-renew-themselves.md).
 
 A webhook request body and a line of an export are the same document: a CloudEvents 1.0 event in the
-structured JSON mode. A repository test (T-R82) keeps this page, the schemas, the table check of migration 0017
+structured JSON mode. A repository test (T-R82) keeps this page, the schemas, the declarations of the modules
 and the enumerations of the OpenAPI document as one set of types.
 
 ## 1. The envelope
@@ -52,6 +53,7 @@ Nine types, none of which can be received by the destination of another tenant. 
 | `io.pandokos.usage.recorded.v1` | tenant | `record_id`, `request_id`, `trace_id`, `started_at`, `duration_ms`, `principal` {`kind`, `id`}, `key_id`, `provider`, `api_family`, `operation`, `model`, `upstream_model`, `stream`, `outcome`, `error_code`, `usage` {`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, `input_source`, `output_source`, `other_units`}, `cost` {`status`, `reason`, `amount` (decimal string), `currency`, `price_version_id`, `price_source`, `fallbacks`}, `limit_state`, `metadata` |
 | `io.pandokos.limit.threshold_reached.v1` | tenant | `limit_event_id`, `rule_id`, `rule_level`, `subject` {`kind`, `id`}, `provider`, `model`, `metric`, `currency`, `period` {`start`, `end`}, `percent`, `limit` (requests, tokens) or `amount` (decimal string, cost), `observed` (decimal string) |
 | `io.pandokos.limit.exhausted.v1` | tenant | as `threshold_reached`, without `percent` |
+| `io.pandokos.connection.renewal_failed.v1` | tenant | `connection_id`, `connection_name`, `application` (the name of the OAuth application, when the connection names one), `grant` (`client_credentials` or `authorization_code`), `reason` (`invalid_client`, `refused`, `invalid_grant` or `expired`), `consent_required` (a person must consent again), `failed_at`. The `subject` is the ID of the connection. No address, scope or secret. Written when a connection's recorded failure becomes one of those reasons, not at each retry ([connections guide](../operations/connections.md#2a-client-credentials-a-token-that-expires), [consent](../operations/connections.md#2c-a-persons-consent)) |
 | `io.pandokos.tenant.deletion_requested.v1` | platform | `tenant_id`, `external_reference`, `requested_at`, `not_before` |
 | `io.pandokos.tenant.deletion_cancelled.v1` | platform | `tenant_id`, `external_reference`, `requested_at` |
 | `io.pandokos.tenant.deleted.v1` | platform | `tenant_id`, `external_reference`, `requested_at`, `started_at`, `completed_at`, `kek_versions`, `completion_seq` (the completion record in the platform's audit chain) |
@@ -108,6 +110,7 @@ A JSON Schema (draft 2020-12) of each type, **envelope included**, is published 
 | `io.pandokos.usage.recorded.v1` | [`usage.recorded.v1.schema.json`](events/usage.recorded.v1.schema.json) |
 | `io.pandokos.limit.threshold_reached.v1` | [`limit.threshold_reached.v1.schema.json`](events/limit.threshold_reached.v1.schema.json) |
 | `io.pandokos.limit.exhausted.v1` | [`limit.exhausted.v1.schema.json`](events/limit.exhausted.v1.schema.json) |
+| `io.pandokos.connection.renewal_failed.v1` | [`connection.renewal_failed.v1.schema.json`](events/connection.renewal_failed.v1.schema.json) |
 | `io.pandokos.tenant.deletion_requested.v1` | [`tenant.deletion_requested.v1.schema.json`](events/tenant.deletion_requested.v1.schema.json) |
 | `io.pandokos.tenant.deletion_cancelled.v1` | [`tenant.deletion_cancelled.v1.schema.json`](events/tenant.deletion_cancelled.v1.schema.json) |
 | `io.pandokos.tenant.deleted.v1` | [`tenant.deleted.v1.schema.json`](events/tenant.deleted.v1.schema.json) |

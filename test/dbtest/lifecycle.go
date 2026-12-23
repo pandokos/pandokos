@@ -114,7 +114,7 @@ func (d *Database) PopulatedTenant(tb testing.TB) tenant.ID {
 }
 
 // PopulateTenant gives an existing tenant what PopulatedTenant gives a new one: a row in every table of its
-// description, under names of its own. withSecrets false leaves out the data key, the credential and the event
+// description, under names of its own. withSecrets false leaves out the data key, the credentials and the event
 // destination, which hold placeholders of sealed secrets: the tenant has real ones, made by the product, and
 // the dead letter is made for the destination it has (none, when it has none). The sprint 8.3 suites use it on a tenant of a World, so that
 // what moves holds a row in every table of the inventory.
@@ -158,6 +158,25 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 		d.superExec(tb, "populate: credential", `INSERT INTO pandokos.provider_credential (tenant_id, provider, label, key_version, secret, fingerprint)
 			VALUES ($1::uuid, 'openai', 'c-' || $2, 1, decode(repeat('00', 61), 'hex'), md5($2))`, id, sfx)
 	}
+
+	// Connections of the credential broker (sprint 15.1): one that admits the account, with its credential.
+	conn := d.seedScalar(tb, "populate: connection", `INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme)
+		VALUES ($1::uuid, 'pop-' || $2, 'https://api.example.test', 'bearer') RETURNING id::text`, id, sfx)
+	d.superExec(tb, "populate: connection access", `INSERT INTO pandokos.connection_service_account (tenant_id, connection_id, service_account_id)
+		VALUES ($1::uuid, $2::uuid, $3::uuid)`, id, conn, sa)
+	if withSecrets {
+		d.superExec(tb, "populate: connection credential", `INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_version, sealed, fingerprint)
+			VALUES ($1::uuid, pandokos.uuid_v7(), $2::uuid, 1, decode(repeat('00', 61), 'hex'), md5($3))`, id, conn, sfx)
+		// A token the broker obtained: a placeholder, as the credential's.
+		d.superExec(tb, "populate: connection grant", `INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, key_version, access_id, access_sealed, access_obtained_at)
+			VALUES ($1::uuid, $2::uuid, 1, 1, pandokos.uuid_v7(), decode(repeat('00', 61), 'hex'), now())`, id, conn)
+	}
+	d.superExec(tb, "populate: connection call", `INSERT INTO pandokos.connection_call (tenant_id, request_id, connection_id, connection_name, actor_id, actor_name, key_id, method)
+		VALUES ($1::uuid, md5($3), $2::uuid, 'pop', $4, 'caller', $5, 'GET')`, id, conn, sfx, sa, keyID)
+
+	// A connection stopped from outside the tenant.
+	d.superExec(tb, "populate: stopped connection", `INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme, enabled, stopped_by, stopped_reason, stopped_at)
+		VALUES ($1::uuid, 'stopped-' || $2, 'https://api.example.test', 'bearer', false, 'platform', 'populated', now())`, id, sfx)
 
 	// Configuration (group C).
 	d.SeedPlatformLimit(tb, &tid, "requests_per_minute", 500)

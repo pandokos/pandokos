@@ -41,31 +41,53 @@ func (k *Keyring) SealOrganizationSecret(ctx context.Context, tx store.Tx, org o
 	if err != nil {
 		return nil, 0, err
 	}
-	key, err := k.organizationKey(ctx, row)
+	sealed, err = k.sealUnder(ctx, row, purpose, plaintext)
 	if err != nil {
 		return nil, 0, err
+	}
+	return sealed, row.version, nil
+}
+
+// sealUnder is SealOrganizationSecret with the key version already read.
+func (k *Keyring) sealUnder(ctx context.Context, row orgKEK, purpose string, plaintext secret.Secret) ([]byte, error) {
+	key, err := k.organizationKey(ctx, row)
+	if err != nil {
+		return nil, err
 	}
 	defer clear(key)
 	aead, err := organizationAEAD(key)
 	if err != nil {
-		return nil, 0, &KeyringError{Organization: org, Version: row.version, Step: "wrap", err: err}
+		return nil, &KeyringError{Organization: row.org, Version: row.version, Step: "wrap", err: err}
 	}
 	out := make([]byte, orgSecretHeader)
 	out[0] = formatOrganizationSecret
 	binary.BigEndian.PutUint32(out[1:], uint32(row.version)) // #nosec G115 -- a bit pattern
-	return aead.Seal(out, nil, []byte(plaintext.Reveal()), organizationSecretAAD(org, purpose, row.version)), row.version, nil
+	return aead.Seal(out, nil, []byte(plaintext.Reveal()), organizationSecretAAD(row.org, purpose, row.version)), nil
 }
 
 // OpenOrganizationSecret opens a secret that SealOrganizationSecret sealed under version of the organization's key.
 func (k *Keyring) OpenOrganizationSecret(ctx context.Context, tx store.Tx, org organization.ID, purpose string, version int32, sealed []byte) (secret.Secret, error) {
-	if len(sealed) <= orgSecretHeader || sealed[0] != formatOrganizationSecret ||
-		binary.BigEndian.Uint32(sealed[1:orgSecretHeader]) != uint32(version) { //nolint:gosec // a bit pattern
+	if !isOrganizationSecret(sealed, version) {
 		return secret.Secret{}, &KeyringError{Organization: org, Version: version, Step: "open", err: errOrganizationSecret}
 	}
 	row, err := organizationSessionKEK(ctx, tx, org, &version)
 	if err != nil {
 		return secret.Secret{}, err
 	}
+	return k.openUnder(ctx, row, purpose, sealed)
+}
+
+// isOrganizationSecret reports whether sealed has the form of a secret sealed under version.
+func isOrganizationSecret(sealed []byte, version int32) bool {
+	return len(sealed) > orgSecretHeader && sealed[0] == formatOrganizationSecret &&
+		binary.BigEndian.Uint32(sealed[1:orgSecretHeader]) == uint32(version) //nolint:gosec // a bit pattern
+}
+
+// openUnder opens a sealed secret with the key version it names, already read.
+func (k *Keyring) openUnder(ctx context.Context, row orgKEK, purpose string, sealed []byte) (secret.Secret, error) {
+	if !isOrganizationSecret(sealed, row.version) {
+		return secret.Secret{}, &KeyringError{Organization: row.org, Version: row.version, Step: "open", err: errOrganizationSecret}
+	}
 	key, err := k.organizationKey(ctx, row)
 	if err != nil {
 		return secret.Secret{}, err
@@ -73,11 +95,11 @@ func (k *Keyring) OpenOrganizationSecret(ctx context.Context, tx store.Tx, org o
 	defer clear(key)
 	aead, err := organizationAEAD(key)
 	if err != nil {
-		return secret.Secret{}, &KeyringError{Organization: org, Version: version, Step: "open", err: err}
+		return secret.Secret{}, &KeyringError{Organization: row.org, Version: row.version, Step: "open", err: err}
 	}
-	plain, err := aead.Open(nil, nil, sealed[orgSecretHeader:], organizationSecretAAD(org, purpose, version))
+	plain, err := aead.Open(nil, nil, sealed[orgSecretHeader:], organizationSecretAAD(row.org, purpose, row.version))
 	if err != nil {
-		return secret.Secret{}, &KeyringError{Organization: org, Version: version, Step: "open", err: ErrUnwrap}
+		return secret.Secret{}, &KeyringError{Organization: row.org, Version: row.version, Step: "open", err: ErrUnwrap}
 	}
 	defer clear(plain)
 	return secret.New(string(plain)), nil

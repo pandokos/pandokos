@@ -43,6 +43,7 @@ flowchart LR
     end
     idp[Identity provider<br/>OIDC, JWKS]
     prov[Model providers]
+    ext[External APIs of connections<br/>and their token endpoints]
     pg[(PostgreSQL)]
     vk[(Valkey<br/>counter store, with several instances)]
     kms[KEK provider<br/>file or transit key service]
@@ -53,6 +54,7 @@ flowchart LR
     ops -->|REST, keys| adm
     ppl -->|REST, session cookie| adm
     gw -->|native provider API| prov
+    gw -->|brokered calls, token requests| ext
     gw --- pg
     adm --- pg
     wrk --- pg
@@ -92,9 +94,9 @@ run any combination of three roles ([ADR 0003](../adr/0003-single-binary-with-ro
 
 | Role | Plane | Does | Listens |
 |---|---|---|---|
-| `gateway` | data | Authenticates callers, authorizes, enforces limits, injects the provider credential, forwards, extracts usage | inference port |
-| `admin` | control | Administration API for tenants, identities, roles, catalogue, credentials, limits, reports. Handles sign-in and sessions | admin port |
-| `worker` | background | Event delivery (the relay claims destinations and signs webhook requests through the egress guard; the janitor applies the retention of events), retention (also of the records a deleted tenant keeps), the staged deletion of tenants, price refresh, key re-wrapping and retirement of replaced key versions, counter reconciliation | none |
+| `gateway` | data | Authenticates callers, authorizes, enforces limits, injects the provider credential, forwards, extracts usage. When the credential broker's calls are on, it also serves them: injects the connection's credential, renews tokens, receives the return of a consent | inference port |
+| `admin` | control | Administration API for tenants, identities, roles, catalogue, credentials, connections, limits, reports. Handles sign-in and sessions | admin port |
+| `worker` | background | Event delivery (the relay claims destinations and signs webhook requests through the egress guard; the janitor applies the retention of events), retention (also of the records a deleted tenant keeps), the staged deletion of tenants, price refresh, key re-wrapping and retirement of replaced key versions, counter reconciliation, the cleaning of what consents and revocations left behind and the retention of the records of brokered calls | none |
 
 Two more commands exist: `migrate` (schema changes, with owner credentials) and `init` (first
 platform admin credential).
@@ -159,7 +161,7 @@ flowchart TB
   [ADR 0056](../adr/0056-users-memberships-and-sessions-as-principals.md)). The gateway uses none of
   the people's packages.
 - **authz** evaluates `resource:action` permissions in process
-  ([ADR 0007](../adr/0007-authorization-rbac.md)). The catalogue and the ten built-in roles are code;
+  ([ADR 0007](../adr/0007-authorization-rbac.md)). The catalogue and the fourteen built-in roles are code, declared by the kernel and by each module for its own;
   a tenant's custom roles are data. A principal carries the names of its roles and the permissions that
   come from data (the active custom roles of the tenant, or a support action), and one function,
   `Effective`, decides what it holds. The gateway reads the permissions of custom roles in the statement
@@ -183,8 +185,9 @@ flowchart TB
   taken from the catalogue, never from the request, and records authentication failures
   ([ADR 0037](../adr/0037-request-pipeline-and-resolution.md)).
 - **forwarder** is a streaming reverse proxy with a fixed set of destinations.
-- **egress guard** (`internal/kernel/egress`) makes every outbound connection of the server: two transports
-  (public and private endpoints) that classify the address actually dialled, never follow redirects,
+- **egress guard** (`internal/kernel/egress`) makes every outbound connection of the server: transports
+  for public and private endpoints, and one bounded by the networks the operator listed for the private connections of
+  the credential broker, that classify the address actually dialled, never follow redirects,
   verify certificates and use the configured proxy only
   ([ADR 0038](../adr/0038-egress-guard-upstream-tls-and-proxy.md)).
 - **API families** hold everything that is specific to a wire protocol: which paths are
@@ -192,7 +195,7 @@ flowchart TB
   response or a stream, and what an error looks like
   ([ADR 0009](../adr/0009-native-passthrough-by-api-family.md),
   [ADR 0010](../adr/0010-usage-extraction.md)). As built: `openai` and `anthropic` ([ADR 0041](../adr/0041-anthropic-api-family.md)); a provider that speaks the `openai` wire is configuration ([ADR 0042](../adr/0042-openai-compatible-providers-and-stream-usage-option.md)). The administration API reads usage for the first time: the usage record list and the capability check ([ADR 0043](../adr/0043-tenant-capability-check-and-usage-list.md)).
-- **vault** encrypts and decrypts provider credentials
+- **vault** encrypts and decrypts provider credentials, and for each module the values of its own key domain
   ([ADR 0008](../adr/0008-vault-envelope-encryption.md)).
 - **usage** (`internal/modules/llmgateway/usage`) is the record of one request, the identifier of a record and the
   parsing of caller metadata; it holds no content ([ADR 0039](../adr/0039-usage-record-admission-and-ledger-writer.md)).
@@ -209,7 +212,16 @@ flowchart TB
   [ADR 0062](../adr/0062-metrics-instruments-attributes-cardinality-and-scrape.md),
   [ADR 0063](../adr/0063-the-log-redaction-and-the-log-reference.md)).
 
+- **the credential broker** (`internal/modules/credentialbroker`) is the second entry of the data plane, under
+  `/-/connections/` on the inference listener: it authenticates the program with the same authenticator, checks
+  `connection:use` and the connection's access list, records the call, injects the tenant's credential and sends the
+  request to the connection's address only ([ADR 0099](../adr/0099-the-brokered-call.md),
+  [ADR 0100](../adr/0100-credentials-that-renew-themselves.md), [connections guide](../operations/connections.md)).
+
 ## 5. The life of a request
+
+This section follows a model call. A brokered call takes a path of its own
+([connections guide, section 10](../operations/connections.md#10-calling-through-a-connection)).
 
 ```mermaid
 sequenceDiagram
@@ -282,7 +294,7 @@ write happens after the response has been delivered.
 
 | Store | Required | Holds | Notes |
 |---|---|---|---|
-| PostgreSQL 16 to 19 | always | Everything durable: tenants, identities, roles, catalogue, encrypted credentials, limits, usage ledger, audit log, outbox | System of record. Row-level security on every tenant table ([ADR 0004](../adr/0004-postgresql-and-rls.md)); the supported majors: [ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md) |
+| PostgreSQL 16 to 19 | always | Everything durable: tenants, identities, roles, catalogue, encrypted credentials, connections and the records of their calls, limits, usage ledger, audit log, outbox | System of record. Row-level security on every tenant table ([ADR 0004](../adr/0004-postgresql-and-rls.md)); the supported majors: [ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md) |
 | Valkey 8 to 9 | with more than one instance (`limits.store.kind: valkey`) | The counters of limits: rate windows, concurrency slots, period counters, reservations in flight, the list of live instances. Identifiers and numbers only | Never the source of truth: it can lose everything and the period counters are rebuilt from the ledger ([ADR 0012](../adr/0012-limits-and-budget-reservation.md), [ADR 0078](../adr/0078-the-shared-counter-store.md), [replicas guide](../operations/replicas.md)) |
 | KEK provider | always | The key-encryption key | A local key file by default; an OpenBao or HashiCorp Vault transit key optionally ([external key guide](../operations/external-key.md)); cloud key services: issue #75 |
 | Process memory | — | Caches of principals, catalogue, data keys, decrypted credentials | Bounded lifetime; see below |
@@ -305,6 +317,7 @@ revocation takes, so these numbers are part of the product's contract (IAM-05, V
 | Limit rules of a tenant (gateway only) | 30 s (`cache.limits_ttl`, 1 s to 5 m) | `NOTIFY` (`limits`, `limits:<tenant>`, `tenant:<tenant>`) |
 | Unwrapped tenant data key | 5 min | `NOTIFY` on tenant deletion or key rotation |
 | Decrypted provider credential | 60 s | `NOTIFY` on credential change |
+| Connection, its access list and its opened secret or token (gateway only) | `cache.credential_ttl`, 1 s to 60 s | `NOTIFY` (`vault:<tenant>`) on a change of the connection, its credential or its access |
 | Session of a signed-in user | **none**: the session and its user are read from the database at every request of the administration listener, as is the membership of a tenant operation | not needed: sign-out, password change, disabling and revocation delete the row, and the next request fails |
 
 **Documented bound: a revocation of a key or a credential takes effect within 60 seconds on every instance**, and in
@@ -388,6 +401,7 @@ test that hold each row.
 | OTLP collector | Unaffected; spans are dropped when the export queue is full | Unaffected |
 | Event destination | Unaffected; events wait in the log, in order, and are delivered when it answers again (a destination that fails ten times on one event parks it as a dead letter; beyond `events.retention` an undelivered event is removed and counted) | Unaffected |
 | Provider | The provider's error is returned unchanged | Credential validation fails |
+| External API of a connection, or its token endpoint | The API's own answer is returned unchanged apart from sensitive headers; a failure to reach it, or to renew a token, is an error of Pandokos, for that connection only | Unaffected |
 
 ## 10. Technology choices
 
@@ -406,7 +420,7 @@ test that hold each row.
 | Events | Transactional outbox, CloudEvents over signed webhooks | [0014](../adr/0014-events-outbox.md), [0070](../adr/0070-the-outbox-as-a-log-relay-by-destination-and-retention.md), [0071](../adr/0071-webhook-destinations-signature-secrets-and-egress.md), [0072](../adr/0072-event-types-the-envelope-the-external-reference-and-platform-events.md) |
 | Packaging | Static binary in a distroless non-root image; signed, with SBOM and provenance | [0018](../adr/0018-supply-chain.md) |
 | Configuration | One YAML file plus environment variables; dynamic state in the database | [0019](../adr/0019-configuration.md) |
-| Errors | The called API family's own error shape; RFC 9457 on the admin API | [0020](../adr/0020-error-contract.md) |
+| Errors | The called API family's own error shape; RFC 9457 on the admin API; a documented shape marked `X-Pandokos-Error` for a brokered call | [0020](../adr/0020-error-contract.md) |
 
 ## 11. Repository layout
 
@@ -439,10 +453,22 @@ internal/
       internal/modules/llmgateway/gwmove                its part of the move between cells
       internal/modules/llmgateway/queries               the statements on its tables
       internal/modules/llmgateway/migrations            its migrations (from 0021)
+    credentialbroker/    the module credential-broker: connections and their sealed credentials
+      connection/                                       the rules of a connection: schemes, base address, secrets, status
+      call/                                             the brokered call, the renewal of tokens and the return of a consent
+      internal/modules/credentialbroker/cbadmin         its administration handlers
+      internal/modules/credentialbroker/cbdeclare       its section of the declarative documents
+      internal/modules/credentialbroker/perm            its permissions and its role
+      internal/modules/credentialbroker/queries         the statements on its tables
+      internal/modules/credentialbroker/oauth           the token requests of renewing connections and of consents
+      internal/modules/credentialbroker/application     the rules of an organization's OAuth application
+      internal/modules/credentialbroker/events          its event types and their schemas
+      internal/modules/credentialbroker/migrations      its migrations (0028, 0030, 0032, 0034, 0035)
+  composition/           the list of the modules of the binary (runtime shell)
   server/  config/  cli/  telemetry/  health/           the runtime shell: listeners and wiring, settings, CLI, traces, metrics and logs
   requestid/  buildinfo/  valkey/  apigen/  permdoc/    request ID; version set at link time; counter store client; the generators
 api/openapi/             administration API specification (admin.v1.yaml)
-sqlc.yaml                configuration of the SQL generator; queries in internal/kernel/store/queries/sql and internal/modules/llmgateway/queries/sql
+sqlc.yaml                configuration of the SQL generator; queries in the queries/sql directory of the kernel's store and of each module
 deploy/compose/  deploy/helm/  deploy/postgres/   (postgres: the SQL that creates the privilege roles)
 docs/                    requirements, architecture, ADRs
 planning/                roadmap, epics, sprints
@@ -458,19 +484,19 @@ docs/operations/         configuration reference, running and verifying the cont
 
 **Kernel, modules and runtime shell.** The packages fall into three areas. The *kernel* holds tenancy, identity,
 authorization, keys, the audit log, events, the egress guard and the lifecycle of a tenant's data. A *module* is a
-vertical: `llm-gateway` today, others later. The *runtime shell* starts the binary, reads configuration, serves, and
-assembles the rest; `cmd/pandokos` is its composition root. The kernel is `internal/kernel/`, the gateway
-`internal/modules/llmgateway/`, the shell the rest of `internal/` and `cmd/pandokos`; a kernel package under
+vertical: `llm-gateway` and `credential-broker` today, others later. The *runtime shell* starts the binary, reads configuration, serves, and
+assembles the rest; `cmd/pandokos` is its composition root. The kernel is `internal/kernel/`, a module
+`internal/modules/<package>/`, the shell the rest of `internal/` and `cmd/pandokos`; a kernel package under
 `internal/kernel/internal/` is for the kernel only. Every package and every
 table has one owner in [`ownership.yaml`](ownership.yaml), checked against the tree and the migrations. The import rule:
 the kernel never imports a module, and a module never imports another module or a kernel package marked internal; the
 shell is no way around it. No import breaks it and no package is mixed: the lists of exceptions and of mixed packages
 in the same file are empty, and an entry needs an amendment of the record.
 
-**The contract.** A module is a value of `internal/kernel/module`: it declares its name, permissions, event types,
+**The contract.** A module is a value of `internal/kernel/module`: it declares its name, permissions, built-in roles, event types,
 tables, migrations, sections of the declarative documents, kinds of the tenant export, the parts of the move between
 cells and of the administration API, and how its data is erased, and it registers what it needs from the kernel.
-`cmd/pandokos/modules.go` is the one place that lists the modules. The tenant's data is exported, deleted and moved
+`internal/composition` is the one place that lists the modules. The tenant's data is exported, deleted and moved
 by the list, so a new module changes none of these mechanisms. Keys stay in the kernel: a module seals, opens and
 fingerprints in its own key domain and never holds a key. Statements and migrations are per owner (migrations from
 0021, one sequence). The contract is internal. See

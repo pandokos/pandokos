@@ -20,6 +20,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `Readers` | array | The readers of an OpenTelemetry meter provider, as the SDK reports them. |
 | `Resource` | array | The resource of an OpenTelemetry meter provider: the attributes of the process, no value of a secret. |
 | `SchemaURL` | string | The schema URL of an OpenTelemetry meter scope. |
+| `revocations` | integer | Queued revocations that a pass of the hygiene of consents deleted. |
 | `seq` | integer | The sequence number of an event in the log of an organization. |
 | `time_zones` | integer | Time zones of organizations set by a pass of the conversion of governance (the zone of the organization's first tenant). |
 | `type` | string | The CloudEvents type of an event, for example `io.pandokos.organization.tenant_created.v1`; it holds no data of the event. |
@@ -54,6 +55,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `drain_timeout_ms` | integer | The time given to open requests to finish, in milliseconds. |
 | `duration` | string | How long a fetch took. |
 | `duration_ms` | integer | Milliseconds from the start of the work to its end. |
+| `echo_removed` | integer | The number of headers of the answer of an external API removed because they held the credential. |
 | `egress_reason` | string | The reason the egress guard refused the call. |
 | `endpoint` | string | The name of the endpoint of the provider the request was sent to. |
 | `error` | string | The text of an error that holds nothing of a tenant or a secret. |
@@ -67,6 +69,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `federated_users` | integer | Federated users that are members of tenants and stay with the platform provider (users, not tenants). |
 | `forced` | boolean | Whether the shutdown had to cut open requests short. |
 | `go_version` | string | The Go version of the build. |
+| `grant` | string | The grant of a token request: `client_credentials`, `authorization_code`, `refresh_token`, or `revocation` for the request that tells a service that a token is revoked. |
 | `guard` | string | The place of the pin of a silo cell that refused a tenant: `store`, `authn`, `admin` or `create`. |
 | `grace_period` | string | The configured time between the request of a tenant deletion and its start, as a duration. |
 | `hint` | string | What to do. |
@@ -91,6 +94,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `limit_state` | string | How the limits treated the request: not_evaluated, unlimited, limited or unverified. |
 | `limits_unverified` | boolean | True when a matching limit could not be evaluated. |
 | `listener` | string | The listener: inference, admin or health. |
+| `max_concurrent` | integer | Brokered calls that one instance serves at the same time. |
 | `migration` | string | The migration a line is about, as its file name without extension (`0019_next_probe`). |
 | `max_attempts` | integer | Attempts to deliver an event before it is parked as a dead letter. |
 | `members` | integer | The live instances that share the counter store, or, on `installation settings differ`, the instances whose installation settings differ from this one. |
@@ -107,7 +111,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `other_tenants` | integer | How many tenants and organizations the database holds outside the pin of the cell, in any state. |
 | `outage_ms` | integer | How long the counter store was unreachable, in milliseconds. |
 | `outage_seconds` | integer | The seconds the key service did not answer. |
-| `outcome` | string | How the request ended: ok, pandokos_error, client_error, client_cancelled, shutdown_aborted, timeout or upstream_aborted. A caller that goes away after the answer was written completely does not make a request client_cancelled. |
+| `outcome` | string | How the request ended: ok, pandokos_error, client_error, client_cancelled, shutdown_aborted, timeout or upstream_aborted. A caller that goes away after the answer was written completely does not make a request client_cancelled. In `token request` it is ok or the class of the failure. |
 | `overridden` | integer | Rows overridden. |
 | `panic_type` | string | The Go type of a recovered panic, never its value. |
 | `partitions` | integer | Usage partitions dropped by a retention run, in total over the installation. |
@@ -117,27 +121,32 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `policy` | string | The eviction policy (`maxmemory-policy`) of the counter store. |
 | `principal_id` | string | The ID of a platform principal. Only on the lines marked as platform identities. |
 | `principal_type` | string | The kind of platform principal: platform or user. |
+| `private_networks` | integer | The number of private networks that connections marked private may reach. |
 | `problem` | string | What is wrong with the value of a configuration key; never the value. |
 | `provider` | string | The provider named by the route. |
 | `queued` | integer | Records waiting in the ledger buffer. |
 | `reason` | string | A closed word that says why. |
+| `records` | integer | Records of brokered calls that a pass of their retention removed. |
+| `refusal` | string | Why a brokered call was answered that there is no such connection: `unknown` (no connection of that name) or `not_admitted` (the caller may not use it). |
 | `request_id` | string | The request ID of the request the line is about (also the X-Pandokos-Request-Id header). |
 | `retention` | string | How long events are kept, as a duration. |
 | `rewrapped` | integer | Data keys this process re-wrapped under the active key version before it retired the replaced one. |
 | `role` | string | The database role of the pool. |
 | `roles` | string | The roles of this process, `gateway,admin,worker` or a subset, in that order. |
 | `route` | string | The route of the request, as a template; "unmatched" when no route matched. |
+| `rotated` | boolean | In `token request` of a refresh: whether the answer replaced the refresh token. |
 | `rule` | string | The text of a group rule that was skipped. |
 | `schemaURL` | string | The schema URL of an OpenTelemetry scope. |
 | `schema_version` | integer | The number of migrations applied in the database. |
 | `setting` | string | A weak setting of the transit key: `exportable`, `plaintext_backup`, `deletion_allowed`, `auto_rotate` or `root_token`. |
+| `settled` | boolean | Whether the database took the result of a token request; false when it was not stored or recorded. |
 | `shape` | string | The shape of a claim. |
 | `skew_ms` | integer | This instance's clock minus the counter store's at the last heartbeat, in milliseconds (error within half its round trip). |
 | `skipped` | integer | Entries skipped. |
 | `source` | string | The source of a price import: embedded or remote. |
 | `sqlstate` | string | The five-character SQLSTATE of a database error. |
 | `stack` | string | The stack of a recovered panic. |
-| `status` | integer | The HTTP status written; 0 when none was. |
+| `status` | integer | The HTTP status written, or the one the token endpoint answered in `token request`; 0 when none was. |
 | `step` | string | The step of a tenant deletion, as a closed word, or `unknown` after a restart. |
 | `steps` | integer | Steps of a job that failed since the last line. |
 | `store` | string | Where the limit counters live: `memory` or `valkey`. |
@@ -156,14 +165,15 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `unchanged` | integer | Rows left as they were. |
 | `unmatched` | integer | Entries that match no model. |
 | `unwritten` | integer | The number of records or events that were not written. |
-| `upstream_error` | string | The class of a failure of the call to the provider. |
-| `upstream_status` | integer | The status the provider answered with. |
+| `upstream_error` | string | The class of a failure of the call to the provider, or to the external API of a brokered call. |
+| `upstream_status` | integer | The status the provider, or the external API of a brokered call, answered with. |
 | `usage_injected` | boolean | Whether Pandokos asked the provider for usage in the stream. |
 | `usage_months` | integer | The configured retention of the usage records, in months; 0 keeps them. |
 | `usage_reader` | string | failed when the reader of the answer gave up. |
 | `usage_records` | integer | Usage records removed by a retention run, in total over the installation. |
 | `users` | integer | Users: split by organization by a pass, or left because their username is taken. |
 | `version` | string | The build version; for `organization webhook secret resealed` and `organization signin secret resealed`, the number of the key version that now seals the secret. |
+| `voided_grants` | integer | Grants that a pass of the hygiene of consents deleted because their application had changed. |
 | `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
 | `warning` | string | The text of a configuration warning; never a value. |
 | `workers` | integer | Destinations the event relay delivers to at once (event relay), or the live workers a gateway sees (the lines about workers). |
@@ -326,6 +336,13 @@ Level: warn
 Fields: `request_id`
 
 A sign-in through the OpenID Connect provider could not finish because the identity provider or the database was away; the user can try again later.
+
+### `transaction ended by a deadlock`
+
+Level: error
+Fields: `request_id`, `operation`, `sqlstate`
+
+PostgreSQL ended the transaction of a request to resolve a deadlock (`40P01`) and the request was answered `503 unavailable`: nothing was written and the caller can repeat it. Report it if it repeats: two operations lock the same rows in different orders.
 
 ### `throttle row not removed after a password reset`
 
@@ -828,6 +845,127 @@ Fields: `organization_id`, `version`
 
 The re-wrap pass sealed the client secret of an organization's sign-in provider again under the active version of the organization's key (`version`), so that the older version can be retired; both logs record it as `organization_signin_provider.reseal`.
 
+### `organization secrets resealed`
+
+Level: info
+Fields: `organization_id`, `count`
+
+The re-wrap pass sealed the secrets that modules keep for an organization again under the active version of the organization's key (`count` of them), so that the older version can be retired; the organization's log records each as `organization_secret.reseal`.
+
+## Credential broker
+
+### `brokered call`
+
+Level: info
+Fields: `request_id`, `trace_id`, `method`, `status`, `outcome`, `error_code`, `refusal`, `duration_ms`, `upstream_status`, `ttfb_ms`, `upstream_error`, `egress_reason`, `echo_removed`
+
+One line for each call of the credential broker (`/-/connections/<name>/...` on the inference listener), after it ended. It names no tenant, caller, connection, host, path or query: the record of the call, in the tenant's own data, does. `method` is `_OTHER` for a method that is not forwarded. The fields about the external API are present only when it answered or the call to it failed.
+
+### `token request`
+
+Level: info, warn
+Fields: `request_id`, `trace_id`, `grant`, `outcome`, `status`, `duration_ms`, `settled`, `rotated`
+
+One line for each token request of a connection whose credential is renewed, written once its result was stored or recorded, at `warn` when `outcome` is not `ok`. `request_id` and `trace_id` are those of the call that asked for the token, or of the return of the consent; a `revocation` request has an ID of its own and no trace; `grant` is `client_credentials`, `authorization_code`, `refresh_token` or `revocation`; `outcome` is `ok` or the class of the failure (`invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`, `invalid_grant`); `status` is the token endpoint's, 0 without an answer; `settled` says whether the database took the result: false when the connection or its client secret changed or another instance had taken over meanwhile, or when the database did not answer. A `refresh_token` line also has `rotated`. It names no tenant, connection, host or client. A renewal that fails: read the class of the connection's `grant.failure` ([connections guide](../operations/connections.md#2a-client-credentials-a-token-that-expires)).
+
+### `a refused access token cannot be marked`
+
+Level: warn
+Fields: `request_id`, `error`
+
+The external API answered a brokered call `401` and the access token could not be marked for renewal, because the database did not take the statement. The answer was passed to the caller as it is; the next `401` tries again.
+
+### `a return of a consent cannot be read`
+
+Level: warn
+Fields: `request_id`, `error`
+
+The database did not answer the statement that finds the started consent of a return. The browser got 503; the started consent was not spent, and the person can open the return again within its ten minutes.
+
+### `a consent cannot be stored`
+
+Level: warn
+Fields: `request_id`
+
+The tokens of a consent were obtained and could not be sealed or written. The line gives no cause, because the text of a key's failure can name an organization. They are lost, as the code is spent: start the consent again.
+
+### `a consent cannot be recorded`
+
+Level: warn
+Fields: `request_id`, `error`
+
+The audit row of a consent that stored nothing could not be written. The answer to the browser is not changed.
+
+### `a refused client cannot be marked`
+
+Level: warn
+Fields: `request_id`, `error`
+
+The provider refused the client of an application during a consent and the mark could not be written on the application. The next token request that is refused writes it.
+
+### `an expired access token cannot be recorded`
+
+Level: warn
+Fields: `request_id`, `error`
+
+An access token without a refresh token ended and it could not be recorded. The call got `consent_required`; the next call records it.
+
+### `the queued revocations cannot be read`
+
+Level: warn
+Fields: `error`
+
+A pass of the sender of revocations could not take a row. The next pass, fifteen seconds later, tries again.
+
+### `a queued revocation cannot be read`
+
+Level: warn
+Fields: `request_id`, `error`
+
+A revocation that was taken could not be read. It is taken again when its lease ends.
+
+### `a queued revocation cannot be recorded`
+
+Level: warn
+Fields: `request_id`, `error`
+
+What became of a revocation could not be written. It is taken again when its lease ends, so the service may be told twice.
+
+### `connection hygiene`
+
+Level: info
+Fields: `revocations`, `voided_grants`
+
+Written by the worker when a pass of its hygiene deleted something: queued revocations that no sender took within fifteen minutes (the service was not told), and grants whose application had changed.
+
+### `connection hygiene failed`
+
+Level: warn
+Fields: `error`
+
+A pass of the hygiene of consents failed. The next pass, five minutes later, tries again.
+
+### `connection call retention applied`
+
+Level: info
+Fields: `records`
+
+Connection call retention, written by the worker when a pass removed records of brokered calls older than `credential-broker.call.record_retention`; `records` is how many.
+
+### `connection call retention failing`
+
+Level: warn
+Fields: `error_class`, `sqlstate`, `failures`
+
+A pass of the retention failed; it is tried again. Written at most once in a while, with the number of passes that failed in a row.
+
+### `brokered calls enabled`
+
+Level: info
+Fields: `max_concurrent`, `private_networks`
+
+Written once by a process with the gateway role that serves brokered calls (`credential-broker.call.enabled`); `private_networks` is the number of networks of `credential-broker.private_networks`, never the networks.
+
 ## Gateway
 
 ### `egress blocked`
@@ -835,7 +973,7 @@ The re-wrap pass sealed the client secret of an organization's sign-in provider 
 Level: warn
 Fields: `request_id`, `provider`, `endpoint`, `reason`, `address`, `kek_provider`
 
-The egress guard refused a connection to the address of an endpoint, for the reason shown; the request was answered with an error. Check the endpoint of the provider.
+The egress guard refused a connection to the address of an endpoint, for the reason shown; the request was answered with an error. Check the endpoint of the provider. For a brokered call the line has `request_id`, `reason` and `address` only: check the base URL of the connection, and `credential-broker.private_networks` for a private one.
 
 ### `limit settle failed`
 

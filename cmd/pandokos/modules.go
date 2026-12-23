@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/lifecycle"
@@ -13,16 +14,13 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
 )
-
-// modules returns the modules of the binary, in the order that fixes the order of their migrations. It is the
-// composition root: the one place of the product that names llmgateway.New (T-R138).
-func modules(o llmgateway.Options) []module.Module { return []module.Module{llmgateway.New(o)} }
 
 // moduleEventTypes returns the event types that the modules declare: those a tenant's destinations can
 // subscribe to.
@@ -61,11 +59,11 @@ func erasers(ms []module.Module) []lifecycle.Eraser {
 // loadMigrations returns the kernel's migrations and the modules' as the one list of this binary. The commands
 // that open the database without serving build the list with the zero options: they read declarations only.
 func loadMigrations() ([]migrate.Migration, error) {
-	return module.Migrations(modules(llmgateway.Options{}))
+	return module.Migrations(composition.Declared())
 }
 
-// moduleOptions are the llm-gateway's settings, read from the configuration and the components of the process.
-func (p *process) moduleOptions() llmgateway.Options {
+// moduleOptions are the modules' settings, read from the configuration and the components of the process.
+func (p *process) moduleOptions() composition.Options {
 	cfg := p.cfg
 	o := llmgateway.Options{Snapshot: genaiprices.Snapshot(), OnUnknownPrice: cfg.Limits.OnUnknownPrice, Zones: p.zones}
 	if p.roles.Has(config.RoleAdmin) {
@@ -76,14 +74,15 @@ func (p *process) moduleOptions() llmgateway.Options {
 	if cfg.Pricing.Refresh.Enabled {
 		o.Refresh = gwadmin.RefreshOptions{Enabled: true, URL: cfg.Pricing.Refresh.ParsedURL.String(), Fetch: p.fetchPrices}
 	}
-	return o
+	return composition.Options{Gateway: o, Broker: credentialbroker.Options{PrivateNetworks: cfg.CredentialBroker.PrivateNetworks, RedirectURI: cfg.CredentialBroker.RedirectURI(),
+		CallRecordRetention: time.Duration(cfg.CredentialBroker.Call.RecordRetention)}}
 }
 
 // registerModules calls Register on each module, in the order of the list, after the pools are open and the
 // key providers and the egress guard exist, and before the administration handler is built.
 func (p *process) registerModules() error {
 	// The list declared the same at start; this one has the settings that the components of the process give.
-	p.modules = modules(p.moduleOptions())
+	p.modules = composition.Modules(p.moduleOptions())
 	p.reg = newRegistrar(p)
 	k := module.Kernel{
 		Logger: p.logger, Now: time.Now, Keys: p.keys, Egress: p.guard,

@@ -17,7 +17,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/auditchain"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixtures"
@@ -42,6 +44,11 @@ var erasureGroups = map[string][]string{
 // noTenantColumn are the tables of the groups that have no tenant_id column: they refer to the
 // tenant through a user, or are the tenant's own row.
 var noTenantColumn = map[string]bool{"user_session": true, "local_account": true, "user_identity": true, "tenant": true}
+
+// moduleErased are the tables that no step of the erasure function touches: a module's eraser removes their rows
+// (T-1684 holds it for the credential broker).
+var moduleErased = []string{"connection", "connection_call", "connection_consent", "connection_credential", "connection_grant", "connection_revocation",
+	"connection_service_account"}
 
 // rowsOf counts the rows a tenant has in a table of the groups, as the superuser.
 func rowsOf(t *testing.T, d *dbtest.Database, tbl string, id tenant.ID) int64 {
@@ -89,6 +96,7 @@ func TestTenantErasureSteps(t *testing.T) {
 			want = append(want, tbl)
 		}
 	}
+	want = append(want, moduleErased...)
 	sort.Strings(want)
 	if !reflect.DeepEqual(catalogue, want) {
 		t.Fatalf("the tables with a tenant column are\n%v\nthe groups of section 5.3 hold\n%v\n(a table that holds a tenant's data must be in a group, and so in a step of the deletion)", catalogue, want)
@@ -124,6 +132,18 @@ func TestTenantErasureSteps(t *testing.T) {
 
 	// The answers of the steps, in order, and the tables each leaves empty.
 	d.RequestDeletion(t, victim, time.Now().Add(-time.Minute))
+	// The modules' erasers, as the deleter runs them beside the steps.
+	pool := d.Open(t, store.RoleWorker)
+	for _, m := range composition.Declared() {
+		if erase := m.Lifecycle().Erase; erase != nil {
+			if err := pool.WithTenant(ctx(t), victim, func(c context.Context, tx store.Tx) error {
+				_, err := erase(c, tx, 100)
+				return err
+			}); err != nil {
+				t.Fatalf("the eraser of %s: %v", m.Name(), err)
+			}
+		}
+	}
 	worker := d.Connect(t, "worker")
 	emptyAfter := map[string]string{ // the answer of the call that ran the step -> the group now empty
 		"secrets": "access", "configuration": "secrets", "usage": "configuration",

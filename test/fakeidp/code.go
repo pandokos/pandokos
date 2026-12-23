@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -36,9 +38,10 @@ type TokenRequest struct {
 }
 
 type issuedCode struct {
-	subject, redirectURI, challenge, nonce string
-	at                                     time.Time
-	used                                   bool
+	subject, redirectURI, challenge, nonce, scope string
+	openid                                        bool
+	at                                            time.Time
+	used                                          bool
 }
 
 type flowState struct {
@@ -61,6 +64,7 @@ type flowState struct {
 	tokenRequests              atomic.Int64
 	authorizeRequests          atomic.Int64
 	tb                         testing.TB
+	grants                     grantState
 }
 
 func randomToken(tb testing.TB, n int) string {
@@ -79,6 +83,7 @@ func (s *Server) initFlow() {
 	f.accessToken = "at-" + randomToken(s.tb, 20)
 	f.refreshToken = "rt-" + randomToken(s.tb, 20)
 	f.codes = map[string]*issuedCode{}
+	f.grants = newGrantState()
 	f.idTokenAlg = "RS256"
 	for sub := range s.opt.Users {
 		f.signInAs = sub
@@ -243,7 +248,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	case q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "":
 		bad("code_challenge")
 		return
-	case q.Get("state") == "" || q.Get("nonce") == "":
+	case q.Get("state") == "" || q.Get("nonce") == "" && openid(q.Get("scope")):
 		bad("state and nonce")
 		return
 	}
@@ -259,7 +264,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	cbErr, cbIss, subject := s.flow.callbackError, s.flow.callbackIss, s.flow.signInAs
 	code := "code-" + randomToken(s.tb, 20)
 	if cbErr == nil {
-		s.flow.codes[code] = &issuedCode{subject: subject, redirectURI: target, challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), at: time.Now()}
+		s.flow.codes[code] = &issuedCode{subject: subject, redirectURI: target, challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), scope: q.Get("scope"), openid: openid(q.Get("scope")), at: time.Now()}
 		s.flow.lastCode = code
 	}
 	s.flow.mu.Unlock()
@@ -280,7 +285,13 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, redirect.String(), http.StatusSeeOther)
 }
 
+// openid says whether a scope asks for a sign-in; a request without it is a consent.
+func openid(scope string) bool { return slices.Contains(strings.Fields(scope), "openid") }
+
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
+	if s.held(w, r) {
+		return
+	}
 	s.flow.tokenRequests.Add(1)
 	if r.Method != http.MethodPost {
 		http.Error(w, "method", http.StatusMethodNotAllowed)
@@ -297,7 +308,18 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	s.flow.mu.Lock()
 	s.flow.requests = append(s.flow.requests, req)
 	status, fixed, delay, redirect := s.flow.tokenStatus, s.flow.tokenBody, s.flow.tokenDelay, s.flow.tokenRedirect
+	errorStatus, errorBody := s.flow.grants.errorStatus, s.flow.grants.errorBody
+	arrived, hold := s.flow.grants.arrived, s.flow.grants.hold
 	s.flow.mu.Unlock()
+
+	if hold != nil {
+		arrived <- struct{}{}
+		select {
+		case <-hold:
+		case <-r.Context().Done():
+			return
+		}
+	}
 
 	if delay > 0 {
 		select {
@@ -307,6 +329,11 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch {
+	case errorStatus != 0:
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(errorStatus)
+		_, _ = w.Write(errorBody)
+		return
 	case redirect != "":
 		http.Redirect(w, r, redirect, http.StatusFound)
 		return
@@ -339,7 +366,17 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
 		return
 	}
-	if form.Get("grant_type") != "authorization_code" {
+	switch form.Get("grant_type") {
+	case "authorization_code":
+	case "client_credentials":
+		s.clientGrant(w, form)
+		return
+	case "refresh_token":
+		if !s.refreshGrant(w, form) {
+			reject("invalid_grant")
+		}
+		return
+	default:
 		reject("unsupported_grant_type")
 		return
 	}
@@ -357,6 +394,11 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256([]byte(form.Get("code_verifier")))
 	if form.Get("code_verifier") == "" || base64.RawURLEncoding.EncodeToString(sum[:]) != c.challenge || form.Get("redirect_uri") != c.redirectURI {
 		reject("invalid_grant")
+		return
+	}
+
+	if !c.openid {
+		s.consentGrant(w, c.scope)
 		return
 	}
 

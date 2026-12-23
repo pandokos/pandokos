@@ -61,3 +61,4 @@ covers configuration only; neither is the whole of what a tenant may read.
 - 2026-11-23: accepted by the maintainer after review.
 - 2026-12-04: changed by [ADR 0085](0085-moving-a-tenant-between-cells.md), sprint 8.3: the tenant export stays non-importable; the move of a tenant uses a different, operator-only bundle.
 - 2026-12-05: changed by [ADR 0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md), sprint 8.4: the export has no certificate files; the issuers carry the two members of binding and the usage records `certificate_bound`.
+- 2026-12-23: amended by [ADR 0101](0101-records-export-and-oversight-of-connections.md) (sprint 15.4): the credential broker adds `connections.ndjson` and `connection_calls.ndjson`; an export needs `connection:read` and `connection_call:read`. The format version stays 1: a file added is an addition.

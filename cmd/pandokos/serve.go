@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/account"
 	"github.com/pandokos/pandokos/internal/kernel/admin"
@@ -25,7 +26,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/ledger"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
@@ -117,7 +117,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 
 	p := newProcess(roles)
 	p.cfg, p.logger, p.environ = cfg, logger, environ
-	p.modules = modules(llmgateway.Options{})
+	p.modules = composition.Declared()
 	if err := module.Check(p.modules); err != nil {
 		return p.fail(err)
 	}
@@ -321,6 +321,9 @@ func (p *process) serve(ctx context.Context) int {
 	}
 	if p.gw != nil {
 		p.gatewayOptions(&so, metrics, traces.Provider())
+		if err := p.brokerOptions(&so, metrics, traces.Provider()); err != nil {
+			return p.fail(err)
+		}
 	}
 	if p.adm != nil {
 		so.Admin = p.adm.handler

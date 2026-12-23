@@ -1038,3 +1038,113 @@ migration of sprint 13.2 is `0024_limit_identity` (it was `0023` before the rele
 
 A repository test (T-R144) keeps every function of a module's migration from naming a table of the kernel, and (T-R146) the owners of the
 eight tables.
+
+## 26. Migrations 0028 to 0030: connections, a reserved role name and the record of calls
+
+All declare `compatible-from 27`. **`0028_connections` (`credential-broker`)** adds three tenant-scoped tables with
+forced row-level security ([ADR 0098](../adr/0098-connections-of-the-credential-broker.md)):
+
+| Role | `connection` | `connection_credential` | `connection_service_account` |
+|---|---|---|---|
+| `pandokos_admin` | `SELECT`; `INSERT` and `UPDATE` of the listed columns; `DELETE` | `SELECT` of every column **but `sealed`**; `INSERT`; `DELETE` | `SELECT`, `INSERT`, `DELETE` |
+| `pandokos_gateway` | `SELECT` | `SELECT` | `SELECT` |
+| `pandokos_worker` | `SELECT`, `DELETE` (the deletion of a tenant) | none | none |
+
+A trigger refuses a change of `base_url`, `private`, `scheme`, `header_name` or `username` while a credential exists
+(`connection_credential_bound`), and any change of `name`.
+The insert of a credential locks its connection, and is refused with a serialization failure (`40001`) when the
+destination changed while it waited; the administration API locks first and never meets it. The import of a move
+does not fire these triggers.
+
+**`0029_role_names` (kernel)** adds `connection-user` to the names a custom role may not have
+(`tenant_role_name_not_builtin`), `NOT VALID`: a row that already has the name stays until `pandokos upgrade complete`
+refuses it ([upgrade guide](upgrade.md#the-upgrade-to-v06-connections)).
+
+**`0030_connection_calls` (`credential-broker`)** adds the table `connection_call`, one row for each brokered call,
+written before the credential is used ([ADR 0099](../adr/0099-the-brokered-call.md)): `tenant_id`, `id`,
+`started_at`, `request_id`, `connection_id`, `connection_name`, `actor_id`, `actor_name`, `key_id`, `method`. It has
+forced row-level security, an index on `(tenant_id, request_id)` and no foreign key to the connection, which its rows
+outlive. `pandokos_gateway` may `INSERT` its own columns and nothing else, not even read; `pandokos_admin` has
+`SELECT`; `pandokos_worker` has `SELECT` and `DELETE` (the deletion of a tenant); nobody updates. It grows by one row
+per call and has no retention yet.
+
+The same migration puts the existing trigger function `pandokos.notify_vault()` on `connection`,
+`connection_credential` and `connection_service_account`: a change sends `vault:<tenant>` on the channel
+`pandokos_cache`, and every instance forgets what it cached of that tenant.
+
+## 27. Migrations 0031 and 0032: event types and renewing credentials
+
+Both declare `compatible-from 27`; the schema is 32.
+
+**`0031_event_types` (kernel)** replaces the check of `event_destination.event_types`, which listed three names, by a
+check of their form (`io.pandokos.<name>.<name>.v<n>`) and of their number (at most 16). Which types exist is checked
+by the administration against the declarations of the modules.
+
+**`0032_renewing_credentials` (`credential-broker`)** ([ADR 0100](../adr/0100-credentials-that-renew-themselves.md)):
+
+- `connection` gains `token_url`, `client_id`, `client_auth`, `scopes` and `settings_version`, and the scheme
+  `oauth2_client_credentials`. `settings_version` grows, in the trigger that guards the row, at every change of what a
+  token is obtained for; no role writes it. The guard of the client secret now covers the token address and the client.
+- `connection_grant`, tenant-scoped with forced row-level security, one row per connection: the sealed access token,
+  its times and scopes, the record of a failure and the lease of a renewal. `pandokos_gateway` has `SELECT`, `INSERT`,
+  `UPDATE` and `DELETE`; `pandokos_admin` has `SELECT` of every column **but `access_sealed`**, `UPDATE` of the failure
+  columns and `DELETE`; `pandokos_worker` has nothing (the rows go with their connection).
+- A change of `settings_version` deletes the grant; a deleted grant sends `vault:<tenant>`.
+- The definer function `connection_grant_event` writes the event `renewal_failed` in the tenant's log.
+
+## 28. Migrations 0033 and 0034: secrets of organizations, OAuth applications and consents
+
+Both declare `compatible-from 27`; the schema is 34.
+
+**`0033_organization_secrets` (kernel)** ([ADR 0100](../adr/0100-credentials-that-renew-themselves.md)) adds
+`organization_secret` (`organization_id`, `id`, `purpose`, the sealed value and its key version), organization-scoped
+with forced row-level security: `pandokos_admin` writes it and cannot select `sealed`; `pandokos_worker` seals it
+again; `pandokos_gateway` has nothing on the table and reads one record of its tenant's organization through the
+definer function `tenant_organization_secret`. `organization_kek_retire` and `organization_erase` are replaced to name
+it.
+
+**`0034_oauth_applications` (`credential-broker`)**:
+
+- `organization_oauth_application`, organization-scoped; its `version` grows, in the trigger that guards the row, at
+  every change of the addresses, the client identifier or the scopes, and no role writes it. It is deleted with its
+  record of `organization_secret`; the foreign key of `connection` refuses that while a connection names it.
+- `connection` gains `application_id` and the scheme `oauth2_authorization_code`; `base_url` is null for it, and only for
+  it. A connection can name an application of its tenant's organization only.
+- `connection_grant` gains `application_version`, `refresh_id`, `refresh_sealed` (not selectable by `pandokos_admin`)
+  and `consented_at`, and the failures `invalid_grant` and `expired`.
+- `connection_consent` (one started consent per connection, the state hashed, the verifier sealed and not selectable by
+  `pandokos_admin`) and `connection_revocation` (revoked tokens still to be told to the service), tenant-scoped with
+  forced row-level security. A tenant session reads applications only through `tenant_oauth_applications` and
+  `tenant_oauth_application`. The gateway role selects and deletes a started consent in its tenant's session.
+- `organization_oauth_application.secret_version` grows with each write of the client secret; what a request made with an
+  earlier secret learned is not recorded.
+- Definer functions: `connection_consent_record`, `connection_grant_revoke`,
+  `connection_revocation_take`, `connection_revocation_finish`, `oauth_application_client`, `connection_hygiene`.
+
+## 29. Migration 0035: stops from outside, the records of calls by time and the connections of an application
+
+`0035_connection_lifecycle` (`credential-broker`) declares `compatible-from 27`; the schema is 35
+([ADR 0101](../adr/0101-records-export-and-oversight-of-connections.md)).
+
+- `connection_call` gains an index on `(tenant_id, started_at, id)`, by which the records are read and removed.
+- `connection` gains `stopped_by` (`platform` or `organization`), `stopped_reason` and `stopped_at`, all set or all
+  null; a stopped connection is not enabled. `pandokos_admin` writes them.
+- The definer function `organization_oauth_application_connections` lists, for the organization of the session only,
+  the connections of its tenants that name one of its applications; `pandokos_admin` executes it.
+
+## 30. Migration 0036: the functions by which an organization administers its tenants
+
+`0036_organization_tenants` (kernel) declares `compatible-from 27`; the schema is 36. It replaces the bodies of four
+functions and changes no table, no grant and no row.
+
+- `organization_tenant_cancel_deletion` also cancels a deletion that a user of the organization requested. The request
+  of a user of the platform is recorded with the same `requested_by_type` (`user`): a request is the organization's when
+  `requested_by_id` is in `organization_user` for that organization, since before the request. The deletions that were
+  scheduled before the migration follow the same rule.
+- `organization_tenant_create` and `organization_set_state` lock the row of the organization `FOR NO KEY UPDATE` instead
+  of `FOR UPDATE`, and so does the rotation of an organization's key. A writer of the organization's audit log holds the
+  head of the chain and then needs `FOR KEY SHARE` on that row, by the foreign key: `FOR UPDATE` deadlocked with it.
+  **A transaction that locks the row of an organization and writes its audit log uses `FOR NO KEY UPDATE`.**
+- `organization_erase` is the exception: it keeps `FOR UPDATE`, to wait for whoever is adding an account or a secret to the
+  organization, and never waits for the head of the chain. When another transaction holds it, the function removes nothing
+  and answers `pending`; the worker tries again at its next pass.

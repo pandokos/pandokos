@@ -160,6 +160,20 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"outbox_relay_claim":               "TABLE(tenant_id uuid, destination_id uuid)",
 				"outbox_relay_state":               "record",
 				"tenant_outbox_retention":          "record",
+				// Sprint 15.3: the trigger that writes the event of a renewal that failed.
+				"connection_grant_event": "trigger",
+				// Sprint 15.3, second half: what a tenant's session reads of the applications and writes to mark one, the
+				// consent that comes back and the queue of revocations, and the worker's job over them (counts).
+				"tenant_oauth_applications":    "TABLE(id uuid, name text, description text, base_url text, scopes text[], enabled boolean)",
+				"tenant_oauth_application":     "TABLE(id uuid, name text, enabled boolean, version integer, secret_version integer, base_url text, authorization_url text, token_url text, revocation_url text, client_id text, client_auth text, scopes text[], authorization_params jsonb, client_refused boolean)",
+				"oauth_application_client":     "void",
+				"connection_consent_record":    "void",
+				"connection_grant_revoke":      "text",
+				"connection_revocation_take":   "TABLE(tenant_id uuid, id uuid, lease_until timestamp with time zone)",
+				"connection_revocation_finish": "void",
+				"connection_hygiene":           "TABLE(revocations bigint, grants bigint)",
+				// Sprint 15.4: the connections of the tenants of an organization that use one of its applications.
+				"organization_oauth_application_connections": "TABLE(tenant_id uuid, connection_id uuid, connection_name text, enabled boolean, consented boolean)",
 				// Sprint 8.3: the count of other tenants a pinned cell asks at start.
 				"cell_other_tenants": "bigint",
 				// Sprint 13.4: the three questions of a cell pinned to an organization.
@@ -191,6 +205,7 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"organization_tenants":                 "TABLE(id uuid, name text, display_name text, state text, external_reference text, time_zone text, created_at timestamp with time zone, updated_at timestamp with time zone, state_changed_at timestamp with time zone, suspended_by text, deletion_state text, deletion_not_before timestamp with time zone)",
 				"record_organization_auth_failure":     "boolean",
 				"tenant_organization_kek":              "TABLE(organization_id uuid, version integer, state text, kek_version text, wrapped_key bytea)",
+				"tenant_organization_secret":           "TABLE(organization_id uuid, key_version integer, sealed bytea)",
 				"upgrade_complete":                     "text",
 				"identity_convert":                     "jsonb",
 				"limit_rule_identity":                  "record",

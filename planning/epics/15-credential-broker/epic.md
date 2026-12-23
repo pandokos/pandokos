@@ -1,7 +1,7 @@
 ---
 id: EPIC-15
 title: Credential broker
-status: todo
+status: done
 release: v0.6
 depends_on: [EPIC-14, EPIC-13]
 ---
@@ -39,11 +39,12 @@ connections are to APIs that issue expiring tokens. Renewal is therefore part of
 
 ## Decisions it implements
 
-None yet: the ADRs are written by the sprints. The decisions are in the proposal: P-1 (the broker
+The ADRs are written by the sprints: [0098](../../../docs/adr/0098-connections-of-the-credential-broker.md)
+(connections), [0099](../../../docs/adr/0099-the-brokered-call.md) (the brokered call),
+[0100](../../../docs/adr/0100-credentials-that-renew-themselves.md) (credentials that renew themselves) and
+[0101](../../../docs/adr/0101-records-export-and-oversight-of-connections.md) (records, export and oversight). The decisions are in the proposal: P-1 (the broker
 comes first, in v0.6), P-3 and K-8 (a key domain of its own), P-8 (the kernel holds the keys and the
-sealed-value library, the module holds its data), K-10 (the module contract). Expected records: the
-connection and its presentation schemes; the brokered call and its error contract; credentials that
-renew themselves, the consent that creates one and the state of a connection whose renewal fails.
+sealed-value library, the module holds its data), K-10 (the module contract).
 
 ## Sprints
 
@@ -63,7 +64,8 @@ Requirements: BRK-01, BRK-02, BRK-03 (the permissions), BRK-08 (the declarative 
 
 ### 15.2 The brokered call
 
-- The call listener: authenticate the program, authorize it for the named connection, open the
+- The brokered call, served on the inference listener under `/-/connections/<connection>/…` and off by
+  default: authenticate the program, authorize it for the named connection, record the call, open the
   credential, inject it, send the request through the egress guard to the connection's address only,
   return the answer (section 9.1, steps 1 to 5).
 - Inbound credentials removed; no redirect followed; private, loopback and link-local addresses refused
@@ -82,19 +84,24 @@ Requirements: BRK-03, BRK-04, BRK-05, BRK-06, BRK-07.
   the grant in which a person of the tenant consents once and Pandokos keeps the refresh token
   (authorization code), and the grant in which the tenant's client identifier and secret are enough
   (client credentials).
+- The client of the grant with a person's consent is an **OAuth application** that the tenant's
+  organization registers, with the endpoint it calls and the scopes it asks. It identifies who asks and
+  opens no data without that consent, so it is not a credential supplied by the organization and shared
+  with tenants, which stays after 1.0.
 - What is kept is sealed in the broker's key domain like every other credential, and never read back:
   the refresh token, the client secret, the current access token and its expiry.
 - The consent: how a tenant admin starts it, where the provider's answer returns, and how it is tied
   to the tenant and the connection that asked for it. The design settles which listener receives the
   return and what it accepts.
-- Renewal before the token expires and on the provider's refusal of an expired one; one renewal at a
-  time for a connection, across replicas; a refresh token replaced by the provider on use is stored
+- Renewal before the token expires, and after the external API refused it, for the calls that follow;
+  one renewal at a time for a connection, across replicas; a refresh token replaced by the provider on use is stored
   before the old one is forgotten.
 - A connection whose renewal fails (consent revoked, refresh token expired, client disabled) has a
   state the tenant admin can read; its calls are refused with a stable code, and an event tells the
-  tenant that a new consent is needed.
-- The provider's authorization and token addresses belong to the connection, are reached through the
-  egress guard and are subject to the same address rules as the brokered call.
+  tenant that a new consent is needed or that the client was refused.
+- The provider's addresses belong to the connection (client credentials) or to the organization's
+  application. The token address is reached through the egress guard, under the same address rules as
+  the brokered call; the authorization address is opened by the person's browser.
 
 Requirements: BRK-10.
 
@@ -103,10 +110,23 @@ Requirements: BRK-10.
 - Export, deletion and move of a tenant's connections through the module contract: the export has no
   secret, the deletion erases credentials cryptographically with the tenant's data key, the move carries
   them with the tenant's organization.
-- Organization and cell behaviour: connections belong to a tenant; service accounts of the organization
-  or of the platform administer and make no brokered call.
+- The records of brokered calls (`connection_call`, written since 15.2): the operation that reads them,
+  their kind in the tenant export and their retention.
+- Organization and cell behaviour: connections belong to a tenant; OAuth applications belong to an
+  organization; service accounts of the organization or of the platform administer and make no
+  brokered call. To administer is the oversight of a tenant's connections, four operations of each
+  level: list and read (`tenant_connection:read`, `organization_connection:read`), disable and revoke
+  with a reason (`tenant_connection:revoke`, `organization_connection:revoke`); and, for an
+  organization, the connections that use an application. None of them gives `connection:use`.
+  The permission of the records of calls (`connection_call:read`) and the five new ones take the
+  ranks 1190 to 1230 (15.3 took 1170 and 1180). The calls of accounts of the platform and of an
+  organization are refused by name in the tests from this sprint (no earlier one did).
+- From sprint 15.3: the grant's metadata in the export kind of a connection; the check of a tenant
+  bundle's sealed values covers `connection_grant`; the organization's declarative member for its OAuth
+  applications; the organization's view of the connections that use an application.
 - End-to-end tests against real HTTP services, for every presentation scheme, and against an OAuth 2.0
-  authorization server for both grants: renewal, a replaced refresh token, a revoked consent.
+  authorization server for both grants: renewal, a replaced refresh token, a revoked consent, and the
+  revocation at the provider.
 - Operator and user documentation: the connection, the presentation schemes, the egress rules, the
   error contract, what the broker does not do.
 
@@ -114,12 +134,20 @@ Requirements: BRK-09; KRN-06 (a second module).
 
 Exit for the epic: the acceptance criteria of R6 in the requirements.
 
+**Exit checked** (2026-12-23) against the table of R6 in [15.4](15.4-lifecycle-and-proof/sprint.md), section 9, and
+its confirmation by the closing run (section 13): the seven criteria have their proofs, with the gaps the table states.
+
 ## Out of scope
 
 Each a separate decision, after 1.0 and only when a concrete need appears (section 11.6): counters and
 limits per connection (the `llm-gateway` limits are about tokens and cost and are not reused as they
 are); credentials supplied by the organization or the platform and shared with tenants.
 `llm-gateway` does not use the broker for its provider keys.
+
+Also after 1.0, and only if the need is confirmed: a request for a private network that starts from a tenant and is
+authorized by its organization and then by the platform. It would replace `credential-broker.private_networks`, the
+one list for the whole installation that sprint 15.1 introduces as provisional and deprecated from the start
+(maintainer, 2026-12-22).
 
 ## Risks
 

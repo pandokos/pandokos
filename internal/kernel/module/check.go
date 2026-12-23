@@ -19,12 +19,14 @@ const kernelOwner = "kernel"
 var kebab = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
 // Check refuses a list that cannot be composed: an empty or repeated name, a name that is not kebab case, a
-// table named twice or not sorted, a permission that the catalogue does not hold under the module's name,
-// an owner of the catalogue that is not in the list, an event type, a section key, an export kind or a table
+// table named twice or not sorted, a permission or a role that the catalogue does not hold under the module's name,
+// an owner of the catalogue that is not in the list, a role of a module that no module of the list returns, an event type, a section key, an export kind or a table
 // of the move declared twice or already the kernel's, an Order used twice in one list or already the kernel's. Every error starts with "module: " and names
 // the module and the item. It reads the declarations only; nothing runs.
 func Check(ms []Module) error {
+	authz.Roles() // the first read checks the declarations of permissions and roles against each other
 	names := map[string]bool{}
+	returned := map[string]bool{}        // role names that the modules return
 	tables := map[string]string{}        // table -> module
 	events := map[string]string{}        // event type -> module
 	sectionKeys := map[[2]string]bool{}  // kind, key
@@ -96,6 +98,13 @@ func Check(ms []Module) error {
 			if got, ok := authz.Lookup(p.Name); !ok || got.Owner != name {
 				return fmt.Errorf("module: %q: permission %q is not in the catalogue under owner %q", name, p.Name, name)
 			}
+		}
+
+		for _, r := range m.Roles() {
+			if got, ok := authz.RoleByName(r.Name); !ok || got.Owner != name {
+				return fmt.Errorf("module: %q: role %q is not in the catalogue under owner %q", name, r.Name, name)
+			}
+			returned[r.Name] = true
 		}
 
 		for _, e := range m.EventTypes() {
@@ -179,6 +188,11 @@ func Check(ms []Module) error {
 	for _, o := range owners {
 		if !names[o] {
 			return fmt.Errorf("module: catalogue owner %q has no module in the list", o)
+		}
+	}
+	for _, r := range authz.Roles() {
+		if r.Owner != kernelOwner && !returned[r.Name] {
+			return fmt.Errorf("module: role %q of owner %q is returned by no module of the list", r.Name, r.Owner)
 		}
 	}
 	return nil

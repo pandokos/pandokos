@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
@@ -18,10 +19,12 @@ import (
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
-// The nine types of event of sprint 6.4: the three of a tenant's log, the five of the platform's and
-// the test event.
+// The types of event: the four of a tenant's log (three of llm-gateway and one of credential-broker), the five of
+// the platform's and the test event.
 var (
-	tenantEventTypes   = []string{"io.pandokos.limit.exhausted.v1", "io.pandokos.limit.threshold_reached.v1", "io.pandokos.usage.recorded.v1"}
+	gatewayEventTypes  = []string{"io.pandokos.limit.exhausted.v1", "io.pandokos.limit.threshold_reached.v1", "io.pandokos.usage.recorded.v1"}
+	brokerEventTypes   = []string{"io.pandokos.connection.renewal_failed.v1"}
+	tenantEventTypes   = append(append([]string{}, brokerEventTypes...), gatewayEventTypes...)
 	platformEventTypes = []string{"io.pandokos.kek.version_activated.v1", "io.pandokos.kek.version_retired.v1", "io.pandokos.tenant.deleted.v1", "io.pandokos.tenant.deletion_cancelled.v1", "io.pandokos.tenant.deletion_requested.v1"}
 	testEventType      = "io.pandokos.destination.test.v1"
 )
@@ -105,38 +108,48 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 	// Only migration 0017 creates the triggers and functions that write the logs.
 	for _, f := range migrationSQLFiles(t) {
 		base := filepath.Base(f)
-		if strings.HasPrefix(base, "0017_") || strings.HasPrefix(base, "0023_") { // 0023 (sprint 13.3): limit_event_outbox, replaced to write the log of the organization as well
+		if strings.HasPrefix(base, "0017_") || strings.HasPrefix(base, "0023_") || strings.HasPrefix(base, "0032_") || strings.HasPrefix(base, "0034_") { // 0023 (sprint 13.3): limit_event_outbox, replaced to write the log of the organization as well; 0032 and 0034 (sprint 15.3): connection_grant_event
 			continue
 		}
 		if m := write.FindString(read(t, relPath(t, f))); m != "" {
-			t.Errorf("%s writes the log of events (%q): only migrations 0017 and 0023 do", base, strings.Join(strings.Fields(m), " "))
+			t.Errorf("%s writes the log of events (%q): only migrations 0017, 0023, 0032 and 0034 do", base, strings.Join(strings.Fields(m), " "))
 		}
 	}
 }
 
-// TestEventReference is T-R82: the types of the table check of migration 0017, of the schema
+// TestEventReference is T-R82: the types of the modules, of the table check of migration 0017, of the schema
 // directory, of docs/reference/events.md and of the OpenAPI enumerations are the same set; the
 // published schemas equal the embedded ones.
 func TestEventReference(t *testing.T) {
 	want := allEventTypes()
 
-	if got := outbox.Types(events.Types()); !sameStrings(got, tenantEventTypes) {
-		t.Errorf("the gateway's event types are %v, want the three types of a tenant's log %v", got, tenantEventTypes)
+	if got := outbox.Types(events.Types()); !sameStrings(got, gatewayEventTypes) {
+		t.Errorf("the gateway's event types are %v, want its three types of a tenant's log %v", got, gatewayEventTypes)
 	}
-	// The table check of the destinations: the tenant types and no other.
+	var broker []outbox.EventType
+	for _, m := range composition.Declared() {
+		if m.Name() == brokerName {
+			broker = m.EventTypes()
+		}
+	}
+	if got := outbox.Types(broker); !sameStrings(got, brokerEventTypes) {
+		t.Errorf("the broker's event types are %v, want %v", got, brokerEventTypes)
+	}
+	// The table check of the destinations of 0017: the types of llm-gateway and no other; 0031 replaces it by a
+	// check of the form.
 	migration := read(t, "internal/kernel/store/migrations/sql/0017_events.sql")
 	check := regexp.MustCompile(`(?s)event_destination_event_types_valid CHECK \((.*?)\),\n\s+CONSTRAINT`).FindStringSubmatch(migration)
 	if check == nil {
 		t.Fatal("migration 0017 has no check event_destination_event_types_valid")
 	}
-	if got := setOf(check[1]); !sameStrings(got, tenantEventTypes) {
-		t.Errorf("the table check of the destinations lists %v, want %v", got, tenantEventTypes)
+	if got := setOf(check[1]); !sameStrings(got, gatewayEventTypes) {
+		t.Errorf("the table check of the destinations lists %v, want %v", got, gatewayEventTypes)
 	}
 	// The embedded schemas: one file per type, named by the type without its prefix, in the directory of
-	// the owner (the kernel's six, the gateway's three).
+	// the owner (the kernel's six, the gateway's three, the broker's one).
 	var files []string
 	dirOf := map[string]string{}
-	for _, dir := range []string{"internal/kernel/outbox/schema", "internal/modules/llmgateway/events"} {
+	for _, dir := range []string{"internal/kernel/outbox/schema", "internal/modules/llmgateway/events", brokerDir + "/events"} {
 		entries, err := os.ReadDir(filepath.Join(root(t), dir))
 		if err != nil {
 			t.Fatalf("the schema directory: %v", err)
@@ -163,7 +176,7 @@ func TestEventReference(t *testing.T) {
 		t.Errorf("the schema directories hold %v, want %v", files, want)
 	}
 	// The published schemas are the embedded ones.
-	all := slices.Concat(schema.Types(), events.Types())
+	all := slices.Concat(schema.Types(), events.Types(), broker)
 	for _, typ := range want {
 		name := strings.TrimPrefix(typ, "io.pandokos.") + ".schema.json"
 		embedded, ok := outbox.Schema(all, typ)

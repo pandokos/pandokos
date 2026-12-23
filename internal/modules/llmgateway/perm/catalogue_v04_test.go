@@ -86,7 +86,8 @@ var (
 var sprint134Permissions = []string{"organization_signin_provider:read", "organization_signin_provider:write"}
 
 // without131 returns the catalogue document without the differences of sprints 13.1 to 13.4, so that everything else is
-// compared with the fixture exactly.
+// compared with the fixture exactly. Sprint 15.1 changes the description of credential-manager, which now manages
+// the credentials of connections too.
 func without131(t *testing.T, doc []byte) []byte {
 	t.Helper()
 	var d struct {
@@ -107,6 +108,9 @@ func without131(t *testing.T, doc []byte) []byte {
 	}
 	d.Roles = slices.DeleteFunc(d.Roles, func(r map[string]any) bool { n, _ := r["Name"].(string); return slices.Contains(sprint131Roles, n) })
 	for _, r := range d.Roles {
+		if n, _ := r["Name"].(string); n == "credential-manager" {
+			delete(r, "Description")
+		}
 		perms, _ := r["Permissions"].([]any)
 		r["Permissions"] = slices.DeleteFunc(perms, func(p any) bool {
 			n, _ := p.(string)

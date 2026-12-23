@@ -598,7 +598,7 @@ func (r *Rewrapper) rewrapOrganization(ctx context.Context, org organization.ID,
 
 	// A secret that cannot be sealed again does not hold the tenants back: the database does not retire the version that
 	// still seals it, and the failure is reported when the organization is done.
-	resealErr := errors.Join(r.resealWebhook(ctx, org), r.resealSigninProvider(ctx, org))
+	resealErr := errors.Join(r.resealWebhook(ctx, org), r.resealSigninProvider(ctx, org), r.resealRecords(ctx, org))
 	if resealErr != nil && ctx.Err() != nil {
 		return inInstallationForm, resealErr
 	}
@@ -691,6 +691,27 @@ func (r *Rewrapper) resealSigninProvider(ctx context.Context, org organization.I
 		})
 	})
 	r.logger().Info("organization signin secret resealed", slog.String("organization_id", org.String()), slog.Int("version", int(version)))
+	return err
+}
+
+// resealRecords seals the secrets that modules own for the organization again under the active key version, for the
+// same reason.
+func (r *Rewrapper) resealRecords(ctx context.Context, org organization.ID) error {
+	var n int
+	var failed error
+	err := r.DB.WithOrganization(ctx, org, func(c context.Context, tx store.Tx) error {
+		n, failed = r.Keyring.ResealOrganizationSecrets(c, tx, org)
+		if n > 0 {
+			return nil // what was sealed again is kept; the record that failed is reported after the commit
+		}
+		return failed
+	})
+	if err == nil {
+		err = failed
+	}
+	if n > 0 {
+		r.logger().Info("organization secrets resealed", slog.String("organization_id", org.String()), slog.Int("count", n))
+	}
 	return err
 }
 

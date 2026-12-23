@@ -173,3 +173,7 @@ wait for it to be enabled again.
   ([certificate-bound tokens](certificate-bound-tokens.md)).
 - Platform administrators have no permission inside a tenant. A tenant that loses its last
   `tenant-admin` key is recovered by a platform administrator under a support action ([roles guide](roles.md#7-recovering-a-tenant-that-lost-its-administrators)).
+
+- The OAuth applications of an organization are managed with a key of a service account of the organization
+  (`organization_oauth_application:read` and `:write`), or by its people; a change of one is in the organization's
+  audit log ([connections guide](connections.md#2b-oauth-applications-of-an-organization)).
