@@ -638,8 +638,8 @@ confirmed. Protecting is counted, not audited.
 
 | | Gateway | Direct API |
 |---|---|---|
-| A text that the application forgets to protect | protected all the same | leaves in clear |
-| Work in the application | names the scope | protects, restores and corrects at each step |
+| A text that the application forgets to protect | protected all the same in `all`; in clear in `marked` | leaves in clear |
+| Work in the application | names the scope and, in `marked`, marks | protects, restores and corrects at each step |
 | Traces | with tokens, exported by Pandokos (S-15) | with tokens, by itself |
 | Stored history of the agent | real values | tokens |
 
