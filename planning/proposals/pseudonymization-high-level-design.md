@@ -216,6 +216,8 @@ tokens; a **signed reasoning block** cannot be renumbered if the application cha
 **Two contacts turn out to be one.** The absorbed scope is *retired*: it still restores its tokens, new texts go to the other, and
 erasing the second erases both. Nothing is moved or renumbered.
 
+Made precise by the design of sprint 16.2 (2026-12-23): in the direct API, `protect`, `register`, `remove` and the configuration of a scope under a retired name are refused with the code `scope_retired`, whose answer names the other scope; `restore` and `check` under that name read only the retired scope's own tokens. A text is restored under the scope whose tokens it holds. Through the gateway, which restores only the tokens of the same call, the module may follow the other scope by itself.
+
 ### S-5 — One token for each word of a name
 
 | Written | The model receives |
@@ -370,6 +372,7 @@ release. The caller translates its records into it; the service knows no format 
 | `others` | no | any other value, searched as it is, with a label in capital letters that the model will see: it must not be personal data |
 
 An unknown field is refused, with an error that names it: if it were ignored, the caller would believe protected a value that is not.
+Made precise by the design of sprint 16.2 (2026-12-23): the error names the place, the path of the object that holds the field (`people[0]`), and not the field, because a field name can itself be a value (an object keyed by the names of people).
 
 - **Before or after the messages.** Words already seen keep their tokens; the missing ones are created.
 - **`register` works person by person**: it creates or replaces those in the call and leaves the others alone. Repeating it changes nothing.
