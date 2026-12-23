@@ -13,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	brokerperm "github.com/pandokos/pandokos/internal/modules/credentialbroker/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
+	psperm "github.com/pandokos/pandokos/internal/modules/pseudonymization/perm"
 )
 
 func id(b byte) tenant.ID {
@@ -152,10 +153,13 @@ func TestCatalogue(t *testing.T) {
 		{"tenant_connection:revoke", authz.ScopePlatform},
 		{"organization_connection:read", authz.ScopeOrganization},
 		{"organization_connection:revoke", authz.ScopeOrganization},
+		{"pseudonymization:protect", authz.ScopeTenant},
+		{"pseudonymization:restore", authz.ScopeTenant},
+		{"pseudonymization:manage", authz.ScopeTenant},
 	}
 	got := authz.Catalogue()
-	if len(got) != 120 {
-		t.Fatalf("%d permissions, want 120 (the 62 before sprint 6.4, its five, the thirteen that sprint 13.1 adds, less the two issuer permissions, plus the nineteen of sprint 13.2 the nine of sprint 13.3 and the two of sprint 13.4, and the twelve of the credential broker)", len(got))
+	if len(got) != 123 {
+		t.Fatalf("%d permissions, want 123 (the 62 before sprint 6.4, its five, the thirteen that sprint 13.1 adds, less the two issuer permissions, plus the nineteen of sprint 13.2 the nine of sprint 13.3 and the two of sprint 13.4, the twelve of the credential broker and the three of pseudonymization)", len(got))
 	}
 	re := regexp.MustCompile(`^[a-z_]+:[a-z_]+$`)
 	seen := map[string]bool{}
@@ -206,7 +210,7 @@ func TestRoles(t *testing.T) {
 		authz.TenantSupportOpen, authz.TenantSupportRead, authz.PlatformAuditRead, authz.TenantDelete, authz.KEKRead, authz.PlatformEventRead,
 		authz.OrganizationDelete, authz.OrganizationSuspend, authz.OrganizationWrite, authz.PlatformOrganizationRead, authz.KEKRotate,
 		"tenant_connection:read", "tenant_connection:revoke"}
-	tenantAll := []string{authz.IdentityRead, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.MemberRead, authz.MemberWrite, authz.VirtualKeyRead, authz.VirtualKeyWrite, authz.VirtualKeyRevoke, perm.ModelInvoke,
+	tenantAll := []string{psperm.Protect, psperm.Restore, psperm.Manage, authz.IdentityRead, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.MemberRead, authz.MemberWrite, authz.VirtualKeyRead, authz.VirtualKeyWrite, authz.VirtualKeyRevoke, perm.ModelInvoke,
 		perm.CredentialRead, perm.CredentialWrite, perm.CredentialRotate, perm.CredentialDelete, perm.CredentialUse, perm.ModelRead, perm.ModelRestrict, perm.UsageRead,
 		authz.TokenIssuerRead, authz.SubjectMappingRead, authz.SubjectMappingWrite, authz.SubjectMappingDelete, perm.LimitRead, perm.LimitWrite, perm.LimitDelete,
 		perm.PriceListRead, perm.PriceListWrite, perm.PriceListDelete,
@@ -381,7 +385,7 @@ func TestEffective(t *testing.T) {
 	}{
 		{"union of roles", sa(id(1), tenant.StateActive, []string{perm.RoleInference, authz.RoleTenantAdmin}, nil),
 			[]string{authz.AuditRead, brokerperm.Delete, brokerperm.Read, brokerperm.Rotate, brokerperm.Use, brokerperm.Write, brokerperm.CallRead, perm.CredentialDelete, perm.CredentialRead, perm.CredentialRotate, perm.CredentialUse, perm.CredentialWrite, authz.EventRead, authz.EventDestinationDelete, authz.EventDestinationRead, authz.EventDestinationWrite, authz.IdentityRead, perm.LimitDelete, perm.LimitRead, perm.LimitWrite, authz.MemberRead, authz.MemberWrite, perm.ModelInvoke,
-				perm.ModelRead, perm.ModelRestrict, perm.PriceListDelete, perm.PriceListRead, perm.PriceListWrite, authz.RoleDelete, authz.RoleRead, authz.RoleWrite, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.SubjectMappingDelete, authz.SubjectMappingRead, authz.SubjectMappingWrite,
+				perm.ModelRead, perm.ModelRestrict, perm.PriceListDelete, perm.PriceListRead, perm.PriceListWrite, psperm.Manage, psperm.Protect, psperm.Restore, authz.RoleDelete, authz.RoleRead, authz.RoleWrite, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.SubjectMappingDelete, authz.SubjectMappingRead, authz.SubjectMappingWrite,
 				authz.SupportActionRead, perm.TenantSettingWrite,
 				authz.TokenIssuerRead, perm.UsageRead, authz.VirtualKeyRead, authz.VirtualKeyRevoke, authz.VirtualKeyWrite}},
 		{"scopes intersect", sa(id(1), tenant.StateActive, []string{authz.RoleTenantAdmin}, []string{authz.VirtualKeyRead, "tenant:read", perm.ModelInvoke}),

@@ -7,12 +7,14 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	cbmigrations "github.com/pandokos/pandokos/internal/modules/credentialbroker/migrations"
 	gwmigrations "github.com/pandokos/pandokos/internal/modules/llmgateway/migrations"
+	psmigrations "github.com/pandokos/pandokos/internal/modules/pseudonymization/migrations"
 )
 
 func embeddedMigrations(t *testing.T) []migrate.Migration {
 	t.Helper()
 	// The list of the binary: the kernel's migrations and the modules', as dbtest migrates.
-	ms, err := migrations.Merge([]migrations.Owner{{Name: "llm-gateway", FS: gwmigrations.FS()}, {Name: "credential-broker", FS: cbmigrations.FS()}})
+	ms, err := migrations.Merge([]migrations.Owner{{Name: "llm-gateway", FS: gwmigrations.FS()}, {Name: "credential-broker", FS: cbmigrations.FS()},
+		{Name: "pseudonymization", FS: psmigrations.FS()}})
 	if err != nil {
 		t.Fatal(err)
 	}

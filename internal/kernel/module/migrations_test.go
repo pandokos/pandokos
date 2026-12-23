@@ -61,6 +61,9 @@ func TestMergedMigrations(t *testing.T) {
 		if n > 35 {
 			released = append(released, file(34, "g34"), file(35, "g35"))
 		}
+		if n > 38 {
+			released = append(released, file(37, "g37"), file(38, "g38"))
+		}
 		return moduleWith("gateway", released...)
 	}
 

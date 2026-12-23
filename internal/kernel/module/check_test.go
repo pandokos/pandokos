@@ -103,7 +103,7 @@ func TestCheck(t *testing.T) {
 		},
 		{
 			"role that no module returns",
-			[]module.Module{composition.Declared()[0], &fake{name: "credential-broker"}},
+			[]module.Module{composition.Declared()[0], &fake{name: "credential-broker"}, composition.Declared()[2]},
 			`module: role "connection-user" of owner "credential-broker" is returned by no module of the list`,
 		},
 		{

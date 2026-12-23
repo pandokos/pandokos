@@ -212,7 +212,7 @@ func TestBrokerMigrations(t *testing.T) {
 	var queries []string
 	for _, e := range conf.SQL {
 		queries = append(queries, e.Queries)
-		if !slices.Equal(e.Schema, conf.SQL[0].Schema) || !slices.Contains(e.Schema, brokerDir+"/migrations/sql") || len(e.Schema) != 3 {
+		if !slices.Equal(e.Schema, conf.SQL[0].Schema) || !slices.Contains(e.Schema, brokerDir+"/migrations/sql") || len(e.Schema) != 4 {
 			t.Errorf("the schema list of %s is %v", e.Queries, e.Schema)
 		}
 	}

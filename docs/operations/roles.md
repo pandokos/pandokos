@@ -23,11 +23,12 @@ rule against escalation (section 4) applies to them: whoever creates an organiza
 roles it gives. The platform roles no longer hold `tenant:write`: a platform administrator creates no tenant.
 
 The roles are defined in code and cannot be changed. A person can hold every role of a tenant and of the platform
-but `inference` and `connection-user`, the two roles of programs, and every one of those also holds `identity:read`;
+but `inference`, `connection-user` and `pseudonymization-user`, the three roles of programs, and every one of those also
+holds `identity:read`;
 every tenant role can be given to a service account.
 
 A role is declared by its owner: `usage-viewer` and `inference` by the module `llm-gateway`, `connection-user` by the
-module `credential-broker`, the others by the kernel. Each module brings the role that lets a service account use it,
+module `credential-broker`, `pseudonymization-user` by the module `pseudonymization`, the others by the kernel. Each module brings the role that lets a service account use it,
 and adds its permissions to the kernel's roles of a person's job (`credential-manager`, `auditor`, `developer`).
 
 **Using a connection takes two things** ([connections guide](connections.md#5-who-may-use-a-connection)): the account
@@ -50,6 +51,7 @@ guide](connections.md#5b-oversight-by-the-platform-and-by-an-organization)).
 | `inference` | tenant | Calls models: `model:invoke` and `credential:use`. A workload role; a person cannot hold it |
 | `read-only` | tenant | Every tenant permission whose action is `read` |
 | `connection-user` | tenant | Calls external APIs through the connections that admit the account: `connection:use`. A workload role; a person cannot hold it |
+| `pseudonymization-user` | tenant | Protects texts and registers the people in them: `pseudonymization:protect`. It restores and erases nothing. A workload role; a person cannot hold it |
 | `platform-admin` | platform | Administers the installation: every platform permission |
 | `platform-auditor` | platform | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions, the platform's audit log (`platform_audit:read`) and the usage totals per organization (`platform_usage:read`); reads no credential of a tenant and no usage of a tenant |
 | `organization-admin` | organization | Administers one organization: every permission of the organization scope. Held by keys of the organization (`pdk_o…`) only |
@@ -124,7 +126,7 @@ accounts that hold it. `updateRole` changes the description and the permissions 
 replaced). `createRole` and `openSupportAction` answer 201 and take an `Idempotency-Key`.
 
 **Giving a role.** A role named in `roles` of a service account or of a member is a built-in tenant
-role (not `inference` or `connection-user` for a member) or an **active** custom role of the tenant; anything else is
+role (not `inference`, `connection-user` or `pseudonymization-user` for a member) or an **active** custom role of the tenant; anything else is
 `400 invalid_request` on `roles`. In a tenant that still has, from before an upgrade, a custom role with the name of a
 built-in role, that name is refused too until the custom role is replaced ([upgrade guide](upgrade.md#the-upgrade-to-v06-connections)). Custom roles go to members and to service accounts alike:
 
@@ -390,7 +392,7 @@ auth:
       - tenant:acme:identity-manager=acme-people
 ```
 
-At start `inference`, `connection-user`, roles of the wrong scope and malformed names are refused. A rule that names a
+At start `inference`, `connection-user`, `pseudonymization-user`, roles of the wrong scope and malformed names are refused. A rule that names a
 custom role its tenant does not have is not refused, since a tenant that deletes the role would
 otherwise stop the installation at its next start: `serve` logs `group rule skipped` with the position
 of the rule only, and the rule gives nothing until the role exists. At sign-in a custom role that is
