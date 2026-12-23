@@ -1,6 +1,6 @@
 # 0100. Credentials that renew themselves: the two OAuth 2.0 grants, renewal on demand and what a tenant sees
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-22
 
 Amends [ADR 0020](0020-error-contract.md), [ADR 0038](0038-egress-guard-upstream-tls-and-proxy.md), [ADR 0055](0055-operational-telemetry-holds-no-tenant-data.md), [ADR 0062](0062-metrics-instruments-attributes-cardinality-and-scrape.md), [ADR 0063](0063-the-log-redaction-and-the-log-reference.md), [ADR 0072](0072-event-types-the-envelope-the-external-reference-and-platform-events.md), [ADR 0081](0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md), [ADR 0082](0082-rolling-minor-upgrades-the-mechanism.md), [ADR 0088](0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md), [ADR 0090](0090-a-key-encryption-key-per-organization.md), [ADR 0094](0094-the-event-log-and-the-webhook-of-an-organization.md), [ADR 0098](0098-connections-of-the-credential-broker.md), [ADR 0099](0099-the-brokered-call.md).
@@ -220,7 +220,8 @@ answers (`service_revocation`): `queued`, `not_configured`, `nothing_to_revoke`.
 - **The take of a queued revocation and the worker's job go through the tenants** of the organizations that have an
   application, one tenant scope at a time, in background work. With 1000 such tenants and nothing due, on the
   development machine: `connection_revocation_take`, which each gateway runs every 15 seconds, 29 to 44 ms;
-  `connection_hygiene`, which the worker runs every 5 minutes, 27 to 29 ms. Both grow with that number.
+  `connection_hygiene`, which the worker runs every 5 minutes, 27 to 29 ms. Both grow with that number. Accepted; the options, and when
+  to act, are in [issue 200](https://github.com/pandokos/pandokos/issues/200).
 - The gateway role writes `connection_grant` and seals with the tenant's data key, which the write of the client
   secret has created. It can cause the event by writing a failure; it can already open every credential of the
   tenants it serves.
@@ -260,3 +261,4 @@ asking for connections that nobody calls.
 ## History
 
 - 2026-12-23: sprint 15.4 ([ADR 0101](0101-records-export-and-oversight-of-connections.md)) builds what this record left to it: the grant's metadata in the export, the check of the tokens at a move, the organization's declarative member and view of the connections that use an application, and the proofs against a real authorization server. A consent whose return meets a connection stopped from outside stores nothing.
+- 2026-12-23: accepted by the maintainer after review, for release v0.6.0.

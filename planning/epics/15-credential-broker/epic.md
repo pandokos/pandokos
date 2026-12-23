@@ -1,7 +1,7 @@
 ---
 id: EPIC-15
 title: Credential broker
-status: in-progress
+status: done
 release: v0.6
 depends_on: [EPIC-14, EPIC-13]
 ---
@@ -133,6 +133,9 @@ Requirements: BRK-10.
 Requirements: BRK-09; KRN-06 (a second module).
 
 Exit for the epic: the acceptance criteria of R6 in the requirements.
+
+**Exit checked** (2026-12-23) against the table of R6 in [15.4](15.4-lifecycle-and-proof/sprint.md), section 9, and
+its confirmation by the closing run (section 13): the seven criteria have their proofs, with the gaps the table states.
 
 ## Out of scope
 

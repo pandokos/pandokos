@@ -16,3 +16,4 @@ change afterwards.
 | 12 — Operability | v0.3 | 2026-11-25 | [epic-12-operability](epic-12-operability/README.md) |
 | 13 — Organizations | v0.5 | 2026-12-18 | [epic-13-organizations](epic-13-organizations/README.md) |
 | 14 — Kernel boundary | v0.5 | 2026-12-11 | [epic-14-kernel-boundary](epic-14-kernel-boundary/README.md) |
+| 15 — Credential broker | v0.6 | 2026-12-23 | [epic-15-credential-broker](epic-15-credential-broker/README.md) |
