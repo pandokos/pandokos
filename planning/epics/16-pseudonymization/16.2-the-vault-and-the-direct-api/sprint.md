@@ -1184,3 +1184,49 @@ lists; a foreign word of another person) a registered token was taken in **6 of 
 0.065)**, against at most 0.2% with an upper end of at most 0.5%. All of one language: 0.050% (0.027 to 0.092); the
 worst language, Bengali, 0.110% (0.073 to 0.167). Typing slips still recovered: 82.9% (82.4 to 83.5). The lists
 hold 27.1% of the first names and 20.2% of the surnames measured. `similar_words` stays in the sprint.
+
+### A0b. The load of auditing each restoration (2026-12-23): not confirmed
+
+`test/pseudonymization/auditload_test.go` (T-1962, committed before the first full run; `make bench`). Machine: 4
+vCPU Intel Xeon at 2.10 GHz, 15 GiB, Go client and PostgreSQL 16.16 in Docker on the same machine, loopback,
+without TLS. Two servers: the test database (`fsync`, `synchronous_commit` and `full_page_writes` **off**) and one
+started for this measure with the three **on** (`pg_test_fsync`: 63 µs a `fdatasync`, a virtual disk). Five runs on
+each, 20 s a case; another agent ran builds and tests on the machine during part of them. Median of the five runs,
+with the lowest and the highest; times are of the whole transaction, in ms. The pool has a connection for each caller,
+but in "pool 10" (the default of the administration process).
+
+Server with `fsync` on:
+
+| Callers | With the audit row: tx/s | p50 | p95 | p99 | Without: tx/s | p50 | p95 | p99 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 281 (265–304) | 3 (3–4) | 5 (4–5) | 6 (5–8) | 1,190 (980–1,310) | 0.8 | 1.5 | 1.9 |
+| 8 | 451 (356–492) | 13 (13–18) | **45 (39–53)** | 66 (55–82) | 3,654 (3,254–3,833) | 2.0 | 4.3 | 6.6 |
+| 32 | 368 (219–434) | 57 (50–99) | 267 (227–440) | 453 (349–642) | 3,821 (2,571–5,232) | 7.3 | 18.0 | 25.9 |
+| B: 8, alone | 418 (294–438) | 15 (15–22) | 47 (42–63) | 69 (62–91) | 3,534 (3,030–4,117) | 1.9 | 4.3 | 7.0 |
+| B: 8, with 8 on A | 315 (244–339) | 22 (20–27) | 58 (53–82) | 88 (76–126) | 2,105 (1,287–2,526) | 3.4 | 7.0 | 10.2 |
+| B: 8, with 8 on A, pool 10 | 322 (159–341) | 24 (22–47) | 39 (37–85) | 49 (48–114) | 1,569 (1,168–1,875) | 4.5 | 9.6 | 12.9 |
+
+Test database (`fsync` off):
+
+| Callers | With the audit row: tx/s | p50 | p95 | p99 | Without: tx/s | p50 | p95 | p99 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 305 (277–365) | 3 (3–4) | 4 (4–5) | 6 (5–7) | 1,113 (906–1,368) | 0.8 | 1.5 | 3.5 |
+| 8 | 502 (308–564) | 13 (11–23) | **38 (35–56)** | 56 (52–81) | 3,251 (1,994–4,949) | 2.2 | 4.8 | 7.1 |
+| 32 | 404 (263–610) | 52 (35–79) | 242 (161–390) | 392 (248–606) | 4,589 (3,170–6,692) | 6.0 | 15.1 | 21.3 |
+| B: 8, alone | 476 (344–682) | 14 (9–20) | 38 (29–52) | 56 (44–74) | 2,660 (2,485–4,953) | 2.2 | 7.2 | 10.2 |
+| B: 8, with 8 on A | 238 (205–487) | 29 (14–34) | 75 (36–86) | 105 (51–117) | 1,914 (1,366–3,042) | 3.7 | 8.4 | 12.1 |
+| B: 8, with 8 on A, pool 10 | 373 (255–385) | 20 (18–30) | 41 (33–52) | 56 (43–67) | 1,521 (1,328–2,082) | 4.7 | 10.1 | 13.0 |
+
+Against the threshold:
+
+- **100 a second at 8 callers**: met in all ten runs (308 to 564).
+- **p95 at most 25 ms at 8 callers**: **missed in all ten runs** (35 to 56 ms), also in those where nothing else ran
+  during this case. Without the audit row it is 2.5 to 9.2 ms.
+- **B within 20% of B alone** (p95 with the row, pool with a connection for each caller): **missed in nine runs of
+  ten** (+24% to +126%; the tenth is −16%). This part does not tell the audit apart from the machine: without the
+  row B's p95 also rises, by 15% to 151%, as 16 callers share 4 vCPU.
+
+**What follows** (§5.14, §8.1): C2 adds the table `pseudonymization_restoration`, C7 writes to it instead of the
+audit log, and PSN-09's "audited" is amended. Not measured: a tenant at a fixed rate of 100 a second rather than 8
+callers that call again at once; production disks and network; the table of the fallback.
+
