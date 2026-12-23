@@ -243,6 +243,9 @@ no earlier test fails that passed after part A.
    final image on both architectures (`docker run --platform … --entrypoint python3 … -I -c 'import …'`; arm64 only
    where emulation or a machine exists, otherwise CI is the proof: say so). The `test` target is built by `make
    recognizer-image` and by CI before the final stage.
+   **A named context replaces a whole stage and its files are at the root of it** (A0.2, verified). So the stage that
+   builds is `model-build`, then `FROM scratch AS model` with `COPY --from=model-build /model/ /`, and the final stage has
+   `COPY --from=model / /model`; the same for `deps`. The stage `test` starts from `tools` and copies from `deps`.
    Where the build cannot download: `--build-context model=local/recognizer/model --build-context
    deps=local/recognizer/deps` (A0.2).
 6. **`recognizer/NOTICE`, `recognizer/licenses/`**: the MIT licence of the model with its copyright line (from
@@ -511,7 +514,9 @@ message with 1, 4 and 8 callers; 1,500 characters of prose and of dense text; hi
 characters; the largest load at which a chat message stays under 100 ms. State the CPU model, the cores given and
 whether anything else ran.
 
-### F3. Rules, if the gate is missed (commit per rule)
+### F3. Rules, only if the lower end is under 90% (commit per rule)
+
+O-6: above 90% this step is skipped. Under it, report to the orchestrator first.
 
 Only on the tuning half (D-16): look at what `Find` misses there, by class; write a rule in Go **and** in
 `rules.py`, so that parity stays a test (regenerate the golden files with `golden.py` and say so in the commit);
@@ -520,8 +525,7 @@ than it finds names is dropped.
 
 ### F4. Close
 
-- Bring the three figures of O-8 and the gate of O-6 to the orchestrator, for the maintainer; set the default of the
-  parts as decided, in `limits.py`, §5.1, the reference and ADR 0102; record the answers to the open points in §12 as
+- Choose the size of the parts on the figures (O-8) and record the gate (O-6); set the default of the parts, in `limits.py`, §5.1, the reference and ADR 0102; record the answers to the open points in §12 as
   sprint 15.1 did ("Maintainer decisions on the open points").
 - Write §13 "As built": the figures, the verdict, what is left of X-1 to X-3 with its answer,
   deviations, what was not run and why.

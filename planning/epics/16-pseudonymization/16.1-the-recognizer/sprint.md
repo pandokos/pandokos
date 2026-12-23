@@ -704,9 +704,9 @@ in the Go process; the telemetry of the library actually sending (only that the 
 | O-3 | Accepted: the lists and their notices, Vittorio Veneto under IODL 2.0 included. The licence of ISTAT is read in C3; if it does not allow this use, the source is left out and reported |
 | O-4 | Accepted: the surnames are committed without the entries of more than three words |
 | O-5 | No second person: the sprint checks the sample and writes the final set, and its result is the accepted outcome (§7.1) |
-| O-6 | At closing, on the figures of part F |
+| O-6 | The figure measured is accepted if the lower end stays above 90%; the documentation states it as measured, beside the target of 95%. Under 90% the maintainer decides |
 | O-7 | Accepted: PSN-12 is measured on ordinary prose, at the 95th percentile, on a named machine, with the figure for dense text beside it. The requirement is amended |
-| O-8 | At closing, on the figures of part F |
+| O-8 | Chosen by the sprint on the figures of part F: the size that finds most names within the budget of memory and time. The maintainer is told which |
 
 ## 13. As built
 
