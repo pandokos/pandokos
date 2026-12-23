@@ -927,6 +927,11 @@ The maintainer delegated these and reads them at the end.
   text entry comes back with each run of white space as one space. Groups shorter than the whole run are tried up to 40 letters
   and digits. Two separators in a phone count as one only if they differ. `<PERSON_3>` without words is an unknown token.
   The escapes `\r`, `\b`, `\f` are decoded in plain texts too.
+- **Small choices of `scope`.** When the bound of 1,000 `TEXT` entries cannot be kept without deleting one that the call uses, the
+  call is refused (`invalid_request`, field `texts`). `similar_words` in an answer lists the pairs that the call
+  created, not the older ones. With two words one slip away the new word is similar to neither, even if only one could
+  be chosen. The same `id` twice in a call is `invalid_request`. A person token over 120 characters would not
+  restore, so its words are written one by one. `<PERSON_3>` is reported as incomplete by `restore`.
 - **Size of the golden files.** They are compressed, and as many histories as fit in about 1 MB in all.
 
 ## 9. Tests
