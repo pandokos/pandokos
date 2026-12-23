@@ -903,6 +903,28 @@ The maintainer delegated these and reads them at the end.
 | O-22 | `people` of an erase reads the identifier in every scope of the group, so after a merge the caller's identifiers must mean the same person in both contacts. Kept and said in the guide |
 | O-23 | No `reason` typed by an operator is recorded; a caller that needs one keeps it with the `request_id` |
 
+### 8.2 Made precise while writing the tests (2026-12-23)
+
+- **Types.** The stubs of the first commit of part B are the shapes to keep. `State{Options, Lists}` is seeded with `Apply`;
+  `(*State).Known()` gives the known values; an error's code is a problem code; `Plan.Used` is a list of `Ref`, since
+  a number is unique only in its series. Runs of names are numbered from 1 in each text, 0 for the other findings.
+  `Find` returns a report too, which carries the count of ordinary words left.
+- **Capitals.** The first letter of a text or of a string of a document starts a sentence; the word after a period
+  counts as inside one, as in the model: a word replaced for nothing costs less than a name left.
+- **Values in groups.** An IBAN, a card or a tax code written in groups is looked for in every run of neighbouring
+  groups that holds a digit. An e-mail address loses the punctuation at its end. `+39` and `0039` are dropped from a phone,
+  another prefix stays; two separators in a row, such as " (", are read as one. Known addresses are found in `detect`,
+  which has the known values, not in `canon`; the order of two entries on one span is of `detect` too.
+- **Text entries** come back as they were written, not trimmed.
+- **Documents.** The escapes `\r`, `\b` and `\f` are decoded; an invalid escape or a lone surrogate stays as written. `<` is
+  written raw. A number touched by a finding is replaced whole. A string that holds a document is not a leaf: its
+  leaves are.
+- **Tokens without brackets**: an unknown label, a token in brackets and a label inside a longer word do not count.
+  A person token with a word that is not known is unknown as a whole. `Restored` counts occurrences.
+- **Words.** Particles in a row join the word that follows, one at the end joins the word before, a hyphen does not divide.
+  Words reach `role.Decide` in lower case; the mark "after a title" holds for a word alone.
+- **Size of the golden files.** They are compressed, and as many histories as fit in about 1 MB in all.
+
 ## 9. Tests
 
 IDs continue from T-1903 and T-R177, free on `main` and on this branch.
