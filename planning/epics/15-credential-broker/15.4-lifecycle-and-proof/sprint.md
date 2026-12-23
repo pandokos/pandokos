@@ -363,7 +363,7 @@ GRANT UPDATE (stopped_by, stopped_reason, stopped_at) ON pandokos.connection TO 
 ### 5.6 Which connections use an application
 
 `GET /v1/organizations/{organization}/oauth-applications/{name}/connections` —
-`listOrganizationOAuthApplicationConnections`, tag `oauth-applications`, permission
+`listOrganizationOAuthApplicationConnections`, tag `connections`, permission
 `organization_connection:read`. It answers pages of
 
 ```yaml

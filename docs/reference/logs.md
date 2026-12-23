@@ -855,10 +855,10 @@ One line for each call of the credential broker (`/-/connections/<name>/...` on 
 
 ### `token request`
 
-Level: info; warn when `outcome` is not `ok`
+Level: info, warn
 Fields: `request_id`, `trace_id`, `grant`, `outcome`, `status`, `duration_ms`, `settled`, `rotated`
 
-One line for each token request of a connection whose credential is renewed, written once its result was stored or recorded. `request_id` and `trace_id` are those of the call that asked for the token, or of the return of the consent; a `revocation` request has an ID of its own and no trace; `grant` is `client_credentials`, `authorization_code`, `refresh_token` or `revocation`; `outcome` is `ok` or the class of the failure (`invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`, `invalid_grant`); `status` is the token endpoint's, 0 without an answer; `settled` says whether the database took the result: false when the connection or its client secret changed or another instance had taken over meanwhile, or when the database did not answer. A `refresh_token` line also has `rotated`. It names no tenant, connection, host or client. A renewal that fails: read the class of the connection's `grant.failure` ([connections guide](../operations/connections.md#2a-client-credentials-a-token-that-expires)).
+One line for each token request of a connection whose credential is renewed, written once its result was stored or recorded, at `warn` when `outcome` is not `ok`. `request_id` and `trace_id` are those of the call that asked for the token, or of the return of the consent; a `revocation` request has an ID of its own and no trace; `grant` is `client_credentials`, `authorization_code`, `refresh_token` or `revocation`; `outcome` is `ok` or the class of the failure (`invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`, `invalid_grant`); `status` is the token endpoint's, 0 without an answer; `settled` says whether the database took the result: false when the connection or its client secret changed or another instance had taken over meanwhile, or when the database did not answer. A `refresh_token` line also has `rotated`. It names no tenant, connection, host or client. A renewal that fails: read the class of the connection's `grant.failure` ([connections guide](../operations/connections.md#2a-client-credentials-a-token-that-expires)).
 
 ### `a refused access token cannot be marked`
 

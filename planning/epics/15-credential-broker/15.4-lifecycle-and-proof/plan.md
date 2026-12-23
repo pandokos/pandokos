@@ -51,7 +51,7 @@ with the deviations. For this sprint:
 | Tables of the module | 8 | 8 |
 | Permissions of the module | 7 (ranks 1120 to 1180) | 12 (to 1230) |
 | Operations of the administration API | 283 (the fourteen of the broker included; confirmed in part A) | 293 |
-| Tags of the module | `connections`, `oauth-applications` | + `tenant-connections`, `organization-connections` |
+| Tags of the module | `connections` | + `tenant-connections`, `organization-connections` |
 | Export kinds of the binary | kernel + gateway | + `connection` (170), `connection_call` (180) |
 | Sections of the module | tenant `connections` (110) | + organization `oauth_applications` (90) |
 | Worker jobs of the module | `Connection hygiene` | + `Connection call retention` |
