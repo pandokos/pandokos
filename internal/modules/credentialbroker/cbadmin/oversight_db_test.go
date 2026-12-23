@@ -237,10 +237,21 @@ func TestOversightRevoke(t *testing.T) {
 			said != c.serviceRevocation || rows[0].Reason != "a reason of platform" {
 			t.Errorf("%s: the row says %v", c.name, d)
 		}
-		before := len(w.api.DB.AuditRows(t, tenantOf(t, w.tid)))
+		// A second revocation writes nothing: no audit row, no change of the connection's row, nothing held or queued.
+		row := func() (out string) {
+			w.api.DB.SuperQueryRow(t, `SELECT to_jsonb(c)::text || ' ' || c.xmin::text FROM pandokos.connection c WHERE id = '`+c.id+`'::uuid`, &out)
+			return out
+		}
+		before, stored := len(w.api.DB.AuditRows(t, tenantOf(t, w.tid))), row()
 		p.change(t, w, c.name, "revoke")
-		if after := len(w.api.DB.AuditRows(t, tenantOf(t, w.tid))); c.name != "bare" && after != before {
-			t.Errorf("%s: a second revoke wrote %d rows", c.name, after-before)
+		if after := len(w.api.DB.AuditRows(t, tenantOf(t, w.tid))); after != before {
+			t.Errorf("%s: a second revoke wrote %d audit rows", c.name, after-before)
+		}
+		if again := row(); again != stored {
+			t.Errorf("%s: a second revoke wrote the connection: %s, was %s", c.name, again, stored)
+		}
+		if k, g, s, q := w.held(t, c.id); k != 0 || g != 0 || s != consents || q != revocations {
+			t.Errorf("%s holds %d, %d, %d, %d after a second revoke", c.name, k, g, s, q)
 		}
 	}
 
