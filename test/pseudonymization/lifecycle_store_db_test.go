@@ -6,6 +6,8 @@ package pseudonymization_test
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -182,5 +184,35 @@ func TestRetentionOfASuspendedTenant(t *testing.T) {
 		if strings.Contains(log.String(), value) {
 			t.Error("a line of the job holds a value or a name")
 		}
+	}
+}
+
+// The recovery when only some entries of a scope were sealed under the lost key: a declared name that loses a word
+// stops being one, its other word becomes a value of the person at the next free position, and the word taken for a
+// lost one goes even though its own key is not lost.
+func TestRecoveryKeepsWhatIsNotLost(t *testing.T) {
+	t.Parallel()
+	d := newDB(t)
+	tid := d.SeedTenant(t, "partly").String()
+	d.SeedDataKey(t, tid)
+	seed := seedVault(t, d, tid)
+	// Only the given name is left under the lost data key, version 1.
+	d.SuperExecReplica(t, "another key", `UPDATE pandokos.pseudonymization_entry SET key_version = 2 WHERE tenant_id = $1::uuid AND id <> $2::uuid`, tid, seed.given)
+	script, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "deploy", "postgres", "recover-lost-kek.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Super(t).PgConn().Exec(ctxFor(t), strings.ReplaceAll(string(script), ":'kek_version'", "'"+d.KEKVersion(t)+"'")).ReadAll(); err != nil {
+		t.Fatalf("the recovery script: %v", err)
+	}
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_entry WHERE tenant_id = $1::uuid AND id IN ($2::uuid, $3::uuid)`, tid, seed.family, seed.phone); n != 2 || rows(t, d, tid)["pseudonymization_entry"] != 2 {
+		t.Errorf("want the family name and the telephone alone: %v", rows(t, d, tid))
+	}
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_person_entry WHERE tenant_id = $1::uuid AND form = 0
+		AND (entry_id, position) IN (($2::uuid, 0), ($3::uuid, 1))`, tid, seed.phone, seed.family); n != 2 || rows(t, d, tid)["pseudonymization_person_entry"] != 2 {
+		t.Error("the word that stays is not a value of the person after the telephone")
+	}
+	if n := d.Count(t, `SELECT entries FROM pandokos.pseudonymization_scope WHERE id = $1::uuid`, seed.scope); n != 2 {
+		t.Errorf("the scope counts %d entries", n)
 	}
 }
