@@ -15,19 +15,20 @@ import (
 	"github.com/pandokos/pandokos/test/probe"
 )
 
-// T-1655: the merged list of the binary ends at 37 without a gap and with the probe at 38; 0028 declares
+// T-1655: the merged list of the binary ends at 38 without a gap and with the probe at 39; 0028 declares
 // compatible-from 27; the lint of rolling migrations has no finding; migrations.sum is current.
 func TestMigration0028(t *testing.T) {
 	all, err := module.Migrations(composition.Declared())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 37 || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
+	if len(all) != 38 || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
 		all[30].Name != "event_types" || all[31].Name != "renewing_credentials" ||
 		all[32].Name != "organization_secrets" || all[33].Name != "oauth_applications" || all[34].Name != "connection_lifecycle" ||
-		all[35].Name != "organization_tenants" || all[36].Name != "application_connections" {
+		all[35].Name != "organization_tenants" || all[36].Name != "application_connections" ||
+		all[37].Name != "connection_call_methods" {
 		last := all[len(all)-1]
-		t.Fatalf("%d migrations, the last is %s; want 37, ending with 0035_connection_lifecycle, 0036_organization_tenants and 0037_application_connections", len(all), last.ID())
+		t.Fatalf("%d migrations, the last is %s; want 38, ending with 0036_organization_tenants, 0037_application_connections and 0038_connection_call_methods", len(all), last.ID())
 	}
 	for i, m := range all {
 		if m.Version != i+1 {
@@ -50,8 +51,8 @@ func TestMigration0028(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(withProbe) != 38 || withProbe[37].Name != "probe" {
-		t.Errorf("with the probe the list has %d migrations, want 38 ending with the probe", len(withProbe))
+	if len(withProbe) != 39 || withProbe[38].Name != "probe" {
+		t.Errorf("with the probe the list has %d migrations, want 39 ending with the probe", len(withProbe))
 	}
 
 	sum, err := os.ReadFile("migrations.sum")
@@ -77,7 +78,7 @@ func TestMigration0028(t *testing.T) {
 			got = append(got, l)
 		}
 	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") || len(want) != 6 {
-		t.Errorf("migrations.sum is %q, the files are %q; want the files 0028_connections.sql, 0030_connection_calls.sql, 0032_renewing_credentials.sql, 0034_oauth_applications.sql, 0035_connection_lifecycle.sql and 0037_application_connections.sql", got, want)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") || len(want) != 7 {
+		t.Errorf("migrations.sum is %q, the files are %q; want the files 0028_connections.sql, 0030_connection_calls.sql, 0032_renewing_credentials.sql, 0034_oauth_applications.sql, 0035_connection_lifecycle.sql, 0037_application_connections.sql and 0038_connection_call_methods.sql", got, want)
 	}
 }

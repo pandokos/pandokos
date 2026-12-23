@@ -348,6 +348,85 @@ func TestBrokeredCallEndToEnd(t *testing.T) {
 	}
 }
 
+// The two methods by which a CalDAV calendar is read, on the composed binary: the request and the 207 pass intact, and
+// the record in the database, the line and the exported metric name the method.
+func TestBrokerCalendarMethods(t *testing.T) {
+	t.Parallel()
+	const answered = `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/home/</d:href></d:response></d:multistatus>`
+	type arrived struct{ method, depth, authorization, body string }
+	requests := make(chan arrived, 8)
+	calendar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		requests <- arrived{r.Method, r.Header.Get("Depth"), r.Header.Get("Authorization"), string(body)}
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(http.StatusMultiStatus)
+		_, _ = io.WriteString(w, answered)
+	}))
+	t.Cleanup(calendar.Close)
+	collector := otlptest.New(t)
+	b := newBench(t, "PANDOKOS_TELEMETRY_OTLP_ENDPOINT="+collector.URL().String(), "PANDOKOS_TELEMETRY_METRICS_OTLP=true",
+		"PANDOKOS_TELEMETRY_METRICS_EXPORT_INTERVAL=5s", "PANDOKOS_TELEMETRY_OTLP_TIMEOUT=2s")
+	o := b.organization("a")
+	_, key := b.account(o, "adapter", "connection-user")
+	value := "calendar-" + random()
+	b.inst.Canaries.Add(value)
+	b.connection(o, "calendar", value, "--base-url", calendar.URL, "--private", "--scheme", "bearer", "--all-service-accounts")
+
+	bodies := map[string]string{
+		"PROPFIND": `<d:propfind xmlns:d="DAV:"><d:prop><d:displayname/></d:prop></d:propfind>`,
+		"REPORT":   `<c:calendar-query xmlns:c="urn:ietf:params:xml:ns:caldav"><c:filter/></c:calendar-query>`,
+	}
+	for method, body := range bodies {
+		req, err := http.NewRequestWithContext(context.Background(), method, "https://"+b.proc.Inference+"/-/connections/calendar/home/", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("Depth", "1")
+		resp, err := b.proc.Client.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", method, err)
+		}
+		got, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != http.StatusMultiStatus || string(got) != answered {
+			t.Fatalf("%s: %d %q %v, want 207 as the API sent it", method, resp.StatusCode, got, err)
+		}
+		if n := len(requests); n != 1 {
+			t.Fatalf("%s: the external API received %d requests, want 1", method, n)
+		}
+		if r := <-requests; r != (arrived{method, "1", "Bearer " + value, body}) {
+			t.Errorf("%s: the request did not arrive as sent with the credential of the connection: %s, Depth %q, %q", method, r.method, r.depth, r.body)
+		}
+		if n := b.db.Count(t, `SELECT count(*)::int FROM pandokos.connection_call WHERE method = $1 AND request_id = $2`, method,
+			resp.Header.Get("X-Pandokos-Request-Id")); n != 1 {
+			t.Errorf("%s: %d records of the call, want 1", method, n)
+		}
+	}
+
+	if code := b.proc.Stop(t); code != 0 {
+		t.Errorf("serve exited %d", code)
+	}
+	logged := map[any]int{}
+	for _, l := range b.proc.Stdout.Find(t, "brokered call") {
+		logged[l["method"]]++
+	}
+	var metrics strings.Builder
+	for _, m := range collector.Metrics() {
+		if text := m.String(); strings.Contains(text, "pandokos.broker.call.duration") {
+			metrics.WriteString(text)
+		}
+	}
+	for method := range bodies {
+		if logged[method] != 1 {
+			t.Errorf("%s: the lines of the calls by method are %v", method, logged)
+		}
+		if !strings.Contains(metrics.String(), `"`+method+`"`) {
+			t.Errorf("%s is not in the exported metric", method)
+		}
+	}
+}
+
 // T-1739: off, /-/ answers what the gateway answers for a path it has not; on, a process without the gateway role
 // serves nothing of the broker.
 func TestBrokerSwitch(t *testing.T) {
@@ -501,7 +580,7 @@ func TestBrokerCanary(t *testing.T) {
 
 		record(name+" unauthenticated", b.get(path, key+"x"), 401, "unauthenticated")
 		record(name+" invalid", b.get(path+"/%2e%2e", key), 400, "invalid_request")
-		record(name+" method", b.call(b.proc.Client, b.proc, "PROPFIND", path, key, ""), 405, "invalid_request")
+		record(name+" method", b.call(b.proc.Client, b.proc, "PROPPATCH", path, key, ""), 405, "invalid_request")
 		record(name+" forbidden", b.get(path, powerless), 403, "forbidden")
 		record(name+" too large", b.call(b.proc.Client, b.proc, "POST", path, key, strings.Repeat("a", 2048)), 413, "request_too_large")
 	}

@@ -716,8 +716,15 @@ API with a key header or a password must send this header instead.
 The base path of the connection cannot be left. The rest of the path is kept byte for byte and is refused with
 `400 invalid_request` when it has a byte that is not a path character (encode it), an empty segment (`//`), a dot
 segment under any spelling (`..`, `%2e%2e`, `%252e%252e`, `..;x`, `a%2F..%2Fb`) or an encoded control byte. A trailing
-slash, `group%2Fproject` and `items;v=2` pass. `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS` are
-forwarded; other methods are `405`. There is no WebSocket or other protocol upgrade.
+slash, `group%2Fproject` and `items;v=2` pass. `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`,
+`PROPFIND` and `REPORT` are forwarded; other methods are `405`. There is no WebSocket or other protocol upgrade.
+
+**Reading a CalDAV calendar.** `PROPFIND` lists the calendars and `REPORT` finds the events of an interval. The XML body
+and `Depth` pass as you send them, and the `207 Multi-Status` comes back as the server wrote it: Pandokos reads neither
+and does not rewrite the `href` of the answer. An `href` is a path or an address **of the calendar server**, not of
+Pandokos: ask for it through the connection, without the connection's base path. One on another host, or outside the base
+path, needs a connection of its own, with that address. The other methods of WebDAV and CalDAV (`PROPPATCH`,
+`MKCALENDAR`, `MKCOL`, `COPY`, `MOVE`, `LOCK`, `UNLOCK`) are `405`.
 
 ### Headers removed from the request
 

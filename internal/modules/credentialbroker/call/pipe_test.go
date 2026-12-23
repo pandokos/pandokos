@@ -148,7 +148,7 @@ func TestOrigin(t *testing.T) {
 		{"unknown connection", "GET", "/-/connections/absent/x", 404, call.CodeConnectionNotFound},
 		{"not a connection", "GET", "/-/other", 404, call.CodeNotFound},
 		{"a dot segment", "GET", "/-/connections/crm/%2e%2e", 400, call.CodeInvalidRequest},
-		{"a method", "PROPFIND", "/-/connections/crm", 405, call.CodeInvalidRequest},
+		{"a method", "PROPPATCH", "/-/connections/crm", 405, call.CodeInvalidRequest},
 		{"disabled", "POST", "/-/connections/off", 409, call.CodeConnectionDisabled},
 		{"head", "HEAD", "/-/connections/absent", 404, call.CodeConnectionNotFound},
 	} {

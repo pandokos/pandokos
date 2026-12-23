@@ -407,7 +407,7 @@ func TestCallRecords(t *testing.T) {
 		args[column] = value
 		return w.exec(t, callSQL, args...)
 	}
-	for _, method := range []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
+	for _, method := range []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "PROPFIND", "REPORT"} {
 		if err := insert(6, method); err != nil {
 			t.Errorf("the method %s: %v", method, err)
 		}
@@ -434,8 +434,8 @@ func TestCallRecords(t *testing.T) {
 
 	// The record does not hold its connection: deleting it keeps the records.
 	w.must(t, `DELETE FROM pandokos.connection`)
-	if n := w.d.Count(t, `SELECT count(*)::int FROM `+table); n != 7 {
-		t.Errorf("%d records after the deletion of the connections, want 7", n)
+	if n := w.d.Count(t, `SELECT count(*)::int FROM `+table); n != 9 {
+		t.Errorf("%d records after the deletion of the connections, want 9", n)
 	}
 
 	w.d.BeginDeletion(t, w.tid)
