@@ -126,6 +126,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `provider` | string | The provider named by the route. |
 | `queued` | integer | Records waiting in the ledger buffer. |
 | `reason` | string | A closed word that says why. |
+| `records` | integer | Records of brokered calls that a pass of their retention removed. |
 | `refusal` | string | Why a brokered call was answered that there is no such connection: `unknown` (no connection of that name) or `not_admitted` (the caller may not use it). |
 | `request_id` | string | The request ID of the request the line is about (also the X-Pandokos-Request-Id header). |
 | `retention` | string | How long events are kept, as a duration. |
@@ -936,6 +937,20 @@ Level: warn
 Fields: `error`
 
 A pass of the hygiene of consents failed. The next pass, five minutes later, tries again.
+
+### `connection call retention applied`
+
+Level: info
+Fields: `records`
+
+Connection call retention, written by the worker when a pass removed records of brokered calls older than `credential-broker.call.record_retention`; `records` is how many.
+
+### `connection call retention failing`
+
+Level: warn
+Fields: `error_class`, `sqlstate`, `failures`
+
+A pass of the retention failed; it is tried again. Written at most once in a while, with the number of passes that failed in a row.
 
 ### `brokered calls enabled`
 
