@@ -140,7 +140,7 @@ func holding(values ...value) *vault {
 	return v
 }
 
-func views(t *testing.T, texts ...string) (out []jsontext.View) {
+func views(t testing.TB, texts ...string) (out []jsontext.View) {
 	t.Helper()
 	for _, s := range texts {
 		v, err := jsontext.Decode(s, true)
@@ -159,7 +159,7 @@ func found(t *testing.T, p *detect.Pipeline, mode string, v *vault, vs []jsontex
 	if err != nil {
 		t.Fatalf("Recognize: %v", err)
 	}
-	out := p.Find(vs, spans, v.state.Known(), near)
+	out, _ := p.Find(vs, spans, v.state.Known(), near)
 	if len(out) != len(vs) {
 		t.Fatalf("Find: %d lists for %d texts", len(out), len(vs))
 	}
@@ -346,6 +346,16 @@ func TestOrdinaryWords(t *testing.T) {
 		{"ciao mario", []want{name("mario")}}, // no ordinary word: no sign needed
 	} {
 		one(t, fmt.Sprintf("case %d", i), "known", v, c.text, nil, c.wants...)
+	}
+	// Each word left is counted; one that has a sign is not.
+	p := &detect.Pipeline{Lists: names.Load()}
+	for i, c := range []struct {
+		text string
+		left int
+	}{{"una maglia rosa e una borsa rosa", 2}, {"chiama Rosa domani", 0}, {"ciao mario", 0}} {
+		if _, report := p.Find(views(t, c.text), detect.Spans{}, v.state.Known(), near); report.OrdinaryLeft != c.left {
+			t.Errorf("case %d: %d ordinary words left, want %d", i, report.OrdinaryLeft, c.left)
+		}
 	}
 	for _, c := range []struct {
 		score float64
