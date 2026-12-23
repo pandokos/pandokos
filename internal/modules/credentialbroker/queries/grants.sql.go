@@ -491,17 +491,22 @@ func (q *Queries) ReleaseGrantLease(ctx context.Context, arg ReleaseGrantLeasePa
 
 const retryConnectionRevocation = `-- name: RetryConnectionRevocation :execrows
 UPDATE pandokos.connection_revocation
-   SET attempts = attempts + 1, next_at = now() + $1::interval, lease_until = NULL
- WHERE id = $2::uuid
+   SET attempts = attempts + 1,
+       next_at = GREATEST(now() + $1::interval, created_at + $2::interval),
+       lease_until = NULL
+ WHERE id = $3::uuid
 `
 
 type RetryConnectionRevocationParams struct {
-	Wait pgtype.Interval
-	ID   string
+	Wait        pgtype.Interval
+	SinceQueued pgtype.Interval
+	ID          string
 }
 
+// One more attempt was made. The next is due no sooner than wait from now, and no sooner than since_queued after
+// the revocation was queued.
 func (q *Queries) RetryConnectionRevocation(ctx context.Context, arg RetryConnectionRevocationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, retryConnectionRevocation, arg.Wait, arg.ID)
+	result, err := q.db.Exec(ctx, retryConnectionRevocation, arg.Wait, arg.SinceQueued, arg.ID)
 	if err != nil {
 		return 0, err
 	}

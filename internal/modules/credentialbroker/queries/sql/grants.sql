@@ -210,8 +210,12 @@ SELECT t.tenant_id::uuid AS tenant_id, t.id::uuid AS id FROM pandokos.connection
 SELECT * FROM pandokos.connection_revocation WHERE id = sqlc.arg(id)::uuid;
 
 -- name: RetryConnectionRevocation :execrows
+-- One more attempt was made. The next is due no sooner than wait from now, and no sooner than since_queued after
+-- the revocation was queued.
 UPDATE pandokos.connection_revocation
-   SET attempts = attempts + 1, next_at = now() + sqlc.arg(wait)::interval, lease_until = NULL
+   SET attempts = attempts + 1,
+       next_at = GREATEST(now() + sqlc.arg(wait)::interval, created_at + sqlc.arg(since_queued)::interval),
+       lease_until = NULL
  WHERE id = sqlc.arg(id)::uuid;
 
 -- name: FinishConnectionRevocation :exec
