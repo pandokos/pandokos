@@ -201,9 +201,11 @@ func TestMoveColumnsOfSealedTables(t *testing.T) {
 		FromCell: "source", ToCell: "destination", BundleDir: dir}); err != nil {
 		t.Fatalf("rewrap: %v", err)
 	}
-	for _, table := range []string{"connection_credential", "connection_grant"} {
+	// A column that the part reads by position has another name. A column appended after the listed ones is accepted,
+	// as the move accepts it of every table.
+	for table, column := range map[string]string{"connection_credential": "hint", "connection_grant": "consented_at"} {
 		for _, cell := range []*movedCell{src, dst} {
-			if _, err := cell.w.DB.Super(t).Exec(ctx, "ALTER TABLE pandokos."+table+" ADD COLUMN test_column text"); err != nil {
+			if _, err := cell.w.DB.Super(t).Exec(ctx, "ALTER TABLE pandokos."+table+" RENAME COLUMN "+column+" TO test_column"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -214,7 +216,7 @@ func TestMoveColumnsOfSealedTables(t *testing.T) {
 			t.Errorf("the import with another column of %s: %v", table, err)
 		}
 		for _, cell := range []*movedCell{src, dst} {
-			if _, err := cell.w.DB.Super(t).Exec(ctx, "ALTER TABLE pandokos."+table+" DROP COLUMN test_column"); err != nil {
+			if _, err := cell.w.DB.Super(t).Exec(ctx, "ALTER TABLE pandokos."+table+" RENAME COLUMN test_column TO "+column); err != nil {
 				t.Fatal(err)
 			}
 		}

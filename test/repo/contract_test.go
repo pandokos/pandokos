@@ -685,7 +685,7 @@ func contractSetIs(set map[string]bool, names ...string) bool {
 // OpenSecret, no vault.NewDomain whose first argument is not the literal name of the module of the package
 // (a module has its own key domains only, never "kernel" or another module's), no method call on a
 // vault.KeyProvider value (they are the Wrap and Unwrap above), no type vault.DataKey except in the signature
-// and body of CheckSecrets of gwmove, and no import of store/migrate. The strings pandokos/vault/v1/,
+// and body of CheckSecrets of gwmove and in the broker's movecheck.go, and no import of store/migrate. The strings pandokos/vault/v1/,
 // pandokos/credential/v1 and pandokos/webhook-secret/v1 occur, in non-test Go files, in
 // internal/kernel/vault/domain.go and named.go only.
 func TestKeysStayInTheKernel(t *testing.T) {
@@ -697,6 +697,8 @@ func TestKeysStayInTheKernel(t *testing.T) {
 	}
 	for _, rel := range contractSources(t, "internal/modules") {
 		f := contractParse(t, rel, 0)
+		// The broker's check of a bundle of a move is the other place that is handed a data key (sprint 15.4).
+		moveCheck := rel == brokerMoveCheck
 		name := names[strings.Split(strings.TrimPrefix(rel, "internal/modules/"), "/")[0]]
 		if name == "" {
 			t.Errorf("%s is in no package of a module of the map", rel)
@@ -731,7 +733,7 @@ func TestKeysStayInTheKernel(t *testing.T) {
 					if slices.Contains(forbidden, x.Sel.Name) {
 						t.Errorf("%s names %s: the keys stay in the kernel", rel, x.Sel.Name)
 					}
-					if id, ok := x.X.(*ast.Ident); ok && id.Name == "vault" && x.Sel.Name == "DataKey" && !inCheckSecrets {
+					if id, ok := x.X.(*ast.Ident); ok && id.Name == "vault" && x.Sel.Name == "DataKey" && !inCheckSecrets && !moveCheck {
 						t.Errorf("%s names vault.DataKey outside CheckSecrets of gwmove", rel)
 					}
 				}

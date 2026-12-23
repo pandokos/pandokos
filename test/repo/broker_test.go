@@ -262,6 +262,10 @@ func TestBrokerOperations(t *testing.T) {
 	}
 }
 
+// brokerMoveCheck is the one file of the module that is handed a data key: what the move opens of a bundle,
+// offline, without an unsealer.
+const brokerMoveCheck = brokerDir + "/movecheck.go"
+
 // TestBrokerHandlesOneSecret is T-R156, extended as T-R161 and T-R165: under the module, Reveal is called by
 // connection.CheckSecret, the function of the brokered call that injects the credential and the functions of oauth
 // that write a request; the package call is the only one that opens sealed values; a sealer is made by Register and
@@ -269,8 +273,6 @@ func TestBrokerOperations(t *testing.T) {
 // key.
 func TestBrokerHandlesOneSecret(t *testing.T) {
 	var reveals, unsealers, sealers []string
-	// The one file that is handed a data key: what the move opens of a bundle, offline, without an unsealer.
-	const moveCheck = brokerDir + "/movecheck.go"
 	for _, rel := range contractSources(t, brokerDir) {
 		f := contractParse(t, rel, 0)
 		for _, p := range contractImports(f) {
@@ -303,7 +305,7 @@ func TestBrokerHandlesOneSecret(t *testing.T) {
 					case "NewUnsealer":
 						unsealers = append(unsealers, filepath.ToSlash(filepath.Dir(rel)))
 					case "NewDataKey", "DataKey":
-						if x.Sel.Name == "DataKey" && filepath.ToSlash(rel) == moveCheck {
+						if x.Sel.Name == "DataKey" && filepath.ToSlash(rel) == brokerMoveCheck {
 							break
 						}
 						t.Errorf("%s names a data key (%s)", rel, x.Sel.Name)
