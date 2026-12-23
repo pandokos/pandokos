@@ -49,9 +49,13 @@ func (*broker) Lifecycle() module.Lifecycle {
 	return module.Lifecycle{Erase: erase, Move: movePart()}
 }
 
-// Register registers the administration of connections; without the admin role the module does nothing. It never
-// holds an unsealer: nothing of the administration opens a credential.
+// Register registers the hygiene of consents for the worker role and the administration of connections for the
+// admin role. It never holds an unsealer: nothing that it registers opens a credential.
 func (b *broker) Register(k module.Kernel, r module.Registrar) error {
+	if db := k.DB[module.RoleWorker]; db != nil {
+		job := hygiene{db: db, log: k.Logger}
+		r.Job(module.RoleWorker, "Connection hygiene", job.run)
+	}
 	if k.Admin == nil {
 		return nil
 	}

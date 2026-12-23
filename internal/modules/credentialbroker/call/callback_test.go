@@ -416,8 +416,10 @@ func TestConsentOvertaken(t *testing.T) {
 	m := &outcomes{}
 	h := w.callback(t, m)
 	for name, meanwhile := range map[string]func(conn string){
-		"revoked":   func(conn string) { w.revoke(t, w.tid, conn, "queued") },
-		"reconsent": func(conn string) { returned(t, "the newer consent", comeBack(h, w.start(t, w.tid, conn, returnAddress, 600).query.Encode()), "") },
+		"revoked": func(conn string) { w.revoke(t, w.tid, conn, "queued") },
+		"reconsent": func(conn string) {
+			returned(t, "the newer consent", comeBack(h, w.start(t, w.tid, conn, returnAddress, 600).query.Encode()), "")
+		},
 	} {
 		conn, _ := w.connected(t, name)
 		older := w.start(t, w.tid, conn, returnAddress, 600)

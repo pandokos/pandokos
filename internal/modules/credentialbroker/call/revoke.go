@@ -138,7 +138,7 @@ func (r *Revoker) send(ctx context.Context, tid tenant.ID, id string) {
 		if err != nil || app.Version != row.ApplicationVersion || app.RevocationUrl == "" {
 			return err
 		}
-		client, secretErr = r.o.Applications.OpenSecret(ctx, tx, app.ID)
+		client, secretErr = r.o.Applications.ClientSecret(ctx, tx, app.ID)
 		return nil
 	})
 	if errors.Is(err, store.ErrNoRows) {

@@ -113,8 +113,8 @@ type registrar struct {
 func (r *registrar) Admin(p admin.Part)                             { r.parts = append(r.parts, p) }
 func (r *registrar) Job(module.Role, string, func(context.Context)) { r.jobs++ }
 
-// T-1686: without the admin role the module registers nothing and opens nothing; with it, the part has the owner
-// credential-broker and seven routes.
+// T-1686: without the admin role the module registers no part and opens nothing, and with the worker role it
+// registers the one job of its hygiene; with the admin role, the part has the owner credential-broker.
 func TestModuleRegister(t *testing.T) {
 	d := dbtest.NewMigrated(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -140,8 +140,8 @@ func TestModuleRegister(t *testing.T) {
 		if err := broker(t).Register(k, r); err != nil {
 			t.Fatal(err)
 		}
-		if len(r.parts) != 0 || r.jobs != 0 {
-			t.Errorf("%d parts and %d jobs registered, want none", len(r.parts), r.jobs)
+		if len(r.parts) != 0 || r.jobs != 1 {
+			t.Errorf("%d parts and %d jobs registered, want no part and the hygiene job", len(r.parts), r.jobs)
 		}
 	})
 

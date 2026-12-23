@@ -192,6 +192,8 @@ its roles (`serve --role`); a process without the flag has the three roles and s
 | Price refresh | worker | The import takes a transaction advisory lock and, under it, repeats the test that skips a run: at start, an import of the same digest or a newer file or remote import exists; at a refresh, a remote import younger than half the interval exists. The test before the download is only a shortcut | `TestRefreshTwoInstances` |
 | Purge of sessions | admin | Deletes by expiry; a second run finds nothing | `TestPurgeTwoInstances` |
 | Unlimited-traffic audit | gateway | One row per tenant and day by a unique key | `TestUnlimitedAuditorTwoInstances` |
+| Connection revocations | gateway | A row is leased by the statement that takes it, `SKIP LOCKED`; a lease that a dead sender left ends after ninety seconds | `TestRevocationSenders` |
+| Connection hygiene | worker | Deletes by age and by the application's version; a second run finds nothing | `TestConnectionHygiene` |
 | Limit events | gateway | One row per rule, period, kind and percent by a unique key | `TestSharedEvents` |
 | Limit reconciler | worker | Loading leaves an existing counter alone and never installs behind the tenant's cut; the fold and the rebase are compare-and-set per counter, under a lease per tenant | `TestSharedInstallRace`, `TestSharedFoldOnce`, `TestSharedRebase` |
 | Counter load server | worker | Serves the requests of the load queue: a request served twice (two workers, or the gateway's second push) leaves an existing counter alone; an expired or malformed request is dropped | `TestLoadServerTwoWorkers`, `TestLoadServerDrops` |

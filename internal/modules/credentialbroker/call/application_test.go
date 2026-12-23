@@ -53,7 +53,7 @@ type appWorld struct {
 // organizationSecrets opens the client secret of an application as the module does.
 type organizationSecrets struct{ keys *vault.Keyring }
 
-func (s organizationSecrets) OpenSecret(ctx context.Context, tx store.Tx, id string) (secret.Secret, error) {
+func (s organizationSecrets) ClientSecret(ctx context.Context, tx store.Tx, id string) (secret.Secret, error) {
 	return s.keys.OpenTenantOrganizationSecret(ctx, tx, application.Purpose, id)
 }
 

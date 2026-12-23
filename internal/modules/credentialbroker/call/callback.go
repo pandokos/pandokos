@@ -31,7 +31,7 @@ import (
 // Applications opens the client secret of an application of the organization of the tenant of tx (a tenant
 // session).
 type Applications interface {
-	OpenSecret(ctx context.Context, tx store.Tx, applicationID string) (secret.Secret, error)
+	ClientSecret(ctx context.Context, tx store.Tx, applicationID string) (secret.Secret, error)
 }
 
 // ConsentMetrics counts the returns of consents (M89).
@@ -265,7 +265,7 @@ func (c *callback) complete(ctx context.Context, requestID string, tid tenant.ID
 			if before, err = grantOfConsent(ctx, qs, row.ConnectionID); err != nil {
 				return err
 			}
-			client, err = c.o.Applications.OpenSecret(ctx, tx, conn.ApplicationID)
+			client, err = c.o.Applications.ClientSecret(ctx, tx, conn.ApplicationID)
 			return err
 		})
 	})

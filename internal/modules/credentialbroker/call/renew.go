@@ -465,7 +465,7 @@ func (r *Resolver) asking(ctx context.Context, tid tenant.ID, requestID string, 
 // applicationSecret opens the client secret of an application in the session of the tenant.
 func applicationSecret(ctx context.Context, db *store.DB, apps Applications, tid tenant.ID, id string) (v secret.Secret, err error) {
 	err = db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) (err error) {
-		v, err = apps.OpenSecret(ctx, tx, id)
+		v, err = apps.ClientSecret(ctx, tx, id)
 		return err
 	})
 	return v, err

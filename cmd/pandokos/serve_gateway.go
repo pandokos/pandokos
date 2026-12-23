@@ -38,6 +38,10 @@ type gatewayParts struct {
 	broker    *call.Resolver // nil while brokered calls are off
 	// brokerMeter is where token requests are measured, set once the metrics exist.
 	brokerMeter *telemetry.Metrics
+	// revoker sends the queued revocations of consents; nil while brokered calls are off.
+	revoker *call.Revoker
+	// brokerParts are what the return of a consent and the revoker share with the resolver.
+	brokerParts brokerParts
 }
 
 // setupGateway builds what the limits and the counter store need of the gateway role: the caches, the opener,
@@ -186,6 +190,9 @@ func (p *process) startGateway() {
 	p.run(jobGateway, "Ledger writer", g.writer.Run)
 	p.run(jobGateway, "Limit events", g.events.Run)
 	p.run(jobGateway, "Unlimited-traffic audit", g.unlimited.Run)
+	if g.revoker != nil {
+		p.run(jobGateway, "Connection revocations", g.revoker.Run)
+	}
 	if p.memory != nil {
 		p.run(jobGateway, "In-process counters", p.memory.Run)
 	}
