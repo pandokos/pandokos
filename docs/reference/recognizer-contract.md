@@ -27,7 +27,7 @@ sends the ID of its own request in `X-Pandokos-Request-Id`; it is written to the
  "model": {"name": "rizzo-pii-0.3b-it-q8", "digest": "sha256:<64 hex>"},
  "languages": ["it"],
  "kinds": ["person", "address", "other"],
- "parameters": {"part_chars": 400, "part_overlap": 80, "floor": 0.05},
+ "parameters": {"part_chars": 400, "part_overlap": 80, "part_tokens": 512, "floor": 0.05},
  "limits": {"max_body_bytes": 1048576, "max_texts": 256, "max_text_chars": 20000, "max_total_chars": 60000}}
 ```
 
@@ -63,6 +63,10 @@ wait in the queue included; when it passes, the recognizer stops between two par
 - A text longer than `part_chars` characters is read in parts that share `part_overlap` characters; a token seen in
   two parts keeps the answer of the part where it is farther from an edge. Texts are never joined: two texts of a
   request share no context.
+- A part of more than `part_tokens` tokens of the model, its special ones included, is divided again on characters,
+  with the same overlap, or a fifth of a part where that is less, so that the memory and the time of one run are bounded
+  whatever the writing. `timeout_ms` is read between those smaller parts too. These parameters change results: a
+  cache of results keys on them beside the model's digest.
 
 ## Errors
 
@@ -81,6 +85,11 @@ of a request.
 | 504 | `timeout` | `timeout_ms` passed | `the time of the request passed` |
 | 500 | `internal` | anything else | `the recognizer failed` |
 
+The recognizer serves **one request of each connection** and closes it (`Connection: close`). A request, headers and
+body, is read within 10 s of the connection, the handshake of TLS included; at most 32 requests of a listener are in
+reading at one time, and one more is answered `503 overloaded` without being read. A request line with no version
+(HTTP/0.9) is answered with the body of `invalid_request` alone.
+
 A request line or headers that the HTTP server cannot read are answered with the status the server chooses and the
 code `invalid_request`.
 
@@ -98,7 +107,7 @@ metrics and of the log ([metrics](metrics.md), [logs](logs.md)):
 | Outcome | When |
 |---|---|
 | `too_large` | the body would exceed `pseudonymization.recognizer.max_request_bytes` (nothing is sent), or `413` |
-| `timeout` | `pseudonymization.recognizer.request_timeout` or the time of the call passed, or `504` |
+| `timeout` | `pseudonymization.recognizer.request_timeout` or the time of the call passed, or `504`. A call that its caller abandons (a cancelled context) is reported as `timeout` too |
 | `unavailable` | the connection is refused, reset or fails TLS; `502`, `503 not_ready` or another `5xx` |
 | `overloaded` | `503 overloaded` |
 | `blocked` | the egress guard refused the address |

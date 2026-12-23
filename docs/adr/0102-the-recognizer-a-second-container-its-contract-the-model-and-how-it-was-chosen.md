@@ -41,7 +41,9 @@ most often.
 6. **The recognizer is Python on a distroless base** with three hash-locked packages (`onnxruntime`, `tokenizers`,
    `numpy`) and the standard library's HTTP server; one inference at a time, a bounded queue, long texts divided in
    parts of 400 characters with 80 of overlap (the sizes are confirmed or changed at the closing of the sprint, see
-   the figures). The library's telemetry is off three ways: an environment variable of the image, a call before the
+   the figures). A part of more than 512 tokens of the model is divided again, so that the memory and the time of a
+   run do not depend on the writing: a character is from a quarter of a token in Italian to four in emoji. One request
+   is served on each connection, read within 10 s, with at most 32 in reading at once. The library's telemetry is off three ways: an environment variable of the image, a call before the
    model is loaded, and, in the Compose reference, a network with no way out.
 7. **The answer is corrected in Go, in the module**, by rules and lists of Italian names that stay when the engine
    changes. The rules reproduce those of the [prototype](../../experiments/pseudonymization/README.md): particles and

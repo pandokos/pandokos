@@ -63,6 +63,7 @@ type infoAnswer struct {
 	Parameters struct {
 		PartChars   int     `json:"part_chars"`
 		PartOverlap int     `json:"part_overlap"`
+		PartTokens  int     `json:"part_tokens"`
 		Floor       float64 `json:"floor"`
 	} `json:"parameters"`
 	Limits struct {

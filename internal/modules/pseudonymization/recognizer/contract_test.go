@@ -27,7 +27,7 @@ func TestContractAndModel(t *testing.T) {
 			Contract: "1.7", Engine: recognizer.Engine{Name: "pandokos-recognizer", Version: "0.7.0"},
 			Model: recognizer.Model{Name: modelName, Digest: digestA}, Languages: []string{"it"},
 			Kinds:      []recognizer.Kind{recognizer.Person, recognizer.Address, recognizer.Other},
-			Parameters: recognizer.Parameters{PartChars: 400, PartOverlap: 80, Floor: 0.05},
+			Parameters: recognizer.Parameters{PartChars: 400, PartOverlap: 80, PartTokens: 512, Floor: 0.05},
 			Limits:     recognizer.Limits{MaxBodyBytes: 1048576, MaxTexts: 256, MaxTextChars: 20000, MaxTotalChars: 60000},
 		}
 		if !reflect.DeepEqual(got, want) {

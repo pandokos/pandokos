@@ -5,6 +5,7 @@ No text, no size and no count of a request is ever written: not to the log, not 
 
 import datetime
 import http.server
+import io
 import json
 import os
 import re
@@ -110,7 +111,7 @@ class Service:
 
     def load(self):
         s = self.settings
-        loaded = engine.Engine(MODEL_DIR, s.threads, s.part_chars, s.part_overlap, limits.FLOOR)
+        loaded = engine.Engine(MODEL_DIR, s.threads, s.part_chars, s.part_overlap, limits.PART_TOKENS, limits.FLOOR)
         if loaded.digest != self.expected_digest:
             raise ValueError("the files of the model do not have the digest of model.lock")
         loaded.analyse("Buongiorno, sono Maria Bianchi.")
@@ -123,6 +124,7 @@ class Service:
             queue=s.queue,
             part_chars=s.part_chars,
             part_overlap=s.part_overlap,
+            part_tokens=limits.PART_TOKENS,
         )
 
     def model(self):
@@ -135,7 +137,12 @@ class Service:
             "model": self.model(),
             "languages": ["it"],
             "kinds": ["person", "address", "other"],
-            "parameters": {"part_chars": self.settings.part_chars, "part_overlap": self.settings.part_overlap, "floor": limits.FLOOR},
+            "parameters": {
+                "part_chars": self.settings.part_chars,
+                "part_overlap": self.settings.part_overlap,
+                "part_tokens": limits.PART_TOKENS,
+                "floor": limits.FLOOR,
+            },
             "limits": {
                 "max_body_bytes": limits.MAX_BODY_BYTES,
                 "max_texts": limits.MAX_TEXTS,
@@ -174,14 +181,50 @@ class Service:
             self.leave()
 
 
+def refusal(code):
+    """The status and the body of an error of the contract."""
+    status, message = ERRORS[code]
+    return status, {"error": {"code": code, "message": message}}
+
+
+class _Reading(io.RawIOBase):
+    """The bytes of a connection, which all come before one deadline. A socket's own timeout bounds each read
+    alone, and a peer that sends a byte at a time would be read for ever."""
+
+    def __init__(self, connection, deadline):
+        super().__init__()
+        self.connection, self.deadline = connection, deadline
+        self.idle = SOCKET_TIMEOUT  # the longest wait for the next bytes
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError
+        self.connection.settimeout(min(left, self.idle))
+        return self.connection.recv_into(buffer)
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
+    """One request of one connection: it is closed after the answer, so that none waits idle for a second."""
+
     protocol_version = "HTTP/1.1"
     timeout = SOCKET_TIMEOUT
 
     def setup(self):
+        deadline = time.monotonic() + limits.READ_SECONDS
+        # The handshake of TLS is bounded as a whole by the socket's timeout.
+        self.timeout = limits.READ_SECONDS
         super().setup()
         if isinstance(self.connection, ssl.SSLSocket):
             self.connection.do_handshake()
+        self.reading = _Reading(self.connection, deadline)
+        self.rfile = io.BufferedReader(self.reading)
+
+    def handle(self):
+        self.handle_one_request()
 
     def __getattr__(self, name):
         # Every method, known or not, is answered by the routes: the library's own answer would quote it.
@@ -201,14 +244,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self._answer(code, {"error": {"code": "invalid_request", "message": ERRORS["invalid_request"][1]}})
 
     def _answer(self, status, content, headers=()):
+        self.close_connection = True
+        self.connection.settimeout(SOCKET_TIMEOUT)
         body = json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         for name, value in headers:
             self.send_header(name, value)
-        if self.close_connection:
-            self.send_header("Connection", "close")
+        self.send_header("Connection", "close")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -219,10 +263,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         listener = self.server.listener
         headers = []
         code = None
-        # Until the body is read, an answer closes the connection: what is left of it is no next request.
+        if self.request_version == "HTTP/0.9":  # no version on the request line, and no headers
+            self._answer(*refusal("invalid_request"))
+            return
+        # A body that is not read is thrown away after the answer, so that the caller can read it.
         unread = bool(self.headers.get_all("Transfer-Encoding")) or any(v.strip() != "0" for v in self.headers.get_all("Content-Length", []))
-        closing = self.close_connection  # what the caller asked
-        self.close_connection = closing or unread
         try:
             method = ROUTES[listener].get(self.path)
             if method is None:
@@ -238,7 +283,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 status, content = 200, self.server.service.info()
             else:
                 body = self._body()
-                unread, self.close_connection = False, closing
+                unread = False
+                self.server.release(self.connection)  # it is read: what bounds it now is the queue
                 if self.server.service.engine is None:
                     raise Refused("not_ready")
                 status, content = 200, self.server.service.analyze(body, arrived, waited)
@@ -250,8 +296,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             log("request failed", level="error", error=type(error).__name__)
             code = "internal"
         if code:
-            status, message = ERRORS[code]
-            content = {"error": {"code": code, "message": message}}
+            status, content = refusal(code)
             if code == "overloaded":
                 headers.append(("Retry-After", "1"))
         self._answer(status, content, headers)
@@ -298,7 +343,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             self.wfile.flush()
             self.connection.shutdown(socket.SHUT_WR)
-            self.connection.settimeout(1)
+            self.reading.idle = 1  # within the deadline of the request
             left = DRAIN_BYTES
             while left > 0:
                 read = self.rfile.read1(65536)
@@ -318,6 +363,9 @@ class Server(http.server.ThreadingHTTPServer):
         if ":" in host:
             self.address_family = socket.AF_INET6
         self.listener, self.service, self.tls = listener, service, tls
+        self._places = threading.Lock()
+        self._reading = set()  # the connections whose request is being read
+        self._refusing = threading.BoundedSemaphore(limits.READING)
         super().__init__((host, port), Handler)
 
     def server_bind(self):
@@ -331,6 +379,51 @@ class Server(http.server.ThreadingHTTPServer):
             # The handshake is made by the thread of the request, under its socket timeout.
             connection = self.tls.wrap_socket(connection, server_side=True, do_handshake_on_connect=False)
         return connection, address
+
+    def process_request(self, request, client_address):
+        with self._places:
+            admitted = len(self._reading) < limits.READING
+            if admitted:
+                self._reading.add(request)
+        if admitted:
+            super().process_request(request, client_address)
+        elif self._refusing.acquire(blocking=False):
+            threading.Thread(target=self._refuse, args=(request,), daemon=True).start()
+        else:
+            self.shutdown_request(request)
+
+    def release(self, request):
+        with self._places:
+            self._reading.discard(request)
+
+    def finish_request(self, request, client_address):
+        try:
+            super().finish_request(request, client_address)
+        finally:
+            self.release(request)
+
+    def _refuse(self, connection):
+        """Says overloaded without reading the request, throws away what comes of it for a second and closes."""
+        status, content = refusal("overloaded")
+        body = json.dumps(content, separators=(",", ":")).encode()
+        head = (f"HTTP/1.1 {status} Service Unavailable\r\nContent-Type: application/json\r\n"
+                f"Content-Length: {len(body)}\r\nRetry-After: 1\r\nConnection: close\r\n\r\n")
+        try:
+            end = time.monotonic() + 1
+            connection.settimeout(1)
+            if self.tls:
+                connection.do_handshake()
+            connection.sendall(head.encode() + body)
+            connection.shutdown(socket.SHUT_WR)
+            while (left := end - time.monotonic()) > 0:
+                connection.settimeout(left)
+                if not connection.recv(65536):
+                    break
+        except (OSError, ValueError):
+            pass
+        finally:
+            self.shutdown_request(connection)
+            self._refusing.release()
 
     def handle_error(self, request, client_address):
         error = sys.exc_info()[1]

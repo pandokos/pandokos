@@ -93,7 +93,7 @@ func infoOf(contract, digest string) string {
 		"contract": contract, "engine": map[string]any{"name": "pandokos-recognizer", "version": "0.7.0"},
 		"model": map[string]any{"name": modelName, "digest": digest}, "languages": []string{"it"},
 		"kinds":      []string{"person", "address", "other"},
-		"parameters": map[string]any{"part_chars": 400, "part_overlap": 80, "floor": 0.05},
+		"parameters": map[string]any{"part_chars": 400, "part_overlap": 80, "part_tokens": 512, "floor": 0.05},
 		"limits":     map[string]any{"max_body_bytes": 1048576, "max_texts": 256, "max_text_chars": 20000, "max_total_chars": 60000},
 	})
 	return string(b)

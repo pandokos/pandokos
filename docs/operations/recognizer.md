@@ -4,7 +4,8 @@ Names of people and addresses cannot be found by patterns. The recognizer is a s
 they are in a text: a small statistical model behind a versioned HTTP [contract](../reference/recognizer-contract.md),
 published as `ghcr.io/pandokos/pandokos-recognizer` from release v0.7
 ([ADR 0102](../adr/0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md)). It is
-optional and off by default.
+optional and off by default. The image is published for amd64 and arm64; **the arm64 image has not been run by us**: it
+is built, and nothing of it was tested.
 
 ## What it is and is not
 
@@ -52,9 +53,9 @@ certificate and no network rule. Values: `recognizer.image.{repository,tag,diges
 of the node that the pod may use: set `RECOGNIZER_THREADS` to what you give it.
 
 - `config.pseudonymization.recognizer.address` is refused with `recognizer.enabled`: the chart sets it.
-- With topology `split` the chart refuses every other `config.pseudonymization.recognizer` key too: they are in the
-  file that every role reads, and a role without the address would not start. So `model_digest` and
-  `request_timeout` (and the others) can be set with the sidecar **only in the `single` topology**.
+- With topology `split`, `config.pseudonymization.recognizer.model_digest` and `.request_timeout` become environment
+  variables of the gateway container and are left out of the file that every role reads. The chart refuses the other
+  keys of the section there: a role without the address would not start with them.
 - The administration pods of `split` have no sidecar and no address, so only the gateway pods have the probe and the
   metrics.
 - The sidecar has a liveness probe on `:8091` and **no readiness probe**, on purpose: a recognizer that loads or is
@@ -162,10 +163,15 @@ message. No line holds a text, a size or a count. It has no metrics endpoint.
 | Characters of one text, of all texts | 20,000 and 60,000 | `413 too_large` |
 | Requests waiting | `RECOGNIZER_QUEUE` (16), besides the one served | `503 overloaded`, `Retry-After: 1` |
 | Time of a request | `timeout_ms`, 30 s without it | `504 timeout` |
-| Time of a connection | 10 s to read a request | the connection is closed |
+| Reading a request | 10 s for headers and body together, from the connection, the TLS handshake included | the connection is closed |
+| Requests in reading | 32 on each listener | `503 overloaded` without reading, `Retry-After: 1`; far over it, the connection is closed with no answer |
+| Requests of a connection | 1 | the answer says `Connection: close` |
+| Tokens of one run of the model | 512, special tokens included | the part is divided again: nothing is refused |
 
 The client does not retry or split a request. One text is analysed at a time, part by part: a short message waits for
-one part of a long text, not for all of it.
+one part of a long text, not for all of it. A part is bounded in characters and in tokens: a character of Italian is
+about a quarter of a token, one of Chinese about three and an emoji about four, so without the second bound the memory
+of a run would depend on the writing. Text of many tokens is slower, in proportion.
 
 ## No way out
 

@@ -47,13 +47,14 @@ func decodeInfo(data []byte) (Info, error) {
 		return Info{}, ErrInvalidResponse
 	}
 	return Info{
-		Contract:   a.Contract,
-		Engine:     Engine(a.Engine),
-		Model:      model,
-		Languages:  a.Languages,
-		Kinds:      a.Kinds,
-		Parameters: Parameters{PartChars: a.Parameters.PartChars, PartOverlap: a.Parameters.PartOverlap, Floor: a.Parameters.Floor},
-		Limits:     Limits(a.Limits),
+		Contract:  a.Contract,
+		Engine:    Engine(a.Engine),
+		Model:     model,
+		Languages: a.Languages,
+		Kinds:     a.Kinds,
+		Parameters: Parameters{PartChars: a.Parameters.PartChars, PartOverlap: a.Parameters.PartOverlap,
+			PartTokens: a.Parameters.PartTokens, Floor: a.Parameters.Floor},
+		Limits: Limits(a.Limits),
 	}, nil
 }
 

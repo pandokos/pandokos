@@ -16,6 +16,10 @@ class Limits(unittest.TestCase):
         self.assertEqual((m.MAX_BODY_BYTES, m.MAX_TEXTS, m.MAX_TEXT_CHARS, m.MAX_TOTAL_CHARS, m.FLOOR),
                          (1048576, 256, 20000, 60000, 0.05))
 
+    def test_the_bounds_of_a_run_and_of_reading(self):
+        m = self.limits
+        self.assertEqual((m.PART_TOKENS, m.READING, m.READ_SECONDS), (512, 32, 10))
+
     def test_defaults(self):
         s = self.limits.parse({})
         self.assertEqual((s.address, s.health_address, s.queue), ("0.0.0.0:8090", "0.0.0.0:8091", 16))

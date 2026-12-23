@@ -52,6 +52,7 @@ type Engine struct{ Name, Version string }
 // Parameters are those the recognizer works with.
 type Parameters struct {
 	PartChars, PartOverlap int
+	PartTokens             int // the most tokens of one run of the model
 	Floor                  float64
 }
 

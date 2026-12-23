@@ -133,6 +133,19 @@ that overlap by `RECOGNIZER_PART_OVERLAP`; a cut falls on white space when there
 part. A token seen in two parts keeps the answer of the part in which it is farther from an edge. Texts are never
 joined: two texts of a request share no context.
 
+**The bound in tokens** (amended on 2026-12-23 by the review). A bound in characters bounds neither memory nor time:
+400 characters are 108 tokens of the model in Italian, about 400 in Cyrillic, about 1,000 in Korean, 1,200 in Chinese
+and 1,600 in emoji, and 3,000 Italian characters already peaked at 596 MB. A part of more than 512 tokens, the special
+ones included, is divided again on characters, one after the other, with the same overlap or a fifth of the smaller
+part where that is less; every character is read and the division is the same each time. The deadline is read between
+those parts too. `/v1/info` announces the bound as `parameters.part_tokens`, since it changes results. It was chosen on
+the peak of the container with parts of 4,000 characters on 2 CPUs: 341 MiB with 256 tokens, 368 with 512, 414 with
+768, 494 with 1,024.
+
+**One request of a connection** (amended by the review). A request, headers and body, is read within 10 s of its
+connection; at most 32 requests of a listener are in reading, and one more is answered `503 overloaded` unread; the
+queue of §5.1 is taken once the body is read; the connection closes after the answer.
+
 **Spans.** For each token the score is one minus the probability of "no personal data"; the kind is the most likely
 label, mapped as in §5.2. Adjacent tokens with the same label, with only white space between them and on the same side
 of 0.5, are one span whose score is the highest of its tokens. Spans under 0.05 are not returned. Labels for dates,
@@ -156,7 +169,7 @@ GET /v1/info →
  "model": {"name": "rizzo-pii-0.3b-it-q8", "digest": "sha256:<64 hex>"},
  "languages": ["it"],
  "kinds": ["person", "address", "other"],
- "parameters": {"part_chars": 400, "part_overlap": 80, "floor": 0.05},
+ "parameters": {"part_chars": 400, "part_overlap": 80, "part_tokens": 512, "floor": 0.05},
  "limits": {"max_body_bytes": 1048576, "max_texts": 256, "max_text_chars": 20000, "max_total_chars": 60000}}
 
 POST /v1/analyze  {"texts": ["Sono Maria Bianchi 😀", "ok"], "timeout_ms": 8000}
@@ -482,7 +495,7 @@ prepared inside the project and that no independent person checked it.
 | D-1 | **The module `pseudonymization` enters the ownership map and the composition now, empty**: a name, no table, permission, route or migration. The epic gives the registration to 16.2 | `TestModuleMatchesTheMap` requires the modules of the map and of `composition.Modules` to be the same list, and every package under `internal/` needs an owner. Sprint 15.1 did the same (A2) |
 | D-2 | **The recognizer is Python on distroless, with three packages and the standard library** | It is the stack that was measured. Go with cgo needs the ONNX Runtime library all the same, plus the model's tokenizer rewritten in Go or bound from Rust: a second implementation of what decides coverage, in a sprint whose risk is coverage. Pure Go was 45 times slower (§5.2 of the proposal). The contract keeps the choice replaceable |
 | D-3 | **No web framework**: the standard library serves two paths | Three packages to patch instead of six; the exposure is one caller on loopback, a named network or mutual TLS |
-| D-4 | **One inference at a time, a bounded queue, the lock per part** | Memory does not grow with callers (316 to 329 MB with 1 to 8); a short message is not held behind a long text |
+| D-4 | **One inference at a time, a bounded queue, the lock per part; a part bounded in characters and in tokens** (the second bound amended by the review) | Memory does not grow with callers (316 to 329 MB with 1 to 8) nor with the writing of a text (512 tokens a run); a short message is not held behind a long text |
 | D-5 | **Positions are Unicode code points; the client converts to byte offsets and checks every span** | S-7. A wrong offset would replace the wrong characters: an answer that fails a check is an error, never a best effort |
 | D-6 | **Three kinds in the contract** (`person`, `address`, `other`) and not the 22 labels of the model | Another engine must be able to pass the same tests. Dates, times and ages are not returned at all (S-13) |
 | D-7 | **Parts of 400 characters with 80 of overlap, as S-11 says, until part F measures 400, 800 and 1,500 on the long set** | Measured while designing: parts of 400 lose names that the whole text keeps, and 1,500 fits the memory (§12, O-8). The default is one line of the image; the maintainer chooses it with the figures |
@@ -548,6 +561,7 @@ IDs continue from T-1864 and T-R172. *contract* marks the tests another engine m
 | T-1899 | Budget, beside PostgreSQL and Pandokos on two CPUs: the loads of §7; the recognizer is never killed and its peak is in the report; times asserted only with `PANDOKOS_TEST_BUDGET=enforce` |
 | T-1900 | Compose (`-tags compose`): with the override the project comes up, Pandokos logs `recognizer available`, the recognizer publishes no port and cannot resolve or reach an outside name; without it `docker compose config` is what it was |
 | T-1901 | Helm (render): by default no recognizer container and no key; enabled, the sidecar with its liveness probe and no readiness probe, limits, security context and the address on loopback, in `single` and `split`; the schema refuses an unknown value |
+| T-1903 | Within 600 MB and 2 CPUs, texts of emoji, Chinese, Korean, Cyrillic and codes at 20,000 characters and at the total limit of a request, from several callers: the container is never killed and its peak is reported (added by the review) |
 | T-1902 | `recognizer/tests`, run by the build target `test`: parts cover the text, cut on white space, overlap as set, a text shorter than a part is one part; merging of tokens; the mapping of the 22 labels; parsing of the limits and of each environment variable |
 
 ### Repository

@@ -154,6 +154,22 @@ func (c *container) measure(t *testing.T, name string, texts []string, n, caller
 	return l
 }
 
+// memoryPeak is the peak of the container's memory in bytes, and fails the test when it was killed, restarted or
+// went over its limit of 600 MB.
+func (c *container) memoryPeak(t *testing.T) int64 {
+	t.Helper()
+	if out := strings.TrimSpace(mustDocker(t, "inspect", "-f", "{{.State.OOMKilled}} {{.State.Running}} {{.RestartCount}}", c.ID)); out != "false true 0" {
+		t.Fatalf("killed, running, restarts: %s\n%s", out, c.log(t))
+	}
+	peak := strings.TrimSpace(mustDocker(t, "exec", c.ID, python, "-I", "-c",
+		"import os\nfor p in ('/sys/fs/cgroup/memory.peak','/sys/fs/cgroup/memory/memory.max_usage_in_bytes'):\n    if os.path.exists(p):\n        print(open(p).read()); break\n"))
+	bytes, err := strconv.ParseInt(peak, 10, 64)
+	if err != nil || bytes <= 0 || bytes > 600<<20 {
+		t.Errorf("the memory peak: %q %v", peak, err)
+	}
+	return bytes
+}
+
 // TestT1899Budget is T-1899: beside PostgreSQL and Pandokos on two CPUs the recognizer serves every load, is never
 // killed, and its memory peak is reported. Times are asserted only with PANDOKOS_TEST_BUDGET=enforce.
 func TestT1899Budget(t *testing.T) {
@@ -195,15 +211,7 @@ func TestT1899Budget(t *testing.T) {
 		}
 		largest = rate
 	}
-	peak := strings.TrimSpace(mustDocker(t, "exec", c.ID, python, "-I", "-c",
-		"import os\nfor p in ('/sys/fs/cgroup/memory.peak','/sys/fs/cgroup/memory/memory.max_usage_in_bytes'):\n    if os.path.exists(p):\n        print(open(p).read()); break\n"))
-	bytes, err := strconv.ParseInt(peak, 10, 64)
-	if err != nil || bytes <= 0 || bytes > 600<<20 {
-		t.Errorf("the memory peak: %q %v", peak, err)
-	}
-	if out := strings.TrimSpace(mustDocker(t, "inspect", "-f", "{{.State.OOMKilled}} {{.State.Running}} {{.RestartCount}}", c.ID)); out != "false true 0" {
-		t.Errorf("killed, running, restarts: %s", out)
-	}
+	bytes := c.memoryPeak(t)
 	text := fmt.Sprintf("memory peak %.0f MiB\nlargest rate of chat messages with p95 under 100 ms: %d a second\n", float64(bytes)/(1<<20), largest)
 	enforce := os.Getenv("PANDOKOS_TEST_BUDGET") == "enforce"
 	for i, l := range loads {
@@ -215,5 +223,6 @@ func TestT1899Budget(t *testing.T) {
 			t.Errorf("%s: p95 %.0f ms", l.Name, l.P95)
 		}
 	}
-	report(t, "budget", text, map[string]any{"memory_peak_bytes": bytes, "largest_rate": largest, "loads": loads})
+	size, overlap := c.parts(t)
+	report(t, fmt.Sprintf("budget, parts %d/%d", size, overlap), text, map[string]any{"memory_peak_bytes": bytes, "largest_rate": largest, "loads": loads})
 }

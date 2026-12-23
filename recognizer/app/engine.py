@@ -100,9 +100,10 @@ class _Turns:
 class Engine:
     """One ONNX Runtime session; one run at a time, taken part by part."""
 
-    def __init__(self, directory, threads, part_chars, part_overlap, floor):
+    def __init__(self, directory, threads, part_chars, part_overlap, part_tokens, floor):
         onnxruntime.disable_telemetry_events()
-        self.part_chars, self.part_overlap, self.floor = part_chars, part_overlap, floor
+        self.part_chars, self.part_overlap, self.part_tokens = part_chars, part_overlap, part_tokens
+        self.floor = floor
         self.digest = digest(directory)
         with open(f"{directory}/config.json", encoding="utf-8") as f:
             labels = json.load(f)["id2label"]
@@ -123,8 +124,8 @@ class Engine:
         if not text:
             return []
         found = {}  # (start, end) -> (distance from the nearer edge of its part, label, score)
-        for first, last in divide.parts(text, self.part_chars, self.part_overlap):
-            for start, end, label, score in self._run(text[first:last], deadline, waited):
+        for first, last, encoded in self._parts(text):
+            for start, end, label, score in self._run(text[first:last], encoded, deadline, waited):
                 # A token that two parts read keeps the answer of the part where it is farther from an edge.
                 edge = min(start, last - first - end)
                 place = (first + start, first + end)
@@ -132,7 +133,13 @@ class Engine:
                     found[place] = (edge, label, score)
         return spans(text, [(s, e, label, score) for (s, e), (_, label, score) in sorted(found.items())], self.floor)
 
-    def _run(self, part, deadline, waited):
+    def _parts(self, text):
+        """(start, end, encoded) of each run of text: parts of characters, divided again where they hold too many
+        tokens. They are made one at a time, so that the deadline is read between them."""
+        for first, last in divide.parts(text, self.part_chars, self.part_overlap):
+            yield from divide.fit(text, first, last, self.part_overlap, self.part_tokens, self._tokenizer.encode)
+
+    def _run(self, part, encoded, deadline, waited):
         """The tokens of one part, as (start, end, label, score) in characters of the part."""
         arrived = time.monotonic()
         left = None if deadline is None else deadline - arrived
@@ -144,7 +151,6 @@ class Engine:
                 waited[0] += began - arrived
             if deadline is not None and began >= deadline:
                 raise Timeout
-            encoded = self._tokenizer.encode(part)
             ids = numpy.array([encoded.ids], dtype=numpy.int64)
             feed = {"input_ids": ids, "attention_mask": numpy.ones_like(ids)}
             logits = self._session.run(None, {name: feed[name] for name in self._inputs})[0][0]

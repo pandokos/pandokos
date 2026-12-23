@@ -16,6 +16,12 @@ FLOOR = 0.05
 # The size of the parts of a long text and what two of them share.
 PART_CHARS = 400
 PART_OVERLAP = 80
+# The most tokens of one run of the model, the special ones included. A part of characters that has more is divided
+# again: memory and time of a run follow its tokens, and a character is from a quarter of one to four of them.
+PART_TOKENS = 512
+# The requests that may be in reading at one time on a listener, and the seconds each has to be read whole.
+READING = 32
+READ_SECONDS = 10
 
 
 @dataclasses.dataclass(frozen=True)

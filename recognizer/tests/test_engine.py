@@ -1,5 +1,6 @@
 """T-1902: the tokens of the model are merged into spans, and its 22 labels give the three kinds."""
 
+import time
 import unittest
 
 import support  # noqa: F401
@@ -60,6 +61,49 @@ class Merging(unittest.TestCase):
         text = "3 marzo alle 10, 40 anni"
         tokens = [(0, 7, "DATE", 0.99), (13, 15, "TIME", 0.99), (17, 24, "AGE", 0.99)]
         self.assertEqual(self.spans(text, tokens), [])
+
+
+class DenseParts(unittest.TestCase):
+    """The deadline is read between the smaller parts of a dense one too."""
+
+    def model(self, runs, deadline_after=None):
+        import types
+
+        import engine
+        import numpy
+
+        model = object.__new__(engine.Engine)
+        model.part_chars, model.part_overlap, model.part_tokens, model.floor = 400, 80, 64, 0.05
+        model._labels, model._outside, model._inputs = ["O", "B-FULLNAME"], 0, ["input_ids"]
+        model._turns = engine._Turns()
+
+        def encode(text):
+            return types.SimpleNamespace(ids=[0] * (len(text) + 2), offsets=[(0, 0)] + [(i, i + 1) for i in range(len(text))] + [(0, 0)])
+
+        def run(_, feed):
+            tokens = feed["input_ids"].shape[1]
+            runs.append(tokens)
+            if deadline_after is not None and len(runs) == deadline_after:
+                time.sleep(0.2)
+            return [numpy.zeros((1, tokens, 2))]
+
+        model._tokenizer = types.SimpleNamespace(encode=encode)
+        model._session = types.SimpleNamespace(run=run)
+        return engine, model
+
+    def test_no_run_is_over_the_bound(self):
+        runs = []
+        _, model = self.model(runs)
+        model.analyse("漢" * 1000)
+        self.assertGreater(len(runs), 10)
+        self.assertLessEqual(max(runs), 64)
+
+    def test_the_deadline(self):
+        runs = []
+        engine, model = self.model(runs, deadline_after=2)
+        with self.assertRaises(engine.Timeout):
+            model.analyse("漢" * 300, time.monotonic() + 0.1)
+        self.assertEqual(len(runs), 2)
 
 
 if __name__ == "__main__":

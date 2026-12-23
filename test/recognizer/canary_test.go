@@ -5,7 +5,9 @@ package recognizer_test
 import (
 	"crypto/rand"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -80,6 +82,55 @@ func TestT1890QueueAndTime(t *testing.T) {
 		if counts["overloaded"] == 0 || counts["answered"] == 0 || counts["overloaded"]+counts["answered"] != 10 {
 			t.Errorf("the answers: %v", counts)
 		}
+	})
+
+	// Peers that send a byte at a time hold the places of reading for ten seconds in all, and no longer.
+	t.Run("peers that send a byte at a time", func(t *testing.T) {
+		c := start(t, startOptions{})
+		var wg sync.WaitGroup
+		began := time.Now()
+		for range 32 {
+			conn, err := net.Dial("tcp", c.API)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				request := "POST /v1/analyze HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n" + strings.Repeat(" ", 1000)
+				for i := range len(request) {
+					if _, err := conn.Write([]byte{request[i]}); err != nil {
+						return
+					}
+					_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+					var b [256]byte
+					var timeout net.Error
+					if _, err := conn.Read(b[:]); err != nil && (!errors.As(err, &timeout) || !timeout.Timeout()) {
+						return // closed
+					}
+				}
+			}()
+		}
+		time.Sleep(time.Second)
+		status, header, body, err := call(http.DefaultClient, "GET", "http://"+c.API+"/v1/info", nil, nil)
+		if err != nil || status != 503 || !strings.Contains(string(body), `"overloaded"`) || header.Get("Retry-After") != "1" {
+			t.Errorf("one more than are read: %d %v %s", status, err, body)
+		}
+		if status, _, _, err := call(http.DefaultClient, "GET", "http://"+c.Health+"/healthz", nil, nil); err != nil || status != 200 {
+			t.Errorf("/healthz meanwhile: %d %v", status, err)
+		}
+		done := make(chan struct{})
+		go func() { wg.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(20 * time.Second):
+			t.Fatal("a slow peer is still read after 20 s")
+		}
+		if d := time.Since(began); d > 15*time.Second {
+			t.Errorf("the slow peers were read for %s", d)
+		}
+		c.analyze(t, "Sono Maria Bianchi")
 	})
 
 	t.Run("timeout_ms and a short message", func(t *testing.T) {
@@ -191,6 +242,8 @@ func TestT1891Canary(t *testing.T) {
 			keep(status, header, out)
 		}
 	}
+	// Without a version on the request line.
+	fmt.Fprintln(&seen, string(c.raw(t, "GET /v1/info?q="+marker+"\r\n\r\n")), string(c.raw(t, "GET /"+marker+"\r\n\r\n")))
 	// A request cut before its end.
 	b := bad{name: "cut", method: "POST", path: "/v1/analyze", body: []byte(`{"texts":["` + text), noLength: true}
 	keep(c.send(t, b))

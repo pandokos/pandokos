@@ -38,6 +38,7 @@ func TestT1887InfoAndResults(t *testing.T) {
 		Parameters struct {
 			PartChars   *int     `json:"part_chars"`
 			PartOverlap *int     `json:"part_overlap"`
+			PartTokens  *int     `json:"part_tokens"`
 			Floor       *float64 `json:"floor"`
 		} `json:"parameters"`
 		Limits struct {
@@ -54,7 +55,7 @@ func TestT1887InfoAndResults(t *testing.T) {
 	if info.Contract == nil || *info.Contract != "1.0" || info.Engine.Name != "pandokos-recognizer" || info.Engine.Version == "" ||
 		info.Model.Name == "" || !digestForm.MatchString(info.Model.Digest) || !slices.Equal(info.Languages, []string{"it"}) ||
 		!slices.Equal(info.Kinds, []string{"person", "address", "other"}) || p.PartChars == nil || p.PartOverlap == nil ||
-		p.Floor == nil || *p.Floor != 0.05 || *p.PartChars <= *p.PartOverlap ||
+		p.PartTokens == nil || *p.PartTokens != 512 || p.Floor == nil || *p.Floor != 0.05 || *p.PartChars <= *p.PartOverlap ||
 		info.Limits.Body != 1048576 || info.Limits.Texts != 256 || info.Limits.Text != 20000 || info.Limits.Total != 60000 {
 		t.Errorf("/v1/info: %s", body)
 	}
@@ -222,6 +223,25 @@ func (c *container) send(t *testing.T, b bad) (int, http.Header, []byte) {
 	return resp.StatusCode, resp.Header, out
 }
 
+// raw sends bytes as they are to the API of c and returns all that comes back before the connection is closed.
+func (c *container) raw(t *testing.T, request string) []byte {
+	t.Helper()
+	conn, err := net.Dial("tcp", c.API)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+	if _, err := io.WriteString(conn, request); err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(conn)
+	if err != nil {
+		t.Fatalf("%q: %v", request, err)
+	}
+	return out
+}
+
 // TestT1889Errors is T-1889: each error of the contract has its status, its code and a message that is the same
 // whatever the request holds.
 func TestT1889Errors(t *testing.T) {
@@ -255,5 +275,20 @@ func TestT1889Errors(t *testing.T) {
 			}
 		})
 	}
+	// A request line without a version is HTTP/0.9: the answer is the error alone, with no status line.
+	t.Run("a request without a version", func(t *testing.T) {
+		for _, line := range []string{"GET /v1/info\r\n\r\n", "GET /Maria\r\n\r\n"} {
+			var e struct {
+				Error struct{ Code, Message string } `json:"error"`
+			}
+			body := c.raw(t, line)
+			if err := json.Unmarshal(body, &e); err != nil || e.Error.Code != "invalid_request" || strings.Contains(string(body), "Maria") {
+				t.Errorf("%q: %v %.200s", line, err, body)
+			}
+		}
+		if log := c.log(t); strings.Contains(log, `"level": "error"`) {
+			t.Errorf("a line of level error:\n%s", log)
+		}
+	})
 	c.running(t)
 }
