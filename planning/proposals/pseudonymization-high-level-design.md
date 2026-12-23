@@ -752,7 +752,7 @@ rewritten.
 1. **S-4**, no vault without a scope: **accepted on 2026-12-22**. It reopens K-12 (P-9 in KM), to be amended there.
 2. **S-3 and S-8**, refusal as the only behaviour, attachments included: **accepted on 2026-12-23**, only for accounts with protection enabled.
 3. **The first integrator uses the gateway**, and the direct API is built all the same: **accepted on 2026-12-23**. So is **S-15**, for protected accounts only.
-4. **S-7**, a second container, needed only for names and addresses.
+4. **S-7**, a second container, needed only for names and addresses: **accepted on 2026-12-23**.
 5. **The new order of the sprints**, with 16.4 needed in the first release.
 6. **The budget of 5.1**: 600 MB and 100 ms on 2 vCPU / 4 GB.
 7. **S-5**: the defaults (`normalized`, similar words off) and similar words after the first release.
