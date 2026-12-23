@@ -38,7 +38,7 @@ python3 generate.py
 python3 score.py predictions.jsonl 0.5
 python3 knowledge.py /some/folder
 python3 tolerance.py /some/folder
-python3 models.py --check      # then: OPENAI_API_KEY=... python3 models.py MODEL
+python3 models.py --check      # then: OPENAI_API_KEY=... (or ANTHROPIC_API_KEY=...) python3 models.py MODEL --effort medium
 python3 link.py /some/folder/lists.json   # with nameparser 1.1.3 it also measures the approach of the first integrator's service
 ```
 

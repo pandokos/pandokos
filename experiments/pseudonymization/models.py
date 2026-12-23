@@ -3,8 +3,10 @@
     python3 models.py --check                      no network: proves that the script itself is right
     python3 models.py --show                       prints what a model would receive, in every shape
     OPENAI_API_KEY=... python3 models.py MODEL     about 280 short calls; prints the table, writes answers.jsonl
+    ANTHROPIC_API_KEY=... python3 models.py claude-...
 
-Works with any address that speaks the OpenAI chat format (OPENAI_BASE_URL). All names are invented. Every
+`--effort` sets the reasoning effort and `--budget` the dollars after which no new call starts. The OpenAI side works with
+any address that speaks its chat format (OPENAI_BASE_URL). All names are invented. Every
 question is asked in four shapes, `clear` being the real names: it says how much is lost because of the tokens.
 Standard library only.
 """
@@ -157,15 +159,35 @@ class Conversation:
         return text, right, altered
 
 
-def call(model, messages):
+def request(model, messages, effort, limit):
+    """Address, headers and body of one call, for the family the model belongs to."""
+    if model.startswith("claude"):
+        base = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
+        body = {"model": model, "max_tokens": limit, "system": messages[0]["content"], "messages": messages[1:]}
+        if effort:
+            body["output_config"] = {"effort": effort}
+        return base + "/v1/messages", {"x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01"}, body
     base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-    body = json.dumps({"model": model, "messages": messages}).encode()
-    head = {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["OPENAI_API_KEY"]}
+    body = {"model": model, "max_completion_tokens": limit, "messages": messages}
+    if effort:
+        body["reasoning_effort"] = effort
+    return base + "/chat/completions", {"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"]}, body
+
+
+def call(model, messages, effort=None, limit=4000):
+    """The answer, the tokens in, the tokens out (reasoning included) and whether the answer was cut or refused."""
+    url, head, body = request(model, messages, effort, limit)
+    head["Content-Type"] = "application/json"
     for wait in (2, 5, 15, 30, None):
         try:
-            with urllib.request.urlopen(urllib.request.Request(base + "/chat/completions", body, head), timeout=120) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, json.dumps(body).encode(), head), timeout=120) as r:
                 data = json.load(r)
-            return data["choices"][0]["message"]["content"] or "", data.get("usage", {})
+            u = data.get("usage", {})
+            if model.startswith("claude"):
+                text = "".join(b["text"] for b in data["content"] if b["type"] == "text")
+                return text, u["input_tokens"], u["output_tokens"], data["stop_reason"] != "end_turn"
+            choice = data["choices"][0]
+            return choice["message"]["content"] or "", u["prompt_tokens"], u["completion_tokens"], choice["finish_reason"] != "stop"
         except urllib.error.HTTPError as e:
             if e.code not in (408, 409, 429, 500, 502, 503, 529) or wait is None:
                 raise SystemExit(f"{e.code} {e.read().decode(errors='replace')[:400]}")
@@ -208,6 +230,9 @@ def main():
     a.add_argument("--check", action="store_true")
     a.add_argument("--show", action="store_true")
     a.add_argument("--out", default="answers.jsonl")
+    a.add_argument("--effort")
+    a.add_argument("--budget", type=float, default=1.0, help="dollars; no new call starts beyond them")
+    a.add_argument("--price", type=float, nargs=2, default=(0.10, 0.50), help="dollars per million tokens, in and out")
     o = a.parse_args()
     if o.check:
         return check()
@@ -216,21 +241,29 @@ def main():
             for shape in SHAPES:
                 print(f"--- {case['id']} / {shape}\n{Conversation(case, shape, 0).messages()[1]['content']}\n")
         return
-    if not o.model or not os.environ.get("OPENAI_API_KEY"):
-        a.error("a model and OPENAI_API_KEY are needed")
+    key = "ANTHROPIC_API_KEY" if (o.model or "").startswith("claude") else "OPENAI_API_KEY"
+    if not o.model or not os.environ.get(key):
+        a.error(f"a model and {key} are needed")
     jobs = [(case, shape, seed) for seed in range(o.runs) for case in CASES for shape in SHAPES]
+
+    spent = [0.0]
 
     def one(job):
         case, shape, seed = job
+        if spent[0] >= o.budget:
+            return None
         c = Conversation(case, shape, seed)
-        answer, usage = call(o.model, c.messages())
+        answer, tokens_in, tokens_out, cut = call(o.model, c.messages(), o.effort)
+        spent[0] += (tokens_in * o.price[0] + tokens_out * o.price[1]) / 1e6
         text, right, altered = c.judge(answer)
         return dict(model=o.model, case=case["id"], shape=shape, seed=seed, right=right, altered=altered, answer=answer, restored=text,
-                    want=[c.plain(w) for w in case["want"]], tokens_in=usage.get("prompt_tokens", 0), tokens_out=usage.get("completion_tokens", 0))
+                    want=[c.plain(w) for w in case["want"]], tokens_in=tokens_in, tokens_out=tokens_out, cut=cut)
 
     with ThreadPoolExecutor(8) as pool:
         rows = []
         for r in pool.map(one, jobs):
+            if r is None:
+                continue
             rows.append(r)
             print(f"\r{len(rows)}/{len(jobs)}", end="", file=sys.stderr)
     print(file=sys.stderr)
@@ -240,6 +273,9 @@ def main():
         print(f"{case['id']:32}" + "".join(f"{sum(r['right'] for r in rows if r['case'] == case['id'] and r['shape'] == s):>14}/{o.runs}" for s in SHAPES))
     for name, key in (("TOTAL right", "right"), ("answers with an altered token", "altered")):
         print(f"{name:32}" + "".join(f"{sum(r[key] for r in rows if r['shape'] == s):>17}" for s in SHAPES))
+    if len(rows) < len(jobs):
+        print(f"STOPPED by the budget: {len(rows)} calls of {len(jobs)}, the table is not complete")
+    print(f"cut or refused answers: {sum(r['cut'] for r in rows)}; cost: ${spent[0]:.3f}")
     print(f"tokens: {sum(r['tokens_in'] for r in rows)} in, {sum(r['tokens_out'] for r in rows)} out; answers in {o.out}")
 
 
