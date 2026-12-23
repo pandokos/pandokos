@@ -211,7 +211,7 @@ func TestNoFormattedBodies(t *testing.T) {
 			}
 			for _, arg := range call.Args {
 				ast.Inspect(arg, func(n ast.Node) bool {
-					if id, ok := n.(*ast.Ident); ok {
+					if id, ok := n.(*ast.Ident); ok && id.Name != "context" { // the package "context" holds "text"
 						for _, bad := range []string{"body", "raw", "payload", "message", "text"} {
 							if strings.Contains(strings.ToLower(id.Name), bad) {
 								t.Errorf("%s: %s.%s with %q", fset.Position(call.Pos()), pkg.Name, fn.Sel.Name, id.Name)

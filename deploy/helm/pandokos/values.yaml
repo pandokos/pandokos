@@ -14,6 +14,33 @@ image:
   # Kubernetes image pull policy.
   pullPolicy: IfNotPresent
 
+# The recognizer of personal data (docs/operations/recognizer.md), off by default. When enabled it runs as a
+# sidecar of the pods that serve the gateway (gateway, or single), which reach it on the loopback address. One
+# recognizer elsewhere is configuration instead: config.pseudonymization.recognizer, over https.
+recognizer:
+  # Add the sidecar. The chart then sets pseudonymization.recognizer.address. With topology split the chart
+  # refuses every other config.pseudonymization.recognizer key: the pods without the sidecar would not start.
+  enabled: false
+  image:
+    # Image repository.
+    repository: ghcr.io/pandokos/pandokos-recognizer
+    # Image tag; empty means the chart's appVersion.
+    tag: ""
+    # Image digest (sha256:...); when set it is used instead of the tag.
+    digest: ""
+    # Kubernetes image pull policy.
+    pullPolicy: IfNotPresent
+  # Resources of the sidecar. No CPU limit; each gateway pod loads the model once.
+  resources:
+    requests:
+      cpu: "1"
+      memory: 600Mi
+    limits:
+      memory: 600Mi
+  # Variables of the recognizer: RECOGNIZER_THREADS, RECOGNIZER_QUEUE, RECOGNIZER_PART_CHARS and
+  # RECOGNIZER_PART_OVERLAP. Its addresses are the chart's.
+  env: {}
+
 # Secrets that hold registry credentials, as a list of {name: <secret>}.
 imagePullSecrets: []
 

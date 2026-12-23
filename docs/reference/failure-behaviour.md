@@ -208,6 +208,7 @@ its roles (`serve --role`); a process without the flag has the three roles and s
 | Counter store fallback: deferred settles, per-instance counters when degraded | gateway | Per instance by design: it holds what this instance could not settle | `TestFallbackAllow` |
 | Notification listener | gateway | Per instance by design: each hears every notification | `TestRevocationAcrossReplicas`, `TestCacheInvalidationAcrossReplicas` |
 | Key service token renewal | every role | Per instance: each holds its own token | none needed (each instance holds its own token) |
+| Recognizer probe | every process with the role `gateway` or `admin` (with `pseudonymization.recognizer.address`) | Per instance: each asks its recognizer every 30 seconds and reports what it sees; no readiness check depends on it | `TestRecognizerProbe` |
 | Schema watch | every role | Per instance: each looks at the ledger by itself, every 5 seconds | `TestRollingUpgradeWithTraffic` |
 | cell-pin-check | every role | Per instance: each counts the tenants of the database by itself, every 60 seconds, and a pinned cell turns not ready while it finds another tenant | `TestPinCheckWhileRunning` |
 | Bootstrap-key warning | admin | Read-only; each instance logs | none needed (stated) |

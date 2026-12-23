@@ -271,6 +271,18 @@ func registerSources(k *maker, o MetricsOptions) {
 		}, deliveries, dead, expired, dests, lag, passes)
 	}
 
+	if s.Recognizer != nil {
+		up := k.int64ObservableGauge(nameRecognizerUp)
+		register(func(_ context.Context, ob metric.Observer) error {
+			var u int64
+			if s.Recognizer().Up {
+				u = 1
+			}
+			ob.ObserveInt64(up, u)
+			return nil
+		}, up)
+	}
+
 	if s.KeyProvider != nil {
 		requests := k.int64ObservableCounter("pandokos.vault.provider.requests")
 		up := k.int64ObservableGauge("pandokos.vault.provider.up")

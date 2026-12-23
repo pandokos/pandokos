@@ -187,6 +187,14 @@ replaced by `_`.
 | `tenancy.cell_name` | `PANDOKOS_TENANCY_CELL_NAME` | name | none | A name for the cell: 1 to 63 lower-case letters, digits and hyphens. Written in the start line, in the manifest of a move and in the audit rows of a move; in no metric and no span ([cells guide](cells.md)) | `installation` |
 | `listeners.inference.tls.request_client_certificate` | `PANDOKOS_LISTENERS_INFERENCE_TLS_REQUEST_CLIENT_CERTIFICATE` | boolean | `false` | The inference listener requests a client certificate and requires none, so that tokens bound to one (RFC 8705) can be accepted; needs `cert_file` and `key_file` of the same listener; `serve` only ([certificate-bound tokens guide](certificate-bound-tokens.md)) | `installation` |
 | `listeners.admin.tls.request_client_certificate` | `PANDOKOS_LISTENERS_ADMIN_TLS_REQUEST_CLIENT_CERTIFICATE` | boolean | `false` | The administration listener requests a client certificate and requires none, so that tokens bound to one (RFC 8705) can be accepted there; needs `cert_file` and `key_file` of the same listener, `tokens.enabled` and `tokens.admin_listener`; `serve` only ([certificate-bound tokens guide](certificate-bound-tokens.md)) | `installation` |
+| `pseudonymization.recognizer.address` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS` | URL | none | Address of the recognizer of personal data: `http` or `https`, a host and an optional port. Empty: there is no recognizer, and nothing of it is started. Set it for the processes with the role `gateway` or `admin`. `serve` only | `installation` |
+| `pseudonymization.recognizer.local_networks` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_LOCAL_NETWORKS` | list | none | Networks in CIDR notation, separated by commas in the environment, on the same host, on which the recognizer may be reached over `http` besides loopback. `serve` only | `installation` |
+| `pseudonymization.recognizer.tls.ca_file` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_TLS_CA_FILE` | path | none | PEM file with the only certificate authorities trusted for the recognizer; `https` only. Without it the roots that Pandokos trusts for outbound connections. `serve` only | `installation` |
+| `pseudonymization.recognizer.tls.client_cert_file` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_TLS_CLIENT_CERT_FILE` | path | none | PEM file with the client certificate shown to the recognizer; required with `https`, refused with `http`. `serve` only | `installation` |
+| `pseudonymization.recognizer.tls.client_key_file` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_TLS_CLIENT_KEY_FILE` | path | none | PEM file with the private key of the client certificate; required with `https`, refused with `http`. `serve` only | `installation` |
+| `pseudonymization.recognizer.request_timeout` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_REQUEST_TIMEOUT` | duration | `10s` | Time allowed to one request to the recognizer, connection included (100ms to 120s). `serve` only | `installation` |
+| `pseudonymization.recognizer.max_request_bytes` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MAX_REQUEST_BYTES` | integer | `262144` | Largest body of a request sent to the recognizer; a larger one is refused before anything is sent (1024 to 1048576). `serve` only | `installation` |
+| `pseudonymization.recognizer.model_digest` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST` | string | none | When set, the only model accepted: `sha256:` and 64 hexadecimal digits. `serve` only | `installation` |
 | `pricing.import_at_start` | `PANDOKOS_PRICING_IMPORT_AT_START` | boolean | `true` | Import the embedded price snapshot when `serve` starts, unless an identical or a newer import exists ([catalogue guide](catalogue.md)) | `installation` |
 | `pricing.default_currency` | `PANDOKOS_PRICING_DEFAULT_CURRENCY` | ISO 4217 code | `USD` | The currency in which the costs of the tenants that have not chosen an active currency are computed, and in which their cost budgets apply; three capital letters. It must be the same on every instance, like `limits.time_zone`, and set before the first start of a release that has tenant price lists if your prices and budgets are not in USD ([database guide](database.md), section 17). It takes effect at restart, for every such tenant at once ([catalogue guide](catalogue.md), section 7) | `installation` |
 | `pricing.refresh.enabled` | `PANDOKOS_PRICING_REFRESH_ENABLED` | boolean | `false` | Download the price dataset periodically: an outbound request to `pricing.refresh.url` | `installation` |
@@ -270,6 +278,7 @@ required and read:
 | `database.gateway.password_file`, `database.worker.password_file` | required, read | not read | not read |
 | `database.admin.password_file` | required, read | not read | required, read |
 | `database.owner.password_file` | **not read**, set or not; the file may be absent | required, read | not read |
+| `pseudonymization.recognizer.tls.*` files | read with an `https` address, by the roles `gateway` and `admin` | not read | not read |
 | listener certificate and key files | checked and loaded | format rules only, files not opened | format rules only, files not opened |
 
 So the owner's password file needs to exist only where `migrate` runs, and `serve` never has the
@@ -286,6 +295,7 @@ secrets of its roles are required and read:
 | `listeners.inference.tls.cert_file` and `key_file` | `gateway` |
 | `listeners.admin.tls.cert_file` and `key_file`, `auth.oidc.client_secret_file` | `admin` |
 | `limits.store.valkey.password_file` and the Sentinel's | `gateway` or `worker` (with `limits.store.kind: valkey`) |
+| `pseudonymization.recognizer.tls.*` files | `gateway` or `admin` (with an `https` address) |
 | the key-encryption key, `vault.kek.transit.*`, `telemetry.otlp.headers_file` | any role |
 
 ## Secret files
@@ -394,6 +404,10 @@ All problems are reported together, not only the first. Each is attached to a ke
 | V1: `limits.store.kind` of a process with `gateway` and without `worker` | must be `valkey`: `a gateway without the worker role needs the shared counter store` |
 | V4: `listeners.health.metrics_token_file` | when set, a readable file whose content, trimmed, is at least 32 bytes; a problem names the key and never the content |
 | `tokens.jwks.max_stale` | at least twice `tokens.jwks.refresh_interval`, at most 72h |
+| `pseudonymization.recognizer.address` | `http` or `https`, a host and an optional port, no user information, path, query or fragment. Any other `pseudonymization.recognizer.*` key set without an address, at a value that is not its default, is refused; `serve` only |
+| `pseudonymization.recognizer.local_networks` | each a network in CIDR notation; a connection over `http` is accepted only to a loopback address or inside one of them |
+| `pseudonymization.recognizer.tls.*` | with `https`, `client_cert_file` and `client_key_file` are required, readable and a valid pair, and `ca_file`, when set, a readable PEM file with at least one certificate; with `http` the three are refused; no message quotes a path |
+| `pseudonymization.recognizer.request_timeout`, `.max_request_bytes`, `.model_digest` | 100ms to 120s; 1024 to 1048576; empty, or `sha256:` and 64 hexadecimal digits |
 
 ## Warnings
 

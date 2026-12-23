@@ -87,7 +87,13 @@ func TestRecognizerSidecar(t *testing.T) {
 			if image := str(side, "image"); !strings.HasPrefix(image, "ghcr.io/pandokos/pandokos-recognizer:") {
 				t.Errorf("image %q", image)
 			}
-			for probe, path := range map[string]string{"startupProbe": "", "livenessProbe": "/healthz", "readinessProbe": "/readyz"} {
+			// A probe that a loading or failing recognizer does not pass would take the gateway out of service with it.
+			for _, probe := range []string{"startupProbe", "readinessProbe"} {
+				if mapAt(side, probe) != nil {
+					t.Errorf("the sidecar has a %s", probe)
+				}
+			}
+			for probe, path := range map[string]string{"livenessProbe": "/healthz"} {
 				got := mapAt(side, probe, "httpGet")
 				port := got["port"]
 				if name, ok := port.(string); ok {
