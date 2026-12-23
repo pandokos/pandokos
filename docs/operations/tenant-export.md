@@ -13,7 +13,7 @@ which keeps the identifiers, the keys and the audit chain and is an operator's t
 ## 1. Who runs it
 
 The tenant runs it, with a key or a session that holds **every read permission** of the tenant (the
-`owner` role does). It reads the administration API only, so it holds what the tenant may read and nothing
+`owner` role does), `connection:read` and `connection_call:read` among them, even when the tenant has no connection. It reads the administration API only, so it holds what the tenant may read and nothing
 else: no secret of a credential (VLT-04), no secret of a key, no password hash, no session token, nothing of
 another tenant. The platform cannot make the export for a tenant, because the platform reads no usage
 ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)), and a suspended tenant reads nothing (TEN-10): **take
@@ -48,6 +48,8 @@ mode 0600.
 | `limits.ndjson`, `platform_limits.ndjson`, `limit_events.ndjson` | rules, the ceilings of the organization that apply (the file keeps its name `platform_limits.ndjson`), limit events | `listLimits`, `listTenantOrganizationLimits`, `listLimitEvents` |
 | `price_list_versions.ndjson` | every version of every price list with its rates | `listPriceListVersions` |
 | `members.ndjson`, `roles.ndjson`, `support_actions.ndjson` | members with their roles, custom roles, support actions | `listMembers`, `listRoles`, `listSupportActions` |
+| `connections.ndjson` | the connections of the credential broker with their access lists, and the metadata of the credential and of the grant: never a secret or a ciphertext | `listConnections` |
+| `connection_calls.ndjson` | every record of a brokered call that the retention kept, newest first | `listConnectionCalls` |
 | `usage_records.ndjson` | the ledger, oldest first (`certificate_bound` is absent for a request that was not authenticated by a token) | `exportUsageRecords`, in windows of 31 days from `--usage-from` (default 60 months ago) to the time of the export |
 | `audit_events.ndjson` | the audit log from its anchor to the head named in the manifest | `getAuditHead`, `exportAuditEvents` |
 

@@ -3,6 +3,7 @@ package credentialbroker
 import (
 	"io/fs"
 	"net/netip"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
@@ -27,6 +28,8 @@ type Options struct {
 	PrivateNetworks []netip.Prefix
 	// RedirectURI is where a consent returns (config.CredentialBroker.RedirectURI); empty, no consent can be started.
 	RedirectURI string
+	// CallRecordRetention is credential-broker.call.record_retention: how long the records of calls are kept.
+	CallRecordRetention time.Duration
 }
 
 type broker struct{ o Options }
@@ -42,9 +45,11 @@ func (*broker) Tables() []string {
 	return []string{"connection", "connection_call", "connection_consent", "connection_credential", "connection_grant",
 		"connection_revocation", "connection_service_account", "organization_oauth_application"}
 }
-func (*broker) EventTypes() []outbox.EventType   { return outbox.ReadTypes(events.FS) }
-func (*broker) Sections() []declare.Section      { return cbdeclare.Sections() }
-func (*broker) ExportKinds() []tenantexport.Kind { return nil }
+func (*broker) EventTypes() []outbox.EventType { return outbox.ReadTypes(events.FS) }
+func (*broker) Sections() []declare.Section    { return cbdeclare.Sections() }
+func (*broker) ExportKinds() []tenantexport.Kind {
+	return append([]tenantexport.Kind(nil), exportKinds...)
+}
 func (*broker) Lifecycle() module.Lifecycle {
 	return module.Lifecycle{Erase: erase, Move: movePart()}
 }
@@ -55,6 +60,8 @@ func (b *broker) Register(k module.Kernel, r module.Registrar) error {
 	if db := k.DB[module.RoleWorker]; db != nil {
 		job := hygiene{db: db, log: k.Logger}
 		r.Job(module.RoleWorker, "Connection hygiene", job.run)
+		records := &callRetention{db: db, log: k.Logger, keep: b.o.CallRecordRetention}
+		r.Job(module.RoleWorker, "Connection call retention", records.Run)
 	}
 	if k.Admin == nil {
 		return nil

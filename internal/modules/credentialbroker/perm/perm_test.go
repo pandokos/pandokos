@@ -24,8 +24,8 @@ var holders = []struct {
 	{"connection:use", 1160, []string{"owner", "tenant-admin", "connection-user"}},
 }
 
-// T-1653: seven permissions with owner credential-broker and their ranks, five of the scope tenant (the two of
-// the organization in TestApplicationPermissions); the built-in roles of
+// T-1653: twelve permissions with owner credential-broker and their ranks, five of the scope tenant of 15.1 and
+// 15.2 (the others in TestApplicationPermissions and TestRecordAndOversightPermissions); the built-in roles of
 // section 5.6 exactly; no organization key, platform key or platform user is allowed any of them.
 func TestConnectionPermissions(t *testing.T) {
 	var names []string
@@ -33,7 +33,8 @@ func TestConnectionPermissions(t *testing.T) {
 		names = append(names, p.Name)
 	}
 	if want := []string{"connection:read", "connection:write", "connection:rotate", "connection:delete", "connection:use",
-		"organization_oauth_application:read", "organization_oauth_application:write"}; !slices.Equal(names, want) {
+		"organization_oauth_application:read", "organization_oauth_application:write",
+		"connection_call:read", "tenant_connection:read", "tenant_connection:revoke", "organization_connection:read", "organization_connection:revoke"}; !slices.Equal(names, want) {
 		t.Errorf("perm.All() is %v, want %v", names, want)
 	}
 
@@ -126,6 +127,48 @@ func TestApplicationPermissions(t *testing.T) {
 		slices.Sort(got)
 		if !slices.Equal(got, w.roles) {
 			t.Errorf("%s is held by %v, want %v", w.name, got, w.roles)
+		}
+	}
+}
+
+// The permission of the records of calls and the four of the oversight (sprint 15.4, section 5.8): their scopes,
+// ranks and built-in roles; the platform's two read or change one tenant, and none gives the use of a connection.
+func TestRecordAndOversightPermissions(t *testing.T) {
+	for _, w := range []struct {
+		name     string
+		scope    authz.Scope
+		inTenant bool
+		rank     int
+		roles    []string
+	}{
+		{"connection_call:read", authz.ScopeTenant, false, 1190, []string{"auditor", "credential-manager", "owner", "read-only", "tenant-admin"}},
+		{"tenant_connection:read", authz.ScopePlatform, true, 1200, []string{"platform-admin", "platform-auditor"}},
+		{"tenant_connection:revoke", authz.ScopePlatform, true, 1210, []string{"platform-admin"}},
+		{"organization_connection:read", authz.ScopeOrganization, false, 1220, []string{"organization-admin", "organization-auditor"}},
+		{"organization_connection:revoke", authz.ScopeOrganization, false, 1230, []string{"organization-admin"}},
+	} {
+		p, ok := authz.Lookup(w.name)
+		if !ok {
+			t.Errorf("%s is not registered", w.name)
+			continue
+		}
+		if p.Owner != "credential-broker" || p.Scope != w.scope || p.InTenant != w.inTenant || p.Rank != w.rank || p.Description == "" {
+			t.Errorf("%s: owner %q, scope %s, in tenant %v, rank %d", w.name, p.Owner, p.Scope, p.InTenant, p.Rank)
+		}
+		var got []string
+		for _, r := range authz.Roles() {
+			if slices.Contains(r.Permissions, w.name) {
+				got = append(got, r.Name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, w.roles) {
+			t.Errorf("%s is held by %v, want %v", w.name, got, w.roles)
+		}
+	}
+	for _, r := range authz.Roles() {
+		if r.Scope != authz.ScopeTenant && slices.Contains(r.Permissions, "connection:use") {
+			t.Errorf("the %s role %s holds connection:use", r.Scope, r.Name)
 		}
 	}
 }

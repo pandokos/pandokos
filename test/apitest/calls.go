@@ -316,6 +316,13 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"reason": "test"}
 	case "listConnections", "getConnection", "deleteConnection", "revokeConnectionCredential":
 		// Sprint 15.1: the reads and the removals of connections and of their credentials.
+	case "listConnectionCalls":
+		// Sprint 15.4: the records of calls.
+	case "listTenantConnections", "getTenantConnection", "listOrganizationTenantConnections", "getOrganizationTenantConnection",
+		"listOrganizationOAuthApplicationConnections":
+		// Sprint 15.4: the reads of the oversight and the connections of an application.
+	case "disableTenantConnection", "revokeTenantConnection", "disableOrganizationTenantConnection", "revokeOrganizationTenantConnection":
+		body = map[string]any{"reason": "test"}
 	case "listTenantOAuthApplications", "listOrganizationOAuthApplications", "getOrganizationOAuthApplication", "deleteOrganizationOAuthApplication":
 		// Sprint 15.3: the reads of OAuth applications, and the removal of one that a refused call leaves alone.
 	case "putOrganizationOAuthApplication":

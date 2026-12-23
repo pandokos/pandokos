@@ -97,6 +97,8 @@ single:
 #     credential-broker:
 #       call:
 #         enabled: true
+# The records of brokered calls are kept this long (default 2160h, 24h to 87600h).
+#         record_retention: 2160h
 # A connection whose credential is renewed has one token request at a time, bounded by this time (default 10s):
 #       oauth:
 #         token_timeout: 10s

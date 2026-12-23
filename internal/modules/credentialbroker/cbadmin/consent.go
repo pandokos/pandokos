@@ -91,6 +91,14 @@ func (s *Server) StartConnectionConsent(ctx context.Context, in adminapi.StartCo
 		if err != nil {
 			return err
 		}
+		// A person must not be sent to consent for a connection that an operator has just stopped.
+		if c.StoppedBy != nil {
+			who := "by the platform"
+			if *c.StoppedBy == byOrganization {
+				who = "by its organization"
+			}
+			return admin.InvalidState("enabled", "the connection was disabled "+who+"; enable it first")
+		}
 		app, err := ses.q.GetTenantOAuthApplication(ctx, *c.ApplicationID)
 		if err != nil {
 			return err

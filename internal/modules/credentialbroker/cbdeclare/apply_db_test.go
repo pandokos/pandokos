@@ -228,3 +228,46 @@ func TestDescriptionInADocument(t *testing.T) {
 		t.Errorf("the description was not cleared: %s", got)
 	}
 }
+
+// T-1850: a connection stopped from outside is not enabled by a document: with "enabled: true", or without the
+// member, the plan has a conflict that says who stopped it, and the apply makes no call.
+func TestStoppedConnectionInADocument(t *testing.T) {
+	t.Parallel()
+	in := newInstallation(t)
+	in.apply(t, in.plan(t, declared))
+	stop := func(by string) {
+		t.Helper()
+		if _, err := in.api.DB.Super(t).Exec(testContext(t), `UPDATE pandokos.connection SET enabled = false, stopped_by = $1,
+			stopped_reason = 'a reason', stopped_at = now() WHERE name = 'crm'`, by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stated := strings.Replace(declared, "  - name: crm\n", "  - name: crm\n    enabled: true\n", 1)
+	for _, by := range []string{"platform", "organization"} {
+		stop(by)
+		before := in.body(t, "/connections/crm")
+		for what, doc := range map[string]string{"enabled": stated, "without the member": declared} {
+			p := in.plan(t, doc)
+			if got, want := lines(p), []string{"conflict connection crm"}; !slices.Equal(got, want) {
+				t.Fatalf("%s, %s: %v, want %v", by, what, got, want)
+			}
+			var text string
+			for _, c := range p.Changes {
+				text += c.Line()
+			}
+			if !strings.Contains(text, by) {
+				t.Errorf("%s, %s: the line does not say who stopped it: %s", by, what, text)
+			}
+			if r := in.apply(t, p); r.Conflicts != 1 {
+				t.Errorf("%s: %d conflicts", what, r.Conflicts)
+			}
+			if after := in.body(t, "/connections/crm"); after != before {
+				t.Errorf("%s: the apply changed the connection: %s", what, after)
+			}
+		}
+		// A document that keeps it disabled says nothing against the stop.
+		if got := lines(in.plan(t, strings.Replace(stated, "enabled: true", "enabled: false", 1))); slices.Contains(got, "conflict connection crm") {
+			t.Errorf("%s, disabled in the document: %v", by, got)
+		}
+	}
+}

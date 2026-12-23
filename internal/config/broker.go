@@ -46,11 +46,13 @@ type CredentialBrokerCall struct {
 	MaxDuration         Duration `yaml:"max_duration"` // the whole call
 	MaxRequestBodyBytes int64    `yaml:"max_request_body_bytes"`
 	MaxConcurrent       int      `yaml:"max_concurrent"` // calls in flight in one instance
+	// RecordRetention is how long the worker keeps the records of calls.
+	RecordRetention Duration `yaml:"record_retention"`
 }
 
 func defaultBrokerCall() CredentialBrokerCall {
 	return CredentialBrokerCall{Timeout: Duration(time.Minute), MaxDuration: Duration(5 * time.Minute),
-		MaxRequestBodyBytes: 10 << 20, MaxConcurrent: 128}
+		MaxRequestBodyBytes: 10 << 20, MaxConcurrent: 128, RecordRetention: Duration(2160 * time.Hour)}
 }
 
 func defaultBrokerOAuth() CredentialBrokerOAuth {
@@ -78,6 +80,8 @@ func brokerKeys() []keyDef {
 			}),
 		serveDef("credential-broker.call.max_concurrent", "integer", "128", "Brokered calls in flight in one instance, above which a call gets 503; 1 to 10000",
 			setInt(func(c *Config) *int { return &c.CredentialBroker.Call.MaxConcurrent })),
+		serveDef("credential-broker.call.record_retention", "duration", "2160h", "How long the records of brokered calls are kept, after which the worker removes them; 24h to 87600h, whole hours",
+			setDuration(func(c *Config) *Duration { return &c.CredentialBroker.Call.RecordRetention })),
 		serveDef("credential-broker.oauth.token_timeout", "duration", "10s", "Time allowed to one token request of a connection whose credential is renewed; 1s to 60s",
 			setDuration(func(c *Config) *Duration { return &c.CredentialBroker.OAuth.TokenTimeout })),
 		serveDef("credential-broker.oauth.public_origin", "URL", "", "Origin at which browsers reach the data plane, https://host[:port], or http:// with a loopback host; the address of the return of a consent, registered at providers, is made of it; empty means no consent can be started",
@@ -127,6 +131,12 @@ func validateBrokerCall(c *CredentialBrokerCall) []Problem {
 	}
 	if c.MaxConcurrent < 1 || c.MaxConcurrent > 10000 {
 		add("max_concurrent", "must be between 1 and 10000")
+	}
+	switch d := time.Duration(c.RecordRetention); {
+	case d < 24*time.Hour || d > 87600*time.Hour:
+		add("record_retention", "must be between 24h and 87600h")
+	case d%time.Hour != 0:
+		add("record_retention", "must be a whole number of hours")
 	}
 	return ps
 }

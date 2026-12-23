@@ -126,6 +126,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `provider` | string | The provider named by the route. |
 | `queued` | integer | Records waiting in the ledger buffer. |
 | `reason` | string | A closed word that says why. |
+| `records` | integer | Records of brokered calls that a pass of their retention removed. |
 | `refusal` | string | Why a brokered call was answered that there is no such connection: `unknown` (no connection of that name) or `not_admitted` (the caller may not use it). |
 | `request_id` | string | The request ID of the request the line is about (also the X-Pandokos-Request-Id header). |
 | `retention` | string | How long events are kept, as a duration. |
@@ -855,10 +856,10 @@ One line for each call of the credential broker (`/-/connections/<name>/...` on 
 
 ### `token request`
 
-Level: info; warn when `outcome` is not `ok`
+Level: info, warn
 Fields: `request_id`, `trace_id`, `grant`, `outcome`, `status`, `duration_ms`, `settled`, `rotated`
 
-One line for each token request of a connection whose credential is renewed, written once its result was stored or recorded. `request_id` and `trace_id` are those of the call that asked for the token, or of the return of the consent; a `revocation` request has an ID of its own and no trace; `grant` is `client_credentials`, `authorization_code`, `refresh_token` or `revocation`; `outcome` is `ok` or the class of the failure (`invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`, `invalid_grant`); `status` is the token endpoint's, 0 without an answer; `settled` says whether the database took the result: false when the connection or its client secret changed or another instance had taken over meanwhile, or when the database did not answer. A `refresh_token` line also has `rotated`. It names no tenant, connection, host or client. A renewal that fails: read the class of the connection's `grant.failure` ([connections guide](../operations/connections.md#2a-client-credentials-a-token-that-expires)).
+One line for each token request of a connection whose credential is renewed, written once its result was stored or recorded, at `warn` when `outcome` is not `ok`. `request_id` and `trace_id` are those of the call that asked for the token, or of the return of the consent; a `revocation` request has an ID of its own and no trace; `grant` is `client_credentials`, `authorization_code`, `refresh_token` or `revocation`; `outcome` is `ok` or the class of the failure (`invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`, `invalid_grant`); `status` is the token endpoint's, 0 without an answer; `settled` says whether the database took the result: false when the connection or its client secret changed or another instance had taken over meanwhile, or when the database did not answer. A `refresh_token` line also has `rotated`. It names no tenant, connection, host or client. A renewal that fails: read the class of the connection's `grant.failure` ([connections guide](../operations/connections.md#2a-client-credentials-a-token-that-expires)).
 
 ### `a refused access token cannot be marked`
 
@@ -936,6 +937,20 @@ Level: warn
 Fields: `error`
 
 A pass of the hygiene of consents failed. The next pass, five minutes later, tries again.
+
+### `connection call retention applied`
+
+Level: info
+Fields: `records`
+
+Connection call retention, written by the worker when a pass removed records of brokered calls older than `credential-broker.call.record_retention`; `records` is how many.
+
+### `connection call retention failing`
+
+Level: warn
+Fields: `error_class`, `sqlstate`, `failures`
+
+A pass of the retention failed; it is tried again. Written at most once in a while, with the number of passes that failed in a row.
 
 ### `brokered calls enabled`
 

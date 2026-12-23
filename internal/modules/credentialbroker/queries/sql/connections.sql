@@ -48,7 +48,7 @@ SELECT c.* FROM pandokos.connection c
 
 -- name: UpdateConnection :one
 -- The members that do not change keep their value; the database refuses a new destination while a credential
--- is stored.
+-- is stored. Enabling a connection removes the stop of the platform or of the organization.
 UPDATE pandokos.connection
    SET description = sqlc.arg(description)::text,
        base_url    = sqlc.narg(base_url)::text,
@@ -62,7 +62,10 @@ UPDATE pandokos.connection
        scopes      = sqlc.arg(scopes)::text[],
        enabled     = sqlc.arg(enabled)::boolean,
        use_all     = sqlc.arg(use_all)::boolean,
-       application_id = sqlc.narg(application_id)::uuid
+       application_id = sqlc.narg(application_id)::uuid,
+       stopped_by     = CASE WHEN sqlc.arg(enabled)::boolean THEN NULL ELSE stopped_by END,
+       stopped_reason = CASE WHEN sqlc.arg(enabled)::boolean THEN NULL ELSE stopped_reason END,
+       stopped_at     = CASE WHEN sqlc.arg(enabled)::boolean THEN NULL ELSE stopped_at END
  WHERE id = sqlc.arg(id)::uuid
 RETURNING *;
 

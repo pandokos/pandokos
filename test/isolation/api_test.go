@@ -390,10 +390,20 @@ var platformAndSelf = map[string]string{
 	"putOrganizationSigninProvider":        "organization",
 	"deleteOrganizationSigninProvider":     "organization",
 	// Sprint 15.3: the OAuth applications of an organization.
-	"listOrganizationOAuthApplications":  "organization",
-	"getOrganizationOAuthApplication":    "organization",
-	"putOrganizationOAuthApplication":    "organization",
-	"deleteOrganizationOAuthApplication": "organization",
+	"listOrganizationOAuthApplications": "organization",
+	"getOrganizationOAuthApplication":   "organization",
+	// Sprint 15.4: the oversight of connections and the connections of an application.
+	"listOrganizationOAuthApplicationConnections": "organization",
+	"listOrganizationTenantConnections":           "organization",
+	"getOrganizationTenantConnection":             "organization",
+	"disableOrganizationTenantConnection":         "organization",
+	"revokeOrganizationTenantConnection":          "organization",
+	"listTenantConnections":                       "platform",
+	"getTenantConnection":                         "platform",
+	"disableTenantConnection":                     "platform",
+	"revokeTenantConnection":                      "platform",
+	"putOrganizationOAuthApplication":             "organization",
+	"deleteOrganizationOAuthApplication":          "organization",
 
 	// Sprint 13.2: identity. The platform makes the operations on its own accounts and mappings, on the conversion of an
 	// issuer and on the administrators of an organization; an organization makes those on its accounts, issuers, mappings,
@@ -808,8 +818,8 @@ func TestKeyOfOneTenantCannotAddressAnother(t *testing.T) {
 		}
 		n++
 	}
-	if n != 99 {
-		t.Errorf("%d tenant operations, want 99 (the two of the consent and the list of OAuth applications of sprint 15.3, the seven of sprint 15.1 and the 92 below, less the three of a tenant's token issuers that sprint 13.2 removes: 24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
+	if n != 100 {
+		t.Errorf("%d tenant operations, want 100 (the list of the records of calls of sprint 15.4, the two of the consent and the list of OAuth applications of sprint 15.3, the seven of sprint 15.1 and the 92 below, less the three of a tenant's token issuers that sprint 13.2 removes: 24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
 	}
 	if _, err := c.GetTenant(ctx(t), adminapi.GetTenantInput{Tenant: w.b.tenant.ID}); err == nil {
 		t.Error("a tenant key read a tenant")

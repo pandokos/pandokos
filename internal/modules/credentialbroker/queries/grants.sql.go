@@ -101,6 +101,20 @@ func (q *Queries) DeleteStaleGrant(ctx context.Context, connectionID string) err
 	return err
 }
 
+const discardConnectionGrant = `-- name: DiscardConnectionGrant :one
+DELETE FROM pandokos.connection_grant WHERE connection_id = $1::uuid
+RETURNING (access_id IS NOT NULL OR refresh_id IS NOT NULL)::boolean AS held_token
+`
+
+// The administration, in a tenant where nothing is told to the service: the row as it was deleted says whether it held
+// a token. No row means that there was no grant.
+func (q *Queries) DiscardConnectionGrant(ctx context.Context, connectionID string) (bool, error) {
+	row := q.db.QueryRow(ctx, discardConnectionGrant, connectionID)
+	var held_token bool
+	err := row.Scan(&held_token)
+	return held_token, err
+}
+
 const dropGrantTokens = `-- name: DropGrantTokens :execrows
 UPDATE pandokos.connection_grant g
    SET failure = 'invalid_grant', failed_at = now(), key_version = NULL, access_id = NULL, access_sealed = NULL,
@@ -368,6 +382,19 @@ func (q *Queries) InsertConnectionConsent(ctx context.Context, arg InsertConnect
 	var expires_at time.Time
 	err := row.Scan(&expires_at)
 	return expires_at, err
+}
+
+const isConnectionStopped = `-- name: IsConnectionStopped :one
+SELECT (stopped_by IS NOT NULL)::boolean AS stopped FROM pandokos.connection WHERE id = $1::uuid
+`
+
+// The gateway role, after it stored the tokens of a consent: a stop that committed while the statement that stores
+// them waited for the connection's row is seen by this one.
+func (q *Queries) IsConnectionStopped(ctx context.Context, connectionID string) (bool, error) {
+	row := q.db.QueryRow(ctx, isConnectionStopped, connectionID)
+	var stopped bool
+	err := row.Scan(&stopped)
+	return stopped, err
 }
 
 const isCurrentGrantToken = `-- name: IsCurrentGrantToken :one
@@ -642,6 +669,7 @@ SELECT c.tenant_id, c.id, c.settings_version, $1::integer, $2::integer,
        $6::uuid, $7::bytea, $8::text, now()
   FROM pandokos.connection c
  WHERE c.id = $9::uuid AND c.settings_version = $10::integer
+   AND c.stopped_by IS NULL
 ON CONFLICT (tenant_id, connection_id) DO UPDATE
    SET settings_version = EXCLUDED.settings_version, application_version = EXCLUDED.application_version,
        key_version = EXCLUDED.key_version, access_id = EXCLUDED.access_id, access_sealed = EXCLUDED.access_sealed,
@@ -665,7 +693,7 @@ type StoreConsentGrantParams struct {
 }
 
 // The tokens of a completed consent replace the grant and any lease on it, where the connection is still at the
-// version the consent was started at.
+// version the consent was started at and is not stopped from outside the tenant.
 func (q *Queries) StoreConsentGrant(ctx context.Context, arg StoreConsentGrantParams) (int64, error) {
 	result, err := q.db.Exec(ctx, storeConsentGrant,
 		arg.ApplicationVersion,

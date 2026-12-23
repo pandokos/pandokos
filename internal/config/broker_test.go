@@ -148,8 +148,8 @@ func TestBrokerPrivateNetworks(t *testing.T) {
 				}
 			}
 		}
-		if hyphens != 8 {
-			t.Errorf("%d keys with a hyphen, want 8", hyphens)
+		if hyphens != 9 {
+			t.Errorf("%d keys with a hyphen, want 9", hyphens)
 		}
 	})
 }
@@ -375,5 +375,82 @@ func TestBrokerPublicOriginKey(t *testing.T) {
 	cfg, err := load("PANDOKOS_AUTH_PUBLIC_ORIGIN=https://admin.example.test")
 	if err != nil || cfg.CredentialBroker.RedirectURI() != "" {
 		t.Errorf("the origin of the administration was taken: %v", err)
+	}
+}
+
+// T-1839: how long the records of calls are kept: the variable, the default, the bounds in whole hours, and that
+// only serve reads it.
+func TestBrokerRecordRetentionKey(t *testing.T) {
+	const name, variable = "credential-broker.call.record_retention", "PANDOKOS_CREDENTIAL_BROKER_CALL_RECORD_RETENTION"
+	found := false
+	for _, k := range Keys() {
+		if k.Name != name {
+			continue
+		}
+		found = true
+		if k.Env != variable || k.Type != "duration" || k.Description == "" || k.Scope != ScopeInstallation {
+			t.Errorf("the key is %+v", k)
+		}
+		if d, err := time.ParseDuration(k.Default); err != nil || d != 2160*time.Hour {
+			t.Errorf("the default is %q, want 2160h", k.Default)
+		}
+	}
+	if !found {
+		t.Fatalf("Keys() has no %s", name)
+	}
+	if _, ok := Fingerprint(Defaults())[name]; !ok {
+		t.Error("no fingerprint entry")
+	}
+	value := func(c *Config) time.Duration {
+		t.Helper()
+		v, ok := flatten(reflect.ValueOf(c), "", map[string]string{})[name]
+		if !ok {
+			t.Fatalf("the configuration has no %s", name)
+		}
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			t.Fatalf("%q: %v", v, err)
+		}
+		return d
+	}
+	if got := value(Defaults()); got != 2160*time.Hour {
+		t.Errorf("default %v", got)
+	}
+	for _, c := range []struct {
+		value string
+		want  time.Duration // 0: refused
+	}{{"24h", 24 * time.Hour}, {"87600h", 87600 * time.Hour}, {"48h", 48 * time.Hour}, {"23h", 0}, {"87601h", 0}, {"25h30m", 0}, {"90m", 0}, {"0s", 0}, {"-24h", 0}, {"a week", 0}} {
+		for _, fromFile := range []bool{false, true} {
+			src := validSource(t)
+			if fromFile {
+				src.File = writeFile(t, "credential-broker:\n  call:\n    record_retention: \""+c.value+"\"\n")
+			} else {
+				src.Environ = append(src.Environ, variable+"="+c.value)
+			}
+			cfg, _, err := Load(src)
+			under := name
+			if fromFile && c.value == "a week" {
+				under = "file"
+			}
+			switch {
+			case c.want == 0:
+				if !hasProblem(err, under) {
+					t.Errorf("%q, file %v: want a problem under the key, got %v", c.value, fromFile, err)
+				}
+			case err != nil:
+				t.Errorf("%q, file %v: %v", c.value, fromFile, err)
+			case value(cfg) != c.want:
+				t.Errorf("%q, file %v: %v", c.value, fromFile, value(cfg))
+			}
+		}
+	}
+	// Only serve reads it: the other commands do not check what they do not read.
+	for _, purpose := range []Purpose{PurposeMigrate, PurposeInit} {
+		src := validMigrateSource(t)
+		src.Purpose = purpose
+		src.Environ = append(src.Environ, variable+"=1h")
+		if _, _, err := Load(src); hasProblem(err, name) {
+			t.Errorf("purpose %v reports the key: %v", purpose, err)
+		}
 	}
 }

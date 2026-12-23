@@ -257,3 +257,6 @@ Those of each decision. **The tenant obtaining tokens itself** and writing them 
 client secret in the tenant's program, which is what the broker exists to avoid. **The return on the administration
 listener** would make the administration role open a secret. **A job that renews and checks every consent** keeps
 asking for connections that nobody calls.
+## History
+
+- 2026-12-23: sprint 15.4 ([ADR 0101](0101-records-export-and-oversight-of-connections.md)) builds what this record left to it: the grant's metadata in the export, the check of the tokens at a move, the organization's declarative member and view of the connections that use an application, and the proofs against a real authorization server. A consent whose return meets a connection stopped from outside stores nothing.

@@ -52,6 +52,10 @@ fi
 : "${PANDOKOS_TEST_IDP_KEYCLOAK_ADMIN_PASSWORD:=$(secret)}"
 : "${PANDOKOS_TEST_IDP_KEYCLOAK_ORG_SECRET:=$(secret)}"
 : "${PANDOKOS_TEST_IDP_AUTHENTIK_ORG_PASSWORD:=$(secret)}"
+: "${PANDOKOS_TEST_IDP_BROKER_WEB_PROOF:=$(secret)}"
+: "${PANDOKOS_TEST_IDP_BROKER_SERVICE_PROOF:=$(secret)}"
+: "${PANDOKOS_TEST_IDP_BROKER_RESOURCE_PROOF:=$(secret)}"
+: "${PANDOKOS_TEST_IDP_BROKER_PERSON_PROOF:=$(secret)}"
 : "${PANDOKOS_TEST_IDP_HYDRA_SECRET_TENANT:=$(secret)}"
 : "${PANDOKOS_TEST_IDP_HYDRA_SECRET_UNMAPPED:=$(secret)}"
 : "${PANDOKOS_IDP_HYDRA_SYSTEM_SECRET:=$(secret)}"
@@ -102,6 +106,16 @@ export PANDOKOS_TEST_IDP_AUTHENTIK_ORG_PASSWORD PANDOKOS_TEST_IDP_ORIGIN
     -e "s,@ORIGIN@,$PANDOKOS_TEST_IDP_ORIGIN," \
     test/idp/keycloak-realm.json.tmpl > "$dir/keycloak-realm.json")
 chmod 0644 "$dir/keycloak-realm.json" # read by the unprivileged user of the container
+
+# The second realm, of the credential broker's proofs: refresh tokens are replaced on use.
+(umask 077 && sed \
+    -e "s/@WEB_PROOF@/$PANDOKOS_TEST_IDP_BROKER_WEB_PROOF/" \
+    -e "s/@SERVICE_PROOF@/$PANDOKOS_TEST_IDP_BROKER_SERVICE_PROOF/" \
+    -e "s/@RESOURCE_PROOF@/$PANDOKOS_TEST_IDP_BROKER_RESOURCE_PROOF/" \
+    -e "s/@PERSON_PROOF@/$PANDOKOS_TEST_IDP_BROKER_PERSON_PROOF/" \
+    -e "s,@ORIGIN@,$PANDOKOS_TEST_IDP_ORIGIN," \
+    test/idp/keycloak-broker-realm.json.tmpl > "$dir/keycloak-broker-realm.json")
+chmod 0644 "$dir/keycloak-broker-realm.json"
 
 docker compose -f test/idp/compose.yaml up -d --wait
 
@@ -194,6 +208,15 @@ hydra_client unmapped-workload "$PANDOKOS_TEST_IDP_HYDRA_SECRET_UNMAPPED"
     printf 'PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_BOUND=%s\n' "$PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_BOUND"
     printf 'PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_X509=workload-x509\n'
     printf 'PANDOKOS_TEST_IDP_ORIGIN=%s\n' "$PANDOKOS_TEST_IDP_ORIGIN"
+    printf 'PANDOKOS_TEST_IDP_BROKER_ISSUER=https://localhost:%s/realms/pandokos-broker\n' "$PANDOKOS_IDP_KEYCLOAK_PORT"
+    printf 'PANDOKOS_TEST_IDP_BROKER_WEB_ID=broker-web\n'
+    printf 'PANDOKOS_TEST_IDP_BROKER_WEB_PROOF=%s\n' "$PANDOKOS_TEST_IDP_BROKER_WEB_PROOF"
+    printf 'PANDOKOS_TEST_IDP_BROKER_SERVICE_ID=broker-service\n'
+    printf 'PANDOKOS_TEST_IDP_BROKER_SERVICE_PROOF=%s\n' "$PANDOKOS_TEST_IDP_BROKER_SERVICE_PROOF"
+    printf 'PANDOKOS_TEST_IDP_BROKER_RESOURCE_ID=broker-resource\n'
+    printf 'PANDOKOS_TEST_IDP_BROKER_RESOURCE_PROOF=%s\n' "$PANDOKOS_TEST_IDP_BROKER_RESOURCE_PROOF"
+    printf 'PANDOKOS_TEST_IDP_BROKER_PERSON=person\n'
+    printf 'PANDOKOS_TEST_IDP_BROKER_PERSON_PROOF=%s\n' "$PANDOKOS_TEST_IDP_BROKER_PERSON_PROOF"
     printf 'PANDOKOS_TEST_IDP_KEYCLOAK_PEOPLE_CLIENT=pandokos-admin\n'
     printf 'PANDOKOS_TEST_IDP_KEYCLOAK_PEOPLE_SECRET=%s\n' "$PANDOKOS_TEST_IDP_KEYCLOAK_PEOPLE_SECRET"
     printf 'PANDOKOS_TEST_IDP_KEYCLOAK_ALICE_PASSWORD=%s\n' "$PANDOKOS_TEST_IDP_KEYCLOAK_ALICE_PASSWORD"

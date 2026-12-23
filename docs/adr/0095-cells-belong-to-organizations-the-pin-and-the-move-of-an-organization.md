@@ -85,3 +85,4 @@ replaced.
 
 - 2026-12-17: proposed with sprint 13.4.
 - 2026-12-18: accepted by the maintainer after review, for release v0.5.0.
+- 2026-12-23: amended by [ADR 0101](0101-records-export-and-oversight-of-connections.md) (sprint 15.4): the module's part of the move lists the columns of its sealed tables and checks, at `rewrap`, every credential and token it carries. A started consent and a queued revocation stay with the cell; the guides list what to check before an export.

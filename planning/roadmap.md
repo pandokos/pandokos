@@ -124,7 +124,7 @@ flowchart LR
 | 15.1 | Connections | The `credential-broker` module and its tables; connections (address, presentation scheme) and their credentials sealed in the broker's key domain; administration API, permissions, declarative kinds, audit | done |
 | 15.2 | The brokered call | On the data-plane listener: authenticate, authorize the connection, inject the credential, send through the egress guard, answer; errors and timeouts; metrics without secrets | done |
 | 15.3 | Renewing credentials | Connections to APIs that issue expiring tokens (OAuth 2.0, with a person's consent or with the client's own credentials): Pandokos keeps the refresh token sealed and renews the access token itself, one renewal at a time across replicas; a connection whose renewal fails has a readable state and raises an event | done |
-| 15.4 | Lifecycle and proof | Export, deletion and move of a tenant's connections; organization and cell behaviour; end-to-end tests against real HTTP services and an OAuth 2.0 authorization server; operator and user documentation | |
+| 15.4 | Lifecycle and proof | Export, deletion and move of a tenant's connections; organization and cell behaviour; end-to-end tests against real HTTP services and an OAuth 2.0 authorization server; operator and user documentation | done |
 | | **v0.7.0 — Pseudonymization** | | |
 | **16** | **[Pseudonymization](epics/16-pseudonymization/epic.md)** | | |
 | 16.1 | The token vault | The `pseudonymization` module and its token vault: random short tokens, blind index, values encrypted; the direct protect and restore API; the restore permission; retention and erasure of a person's entries; audit without personal values | |

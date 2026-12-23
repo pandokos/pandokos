@@ -463,6 +463,46 @@ func (f *fake) RevokeConnectionConsent(_ context.Context, in adminapi.RevokeConn
 	return &adminapi.ConnectionConsentRevoked{ServiceRevocation: adminapi.ConnectionServiceRevocationQueued}, nil
 }
 
+func (f *fake) ListConnectionCalls(_ context.Context, in adminapi.ListConnectionCallsInput) (*adminapi.ConnectionCallList, error) {
+	f.rec("listConnectionCalls", in)
+	return &adminapi.ConnectionCallList{}, nil
+}
+func (f *fake) ListTenantConnections(_ context.Context, in adminapi.ListTenantConnectionsInput) (*adminapi.ConnectionList, error) {
+	f.rec("listTenantConnections", in)
+	return &adminapi.ConnectionList{}, nil
+}
+func (f *fake) GetTenantConnection(_ context.Context, in adminapi.GetTenantConnectionInput) (*adminapi.Connection, error) {
+	f.rec("getTenantConnection", in)
+	return &adminapi.Connection{}, nil
+}
+func (f *fake) DisableTenantConnection(_ context.Context, in adminapi.DisableTenantConnectionInput) (*adminapi.Connection, error) {
+	f.rec("disableTenantConnection", in)
+	return &adminapi.Connection{}, nil
+}
+func (f *fake) RevokeTenantConnection(_ context.Context, in adminapi.RevokeTenantConnectionInput) (*adminapi.Connection, error) {
+	f.rec("revokeTenantConnection", in)
+	return &adminapi.Connection{}, nil
+}
+func (f *fake) ListOrganizationTenantConnections(_ context.Context, in adminapi.ListOrganizationTenantConnectionsInput) (*adminapi.ConnectionList, error) {
+	f.rec("listOrganizationTenantConnections", in)
+	return &adminapi.ConnectionList{}, nil
+}
+func (f *fake) GetOrganizationTenantConnection(_ context.Context, in adminapi.GetOrganizationTenantConnectionInput) (*adminapi.Connection, error) {
+	f.rec("getOrganizationTenantConnection", in)
+	return &adminapi.Connection{}, nil
+}
+func (f *fake) DisableOrganizationTenantConnection(_ context.Context, in adminapi.DisableOrganizationTenantConnectionInput) (*adminapi.Connection, error) {
+	f.rec("disableOrganizationTenantConnection", in)
+	return &adminapi.Connection{}, nil
+}
+func (f *fake) RevokeOrganizationTenantConnection(_ context.Context, in adminapi.RevokeOrganizationTenantConnectionInput) (*adminapi.Connection, error) {
+	f.rec("revokeOrganizationTenantConnection", in)
+	return &adminapi.Connection{}, nil
+}
+func (f *fake) ListOrganizationOAuthApplicationConnections(_ context.Context, in adminapi.ListOrganizationOAuthApplicationConnectionsInput) (*adminapi.OAuthApplicationConnectionList, error) {
+	f.rec("listOrganizationOAuthApplicationConnections", in)
+	return &adminapi.OAuthApplicationConnectionList{}, nil
+}
 func (f *fake) RevokeConnectionCredential(_ context.Context, in adminapi.RevokeConnectionCredentialInput) (*adminapi.Connection, error) {
 	f.rec("revokeConnectionCredential", in)
 	return &adminapi.Connection{}, nil
@@ -2497,8 +2537,48 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.RevokeConnectionConsentInput{Tenant: tid, Connection: "crm"}
 			add("revokeConnectionConsent", in, func() error { _, err := c.RevokeConnectionConsent(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 283 {
-			t.Fatalf("%d operations, want 283 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3)", len(adminapi.Operations))
+		{
+			in := adminapi.ListConnectionCallsInput{Tenant: tid, Limit: 5, From: "2026-01-01T00:00:00Z", To: "2026-02-01T00:00:00Z", Connection: "crm", ServiceAccount: sid, RequestID: strings.Repeat("a", 32)}
+			add("listConnectionCalls", in, func() error { _, err := c.ListConnectionCalls(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListTenantConnectionsInput{Tenant: tid, Limit: 4, Sort: adminapi.NamedSortName}
+			add("listTenantConnections", in, func() error { _, err := c.ListTenantConnections(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetTenantConnectionInput{Tenant: tid, Connection: "crm"}
+			add("getTenantConnection", in, func() error { _, err := c.GetTenantConnection(ctx, in); return err })
+		}
+		{
+			in := adminapi.DisableTenantConnectionInput{Tenant: tid, Connection: "crm", Body: adminapi.RequiredReason{Reason: "why"}}
+			add("disableTenantConnection", in, func() error { _, err := c.DisableTenantConnection(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeTenantConnectionInput{Tenant: tid, Connection: "crm", Body: adminapi.RequiredReason{Reason: "why"}}
+			add("revokeTenantConnection", in, func() error { _, err := c.RevokeTenantConnection(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationTenantConnectionsInput{Organization: "acme-org", Tenant: tid, Limit: 4, Sort: adminapi.NamedSortName}
+			add("listOrganizationTenantConnections", in, func() error { _, err := c.ListOrganizationTenantConnections(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationTenantConnectionInput{Organization: "acme-org", Tenant: tid, Connection: "crm"}
+			add("getOrganizationTenantConnection", in, func() error { _, err := c.GetOrganizationTenantConnection(ctx, in); return err })
+		}
+		{
+			in := adminapi.DisableOrganizationTenantConnectionInput{Organization: "acme-org", Tenant: tid, Connection: "crm", Body: adminapi.RequiredReason{Reason: "why"}}
+			add("disableOrganizationTenantConnection", in, func() error { _, err := c.DisableOrganizationTenantConnection(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeOrganizationTenantConnectionInput{Organization: "acme-org", Tenant: tid, Connection: "crm", Body: adminapi.RequiredReason{Reason: "why"}}
+			add("revokeOrganizationTenantConnection", in, func() error { _, err := c.RevokeOrganizationTenantConnection(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationOAuthApplicationConnectionsInput{Organization: "acme-org", Name: "crm-app", Limit: 5}
+			add("listOrganizationOAuthApplicationConnections", in, func() error { _, err := c.ListOrganizationOAuthApplicationConnections(ctx, in); return err })
+		}
+		if len(adminapi.Operations) != 293 {
+			t.Fatalf("%d operations, want 293 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

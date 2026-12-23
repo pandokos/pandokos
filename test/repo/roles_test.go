@@ -185,7 +185,7 @@ func TestNoDecisionByRoleName(t *testing.T) {
 		// The gateway's permissions name the roles that hold them (sprint 14.3, section 5.4): a declaration, not a decision.
 		"internal/modules/llmgateway/perm/perm.go": {"RoleCredentialManager": true, "RoleUsageViewer": true, "RoleAuditor": true, "RoleDeveloper": true, "RoleInference": true, "RolePlatformAuditor": true, "RoleOrganizationBilling": true},
 		// The broker's permissions do the same (sprint 15.1, section 5.6).
-		"internal/modules/credentialbroker/perm/perm.go": {"RoleCredentialManager": true, "RoleAuditor": true, "RoleDeveloper": true, "RoleInference": true},
+		"internal/modules/credentialbroker/perm/perm.go": {"RoleCredentialManager": true, "RoleAuditor": true, "RoleDeveloper": true, "RoleInference": true, "RolePlatformAuditor": true},
 	}
 	fset := token.NewFileSet()
 	seen := 0
@@ -265,18 +265,8 @@ func TestNoDecisionByRoleName(t *testing.T) {
 func TestPlatformReadsNoTenantUsage(t *testing.T) {
 	stmts := usageStatements(t)
 	fset := token.NewFileSet()
-	body := map[string]*ast.FuncDecl{}
-	for _, file := range goFiles(t, "internal/kernel/admin", "internal/modules/llmgateway/gwadmin") {
-		f, err := parser.ParseFile(fset, file, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, d := range f.Decls {
-			if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
-				body[fn.Name.Name] = fn
-			}
-		}
-	}
+	sets := handlerBodies(t, fset)
+	var body map[string]*ast.FuncDecl
 	reaches := func(start string) bool {
 		seen := map[string]bool{}
 		var walk func(name string) bool
@@ -315,6 +305,7 @@ func TestPlatformReadsNoTenantUsage(t *testing.T) {
 			continue
 		}
 		handler := strings.ToUpper(op.ID[:1]) + op.ID[1:]
+		body = bodiesOf(sets, handler)
 		if body[handler] == nil {
 			t.Errorf("no handler %s for %s", handler, op.ID)
 			continue

@@ -174,6 +174,10 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 	d.superExec(tb, "populate: connection call", `INSERT INTO pandokos.connection_call (tenant_id, request_id, connection_id, connection_name, actor_id, actor_name, key_id, method)
 		VALUES ($1::uuid, md5($3), $2::uuid, 'pop', $4, 'caller', $5, 'GET')`, id, conn, sfx, sa, keyID)
 
+	// A connection stopped from outside the tenant.
+	d.superExec(tb, "populate: stopped connection", `INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme, enabled, stopped_by, stopped_reason, stopped_at)
+		VALUES ($1::uuid, 'stopped-' || $2, 'https://api.example.test', 'bearer', false, 'platform', 'populated', now())`, id, sfx)
+
 	// Configuration (group C).
 	d.SeedPlatformLimit(tb, &tid, "requests_per_minute", 500)
 	d.superExec(tb, "populate: model grant", `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) SELECT m.id, $1::uuid FROM pandokos.model m WHERE m.name = 'pop-model'`, id)

@@ -37,7 +37,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, environ [
 		"audit", "platform-audit", "metadata-keys", "export", "apply", "kek-version", "tenant-export",
 		"event-destination", "event", "platform-event", "organization", "platform-service-account", "platform-subject-mapping",
 		"organization-service-account", "organization-issuer", "organization-subject-mapping", "organization-user",
-		"organization-support", "organization-credential", "platform":
+		"organization-support", "organization-credential", "tenant-connection", "organization-connection", "platform":
 		return runClient(ctx, args, stdout, stderr, environ)
 	case "organization-move":
 		return runOrganizationMove(ctx, args[1:], stdout, stderr, environ)

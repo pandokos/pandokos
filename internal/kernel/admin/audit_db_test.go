@@ -346,6 +346,25 @@ func (f *fixt) steps(t *testing.T) []step {
 				return []auditRow{f.tenantActor(auditRow{Action: "connection.update", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
 					Detail: map[string]any{"name": "audited-conn", "description": map[string]any{"from": "", "to": "changed"}}}, tid)}
 			}},
+		// Sprint 15.4: the connection is stopped from outside and enabled again by the tenant, which lifts the stop.
+		{"disableTenantConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/tenant-connections/"+tid+"/audited-conn/disable", w.platform, map[string]any{"reason": "abuse report"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				row := f.platActor(auditRow{Action: "connection.disable", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r), Reason: "abuse report",
+					Detail: map[string]any{"name": "audited-conn", "by": "platform"}})
+				row.Log, row.TenantID = "tenant", tid
+				return []auditRow{row}
+			}},
+		{"updateConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "PATCH", "/v1/tenants/"+tid+"/connections/audited-conn", w.adminKey, map[string]any{"enabled": true}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.update", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "enabled": map[string]any{"from": false, "to": true}, "stop_cleared": "platform"}}, tid)}
+			}},
 		{"writeConnectionCredential",
 			func() *apitest.Response {
 				return w.api.Do(t, "PUT", "/v1/tenants/"+tid+"/connections/audited-conn/credential", w.adminKey, map[string]any{"secret": fixtures.CanaryCredential}, nil)
@@ -363,6 +382,16 @@ func (f *fixt) steps(t *testing.T) []step {
 			func(r *apitest.Response) []auditRow {
 				return []auditRow{f.tenantActor(auditRow{Action: "connection_credential.revoke", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
 					Detail: map[string]any{"name": "audited-conn", "fingerprint": conn.Credential.Fingerprint}}, tid)}
+			}},
+		{"revokeTenantConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/tenant-connections/"+tid+"/audited-conn/revoke", w.platform, map[string]any{"reason": "abuse confirmed"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				row := f.platActor(auditRow{Action: "connection.revoke", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r), Reason: "abuse confirmed",
+					Detail: map[string]any{"name": "audited-conn", "by": "platform", "credential_discarded": false}})
+				row.Log, row.TenantID = "tenant", tid
+				return []auditRow{row}
 			}},
 		{"deleteConnection",
 			func() *apitest.Response {
@@ -1114,7 +1143,8 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		c := apitest.CallFor(t, op, params)
 		// The tenant of the fixture is active: it has no deletion (404), and no log kept for a deleted tenant (409).
 		// The webhook and the sign-in provider of the steps are deleted by them (404).
-		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404, "getOrganizationSigninProvider": 404, "getOrganizationOAuthApplication": 404}[op.ID]
+		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404, "getOrganizationSigninProvider": 404, "getOrganizationOAuthApplication": 404,
+			"listOrganizationOAuthApplicationConnections": 404}[op.ID]
 		if want == 0 {
 			want = 200
 		}
@@ -1385,6 +1415,12 @@ func TestAuditIsAtomic(t *testing.T) {
 		},
 		"revokeConnectionCredential": func() *apitest.Response {
 			return api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/atomic-conn/credential", f.w.adminKey, nil, nil)
+		},
+		"disableTenantConnection": func() *apitest.Response {
+			return api.Do(t, "POST", "/v1/tenant-connections/"+tid+"/atomic-conn/disable", api.PlatformKey(), map[string]any{"reason": "atomic"}, nil)
+		},
+		"revokeTenantConnection": func() *apitest.Response {
+			return api.Do(t, "POST", "/v1/tenant-connections/"+tid+"/atomic-conn/revoke", api.PlatformKey(), map[string]any{"reason": "atomic"}, nil)
 		},
 		"updateCredential": func() *apitest.Response {
 			return api.Do(t, "PATCH", "/v1/tenants/"+tid+"/credentials/"+f.spare.ID, f.w.adminKey, map[string]any{"label": "atomic-renamed", "description": "changed"}, nil)

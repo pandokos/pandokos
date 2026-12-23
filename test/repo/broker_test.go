@@ -30,9 +30,10 @@ var (
 	// The functions of the database that a statement of the broker may call.
 	brokerFunctions = []string{"uuid_v7", "tenant_oauth_applications", "tenant_oauth_application", "oauth_application_client",
 		"connection_consent_record", "connection_grant_revoke", "connection_revocation_take",
-		"connection_revocation_finish", "connection_hygiene"}
+		"connection_revocation_finish", "connection_hygiene", "organization_oauth_application_connections"}
 	brokerPermissions = []string{"connection:read", "connection:write", "connection:rotate", "connection:delete", "connection:use",
-		"organization_oauth_application:read", "organization_oauth_application:write"}
+		"organization_oauth_application:read", "organization_oauth_application:write", "connection_call:read",
+		"tenant_connection:read", "tenant_connection:revoke", "organization_connection:read", "organization_connection:revoke"}
 	brokerOperations = map[string]string{
 		"listConnections": "connection:read", "createConnection": "connection:write", "getConnection": "connection:read",
 		"updateConnection": "connection:write", "deleteConnection": "connection:delete",
@@ -41,10 +42,16 @@ var (
 		"listTenantOAuthApplications": "connection:read", "listOrganizationOAuthApplications": "organization_oauth_application:read",
 		"getOrganizationOAuthApplication": "organization_oauth_application:read", "putOrganizationOAuthApplication": "organization_oauth_application:write",
 		"deleteOrganizationOAuthApplication": "organization_oauth_application:write",
+		"listConnectionCalls":                "connection_call:read", "listOrganizationOAuthApplicationConnections": "organization_connection:read",
+		"listTenantConnections": "tenant_connection:read", "getTenantConnection": "tenant_connection:read",
+		"disableTenantConnection": "tenant_connection:revoke", "revokeTenantConnection": "tenant_connection:revoke",
+		"listOrganizationTenantConnections": "organization_connection:read", "getOrganizationTenantConnection": "organization_connection:read",
+		"disableOrganizationTenantConnection": "organization_connection:revoke", "revokeOrganizationTenantConnection": "organization_connection:revoke",
 	}
 	brokerActions = []string{"connection.create", "connection.update", "connection.delete", "connection_credential.write", "connection_credential.revoke",
 		"connection_consent.start", "connection_consent.complete", "connection_consent.revoke", "connection_consent.revoke_service",
-		"organization_oauth_application.create", "organization_oauth_application.update", "organization_oauth_application.delete"}
+		"organization_oauth_application.create", "organization_oauth_application.update", "organization_oauth_application.delete",
+		"connection.disable", "connection.revoke"}
 	brokerSchemes = []string{"api_key_header", "bearer", "basic", "oauth2_client_credentials", "oauth2_authorization_code"}
 )
 
@@ -121,8 +128,8 @@ func TestBrokerStatements(t *testing.T) {
 	if len(queries) == 0 {
 		t.Fatalf("%s/queries/sql has no statement", brokerDir)
 	}
-	if files, _ := filepath.Glob(filepath.Join(root(t), brokerDir, "queries/sql/*.sql")); len(files) != 4 {
-		t.Errorf("%d query files, want 4", len(files))
+	if files, _ := filepath.Glob(filepath.Join(root(t), brokerDir, "queries/sql/*.sql")); len(files) != 5 {
+		t.Errorf("%d query files, want 5", len(files))
 	}
 	named := map[string]bool{}
 	for _, s := range all {
@@ -143,8 +150,8 @@ func TestBrokerStatements(t *testing.T) {
 	}
 }
 
-// TestBrokerMigrations is T-R154: one sequence without a gap over three directories, 0028, 0030, 0032 and 0034 in the broker's and 0029, 0031 and
-// 0033 in the kernel's, and
+// TestBrokerMigrations is T-R154: one sequence without a gap over three directories, 0028, 0030, 0032, 0034 and 0035 in the broker's and 0029, 0031
+// and 0033 in the kernel's, and
 // sqlc.yaml with three entries that share one schema list.
 func TestBrokerMigrations(t *testing.T) {
 	files := contractReadMigrations(t, contractMap(t))
@@ -152,7 +159,7 @@ func TestBrokerMigrations(t *testing.T) {
 	for _, f := range files {
 		versions[f.version] = f.owner + "/" + f.name
 	}
-	for v := 1; v <= 34; v++ {
+	for v := 1; v <= 35; v++ {
 		if versions[v] == "" {
 			t.Errorf("version %d has no file", v)
 		}
@@ -178,6 +185,9 @@ func TestBrokerMigrations(t *testing.T) {
 	if got := versions[34]; got != brokerName+"/0034_oauth_applications.sql" {
 		t.Errorf("version 34 is %q, want %s/0034_oauth_applications.sql", got, brokerName)
 	}
+	if got := versions[35]; got != brokerName+"/0035_connection_lifecycle.sql" {
+		t.Errorf("version 35 is %q, want %s/0035_connection_lifecycle.sql", got, brokerName)
+	}
 	var conf struct {
 		SQL []struct {
 			Schema  []string `yaml:"schema"`
@@ -202,17 +212,20 @@ func TestBrokerMigrations(t *testing.T) {
 	}
 }
 
-// TestBrokerOperations is T-R155: the tag connections is the broker's, its seven operations name the permissions of
-// section 5.7, and the module's server implements exactly them.
+// TestBrokerOperations is T-R155: the tags of connections and of their oversight are the broker's, its operations name
+// their permissions, and the module's server implements exactly them.
 func TestBrokerOperations(t *testing.T) {
 	ops, tagOwner, _ := operationsOfDocument(t)
-	if tagOwner["connections"] != brokerName {
-		t.Errorf("the tag connections has the owner %q", tagOwner["connections"])
+	tags := []string{"connections", "tenant-connections", "organization-connections"}
+	for _, tag := range tags {
+		if tagOwner[tag] != brokerName {
+			t.Errorf("the tag %s has the owner %q", tag, tagOwner[tag])
+		}
 	}
 	got := map[string]string{}
 	for id, op := range ops {
 		if tagOwner[op.Tag] == brokerName {
-			if op.Tag != "connections" {
+			if !slices.Contains(tags, op.Tag) {
 				t.Errorf("%s has the tag %s", id, op.Tag)
 			}
 			got[id] = op.Permission
@@ -248,6 +261,10 @@ func TestBrokerOperations(t *testing.T) {
 		t.Errorf("cbadmin.Server has the methods %v, want %v", have, methods)
 	}
 }
+
+// brokerMoveCheck is the one file of the module that is handed a data key: what the move opens of a bundle,
+// offline, without an unsealer.
+const brokerMoveCheck = brokerDir + "/movecheck.go"
 
 // TestBrokerHandlesOneSecret is T-R156, extended as T-R161 and T-R165: under the module, Reveal is called by
 // connection.CheckSecret, the function of the brokered call that injects the credential and the functions of oauth
@@ -288,6 +305,9 @@ func TestBrokerHandlesOneSecret(t *testing.T) {
 					case "NewUnsealer":
 						unsealers = append(unsealers, filepath.ToSlash(filepath.Dir(rel)))
 					case "NewDataKey", "DataKey":
+						if x.Sel.Name == "DataKey" && filepath.ToSlash(rel) == brokerMoveCheck {
+							break
+						}
 						t.Errorf("%s names a data key (%s)", rel, x.Sel.Name)
 					}
 				case *ast.BasicLit:

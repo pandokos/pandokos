@@ -62,19 +62,22 @@ func TestModuleDeclarations(t *testing.T) {
 	for _, p := range m.Permissions() {
 		perms = append(perms, p.Name)
 	}
-	if len(perms) != 7 {
-		t.Errorf("Permissions() is %v, want the seven of the module", perms)
+	if len(perms) != 12 {
+		t.Errorf("Permissions() is %v, want the twelve of the module", perms)
 	}
 	if n := len(m.EventTypes()); n != 1 {
 		t.Errorf("%d event types, want one", n)
 	}
-	if n := len(m.ExportKinds()); n != 0 {
-		t.Errorf("%d export kinds, want none", n)
+	if n := len(m.ExportKinds()); n != 2 {
+		t.Errorf("%d export kinds, want the connections and the records of their calls", n)
 	}
 	secs := m.Sections()
-	if len(secs) != 1 {
-		t.Errorf("%d sections, want the member connections", len(secs))
+	if len(secs) != 2 {
+		t.Errorf("%d sections, want the members connections and oauth_applications", len(secs))
 	} else {
+		if o := secs[1]; o.Key != "oauth_applications" || o.Kind != declare.KindOrganization || o.Order != 90 || len(o.Steps) != 1 || o.Steps[0].Order != 90 {
+			t.Errorf("the second section is %q of kind %q, order %d, %d steps", o.Key, o.Kind, o.Order, len(o.Steps))
+		}
 		s := secs[0]
 		if s.Key != "connections" || s.Kind != declare.KindTenant || s.Order != 110 || len(s.Steps) != 1 || s.Steps[0].Order != 110 {
 			t.Errorf("the section is %q of kind %q, order %d, %d steps", s.Key, s.Kind, s.Order, len(s.Steps))
@@ -114,7 +117,7 @@ func (r *registrar) Admin(p admin.Part)                             { r.parts = 
 func (r *registrar) Job(module.Role, string, func(context.Context)) { r.jobs++ }
 
 // T-1686: without the admin role the module registers no part and opens nothing, and with the worker role it
-// registers the one job of its hygiene; with the admin role, the part has the owner credential-broker.
+// registers its two jobs, the hygiene and the retention of the records; with the admin role, the part has the owner credential-broker.
 func TestModuleRegister(t *testing.T) {
 	d := dbtest.NewMigrated(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -140,8 +143,8 @@ func TestModuleRegister(t *testing.T) {
 		if err := broker(t).Register(k, r); err != nil {
 			t.Fatal(err)
 		}
-		if len(r.parts) != 0 || r.jobs != 1 {
-			t.Errorf("%d parts and %d jobs registered, want no part and the hygiene job", len(r.parts), r.jobs)
+		if len(r.parts) != 0 || r.jobs != 2 {
+			t.Errorf("%d parts and %d jobs registered, want no part and two jobs", len(r.parts), r.jobs)
 		}
 	})
 
@@ -159,8 +162,8 @@ func TestModuleRegister(t *testing.T) {
 			t.Errorf("the part is owned by %q", r.parts[0].Owner)
 		}
 		fns := reflect.ValueOf(r.parts[0].Routes).FieldByName("fns")
-		if fns.Len() != 14 {
-			t.Errorf("the part has %d routes, want 14", fns.Len())
+		if fns.Len() != 24 {
+			t.Errorf("the part has %d routes, want 24", fns.Len())
 		}
 	})
 }

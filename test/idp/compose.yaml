@@ -24,6 +24,7 @@ services:
       - ../../local/idp/tls:/tls:ro
       - ../../local/idp/clients:/clients:ro
       - ../../local/idp/keycloak-realm.json:/opt/keycloak/data/import/pandokos.json:ro
+      - ../../local/idp/keycloak-broker-realm.json:/opt/keycloak/data/import/pandokos-broker.json:ro
     ports:
       - "127.0.0.1:${PANDOKOS_IDP_KEYCLOAK_PORT}:${PANDOKOS_IDP_KEYCLOAK_PORT}"
 

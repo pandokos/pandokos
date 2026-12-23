@@ -3,7 +3,14 @@ package cli_test
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"reflect"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
@@ -96,4 +103,74 @@ func TestConnectionCommandsOfClientCredentials(t *testing.T) {
 	mustRun(t, r, append([]string{"connection", "update", "--tenant", tid, "crm"}, flags...)...)
 	updated, _ := r.f.only(t, "updateConnection").(adminapi.UpdateConnectionInput)
 	sent(t, updated.Body)
+}
+
+// T-1851: the commands of the records, of the oversight and of the connections of an application (sprint 15.4):
+// what each sends, and that a change needs its reason. The server only records the requests.
+func TestRecordAndOversightCommands(t *testing.T) {
+	const org = "01890000-0000-7000-8000-00000000000a"
+	type request struct{ method, path, query, body string }
+	var (
+		mu  sync.Mutex
+		got []request
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		got = append(got, request{r.Method, r.URL.Path, r.URL.Query().Encode(), strings.TrimSpace(string(b))})
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"items":[]}`)
+	}))
+	t.Cleanup(srv.Close)
+	environ := []string{"PANDOKOS_CLI_SERVER=" + srv.URL, "PANDOKOS_CLI_KEY_FILE=" + testutil.WriteSecret(t, "key", testutil.NewKey(t))}
+
+	platform, organization := "/v1/tenant-connections/"+tid, "/v1/organizations/"+org+"/tenants/"+tid+"/connections"
+	cases := []struct {
+		args []string
+		want request
+	}{
+		{[]string{"connection", "calls", "--tenant", tid}, request{method: "GET", path: "/v1/tenants/" + tid + "/connection-calls"}},
+		{[]string{"connection", "calls", "--tenant", tid, "--connection", "crm", "--service-account", sid, "--request-id", strings.Repeat("a", 32),
+			"--from", "2026-01-01T00:00:00Z", "--to", "2026-01-02T00:00:00Z", "--limit", "5"},
+			request{method: "GET", path: "/v1/tenants/" + tid + "/connection-calls", query: url.Values{"connection": {"crm"}, "service_account": {sid},
+				"request_id": {strings.Repeat("a", 32)}, "from": {"2026-01-01T00:00:00Z"}, "to": {"2026-01-02T00:00:00Z"}, "limit": {"5"}}.Encode()}},
+		{[]string{"tenant-connection", "list", "--tenant", tid}, request{method: "GET", path: platform}},
+		{[]string{"tenant-connection", "get", "--tenant", tid, "crm"}, request{method: "GET", path: platform + "/crm"}},
+		{[]string{"tenant-connection", "disable", "--tenant", tid, "--reason", "abuse", "crm"}, request{method: "POST", path: platform + "/crm/disable", body: `{"reason":"abuse"}`}},
+		{[]string{"tenant-connection", "revoke", "--tenant", tid, "--reason", "abuse", "crm"}, request{method: "POST", path: platform + "/crm/revoke", body: `{"reason":"abuse"}`}},
+		{[]string{"organization-connection", "list", "--organization", org, "--tenant", tid}, request{method: "GET", path: organization}},
+		{[]string{"organization-connection", "get", "--organization", org, "--tenant", tid, "crm"}, request{method: "GET", path: organization + "/crm"}},
+		{[]string{"organization-connection", "disable", "--organization", org, "--tenant", tid, "--reason", "abuse", "crm"},
+			request{method: "POST", path: organization + "/crm/disable", body: `{"reason":"abuse"}`}},
+		{[]string{"organization-connection", "revoke", "--organization", org, "--tenant", tid, "--reason", "abuse", "crm"},
+			request{method: "POST", path: organization + "/crm/revoke", body: `{"reason":"abuse"}`}},
+		// The form of the commands of the applications, the organization before the name.
+		{[]string{"organization", "oauth-application", "connections", org, "crm-app"},
+			request{method: "GET", path: "/v1/organizations/" + org + "/oauth-applications/crm-app/connections"}},
+	}
+	for _, c := range cases {
+		mu.Lock()
+		got = nil
+		mu.Unlock()
+		code, _, errs := runWith(t, environ, c.args...)
+		mu.Lock()
+		sent := slices.Clone(got)
+		mu.Unlock()
+		if code != 0 || len(sent) != 1 || sent[0] != c.want {
+			t.Errorf("%v: exit %d, sent %+v, want %+v\n%s", c.args, code, sent, c.want, errs)
+		}
+	}
+	for _, level := range [][]string{{"tenant-connection"}, {"organization-connection", "--organization", org}} {
+		for _, action := range []string{"disable", "revoke"} {
+			args := append([]string{level[0], action, "--tenant", tid}, level[1:]...)
+			mu.Lock()
+			got = nil
+			mu.Unlock()
+			code, _, errs := runWith(t, environ, append(args, "crm")...)
+			if code != 2 || len(got) != 0 || !strings.Contains(errs, "reason") {
+				t.Errorf("%s %s without a reason: exit %d, %d requests, %q", level[0], action, code, len(got), errs)
+			}
+		}
+	}
 }

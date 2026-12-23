@@ -120,7 +120,8 @@ elsewhere).
    Only the organization's keys are re-wrapped: each live version is opened with the source's provider (the
    installation key, or the organization's own key in the key service) and wrapped with the destination's
    installation key; the data keys of the tenants cross as they are. Every sealed secret of the bundle is opened in
-   memory to prove the keys are right, except the credentials of connections, which are carried and not yet checked here. The vault settings of `--from-config` come from that file alone: the
+   memory to prove the keys are right, the credentials and tokens of connections included (a credential must also match its
+   fingerprint). The vault settings of `--from-config` come from that file alone: the
    environment of the process is the destination's. Running it again for the same destination changes nothing. The
    manifest keeps the digest it had in `keys.source_sha256`.
 3. **Import**, at the destination:
@@ -227,10 +228,10 @@ removes in the reverse.
 | `role_assignment` | `record` | copied as it is |
 | `provider_credential` | `record` | sealed under the data keys; sealed under the data keys, which cross unchanged |
 | `connection` | `record` | copied as it is |
-| `connection_credential` | `record` | sealed under the data keys, which cross unchanged; `rewrap` does not open it yet |
+| `connection_credential` | `record` | sealed under the data keys, which cross unchanged; `rewrap` opens each one and checks its fingerprint |
 | `connection_consent` | `excluded` | a consent that was started stays with the cell: its return arrives at that cell's address |
 | `connection_service_account` | `record` | copied as it is |
-| `connection_grant` | `record` | the sealed access token, under the data keys, which cross unchanged; a tenant is suspended for the move, so no renewal changes it |
+| `connection_grant` | `record` | the sealed access and refresh tokens, under the data keys, which cross unchanged and which `rewrap` opens; a tenant is suspended for the move, so no renewal changes it |
 | `connection_call` | `record` | the records of brokered calls, copied as they are |
 | `connection_revocation` | `excluded` | a queued revocation stays with the cell and is told to the service from there, or not at all |
 | `virtual_key` | `record` | the hash of a key is copied: a key keeps working |
@@ -306,6 +307,16 @@ consent stays valid after the move, but the redirect address is the destination 
 consent there. Started consents and queued revocations stay behind and are deleted at release
 ([connections guide](connections.md#9-after-an-upgrade-deletion-and-moves)).
 
+**Before the export, for connections.** The command prints none of this:
+
+- a consent that was started and not completed stays behind: start it again at the destination;
+- a queued revocation not yet told to its service will not be told: end that consent at the provider;
+- a connection with a private address works at the destination only if its configuration lists the network in
+  `credential-broker.private_networks`;
+- the redirect address changes: register the destination's at the provider of each application before the next consent.
+
+A connection that the platform or the organization had stopped stays stopped.
+
 The sign-in provider of the organization, with its client secret sealed under the organization's key, crosses with the
 organization like the webhook's secret: the secret is never in clear in the bundle. Rows of the tables of v0.4 that
 are still legacy travel as they are and stay legacy at the destination.
@@ -339,8 +350,9 @@ The organization's key-encryption key is the unit of the keys: it wraps the orga
 organization's keys, and every credential and secret under a data key, with associated data that names the
 organization, the tenant, the object and the key version, and no cell. So `rewrap` changes the few rows of the
 organization's key versions, opens the sealed values of the bundle in memory to prove the new wrapping is right, and
-writes nothing in clear. The credentials of connections are carried but not yet checked by this step: they are sealed under
-the data keys, which cross unchanged. It runs on a host that has no database and no listener, and reads the two keys from the two
+writes nothing in clear. The credentials and tokens of connections are sealed under the data keys, which cross unchanged, and
+the step opens each of them as a check; a bundle in which one does not open is refused, and the message says which kind of
+value and quotes nothing of it. It runs on a host that has no database and no listener, and reads the two keys from the two
 configurations only. The step is checked twice: when it writes the bundle and again by the import. There is no
 fallback without the secrets: a destination that cannot open the organization's keys cannot hold the organization.
 

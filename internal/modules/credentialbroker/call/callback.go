@@ -392,6 +392,12 @@ func (c *callback) store(ctx context.Context, requestID string, tid tenant.ID, r
 		if rows != 1 {
 			return errChanged
 		}
+		// A stop that held the connection's row while the tokens were inserted did not see them.
+		if stopped, err := q.IsConnectionStopped(ctx, row.ConnectionID); err != nil {
+			return err
+		} else if stopped {
+			return errChanged
+		}
 		// A revocation of an earlier token that is still queued must not end this consent.
 		if _, err := q.DeleteApplicationRevocations(ctx, conn.ApplicationID); err != nil {
 			return err

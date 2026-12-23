@@ -22,11 +22,11 @@ func TestMigration0028(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 34 || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
+	if len(all) != 35 || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
 		all[30].Name != "event_types" || all[31].Name != "renewing_credentials" ||
-		all[32].Name != "organization_secrets" || all[33].Name != "oauth_applications" {
+		all[32].Name != "organization_secrets" || all[33].Name != "oauth_applications" || all[34].Name != "connection_lifecycle" {
 		last := all[len(all)-1]
-		t.Fatalf("%d migrations, the last is %s; want 34, ending with the kernel's 0033_organization_secrets and 0034_oauth_applications", len(all), last.ID())
+		t.Fatalf("%d migrations, the last is %s; want 35, ending with 0033_organization_secrets, 0034_oauth_applications and 0035_connection_lifecycle", len(all), last.ID())
 	}
 	for i, m := range all {
 		if m.Version != i+1 {
@@ -49,8 +49,8 @@ func TestMigration0028(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(withProbe) != 35 || withProbe[34].Name != "probe" {
-		t.Errorf("with the probe the list has %d migrations, want 35 ending with the probe", len(withProbe))
+	if len(withProbe) != 36 || withProbe[35].Name != "probe" {
+		t.Errorf("with the probe the list has %d migrations, want 36 ending with the probe", len(withProbe))
 	}
 
 	sum, err := os.ReadFile("migrations.sum")
@@ -76,7 +76,7 @@ func TestMigration0028(t *testing.T) {
 			got = append(got, l)
 		}
 	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") || len(want) != 4 {
-		t.Errorf("migrations.sum is %q, the files are %q; want the files 0028_connections.sql, 0030_connection_calls.sql, 0032_renewing_credentials.sql and 0034_oauth_applications.sql", got, want)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") || len(want) != 5 {
+		t.Errorf("migrations.sum is %q, the files are %q; want the files 0028_connections.sql, 0030_connection_calls.sql, 0032_renewing_credentials.sql, 0034_oauth_applications.sql and 0035_connection_lifecycle.sql", got, want)
 	}
 }

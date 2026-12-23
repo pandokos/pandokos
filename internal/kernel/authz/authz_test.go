@@ -147,10 +147,15 @@ func TestCatalogue(t *testing.T) {
 		{"connection:use", authz.ScopeTenant},
 		{"organization_oauth_application:read", authz.ScopeOrganization},
 		{"organization_oauth_application:write", authz.ScopeOrganization},
+		{"connection_call:read", authz.ScopeTenant},
+		{"tenant_connection:read", authz.ScopePlatform},
+		{"tenant_connection:revoke", authz.ScopePlatform},
+		{"organization_connection:read", authz.ScopeOrganization},
+		{"organization_connection:revoke", authz.ScopeOrganization},
 	}
 	got := authz.Catalogue()
-	if len(got) != 115 {
-		t.Fatalf("%d permissions, want 115 (the 62 before sprint 6.4, its five, the thirteen that sprint 13.1 adds, less the two issuer permissions, plus the nineteen of sprint 13.2 the nine of sprint 13.3 and the two of sprint 13.4, and the seven of the credential broker)", len(got))
+	if len(got) != 120 {
+		t.Fatalf("%d permissions, want 120 (the 62 before sprint 6.4, its five, the thirteen that sprint 13.1 adds, less the two issuer permissions, plus the nineteen of sprint 13.2 the nine of sprint 13.3 and the two of sprint 13.4, and the twelve of the credential broker)", len(got))
 	}
 	re := regexp.MustCompile(`^[a-z_]+:[a-z_]+$`)
 	seen := map[string]bool{}
@@ -199,14 +204,15 @@ func TestRoles(t *testing.T) {
 		perm.TenantCredentialRead, perm.TenantCredentialRevoke, perm.CatalogRead, perm.CatalogWrite, perm.CatalogPrice, authz.MetricsRead,
 		authz.PlatformIssuerRead, authz.PlatformIssuerWrite, authz.PlatformIssuerDelete, authz.PlatformServiceAccountRead, authz.PlatformServiceAccountWrite, authz.PlatformSubjectMappingRead, authz.PlatformSubjectMappingWrite, authz.PlatformSubjectMappingDelete, perm.PlatformLimitRead, perm.PlatformLimitWrite, perm.PlatformLimitDelete, perm.PlatformUsageRead, authz.UserRead, authz.UserWrite,
 		authz.TenantSupportOpen, authz.TenantSupportRead, authz.PlatformAuditRead, authz.TenantDelete, authz.KEKRead, authz.PlatformEventRead,
-		authz.OrganizationDelete, authz.OrganizationSuspend, authz.OrganizationWrite, authz.PlatformOrganizationRead, authz.KEKRotate}
+		authz.OrganizationDelete, authz.OrganizationSuspend, authz.OrganizationWrite, authz.PlatformOrganizationRead, authz.KEKRotate,
+		"tenant_connection:read", "tenant_connection:revoke"}
 	tenantAll := []string{authz.IdentityRead, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.MemberRead, authz.MemberWrite, authz.VirtualKeyRead, authz.VirtualKeyWrite, authz.VirtualKeyRevoke, perm.ModelInvoke,
 		perm.CredentialRead, perm.CredentialWrite, perm.CredentialRotate, perm.CredentialDelete, perm.CredentialUse, perm.ModelRead, perm.ModelRestrict, perm.UsageRead,
 		authz.TokenIssuerRead, authz.SubjectMappingRead, authz.SubjectMappingWrite, authz.SubjectMappingDelete, perm.LimitRead, perm.LimitWrite, perm.LimitDelete,
 		perm.PriceListRead, perm.PriceListWrite, perm.PriceListDelete,
 		authz.RoleRead, authz.RoleWrite, authz.RoleDelete, authz.SupportActionRead, perm.TenantSettingWrite, authz.AuditRead,
 		authz.EventDestinationRead, authz.EventDestinationWrite, authz.EventDestinationDelete, authz.EventRead,
-		brokerperm.Read, brokerperm.Write, brokerperm.Rotate, brokerperm.Delete, brokerperm.Use}
+		brokerperm.Read, brokerperm.Write, brokerperm.Rotate, brokerperm.Delete, brokerperm.Use, "connection_call:read"}
 	want := []struct {
 		name  string
 		scope authz.Scope
@@ -374,7 +380,7 @@ func TestEffective(t *testing.T) {
 		want []string
 	}{
 		{"union of roles", sa(id(1), tenant.StateActive, []string{perm.RoleInference, authz.RoleTenantAdmin}, nil),
-			[]string{authz.AuditRead, brokerperm.Delete, brokerperm.Read, brokerperm.Rotate, brokerperm.Use, brokerperm.Write, perm.CredentialDelete, perm.CredentialRead, perm.CredentialRotate, perm.CredentialUse, perm.CredentialWrite, authz.EventRead, authz.EventDestinationDelete, authz.EventDestinationRead, authz.EventDestinationWrite, authz.IdentityRead, perm.LimitDelete, perm.LimitRead, perm.LimitWrite, authz.MemberRead, authz.MemberWrite, perm.ModelInvoke,
+			[]string{authz.AuditRead, brokerperm.Delete, brokerperm.Read, brokerperm.Rotate, brokerperm.Use, brokerperm.Write, brokerperm.CallRead, perm.CredentialDelete, perm.CredentialRead, perm.CredentialRotate, perm.CredentialUse, perm.CredentialWrite, authz.EventRead, authz.EventDestinationDelete, authz.EventDestinationRead, authz.EventDestinationWrite, authz.IdentityRead, perm.LimitDelete, perm.LimitRead, perm.LimitWrite, authz.MemberRead, authz.MemberWrite, perm.ModelInvoke,
 				perm.ModelRead, perm.ModelRestrict, perm.PriceListDelete, perm.PriceListRead, perm.PriceListWrite, authz.RoleDelete, authz.RoleRead, authz.RoleWrite, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.SubjectMappingDelete, authz.SubjectMappingRead, authz.SubjectMappingWrite,
 				authz.SupportActionRead, perm.TenantSettingWrite,
 				authz.TokenIssuerRead, perm.UsageRead, authz.VirtualKeyRead, authz.VirtualKeyRevoke, authz.VirtualKeyWrite}},
@@ -387,7 +393,7 @@ func TestEffective(t *testing.T) {
 				authz.OrganizationDelete, authz.OrganizationSuspend, authz.OrganizationWrite, authz.PlatformAuditRead, authz.PlatformEventRead,
 				authz.PlatformIssuerDelete, authz.PlatformIssuerRead, authz.PlatformIssuerWrite, authz.PlatformKeyRead, authz.PlatformKeyRevoke, authz.PlatformKeyWrite,
 				perm.PlatformLimitDelete, perm.PlatformLimitRead, perm.PlatformLimitWrite, authz.PlatformOrganizationRead, authz.PlatformServiceAccountRead, authz.PlatformServiceAccountWrite, authz.PlatformSubjectMappingDelete, authz.PlatformSubjectMappingRead, authz.PlatformSubjectMappingWrite, perm.PlatformUsageRead,
-				authz.TenantDelete, authz.TenantRead, authz.TenantSuspend, perm.TenantCredentialRead, perm.TenantCredentialRevoke, authz.TenantSupportOpen, authz.TenantSupportRead, authz.UserRead, authz.UserWrite}},
+				authz.TenantDelete, authz.TenantRead, authz.TenantSuspend, brokerperm.TenantConnectionRead, brokerperm.TenantConnectionRevoke, perm.TenantCredentialRead, perm.TenantCredentialRevoke, authz.TenantSupportOpen, authz.TenantSupportRead, authz.UserRead, authz.UserWrite}},
 		{"nil scopes are no restriction", sa(id(1), tenant.StateActive, []string{perm.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},
 		{"empty scopes are a restriction to nothing", sa(id(1), tenant.StateActive, []string{perm.RoleInference}, []string{}), nil},
 		{"duplicate roles", sa(id(1), tenant.StateActive, []string{perm.RoleInference, perm.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},

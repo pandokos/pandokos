@@ -296,6 +296,12 @@ the kernel's `0029` roll (section 5). Follow the procedure of a minor upgrade, t
   reach the token and revocation addresses of the applications
   ([connections guide](connections.md#2b-oauth-applications-of-an-organization)).
 
+- **Lifecycle of connections** (schema 35): the module's `0035` rolls, `compatible-from 27`. It adds the stop of a
+  connection from outside its tenant, the index of the records of calls and the read across the tenants of an
+  organization; nothing is to be done. Set `credential-broker.call.record_retention` before the first call if the
+  records must be kept longer than 90 days. A custom role used to export a tenant needs `connection_call:read` too, and
+  one that exports or applies an organization document needs `organization_oauth_application:read`.
+
 `pandokos migrate` on an empty database records the completion itself.
 
 ## 5. If you forget to stop an instance

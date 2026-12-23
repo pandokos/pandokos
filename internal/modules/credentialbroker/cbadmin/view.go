@@ -228,6 +228,9 @@ func view(c queries.PandokosConnection, access adminapi.ConnectionAccess, k *que
 		Status:    adminapi.ConnectionStatus(connection.StatusOf(c.Enabled, hasCredential, c.Scheme, g)),
 		CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC(),
 	}
+	if c.StoppedBy != nil {
+		out.Stopped = &adminapi.ConnectionStop{By: adminapi.ConnectionStopper(*c.StoppedBy), Reason: stringOf(c.StoppedReason), At: c.StoppedAt.UTC()}
+	}
 	if k != nil {
 		out.Credential = &adminapi.ConnectionCredential{Fingerprint: k.Fingerprint, Hint: k.Hint, KeyVersion: int(k.KeyVersion), WrittenAt: k.CreatedAt.UTC()}
 	}

@@ -209,4 +209,5 @@ var identityMutations = map[string]bool{
 	"putOrganizationUserMembership": true, "deleteOrganizationUserMembership": true,
 	"openOrganizationSupportAction": true, "closeOrganizationSupportAction": true,
 	"disableOrganizationTenantCredential": true, "revokeOrganizationTenantCredential": true,
+	"disableOrganizationTenantConnection": true, "revokeOrganizationTenantConnection": true,
 }

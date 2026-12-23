@@ -46,10 +46,10 @@ type Pair struct {
 
 // NewPair builds the binary once, makes the two worlds (migrated and initialised, nothing running), starts
 // one process with every role in the pool and makes the pool's catalogue (the fake provider's models).
-// The silo's catalogue is not made: a move brings the models its tenant can see, and a catalogue of the
+// poolEnv is added to the environment of the pool's process. The silo's catalogue is not made: a move brings the models its tenant can see, and a catalogue of the
 // silo's own with the same names and other identifiers would conflict with them. The key-encryption key of
 // each cell is a canary of the other's outputs.
-func NewPair(tb testing.TB) *Pair {
+func NewPair(tb testing.TB, poolEnv ...string) *Pair {
 	tb.Helper()
 	provider := fakeprovider.New(tb)
 	bin := instance.Build(tb)
@@ -61,7 +61,7 @@ func NewPair(tb testing.TB) *Pair {
 	p.routes[PoolHost], p.routes[SiloHost] = p.Pool, p.Silo
 	p.Edge = httptest.NewServer(http.HandlerFunc(p.serveEdge))
 	tb.Cleanup(p.Edge.Close)
-	p.Pool.Start("gateway,admin,worker")
+	p.Pool.Start("gateway,admin,worker", poolEnv...)
 	p.Pool.Catalogue()
 	return p
 }

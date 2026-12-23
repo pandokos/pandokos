@@ -245,7 +245,8 @@ func goldenLines(t *testing.T, name string) []string {
 func withoutConnections(line string) string {
 	cols := strings.Split(line, "\t")
 	cols[len(cols)-1] = strings.Join(slices.DeleteFunc(strings.Fields(cols[len(cols)-1]), func(p string) bool {
-		return strings.HasPrefix(p, "connection:") || strings.HasPrefix(p, "organization_oauth_application:")
+		return slices.ContainsFunc([]string{"connection:", "connection_call:", "tenant_connection:", "organization_connection:", "organization_oauth_application:"},
+			func(prefix string) bool { return strings.HasPrefix(p, prefix) })
 	}), " ")
 	return strings.Join(cols, "\t")
 }

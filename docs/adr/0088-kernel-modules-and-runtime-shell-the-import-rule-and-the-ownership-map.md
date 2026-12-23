@@ -199,6 +199,39 @@ grace period of a deletion at risk.
 **A separate PostgreSQL schema and role per module.** Section 5.5 of the proposal: kept for a module run in a
 separate process.
 
+## Evidence of the second module (KRN-06)
+
+*2026-12-23, amended by [ADR 0101](0101-records-export-and-oversight-of-connections.md).* KRN-06 says that adding a
+module changes no other module and not the kernel. The `credential-broker` module is the second one, so what epic 15
+changed in the kernel is the evidence. It is read from the non-test files under `internal/kernel` changed since v0.5.0
+(`git diff v0.5.0 -- internal/kernel`); besides the generated files (the API's, the queries', the tenant export's
+schema and `migrations.sum`), this table explains each of them.
+
+| What the kernel gained | Why the broker needed it | Sprint | Names the module? |
+|---|---|---|---|
+| The contract's tenth method, `Roles()`, with `authz.DeclareRoles`, `RolesOf`, `Role.Owner` (`module/module.go`, `module/check.go`, `authz/authz.go`, `authz/roles.go`) | A role of use is the module's data; `inference` moved to the gateway the same way | 15.1 | No |
+| Kernel migration 0029 and `store.DB.UpgradeCompleted` (`store/identity.go`, with `ListTenantRoleNames` for the upgrade's check of custom role names) | A new built-in role name must be reserved by a migration that rolls; what the role allows waits for the completed upgrade | 15.1 | No (a role name in a list of reserved names) |
+| `admin.Base.GuardGrant` exported (`admin/grant.go`) | The rule against escalation for an access list | 15.1 | No |
+| The decoder of an optional object refuses unknown members (`adminapi/runtime.go`) | An update with an object member | 15.1 | No |
+| A transport bounded by a list of networks in the egress guard (`egress/guard.go`) | Connections marked private | 15.2 | No |
+| The deleter runs the erasers alone, in committed rounds, when the last step leaves rows (`lifecycle/deleter.go`) | A tenant with many records of calls could not be deleted (found in review of 15.2) | 15.2 | No |
+| Kernel migration 0031: the list of event types of a destination becomes a check of form | A second module's event type would have needed a kernel migration | 15.3 | No |
+| Kernel migration 0033, `organization_secret`, with its code in the vault, the rotation and the move (`vault/orgrecord.go`, `vault/orgsecret.go`, `vault/rewrap.go`, `move/conn.go`, `move/inventory.go`, `move/rewrap.go`, `queries/sql/organizations.sql`) | The first secret of an organization that a module owns | 15.3 | No (a purpose that is data) |
+| **Nothing** | Two export kinds, a check of a bundle, a section of an organization's document, five permissions of three scopes, ten operations, one worker job | 15.4 | - |
+
+- **What it shows.** The contract had been shaped with one module. Eight changes were needed, each a general mechanism
+  that the next module uses as it is, and a repository test keeps the kernel from naming the broker or its tables. The
+  three questions epic 14 left for decision 8 were answered "no" (sprint 15.2). A whole sprint of lifecycle and
+  administration then needed no kernel change, which is what KRN-06 asks: the export, the move, the declarative
+  documents and the administration routes walked the list of modules and found it.
+- **What it does not show.** The shell is still edited for a module's data plane (`cmd/pandokos/serve_broker.go`,
+  `internal/server/server.go`, `internal/config/broker.go`, `internal/telemetry/broker.go`), by the decision of 15.2
+  not to move that wiring behind `Register`; tests of the kernel that enumerate the binary's modules were adjusted in
+  every sprint; and issue 189 still lists where the kernel names data of `llm-gateway`, with one item added by 15.4:
+  `move.Part.ExportWarnings` is declared and called by nobody.
+- **The third test** is the next module of the plan (epic 16), with a port (`Pseudonymizer`) that this epic did not
+  exercise.
+
 ## History
 
 - 2026-12-10: proposed with sprint 14.1.
@@ -228,3 +261,4 @@ separate process.
 - 2026-12-22: sprint 15.2 answers, for decision 8, the three questions epic 14 left ([ADR 0099](0099-the-brokered-call.md)): the kernel offers no cache of opened values (it already caches the data key); the wiring of a data-plane entry and of jobs does not move behind `Register`, which runs before the gateway role's components exist, and the composition root wires the broker as it wires the gateway; two unsealers of one tenant do not share an unwrap.
 - 2026-12-22: amended by sprint 15.3 ([ADR 0100](0100-credentials-that-renew-themselves.md)): **a module's migration may write the event log through a definer function of its own**, listed in the schema lint (L-22). `connection_grant_event` of the module's migration `0032` inserts into the kernel's `outbox_event` and calls the kernel's functions; it is the one exception to "a module's function names no table of the kernel" that the repository test allows.
 - 2026-12-23: sprint 15.3 amends this record again ([ADR 0100](0100-credentials-that-renew-themselves.md)): the definer functions `connection_consent_record` and `connection_revocation_finish` of the module's migration `0034` insert into the kernel's `audit_event`, listed in the schema lint (L-22).
+- 2026-12-23: amended by [ADR 0101](0101-records-export-and-oversight-of-connections.md) (sprint 15.4): the section "Evidence of the second module (KRN-06)".

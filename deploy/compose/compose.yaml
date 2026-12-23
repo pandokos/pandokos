@@ -75,6 +75,8 @@ services:
       # PANDOKOS_LISTENERS_ADMIN_TLS_REQUEST_CLIENT_CERTIFICATE: "true"
       # Calls through connections (docs/operations/connections.md): off by default.
       # PANDOKOS_CREDENTIAL_BROKER_CALL_ENABLED: "true"
+      # How long the records of brokered calls are kept (default 2160h, 24h to 87600h).
+      # PANDOKOS_CREDENTIAL_BROKER_CALL_RECORD_RETENTION: "2160h"
       # The time of one token request of a connection whose credential is renewed (default 10s).
       # PANDOKOS_CREDENTIAL_BROKER_OAUTH_TOKEN_TIMEOUT: "10s"
       # A consent of a person returns to <origin>/-/oauth/callback on the inference listener: without the key no
