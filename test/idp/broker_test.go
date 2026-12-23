@@ -280,17 +280,15 @@ func (b *broker) consent(name string) {
 	}
 }
 
-// audited waits until the tenant's log holds a row of the action with the text.
-func (b *broker) audited(action, text string) {
+// auditRows counts the rows of the tenant's log that are of the action and hold the text.
+func (b *broker) auditRows(action, text string) (n int) {
 	b.t.Helper()
-	testutil.Eventually(b.t, 60*time.Second, action+" "+text, func() bool {
-		for line := range strings.SplitSeq(b.cli(b.tn.admin, "audit", "export", "--tenant", b.tn.id), "\n") {
-			if strings.Contains(line, `"`+action+`"`) && strings.Contains(line, text) {
-				return true
-			}
+	for line := range strings.SplitSeq(b.cli(b.tn.admin, "audit", "export", "--tenant", b.tn.id), "\n") {
+		if strings.Contains(line, `"`+action+`"`) && strings.Contains(line, text) {
+			n++
 		}
-		return false
-	})
+	}
+	return n
 }
 
 // T-1854.
@@ -471,8 +469,12 @@ func TestKeycloakRevocationIsTold(t *testing.T) {
 		if !introspect(t, token).Active {
 			t.Fatalf("%s: the token is not active before", c.name)
 		}
+		// The rows of the ways before this one do not count for it.
+		before := b.auditRows("connection_consent.revoke_service", `"revoked"`)
 		c.end(c.name)
-		b.audited("connection_consent.revoke_service", `"revoked"`)
+		testutil.Eventually(t, 60*time.Second, c.name+": the revocation in the log", func() bool {
+			return b.auditRows("connection_consent.revoke_service", `"revoked"`) > before
+		})
 		testutil.Eventually(t, 60*time.Second, c.name+": the token is inactive", func() bool { return !introspect(t, token).Active })
 	}
 }
