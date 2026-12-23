@@ -44,6 +44,14 @@ python3 link.py /some/folder/lists.json   # with nameparser 1.1.3 it also measur
 
 ## First results
 
+**Language models and tokens** (`models.py`, 2026-12-23, medium effort; the design discusses them in S-5). Right answers of 308 for each model
+and shape, with 22 runs; about 18 cents in all, first runs included.
+
+| Model | One token per word | altered | Words and person | altered |
+|---|---|---|---|---|
+| `gpt-6-luna` | 286 | 3 | 306 | 1 |
+| `claude-haiku-5-5` | 286 | 0 | 304 | 3 |
+
 **Recognizers**, test half, threshold 0.5, spans extended to whole words. A value counts only if fully covered.
 
 | Engine | Names | Addresses | Harmless words marked |

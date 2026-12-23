@@ -231,6 +231,7 @@ def main():
     a.add_argument("--show", action="store_true")
     a.add_argument("--out", default="answers.jsonl")
     a.add_argument("--effort")
+    a.add_argument("--shapes", nargs="+", choices=list(SHAPES), default=list(SHAPES))
     a.add_argument("--budget", type=float, default=1.0, help="dollars; no new call starts beyond them")
     a.add_argument("--price", type=float, nargs=2, default=(0.10, 0.50), help="dollars per million tokens, in and out")
     o = a.parse_args()
@@ -244,7 +245,7 @@ def main():
     key = "ANTHROPIC_API_KEY" if (o.model or "").startswith("claude") else "OPENAI_API_KEY"
     if not o.model or not os.environ.get(key):
         a.error(f"a model and {key} are needed")
-    jobs = [(case, shape, seed) for seed in range(o.runs) for case in CASES for shape in SHAPES]
+    jobs = [(case, shape, seed) for seed in range(o.runs) for case in CASES for shape in o.shapes]
 
     spent = [0.0]
 
@@ -268,11 +269,11 @@ def main():
             print(f"\r{len(rows)}/{len(jobs)}", end="", file=sys.stderr)
     print(file=sys.stderr)
     Path(o.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
-    print(f"{o.model}, {o.runs} runs: right answers\n{'':32}" + "".join(f"{s:>17}" for s in SHAPES))
+    print(f"{o.model}, {o.runs} runs: right answers\n{'':32}" + "".join(f"{s:>17}" for s in o.shapes))
     for case in CASES:
-        print(f"{case['id']:32}" + "".join(f"{sum(r['right'] for r in rows if r['case'] == case['id'] and r['shape'] == s):>14}/{o.runs}" for s in SHAPES))
+        print(f"{case['id']:32}" + "".join(f"{sum(r['right'] for r in rows if r['case'] == case['id'] and r['shape'] == s):>14}/{o.runs}" for s in o.shapes))
     for name, key in (("TOTAL right", "right"), ("answers with an altered token", "altered")):
-        print(f"{name:32}" + "".join(f"{sum(r[key] for r in rows if r['shape'] == s):>17}" for s in SHAPES))
+        print(f"{name:32}" + "".join(f"{sum(r[key] for r in rows if r['shape'] == s):>17}" for s in o.shapes))
     if len(rows) < len(jobs):
         print(f"STOPPED by the budget: {len(rows)} calls of {len(jobs)}, the table is not complete")
     print(f"cut or refused answers: {sum(r['cut'] for r in rows)}; cost: ${spent[0]:.3f}")
