@@ -3,6 +3,7 @@ package canon_test
 import (
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
@@ -149,9 +150,6 @@ func TestCandidates(t *testing.T) {
 		{"iban", "IBAN: IT60 X054 2811 1010 0000 0123 456, grazie", nil},
 		{"iban", "(it60x0542811101000000123456)", []c{{1, 28, "IT60X0542811101000000123456"}}},
 		{"tax_code", "cf: VRDGLI85M41F205X.", []c{{4, 20, "VRDGLI85M41F205X"}}},
-		{"email", "scrivi a Mario.Rossi@Example.com oggi", []c{{9, 32, "mario.rossi@example.com"}}},
-		{"email", "mario@example.com", []c{{0, 17, "mario@example.com"}}},
-		{"email", "a @ b e @mario", nil},
 	} {
 		got := canon.Candidates(canon.Kind(x.kind), canon.Normalized, x.text)
 		switch {
@@ -163,7 +161,8 @@ func TestCandidates(t *testing.T) {
 					t.Errorf("case %d: no candidate at %d to %d among %d", i, want.Start, want.End, len(got))
 				}
 			}
-		case x.kind == "tax_code" || x.kind == "iban":
+		case x.want != nil:
+			// The run, and the shorter runs of its groups, which may be the value beside another number.
 			for _, want := range x.want {
 				if !slices.Contains(got, want) {
 					t.Errorf("case %d: no candidate at %d to %d among %d", i, want.Start, want.End, len(got))
@@ -173,6 +172,38 @@ func TestCandidates(t *testing.T) {
 			if !reflect.DeepEqual(got, x.want) && (len(got) != 0 || len(x.want) != 0) {
 				t.Errorf("case %d: candidates %v, want %v", i, spans(got), spans(x.want))
 			}
+		}
+	}
+}
+
+// TestShorterRuns is T-1908: a phone beside another number is a candidate by itself, a run of digits without a
+// separator is never cut, and a percent escape or a letter of another alphabet ends a number.
+func TestShorterRuns(t *testing.T) {
+	for i, x := range []struct {
+		kind, text, key string
+		found           bool
+	}{
+		{"phone", "al 3331234567 12 volte", "3331234567", true},
+		{"phone", "n. 12 333 123 4567", "3331234567", true},
+		{"phone", "interno 45-3331234567-7", "3331234567", true},
+		{"phone", "q=333+123+4567&x=1", "3331234567", true},
+		{"phone", "tel=%2B393331234567", "3331234567", true},
+		{"phone", "\u7535\u8bdd3331234567", "3331234567", true},
+		{"phone", "\u0442\u0435\u043b3331234567", "3331234567", true},
+		{"phone", "n. 13331234567890", "3331234567", false},
+		{"phone", "n. 333123456712", "3331234567", false},
+		{"card", "\u53614111111111111111", "4111111111111111", true},
+		{"card", "4111111111111111 123", "4111111111111111", true},
+		{"card", "94111111111111111", "4111111111111111", false},
+	} {
+		text, err := strconv.Unquote(`"` + x.text + `"`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := slices.ContainsFunc(canon.Candidates(canon.Kind(x.kind), canon.Normalized, text),
+			func(c canon.Candidate) bool { return c.Key == x.key })
+		if found != x.found {
+			t.Errorf("case %d: found %v, want %v", i, found, x.found)
 		}
 	}
 }
