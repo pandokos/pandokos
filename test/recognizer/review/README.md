@@ -1,7 +1,7 @@
 # The final set and the check of the corpus
 
-Two tasks of section 7.1 of the design of sprint 16.1. **Both were done inside the project, and no independent person
-checked them.**
+Two tasks of section 7.1 of the design of sprint 16.1. **Both were done inside the project by an automated
+process, and no person checked them.**
 
 ## How they were kept apart from the rules
 
@@ -22,7 +22,7 @@ everything invented, written as people type in a chat.
 ## The check of the sample
 
 `sample.tsv`: 300 messages, everything in them invented, 100 from each of the tuning, test and holdout halves of the corpus, with the values marked
-in each. Every line was read on its own and given one verdict:
+in each. Every line was judged on its own, automatically, and given one verdict:
 
 - `wrong`: a value is marked badly or missed, so that the line would count badly in a figure;
 - `unnatural`: the marks are right, but nobody would write the message;
