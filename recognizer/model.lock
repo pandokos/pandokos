@@ -1,0 +1,7 @@
+source    huggingface.co/rizzoaiacademy/rizzo-pii-0.3B
+revision  c21b36ac2784f837737a408be9f5273ea48847e4
+name      rizzo-pii-0.3b-it-q8
+input     6b9d5bdd4a194d40fb40c53fdc302e225514cd7940d97f657c4082454ee7e91b  3137  config.json
+input     9d0fcfa86ec0751ecb737bb51d882be723c9998d4872137570bb4b5c5a02effe  568606  onnx/model.onnx
+input     dc7dbe401863292ebf1e7e396fd438424891b83fc6f2b877247b2550a7418b24  1230259200  onnx/model.onnx_data
+input     a0ab5772a8c5450f45a66c95985d6df2205bf09449ba7ff7bb46de034eaa118a  34363286  tokenizer.json

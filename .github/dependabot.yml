@@ -71,6 +71,19 @@ updates:
     directory: /test/db/latest
     schedule:
       interval: weekly
+  - package-ecosystem: docker
+    directory: /recognizer
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /recognizer
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    # The tools that build the recognizer's model.
+    directory: /recognizer/build
+    schedule:
+      interval: weekly
   - package-ecosystem: pip
     directory: /test/sdk/python
     schedule:
