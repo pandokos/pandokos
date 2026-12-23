@@ -25,6 +25,7 @@ real messages**, not even with the names replaced.
 | `tolerance.py` | measures how far a written word can be from a registered name |
 | `roles.py` | first name or surname? Position alone (`nameparser`) or position and lists; needs `nameparser` 1.1.3 |
 | `structured.py` | texts with JSON inside: whole text or only the values? |
+| `golden.py` | what `rules.py` returns on the corpus of the product's tests, for the parity of the Go rules |
 | `vault_model.py` | the rules of the vault as an executable model, attacked with random sequences of calls |
 | `models.py` | asks a language model the same questions with real names and with three shapes of token |
 
