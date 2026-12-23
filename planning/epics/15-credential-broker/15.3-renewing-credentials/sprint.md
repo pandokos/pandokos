@@ -3,7 +3,7 @@ id: SPRINT-15.3
 title: Renewing credentials
 epic: EPIC-15
 release: v0.6
-status: in-progress
+status: done
 design: frozen 2026-12-22
 ---
 
