@@ -107,6 +107,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0099](0099-the-brokered-call.md) | The brokered call: the entry, what is removed and what is returned, the error contract and the record of a call | accepted |
 | [0100](0100-credentials-that-renew-themselves.md) | Credentials that renew themselves: the two OAuth 2.0 grants, renewal on demand and what a tenant sees | accepted |
 | [0101](0101-records-export-and-oversight-of-connections.md) | Records, export and oversight of connections | accepted |
+| [0102](0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md) | The recognizer: a second container, its contract, the model and how it was chosen | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 

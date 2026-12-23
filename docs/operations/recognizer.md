@@ -1,0 +1,226 @@
+# The recognizer of personal data
+
+Names of people and addresses cannot be found by patterns. The recognizer is a second container that says where
+they are in a text: a small statistical model behind a versioned HTTP [contract](../reference/recognizer-contract.md),
+published as `ghcr.io/pandokos/pandokos-recognizer` from release v0.7
+([ADR 0102](../adr/0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md)). It is
+optional and off by default.
+
+## What it is and is not
+
+- A process that takes a list of texts and returns positions, kinds and scores. It has no database, no key and no
+  tenant, and writes no file. It is not part of Pandokos's binary and never calls it.
+- A model for **Italian**. Coverage is not complete: see the [figures](#coverage-and-resources). A name it misses
+  stays in clear.
+- **Nothing uses its answer yet.** In this release Pandokos builds the client and asks the recognizer for its
+  description (`GET /v1/info`) at start and every 30 s; no text of a call is sent to it. Policies, the replacement of
+  values and the gateway's part come with later sprints of the module `pseudonymization`.
+- Without `pseudonymization.recognizer.address` there is no client, no probe, no metric and no log line, and the
+  installation is as it was.
+- It is **not part of readiness**: a recognizer that is down does not stop Pandokos or take it out of service.
+
+## Installing it with Compose
+
+`deploy/compose/recognizer/compose.yaml` is an override of the [Compose reference](compose.md). From
+`deploy/compose`:
+
+```sh
+./setup.sh
+docker compose -f compose.yaml -f recognizer/compose.yaml up -d --wait
+```
+
+It adds the service `recognizer`, read-only, with no capabilities, no published port and `mem_limit: 600m`, on a
+network marked `internal` that only `pandokos` joins, and sets on `pandokos`
+`PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS=http://recognizer:8090` and `..._LOCAL_NETWORKS` to the network's
+subnet. `PANDOKOS_RECOGNIZER_SUBNET` (default `172.31.254.0/29`) moves the network if it collides with another;
+`PANDOKOS_RECOGNIZER_IMAGE` chooses the image (`make recognizer-image` builds `pandokos-recognizer:local`).
+Pandokos does not wait for the recognizer to start. `pandokos` logs `recognizer available` when it answers.
+
+## Installing it with the chart
+
+```yaml
+recognizer:
+  enabled: true
+```
+
+The chart adds a **sidecar** to the pods that serve the gateway (`gateway` with topology `split`, or `single`),
+listening on `127.0.0.1:8090`, and sets `pseudonymization.recognizer.address` on the container beside it: no
+certificate and no network rule. Values: `recognizer.image.{repository,tag,digest,pullPolicy}`,
+`recognizer.resources` (by default a request of 1 CPU and 600 MiB, a memory limit of 600 MiB, no CPU limit) and
+`recognizer.env`, which takes `RECOGNIZER_THREADS`, `RECOGNIZER_QUEUE`, `RECOGNIZER_PART_CHARS` and
+`RECOGNIZER_PART_OVERLAP`. Each gateway pod loads the model once. With no CPU limit the threads default to every CPU
+of the node that the pod may use: set `RECOGNIZER_THREADS` to what you give it.
+
+- `config.pseudonymization.recognizer.address` is refused with `recognizer.enabled`: the chart sets it.
+- With topology `split` the chart refuses every other `config.pseudonymization.recognizer` key too: they are in the
+  file that every role reads, and a role without the address would not start. So `model_digest` and
+  `request_timeout` (and the others) can be set with the sidecar **only in the `single` topology**.
+- The administration pods of `split` have no sidecar and no address, so only the gateway pods have the probe and the
+  metrics.
+- The sidecar has a liveness probe on `:8091` and **no readiness probe**, on purpose: a recognizer that loads or is
+  slow must not take the gateway out of service. A pod is still not ready while one of its containers is stopped, so
+  a recognizer that is killed, for example for memory, takes its pod out of the Service until it has restarted.
+- In a pod the recognizer shares the network of Pandokos, and the gateway's network policy lets it reach the
+  internet on 443: see [no way out](#no-way-out).
+
+## A recognizer on another host
+
+Over another host the connection is `https` with **mutual TLS**, and a plain `http` address is refused unless it is
+loopback or inside `pseudonymization.recognizer.local_networks`.
+
+On the recognizer's host, three files (all three or none), readable by user 65532:
+
+| Variable | File |
+|---|---|
+| `RECOGNIZER_TLS_CERT_FILE` | the server's certificate, with the name or address that Pandokos uses |
+| `RECOGNIZER_TLS_KEY_FILE` | its key |
+| `RECOGNIZER_TLS_CLIENT_CA_FILE` | the authority that signed Pandokos's client certificate |
+
+```sh
+docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges --memory 600m \
+  -p 8090:8090 -v "$PWD/tls:/tls:ro" \
+  -e RECOGNIZER_TLS_CERT_FILE=/tls/server.crt \
+  -e RECOGNIZER_TLS_KEY_FILE=/tls/server.key \
+  -e RECOGNIZER_TLS_CLIENT_CA_FILE=/tls/client-ca.crt \
+  ghcr.io/pandokos/pandokos-recognizer:<version>
+```
+
+The API then requires a client certificate signed by that authority, TLS 1.2 or later; the health listener `:8091`
+stays plain and serves only the two health paths.
+
+On Pandokos, three files too:
+
+```yaml
+pseudonymization:
+  recognizer:
+    address: https://recognizer.internal:8090
+    tls:
+      ca_file: /etc/pandokos/recognizer/ca.crt
+      client_cert_file: /etc/pandokos/recognizer/client.crt
+      client_key_file: /etc/pandokos/recognizer/client.key
+```
+
+The client certificate and key are required with `https`; `ca_file`, when set, is the only authority trusted for the
+recognizer, and without it the roots of outbound connections. The files are read at start, on both sides. The
+connection goes through the egress guard with a transport of its own: no proxy, no redirect, the forbidden addresses
+refused, and the check made on the address dialled. In the chart, mount the files with `extraVolumes` and allow the
+destination in `networkPolicy.egress.extra`. Keep the recognizer's host [without a way out](#no-way-out).
+
+## Variables of the recognizer
+
+All optional. An invalid value stops the start with a line that names the variable and not its value.
+
+| Variable | Default | Accepted |
+|---|---|---|
+| `RECOGNIZER_ADDRESS` | `0.0.0.0:8090` | host and port of the API |
+| `RECOGNIZER_HEALTH_ADDRESS` | `0.0.0.0:8091` | host and port of the health listener |
+| `RECOGNIZER_THREADS` | the CPUs the container may use, a quota included | 1 to 1024 |
+| `RECOGNIZER_QUEUE` | 16 | requests that may wait, 1 to 256 |
+| `RECOGNIZER_PART_CHARS` | 400 | characters of a part of a long text, 50 to 4000 |
+| `RECOGNIZER_PART_OVERLAP` | 80 | characters two parts share, 0 to 4000 and less than half of a part |
+| `RECOGNIZER_TLS_CERT_FILE`, `RECOGNIZER_TLS_KEY_FILE`, `RECOGNIZER_TLS_CLIENT_CA_FILE` | none | together: mutual TLS |
+
+The image also sets `ORT_DISABLE_TELEMETRY=1`.
+
+## Keys of Pandokos
+
+Installation settings of `serve`, checked by `pandokos config check`
+([configuration reference](configuration.md)). Any of them set without the address is an error; no message quotes an
+address or a file.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `pseudonymization.recognizer.address` | none | `http` or `https`, a host and an optional port; empty: no recognizer. For the roles `gateway` and `admin` |
+| `pseudonymization.recognizer.local_networks` | none | networks, on the same host, on which `http` is accepted besides loopback |
+| `pseudonymization.recognizer.tls.ca_file` | none | the only authorities trusted for the recognizer; `https` only |
+| `pseudonymization.recognizer.tls.client_cert_file`, `.tls.client_key_file` | none | required with `https`, refused with `http` |
+| `pseudonymization.recognizer.request_timeout` | `10s` | one request, connection included, 100ms to 120s |
+| `pseudonymization.recognizer.max_request_bytes` | 262144 | a larger body is refused before anything is sent, 1024 to 1048576 |
+| `pseudonymization.recognizer.model_digest` | none | when set, the only model accepted |
+
+## What the logs and the metrics say
+
+Pandokos writes four lines ([log reference](../reference/logs.md)): `recognizer available` (model, digest, contract),
+`recognizer unavailable` (the outcome, once for each change), `recognizer model changed` (with no digest pinned) and
+`recognizer request failed` (request ID, outcome, status). Three instruments
+([metrics reference](../reference/metrics.md)): `pandokos.recognizer.up` (M90, 1 when the last probe passed),
+`pandokos.recognizer.requests` (M91) and `pandokos.recognizer.duration` (M92), by outcome. M91 and M92 count the
+requests that analyze texts, and nothing sends one in this release; the probes are not counted.
+
+The recognizer writes JSON lines to standard output: `recognizer started` (model, digest, threads, queue and
+parts), `request` for each request of the API (the request ID, the path, the status, the error code, `duration_ms`
+and `queue_ms`; a probe of Pandokos writes one every 30 s), `recognizer stopping`, and at level error
+`recognizer did not start`, `request failed` and `connection failed`, with the class of the exception and never its
+message. No line holds a text, a size or a count. It has no metrics endpoint.
+
+## Limits, and what the caller sees
+
+| Limit | Value | Beyond it |
+|---|---|---|
+| Body | 1 MiB (Pandokos's own: `max_request_bytes`, 256 KiB) | `413 too_large`; in Pandokos `too_large`, nothing sent |
+| Texts of a request | 256 | `413 too_large` |
+| Characters of one text, of all texts | 20,000 and 60,000 | `413 too_large` |
+| Requests waiting | `RECOGNIZER_QUEUE` (16), besides the one served | `503 overloaded`, `Retry-After: 1` |
+| Time of a request | `timeout_ms`, 30 s without it | `504 timeout` |
+| Time of a connection | 10 s to read a request | the connection is closed |
+
+The client does not retry or split a request. One text is analysed at a time, part by part: a short message waits for
+one part of a long text, not for all of it.
+
+## No way out
+
+The inference library of the recognizer (ONNX Runtime) ships a **telemetry client** that uploads to a service of its
+maker. It is switched off twice in the image (`ORT_DISABLE_TELEMETRY=1`, and a call of the library before the model is
+loaded), and the third measure is the network: the recognizer needs no outbound connection at all, so give it none.
+The Compose override does it with an internal network, and a test against the image (T-1892) checks that no
+connection leaves. In a pod the recognizer shares Pandokos's network, which reaches providers: there the two switches
+and that test are the defence. On another host, block its outbound traffic.
+
+## Another engine
+
+Anything that answers the [contract](../reference/recognizer-contract.md) can be the recognizer: point
+`pseudonymization.recognizer.address` at it. See what the contract asks and which tests it must pass.
+
+## Verifying the image
+
+The release page states the image's digest and the name and digest of its model. Verify signature, SBOM attestation
+and provenance as for the first image ([verifying a release](container.md#verifying-a-release)) and run it by digest.
+The image carries the labels `org.pandokos.recognizer.model.{name,digest,source,revision}`, and the model's digest
+there, in `/v1/info` and in `recognizer/model.lock` is the same. `/licenses` holds the notices
+([notices](../reference/notices.md)). Pin the model in Pandokos with `pseudonymization.recognizer.model_digest`.
+
+The image is about 225 MB compressed (224.6 MB, gzipped) and ready in about 2 s. It runs as user 65532 on a
+distroless base with no shell, accepts a read-only root file system and needs no volume.
+
+## Coverage and resources
+
+**Coverage**, of the prototype's rules on the answers of the built image, on the holdout (2,767 invented messages;
+the Go rules are held to the prototype's by a parity test). A value counts only if fully covered; "at least" is the
+lower end of the 95% confidence interval.
+
+| Model `rizzo-pii-0.3b-it-q8` | Found | At least |
+|---|---|---|
+| Names of people | 1,228 of 1,282 (95.8%) | 94.5% |
+| Addresses | 986 of 999 (98.7%) | 97.8% |
+| Harmless words marked | 132 | |
+
+The target is 95% at the lower end. The maintainer accepted the measured figure as long as the lower end stays above
+90%. The holdout was written by the same person as the rules, with most of the names in the lists, so it compares
+solutions and does not predict the coverage of an installation.
+
+**The final set** was prepared inside the project, apart from the rules, and **no independent person checked it**.
+
+<!-- figures measured at the closing of the sprint: begin -->
+### Figures measured at the closing of the sprint
+
+Not measured yet. They are written here when the sprint closes, with the machine they were measured on.
+
+| Figure | Value |
+|---|---|
+| Names and addresses on the final set, with their lower ends | to be measured |
+| Long texts (1,500, 6,000 and 15,000 characters), medicines and diseases, other alphabets | to be measured |
+| Size and overlap of the parts, chosen | to be measured (the default today: 400 and 80) |
+| Memory, at start and at peak, beside PostgreSQL and Pandokos on 2 vCPU and 4 GB | to be measured (the limit of the reference deployments: 600 MB) |
+| Time of a chat message, of 1,500 characters of prose and of codes (95th percentile) | to be measured |
+| Largest useful load | to be measured |
+<!-- figures measured at the closing of the sprint: end -->

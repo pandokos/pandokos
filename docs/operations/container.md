@@ -14,8 +14,8 @@ is not built yet is in [Limits of this pre-release](#limits-of-this-pre-release)
 - Name: `ghcr.io/pandokos/pandokos`. Tags on release: the version without `v` (`0.6.0`); for a
   release that is not a pre-release also `0.6` and `latest`.
 - Platforms: `linux/amd64` and `linux/arm64`, one image index.
-- Base: `gcr.io/distroless/static-debian13:nonroot`. The image holds one file, `/pandokos`. No shell
-  and no package manager.
+- Base: `gcr.io/distroless/static-debian13:nonroot`. The image holds the binary, `/pandokos`, and the
+  notices of the data embedded in it, under `/licenses` ([notices](../reference/notices.md)). No shell and no package manager.
 - Runs as user `65532:65532`. The process writes nothing to disk, so the root file system can be
   read-only and all capabilities can be dropped.
 - `ENTRYPOINT ["/pandokos"]`, `CMD ["serve"]`, `EXPOSE 8080 8081 8082`: the inference API, the administration API and the health listener.

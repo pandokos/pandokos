@@ -6,6 +6,7 @@ summary; the sections after it add the detail. It describes the inference listen
 | Destination | Receives | Never receives |
 |---|---|---|
 | LLM provider (the endpoint of the catalogue) | the request body as the caller sent it, with the two documented changes (the usage option added to a chat stream of the `openai` family unless the provider's `stream_usage_option` is `omit`, and the model name replaced by the upstream identifier); the allow-listed request headers; the tenant's provider credential in the provider's own authentication header (`Authorization: Bearer` for the `openai` family, `X-Api-Key` for `anthropic`); for `anthropic` the caller's `Anthropic-Version` and `Anthropic-Beta` headers, as sent; optionally `traceparent` and `tracestate` of Pandokos's own span, when `telemetry.traces.propagate` is on | the Pandokos virtual key; the caller's other headers (`Cookie`, `Forwarded`, `X-Forwarded-*`, the caller's own `traceparent`, `tracestate`, `baggage` and idempotency headers); caller metadata (`X-Pandokos-Metadata-*`); tenant, principal, key and request identifiers; the caller's address; any other tenant's data |
+| Recognizer of personal data (`pseudonymization.recognizer.address`, when set; loopback, a network the operator listed, or `https` with mutual TLS) | in this release only the request for its description, `GET /v1/info`, at start and every 30 s, with no body. The interface it speaks (`/v1/analyze`) carries the texts to be analysed, in clear, and the request ID; nothing sends it yet | no text, tenant, principal, key or credential in this release; never a header or a credential of the caller, a provider key or the Pandokos key |
 | External API of a connection (the address a tenant wrote; only when `credential-broker.call.enabled` is true) | the request as the caller sent it (method, path after the connection's name, query, body and headers but a closed list: [ADR 0099](../adr/0099-the-brokered-call.md)) and the connection's credential, put where its scheme says; optionally `traceparent` of Pandokos's own span, when `telemetry.traces.propagate` is on | the Pandokos key or token; `Cookie`, forwarding headers and the caller's address; tenant, principal and request identifiers, unless the caller itself wrote them |
 | Token and revocation endpoints of a connection or of an OAuth application (the address a tenant wrote for its own client, or the organization for its application; only when `credential-broker.call.enabled` is true) | the grant's request: the client identifier and secret, and the scopes, the authorization code with its PKCE verifier and redirect address, the refresh token, or the token being revoked | anything of a call; tenant, organization, principal and request identifiers; the caller's address. The person's browser, not Pandokos, goes to the authorization address, with the client identifier, redirect address, scopes, state, challenge and the application's parameters |
 | Identity provider of a registered issuer (the host of an `issuer` or `jwks_uri` that a tenant or platform administrator registered; only when a token arrives) | one `GET` of the discovery document and one of the key set, at most every 10 seconds per source (`tokens.jwks.min_refetch_interval`), with no body, no cookie, no credential and no header of the caller | the token, any claim, the caller's address, tenant, principal and request identifiers, and every other tenant's data |
@@ -25,6 +26,17 @@ family ([gateway guide](../operations/gateway.md), section 3). The provider ther
 direct call from your network would show it, plus the tenant's credential and, only if you enable
 it, a trace context that belongs to Pandokos. It does not see which tenant or principal called.
 Caller metadata is stored in the ledger and is on no forwarding list.
+
+## The recognizer
+
+A second container that the operator runs says where names and addresses are in a text
+([recognizer guide](../operations/recognizer.md)). It is reached through the egress guard with a transport of its
+own: no proxy, no redirect, `http` only to loopback or to the networks of
+`pseudonymization.recognizer.local_networks`, `https` only with a client certificate. In this release Pandokos sends
+it no text: the client is built and probed, and nothing calls it to analyze. When later sprints do, the text of a
+protected call leaves the process in clear towards it, and nowhere else: the recognizer keeps none of it and writes
+none of it (its log holds the request ID, path, status, error code and times). Its telemetry client is switched off
+and it needs no outbound connection.
 
 ## The external API of a connection
 

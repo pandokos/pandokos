@@ -119,6 +119,15 @@ What separation does not give is a key the administration role cannot use: every
 The two planes never share a listener. The inference port is meant for callers; the admin port is
 meant for a private network.
 
+### A second container, optional
+
+Names of people and addresses in free text need a statistical model, so the module `pseudonymization` has a second
+image, the [recognizer](../operations/recognizer.md): a process with no database, key or tenant that answers a small
+[HTTP contract](../reference/recognizer-contract.md) on loopback, on a private container network or over mutual TLS
+([ADR 0102](../adr/0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md)). It is off
+by default, it is no part of readiness, and in this release nothing sends it text. The single container stays a
+complete product.
+
 ## 4. Components
 
 ```mermaid

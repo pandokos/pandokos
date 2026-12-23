@@ -1,7 +1,24 @@
 # Notices
 
 The material of others that Pandokos distributes with the attribution its licence asks. The licences of the Go
-modules and of the images' packages are in the SBOM of each release.
+modules and of the images' packages are in the SBOM of each release. Both images hold their notices under
+`/licenses`: the product's image those of the lists of names, the [recognizer's](../operations/recognizer.md) those
+below and the lists'.
+
+## The recognizer's image
+
+The same text, with the licences beside it, is in [NOTICE](../../recognizer/NOTICE).
+
+- The model `rizzo-pii-0.3B` (huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), used with weights in 8 bits and its
+  vocabulary cut to the entries Italian uses: MIT License, Copyright (c) 2026 Simone Rizzo - Rizzo AI Academy. The
+  repository of the model declares MIT on its card and holds no licence file; the text is that of
+  github.com/Rizzo-AI-Academy/rizzo-pii.
+- Its base model `mmBERT-base` (huggingface.co/jhu-clsp/mmBERT-base), by the Center for Language and Speech
+  Processing of Johns Hopkins University: MIT License, as its model card states.
+- The authors trained the model also on AI4Privacy and DeepMount data, which have their own terms; these concern
+  first of all who redistributes the data, which the image does not.
+- The packages `onnxruntime` (MIT), `tokenizers` (Apache License 2.0) and `numpy` (BSD 3-Clause and the licences of
+  what it includes), and Python and the other packages of the base image, with their own licences.
 
 ## The lists of names
 
