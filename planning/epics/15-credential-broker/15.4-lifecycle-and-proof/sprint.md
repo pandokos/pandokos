@@ -3,7 +3,7 @@ id: SPRINT-15.4
 title: Lifecycle and proof
 epic: EPIC-15
 release: v0.6
-status: in-progress
+status: done
 design: frozen 2026-12-23
 ---
 
@@ -910,8 +910,7 @@ Taken so that the work proceeds; the maintainer reviews them before the epic is 
 
 ## 13. As built
 
-Parts A to E. The closing run (part F) adds the counts of the table of expected values, the walk of the table of R6
-(§9) test by test, the results of the whole suite, `make test-upgrade` and `make vuln`, and what it finds.
+Parts A to E, the fixes of the review and the closing run (part F, at the end of this section).
 
 **The kernel is unchanged** since the base (`main` after 15.3): no non-test file under `internal/kernel` but the two
 generated from the API document (`adminapi.gen.go`, `tenant-export.v1.schema.json`), and none under
@@ -961,3 +960,37 @@ the function across tenants is also tried in a session with no organization.
 
 **Inherited by the closing of the epic** (§11), besides: the guide for integrators was checked by running its `curl`
 commands against a built instance (the addresses of the external API replaced by a local one).
+
+### Closing run (part F), 2026-12-23
+
+**Expected values** (plan), as built, all as the table says: schema 35 (`compatible-from 27`), probe `0036_probe.sql`,
+no kernel migration, module migration 0035; 8 tables of the module; 12 permissions, ranks 1120 to 1230; 293
+operations (24 of the broker), the two new tags; export kinds `connection` (170) and `connection_call` (180); the
+organization section `oauth_applications`; the worker job `Connection call retention`; the key
+`credential-broker.call.record_retention`; the definer function in the isolation spec; test IDs to T-1864 and T-R172.
+
+**The guarantees.** Against the base (`main` after 15.3): under `internal/kernel` only the two generated files differ
+besides tests, nothing under `internal/modules/llmgateway`, no released migration, no workflow; `test/idp/compose.yaml`
+gains one volume (the second realm) and no image line changes; `sealed` appears in the API document and in the export
+schema only in descriptions, never as a member.
+
+**Found by the run and fixed.** Three tests of the generated handler and client (`internal/kernel/adminapi`) failed:
+their tables of calls, of fake methods and of operations that require a reason did not have the ten new operations,
+which no part had run. They were extended; no production code changed.
+
+**Results**, on 4 cores: the whole suite with the race detector, `-count=1`, without `internal/modules/llmgateway/limits`
+(not changed), green in 18 min; the six fuzz targets of the broker, 10 s each, no finding; `generate-check`,
+`fmt-check`, `tidy`, `go vet` with every build tag, golangci-lint v2.5.0 (0 issues), `make vuln` (none), `make secrets`
+and gitleaks with the rules of v0.5.0 (no leaks); `make test-sdk`; `make test-upgrade` from v0.5.0 (T-1862 ran, not
+skipped); the chart tests with Helm 4 and Helm 3; the `idp` suite whole on Keycloak, Hydra and Authentik (T-1854 to
+T-1858 passed).
+
+**The table of R6** (§9), test by test: every ID it cites, of this sprint and of 15.1 to 15.3, is in the code under
+that number, ran in the run above and passed; none is skipped or renumbered, and the second half of 15.3 is as cited.
+One citation is imprecise: criterion 1 lists T-1681 among the tests of "never read back", but T-1681 proves that
+writes of a credential racing a change of address leave it with the destination it was written for (and T-1662 the
+separation of the sealing domains). That the credential is never returned is proved by T-1679, T-1680 (the canaries
+on every answer), T-1738 and T-1841; the criterion holds with no gap beyond those the table states.
+
+The containers, compose, kind, drill, transit, sentinel and browser suites were not part of this run: the sprint
+changes none of what they prove, and CI runs them.
