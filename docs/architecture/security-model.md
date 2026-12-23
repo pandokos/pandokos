@@ -21,6 +21,7 @@
 | Asset | Why it matters |
 |---|---|
 | Provider credentials of tenants | They are spendable money and access to the tenant's provider account. They cannot be recreated by the platform |
+| Credentials of connections, and the client secrets and tokens that renew them | They act as the tenant at an external service |
 | Tenant separation | One tenant must not see or affect another's configuration, usage or spend |
 | Usage ledger and audit log | They are the evidence for what was spent and for investigations |
 | A tenant's usage records, limit events and price lists | They describe what a tenant consumes and what it pays. Through the product only the tenant reads them: row-level security on their tables, tenant-scoped permissions that no platform role holds, no platform operation or definer function that returns them, and a request log and traces that hold no tenant data: no tenant or caller identifier, model, usage, cost or limit rule ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md), [ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md)). The platform sees operational indicators of the installation, with no tenant and no cost. The metrics are aggregates per installation, model and currency with no tenant, caller, key or request attribute; the one identifier is the provider credential ID on the counter of the provider's 429 answers, which leads to a tenant only through the audited `tenant_credential:read`; and where a single tenant uses a model or a currency, the total for it is that tenant's, a residual the operator accepts ([ADR 0062](../adr/0062-metrics-instruments-attributes-cardinality-and-scrape.md)) |
@@ -615,7 +616,10 @@ ciphertext put back does not open. Using a connection needs `connection:use` and
 admitting an account is a grant. A private address needs a network that the operator listed
 (`credential-broker.private_networks`, empty by default, deprecated). Residual: a person who enters the secret again
 without reading the new address. A brokered call checks the address it dials
-([ADR 0099](../adr/0099-the-brokered-call.md)).
+([ADR 0099](../adr/0099-the-brokered-call.md)). The platform and an organization read a tenant's connections, stop one
+and destroy what it holds, with a reason the tenant reads, and are given no secret; a stop is not a lock, since the
+tenant can enable the connection again. An export holds no secret and no sealed value
+([ADR 0101](../adr/0101-records-export-and-oversight-of-connections.md)).
 
 A connection with client credentials also names a token address, to which the gateway role sends the client secret
 ([ADR 0100](../adr/0100-credentials-that-renew-themselves.md)): it is dialled through the egress guard as the base

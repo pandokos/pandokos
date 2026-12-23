@@ -3,7 +3,7 @@
 - Status: proposed
 - Date: 2026-12-22
 
-Refines [ADR 0007](0007-authorization-rbac.md), [ADR 0033](0033-vault-envelope-format-and-key-handling.md),
+Refines [ADR 0007](0007-authorization-rbac.md), [ADR 0033](0033-vault-formats-and-key-identifiers.md),
 [ADR 0038](0038-egress-guard-upstream-tls-and-proxy.md) and
 [ADR 0088](0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md). Requirements BRK-01,
 BRK-02, BRK-03 (the permission and the access list), BRK-07 (the audit of changes) and BRK-08. Design:
@@ -97,7 +97,7 @@ private connections.
 ## Alternatives considered
 
 **The destination in the associated data of the seal.** It would make a redirected credential fail to open, but the
-record of a sealed value is a canonical UUID ([ADR 0033](0033-vault-envelope-format-and-key-handling.md)): it needs a
+record of a sealed value is a canonical UUID ([ADR 0033](0033-vault-formats-and-key-identifiers.md)): it needs a
 change of the kernel's format.
 
 **A version column with `If-Match`.** The administration API has no version anywhere: a write locks the row it

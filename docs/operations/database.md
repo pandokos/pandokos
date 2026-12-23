@@ -1120,3 +1120,14 @@ it.
   earlier secret learned is not recorded.
 - Definer functions: `connection_consent_record`, `connection_grant_revoke`,
   `connection_revocation_take`, `connection_revocation_finish`, `oauth_application_client`, `connection_hygiene`.
+
+## 29. Migration 0035: stops from outside, the records of calls by time and the connections of an application
+
+`0035_connection_lifecycle` (`credential-broker`) declares `compatible-from 27`; the schema is 35
+([ADR 0101](../adr/0101-records-export-and-oversight-of-connections.md)).
+
+- `connection_call` gains an index on `(tenant_id, started_at, id)`, by which the records are read and removed.
+- `connection` gains `stopped_by` (`platform` or `organization`), `stopped_reason` and `stopped_at`, all set or all
+  null; a stopped connection is not enabled. `pandokos_admin` writes them.
+- The definer function `organization_oauth_application_connections` lists, for the organization of the session only,
+  the connections of its tenants that name one of its applications; `pandokos_admin` executes it.
