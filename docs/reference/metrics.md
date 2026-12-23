@@ -103,6 +103,9 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.broker.echo_removed` | M87 | C | `{header}` | none | `pandokos_broker_echo_removed_total` | Each header of an answer of an external API removed because it held the credential. |
 | `pandokos.broker.token.duration` | M88 | H | `s` | `pandokos.broker.grant`, `pandokos.broker.token.outcome` | `pandokos_broker_token_duration_seconds` | Each token request of a connection whose credential is renewed, when it ends. |
 | `pandokos.broker.consents` | M89 | C | `{consent}` | `pandokos.broker.consent.outcome` | `pandokos_broker_consents_total` | Each return of a consent, when it ends; `invalid_request` is one whose state is not known. |
+| `pandokos.recognizer.up` | M90 | G | `{recognizer}` | none | `pandokos_recognizer_up` | Read at collection: 1 when the last probe of the recognizer passed. Only a process with the role `gateway` or `admin` and `pseudonymization.recognizer.address` has it; the recognizer is no part of `/readyz`. |
+| `pandokos.recognizer.requests` | M91 | C | `{request}` | `pandokos.recognizer.outcome` | `pandokos_recognizer_requests_total` | Each request that asks the recognizer to analyze texts, when it ends; the probes are not counted. |
+| `pandokos.recognizer.duration` | M92 | H | `s` | `pandokos.recognizer.outcome` | `pandokos_recognizer_duration_seconds` | The time of each of those requests, a failed one included. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 
@@ -121,7 +124,7 @@ Both ways out give the same names, so one dashboard serves both. The rule (rule 
 
 | Set | Instruments | Boundaries |
 |---|---|---|
-| Durations | `http.server.request.duration`, `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `pandokos.broker.call.duration`, `pandokos.broker.token.duration` | 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92 (seconds) |
+| Durations | `http.server.request.duration`, `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `pandokos.broker.call.duration`, `pandokos.broker.token.duration`, `pandokos.recognizer.duration` | 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92 (seconds) |
 | Token counts | `gen_ai.client.token.usage` | 1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864 |
 | Counter store durations | `pandokos.limits.store.duration` | 0.0005, 0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048 (seconds) |
 | Load waits | `pandokos.limits.load.duration` | 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5 (seconds) |
@@ -177,6 +180,7 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.broker.grant` | `client_credentials`, `authorization_code`, `refresh_token`, `revocation` |
 | `pandokos.broker.token.outcome` | `ok`, `invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`, `invalid_grant` |
 | `pandokos.broker.consent.outcome` | `connected`, `denied`, `provider_error`, `expired`, `connection_changed`, `exchange_failed`, `unavailable`, `invalid_request` |
+| `pandokos.recognizer.outcome` | `ok`, `too_large`, `timeout`, `unavailable`, `overloaded`, `blocked`, `invalid_response`, `contract_mismatch`, `model_mismatch` |
 | `pandokos.listener` | `inference`, `admin` |
 | `pandokos.authn.kind` | `key`, `token`, `unknown` |
 | `pandokos.authn.result` | `ok`, `failed`, `unavailable` |
