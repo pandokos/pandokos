@@ -250,25 +250,26 @@ Four embedded text files, sorted, one entry per line, written by `namesgen` from
 
 | File | Line | Entries (snapshot of 2026-12-23) | Size |
 |---|---|---|---|
-| `first.txt` | `name<TAB>holders` | 7,848 | 60 KB + counts |
-| `last.txt` | `surname<TAB>holders`; apostrophes written as one space ("d angelo") | 76,311, less the entries of more than three words | 0.76 MB + counts |
-| `towns.txt` | `name` | about 7,900 | 95 KB |
+| `first.txt` | `name<TAB>holders` | 7,848 | 78 KB |
+| `last.txt` | `surname<TAB>holders`; apostrophes written as one space ("d angelo") | 75,410, without the entries of more than three words | 0.90 MB |
+| `towns.txt` | `name` | 7,929 | 96 KB |
 | `common.txt` | `word<TAB>times seen in lower case` | 37,705 | 0.45 MB |
 
-About 1.4 MB in the repository and in the binary (475 KB compressed), not compressed in git so that a change can be
+About 1.5 MB in the repository and in the binary (533 KB compressed), not compressed in git so that a change can be
 read. Precedent: the price catalogue embedded by sprint 2.2 (820 KB).
 
 - **Sources**, in `sources.json`: for each, its address, publisher, licence, the text of the attribution, the day it
   was read, the SHA-256 of the file as downloaded and its rows; for each output file, its SHA-256 and entries.
   Names and surnames of residents published by seven municipalities (CC BY 4.0; Vittorio Veneto IODL 2.0); names and surnames from Wikidata
-  (CC0); municipalities from Wikidata too (O-13); sentences from Tatoeba (CC BY 2.0 FR), used only to count how often a
+  (CC0); municipalities from Wikidata too (O-13: the instances of "comune italiano" or of a subclass of it, without the
+  dissolved and the suppressed ones, labels in Italian or in "mul"); sentences from Tatoeba (CC BY 2.0 FR), used only to count how often a
   word is written in lower case.
 - **The committed files are the source of truth**, not the addresses: three sources are published spreadsheets and two
   are live queries, which change. `namesgen` is deterministic on the downloaded files; a new snapshot is a reviewed
   pull request that changes `sources.json` and the data together. The downloads (15 MB) are not committed.
 - **`holders`** is the number of residents with that name in the sources that publish counts, 0 otherwise. The rules
   of this sprint do not read it; 16.2 does (first name or surname), and must not need a second snapshot.
-- **Ambiguity** is `common.txt`: a name that is also there is an ordinary word ("rosa", "porta": 3,258 of the names
+- **Ambiguity** is `common.txt`: a name that is also there is an ordinary word ("rosa", "porta": 3,298 of the names
   and surnames, 437 of the first names) and needs a second sign, as in `rules.py`.
 - **Loaded on first use**, once; a process that never calls the rules never builds the maps (T-1883).
 - **Attribution**: `names/NOTICE.md` beside the data, the same text in `docs/reference/notices.md`, and both images
@@ -692,7 +693,7 @@ in the Go process; the telemetry of the library actually sending (only that the 
 | O-10 | A sidecar, as recommended |
 | O-11 | The model is built in the image build. The check of A0 passed between two environments on one machine; CI is the proof on another one. If it differs there, the fallback goes to the maintainer |
 | O-12 | No `doctor` |
-| O-13 | The generator stops when a source does not answer. `www.istat.it` refuses connections from the build environment and its licence could not be read, so the municipalities come from Wikidata (CC0): items that are an instance of Q747074 and not dissolved, Italian label, 7,832 names on 2026-12-23. One source and one licence less to carry |
+| O-13 | The generator stops when a source does not answer. `www.istat.it` refuses connections from the build environment and its licence could not be read, so the municipalities come from Wikidata (CC0), 7,929 names on 2026-12-23: the items that are an instance of Q747074 or of a subclass of it (a sparse municipality is one), with a label in Italian or in "mul", not dissolved, and not marked as a suppressed municipality (Q3685476) unless they are an instance of Q747074 with no end. The query is the `towns` address of `sources.json`. One source and one licence less to carry |
 | O-14 | The chart is tested by rendering |
 
 ### Maintainer decisions on the open points (2026-12-23)
