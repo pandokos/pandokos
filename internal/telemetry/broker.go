@@ -19,7 +19,7 @@ const (
 // The closed values of the metrics of brokered calls (sprint 15.2, section 5.10): the methods that are forwarded,
 // the outcomes of a call and the codes of an answer made by Pandokos. Anything else is counted as "_OTHER".
 var (
-	BrokerMethods  = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+	BrokerMethods  = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "PROPFIND", "REPORT"}
 	BrokerOutcomes = []string{"ok", "pandokos_error", "client_cancelled", "client_error", "timeout", "upstream_aborted", "shutdown_aborted"}
 	BrokerCodes    = []string{"unauthenticated", "invalid_request", "not_found", "tenant_suspended", "forbidden",
 		"connection_not_found", "connection_disabled", "no_credential", "request_too_large", "destination_not_allowed",

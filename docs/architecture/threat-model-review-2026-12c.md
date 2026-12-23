@@ -26,6 +26,9 @@ maintainer's decision of 2026-12-23, and are: the recovery after a lost key did 
 no restore drill held their data (F-41, test added). Three more findings, which this review
 proposed to defer, were closed before the tag too, by the maintainer's decision of the same day (F-42, F-43, F-44, fixed).
 
+**Added after the review:** the broker also forwards `PROPFIND` and `REPORT`. The reviewed commit does not have it, and no
+independent reviewer read it: see [below](#after-the-review-propfind-and-report).
+
 ## Method
 
 1. **The range.** `e12046d..cdaf2c5`: the release of v0.5.0 (with the fix of F-34, already reviewed), the start of
@@ -84,6 +87,27 @@ Observations that are not findings:
   `go.mod` names 1.26.0 as its minimum.
 - The comments of the script of F-40 had been changed in this epic to say that the secrets of modules are not touched: the
   gap was known to the text and not to the guide.
+
+## After the review: PROPFIND and REPORT
+
+By the maintainer's decision of 2026-12-23, after the review and after the merge of #203, v0.6.0 also forwards the methods
+`PROPFIND` and `REPORT`, so that a program can read an external CalDAV calendar ([ADR 0099](../adr/0099-the-brokered-call.md),
+point 1). It changes the list of methods in `call/handler.go`, the closed list of the metric M84 and, by migration `0038`
+(`compatible-from 27`), the check of the method in `connection_call`. **This section was written by the Claude agent that made the
+change. Neither the reviewer of this record nor an independent reviewer read the change or this section.**
+
+| Subject | Assessment | Shown by |
+|---|---|---|
+| Who may call | Unchanged: the same permission, access list, order of checks, record before the forward and places. The two methods read; `PUT`, `POST` and `DELETE` were forwarded already, so no new power to write is given | `call.TestOrderOfSteps`, `call.TestCalendarMethods` |
+| The other methods of WebDAV | `PROPPATCH`, `MKCALENDAR`, `MKCOL`, `COPY`, `MOVE`, `LOCK` and `UNLOCK` stay `405` and do not reach the service | `call.TestMethods` |
+| The XML body of a request | Forwarded unread, within `max_request_body_bytes`. Pandokos has no XML parser, so entity expansion and external entities are not a threat to it; the external service has to defend its own | `call.TestCalendarMethods`, `instance.TestBrokerCalendarMethods` |
+| A `207` whose `href` names another address | Returned unread. Pandokos asks for none of them and sends the credential to the connection's address only. Residual: a program that follows one directly with its Pandokos key gives the key to that host, as with a `Location` | `call.TestCalendarMethods`; the residual is stated, not tested |
+| `Depth` | Forwarded as sent. `infinity` can cost the service much work and give a large answer: `max_duration` and the share of the tenant bound it, and an answer has no bound of size, as before (TM-106) | `call.TestCalendarMethods` for the header; the cost was not measured |
+| Retries and redirects | Neither method is sent twice after a connection that closes, with or without a body; no redirect is followed | `call.TestCalendarMethodsNoRetry`, `call.TestCalendarMethodsRedirects` |
+| What is recorded | The record, the line, the spans and M84 name the method and nothing more of the call | `call.TestCalendarMethods`, `instance.TestBrokerCalendarMethods`, `migrations.TestMigration0038` |
+
+No finding was opened. The two residuals are of the kind of TM-101 and TM-106; the maintainer has not accepted them
+separately. No real CalDAV service was called.
 
 ## What the plan left to later, and what this review covers
 
@@ -227,7 +251,7 @@ and was not opened again.
 | TM-97 | proved |  |
 | TM-98 | proved; residual accepted | new row; the residual is stated by ADR 0099 |
 | TM-99 | proved | new row |
-| TM-100 | proved | new row; the header filter has no fuzz target of its own (observations) |
+| TM-100 | proved | new row; the header filter has no fuzz target of its own (observations); a proof added for `PROPFIND` and `REPORT`, after the review |
 | TM-101 | proved; residual accepted | new row; the residual is stated by ADR 0099 |
 | TM-102 | proved | new row |
 | TM-103 | proved; residual accepted | new row; the residual is stated by ADR 0098 |
@@ -308,6 +332,7 @@ sprint 8.1, which the review found in force and which had none of this.
   kind, the chart, `test/idp` (both grants at Keycloak), `test/transit`, `test/upgrade`, the browser and the
   container; the drill was run after it, for F-41. No fuzz target was run for this record.
 - **What closes F-40 to F-44**: written after the review, by separate work, and not read by the reviewer.
+- **`PROPFIND` and `REPORT`** and migration `0038`: written after the review and assessed by their author only.
 - F-42 was not reproduced by the review, nor the move of an organization after a lost key, whose re-wrap refuses a secret that does not
   open.
 - No test was run against a mutant.

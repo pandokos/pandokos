@@ -19,21 +19,21 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/connection"
 )
 
-var seven = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+var nine = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "PROPFIND", "REPORT"}
 
-// T-1715: the seven methods arrive as sent, the others are refused; no upgrade and no interim answer is passed.
+// T-1715: the nine methods arrive as sent, the others are refused; no upgrade and no interim answer is passed.
 func TestMethods(t *testing.T) {
 	t.Parallel()
 	api := newAPI(t)
 	b := newBroker(t, api)
-	for _, m := range seven {
+	for _, m := range nine {
 		apiAnswer(t, m, b.do(t, m, "/-/connections/crm", ""), 200)
 		if got := api.last(t).Method; got != m {
 			t.Errorf("sent %s, the API got %s", m, got)
 		}
 	}
 	before := api.count()
-	for _, m := range []string{"CONNECT", "TRACE", "PROPFIND", "PURGE", "get"} {
+	for _, m := range []string{"CONNECT", "TRACE", "PROPPATCH", "MKCALENDAR", "MKCOL", "COPY", "MOVE", "LOCK", "UNLOCK", "PURGE", "get", "report"} {
 		a := b.raw(t, m, "/-/connections/crm/x")
 		ownAnswer(t, m, a, 405, call.CodeInvalidRequest)
 		var allowed []string
@@ -41,7 +41,7 @@ func TestMethods(t *testing.T) {
 			allowed = append(allowed, strings.TrimSpace(name))
 		}
 		slices.Sort(allowed)
-		want := slices.Sorted(slices.Values(seven))
+		want := slices.Sorted(slices.Values(nine))
 		if !slices.Equal(allowed, want) {
 			t.Errorf("%s: Allow %v, want %v", m, allowed, want)
 		}

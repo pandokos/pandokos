@@ -16,11 +16,11 @@ func TestBrokerMetrics(t *testing.T) {
 		r.m.ObserveBrokerCall(telemetry.BrokerCall{Method: method, Outcome: outcome, ErrorCode: code, UpstreamStatus: upstream,
 			Echoes: echoes, Duration: 100 * time.Millisecond})
 	}
-	methods := []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+	methods := []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "PROPFIND", "REPORT"}
 	for _, m := range methods {
 		call(m, "ok", "", 204, 0)
 	}
-	call("PROPFIND", "pandokos_error", "invalid_request", 0, 0)
+	call("PROPPATCH", "pandokos_error", "invalid_request", 0, 0)
 	call("zz-method", "pandokos_error", "invalid_request", 0, 0)
 	for _, status := range []int{200, 302, 404, 503} {
 		call("GET", "ok", "", status, 0)

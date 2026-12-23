@@ -113,7 +113,7 @@ func TestOrderOfSteps(t *testing.T) {
 	as := func(key string) http.Header { return http.Header{"Authorization": {"Bearer " + key}} }
 
 	// 2 before 3: an unknown caller learns nothing, not even whether the method is accepted.
-	ownAnswer(t, "authentication before the method", b.do(t, "PROPFIND", "/-/connections/crm/%2e%2e", "", as(noKey)), 401, call.CodeUnauthenticated)
+	ownAnswer(t, "authentication before the method", b.do(t, "PROPPATCH", "/-/connections/crm/%2e%2e", "", as(noKey)), 401, call.CodeUnauthenticated)
 	// The method before the target.
 	ownAnswer(t, "the method before the path", b.raw(t, "TRACE", "/-/connections/crm/%2e%2e"), 405, call.CodeInvalidRequest)
 	// 3 before 4.
