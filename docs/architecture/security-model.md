@@ -11,7 +11,8 @@
   [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md),
   [ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md),
   [ADR 0098](../adr/0098-connections-of-the-credential-broker.md) to
-  [ADR 0101](../adr/0101-records-export-and-oversight-of-connections.md)
+  [ADR 0101](../adr/0101-records-export-and-oversight-of-connections.md),
+  [ADR 0102](../adr/0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md)
 - Identifiers: every boundary (`TB-n`), statement outside the list (`TS-n`) and threat (`TM-nn`)
   has a permanent identifier. Each row names the code that implements its control and the tests
   that fail when the control is removed; the repository test `TestThreatModelTraceability` keeps
@@ -49,6 +50,8 @@ flowchart LR
     source[Source cell] -- 13 --> bundle[(Move bundle)]
     bundle -- 13 --> db
     gw -- 14 --> external[External service of a connection]
+    gw -.-> recognizer[Recognizer of personal data]
+    adm -.-> recognizer
     browser[Browser of who consents] -- 15 --> gw
     idp[Identity provider] -- 6 --> gw
     infra[Infrastructure operator] -. 7 .-> gw
@@ -201,6 +204,17 @@ flowchart LR
 15. **Browser and authorization server to the return of a consent.** `GET /-/oauth/callback` on the inference listener
     answers a browser that carries no Pandokos credential. The state it brings is the only thing that says which tenant
     and which connection it is about ([ADR 0100](../adr/0100-credentials-that-renew-themselves.md)).
+
+**Process to the recognizer of personal data** (the dashed lines; its row, with a number, is added with the
+next review record, when it has been reviewed). With `pseudonymization.recognizer.address` the gateway and the
+administration process reach a second container that receives texts and returns where names and addresses are
+([recognizer guide](../operations/recognizer.md), [ADR
+0102](../adr/0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md)). Its
+answer is input, checked whole. It holds no database, key or tenant and writes nothing, and it authenticates
+nobody on loopback and on the container network: whoever reaches the port can have a text analysed and learns
+nothing it did not send. In this release no text is sent to it. It needs no outbound connection; in a pod it
+shares Pandokos's network, where the switched-off telemetry of its inference library is what stops it calling
+out.
 
 | ID | Boundary | Controls | Code | Proof |
 |---|---|---|---|---|

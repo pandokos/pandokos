@@ -1,7 +1,9 @@
 # Pseudonymization experiments
 
 Material for the experiments of the [pseudonymization design](../../planning/proposals/pseudonymization-high-level-design.md),
-section 9. It is not part of the product: nothing here is built, shipped or run by the tests.
+section 9. It is not part of the product: nothing here is built, shipped or run by the tests. The product's copy of
+the rules of `rules.py` is Go, in `internal/modules/pseudonymization/rules`, with the lists of names beside it in
+`names`; `golden.py` writes what `rules.py` returns, which the Go rules must return too.
 
 **Everything is invented.** Names, addresses and sentences were written for this purpose and combined by a
 generator; no real conversation is included or paraphrased. Where a random value could belong to somebody,
