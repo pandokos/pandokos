@@ -113,6 +113,7 @@ var wantCatalogue = []want{
 	{"M86", "pandokos.broker.calls.active", "UD", "{call}", nil, "pandokos_broker_calls_active"},
 	{"M87", "pandokos.broker.echo_removed", "C", "{header}", nil, "pandokos_broker_echo_removed_total"},
 	{"M88", "pandokos.broker.token.duration", "H", "s", []string{"pandokos.broker.grant", "pandokos.broker.token.outcome"}, "pandokos_broker_token_duration_seconds"},
+	{"M89", "pandokos.broker.consents", "C", "{consent}", []string{"pandokos.broker.consent.outcome"}, "pandokos_broker_consents_total"},
 }
 
 // wantByName indexes wantCatalogue.

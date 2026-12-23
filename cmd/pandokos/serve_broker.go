@@ -52,9 +52,12 @@ func (p *process) tokenClient(public http.RoundTripper, private []netip.Prefix, 
 			if outcome != "ok" {
 				level = slog.LevelWarn
 			}
-			return func(requestID string, settled bool) {
+			return func(requestID string, settled bool, rotated ...bool) {
 				attrs := []any{"request_id", requestID, "grant", grant, "outcome", outcome, "status", status,
 					"duration_ms", d.Milliseconds(), "settled", settled}
+				if grant == oauth.GrantRefreshToken {
+					attrs = append(attrs, "rotated", len(rotated) > 0 && rotated[0])
+				}
 				if span.HasTraceID() {
 					attrs = append(attrs, "trace_id", span.TraceID().String())
 				}

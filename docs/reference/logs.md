@@ -68,7 +68,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `federated_users` | integer | Federated users that are members of tenants and stay with the platform provider (users, not tenants). |
 | `forced` | boolean | Whether the shutdown had to cut open requests short. |
 | `go_version` | string | The Go version of the build. |
-| `grant` | string | The grant of a token request: `client_credentials`. |
+| `grant` | string | The grant of a token request: `client_credentials`, `authorization_code`, `refresh_token`, or `revocation` for the request that tells a service that a token is revoked. |
 | `guard` | string | The place of the pin of a silo cell that refused a tenant: `store`, `authn`, `admin` or `create`. |
 | `grace_period` | string | The configured time between the request of a tenant deletion and its start, as a duration. |
 | `hint` | string | What to do. |
@@ -132,6 +132,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `role` | string | The database role of the pool. |
 | `roles` | string | The roles of this process, `gateway,admin,worker` or a subset, in that order. |
 | `route` | string | The route of the request, as a template; "unmatched" when no route matched. |
+| `rotated` | boolean | In `token request` of a refresh: whether the answer replaced the refresh token. |
 | `rule` | string | The text of a group rule that was skipped. |
 | `schemaURL` | string | The schema URL of an OpenTelemetry scope. |
 | `schema_version` | integer | The number of migrations applied in the database. |
@@ -855,7 +856,7 @@ One line for each call of the credential broker (`/-/connections/<name>/...` on 
 Level: info; warn when `outcome` is not `ok`
 Fields: `request_id`, `trace_id`, `grant`, `outcome`, `status`, `duration_ms`, `settled`
 
-One line for each token request of a connection whose credential is renewed, written once its result was stored or recorded. `request_id` and `trace_id` are those of the call that asked for the token; `grant` is `client_credentials`; `outcome` is `ok` or the class of the failure (`invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`); `status` is the token endpoint's, 0 without an answer; `settled` says whether the database took the result: false when the connection or its client secret changed or another instance had taken over meanwhile, or when the database did not answer. It names no tenant, connection, host or client. A renewal that fails: read the class of the connection's `grant.failure` ([connections guide](../operations/connections.md#2a-client-credentials-a-token-that-expires)).
+One line for each token request of a connection whose credential is renewed, written once its result was stored or recorded. `request_id` and `trace_id` are those of the call that asked for the token; `grant` is `client_credentials`, `authorization_code`, `refresh_token` or `revocation`; `outcome` is `ok` or the class of the failure (`invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`, `invalid_grant`); `status` is the token endpoint's, 0 without an answer; `settled` says whether the database took the result: false when the connection or its client secret changed or another instance had taken over meanwhile, or when the database did not answer. A `refresh_token` line also has `rotated`. It names no tenant, connection, host or client. A renewal that fails: read the class of the connection's `grant.failure` ([connections guide](../operations/connections.md#2a-client-credentials-a-token-that-expires)).
 
 ### `a refused access token cannot be marked`
 

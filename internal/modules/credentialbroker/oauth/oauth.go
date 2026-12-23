@@ -44,8 +44,8 @@ const (
 // outcomeOK is what is observed of a request that gave a token.
 const outcomeOK = "ok"
 
-// Classes are the six classes.
-var Classes = []string{ClassInvalidClient, ClassRefused, ClassStatus, ClassUnreachable, ClassAnswer, ClassEgress}
+// Classes are the seven classes.
+var Classes = []string{ClassInvalidClient, ClassRefused, ClassStatus, ClassUnreachable, ClassAnswer, ClassEgress, ClassInvalidGrant}
 
 // MaxAnswer is the most that is read of an answer of a token endpoint.
 const MaxAnswer = 64 << 10
@@ -64,8 +64,9 @@ type Endpoint struct {
 }
 
 // Report tells the observer what became of a request, once its result was stored or recorded: the ID of the call
-// that asked for it, and whether the database took it.
-type Report func(requestID string, settled bool)
+// that asked for it, and whether the database took it. Of a refresh, rotated says that the refresh token was
+// replaced.
+type Report func(requestID string, settled bool, rotated ...bool)
 
 // Observer is told of each request when it ends: the grant, "ok" or the class, the status (0 without an answer)
 // and the duration. ctx is the request's. What it returns, when not nil, is the Report of the request.
@@ -88,6 +89,9 @@ type Error struct {
 	Report Report // nil when nothing is to be told
 
 	cause error
+	// invalidGrant says that the answer's code was invalid_grant, which means something only for a grant that a
+	// person gave.
+	invalidGrant bool
 }
 
 // Error names the class and nothing of the request or of the answer.
@@ -115,12 +119,14 @@ func (c *Client) ClientCredentials(ctx context.Context, e Endpoint, scopes []str
 	if len(scopes) > 0 {
 		form.Set("scope", strings.Join(scopes, " "))
 	}
-	return c.do(ctx, GrantClientCredentials, e, form)
+	return c.do(ctx, GrantClientCredentials, e, form, parseAnswer)
 }
 
-// do sends one request with the client's credentials, in the header or in the form and never in both, and tells
-// the observer and the trace.
-func (c *Client) do(ctx context.Context, grant string, e Endpoint, form url.Values) (Tokens, error) {
+// do sends one request with the client's credentials, in the header or in the form and never in both, reads the
+// answer with read, and tells the observer and the trace.
+func (c *Client) do(ctx context.Context, grant string, e Endpoint, form url.Values,
+	read func(status int, body []byte) (Tokens, error),
+) (Tokens, error) {
 	start := time.Now()
 	ctx, span := trace.SpanFromContext(ctx).TracerProvider().Tracer("github.com/pandokos/pandokos").Start(ctx, http.MethodPost,
 		trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(attribute.String("http.request.method", http.MethodPost)))
@@ -134,11 +140,19 @@ func (c *Client) do(ctx context.Context, grant string, e Endpoint, form url.Valu
 		pair := url.QueryEscape(e.ClientID) + ":" + url.QueryEscape(e.Secret.Reveal())
 		basic = "Basic " + base64.StdEncoding.EncodeToString([]byte(pair))
 	}
-	got, status, err := c.send(ctx, e, basic, form)
+	var got Tokens
+	body, status, err := c.send(ctx, e, basic, form)
+	if err == nil {
+		got, err = read(status, body)
+	}
 
 	outcome := outcomeOK
 	var failed *Error
 	if errors.As(err, &failed) {
+		if failed.invalidGrant && (grant == GrantRefreshToken || grant == GrantAuthorizationCode) &&
+			(failed.Status == http.StatusBadRequest || failed.Status == http.StatusUnauthorized) {
+			failed.Class = ClassInvalidGrant
+		}
 		outcome = failed.Class
 	}
 	if c.Observe != nil {
@@ -152,14 +166,15 @@ func (c *Client) do(ctx context.Context, grant string, e Endpoint, form url.Valu
 	return got, err
 }
 
-// send makes the exchange within the timeout. The transport is used directly: no redirect is followed and no
-// cookie is kept.
-func (c *Client) send(ctx context.Context, e Endpoint, basic string, form url.Values) (Tokens, int, error) {
+// send makes the exchange within the timeout and returns the body, of which one byte more than MaxAnswer is read at
+// most. The transport is used directly: no redirect is followed and no cookie is kept. e.TokenURL is the address
+// of the request.
+func (c *Client) send(ctx context.Context, e Endpoint, basic string, form url.Values) ([]byte, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return Tokens{}, 0, &Error{Class: ClassUnreachable} // the cause holds the address
+		return nil, 0, &Error{Class: ClassUnreachable} // the cause holds the address
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
@@ -173,15 +188,14 @@ func (c *Client) send(ctx context.Context, e Endpoint, basic string, form url.Va
 	}
 	resp, err := transport.RoundTrip(req)
 	if err != nil {
-		return Tokens{}, 0, transportError(err, 0)
+		return nil, 0, transportError(err, 0)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxAnswer+1))
 	if err != nil {
-		return Tokens{}, resp.StatusCode, transportError(err, resp.StatusCode)
+		return nil, resp.StatusCode, transportError(err, resp.StatusCode)
 	}
-	got, err := parseAnswer(resp.StatusCode, body)
-	return got, resp.StatusCode, err
+	return body, resp.StatusCode, nil
 }
 
 // transportError classes a failure of the exchange: a refusal of the egress guard, or anything else.
@@ -206,13 +220,16 @@ func parseAnswer(status int, body []byte) (Tokens, error) {
 		switch {
 		case status == http.StatusTooManyRequests || status < 400 || status >= 500:
 			return fail(ClassStatus)
-		case status == http.StatusUnauthorized || refusesClient(said.Error):
-			return fail(ClassInvalidClient)
 		}
-		return fail(ClassRefused)
+		failed := &Error{Class: ClassRefused, Status: status, invalidGrant: said.Error == ClassInvalidGrant}
+		if status == http.StatusUnauthorized || refusesClient(said.Error) {
+			failed.Class = ClassInvalidClient
+		}
+		return Tokens{}, failed
 	}
 	var answer struct {
 		AccessToken string          `json:"access_token"`
+		Refresh     json.RawMessage `json:"refresh_token"`
 		TokenType   string          `json:"token_type"`
 		Scope       *string         `json:"scope"`
 		Error       string          `json:"error"`
@@ -228,6 +245,9 @@ func parseAnswer(status int, body []byte) (Tokens, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return fail(ClassAnswer)
 	}
+	// A refresh token that is not a string is none.
+	refresh := ""
+	_ = json.Unmarshal(answer.Refresh, &refresh)
 	switch {
 	case answer.AccessToken == "" && refusesClient(answer.Error):
 		return fail(ClassInvalidClient)
@@ -237,8 +257,13 @@ func parseAnswer(status int, body []byte) (Tokens, error) {
 		return fail(ClassAnswer)
 	case connection.CheckToken([]byte(answer.AccessToken)) != nil:
 		return fail(ClassAnswer)
+	case refresh != "" && connection.CheckToken([]byte(refresh)) != nil:
+		return fail(ClassAnswer)
 	}
 	got := Tokens{Access: secret.New(answer.AccessToken), Lifetime: lifetime(answer.ExpiresIn)}
+	if refresh != "" {
+		got.Refresh = secret.New(refresh)
+	}
 	if s := answer.Scope; s != nil && len(*s) <= maxScope && !strings.ContainsFunc(*s, func(r rune) bool { return r < 0x20 || r > 0x7e }) {
 		got.Scope, got.HasScope = *s, true
 	}

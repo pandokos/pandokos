@@ -8,8 +8,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"errors"
 	"maps"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -17,8 +17,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
-
-var errNotImplemented = errors.New("oauth: not implemented")
 
 // reState is the form of a state and of a verifier: 32 bytes in unpadded base64url.
 var reState = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
@@ -97,17 +95,40 @@ func AuthorizeURL(r AuthorizeRequest) string {
 }
 
 // Exchange asks for the tokens of a code. An error is an *Error.
-func (c *Client) Exchange(context.Context, Endpoint, string, string, secret.Secret) (Tokens, error) {
-	return Tokens{}, errNotImplemented
+func (c *Client) Exchange(ctx context.Context, e Endpoint, code, redirectURI string, verifier secret.Secret) (Tokens, error) {
+	form := url.Values{"grant_type": {GrantAuthorizationCode}, "code": {code}, "redirect_uri": {redirectURI},
+		"code_verifier": {verifier.Reveal()}}
+	return c.do(ctx, GrantAuthorizationCode, e, form, parseAnswer)
 }
 
-// Refresh asks for a new access token with a refresh token. An error is an *Error.
-func (c *Client) Refresh(context.Context, Endpoint, secret.Secret) (Tokens, error) {
-	return Tokens{}, errNotImplemented
+// Refresh asks for a new access token with a refresh token, at the scopes first granted. An error is an *Error.
+func (c *Client) Refresh(ctx context.Context, e Endpoint, refresh secret.Secret) (Tokens, error) {
+	form := url.Values{"grant_type": {GrantRefreshToken}, "refresh_token": {refresh.Reveal()}}
+	return c.do(ctx, GrantRefreshToken, e, form, parseAnswer)
 }
 
-// Revoke tells the service at revocationURL that the token is revoked; refresh says which token it is. An error
-// is an *Error.
-func (c *Client) Revoke(context.Context, Endpoint, string, secret.Secret, bool) error {
-	return errNotImplemented
+// Revoke tells the service at revocationURL that the token is revoked; refresh says which token it is. Of the
+// answer only the status is read: nil is a 200. An error is an *Error.
+func (c *Client) Revoke(ctx context.Context, e Endpoint, revocationURL string, token secret.Secret, refresh bool) error {
+	hint := "access_token"
+	if refresh {
+		hint = GrantRefreshToken
+	}
+	form := url.Values{"token": {token.Reveal()}, "token_type_hint": {hint}}
+	e.TokenURL = revocationURL
+	_, err := c.do(ctx, GrantRevocation, e, form, parseRevocation)
+	return err
+}
+
+// parseRevocation classes the answer of a revocation endpoint by its status alone.
+func parseRevocation(status int, _ []byte) (Tokens, error) {
+	switch {
+	case status == http.StatusOK:
+		return Tokens{}, nil
+	case status == http.StatusUnauthorized:
+		return Tokens{}, &Error{Class: ClassInvalidClient, Status: status}
+	case status == http.StatusTooManyRequests || status >= 500:
+		return Tokens{}, &Error{Class: ClassStatus, Status: status}
+	}
+	return Tokens{}, &Error{Class: ClassRefused, Status: status}
 }
