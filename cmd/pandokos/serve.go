@@ -310,6 +310,7 @@ func (p *process) serve(ctx context.Context) int {
 	}
 	pcancel()
 	keyMetrics.Store(metrics)
+	p.signals.Store(&processSignals{metrics: metrics, tracer: traces.Provider()})
 	p.cell.metrics.Store(metrics)
 	if p.counters != nil {
 		p.counters.observer.m.Store(metrics)

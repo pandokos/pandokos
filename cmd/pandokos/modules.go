@@ -90,7 +90,7 @@ func (p *process) registerModules() error {
 	p.modules = composition.Modules(p.moduleOptions())
 	p.reg = newRegistrar(p)
 	k := module.Kernel{
-		Logger: p.logger, Now: time.Now, Keys: p.keys, Egress: p.guard,
+		Logger: p.logger, Now: time.Now, Keys: p.keys, Egress: p.guard, Telemetry: p.telemetry,
 		DB: map[module.Role]*store.DB{},
 	}
 	for _, r := range []struct {

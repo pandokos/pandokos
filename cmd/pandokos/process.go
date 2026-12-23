@@ -6,7 +6,10 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/admin"
@@ -19,6 +22,20 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
+
+// processSignals is what the process records with.
+type processSignals struct {
+	metrics *telemetry.Metrics
+	tracer  trace.TracerProvider
+}
+
+// telemetry gives a module the meter and the tracer provider; nils before they exist.
+func (p *process) telemetry() (*telemetry.Metrics, trace.TracerProvider) {
+	if s := p.signals.Load(); s != nil {
+		return s.metrics, s.tracer
+	}
+	return nil, nil
+}
 
 // jobRole is the role a job belongs to: one of the three, or every process (sprint 8.2, section 5.5).
 type jobRole string
@@ -78,7 +95,9 @@ type process struct {
 
 	modules []module.Module // the modules of the binary, checked by serve
 	reg     *registrar      // what the modules registered
-	base    *admin.Base     // the kit of the administration API; nil without the admin role
+	// signals are the meter and the traces, stored once both exist: after the modules are registered.
+	signals atomic.Pointer[processSignals]
+	base    *admin.Base // the kit of the administration API; nil without the admin role
 
 	mu       sync.Mutex
 	bound    bool            // bind was called
