@@ -839,8 +839,9 @@ recorded answers for the four sets are those of before, byte for byte.
 - **Chart** (§5.7): no readiness probe on the sidecar; its API listens on loopback; its address is a variable of the
   gateway container; in topology `split` the other keys of the recognizer are refused, but for the two of the review.
 - **Images and CI**: the product's image carries `/licenses/NOTICE.md` of the lists; the recognizer's image holds
-  `model.lock`; the job `recognizer` is its own job and the override's test runs only there; its limit and that of the
-  tests are 75 and 50 minutes, where the plan set 30 for the job: T-1897 alone takes about 15 minutes here.
+  `model.lock`; the job `recognizer` is its own job and the override's test runs only there; on a hosted
+  runner the tests against the image take more than 50 minutes in a row, so they run in three groups side by side, of 60
+  minutes at most each, where the plan set 30 for one job.
 - **Tests**: T-R's and earlier tests adjusted for 92 instruments, the chart's `ci` cases, the probe test's roles and
   the scan of formatted bodies (each in its own commit). `gen` has no `sample` command: the sample is committed and
   frozen, and a test holds its shape. The long set keeps its capitals and has 20 texts of each length. The numbers and
