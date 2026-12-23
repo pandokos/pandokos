@@ -1,6 +1,10 @@
-// Command gen makes two kinds of data of the recognizer's tests, from the repository's root.
+// Command gen makes the data of the recognizer's tests, from the repository's root.
 //
 //	go run ./test/recognizer/gen edge              writes corpus/edge.jsonl, always the same
+//	go run ./test/recognizer/gen final             writes corpus/final.jsonl from final/material.json
+//	go run ./test/recognizer/gen long              writes corpus/long.jsonl from the long texts of the same
+//	go run ./test/recognizer/gen medical           writes corpus/medical.jsonl
+//	go run ./test/recognizer/gen alphabets         writes corpus/alphabets.jsonl
 //	go run ./test/recognizer/gen record [set...]   asks a running recognizer for the sets and writes
 //	                                               recorded/<digest>/<set>.jsonl.gz
 //
@@ -49,6 +53,8 @@ func main() {
 	switch flag.Arg(0) {
 	case "edge":
 		err = edge()
+	case "final", "long", "medical", "alphabets":
+		err = write(flag.Arg(0))
 	case "record":
 		sets := flag.Args()[1:]
 		if len(sets) == 0 {
@@ -56,7 +62,7 @@ func main() {
 		}
 		err = record(*address, sets)
 	default:
-		err = errors.New("say edge or record")
+		err = errors.New("say edge, final, long, medical, alphabets or record")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gen:", err)
