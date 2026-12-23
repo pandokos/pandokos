@@ -1,5 +1,6 @@
 // Package cbdeclare is the credential broker's part of a declarative document: the member connections of a
-// tenant document, how it is validated, read, planned and exported. It works through the generated client only,
+// tenant document and the member oauth_applications of an organization document, how they are validated, read,
+// planned and exported. It works through the generated client only,
 // and a document never holds a secret.
 package cbdeclare
 
@@ -66,6 +67,7 @@ func Sections() []declare.Section {
 		{Key: "connections", Kind: declare.KindTenant, Order: orderConnections, New: func() any { return new([]Connection) },
 			Validate: validate, Read: read, Export: export,
 			Steps: []declare.Step{{Order: stepConnections, Plan: plan}}},
+		applicationsSection(),
 	}
 }
 
@@ -219,6 +221,14 @@ func stated(d string) *string {
 	return &d
 }
 
+// stoppedBy names who stopped a connection from outside its tenant, as the plan says it.
+func stoppedBy(by adminapi.ConnectionStopper) string {
+	if by == adminapi.ConnectionStopperOrganization {
+		return "its organization"
+	}
+	return "the platform"
+}
+
 // plan creates what is missing and updates what differs. It never deletes a connection, and an update that would
 // discard a stored credential or a consent is a conflict: applying a document never destroys what a person must give again. A
 // token the broker obtained is not such a thing: it is obtained again at the next call.
@@ -244,6 +254,9 @@ func plan(p *declare.Planner, st *declare.State, v any) error {
 			return err
 		}
 		switch {
+		// Undoing a stop from outside is a decision a person takes, not a side effect of an apply.
+		case cur.Stopped != nil && (w.Enabled == nil || *w.Enabled):
+			p.Conflict(res, "the connection was disabled by "+stoppedBy(cur.Stopped.By)+": enable it with connection update")
 		case discard.Credential && cur.Credential != nil:
 			p.Conflict(res, "changing "+declare.Join(discarding)+" discards the stored credential: revoke it first")
 		case discard.Grant && consented(cur):
