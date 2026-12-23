@@ -113,7 +113,8 @@ func (c *Client) Refresh(ctx context.Context, e Endpoint, refresh secret.Secret)
 }
 
 // Revoke tells the service at revocationURL that the token is revoked; refresh says which token it is. Of the
-// answer only the status is read: nil is a 200. An error is an *Error.
+// answer only the status is read: nil is a 200, whose report goes to e.Revoked. An error is an *Error, which holds
+// its report.
 func (c *Client) Revoke(ctx context.Context, e Endpoint, revocationURL string, token secret.Secret, refresh bool) error {
 	hint := "access_token"
 	if refresh {
@@ -121,7 +122,10 @@ func (c *Client) Revoke(ctx context.Context, e Endpoint, revocationURL string, t
 	}
 	form := url.Values{"token": {token.Reveal()}, "token_type_hint": {hint}}
 	e.TokenURL = revocationURL
-	_, err := c.do(ctx, GrantRevocation, e, form, parseRevocation)
+	got, err := c.do(ctx, GrantRevocation, e, form, parseRevocation)
+	if err == nil && got.Report != nil && e.Revoked != nil {
+		e.Revoked(got.Report)
+	}
 	return err
 }
 

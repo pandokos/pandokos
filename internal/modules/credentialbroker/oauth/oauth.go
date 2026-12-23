@@ -61,6 +61,8 @@ type Endpoint struct {
 	TokenURL, ClientID, ClientAuth string
 	Secret                         secret.Secret
 	Private                        bool
+	// Revoked takes the report of a revocation that succeeded, which returns no Tokens to hold it.
+	Revoked func(Report)
 }
 
 // Report tells the observer what became of a request, once its result was stored or recorded: the ID of the call

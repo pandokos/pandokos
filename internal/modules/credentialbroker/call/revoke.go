@@ -170,10 +170,14 @@ func (r *Revoker) send(ctx context.Context, tid tenant.ID, id string) {
 		return
 	}
 
-	err = r.o.OAuth.Revoke(ctx, oauth.Endpoint{ClientID: app.ClientID, ClientAuth: app.ClientAuth, Secret: client},
-		app.RevocationUrl, token, row.Refresh)
+	var sent oauth.Report
+	err = r.o.OAuth.Revoke(ctx, oauth.Endpoint{ClientID: app.ClientID, ClientAuth: app.ClientAuth, Secret: client,
+		Revoked: func(report oauth.Report) { sent = report }}, app.RevocationUrl, token, row.Refresh)
 	if err == nil {
-		r.finish(ctx, tid, row, requestID, revocationRevoked, true, false)
+		settled := r.finish(ctx, tid, row, requestID, revocationRevoked, true, false)
+		if sent != nil {
+			sent(requestID, settled)
+		}
 		return
 	}
 	var oe *oauth.Error
