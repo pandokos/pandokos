@@ -29,26 +29,30 @@ const (
 
 // parser reads a document with a stack of its own, so that no depth of brackets is too deep for it.
 type parser struct {
-	s      string
-	i      int
-	want   int
-	open   []byte
-	tokens []token
+	s    string
+	i    int
+	want int
+	open []byte
+	emit func(token) // nil when the document is only counted
+
+	// How many strings and numbers, and how many objects, were read.
+	scalars, objects int
 }
 
-// parse gives the tokens of s, when s without the space around it is an object or an array. It accepts what
-// json.Valid accepts, at any depth.
-func parse(s string) ([]token, bool) {
+// parse reads s, when s without the space around it is an object or an array, and gives each of its tokens to
+// emit, when there is one. It accepts what json.Valid accepts, at any depth. The counts are good only when it
+// returns true.
+func parse(s string, emit func(token)) (scalars, objects int, ok bool) {
 	end := len(strings.TrimRightFunc(s, unicode.IsSpace))
 	start := end - len(strings.TrimLeftFunc(s[:end], unicode.IsSpace))
 	if end-start < 2 || (s[start] != '{' || s[end-1] != '}') && (s[start] != '[' || s[end-1] != ']') {
-		return nil, false
+		return 0, 0, false
 	}
-	p := parser{s: s[:end], i: start}
+	p := parser{s: s[:end], i: start, emit: emit}
 	for {
 		p.space()
 		if p.i == len(p.s) {
-			return p.tokens, p.want == wantNext && len(p.open) == 0
+			return p.scalars, p.objects, p.want == wantNext && len(p.open) == 0
 		}
 		var ok bool
 		switch p.want {
@@ -60,7 +64,7 @@ func parse(s string) ([]token, bool) {
 			ok = p.next()
 		}
 		if !ok {
-			return nil, false
+			return 0, 0, false
 		}
 	}
 }
@@ -81,7 +85,15 @@ func (p *parser) eat(c byte) bool {
 }
 
 func (p *parser) add(kind, start int) {
-	p.tokens = append(p.tokens, token{kind: kind, start: start, end: p.i})
+	switch kind {
+	case objectEnd:
+		p.objects++
+	case key, value, number:
+		p.scalars++
+	}
+	if p.emit != nil {
+		p.emit(token{kind: kind, start: start, end: p.i})
+	}
 }
 
 func (p *parser) value() bool {

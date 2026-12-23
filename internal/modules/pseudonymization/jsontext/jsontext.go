@@ -30,7 +30,6 @@ type View struct {
 	source string
 	text   layer
 	leaves []Leaf
-	quotes [][2]int  // for each leaf that is a string, where in the source it starts and ends, quotes included
 	doc    *document // nil for a text that is no document
 }
 
@@ -50,18 +49,19 @@ type nested struct {
 // it stays one leaf, marked Deep. In a text that is no document the escapes of JSON are decoded once.
 func Decode(text string, strict bool) (View, error) {
 	v := View{source: text}
-	src := sourceLayer(text)
-	tokens, ok := parse(text)
+	src := layer{s: text}
+	scalars, objects, ok := parse(text, nil)
 	if !ok {
-		v.text = unescaped(src, 0, len(text), false)
+		v.text = unescaped(src, 0, len(text))
 		return v, nil
 	}
-	d := decoder{view: &v, strict: strict}
-	doc, err := d.document(src, tokens, 1)
-	if err != nil {
-		return View{}, err
+	w := walker{view: &v, strict: strict}
+	w.out.s.Grow(len(text))
+	v.doc = w.document(src, scalars, objects, 1)
+	if w.err != nil {
+		return View{}, w.err
 	}
-	v.doc, v.text = doc, d.out.layer()
+	v.text = w.out.layer()
 	return v, nil
 }
 
@@ -98,90 +98,124 @@ func (v View) Clip(start, end int) [][2]int {
 	return out
 }
 
-// decoder walks a document and the documents in its strings, and writes the view.
-type decoder struct {
-	view   *View
-	out    builder
-	strict bool
+// walker walks a document and the documents in its strings. With a view it writes it and records its leaves;
+// without, it only finds what a rewriting must keep, and keeps no track of the source.
+type walker struct {
+	view    *View
+	out     builder
+	strict  bool
+	keys    []string    // the keys of the objects that are open
+	objects []int       // where in keys each open object starts
+	emit    func(token) // the token method, made once for every document
+	walk                // the document being walked
+	err     error
 }
 
-// document writes one document, whose tokens are given, and records its leaves.
-func (d *decoder) document(in layer, tokens []token, level int) (*document, error) {
-	doc := &document{}
-	var objects []map[string]struct{}
-	written, scalar := 0, 0
-	for _, t := range tokens {
-		switch t.kind {
-		case objectStart:
-			objects = append(objects, map[string]struct{}{})
-			continue
-		case objectEnd:
-			doc.keys = append(doc.keys, len(objects[len(objects)-1]))
-			objects = objects[:len(objects)-1]
-			continue
-		case number:
-			d.out.copy(in, written, t.start)
-			d.leaf(in, t.start, t.end, Leaf{Number: true, Level: level}, [2]int{})
-			written = t.end
-		default:
-			d.out.copy(in, written, t.start+1)
-			if t.kind == key {
-				objects[len(objects)-1][keyName(in, t)] = struct{}{}
-			}
-			child, err := d.str(in, t, Leaf{Key: t.kind == key, Level: level})
-			if err != nil {
-				return nil, err
-			}
-			if child != nil {
-				doc.nested = append(doc.nested, nested{at: scalar, doc: child})
-			}
-			written = t.end - 1
+// walk is how far the walking of one document is.
+type walk struct {
+	in              layer
+	doc             *document
+	written, scalar int
+	level           int
+}
+
+// document walks a document that has so many strings and numbers, and so many objects.
+func (w *walker) document(in layer, scalars, objects, level int) *document {
+	above := w.walk
+	doc := &document{keys: make([]int, 0, objects)}
+	w.walk = walk{in: in, doc: doc, level: level}
+	if w.view != nil {
+		w.view.leaves = slices.Grow(w.view.leaves, scalars)
+	}
+	if w.emit == nil {
+		w.emit = w.token
+	}
+	parse(in.s, w.emit)
+	w.copy(len(in.s))
+	w.walk = above
+	return doc
+}
+
+// copy writes the document up to to, when there is a view.
+func (w *walker) copy(to int) {
+	if w.view != nil {
+		w.out.copy(w.in, w.written, to)
+		w.written = to
+	}
+}
+
+func (w *walker) token(t token) {
+	if w.err != nil {
+		return
+	}
+	switch t.kind {
+	case objectStart:
+		w.objects = append(w.objects, len(w.keys))
+		return
+	case objectEnd:
+		from := w.objects[len(w.objects)-1]
+		w.objects = w.objects[:len(w.objects)-1]
+		slices.Sort(w.keys[from:])
+		w.doc.keys = append(w.doc.keys, len(slices.Compact(w.keys[from:])))
+		w.keys = w.keys[:from]
+		return
+	case number:
+		w.copy(t.start)
+		w.leaf(w.in, t.start, t.end, Leaf{Number: true, Level: w.level})
+		w.written = t.end
+	default:
+		w.copy(t.start + 1)
+		w.str(t)
+		w.written = t.end - 1
+	}
+	w.scalar++
+}
+
+// str walks the content of the string t: a document one level down, or a leaf.
+func (w *walker) str(t token) {
+	content, from, to := w.in, t.start+1, t.end-1
+	written := w.in.s[from:to]
+	if strings.IndexByte(written, '\\') >= 0 {
+		if w.view != nil {
+			content = unescaped(w.in, from, to)
+		} else {
+			content = layer{s: plain(written, false)}
 		}
-		scalar++
-	}
-	d.out.copy(in, written, len(in.s))
-	return doc, nil
-}
-
-// keyName is what tells a key from the others of its object. Lone surrogates, which the view keeps as written,
-// are told from the same characters written as text.
-func keyName(in layer, t token) string {
-	written := in.s[t.start+1 : t.end-1]
-	if strings.IndexByte(written, '\\') < 0 {
-		return written
-	}
-	exact := unescaped(sourceLayer(written), 0, len(written), true)
-	return exact.s
-}
-
-// str writes the content of the string t: a document one level down, which it returns, or a leaf.
-func (d *decoder) str(in layer, t token, leaf Leaf) (*document, error) {
-	content, from, to := in, t.start+1, t.end-1
-	if strings.IndexByte(in.s[from:to], '\\') >= 0 {
-		content = unescaped(in, from, to, false)
 		from, to = 0, len(content.s)
 	}
-	if tokens, ok := parse(content.s[from:to]); ok {
-		if leaf.Level < maxLevels {
-			var b builder
-			b.copy(content, from, to)
-			return d.document(b.layer(), tokens, leaf.Level+1)
+	if t.kind == key {
+		name := content.s[from:to]
+		// Lone surrogates, which the view keeps as written, are told from the same characters written as text.
+		if strings.Contains(written, `\u`) {
+			name = plain(written, true)
 		}
-		if d.strict {
-			return nil, ErrTooDeep
+		w.keys = append(w.keys, name)
+	}
+	leaf := Leaf{Key: t.kind == key, Level: w.level}
+	if scalars, objects, ok := parse(content.s[from:to], nil); ok {
+		if w.level < maxLevels {
+			if child := w.document(content.sub(from, to), scalars, objects, w.level+1); w.err == nil {
+				w.doc.nested = append(w.doc.nested, nested{at: w.scalar, doc: child})
+			}
+			return
+		}
+		if w.strict {
+			w.err = ErrTooDeep
+			return
 		}
 		leaf.Deep = true
 	}
-	d.leaf(content, from, to, leaf, [2]int{in.start(t.start), in.end(t.end - 1)})
-	return nil, nil
+	w.leaf(content, from, to, leaf)
 }
 
-func (d *decoder) leaf(in layer, from, to int, l Leaf, quotes [2]int) {
-	l.Start = d.out.len()
-	d.out.copy(in, from, to)
-	l.End = d.out.len()
-	d.view.leaves = append(d.view.leaves, l)
-	d.view.quotes = append(d.view.quotes, quotes)
+func (w *walker) leaf(in layer, from, to int, l Leaf) {
+	if w.view == nil {
+		return
+	}
+	l.Start = w.out.len()
+	w.out.copy(in, from, to)
+	l.End = w.out.len()
+	w.view.leaves = append(w.view.leaves, l)
 }
 
 // Replacement replaces a part of a view. In a document the part is inside one leaf.
@@ -199,14 +233,22 @@ func (v View) Rewrite(r []Replacement) (string, error) {
 	if len(r) == 0 {
 		return v.source, nil
 	}
-	r = slices.Clone(r)
-	slices.SortStableFunc(r, func(a, b Replacement) int {
+	byPlace := func(a, b Replacement) int {
 		if a.Start != b.Start {
 			return a.Start - b.Start
 		}
 		return a.End - b.End
-	})
+	}
+	if !slices.IsSortedFunc(r, byPlace) {
+		r = slices.Clone(r)
+		slices.SortStableFunc(r, byPlace)
+	}
+	size := len(v.source)
+	for _, one := range r {
+		size += len(one.With) + len(`""`)
+	}
 	var out strings.Builder
+	out.Grow(size)
 	written := 0
 	for _, one := range r {
 		from, to, with, err := v.edit(one)
@@ -219,13 +261,20 @@ func (v View) Rewrite(r []Replacement) (string, error) {
 	}
 	out.WriteString(v.source[written:])
 	result := out.String()
-	if v.doc != nil {
-		after, err := Decode(result, false)
-		if err != nil || !kept(v.doc, after.doc) {
-			return "", ErrNotPreserved
-		}
+	if v.doc != nil && !kept(v.doc, shape(result)) {
+		return "", ErrNotPreserved
 	}
 	return result, nil
+}
+
+// shape is what a rewriting must keep of text, nil when it is no document.
+func shape(text string) *document {
+	scalars, objects, ok := parse(text, nil)
+	if !ok {
+		return nil
+	}
+	var w walker
+	return w.document(layer{s: text}, scalars, objects, 1)
 }
 
 // edit is the change of the source that one replacement makes.
@@ -260,7 +309,8 @@ func (v View) edit(r Replacement) (from, to int, with string, err error) {
 	case l.Number:
 		return from, to, escaped(`"`+escaped(r.With, 1)+`"`, l.Level-1), nil
 	case bare:
-		return v.quotes[i][0], v.quotes[i][1], r.With, nil
+		// The quotes of the string are beside its content in the view.
+		return v.text.start(l.Start - 1), v.text.end(l.End), r.With, nil
 	}
 	return from, to, escaped(r.With, l.Level), nil
 }

@@ -7,28 +7,65 @@ import (
 	"unicode/utf8"
 )
 
-// unescaped is the part of in from from to to with the escapes of JSON decoded. What is no escape, a lone
-// surrogate included, stays as written; with exact a lone surrogate is decoded too, to bytes no text holds.
-func unescaped(in layer, from, to int, exact bool) layer {
-	var b builder
-	written := from
-	for i := from; i < to; {
-		j := strings.IndexByte(in.s[i:to], '\\')
+// escapes calls found for each escape of s: where it is, how long it is and what it stands for. What is no
+// escape, a lone surrogate included, is passed over; with exact a lone surrogate is decoded too, to bytes no text
+// holds.
+func escapes(s string, exact bool, found func(i, n int, decoded string)) {
+	for i := 0; i < len(s); {
+		j := strings.IndexByte(s[i:], '\\')
 		if j < 0 {
-			break
+			return
 		}
 		i += j
-		s, n := escape(in.s[i:to], exact)
-		if s == "" {
+		decoded, n := escape(s[i:], exact)
+		if decoded == "" {
 			i++
 			continue
 		}
-		b.copy(in, written, i)
-		b.decoded(s, in.start(i), in.end(i+n-1))
+		found(i, n, decoded)
 		i += n
-		written = i
 	}
-	b.copy(in, written, to)
+}
+
+// plain is s with its escapes decoded.
+func plain(s string, exact bool) string {
+	if strings.IndexByte(s, '\\') < 0 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	written := 0
+	escapes(s, exact, func(i, n int, decoded string) {
+		b.WriteString(s[written:i])
+		b.WriteString(decoded)
+		written = i + n
+	})
+	b.WriteString(s[written:])
+	return b.String()
+}
+
+// unescaped is the part of in from from to to with its escapes decoded. It reads it twice, to make room for the
+// runs once.
+func unescaped(in layer, from, to int) layer {
+	part := in.sub(from, to)
+	decode := func(b *builder) {
+		written := 0
+		escapes(part.s, false, func(i, n int, decoded string) {
+			b.copy(part, written, i)
+			start, size := part.start(i), len(decoded)
+			// What stands for one character is some thousands of bytes of the source at the very most, four levels
+			// of escapes over a surrogate pair.
+			b.add(run{at: b.len(), n: size, src: start, escape: uint32(part.end(i+n-1) - start), size: uint8(size)}) //nolint:gosec // Bounded, as said above.
+			b.write(decoded)
+			written = i + n
+		})
+		b.copy(part, written, len(part.s))
+	}
+	count := builder{counting: true}
+	decode(&count)
+	b := builder{runs: make([]run, 0, count.count)}
+	b.s.Grow(len(part.s))
+	decode(&b)
 	return b.layer()
 }
 
@@ -87,6 +124,9 @@ func codeUnit(s string) (rune, bool) {
 // escaped writes s as the content of a string, levels times over. Brackets and other printable characters stay as
 // they are.
 func escaped(s string, levels int) string {
+	if !strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == '"' || r == '\\' }) {
+		return s
+	}
 	for range levels {
 		var b strings.Builder
 		for i := range len(s) {
