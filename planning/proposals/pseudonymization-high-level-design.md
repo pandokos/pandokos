@@ -752,4 +752,4 @@ rewritten.
 6. **The budget of 5.1**: 600 MB and 100 ms on 2 vCPU / 4 GB.
 7. **S-5**: the defaults (`normalized`, similar words off) and similar words after the first release.
 8. **S-14**: in `marked`, a call that marks nothing is refused; markers inside a text with 16.4.
-9. **S-5 and S-12**, after X-4: the person appears in the text; spaces next to the brackets are accepted; whether `<PERSON_n>` alone gives back the first declared name.
+9. **S-5 and S-12**: the person appears in the text, **accepted on 2026-12-23** after X-4. Still to confirm: spaces next to the brackets are accepted; whether `<PERSON_n>` alone gives back the first declared name.
