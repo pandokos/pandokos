@@ -1245,7 +1245,8 @@ guide says that every tenant of the organization sees their names.
 BRK-10 is not edited by the sprint. The wording **proposed to the maintainer**, for its first sentence: "… (OAuth 2.0:
 the grant in which a person consents once, through an application that the tenant's organization registers; and the
 grant with the tenant's own client credentials)", and at the end: "Revoking a consent destroys it in Pandokos and tells
-the provider where the application says how".
+the provider where the application says how". Accepted on 2026-12-23, with the authorization address corrected: the
+person's browser opens it.
 
 ## 13. As built
 

@@ -1,6 +1,6 @@
 # 0099. The brokered call: the entry, what is removed and what is returned, the error contract and the record of a call
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-22
 
 Refines [ADR 0007](0007-authorization-rbac.md) and [ADR 0098](0098-connections-of-the-credential-broker.md). Amends
@@ -161,3 +161,4 @@ data key; a data-plane handler needs components that do not exist when `Register
 - 2026-12-22: sprint 15.3 amends this record ([ADR 0100](0100-credentials-that-renew-themselves.md)): there are fifteen codes, with `renewal_failed` (`502`, no token is valid and none could be obtained); a `401` of the API marks a renewable access token, and the answer still passes unchanged; a renewal of the token precedes the record of the call of point 11 and has no row of its own.
 - 2026-12-23: sprint 15.3 amends this record again ([ADR 0100](0100-credentials-that-renew-themselves.md)): there are sixteen codes, with `consent_required` (`409`); `GET /-/oauth/callback` is the one target under `/-/` that takes no Pandokos credential.
 - 2026-12-23: sprint 15.4 ([ADR 0101](0101-records-export-and-oversight-of-connections.md)) builds what this record left to it: the read of the records of calls, their kind in the tenant export and their retention.
+- 2026-12-23: accepted by the maintainer after review, for release v0.6.0.

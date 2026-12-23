@@ -1,6 +1,6 @@
 # 0101. Records, export and oversight of connections
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-23
 
 Amends [ADR 0034](0034-credential-model-and-platform-oversight.md), [ADR 0047](0047-identity-providers-in-the-test-suite.md),
@@ -98,3 +98,4 @@ The kernel is unchanged by this decision; what the module needed from the kernel
 ## History
 
 - 2026-12-23: proposed with sprint 15.4.
+- 2026-12-23: accepted by the maintainer after review, for release v0.6.0.

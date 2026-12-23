@@ -286,6 +286,6 @@ The inference listener forwards chat completions, responses and embeddings of th
 credential; see the [gateway guide](gateway.md) for what a call needs and what reaches the provider. Both
 listeners serve TLS when a certificate is configured ([TLS guide](tls.md)) and plain HTTP otherwise, and
 then TLS has to end in front of them. It writes a usage record for every authenticated request ([usage guide](usage.md)) and exports traces when a collector is configured ([telemetry guide](telemetry.md)). It has no retries towards the provider, and the limits of a tenant are
-counted per instance until the shared store of a later release exists ([limits guide](limits.md)). There is no
-chart for Kubernetes yet. The [Compose reference](compose.md) runs one instance with PostgreSQL and TLS for a first trial. The administration API is not meant for the public internet; read
+counted per instance unless the instances share a counter store ([limits guide](limits.md),
+[running several instances](replicas.md)); for Kubernetes there is a [Helm chart](kubernetes.md). The [Compose reference](compose.md) runs one instance with PostgreSQL and TLS for a first trial. The administration API is not meant for the public internet; read
 the [security model](../architecture/security-model.md) before you expose either listener.

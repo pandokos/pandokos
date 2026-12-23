@@ -32,7 +32,7 @@ A release is the tag `vMAJOR.MINOR.PATCH` on the commit of `main` that met its a
 | **v0.3.0** | Ready to operate | sprint 6.4, 12 | 4 | 4 done |
 | **v0.4.0** | Scale-out | 8 | 4 | 4 done |
 | **v0.5.0** | Kernel and organizations | 14, then 13 | 7 | 7 done |
-| **v0.6.0** | Credential broker | 15 | 4 | |
+| **v0.6.0** | Credential broker | 15 | 4 | 4 done |
 | **v0.7.0** | Pseudonymization | 16 | 5 | |
 | **v1.0.0** | Hardening | 10, extended to the three modules | 3 | re-estimated when epic 16 is designed |
 | Unscheduled | More providers | 9 | 2 | no target date |
@@ -120,7 +120,7 @@ flowchart LR
 | 13.3 | Governance | Model grants in cascade; ceilings of the platform on organizations and of organizations on tenants, with the per-organization counter; usage totals for the organization and for the platform, and the decision record that amends ADR 0054; organization events | done |
 | 13.4 | Organizations and cells | The pin of a cell to an organization; `organization-move`; the sign-in provider per organization and a transit key per organization (moved from 13.2 and 13.1); the bridge guide by organization; optional autoscaler values in the chart; the list of what 13.1 to 13.3 deprecated and what v1.0.0 removes | done |
 | | **v0.6.0 — Credential broker** | | |
-| **15** | **[Credential broker](epics/15-credential-broker/epic.md)** | | |
+| **15** | **[Credential broker](epics/15-credential-broker/epic.md)** | | done |
 | 15.1 | Connections | The `credential-broker` module and its tables; connections (address, presentation scheme) and their credentials sealed in the broker's key domain; administration API, permissions, declarative kinds, audit | done |
 | 15.2 | The brokered call | On the data-plane listener: authenticate, authorize the connection, inject the credential, send through the egress guard, answer; errors and timeouts; metrics without secrets | done |
 | 15.3 | Renewing credentials | Connections to APIs that issue expiring tokens (OAuth 2.0, with a person's consent or with the client's own credentials): Pandokos keeps the refresh token sealed and renews the access token itself, one renewal at a time across replicas; a connection whose renewal fails has a readable state and raises an event | done |

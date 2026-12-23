@@ -1,9 +1,9 @@
 # 0098. Connections of the credential broker: schemes, a credential bound to its destination, access and the private mark
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-22
 
-Refines [ADR 0007](0007-authorization-rbac.md), [ADR 0033](0033-vault-envelope-format-and-key-handling.md),
+Refines [ADR 0007](0007-authorization-rbac.md), [ADR 0033](0033-vault-formats-and-key-identifiers.md),
 [ADR 0038](0038-egress-guard-upstream-tls-and-proxy.md) and
 [ADR 0088](0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md). Requirements BRK-01,
 BRK-02, BRK-03 (the permission and the access list), BRK-07 (the audit of changes) and BRK-08. Design:
@@ -97,7 +97,7 @@ private connections.
 ## Alternatives considered
 
 **The destination in the associated data of the seal.** It would make a redirected credential fail to open, but the
-record of a sealed value is a canonical UUID ([ADR 0033](0033-vault-envelope-format-and-key-handling.md)): it needs a
+record of a sealed value is a canonical UUID ([ADR 0033](0033-vault-formats-and-key-identifiers.md)): it needs a
 change of the kernel's format.
 
 **A version column with `If-Match`.** The administration API has no version anywhere: a write locks the row it
@@ -118,3 +118,4 @@ tenant's connections, which can be added later without changing the data.
 - 2026-12-22: sprint 15.3 amends this record ([ADR 0100](0100-credentials-that-renew-themselves.md)): the list of point 1 has a fourth type, `oauth2_client_credentials`; point 3 also discards what was obtained for the connection, on the same changes and on a change of the scopes, which keeps the client secret; `status` has a fourth value, `renewal_failing`.
 - 2026-12-23: sprint 15.3 amends this record again ([ADR 0100](0100-credentials-that-renew-themselves.md)): a fifth type, `oauth2_authorization_code`, names an OAuth application of the tenant's organization and has no base address, secret or private mark of its own; `status` has a fifth value, `consent_required`; naming another application discards what was obtained.
 - 2026-12-23: sprint 15.4 ([ADR 0101](0101-records-export-and-oversight-of-connections.md)) builds what this record left to it: the export, the check of a bundle at `rewrap`, the oversight by the platform and by an organization, and the member of an organization's document for the applications.
+- 2026-12-23: accepted by the maintainer after review, for release v0.6.0.
