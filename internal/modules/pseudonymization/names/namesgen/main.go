@@ -124,6 +124,16 @@ func run(raw, dir string, update bool, out io.Writer) error {
 		}
 		s.Rows = rows
 	}
+	damaged := 0
+	for _, entries := range []map[string]int{l.first, l.last, l.towns, l.common} {
+		for name := range entries {
+			// A character that the source had already lost: no text holds such a name.
+			if strings.ContainsRune(name, utf8.RuneError) {
+				delete(entries, name)
+				damaged++
+			}
+		}
+	}
 	m.Outputs = nil
 	for _, f := range []struct {
 		name    string
@@ -139,6 +149,7 @@ func run(raw, dir string, update bool, out io.Writer) error {
 		fmt.Fprintf(out, "%-10s %d entries\n", f.name, len(f.entries))
 	}
 	fmt.Fprintf(out, "surnames of more than %d words left out: %d\n", maxWords, l.longSurnames)
+	fmt.Fprintf(out, "entries with a replacement character left out: %d\n", damaged)
 	var buf bytes.Buffer
 	e := json.NewEncoder(&buf)
 	e.SetEscapeHTML(false)
@@ -272,8 +283,8 @@ func labels(data []byte) ([]string, error) {
 	return out, nil
 }
 
-// table reads a CSV file, or the first CSV file of a ZIP archive, and returns its rows without the header.
-// Bytes that are not UTF-8 become the replacement character, as in the prototype.
+// table reads a CSV file, or the first CSV file of a ZIP archive, and returns its rows without the header. A file
+// that is not UTF-8 is read as Latin-1: two of the published tables are, with their accented capitals.
 func table(data []byte, separator rune) ([][]string, error) {
 	if bytes.HasPrefix(data, []byte("PK")) {
 		z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
@@ -293,13 +304,15 @@ func table(data []byte, separator rune) ([][]string, error) {
 			return nil, err
 		}
 	}
-	var text strings.Builder
-	for len(data) > 0 {
-		r, size := utf8.DecodeRune(data)
-		text.WriteRune(r)
-		data = data[size:]
+	text := string(data)
+	if !utf8.Valid(data) {
+		runes := make([]rune, len(data))
+		for i, b := range data {
+			runes[i] = rune(b)
+		}
+		text = string(runes)
 	}
-	r := csv.NewReader(strings.NewReader(text.String()))
+	r := csv.NewReader(strings.NewReader(text))
 	r.Comma, r.FieldsPerRecord, r.LazyQuotes = separator, -1, true
 	rows, err := r.ReadAll()
 	if err != nil || len(rows) == 0 {

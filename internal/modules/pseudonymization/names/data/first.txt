@@ -550,7 +550,7 @@ amos	61
 ampelio	0
 amro	6
 amy	2
-am�lie	0
+amélie	0
 ana	102
 ana-maria	2
 anabel	0
@@ -1908,7 +1908,7 @@ desire'	13
 desire'e	4
 desiree	28
 desiree'	10
-desir�e	5
+desirée	5
 desmond	7
 desolina	9
 despina	0
@@ -4511,7 +4511,7 @@ lyubomyra	7
 lyubov	60
 lyubyna	0
 lyudmyla	83
-l�on	0
+lèon	0
 m'barek	0
 m'hamed	5
 m'hammed	6

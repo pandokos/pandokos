@@ -52,6 +52,7 @@ affile
 afragola
 africo
 agazzano
+agerola
 aggius
 agira
 agliana
@@ -156,6 +157,7 @@ alimena
 aliminusa
 allai
 alleghe
+allein
 allerona
 alliste
 allumiere
@@ -186,6 +188,7 @@ altino
 altissimo
 altivole
 alto
+alto reno terme
 alto sermenza
 altofonte
 altomonte
@@ -336,8 +339,11 @@ armo
 armungia
 arnad
 arnara
+arnasco
+arnate
 arnesano
 arola
+arolo
 arona
 arosio
 arpaia
@@ -419,6 +425,7 @@ avio
 avise
 avola
 avolasca
+ayas
 aymavilles
 azeglio
 azzanello
@@ -450,6 +457,7 @@ bagnasco
 bagnatica
 bagni di lucca
 bagno a ripoli
+bagno di romagna
 bagnoli del trigno
 bagnoli di sopra
 bagnoli irpino
@@ -477,6 +485,7 @@ balestrate
 balestrino
 ballabio
 ballao
+ballarate
 balme
 balmuccia
 balocco
@@ -495,6 +504,7 @@ barano d'ischia
 baranzate
 barasso
 baratili san pietro
+barbaiana
 barbania
 barbara
 barbarano mossano
@@ -685,6 +695,7 @@ binago
 binasco
 binetto
 bioglio
+bionaz
 bione
 birori
 bisaccia
@@ -725,6 +736,7 @@ boissano
 bojano
 bolano
 bolgare
+bolladello
 bollate
 bollengo
 bologna
@@ -914,6 +926,7 @@ brione
 briosco
 brisighella
 brissago-valtravaglia
+brissogne
 brittoli
 brivio
 broccostella
@@ -1021,7 +1034,9 @@ cagliari
 caglio
 cagnano amiterno
 cagnano varano
+caianello
 caiazzo
+caiello
 caines
 caino
 caiolo
@@ -1137,6 +1152,7 @@ campiglia cervo
 campiglia dei berici
 campiglia marittima
 campiglione-fenile
+campione d'italia
 campitello di fassa
 campli
 campo calabro
@@ -1144,6 +1160,7 @@ campo di giove
 campo di trens
 campo ligure
 campo nell'elba
+campo nell’elba
 campo san martino
 campo tures
 campobasso
@@ -1260,6 +1277,7 @@ capo d'orlando
 capo di ponte
 capodimonte
 capodrise
+capolago
 capoliveri
 capolona
 caponago
@@ -1324,6 +1342,7 @@ carbone
 carbonera
 carbonia
 carcare
+carceri
 carcoforo
 cardano al campo
 cardedu
@@ -1376,6 +1395,7 @@ carpanzano
 carpegna
 carpenedolo
 carpeneto
+carpi
 carpiano
 carpignano salentino
 carpignano sesia
@@ -1483,6 +1503,7 @@ casavatore
 casazza
 cascia
 casciago
+casciana terme lari
 cascina
 cascinette d'ivrea
 casei gerola
@@ -1526,6 +1547,7 @@ cassiglio
 cassina de' pecchi
 cassina rizzardi
 cassina valsassina
+cassina verghera
 cassinasco
 cassine
 cassinelle
@@ -1597,6 +1619,7 @@ castelbaldo
 castelbelforte
 castelbellino
 castelbello-ciardes
+castelbianco
 castelbottaccio
 castelbuono
 castelcivita
@@ -1624,6 +1647,7 @@ castell'alfero
 castell'arquato
 castell'azzara
 castell'umberto
+castellabate
 castellafiume
 castellalto
 castellammare del golfo
@@ -1766,6 +1790,7 @@ castino
 castione andevenno
 castione della presolana
 castions di strada
+castiraga vidardo
 casto
 castorano
 castrezzato
@@ -1807,6 +1832,7 @@ cavallino
 cavallino-treporti
 cavallirio
 cavareno
+cavarg
 cavargna
 cavaria con premezzo
 cavarzere
@@ -1835,6 +1861,7 @@ cecima
 cecina
 cedegolo
 cedrasco
+cedrate
 cefalà diana
 cefalù
 ceggia
@@ -2014,6 +2041,7 @@ chignolo d'isola
 chignolo po
 chioggia
 chiomonte
+chions
 chiopris-viscone
 chitignano
 chiuduno
@@ -2149,11 +2177,13 @@ codroipo
 codrongianos
 coggiola
 cogliate
+cogne
 cogoleto
 cogollo del cengio
 cogorno
 colazza
 colceresa
+coldirodi
 colere
 colfelice
 coli
@@ -2189,6 +2219,7 @@ collesano
 colletorto
 collevecchio
 colli a volturno
+colli al metauro
 colli del tronto
 colli sul velino
 colli verdi
@@ -2331,6 +2362,7 @@ cortenuova
 corteolona e genzone
 cortiglione
 cortina d'ampezzo
+cortina d’ampezzo
 cortina sulla strada del vino
 cortino
 cortona
@@ -2389,9 +2421,11 @@ cremia
 cremolino
 cremona
 cremosano
+crenna
 crescentino
 crespadoro
 crespiatica
+crespina lorenzana
 crespino
 cressa
 crevacuore
@@ -2453,6 +2487,8 @@ cutro
 cutrofiano
 cuveglio
 cuvio
+cuvirone
+cúneo
 dairago
 dalmine
 dambel
@@ -2499,6 +2535,7 @@ diso
 divignano
 dizzasco
 dobbiaco
+doberdò del lago
 dogliani
 dogliola
 dogna
@@ -2604,6 +2641,7 @@ faedo valtellino
 faenza
 faeto
 fagagna
+faggeto lario
 faggiano
 fagnano alto
 fagnano castello
@@ -2715,6 +2753,7 @@ fiorenzuola d'arda
 firenze
 firenzuola
 firmo
+fiscaglia
 fisciano
 fiuggi
 fiumalbo
@@ -2781,6 +2820,7 @@ forchia
 forcola
 fordongianus
 forenza
+foresto sparso
 forgaria nel friuli
 forino
 forio
@@ -2957,6 +2997,7 @@ garbagnate monastero
 garda
 gardone riviera
 gardone val trompia
+garegnano
 garessio
 gargallo
 gargazzone
@@ -3108,6 +3149,7 @@ gorla minore
 gorlago
 gorle
 gornate olona
+gornate superiore
 gorno
 goro
 gorreto
@@ -3228,6 +3270,7 @@ gubbio
 gudo visconti
 guglionesi
 guidizzolo
+guidonia montecelio
 guiglia
 guilmi
 gurro
@@ -3290,6 +3333,7 @@ isola sant'antonio
 isola vicentina
 isolabella
 isolabona
+isole tremiti
 isorella
 ispani
 ispica
@@ -3317,6 +3361,7 @@ jonadi
 joppolo
 joppolo giancaxio
 jovençan
+klausen
 l'aquila
 la cassa
 la loggia
@@ -3363,6 +3408,7 @@ lamon
 lampedusa e linosa
 lamporecchio
 lamporo
+lampugnano
 lana
 lanciano
 landiona
@@ -3526,6 +3572,7 @@ loiano
 loiri porto san paolo
 lomagna
 lomazzo
+lomazzo milanese
 lombardore
 lombriasco
 lomello
@@ -3588,6 +3635,7 @@ lunamatrona
 lunano
 lungavilla
 lungro
+luni
 luogosano
 luogosanto
 lupara
@@ -3668,6 +3716,7 @@ maissana
 majano
 malagnino
 malalbergo
+malborghetto valbruna
 malborghetto-valbruna
 malcesine
 malegno
@@ -3682,6 +3731,7 @@ malles venosta
 malnate
 malo
 malonno
+mals
 maltignano
 malvagna
 malvicino
@@ -3866,6 +3916,7 @@ meduna di livenza
 meduno
 megliadino san vitale
 meina
+mel
 melara
 melazzo
 meldola
@@ -3986,6 +4037,7 @@ missanello
 misterbianco
 mistretta
 moasca
+moconesi
 modena
 modica
 modigliana
@@ -4077,6 +4129,7 @@ monleale
 monno
 monopoli
 monreale
+monrupino
 monsampietro morico
 monsampolo del tronto
 monsano
@@ -4145,6 +4198,7 @@ monte san giovanni in sabina
 monte san giusto
 monte san martino
 monte san pietrangeli
+monte san pietro
 monte san savino
 monte san vito
 monte sant'angelo
@@ -4181,6 +4235,7 @@ montechiarugolo
 montecilfone
 montecopiolo
 montecorice
+montecorvino pugliano
 montecorvino rovella
 montecosaro
 montecrestese
@@ -4326,6 +4381,7 @@ montorfano
 montorio al vomano
 montorio nei frentani
 montorio romano
+montoro
 montorso vicentino
 montottone
 montresta
@@ -4408,6 +4464,7 @@ mozzecane
 mozzo
 muccia
 muggia
+muggiano
 muggiò
 mugnano del cardinale
 mugnano di napoli
@@ -4444,6 +4501,7 @@ narzole
 nasino
 naso
 naturno
+naturns
 nave
 navelli
 naz-sciaves
@@ -4584,6 +4642,7 @@ oleggio
 oleggio castello
 olevano di lomellina
 olevano romano
+olevano sul tusciano
 olgiate comasco
 olgiate molgora
 olgiate olona
@@ -4746,6 +4805,7 @@ paderno ponchielli
 padova
 padria
 padru
+padua
 padula
 paduli
 paesana
@@ -5162,6 +5222,7 @@ poggio san lorenzo
 poggio san marcello
 poggio san vicino
 poggio sannita
+poggio torriana
 poggiodomo
 poggiofiorito
 poggiomarino
@@ -5435,6 +5496,7 @@ quarna sopra
 quarna sotto
 quarona
 quarrata
+quart
 quarto
 quarto d'altino
 quartu sant'elena
@@ -5447,9 +5509,12 @@ quincinetto
 quindici
 quingentole
 quintano
+quinto
 quinto di treviso
+quinto romano
 quinto vercellese
 quinto vicentino
+quintà
 quinzano d'oglio
 quistello
 rabbi
@@ -5480,7 +5545,9 @@ rapino
 rapolano terme
 rapolla
 rapone
+rasen-antholz
 rassa
+rasun-anterselva
 rasura
 ravanusa
 ravarino
@@ -5529,6 +5596,8 @@ rezzato
 rezzo
 rezzoaglio
 rho
+rhêmes-notre-dame
+rhêmes-saint-georges
 riace
 rialto
 riano
@@ -5692,6 +5761,7 @@ roccella valdemone
 rocchetta a volturno
 rocchetta belbo
 rocchetta di vara
+rocchetta e croce
 rocchetta ligure
 rocchetta nervina
 rocchetta palafea
@@ -5768,6 +5838,7 @@ rosciano
 roscigno
 rose
 rosello
+roserio
 roseto capo spulico
 roseto degli abruzzi
 roseto valfortore
@@ -5849,6 +5920,7 @@ saint-marcel
 saint-nicolas
 saint-oyen
 saint-pierre
+saint-rhémy-en-bosses
 saint-vincent
 sala baganza
 sala biellese
@@ -5877,6 +5949,7 @@ salgareda
 sali vercellese
 salice salentino
 saliceto
+salina
 salisano
 salizzole
 salle
@@ -5990,6 +6063,7 @@ san floriano del collio
 san floro
 san francesco al campo
 san fratello
+san fruttuoso
 san gavino monreale
 san gemini
 san genesio atesino
@@ -6104,6 +6178,7 @@ san martino di finita
 san martino di lupari
 san martino di venezze
 san martino in badia
+san martino in beliseto
 san martino in passiria
 san martino in pensilis
 san martino in rio
@@ -6333,6 +6408,7 @@ sant'eusanio forconese
 sant'ilario d'enza
 sant'ilario dello ionio
 sant'ippolito
+sant'olcese
 sant'omero
 sant'omobono terme
 sant'onofrio
@@ -6446,6 +6522,7 @@ sarnico
 sarno
 sarnonico
 saronno
+sarre
 sarroch
 sarsina
 sarteano
@@ -6510,6 +6587,7 @@ scarnafigi
 scarperia e san piero
 scena
 scerni
+scheggia e pascelupo
 scheggino
 schiavi di abruzzo
 schiavon
@@ -6521,6 +6599,7 @@ sciacca
 sciara
 scicli
 scido
+scigliano
 scilla
 scillato
 sciolze
@@ -6572,6 +6651,7 @@ semiana
 seminara
 semproniano
 senago
+senale
 senale-san felice
 senales
 seneghe
@@ -6616,6 +6696,7 @@ serramazzoni
 serramezzana
 serramonacesca
 serrapetrona
+serrara fontana
 serrastretta
 serrata
 serravalle a po
@@ -6640,6 +6721,7 @@ sesto
 sesto al reghena
 sesto calende
 sesto campano
+sesto ed uniti
 sesto fiorentino
 sesto san giovanni
 sestola
@@ -6685,6 +6767,7 @@ silius
 sillano giuncugnano
 sillavengo
 silvano d'orba
+silvano d’orba
 silvano pietra
 silvi
 simala
@@ -6910,6 +6993,7 @@ suvereto
 suzzara
 taceno
 tadasuni
+taggia
 tagliacozzo
 taglio di po
 tagliolo monferrato
@@ -6997,6 +7081,7 @@ terravecchia
 terrazzo
 terre d'adige
 terre del reno
+terre roveresche
 terricciola
 terruggia
 tertenia
@@ -7051,6 +7136,7 @@ ton
 tonara
 tonco
 tonezza del cimone
+tora e piccilli
 torano castello
 torano nuovo
 torbole casaglia
@@ -7098,6 +7184,7 @@ torre di santa maria
 torre le nocelle
 torre mondovì
 torre orsaia
+torre pallavicina
 torre pellice
 torre san giorgio
 torre san patrizio
@@ -7182,6 +7269,8 @@ treia
 treiso
 tremestieri etneo
 tremezzina
+tremosine sul garda
+trenno
 trentinara
 trento
 trentola ducenta
@@ -7193,12 +7282,15 @@ trequanda
 tresana
 trescore balneario
 trescore cremasco
+tresignana
 tresivio
 tresnuraghes
 trevenzuolo
+trevi
 trevi nel lazio
 trevico
 treviglio
+trevignano
 trevignano romano
 treville
 treviolo
@@ -7318,6 +7410,7 @@ vairano patenora
 vajont
 val brembilla
 val della torre
+val di chy
 val di nizza
 val di vizze
 val di zoldo
@@ -7338,7 +7431,6 @@ valdengo
 valderice
 valdidentro
 valdieri
-valdigna d'aosta
 valdilana
 valdina
 valdisotto
@@ -7360,6 +7452,7 @@ valgioie
 valgoglio
 valgrana
 valgreghentino
+valgrisenche
 valguarnera caropepe
 vallada agordina
 vallanzengo
@@ -7409,11 +7502,14 @@ valnegra
 valpelline
 valperga
 valprato soana
+valsamoggia
+valsavarenche
 valsinni
 valsolda
 valstrona
 valtopina
 valtorta
+valtournenche
 valva
 valvarrone
 valvasone arzene
@@ -7540,6 +7636,7 @@ vezza d'alba
 vezza d'oglio
 vezzano ligure
 vezzano sul crostolo
+vezzi portio
 viadana
 viadanica
 viagrande
