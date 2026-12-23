@@ -946,6 +946,9 @@ The maintainer delegated these and reads them at the end.
   address glued to a label or to another address with punctuation: a declared value that passes is the worst error
   of `detect`, so the candidates include these cases. A declared phone with fewer than 6 digits is refused by `register`
   (`invalid_request`), since it would never be found.
+- **What `detect` does not find**, for the guide: a value that is percent-encoded itself ("mario%40example.com"), a label glued
+  with no punctuation ("tel3331234567"), an Arabic or Hebrew prefix written with the name. A text made only of short
+  groups of digits costs about 3 s for 200 KB, in proportion to its length: 16.4 decides its own bound.
 - **Size of the golden files.** They are compressed, and as many histories as fit in about 1 MB in all.
 
 ## 9. Tests
