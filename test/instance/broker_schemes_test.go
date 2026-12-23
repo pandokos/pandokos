@@ -243,7 +243,7 @@ func TestBrokerLifecycleCanary(t *testing.T) {
 	}
 	run(o.admin, "connection", "calls", "--tenant", o.tenant, "-o", "json")
 	run(o.orgKey, "export", "--organization", o.name)
-	run(o.orgKey, "organization", "oauth-application", "connections", "--organization", o.name, "crm-app")
+	run(o.orgKey, "organization", "oauth-application", "connections", o.name, "crm-app")
 	for _, level := range []struct {
 		key  string
 		args []string
