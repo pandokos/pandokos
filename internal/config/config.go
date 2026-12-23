@@ -63,6 +63,9 @@ type Config struct {
 	Tenancy Tenancy `yaml:"tenancy"`
 
 	CredentialBroker CredentialBroker `yaml:"credential-broker"`
+
+	// No key reads it yet.
+	Pseudonymization Pseudonymization `yaml:"-"`
 }
 
 // Reports configures the usage rollup that the worker keeps (ADR 0064). Only serve reads and

@@ -444,6 +444,8 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Path and query of a brokered call, written by a caller | `call.parseTarget` | `call.FuzzTarget` |
 | Query of the return of a consent, written by whoever reaches the address | `call.parseReturn` | `call.FuzzParseReturn` |
 | Address a name resolved to | `egress.Classify` | `egress.FuzzClassify` |
+| Answer of the recognizer | `recognizer` (the decoding of an answer) | `recognizer.FuzzDecode` |
+| A text to be protected, written by a caller | `rules.Find` | `rules.FuzzFind` |
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |
 | Roles and grants (data of the database, reached by the API) | `authz` (`Effective`) | `authz.FuzzEffective` |
 | Manifest of a tenant's move bundle (a file the operator carries between cells, not network input; kept) | `move.ReadManifest` | `move.FuzzReadManifest` |

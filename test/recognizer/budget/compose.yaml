@@ -1,0 +1,23 @@
+# The budget test (T-1899), over compose.yaml and recognizer/compose.yaml of deploy/compose: two CPUs shared by the
+# three services, 4 GB in all. The extra network only publishes the recognizer's API to the host.
+services:
+  migrate:
+    image: ${PANDOKOS_TEST_IMAGE:?}
+  postgres:
+    cpuset: "0,1"
+    mem_limit: 2048m
+  pandokos:
+    image: ${PANDOKOS_TEST_IMAGE:?}
+    cpuset: "0,1"
+    mem_limit: 1024m
+  recognizer:
+    image: ${PANDOKOS_TEST_RECOGNIZER_IMAGE:?}
+    cpuset: "0,1"
+    mem_limit: 600m
+    networks:
+      recognizer:
+      published:
+    ports:
+      - "127.0.0.1::8090"
+networks:
+  published:

@@ -1,0 +1,8 @@
+# The images of T-1900, over compose.yaml and recognizer/compose.yaml.
+services:
+  migrate:
+    image: ${PANDOKOS_TEST_IMAGE:?}
+  pandokos:
+    image: ${PANDOKOS_TEST_IMAGE:?}
+  recognizer:
+    image: ${PANDOKOS_TEST_RECOGNIZER_IMAGE:?}

@@ -56,6 +56,8 @@ func exercise(t *testing.T, r *rig) {
 	r.m.OrganizationEvent("delivered")
 	// M83: the organization keys not in the configured form (sprint 13.4).
 	r.m.OrganizationKeysPending(2)
+	// M91 and M92: a request to the recognizer (sprint 16.1).
+	r.m.ObserveRecognizerRequest("ok", 30*time.Millisecond)
 	// M84 to M87: the brokered calls (sprint 15.2).
 	r.m.ObserveBrokerCall(telemetry.BrokerCall{Method: "GET", Outcome: "pandokos_error", ErrorCode: "forbidden", Echoes: 1, Duration: time.Millisecond})
 	r.m.BrokerActive(1)
@@ -153,7 +155,7 @@ func TestInstrumentCatalogue(t *testing.T) {
 		snap := r.observe(chatRequest("model-a"))
 		for _, w := range wantCatalogue {
 			id := w.ID
-			sourced := len(id) == 3 && (id >= "M12" && id <= "M38" || id >= "M42" && id <= "M59" || id == "M61" || id == "M62" || id == "M65" || id == "M68" || id == "M69" || id == "M71" || id == "M74" || id == "M75" || id == "M77") // M12 to M38, M42 to M59, M61, M62, M65, M68, M69, M71, M74, M75 and M77; M39 to M41, M60, M63, M64, M66, M67, M70, M72 and M73 are pushed
+			sourced := len(id) == 3 && (id >= "M12" && id <= "M38" || id >= "M42" && id <= "M59" || id == "M61" || id == "M62" || id == "M65" || id == "M68" || id == "M69" || id == "M71" || id == "M74" || id == "M75" || id == "M77" || id == "M90") // M12 to M38, M42 to M59, M61, M62, M65, M68, M69, M71, M74, M75, M77 and M90; M39 to M41, M60, M63, M64, M66, M67, M70, M72 and M73 are pushed
 			if sourced {
 				if _, ok := snap.Series[w.Name]; ok {
 					t.Errorf("%s (%s) is exported although its source is nil", id, w.Name)
