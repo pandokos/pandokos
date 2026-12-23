@@ -1,9 +1,11 @@
 package names
 
 import (
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 )
 
 func table(t *testing.T) *Lists {
@@ -119,5 +121,59 @@ func TestLoadOnce(t *testing.T) {
 		if !got[0].Known(w) {
 			t.Errorf("%q is not known to the embedded lists", w)
 		}
+	}
+}
+
+// TestHolders is T-1910: Holders gives the counts of the data files; a word of neither list has none.
+func TestHolders(t *testing.T) {
+	l := table(t)
+	for i, c := range []struct {
+		word        string
+		first, last int
+	}{
+		{"maria", 90, 0}, {"rossi", 0, 90}, {"russo", 0, 80}, {"rosa", 7, 0}, {"d angelo", 0, 5}, {"de luca", 0, 2},
+		{"como", 0, 0}, {"villa", 0, 0}, {"", 0, 0},
+	} {
+		if first, last := l.Holders(c.word); first != c.first || last != c.last {
+			t.Errorf("case %d: %d and %d holders, want %d and %d", i, first, last, c.first, c.last)
+		}
+	}
+
+	// The embedded lists against their files, entry by entry. The files have particles and words of one letter
+	// among the first names, which the lists drop.
+	counts := func(data string) map[string]int {
+		m := map[string]int{}
+		for line := range strings.Lines(data) {
+			word, count, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
+			n, err := strconv.Atoi(count)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m[word] = n
+		}
+		return m
+	}
+	first, last := counts(firstData), counts(lastData)
+	for word := range first {
+		if _, ok := particles[word]; ok || utf8.RuneCountInString(word) < 2 {
+			delete(first, word)
+		}
+	}
+	if len(first) < 1000 || len(last) < 1000 {
+		t.Fatalf("%d first names and %d surnames read", len(first), len(last))
+	}
+	embedded, wrong := Load(), 0
+	for _, m := range []map[string]int{first, last} {
+		for word := range m {
+			if _, ok := particles[word]; ok || utf8.RuneCountInString(word) < 2 {
+				continue
+			}
+			if f, s := embedded.Holders(word); f != first[word] || s != last[word] {
+				wrong++
+			}
+		}
+	}
+	if wrong != 0 {
+		t.Errorf("%d words have other counts than the data files", wrong)
 	}
 }
