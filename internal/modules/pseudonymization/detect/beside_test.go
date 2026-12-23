@@ -95,6 +95,9 @@ func TestBesideAnything(t *testing.T) {
 			}
 			for n := range 400 {
 				before, after := "xx"+pick(), pick()+"yy"
+				if c := after[0]; c >= 'a' && c <= 'z' {
+					after = "," + after // a label glued after the value would go on its word
+				}
 				if n%10 == 0 {
 					before, after = "", ""
 				}

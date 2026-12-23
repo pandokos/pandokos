@@ -98,13 +98,13 @@ func TestTextBound(t *testing.T) {
 func TestKeysThatWouldMerge(t *testing.T) {
 	b := newBox(t, modelLists(t), scope.Options{})
 	if _, err := b.register(
-		scope.Person{ID: "c1", Phones: []string{"interno uno"}},
-		scope.Person{ID: "c2", Phones: []string{"interno due"}},
+		scope.Person{ID: "c1", Addresses: []string{"."}},
+		scope.Person{ID: "c2", Addresses: []string{";"}},
 	); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := b.restore("<PHONE_1>, <PHONE_2>")
-	expect(t, "two values", got, "interno uno, interno due")
+	got, _ := b.restore("<ADDRESS_1> <ADDRESS_2>")
+	expect(t, "two values", got, ". ;")
 }
 
 // TestLongPersonToken: a person whose token would be longer than the longest that is read is written word by word.
