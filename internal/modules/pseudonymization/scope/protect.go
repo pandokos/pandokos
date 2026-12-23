@@ -21,6 +21,9 @@ var title = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:sig\.?(?:ra|na)?|signor[ae]
 // titleWindow is how far before a word a title is looked for, in bytes.
 const titleWindow = 40
 
+// AfterTitle reports whether a title of a person, such as "sig." or "dott.", stands before the byte at of text.
+func AfterTitle(text string, at int) bool { return title.MatchString(text[max(0, at-titleWindow):at]) }
+
 // protecting is one call of Protect.
 type protecting struct {
 	*draft
@@ -113,7 +116,7 @@ func (c *protecting) run(view string, run []Found, out []jsontext.Replacement) (
 	for i, f := range run {
 		keys[i] = keyOf(canon.Name, canon.Normalized, view[f.Start:f.End])
 	}
-	afterTitle := title.MatchString(view[max(0, run[0].Start-titleWindow):run[0].Start])
+	afterTitle := AfterTitle(view, run[0].Start)
 	refs := make([]Ref, len(run))
 	plain := true // every word has its own token, and one space parts it from the next
 	for i, f := range run {

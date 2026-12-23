@@ -155,26 +155,67 @@ func (s *State) selectTokens(tokens []string, m *selected) {
 	}
 }
 
-// deletion gives what deleting these entries and people takes with it. A declared name that holds a deleted entry
-// stops being a name, whole: its other words become values of the person, and moved gets their new links.
+// deletion gives what deleting these entries and people takes with it; moved gets the new links of the words of
+// the declared names that stop being names.
 func (s *State) deletion(entries map[Ref]bool, people map[string]bool, moved *[]Link) Deleted {
+	declared := map[string]map[slot]Ref{}
+	for ref := range entries {
+		for id := range s.holders[ref] {
+			declared[id] = s.people[id].links
+		}
+	}
+	for id := range people {
+		declared[id] = s.people[id].links
+	}
+	return unlinking(entries, people, declared, moved)
+}
+
+// Cascade gives what deleting entries for their age takes with it, from what the rows of a scope say in clear: no
+// value is needed. takenFor gives, for the number of a name word taken for another, the number of that word.
+// links are all the links of every person who holds one of the entries or a word taken for one; Person is any
+// identifier of the person that the caller uses for all of them. The plan has what to delete (the entries given,
+// the words taken for them and the links that go) and, in Links, the new links of the words that stay.
+func Cascade(entries []Ref, takenFor map[int]int, links []Link) Plan {
+	gone := map[Ref]bool{}
+	words := map[int]bool{}
+	for _, ref := range entries {
+		gone[ref] = true
+		if ref.Kind == canon.Name {
+			words[ref.Number] = true
+		}
+	}
+	for number, target := range takenFor {
+		if words[target] {
+			gone[Ref{Kind: canon.Name, Number: number}] = true
+		}
+	}
+	declared := map[string]map[slot]Ref{}
+	for _, l := range links {
+		if declared[l.Person] == nil {
+			declared[l.Person] = map[slot]Ref{}
+		}
+		declared[l.Person][slot{l.Form, l.Position}] = l.Ref
+	}
+	var p Plan
+	p.Deleted = unlinking(gone, nil, declared, &p.Links)
+	return p
+}
+
+// unlinking deletes entries and people from what people hold. A declared name that holds a deleted entry stops
+// being a name, whole: its other words become values of the person, and moved gets their new links.
+func unlinking(entries map[Ref]bool, people map[string]bool, declared map[string]map[slot]Ref, moved *[]Link) Deleted {
 	var out Deleted
-	holding := map[string]bool{}
 	for ref := range entries {
 		out.Entries = append(out.Entries, ref)
-		for id := range s.holders[ref] {
-			holding[id] = true
-		}
 	}
 	slices.SortFunc(out.Entries, compareRefs)
 	for id := range people {
 		out.People = append(out.People, id)
-		holding[id] = true
 	}
 	slices.Sort(out.People)
 
-	for _, id := range slices.Sorted(maps.Keys(holding)) {
-		links := s.people[id].links
+	for _, id := range slices.Sorted(maps.Keys(declared)) {
+		links := declared[id]
 		slots := sortedSlots(links)
 		broken := map[int]bool{}
 		values := map[Ref]bool{}
