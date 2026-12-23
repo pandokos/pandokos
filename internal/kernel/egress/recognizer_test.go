@@ -5,12 +5,15 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -216,4 +219,105 @@ func TestRecognizerTransport(t *testing.T) {
 			t.Errorf("a proxy was contacted %d times", proxied.Load())
 		}
 	})
+}
+
+// talker is a server that sends bytes nobody asked for: as soon as a connection is open, or after its answer. secure,
+// when not nil, serves TLS and requires no client certificate. It counts the connections it accepts.
+func talker(t *testing.T, secure *tls.Config, early bool, planted string) (address string, accepted *atomic.Int64) {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	accepted = &atomic.Int64{}
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			accepted.Add(1)
+			go func() {
+				defer func() { _ = c.Close() }()
+				_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+				if secure != nil {
+					c = tls.Server(c, secure)
+				}
+				if early {
+					_, _ = io.WriteString(c, planted+"\r\n\r\n")
+				}
+				if _, err := c.Read(make([]byte, 4096)); err != nil {
+					return
+				}
+				if !early {
+					// With the answer, and again after the client has read it.
+					_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"+planted)
+					time.Sleep(5 * time.Millisecond)
+					_, _ = io.WriteString(c, planted)
+				}
+				_, _ = io.Copy(io.Discard, c) // until the client closes
+			}()
+		}
+	}()
+	return l.Addr().String(), accepted
+}
+
+// TestRecognizerBytesReachNoLog is T-1880, the log: Go's transport writes to the standard logger the first bytes that
+// arrive on a connection it expects nothing from. A recognizer that sends a part of a text there must not reach it.
+func TestRecognizerBytesReachNoLog(t *testing.T) {
+	planted := "Zyxwplanted"
+	out := &testutil.LogBuffer{}
+	before := log.Writer()
+	log.SetOutput(out)
+	t.Cleanup(func() { log.SetOutput(before) })
+	// The certificate of a test server, for 127.0.0.1.
+	server := httptest.NewTLSServer(nil)
+	t.Cleanup(server.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	_, cert := clientCertificate(t)
+	g := newGuard(t, egress.Options{})
+	rt := recognizerTransport(t, g, egress.RecognizerOptions{Roots: roots, Certificate: cert})
+	for name, c := range map[string]struct {
+		scheme string
+		early  bool
+	}{
+		"http, after the answer":    {"http", false},
+		"http, before the request":  {"http", true},
+		"https, after the answer":   {"https", false},
+		"https, before the request": {"https", true},
+	} {
+		var secure *tls.Config
+		if c.scheme == "https" {
+			secure = &tls.Config{Certificates: server.TLS.Certificates, MinVersion: tls.VersionTLS12}
+		}
+		address, accepted := talker(t, secure, c.early, planted)
+		const calls = 200
+		answered := 0
+		for range calls {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, c.scheme+"://"+address+"/", strings.NewReader("{}"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := rt.RoundTrip(req)
+			if err != nil {
+				continue
+			}
+			answered++
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+		}
+		time.Sleep(100 * time.Millisecond)
+		if !c.early && answered != calls {
+			t.Errorf("%s: %d of %d calls answered", name, answered, calls)
+		}
+		if accepted.Load() < calls && !c.early {
+			t.Errorf("%s: %d connections for %d calls: one is kept while idle", name, accepted.Load(), calls)
+		}
+		if strings.Contains(out.String(), planted) {
+			t.Errorf("%s: the standard logger holds bytes of the server", name)
+			out.Reset()
+		}
+	}
 }
