@@ -64,8 +64,7 @@ type Config struct {
 
 	CredentialBroker CredentialBroker `yaml:"credential-broker"`
 
-	// No key reads it yet.
-	Pseudonymization Pseudonymization `yaml:"-"`
+	Pseudonymization Pseudonymization `yaml:"pseudonymization"`
 }
 
 // Reports configures the usage rollup that the worker keeps (ADR 0064). Only serve reads and
@@ -562,6 +561,7 @@ func Defaults() *Config {
 		Reports:          Reports{RollupInterval: Duration(time.Minute)},
 		TenantDeletion:   TenantDeletion{GracePeriod: Duration(168 * time.Hour), Interval: Duration(time.Minute)},
 		Support:          Support{Enabled: true, MaxDuration: Duration(time.Hour)},
+		Pseudonymization: Pseudonymization{Recognizer: Recognizer{RequestTimeout: Duration(10 * time.Second), MaxRequestBytes: 262144}},
 		Vault: Vault{KEK: VaultKEK{Provider: "local", Transit: VaultKEKTransit{
 			Mount:                 "transit",
 			Auth:                  VaultKEKTransitAuth{AppRole: VaultKEKTransitAppRole{Mount: "approle"}},

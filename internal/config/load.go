@@ -78,6 +78,9 @@ func Load(src Source) (*Config, []Warning, error) {
 	if src.Purpose == PurposeServe {
 		problems = append(problems, loadHealthToken(cfg)...)
 	}
+	if src.Purpose == PurposeServe && (src.Roles.Has(RoleGateway) || src.Roles.Has(RoleAdmin)) {
+		problems = append(problems, loadRecognizerSecrets(cfg)...)
+	}
 
 	if len(problems) > 0 {
 		return nil, nil, &ValidationError{Problems: problems}

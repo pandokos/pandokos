@@ -400,6 +400,14 @@ var wantKeys = []string{
 	"credential-broker.oauth.public_origin",
 	"tenant_deletion.grace_period",
 	"tenant_deletion.interval",
+	"pseudonymization.recognizer.address",
+	"pseudonymization.recognizer.local_networks",
+	"pseudonymization.recognizer.tls.ca_file",
+	"pseudonymization.recognizer.tls.client_cert_file",
+	"pseudonymization.recognizer.tls.client_key_file",
+	"pseudonymization.recognizer.request_timeout",
+	"pseudonymization.recognizer.max_request_bytes",
+	"pseudonymization.recognizer.model_digest",
 	"reports.rollup_interval",
 	"retention.usage_months",
 	"retention.audit_months",
@@ -431,7 +439,8 @@ var wantDefaultText = []string{"info", "0.0.0.0:8080", "10s", "120s", "65536", "
 	"50ms", "500", "10000", "10s", "", "http/protobuf", "", "10s", "1", "false", "true", "60s", "false", "",
 	"true", "8192", "60s", "24h", "", "5s", "15m", "10s", "6h",
 	"false", "", "true", "12", "72h", "10", "15m", "15m", "50", "65536", "3", "1", "4", "30m", "12h", "10",
-	"false", "", "", "", "basic", "openid profile email", "RS256 ES256", "Single sign-on", "name", "email", "groups", "", "false", "", "/", "true", "", "24h", "true", "1h", "", "false", "60s", "5m", "10485760", "128", "32", "2160h", "10s", "", "168h", "1m", "1m", "0", "0",
+	"false", "", "", "", "basic", "openid profile email", "RS256 ES256", "Single sign-on", "name", "email", "groups", "", "false", "", "/", "true", "", "24h", "true", "1h", "", "false", "60s", "5m", "10485760", "128", "32", "2160h", "10s", "", "168h", "1m", "", "", "", "", "", "10s", "262144", "",
+	"1m", "0", "0",
 	"urn:pandokos", "168h", "1s", "4", "100", "10s", "10", "15m", ""}
 
 func leafKeys(t reflect.Type, prefix string, out *[]string) {
@@ -573,6 +582,7 @@ func keyCases(t *testing.T) []keyCase {
 		{key: "vault.kek.local.key_file", a: testutil.WriteKEK(t), b: testutil.WriteKEK(t)},
 		{key: "upstream.tls.ca_file", a: testutil.WriteCA(t), b: testutil.WriteCA(t)},
 		{key: "upstream.proxy.url", a: "http://proxy-a.example.test:3128", b: "https://proxy-b.example.test:3129"},
+		{key: "pseudonymization.recognizer.address", a: "http://recognizer-a.example.test:8090", b: "http://recognizer-b.example.test:8090"},
 	}
 }
 
@@ -701,6 +711,8 @@ func field(c *Config, key string) string {
 		return time.Duration(c.CredentialBroker.OAuth.TokenTimeout).String()
 	case "credential-broker.oauth.public_origin":
 		return c.CredentialBroker.OAuth.PublicOrigin
+	case "pseudonymization.recognizer.address":
+		return c.Pseudonymization.Recognizer.Address
 	}
 	panic("unknown key " + key)
 }
