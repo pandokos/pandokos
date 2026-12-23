@@ -69,6 +69,18 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 	adminapi.ProblemCodeIssuerLegacy:          {409, "Issuer legacy", "The issuer belongs to the model of v0.4, which no longer allows this change."},
 	adminapi.ProblemCodeIssuerNotConvertible:  {409, "Issuer not convertible", "The issuer cannot become the issuer of an organization."},
 	adminapi.ProblemCodeIssuerInUse:           {409, "Issuer in use", "Tenants hold limit rules on identities of this issuer."},
+
+	// The codes of the token vault.
+	adminapi.ProblemCodeScopeBusy:               {503, "Scope busy", "The scope is being changed by another request. Repeat the request."},
+	adminapi.ProblemCodeScopeRetired:            {409, "Scope retired", "The scope was retired into another. Use the scope named in successor."},
+	adminapi.ProblemCodeScopeLimitReached:       {409, "Scope limit reached", "The scope holds its maximum number of values, people or numbers."},
+	adminapi.ProblemCodeTenantScopeLimitReached: {409, "Tenant scope limit reached", "The tenant holds its maximum number of scopes."},
+	adminapi.ProblemCodeTokensNotRestored:       {409, "Tokens not restored", "Some tokens could not be restored. Nothing was restored."},
+	adminapi.ProblemCodeJsonNotPreserved:        {422, "JSON not preserved", "The document could not be kept valid. Nothing was written."},
+	adminapi.ProblemCodeRecognizerNotConfigured: {409, "Recognizer not configured", "This installation has no recognizer. Nothing was protected."},
+	adminapi.ProblemCodeRecognizerUnavailable:   {503, "Recognizer unavailable", "The recognizer did not answer. Nothing was protected."},
+	adminapi.ProblemCodeRecognizerTimeout:       {504, "Recognizer timeout", "The recognizer did not answer in time. Nothing was protected."},
+	adminapi.ProblemCodeRecognizerTooLarge:      {413, "Too large for the recognizer", "The texts are too large for the recognizer. Nothing was protected."},
 }
 
 // The errors of the handlers and of the hooks; the Error hook turns each into a problem.
@@ -189,8 +201,8 @@ func (r *statusRecorder) Write(p []byte) (int, error) {
 func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 // writeProblem writes the problem of a code. It is the only function that writes an error
-// response of the administration API.
-func writeProblem(w http.ResponseWriter, requestID string, code adminapi.ProblemCode, fields []adminapi.FieldError) {
+// response of the administration API. successor is written with scope_retired alone.
+func writeProblem(w http.ResponseWriter, requestID string, code adminapi.ProblemCode, fields []adminapi.FieldError, successor string) {
 	spec, ok := problems[code]
 	if !ok {
 		code, spec = adminapi.ProblemCodeInternal, problems[adminapi.ProblemCodeInternal]
@@ -198,6 +210,9 @@ func writeProblem(w http.ResponseWriter, requestID string, code adminapi.Problem
 	p := adminapi.Problem{
 		Type: "urn:pandokos:problem:" + string(code), Title: spec.title, Status: spec.status, Code: code,
 		Detail: spec.detail, RequestID: requestID, Errors: fields,
+	}
+	if code == adminapi.ProblemCodeScopeRetired {
+		p.Successor = successor
 	}
 	b, err := json.Marshal(p)
 	if err != nil {

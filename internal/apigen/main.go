@@ -169,6 +169,9 @@ type schema struct {
 	// NotEmpty marks an optional string member of a request body whose empty value is a value that
 	// breaks the schema, not an absence: decodeBody refuses it when the body sends it.
 	NotEmpty bool `yaml:"x-pandokos-not-empty"`
+	// Values marks a request body schema that carries personal values: an unknown member of such a body is
+	// answered with the path of the object that holds it, never with its name.
+	Values bool `yaml:"x-pandokos-values"`
 }
 
 // additional is the additionalProperties member: false closes an object; a schema makes it a map
@@ -446,6 +449,9 @@ func (g *generator) run() ([]byte, error) {
 		return nil, err
 	}
 	g.findRequestSchemas()
+	if err := g.checkValuesMarks(); err != nil {
+		return nil, err
+	}
 	if err := g.schemas(); err != nil {
 		return nil, err
 	}
@@ -696,6 +702,10 @@ func (g *generator) object(name string, s *schema) error {
 		g.p("// sentEmpty names the optional members that the document does not allow to be empty.")
 		g.p("func (*%s) sentEmpty() []string { return []string{%s} }\n", name, quoteList(notEmpty))
 	}
+	if s.Values {
+		g.p("// carriesValues tells decodeBody that the body carries personal values.")
+		g.p("func (*%s) carriesValues() {}\n", name)
+	}
 	g.p("// Validate returns the rules of the document that v breaks. A message never repeats a value.")
 	g.p("func (v *%s) Validate() []FieldError {", name)
 	g.p("var errs []FieldError")
@@ -934,6 +944,7 @@ func (g *generator) operations() error {
 		pathParams, queryParams                                  []param
 		doc                                                      string
 		public, lenient, idempotent, reasonRequired              bool
+		values                                                   bool // the body carries personal values
 		csv                                                      bool // a streamed answer that also has text/csv
 	}
 	var ops []opInfo
@@ -1032,7 +1043,7 @@ func (g *generator) operations() error {
 				if err != nil || sn == "" || s.Type.Name != "object" {
 					return fail(errors.New("a request body must be a component object"))
 				}
-				info.body, info.bodyRequired = sn, op.RequestBody.Required
+				info.body, info.bodyRequired, info.values = sn, op.RequestBody.Required, s.Values
 				if err := g.noRaw(s, map[string]bool{}); err != nil {
 					return fail(err)
 				}
@@ -1084,8 +1095,12 @@ func (g *generator) operations() error {
 		for _, p := range o.pathParams {
 			pp = append(pp, fmt.Sprintf("{Name: %q, Pattern: %s}", p.name, g.re(p.f.s.Pattern)))
 		}
-		g.p("{ID: %q, Owner: %q, Method: %q, Path: %q, Permission: %q, Public: %t, Idempotent: %t, ReasonRequired: %t, Status: %d, HasBody: %t, PathParams: []PathParam{%s}},",
-			o.id, o.owner, o.method, o.path, o.permission, o.public, o.idempotent, o.reasonRequired, o.status, o.body != "", strings.Join(pp, ", "))
+		values := "" // written only when set
+		if o.values {
+			values = ", CarriesValues: true"
+		}
+		g.p("{ID: %q, Owner: %q, Method: %q, Path: %q, Permission: %q, Public: %t, Idempotent: %t, ReasonRequired: %t, Status: %d, HasBody: %t, PathParams: []PathParam{%s}%s},",
+			o.id, o.owner, o.method, o.path, o.permission, o.public, o.idempotent, o.reasonRequired, o.status, o.body != "", strings.Join(pp, ", "), values)
 	}
 	g.p("}\n")
 
@@ -1408,6 +1423,48 @@ func (g *generator) noRaw(s *schema, seen map[string]bool) error {
 	for _, pn := range t.Properties.Names {
 		if err := g.noRaw(t.Properties.By[pn], seen); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// checkValuesMarks refuses x-pandokos-values anywhere but on a component object that is a request body: there
+// it would say something the generated code does not do.
+func (g *generator) checkValuesMarks() error {
+	bodies := map[string]bool{}
+	for _, item := range g.doc.Paths {
+		for _, op := range []*operation{item.Get, item.Post, item.Patch, item.Put, item.Delete} {
+			if op == nil || op.RequestBody == nil {
+				continue
+			}
+			if m, ok := op.RequestBody.Content["application/json"]; ok && m.Schema != nil {
+				if n, err := refName(m.Schema.Ref, "schemas"); err == nil {
+					bodies[n] = true
+				}
+			}
+		}
+	}
+	var marked func(s *schema) bool // s or an inline schema below it has the mark
+	marked = func(s *schema) bool {
+		if s == nil {
+			return false
+		}
+		if s.Values || marked(s.Items) || marked(s.AdditionalProperties.Values) {
+			return true
+		}
+		for _, pn := range s.Properties.Names {
+			if marked(s.Properties.By[pn]) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, name := range sortedKeys(g.doc.Components.Schemas) {
+		s := g.doc.Components.Schemas[name]
+		below := *s
+		below.Values = s.Values && !bodies[name]
+		if marked(&below) {
+			return fmt.Errorf("schema %s: x-pandokos-values is for the schema of a request body", name)
 		}
 	}
 	return nil

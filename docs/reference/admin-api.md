@@ -505,7 +505,7 @@ answer `404` for an organization or a tenant that is not `active` or `suspended`
 items with `get`, `post`, `patch`, `put`, `delete`; operations with a unique lower-camel-case
 `operationId` and a mandatory `x-pandokos-permission` (or `x-pandokos-public: true` with `security: []` for the four sign-in operations; a `303` response with a `Location` header as the only response of a public `GET`; the header parameter `IdempotencyKey`; `x-pandokos-lenient-query: true`; `headers` on responses are accepted and ignored); exactly one tag per operation, and on every tag `x-pandokos-owner`, which is `kernel` or the name of the module (kebab case) that serves the operations of the tag; path parameters that are strings with a
 pattern, query parameters that are optional strings, enumerations or integers; flat JSON request
-bodies; exactly one 2xx response; every other response `application/problem+json` with the schema
+bodies; `x-pandokos-values: true` on the schema of a request body that carries personal values (an unknown member of such a body is answered with the path of the object that holds it, never with its name); exactly one 2xx response; every other response `application/problem+json` with the schema
 `Problem`; component objects with `additionalProperties: false`. A keyword it does not know is an
 error, so the document cannot state a rule the generated code does not enforce.
 

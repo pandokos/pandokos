@@ -52,13 +52,14 @@ var (
 	re27 = regexp.MustCompile("^([A-Za-z0-9_.:/-]{1,64})?$")
 	re28 = regexp.MustCompile("^p[a-z2-7]{16}$")
 	re29 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
-	re30 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
-	re31 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
-	re32 = regexp.MustCompile("^t[a-z2-7]{16}$")
-	re33 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
-	re34 = regexp.MustCompile("^[a-z_]{1,64}$")
-	re35 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
-	re36 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
+	re30 = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+	re31 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
+	re32 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
+	re33 = regexp.MustCompile("^t[a-z2-7]{16}$")
+	re34 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
+	re35 = regexp.MustCompile("^[a-z_]{1,64}$")
+	re36 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
+	re37 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
 )
 
 // ActiveCurrency is a schema of the administration API.
@@ -7428,6 +7429,8 @@ type Problem struct {
 	RequestID string `json:"request_id"`
 	// Present with invalid_request when single members are at fault.
 	Errors []FieldError `json:"errors,omitempty"`
+	// Present with scope_retired: the name of the scope to use instead.
+	Successor string `json:"successor,omitempty"`
 }
 
 var requiredProblem = []string{"type", "title", "status", "code", "detail", "request_id"}
@@ -7438,12 +7441,15 @@ var nestedProblem = []nestedSpec{{Name: "errors", Many: true, Required: required
 func (v *Problem) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Code.Valid() {
-		errs = append(errs, FieldError{Field: "code", Message: "must be one of invalid_request, unauthenticated, forbidden, tenant_suspended, not_found, conflict, invalid_state, request_too_large, unsupported_media_type, internal, unavailable, credential_rejected, validation_unavailable, price_source_unavailable, model_not_granted, price_dataset_invalid, too_many_attempts, password_change_required, csrf_rejected, sign_in_disabled, idempotency_key_reused, idempotency_in_progress, idempotency_response_lost, escalation_refused, support_disabled, role_in_use, cell_pinned, organization_suspended, tenant_limit_reached, suspended_by_platform, organization_has_tenants, organization_state, upgrade_pending, identity_already_mapped, issuer_legacy, issuer_not_convertible, issuer_in_use"})
+		errs = append(errs, FieldError{Field: "code", Message: "must be one of invalid_request, unauthenticated, forbidden, tenant_suspended, not_found, conflict, invalid_state, request_too_large, unsupported_media_type, internal, unavailable, credential_rejected, validation_unavailable, price_source_unavailable, model_not_granted, price_dataset_invalid, too_many_attempts, password_change_required, csrf_rejected, sign_in_disabled, idempotency_key_reused, idempotency_in_progress, idempotency_response_lost, escalation_refused, support_disabled, role_in_use, cell_pinned, organization_suspended, tenant_limit_reached, suspended_by_platform, organization_has_tenants, organization_state, upgrade_pending, identity_already_mapped, issuer_legacy, issuer_not_convertible, issuer_in_use, scope_busy, scope_retired, scope_limit_reached, tenant_scope_limit_reached, tokens_not_restored, json_not_preserved, recognizer_not_configured, recognizer_unavailable, recognizer_timeout, recognizer_too_large"})
 	}
 	for i := range v.Errors {
 		for _, e := range v.Errors[i].Validate() {
 			errs = append(errs, FieldError{Field: "errors[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
 		}
+	}
+	if v.Successor != "" && !re30.MatchString(v.Successor) {
+		errs = append(errs, FieldError{Field: "successor", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	return errs
 }
@@ -7490,12 +7496,22 @@ const (
 	ProblemCodeIssuerLegacy            ProblemCode = "issuer_legacy"
 	ProblemCodeIssuerNotConvertible    ProblemCode = "issuer_not_convertible"
 	ProblemCodeIssuerInUse             ProblemCode = "issuer_in_use"
+	ProblemCodeScopeBusy               ProblemCode = "scope_busy"
+	ProblemCodeScopeRetired            ProblemCode = "scope_retired"
+	ProblemCodeScopeLimitReached       ProblemCode = "scope_limit_reached"
+	ProblemCodeTenantScopeLimitReached ProblemCode = "tenant_scope_limit_reached"
+	ProblemCodeTokensNotRestored       ProblemCode = "tokens_not_restored"
+	ProblemCodeJsonNotPreserved        ProblemCode = "json_not_preserved"
+	ProblemCodeRecognizerNotConfigured ProblemCode = "recognizer_not_configured"
+	ProblemCodeRecognizerUnavailable   ProblemCode = "recognizer_unavailable"
+	ProblemCodeRecognizerTimeout       ProblemCode = "recognizer_timeout"
+	ProblemCodeRecognizerTooLarge      ProblemCode = "recognizer_too_large"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v ProblemCode) Valid() bool {
 	switch v {
-	case ProblemCodeInvalidRequest, ProblemCodeUnauthenticated, ProblemCodeForbidden, ProblemCodeTenantSuspended, ProblemCodeNotFound, ProblemCodeConflict, ProblemCodeInvalidState, ProblemCodeRequestTooLarge, ProblemCodeUnsupportedMediaType, ProblemCodeInternal, ProblemCodeUnavailable, ProblemCodeCredentialRejected, ProblemCodeValidationUnavailable, ProblemCodePriceSourceUnavailable, ProblemCodeModelNotGranted, ProblemCodePriceDatasetInvalid, ProblemCodeTooManyAttempts, ProblemCodePasswordChangeRequired, ProblemCodeCsrfRejected, ProblemCodeSignInDisabled, ProblemCodeIdempotencyKeyReused, ProblemCodeIdempotencyInProgress, ProblemCodeIdempotencyResponseLost, ProblemCodeEscalationRefused, ProblemCodeSupportDisabled, ProblemCodeRoleInUse, ProblemCodeCellPinned, ProblemCodeOrganizationSuspended, ProblemCodeTenantLimitReached, ProblemCodeSuspendedByPlatform, ProblemCodeOrganizationHasTenants, ProblemCodeOrganizationState, ProblemCodeUpgradePending, ProblemCodeIdentityAlreadyMapped, ProblemCodeIssuerLegacy, ProblemCodeIssuerNotConvertible, ProblemCodeIssuerInUse:
+	case ProblemCodeInvalidRequest, ProblemCodeUnauthenticated, ProblemCodeForbidden, ProblemCodeTenantSuspended, ProblemCodeNotFound, ProblemCodeConflict, ProblemCodeInvalidState, ProblemCodeRequestTooLarge, ProblemCodeUnsupportedMediaType, ProblemCodeInternal, ProblemCodeUnavailable, ProblemCodeCredentialRejected, ProblemCodeValidationUnavailable, ProblemCodePriceSourceUnavailable, ProblemCodeModelNotGranted, ProblemCodePriceDatasetInvalid, ProblemCodeTooManyAttempts, ProblemCodePasswordChangeRequired, ProblemCodeCsrfRejected, ProblemCodeSignInDisabled, ProblemCodeIdempotencyKeyReused, ProblemCodeIdempotencyInProgress, ProblemCodeIdempotencyResponseLost, ProblemCodeEscalationRefused, ProblemCodeSupportDisabled, ProblemCodeRoleInUse, ProblemCodeCellPinned, ProblemCodeOrganizationSuspended, ProblemCodeTenantLimitReached, ProblemCodeSuspendedByPlatform, ProblemCodeOrganizationHasTenants, ProblemCodeOrganizationState, ProblemCodeUpgradePending, ProblemCodeIdentityAlreadyMapped, ProblemCodeIssuerLegacy, ProblemCodeIssuerNotConvertible, ProblemCodeIssuerInUse, ProblemCodeScopeBusy, ProblemCodeScopeRetired, ProblemCodeScopeLimitReached, ProblemCodeTenantScopeLimitReached, ProblemCodeTokensNotRestored, ProblemCodeJsonNotPreserved, ProblemCodeRecognizerNotConfigured, ProblemCodeRecognizerUnavailable, ProblemCodeRecognizerTimeout, ProblemCodeRecognizerTooLarge:
 		return true
 	}
 	return false
@@ -7567,7 +7583,7 @@ func (v *ProviderCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 500 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
 	}
-	if v.DatasetProvider != "" && !re30.MatchString(v.DatasetProvider) {
+	if v.DatasetProvider != "" && !re31.MatchString(v.DatasetProvider) {
 		errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^[a-z0-9][a-z0-9_.-]{0,62}$"})
 	}
 	if v.StreamUsageOption != "" && !v.StreamUsageOption.Valid() {
@@ -7628,7 +7644,7 @@ func (v *ProviderUpdate) Validate() []FieldError {
 	if v.Enabled.Set {
 	}
 	if v.DatasetProvider.Set {
-		if !re31.MatchString(v.DatasetProvider.Value) {
+		if !re32.MatchString(v.DatasetProvider.Value) {
 			errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^([a-z0-9][a-z0-9_.-]{0,62})?$"})
 		}
 	}
@@ -9964,7 +9980,7 @@ var nestedVirtualKey []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *VirtualKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re32.MatchString(v.ID) {
+	if !re33.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^t[a-z2-7]{16}$"})
 	}
 	if !re2.MatchString(v.TenantID) {
@@ -10370,8 +10386,8 @@ var Operations = []Operation{
 	{ID: "getUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listVirtualKeys", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "createVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re32}}},
-	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re32}}},
+	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re33}}},
+	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re33}}},
 	{ID: "listUsers", Owner: "kernel", Method: "GET", Path: "/v1/users", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createUser", Owner: "kernel", Method: "POST", Path: "/v1/users", Permission: "user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getUser", Owner: "kernel", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
@@ -13464,7 +13480,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re33.MatchString(in.Action) {
+			if in.Action != "" && !re34.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -13473,7 +13489,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re34.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re35.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -13500,7 +13516,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re35.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re36.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -15158,7 +15174,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re33.MatchString(in.Action) {
+			if in.Action != "" && !re34.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -15167,7 +15183,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re34.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re35.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -15194,7 +15210,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re35.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re36.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -16327,7 +16343,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re33.MatchString(in.Action) {
+			if in.Action != "" && !re34.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -16336,7 +16352,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re34.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re35.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -16363,7 +16379,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re35.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re36.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -21832,7 +21848,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.GroupBy = v
 			}
-			if in.GroupBy != "" && !re36.MatchString(in.GroupBy) {
+			if in.GroupBy != "" && !re37.MatchString(in.GroupBy) {
 				errs = append(errs, FieldError{Field: "group_by", Message: "must match ^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$"})
 			}
 			if v, ok := q["provider"]; ok {
