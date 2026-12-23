@@ -923,6 +923,10 @@ The maintainer delegated these and reads them at the end.
   A person token with a word that is not known is unknown as a whole. `Restored` counts occurrences.
 - **Words.** Particles in a row join the word that follows, one at the end joins the word before, a hyphen does not divide.
   Words reach `role.Decide` in lower case; the mark "after a title" holds for a word alone.
+- **Small choices of the packages.** An e-mail loses brackets and quotes around it too. A value other than a name or a
+  text entry comes back with each run of white space as one space. Groups shorter than the whole run are tried up to 40 letters
+  and digits. Two separators in a phone count as one only if they differ. `<PERSON_3>` without words is an unknown token.
+  The escapes `\r`, `\b`, `\f` are decoded in plain texts too.
 - **Size of the golden files.** They are compressed, and as many histories as fit in about 1 MB in all.
 
 ## 9. Tests
