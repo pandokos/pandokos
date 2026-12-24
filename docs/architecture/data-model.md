@@ -648,8 +648,10 @@ trigger `tenant_open`:
 | `pseudonymization_exempt_day` | One row for each account, provider, model and day on which unprotected text went to an exempt model: whether the audit row of the day is written |
 
 A deletion of a tenant empties it; a move of an organization does not carry it, and the release of the source removes
-its rows. The gateway role reads policies and bindings, reads and writes the vault of its tenant without deleting from
-it, and writes its audit rows only through two functions of the module.
+its rows. The gateway role reads policies and bindings, reads and writes the vault of its tenant, deletes from it only the
+entries of kind `text` (those of input shaped like a token, which give way past their bound), and writes its audit rows
+only through two functions of the module. A write of a policy or of a binding makes the tenant's data key where it is
+missing, because the gateway role cannot.
 
 Migration `0043` adds to `usage_record` five nullable columns, none with content: `protection`, `values_protected`,
 `tokens_restored`, `tokens_not_restored` and `restoration_audited`.

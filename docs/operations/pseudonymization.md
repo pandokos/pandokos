@@ -315,6 +315,8 @@ The scope's `restore` says what comes back.
 
 Accents count: "Nicolò" and "Nicolo" are two values.
 
+A model call with no scope has no setting of its own to read: it restores as `normalized`, with similar words off.
+
 ## 6. Declared people
 
 A caller with records can declare the people of a scope (`register`). A declared name is then written as one token,
@@ -451,8 +453,9 @@ with numbers and counts and never a value or a name of a scope. A restoration th
 A model call that restored tokens writes one row the same way (one for each 200 different tokens), with the request,
 the account, the scope, the operation and the tokens; a whole answer is not delivered without it, and a stream writes it
 at its end. A model call to an exempt model writes one row a day for each account and model, and is refused if it
-cannot. Protecting writes none.
-The retention job writes no audit row.
+cannot. Protecting writes none. The actions are `pseudonymization.restore_gateway` (the restoration of a model call)
+and `pseudonymization.exempt_traffic` (the row of the day for an exempt model). The retention job writes no audit
+row.
 
 A restoration writes one audit row (several above 200 different tokens), and the rows of one tenant are written one
 after the other. In our measures a tenant that sustains 100 restorations a second is served in about 10 ms; the most
@@ -553,8 +556,6 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 | `analyse` | `all`, `marked`: whether a model call is looked at whole or only in its [marked parts](protected-calls.md#8-protecting-only-what-you-mark); the direct API does not read it | `all` |
 | `scope_required` | `true` or `false`: whether a model call must name a scope | `false` |
 | `exempt_models` | models as `provider/name` | none |
-| `analyse` | `all`, `marked`: whether a call to a model is analysed whole or only where the caller marked text; used by the gateway later | `all` |
-| `scope_required` | `true`, `false`: whether a call to a model must name a scope; used by the gateway later | `false` |
 
 ### The kinds
 
@@ -676,8 +677,6 @@ it answers `403 weakening_refused`, with the words below, and nothing is written
 | `analyse` | `all` becomes `marked` |
 | `scope_required` | `true` becomes `false` |
 | `exempt_models` | a new model is exempt |
-| `analyse` | `all` becomes `marked` |
-| `scope_required` | `true` becomes `false` |
 | `content_unknown` | a content was lost or cannot be opened, so nothing can be compared |
 
 Where one side is no policy (none, or an exemption), it counts as a policy of names and addresses. So a **first**

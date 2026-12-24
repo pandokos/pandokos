@@ -104,7 +104,8 @@ the arguments:
 ```
 
 A value comes back in the form the scope holds it: a phone can be normalised, as
-[restoring](pseudonymization.md#5-restoring-normalized-or-exact) says. In a stream the arguments of a tool arrive when
+[restoring](pseudonymization.md#5-restoring-normalized-or-exact) says. Without a scope it is restored as `normalized`,
+with similar words off. A value found at one place of a request is replaced in every analysed text of it. In a stream the arguments of a tool arrive when
 they are complete: until then you receive events with empty pieces.
 
 ### `embeddings` and `messages.count_tokens`
@@ -120,6 +121,11 @@ tokens. `count_tokens` counts what would be sent, tokens included.
 | header `X-Pandokos-Protection` | `protected`, `exempt-model` or `exempt-account`; absent without a policy |
 | header `X-Pandokos-Tokens-Not-Restored` | a whole answer with tokens that were left: `<NAME_7>, <PERSON_2>`, at most 16 |
 | member `pandokos` in a stream | `"pandokos": {"tokens_not_restored": ["<NAME_7>"]}`, only when some were left |
+
+The tenant's usage records say the same of each call: `protection` (`none`, `protected`, `exempt_account`,
+`exempt_model`, `refused`), the counts `values_protected`, `tokens_restored` and `tokens_not_restored`, and
+`restoration_audited` ([usage guide](usage.md)). The operator's [metrics](../reference/metrics.md) M100 to M108 count
+the calls without naming a tenant.
 
 A token is left when the model changed it or invented it, or wrote one of several words that names nobody. In a stream
 the member is in `message_delta`, in `response.completed` (or `incomplete`, `failed`), and for `chat.completions` in an
@@ -153,6 +159,9 @@ then no `[DONE]`). What you already received is correct; the rest of the answer 
 
 ## 6. Long texts, the time limit and retries
 
+The figures of this section are the defaults; the operator can change them with the
+`pseudonymization.gateway.*` keys of the [configuration](configuration.md).
+
 **The time of a call is mostly the time of the text the gateway has not seen before**, spent finding names and
 addresses. Measured on a recognizer of two CPUs, for all callers together:
 
@@ -165,7 +174,7 @@ addresses. Measured on a recognizer of two CPUs, for all callers together:
 - **An ordinary turn costs 620 to 750 ms.** The previous answer comes back to you with values, and you send it again in
   the history: for the gateway it is new text, about 800 characters of it for an ordinary answer.
 - **The history is remembered**, so a long conversation does not cost its length each turn. It is remembered by one
-  process: with `r` gateway replicas, a conversation pays its history once on each replica it reaches (with two taken
+  process, for one hour at most: with `r` gateway replicas, a conversation pays its history once on each replica it reaches (with two taken
   in turn, A0 measured about twice the time of a turn). A restart forgets it.
 - **One call has 20 seconds** to be protected, about 20,000 new characters of prose. A longer first document is refused
   with `503 protection_unavailable`, **but what was done is kept: the retry goes on from there**, on the same replica.
@@ -174,7 +183,7 @@ addresses. Measured on a recognizer of two CPUs, for all callers together:
   long documents in parts over several turns.
 
 **`413 protection_limit`** means: more than 1,000,000 characters in one call; more than 2,000 new values added to a
-scope by one call (send a long document in parts); one very large text under a policy with many expressions (at 200
+scope by one call (send a long document in parts; a call without a scope has no such bound); one very large text under a policy with many expressions (at 200
 compiled instructions, about 180,000 characters; less with backslashes); or a scope that holds 10,000 entries, which
 the administrator [retires](pseudonymization.md#8-retired-scopes) into a new one. A conversation that passed once is
 never refused later for its history.
@@ -199,7 +208,7 @@ With a policy that refuses what it cannot read (`unreadable: refuse`, the defaul
 | a reasoning block in a scope that was retired into another | 422 |
 | a reasoning block with readable text that holds a known value, or a value the policy's patterns find | 422 |
 | `embeddings` without a scope, or with token numbers (whatever `unreadable` says) | 400, 422 |
-| the `name` of a participant (`messages[].name`, `input[].name`) that holds a known value, a term or a name of the lists | 422: a provider takes no token there |
+| the `name` of a participant (`messages[].name`, `input[].name`) that holds a known value, a term, what the policy's patterns find, or a name (or, with `address`, an address) of the lists | 422: a provider takes no token there |
 | `X-Pandokos-Metadata-*` with a known value or a value the patterns find | 422 |
 | a JSON object with a member given twice, a body that is not UTF-8, or member names that are not lower-case letters, digits and `_` where the gateway does not know them | 422 |
 | batches, files, audio, images, moderation, fine-tuning, assistants | not routed for anyone: 404 |
@@ -219,7 +228,9 @@ X-Pandokos-Marker: k7f3q9
 ```
 
 The markers are removed before the provider sees the text. **What you do not mark leaves in clear**, images and files
-included. No marked part, no header, or a marker without its other one is refused (422). A marker with another code is
+included. No marked part, no header, or a marker without its other one is refused (422).
+A value that you marked in one place and not in another leaves in clear where it is not marked. Metadata headers and
+names of participants are searched all the same, reasoning is neither searched nor refused, and it still needs a scope. A marker with another code is
 ordinary text, so a user cannot write one into your prompt.
 
 ## 9. Exempt accounts and models
