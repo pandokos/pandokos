@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -47,6 +48,8 @@ type canaryRun struct {
 	w      *World
 	c      *personal.Canary
 	client *http.Client
+	// adminURL is the address of the administration process once it runs.
+	adminURL string
 }
 
 func (r *canaryRun) request(method, url, bearer string, header map[string]string, body string) (int, http.Header, []byte) {
@@ -141,6 +144,7 @@ func TestPersonalCanary(t *testing.T) {
 	wk := w.Start("worker")
 	gw := w.Start("gateway")
 	adminURL, gatewayURL := "http://"+adm.Admin, "http://"+gw.Inference
+	r.adminURL = adminURL
 	tenants := []*Tenant{w.AddTenant("canary-a"), w.AddTenant("canary-b")}
 	a := tenants[0]
 	adminKey := fixture.ReadTrim(a.Admin)
@@ -193,6 +197,7 @@ func TestPersonalCanary(t *testing.T) {
 
 	// The gateway: a value through every place of a request, for every operation, in a tenant of its own.
 	g := w.AddTenant("canary-g")
+	exported := exportTheText(r, adminURL, g)
 	sent9 := plantGateway(r, c, personal.Installation{Client: r.client, Admin: adminURL, Recognizer: recognizer, Plant: c.Plant,
 		Restrict: func(v personal.Value) { c.Restrict(v, personal.OutColumns, personal.OutStatements) }}, g, gatewayURL)
 
@@ -234,6 +239,13 @@ func TestPersonalCanary(t *testing.T) {
 		t.Fatalf("a call of the gateway: %d", status)
 	}
 	callID := head.Get(family.HeaderRequestID)
+
+	// 9, the export of the text: one span for each call of a protected account that reached the provider. The
+	// processes are still up: what they send while they stop would be the same.
+	testutil.Eventually(t, time.Minute, "a span for each protected call at the destination", func() bool {
+		return len(exported.collector.Spans()) >= len(sent9.Provider)
+	})
+	exported.judge(r, sent9)
 
 	for _, ans := range sent9.Refusals {
 		errorAnswers.Write(ans.Body)
@@ -512,6 +524,12 @@ func TestPersonalCanary(t *testing.T) {
 		c.Collect(personal.OutTelemetry, "OTLP "+req.Path, answer(req.Header, req.Body))
 	}
 	c.Collect(personal.OutTelemetry, "/metrics", scrapes.Bytes())
+	// T-2071 for what a call sends: the operator's collector gets none of the text a tenant exports.
+	for _, req := range collector.Requests() {
+		if bytes.Contains(req.Body, []byte("gen_ai.input.messages")) {
+			t.Error("the operator's telemetry holds the export of the text")
+		}
+	}
 	c.Control(personal.OutTelemetry, "pandokos.pseudonymization.requests")
 	c.Control(personal.OutTelemetry, "pandokos_pseudonymization_requests")
 	spanned := leaked("telemetry").Value(personal.Name)
@@ -549,9 +567,14 @@ func TestPersonalCanary(t *testing.T) {
 	personal.Search(largest, c.Planted())
 	t.Logf("the search of the largest output (%s, %d kB) takes %s", source, size/1024, time.Since(start))
 
+	if n := len(exported.collector.Spans()); n != len(sent9.Provider) {
+		t.Errorf("%d spans at the destination for %d calls of protected accounts", n, len(sent9.Provider))
+	}
+
 	for _, problem := range c.Verify(personal.OutLogs, personal.OutTelemetry, personal.OutUsage, personal.OutAudit, personal.OutEvents,
 		personal.OutCounters, personal.OutTenantExport, personal.OutDeclarative, personal.OutErrors, personal.OutColumns,
-		personal.OutStatements, personal.OutHealth, personal.OutKeyService, personal.OutVaultExport, personal.OutProvider) {
+		personal.OutStatements, personal.OutHealth, personal.OutKeyService, personal.OutVaultExport, personal.OutProvider,
+		personal.OutTextExport) {
 		t.Error(problem)
 	}
 }
@@ -637,6 +660,110 @@ func plantGateway(r *canaryRun, c *personal.Canary, in personal.Installation, g 
 			return out
 		},
 	}, tenant)
+}
+
+// textExportOf is the collector of one tenant and the header that was sealed for it.
+type textExportOf struct {
+	collector *otlptest.Collector
+	tenant    *Tenant
+	header    string
+}
+
+// exportTheText turns the export of the text on for the tenant, to a collector of its own with a sealed header.
+func exportTheText(r *canaryRun, adminURL string, g *Tenant) textExportOf {
+	t := r.t
+	t.Helper()
+	secret := make([]byte, 16)
+	if _, err := rand.Read(secret); err != nil {
+		t.Fatal(err)
+	}
+	out := textExportOf{collector: otlptest.New(t), tenant: g, header: "sealed-" + hex.EncodeToString(secret)}
+	r.w.Inst.Canaries.Add(out.header)
+	endpoint := "http://localhost:" + out.collector.URL().Port()
+	body, _ := json.Marshal(map[string]any{"export_enabled": true, "export_endpoint": endpoint,
+		"export_headers": map[string]string{"Authorization": out.header}})
+	status, _, _ := r.request(http.MethodPatch, adminURL+"/v1/tenants/"+g.ID+"/pseudonymization/settings",
+		fixture.ReadTrim(g.Admin), nil, string(body))
+	if status != http.StatusOK {
+		t.Fatalf("turning the export of the text on: %d", status)
+	}
+	return out
+}
+
+// judge collects the export of the text for output 9 and asserts what is in it and what is not, then that the
+// sealed header is in no export of the tenant.
+func (x textExportOf) judge(r *canaryRun, sent personal.Sent) {
+	t, c := r.t, r.c
+	t.Helper()
+	var spans bytes.Buffer
+	for _, req := range x.collector.Requests() {
+		if req.Header.Get("Authorization") != x.header {
+			t.Error("a request without the sealed header")
+		}
+		spans.Write(req.Body)
+		spans.WriteByte('\n')
+	}
+	c.Collect(personal.OutTextExport, "the requests of the tenant's collector", spans.Bytes())
+	token := regexp.MustCompile(`<[A-Z]+_[0-9]+>`).Find(spans.Bytes())
+	if token == nil {
+		t.Fatal("no token in the export of the text")
+	}
+	c.Control(personal.OutTextExport, string(token))
+	if len(sent.Unmarked) == 0 {
+		t.Fatal("no value was left outside a marker")
+	}
+	c.Leak(personal.OutTextExport, sent.Unmarked[0])
+	// P-5: what was not marked leaves in clear to the collector too.
+	for i, v := range sent.Unmarked {
+		if len(personal.Search(spans.Bytes(), []personal.Value{v})) == 0 {
+			t.Errorf("unmarked value %d (%s) is not in the export of the text", i, v.Kind)
+		}
+	}
+	// No value of the residual is in a span: the export holds the texts, and none of the places of the residual is one.
+	for i := range personal.Residual {
+		id := personal.Residual[i].ID
+		if len(sent.Residual[id]) == 0 {
+			t.Errorf("%s: no value was sent", id)
+		}
+		if n := len(personal.Search(spans.Bytes(), sent.Residual[id])); n != 0 {
+			t.Errorf("%s: %d values are in the export of the text", id, n)
+		}
+	}
+	for _, marker := range []string{"<<pandokos:", "Qm4x"} {
+		if bytes.Contains(spans.Bytes(), []byte(marker)) {
+			t.Errorf("the export of the text holds %q", marker)
+		}
+	}
+
+	// The sealed header is in no file of an export of the tenant, with the vault or without.
+	header := []personal.Value{{Kind: personal.Labeled, Text: x.header}}
+	for _, with := range [][]string{nil, {"--with", "vault"}} {
+		dir := filepath.Join(t.TempDir(), "export-of-the-exporting-tenant")
+		bin := instance.Binary{Path: r.w.Inst.Bin.Path}
+		code, _, _ := bin.Run(t, []string{"PANDOKOS_CLI_SERVER=" + r.adminURL, "PANDOKOS_CLI_KEY_FILE=" + x.tenant.Admin},
+			append([]string{"tenant-export", "--tenant", x.tenant.ID, "--out", dir}, with...)...)
+		if code != 0 {
+			t.Fatalf("tenant-export of the tenant that exports its text: exit %d", code)
+		}
+		endpoints := 0
+		if err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			b, err := os.ReadFile(path)
+			if len(personal.Search(b, header)) != 0 {
+				t.Errorf("%s of the tenant export (%v) holds the sealed header", d.Name(), with)
+			}
+			endpoints += bytes.Count(b, []byte("localhost:"+x.collector.URL().Port()))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		// The control: the setting of the export is in the export with the vault, address and all.
+		if with != nil && endpoints == 0 {
+			t.Error("the tenant export with the vault does not hold the settings of the export of the text")
+		}
+	}
 }
 
 func allFound(data []byte, values []personal.Value) bool {

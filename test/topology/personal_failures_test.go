@@ -575,6 +575,76 @@ func TestPersonalFailures(t *testing.T) {
 	}
 	search("F-5 kill")
 
+	// F-7: the destination of the export of the text is down, refused by the egress guard, or answers an error that
+	// repeats what it was sent. The call is answered as before, and nothing of the text, tokens included, is in the
+	// log or the telemetry of the operator.
+	var echoed atomic.Pointer[[]byte]
+	echo := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		echoed.Store(&body)
+		rw.WriteHeader(http.StatusInternalServerError)
+		_, _ = rw.Write(body)
+	}))
+	t.Cleanup(echo.Close)
+	_, echoPort, _ := net.SplitHostPort(echo.Listener.Addr().String())
+	gone, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, gonePort, _ := net.SplitHostPort(gone.Addr().String())
+	if err := gone.Close(); err != nil {
+		t.Fatal(err)
+	}
+	logged := func() string { return gw.Stdout.String() + gw.Stderr.String() }
+	logsBefore, spansBefore := len(logged()), len(collector.Requests())
+	exportTo := func(endpoint string) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"export_enabled": true, "export_endpoint": endpoint})
+		req, _ := http.NewRequest(http.MethodPatch, "http://"+adm.Admin+"/v1/tenants/"+a.ID+"/pseudonymization/settings", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+fixture.ReadTrim(a.Admin))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("the setting of the export: %d", resp.StatusCode)
+		}
+	}
+	for _, x := range []struct{ name, endpoint, reason string }{
+		{"down", "http://localhost:" + gonePort, `"reason":"unreachable"`},
+		// An address that the write of the setting refuses, as a name that resolves inside would be at the connection.
+		{"guard", "", `"reason":"blocked_`},
+		{"echo", "http://localhost:" + echoPort, `"reason":"status"`},
+	} {
+		if x.endpoint == "" {
+			if _, err := super.Exec(ctx, `UPDATE pandokos.pseudonymization_settings SET export_endpoint = 'https://127.0.0.1:9'`); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			exportTo(x.endpoint)
+		}
+		testutil.Eventually(t, 30*time.Second, "the line of the export that fails: "+x.name, func() bool {
+			succeeds("F-7 "+x.name, "f-seven", false)
+			return strings.Contains(logged()[logsBefore:], x.reason)
+		})
+		succeeds("F-7 "+x.name+" stream", "f-seven", true)
+	}
+	token := regexp.MustCompile(`<(NAME|SURNAME|EMAIL)_[0-9]+>|\\u003c(NAME|SURNAME|EMAIL)_[0-9]+`)
+	if got := echoed.Load(); got == nil || !token.Match(*got) {
+		t.Fatal("F-7: the destination that echoes received no token")
+	}
+	if token.MatchString(logged()[logsBefore:]) {
+		t.Error("F-7: a token of the text is in the log")
+	}
+	for _, r := range collector.Requests()[spansBefore:] {
+		if token.Match(r.Body) || bytes.Contains(r.Body, []byte("gen_ai.input.messages")) {
+			t.Error("F-7: the text is in the telemetry of the operator")
+		}
+	}
+	search("F-7")
+
 	// F-6: the audit row of a restoration cannot be written.
 	for _, q := range []string{
 		`CREATE FUNCTION public.no_restoration() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no row'; END $$`,
@@ -599,5 +669,4 @@ func TestPersonalFailures(t *testing.T) {
 	}
 	search("F-6")
 
-	// F-7, the destination of the text export, comes with the export.
 }

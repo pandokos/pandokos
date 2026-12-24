@@ -46,7 +46,16 @@ type Sent struct {
 	Refusals []Answer
 	// Calls counts the calls, by the row.
 	Calls map[string]int
+	// Residual are the values of protected accounts that leave in clear by design, by the row of the residual.
+	Residual map[string][]Value
+	// Unmarked are the values that a caller of the mode of the marked parts left outside every marker, in a text: they
+	// are at the provider and in the export of the text.
+	Unmarked []Value
 }
+
+// residualOf is the row of the residual of the values that a place leaves in clear.
+var residualOf = map[string]string{"Q-3": "C-1", "Q-4": "C-2", "Q-5": "C-3", "Q-6": "C-4", "Q-7": "C-5", "Q-8": "C-6",
+	"Q-10": "C-7", "Q-15": "C-8"}
 
 // The operations of the gateway.
 const (
@@ -74,9 +83,13 @@ type outcome int
 const (
 	asToken outcome = iota + 1
 	asRefusal
-	asClear // at the provider, as the row says
-	asUsage // not at the provider: in the usage records alone
+	asClear    // at the provider, as the row says
+	asUsage    // not at the provider: in the usage records alone
+	asUnmarked // at the provider and in the export of the text: a text outside every marker
 )
+
+// atProvider says whether a value of the outcome reaches the provider in clear.
+func (o outcome) atProvider() bool { return o == asClear || o == asUnmarked }
 
 // kept are the outputs that hold a usage record.
 var kept = []Output{OutUsage, OutColumns, OutStatements, OutTenantExport, OutEvents}
@@ -112,7 +125,7 @@ type planned struct {
 func PlantGateway(tb testing.TB, in Installation, gw Gateway, t Tenant) Sent {
 	tb.Helper()
 	g := &gatewayRun{s: &scenario{tb: tb, in: in}, gw: gw, t: t, keys: map[string]string{}, scopes: map[string]string{},
-		people: map[string][]object{}, sent: Sent{Calls: map[string]int{}}}
+		people: map[string][]object{}, sent: Sent{Calls: map[string]int{}, Residual: map[string][]Value{}}}
 	policies := map[string]object{
 		inAll:          {},
 		inMarked:       {"analyse": "marked"},
@@ -210,13 +223,25 @@ func (p *planned) add(g *gatewayRun, s shape, known bool, o outcome) string {
 	switch o {
 	case asClear:
 		g.gw.Allow(v, OutProvider)
+		g.residual(p.row, v)
+	case asUnmarked:
+		g.gw.Allow(v, OutProvider, OutTextExport)
+		g.sent.Unmarked = append(g.sent.Unmarked, v)
 	case asUsage:
 		g.gw.Allow(v, kept...)
 		g.sent.Usage = append(g.sent.Usage, v)
+		g.residual(p.row, v)
 	default:
 		g.s.in.Plant(v)
 	}
 	return v.Text
+}
+
+// residual counts a value in the row of the residual of its place; an exempt account has none.
+func (g *gatewayRun) residual(row string, v Value) {
+	if id := residualOf[row]; id != "" {
+		g.sent.Residual[id] = append(g.sent.Residual[id], v)
+	}
 }
 
 // both is a sentence with a known value and one that only the recognizer finds.
@@ -524,7 +549,7 @@ func (g *gatewayRun) unread() []*planned {
 			// parts, outside every marker).
 			o := asToken
 			if account == inMarked {
-				o = asClear
+				o = asUnmarked
 			}
 			for _, path := range conversations {
 				p := &planned{row: "Q-8", account: account, path: path}
@@ -542,7 +567,7 @@ func (g *gatewayRun) marked() []*planned {
 	var out []*planned
 	for _, path := range operations {
 		p := &planned{row: "Q-11 and Q-12", account: inMarked, path: path}
-		text := markedText(p.both(g, asToken, asToken)) + " " + p.both(g, asClear, asClear)
+		text := markedText(p.both(g, asToken, asToken)) + " " + p.both(g, asUnmarked, asUnmarked)
 		p.body = g.request(path, text)
 		out = append(out, p)
 	}
@@ -684,7 +709,7 @@ func (g *gatewayRun) call(p *planned) {
 		there[h.Value] = true
 	}
 	for i, o := range p.outcomes {
-		if there[i] != (o == asClear) {
+		if there[i] != o.atProvider() {
 			tb.Errorf("%s: value %d (%s), outcome %d: it is at the provider: %t", name, i, p.values[i].Kind, o, there[i])
 		}
 		if o == asClear && p.row == "Q-6" {

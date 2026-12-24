@@ -109,22 +109,41 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 		keptRows[table] = rows(table, kept.TenantID)
 	}
 
-	// Copies of a sealed value and of a sealed content, as somebody who read the database would hold them. They
+	// The setting of the export of the text: the tenant that is deleted sends it on, with a sealed header.
+	if n := p.db.Count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_settings
+		WHERE tenant_id = $1::uuid AND export_enabled AND export_endpoint IS NOT NULL AND export_headers IS NOT NULL`, doomed.TenantID); n != 1 {
+		t.Fatalf("%d settings of the export with a sealed header before the deletion", n)
+	}
+
+	// Copies of a sealed value, of a sealed content and of the sealed header, as somebody who read the database would hold them. They
 	// open now, and must not once the tenant's data key is gone.
 	type sealedCopy struct {
 		record  string
 		version int
 		sealed  []byte
+		domain  vault.Domain
+		holds   []personal.Value
 	}
 	var copies []sealedCopy
 	for _, table := range []string{"pseudonymization_entry", "pseudonymization_policy"} {
-		var c sealedCopy
+		c := sealedCopy{domain: vaultseed.Domain(t), holds: doomed.Values}
 		if err := p.db.Super(t).QueryRow(t.Context(), `SELECT id::text, key_version, sealed FROM pandokos.`+table+`
 			WHERE tenant_id = $1::uuid AND sealed IS NOT NULL ORDER BY id LIMIT 1`, doomed.TenantID).Scan(&c.record, &c.version, &c.sealed); err != nil {
 			t.Fatal(err)
 		}
 		copies = append(copies, c)
 	}
+	headers, err := vault.NewDomain("pseudonymization", "export-headers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := []personal.Value{{Kind: personal.Labeled, Text: doomed.Header}}
+	sealedHeader := sealedCopy{record: doomed.TenantID, domain: headers, holds: header}
+	if err := p.db.Super(t).QueryRow(t.Context(), `SELECT export_headers_key_version, export_headers
+		FROM pandokos.pseudonymization_settings WHERE tenant_id = $1::uuid`, doomed.TenantID).Scan(&sealedHeader.version, &sealedHeader.sealed); err != nil {
+		t.Fatal(err)
+	}
+	copies = append(copies, sealedHeader)
 	tid, err := tenant.ParseID(doomed.TenantID)
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +156,7 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 			t.Fatal(err)
 		}
 		u, err := vault.NewUnsealer(vault.UnsealerOptions{DB: db, Keyring: keys, Logger: slog.New(slog.DiscardHandler),
-			DataKeyTTL: time.Minute, Domain: vaultseed.Domain(t)})
+			DataKeyTTL: time.Minute, Domain: c.domain})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -148,8 +167,8 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 		return v.Reveal(), nil
 	}
 	for i, c := range copies {
-		if plain, err := unseal(c); err != nil || len(personal.Search([]byte(plain), doomed.Values)) == 0 {
-			t.Fatalf("copy %d before the deletion does not open to a planted value: %v", i, err)
+		if plain, err := unseal(c); err != nil || len(personal.Search([]byte(plain), c.holds)) == 0 {
+			t.Fatalf("copy %d before the deletion does not open to what it holds: %v", i, err)
 		}
 	}
 
@@ -222,6 +241,9 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 		"the outputs of the stages": stages.String(), "the audit records": audit} {
 		if len(personal.Search([]byte(text), append(slices.Clone(doomed.Values), kept.Values...))) > 0 {
 			t.Errorf("a planted value is in %s", where)
+		}
+		if len(personal.Search([]byte(text), header)) > 0 {
+			t.Errorf("the sealed header is in %s", where)
 		}
 	}
 }
