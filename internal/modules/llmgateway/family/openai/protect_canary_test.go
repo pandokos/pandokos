@@ -37,7 +37,7 @@ const maximalChat = `{"model":"m-1", "stream":false,"temperature":0.5,"n":1,"see
  "response_format":{"type":"json_schema","json_schema":{"name":"r","schema":{"type":"object","title":"Ada"}}},
  "reasoning_effort":"max","service_tier":"auto","verbosity":"low","modalities":["text"],"audio":{"voice":"alloy"}}`
 
-const chatProtected = `user safety_identifier metadata.ticket messages.0.content messages.1.content.0.text
+const chatProtected = `user metadata.ticket messages.0.content messages.1.content.0.text
  messages.2.content.0.text messages.3.refusal
  messages.3.tool_calls.0.function.arguments.who messages.3.tool_calls.0.function.arguments.name
  messages.3.tool_calls.0.function.arguments.model.0 messages.3.tool_calls.1.custom.input
@@ -45,7 +45,7 @@ const chatProtected = `user safety_identifier metadata.ticket messages.0.content
  messages.6.function_call.arguments.q messages.7.content prediction.content stop.0 stop.1
  web_search_options.user_location.approximate.city`
 
-const chatKept = `model stream temperature n seed store
+const chatKept = `model stream temperature n seed store safety_identifier
  messages.0.role messages.0.name messages.1.role messages.1.content.0.type messages.2.role messages.2.name
  messages.2.content.0.type messages.3.role messages.3.content
  messages.3.tool_calls.0.id messages.3.tool_calls.0.type messages.3.tool_calls.0.function.name
