@@ -13,6 +13,9 @@
   A1 checks that the identifiers of the design are still free there (tests T-2016 to T-2074 and T-R189, metrics
   M100 to M110, ADR 0105 and 0106, migrations 0042 to 0044, T-2075) and that the lines of §4 are where the design says,
   and stops with a report if one is taken or a point moved.
+- **Held by sprint 16.5, and not to be taken here**: tests T-2076 to T-2097 and T-R190 to T-R192, ADR 0107, the
+  orders 190 to 230 of export kinds, the rank 1300 of a permission. A part of this sprint that needs a new
+  identifier takes one after those.
 - Each part is by one agent that reads sprint.md, this file and the rules below, and nothing of an earlier
   conversation.
 
