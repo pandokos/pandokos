@@ -577,7 +577,7 @@ func DefaultSpec() Spec {
 				"pandokos_worker":  {"DELETE", "SELECT"},
 			},
 			"pseudonymization_entry": {
-				"pandokos_gateway": {"INSERT", "SELECT", "UPDATE(alias_of,last_used_on)"},
+				"pandokos_gateway": {"DELETE", "INSERT", "SELECT", "UPDATE(alias_of,last_used_on)"},
 				"pandokos_admin":   {"DELETE", "INSERT", "SELECT", "UPDATE(alias_of,last_used_on,role)"},
 				"pandokos_worker":  {"DELETE", "SELECT(alias_of,as_number,created_at,id,key_version,kind,label,last_used_on,lookup,number,part,role,scope_id,tenant_id)", "UPDATE(last_used_on)"},
 			},

@@ -50,7 +50,7 @@ var vaultGrants = map[string]map[string]struct {
 		"worker":  {table: "SD"},
 	},
 	"pseudonymization_entry": {
-		"gateway": {table: "SI", update: "alias_of last_used_on"},
+		"gateway": {table: "SID", update: "alias_of last_used_on"},
 		"admin":   {table: "SID", update: "alias_of last_used_on role"},
 		"worker":  {table: "SD", update: "last_used_on", hidden: "sealed"},
 	},
@@ -259,7 +259,11 @@ func TestSchema(t *testing.T) {
 			t.Errorf("%s cannot lock a scope: %v", role, err)
 		}
 	}
+	// Of entries the gateway deletes those of token-shaped input alone, which TestGatewayRoleIsolation holds.
 	for _, tbl := range vaultTables {
+		if tbl == "pseudonymization_entry" {
+			continue
+		}
 		if state, _ := sqlError(as("gateway", `DELETE FROM pandokos.`+tbl)); state != "42501" {
 			t.Errorf("the gateway deletes from %s: SQLSTATE %q", tbl, state)
 		}

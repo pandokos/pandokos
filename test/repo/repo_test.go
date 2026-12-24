@@ -146,7 +146,10 @@ func TestDependencies(t *testing.T) {
 			return err
 		}
 		rel, _ := filepath.Rel(root(t), path)
-		if d.IsDir() && (d.Name() == ".git" || rel == filepath.Join("test", "sdk") || rel == "planning" || rel == "docs") {
+		// experiments/pseudonymization/a0/sdk/go is the one other program with the SDK: it measured what the SDK does
+		// with a protected call, is a module of its own and is in no build of Pandokos.
+		if d.IsDir() && (d.Name() == ".git" || rel == filepath.Join("test", "sdk") || rel == "planning" || rel == "docs" ||
+			rel == filepath.Join("experiments", "pseudonymization", "a0", "sdk", "go")) {
 			return fs.SkipDir
 		}
 		isSource := d.Name() == "go.mod" || d.Name() == "go.sum" || strings.HasSuffix(d.Name(), ".go")
