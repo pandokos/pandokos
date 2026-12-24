@@ -831,6 +831,13 @@ that starts can still stop half way at a cap, since a call that is made again is
 answers and passes with at most 2 altered; answers cut with no text are counted apart, and reasoning is not judged.
 `LIVE_CASES=8` makes a small run, and `PANDOKOS_LIVE_PROVIDER=fake` spends nothing.
 
+An answer is kept in `local/live/answers.jsonl` as it came; a run stops if one holds a key of the run. A provider
+refusing what one case sends (400) is listed in the report and leaves its arm not complete; the third stops that
+provider. `LIVE_REPLAY=1` judges the stored answers again, with no call and no key, into `report-replay.md`.
+`LIVE_CORPUS=2` measures a second corpus of the same size on other seeds, with the sentence of the
+[integration guide](pseudonymization-integration.md#2-tell-the-model-how-to-write-tokens), in `local/live2/`; the caps
+hold over what both runs spend, and it does not start without the ledger of the first in `local/live/`.
+
 **Rate limits.** The run keeps each provider under a pace, and spreads its calls over each minute, so that no few
 seconds take more than their part. Anthropic: four calls at a time at most, 1,000 requests, 500,000 tokens of input
 and 100,000 of output a minute, a quarter of each limit of `claude-haiku-5-5` on "the limits page of the maintainer's

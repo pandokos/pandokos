@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -197,7 +198,7 @@ func TestLiveAgainstTheFake(t *testing.T) {
 				t.Errorf("the provider was asked %v", served)
 			}
 			// The model reads the sentence as it is written: the product must not take its examples for values.
-			sentence, err := Sentence("it")
+			sentence, err := Sentence("it", 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -295,4 +296,52 @@ func unescaped(body []byte) string {
 	var out strings.Builder
 	walk(v, func(s string) { out.WriteString(s + "\n") })
 	return out.String()
+}
+
+// The sentence has examples in the shape of tokens with N for the number: the product takes none of them for a
+// token or a value, refuses none, and sends it as it is, in the instructions and in a message.
+func TestTheSentencePassesTheProduct(t *testing.T) {
+	dbtest.Require(t)
+	up := fakeprovider.New(t)
+	r, err := newRun(fakeSettings(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.close)
+	r.start(t, up)
+	for _, version := range []int{1, 2} {
+		italian, err1 := Sentence("it", version)
+		english, err2 := Sentence("en", version)
+		if err := errors.Join(err1, err2); err != nil {
+			t.Fatal(err)
+		}
+		for _, tg := range targets {
+			for _, protocol := range tg.protocols {
+				j := job{target: tg, arm: "prose", protocol: protocol, c: Case{ID: protocol + strconv.Itoa(version), System: english,
+					Messages: []Message{{Role: "user", Text: italian + " " + english}}}}
+				made := len(up.Requests())
+				if _, err := r.ask(j, "sentence", "", j.history()); err != nil {
+					t.Fatalf("%s, sentence %d: %v", protocol, version, err)
+				}
+				requests := up.Requests()
+				if len(requests) != made+1 {
+					t.Fatalf("%s: %d calls", protocol, len(requests)-made)
+				}
+				got := unescaped(requests[made].Body)
+				// The instructions end with the sentence that the run itself adds, always the Italian one.
+				if !strings.Contains(got, italian+" "+english+"\n") || !strings.Contains(got, english+" "+mustSentence(t, "it", 1)) {
+					t.Errorf("%s, sentence %d, reached the provider as: %s", protocol, version, got)
+				}
+			}
+		}
+	}
+}
+
+func mustSentence(t *testing.T, language string, version int) string {
+	t.Helper()
+	s, err := Sentence(language, version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

@@ -273,7 +273,7 @@ test-recognizer: ## Tests against the built recognizer image, the Compose tests 
 recognizer-measure: ## Coverage, memory and times of the built recognizer image, reported in local/recognizer
 	PANDOKOS_TEST_BUDGET=report PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 60m -v -run 'T189[5-9]|T1903' ./test/recognizer/
 
-live: ## Altered tokens with real models: SPENDS MONEY; needs make db-up, both API keys, PRICE_ANTHROPIC="IN OUT" PRICE_OPENAI="IN OUT" CAP_ANTHROPIC=5 CAP_OPENAI=3 (LIVE_CASES=8 for a small run; PANDOKOS_LIVE_PROVIDER=fake spends nothing; about 75 min at the default pace; RPM_ ITPM_ OTPM_ TPM_ PARALLEL_ for a higher tier)
+live: ## Altered tokens with real models: SPENDS MONEY; needs make db-up, both API keys, PRICE_ANTHROPIC="IN OUT" PRICE_OPENAI="IN OUT" CAP_ANTHROPIC=5 CAP_OPENAI=3 (LIVE_CASES=8 for a small run; LIVE_CORPUS=2 for the second corpus; LIVE_REPLAY=1 judges the stored answers again and needs no key; PANDOKOS_LIVE_PROVIDER=fake spends nothing; about 75 min at the default pace; RPM_ ITPM_ OTPM_ TPM_ PARALLEL_ for a higher tier)
 	@$(DBENV) go test -tags live -count=1 -timeout 8h -v -run '^TestLive$$' ./test/live/
 
 budget: ## The budgets of pseudonymization, five runs on a quiet machine, kept in local/budget/ (needs make db-up, image and recognizer-image; BUDGET_FORCE=1 runs on a busy one)

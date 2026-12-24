@@ -83,26 +83,39 @@ func OpenLedger(path, provider string, cap float64, price Price) (*Ledger, error
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
+	return l, l.read(path)
+}
+
+// CountToo adds to what was spent what the ledger at another path holds for the provider, so that one cap covers
+// both. The file may not exist.
+func (l *Ledger) CountToo(path string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.read(path)
+}
+
+// read adds the lines of the provider in the file at path.
+func (l *Ledger) read(path string) error {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return l, nil
+		return nil
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	n := 0
 	for text := range bytes.Lines(b) {
 		n++
 		var e line
 		if err := json.Unmarshal(text, &e); err != nil || e.Provider == "" || e.Dollars == nil || !bytes.HasSuffix(text, []byte("\n")) {
-			return nil, fmt.Errorf("%s: line %d is not a line of the ledger: what was spent is not known", path, n)
+			return fmt.Errorf("%s: line %d is not a line of the ledger: what was spent is not known", path, n)
 		}
-		if e.Provider == provider {
+		if e.Provider == l.provider {
 			l.used = true
 			l.spent += *e.Dollars
 		}
 	}
-	return l, nil
+	return nil
 }
 
 func (l *Ledger) cost(in, out int) float64 {
