@@ -1,6 +1,7 @@
 package detect_test
 
 import (
+	"context"
 	"maps"
 	"math/rand/v2"
 	"strings"
@@ -171,5 +172,71 @@ func TestBackslashesCost(t *testing.T) {
 	}
 	if strings.Contains(out, "errari") {
 		t.Error("a declared value is left in clear")
+	}
+}
+
+// TestDeclaredThroughAnEscape: a declared value found in a decoded reading, written with an escape inside, is the
+// declared one: no entry is made for the way it is written, and erasing the person leaves nothing of it.
+func TestDeclaredThroughAnEscape(t *testing.T) {
+	p := &detect.Pipeline{Lists: names.Load()}
+	for i, c := range []struct{ text, token string }{
+		{`{"log":"user=\\u006eicola.ferrari@example.com"}`, "<EMAIL_1>"},
+		{`{"m":"mailto:nicola.ferrari\\u0040example.com"}`, "<EMAIL_1>"},
+		{`{"k":"\\u004eicola"}`, "<NAME_2>"},
+		{`\\u004eicola`, "<NAME_2>"},
+		{`{"k":"\\u006eferrari"}`, "<USER_1>"},
+		{`user corp\\\\nicola`, "<DOM_1>"},
+		{`x \\\\rob`, "<ROB_1>"},
+	} {
+		for _, mode := range []canon.Mode{canon.Exact, canon.Normalized} {
+			v := newVault()
+			v.state.Options.Restore = mode
+			plan, _, err := v.state.Register([]scope.Person{{
+				ID: "one", Names: []scope.Name{{Text: "Nicola Ferrari"}}, Emails: []string{"nicola.ferrari@example.com"},
+				Others: []scope.Value{{Label: "USER", Text: "nferrari"}, {Label: "DOM", Text: `corp\nicola`}, {Label: "ROB", Text: `\rob`}},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			v.apply(plan)
+			vs := views(t, c.text)
+			found, vs, _ := p.Find(vs, detect.Spans{}, v.state.Known(), near)
+			repl, made, _, err := v.state.Protect([]scope.Text{{View: vs[0]}}, found)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := vs[0].Rewrite(repl[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(made.Entries) != 0 || !strings.Contains(out, c.token) {
+				t.Errorf("case %d, mode %d: %d new entries, protected as %s, want %s", i, mode, len(made.Entries), out, c.token)
+			}
+			v.apply(made)
+			erased, _, err := v.state.Erase(scope.Selector{People: []string{"one"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			v.state.Apply(erased)
+			if left := v.state.Known(); len(left.Values)+len(left.Names) != 0 {
+				t.Errorf("case %d, mode %d: %d values and %d names are left after the erasure", i, mode, len(left.Values), len(left.Names))
+			}
+		}
+	}
+}
+
+// TestRecognizedOverAnEscape: a value the scope does not know, which the recognizer finds over an escape that is
+// kept as written for another value, is stored as the recognizer read it.
+func TestRecognizedOverAnEscape(t *testing.T) {
+	v := holding(other("CODE", "u00f2"))
+	p := &detect.Pipeline{Lists: names.Load(), Recognizer: client(t, marking(t, street("Via Nicol\u00f2 5")).URL, nil)}
+	vs := views(t, `abita in Via Nicol\u00f2 5`)
+	spans, err := p.Recognize(context.Background(), "all", vs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, _, _ := p.Find(vs, spans, v.state.Known(), near)
+	if len(found[0]) != 1 || found[0][0].Kind != canon.Address || found[0][0].Written != "Via Nicol\u00f2 5" {
+		t.Errorf("%d findings, not the address as it was read", len(found[0]))
 	}
 }

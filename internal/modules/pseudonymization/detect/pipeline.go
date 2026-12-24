@@ -105,12 +105,16 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, known scope.Known, n
 		if spans.asked {
 			scored = spans.results[i].Spans
 			recognized = f.pieces(rules.Find(f.text, scored, p.Lists))
+			// What is read here may be left as written by the view that is returned.
+			for n := range recognized {
+				recognized[n].value = f.text[recognized[n].start:recognized[n].end]
+			}
 		}
 		if v.Plain() && v.Text() != v.Source() {
 			var written []piece
 			var places [][2]int
 			wanted.read(v.Source(), func(what piece, start, end int) {
-				what.start, what.end = start, end
+				what.start, what.end, what.value = start, end, v.Source()[start:end]
 				written, places = append(written, what), append(places, [2]int{start, end})
 			})
 			kept := v.Keeping(places)
@@ -132,7 +136,8 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, known scope.Known, n
 		}
 		// Two readings find most values twice.
 		slices.SortFunc(matches, func(a, b piece) int {
-			return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end), cmp.Compare(a.rank, b.rank))
+			return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end), cmp.Compare(a.rank, b.rank),
+				cmp.Compare(a.value, b.value))
 		})
 		matches = slices.Compact(matches)
 		f.tokens(near)
@@ -168,6 +173,9 @@ type piece struct {
 	label      string
 	rank       int  // between two values of one span the lower one wins
 	part       bool // a part of a value: never looked for again
+	// value is the piece as the reading that found it has it: with fewer escapes than the view when that reading
+	// decodes more. Empty for a piece that is what the view holds.
+	value string
 }
 
 // finding is the search of one view.
@@ -427,7 +435,7 @@ func (f *finding) claim(p piece) {
 		if word := strings.TrimFunc(rest, func(r rune) bool { return !wordRune(r) }); word != "" {
 			start := i + strings.Index(rest, word)
 			left := p
-			left.start, left.end = start, start+len(word)
+			left.start, left.end, left.value = start, start+len(word), "" // what is left is read in the view
 			left.part = p.kind != canon.Name && p.kind != canon.Text
 			f.add(left)
 		}
@@ -440,8 +448,12 @@ func (f *finding) add(p piece) {
 		f.taken[i] = true
 	}
 	number := len(f.view.Leaves()) > 0 && f.regionOf(p.start).number
+	written := p.value
+	if written == "" {
+		written = f.text[p.start:p.end]
+	}
 	f.found = append(f.found, scope.Found{
-		Start: p.start, End: p.end, Kind: p.kind, Label: p.label, Written: f.text[p.start:p.end], AsNumber: number, Part: p.part,
+		Start: p.start, End: p.end, Kind: p.kind, Label: p.label, Written: written, AsNumber: number, Part: p.part,
 	})
 }
 
