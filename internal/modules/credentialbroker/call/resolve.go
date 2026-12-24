@@ -283,7 +283,7 @@ func (r *Resolver) keep(tid tenant.ID, name string, e entry, epoch uint64) {
 func (r *Resolver) Invalidate(payload string) {
 	switch {
 	case payload == "platform", payload == "issuers", strings.HasPrefix(payload, "probe:"), payload == "catalog",
-		strings.HasPrefix(payload, "catalog:"), payload == "limits", strings.HasPrefix(payload, "limits:"):
+		strings.HasPrefix(payload, "catalog:"), payload == "limits", strings.HasPrefix(payload, "limits:"), strings.HasPrefix(payload, "pseudonymization:"):
 		return
 	case strings.HasPrefix(payload, "vault:"), strings.HasPrefix(payload, "tenant:"):
 		_, id, _ := strings.Cut(payload, ":")

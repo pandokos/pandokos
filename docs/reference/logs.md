@@ -184,7 +184,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `voided_grants` | integer | Grants that a pass of the hygiene of consents deleted because their application had changed. |
 | `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
 | `warning` | string | The text of a configuration warning; never a value. |
-| `weakened` | array of strings | In what a change of a policy of pseudonymization protects less: `removed`, `kinds`, `patterns`, `terms`, `allow`, `ordinary_words`, `unreadable`, `exempt_models` or `content_unknown`. |
+| `weakened` | array of strings | In what a change of a policy of pseudonymization protects less: `removed`, `kinds`, `patterns`, `terms`, `allow`, `ordinary_words`, `unreadable`, `exempt_models`, `analyse`, `scope_required` or `content_unknown`. |
 | `workers` | integer | Destinations the event relay delivers to at once (event relay), or the live workers a gateway sees (the lines about workers). |
 
 ## Telemetry

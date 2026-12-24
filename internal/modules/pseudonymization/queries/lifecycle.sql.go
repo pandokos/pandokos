@@ -17,7 +17,8 @@ SELECT ((SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_person_en
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_scope LIMIT $1::integer) e)
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_settings LIMIT $1::integer) f)
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_binding LIMIT $1::integer) g)
-      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_policy LIMIT $1::integer) h))::bigint AS left_rows
+      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_policy LIMIT $1::integer) h)
+      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_exempt_day LIMIT $1::integer) i))::bigint AS left_rows
 `
 
 // The rows left, counted no further than the batch in each table.
@@ -81,6 +82,20 @@ DELETE FROM pandokos.pseudonymization_entry
 
 func (q *Queries) EraseEntries(ctx context.Context, batch int32) (int64, error) {
 	result, err := q.db.Exec(ctx, eraseEntries, batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseExemptDays = `-- name: EraseExemptDays :execrows
+DELETE FROM pandokos.pseudonymization_exempt_day
+ WHERE (tenant_id, account, provider, model, day) IN (SELECT d.tenant_id, d.account, d.provider, d.model, d.day
+       FROM pandokos.pseudonymization_exempt_day d LIMIT $1::integer)
+`
+
+func (q *Queries) EraseExemptDays(ctx context.Context, batch int32) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseExemptDays, batch)
 	if err != nil {
 		return 0, err
 	}

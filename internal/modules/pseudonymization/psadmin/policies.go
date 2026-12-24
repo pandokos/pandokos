@@ -182,6 +182,8 @@ func changeDetail(c psstore.Change) map[string]any {
 	member("labels", before.Labels == after.Labels, before.Labels, after.Labels)
 	member("unreadable", before.Unreadable == after.Unreadable, before.Unreadable, after.Unreadable)
 	member("exempt_models", slices.Equal(before.ExemptModels, after.ExemptModels), before.ExemptModels, nonNil(after.ExemptModels))
+	member("analyse", before.Analyse == after.Analyse, before.Analyse, after.Analyse)
+	member("scope_required", before.ScopeRequired == after.ScopeRequired, before.ScopeRequired, after.ScopeRequired)
 	if before.Description != after.Description {
 		detail["description_changed"] = true
 	}
@@ -238,7 +240,7 @@ func without(a, b map[string]bool) []string {
 func requested(name string, b adminapi.PseudonymizationPolicyRequest) policy.Policy {
 	p := policy.Policy{Name: name, Description: b.Description, Default: b.Default, OrdinaryWords: string(b.OrdinaryWords),
 		Labels: token.Language(b.Labels), Unreadable: string(b.Unreadable), ExemptModels: b.ExemptModels,
-		Content: policy.Content{Allow: b.Allow}}
+		Analyse: string(b.Analyse), ScopeRequired: b.ScopeRequired, Content: policy.Content{Allow: b.Allow}}
 	if b.Kinds != nil {
 		p.Kinds = make([]canon.Kind, len(b.Kinds))
 		for i, k := range b.Kinds {
@@ -264,7 +266,8 @@ func policyAnswer(r psstore.PolicyRow) *adminapi.PseudonymizationPolicy {
 	return &adminapi.PseudonymizationPolicy{Name: p.Name, Description: p.Description, Default: p.Default, Kinds: kinds,
 		OrdinaryWords: adminapi.PseudonymizationOrdinaryWords(p.OrdinaryWords),
 		Labels:        adminapi.PseudonymizationLabels(p.Labels), Unreadable: adminapi.PseudonymizationUnreadable(p.Unreadable),
-		ExemptModels: nonNil(p.ExemptModels), PatternCount: r.Counts.Patterns, TermCount: r.Counts.Terms,
+		ExemptModels: nonNil(p.ExemptModels), Analyse: adminapi.PseudonymizationAnalyse(p.Analyse),
+		ScopeRequired: p.ScopeRequired, PatternCount: r.Counts.Patterns, TermCount: r.Counts.Terms,
 		AllowCount: r.Counts.Allow, ContentLost: r.ContentLost, Version: int(r.Version), BoundAccounts: r.BoundAccounts,
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
 }

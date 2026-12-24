@@ -11247,6 +11247,7 @@ components:
     PseudonymizationOrdinaryWords: {type: string, enum: [second_sign, always]}
     PseudonymizationLabels: {type: string, enum: [en, it]}
     PseudonymizationUnreadable: {type: string, enum: [refuse, allow]}
+    PseudonymizationAnalyse: {type: string, enum: [all, marked], description: 'The whole of each text of a call through the gateway, or only its marked parts.'}
     PseudonymizationBindingKind: {type: string, enum: [policy, exempt, none]}
     PseudonymizationPolicySource: {type: string, enum: [binding, default, exempt, none]}
     PseudonymizationPattern:
@@ -11266,7 +11267,7 @@ components:
     PseudonymizationPolicy:
       type: object
       additionalProperties: false
-      required: [name, description, default, kinds, ordinary_words, labels, unreadable, exempt_models, pattern_count, term_count, allow_count, content_lost, version, bound_accounts, created_at, updated_at]
+      required: [name, description, default, kinds, ordinary_words, labels, unreadable, exempt_models, analyse, scope_required, pattern_count, term_count, allow_count, content_lost, version, bound_accounts, created_at, updated_at]
       properties:
         name: {type: string}
         description: {type: string}
@@ -11276,6 +11277,8 @@ components:
         labels: {$ref: '#/components/schemas/PseudonymizationLabels'}
         unreadable: {$ref: '#/components/schemas/PseudonymizationUnreadable'}
         exempt_models: {type: array, items: {$ref: '#/components/schemas/ModelRef'}}
+        analyse: {$ref: '#/components/schemas/PseudonymizationAnalyse'}
+        scope_required: {type: boolean, description: 'A call through the gateway must name a scope.'}
         pattern_count: {type: integer}
         term_count: {type: integer}
         allow_count: {type: integer}
@@ -11296,6 +11299,8 @@ components:
         labels: {$ref: '#/components/schemas/PseudonymizationLabels'}
         unreadable: {$ref: '#/components/schemas/PseudonymizationUnreadable'}
         exempt_models: {type: array, items: {$ref: '#/components/schemas/ModelRef'}}
+        analyse: {$ref: '#/components/schemas/PseudonymizationAnalyse'}
+        scope_required: {type: boolean, description: 'A call through the gateway must name a scope.'}
         patterns: {type: array, items: {$ref: '#/components/schemas/PseudonymizationPattern'}}
         terms: {type: array, items: {$ref: '#/components/schemas/PseudonymizationTerms'}}
         allow: {type: array, items: {type: string}}

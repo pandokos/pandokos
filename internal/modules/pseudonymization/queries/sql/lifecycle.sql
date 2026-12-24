@@ -11,6 +11,11 @@ DELETE FROM pandokos.pseudonymization_policy
  WHERE (tenant_id, id) IN (SELECT p.tenant_id, p.id FROM pandokos.pseudonymization_policy p
        LIMIT sqlc.arg(batch)::integer);
 
+-- name: EraseExemptDays :execrows
+DELETE FROM pandokos.pseudonymization_exempt_day
+ WHERE (tenant_id, account, provider, model, day) IN (SELECT d.tenant_id, d.account, d.provider, d.model, d.day
+       FROM pandokos.pseudonymization_exempt_day d LIMIT sqlc.arg(batch)::integer);
+
 -- name: EraseLinks :execrows
 DELETE FROM pandokos.pseudonymization_person_entry
  WHERE (tenant_id, person_id, form, position) IN (SELECT l.tenant_id, l.person_id, l.form, l.position
@@ -58,4 +63,5 @@ SELECT ((SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_person_en
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_scope LIMIT sqlc.arg(batch)::integer) e)
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_settings LIMIT sqlc.arg(batch)::integer) f)
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_binding LIMIT sqlc.arg(batch)::integer) g)
-      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_policy LIMIT sqlc.arg(batch)::integer) h))::bigint AS left_rows;
+      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_policy LIMIT sqlc.arg(batch)::integer) h)
+      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_exempt_day LIMIT sqlc.arg(batch)::integer) i))::bigint AS left_rows;

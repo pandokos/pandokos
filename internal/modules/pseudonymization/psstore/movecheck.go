@@ -25,7 +25,7 @@ var EntryColumns = []string{"tenant_id", "id", "scope_id", "kind", "label", "num
 // PolicyColumns are those of pseudonymization_policy, for the same use.
 var PolicyColumns = []string{"tenant_id", "id", "name", "description", "is_default", "kinds", "ordinary_words", "labels",
 	"unreadable", "exempt_models", "patterns", "terms", "allowed", "key_version", "sealed", "content_lost", "version",
-	"created_at", "updated_at"}
+	"created_at", "updated_at", "analyse", "scope_required"}
 
 const (
 	anEntry  = "a sealed value of pseudonymization"
