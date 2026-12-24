@@ -1,7 +1,7 @@
 ---
 id: EPIC-16
 title: Pseudonymization
-status: in-progress
+status: done
 release: v0.7
 depends_on: [EPIC-14, EPIC-13]
 ---

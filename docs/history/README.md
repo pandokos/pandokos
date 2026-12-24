@@ -18,3 +18,4 @@ change afterwards.
 | 13 — Organizations | v0.5 | 2026-12-18 | [epic-13-organizations](epic-13-organizations/README.md) |
 | 14 — Kernel boundary | v0.5 | 2026-12-11 | [epic-14-kernel-boundary](epic-14-kernel-boundary/README.md) |
 | 15 — Credential broker | v0.6 | 2026-12-23 | [epic-15-credential-broker](epic-15-credential-broker/README.md) |
+| 16 — Pseudonymization | v0.7 (not yet released) | 2026-12-24 | [epic-16-pseudonymization](epic-16-pseudonymization/README.md) |

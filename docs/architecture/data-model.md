@@ -656,6 +656,11 @@ missing, because the gateway role cannot.
 Migration `0040` adds to `usage_record` five nullable columns, none with content: `protection`, `values_protected`,
 `tokens_restored`, `tokens_not_restored` and `restoration_audited`.
 
+Migration `0044` adds to `pseudonymization_settings` the export of the text of protected calls (`export_enabled`,
+`export_endpoint`, the headers sealed; the administration role writes the headers and cannot select them) and the table
+`pseudonymization_organization_export`, one row an organization that sets a destination for its tenants, with its
+headers among the organization's secrets.
+
 ## Cells and certificate-bound tokens (sprints 8.3 and 8.4)
 
 A registration of a token issuer, in either table, carries two members of certificate-bound tokens (migration `0020`):

@@ -37,8 +37,8 @@ A release is the tag `vMAJOR.MINOR.PATCH` on the commit of `main` that met its a
 | **v0.4.0** | Scale-out | 8 | 4 | 4 done |
 | **v0.5.0** | Kernel and organizations | 14, then 13 | 7 | 7 done |
 | **v0.6.0** | Credential broker | 15 | 4 | 4 done |
-| **v0.7.0** | Pseudonymization | 16 | 5 | |
-| **v1.0.0** | Hardening | 10, extended to the three modules | 3 | re-estimated when epic 16 is designed |
+| **v0.7.0** | Pseudonymization | 16 | 5 | 5 done; not yet released |
+| **v1.0.0** | Hardening | 10, extended to the three modules | 3 | to be re-estimated, now that epic 16 is closed |
 | Unscheduled | More providers | 9 | 2 | no target date |
 
 ```mermaid
@@ -130,17 +130,20 @@ flowchart LR
 | 15.3 | Renewing credentials | Connections to APIs that issue expiring tokens (OAuth 2.0, with a person's consent or with the client's own credentials): Pandokos keeps the refresh token sealed and renews the access token itself, one renewal at a time across replicas; a connection whose renewal fails has a readable state and raises an event | done |
 | 15.4 | Lifecycle and proof | Export, deletion and move of a tenant's connections; organization and cell behaviour; end-to-end tests against real HTTP services and an OAuth 2.0 authorization server; operator and user documentation | done |
 | | **v0.7.0 — Pseudonymization** | | |
-| **16** | **[Pseudonymization](epics/16-pseudonymization/epic.md)** | | |
+| **16** | **[Pseudonymization](epics/16-pseudonymization/epic.md)** | Closed on 2026-12-24 ([record](../docs/history/epic-16-pseudonymization/README.md)) | done |
 | 16.1 | The recognizer | A second container, optional and without state, finds names of people and addresses in free text; its contract with Pandokos, the rules and lists of names around it; coverage, memory and time measured on the reference server | done |
 | 16.2 | The token vault and the direct API | The `pseudonymization` module and its vault by scope: a token for each word of a name, the register of known people, similar words; protect, restore, check, register, remove, erase and retire; JSON stays valid; retention and erasure; audit without personal values | done |
 | 16.3 | Detection and policies | Known values, checked patterns, the tenant's terms and the recognizer in order; policies bound to service accounts, with a tenant default and exemptions; a call that cannot be protected is refused | done |
-| 16.4 | Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; the request pseudonymized, whole or where marked, and the answer restored, streaming included, for every provider family; the text of protected calls exported over OTLP | |
-| 16.5 | Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch; a guide for applications that mark their texts | |
+| 16.4 | Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; the request pseudonymized, whole or where marked, and the answer restored, streaming included, for every provider family; the text of protected calls exported over OTLP | done |
+| 16.5 | Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch; a guide for applications that mark their texts | done |
 | | **v1.0.0 — Hardening** | | |
-| **10** | **[Hardening](epics/10-hardening/epic.md)** | Extended to `credential-broker` and `pseudonymization`; the sprint count is re-estimated when epic 16 is designed | |
+| **10** | **[Hardening](epics/10-hardening/epic.md)** | Extended to `credential-broker` and `pseudonymization`; the sprint count is to be re-estimated, now that epic 16 is closed | |
 | 10.1 | Performance and resilience | Load tests against the targets, the organization level included; failure injection for every dependency; published figures | |
 | 10.2 | Independent security assessment | Independent assessment, covering the organization scope and the two new modules, and fixes; the threat model and the fuzzing targets extended to `credential-broker` and `pseudonymization`; authentication-strength checks | |
 | 10.3 | Documentation and 1.0 | The restore drill and the upgrade test repeated, the two new modules included; complete documentation; the presentation of Pandokos in the README and the documentation index rewritten for 1.0 (the security boundary, the kernel and its three modules); release | |
+
+**Next.** v0.7.0 is built and not released. Before its tag come the actions of the maintainer listed in the
+[record of epic 16](../docs/history/epic-16-pseudonymization/README.md#maintainer-actions); then epic 10, hardening.
 
 ## Unscheduled
 

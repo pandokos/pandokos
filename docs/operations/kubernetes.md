@@ -317,7 +317,7 @@ it ignores the objects and offers no isolation. Policies select pods by the char
 
 | Component | Ingress | Egress |
 |---|---|---|
-| gateway | 8080 from `inferenceFrom`; 8082 from `metricsFrom` | DNS; `egress.database`; `egress.counterStore`; `egress.keyService`; `egress.collector`; the internet on 443 except the private ranges of `egress.internet.except` (providers, issuer keys); `egress.extra.gateway` |
+| gateway | 8080 from `inferenceFrom`; 8082 from `metricsFrom` | DNS; `egress.database`; `egress.counterStore`; `egress.keyService`; `egress.collector`; the internet on 443 except the private ranges of `egress.internet.except` (providers, issuer keys, collectors of tenants); `egress.extra.gateway` |
 | admin | 8081 from `adminFrom`; 8082 from `metricsFrom` | DNS; `database`; `keyService`; `collector`; the internet on 443 (OIDC, credential validation, price refresh); `extra.admin` |
 | worker | 8082 from `metricsFrom` | DNS; `database`; `counterStore`; `keyService`; `collector`; the internet on 443 (webhooks, prices); `extra.worker` |
 | migrate job | none | DNS; `database` |

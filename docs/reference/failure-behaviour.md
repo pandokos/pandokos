@@ -164,6 +164,7 @@ line, and nothing of this page changes. With it ([recognizer guide](../operation
 | Recognizer sidecar of the chart: killed | The pod is not ready while the container is stopped, so it leaves the Service until the restart; the other pods serve | Nothing | `recognizer unavailable` | `pandokos.recognizer.up` | Kubernetes restarts the container; its liveness probe is `/healthz` on 8091, and it has no readiness probe | none: the cluster suite does not run the sidecar |
 | Protected model call: the policy, the vault or the key service does not answer, or 20 s are over | `503 protection_unavailable`, `Retry-After: 5`; nothing is forwarded. An account without a policy is served | What the recognizer answered stays in memory | the request line, with the error code | none | The retry | `TestProtectionThatFails` |
 | Protected model call: the answer cannot be restored or its audit row written | A whole answer: `502 restoration_failed`. A stream: an error event, then the end | A stream: what was delivered stays | `restoration failed`, `restoration not audited` | none | The retry | `TestProtectionThatFails` |
+| Export of the text of protected calls: the destination is down, refused by the egress guard or answers an error | The call is answered as before | The spans of that send are lost: no retry; the tenant rests 30 s | `export of the text of calls failed` | `pandokos.pseudonymization.export.calls`, `.dropped` | The next call after the rest | `TestDestinationThatFails` |
 
 ## 6. The jobs of the worker
 

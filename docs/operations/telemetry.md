@@ -136,8 +136,10 @@ ledger (`ledger.shutdown_flush_timeout`); spans that cannot be sent are lost.
 
 ## 8. Content
 
-No content is ever attached to a span, a log line of the telemetry package or an export, and no
-setting enables it ([ADR 0015](../adr/0015-observability.md)). The data a destination receives is
+No content is ever attached to a span, a log line of the telemetry package or an export of the operator's
+telemetry, and no setting enables it ([ADR 0015](../adr/0015-observability.md)). Apart from it, a tenant may have
+the text of its protected calls, with tokens, sent to a collector of its own
+([export of the text](protected-calls.md#10-the-export-of-the-text)). The data a destination receives is
 summarised in [data flows](../reference/data-flows.md).
 
 ## 9. Metrics

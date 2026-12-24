@@ -125,8 +125,8 @@ Names of people and addresses in free text need a statistical model, so the modu
 image, the [recognizer](../operations/recognizer.md): a process with no database, key or tenant that answers a small
 [HTTP contract](../reference/recognizer-contract.md) on loopback, on a private container network or over mutual TLS
 ([ADR 0102](../adr/0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md)). It is off
-by default, it is no part of readiness, and in this release nothing sends it text. The single container stays a
-complete product.
+by default and no part of readiness; when configured, the direct API and protected model calls send it texts. The
+single container stays a complete product.
 
 ## 4. Components
 
@@ -170,7 +170,7 @@ flowchart TB
   [ADR 0056](../adr/0056-users-memberships-and-sessions-as-principals.md)). The gateway uses none of
   the people's packages.
 - **authz** evaluates `resource:action` permissions in process
-  ([ADR 0007](../adr/0007-authorization-rbac.md)). The catalogue and the fourteen built-in roles are code, declared by the kernel and by each module for its own;
+  ([ADR 0007](../adr/0007-authorization-rbac.md)). The catalogue and the fifteen built-in roles are code, declared by the kernel and by each module for its own;
   a tenant's custom roles are data. A principal carries the names of its roles and the permissions that
   come from data (the active custom roles of the tenant, or a support action), and one function,
   `Effective`, decides what it holds. The gateway reads the permissions of custom roles in the statement
@@ -227,9 +227,17 @@ flowchart TB
   request to the connection's address only ([ADR 0099](../adr/0099-the-brokered-call.md),
   [ADR 0100](../adr/0100-credentials-that-renew-themselves.md), [connections guide](../operations/connections.md)).
 
+- **pseudonymization** (`internal/modules/pseudonymization`) keeps the vault of tokens and personal values, the
+  policies and the detection, and serves the direct API on the administration listener. For an account with a policy
+  the gateway, through a port of its own (`Pseudonymizer`), replaces values in the request and restores the answer
+  ([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md) to
+  [0106](../adr/0106-the-text-of-protected-calls-over-otlp.md), [guide](../operations/pseudonymization.md)). The
+  worker deletes unused values where the tenant set a retention.
+
 ## 5. The life of a request
 
-This section follows a model call. A brokered call takes a path of its own
+This section follows a model call. For an account with a pseudonymization policy the request is also rewritten before
+it is forwarded and the answer restored ([protected model calls](../operations/protected-calls.md)). A brokered call takes a path of its own
 ([connections guide, section 10](../operations/connections.md#10-calling-through-a-connection)).
 
 ```mermaid
@@ -493,7 +501,7 @@ docs/operations/         configuration reference, running and verifying the cont
 
 **Kernel, modules and runtime shell.** The packages fall into three areas. The *kernel* holds tenancy, identity,
 authorization, keys, the audit log, events, the egress guard and the lifecycle of a tenant's data. A *module* is a
-vertical: `llm-gateway` and `credential-broker` today, others later. The *runtime shell* starts the binary, reads configuration, serves, and
+vertical: `llm-gateway`, `credential-broker` and `pseudonymization` today, others later. The *runtime shell* starts the binary, reads configuration, serves, and
 assembles the rest; `cmd/pandokos` is its composition root. The kernel is `internal/kernel/`, a module
 `internal/modules/<package>/`, the shell the rest of `internal/` and `cmd/pandokos`; a kernel package under
 `internal/kernel/internal/` is for the kernel only. Every package and every
