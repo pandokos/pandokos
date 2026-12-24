@@ -990,6 +990,25 @@ in it.
 
 **A rough trial while designing** is in §17.
 
+### O-8 accepted: the negative and the mistyped parts again
+
+**Written on 2026-12-24, after the rule of O-8 was committed and before either new part was drawn or anything was
+measured on it.** The author of the rule does not see these parts. The main part and the two tuning parts do not
+change (the negative tuning part still holds its wrong tax codes and IBANs, which are now values).
+
+- **Negative part**, seed 1640. Categories 6 and 9 leave it whole: every code of category 6 is such a tax code, and
+  every IBAN that the generator writes is Italian. It has the eight other categories, **2,400 texts**, 300 of each.
+  Ceilings: **at most 4 texts (0.2% of 2,400) for `email`, `tax_code`, `iban`, `card` and `vat`**, the same rate as
+  before; **at most 90 for `phone`**, the same number, because it is counted on the order numbers and the eleven
+  digits that hold a number the numbering rules accept, and those two categories stay as they were.
+- **Mistyped part**, seed 1641. For `tax_code` and `iban`, **2,000 values of each with one character replaced within
+  the class of its place**, made of the writings of the well-written ones: 1,700 in the rows of the table and 300 in
+  the writings that only the measure part has. **The threshold is that of the well-written ones: the lower end of the
+  95% Wilson interval of the coverage is at least 0.99, at most 11 misses in 2,000.** The sizes and the shares are
+  theirs too, since with 300 values not even a perfect result would reach 0.99 (0.98736). `card` and `vat` stay at
+  300 of each in the rows of the table, counted and reported with no threshold.
+- Each part is drawn once. A threshold that fails is reported, with no new draw and no change of the rule.
+
 ## 11. Performance
 
 Budget on the reference server (2 vCPU, 4 GB), at the 95th percentile, **added by this sprint** to a `protectTexts`
