@@ -73,26 +73,28 @@ type OutputRow struct {
 	Suite, Pending                string
 }
 
+const split = "test/topology"
+
 // Outputs are the outputs searched.
 var Outputs = []OutputRow{
-	{OutLogs, "OutLogs", "standard output and error of every process and command", "a request identifier", LeakWritten, "", "T-2087"},
-	{OutTelemetry, "OutTelemetry", "spans and metrics over OTLP, and /metrics of every process", "a metric of the module", LeakWritten, "", "T-2087"},
-	{OutUsage, "OutUsage", "usage records: the ledger, the usage export, the reports, the usage events", "a request identifier", LeakSent, "", "T-2087"},
-	{OutAudit, "OutAudit", "audit rows of the tenant, the organization and the platform, and the audit export", "a request identifier", LeakSent, "", "T-2087"},
-	{OutEvents, "OutEvents", "events: the log, a delivery to a webhook, the event export", "the type of an event", LeakWritten, "", "T-2087"},
-	{OutCounters, "OutCounters", "the counter store: every key and value", "the identifier of a tenant", LeakWritten, "", "T-2087"},
-	{OutTenantExport, "OutTenantExport", "the tenant export", "the identifier of the tenant", LeakSent, "", "T-2087"},
+	{OutLogs, "OutLogs", "standard output and error of every process and command", "a request identifier", LeakWritten, split, ""},
+	{OutTelemetry, "OutTelemetry", "spans and metrics over OTLP, and /metrics of every process", "a metric of the module", LeakWritten, split, ""},
+	{OutUsage, "OutUsage", "usage records: the ledger, the usage export, the reports, the usage events", "a request identifier", LeakSent, split, ""},
+	{OutAudit, "OutAudit", "audit rows of the tenant, the organization and the platform, and the audit export", "a request identifier", LeakSent, split, ""},
+	{OutEvents, "OutEvents", "events: the log, a delivery to a webhook, the event export", "the type of an event", LeakWritten, split, ""},
+	{OutCounters, "OutCounters", "the counter store: every key and value", "the identifier of a tenant", LeakWritten, split, ""},
+	{OutTenantExport, "OutTenantExport", "the tenant export", "the identifier of the tenant", LeakSent, split, ""},
 	{OutDeclarative, "OutDeclarative", "a declarative export by a caller that may not read a content, the output of apply and of a plan",
-		"the name of a service account", LeakSent, "", "T-2087"},
+		"the name of a service account", LeakSent, split, ""},
 	{OutTextExport, "OutTextExport", "the text export, in mode all and in mode marked", "a token", LeakSent, "", "H2"},
 	{OutProvider, "OutProvider", "what the provider receives from a protected account, in both modes", "a token", LeakSent, "", "H2"},
-	{OutErrors, "OutErrors", "error answers of every listener", "a request identifier", LeakWritten, "", "T-2087"},
-	{OutColumns, "OutColumns", "every column of every table, as text and as bytes", "a request identifier", LeakSent, "", "T-2087"},
+	{OutErrors, "OutErrors", "error answers of every listener", "a request identifier", LeakWritten, split, ""},
+	{OutColumns, "OutColumns", "every column of every table, as text and as bytes", "a request identifier", LeakSent, split, ""},
 	{OutDumps, "OutDumps", "the logical dump, the physical backup and the write-ahead log", "a table of the module", LeakSent, "", "B4"},
-	{OutStatements, "OutStatements", "the statement log of PostgreSQL and pg_stat_statements", "a statement of the module", LeakSent, "", "T-2087"},
+	{OutStatements, "OutStatements", "the statement log of PostgreSQL and pg_stat_statements", "a statement of the module", LeakSent, split, ""},
 	{OutRecognizer, "OutRecognizer", "the recognizer: its log, /metrics, /v1/info", "a line of its log", LeakWritten, "", "H4"},
 	{OutMove, "OutMove", "the bundle of a move and the outputs of the five commands", "the identifier of a tenant", LeakSent, "", "B3"},
-	{OutHealth, "OutHealth", "/healthz and /readyz", "the word of the answer", LeakWritten, "", "T-2087"},
-	{OutKeyService, "OutKeyService", "what the key service receives", "the path of the key", LeakWritten, "", "T-2087"},
+	{OutHealth, "OutHealth", "/healthz and /readyz", "the word of the answer", LeakWritten, split, ""},
+	{OutKeyService, "OutKeyService", "what the key service receives", "the path of the key", LeakWritten, split, ""},
 	{OutGoroutines, "OutGoroutines", "the goroutine dump of a process that gets SIGQUIT", "a goroutine of the server", LeakWritten, "", "H2"},
 }

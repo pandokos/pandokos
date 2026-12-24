@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -94,13 +95,43 @@ func NewWith(tb testing.TB, bin instance.Binary) *World {
 // World may share: the cells of a pair (sprint 8.3) call one provider. A nil p makes a provider of its own.
 func NewSharing(tb testing.TB, bin instance.Binary, p *fakeprovider.Server) *World {
 	tb.Helper()
+	return newWorld(tb, bin, p, Custom{})
+}
+
+// Custom is what a World that is not the usual one brings of its own.
+type Custom struct {
+	// Database is an empty database that the binary migrates, instead of a new migrated one.
+	Database *dbtest.Database
+	// Env is added to the installation's environment. With a key provider in it, the local key is left out.
+	Env []string
+}
+
+// NewCustom is New for a World with a database or a configuration of its own.
+func NewCustom(tb testing.TB, c Custom) *World {
+	tb.Helper()
+	return newWorld(tb, instance.Build(tb), nil, c)
+}
+
+func newWorld(tb testing.TB, bin instance.Binary, p *fakeprovider.Server, c Custom) *World {
+	tb.Helper()
 	w := &World{tb: tb, dir: tb.TempDir(), client: &http.Client{Timeout: 30 * time.Second}}
-	w.DB = dbtest.NewMigrated(tb)
+	if w.DB = c.Database; w.DB == nil {
+		w.DB = dbtest.NewMigrated(tb)
+	}
 	w.Valkey = valkeytest.New(tb)
 	if w.Provider = p; p == nil {
 		w.Provider = fakeprovider.New(tb)
 	}
-	w.Inst = instance.NewInstallation(bin, append(w.DB.Env(tb), w.Valkey.Env(w.Valkey.Addr())...))
+	env := append(w.DB.Env(tb), w.Valkey.Env(w.Valkey.Addr())...)
+	if slices.ContainsFunc(c.Env, func(e string) bool { return strings.HasPrefix(e, "PANDOKOS_VAULT_KEK_PROVIDER=") }) {
+		env = slices.DeleteFunc(env, func(e string) bool { return strings.HasPrefix(e, "PANDOKOS_VAULT_KEK_LOCAL_KEY_FILE=") })
+	}
+	w.Inst = instance.NewInstallation(bin, append(env, c.Env...))
+	if c.Database != nil {
+		if code, out, errs := w.Inst.Run(tb, nil, "migrate"); code != 0 {
+			tb.Fatalf("migrate exited %d\nstdout: %s\nstderr: %s", code, out, errs)
+		}
+	}
 	w.AdminUser = "topology.admin"
 	keyFile := filepath.Join(w.dir, "platform.key")
 	code, out, errs := w.Inst.Run(tb, nil, "init", "--admin-username", w.AdminUser, "--key-out", keyFile)
