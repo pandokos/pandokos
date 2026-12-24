@@ -80,8 +80,8 @@ part has a `category` and no entity.
 | `structured-tuning.jsonl` | 6,000 | 1,000 values of each kind | writing the patterns |
 | `structured-negative-tuning.jsonl` | 1,500 | 150 texts of each category, none with a value | writing the patterns |
 | `structured-measure.jsonl` | 12,000 | 2,000 values of each kind: 1,700 in the writings of the tuning part, 300 in writings it does not have | the coverage |
-| `structured-negative.jsonl` | 3,000 | 300 texts of each category | the ceiling of false positives |
-| `structured-mistyped.jsonl` | 1,200 | 300 values of each kind that has a checksum, one character wrong | counted on its own, no threshold |
+| `structured-negative.jsonl` | 2,400 | 300 texts of each category but the two of a wrong tax code and a wrong IBAN | the ceiling of false positives |
+| `structured-mistyped.jsonl` | 4,600 | one character wrong: 2,000 tax codes and 2,000 IBANs (1,700 in the writings of the tuning part, 300 in the others), 300 cards and 300 VAT numbers | the coverage of the near misses (tax code, IBAN); card and VAT number counted, no threshold |
 
 **Whoever writes the patterns** opens the two tuning parts and nothing else of this corpus: not the other three
 files, their copies, `structured_holdout.py`, the function `measure_only` of the generator, or the list of its
@@ -107,6 +107,11 @@ In the second draw:
 - the measure part has new writings of its own, at least three for each kind, chosen without looking at the code of
   the patterns, beside those of the first draw that were not missed (the list at the end);
 - the mistyped part (seed 1634) and the two tuning seeds are the same as before.
+
+**Since O-8** (2026-12-24: a tax code or an Italian IBAN with one wrong character is protected) the negative and the
+mistyped parts are drawn again, once, with the seeds 1640 and 1641. The measure part and the tuning parts are the
+same bytes; the negative tuning part still holds its wrong tax codes and IBANs, which are now values. The criterion of
+the two new parts is under "O-8" below. The parts of the seeds 1638 and 1634 are in the history of the repository.
 
 ### The criterion
 
@@ -139,9 +144,12 @@ measured again on a new draw of the two measure parts, seeds 1635 and 1638, then
 was seen. After two repeats the maintainer decides: a stated lower figure, a narrower promise, or a higher ceiling
 with its reason. Every run is in §18, the failed ones too.
 
-**If O-8 is accepted later.** The texts of categories 6 and 9 that are an Italian tax code or IBAN with one wrong
-character become values to find. They are then drawn in the mistyped part and no longer in the negative one, with a
-new seed, and the mistyped part gets a threshold of its own. Until then it is counted and reported.
+**O-8**, accepted on 2026-12-24. The texts of categories 6 and 9, each an Italian tax code or IBAN with one wrong
+character, are values to find: they are in the mistyped part and no longer in the negative one. Written before the new
+parts were drawn: **the coverage of the mistyped tax codes and IBANs has the threshold of the well-written ones**
+(lower end of the interval at least 0.99, at most 11 misses in 2,000); the negative part has 2,400 texts and holds **at
+most 4 (0.2%)** with a finding for `email`, `tax_code`, `iban`, `card` and `vat`, **at most 90** for `phone`, whose
+numbers are in categories that stayed. Card and VAT number with a wrong check are counted, with no threshold.
 
 ### The tuning part after the first draw
 
@@ -190,6 +198,13 @@ The files of `corpus/`:
 01459f93d0526e6acc1a5487657d361f2e43312327eb68080ad5c62b94475181  structured-tuning.jsonl
 3e4779dcdb01913571db148d38a033e6773de255e410a90887d1f78b5c048d0f  structured-negative-tuning.jsonl
 33afbaa909517facc58f7d20b1f5b1af0e44a6997b642095e39f82cf0b41e46d  structured-measure.jsonl
+7f05b393639e88b78974046b6506cd51489cdcf4668655567666131c2f11a47d  structured-negative.jsonl
+f54c6cad7592b038a94156870a83d1f9dcc34ebf8782c038cbf110b2cc786e6b  structured-mistyped.jsonl
+```
+
+The negative and the mistyped parts of the seeds 1638 and 1634, on which draw 2 was measured:
+
+```
 911fbecb627cfd72222fd97d732e196f85eb83e26138c008edd5e6a46c8cdade  structured-negative.jsonl
 024331f62d52150286629d0f3e1e974eb75e2ac4dc5757aff8e4f1da2082fbc9  structured-mistyped.jsonl
 ```
