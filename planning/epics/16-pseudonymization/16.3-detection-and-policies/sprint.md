@@ -1283,7 +1283,7 @@ Mistyped values covered, no threshold: tax code 0 of 300, IBAN 0 of 300, card 0 
 - **Phones in a row are all found.** A run of digits of 13 or more that is no card number and no IBAN is split
   between its groups into numbers that the rules of §6.7 accept each on their own; when the whole run does not
   split so, a phone cut from a long number written in short groups is refused, as before. So two numbers followed
-  by another figure on the same line are both missed.
+  by another figure on the same line were both missed; changed after the second run (below).
 - **An announcing word** can stand up to five characters of quotes, colon, equals sign, spaces or punctuation
   before the number (the plan said three), so that the member of a document announces: `"telefono": "…"`.
 - **Cost.** The 1.5 s on 60,000 characters of single digits was the constant, not a growth faster than the text:
@@ -1298,3 +1298,43 @@ Mistyped values covered, no threshold: tax code 0 of 300, IBAN 0 of 300, card 0 
 outside a labelled value**. Inside a value of another label: `card` in an IBAN 3, `vat` in an IBAN 2, `phone` in
 an address 3, `iban` in an address 1. With all kinds asked together there are 3,004 findings for 3,000 labelled
 values of the structured kinds.
+
+**Second run** (draw 2: seeds 1635 and 1638 for the measure and the negative part), run once by the maintainer's
+orchestrator. **Passed**, on both halves, for the six kinds.
+
+| Kind | n | Covered | Wilson 95% | Unseen n | Unseen covered | Wilson 95% | Passes |
+|---|---|---|---|---|---|---|---|
+| `email` | 2,000 | 2,000 | 0.99808 to 1.00000 | 300 | 300 | 0.98736 to 1.00000 | yes |
+| `phone` | 2,000 | 2,000 | 0.99808 to 1.00000 | 300 | 300 | 0.98736 to 1.00000 | yes |
+| `tax_code` | 2,000 | 2,000 | 0.99808 to 1.00000 | 300 | 300 | 0.98736 to 1.00000 | yes |
+| `iban` | 2,000 | 2,000 | 0.99808 to 1.00000 | 300 | 300 | 0.98736 to 1.00000 | yes |
+| `card` | 2,000 | 2,000 | 0.99808 to 1.00000 | 300 | 300 | 0.98736 to 1.00000 | yes |
+| `vat` | 2,000 | 2,000 | 0.99808 to 1.00000 | 300 | 300 | 0.98736 to 1.00000 | yes |
+
+Texts with no value that hold a finding, of 300 in each category:
+
+| Category | `email` | `phone` | `tax_code` | `iban` | `card` | `vat` |
+|---|---|---|---|---|---|---|
+| amount | 0 | 0 | 0 | 0 | 0 | 0 |
+| date | 0 | 0 | 0 | 0 | 0 | 0 |
+| order number | 0 | 44 | 0 | 0 | 0 | 0 |
+| other shapes | 0 | 2 | 0 | 0 | 0 | 0 |
+| postcode | 0 | 0 | 0 | 0 | 0 | 0 |
+| time | 0 | 0 | 0 | 0 | 0 | 0 |
+| wrong card | 0 | 0 | 0 | 0 | 0 | 0 |
+| wrong IBAN | 0 | 0 | 0 | 0 | 0 | 0 |
+| wrong tax code | 0 | 0 | 0 | 0 | 0 | 0 |
+| wrong VAT | 0 | 32 | 0 | 0 | 0 | 0 |
+| **all 3,000** | **0** | **78** | **0** | **0** | **0** | **0** |
+| ceiling | 6 | 90 | 6 | 6 | 6 | 6 |
+
+Mistyped values covered, no threshold: tax code 0 of 300, IBAN 0 of 300, card 0 of 300, VAT 0 of 300.
+
+**Changed after the second run**: in a run of 13 digits or more, phones that the rules accept on their own at the
+boundaries of its groups are found also when the run does not split whole; figures before, after or between them
+stay in clear (`chiama 347 123 4567 348 765 4321 2 volte` gives two). Not in a run that is a card number or an
+IBAN, is written as one whatever its check (three groups of four and one more; four, six and four or five), or has
+letters glued before. A piece of a date, a time or an amount is not taken as such a phone.
+
+T-1979 was then run again on the files of draw 2, **as a regression and not as a third measure**: the draw had been
+seen. It gave the two tables above, unchanged.
