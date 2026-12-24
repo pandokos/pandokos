@@ -33,6 +33,27 @@ func (q *Queries) DeleteEntries(ctx context.Context, id []pgtype.UUID) (int64, e
 	return result.RowsAffected(), nil
 }
 
+const deleteExpiredEntries = `-- name: DeleteExpiredEntries :execrows
+DELETE FROM pandokos.pseudonymization_entry e
+ WHERE e.id = ANY($1::uuid[])
+   AND (e.last_used_on < CURRENT_DATE - $2::integer OR e.alias_of = ANY($1::uuid[]))
+`
+
+type DeleteExpiredEntriesParams struct {
+	ID   []pgtype.UUID
+	Days int32
+}
+
+// What the retention deletes, locked before. The date is asked again here, so that an entry that was used is kept
+// whatever was read before. A word taken for another goes with that word, whenever it was used.
+func (q *Queries) DeleteExpiredEntries(ctx context.Context, arg DeleteExpiredEntriesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredEntries, arg.ID, arg.Days)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteScopeEntries = `-- name: DeleteScopeEntries :exec
 DELETE FROM pandokos.pseudonymization_entry WHERE scope_id = $1
 `

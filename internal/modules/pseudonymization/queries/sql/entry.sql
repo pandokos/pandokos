@@ -81,6 +81,13 @@ UPDATE pandokos.pseudonymization_entry SET last_used_on = CURRENT_DATE
 -- name: DeleteEntries :execrows
 DELETE FROM pandokos.pseudonymization_entry WHERE id = ANY(sqlc.arg(id)::uuid[]);
 
+-- name: DeleteExpiredEntries :execrows
+-- What the retention deletes, locked before. The date is asked again here, so that an entry that was used is kept
+-- whatever was read before. A word taken for another goes with that word, whenever it was used.
+DELETE FROM pandokos.pseudonymization_entry e
+ WHERE e.id = ANY(sqlc.arg(id)::uuid[])
+   AND (e.last_used_on < CURRENT_DATE - sqlc.arg(days)::integer OR e.alias_of = ANY(sqlc.arg(id)::uuid[]));
+
 -- name: DeleteScopeEntries :exec
 DELETE FROM pandokos.pseudonymization_entry WHERE scope_id = sqlc.arg(scope_id);
 

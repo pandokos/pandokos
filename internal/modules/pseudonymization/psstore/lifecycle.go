@@ -103,7 +103,7 @@ func (s *Store) Expire(ctx context.Context, t tenant.ID, scopeID string, days in
 				unused = append(unused, e.ID)
 			}
 		}
-		deleted, err = expire(ctx, q, id, unused)
+		deleted, err = expire(ctx, q, id, n, unused)
 		return err
 	})
 	if err != nil {
@@ -114,7 +114,7 @@ func (s *Store) Expire(ctx context.Context, t tenant.ID, scopeID string, days in
 
 // expire deletes these entries of a locked scope as an erasure does. The rules are those of an erasure: they are
 // given the scope with the identifier of each entry in the place of its value, which the worker cannot read.
-func expire(ctx context.Context, q *queries.Queries, scopeID queries.UUID, unused []queries.UUID) (int, error) {
+func expire(ctx context.Context, q *queries.Queries, scopeID queries.UUID, days int32, unused []queries.UUID) (int, error) {
 	if len(unused) == 0 {
 		return 0, nil
 	}
@@ -197,7 +197,7 @@ func expire(ctx context.Context, q *queries.Queries, scopeID queries.UUID, unuse
 	for i, ref := range plan.Deleted.Entries {
 		gone[i] = ids[ref]
 	}
-	n, err := q.DeleteEntries(ctx, gone)
+	n, err := q.DeleteExpiredEntries(ctx, queries.DeleteExpiredEntriesParams{ID: gone, Days: days})
 	if err != nil {
 		return 0, err
 	}

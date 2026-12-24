@@ -882,3 +882,59 @@ func TestCheckOfManyTokens(t *testing.T) {
 		t.Errorf("check took %v", took)
 	}
 }
+
+// TestRetentionAgainstAnUncommittedUse: the job has read an entry as unused while a call that uses it has not yet
+// committed. It waits for the row, sees the new date and keeps the entry; the other unused one goes.
+func TestRetentionAgainstAnUncommittedUse(t *testing.T) {
+	t.Parallel()
+	b := newBed(t)
+	s := b.store()
+	worker := New(Options{DB: b.d.Open(t, store.RoleWorker), Keys: b.ring})
+	id := b.tenant("touched")
+	if _, err := register(b.ctx, s, id, "contact-1", scope.Person{ID: "p1", Phones: []string{"333 000 0000"},
+		Emails: []string{"nobody@example.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	b.exec(`UPDATE pandokos.pseudonymization_entry SET last_used_on = CURRENT_DATE - 100 WHERE tenant_id = $1::uuid`, id.String())
+	ids, err := worker.UnusedScopes(b.ctx, id, 30)
+	if err != nil || len(ids) != 1 {
+		t.Fatalf("%d scopes with unused entries: %v", len(ids), err)
+	}
+
+	use, err := b.d.Super(t).Begin(b.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = use.Rollback(context.Background()) }()
+	if _, err := use.Exec(b.ctx, `UPDATE pandokos.pseudonymization_entry SET last_used_on = CURRENT_DATE
+		WHERE tenant_id = $1::uuid AND kind = 'phone'`, id.String()); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		n   int
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		n, err := worker.Expire(b.ctx, id, ids[0], 30)
+		done <- result{n, err}
+	}()
+	for deadline := time.Now().Add(1500 * time.Millisecond); ; time.Sleep(10 * time.Millisecond) {
+		if b.count(`SELECT count(*)::int FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the job does not wait for the entry that is in use")
+		}
+	}
+	if err := use.Commit(b.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; got.err != nil || got.n != 1 {
+		t.Fatalf("expired %d entries, want the e-mail address alone: %v", got.n, got.err)
+	}
+	if n := b.count(`SELECT count(*)::int FROM pandokos.pseudonymization_entry WHERE tenant_id = $1::uuid AND kind = 'phone'`, id.String()); n != 1 {
+		t.Error("the entry that was used is gone")
+	}
+	b.invariants()
+}
