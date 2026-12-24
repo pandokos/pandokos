@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -590,6 +591,62 @@ func TestPolicyReadIsOfOneVersion(t *testing.T) {
 				t.Errorf("delete: %v", err)
 			}
 			p.put(t, x, true)
+		}
+	}
+	close(stop)
+	wg.Wait()
+}
+
+// T-2012, the calls: a policy replaced and deleted while eight callers protect, each in a scope of its own, so that no
+// lock of a scope puts them in line. Every answer is that of one version of the policy, whole: the e-mail address and
+// the term are both replaced, or neither is.
+func TestPolicyReplacedWhileCallersProtect(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	address, term := invented("u")+"@example.com", invented("Zq")
+	text := "Scrivi a " + address + " per " + term + "."
+	both := obj{"default": true, "kinds": []string{"email"}, "terms": []obj{{"label": "PROJECT", "values": []string{term}}}}
+	neither := obj{"default": true, "kinds": []string{}}
+	put := func(body obj) {
+		if r := w.send(t, http.MethodPut, "/policies/standard", body); r.Status >= 300 {
+			t.Errorf("put: %d %q", r.Status, r.Problem())
+		}
+	}
+	put(both)
+	if t.Failed() {
+		t.FailNow()
+	}
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			for n := 0; ; n++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				r := w.post(t, "/protect", obj{"scope": fmt.Sprintf("contact-%d-%d", i, n), "texts": []obj{{"text": text}}})
+				if r.Status != http.StatusOK {
+					t.Errorf("protect: %d %q", r.Status, r.Problem())
+					return
+				}
+				var out protectOut
+				r.JSON(t, &out)
+				if k := len(tokensIn(strings.Join(out.Texts, ""))); k != 0 && k != 2 {
+					t.Errorf("caller %d: %d values replaced of 2", i, k)
+					return
+				}
+			}
+		})
+	}
+	for i := range 40 {
+		put([]obj{neither, both}[i%2])
+		if i%7 == 6 {
+			if r := w.send(t, http.MethodDelete, "/policies/standard", nil); r.Status >= 300 {
+				t.Errorf("delete: %d %q", r.Status, r.Problem())
+			}
+			put(both)
 		}
 	}
 	close(stop)
