@@ -225,7 +225,7 @@ func (c ErrorCode) Message() string {
 	case CodeNoPrice:
 		return "Pandokos: a budget applies to this call and the model has no price the budget can be measured with."
 	case CodeScopeRequired:
-		return "Pandokos: this call needs a scope, named in the header X-Pandokos-Scope."
+		return "Pandokos: this call needs a scope: send it again with the header X-Pandokos-Scope, an identifier of your own, without personal data, for the conversation or the person it is about."
 	case CodeContentNotProtectable:
 		return "Pandokos: the request holds content that cannot be protected."
 	case CodeProtectionLimit:

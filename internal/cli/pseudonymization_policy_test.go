@@ -93,7 +93,7 @@ func TestPolicyCommands(t *testing.T) {
 	const yamlDoc = "name: standard\ndefault: true\nkinds: []\nlabels: it\npatterns:\n  - {label: PRACTICE, expression: 'PR-[0-9]{6}'}\n" +
 		"terms:\n  - {label: PROJECT, values: [Aurora, 2026-01-02, \"0042\"]}\nallow: [Studio]\n"
 	const want = `{"default":true,"kinds":[],"labels":"it","patterns":[{"label":"PRACTICE","expression":"PR-[0-9]{6}"}],` +
-		`"terms":[{"label":"PROJECT","values":["Aurora","2026-01-02","0042"]}],"allow":["Studio"]}`
+		`"terms":[{"label":"PROJECT","values":["Aurora","2026-01-02","0042"]}],"allow":["Studio"],"scope_required":true}`
 	const jsonDoc = `{"name":"standard","default":true,"kinds":[],"labels":"it","patterns":[{"label":"PRACTICE","expression":"PR-[0-9]{6}"}],` +
 		`"terms":[{"label":"PROJECT","values":["Aurora","2026-01-02","0042"]}],"allow":["Studio"]}`
 	for name, doc := range map[string]string{"yaml": yamlDoc, "json": jsonDoc} {
@@ -120,6 +120,16 @@ func TestPolicyCommands(t *testing.T) {
 				t.Errorf("apply %s from %s: exit %d %s %s %s %s", name, filepath.Base(from), code, call.Method, call.Path, call.Body, errs)
 			}
 		}
+	}
+
+	// The requirement of a scope is turned off only where the file says so; analyse goes as it is written.
+	file := filepath.Join(t.TempDir(), "loose")
+	if err := os.WriteFile(file, []byte("name: standard\nanalyse: marked\nscope_required: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs := runWith(t, environ, "pseudonymization", "policy", "apply", "--tenant", psTenant, "--file", file)
+	if call, _ := s.last(); code != 0 || !sameJSON(call.Body, `{"analyse":"marked","scope_required":false}`) {
+		t.Errorf("apply with no scope: exit %d %s %s", code, call.Body, errs)
 	}
 
 	const secret = "Zzsecretvalue"

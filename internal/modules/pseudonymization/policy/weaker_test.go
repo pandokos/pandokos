@@ -183,3 +183,14 @@ func TestWeakerProperties(t *testing.T) {
 		t.Errorf("seed %d: no chain of two changes that weaken nothing was drawn", seed)
 	}
 }
+
+// A policy that is made without requiring a scope protects less than one that says nothing of it.
+func TestCreated(t *testing.T) {
+	t.Parallel()
+	if got := policy.Created(&policy.Policy{}); !slices.Equal(got, []string{"scope_required"}) {
+		t.Errorf("a new policy with no scope: %v", got)
+	}
+	if got := policy.Created(&policy.Policy{ScopeRequired: true}); got != nil {
+		t.Errorf("a new policy with a scope: %v", got)
+	}
+}

@@ -11305,7 +11305,7 @@ components:
         unreadable: {$ref: '#/components/schemas/PseudonymizationUnreadable'}
         exempt_models: {type: array, items: {$ref: '#/components/schemas/ModelRef'}}
         analyse: {$ref: '#/components/schemas/PseudonymizationAnalyse'}
-        scope_required: {type: boolean, description: 'A call through the gateway must name a scope.'}
+        scope_required: {type: boolean, default: true, description: 'A call through the gateway must name a scope. Left out means true; false, for callers whose calls store nothing, needs weaken.'}
         patterns: {type: array, items: {$ref: '#/components/schemas/PseudonymizationPattern'}}
         terms: {type: array, items: {$ref: '#/components/schemas/PseudonymizationTerms'}}
         allow: {type: array, items: {type: string}}

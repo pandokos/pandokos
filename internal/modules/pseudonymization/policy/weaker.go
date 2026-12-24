@@ -58,3 +58,12 @@ func pairs(lists []Terms) []pair {
 	}
 	return out
 }
+
+// Created says in which members a new policy protects less than what a policy is when nothing is said of them:
+// the requirement of a scope, which is turned off only by who may weaken. Weaker compares what calls are under.
+func Created(p *Policy) []string {
+	if p.ScopeRequired {
+		return nil
+	}
+	return []string{"scope_required"}
+}

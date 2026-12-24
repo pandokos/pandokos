@@ -1008,3 +1008,37 @@ func TestLongValuesAreAnswered(t *testing.T) {
 		}
 	}
 }
+
+// A policy written without the member requires a scope; turning that off, also while the policy is made, is a
+// weakening.
+func TestScopeRequiredByDefault(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	_, writer := w.caller(t, permWrite)
+	_, weakener := w.caller(t, permWrite, permWeaken)
+	const create, update = "pseudonymization_policy.create", "pseudonymization_policy.update"
+	required := func(name string) bool {
+		t.Helper()
+		var out struct {
+			ScopeRequired *bool `json:"scope_required"`
+		}
+		w.send(t, http.MethodGet, "/policies/"+name, nil).JSON(t, &out)
+		if out.ScopeRequired == nil {
+			t.Fatalf("a read of %s does not say scope_required", name)
+		}
+		return *out.ScopeRequired
+	}
+	plain := obj{"kinds": []string{"email"}}
+	w.free(t, "a policy that says nothing of the scope", writer, "PUT", "/policies/quiet", plain)
+	if !required("quiet") {
+		t.Error("a policy written without the member does not require a scope")
+	}
+	off := obj{"kinds": []string{"email"}, "scope_required": false}
+	w.weakened(t, "a policy made with no scope", writer, weakener, "PUT", "/policies/loose", off, create, "scope_required")
+	w.weakened(t, "the requirement turned off", writer, weakener, "PUT", "/policies/quiet", off, update, "scope_required")
+	w.free(t, "a repeat", writer, "PUT", "/policies/quiet", off)
+	w.free(t, "the requirement back, the member left out", writer, "PUT", "/policies/quiet", plain)
+	if !required("quiet") || required("loose") {
+		t.Error("what was written is not what is read")
+	}
+}

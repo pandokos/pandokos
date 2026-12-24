@@ -194,7 +194,7 @@ second of prose and 1,000 of JSON**; a cold prompt of 50,000 characters takes 35
 | `rate_limited` | 429 | a limit of Pandokos was reached (requests or tokens per minute, or requests in flight); the answer carries `Retry-After` and the `X-Pandokos-Limit*` headers ([limits guide](limits.md)). The usage record has outcome `rejected_limit` |
 | `quota_exceeded` | 429 | a quota or budget of Pandokos was reached (requests, tokens or cost per day or month); the answer carries `Retry-After`, the `X-Pandokos-Limit*` headers, `X-Pandokos-Limit-Scope` and `X-Pandokos-Limit-Level`, and for a budget `X-Pandokos-Limit-Currency`. The usage record has outcome `rejected_limit` |
 | `no_price` | 409 | a budget applies to the call and the model has no price the budget can be measured with (`limits.on_unknown_price` is `refuse`); there is no `Retry-After`, waiting does not help. The usage record has outcome `rejected_limit` |
-| `scope_required` | 400 | the account's pseudonymization policy, or the operation, requires a scope and the header `X-Pandokos-Scope` is absent |
+| `scope_required` | 400 | the account's pseudonymization policy (by default), or the operation, requires a scope and the header `X-Pandokos-Scope` is absent |
 | `content_not_protectable` | 422 | a call to be protected holds a part that cannot be read or text that the provider holds, or its marked parts are absent or half marked |
 | `protection_limit` | 413 | a call to be protected holds more text, adds more new values or needs a fuller scope than protection allows |
 | `protection_unavailable` | 503 | the call cannot be protected now: the policy, the vault, the key service or the recognizer does not answer, or the time is up (the answer carries `Retry-After: 5`) |

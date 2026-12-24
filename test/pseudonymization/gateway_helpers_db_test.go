@@ -435,9 +435,10 @@ func (g *gw) bound(t *testing.T, policy obj) account {
 	return a
 }
 
-// emails is a policy of e-mail addresses alone; names adds the names of people.
-func emails() obj    { return obj{"kinds": []string{"email"}} }
-func withNames() obj { return obj{"kinds": []string{"email", "name"}} }
+// emails is a policy of e-mail addresses alone; withNames adds the names of people. The calls of these tests name a
+// scope only where it is what they look at, so the policies do not require one.
+func emails() obj    { return obj{"kinds": []string{"email"}, "scope_required": false} }
+func withNames() obj { return obj{"kinds": []string{"email", "name"}, "scope_required": false} }
 
 // address is an invented e-mail address of this number.
 func address(n int) string {
