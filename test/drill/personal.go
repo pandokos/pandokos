@@ -57,9 +57,11 @@ func (w *World) addVault(name string) {
 
 	w.mustCLI(tn.AdminKeyFile, "pseudonymization", "policy", "apply", "--tenant", tn.ID, "--file", w.requestFile(map[string]any{
 		"name": drillPolicy, "default": true,
-		"patterns": []map[string]any{{"label": "PRACTICE", "expression": set.Literal + "-[0-9]{6}"}},
-		"terms":    []map[string]any{{"label": "PROJECT", "values": []string{of(personal.Term)}}},
-		"allow":    []string{of(personal.Allowed)},
+		// The calls of the drill name no scope.
+		"scope_required": false,
+		"patterns":       []map[string]any{{"label": "PRACTICE", "expression": set.Literal + "-[0-9]{6}"}},
+		"terms":          []map[string]any{{"label": "PROJECT", "values": []string{of(personal.Term)}}},
+		"allow":          []string{of(personal.Allowed)},
 	}))
 	d.Call(nil, map[string]any{"scope": d.scope, "people": []map[string]any{{"id": d.person,
 		"names": []map[string]any{{"text": of(personal.Name)}}, "phones": []string{of(personal.Phone)},
