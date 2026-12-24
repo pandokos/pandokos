@@ -374,7 +374,9 @@ func Decode(sealed []byte) (Content, error)
 
 // Compiled is a policy ready for a call.
 type Compiled struct {
-    Kinds          pattern.Kinds
+    // The kinds listed that have a checked pattern. A list and not pattern.Kinds, since pattern was written on
+    // another branch: the caller of pattern.Find gives it pattern.Of(Kinds...).
+    Kinds          []canon.Kind
     Names, Address bool
     Patterns       []Expression
     Instructions   int      // of all the expressions together: at most 400
