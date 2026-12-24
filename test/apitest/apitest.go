@@ -35,6 +35,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
+	_ "github.com/pandokos/pandokos/internal/modules/pseudonymization/perm" // its permissions and role, as the binary declares them
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/telemetry"
