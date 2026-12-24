@@ -374,7 +374,14 @@ func TestConcurrentCalls(t *testing.T) {
 				case kind < 19:
 					err = retire(b.ctx, s, tid, name, other)
 				default:
-					b.exec(`UPDATE pandokos.pseudonymization_entry SET last_used_on = CURRENT_DATE - 100 WHERE number % 3 = 0`)
+					// One scope at a time and in the order of id, as every statement of the module: one statement over
+					// all the scopes deadlocks with a call that holds one of them and waits for another.
+					for _, n := range scopes {
+						b.exec(`WITH aged AS MATERIALIZED (SELECT e.id FROM pandokos.pseudonymization_entry e
+  JOIN pandokos.pseudonymization_scope s ON s.id = e.scope_id
+ WHERE s.name = $1 AND e.number % 3 = 0 ORDER BY e.id FOR UPDATE OF e)
+UPDATE pandokos.pseudonymization_entry e SET last_used_on = CURRENT_DATE - 100 FROM aged WHERE e.id = aged.id`, n)
+					}
 					var ids []string
 					if ids, err = worker.UnusedScopes(b.ctx, tid, 30); err == nil {
 						for _, id := range ids {
