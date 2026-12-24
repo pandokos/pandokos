@@ -91,3 +91,44 @@ func TestNamesBesideAnEscape(t *testing.T) {
 		}
 	}
 }
+
+// TestNamesAfterAStreet is T-1976: under a policy of names alone the name of a street ends at a full stop and where
+// the recognizer says that a person starts, but not at an abbreviation, a title or an initial of the street.
+func TestNamesAfterAStreet(t *testing.T) {
+	r := ruled(t, []canon.Kind{canon.Name})
+	for i, row := range []struct{ text, address, person, want string }{
+		{"via Roma Mario Rossi", "via Roma", "Mario Rossi", "Mario Rossi"},
+		{"corso Italia. Nicola Ferrari", "corso Italia", "Nicola Ferrari", "Nicola Ferrari"},
+		{"via Garibaldi Nicola Ferrari tel 3471234567", "via Garibaldi", "Nicola Ferrari", "Nicola Ferrari"},
+		{"via Roma. Nardone", "via Roma", "Nardone", "Nardone"},
+		{"via Roma. Nicola Ferrari", "", "", "Nicola Ferrari"},
+		{"via Roma Mario Rossi 12", "", "Mario Rossi", "Mario Rossi"},
+		{"via Mario Rossi 12", "", "Mario Rossi", ""},
+		{"via Mario Rossi 12", "via Mario Rossi 12", "", ""},
+		{"via G. Rossi 12", "", "Rossi", ""},
+		{"via G. Rossi 12", "via G. Rossi 12", "", ""},
+		{"via S. Nicola 3", "", "Nicola", ""},
+		{"via S. Nicola 3", "via S. Nicola 3", "", ""},
+		{"p.za Mario Rossi 1", "", "Mario Rossi", ""},
+		{"via Dott. Mario Rossi 12", "", "Mario Rossi", ""},
+		{"via Gen. Carlo Rossi 12", "via Gen. Carlo Rossi 12", "", ""},
+		{"via San Nicola 3", "", "Nicola", ""},
+		{"via di Mario Rossi 12", "", "Mario Rossi", ""},
+	} {
+		var marks []marked
+		if row.address != "" {
+			marks = append(marks, street(row.address))
+		}
+		if row.person != "" {
+			marks = append(marks, person(row.person))
+		}
+		view, found, _ := under(t, r, holding(), row.text, marks)
+		var got []string
+		for _, f := range found {
+			got = append(got, view.Text()[f.Start:f.End])
+		}
+		if !slices.Equal(got, words(row.want)) {
+			t.Errorf("row %d: %d findings, want %d", i, len(got), len(words(row.want)))
+		}
+	}
+}

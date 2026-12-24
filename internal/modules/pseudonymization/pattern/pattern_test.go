@@ -135,12 +135,16 @@ func TestEmailLocal(t *testing.T) {
 		rows = append(rows, writing{"ab" + string(c) + v, v}, writing{string(c) + v + string(c), v})
 	}
 	for _, q := range []string{"'", "\u2019"} {
-		for _, s := range []string{"d@", "mario.d@", "dell@", "a_d@", "x-d@", "x+d@", "x%d@", "abcdef@"} {
+		for _, s := range []string{"d@", "mario.d@", "dell@", "a_d@", "x-d@", "x+d@", "x%d@", "D@", "l@", "m@", "n@", "o@", "sant@", "de@", "degl@", "dagl@", "dall@", "DELL@"} {
 			s = strings.TrimSuffix(s, "@") + q + "angelo@example.com"
 			rows = append(rows, writing{s, s}, writing{q + s + q, s})
 		}
 		rows = append(rows,
 			writing{"abcdefg" + q + v, v},
+			writing{"Roma" + q + v, v},
+			writing{"codice" + q + v, v},
+			writing{"e" + q + v, v},
+			writing{"mario.citta" + q + v, v},
 			writing{"456" + q + v, v},
 			writing{"a1" + q + v, v},
 			writing{"mario.456" + q + v, v},
@@ -150,7 +154,7 @@ func TestEmailLocal(t *testing.T) {
 		)
 	}
 	table(t, canon.Email, append(rows,
-		writing{"citt\u00e0'x@example.com", "citt\u00e0'x@example.com"},
+		writing{"citt\u00e0'x@example.com", "x@example.com"},
 		writing{"{" + v + "}", v},
 		writing{"**" + v + "**", v},
 		writing{"-*" + v + "*", v},
