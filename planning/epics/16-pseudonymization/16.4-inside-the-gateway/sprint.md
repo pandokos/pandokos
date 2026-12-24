@@ -351,19 +351,19 @@ and its output (the input of a custom tool is text), `web_search_call`, `file_se
 documents; identifiers and status are structure. Part A1 lists them against the providers' references of the
 day and reports a type without a row.
 
-**Identifiers: searched, never replaced.** A provider takes no token (`<`, `>`, spaces) in some members, and
-they can hold a person's name:
+**Participants' names: searched, never replaced.** A provider takes no token (`<`, `>`, spaces) in the name of a
+participant, which can be a person's name:
 
 | Member | Where |
 |---|---|
 | `messages[].name` (`chat.completions`, `messages`), `input[].name` of a message (`responses`) | the name of a participant. In a message of the role `tool` or `function` it names a tool: structure, as the name of a tool or function everywhere |
-| `safety_identifier`, `prompt_cache_key` | `chat.completions`, `responses` |
 
-`user` and `metadata.user_id` stay text. An identifier is sent as written and searched with the rules of the
+`user`, `metadata.user_id`, `safety_identifier` and `prompt_cache_key` accept any string: they are text and are
+replaced. A participant's name is sent as written and searched with the rules of the
 policy, the known values and the lists of names, without the recognizer: found, the call is refused,
 `content_not_protectable`, and the message says which member. **How the member is known:** the family gives these
 apart from `Searched`, as `RequestTexts.Identifiers`, each a `Value` and a `Member`; `Member` is written by the
-table (`messages[].name`, `input[].name`, `safety_identifier`, `prompt_cache_key`), never by the caller, so
+table (`messages[].name`, `input[].name`), never by the caller, so
 C5b searches them one at a time and can put it in the reason and, after the fixed message of §6.15, in the
 refusal. Limit: a name that no list and no known value holds leaves in clear there.
 
@@ -997,6 +997,11 @@ Decided:
 | O-19 | A request with `fallbacks` of an exempt account | the account stays `exempt_account` |
 | O-20 | Where the tests read the recorded streams from (T-R176 keeps Go code out of `experiments`) | copies in `test/wire/testdata/streams`, as long as the secret scan stays clean |
 | O-21 | T-2036 and `reqState` | part C6 gives the test a way to search it |
+| O-22 | A body that cannot be read for protection (§6.4) | told to `Begin`, refused after the exempt rows, whatever `unreadable` says |
+| O-23 | `embeddings` with anything unreadable | refused, whatever `unreadable` says |
+| O-24 | A single number, and a lowercase member name, that the tables do not hold | forwarded as written: accepted limits (§6.4) |
+| O-25 | `models` and `fallbacks` of the OpenAI family; a `thread` of another type than `new` and `continue` | they set `Fallbacks`; unreadable |
+| O-26 | The name of a participant | searched, never replaced, and the refusal names the member (§6.4). Members that accept any string are replaced |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
