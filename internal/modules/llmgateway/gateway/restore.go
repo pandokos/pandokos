@@ -135,14 +135,13 @@ func (b *streamBody) restore(p []byte) (int, error) {
 		if n > 0 {
 			b.st.noteFirstByte(n)
 			b.provided += int64(n)
-			b.pending = b.pass(func() []byte { return b.restorer.Filter(b.tmp[:n]) })
+			b.hold(b.pass(func() []byte { return b.restorer.Filter(b.tmp[:n]) }))
 		}
 		if err != nil {
 			b.trailers.end(err)
 			if !b.broken {
 				b.err = err
-				rest := b.pass(b.restorer.Flush)
-				b.pending = append(b.pending[:len(b.pending):len(b.pending)], rest...)
+				b.hold(b.pass(b.restorer.Flush))
 			}
 		}
 	}
