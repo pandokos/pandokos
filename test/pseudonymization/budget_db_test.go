@@ -69,6 +69,11 @@ func TestCallBudget(t *testing.T) {
 							body := op.body()
 							start := time.Now()
 							r := w.post(t, op.sub, body)
+							// A scope that many write at once can change under a read three times: the call is then
+							// busy and the caller repeats it, which is part of its time.
+							for tries := 1; r.Status == http.StatusServiceUnavailable && r.Problem() == "scope_busy" && tries < 10; tries++ {
+								r = w.post(t, op.sub, body)
+							}
 							d := time.Since(start)
 							if r.Status != http.StatusOK {
 								t.Errorf("%s: %d %q", op.name, r.Status, r.Problem())
