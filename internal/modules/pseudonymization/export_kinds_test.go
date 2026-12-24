@@ -1,6 +1,6 @@
 package pseudonymization_test
 
-// The two kinds of the tenant export that the module contributes: T-2076.
+// The kinds of the tenant export that the module contributes: T-2076.
 
 import (
 	"encoding/json"
@@ -17,21 +17,26 @@ import (
 func TestExportKinds(t *testing.T) {
 	t.Parallel()
 	type kind struct {
-		name, file, def, list string
-		order                 int
+		name, file, def, list, stream, option string
+		order                                 int
 	}
 	of := func(kinds []tenantexport.Kind) (out []kind) {
 		for _, k := range kinds {
-			if k.Write != nil || k.Stream != "" {
-				t.Errorf("%s is not a plain list kind", k.Name)
+			// A kind that an operation lists is written by the writer itself; the two others write their lines.
+			if (k.Write != nil) != (k.List == "") || (k.Write != nil) != (k.Stream != "") {
+				t.Errorf("%s: a list, or a writer with the operation of its line", k.Name)
 			}
-			out = append(out, kind{k.Name, k.File, k.Def, k.List, k.Order})
+			out = append(out, kind{k.Name, k.File, k.Def, k.List, k.Stream, k.Option, k.Order})
 		}
 		return out
 	}
 	want := []kind{
-		{"pseudonymization_policy", "pseudonymization_policies.ndjson", "pseudonymization_policy", "listPolicies", 190},
-		{"pseudonymization_binding", "pseudonymization_bindings.ndjson", "pseudonymization_binding", "listPolicyBindings", 200},
+		{"pseudonymization_policy", "pseudonymization_policies.ndjson", "pseudonymization_policy", "listPolicies", "", "", 190},
+		{"pseudonymization_binding", "pseudonymization_bindings.ndjson", "pseudonymization_binding", "listPolicyBindings", "", "", 200},
+		// Written only by an export that asks for the vault.
+		{"pseudonymization_settings", "pseudonymization_settings.json", "pseudonymization_settings", "", "getPseudonymizationSettings", "vault", 210},
+		{"pseudonymization_scope", "pseudonymization_scopes.ndjson", "pseudonymization_scope", "listScopes", "", "vault", 220},
+		{"pseudonymization_value", "pseudonymization_values.ndjson", "pseudonymization_value", "", "exportVaultValues", "vault", 230},
 	}
 	m := pseudonymization.New(pseudonymization.Options{})
 	first := m.ExportKinds()
@@ -65,7 +70,7 @@ func TestExportKinds(t *testing.T) {
 	if err := json.Unmarshal(tenantexport.Schema, &schema); err != nil {
 		t.Fatal(err)
 	}
-	// Every member that a line may hold, written out: none can hold a term, an expression, a value, a token or the
+	// Every member that a line of an export without the option may hold, written out: none can hold a term, an expression, a value, a token or the
 	// name of a scope. A member that is added fails here until somebody says what it holds. The names and the
 	// description are of a policy and of a service account, and must hold no personal data.
 	members := map[string][]string{
