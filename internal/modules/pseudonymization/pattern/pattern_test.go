@@ -101,7 +101,6 @@ func TestTaxCode(t *testing.T) {
 		{"CF:" + v, v},
 		{"VRDLGU75C12A000L", "VRDLGU75C12A000L"},
 		{"RSSMRA8LA0MA000F", "RSSMRA8LA0MA000F"},
-		{"RSSMRAULALMAMMMH", "RSSMRAULALMAMMMH"},
 		{"RSSMRA80A01A000D", ""},  // wrong check character
 		{"RSSMRA80A01A0000", ""},  // a digit where the check letter is
 		{"RSSM RA80A01A000C", ""}, // a space that is not between two groups

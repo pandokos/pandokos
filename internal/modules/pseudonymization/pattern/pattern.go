@@ -1,18 +1,65 @@
 package pattern
 
-import "github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+import (
+	"cmp"
+	"slices"
+
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+)
 
 // Kinds is a set of the six kinds that have a checked pattern.
 type Kinds uint8
 
+// The bits of the set, one for each row of checks and in its order.
+const (
+	ibanBit Kinds = 1 << iota
+	taxCodeBit
+	cardBit
+	vatBit
+	phoneBit
+	emailBit
+)
+
 // All is the six kinds.
-const All Kinds = 0
+const All = ibanBit | taxCodeBit | cardBit | vatBit | phoneBit | emailBit
+
+// check is how one kind is written and checked.
+type check struct {
+	kind canon.Kind
+	// shape says whether what stands in a text is written as the kind is.
+	shape func(written string) bool
+	// sum says whether the key of a value passes the checksum; nil when the kind has none.
+	sum func(key string) bool
+	// decides says that a value with a wrong checksum is no finding.
+	decides bool
+}
+
+// checks has a row for each kind, in the order in which two kinds on one span of the same length are preferred.
+// Phones and e-mail addresses are cut by scans of their own, and VAT numbers can be announced by a word.
+var checks = [...]check{
+	{kind: canon.IBAN, shape: ibanShape, sum: IBANChecked, decides: true},
+	{kind: canon.TaxCode, shape: taxCodeShape, sum: TaxCodeChecked, decides: true},
+	{kind: canon.Card, shape: cardShape, sum: CardChecked, decides: true},
+	{kind: canon.VAT, shape: vatShape, sum: VATChecked, decides: true},
+	{kind: canon.Phone},
+	{kind: canon.Email},
+}
 
 // Of gives the set of the kinds listed; a kind without a checked pattern is left out.
-func Of(_ ...canon.Kind) Kinds { return 0 }
+func Of(kinds ...canon.Kind) Kinds {
+	var out Kinds
+	for _, kind := range kinds {
+		for i, c := range checks {
+			if c.kind == kind {
+				out |= 1 << i
+			}
+		}
+	}
+	return out
+}
 
 // Has reports whether the set holds the kind.
-func (k Kinds) Has(_ canon.Kind) bool { return false }
+func (k Kinds) Has(kind canon.Kind) bool { return k&Of(kind) != 0 }
 
 // Match is a value found: byte offsets in the text given to Find.
 type Match struct {
@@ -22,17 +69,62 @@ type Match struct {
 
 // Find gives the values of the kinds asked for in text[start:end], sorted and not overlapping. It reads the text
 // before start only for a word that announces a phone or a VAT number.
-func Find(_ string, _, _ int, _ Kinds) []Match { return nil }
+func Find(text string, start, end int, kinds Kinds) []Match {
+	if start >= end || kinds&All == 0 {
+		return nil
+	}
+	part := text[start:end]
+	var all []Match
+	add := func(from, to int, kind canon.Kind) {
+		all = append(all, Match{Start: start + from, End: start + to, Kind: kind})
+	}
+	if kinds&emailBit != 0 {
+		emails(part, func(from, to int) { add(from, to, canon.Email) })
+	}
+	if kinds&phoneBit != 0 {
+		phoneNumbers(text[:end], start, func(from, to int) { add(from, to, canon.Phone) })
+	}
+	if kinds&(ibanBit|taxCodeBit|cardBit|vatBit) != 0 {
+		// One cut of the text serves the four kinds that are groups of letters and digits.
+		for _, c := range canon.Candidates(canon.IBAN, canon.Normalized, part) {
+			written := part[c.Start:c.End]
+			for i, row := range checks {
+				if row.shape == nil || kinds&(1<<i) == 0 || !row.shape(written) {
+					continue
+				}
+				key := canon.Key(row.kind, canon.Normalized, written)
+				if row.sum(key) && (row.kind != canon.VAT || officeKnown(key) || vatAnnounced(text[:start+c.Start])) ||
+					!row.decides {
+					add(c.Start, c.End, row.kind)
+				}
+			}
+		}
+	}
+	return longest(all, start, end)
+}
 
-// TaxCodeChecked reports whether the check character of the key of a tax code is right.
-func TaxCodeChecked(_ string) bool { return false }
-
-// IBANChecked reports whether the key of an IBAN has the remainder and the length of its country.
-func IBANChecked(_ string) bool { return false }
-
-// CardChecked reports whether the key of a card number has a right Luhn digit and the shape of a network.
-func CardChecked(_ string) bool { return false }
-
-// VATChecked reports whether the check digit of the key of a VAT number is right. It does not look at the first
-// digit.
-func VATChecked(_ string) bool { return false }
+// longest keeps, of the matches that overlap, the longest, and of two of one length the one whose kind has the
+// earlier row. What it gives is sorted.
+func longest(all []Match, start, end int) []Match {
+	if len(all) == 0 {
+		return nil
+	}
+	slices.SortFunc(all, func(a, b Match) int {
+		return cmp.Or(cmp.Compare(b.End-b.Start, a.End-a.Start), cmp.Compare(Of(a.Kind), Of(b.Kind)),
+			cmp.Compare(a.Start, b.Start))
+	})
+	taken := make([]bool, end-start)
+	out := all[:0]
+	for _, m := range all {
+		// A match that overlaps one already taken, which is no shorter, covers one of its ends.
+		if taken[m.Start-start] || taken[m.End-1-start] {
+			continue
+		}
+		for i := m.Start - start; i < m.End-start; i++ {
+			taken[i] = true
+		}
+		out = append(out, m)
+	}
+	slices.SortFunc(out, func(a, b Match) int { return cmp.Compare(a.Start, b.Start) })
+	return out
+}

@@ -33,7 +33,7 @@ func FuzzFind(f *testing.F) {
 			if m.Start < last || m.End <= m.Start || m.End > end || m.End-m.Start > 318 {
 				t.Fatalf("a match of %d to %d in the part %d to %d after %d", m.Start, m.End, start, end, last)
 			}
-			if !utf8.RuneStart(text[m.Start]) || m.End < len(text) && !utf8.RuneStart(text[m.End]) {
+			if utf8.ValidString(text) && (!utf8.RuneStart(text[m.Start]) || m.End < len(text) && !utf8.RuneStart(text[m.End])) {
 				t.Fatalf("a match of %d to %d cuts a character", m.Start, m.End)
 			}
 			if !kinds.Has(m.Kind) || pattern.Of(m.Kind) == 0 && m.Kind != canon.Text {

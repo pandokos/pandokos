@@ -35,7 +35,7 @@ func TestPhone(t *testing.T) {
 		{`{"tel":"123456"}`, "123456"},
 		none("hotel 123456"), none("tel del cliente 123456"), none("tel ---- 123456"),
 		// An order number that looks like a phone is one for this stage.
-		same("ordine 3000000001"),
+		{"ordine 3000000001", "3000000001"},
 	})
 }
 
@@ -52,6 +52,9 @@ func TestNoPhone(t *testing.T) {
 		none("€ 3.400.000.000"), none("3.400.000.000 €"), none("€ 3951234567"), none("3951234567 euro"),
 		// Times.
 		none("alle 08.30.00"), none("alle 08:30"),
+		none("dalle 03.45-06.45"), none("20270601_043500"),
+		// A piece of a longer number written in groups.
+		none("6200 0041 5099 6143"), none("3782-823196-26153"),
 		// Postcodes and years.
 		none("CAP 05625 Roma"), none("nel 2024"), none("dal 2023 al 2024"),
 		// The phone wins: a prefix, or nine or more digits that only spaces make look like an amount.
