@@ -231,6 +231,11 @@ On the 3,000 negative texts of draw 2 a phone is found in 78 (ceiling 90) and no
 no mistyped value is covered. After draw 2 one change for phones in long runs of digits was made, and the same files
 gave the same tables: a regression, not a third measure.
 
+**O-8** (2026-12-24, seeds 1640 and 1641, run once): mistyped tax codes 2,000 of 2,000 and IBANs 2,000 of 2,000, the 300
+of each in the unseen writings included; cards and VAT numbers with a wrong check 0 of 300 each. On the 2,400 negative
+texts a phone is found in 66 (ceiling 90), an IBAN in 1 (ceiling 4) and no other kind finds anything. The measure part
+gives what it gave.
+
 ### Dates of birth
 
 Dates of birth are no kind: they stay in clear. `birthdates.py` tries one custom expression (171 instructions of

@@ -1009,6 +1009,35 @@ change (the negative tuning part still holds its wrong tax codes and IBANs, whic
   300 of each in the rows of the table, counted and reported with no threshold.
 - Each part is drawn once. A threshold that fails is reported, with no new draw and no change of the rule.
 
+**Measured on 2026-12-24**, once, on the parts just written, with the rule as committed. Every threshold and ceiling
+is met. "Before" is draw 2 of §18, on the rule without O-8 and the parts of seeds 1638 and 1634.
+
+| Coverage, before and after | `email` | `phone` | `tax_code` | `iban` | `card` | `vat` |
+|---|---|---|---|---|---|---|
+| well written, of 2,000 (the part is the same) | 2,000, 2,000 | 2,000, 2,000 | 2,000, 2,000 | 2,000, 2,000 | 2,000, 2,000 | 2,000, 2,000 |
+| of them the unseen writings, of 300 | 300, 300 | 300, 300 | 300, 300 | 300, 300 | 300, 300 | 300, 300 |
+| one character wrong, before | | | 0 of 300 | 0 of 300 | 0 of 300 | 0 of 300 |
+| one character wrong, after | | | **2,000 of 2,000** | **2,000 of 2,000** | 0 of 300 | 0 of 300 |
+| of them the unseen writings, after | | | 300 of 300 | 300 of 300 | | |
+
+With 2,000 of 2,000 the 95% interval is 0.99808 to 1.00000; with 300 of 300, 0.98736 to 1.00000.
+
+Texts with a finding, before (of 3,000) and after (of 2,400):
+
+| Category | `email` | `phone` | `tax_code` | `iban` | `card` | `vat` |
+|---|---|---|---|---|---|---|
+| amount, date, postcode, time | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| order number | 0, 0 | 44, 37 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| other shapes | 0, 0 | 2, 1 | 0, 0 | 0, 1 | 0, 0 | 0, 0 |
+| wrong card | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| wrong VAT | 0, 0 | 32, 28 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| wrong IBAN, wrong tax code | 0, none | 0, none | 0, none | 0, none | 0, none | 0, none |
+| **all** | **0, 0** | **78, 66** | **0, 0** | **0, 1** | **0, 0** | **0, 0** |
+| ceiling | 6, 4 | 90, 90 | 6, 4 | 6, 4 | 6, 4 | 6, 4 |
+
+The negative part no longer holds any IBAN with a wrong remainder, of Italy or of another country: the generator only
+ever wrote Italian ones, so this corpus says nothing of a foreign IBAN with a wrong check.
+
 ## 11. Performance
 
 Budget on the reference server (2 vCPU, 4 GB), at the 95th percentile, **added by this sprint** to a `protectTexts`
