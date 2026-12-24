@@ -21,9 +21,11 @@ start with the kept records of a deleted tenant in its database ([cells guide](c
 2. **The tenant exports its data** with `pandokos tenant-export` ([export guide](tenant-export.md)). The
    platform cannot do it for the tenant: it reads no usage ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)).
    A tenant suspended for another reason is reactivated for the export.
-   **The vault is not in the export.** Texts that hold tokens of [pseudonymization](pseudonymization.md) can be read
-   only while the tenant exists: restore them with `restoreTexts` before a deletion. Do it before the request: a
-   suspended tenant restores nothing, and after the grace period no token can be read.
+   **The vault is in the export only on request.** Texts that hold tokens of [pseudonymization](pseudonymization.md)
+   can be read by the installation only while the tenant exists. Before the request, either restore them with
+   `restoreTexts`, or take the export with `--with vault`, which holds every token with its value in clear and needs
+   `pseudonymization:export` ([export guide](tenant-export.md#the-vault-on-request)). A suspended tenant does neither,
+   and after the grace period no token can be read in the installation.
 3. **Request the deletion**, with a reason and the tenant's name as confirmation:
 
    ```

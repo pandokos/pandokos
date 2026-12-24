@@ -55,7 +55,9 @@ nobody can erase by person.
 
 ### The direct API
 
-8. **Twelve operations of the administration API** (S-10), with three permissions. Only protecting has a built-in role of
+8. **Thirteen operations of the administration API** (S-10), with four direct permissions; the fourth,
+   `pseudonymization:export`, reads every value for the tenant's export and is held by `owner` and `tenant-admin` only
+   (History). Only protecting has a built-in role of
    its own, `pseudonymization-user`. The consequence, stated plainly: **the process with the administration role opens
    personal values**. The gateway role has no privilege on these tables until sprint 16.4.
 9. **A recognizer that does not answer refuses the call** with `detect: all`: there is no fall back.
@@ -110,3 +112,7 @@ a text that still holds their old tokens must not be restored under such a name 
 - **Answering under a retired name with the successor's tokens.** A number can then be read as another scope's.
 - **A data key for each person.** No better in backups than deleting rows, and much more machinery.
 - **A separate listener or role for the direct API.** A second API with its own contract, checks and errors.
+
+## History
+
+- 2026-12-24: decision 8 amended by sprint 16.5, decided by the maintainer: the export of a tenant holds the values of the vault only on request ([ADR 0069](0069-tenant-data-export.md)), through `exportVaultValues` and its own permission, `pseudonymization:export`. A row of audit with tokens and counts is committed before the values of each piece leave.

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
@@ -23,8 +25,28 @@ func (a *app) tenantExport(args []string) error {
 	tenant := fs.String("tenant", "", "ID of the tenant (required)")
 	out := fs.String("out", "", "the new directory to write the export to (required)")
 	usageFrom := fs.String("usage-from", "", "start of the usage ledger, RFC 3339 (default: 60 months ago)")
+	var with multi
+	fs.Var(&with, "with", "also write what an option names, with its own permissions (repeatable)")
 	if _, err := parse(fs, args, 0); err != nil {
 		return err
+	}
+	// The options are those of the kinds of the binary; an unknown one is refused before any request.
+	var options, asked []string
+	for _, k := range a.kinds {
+		if k.Option == "" {
+			continue
+		}
+		if !slices.Contains(options, k.Option) {
+			options = append(options, k.Option)
+		}
+		if slices.Contains(with, k.Option) {
+			asked = append(asked, k.File)
+		}
+	}
+	for _, w := range with {
+		if !slices.Contains(options, w) {
+			return usagef("tenant-export --with takes one of: %s", strings.Join(options, ", "))
+		}
 	}
 	if !reUUID.MatchString(*tenant) {
 		return usagef("tenant-export needs --tenant with the tenant ID")
@@ -39,7 +61,11 @@ func (a *app) tenantExport(args []string) error {
 	if err := a.connect(); err != nil {
 		return err
 	}
-	opts := tenantexport.Options{PandokosVersion: buildinfo.Version, Kinds: a.kinds}
+	if len(asked) > 0 {
+		fmt.Fprintf(a.stderr, "warning: the files %s hold the personal data of the vault in clear: keep the export as a backup is kept\n",
+			strings.Join(asked, ", "))
+	}
+	opts := tenantexport.Options{PandokosVersion: buildinfo.Version, Kinds: a.kinds, With: with}
 	if from != nil {
 		opts.UsageFrom = *from
 	}

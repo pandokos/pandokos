@@ -254,6 +254,78 @@ func (q *Queries) ListEntries(ctx context.Context, scopeID pgtype.UUID) ([]ListE
 	return items, nil
 }
 
+const listEntriesAfter = `-- name: ListEntriesAfter :many
+SELECT e.id, e.kind, e.label, e.number, e.role, e.as_number, e.part, e.key_version, e.sealed, e.created_at,
+       e.last_used_on
+  FROM pandokos.pseudonymization_entry e
+ WHERE e.scope_id = $1
+   AND (e.kind, e.label, e.number) > ($2::text, $3::text, $4::integer)
+ ORDER BY e.kind, e.label, e.number
+ LIMIT $5::integer
+`
+
+type ListEntriesAfterParams struct {
+	ScopeID  pgtype.UUID
+	Kind     string
+	Label    string
+	Number   int32
+	PageSize int32
+}
+
+type ListEntriesAfterRow struct {
+	ID         pgtype.UUID
+	Kind       string
+	Label      string
+	Number     int32
+	Role       *string
+	AsNumber   bool
+	Part       bool
+	KeyVersion int32
+	Sealed     []byte
+	CreatedAt  time.Time
+	LastUsedOn time.Time
+}
+
+// A piece of a scope for the export of the vault: the entries after one, in the order of their numbers by kind,
+// sealed, with what the export says of each.
+func (q *Queries) ListEntriesAfter(ctx context.Context, arg ListEntriesAfterParams) ([]ListEntriesAfterRow, error) {
+	rows, err := q.db.Query(ctx, listEntriesAfter,
+		arg.ScopeID,
+		arg.Kind,
+		arg.Label,
+		arg.Number,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEntriesAfterRow{}
+	for rows.Next() {
+		var i ListEntriesAfterRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Label,
+			&i.Number,
+			&i.Role,
+			&i.AsNumber,
+			&i.Part,
+			&i.KeyVersion,
+			&i.Sealed,
+			&i.CreatedAt,
+			&i.LastUsedOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntryShapes = `-- name: ListEntryShapes :many
 SELECT e.id, e.kind, e.label, e.number, e.as_number, e.part, e.alias_of
   FROM pandokos.pseudonymization_entry e

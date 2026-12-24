@@ -49,3 +49,11 @@ DELETE FROM pandokos.pseudonymization_person_entry l
 -- A word of a declared name that is one no longer becomes a value of its person.
 UPDATE pandokos.pseudonymization_person_entry SET form = 0, position = sqlc.arg(new_position)::smallint
  WHERE person_id = sqlc.arg(person_id) AND form = sqlc.arg(form)::smallint AND position = sqlc.arg(position)::smallint;
+
+-- name: ListHolders :many
+-- The declared people that hold one of these entries, each once for an entry.
+SELECT DISTINCT l.entry_id, p.external_id, p.number, p.active
+  FROM pandokos.pseudonymization_person p
+  JOIN pandokos.pseudonymization_person_entry l ON l.tenant_id = p.tenant_id AND l.person_id = p.id
+ WHERE p.scope_id = sqlc.arg(scope_id) AND l.entry_id = ANY(sqlc.arg(entry_id)::uuid[])
+ ORDER BY l.entry_id, p.number;

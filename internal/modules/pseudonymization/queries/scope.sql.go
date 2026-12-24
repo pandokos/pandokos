@@ -488,3 +488,15 @@ func (q *Queries) ScopeWritten(ctx context.Context, arg ScopeWrittenParams) erro
 	)
 	return err
 }
+
+const tenantState = `-- name: TenantState :one
+SELECT t.state FROM pandokos.tenant t WHERE t.id = $1::uuid
+`
+
+// A tenant reads its own row: the export of the vault asks it before each piece.
+func (q *Queries) TenantState(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, tenantState, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}

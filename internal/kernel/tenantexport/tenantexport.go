@@ -30,6 +30,9 @@ type Kind struct {
 	// Stream is, for a kind with Write that copies a stream, the operation whose answer is a line of the file:
 	// the generator of the schema reads it.
 	Stream string
+	// Option is empty for a kind that every export writes. A kind with an option is written only by an export
+	// that was asked for it.
+	Option string
 }
 
 // Window is the window of the usage ledger of an export: from the start of the usage to the instant of the
@@ -61,6 +64,8 @@ type Options struct {
 	PandokosVersion string
 	// Kinds are the kinds to write: the kernel's (Kinds) and those of the modules, in any order.
 	Kinds []Kind
+	// With are the options asked for.
+	With []string
 }
 
 // ManifestFile is one entry of Manifest.Files.

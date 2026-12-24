@@ -554,16 +554,18 @@ func TestPermissions(t *testing.T) {
 		protect = "pseudonymization:protect"
 		restore = "pseudonymization:restore"
 		manage  = "pseudonymization:manage"
+		export  = "pseudonymization:export"
 	)
 	needs := map[string]string{"protectTexts": protect, "restoreTexts": restore, "checkTexts": protect, "registerPeople": protect, "removePeople": protect,
 		"eraseValues": manage, "retireScope": manage, "configureScope": manage, "describeScope": manage, "listScopes": manage,
-		"getPseudonymizationSettings": manage, "updatePseudonymizationSettings": manage}
+		"getPseudonymizationSettings": manage, "updatePseudonymizationSettings": manage, "exportVaultValues": export}
 	holders := []struct {
 		caller *apitest.Caller
 		holds  []string
 	}{
 		{call([]string{"pseudonymization-user"}), []string{protect}},
-		{call([]string{"tenant-admin"}), []string{protect, restore, manage}},
+		{call([]string{"tenant-admin"}), []string{protect, restore, manage, export}},
+		{call(nil, export), []string{export}},
 		{call([]string{"read-only"}), nil},
 		{call([]string{"auditor"}), nil},
 		{call([]string{"developer"}), nil},

@@ -7,9 +7,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 )
 
-// exportKinds are the kinds of the tenant export of the product: the kernel's and llm-gateway's.
+// exportKinds are the kinds that every tenant export of the product writes: none that needs an option.
 func exportKinds() []tenantexport.Kind {
-	return slices.Concat(tenantexport.Kinds, binaryExportKinds())
+	return slices.DeleteFunc(slices.Concat(tenantexport.Kinds, binaryExportKinds()), func(k tenantexport.Kind) bool { return k.Option != "" })
 }
 
 // binaryExportKinds are the export kinds of the modules of the binary.

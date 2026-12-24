@@ -223,7 +223,11 @@ var policyMutations = map[string]bool{
 var vaultMutations = map[string]bool{
 	"protectTexts": true, "restoreTexts": true, "checkTexts": true, "registerPeople": true, "removePeople": true,
 	"eraseValues": true, "retireScope": true, "configureScope": true, "describeScope": true, "updatePseudonymizationSettings": true,
+	"exportVaultValues": true,
 }
 
-// vaultWithoutAuditRow are those that write no row of the audit log: protect counts, check and describe read.
-var vaultWithoutAuditRow = map[string]bool{"protectTexts": true, "checkTexts": true, "describeScope": true}
+// vaultWithoutAuditRow are those that write no row of the audit log: protect counts, check and describe read. The
+// export of the values is here too, although it writes rows: its answer is a stream, which a failed row cuts instead
+// of answering 500 (test/pseudonymization TestExportVaultValuesAudit).
+var vaultWithoutAuditRow = map[string]bool{"protectTexts": true, "checkTexts": true, "describeScope": true,
+	"exportVaultValues": true}

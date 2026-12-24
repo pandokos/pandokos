@@ -19,6 +19,11 @@ func allKinds() []tenantexport.Kind {
 	return kinds
 }
 
+// always are the kinds that every export writes.
+func always() []tenantexport.Kind {
+	return slices.DeleteFunc(allKinds(), func(k tenantexport.Kind) bool { return k.Option != "" })
+}
+
 // TestWriteFailsClosed: v0.4 always wrote its sixteen files; an empty list of kinds, or one that lacks a kind of
 // the kernel, is refused before anything is written, not exported as a valid-looking bundle of fewer files.
 func TestWriteFailsClosed(t *testing.T) {

@@ -204,6 +204,7 @@ func (s *scenario) tenant(t Tenant) {
 		s.ok(t, http.MethodGet, sub, nil, nil, nil)
 	}
 
+	var both []Value
 	for i, set := range sets {
 		scope, person := names[i], random("p-")
 		s.p.People = append(s.p.People, person)
@@ -244,6 +245,9 @@ func (s *scenario) tenant(t Tenant) {
 		s.ok(t, http.MethodPost, "/check", object{"scope": scope, "texts": []string{out[0] + " " + set.Value(Name).Text}}, nil, nil)
 		s.ok(t, http.MethodPost, "/scopes/describe", object{"scope": scope}, nil, nil)
 		s.ok(t, http.MethodGet, "/scopes", nil, nil, nil)
+		// The values of a scope, read whole: every one of its own, and no other.
+		both = append(both, own...)
+		s.ok(t, http.MethodPost, "/values/export", object{"scopes": []string{scope}}, own, nil)
 		if i == 0 {
 			s.commands(t, scope, set)
 			s.wrong(t, scope, person, set)
@@ -257,6 +261,8 @@ func (s *scenario) tenant(t Tenant) {
 			s.ok(t, http.MethodPost, "/scopes/retire", object{"scope": scope, "into": into}, nil, nil)
 		}
 	}
+	// Every scope of the tenant: what is left of its values, and no value of another tenant.
+	s.ok(t, http.MethodPost, "/values/export", object{}, both, nil)
 }
 
 func (s *scenario) scopes(names ...string) {
@@ -323,6 +329,8 @@ func (s *scenario) wrong(t Tenant, scope, person string, set Set) {
 		{"/scopes/retire", object{"scope": scope, "into": name}},
 		{"/scopes/configure", object{"scope": scope, "restore": name}},
 		{"/scopes/describe", object{"scope": person + " " + name}},
+		{"/values/export", object{"scopes": []string{name}}},
+		{"/values/export", object{"scopes": []string{scope}, unknown: phone}},
 	} {
 		s.refused(t, http.MethodPost, base+bad.sub, bad.body, nil)
 	}
