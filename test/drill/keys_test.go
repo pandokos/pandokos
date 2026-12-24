@@ -39,6 +39,12 @@ func recoverAndServe(t *testing.T, r *Restored, lost []string, affected []string
 			t.Errorf("tenant %s is served with a credential that the lost key sealed", name)
 		}
 		fresh := r.EnterCredential(name)
+		// The content of the default policy was sealed under the lost key: what it protected is not known, and nothing
+		// is forwarded until it is written again.
+		if status, seen := r.Call(name); status != 503 || seen != "" {
+			t.Errorf("tenant %s under a policy whose content is lost: %d (credential %q), want 503 and no call to the provider", name, status, seen)
+		}
+		r.WritePolicyAgain(name)
 		if status, seen := r.Call(name); status != 200 || seen != Fingerprint(fresh) {
 			t.Errorf("tenant %s after entering a credential again: %d (credential %q), want 200 and the new one", name, status, seen)
 		}

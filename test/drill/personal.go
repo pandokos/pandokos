@@ -31,6 +31,8 @@ type drillVault struct {
 	// scope and person are the name of the scope of the drill and the identifier of its person. The product keeps both
 	// in clear: they have the shape of personal values, and are not among the planted ones.
 	scope, person string
+	// policy is the document of the default policy, which its owner keeps outside the product.
+	policy map[string]any
 	// values are the planted values of the scope of the drill.
 	values []personal.Value
 	// text is a text of the person and of the other values, as given and as protected.
@@ -55,14 +57,15 @@ func (w *World) addVault(name string) {
 	of := func(k personal.Kind) string { return set.Value(k).Text }
 	w.recognizer.Know(of(personal.Unknown), of(personal.Address))
 
-	w.mustCLI(tn.AdminKeyFile, "pseudonymization", "policy", "apply", "--tenant", tn.ID, "--file", w.requestFile(map[string]any{
+	d.policy = map[string]any{
 		"name": drillPolicy, "default": true,
 		// The calls of the drill name no scope.
 		"scope_required": false,
 		"patterns":       []map[string]any{{"label": "PRACTICE", "expression": set.Literal + "-[0-9]{6}"}},
 		"terms":          []map[string]any{{"label": "PROJECT", "values": []string{of(personal.Term)}}},
 		"allow":          []string{of(personal.Allowed)},
-	}))
+	}
+	w.mustCLI(tn.AdminKeyFile, "pseudonymization", "policy", "apply", "--tenant", tn.ID, "--file", w.requestFile(d.policy))
 	d.Call(nil, map[string]any{"scope": d.scope, "people": []map[string]any{{"id": d.person,
 		"names": []map[string]any{{"text": of(personal.Name)}}, "phones": []string{of(personal.Phone)},
 		"emails": []string{of(personal.Email)},
@@ -186,4 +189,13 @@ func (w *World) requestFile(body any) string {
 		w.T.Fatal(err)
 	}
 	return path
+}
+
+// WritePolicyAgain writes the default policy of the tenant again from the document its owner kept, as after the loss of
+// the key that sealed its content.
+func (r *Restored) WritePolicyAgain(tenant string) {
+	r.W.T.Helper()
+	w := r.W
+	tn := w.Tenants[tenant]
+	w.mustCLIOn(r.mustProc(), tn.AdminKeyFile, "pseudonymization", "policy", "apply", "--tenant", tn.ID, "--file", w.requestFile(w.vaults[tenant].policy))
 }

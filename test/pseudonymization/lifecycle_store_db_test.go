@@ -188,9 +188,10 @@ func TestRetentionOfASuspendedTenant(t *testing.T) {
 	if len(log.Find(t, "pseudonymization retention failing")) > 0 {
 		t.Error("the retention failed")
 	}
-	for _, value := range []string{"Mario", "Rossi", "contact-1", "person-1", "333"} {
+	// The number whole, as given and as kept: three digits of it alone are found in the times of the lines.
+	for _, value := range []string{"Mario", "Rossi", "contact-1", "person-1", "333 000 1122", "3330001122"} {
 		if strings.Contains(log.String(), value) {
-			t.Error("a line of the job holds a value or a name")
+			t.Errorf("a line of the job holds the value or the name %q:\n%s", value, log.String())
 		}
 	}
 }
