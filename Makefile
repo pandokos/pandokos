@@ -183,6 +183,7 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/kernel/authz/ -run '^$$' -fuzz '^FuzzEffective$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/credentialbroker/call/ -run '^$$' -fuzz '^FuzzTarget$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/credentialbroker/call/ -run '^$$' -fuzz '^FuzzParseReturn$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/pseudonymization/policy/ -run '^$$' -fuzz '^FuzzExpression$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/vault/ -run '^$$' -fuzz '^FuzzTransitAnswer$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/llmgateway/limits/ -run '^$$' -fuzz '^FuzzDecodeStoreReply$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/llmgateway/limits/ -run '^$$' -fuzz '^FuzzDecodeLoadRequest$$' -fuzztime $(FUZZTIME)
