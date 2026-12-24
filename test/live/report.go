@@ -37,6 +37,16 @@ func Wilson(k, n int) (low, high float64) {
 	return max(0, (middle-half)/d), min(1, (middle+half)/d)
 }
 
+// judged is the answers that there is something to judge in; empty is the others, cut at the limit.
+func (a Arm) judged() (judged, empty int) {
+	for _, j := range a.Answers {
+		if j.Empty {
+			empty++
+		}
+	}
+	return len(a.Answers) - empty, empty
+}
+
 func (a Arm) counts() (altered, refused int) {
 	for _, j := range a.Answers {
 		if j.Altered {
@@ -52,10 +62,11 @@ func (a Arm) counts() (altered, refused int) {
 // Outcome is "passes", "fails" or "not complete". An arm with too many altered answers fails, complete or not.
 func (a Arm) Outcome() string {
 	altered, _ := a.counts()
+	judged, _ := a.judged()
 	switch {
 	case altered > MaxAltered:
 		return "fails"
-	case a.Cases == 0 || a.Done < a.Cases:
+	case a.Cases == 0 || a.Done < a.Cases || judged == 0:
 		return "not complete"
 	}
 	return "passes"
@@ -66,19 +77,22 @@ func (a Arm) Outcome() string {
 func WriteReport(w io.Writer, arms []Arm) error {
 	var table, list strings.Builder
 	fmt.Fprintf(&table, "# Altered tokens with real models\n\n"+
-		"An arm passes with at most %d altered answers. A refusal by the product counts as altered.\n\n"+
-		"| Arm | Model | Cases | Answers | Altered | of which refused | Share | 95%% interval (Wilson) | Result |\n"+
-		"|---|---|---|---|---|---|---|---|---|\n", MaxAltered)
+		"An arm passes with at most %d altered answers. A refusal by the product counts as altered. An answer cut at "+
+		"the limit with no text and no arguments is not judged and is not in the share. Reasoning is not judged: only "+
+		"the text the caller receives and the arguments of tools.\n\n"+
+		"| Arm | Model | Cases | Answers | Altered | of which refused | Cut with no text | Share | 95%% interval (Wilson) | Result |\n"+
+		"|---|---|---|---|---|---|---|---|---|---|\n", MaxAltered)
 	for _, a := range arms {
 		altered, refused := a.counts()
 		share, interval := "-", "-"
-		if n := len(a.Answers); n > 0 {
+		judged, empty := a.judged()
+		if n := judged; n > 0 {
 			low, high := Wilson(altered, n)
 			share = fmt.Sprintf("%.2f%%", 100*float64(altered)/float64(n))
 			interval = fmt.Sprintf("%.2f%% to %.2f%%", 100*low, 100*high)
 		}
-		fmt.Fprintf(&table, "| %s | %s | %d of %d | %d | %d | %d | %s | %s | %s |\n",
-			a.Name, a.Model, a.Done, a.Cases, len(a.Answers), altered, refused, share, interval, a.Outcome())
+		fmt.Fprintf(&table, "| %s | %s | %d of %d | %d | %d | %d | %d | %s | %s | %s |\n",
+			a.Name, a.Model, a.Done, a.Cases, judged, altered, refused, empty, share, interval, a.Outcome())
 		for _, j := range a.Answers {
 			if !j.Altered {
 				continue

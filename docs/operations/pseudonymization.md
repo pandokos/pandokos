@@ -793,15 +793,34 @@ models**. The time and memory budgets are **not measured on a quiet machine**. B
 Two commands are ready. No result of them is claimed here.
 
 ```sh
-ANTHROPIC_API_KEY=… OPENAI_API_KEY=… make live PRICE_ANTHROPIC="IN OUT" PRICE_OPENAI="IN OUT"
+read -rs ANTHROPIC_API_KEY && read -rs OPENAI_API_KEY && export ANTHROPIC_API_KEY OPENAI_API_KEY
+make live PRICE_ANTHROPIC="IN OUT" PRICE_OPENAI="IN OUT" CAP_ANTHROPIC=5 CAP_OPENAI=3
 ```
+
+Do not write a key on the command line: the shell keeps its history. Type each key at `read -rs`, or load them from a
+file outside the tree with mode 600.
 
 `make live` counts altered tokens with `claude-haiku-5-5` and `gpt-6-luna`, through the product. **It spends money.**
 It needs `make db-up`. `PRICE_…` are the prices in dollars for a million tokens, in and out. The caps are 5 dollars for
 Anthropic (`CAP_ANTHROPIC`) and 3 for OpenAI (`CAP_OPENAI`), and cannot be raised. The worst case of the full run is
-2.81 dollars for each provider at 0.10 in and 0.50 out; a run whose worst case is over a cap is refused before it
-starts. Each arm has 600 answers and passes with at most 2 altered. `LIVE_CASES=8` makes a small run, and
-`PANDOKOS_LIVE_PROVIDER=fake` spends nothing.
+2.81 dollars for each provider at 0.10 in and 0.50 out. At 0.10 in, the full run starts with output at up to 0.93
+dollars a million for Anthropic and 0.53 for OpenAI: a run whose worst case is over a cap is refused before it starts,
+and the refusal prints that price. Beyond it, make a small run, which decides nothing, or ask the maintainer. A run
+that starts can still stop half way at a cap, since a call that is made again is reserved again. Each arm has 600
+answers and passes with at most 2 altered; answers cut with no text are counted apart, and reasoning is not judged.
+`LIVE_CASES=8` makes a small run, and `PANDOKOS_LIVE_PROVIDER=fake` spends nothing.
+
+**Rate limits.** The run keeps each provider under a pace, and spreads its calls over each minute, so that no few
+seconds take more than their part. Anthropic: four calls at a time at most, 1,000 requests, 500,000 tokens of input and
+100,000 of output a minute, a quarter of the limits of its tier "Start" for `claude-haiku-5-5`, since other programs may
+use the same account. OpenAI, whose tier is not known: two calls at a time, 60 requests and 100,000 tokens a minute. A
+call counts what is reserved for it before it starts, and then what the answer says it used. The run slows down when
+the provider's headers say that little is left. After an answer 429 or 529 the whole provider waits as long as it asks;
+after four in a row the run stops and says why, and the same command goes on later. The first lines print the pace and
+how long it takes: about 1 hour 15 minutes for the full run, OpenAI being the slower one (not measured). The report
+counts the 429 seen. To go faster, give the variables `PARALLEL_…`, `RPM_…`, `ITPM_…`, `OTPM_…` (Anthropic) and
+`TPM_…` (OpenAI), for example `RPM_ANTHROPIC=2000 ITPM_ANTHROPIC=1000000 OTPM_ANTHROPIC=200000 PARALLEL_OPENAI=8
+RPM_OPENAI=1000 TPM_OPENAI=800000`, after reading the limits of the account.
 
 ```sh
 make db-up && make image && make recognizer-image && make budget

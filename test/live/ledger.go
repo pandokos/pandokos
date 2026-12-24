@@ -67,6 +67,7 @@ type Ledger struct {
 	mu             sync.Mutex
 	spent, pending float64
 	stopped        bool
+	used           bool // a call was made in this run or an earlier one
 }
 
 // OpenLedger reads what a provider has already cost in the file at path, which may not exist yet.
@@ -95,6 +96,7 @@ func OpenLedger(path, provider string, cap float64, price Price) (*Ledger, error
 			return nil, fmt.Errorf("%s: line %d is not a line of the ledger: what was spent is not known", path, n)
 		}
 		if e.Provider == provider {
+			l.used = true
 			l.spent += *e.Dollars
 		}
 	}
@@ -103,6 +105,17 @@ func OpenLedger(path, provider string, cap float64, price Price) (*Ledger, error
 
 func (l *Ledger) cost(in, out int) float64 {
 	return (float64(in)*l.price.In + float64(out)*l.price.Out) / 1e6
+}
+
+// Used says that the file held a call of the provider when it was opened.
+func (l *Ledger) Used() bool { return l.used }
+
+// sizes adds up the tokens that the reservations of a list of calls count.
+func (l *Ledger) sizes(calls []Planned) (in, out int) {
+	for _, p := range calls {
+		in, out = in+(p.BodyBytes+1)/2, out+p.OutputLimit
+	}
+	return in, out
 }
 
 // most is the most a call can cost: two bytes a token are fewer than any text of the corpus has.
