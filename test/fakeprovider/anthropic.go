@@ -55,6 +55,8 @@ func (s *Server) handleAnthropic(w http.ResponseWriter, r *http.Request, op stri
 		return
 	}
 	switch req.Model {
+	case ModelTokens:
+		s.tokens(w, r, op, body)
 	case ModelBasic, ModelDetails:
 		s.anthropicAnswer(w, r, stream, "message.json", "message_stream.sse", false)
 	case ModelCache:
