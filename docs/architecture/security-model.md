@@ -213,7 +213,8 @@ administration process reach a second container that receives texts and returns 
 0102](../adr/0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md)). Its
 answer is input, checked whole. It holds no database, key or tenant and writes nothing, and it authenticates
 nobody on loopback and on the container network: whoever reaches the port can have a text analysed and learns
-nothing it did not send. The texts sent to it are those of the direct API of pseudonymization, in clear
+nothing it did not send. The texts sent to it are those of the direct API of pseudonymization and of protected model
+calls, in clear
 ([below](#the-vault-of-pseudonymization)). It needs no outbound connection; in a pod it
 shares Pandokos's network, where the switched-off telemetry of its inference library is what stops it calling
 out.
@@ -713,11 +714,14 @@ The module `pseudonymization` keeps the link between tokens and personal values
 [guide](../operations/pseudonymization.md)). It has no row in the table of threats yet: it is added with the next review
 record, when it has been reviewed.
 
-**The administration role opens the vault.** The direct API is part of the administration API, so the process with that
-role holds personal values in clear: it receives the texts, opens sealed values through its data keys and calls the
+**The administration and gateway roles open the vault.** The direct API is part of the administration API, so the
+process with that role holds personal values in clear: it receives the texts, opens sealed values through its data keys and calls the
 recognizer. It never read a readable secret before: the administration role still cannot select a sealed credential.
 Whoever controls that process, or the database and the key-encryption key, can read every value of every tenant. The
-gateway role has no privilege on the tables of the vault, and the worker role cannot select a sealed value.
+gateway role reads and writes the vault of the tenant of its session, to protect model calls: a compromise of the
+gateway reaches the vault of every tenant, not only the provider credentials. This is the cost of protecting in process
+([ADR 0105](../adr/0105-protection-inside-the-gateway-and-the-restoring-of-answers.md)). The worker role cannot select a
+sealed value.
 
 **Controls.** Forced row-level security on the six tables. Values are sealed under the tenant's data key and found by a
 keyed fingerprint that holds the scope, so two scopes show nothing in common; the token is sealed with its value and
@@ -739,6 +743,30 @@ change that protects less needs `pseudonymization_policy:weaken`; no organizatio
 action has any of the three permissions of policies. Two things weaken without it: whoever can issue keys of an exempt
 or weakly bound account gets its protection, and the operator of the catalogue can change where the provider of an
 exempt model points.
+
+### Protected model calls
+
+For an account with a policy the gateway replaces values with tokens before it forwards, and restores the answer
+([protected model calls](../operations/protected-calls.md),
+[ADR 0105](../adr/0105-protection-inside-the-gateway-and-the-restoring-of-answers.md)). Their rows in the table of threats
+are added with the next review record, when they have been reviewed; the threats are these.
+
+| Threat | What answers it |
+|---|---|
+| A protected call leaves in clear by an error, a retry, a route or a new operation | one step and one body; every failure is a refusal; every operation has a row in a table that a test walks; a gateway without the module's port does not start |
+| A part of a request that the gateway does not know carries text | every string is text unless a table says it is structure; an unknown type is unreadable and refused |
+| A replica of the previous release serves a bound account | policies and bindings cannot be written before the upgrade is declared complete; no rollback after the first binding |
+| A model, or text it was given, makes the gateway reveal a value | only the tokens written into this request are restored; a token the caller typed comes back as typed |
+| A value breaks the arguments of a tool, or arguments arrive half restored | restored as JSON once complete; over the bound the call ends with an error |
+| Reasoning carries a value out, or restoring changes a signed block | reasoning is never changed; readable blocks are searched for known values and patterns |
+| A restoration is not traceable | an audit row with the tokens; a whole answer is not delivered without it |
+| Values reach logs, metrics, traces or the usage record | none holds a text, a token, a scope name or a marker code |
+
+**What stays open.** A name that neither the recognizer nor a list knows leaves in clear, and so does one in a readable
+reasoning block that the scope does not know yet. The definitions of tools, the settings of connectors and the keys of
+documents are not analysed. A caller that may mark chooses, under `analyse: marked`, what is protected. A stream whose
+audit row cannot be written was already delivered. The text of the history that the gateway remembers is kept as a keyed
+hash with positions, never characters.
 
 ## Credentials issued by Pandokos
 

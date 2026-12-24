@@ -2,7 +2,8 @@
 
 The `pseudonymization` module replaces personal values in texts with tokens, such as `<NAME_1>` or `<PHONE_1>`, and puts
 the values back later, for a caller that may see them. A program sends its texts to the administration API, gets them
-back with tokens, sends those wherever it needs, and restores the answer. From release v0.7
+back with tokens, sends those wherever it needs, and restores the answer. The gateway does the same by itself for the
+model calls of an account with a [policy](#14-policies): see [protected model calls](protected-calls.md). From release v0.7
 ([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)).
 
 **Pseudonymized data is still personal data** (GDPR, article 4(5)). The module lowers the risk. It does not remove any
@@ -27,10 +28,10 @@ It does **not**:
   other alphabets are mostly missed. Dates of birth stay in clear. Also not found: a value written percent-encoded (in a
   web address, for example), a value with its label glued to it with no space or punctuation, and a name written
   together with an Arabic or Hebrew prefix;
-- **act on model calls.** The gateway does not pseudonymize. Your program calls the module before and after its own
-  call;
-- **hide anything from the installation.** The administration process reads and opens the vault and sends your texts
-  to the recognizer. Whoever runs Pandokos, its database and its key can read the values;
+- **act on model calls without a policy.** The gateway protects the calls of an account that has one
+  ([protected model calls](protected-calls.md)); the others pass as they are;
+- **hide anything from the installation.** The administration and gateway processes read and open the vault and send
+  your texts to the recognizer. Whoever runs Pandokos, its database and its key can read the values;
 - **separate your programs from one another.** A scope is not an access control. Every account of the tenant with the
   permission can name any scope;
 - **keep a text safe on its way.** Requests and answers hold the texts in clear: use TLS;
@@ -53,8 +54,10 @@ an empty one: every token is unknown. `describe`, `remove`, `erase` and `retire`
 
 ## 3. Setting it up
 
-- **The administration role does the work.** The twenty-one operations are part of the administration API, under
-  `/v1/tenants/{tenant}/pseudonymization`. The gateway role has no access to the vault.
+- **The administration role does the work of the direct API.** The twenty-one operations are part of the administration
+  API, under `/v1/tenants/{tenant}/pseudonymization`. The gateway role reads and writes the vault only to protect model
+  calls.
+- **For protected model calls** the gateway process needs the recognizer too, when a policy lists `name` or `address`.
 - **The recognizer** must be configured for the administration process to find names and addresses
   (`pseudonymization.recognizer.address`, [recognizer guide](recognizer.md)). With the Helm chart,
   `recognizer.enabled` adds the sidecar to the gateway and administration pods (never the worker), so the direct API has
@@ -444,6 +447,11 @@ document cut in half are not guaranteed.
 Protecting is counted and not audited, apart from a similar word. `restore`, `register`, `remove`, `erase`, `retire`
 and the changes of configuration and settings write a row in the tenant's audit log, in the transaction of the change,
 with numbers and counts and never a value or a name of a scope. A restoration that cannot be recorded returns nothing.
+
+A model call that restored tokens writes one row the same way (one for each 200 different tokens), with the request,
+the account, the scope, the operation and the tokens; a whole answer is not delivered without it, and a stream writes it
+at its end. A model call to an exempt model writes one row a day for each account and model, and is refused if it
+cannot. Protecting writes none.
 The retention job writes no audit row.
 
 A restoration writes one audit row (several above 200 different tokens), and the rows of one tenant are written one
@@ -541,7 +549,9 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 | `patterns`, `terms`, `allow` | below | none |
 | `ordinary_words` | `second_sign`, `always` | `second_sign` |
 | `labels` | `en`, `it` | `en` |
-| `unreadable` | `refuse`, `allow`: what a call to a model does with an image or a file; used by the gateway later | `refuse` |
+| `unreadable` | `refuse`, `allow`: what a model call does with an image, a file or a part it cannot read | `refuse` |
+| `analyse` | `all`, `marked`: whether a model call is looked at whole or only in its [marked parts](protected-calls.md#8-protecting-only-what-you-mark); the direct API does not read it | `all` |
+| `scope_required` | `true` or `false`: whether a model call must name a scope | `false` |
 | `exempt_models` | models as `provider/name` | none |
 
 ### The kinds
@@ -640,7 +650,7 @@ their place alone. **An allow value that is a person's name leaves that person i
 
 `ordinary_words: always` replaces a known name that is also an ordinary word without a second sign. `labels` chooses the
 words a model sees (`<NAME_1>` or `<NOME_1>`); changing it starts a provider's prompt cache again, once, and both
-languages are read back. `unreadable` is stored for the gateway.
+languages are read back. `unreadable`, `analyse` and `scope_required` apply to model calls.
 
 An **exempt account** gets what the direct API gives without a policy. Whoever can issue keys of an exempt account, or of one bound
 to a weaker policy, gets that protection without the permission to weaken: this is accepted, and the guard is on who
@@ -661,6 +671,8 @@ it answers `403 weakening_refused`, with the words below, and nothing is written
 | `allow` | there is a new allow value |
 | `ordinary_words` | `always` becomes `second_sign` |
 | `unreadable` | `refuse` becomes `allow` |
+| `analyse` | `all` becomes `marked` |
+| `scope_required` | `true` becomes `false` |
 | `exempt_models` | a new model is exempt |
 | `content_unknown` | a content was lost or cannot be opened, so nothing can be compared |
 
