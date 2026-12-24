@@ -462,6 +462,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Address a name resolved to | `egress.Classify` | `egress.FuzzClassify` |
 | Answer of the recognizer | `recognizer` (the decoding of an answer) | `recognizer.FuzzDecode` |
 | A text to be protected, written by a caller | `rules.Find` | `rules.FuzzFind` |
+| An expression of a tenant's policy of pseudonymization, written by a caller | `policy.Validate`, `policy.Compile` | `policy.FuzzExpression` |
 | A text with tokens in it, or that imitates them, written by a caller or a model | `token.Scan`, `token.ScanBare` | `token.FuzzScan` |
 | A text that holds JSON escapes or documents, written by a caller or a model | `jsontext.Decode` | `jsontext.FuzzDocument` |
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |

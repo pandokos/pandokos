@@ -388,7 +388,7 @@ func TestEffective(t *testing.T) {
 	}{
 		{"union of roles", sa(id(1), tenant.StateActive, []string{perm.RoleInference, authz.RoleTenantAdmin}, nil),
 			[]string{authz.AuditRead, brokerperm.Delete, brokerperm.Read, brokerperm.Rotate, brokerperm.Use, brokerperm.Write, brokerperm.CallRead, perm.CredentialDelete, perm.CredentialRead, perm.CredentialRotate, perm.CredentialUse, perm.CredentialWrite, authz.EventRead, authz.EventDestinationDelete, authz.EventDestinationRead, authz.EventDestinationWrite, authz.IdentityRead, perm.LimitDelete, perm.LimitRead, perm.LimitWrite, authz.MemberRead, authz.MemberWrite, perm.ModelInvoke,
-				perm.ModelRead, perm.ModelRestrict, perm.PriceListDelete, perm.PriceListRead, perm.PriceListWrite, psperm.Manage, psperm.Protect, psperm.Restore, authz.RoleDelete, authz.RoleRead, authz.RoleWrite, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.SubjectMappingDelete, authz.SubjectMappingRead, authz.SubjectMappingWrite,
+				perm.ModelRead, perm.ModelRestrict, perm.PriceListDelete, perm.PriceListRead, perm.PriceListWrite, psperm.Manage, psperm.Protect, psperm.Restore, psperm.PolicyRead, psperm.PolicyWeaken, psperm.PolicyWrite, authz.RoleDelete, authz.RoleRead, authz.RoleWrite, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.SubjectMappingDelete, authz.SubjectMappingRead, authz.SubjectMappingWrite,
 				authz.SupportActionRead, perm.TenantSettingWrite,
 				authz.TokenIssuerRead, perm.UsageRead, authz.VirtualKeyRead, authz.VirtualKeyRevoke, authz.VirtualKeyWrite}},
 		{"scopes intersect", sa(id(1), tenant.StateActive, []string{authz.RoleTenantAdmin}, []string{authz.VirtualKeyRead, "tenant:read", perm.ModelInvoke}),

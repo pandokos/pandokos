@@ -91,7 +91,7 @@ func TestCatalogueAdditions(t *testing.T) {
 			t.Errorf("%s has the resource %s, which a support action or the platform must never reach", p.Name, resourceOf(p.Name))
 		}
 	}
-	if got := authz.TenantPermissions(); len(got) != 46 || !sort.StringsAreSorted(got) {
+	if got := authz.TenantPermissions(); len(got) != 49 || !sort.StringsAreSorted(got) {
 		t.Errorf("TenantPermissions: %d names, sorted %v", len(got), sort.StringsAreSorted(got))
 	}
 }
