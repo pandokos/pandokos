@@ -518,8 +518,8 @@ and the guide say this figure in these words.
 (`recognizer.Limits`, `recognizer/client.go:60`), and `detect.Pipeline.Recognize` asks once
 (`detect/pipeline.go:66`). A call of the gateway does not fit. So `psgateway`:
 
-- **cuts a text over 3,000 characters** at white space into parts that overlap by 400 characters, and keeps of
-  each part the spans that do not touch a cut unless the next part holds them whole: no name of up to 400
+- **cuts a text over 3,000 characters** at white space into parts that overlap by 200 characters, and keeps of
+  each part the spans that do not touch a cut unless the next part holds them whole: no name of up to 200
   characters is lost at a cut (T-2064);
 - **asks in batches** within the three limits, one after the other (**a batch holds at most 3,000 characters, O-33**: A0 found
   that a batch of 60,000 characters takes 35 to 75 s, over `request_timeout` and over the bound of a call);
@@ -1196,8 +1196,7 @@ and the import guard of the repository tests, which gets the new packages.
 - The item types of §6.4 were checked by A1 against the public references of 2026-12-24; what has no row is in
   §6.4 and O-9. The beta `responses` and provider-compatible dialects were not read.
 - No SDK was run against a modified stream: A0 does it before C4.
-- The overlap of 400 characters at a cut is the size of a part of the recognizer (16.1 D-7), not a measurement
-  of this design.
+- The overlap of 200 characters at a cut is reasoned from the length of names and addresses, not measured.
 - The sizes of §4 are estimates from the prototype (2,600 lines with its checks) and from the direct API's handler.
 - 16.3 was not closed: §6.20 of its design is what this design relies on; part A1 checks it again.
 

@@ -364,7 +364,7 @@ func TestEnd(t *testing.T) {
 	}
 	s = begin(t, g, call("", "Zanzibar", "Quokka"))
 	first, second := s.Texts()[0], s.Texts()[1]
-	feed(t, s.NewText(true, false), `{"a":"`+first+" "+strings.Trim(first, "<>")+`"}`)
+	feed(t, s.NewText(true, false), `{"a":"`+first+" "+strings.Trim(first, "<>")+" "+strings.Trim(second, "<>")+`"}`)
 	feed(t, s.NewText(false, true), second) // an echo is not audited
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -373,7 +373,7 @@ func TestEnd(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(v.restored) != 1 || !slices.Equal(v.restored[0], []string{first}) {
+	if len(v.restored) != 1 || !slices.Equal(v.restored[0], []string{second, first}) && !slices.Equal(v.restored[0], []string{first, second}) {
 		t.Errorf("rows %v", v.restored)
 	}
 	if r := s.Report(); r.ValuesProtected != 2 || r.Restored != 1 || r.Bare != 1 {
