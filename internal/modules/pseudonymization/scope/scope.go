@@ -11,6 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/role"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 // The limits of a scope and of a call.
@@ -53,6 +54,9 @@ type Shown struct {
 type Options struct {
 	Restore      canon.Mode
 	SimilarWords bool
+	// Labels is the language of the labels written by one call; empty is English. It is set by the caller of each
+	// call and is in no stored row.
+	Labels token.Language
 }
 
 // State is what a scope holds. The zero State with its Lists is an empty scope. It is filled and changed by Apply

@@ -94,7 +94,7 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 func (c *protecting) word(ref Ref) token.Word {
 	label := ref.Label
 	if ref.Kind != canon.Other {
-		label = token.Label(string(ref.Kind), ref.Kind == canon.Name && c.roleOf(ref) == role.Family)
+		label = token.Label(string(ref.Kind), ref.Kind == canon.Name && c.roleOf(ref) == role.Family, c.s.Options.Labels)
 	}
 	return token.Word{Label: label, Number: ref.Number}
 }
@@ -134,7 +134,7 @@ func (c *protecting) run(view string, run []Found, out []jsontext.Replacement) (
 	}
 	if plain && len(run) <= token.MaxWords {
 		if number, ok := c.s.personNamed(refs); ok {
-			t := token.Token{Person: number}
+			t := token.Token{Person: number, Language: c.s.Options.Labels}
 			for _, ref := range refs {
 				t.Words = append(t.Words, c.word(ref))
 			}
@@ -216,7 +216,7 @@ func (c *protecting) value(view string, f Found, out []jsontext.Replacement) ([]
 		if label = f.Label; !validLabel(label) {
 			return nil, &Error{Code: codeInvalid, Field: "label"}
 		}
-	} else if token.Label(string(f.Kind), false) == "" {
+	} else if token.Label(string(f.Kind), false, c.s.Options.Labels) == "" {
 		return nil, &Error{Code: codeBroken}
 	}
 	written := view[f.Start:f.End]
