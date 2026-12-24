@@ -5,6 +5,7 @@ package pseudonymization_test
 // over raw HTTP and SQL, so that the tests see what a caller and an operator see.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -108,7 +109,11 @@ func (f *fakeRecognizer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	results := []any{}
 	for _, text := range req.Texts {
-		spans := []any{}
+		type found struct {
+			at, end int
+			kind    string
+		}
+		var all []found
 		for _, m := range marks {
 			for from := 0; ; {
 				i := strings.Index(text[from:], m.part)
@@ -116,10 +121,20 @@ func (f *fakeRecognizer) serve(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 				i += from
-				start := utf8.RuneCountInString(text[:i])
-				spans = append(spans, obj{"start": start, "end": start + utf8.RuneCountInString(m.part), "kind": m.kind, "score": 0.9})
+				all = append(all, found{i, i + len(m.part), m.kind})
 				from = i + len(m.part)
 			}
+		}
+		// The spans of an answer are in order and do not overlap: of two marks at one place the longer one counts.
+		slices.SortFunc(all, func(a, b found) int { return cmp.Or(a.at-b.at, b.end-a.end) })
+		spans, last := []any{}, 0
+		for _, x := range all {
+			if x.at < last {
+				continue
+			}
+			last = x.end
+			spans = append(spans, obj{"start": utf8.RuneCountInString(text[:x.at]), "end": utf8.RuneCountInString(text[:x.end]),
+				"kind": x.kind, "score": 0.9})
 		}
 		results = append(results, obj{"spans": spans})
 	}
