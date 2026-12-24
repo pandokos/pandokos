@@ -1140,6 +1140,151 @@
       "pattern": "^[a-z][a-z0-9-]{0,62}$",
       "type": "string"
     },
+    "PseudonymizationBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "exempt": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "policy": {
+          "description": "Absent for an exempt account.",
+          "type": "string"
+        },
+        "service_account": {
+          "$ref": "#/$defs/ID"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service_account",
+        "name",
+        "exempt",
+        "updated_at"
+      ],
+      "type": "object"
+    },
+    "PseudonymizationLabels": {
+      "enum": [
+        "en",
+        "it"
+      ],
+      "type": "string"
+    },
+    "PseudonymizationOrdinaryWords": {
+      "enum": [
+        "second_sign",
+        "always"
+      ],
+      "type": "string"
+    },
+    "PseudonymizationPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_count": {
+          "type": "integer"
+        },
+        "bound_accounts": {
+          "type": "integer"
+        },
+        "content_lost": {
+          "description": "The content was lost with a key: the policy refuses its calls until it is written again.",
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "exempt_models": {
+          "items": {
+            "$ref": "#/$defs/ModelRef"
+          },
+          "type": "array"
+        },
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/PseudonymizationPolicyKind"
+          },
+          "type": "array"
+        },
+        "labels": {
+          "$ref": "#/$defs/PseudonymizationLabels"
+        },
+        "name": {
+          "type": "string"
+        },
+        "ordinary_words": {
+          "$ref": "#/$defs/PseudonymizationOrdinaryWords"
+        },
+        "pattern_count": {
+          "type": "integer"
+        },
+        "term_count": {
+          "type": "integer"
+        },
+        "unreadable": {
+          "$ref": "#/$defs/PseudonymizationUnreadable"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "version": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "default",
+        "kinds",
+        "ordinary_words",
+        "labels",
+        "unreadable",
+        "exempt_models",
+        "pattern_count",
+        "term_count",
+        "allow_count",
+        "content_lost",
+        "version",
+        "bound_accounts",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
+    "PseudonymizationPolicyKind": {
+      "enum": [
+        "email",
+        "phone",
+        "tax_code",
+        "iban",
+        "card",
+        "vat",
+        "name",
+        "address"
+      ],
+      "type": "string"
+    },
+    "PseudonymizationUnreadable": {
+      "enum": [
+        "refuse",
+        "allow"
+      ],
+      "type": "string"
+    },
     "RawObject": {
       "description": "A JSON object passed through as the database holds it.",
       "type": "object"
@@ -1978,6 +2123,12 @@
     "price_list_version": {
       "$ref": "#/$defs/TenantPriceVersion"
     },
+    "pseudonymization_binding": {
+      "$ref": "#/$defs/PseudonymizationBinding"
+    },
+    "pseudonymization_policy": {
+      "$ref": "#/$defs/PseudonymizationPolicy"
+    },
     "role": {
       "$ref": "#/$defs/Role"
     },
@@ -2077,7 +2228,9 @@
               "usage_record",
               "audit_event",
               "connection",
-              "connection_call"
+              "connection_call",
+              "pseudonymization_policy",
+              "pseudonymization_binding"
             ]
           },
           "name": {

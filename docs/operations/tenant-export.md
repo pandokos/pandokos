@@ -13,7 +13,8 @@ which keeps the identifiers, the keys and the audit chain and is an operator's t
 ## 1. Who runs it
 
 The tenant runs it, with a key or a session that holds **every read permission** of the tenant (the
-`owner` role does), `connection:read` and `connection_call:read` among them, even when the tenant has no connection. It reads the administration API only, so it holds what the tenant may read and nothing
+`owner` role does), `connection:read`, `connection_call:read` and `pseudonymization_policy:read` among them, even when
+the tenant has no connection or no policy. It reads the administration API only, so it holds what the tenant may read and nothing
 else: no secret of a credential (VLT-04), no secret of a key, no password hash, no session token, nothing of
 another tenant. The platform cannot make the export for a tenant, because the platform reads no usage
 ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)), and a suspended tenant reads nothing (TEN-10): **take
@@ -50,6 +51,8 @@ mode 0600.
 | `members.ndjson`, `roles.ndjson`, `support_actions.ndjson` | members with their roles, custom roles, support actions | `listMembers`, `listRoles`, `listSupportActions` |
 | `connections.ndjson` | the connections of the credential broker with their access lists, and the metadata of the credential and of the grant: never a secret or a ciphertext | `listConnections` |
 | `connection_calls.ndjson` | every record of a brokered call that the retention kept, newest first | `listConnectionCalls` |
+| `pseudonymization_policies.ndjson` | the policies of pseudonymization without their content: name, kinds, settings, exempt models, the counts of patterns, terms and allowed values, version, the number of bound accounts | `listPolicies` |
+| `pseudonymization_bindings.ndjson` | the service accounts that are bound to a policy or exempt | `listPolicyBindings` |
 | `usage_records.ndjson` | the ledger, oldest first (`certificate_bound` is absent for a request that was not authenticated by a token) | `exportUsageRecords`, in windows of 31 days from `--usage-from` (default 60 months ago) to the time of the export |
 | `audit_events.ndjson` | the audit log from its anchor to the head named in the manifest | `getAuditHead`, `exportAuditEvents` |
 
@@ -58,6 +61,13 @@ so a copy can be checked with `sha256sum`. The usage file holds the caller metad
 their costs, and the audit file the actors and details of the log: **neither is protected once saved**.
 Keep the export where you keep the tenant's other records. The head in the manifest lets you verify the
 log later: `pandokos audit verify --file audit_events.ndjson --expect-head <hash>` ([audit guide](audit.md)).
+
+**Pseudonymization.** The vault is not in the export. Texts that hold tokens can be read only while the tenant exists:
+restore them with `restoreTexts` before a deletion. The content of a policy (its patterns, terms and allow list) is not
+in the export either: it can hold personal data, and it leaves with the declarative export, `pandokos export`, run by a
+caller that may write policies ([declarative guide](declarative.md)). Use the command of the server's version: the
+command of v0.7 against a server of v0.6 fails, because `listPolicies` answers `404` and an export is whole or is not
+made.
 
 ## 3. The schema
 

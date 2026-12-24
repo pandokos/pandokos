@@ -30,6 +30,7 @@ var listKinds = map[string]string{
 	"virtual_key": "listVirtualKeys", "credential": "listCredentials", "token_issuer": "listTokenIssuers",
 	"subject_mapping": "listSubjectMappings", "platform_issuer": "listTenantPlatformIssuers", "limit": "listLimits", "platform_limit": "listTenantOrganizationLimits",
 	"limit_event": "listLimitEvents", "price_list_version": "listPriceListVersions", "member": "listMembers", "role": "listRoles", "support_action": "listSupportActions",
+	"pseudonymization_policy": "listPolicies", "pseudonymization_binding": "listPolicyBindings",
 }
 
 // fakeAPI answers the reads of an export from canned data, as the administration API would: pages of
