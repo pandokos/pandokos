@@ -241,11 +241,15 @@ const inTokens = `<\_`
 
 func (w *AnswerWalk) text(v JSONValue, kind TextKind, echo bool) {
 	raw := w.body[v.Start:v.End]
-	if w.err != nil || len(raw) == 2 || kind == Prose && !bytes.ContainsAny(raw, inTokens) {
+	in := inTokens
+	if echo { // where a token without its brackets is the caller's own word
+		in = `<\`
+	}
+	if w.err != nil || len(raw) == 2 || kind == Prose && !bytes.ContainsAny(raw, in) {
 		return
 	}
 	s := decodeJSONString(raw)
-	if kind == Prose && !strings.ContainsAny(s, inTokens) {
+	if kind == Prose && !strings.ContainsAny(s, in) {
 		return
 	}
 	out, err := WholeText(w.NewText(kind, echo), s)
