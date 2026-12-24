@@ -63,9 +63,38 @@ an empty one: every token is unknown. `describe`, `remove`, `erase` and `retire`
   declared are replaced. **A name nobody declared stays in clear.** With the default, `detect: all`, a recognizer that
   is not configured, does not answer or answers wrongly refuses the whole call: no text comes back and nothing is
   written. There is no setting that continues in clear.
+- **Size the recognizer for the calls you send.** A call with names asks it once, for all the texts, and waits
+  `pseudonymization.recognizer.request_timeout`, 10 s by default. On a recognizer held to **one core**, 60,000 characters
+  did not end in that time: plain Italian with no policy, a base64 blob, and also a single base64 text of 20,000
+  characters ([figures](#what-a-long-call-costs-the-recognizer)).
 - **After an upgrade** from an earlier release every operation answers `409 upgrade_pending` until you run
   `pandokos upgrade complete` ([upgrade guide](upgrade.md)).
 - **A suspended tenant** is refused with `403 tenant_suspended`, as everywhere.
+
+### What a long call costs the recognizer
+
+Measured on 2026-12-24 through `protect`, on a virtual machine of 4 cores with a load between 2.8 and 3.1, the
+recognizer held to one core (one thread):
+
+| Call | Result |
+|---|---|
+| 60,000 characters of plain Italian, no policy | `504` after 9.9 s |
+| 60,000 characters of base64, no policy, and under a policy of every kind | `504` after 10.0 s |
+| 20,000 characters of base64, under a policy of every kind | `504` after 9.9 s |
+| 60,000 characters of base64, under a policy **without** names (the recognizer is not asked) | `200` in 18 ms |
+
+The caller gets `504 recognizer_timeout`, no text and nothing is written; repeating the same call gives the same answer.
+What to change:
+
+- **Send less text in a call.** It is the one change that needs nothing else.
+- **Give the recognizer more cores** (`RECOGNIZER_THREADS`, in the chart `recognizer.env`, with the CPU of the pod).
+  Two are not enough for the largest call by themselves: on 2 cores the
+  [recognizer guide](recognizer.md#figures-measured-at-the-closing-of-the-sprint) measured 15,000 characters of prose in
+  5.5 to 6.7 s; in proportion, 60,000 would take over 20 s (not measured). Text of many tokens is far slower.
+- **Raise `pseudonymization.recognizer.request_timeout`** (`PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_REQUEST_TIMEOUT`).
+  An operation as a whole ends after 30 s (`503 unavailable`), so a longer timeout changes nothing.
+- **More replicas** of the recognizer (in the chart, of the pods that carry it) serve more callers at once. They do not
+  make one call faster: a call is one request, to one recognizer.
 
 ### Permissions
 
