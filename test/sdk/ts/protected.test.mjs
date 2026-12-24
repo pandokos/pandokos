@@ -14,8 +14,8 @@ assert.ok(KEY && NAME && EMAIL, "the harness did not pass the protected account"
 const MODEL = "fake-tokens";
 const QUESTION = `Sono ${NAME}. Scrivetemi a ${EMAIL}.`;
 const RESTORED = `Seen: ${NAME} and ${EMAIL} end.`;
-const LEFT = ["<PROJECT_7>", "<NAME_1001>"];
-const RESTORED_WITH_LEFT = `Seen: ${NAME} and ${EMAIL} and ${LEFT[0]} and ${LEFT[1]} end.`;
+const LEFT = ["<PROJECT_7>", "<NAME_1001>", "<name 5>"];
+const RESTORED_WITH_LEFT = `Seen: ${NAME} and ${EMAIL} and ${LEFT[0]} and ${LEFT[1]} and ${LEFT[2]} end.`;
 // The cut is at every position of the address's token; its shorter neighbour is cut with it.
 const CONTROLS = ["", "chars", "spaces", "bare", ...Array.from({ length: "<EMAIL_1>".length - 1 }, (_, i) => `cut=${i + 1}`)];
 

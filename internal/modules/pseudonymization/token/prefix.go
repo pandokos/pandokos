@@ -26,23 +26,28 @@ func Viable(s string) bool {
 	if i < 0 {
 		return false
 	}
-	if r := reserved[first.Label]; r.kind == "person" && i < len(s) && s[i] == ':' {
+	words := 0 // those that another may follow
+	switch {
+	case reserved[first.Label].kind == "person" && i < len(s) && s[i] == ':':
 		if _, i, open = wordStart(s, i+1); open {
 			return true
 		}
 		if i < 0 {
 			return false
 		}
-		for words := 1; words < MaxWords && i < len(s) && s[i] == ' '; words++ {
-			_, next, open := wordStart(s, i+1)
-			if open {
-				return true
-			}
-			if next < 0 {
-				break
-			}
-			i = next
+		words = 1
+	case nameWord(first):
+		words = 1
+	}
+	for person := !nameWord(first); words > 0 && words < MaxWords && i < len(s) && s[i] == ' '; words++ {
+		w, next, open := wordStart(s, i+1)
+		if open {
+			return true
 		}
+		if next < 0 || !person && !nameWord(w) {
+			break
+		}
+		i = next
 	}
 	return spaces(s, i) == len(s)
 }

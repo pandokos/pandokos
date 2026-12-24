@@ -57,6 +57,12 @@ func TestGrammar(t *testing.T) {
 		{"<PERSONA_4:NOME_1 COGNOME_2>", 4, []token.Word{word("NOME", 1), word("COGNOME", 2)}},
 		{"<PERSON_7:" + eight + ">", 7, []token.Word{word("NAME", 1), word("NAME", 1), word("NAME", 1), word("NAME", 1),
 			word("NAME", 1), word("NAME", 1), word("NAME", 1), word("NAME", 1)}},
+		// Name words that stand together without a person, of one language or both.
+		{"<NOME_5 COGNOME_6>", 0, []token.Word{word("NOME", 5), word("COGNOME", 6)}},
+		{"< NAME_1 SURNAME_2  >", 0, []token.Word{word("NAME", 1), word("SURNAME", 2)}},
+		{"<NOME_5 SURNAME_6 NAME_7>", 0, []token.Word{word("NOME", 5), word("SURNAME", 6), word("NAME", 7)}},
+		{"<" + eight + ">", 0, []token.Word{word("NAME", 1), word("NAME", 1), word("NAME", 1), word("NAME", 1),
+			word("NAME", 1), word("NAME", 1), word("NAME", 1), word("NAME", 1)}},
 	} {
 		got, ok := whole(c.text)
 		if !ok {
@@ -81,7 +87,11 @@ func TestGrammar(t *testing.T) {
 		"<NAME_0>", "<NAME_01>", "<NAME_1234567>", "<A_1>", "<ABCDEFGHIJKLMNOPQ_1>", "<name_1>", "<Name_1>",
 		"<NAME 1>", "<NAME-1>", "<NAME__1>", "<NAME_1", "NAME_1>", "<\tNAME_1>", "<NAME_1\n>",
 		"<PERSON_3: NAME_1>", "<PERSON_3 NAME_1>", "<PERSON_3:NAME_1  SURNAME_2>", "<PERSON_3:NAME_1,SURNAME_2>",
-		"<NAME_1 SURNAME_2>", "<NAME_3:SURNAME_2>", "<PERSON_3:" + eight + " NAME_1>",
+		"<NAME_3:SURNAME_2>", "<PERSON_3:" + eight + " NAME_1>", "<" + eight + " NAME_1>",
+		// Without a person only name words stand together.
+		"<NOME_5 TELEFONO_2>", "<TELEFONO_2 NOME_5>", "<BADGE_1 NAME_2>", "<NAME_1 BADGE_2>", "<NAME_1 PERSON_2>",
+		"<NAME_1 SURNAME_2 PHONE_3>", "<NAME_1  SURNAME_2>", "<NAME_1,SURNAME_2>", "<NAME_1 SURNAME_2,>",
+		"<NAME_1" + strings.Repeat(" ", 104) + "SURNAME_2>",
 	} {
 		for _, s := range token.Scan(text, near) {
 			if !s.Near {
@@ -90,11 +100,31 @@ func TestGrammar(t *testing.T) {
 		}
 	}
 
+	// A mixed one is a near miss over all of it, so that it is reported.
+	for i, text := range []string{"<NOME_5 TELEFONO_2>", "<NAME_1 SURNAME_2 PHONE_3>", "<TELEFONO_2 NOME_5>"} {
+		if s := token.Scan(text, near); len(s) != 1 || !s[0].Near || s[0].Start != 0 || s[0].End != len(text) {
+			t.Errorf("mixed case %d: %d spans, want one near miss over the whole", i, len(s))
+		}
+	}
+
 	// Positions are bytes, in a text with characters of several bytes, and two tokens side by side are two.
 	text := "è <NAME_1><SURNAME_2>, città"
 	got := token.Scan(text, near)
 	if len(got) != 2 || got[0].Start != 3 || got[0].End != 11 || got[1].Start != 11 || got[1].End != 22 {
 		t.Errorf("two tokens side by side: %v", got)
+	}
+}
+
+// The longest token is read with words and no person too.
+func TestLongestJoined(t *testing.T) {
+	padded := func(n int) string {
+		return "<NAME_1" + " SURNAME_2" + strings.Repeat(" ", n-len("<NAME_1 SURNAME_2>")) + ">"
+	}
+	if got, ok := whole(padded(token.MaxLen)); !ok || len(got.Token.Words) != 2 {
+		t.Error("a token of 120 characters and two words is not read")
+	}
+	if _, ok := whole(padded(token.MaxLen + 1)); ok {
+		t.Error("a token of 121 characters is read")
 	}
 }
 

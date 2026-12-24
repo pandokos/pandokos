@@ -14,6 +14,7 @@ func FuzzScan(f *testing.F) {
 		"", "<", ">", "<<>>", "<NAME_1>", "< NAME_5 >", "<PERSON_3:NAME_1 SURNAME_2>", "<PERSON_3: NAME_1>",
 		"<name 5>", "<h1>ciao</h1>", "<name@example.com>", "a < b > c", "<NAME_1><NAME_2>", "<<NAME_1>>",
 		"<PERSON_3:NAME_1 ", "NAME_5", "<NAME_" + strings.Repeat("9", 200) + ">", "<" + strings.Repeat(" ", 200),
+		"<NOME_5 COGNOME_6>", "< NAME_1 SURNAME_2 >", "<NOME_5 TELEFONO_2>", "<NAME_1 SURNAME_2 ",
 		"è\x00<TEXT_1>\xff", "\\u003cNAME_1\\u003e",
 	} {
 		f.Add(s)
