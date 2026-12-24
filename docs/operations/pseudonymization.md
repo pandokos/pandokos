@@ -35,6 +35,10 @@ It does **not**:
   your texts to the recognizer. Whoever runs Pandokos, its database and its key can read the values;
 - **separate your programs from one another.** A scope is not an access control. Every account of the tenant with the
   permission can name any scope;
+- **hide from an account that may protect whether a scope holds a value it can guess.** A value keeps its token, so a
+  caller with `pseudonymization:protect` that sends guesses with `detect: known` learns which of them the scope already
+  holds and, with similar words on, which are one typing slip from a value it holds. It is told no value it did not
+  know. A call that only finds known values writes no audit row;
 - **keep a text safe on its way.** Requests and answers hold the texts in clear: use TLS;
 - **recognise a value inside an identifier**, such as a name in a file name ("rossi_mario.pdf").
 
@@ -111,8 +115,10 @@ What to change:
 
 The permissions of [policies](#14-policies) are apart.
 
-Give a program `pseudonymization-user` to protect texts. To let it restore or erase, make a
-[custom role](roles.md#2-custom-roles): that is a decision you take knowingly.
+Give a program `pseudonymization-user` to protect texts. It restores nothing, but it can learn whether a value it
+already guesses is in a scope
+([what the module does not protect from](#1-what-it-does-and-what-it-does-not-protect-from)). To let it restore or
+erase, make a [custom role](roles.md#2-custom-roles): that is a decision you take knowingly.
 
 ## 4. The operations
 
@@ -787,14 +793,19 @@ again, which needs the permission to weaken). Writing a policy with `name` where
 | Exempt models | 50 exempt models, `provider/name` | `400 invalid_request` |
 | A label | 2 to 16 capital letters, not reserved | `400 invalid_request` |
 | The body of a write | 1048576 bytes | `413 request_too_large` |
-| Compiled size of the expressions times the characters of every reading of the texts of a call | 36,000,000 | `400 invalid_request`, field `texts` |
+| Compiled size of the expressions times the characters of every reading of the texts of a call of the direct API; of each text in a protected model call | 36,000,000 | `400 invalid_request`, field `texts` |
 
 **Texts full of backslashes.** A text with backslashes is read up to three times (decoded, once more decoded, as
-written), and the expressions of the policy run over each reading. A call whose compiled instructions times the
+written), and the expressions of the policy run over each reading. A call of the direct API whose compiled instructions times the
 characters of all the readings pass 36,000,000 is refused: no text comes back, nothing is written and the recognizer is
 not asked. Only a policy of more than 200 instructions can be refused so, and only for texts with backslashes (a
 document inside a string, Windows paths); the three examples above are together over 200. Send less text in a call, or
 make the expressions smaller.
+
+**In a protected model call the bound is for each text, not for the call**, so that a conversation that passed once is
+not refused for its history. A call of many large texts under a policy with many expressions can keep a CPU of the
+gateway busy for some seconds: the other bounds are 1,000,000 characters and `protect_timeout` (20 s), and tenants take
+no turns for the expressions.
 
 **A caller can fill a scope.** The patterns make an entry of every invented e-mail address, and a scope holds 10,000
 entries, so a caller that may protect can close a scope of its own tenant to new values (`scope_limit_reached`). The way

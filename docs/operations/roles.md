@@ -51,7 +51,7 @@ guide](connections.md#5b-oversight-by-the-platform-and-by-an-organization)).
 | `inference` | tenant | Calls models: `model:invoke` and `credential:use`. A workload role; a person cannot hold it |
 | `read-only` | tenant | Every tenant permission whose action is `read` |
 | `connection-user` | tenant | Calls external APIs through the connections that admit the account: `connection:use`. A workload role; a person cannot hold it |
-| `pseudonymization-user` | tenant | Protects texts and registers the people in them: `pseudonymization:protect`. It restores and erases nothing. A workload role; a person cannot hold it |
+| `pseudonymization-user` | tenant | Protects texts and registers the people in them: `pseudonymization:protect`. It restores and erases nothing, but can learn whether a value it already guesses is in a scope ([guide](pseudonymization.md#1-what-it-does-and-what-it-does-not-protect-from)). A workload role; a person cannot hold it |
 | `platform-admin` | platform | Administers the installation: every platform permission |
 | `platform-auditor` | platform | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions, the platform's audit log (`platform_audit:read`) and the usage totals per organization (`platform_usage:read`); reads no credential of a tenant and no usage of a tenant |
 | `organization-admin` | organization | Administers one organization: every permission of the organization scope. Held by keys of the organization (`pdk_o…`) only |
