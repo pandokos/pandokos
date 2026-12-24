@@ -170,7 +170,7 @@ func messagesTable() family.Table {
 	return family.NewTable(rows{
 		"model": word,
 		"messages": family.List(family.Object(rows{
-			"role": word, "content": content,
+			"role": word, "content": content, "name": family.ParticipantName("messages[].name"),
 		})),
 		"system": content,
 		// The keys are structure, every value is text, the identifier of a user included.

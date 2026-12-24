@@ -43,8 +43,14 @@ type RequestTexts struct {
 	KeptAtProvider bool     // the request points at text that the provider holds
 	Reasoning      bool     // any reasoning block
 	Searched       []string // readable reasoning: never changed, searched
-	Fallbacks      bool     // the request lets other models than the one it names answer
+	Identifiers    []Identifier
+	Fallbacks      bool // the request lets other models than the one it names answer
 }
+
+// Identifier is a value that names somebody or something and cannot be replaced, because a provider takes no
+// token there: it is sent as it is, and searched. Member says where it was found, as the table writes it: it is
+// never text of the caller.
+type Identifier struct{ Member, Value string }
 
 // ErrNotProtectable is wrapped by every error of Texts and WithTexts. A body that gives it must not be sent by a
 // call that needs protection.
@@ -59,23 +65,26 @@ func (e unprotectable) Unwrap() error { return ErrNotProtectable }
 type ruleKind uint8
 
 const (
-	ruleOpen       ruleKind = iota // no row: every string is text
-	ruleWord                       // a word of a list, an identifier or an opaque value: a single value, kept
-	ruleDefinition                 // a definition, kept whole and never read
-	ruleText                       // a text is expected
-	ruleTexts                      // a text or an array of texts
-	ruleDocument                   // the arguments of a tool: a string or an object
-	ruleObject                     // an object with rows for some of its members
-	ruleList                       // an array
-	ruleMap                        // an object whose keys the caller chooses
-	ruleParts                      // a text, or parts or items told apart by their type
-	ruleReasoning                  // a reasoning block
+	ruleOpen        ruleKind = iota // no row: every string is text
+	ruleWord                        // a word of a list, an identifier or an opaque value: a single value, kept
+	ruleDefinition                  // a definition, kept whole and never read
+	ruleText                        // a text is expected
+	ruleTexts                       // a text or an array of texts
+	ruleDocument                    // the arguments of a tool: a string or an object
+	ruleObject                      // an object with rows for some of its members
+	ruleList                        // an array
+	ruleMap                         // an object whose keys the caller chooses
+	ruleParts                       // a text, or parts or items told apart by their type
+	ruleReasoning                   // a reasoning block
+	ruleIdentifier                  // a value that is searched and never changed
+	ruleParticipant                 // the name in a message: an identifier, but in a message of a tool
 )
 
 // Rule is what a table says about the value at one path of a request body. A nil Rule is the path with no row:
 // every string there and below is text.
 type Rule struct {
 	kind       ruleKind
+	member     string // of an identifier, as it is told to the caller
 	members    Members
 	elem       *Rule
 	orWord     bool             // a definition that may also be a single word
@@ -115,6 +124,14 @@ func Strs() *Rule { return &Rule{kind: ruleTexts} }
 
 // Arguments is the arguments or the input of a tool.
 func Arguments() *Rule { return &Rule{kind: ruleDocument} }
+
+// Searched is an identifier, told to the caller as member.
+func Searched(member string) *Rule { return &Rule{kind: ruleIdentifier, member: member} }
+
+// ParticipantName is the member "name" of a message, told to the caller as member. In a message of the role
+// "tool" or "function" it names a tool, which is structure; in any other it names a participant, and is
+// searched.
+func ParticipantName(member string) *Rule { return &Rule{kind: ruleParticipant, member: member} }
 
 // Object is an object; a member without a row is text.
 func Object(m Members) *Rule { return &Rule{kind: ruleObject, members: m} }
@@ -425,6 +442,15 @@ func (w *walker) walk(n *node, r *Rule) {
 	case ruleDefinition:
 		if n.kind == jsonString && !r.orWord {
 			w.unexpected(n)
+		}
+	case ruleIdentifier, ruleParticipant:
+		if n.kind != jsonString {
+			w.unexpected(n)
+			return
+		}
+		tool := r.kind == ruleParticipant && (w.role == "tool" || w.role == "function")
+		if !tool && n.str != "" {
+			w.out.Identifiers = append(w.out.Identifiers, Identifier{Member: r.member, Value: n.str})
 		}
 	case ruleText:
 		if n.kind != jsonString {

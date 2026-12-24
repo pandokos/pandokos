@@ -62,7 +62,7 @@ func chatTable() family.Table {
 		"url_citation": part(rows{"url_citation": family.Object(rows{"url": family.Str(), "title": family.Str()})}),
 	}
 	message := family.Object(rows{
-		"role": word, "name": word, "content": content, "refusal": family.Str(),
+		"role": word, "name": family.ParticipantName("messages[].name"), "content": content, "refusal": family.Str(),
 		"tool_calls": family.List(family.Typed(calls)), "tool_call_id": word, "function_call": function,
 		"audio":       family.Unreadable(rows{"id": word}),
 		"annotations": family.List(family.Typed(annotations)),
@@ -71,7 +71,8 @@ func chatTable() family.Table {
 		"model":             word,
 		"messages":          family.List(message),
 		"user":              family.Str(),
-		"safety_identifier": family.Str(),
+		"safety_identifier": family.Searched("safety_identifier"),
+		"prompt_cache_key":  family.Searched("prompt_cache_key"),
 		// The keys are structure, every value is text.
 		"metadata":   family.Map(family.Str()),
 		"prediction": family.Object(rows{"type": word, "content": content}),
@@ -203,7 +204,9 @@ func responsesTable() family.Table {
 	definitions := item(rows{"role": word, "execution": word, "tools": family.Definition()})
 
 	items := types{
-		"message":        item(rows{"role": word, "content": content, "phase": word}),
+		"message": item(rows{
+			"role": word, "content": content, "phase": word, "name": family.ParticipantName("input[].name"),
+		}),
 		"item_reference": family.Held(item(nil)),
 		"reasoning":      reasoning,
 		"compaction":     family.Reasoning([]string{"encrypted_content"}, compaction, compaction),
@@ -269,7 +272,8 @@ func responsesTable() family.Table {
 		"instructions":      family.Str(),
 		"input":             family.Items(items, untypedItem),
 		"user":              family.Str(),
-		"safety_identifier": family.Str(),
+		"safety_identifier": family.Searched("safety_identifier"),
+		"prompt_cache_key":  family.Searched("prompt_cache_key"),
 		"metadata":          family.Map(family.Str()),
 
 		"tools":       family.Definition(),

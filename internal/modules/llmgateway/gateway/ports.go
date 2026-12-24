@@ -230,12 +230,15 @@ type ProtectedCall struct {
 	RequestID       string
 	Provider, Model string // what the call resolved to in the catalogue, never what the caller wrote
 	Operation       string
-	Scope, Marker   string        // the two headers; "" when absent
-	Texts           []family.Text // the texts of the request, in the order of the body
-	Unreadable      int           // parts that cannot be read: images, audio, files
-	KeptAtProvider  bool          // the request points at text that the provider holds
-	Reasoning       bool          // the request holds a reasoning block of any kind
-	Searched        []string      // texts never changed but searched: readable reasoning, metadata headers
+	Scope, Marker   string              // the two headers; "" when absent
+	Texts           []family.Text       // the texts of the request, in the order of the body
+	Unreadable      int                 // parts that cannot be read: images, audio, files
+	KeptAtProvider  bool                // the request points at text that the provider holds
+	Reasoning       bool                // the request holds a reasoning block of any kind
+	Searched        []string            // texts never changed but searched: readable reasoning, metadata headers
+	Identifiers     []family.Identifier // values that cannot be replaced, searched for names too
+	Fallbacks       bool                // the request lets other models than the one it names answer
+	Unprotectable   bool                // the body could not be read for protection: refused unless the call is not looked at
 	Stream          bool
 }
 

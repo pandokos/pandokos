@@ -214,6 +214,9 @@ func Random(t *testing.T, a family.Adapter, operation, body string, s Structure)
 		}
 		checked++
 		searched := strings.Join(got.Searched, "\n") + "\n"
+		for _, x := range got.Identifiers {
+			searched += x.Value + "\n"
+		}
 		var walk func(path string, n *tree, inDocument bool)
 		walk = func(path string, n *tree, inDocument bool) {
 			// A string that stands where structure does is kept, whatever it holds.
