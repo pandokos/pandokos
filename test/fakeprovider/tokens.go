@@ -165,6 +165,7 @@ type tokensStream struct {
 }
 
 func (s *tokensStream) send(event string, data any) {
+	s.w.Header().Set("Content-Type", "text/event-stream") // of use before the first event only
 	var out []byte
 	if event != "" {
 		out = []byte("event: " + event + "\n")
@@ -200,8 +201,6 @@ func (s *Server) tokens(w http.ResponseWriter, r *http.Request, op string, body 
 		_, _ = w.Write(marshal(wholeTokens(op, p)))
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.WriteHeader(http.StatusOK)
 	out := &tokensStream{w: w}
 	switch op {
 	case pathChat:
