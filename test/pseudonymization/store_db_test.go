@@ -20,6 +20,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
+	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/vaulttest"
 )
 
@@ -441,8 +442,8 @@ func TestRetiredNameReadsItsOwnEntries(t *testing.T) {
 	}
 }
 
-// T-1972: with a warm cache a restore, a check and a protect with nothing new do not call the key service; a write
-// calls it once; a write on a cold cache calls it before its lock is taken.
+// T-1972: with a warm cache a restore, a check, a protect with nothing new and a write do not call the key service;
+// a write on a cold cache calls it before its lock is taken.
 func TestCallsOfTheKeyService(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -461,13 +462,15 @@ func TestCallsOfTheKeyService(t *testing.T) {
 	}); n != 0 {
 		t.Errorf("reads with a warm cache called the key service %d times", n)
 	}
-	if n := calls(func() { w.protect(t, "contact-1", "Giulia.") }); n != 1 {
-		t.Errorf("a write called the key service %d times, want 1", n)
+	// The data key is wrapped by the key of the organization, which is in memory: a write asks the key service
+	// for nothing.
+	if n := calls(func() { w.protect(t, "contact-1", "Giulia.") }); n != 0 {
+		t.Errorf("a write with a warm cache called the key service %d times", n)
 	}
-	// The invalidation of the tenant makes the next read call the key service again.
-	keys := &countingKeys{KeyProvider: vaulttest.ProviderFor(t, w.d)}
+	// The invalidation of the tenant makes the next read open the data key again. That is no call of the key
+	// service, so it is seen with a data key that no longer opens: a warm cache reads all the same.
 	db := w.d.Open(t, store.RoleAdmin)
-	ring, err := vault.NewKeyring(vault.KeyringOptions{Provider: keys, DB: db})
+	ring, err := vault.NewKeyring(vault.KeyringOptions{Provider: vaulttest.ProviderFor(t, w.d), DB: db})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,21 +479,36 @@ func TestCallsOfTheKeyService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	read := func() int64 {
-		before := keys.calls.Load()
-		if _, _, err := vaultStore.Read(ctxFor(t), id, "contact-1"); err != nil {
-			t.Fatalf("read of the store: %v", err)
-		}
-		return keys.calls.Load() - before
+	read := func() error {
+		_, _, err := vaultStore.Read(ctxFor(t), id, "contact-1")
+		return err
 	}
-	read()
-	if n := read(); n != 0 {
-		t.Errorf("a read with a warm cache called the key service %d times", n)
+	if err := read(); err != nil {
+		t.Fatalf("read of the store: %v", err)
+	}
+	// Flips the last byte of the wrapped key; a second time puts it back.
+	spoil := func() {
+		// The trigger of the table asks for the session of the tenant.
+		w.d.WithSuper(t, func(ctx context.Context, c *dbtest.SuperConn) {
+			if _, err := c.Exec(ctx, `SELECT set_config('app.tenant_id', $1, false)`, w.tid); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.Exec(ctx, `UPDATE pandokos.tenant_data_key SET wrapped_key = set_byte(wrapped_key,
+				length(wrapped_key) - 1, get_byte(wrapped_key, length(wrapped_key) - 1) # 1)
+				WHERE tenant_id = $1::uuid`, w.tid); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	spoil()
+	if err := read(); err != nil {
+		t.Errorf("a read with a warm cache opened the data key: %v", err)
 	}
 	vaultStore.Invalidate("vault:" + w.tid)
-	if n := read(); n != 1 {
-		t.Errorf("a read after the invalidation called the key service %d times, want 1", n)
+	if err := read(); err == nil {
+		t.Error("a read after the invalidation did not open the data key")
 	}
+	spoil()
 
 	cold := w.with(newServer(t, w.d, w.rec))
 	var mu sync.Mutex
