@@ -28,7 +28,7 @@ design: accepted 2026-12-24
   and SQL without tests; one pull request with the export would be too large to review.
 - **X-5 passed** (§10): the stream rewriter was tried before this design, on the recorded streams of both
   families, and the design of §6.8 to §6.11 is the one that was tried.
-- **Open points** (§13): O-2 to O-15 are decided. **O-1 waits for the maintainer and is not applied**: whether a
+- **Open points** (§13): O-2 to O-21 are decided. **O-1 waits for the maintainer and is not applied**: whether a
   reasoning block that can be read is treated as text.
 - The design was reviewed by a reviewer who looked for what is wrong with it. What it asked, what was checked on
   the code and what changed is in §13.1: four blocking points, seven important, eight minor.
@@ -937,23 +937,11 @@ provider's stream that is not valid SSE.
 
 ## 13. Open points
 
-**One point waits for the maintainer and is not applied. Those raised by part A1 are decided; those raised by part B1
-follow.**
+**One point waits for the maintainer and is not applied. Those raised by parts A1 and B1 are decided.**
 
 | # | Point | State |
 |---|---|---|
 | O-1 | **A reasoning block that can be read.** S-8 says reasoning is never changed. §6.4 keeps that and searches such a block for what is already known, refusing the call when something is found. What remains: a name not known yet leaves in clear inside it. Treating such a block as text would close that, and changes S-8 | **open.** Recommendation: treat a reasoning block with no signature and no encrypted content as text |
-
-Raised by part B1, waiting for an answer:
-
-| # | Point | Recommendation | Before |
-|---|---|---|---|
-| O-16 | The names inside `psgateway` that the design does not give: `Store`, `Options`, `New`, `Call` with its `Input`, `Session`, `Text`, `Report`, `Refusal` (§6.1 gives the port only). The tests of B1 fix them (`psgateway/pure_fakes_test.go`), and those of B2 must use the same | as written in the tests; `Session.NewText(document, echo)`, with the `echo` of the port | C2 |
-| O-17 | How a stream restorer tells the gateway that a text restorer refused to hold more (§6.11): `StreamRestorer` has no way | a method `Err() error` on `StreamRestorer`; the tests look only at what the caller receives | C4 |
-| O-18 | The port is not told that other models may answer (O-12) | a member `Fallbacks` in `family.RequestTexts` and in `ProtectedCall`, used by the tests | C3 |
-| O-19 | O-12 and an exempt account: a request with `fallbacks` of an exempt account | stays `exempt_account`: it is not a matter of the model. Not tested | B2 |
-| O-20 | T-R176 (16.0) says that no Go file outside `experiments` reads it; the plan of B1 read the recorded streams from there | the streams are copied into `test/wire/testdata/streams`; the earlier test is not touched | B2 |
-| O-21 | T-2036 asks to search `reqState`, which no test can reach | C6 gives the test a way, or the test stays at what the provider, the log, the spans and the record see | C6 |
 
 Decided:
 
@@ -973,6 +961,12 @@ Decided:
 | O-13 | The bound of D-34 for each text | accepted, and stated (§6.7) |
 | O-14 | What readable reasoning and metadata headers are searched with | the rules of the policy, without the recognizer |
 | O-15 | The messages of the five codes | as written |
+| O-16 | The names inside `psgateway` | those of the tests of B1: `Store`, `Options`, `New`, `Call` with its `Input`, `Session`, `Text`, `Report`, `Refusal`; `Session.NewText(document, echo)` |
+| O-17 | How a stream restorer tells that a text restorer refused to hold more | a method `Err() error` on `StreamRestorer` |
+| O-18 | How the port is told that other models may answer | a member `Fallbacks` in `family.RequestTexts` and in `ProtectedCall` |
+| O-19 | A request with `fallbacks` of an exempt account | the account stays `exempt_account` |
+| O-20 | Where the tests read the recorded streams from (T-R176 keeps Go code out of `experiments`) | copies in `test/wire/testdata/streams`, as long as the secret scan stays clean |
+| O-21 | T-2036 and `reqState` | part C6 gives the test a way to search it |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
