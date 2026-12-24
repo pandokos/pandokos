@@ -6,12 +6,16 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/move"
@@ -29,7 +33,6 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 	rec := vaultseed.NewRecognizer(t)
 	p := NewPair(t, rec.Env())
 	p.Pool.DB.CompleteUpgrade(t)
-	p.Silo.DB.CompleteUpgrade(t)
 	alpha := p.Pool.AddTenant("alpha")
 	beta := p.Pool.AddTenantIn(alpha, "beta")
 	orgID := organizationOf(t, p.Pool, alpha)
@@ -108,6 +111,11 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 	for name, content := range bundleFiles(t, m.bundle) {
 		canary.Collect(personal.OutMove, fmt.Sprintf("the file %v of the bundle", name), content)
 	}
+	// A destination whose upgrade is not complete is refused, and takes nothing.
+	if code, out, errs := m.importIn(); code == 0 || !strings.Contains(out+errs, "the upgrade is not complete") {
+		t.Errorf("import into a cell whose upgrade is not complete: exit %d\n%s%s", code, out, errs)
+	}
+	p.Silo.DB.CompleteUpgrade(t)
 	if code, out, errs := m.importIn(); code != 0 {
 		t.Fatalf("import: exit %d\n%s%s", code, out, errs)
 	}
@@ -126,6 +134,26 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 
 	p.StartSilo(tenant.ID{}, append(append(slices.Clone(jobEnv), pin...), rec.Env())...)
 	resumeOrganization(p.Silo, alpha, alpha, beta)
+	// The provider of the destination answers with what it is sent: a restored answer is the text of the caller.
+	var sent [][]byte
+	var mu sync.Mutex
+	echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var req struct{ Messages []struct{ Content string } }
+		if json.Unmarshal(body, &req) != nil || len(req.Messages) == 0 {
+			_, _ = io.WriteString(w, `{"object":"list","data":[]}`)
+			return
+		}
+		mu.Lock()
+		sent = append(sent, body)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "chatcmpl-1", "object": "chat.completion", "created": 1, "model": "fake-basic",
+			"choices": []any{map[string]any{"index": 0, "message": map[string]any{"role": "assistant", "content": req.Messages[0].Content}, "finish_reason": "stop"}},
+			"usage":   map[string]any{"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}})
+	}))
+	t.Cleanup(echo.Close)
+	p.Silo.CLI(p.Silo.Inst.PlatformKey, "endpoint", "update", "--base-url", echo.URL, "--private", "openai", "default")
 	// From here on the commands of each vault go to the destination.
 	for _, s := range sources {
 		v := s.vault
@@ -153,6 +181,27 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 				}
 			}
 		}
+		// The bound account calls the gateway of the destination: its text is protected with the tokens of the source
+		// and the answer is restored.
+		keyFile := filepath.Join(t.TempDir(), "bound.key")
+		p.Silo.CLI(v.Admin, "key", "create", "--tenant", v.TenantID, "--service-account", v.Bound, "--key-out", keyFile)
+		for _, x := range v.Texts {
+			if x.Scope != v.Live {
+				continue
+			}
+			before := len(sent)
+			got := gatewayCall(t, p.Silo, keyFile, x.Scope, x.Plain)
+			mu.Lock()
+			if len(sent) != before+1 || !strings.Contains(strings.NewReplacer(`\u003c`, "<", `\u003e`, ">").Replace(string(sent[len(sent)-1])), x.Protected) ||
+				len(personal.Search(sent[len(sent)-1], v.Values)) > 0 {
+				t.Errorf("the call of the bound account of scope %s did not reach the provider protected", x.Scope)
+			}
+			mu.Unlock()
+			if got != x.Plain {
+				t.Errorf("the answer to the bound account of scope %s is not restored", x.Scope)
+			}
+			break
+		}
 		if again, _ := moved.Protect(v.Alias.Scope, v.Alias.Plain); again != v.Alias.Protected {
 			t.Errorf("the similar word has another token at the destination: %s, was %s", again, v.Alias.Protected)
 		}
@@ -164,6 +213,38 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 			t.Errorf("a new value is %q at the destination, want the number %d", protected, s.last+1)
 		}
 	}
+}
+
+// gatewayCall makes one call of chat completions at a gateway of w and returns the text of the answer.
+func gatewayCall(t *testing.T, w *topology.World, keyFile, scope, content string) string {
+	t.Helper()
+	key, err := os.ReadFile(keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(map[string]any{"model": "fake-basic", "messages": []any{map[string]any{"role": "user", "content": content}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+w.Gateways()[0].Inference+"/openai/v1/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(key)))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Pandokos-Scope", scope)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Choices []struct{ Message struct{ Content string } }
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&out) != nil || len(out.Choices) == 0 {
+		t.Fatalf("the call of the bound account: status %d", resp.StatusCode)
+	}
+	return out.Choices[0].Message.Content
 }
 
 // changedBundle is a copy of the bundle in which one hexadecimal digit of the first sealed value of the table of the

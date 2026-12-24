@@ -191,6 +191,11 @@ func TestPersonalCanary(t *testing.T) {
 		},
 	})
 
+	// The gateway: a value through every place of a request, for every operation, in a tenant of its own.
+	g := w.AddTenant("canary-g")
+	sent9 := plantGateway(r, c, personal.Installation{Client: r.client, Admin: adminURL, Recognizer: recognizer, Plant: c.Plant,
+		Restrict: func(v personal.Value) { c.Restrict(v, personal.OutColumns, personal.OutStatements) }}, g, gatewayURL)
+
 	// P-1: a successful answer holds the values of its own request and no other; an error answer holds none.
 	var errorAnswers bytes.Buffer
 	for _, ans := range planted.Answers {
@@ -229,6 +234,11 @@ func TestPersonalCanary(t *testing.T) {
 		t.Fatalf("a call of the gateway: %d", status)
 	}
 	callID := head.Get(family.HeaderRequestID)
+
+	for _, ans := range sent9.Refusals {
+		errorAnswers.Write(ans.Body)
+		errorAnswers.WriteByte('\n')
+	}
 
 	// Errors of the inference listener, with values where they do not belong.
 	name := planted.Sets[0].Value(personal.Name).Text
@@ -286,6 +296,15 @@ func TestPersonalCanary(t *testing.T) {
 	} {
 		c.Collect(personal.OutUsage, args[1], r.cli(a.Admin, args...))
 	}
+	// A value of a metadata header that only the recognizer knows is in the usage records of its call, as its row says.
+	var usage []byte
+	testutil.Eventually(t, time.Minute, "the usage records of the calls of the gateway", func() bool {
+		usage = r.cli(g.Admin, "usage", "export", "--tenant", g.ID)
+		return allFound(usage, sent9.Usage)
+	})
+	c.Collect(personal.OutUsage, "usage export of the tenant of the gateway", usage)
+	c.Collect(personal.OutAudit, "audit export of the tenant of the gateway", r.cli(g.Admin, "audit", "export", "--tenant", g.ID))
+	c.Collect(personal.OutEvents, "event export of the tenant of the gateway", r.cli(g.Admin, "event", "export", "--tenant", g.ID))
 	c.Control(personal.OutUsage, callID)
 	c.Leak(personal.OutUsage, metadata)
 
@@ -517,6 +536,14 @@ func TestPersonalCanary(t *testing.T) {
 	wrapped := leaked("key").Value(personal.Name)
 	c.WriteLeak(personal.OutKeyService, wrapped, []byte(`{"plaintext":"`+base64.StdEncoding.EncodeToString([]byte(wrapped.Text))+`"}`))
 
+	// 10, what the provider received from the protected accounts. The leak is a value inside the definition of a tool,
+	// which leaves in clear as its row says.
+	for _, req := range sent9.Provider {
+		c.Collect(personal.OutProvider, "a request to the provider", req)
+	}
+	c.Control(personal.OutProvider, sent9.Token)
+	c.Leak(personal.OutProvider, sent9.Tool)
+
 	size, source, largest := c.Largest()
 	start := time.Now()
 	personal.Search(largest, c.Planted())
@@ -524,7 +551,7 @@ func TestPersonalCanary(t *testing.T) {
 
 	for _, problem := range c.Verify(personal.OutLogs, personal.OutTelemetry, personal.OutUsage, personal.OutAudit, personal.OutEvents,
 		personal.OutCounters, personal.OutTenantExport, personal.OutDeclarative, personal.OutErrors, personal.OutColumns,
-		personal.OutStatements, personal.OutHealth, personal.OutKeyService, personal.OutVaultExport) {
+		personal.OutStatements, personal.OutHealth, personal.OutKeyService, personal.OutVaultExport, personal.OutProvider) {
 		t.Error(problem)
 	}
 }
@@ -575,4 +602,47 @@ func everyColumn(t *testing.T, conn *pgx.Conn, scopes, people []string) ([]byte,
 		rows.Close()
 	}
 	return all.Bytes(), held
+}
+
+// plantGateway makes what the gateway part needs: the endpoint and the model of anthropic, a second model to exempt
+// and a credential, then runs it.
+func plantGateway(r *canaryRun, c *personal.Canary, in personal.Installation, g *Tenant, gatewayURL string) personal.Sent {
+	t, w := r.t, r.w
+	t.Helper()
+	w.CLI(w.Inst.PlatformKey, "endpoint", "update", "--base-url", w.Provider.URL(), "--private", "anthropic", "default")
+	for _, model := range []string{"anthropic/" + fakeprovider.ModelBasic, "openai/" + fakeprovider.ModelCache} {
+		w.CLI(w.Inst.PlatformKey, "model", "create", "--availability", "all", model)
+	}
+	w.CLI(g.Admin, "credential", "create", "--tenant", g.ID, "--provider", "anthropic",
+		"--secret-file", testutil.WriteSecret(t, "anthropic-credential", g.Credential), "anthropic")
+	tenant := personal.Tenant{Name: g.Name, ID: g.ID, Key: fixture.ReadTrim(g.Admin), KeyFile: g.Admin}
+	return personal.PlantGateway(t, in, personal.Gateway{
+		Address: gatewayURL, OpenAI: fakeprovider.ModelBasic, Anthropic: fakeprovider.ModelBasic, Exempt: fakeprovider.ModelCache,
+		Account: func(name string) (string, string) {
+			id := fixture.IDOf(t, string(r.cli(g.Admin, "service-account", "create", "--tenant", g.ID, "--role", "inference", name)))
+			file := filepath.Join(t.TempDir(), name+".key")
+			r.cli(g.Admin, "key", "create", "--tenant", g.ID, "--service-account", id, "--key-out", file)
+			key := fixture.ReadTrim(file)
+			w.Inst.Canaries.Add(key)
+			return id, key
+		},
+		Allow: c.Restrict,
+		Received: func() []personal.Received {
+			var out []personal.Received
+			for _, req := range w.Provider.Requests() {
+				if req.Method == http.MethodPost {
+					out = append(out, personal.Received{Path: req.Path, Header: req.Header, Body: req.Body})
+				}
+			}
+			return out
+		},
+	}, tenant)
+}
+
+func allFound(data []byte, values []personal.Value) bool {
+	found := map[int]bool{}
+	for _, h := range personal.Search(data, values) {
+		found[h.Value] = true
+	}
+	return len(found) == len(values)
 }

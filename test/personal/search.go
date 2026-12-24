@@ -390,9 +390,10 @@ type needle struct {
 
 func hash4(b []byte) uint16 { return uint16(binary.LittleEndian.Uint32(b) * 2654435761 >> 16) }
 
-func (x *index) add(text string, value int) {
+// add reports false for a needle of fewer than shortestNeedle bytes, which is in every output and is not added.
+func (x *index) add(text string, value int) bool {
 	if len(text) < shortestNeedle {
-		panic("personal: a needle of fewer than four bytes")
+		return false
 	}
 	if x.buckets == nil {
 		x.buckets = map[uint16][]needle{}
@@ -400,6 +401,7 @@ func (x *index) add(text string, value int) {
 	h := hash4([]byte(text))
 	x.bit[h] = true
 	x.buckets[h] = append(x.buckets[h], needle{[]byte(text), value})
+	return true
 }
 
 func (x *index) find(b []byte, hit func(value int)) {
@@ -443,20 +445,27 @@ func pieces(data []byte) iter.Seq[[]byte] {
 	}
 }
 
-// Search gives the values found in any reading of output, each once.
+// tooShort is the path of the hit of a value that cannot be searched: whoever expects no hit fails, and reads why.
+const tooShort = "not searched: the value is too short to search, it is in every output"
+
+// Search gives the values found in any reading of output, each once. A value that cannot be searched is a hit too.
 func Search(output []byte, values []Value) []Hit {
 	var whole, compact index
+	seen := map[int]bool{}
+	var hits []Hit
 	for i, v := range values {
-		for _, n := range Needles(v) {
-			if bare(v.Kind) {
-				compact.add(n, i)
-			} else {
-				whole.add(n, i)
+		to := &whole
+		if bare(v.Kind) {
+			to = &compact
+		}
+		for n, needle := range Needles(v) {
+			// Only the first, the value itself, makes the value one that cannot be searched.
+			if !to.add(needle, i) && n == 0 {
+				seen[i] = true
+				hits = append(hits, Hit{Value: i, Path: tooShort})
 			}
 		}
 	}
-	seen := map[int]bool{}
-	var hits []Hit
 	search := func(data []byte, prefix string) {
 		for piece := range pieces(data) {
 			for r := range Readings(piece) {

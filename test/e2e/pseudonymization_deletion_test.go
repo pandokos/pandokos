@@ -1,9 +1,12 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -14,7 +17,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/personal"
+	"github.com/pandokos/pandokos/test/testutil"
 	"github.com/pandokos/pandokos/test/vaultseed"
 	"github.com/pandokos/pandokos/test/vaulttest"
 )
@@ -26,7 +31,8 @@ import (
 func TestDeletionOfATenantWithAVault(t *testing.T) {
 	t.Parallel()
 	rec := vaultseed.NewRecognizer(t)
-	p := startBinary(t, opts{level: "debug", gracePeriod: "0s", deletionInterval: "10s", env: []string{rec.Env()}})
+	up := fakeprovider.New(t)
+	p := startBinary(t, opts{level: "debug", gracePeriod: "0s", deletionInterval: "10s", up: up, env: []string{rec.Env()}})
 	p.db.CompleteUpgrade(t)
 	boot := p.bootstrap(t)
 	doomedID, doomedAdmin := p.newTenant(t, boot, "doomed")
@@ -40,9 +46,55 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 	run := func(keyFile string, args ...string) string { return p.mustCLI(t, keyFile, args...) }
 	doomed := vaultseed.Build(t, run, rec, doomedID, doomedAdmin)
 	kept := vaultseed.Build(t, run, rec, found[1], otherAdmin)
-	for _, v := range []*vaultseed.Vault{doomed, kept} {
-		p.db.SeedExemptDay(t, v.TenantID, v.Exempt)
+	p.db.SeedExemptDay(t, kept.TenantID, kept.Exempt)
+	// What calls of the gateway leave: the tenant that is deleted gets its row of a day of exempt traffic from a call.
+	p.prepareTenant(t, doomedAdmin)
+	call := func(account, scope, content, protection string) {
+		t.Helper()
+		keyFile := filepath.Join(t.TempDir(), "account.key")
+		run(doomedAdmin, "key", "create", "--tenant", doomed.TenantID, "--service-account", account, "--key-out", keyFile)
+		body, err := json.Marshal(map[string]any{"model": fakeprovider.ModelBasic,
+			"messages": []any{map[string]any{"role": "user", "content": content}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, p.scheme+"://"+p.addr+"/openai/v1/chat/completions", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := os.ReadFile(keyFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(key)))
+		req.Header.Set("Content-Type", "application/json")
+		if scope != "" {
+			req.Header.Set("X-Pandokos-Scope", scope)
+		}
+		resp, err := p.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("X-Pandokos-Protection") != protection {
+			t.Fatalf("the call that wants %q: status %d, protection %q", protection, resp.StatusCode, resp.Header.Get("X-Pandokos-Protection"))
+		}
 	}
+	call(doomed.Bound, doomed.Live, doomed.Texts[0].Plain, "protected")
+	if sent := up.Requests(); len(personal.Search(sent[len(sent)-1].Body, doomed.Values)) > 0 {
+		t.Error("the protected call reached the provider with a value")
+	}
+	// Only a model that a policy exempts leaves a row for the day; an exempt account leaves none.
+	policy := testutil.WriteSecret(t, "exempting-policy", `{"name":"exempting","exempt_models":["openai/`+fakeprovider.ModelBasic+`"]}`)
+	run(doomedAdmin, "pseudonymization", "policy", "apply", "--tenant", doomed.TenantID, "--file", policy)
+	made := run(doomedAdmin, "service-account", "create", "--tenant", doomed.TenantID, "--role", "inference", "-o", "json", "exempting")
+	var lenient struct{ ID string }
+	if err := json.Unmarshal([]byte(made), &lenient); err != nil || lenient.ID == "" {
+		t.Fatalf("no service account: %v", err)
+	}
+	p.track(lenient.ID)
+	run(doomedAdmin, "pseudonymization", "account", "bind", "--tenant", doomed.TenantID, "--policy", "exempting", lenient.ID)
+	call(lenient.ID, "", "a call for an exempt model", "exempt-model")
 
 	tables := vaultseed.Tables(t)
 	rows := func(table, tenantID string) int {

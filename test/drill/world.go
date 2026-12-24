@@ -152,6 +152,7 @@ type RestoreSpec struct {
 // World is the world of one case: the Compose project, the installation on the source server, four
 // tenants, the provider and the receiver of the test, and what is kept outside.
 type World struct {
+	roles    string // the roles serve is started with, "" for every one
 	T        *testing.T
 	Opts     Options
 	P        *Project

@@ -87,8 +87,9 @@ var Outputs = []OutputRow{
 	{OutTenantExport, "OutTenantExport", "the tenant export", "the identifier of the tenant", LeakSent, split, ""},
 	{OutDeclarative, "OutDeclarative", "a declarative export by a caller that may not read a content, the output of apply and of a plan",
 		"the name of a service account", LeakSent, split, ""},
+	// The text export is not built yet: the row has no suite until it is.
 	{OutTextExport, "OutTextExport", "the text export, in mode all and in mode marked", "a token", LeakSent, "", "H2"},
-	{OutProvider, "OutProvider", "what the provider receives from a protected account, in both modes", "a token", LeakSent, "", "H2"},
+	{OutProvider, "OutProvider", "what the provider receives from a protected account, in both modes", "a token", LeakSent, split, ""},
 	{OutErrors, "OutErrors", "error answers of every listener", "a request identifier", LeakWritten, split, ""},
 	{OutColumns, "OutColumns", "every column of every table, as text and as bytes", "a request identifier", LeakSent, split, ""},
 	{OutDumps, "OutDumps", "the logical dump, the physical backup and the write-ahead log", "a table of the module", LeakSent, "test/drill", ""},
@@ -97,7 +98,7 @@ var Outputs = []OutputRow{
 	{OutMove, "OutMove", "the bundle of a move and the outputs of the five commands", "the identifier of a tenant", LeakSent, "test/cells", ""},
 	{OutHealth, "OutHealth", "/healthz and /readyz", "the word of the answer", LeakWritten, split, ""},
 	{OutKeyService, "OutKeyService", "what the key service receives", "the path of the key", LeakWritten, split, ""},
-	{OutGoroutines, "OutGoroutines", "the goroutine dump of a process that gets SIGQUIT", "a goroutine of the server", LeakWritten, "", "H2"},
+	{OutGoroutines, "OutGoroutines", "the goroutine dump of a process that gets SIGQUIT", "a goroutine of the server", LeakWritten, split, ""},
 	{OutVaultExport, "OutVaultExport", "an export with the vault but for its files of values and of scopes: the other files and " +
 		"both outputs of the command; a refusal of exportVaultValues", "the identifier of the tenant", LeakSent, split, ""},
 }
