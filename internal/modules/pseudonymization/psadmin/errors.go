@@ -73,6 +73,8 @@ func problemOf(err error) error {
 		return unusable()
 	case errors.Is(err, psstore.ErrContentTooLarge):
 		return invalid("terms", "make the content larger than a policy can hold")
+	case errors.Is(err, detect.ErrTooMuch):
+		return invalid("texts", "are too long for the expressions of the policy, each of their readings counted")
 	case errors.As(err, &de):
 		return refusal(detectStatus[adminapi.ProblemCode(de.Code)], adminapi.ProblemCode(de.Code))
 	case errors.As(err, &se) && se.Code == string(adminapi.ProblemCodeInvalidRequest):

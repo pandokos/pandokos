@@ -125,13 +125,14 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 			// The recognizer is asked once, whatever is computed again.
 			if !asked {
 				pipeline := s.pipeline()
+				// What the texts and the rules give alone is found once too, and under no lock of the scope. A call
+				// that would be too much to scan is refused before the recognizer is asked.
+				if scanned, err = pipeline.Scan(views, rules); err != nil {
+					return err
+				}
 				spans, err = pipeline.Recognize(ctx, mode, views,
 					recognizer.WithRequestID(admin.RequestID(ctx)))
 				if err != nil {
-					return err
-				}
-				// What the texts and the rules give alone is found once too, and under no lock of the scope.
-				if scanned, err = pipeline.Scan(views, rules); err != nil {
 					return err
 				}
 				asked = true

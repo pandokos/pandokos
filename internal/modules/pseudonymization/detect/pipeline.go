@@ -38,8 +38,9 @@ const maxValue, maxOtherValue = 512, 256
 type Spans struct {
 	asked   bool
 	results []recognizer.Result
-	// written are the answers for the texts as they are written, nil for a text that was asked for once.
-	written []*recognizer.Result
+	// written are the answers for the texts as they are written, and again those for the texts once more decoded;
+	// nil where a text was not asked for so.
+	written, again []*recognizer.Result
 }
 
 // Error is a refusal of a call: a code, never a text. Outcome is that of the call to the recognizer in the words of
@@ -62,11 +63,13 @@ type Pipeline struct {
 	Lists      *names.Lists
 }
 
-// Recognize asks the recognizer once for all the texts. A text that is no document and has an escape \b, \f, \n,
-// \r or \t directly before a letter may hold a name that starts with that letter (corp\nicola): those texts are
-// asked for a second time, together, as they are written. Without ModeKnown a recognizer that is not there or does
-// not answer is an *Error: nothing may be protected without it. The options are those of the client's call, such
-// as the identifier of the request for its log line.
+// Recognize asks the recognizer once for all the texts. A backslash before a letter may be an escape or what it
+// looks like, so a name that starts with that letter is looked for in both readings (corp\nicola): the texts that
+// are no document and have an escape \b, \f, \n, \r or \t directly before a letter are asked for a second time,
+// together, as they are written; and the decoded texts that still have such an escape, a string of a document
+// among them, once more decoded. Without ModeKnown a recognizer that is not there or does not answer is an *Error:
+// nothing may be protected without it. The options are those of the client's call, such as the identifier of the
+// request for its log line.
 func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.View,
 	options ...recognizer.AnalyzeOption) (Spans, error) {
 	if mode == ModeKnown {
@@ -76,30 +79,48 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 		return Spans{}, &Error{Code: "recognizer_not_configured"}
 	}
 	texts := make([]string, len(views))
-	var written []string
-	var of []int // the view of each text as written
+	var written, again batch
 	for i, v := range views {
 		texts[i] = v.Text()
 		if v.Plain() && len(jsontext.LetterEscapes(v.Source())) > 0 {
-			written, of = append(written, v.Source()), append(of, i)
+			written.add(i, v.Source())
+		}
+		if len(jsontext.LetterEscapes(v.Text())) > 0 {
+			again.add(i, jsontext.Reading(v.Text()).Text())
 		}
 	}
 	results, err := p.analyze(ctx, texts, options)
 	if err != nil {
 		return Spans{}, err
 	}
-	out := Spans{asked: true, results: results, written: make([]*recognizer.Result, len(views))}
-	if len(written) > 0 {
-		again, err := p.analyze(ctx, written, options)
+	out := Spans{asked: true, results: results}
+	// Each of the two has its own request: together with the first they could pass what one request may hold.
+	for _, x := range []struct {
+		asked batch
+		into  *[]*recognizer.Result
+	}{{written, &out.written}, {again, &out.again}} {
+		*x.into = make([]*recognizer.Result, len(views))
+		if len(x.asked.texts) == 0 {
+			continue
+		}
+		results, err := p.analyze(ctx, x.asked.texts, options)
 		if err != nil {
 			return Spans{}, err
 		}
-		for n, i := range of {
-			out.written[i] = &again[n]
+		for n, i := range x.asked.of {
+			(*x.into)[i] = &results[n]
 		}
 	}
 	return out, nil
 }
+
+// batch are texts of one request, and the view that each is of.
+type batch struct {
+	texts []string
+	of    []int
+}
+
+func (b *batch) add(view int, text string) { b.texts, b.of = append(b.texts, text), append(b.of, view) }
 
 // analyze sends one batch to the recognizer and gives one result for each text.
 func (p *Pipeline) analyze(ctx context.Context, texts []string,
@@ -141,6 +162,21 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 			recognized = p.recognized(f, scored, scanned.address)
 		}
 		found := scanned.views[i].read.clone()
+		// A decoded text that still has escapes before letters is read once more decoded too.
+		if escapes := jsontext.LetterEscapes(v.Text()); len(escapes) > 0 {
+			if spans.asked && spans.again[i] != nil {
+				reading := jsontext.Reading(v.Text())
+				spansOfIt := spans.again[i].Spans
+				once := newFinding(reading)
+				others := reread(v, p.recognized(once, spansOfIt, scanned.address))
+				recognized = p.afterEscapes(recognized, v.Text(), escapes, startsOfNames(others, nil))
+				recognized = append(recognized, others...)
+				scored = append(slices.Clone(scored), movedSpans(spansOfIt, reading.Place)...)
+			}
+			known := spansOf(matches, nil)
+			found.patterns, found.custom = restOfEscape(found.patterns, escapes, known), restOfEscape(found.custom, escapes, known)
+			recognized = p.unlessNamed(recognized, v.Text(), escapes, known)
+		}
 		if v.Plain() && v.Text() != v.Source() {
 			source := newFinding(jsontext.Literal(v.Source()))
 			written := scanned.views[i].written.clone()
@@ -153,8 +189,11 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 			if spans.asked && spans.written[i] != nil {
 				writtenScored = spans.written[i].Spans
 				writtenRecognized = p.afterEscapes(p.recognized(source, writtenScored, scanned.address),
-					source.text, jsontext.LetterEscapes(source.text), v, recognized)
+					source.text, jsontext.LetterEscapes(source.text), startsOfNames(recognized, v.Place))
 			}
+			escapes, known := jsontext.LetterEscapes(source.text), spansOf(matches, v.Place)
+			written.patterns, written.custom = restOfEscape(written.patterns, escapes, known), restOfEscape(written.custom, escapes, known)
+			writtenRecognized = p.unlessNamed(writtenRecognized, source.text, escapes, known)
 			var places [][2]int
 			for _, list := range append(written.lists(), &writtenMatches, &writtenRecognized) {
 				for _, w := range *list {
@@ -235,32 +274,105 @@ func (p *Pipeline) recognized(f *finding, scored []recognizer.Span, address bool
 	return out
 }
 
+// reread brings what was recognized in a text once more decoded to the view it was read from, cut at the edges of
+// the leaves.
+func reread(v jsontext.View, list []piece) (out []piece) {
+	reading := jsontext.Reading(v.Text())
+	for _, p := range list {
+		start, end := reading.Place(p.start, p.end)
+		cut := v.Clip(start, end)
+		for _, c := range cut {
+			if !strings.ContainsFunc(v.Text()[c[0]:c[1]], wordRune) {
+				continue
+			}
+			one := p
+			one.start, one.end = c[0], c[1]
+			if len(cut) > 1 || c != [2]int{start, end} {
+				one.value, one.part = "", p.kind != canon.Name
+			}
+			out = append(out, one)
+		}
+	}
+	return out
+}
+
+// startsOfNames are the places where a name of the pieces starts; place, when given, brings a piece to the text
+// that the places are of.
+func startsOfNames(list []piece, place func(start, end int) (int, int)) map[int]bool {
+	named := map[int]bool{}
+	for span := range spansOf(slices.DeleteFunc(slices.Clone(list), func(p piece) bool { return p.kind != canon.Name }), place) {
+		named[span[0]] = true
+	}
+	return named
+}
+
+// spansOf are the places of the pieces, brought to another text by place when given.
+func spansOf(list []piece, place func(start, end int) (int, int)) map[[2]int]bool {
+	spans := map[[2]int]bool{}
+	for _, p := range list {
+		start, end := p.start, p.end
+		if place != nil {
+			start, end = place(start, end)
+		}
+		spans[[2]int{start, end}] = true
+	}
+	return spans
+}
+
+// An escape before a letter is two bytes: the backslash and the letter that names it.
+const escapeLength = 2
+
+// escapeAt gives the escape that a piece starts in: at its backslash, or at its letter.
+func escapeAt(start int, escapes []int) (int, bool) {
+	at, found := slices.BinarySearch(escapes, start)
+	if !found && at > 0 && escapes[at-1] == start-1 {
+		at, found = at-1, true
+	}
+	if !found {
+		return 0, false
+	}
+	return escapes[at], true
+}
+
 // afterEscapes makes what was recognized in a text as written start after an escape where the decoded reading has a
 // name that starts there: in riga\nMario the name is Mario, not nMario. A word that the lists know as a name stays
 // whole all the same: in c:\users\roberto the decoded reading has the name oberto. source is the text as written,
-// escapes are those before a letter, and decoded is what was recognized in the view v. The pieces are offsets of the
-// source.
-func (p *Pipeline) afterEscapes(written []piece, source string, escapes []int, v jsontext.View,
-	decoded []piece) []piece {
-	named := map[int]bool{} // the places of the source where a name of the decoded reading starts
-	for _, d := range decoded {
-		if d.kind == canon.Name {
-			from, _ := v.Place(d.start, d.end)
-			named[from] = true
-		}
-	}
-	const length = 2 // of such an escape
+// escapes are those before a letter, and named where the names of the decoded reading start in source.
+func (p *Pipeline) afterEscapes(written []piece, source string, escapes []int, named map[int]bool) []piece {
 	for n := range written {
 		w := &written[n]
-		at, found := slices.BinarySearch(escapes, w.start)
-		if !found && at > 0 && escapes[at-1] == w.start-1 {
-			at, found = at-1, true
+		escape, found := escapeAt(w.start, escapes)
+		if !found || !named[escape+escapeLength] || p.listed(source, escape, w.end) {
+			continue
 		}
-		if found && named[escapes[at]+length] && !p.Lists.Known(canon.Lower(firstWord(source[escapes[at]+1:w.end]))) {
-			w.start = escapes[at] + length
+		if cut := escape + escapeLength - w.start; w.value != "" {
+			w.value = w.value[min(cut, len(w.value)):]
 		}
+		w.start = escape + escapeLength
 	}
 	return slices.DeleteFunc(written, func(w piece) bool { return w.start >= w.end })
+}
+
+// listed reports whether the word that starts at the letter of the escape is a name that the lists know.
+func (p *Pipeline) listed(source string, escape, end int) bool {
+	return p.Lists.Known(canon.Lower(firstWord(source[escape+1 : end])))
+}
+
+// restOfEscape drops what is the letter of an escape and, after it, exactly a value that the decoded reading has and
+// the scope holds: the value keeps its token, and the letter is the rest of the escape.
+func restOfEscape(list []piece, escapes []int, known map[[2]int]bool) []piece {
+	return slices.DeleteFunc(list, func(w piece) bool {
+		escape, found := escapeAt(w.start, escapes)
+		return found && known[[2]int{escape + escapeLength, w.end}]
+	})
+}
+
+// unlessNamed is restOfEscape for what was recognized, which a word that the lists know as a name is left out of.
+func (p *Pipeline) unlessNamed(list []piece, source string, escapes []int, known map[[2]int]bool) []piece {
+	return slices.DeleteFunc(list, func(w piece) bool {
+		escape, found := escapeAt(w.start, escapes)
+		return found && known[[2]int{escape + escapeLength, w.end}] && !p.listed(source, escape, w.end)
+	})
 }
 
 // firstWord is the letters that s starts with.

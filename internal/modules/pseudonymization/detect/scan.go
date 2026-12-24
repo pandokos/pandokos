@@ -2,6 +2,7 @@ package detect
 
 import (
 	"cmp"
+	"errors"
 	"slices"
 	"strings"
 	"unicode"
@@ -25,6 +26,15 @@ const (
 // announceWindow is how many bytes before a leaf are read for a word that announces a number, in the key or the
 // leaf before it: more than the word, the punctuation after it and the letter before it can take.
 const announceWindow = 128
+
+// MaxWork bounds what the expressions of a policy cost in one call: their instructions times the characters that
+// they are run over, those of every reading counted. A text is read once, a second time where backslashes are left,
+// and a text that is no document a third time, as written. The largest policy, of 400 instructions, may so be run
+// over 90,000 characters, half as much again as the most of a call: about half a second (§11).
+const MaxWork = policy.MaxPolicyInstructions * 90000
+
+// ErrTooMuch is the refusal of a call whose texts and expressions are over MaxWork.
+var ErrTooMuch = errors.New("detect: too much to scan")
 
 // Scanned is what Scan found in the views of a call, and the settings of the rules that Find needs. It holds no
 // expression.
@@ -55,7 +65,8 @@ func (h *hits) lists() []*[]piece { return []*[]piece{&h.patterns, &h.custom, &h
 // Scan finds once what depends on the texts and the rules alone: the checked patterns, the custom patterns, the
 // terms and the occurrences of the allow values. A text with backslashes is searched in each of its readings, as
 // known values are. rules is the policy of the call, compiled; policy.Baseline() when no policy applies. It reads
-// no scope and is called before one is read.
+// no scope and is called before one is read. A call over MaxWork is refused with ErrTooMuch before anything is
+// searched.
 func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) (Scanned, error) {
 	s := Scanned{
 		views: make([]scannedView, len(views)), allowKeys: allowKeys(rules.Allow),
@@ -89,17 +100,38 @@ func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) (Scanned,
 			}
 		}
 	}
+	// The readings are made first: what they cost together is known before any of them is searched.
+	found := make([]*finding, len(views))
+	again := make([][]*jsontext.View, len(views)) // of each region, nil where it reads no other way
+	characters := 0
 	for i, v := range views {
 		f := newFinding(v)
-		out := &s.views[i]
-		for _, r := range f.parts {
-			look(&out.read, f, r)
+		found[i], again[i] = f, make([]*jsontext.View, len(f.parts))
+		characters += utf8.RuneCountInString(f.text)
+		for n, r := range f.parts {
 			text := f.text[r.start:r.end]
 			if strings.IndexByte(text, '\\') < 0 {
 				continue
 			}
+			if x := jsontext.Reading(text); x.Text() != text {
+				again[i][n] = &x
+				characters += utf8.RuneCountInString(x.Text())
+			}
+		}
+		if v.Plain() && v.Text() != v.Source() {
+			characters += utf8.RuneCountInString(v.Source())
+		}
+	}
+	if rules.Instructions*characters > MaxWork {
+		return Scanned{}, ErrTooMuch
+	}
+	for i, v := range views {
+		f := found[i]
+		out := &s.views[i]
+		for n, r := range f.parts {
+			look(&out.read, f, r)
 			// The region once more decoded, with the text before it that may announce a number.
-			if again := jsontext.Reading(text); again.Text() != text {
+			if again := again[i][n]; again != nil {
 				before := f.text[f.window(r.start):r.start]
 				g := &finding{text: before + again.Text()}
 				var h hits

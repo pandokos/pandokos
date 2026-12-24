@@ -598,6 +598,7 @@ tenant's own under one of them.
   | the policy lists `name` and the recognizer is not configured, does not answer, is late, refuses the size | the four `recognizer_*` codes of 16.2 §5.6 |
   | the content of the policy cannot be opened, was lost with a key, or holds an expression that this binary does not accept | `409 policy_unusable`; the log line `pseudonymization policy unusable` has the cause as a fixed word. The policy can be written again by who may weaken (§6.5) |
   | a value longer than its kind allows | `400 invalid_request`, field `texts`, as 16.2 (`scope/protect.go:67`). Only a piece of the recognizer can be one: the patterns and the terms never give it (§6.6) |
+  | the expressions of the policy would be run over more than the work bound (§11) | `400 invalid_request`, field `texts`; the recognizer is not asked |
   | the database does not answer | `503 unavailable` |
   | every refusal of 16.2 (`scope_busy`, `scope_retired`, the limits, `json_not_preserved`) | unchanged |
 
@@ -670,6 +671,7 @@ custom role with `write`. No built-in role is added, so no kernel migration rese
 |---|---|---|
 | Policies of a tenant | 50 | `409 policy_limit_reached` |
 | Patterns of a policy; their compiled size together; an expression | 20; 400 instructions; §6.8 | `400 invalid_request` |
+| Instructions of a policy's expressions times the characters of every reading of the texts of a call | 36,000,000 (§11) | `400 invalid_request`, field `texts` |
 | Term values of a policy, in all its lists; lists; a value | 2,000; 20; 2 to 128 bytes | `400 invalid_request` |
 | Allow values of a policy; a value | 200; 2 to 256 bytes | `400 invalid_request` |
 | Exempt models of a policy; an entry | 50; `provider/name` (`ModelRef`) | `400 invalid_request` |
@@ -977,6 +979,14 @@ the scope is locked (§6.6), so the second column is added to the call and never
 the same scope. T-2011 measures the table and writes it to the report; the times are asserted only with
 `PANDOKOS_TEST_BUDGET=enforce`, as T-1961, and the bound of the instructions on every run.
 
+**The readings of a text and the work bound** (D-34). A text with backslashes is read up to three times (decoded,
+once more decoded, as written), and an expression costs as much over each. With three readings of 60,000
+characters the slowest policy takes 0.9 s. So the expressions of a policy are run over at most 36,000,000
+instruction-characters in a call (`detect.MaxWork`): the instructions of the policy times the characters of all the
+readings. The largest policy, of 400 instructions, is so run over 90,000 characters, about half a second; a policy
+of at most 200 instructions is never refused, and a text without backslashes never is. A call over the bound is
+refused before the recognizer is asked. The bound is asserted on every run, the time with `enforce` (T-2011).
+
 ## 12. Decisions
 
 | # | Decision | Why |
@@ -1012,6 +1022,9 @@ the same scope. T-2011 measures the table and writes it to the report; the times
 | D-29 | Only the writes wait for the upgrade; the member's read keeps a refusal instead of returning it | A read that fails breaks the documents of every tenant |
 | D-30 | What a policy looks for (checked and custom patterns, terms, allow values) is searched in every reading in which a known value is: decoded, once more decoded where backslashes are left, and, in a text that is no document, as written. What either reading finds is replaced; a value found as written keeps its escapes as written | A backslash before a letter may be an escape or what it looks like, and only replacing both leaves nothing in clear. So in `riga\nmario@example.com` the address is taken with its `n`, as a value of its own |
 | D-31 | A plain text with an escape `\b`, `\f`, `\n`, `\r` or `\t` directly before a letter is given to the recognizer a second time, as written, in one more request with all such texts. A name found there that starts with the letter of the escape starts after it when the decoded reading has a name there, unless the lists know the word as written | `corp\nicola` and `c:\users\roberto` must be found whole, and `riga\nMario` must not give `nMario` |
+| D-32 | A string of a document, or a text once decoded, that still has an escape directly before a letter is given to the recognizer once more decoded too, with the rule of D-31 between the two | Results of tools in JSON often hold such texts |
+| D-33 | Where what either reading finds is the letter of an escape and, after it, exactly a value that the decoded reading has and the scope holds, the value keeps its token and the letter stays (not for a term, nor for a recognized word that the lists know as written) | `riga\nmario@example.com` with the address declared is that address after a new line. What the scope does not hold is taken with the letter, as before (D-30) |
+| D-34 | The work of the expressions of a call is bounded: instructions times the characters of every reading, at most 36,000,000 (§11) | The readings multiply the cost, which the bound of the instructions alone no longer holds under half a second |
 
 ## 13. Open points
 
@@ -1058,6 +1071,7 @@ corrections changes a decision of the accepted proposal.
 | minor | T-2012 with callers that share no scope; a `part` and the allow list; which kinds are compared by key; `SealMany`; JSON numbers; the lines of `psadmin/protect.go` | `Seal` computes a fingerprint and a hint (`vault/sealer.go:151-153`); `canon.Key` depends on the mode (`canon/canon.go:56`); the lines moved by one to six | T-2012; §6.11; §6.3; §10; §4 |
 | J-1 | Joined with the corrected 16.2 (its §8.2): a plain text is read in more than one way, and `Scan` ran on the first reading alone. A value of a policy, or a name the scope does not know, could lose its first letter after a backslash | `jsontext.Decode` takes `\n` in `riga\nmario@example.com` and in `c:\nettuno` for an escape; `Find` returns the views it settled on, which keep as written the escapes that a value of the text as written touches, so offsets of `Scan` and of the recognizer on the first views are not those of the result | One view for all that is found: `Scan` and `Recognize` give offsets of the first views or of the source, and `Find` brings every span to the view it returns (§6.6, D-30, D-31) |
 | J-2 | "The word as written is taken only where the decoded reading finds no name right after the escape" leaves the `r` of `c:\users\roberto` in clear | The rules alone find `oberto`, a listed name, in the decoded text of that path | A word as written that the lists know as a name is taken whole all the same; `riga\nMario` still gives `Mario` (D-31; `TestEscapeAsWritten`) |
+| J-3 | A pattern took the letter of a new line with a declared address, which lost its token; a string of a document holding `riga\\nMario` reached the recognizer only as `nMario`; three readings took the slowest policy to 0.9 s | Tried: `TestKnownWinsAfterAnEscape`, `TestEscapeInDocuments`, `TestScanWorkBound`; 0.32 s for one reading of 60,000 letters, 0.90 s for three | The known value wins (D-33); documents are read once more (D-32); the work is bounded (D-34, §11) |
 
 ## 14. Tests
 
@@ -1107,7 +1121,7 @@ IDs continue from T-1975 and T-R182.
 | T-2008 | The declarative member: the shape and its errors; the plan (create, replace, a policy not in the document left, the weakening said); **a binding and an exemption made by hand and not in the member are cleared, and refused as a weakening to who may not; a document without the member clears nothing**; the order after the accounts; applied twice changes nothing; the export, with and without the content; an unknown account. **No line of a plan holds a term, an allow value or an expression** (canary values). **A caller without the permissions, and a pending upgrade: `plan`, `apply` and `export` of a document without the member work; with the member the error names the cause** |
 | T-2009 | The commands: one for each operation; the content from a file and from standard input; no flag takes a value |
 | T-2010 | M99 and the two lines are in the references with their closed values |
-| T-2011 | The budget of §11. The slowest policy that validation accepts (the shapes of §17, 400 instructions) on 60,000 characters: its instructions asserted on every run, its time measured and asserted with `PANDOKOS_TEST_BUDGET=enforce` |
+| T-2011 | The budget of §11. The slowest policy that validation accepts (the shapes of §17, 400 instructions) on 60,000 characters: its instructions asserted on every run, its time measured and asserted with `PANDOKOS_TEST_BUDGET=enforce`, with one reading and with the most that three may hold; the work bound of §11 asserted on every run |
 | T-2012 | A policy replaced and deleted while eight callers protect, **each in a scope of its own, so that no lock of a scope puts them in line**: every answer is that of one version of the policy, whole |
 | T-2013 | The module: eight tables, six permissions, one role, two migrations, one section (replaces T-1963) |
 | T-2014 | **Long values are answered.** Under a policy with the six kinds, a pattern and a term: a base64 blob of 8,000 characters, with and without an `@`; a signed token of three parts; an e-mail whose local part has 300 characters; a term whose words are 300 spaces apart; a custom match glued to a word of 400 characters. Each call is `200`; no finding is over the limit of its kind; none ends inside a word unless it is the match as the pattern gave it |
@@ -1235,6 +1249,10 @@ planner; the recovery script.
 - **R-15. A tax code whose seven digit places all hold letters is not found** (decided, 2026-12-24). Candidates are
   cut as for a known value, from groups that hold a digit (`canon`). Such a code is one that was issued again
   seven times over for one same body of letters. The guide says it (part E).
+- **R-16. A name can keep its first letter in clear after a backslash** (accepted, 2026-12-24). A name that the lists
+  do not know and the scope does not hold, written after a backslash (`corp\nqzx`), loses that letter in the decoded
+  reading; when the recognizer marks the rest as a name there, the rest is replaced and the letter stays. The guide
+  says it (part E): a value that must never show is declared, or listed as a term.
 
 ## 18. As built
 
