@@ -4,7 +4,7 @@
 -- leaves the new columns at their defaults.
 
 -- The headers are secrets. Those of a tenant are sealed under its data key, in a domain of their own; the
--- administration writes them and does not read them back.
+-- administration writes them and does not read them back, and the worker does not read them.
 ALTER TABLE pandokos.pseudonymization_settings
     ADD COLUMN export_enabled boolean NOT NULL DEFAULT false,
     ADD COLUMN export_endpoint text,
@@ -20,6 +20,10 @@ REVOKE SELECT ON pandokos.pseudonymization_settings FROM pandokos_admin;
 GRANT SELECT (tenant_id, default_restore, default_similar_words, unused_retention_days, scopes, name_key_version,
               updated_at, export_enabled, export_endpoint, export_headers_key_version)
     ON pandokos.pseudonymization_settings TO pandokos_admin;
+-- The worker reads the retention of a tenant and removes the row with the tenant.
+REVOKE SELECT ON pandokos.pseudonymization_settings FROM pandokos_worker;
+GRANT SELECT (tenant_id, default_restore, default_similar_words, unused_retention_days, scopes, name_key_version)
+    ON pandokos.pseudonymization_settings TO pandokos_worker;
 GRANT UPDATE (export_enabled, export_endpoint, export_headers, export_headers_key_version)
     ON pandokos.pseudonymization_settings TO pandokos_admin;
 

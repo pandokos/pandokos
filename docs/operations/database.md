@@ -1224,5 +1224,6 @@ schema 43.
 columns to `pseudonymization_settings` (the export off by default), the table
 `pseudonymization_organization_export` with forced row-level security (one destination for each organization; its
 headers are a secret of the organization), and triggers that notify `pandokos_cache`. `pandokos_admin` loses the
-right to select the sealed headers of a tenant; `pandokos_gateway` reads them. The writes wait for the declared
+right to select the sealed headers of a tenant, and so does `pandokos_worker`, which selects only the defaults and the
+retention of the settings; `pandokos_gateway` reads them. The writes wait for the declared
 upgrade to schema 44.

@@ -554,7 +554,8 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 					"SELECT(default_restore,default_similar_words,export_enabled,export_endpoint,export_headers_key_version,name_key_version,scopes,tenant_id,unused_retention_days,updated_at)",
 					"UPDATE(default_restore,default_similar_words,export_enabled,export_endpoint,export_headers,export_headers_key_version,name_key_version,scopes,unused_retention_days,updated_at)",
 				},
-				"pandokos_worker": {"DELETE", "SELECT"},
+				// Its retention and the other defaults; nothing of the text export.
+				"pandokos_worker": {"DELETE", "SELECT(default_restore,default_similar_words,name_key_version,scopes,tenant_id,unused_retention_days)"},
 			},
 			"pseudonymization_scope": {
 				"pandokos_gateway": {"INSERT", "SELECT", "UPDATE(entries,name,name_lookup,people,version)"},
