@@ -121,7 +121,9 @@ export). All six were accepted by the maintainer on 2026-12-24.
   expires.
 - A scope is not an access control: an account with the permission can name any scope of its tenant.
 - The vault is opened by the administration and gateway processes; whoever controls one reads it.
-- The threat model has no rows yet for the recognizer, the vault and protected calls.
+- The threat model has its rows for the recognizer, the vault, protected calls and the export of their text since the
+  review of v0.7.0 (TB-16 to TB-19, TM-115 to TM-151,
+  [record](../../architecture/threat-model-review-2026-12d.md)). That review was not independent.
 
 ## Left out
 
