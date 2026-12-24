@@ -1,6 +1,7 @@
 package pattern
 
 import (
+	"bytes"
 	"strings"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
@@ -8,48 +9,60 @@ import (
 
 // phoneNumbers gives the phones of the flat form of a text from start on: the candidates that a known value is found
 // by, taken when the numbering rules accept them or a word announces them.
-func phoneNumbers(f flat, start int, add func(from, to int)) {
+func phoneNumbers(f flat, start int, work *int, add func(from, to int)) {
 	part, lines := f.groups[start:], f.lines[start:]
-	others := shapes(lines)
-	for _, c := range canon.Candidates(canon.Phone, canon.Normalized, part) {
-		from, to := c.Start, c.End
+	others := shapes(lines, work)
+	// The phones written one after another are taken as they were split, and no other part of their run is.
+	for _, s := range others.phones {
+		add(s[0], s[1])
+	}
+	canon.Spans(canon.Phone, part, func(begin, to int) {
+		*work++
+		if others.split.touches(begin, to) {
+			return
+		}
+		from := begin
 		// A bracket that opens before the number and closes inside it is part of it.
 		if from > 0 && part[from-1] == '(' && strings.IndexByte(part[from:to], ')') >= 0 &&
 			strings.IndexByte(part[from:to], '(') < 0 {
 			from--
 		}
-		written := part[c.Start:c.End]
-		digits, international := phoneDigits(written)
-		if phoneAnnounced(f.groups[:start+from]) || numbered(digits, international) && !others.hold(lines, c, digits, international) {
+		var buffer [longestWritten]byte
+		digits, international := phoneDigits(part[begin:to], buffer[:0])
+		if phoneAnnounced(f.groups[:start+from]) ||
+			numbered(digits, international) && !others.hold(lines, begin, to, digits, international) {
 			add(from, to)
 		}
-	}
+	})
 }
 
-// phoneDigits are the digits of a phone as written, without the + or 00 of a prefix, and whether it had one.
-func phoneDigits(written string) (string, bool) {
-	digits := strings.Map(func(r rune) rune {
-		if r >= '0' && r <= '9' {
-			return r
+// longestWritten bounds the digits of a candidate, the one of a percent escape among them.
+const longestWritten = 24
+
+// phoneDigits are the digits of a phone as written, without the + or 00 of a prefix, and whether it had one. They
+// are put in buffer.
+func phoneDigits(written string, buffer []byte) ([]byte, bool) {
+	for i := range len(written) {
+		if isDigit(written[i]) {
+			buffer = append(buffer, written[i])
 		}
-		return -1
-	}, written)
+	}
 	if strings.HasPrefix(written, "+") {
-		return digits, true
+		return buffer, true
 	}
 	if strings.HasPrefix(written, "%2B") || strings.HasPrefix(written, "%2b") {
-		return digits[1:], true
+		return buffer[1:], true
 	}
-	if rest, ok := strings.CutPrefix(digits, "00"); ok {
-		return rest, true
+	if len(buffer) >= 2 && buffer[0] == '0' && buffer[1] == '0' {
+		return buffer[2:], true
 	}
-	return digits, false
+	return buffer, false
 }
 
 // numbered reports whether the numbering rules accept the digits.
-func numbered(digits string, international bool) bool {
+func numbered(digits []byte, international bool) bool {
 	if international {
-		national, italian := strings.CutPrefix(digits, "39")
+		national, italian := bytes.CutPrefix(digits, []byte("39"))
 		if !italian {
 			return len(digits) >= 8 && len(digits) <= 15
 		}

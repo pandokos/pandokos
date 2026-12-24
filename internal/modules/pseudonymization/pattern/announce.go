@@ -13,25 +13,25 @@ var (
 	vatWords   = []string{"p.iva", "partita iva", "p. iva", "vat", "c.f."}
 )
 
-// The most characters of space or punctuation between a word and the number it announces, and the most bytes of
-// text before them that are read to find the word.
+// The most characters of space or punctuation between a word and the number it announces, such as the quotes and
+// the colon of a member of a document, and the most bytes of text before them that are read to find the word.
 const (
-	mostBetween = 3
+	mostBetween = 5
 	longestWord = 16
 )
 
 func phoneAnnounced(before string) bool { return announced(before, phoneWords) }
 func vatAnnounced(before string) bool   { return announced(before, vatWords) }
 
-// announced reports whether before ends with one of the words, then an optional full stop or colon, then at most
-// three characters of space or punctuation.
+// announced reports whether before ends with one of the words, then at most five characters of space, punctuation or
+// symbols: quotes, a colon, an equals sign.
 func announced(before string, words []string) bool {
 	for range mostBetween + 1 {
-		if endsWithWord(before, words) ||
-			(strings.HasSuffix(before, ".") || strings.HasSuffix(before, ":")) && endsWithWord(before[:len(before)-1], words) {
+		r, size := utf8.DecodeLastRuneInString(before)
+		// Every word ends with a letter or a full stop.
+		if (unicode.IsLetter(r) || r == '.') && endsWithWord(before, words) {
 			return true
 		}
-		r, size := utf8.DecodeLastRuneInString(before)
 		if size == 0 || !unicode.IsSpace(r) && !unicode.IsPunct(r) && !unicode.IsSymbol(r) {
 			return false
 		}

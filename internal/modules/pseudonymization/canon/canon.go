@@ -166,18 +166,29 @@ func Candidates(k Kind, m Mode, text string) []Candidate {
 	if m != Normalized {
 		return nil
 	}
-	var spans [][2]int
+	var out []Candidate
 	switch k {
 	case Phone:
-		return phones(text)
+		phones(text, func(start, end int, plus bool, digits []byte) {
+			out = append(out, Candidate{Start: start, End: end, Key: nationalKey(plus, string(digits))})
+		})
 	case TaxCode, IBAN, Card, VAT:
-		spans = groups(text)
-	}
-	var out []Candidate
-	for _, s := range spans {
-		out = append(out, Candidate{Start: s[0], End: s[1], Key: Key(k, m, text[s[0]:s[1]])})
+		groups(text, func(start, end int) {
+			out = append(out, Candidate{Start: start, End: end, Key: Key(k, m, text[start:end])})
+		})
 	}
 	return out
+}
+
+// Spans gives the parts of a text that Candidates cuts for a kind in the normalized mode, in the same order and
+// without their keys.
+func Spans(k Kind, text string, yield func(start, end int)) {
+	switch k {
+	case Phone:
+		phones(text, func(start, end int, _ bool, _ []byte) { yield(start, end) })
+	case TaxCode, IBAN, Card, VAT:
+		groups(text, yield)
+	}
 }
 
 // MinPhoneDigits is the fewest digits of a phone that is found in a text.
@@ -189,8 +200,8 @@ const (
 )
 
 // phones are the runs of neighbouring groups of digits that have the digits of a phone, with one separator between
-// two groups, or two different ones such as " (", and the + before them.
-func phones(text string) (out []Candidate) {
+// two groups, or two different ones such as " (", and the + before them. digits hold until yield returns.
+func phones(text string, yield func(start, end int, plus bool, digits []byte)) {
 	var runs [][2]int
 	for i := 0; i < len(text); {
 		switch {
@@ -223,10 +234,7 @@ func phones(text string) (out []Candidate) {
 			if n < MinPhoneDigits || Joined(text, end, false) {
 				continue
 			}
-			written := string(digits[:n])
-			add := func(at int, plus bool) {
-				out = append(out, Candidate{Start: at, End: end, Key: nationalKey(plus, written)})
-			}
+			add := func(at int, plus bool) { yield(at, end, plus, digits[:n]) }
 			// A + before the digits can be the prefix, or the space of a query: both readings are tried.
 			if start > 0 && text[start-1] == '+' && (start == 1 || !digit(text[start-2])) {
 				add(start-1, true)
@@ -238,7 +246,6 @@ func phones(text string) (out []Candidate) {
 			add(start, false)
 		}
 	}
-	return out
 }
 
 // neighbours reports whether what is between two groups of digits keeps them one number.
@@ -259,7 +266,7 @@ const maxIdentifier = 40
 
 // groups are the runs of neighbouring groups of letters and digits, parted by single spaces, dots or hyphens, that
 // hold a digit: the longest runs, and every shorter one that an identifier could be.
-func groups(text string) (out [][2]int) {
+func groups(text string, yield func(start, end int)) {
 	type group struct {
 		start, end, length int
 		digit              bool
@@ -279,7 +286,7 @@ func groups(text string) (out [][2]int) {
 					continue
 				}
 				if digits {
-					out = append(out, [2]int{run[i].start, run[j].end})
+					yield(run[i].start, run[j].end)
 				}
 			}
 		}
@@ -315,7 +322,6 @@ func groups(text string) (out [][2]int) {
 		run = append(run, g)
 	}
 	flush()
-	return out
 }
 
 func identifierRune(r rune) bool {

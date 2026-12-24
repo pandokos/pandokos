@@ -30,6 +30,9 @@ const (
 
 // taxCodeShape: the sixteen characters, with no separator but a space between two of the four groups.
 func taxCodeShape(written string) bool {
+	if len(written) < len(taxCodeOrder) || len(written) > len(taxCodeOrder)+3 {
+		return false
+	}
 	n := 0
 	for i := range len(written) {
 		c := written[i]
@@ -84,6 +87,10 @@ func TaxCodeChecked(key string) bool {
 
 // ibanShape: two letters, two digits and letters and digits, with single separators between groups.
 func ibanShape(written string) bool {
+	// At most 34 characters, with a separator between each two.
+	if len(written) < 15 || len(written) > 67 {
+		return false
+	}
 	n := 0
 	for i := range len(written) {
 		c := written[i]
@@ -121,8 +128,12 @@ func IBANChecked(key string) bool {
 	return rest == 1
 }
 
-// cardShape: digits, with single separators between groups.
+// cardShape: digits, with single separators between groups, and a right Luhn digit, which is asked here too so that
+// no key is made for the many parts of a long run of digits that have none.
 func cardShape(written string) bool {
+	if len(written) < 13 || len(written) > 37 {
+		return false
+	}
 	n := 0
 	for i := range len(written) {
 		c := written[i]
@@ -134,15 +145,18 @@ func cardShape(written string) bool {
 			return false
 		}
 	}
-	return n >= 13 && n <= 19
+	return n >= 13 && n <= 19 && luhn(written)
 }
 
-// luhn reports whether the last digit of the digits is the Luhn digit of the ones before it.
-func luhn(digits string) bool {
-	sum := 0
-	for i := range len(digits) {
-		d := int(digits[len(digits)-1-i] - '0')
-		if i%2 == 1 {
+// luhn reports whether the last digit of the digits of s is the Luhn digit of the ones before it.
+func luhn(s string) bool {
+	sum, n := 0, 0
+	for i := len(s) - 1; i >= 0; i-- {
+		if !isDigit(s[i]) {
+			continue
+		}
+		d := int(s[i] - '0')
+		if n++; n%2 == 0 {
 			if d *= 2; d > 9 {
 				d -= 9
 			}
@@ -179,6 +193,9 @@ func vatNumber(s string) string {
 
 // vatShape: eleven digits, with single separators between groups, and IT before them or not.
 func vatShape(written string) bool {
+	if len(written) < 11 || len(written) > 25 {
+		return false
+	}
 	rest := vatNumber(written)
 	if rest != written && separator(rest[0]) {
 		rest = rest[1:]
@@ -194,7 +211,7 @@ func vatShape(written string) bool {
 			return false
 		}
 	}
-	return n == 11
+	return n == 11 && luhn(rest)
 }
 
 // VATChecked reports whether the check digit of the key of a VAT number is right. It does not look at the first

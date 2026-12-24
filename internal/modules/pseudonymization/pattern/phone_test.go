@@ -1,9 +1,11 @@
 package pattern_test
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/pattern"
 )
 
 // TestPhone is T-1977: the numbering rules of section 6.7 one by one.
@@ -32,7 +34,8 @@ func TestPhone(t *testing.T) {
 		{"tel 4951234567", "4951234567"}, {"Tel. 123456", "123456"}, {"cell:123456", "123456"},
 		{"telefono: 123456", "123456"}, {"cellulare 123456", "123456"}, {"fax (123456)", "123456"},
 		{"numero 123456", "123456"}, {"WhatsApp: 123456", "123456"}, {"chiamare al 123456", "123456"},
-		{`{"tel":"123456"}`, "123456"},
+		{`{"tel":"123456"}`, "123456"}, {`{"telefono": "123456"}`, "123456"}, {`{"tel" : "123456"}`, "123456"},
+		{"tel='123456'", "123456"}, {"cell. : <123456>", "123456"},
 		none("hotel 123456"), none("tel del cliente 123456"), none("tel ---- 123456"),
 		// An order number that looks like a phone is one for this stage.
 		{"ordine 3000000001", "3000000001"},
@@ -65,4 +68,41 @@ func TestNoPhone(t *testing.T) {
 		// A number inside a longer one of groups is none.
 		none("IT00 E999 9967 1683 0414 5061 724"),
 	})
+}
+
+// TestPhonesInARow is T-1977: phones that follow each other with a separator between them are all found, and a long
+// number that is not made of phones is none.
+func TestPhonesInARow(t *testing.T) {
+	const (
+		a, b, c = "347 123 4567", "348 765 4321", "349 111 2222"
+		x, y, z = "+39 347 123 4567", "+39 348 765 4321", "0039 349 111 2222"
+	)
+	for i, r := range []struct {
+		text string
+		want []string
+	}{
+		{a + " " + b, []string{a, b}},
+		{a + " " + b + " " + c, []string{a, b, c}},
+		{"chiama " + a + "-" + b + " oggi", []string{a, b}},
+		{a + "." + b, []string{a, b}},
+		{a + "/" + b, []string{a, b}},
+		{"tel " + a + " " + b, []string{a, b}},
+		{x + " " + y, []string{x, y}},
+		{x + " " + y + " " + z, []string{x, y, z}},
+		{x + " " + b, []string{x, b}},
+		{a + " " + y + " " + c, []string{a, y, c}},
+		{"099 900 0000 099 900 0001", []string{"099 900 0000", "099 900 0001"}},
+		{"4111 1111 1111 1112", nil},
+		{"3000 0000 0000 0004", nil}, // a card number of a network
+		{a + " " + b + " 12", nil},
+		{"IT18 X999 9900 0000 0000 0000 123", nil},
+	} {
+		var want []string
+		for _, w := range r.want {
+			want = append(want, "phone:"+w)
+		}
+		if got := found(r.text, pattern.Of(canon.Phone)); !reflect.DeepEqual(got, want) {
+			t.Errorf("row %d: %d values found, want %d; %v", i, len(got), len(want), spans(r.text, canon.Phone))
+		}
+	}
 }

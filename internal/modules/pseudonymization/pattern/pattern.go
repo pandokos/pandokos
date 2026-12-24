@@ -71,6 +71,12 @@ type Match struct {
 // before start only for a word that announces a phone or a VAT number. The groups of a value can be parted by a tab,
 // a line break or a space of any width as by a plain space.
 func Find(text string, start, end int, kinds Kinds) []Match {
+	var work int
+	return find(text, start, end, kinds, &work)
+}
+
+// find is Find, and counts in work the parts of the text that it judges.
+func find(text string, start, end int, kinds Kinds, work *int) []Match {
 	if start >= end || kinds&All == 0 {
 		return nil
 	}
@@ -88,23 +94,28 @@ func Find(text string, start, end int, kinds Kinds) []Match {
 		all = append(all, Match{Start: f.source(first + from), End: f.source(first + to), Kind: kind})
 	}
 	if kinds&phoneBit != 0 {
-		phoneNumbers(f, first, func(from, to int) { add(from, to, canon.Phone) })
+		phoneNumbers(f, first, work, func(from, to int) { add(from, to, canon.Phone) })
 	}
 	if kinds&(ibanBit|taxCodeBit|cardBit|vatBit) != 0 {
 		// One cut of the text serves the four kinds that are groups of letters and digits.
-		for _, c := range canon.Candidates(canon.IBAN, canon.Normalized, part) {
-			written := part[c.Start:c.End]
+		canon.Spans(canon.IBAN, part, func(from, to int) {
+			*work++
+			// The shortest of the four, a VAT number, has eleven characters.
+			if to-from < 11 {
+				return
+			}
+			written := part[from:to]
 			for i, row := range checks {
 				if row.shape == nil || kinds&(1<<i) == 0 || !row.shape(written) {
 					continue
 				}
 				key := canon.Key(row.kind, canon.Normalized, written)
-				if row.sum(key) && (row.kind != canon.VAT || officeKnown(key) || vatAnnounced(f.groups[:first+c.Start])) ||
+				if row.sum(key) && (row.kind != canon.VAT || officeKnown(key) || vatAnnounced(f.groups[:first+from])) ||
 					!row.decides {
-					add(c.Start, c.End, row.kind)
+					add(from, to, row.kind)
 				}
 			}
-		}
+		})
 	}
 	return longest(all, start, end)
 }
