@@ -123,3 +123,36 @@ func TestPhonesInARow(t *testing.T) {
 		}
 	}
 }
+
+// TestPhonesBesideBrackets is T-1977: a number with its prefix in brackets stays a phone when another number follows
+// it.
+func TestPhonesBesideBrackets(t *testing.T) {
+	const a, b, c = "(080) 5931359", "3331511619", "080 5931360"
+	for i, r := range []struct {
+		text string
+		want []string
+	}{
+		{"tel. " + a + " " + b, []string{a, b}},
+		{a + "/" + b, []string{a, b}},
+		{`{"tel":"` + a + " " + b + `"}`, []string{a, b}},
+		{"casa (02) 5931359 02 5931360", []string{"(02) 5931359", "02 5931360"}},
+		{"+39 " + a + " " + b, []string{"+39 " + a, b}},
+		{"+39 " + a + "/" + c, []string{"+39 " + a, c}},
+		{a + " " + b + " " + c, []string{a, b, c}},
+		{a + " (080) 5931360 " + b, []string{a, "(080) 5931360", b}},
+		{b + " " + a, []string{b, a}},
+		{b + " " + a + " " + c, []string{b, a, c}},
+		{"(080) 0931359 " + b, []string{"(080) 0931359", b}},
+		{"080 - 5931359 " + b, []string{"080 - 5931359", b}},
+		// Short groups make the run that follows look like a long number.
+		{"(02) 593135 02 593136", []string{"(02) 593135", "02 593136"}},
+	} {
+		var want []string
+		for _, v := range r.want {
+			want = append(want, "phone:"+v)
+		}
+		if got := found(r.text, pattern.Of(canon.Phone)); !reflect.DeepEqual(got, want) {
+			t.Errorf("row %d: %d values found, want %d; %v", i, len(got), len(want), spans(r.text, canon.Phone))
+		}
+	}
+}
