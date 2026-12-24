@@ -2,6 +2,7 @@ package gateway_test
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -90,23 +91,28 @@ func (x *protection) End(context.Context, bool) error { return nil }
 
 // provider is a provider that answers with one body and remembers what it was sent.
 type provider struct {
-	mu      sync.Mutex
-	answer  []byte
-	stream  bool
-	status  int // 0 is 200
-	bodies  [][]byte
-	headers []http.Header
+	mu     sync.Mutex
+	answer []byte
+	stream bool
+	status int // 0 is 200
+	// encoding, when set, is the Content-Encoding of the answer, which is written as it is.
+	encoding string
+	bodies   [][]byte
+	headers  []http.Header
 }
 
 func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	p.mu.Lock()
 	p.bodies, p.headers = append(p.bodies, body), append(p.headers, r.Header.Clone())
-	answer, stream, status := p.answer, p.stream, p.status
+	answer, stream, status, encoding := p.answer, p.stream, p.status, p.encoding
 	p.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	if stream {
 		w.Header().Set("Content-Type", "text/event-stream")
+	}
+	if encoding != "" {
+		w.Header().Set("Content-Encoding", encoding)
 	}
 	if status != 0 {
 		w.WriteHeader(status)
@@ -360,6 +366,41 @@ func TestHeldTextOverItsBound(t *testing.T) {
 		}
 		if bytes.Contains(got.body, []byte("NAME_1")) {
 			t.Errorf("%s: an argument with a token was written", r.protocol)
+		}
+	}
+}
+
+// An encoded answer cannot be restored: a protected call is refused and the caller is given nothing of it. The
+// gateway asks for no encoding, so a provider that sends one does so on its own.
+func TestEncodedAnswerOfAProtectedCall(t *testing.T) {
+	const word = "answer-Canary3"
+	for _, r := range wireRoutes {
+		for _, stream := range []bool{false, true} {
+			answer := []byte(r.answer(word + " " + plantedToken))
+			if stream {
+				answer = wire.Build(r.protocol, wire.Script{Specs: []wire.Spec{{}}, Closed: true,
+					Steps: []wire.Step{{Piece: word + " " + plantedToken}}})
+			}
+			var zipped bytes.Buffer
+			z := gzip.NewWriter(&zipped)
+			_, _ = z.Write(answer)
+			_ = z.Close()
+			// br is written as plain bytes: what would be passed on is then readable.
+			for encoding, body := range map[string][]byte{"br": answer, "gzip": zipped.Bytes()} {
+				p, port := &provider{stream: stream, answer: body, encoding: encoding}, protecting()
+				h := over(t, p, port, nil)
+				got := h.send(t, http.MethodPost, r.path, []byte(r.body("m-1", "x", stream)), r.header())
+				what := fmt.Sprintf("%s, stream %t, %s", r.protocol, stream, encoding)
+				if got.status != http.StatusBadGateway || got.header.Get("X-Pandokos-Error") != string(family.CodeRestorationFailed) ||
+					got.header.Get("Content-Encoding") != "" {
+					t.Errorf("%s: %d %q, encoding %q, want 502 restoration_failed", what, got.status,
+						got.header.Get("X-Pandokos-Error"), got.header.Get("Content-Encoding"))
+				}
+				if bytes.Contains(got.body, []byte(word)) || bytes.Contains(got.body, []byte("NAME_1")) ||
+					bytes.Contains(got.body, []byte(plantedValue)) || bytes.Contains(got.body, body) {
+					t.Errorf("%s: something of the answer was given to the caller", what)
+				}
+			}
 		}
 	}
 }
