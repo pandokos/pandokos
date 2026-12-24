@@ -4,7 +4,6 @@
 package vaultseed
 
 import (
-	"bytes"
 	"cmp"
 	"crypto/rand"
 	"encoding/json"
@@ -21,7 +20,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/test/testutil"
+	"github.com/pandokos/pandokos/test/personal"
 )
 
 const module = "pseudonymization"
@@ -132,15 +131,15 @@ type Vault struct {
 	// Bound is the service account bound to the policy Policy, Exempt the exempt one.
 	Bound, Exempt, Policy string
 	// Values are the personal values that were planted, the terms of the policies among them.
-	Values []string
+	Values []personal.Value
 	run    CLI
 	tb     testing.TB
 }
 
-// On is the same vault reached through another installation, as after a move.
-func (v *Vault) On(run CLI) *Vault {
+// On is the same vault reached through another installation, as after a move or a restore, for the test tb.
+func (v *Vault) On(tb testing.TB, run CLI) *Vault {
 	out := *v
-	out.run = run
+	out.tb, out.run = tb, run
 	return &out
 }
 
@@ -271,7 +270,16 @@ func Build(tb testing.TB, run CLI, rec *Recognizer, tenantID, admin string) *Vau
 	email := strings.ToLower(Word("m")) + "@" + "example.test"
 	term, otherTerm := Word("Zt"), Word("Zu")
 	rec.Know(first, family, variant, retired, gone, last)
-	v.Values = []string{first, family, variant, retired, gone, last, phone, phone[4:], email, term, otherTerm}
+	add := func(k personal.Kind, texts ...string) {
+		for _, text := range texts {
+			v.Values = append(v.Values, personal.Value{Kind: k, Text: text})
+		}
+	}
+	add(personal.Name, first, family, variant, retired, gone, last)
+	add(personal.Phone, phone)
+	add(personal.Labeled, phone[4:]) // the number without its prefix, as it is
+	add(personal.Email, email)
+	add(personal.Term, term, otherTerm)
 
 	v.run(admin, "pseudonymization", "settings", "update", "--tenant", tenantID, "--file", v.file(map[string]any{"unused_retention_days": 3650}))
 	for name, t := range map[string]string{v.Policy: term, "second": otherTerm} {
@@ -303,14 +311,4 @@ func Build(tb testing.TB, run CLI, rec *Recognizer, tenantID, admin string) *Vau
 	v.Protect(v.Live, "nota su "+last)
 	v.Call(nil, map[string]any{"scope": v.Live, "values": []map[string]any{{"text": last}}}, "erase")
 	return v
-}
-
-// Holds reports whether output holds one of the values, in any case and in the forms a secret is searched in.
-func Holds(output []byte, values []string) bool {
-	low := bytes.ToLower(output)
-	return slices.ContainsFunc(values, func(value string) bool {
-		return slices.ContainsFunc(testutil.SecretForms(value), func(form string) bool {
-			return bytes.Contains(low, []byte(strings.ToLower(form)))
-		})
-	})
 }

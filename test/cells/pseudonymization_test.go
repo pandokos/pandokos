@@ -15,6 +15,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/test/personal"
 	"github.com/pandokos/pandokos/test/topology"
 	"github.com/pandokos/pandokos/test/vaultseed"
 )
@@ -46,7 +47,7 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 		return w.CLI(v.Admin, "pseudonymization", "account", "get", "--tenant", v.TenantID, "-o", "json", account)
 	}
 	var sources []source
-	var values []string
+	var values []personal.Value
 	for _, tn := range []*topology.Tenant{alpha, beta} {
 		v := vaultseed.Build(t, p.Pool.CLI, rec, tn.ID, tn.Admin)
 		s := source{vault: v, content: contentOf(p.Pool, v), bound: accountOf(p.Pool, v, v.Bound), exempt: accountOf(p.Pool, v, v.Exempt)}
@@ -83,7 +84,7 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 		if code == 0 || !strings.Contains(errs, want) {
 			t.Errorf("rewrap of a changed %s: exit %d\n%s%s", table, code, out, errs)
 		}
-		if vaultseed.Holds([]byte(out+errs), values) {
+		if len(personal.Search([]byte(out+errs), values)) > 0 {
 			t.Errorf("the refusal of a changed %s quotes a value", table)
 		}
 	}
@@ -96,7 +97,7 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 		t.Errorf("rewrap opened %d secrets, want at least the %d of the module", n, sealed)
 	}
 	for _, content := range bundleFiles(t, m.bundle) {
-		if vaultseed.Holds(content, values) {
+		if len(personal.Search(content, values)) > 0 {
 			t.Error("the bundle holds a value in the clear")
 		}
 	}
@@ -105,7 +106,7 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 	}
 	m.release(alpha.Organization)
 	for _, output := range m.outputs {
-		if vaultseed.Holds(output, values) {
+		if len(personal.Search(output, values)) > 0 {
 			t.Error("an output of the commands of the move holds a value")
 		}
 	}
@@ -120,7 +121,7 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 	// From here on the commands of each vault go to the destination.
 	for _, s := range sources {
 		v := s.vault
-		moved := v.On(p.Silo.CLI)
+		moved := v.On(t, p.Silo.CLI)
 		if got := contentOf(p.Silo, v); got != s.content {
 			t.Error("the content of the policy is another at the destination")
 		}

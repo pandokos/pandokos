@@ -14,6 +14,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/test/personal"
 	"github.com/pandokos/pandokos/test/vaultseed"
 	"github.com/pandokos/pandokos/test/vaulttest"
 )
@@ -91,7 +92,7 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 		return v.Reveal(), nil
 	}
 	for i, c := range copies {
-		if plain, err := unseal(c); err != nil || !vaultseed.Holds([]byte(plain), doomed.Values) {
+		if plain, err := unseal(c); err != nil || len(personal.Search([]byte(plain), doomed.Values)) == 0 {
 			t.Fatalf("copy %d before the deletion does not open to a planted value: %v", i, err)
 		}
 	}
@@ -158,7 +159,7 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 	}
 	for where, text := range map[string]string{"the log": p.stdout.String(), "the standard error": p.stderr.String(),
 		"the outputs of the stages": stages.String(), "the audit records": audit} {
-		if vaultseed.Holds([]byte(text), append(slices.Clone(doomed.Values), kept.Values...)) {
+		if len(personal.Search([]byte(text), append(slices.Clone(doomed.Values), kept.Values...))) > 0 {
 			t.Errorf("a planted value is in %s", where)
 		}
 	}
