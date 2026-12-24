@@ -39,15 +39,15 @@ func TestDeletionEndToEnd(t *testing.T) {
 		t.Fatalf("the log of the other tenant before the deletion: %s", out)
 	}
 
+	// Before the request, since the worker may take the tenant at once and then its state is what is refused.
+	if code, _, errs := p.cli(t, boot, "tenant", "delete", a.id, "--reason", "wrong", "--confirm-name", "not-the-name"); code == 0 || !strings.Contains(errs, "confirm_name") {
+		t.Errorf("a wrong confirmation: exit %d, stderr %q", code, errs)
+	}
+
 	// The request; with the grace period 0 the worker starts at its next tick.
 	out := p.mustCLI(t, boot, "tenant", "delete", a.id, "--reason", "end of contract", "--confirm-name", a.name)
 	if !strings.Contains(out, "scheduled") {
 		t.Errorf("tenant delete printed:\n%s", out)
-	}
-	for _, x := range []struct{ args []string }{{[]string{"tenant", "delete", a.id, "--reason", "again", "--confirm-name", "not-the-name"}}} {
-		if code, _, errs := p.cli(t, boot, x.args...); code == 0 || !strings.Contains(errs, "confirm_name") {
-			t.Errorf("a wrong confirmation: exit %d, stderr %q", code, errs)
-		}
 	}
 	waitDeleted(t, p.db, aID)
 	// B is in use the whole time.
