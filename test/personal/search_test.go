@@ -15,6 +15,8 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+
 	"github.com/pandokos/pandokos/test/personal"
 )
 
@@ -59,6 +61,7 @@ func TestDecoders(t *testing.T) {
 	// A value whose base64 needs the two characters of the alphabet of URLs.
 	odd := personal.Value{Kind: personal.Term, Text: strings.Repeat("??>>~~", 6) + set.Value(personal.Match).Text}
 	pad := "log line before the value "
+	plainForm := personal.Value{Kind: personal.Term, Text: "Progetto " + set.Value(personal.Allowed).Text + " nuovo"}
 	long := strings.Repeat("abcdefgh", 30)
 	// Longer than a line of 76 characters of base64, so that it is cut wherever it starts.
 	wide := personal.Value{Kind: personal.Term, Text: strings.Repeat(set.Value(personal.Match).Text+" ", 4)}
@@ -81,6 +84,8 @@ func TestDecoders(t *testing.T) {
 		// A plus sign stays a plus sign in a path, and is a space in a form.
 		{"percent path", email, []byte("/a/" + strings.ReplaceAll(email.Text, "@", "%40"))},
 		{"percent query", address, []byte("q=" + url.QueryEscape(address.Text) + "&x=1")},
+		// A form with no percent escape: its spaces are all that says so.
+		{"form without escapes", plainForm, []byte("q=" + url.QueryEscape(plainForm.Text))},
 		{"html", address, []byte("<p>" + html.EscapeString(address.Text) + "</p>")},
 		{"sql", address, []byte("DETAIL:  parameters: $1 = '" + strings.ReplaceAll(address.Text, "'", "''") + "'")},
 		{"base64", name, []byte(pad + base64.StdEncoding.EncodeToString([]byte(name.Text)))},
@@ -249,8 +254,8 @@ func TestRestrictedValue(t *testing.T) {
 	c := personal.NewCanary()
 	c.Restrict(name, personal.OutColumns)
 	for _, row := range []personal.Output{personal.OutColumns, personal.OutLogs} {
-		c.Collect(row, "bytes", []byte("r-1 "+name.Text+" "+leak.Text))
-		c.Control(row, "r-1")
+		c.Collect(row, "bytes", []byte("r-10 "+name.Text+" "+leak.Text))
+		c.Control(row, "r-10")
 		c.Leak(row, leak)
 	}
 	if p := c.Verify(personal.OutColumns); len(p) != 0 {
@@ -261,5 +266,47 @@ func TestRestrictedValue(t *testing.T) {
 	}
 	if found := c.Find([]byte(name.Text)); len(found) != 0 {
 		t.Errorf("a harness reports %v", found)
+	}
+}
+
+// T-2086: what the product makes of a value is that value: a telephone number without its prefix, and the key of an
+// address, by which the product compares it.
+func TestKeysOfTheProduct(t *testing.T) {
+	t.Parallel()
+	set := personal.For("t", "keys")
+	phone, address := set.Value(personal.Phone), set.Value(personal.Address)
+	for _, c := range []struct {
+		kind  canon.Kind
+		value personal.Value
+	}{{canon.Phone, phone}, {canon.Address, address}} {
+		key := canon.Key(c.kind, canon.Normalized, c.value.Text)
+		if len(personal.Search([]byte("key="+key), []personal.Value{c.value})) == 0 {
+			t.Errorf("the key of the %s is not found", c.value.Kind)
+		}
+	}
+}
+
+// T-2086: a control or a leak that every output holds, being empty or too short, proves nothing and is reported.
+func TestControlAndLeakTooShort(t *testing.T) {
+	t.Parallel()
+	leak := personal.For("t", "short").Value(personal.Email)
+	for name, add := range map[string]func(c *personal.Canary){
+		"an empty control": func(c *personal.Canary) { c.Control(personal.OutLogs, ""); c.Leak(personal.OutLogs, leak) },
+		"a short control":  func(c *personal.Canary) { c.Control(personal.OutLogs, "r-1"); c.Leak(personal.OutLogs, leak) },
+		"an empty leak": func(c *personal.Canary) {
+			c.Control(personal.OutLogs, "request")
+			c.Leak(personal.OutLogs, personal.Value{Kind: personal.Name})
+		},
+		"a leak of separators alone": func(c *personal.Canary) {
+			c.Control(personal.OutLogs, "request")
+			c.Leak(personal.OutLogs, personal.Value{Kind: personal.Phone, Text: "+ - ( )"})
+		},
+	} {
+		c := personal.NewCanary()
+		c.Collect(personal.OutLogs, "bytes", []byte("request r-1 "+leak.Text))
+		add(c)
+		if p := c.Verify(personal.OutLogs); len(p) != 1 || !strings.Contains(p[0], "too short") {
+			t.Errorf("%s: %v", name, p)
+		}
 	}
 }
