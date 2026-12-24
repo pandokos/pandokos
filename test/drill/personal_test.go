@@ -63,11 +63,16 @@ func TestRestoreWithAVault(t *testing.T) {
 	request := w.requestFile(map[string]any{"scope": c.text.Scope, "texts": []string{c.text.Protected}})
 	code, out, errs := r.CLI(TenantC, "pseudonymization", "restore", "--tenant", c.TenantID, "--file", request, "-o", "json")
 	t.Logf("restore of a deleted tenant's tokens after the key version is destroyed: exit %d %s", code, w.redact(firstLine(errs)))
+	// The refusal is an answer that restores nothing: every text comes back as it was sent, and its tokens are unknown.
+	// A command that fails for another reason does not count.
 	var answer struct {
-		Restored *int `json:"restored"`
+		Texts    []string `json:"texts"`
+		Restored *int     `json:"restored"`
+		Unknown  []string `json:"unknown"`
 	}
-	if code == 0 && (json.Unmarshal([]byte(out), &answer) != nil || answer.Restored == nil || *answer.Restored != 0) {
-		t.Error("tokens of a deleted tenant are restored from the backup after the key version of its time is destroyed")
+	if code != 0 || json.Unmarshal([]byte(out), &answer) != nil || answer.Restored == nil || *answer.Restored != 0 ||
+		!slices.Equal(answer.Texts, []string{c.text.Protected}) || len(answer.Unknown) == 0 {
+		t.Errorf("restore on the backup after the key version of its time is destroyed: exit %d, want an answer that restores nothing", code)
 	}
 	if len(personal.Search([]byte(out+errs+r.Proc.Stdout.String()), c.planted())) > 0 {
 		t.Error("the values of a deleted tenant open from the backup after the key version of its time is destroyed")
@@ -88,19 +93,24 @@ func TestBackupsHoldNoPersonalValue(t *testing.T) {
 		names = append(names, personal.Value{Kind: personal.Labeled, Text: d.scope})
 		ids = append(ids, personal.Value{Kind: personal.Labeled, Text: d.person})
 	}
+	// A description is free text that the product keeps in clear: one with the shape of a personal value, with its
+	// accent and its apostrophe, is the leak.
+	tn := w.Tenants[TenantA]
+	leak := personal.For(tn.ID, "leak").Value(personal.Address)
+	w.mustCLI(tn.AdminKeyFile, "service-account", "update", "--tenant", tn.ID, "--description", leak.Text, tn.serviceAccount)
 	b1 := w.BackupLogical(B1)
 	b2 := w.BackupPhysical(B2)
 
-	// Each output holds a control, which the product writes, and a leak: the name of a scope, a value of the shape of a
-	// personal one that the product writes in clear. A search that does not find both fails.
+	// Each output holds a control, which the product writes, and the leak. A search that does not find both fails.
 	canary := func() *personal.Canary {
 		c := personal.NewCanary()
 		c.Plant(planted...)
 		return c
 	}
-	judge := func(c *personal.Canary, row personal.Output, source string) {
+	// The rows are named where Verify is called: the test of the tables reads them there.
+	judge := func(source string, problems []string) {
 		t.Helper()
-		for _, problem := range c.Verify(row) {
+		for _, problem := range problems {
 			t.Errorf("%s: %s", source, problem)
 		}
 	}
@@ -114,8 +124,8 @@ func TestBackupsHoldNoPersonalValue(t *testing.T) {
 	dumped := canary()
 	dumped.Collect(personal.OutDumps, "the dump read through pg_restore", []byte(dump))
 	dumped.Control(personal.OutDumps, "pseudonymization_entry")
-	dumped.Leak(personal.OutDumps, names[0])
-	judge(dumped, personal.OutDumps, "the dump")
+	dumped.Leak(personal.OutDumps, leak)
+	judge("the dump", dumped.Verify(personal.OutDumps))
 
 	logs, err := w.P.compose(ctx, "--profile", Source, "logs", "--no-color", Source)
 	if err != nil {
@@ -124,15 +134,15 @@ func TestBackupsHoldNoPersonalValue(t *testing.T) {
 	logged := canary()
 	logged.Collect(personal.OutStatements, "the log of the server", []byte(logs))
 	logged.Control(personal.OutStatements, "INSERT INTO pandokos.pseudonymization_entry")
-	logged.Leak(personal.OutStatements, names[0])
-	judge(logged, personal.OutStatements, "the log of the server")
+	logged.Leak(personal.OutStatements, leak)
+	judge("the log of the server", logged.Verify(personal.OutStatements))
 	counted := w.sql(Source, "postgres", `SELECT query FROM pg_stat_statements`)
 	// The statements are counted without their parameters: the test writes the leak itself.
 	statements := canary()
 	statements.Collect(personal.OutStatements, "pg_stat_statements", []byte(counted))
 	statements.Control(personal.OutStatements, "pseudonymization_entry")
-	statements.WriteLeak(personal.OutStatements, names[1], []byte(names[1].Text))
-	judge(statements, personal.OutStatements, "pg_stat_statements")
+	statements.WriteLeak(personal.OutStatements, leak, []byte(leak.Text))
+	judge("pg_stat_statements", statements.Verify(personal.OutStatements))
 
 	for _, restore := range []struct {
 		source string
@@ -157,8 +167,8 @@ func TestBackupsHoldNoPersonalValue(t *testing.T) {
 		restored := canary()
 		restored.Collect(personal.OutDumps, restore.source, []byte(all.String()))
 		restored.Control(personal.OutDumps, "pseudonymization.register") // the action of an audit row
-		restored.Leak(personal.OutDumps, names[0])
-		judge(restored, personal.OutDumps, restore.source)
+		restored.Leak(personal.OutDumps, leak)
+		judge(restore.source, restored.Verify(personal.OutDumps))
 		slices.Sort(nameIn)
 		slices.Sort(idIn)
 		if want := []string{"pseudonymization_scope.name"}; !slices.Equal(nameIn, want) {

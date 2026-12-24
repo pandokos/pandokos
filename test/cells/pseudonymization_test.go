@@ -63,13 +63,14 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 		sources = append(sources, s)
 		values = append(values, v.Values...)
 	}
-	// What the outputs of the move must not hold, and what they must: the identifier of a tenant, and the name of a
-	// scope that has the shape of a personal value, which the bundle carries in clear.
+	// What the outputs of the move must not hold, and what they must: the identifier of a tenant, and a value of the
+	// shape of a personal one, with its accent and its apostrophe, in the description of a service account, which is
+	// free text that the bundle carries in clear.
 	canary := personal.NewCanary()
 	canary.Plant(values...)
 	canary.Control(personal.OutMove, alpha.ID)
-	leak := personal.For(alpha.ID, "names").Value(personal.Match)
-	sources[0].vault.Call(nil, map[string]any{"scope": leak.Text, "similar_words": true}, "scope", "configure")
+	leak := personal.For(alpha.ID, "leak").Value(personal.Address)
+	p.Pool.CLI(alpha.Admin, "service-account", "update", "--tenant", alpha.ID, "--description", leak.Text, alpha.SA)
 	canary.Leak(personal.OutMove, leak)
 	sealed := p.Pool.DB.Count(t, `SELECT (SELECT count(*) FROM pandokos.pseudonymization_entry WHERE tenant_id IN ($1::uuid, $2::uuid))::int
 		+ (SELECT count(*) FROM pandokos.pseudonymization_policy WHERE tenant_id IN ($1::uuid, $2::uuid) AND sealed IS NOT NULL)::int`, alpha.ID, beta.ID)
