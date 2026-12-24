@@ -79,5 +79,21 @@ func (m *Metrics) PseudonymizationRetention(entries int) {
 }
 
 // PseudonymizationFindings counts what the stages of one answer of protect found, what its allow list left and the
-// ordinary words it left.
-func (m *Metrics) PseudonymizationFindings(stages map[string]int, allowed, ordinaryLeft int) {}
+// ordinary words it left (M99). A stage that is not one of the closed values is not counted.
+func (m *Metrics) PseudonymizationFindings(stages map[string]int, allowed, ordinaryLeft int) {
+	if m == nil || m.inst == nil {
+		return
+	}
+	for _, stage := range PseudonymizationStages {
+		n := stages[stage]
+		switch stage {
+		case "allowed":
+			n = allowed
+		case "ordinary_left":
+			n = ordinaryLeft
+		}
+		if n > 0 {
+			m.inst.pseudonymizationFindings.Add(context.Background(), int64(n), metric.WithAttributes(attribute.String(AttrPseudonymizationStage, stage)))
+		}
+	}
+}

@@ -11291,7 +11291,7 @@ components:
       properties:
         description: {type: string, description: 'At most 500 characters. It must hold no personal data.'}
         default: {type: boolean}
-        kinds: {type: array, items: {$ref: '#/components/schemas/PseudonymizationPolicyKind'}, description: 'Left out means all of them; an empty list means none. address needs name.'}
+        kinds: {type: array, items: {$ref: '#/components/schemas/PseudonymizationPolicyKind'}, x-pandokos-empty-sent: true, description: 'Left out means all of them; an empty list means none. address needs name.'}
         ordinary_words: {$ref: '#/components/schemas/PseudonymizationOrdinaryWords'}
         labels: {$ref: '#/components/schemas/PseudonymizationLabels'}
         unreadable: {$ref: '#/components/schemas/PseudonymizationUnreadable'}

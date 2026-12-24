@@ -175,6 +175,7 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 		for _, c := range answer.Counts {
 			s.o.Metrics().PseudonymizationValues(string(c.Kind), c.Known, c.Created)
 		}
+		s.o.Metrics().PseudonymizationFindings(out.found.Stages, out.found.Allowed, out.found.OrdinaryLeft)
 		return answer, nil
 	})
 }

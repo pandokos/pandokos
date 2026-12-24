@@ -224,7 +224,7 @@ func TestTheDefaultMoves(t *testing.T) {
 	if strings.Contains(all(p), "weakens") {
 		t.Errorf("moving the default to a stricter policy weakens nothing: %s", all(p))
 	}
-	writer := in.caller(t, writerPermissions(t, in, "pseudonymization_policy:read", "pseudonymization_policy:write"))
+	writer := in.caller(t, writerPermissions("pseudonymization_policy:read", "pseudonymization_policy:write"))
 	q, err := in.diff(t, writer, doc("false", "true"))
 	if err != nil {
 		t.Fatal(err)
@@ -237,28 +237,10 @@ func TestTheDefaultMoves(t *testing.T) {
 	}
 }
 
-// writerPermissions are those of the built-in role read-only but the module's, and those given.
-func writerPermissions(t *testing.T, in *installation, more ...string) []string {
-	t.Helper()
-	me, err := in.api.Client(in.key).ListRoles(testContext(t), adminapi.ListRolesInput{Tenant: in.target.Tenant})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, r := range me.Items {
-		if r.Name != "read-only" {
-			continue
-		}
-		for _, p := range r.Permissions {
-			if !strings.HasPrefix(p, "pseudonymization") {
-				out = append(out, p)
-			}
-		}
-	}
-	if len(out) == 0 {
-		t.Fatal("no permissions of read-only")
-	}
-	return append(out, more...)
+// writerPermissions are those that the kernel's members of a document are read with, and those given.
+func writerPermissions(more ...string) []string {
+	return append([]string{"role:read", "service_account:read", "token_issuer:read", "subject_mapping:read",
+		"event_destination:read"}, more...)
 }
 
 // T-2008: a binding and an exemption made by hand and not in the member are cleared, and refused as a weakening to
@@ -272,8 +254,7 @@ func TestByHandIsCleared(t *testing.T) {
 	if p := in.plan(t, without); len(lines(p)) != 0 {
 		t.Errorf("a document without the member has %v", lines(p))
 	}
-	// Strict protects nothing here, so clearing its binding weakens nothing; clearing the binding of an account to a
-	// policy with a term does.
+	// And one of the document changed by hand, from a policy that has a term to none.
 	in.do(t, "PUT", "/pseudonymization/policies/byhand", map[string]any{"kinds": []string{"email", "phone"},
 		"terms": []any{map[string]any{"label": "PROJECT", "values": []string{canaryTerm + "3"}}}})
 	in.do(t, "PUT", "/pseudonymization/accounts/"+in.account(t, "intake"), map[string]any{"policy": "byhand"})
@@ -286,7 +267,7 @@ func TestByHandIsCleared(t *testing.T) {
 		t.Errorf("the binding changed by hand: %q", got)
 	}
 	noCanary(t, "the plan", all(p))
-	writer := in.caller(t, writerPermissions(t, in, "pseudonymization_policy:read", "pseudonymization_policy:write"))
+	writer := in.caller(t, writerPermissions("pseudonymization_policy:read", "pseudonymization_policy:write"))
 	q, err := in.diff(t, writer, declared)
 	if err != nil {
 		t.Fatal(err)
@@ -307,7 +288,8 @@ func TestByHandIsCleared(t *testing.T) {
 	// The exemption made by hand, and left out of the member.
 	noExempt := strings.Replace(declared, "  exempt_service_accounts: [pages]\n", "", 1)
 	p = in.plan(t, noExempt)
-	if got := line(p, "pseudonymization_binding pages"); !strings.Contains(got, "clear") || strings.Contains(got, "weakens") {
+	// An exemption counts as names and addresses: the default here lists neither.
+	if got := line(p, "pseudonymization_binding pages"); !strings.Contains(got, "clear") || !strings.Contains(got, "weakens: kinds") {
 		t.Errorf("clearing an exemption: %q", got)
 	}
 }
@@ -372,8 +354,8 @@ func TestExport(t *testing.T) {
 	}
 
 	for name, key := range map[string]string{
-		"read without write": in.caller(t, writerPermissions(t, in, "pseudonymization_policy:read")),
-		"no permission":      in.caller(t, writerPermissions(t, in)),
+		"read without write": in.caller(t, writerPermissions("pseudonymization_policy:read")),
+		"no permission":      in.caller(t, writerPermissions()),
 	} {
 		doc, left := in.export(t, key)
 		noCanary(t, name+": the export", doc+strings.Join(left, "\n"))

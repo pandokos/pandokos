@@ -172,6 +172,9 @@ type schema struct {
 	// Values marks a request body schema that carries personal values: an unknown member of such a body is
 	// answered with the path of the object that holds it, never with its name.
 	Values bool `yaml:"x-pandokos-values"`
+	// EmptySent marks an optional array member whose empty value says something else than its absence: a
+	// client leaves out a nil slice alone.
+	EmptySent bool `yaml:"x-pandokos-empty-sent"`
 }
 
 // additional is the additionalProperties member: false closes an object; a schema makes it a map
@@ -646,6 +649,8 @@ func (g *generator) object(name string, s *schema) error {
 				g.trueByDefault = map[string][]string{}
 			}
 			g.trueByDefault[name] = append(g.trueByDefault[name], fieldName(pn))
+		case !required[pn] && ps.EmptySent:
+			tag += ",omitzero"
 		case !required[pn]:
 			tag += ",omitempty"
 		}
