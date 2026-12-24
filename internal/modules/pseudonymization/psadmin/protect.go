@@ -106,7 +106,8 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 			}
 			// The recognizer is asked once, whatever is computed again.
 			if !asked {
-				spans, err = s.pipeline.Recognize(ctx, detect.Mode(in.Body.Detect), views,
+				pipeline := s.pipeline()
+				spans, err = pipeline.Recognize(ctx, detect.Mode(in.Body.Detect), views,
 					recognizer.WithRequestID(admin.RequestID(ctx)))
 				if err != nil {
 					return err
@@ -157,7 +158,7 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 
 // protect computes one call on one state of its scope.
 func (s *Server) protect(state *scope.State, texts []scope.Text, views []jsontext.View, spans detect.Spans) (protection, error) {
-	state.Lists = s.o.Lists
+	state.Lists = s.lists()
 	known := state.Known()
 	var labels []string
 	for _, v := range known.Values {
@@ -165,7 +166,8 @@ func (s *Server) protect(state *scope.State, texts []scope.Text, views []jsontex
 			labels = append(labels, v.Ref.Label)
 		}
 	}
-	found, report := s.pipeline.Find(views, spans, known, nearOf(labels))
+	pipeline := s.pipeline()
+	found, report := pipeline.Find(views, spans, known, nearOf(labels))
 	repl, plan, rep, err := state.Protect(texts, found)
 	if err != nil {
 		return protection{}, err

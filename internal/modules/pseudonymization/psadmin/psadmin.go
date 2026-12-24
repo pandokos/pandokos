@@ -37,7 +37,7 @@ type Options struct {
 	Logger     *slog.Logger
 	Store      Store
 	Recognizer *recognizer.Client // nil: none is configured
-	Lists      *names.Lists
+	Lists      *names.Lists       // nil: the built-in ones, loaded by the first call that needs them
 	// Upgraded reports whether the upgrade to a schema was declared complete (store.DB.UpgradeCompleted).
 	Upgraded func(ctx context.Context, schema int) (bool, error)
 	// Record writes a row of the tenant's audit log; nil is audit.RecordTenant.
@@ -48,8 +48,7 @@ type Options struct {
 
 // Server serves the operations of pseudonymization.
 type Server struct {
-	o        Options
-	pipeline detect.Pipeline
+	o Options
 	// complete keeps a true answer of the gate for the life of the process.
 	complete atomic.Bool
 }
@@ -64,7 +63,19 @@ func New(o Options) *Server {
 	if o.Metrics == nil {
 		o.Metrics = func() *telemetry.Metrics { return nil }
 	}
-	return &Server{o: o, pipeline: detect.Pipeline{Recognizer: o.Recognizer, Lists: o.Lists}}
+	return &Server{o: o}
+}
+
+// lists are the name lists. An installation that never calls the module never loads them.
+func (s *Server) lists() *names.Lists {
+	if s.o.Lists != nil {
+		return s.o.Lists
+	}
+	return names.Load()
+}
+
+func (s *Server) pipeline() detect.Pipeline {
+	return detect.Pipeline{Recognizer: s.o.Recognizer, Lists: s.lists()}
 }
 
 // Part is what the module registers with the administration API.

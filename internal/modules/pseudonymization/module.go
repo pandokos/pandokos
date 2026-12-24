@@ -11,7 +11,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/migrations"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/perm"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -63,10 +62,10 @@ func (m *pseudonymization) Register(k module.Kernel, r module.Registrar) error {
 	if k.Admin == nil {
 		return nil
 	}
-	db, lists, metrics := k.DB[module.RoleAdmin], names.Load(), metricsOf(k)
-	m.vault = psstore.New(psstore.Options{DB: db, Keys: k.Keys, Lists: lists, Logger: k.Logger, DataKeyTTL: m.o.DataKeyTTL,
+	db, metrics := k.DB[module.RoleAdmin], metricsOf(k)
+	m.vault = psstore.New(psstore.Options{DB: db, Keys: k.Keys, Logger: k.Logger, DataKeyTTL: m.o.DataKeyTTL,
 		LockWait: func(_ context.Context, d time.Duration) { metrics().PseudonymizationLockWait(d) }})
-	r.Admin(psadmin.New(psadmin.Options{Logger: k.Logger, Store: m.vault, Recognizer: m.o.Recognizer, Lists: lists,
+	r.Admin(psadmin.New(psadmin.Options{Logger: k.Logger, Store: m.vault, Recognizer: m.o.Recognizer,
 		Upgraded: db.UpgradeCompleted, Metrics: metrics}).Part())
 	return nil
 }

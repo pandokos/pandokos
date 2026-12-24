@@ -59,7 +59,7 @@ func (*RetiredError) Error() string { return "psstore: the scope is retired" }
 type Options struct {
 	DB   *store.DB
 	Keys *vault.Keyring
-	// Lists are the name lists of the states the store builds.
+	// Lists are the name lists of the states the store builds; nil loads the built-in ones when the first is built.
 	Lists  *names.Lists
 	Logger *slog.Logger // discards when nil
 	// DataKeyTTL is the lifetime of an opened data key in the cache; 5 minutes when zero.

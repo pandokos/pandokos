@@ -40,7 +40,7 @@ func (s *Server) RegisterPeople(ctx context.Context, in adminapi.RegisterPeopleI
 	return run(ctx, s, "register", in.Tenant, func(ctx context.Context, t tenant.ID) (*adminapi.RegisterResponse, error) {
 		people := declared(in.Body.People)
 		// The rules of a declared person need no stored scope: an empty one refuses before anything is read.
-		if _, _, err := (&scope.State{Lists: s.o.Lists}).Register(people); err != nil {
+		if _, _, err := (&scope.State{Lists: s.lists()}).Register(people); err != nil {
 			return nil, err
 		}
 		name := in.Body.Scope
@@ -55,7 +55,7 @@ func (s *Server) RegisterPeople(ctx context.Context, in adminapi.RegisterPeopleI
 				if err := meta.Retired(); err != nil {
 					return scope.Plan{}, err
 				}
-				state.Lists = s.o.Lists
+				state.Lists = s.lists()
 				plan, rep, err := state.Register(people)
 				if err != nil {
 					return scope.Plan{}, err
