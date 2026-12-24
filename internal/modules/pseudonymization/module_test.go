@@ -63,8 +63,9 @@ func TestModule(t *testing.T) {
 		t.Errorf("role %s: scope %s, members %v, owner %q, permissions %v", r.Name, r.Scope, r.Members, r.Owner, r.Permissions)
 	}
 
-	if len(m.EventTypes()) != 0 || len(m.ExportKinds()) != 0 {
-		t.Error("the module declares an event type or an export kind")
+	// The export kinds it declares are held by TestExportKinds.
+	if len(m.EventTypes()) != 0 {
+		t.Error("the module declares an event type")
 	}
 	if s := m.Sections(); len(s) != 1 || s[0].Key != "pseudonymization" || s[0].Order != 120 {
 		t.Errorf("%d sections, want the member pseudonymization", len(s))

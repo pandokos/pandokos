@@ -3,6 +3,7 @@ package e2e
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,8 +47,13 @@ func TestTenantExportHoldsNoSecretOrForeignData(t *testing.T) {
 		all.WriteString("\n")
 	}
 	text := all.String()
-	if len(entries) < 17 {
+	if len(entries) < 19 {
 		t.Errorf("%d files in the export", len(entries))
+	}
+	for _, name := range []string{"pseudonymization_policies.ndjson", "pseudonymization_bindings.ndjson"} {
+		if !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == name }) {
+			t.Errorf("the export has no file %s", name)
+		}
 	}
 	testutil.AssertNoCanary(t, "the export", text)
 	// No secret: the inference key and the keys of the administrators, the platform key, the provider key, any hash of a password.

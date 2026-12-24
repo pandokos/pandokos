@@ -160,7 +160,8 @@ func TestTenantExportOfPolicies(t *testing.T) {
 		}
 	}
 
-	// No file holds a value, a term, an expression, a token or the name of a scope.
+	// No file holds a value, a term, an expression or the name of a scope, and no file but the audit log holds a
+	// token. The audit log names the people that a declaration touched by their tokens, and nothing else of them.
 	planted := map[string]string{"a name": name, "an address": address, "a phone": phone, "a mail address": mail, "a declared value": ticket,
 		"the identifier of a person": person, "a term": term, "an allowed value": allowed, "a pattern": code, "a matched value": matched,
 		"the name of the first scope": scopes[0], "the name of the second scope": scopes[1]}
@@ -185,9 +186,12 @@ func TestTenantExportOfPolicies(t *testing.T) {
 				}
 			}
 		}
-		for _, tk := range tokens {
-			if strings.Contains(string(b), tk) {
-				t.Errorf("%s holds the token %s", e.Name(), tk)
+		for _, line := range strings.Split(string(b), "\n") {
+			declaration := e.Name() == "audit_events.ndjson" && strings.Contains(line, `"action":"pseudonymization.register"`)
+			for _, tk := range tokens {
+				if strings.Contains(line, tk) && (!declaration || !strings.HasPrefix(tk, "PERSON_")) {
+					t.Errorf("%s holds the token %s", e.Name(), tk)
+				}
 			}
 		}
 	}
