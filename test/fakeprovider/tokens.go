@@ -174,8 +174,13 @@ func (s *tokensStream) send(event string, data any) {
 	} else {
 		out = append(append(append(out, "data: "...), marshal(data)...), "\n\n"...)
 	}
-	_, _ = s.w.Write(out)
-	_ = http.NewResponseController(s.w).Flush()
+	writeEvent(s.w, out)
+}
+
+func writeEvent(w http.ResponseWriter, event []byte) {
+	w.Header().Set("Content-Type", "text/event-stream") // of use before the first event only
+	_, _ = w.Write(event)
+	_ = http.NewResponseController(w).Flush()
 }
 
 // numbered sends an event of the Responses API, which numbers its events.
@@ -200,8 +205,6 @@ func (s *Server) tokens(w http.ResponseWriter, r *http.Request, op string, body 
 		_, _ = w.Write(marshal(wholeTokens(op, p)))
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.WriteHeader(http.StatusOK)
 	out := &tokensStream{w: w}
 	switch op {
 	case pathChat:
