@@ -10,6 +10,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
@@ -101,7 +102,8 @@ func newSearch(known scope.Known) *search {
 	return s
 }
 
-// in gives the places of a view that are a known value. A number is taken whole.
+// in gives the places of a view that are a known value. A region that holds a backslash is read twice, as it is and
+// with its escapes decoded: a value that either reading holds is found. A number is taken whole.
 func (s *search) in(f *finding) (out []piece) {
 	for _, r := range f.parts {
 		text := f.text[r.start:r.end]
@@ -112,20 +114,34 @@ func (s *search) in(f *finding) (out []piece) {
 			}
 			out = append(out, what)
 		}
-		for kind, keys := range s.cut {
-			for _, c := range canon.Candidates(kind, s.mode, text) {
-				if what, ok := keys[c.Key]; ok {
-					found(what, c.Start, c.End)
-				}
-			}
+		s.read(text, found)
+		if strings.IndexByte(text, '\\') < 0 {
+			continue
 		}
-		for how, list := range s.spelled {
-			if len(list) > 0 {
-				spelled(list, text, fold(folding(how), text), found)
-			}
+		if again := jsontext.Reading(text); again.Text() != text {
+			s.read(again.Text(), func(what piece, start, end int) {
+				from, to := again.Place(start, end)
+				found(what, from, to)
+			})
 		}
 	}
 	return out
+}
+
+// read calls found with each place of text that is a known value.
+func (s *search) read(text string, found func(what piece, start, end int)) {
+	for kind, keys := range s.cut {
+		for _, c := range canon.Candidates(kind, s.mode, text) {
+			if what, ok := keys[c.Key]; ok {
+				found(what, c.Start, c.End)
+			}
+		}
+	}
+	for how, list := range s.spelled {
+		if len(list) > 0 {
+			spelled(list, text, fold(folding(how), text), found)
+		}
+	}
 }
 
 // spelled finds the values written in text, on the boundaries of words and numbers. The values of a list are all

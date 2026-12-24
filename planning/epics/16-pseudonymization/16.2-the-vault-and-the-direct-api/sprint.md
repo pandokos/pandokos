@@ -922,6 +922,14 @@ The maintainer delegated these and reads them at the end.
 - **Documents.** The escapes `\r`, `\b` and `\f` are decoded; an invalid escape or a lone surrogate stays as written. `<` is
   written raw. A number touched by a finding is replaced whole. A string that holds a document is not a leaf: its
   leaves are.
+- **A backslash is read both ways.** In a text that is no document `\n`, `\r`, `\t`, `\b`, `\f`, `\/`, `\\`, `\"` and
+  `\uXXXX` may be escapes or what they look like (`c:\users\roberto`, `AD\nferrari`). Known values are looked for in the
+  text with its escapes decoded **and** in the text as written, and all that either reading finds is replaced; where two
+  findings overlap, what is left of one is replaced too. An escape that a value of the text as written touches is then
+  left as written, so restoring gives those characters back. A string of a document, and a text once decoded, that still
+  holds a backslash is read once more decoded (`"riga\\nMario"`). The recognizer and the rules read the decoded text
+  alone: a value the scope does not know yet may lose its first letter there. The rule of the ordinary words holds in
+  both readings.
 - **Tokens without brackets**: an unknown label, a token in brackets and a label inside a longer word do not count.
   A person token with a word that is not known is unknown as a whole. `Restored` counts occurrences.
 - **Words.** Particles in a row join the word that follows, one at the end joins the word before, a hyphen does not divide.

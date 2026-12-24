@@ -52,7 +52,7 @@ func Decode(text string, strict bool) (View, error) {
 	src := layer{s: text}
 	scalars, objects, ok := parse(text, nil)
 	if !ok {
-		v.text = unescaped(src, 0, len(text))
+		v.text = unescaped(src, 0, len(text), nil)
 		return v, nil
 	}
 	w := walker{view: &v, strict: strict}
@@ -177,7 +177,7 @@ func (w *walker) str(t token) {
 	written := w.in.s[from:to]
 	if strings.IndexByte(written, '\\') >= 0 {
 		if w.view != nil {
-			content = unescaped(w.in, from, to)
+			content = unescaped(w.in, from, to, nil)
 		} else {
 			content = layer{s: plain(written, false)}
 		}

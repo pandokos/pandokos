@@ -159,7 +159,7 @@ func found(t *testing.T, p *detect.Pipeline, mode string, v *vault, vs []jsontex
 	if err != nil {
 		t.Fatalf("Recognize: %v", err)
 	}
-	out, _ := p.Find(vs, spans, v.state.Known(), near)
+	out, _, _ := p.Find(vs, spans, v.state.Known(), near)
 	if len(out) != len(vs) {
 		t.Fatalf("Find: %d lists for %d texts", len(out), len(vs))
 	}
@@ -353,7 +353,7 @@ func TestOrdinaryWords(t *testing.T) {
 		text string
 		left int
 	}{{"una maglia rosa e una borsa rosa", 2}, {"chiama Rosa domani", 0}, {"ciao mario", 0}} {
-		if _, report := p.Find(views(t, c.text), detect.Spans{}, v.state.Known(), near); report.OrdinaryLeft != c.left {
+		if _, _, report := p.Find(views(t, c.text), detect.Spans{}, v.state.Known(), near); report.OrdinaryLeft != c.left {
 			t.Errorf("case %d: %d ordinary words left, want %d", i, report.OrdinaryLeft, c.left)
 		}
 	}

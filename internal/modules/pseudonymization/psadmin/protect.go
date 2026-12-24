@@ -167,13 +167,17 @@ func (s *Server) protect(state *scope.State, texts []scope.Text, views []jsontex
 		}
 	}
 	pipeline := s.pipeline()
-	found, report := pipeline.Find(views, spans, known, nearOf(labels))
+	found, read, report := pipeline.Find(views, spans, known, nearOf(labels))
+	texts = slices.Clone(texts)
+	for i := range texts {
+		texts[i].View = read[i]
+	}
 	repl, plan, rep, err := state.Protect(texts, found)
 	if err != nil {
 		return protection{}, err
 	}
 	// The texts are rewritten before anything is written: a call that is refused writes nothing.
-	rewritten, err := rewrite(views, repl)
+	rewritten, err := rewrite(read, repl)
 	if err != nil {
 		return protection{}, err
 	}

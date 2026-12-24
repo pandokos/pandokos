@@ -88,14 +88,17 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 
 // Find gives what is to be replaced in each view, sorted and not overlapping. spans are those Recognize gave for
 // the same views. near says which labels make a near miss of a token.
-func (p *Pipeline) Find(views []jsontext.View, spans Spans, known scope.Known, near func(string) bool) ([][]scope.Found, Report) {
+//
+// The findings are offsets of the views that are returned, which the texts are protected and rewritten with: a view
+// of a text that is no document keeps as written the escapes that a known value of the text as written touches.
+func (p *Pipeline) Find(views []jsontext.View, spans Spans, known scope.Known, near func(string) bool) (
+	[][]scope.Found, []jsontext.View, Report) {
 	wanted := newSearch(known)
 	out := make([][]scope.Found, len(views))
+	read := slices.Clone(views)
 	var report Report
 	for i, v := range views {
-		f := &finding{view: v, text: v.Text(), taken: make([]bool, len(v.Text()))}
-		f.regions()
-		f.tokens(near)
+		f := newFinding(v)
 		matches := wanted.in(f)
 		var recognized []piece
 		var scored []recognizer.Span
@@ -103,6 +106,36 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, known scope.Known, n
 			scored = spans.results[i].Spans
 			recognized = f.pieces(rules.Find(f.text, scored, p.Lists))
 		}
+		if v.Plain() && v.Text() != v.Source() {
+			var written []piece
+			var places [][2]int
+			wanted.read(v.Source(), func(what piece, start, end int) {
+				what.start, what.end = start, end
+				written, places = append(written, what), append(places, [2]int{start, end})
+			})
+			kept := v.Keeping(places)
+			move := func(start, end int) (int, int) { return kept.Cover(v.Place(start, end)) }
+			for _, list := range [][]piece{matches, recognized} {
+				for n := range list {
+					list[n].start, list[n].end = move(list[n].start, list[n].end)
+				}
+			}
+			scored = slices.Clone(scored)
+			for n := range scored {
+				scored[n].Start, scored[n].End = move(scored[n].Start, scored[n].End)
+			}
+			for _, w := range written {
+				w.start, w.end = kept.Cover(w.start, w.end)
+				matches = append(matches, w)
+			}
+			f, read[i] = newFinding(kept), kept
+		}
+		// Two readings find most values twice.
+		slices.SortFunc(matches, func(a, b piece) int {
+			return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end), cmp.Compare(a.rank, b.rank))
+		})
+		matches = slices.Compact(matches)
+		f.tokens(near)
 		matches, left := p.signed(f, matches, recognized, scored)
 		f.claimAll(matches, recognized)
 		for _, m := range left {
@@ -112,7 +145,13 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, known scope.Known, n
 		}
 		out[i] = f.done()
 	}
-	return out, report
+	return out, read, report
+}
+
+func newFinding(v jsontext.View) *finding {
+	f := &finding{view: v, text: v.Text(), taken: make([]bool, len(v.Text()))}
+	f.regions()
+	return f
 }
 
 // region is a part of a view that is looked into on its own: a leaf of a document, or the whole of another text.
