@@ -37,6 +37,7 @@ real messages**, not even with the names replaced.
 | `models.py` | asks a language model the same questions with real names and with three shapes of token |
 | `models_api.py` | the same with tool calls, long histories and gender, through the providers' APIs; `wire.py` speaks their protocols |
 | `streams.py`, `streams/` | raw streams of answers with tokens, in three protocols, for the experiment on streams (X-5) |
+| `x5/` | the experiment on streams: a prototype of the rewriter that restores them, in Go, a module of its own (`cd x5 && go run . -streams ../streams`) |
 
 The test half has 1,362 names, 997 addresses and 1,000 structured values. The names include common words
 (Viola, Stella), foreign names, short forms, surnames alone or written first, lower case, capitals and typing
@@ -303,6 +304,39 @@ answers: agrees in 17% on Haiku, 40% on Luna). Spent: $4.29 and $1.93, all trial
 **Streams** (`streams.py`, same day): 38 answers as they arrived; signatures and encrypted reasoning are replaced by letters `A`.
 A token comes in 1 to 5 pieces from Anthropic and 5 to 16 from OpenAI, and `<` often ends a piece. The protocol `responses` of
 OpenAI repeats the text in four places, which all have to be restored.
+
+**The stream rewriter (X-5)** (`x5/`, 2026-12-24, two cores, no network). The prototype restores a stream event by
+event: prose is searched piece by piece and only the end that can still become a token is held; the arguments of a tool,
+and any text that starts as JSON, are held until they end and restored as a document. The criterion: what a client reads
+of the restored stream is the same answer restored whole, at every cut. The whole answer is restored by code written
+apart, which reads a token with an expression and knows no pieces.
+
+| Check | Cases | Cuts | Result |
+|---|---|---|---|
+| the 38 recorded streams (958,516 bytes, 3,005 events, 47 texts and arguments, 276 tokens) | 38 | | pass |
+| the same, cut in two at every byte, and one byte at a time | 38 | 958,516 | pass |
+| written with `\u003c`, with every character as `\uXXXX`, with CRLF; cut at every byte | 114 | 2,532,687 | pass |
+| each of the 35 different texts cut in two at every character, in each protocol; then one character a piece | 34,491 | 1,441,851 | pass |
+| each text ended at every character, with the last events of the stream and without | 51,264 | | pass |
+| four texts at once (two choices, a text and two tool calls; four blocks; four items), pieces as recorded, 400 orders | 2,400 | 783,275 | pass |
+| the brackets of the tokens written as escapes inside the text, cut at every character | 33,072 | | pass |
+| values with a quote, a backslash, a new line, and values written as tokens | 25,632 | | pass |
+| random texts made of the parts of tokens, escapes and JSON, in random pieces, against the whole | 2,000,000 | | pass |
+| what is held; a megabyte of the worst texts | 44 | | pass |
+
+A cut at every byte is run so: the stream is restored event by event, and for every byte of every event a copy of the
+rewriter as it was before the event takes the event in two chunks; it must write the same bytes and be left in the same
+state. One cut in 257 is also run from the first byte to the last.
+
+- **What is held.** Prose: 27 bytes at most on the recordings, 42 on the random texts; the bound is one token. Arguments
+  are held whole: the longest recorded is 228 bytes.
+- **What changes.** 1,948 of 3,005 events: a piece of text, or in `responses` the number of the event. 18 events are
+  added, each to carry the end of a text before the event that closes it. An event with no text is byte for byte.
+- **Time.** A megabyte of plain text fed one byte at a time: 0.17 s. The worst text found (a bracket and 118 spaces,
+  again and again, a byte at a time): 9 to 10 s a megabyte, because the prototype reads the held end again at every piece. The
+  product keeps the state of the reading between pieces.
+- **Not covered**: tokens without brackets; documents inside strings and numbers written back as numbers (`jsontext`
+  has its own tests); a stream that is not valid SSE.
 
 **Recognizers**, test half, threshold 0.5, spans extended to whole words. A value counts only if fully covered.
 
