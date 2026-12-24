@@ -80,6 +80,11 @@ func find(text string, start, end int, kinds Kinds, work *int) []Match {
 	if start >= end || kinds&All == 0 {
 		return nil
 	}
+	return longest(candidates(text, start, end, kinds, work), start, end)
+}
+
+// candidates are all that each kind takes from text[start:end], before one of two that overlap is chosen.
+func candidates(text string, start, end int, kinds Kinds, work *int) []Match {
 	var all []Match
 	if kinds&emailBit != 0 {
 		emails(text[start:end], func(from, to int) {
@@ -117,7 +122,7 @@ func find(text string, start, end int, kinds Kinds, work *int) []Match {
 			}
 		})
 	}
-	return longest(all, start, end)
+	return all
 }
 
 // longest keeps, of the matches that overlap, the longest, and of two of one length the one whose kind has the
