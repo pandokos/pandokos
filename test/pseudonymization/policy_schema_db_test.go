@@ -19,20 +19,22 @@ import (
 
 var policyTables = []string{"pseudonymization_policy", "pseudonymization_binding"}
 
-// The privileges of the roles, as vaultGrants: the gateway has none.
+// The privileges of the roles, as vaultGrants: the gateway reads and writes nothing.
 var policyGrants = map[string]map[string]struct {
 	table  string
 	update string
 	hidden string
 }{
 	"pseudonymization_policy": {
-		"admin": {table: "SID", update: "allowed content_lost description exempt_models is_default key_version kinds labels " +
-			"ordinary_words patterns sealed terms unreadable updated_at version"},
+		"gateway": {table: "S"},
+		"admin": {table: "SID", update: "allowed analyse content_lost description exempt_models is_default key_version kinds labels " +
+			"ordinary_words patterns scope_required sealed terms unreadable updated_at version"},
 		"worker": {table: "SD", hidden: "sealed"},
 	},
 	"pseudonymization_binding": {
-		"admin":  {table: "SID", update: "exempt policy_id updated_at"},
-		"worker": {table: "SD"},
+		"gateway": {table: "S"},
+		"admin":   {table: "SID", update: "exempt policy_id updated_at"},
+		"worker":  {table: "SD"},
 	},
 }
 
@@ -245,8 +247,11 @@ func TestPolicySchema(t *testing.T) {
 		t.Errorf("the worker reads sealed: SQLSTATE %q", state)
 	}
 	for _, tbl := range policyTables {
-		if state, _ := sqlError(as("gateway", `SELECT tenant_id FROM pandokos.`+tbl)); state != "42501" {
-			t.Errorf("the gateway reads %s: SQLSTATE %q", tbl, state)
+		for _, sql := range []string{`INSERT INTO pandokos.` + tbl + ` (tenant_id) VALUES (NULL)`,
+			`UPDATE pandokos.` + tbl + ` SET updated_at = now()`, `DELETE FROM pandokos.` + tbl} {
+			if state, _ := sqlError(as("gateway", sql)); state != "42501" {
+				t.Errorf("the gateway may run %q: SQLSTATE %q", sql, state)
+			}
 		}
 	}
 	if err := as("worker", `DELETE FROM pandokos.pseudonymization_binding`); err != nil {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
@@ -92,19 +93,26 @@ func TestMoveNamesEveryColumn(t *testing.T) {
 	t.Parallel()
 	part := vaultLifecycle(t).Move
 	d := newDB(t)
+	moved := 0
 	for _, tb := range part.Tables {
+		if tb.Class == move.ClassExcluded {
+			continue
+		}
+		moved++
+		// A statement quotes a column whose name is a reserved word; the catalogue does not.
+		export, load := strings.ReplaceAll(tb.Export, `"`, ""), strings.ReplaceAll(tb.Import, `"`, "")
 		var list string
 		if err := d.Super(t).QueryRow(ctxFor(t), `SELECT string_agg(column_name::text, ', ' ORDER BY ordinal_position)
 			FROM information_schema.columns WHERE table_schema = 'pandokos' AND table_name = $1`, tb.Name).Scan(&list); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(tb.Export, "COPY (SELECT "+list+" FROM ") || tb.Import != "COPY pandokos."+tb.Name+" ("+list+") FROM STDIN" ||
+		if !strings.HasPrefix(export, "COPY (SELECT "+list+" FROM ") || load != "COPY pandokos."+tb.Name+" ("+list+") FROM STDIN" ||
 			strings.Join(part.Columns[tb.Name], ", ") != list {
 			t.Errorf("%s: the statements and the columns are not those of the catalogue: %s", tb.Name, list)
 		}
 	}
-	if len(part.Tables) != len(movedTableNames) {
-		t.Errorf("%d tables", len(part.Tables))
+	if moved != len(movedTableNames) {
+		t.Errorf("%d tables", moved)
 	}
 }
 
