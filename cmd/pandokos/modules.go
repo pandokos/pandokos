@@ -75,7 +75,7 @@ func (p *process) moduleOptions() composition.Options {
 	if cfg.Pricing.Refresh.Enabled {
 		o.Refresh = gwadmin.RefreshOptions{Enabled: true, URL: cfg.Pricing.Refresh.ParsedURL.String(), Fetch: p.fetchPrices}
 	}
-	var ps pseudonymization.Options
+	ps := pseudonymization.Options{DataKeyTTL: time.Duration(cfg.Cache.DataKeyTTL)}
 	if p.recognizer != nil {
 		ps.Recognizer = p.recognizer.client
 	}
@@ -123,4 +123,20 @@ func (p *process) registerModules() error {
 		}
 	}
 	return nil
+}
+
+// moduleCache is a module that keeps in memory what a notification of the database can make stale.
+type moduleCache interface {
+	Invalidate(payload string)
+	Flush()
+}
+
+// cachingModules are the registered modules the notification listener reaches.
+func (p *process) cachingModules() (out []moduleCache) {
+	for _, m := range p.modules {
+		if c, ok := m.(moduleCache); ok {
+			out = append(out, c)
+		}
+	}
+	return out
 }

@@ -2,17 +2,21 @@ package psadmin
 
 import (
 	"context"
+	"errors"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 )
 
-func settingsAnswer(x Settings) *adminapi.PseudonymizationSettings {
-	return &adminapi.PseudonymizationSettings{DefaultRestore: modeName(x.Defaults.Restore),
-		DefaultSimilarWords: x.Defaults.SimilarWords, UnusedRetentionDays: x.UnusedRetentionDays}
+func settingsAnswer(x psstore.Settings) *adminapi.PseudonymizationSettings {
+	out := &adminapi.PseudonymizationSettings{DefaultRestore: modeName(x.DefaultRestore), DefaultSimilarWords: x.DefaultSimilarWords}
+	if x.UnusedRetentionDays != nil {
+		out.UnusedRetentionDays = *x.UnusedRetentionDays
+	}
+	return out
 }
 
 // GetPseudonymizationSettings serves getPseudonymizationSettings.
@@ -29,43 +33,38 @@ func (s *Server) GetPseudonymizationSettings(ctx context.Context, in adminapi.Ge
 // UpdatePseudonymizationSettings serves updatePseudonymizationSettings.
 func (s *Server) UpdatePseudonymizationSettings(ctx context.Context, in adminapi.UpdatePseudonymizationSettingsInput) (*adminapi.PseudonymizationSettings, error) {
 	return run(ctx, s, "update_settings", in.Tenant, func(ctx context.Context, t tenant.ID) (*adminapi.PseudonymizationSettings, error) {
-		change := func(current Settings) (Settings, error) {
-			next := current
-			body := in.Body
-			if body.DefaultRestore.Set {
-				next.Defaults.Restore = modeOf(body.DefaultRestore.Value)
-			}
-			if body.DefaultSimilarWords.Set {
-				next.Defaults.SimilarWords = body.DefaultSimilarWords.Value
-			}
-			if body.UnusedRetentionDays.Set {
-				next.UnusedRetentionDays = 0
-				if !body.UnusedRetentionDays.Null {
-					next.UnusedRetentionDays = body.UnusedRetentionDays.Value
-				}
-			}
-			if next.Defaults.SimilarWords && next.Defaults.Restore == canon.Exact {
-				field := "default_restore"
-				if body.DefaultSimilarWords.Set {
-					field = "default_similar_words"
-				}
-				return current, invalidState(field, "similar words need the normalized restoration")
-			}
-			return next, nil
+		body := in.Body
+		var c psstore.SettingsChange
+		if body.DefaultRestore.Set {
+			m := modeOf(body.DefaultRestore.Value)
+			c.DefaultRestore = &m
 		}
-		x, err := s.o.Store.UpdateSettings(ctx, t, change, func(tx store.Tx, before, after Settings) error {
+		if body.DefaultSimilarWords.Set {
+			c.DefaultSimilarWords = &body.DefaultSimilarWords.Value
+		}
+		if c.SetRetention = body.UnusedRetentionDays.Set; c.SetRetention && !body.UnusedRetentionDays.Null {
+			c.UnusedRetentionDays = &body.UnusedRetentionDays.Value
+		}
+		x, err := s.o.Store.UpdateSettings(ctx, t, c, func(ctx context.Context, tx store.Tx, before, after psstore.Settings) error {
 			detail := map[string]any{}
-			if a, b := before.Defaults.Restore, after.Defaults.Restore; a != b {
+			if a, b := before.DefaultRestore, after.DefaultRestore; a != b {
 				detail["default_restore"] = admin.Change(modeName(a), modeName(b))
 			}
-			if a, b := before.Defaults.SimilarWords, after.Defaults.SimilarWords; a != b {
+			if a, b := before.DefaultSimilarWords, after.DefaultSimilarWords; a != b {
 				detail["default_similar_words"] = admin.Change(a, b)
 			}
-			if a, b := before.UnusedRetentionDays, after.UnusedRetentionDays; a != b {
-				detail["unused_retention_days"] = admin.Change(days(a), days(b))
+			if a, b := days(before.UnusedRetentionDays), days(after.UnusedRetentionDays); a != b {
+				detail["unused_retention_days"] = admin.Change(a, b)
 			}
 			return s.record(ctx, tx, t, "pseudonymization_settings.update", resourceSettings, t.String(), detail)
 		})
+		if errors.Is(err, psstore.ErrInvalidState) {
+			field := "default_restore"
+			if c.DefaultSimilarWords != nil && *c.DefaultSimilarWords {
+				field = "default_similar_words"
+			}
+			return nil, invalidState(field, "similar words need the normalized restoration")
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -74,9 +73,9 @@ func (s *Server) UpdatePseudonymizationSettings(ctx context.Context, in adminapi
 }
 
 // days is a number of days of retention as an audit row writes it: nothing for never.
-func days(n int) any {
-	if n == 0 {
+func days(n *int) any {
+	if n == nil {
 		return nil
 	}
-	return n
+	return *n
 }

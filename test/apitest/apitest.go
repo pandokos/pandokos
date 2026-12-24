@@ -36,6 +36,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixtures"
@@ -525,8 +526,10 @@ func (b *build) compose(tb testing.TB, o *admin.Options) {
 	}
 	// Pseudonymization's part, unless the options already hold one of their own.
 	if !slices.ContainsFunc(parts, func(p admin.Part) bool { return p.Owner == psadmin.Owner }) {
-		parts = append(parts, psadmin.New(psadmin.Options{Logger: base.Logger(), Lists: names.Load(),
-			Upgraded: base.DB().UpgradeCompleted, InTenant: base.DB().WithTenant}).Part())
+		lists := names.Load()
+		parts = append(parts, psadmin.New(psadmin.Options{Logger: base.Logger(), Lists: lists,
+			Store:    psstore.New(psstore.Options{DB: base.DB(), Keys: o.Keyring, Lists: lists, Logger: base.Logger()}),
+			Upgraded: base.DB().UpgradeCompleted}).Part())
 	}
 	o.Base, o.Parts = base, parts
 	b.dirty = false

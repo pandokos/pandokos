@@ -10,6 +10,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
@@ -20,94 +21,61 @@ const (
 	maxListed = 200
 )
 
-// lookup is what one reading of the tokens of the texts by their numbers gives.
+// lookup is what the tokens of the texts give against what the scope holds, with no value.
 type lookup struct {
-	meta   Meta
-	rows   []Row // the rows of the words of the tokens that are restored
+	meta   psstore.Meta
 	near   func(string) bool
 	report scope.RestoreReport
-	words  []scope.WrittenWord
+	words  []scope.WrittenWord // of the tokens that are restored
 	left   int
 }
 
-// read finds what the tokens of the views name, in the transaction, and what restoring them would give. Nothing is
-// opened: every entry found counts as shown.
-func (s *Server) read(ctx context.Context, tx store.Tx, name string, views []jsontext.View, sealed bool) (lookup, error) {
-	refs, _ := scope.Refs(views, nearOf(nil))
-	meta, rows, err := s.o.Store.ByNumber(ctx, tx, name, refs, sealed)
-	if err != nil {
-		return lookup{}, err
-	}
+// look reads the tokens of the views against the entries the scope holds.
+func look(views []jsontext.View, meta psstore.Meta, held map[scope.Ref]scope.Shown) lookup {
 	l := lookup{meta: meta, near: nearOf(meta.Labels)}
-	found := map[scope.Ref]scope.Shown{}
-	byRef := map[scope.Ref]Row{}
-	for _, r := range rows {
-		found[r.Ref], byRef[r.Ref] = scope.Shown{}, r
-	}
-	_, l.report = scope.Restore(views, found, l.near)
-	l.words, l.left = scope.Tally(views, found, l.near)
-	for _, w := range l.words {
-		l.rows = append(l.rows, byRef[w.Ref])
-	}
-	return l, nil
+	_, l.report = scope.Restore(views, held, l.near)
+	l.words, l.left = scope.Tally(views, held, l.near)
+	return l
 }
 
-// RestoreTexts serves restoreTexts: what is restored is recorded and committed before any value is opened.
+// RestoreTexts serves restoreTexts. The storage records and commits what is restored before it opens any value.
 func (s *Server) RestoreTexts(ctx context.Context, in adminapi.RestoreTextsInput) (*adminapi.RestoreResponse, error) {
 	return run(ctx, s, "restore", in.Tenant, func(ctx context.Context, t tenant.ID) (*adminapi.RestoreResponse, error) {
 		views, err := decode(in.Body.Texts, false)
 		if err != nil {
 			return nil, err
 		}
+		refs, _ := scope.Refs(views, nearOf(nil))
 		var l lookup
 		var refusedTexts []adminapi.FieldError
-		err = s.again(ctx, func() error {
-			return s.o.InTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-				refusedTexts = nil
-				var err error
-				if l, err = s.read(ctx, tx, in.Body.Scope, views, true); err != nil {
-					return err
-				}
+		meta, shown, err := s.o.Store.Restore(ctx, t, in.Body.Scope, refs,
+			func(m psstore.Meta, held map[scope.Ref]scope.Shown) ([]scope.Ref, func(context.Context, store.Tx) error) {
+				l, refusedTexts = look(views, m, held), nil
 				if in.Body.Strict && l.left > 0 {
-					refusedTexts = leftIn(views, l)
-					l.rows = nil
-					// The refusal commits its row. A scope that does not exist has nothing to record.
-					if !l.meta.Exists {
-						return nil
-					}
-					e := admin.TenantEvent(ctx, "pseudonymization.restore", resourceScope, l.meta.ID, map[string]any{
-						"texts": len(views), "restored": 0, "not_restored": l.left, "row": 1, "rows": 1})
-					e.Outcome = "failure"
-					return s.o.Record(ctx, tx, t, e)
-				}
-				if !l.meta.Exists {
-					return nil
-				}
-				if len(l.rows) > 0 {
-					ids := make([]string, len(l.rows))
-					for i, r := range l.rows {
-						ids[i] = r.ID
-					}
-					if err := s.o.Store.Touch(ctx, tx, ids); err != nil {
-						return err
+					refusedTexts = leftIn(views, held, l.near)
+					// The refusal is recorded: the counts and no token.
+					return nil, func(ctx context.Context, tx store.Tx) error {
+						e := admin.TenantEvent(ctx, "pseudonymization.restore", resourceScope, m.ID, map[string]any{
+							"texts": len(views), "restored": 0, "not_restored": l.left, "row": 1, "rows": 1})
+						e.Outcome = "failure"
+						return s.o.Record(ctx, tx, t, e)
 					}
 				}
-				return s.recordRestoration(ctx, tx, t, len(views), l)
+				used := make([]scope.Ref, len(l.words))
+				for i, w := range l.words {
+					used[i] = w.Ref
+				}
+				return used, func(ctx context.Context, tx store.Tx) error {
+					return s.recordRestoration(ctx, tx, t, len(views), l)
+				}
 			})
-		})
 		if err != nil {
 			return nil, err
 		}
 		if refusedTexts != nil {
 			return nil, refusal(http.StatusConflict, adminapi.ProblemCodeTokensNotRestored, refusedTexts...)
 		}
-		shown := map[scope.Ref]scope.Shown{}
-		if len(l.rows) > 0 {
-			if shown, err = s.o.Store.Open(ctx, t, l.rows); err != nil {
-				return nil, err
-			}
-		}
-		repl, rep := scope.Restore(views, shown, l.near)
+		repl, rep := scope.Restore(views, shown, nearOf(meta.Labels))
 		texts, err := rewrite(views, repl)
 		if err != nil {
 			return nil, err
@@ -118,14 +86,10 @@ func (s *Server) RestoreTexts(ctx context.Context, in adminapi.RestoreTextsInput
 }
 
 // leftIn gives the positions of the texts that hold something that is not restored.
-func leftIn(views []jsontext.View, l lookup) []adminapi.FieldError {
-	found := map[scope.Ref]scope.Shown{}
-	for _, r := range l.rows {
-		found[r.Ref] = scope.Shown{}
-	}
+func leftIn(views []jsontext.View, held map[scope.Ref]scope.Shown, near func(string) bool) []adminapi.FieldError {
 	var out []adminapi.FieldError
 	for i := range views {
-		if _, left := scope.Tally(views[i:i+1], found, l.near); left > 0 {
+		if _, left := scope.Tally(views[i:i+1], held, near); left > 0 {
 			out = append(out, adminapi.FieldError{Field: textField(i), Message: "holds a token that is not restored"})
 		}
 	}
@@ -159,13 +123,12 @@ func (s *Server) CheckTexts(ctx context.Context, in adminapi.CheckTextsInput) (*
 		if err != nil {
 			return nil, err
 		}
-		var l lookup
-		if err := s.o.InTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-			l, err = s.read(ctx, tx, in.Body.Scope, views, false)
-			return err
-		}); err != nil {
+		refs, _ := scope.Refs(views, nearOf(nil))
+		meta, held, err := s.o.Store.Check(ctx, t, in.Body.Scope, refs)
+		if err != nil {
 			return nil, err
 		}
+		l := look(views, meta, held)
 		near := slices.Clone(l.report.Near)
 		for _, w := range scope.Bare(views, l.near) {
 			if len(near) < maxListed && !slices.Contains(near, w) {

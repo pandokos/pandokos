@@ -2,12 +2,14 @@ package psadmin
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
@@ -41,19 +43,11 @@ func selection(in adminapi.EraseRequest) (sel scope.Selector, kind string, err e
 	return sel, kind, nil
 }
 
-// erasure is what one erasure does to each scope it looks into.
-type erasure struct {
-	scopes    []Meta
-	plans     []scope.Plan
-	reports   []scope.EraseReport
-	unmatched []int // the positions that matched nothing in any scope
-}
-
-// plan computes an erasure over the states of the scopes, the named one first. A token is read in the named scope
-// alone, since a number means something only there; the values it names are then erased in every scope. A person is
-// looked for in each scope, with its values in the others.
-func plan(sel scope.Selector, scopes []Meta, states []*scope.State) (erasure, error) {
-	out := erasure{scopes: scopes, unmatched: []int{}}
+// plan computes an erasure by people, values or tokens over the states of the scopes, the named one first. A token
+// is read in the named scope alone, since a number means something only there; the values it names are then erased
+// in every scope. A person is looked for in each scope, with its values in the others. unmatched are the positions
+// that matched nothing in any scope.
+func plan(sel scope.Selector, states []*scope.State) (plans []scope.Plan, reports []scope.EraseReport, unmatched []int, err error) {
 	var keys []scope.Key
 	switch {
 	case len(sel.People) > 0:
@@ -75,9 +69,9 @@ func plan(sel scope.Selector, scopes []Meta, states []*scope.State) (erasure, er
 		}
 		p, rep, err := st.Erase(one)
 		if err != nil {
-			return erasure{}, err
+			return nil, nil, nil, err
 		}
-		out.plans, out.reports = append(out.plans, p), append(out.reports, rep)
+		plans, reports = append(plans, p), append(reports, rep)
 		if len(sel.Tokens) == 0 || i == 0 {
 			asked++
 			for _, at := range rep.Unmatched {
@@ -85,12 +79,69 @@ func plan(sel scope.Selector, scopes []Meta, states []*scope.State) (erasure, er
 			}
 		}
 	}
+	unmatched = []int{}
 	for at := range max(len(sel.People), len(sel.Values), len(sel.Tokens)) {
 		if missed[at] == asked {
-			out.unmatched = append(out.unmatched, at)
+			unmatched = append(unmatched, at)
 		}
 	}
-	return out, nil
+	return plans, reports, unmatched, nil
+}
+
+// members are the scopes of a group with the named one first.
+func members(g *psstore.Group) []psstore.Meta {
+	out := []psstore.Meta{g.Named(0)}
+	for _, m := range g.Members() {
+		if m.ID != out[0].ID {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// lost is what one scope lost in an erasure.
+type lost struct {
+	scope           psstore.Meta
+	entries, people int
+}
+
+// eraseSelected erases people, values or tokens from every scope of the group.
+func eraseSelected(ctx context.Context, g *psstore.Group, sel scope.Selector) (out []lost, unmatched []int, err error) {
+	scopes := members(g)
+	states := make([]*scope.State, len(scopes))
+	for i, m := range scopes {
+		if states[i], err = g.State(ctx, m.ID); err != nil {
+			return nil, nil, err
+		}
+	}
+	plans, reports, unmatched, err := plan(sel, states)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i, m := range scopes {
+		if err := g.Apply(ctx, m.ID, plans[i]); err != nil {
+			return nil, nil, err
+		}
+		if reports[i].Entries+reports[i].People > 0 {
+			out = append(out, lost{m, reports[i].Entries, reports[i].People})
+		}
+	}
+	return out, unmatched, nil
+}
+
+// eraseEverything erases the named scope whole, and with a scope that is not retired those retired into it.
+func eraseEverything(ctx context.Context, g *psstore.Group) (out []lost, unmatched []int, err error) {
+	erased, err := g.EraseAll(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, m := range erased {
+		// A scope erased whole loses its name, if it had nothing else to lose.
+		if m.Entries+m.People > 0 || !m.Erased {
+			out = append(out, lost{m, m.Entries, m.People})
+		}
+	}
+	return out, []int{}, nil
 }
 
 // EraseValues serves eraseValues: over the group of the scope, under its locks.
@@ -101,53 +152,40 @@ func (s *Server) EraseValues(ctx context.Context, in adminapi.EraseValuesInput) 
 			return nil, err
 		}
 		var out *adminapi.EraseResponse
-		err = s.o.Store.Group(ctx, t, []string{in.Body.Scope}, sel.All, func(tx store.Tx, group []Meta) error {
-			out = &adminapi.EraseResponse{Scopes: []adminapi.ErasedScope{}}
-			if len(group) == 0 || !group[0].Exists {
-				return ErrNotFound
+		err = s.o.Store.Group(ctx, t, []string{in.Body.Scope}, sel.All, func(ctx context.Context, g *psstore.Group) error {
+			var scopes []lost
+			var unmatched []int
+			var err error
+			if sel.All {
+				scopes, unmatched, err = eraseEverything(ctx, g)
+			} else {
+				scopes, unmatched, err = eraseSelected(ctx, g, sel)
 			}
-			scopes := group
-			// Everything, under a retired name, is what that scope issued and no more.
-			if sel.All && group[0].RetiredInto != "" {
-				scopes = group[:1]
-			}
-			states := make([]*scope.State, len(scopes))
-			for i, m := range scopes {
-				st, err := s.o.Store.Load(ctx, tx, t, m)
-				if err != nil {
-					return err
-				}
-				st.Lists = s.o.Lists
-				states[i] = st
-			}
-			e, err := plan(sel, scopes, states)
 			if err != nil {
 				return err
 			}
-			out.Unmatched = e.unmatched
-			for i, m := range e.scopes {
-				rep, p := e.reports[i], e.plans[i]
-				if changes(p) {
-					if err := s.o.Store.Save(ctx, tx, t, m, p); err != nil {
-						return err
-					}
+			out = &adminapi.EraseResponse{Scopes: []adminapi.ErasedScope{}, Unmatched: unmatched}
+			named := g.Named(0).ID
+			// The named scope leads the answer.
+			slices.SortStableFunc(scopes, func(a, b lost) int {
+				switch named {
+				case a.scope.ID:
+					return -1
+				case b.scope.ID:
+					return 1
 				}
-				// A scope erased whole loses its name, if it had nothing else to lose.
-				if rep.Entries+rep.People == 0 && (!sel.All || m.Erased) {
-					continue
-				}
-				name := m.Name
-				if i == 0 {
+				return 0
+			})
+			for _, x := range scopes {
+				name := x.scope.Name
+				if x.scope.ID == named {
 					name = in.Body.Scope
 				}
-				out.Scopes = append(out.Scopes, adminapi.ErasedScope{Scope: name, Entries: rep.Entries, People: rep.People})
-				if err := s.record(ctx, tx, t, "pseudonymization.erase", resourceScope, m.ID, map[string]any{
-					"selector": selector, "entries": rep.Entries, "people": rep.People, "cause": "requested"}); err != nil {
-					return err
-				}
-			}
-			if sel.All {
-				return s.o.Store.EraseNames(ctx, tx, t, e.scopes)
+				out.Scopes = append(out.Scopes, adminapi.ErasedScope{Scope: name, Entries: x.entries, People: x.people})
+				g.Record(func(ctx context.Context, tx store.Tx) error {
+					return s.record(ctx, tx, t, "pseudonymization.erase", resourceScope, x.scope.ID, map[string]any{
+						"selector": selector, "entries": x.entries, "people": x.people, "cause": "requested"})
+				})
 			}
 			return nil
 		})

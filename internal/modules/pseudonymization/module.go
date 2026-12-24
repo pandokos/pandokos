@@ -2,6 +2,7 @@ package pseudonymization
 
 import (
 	"io/fs"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
@@ -12,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/perm"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 )
 
@@ -22,12 +24,18 @@ const Name = "pseudonymization"
 type Options struct {
 	// Recognizer is the client of the installation's recognizer; nil when there is none.
 	Recognizer *recognizer.Client
+	// DataKeyTTL is how long an opened data key of the vault is kept in memory; 5 minutes when zero.
+	DataKeyTTL time.Duration
 }
 
-type pseudonymization struct{ recognizer *recognizer.Client }
+// pseudonymization is the module: what it declares, and the vault once Register made it.
+type pseudonymization struct {
+	o     Options
+	vault *psstore.Store // nil until Register gives the administration API its operations
+}
 
 // New returns the module. It does no I/O; Register is where it starts.
-func New(o Options) module.Module { return &pseudonymization{recognizer: o.Recognizer} }
+func New(o Options) module.Module { return &pseudonymization{o: o} }
 
 func (*pseudonymization) Name() string                    { return Name }
 func (*pseudonymization) Permissions() []authz.Permission { return perm.All() }
@@ -42,14 +50,28 @@ func (*pseudonymization) Sections() []declare.Section      { return nil }
 func (*pseudonymization) ExportKinds() []tenantexport.Kind { return nil }
 func (*pseudonymization) Lifecycle() module.Lifecycle      { return module.Lifecycle{} }
 
-// Register gives the administration API the operations of the module. Until a store of the vault is given to them
-// they answer that they are unavailable.
+// Register gives the administration API the operations of the module, over the vault.
 func (m *pseudonymization) Register(k module.Kernel, r module.Registrar) error {
 	if k.Admin == nil {
 		return nil
 	}
-	db := k.Admin.DB()
-	r.Admin(psadmin.New(psadmin.Options{Logger: k.Admin.Logger(), Recognizer: m.recognizer, Lists: names.Load(),
-		Upgraded: db.UpgradeCompleted, InTenant: db.WithTenant}).Part())
+	db, lists := k.DB[module.RoleAdmin], names.Load()
+	m.vault = psstore.New(psstore.Options{DB: db, Keys: k.Keys, Lists: lists, Logger: k.Logger, DataKeyTTL: m.o.DataKeyTTL})
+	r.Admin(psadmin.New(psadmin.Options{Logger: k.Logger, Store: m.vault, Recognizer: m.o.Recognizer, Lists: lists,
+		Upgraded: db.UpgradeCompleted}).Part())
 	return nil
+}
+
+// Invalidate forgets the keys that a notification of the database says are stale.
+func (m *pseudonymization) Invalidate(payload string) {
+	if m.vault != nil {
+		m.vault.Invalidate(payload)
+	}
+}
+
+// Flush forgets every key of the vault kept in memory.
+func (m *pseudonymization) Flush() {
+	if m.vault != nil {
+		m.vault.Flush()
+	}
 }

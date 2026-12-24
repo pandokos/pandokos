@@ -1,6 +1,7 @@
 package apitest
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	mrand "math/rand"
@@ -52,6 +53,8 @@ type Params struct {
 	OrganizationIssuer    string // {issuer} of an organization's issuer, and the issuer of a new mapping
 	OrganizationMapping   string // {mapping} of an organization
 	OrganizationUser      string // {user} of an organization
+
+	PseudonymizationScope string // the scope of an erasure and of a retirement, in the body; "a-scope" when empty
 }
 
 // NoOrganization is the {organization} of a call whose Params name none: a well-formed name that no organization has.
@@ -341,9 +344,9 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	case "removePeople":
 		body = map[string]any{"scope": "a-scope", "people": []any{"a-person"}}
 	case "eraseValues":
-		body = map[string]any{"scope": "a-scope", "all": true}
+		body = map[string]any{"scope": cmp.Or(p.PseudonymizationScope, "a-scope"), "all": true}
 	case "retireScope":
-		body = map[string]any{"scope": "a-scope", "into": "another-scope"}
+		body = map[string]any{"scope": cmp.Or(p.PseudonymizationScope, "a-scope"), "into": "another-scope"}
 	case "configureScope", "describeScope":
 		body = map[string]any{"scope": "a-scope"}
 	case "updatePseudonymizationSettings":

@@ -7,6 +7,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
@@ -44,15 +45,15 @@ func (s *Server) RegisterPeople(ctx context.Context, in adminapi.RegisterPeopleI
 		}
 		name := in.Body.Scope
 		var report scope.RegisterReport
-		err := s.again(ctx, func() error {
+		err := again(func() error {
 			state, meta, err := s.o.Store.Read(ctx, t, name)
 			if err != nil {
 				return err
 			}
 			takenFor := map[int]int{} // of the similar words the declaration ends
-			compute := func(state *scope.State, meta Meta) (scope.Plan, error) {
-				if meta.RetiredInto != "" {
-					return scope.Plan{}, &RetiredError{Successor: meta.Successor}
+			compute := func(state *scope.State, meta psstore.Meta) (scope.Plan, error) {
+				if err := meta.Retired(); err != nil {
+					return scope.Plan{}, err
 				}
 				state.Lists = s.o.Lists
 				plan, rep, err := state.Register(people)
@@ -74,10 +75,9 @@ func (s *Server) RegisterPeople(ctx context.Context, in adminapi.RegisterPeopleI
 				if len(p.Used) == 0 {
 					return nil
 				}
-				return s.o.Store.TouchUsed(ctx, t, name, meta, p.Used)
+				return s.o.Store.TouchUsed(ctx, t, meta, p.Used)
 			}
-			create := state.Options
-			_, _, err = s.o.Store.Write(ctx, t, name, meta, &create, compute, func(tx store.Tx, m Meta, p scope.Plan) error {
+			_, _, err = s.o.Store.Write(ctx, t, name, meta, true, compute, func(ctx context.Context, tx store.Tx, m psstore.Meta, p scope.Plan) error {
 				numbers := make([]int, len(report.People))
 				for i, x := range report.People {
 					numbers[i] = x.Number
@@ -112,18 +112,18 @@ func (s *Server) RemovePeople(ctx context.Context, in adminapi.RemovePeopleInput
 	return run(ctx, s, "remove", in.Tenant, func(ctx context.Context, t tenant.ID) (*adminapi.RemoveResponse, error) {
 		name := in.Body.Scope
 		removed := 0
-		err := s.again(ctx, func() error {
+		err := again(func() error {
 			state, meta, err := s.o.Store.Read(ctx, t, name)
 			if err != nil {
 				return err
 			}
 			if !meta.Exists {
-				return ErrNotFound
+				return psstore.ErrNotFound
 			}
 			var numbers []int
-			compute := func(state *scope.State, meta Meta) (scope.Plan, error) {
-				if meta.RetiredInto != "" {
-					return scope.Plan{}, &RetiredError{Successor: meta.Successor}
+			compute := func(state *scope.State, meta psstore.Meta) (scope.Plan, error) {
+				if err := meta.Retired(); err != nil {
+					return scope.Plan{}, err
 				}
 				plan, n := state.Remove(in.Body.People)
 				removed = n
@@ -137,7 +137,7 @@ func (s *Server) RemovePeople(ctx context.Context, in adminapi.RemovePeopleInput
 			if err != nil || !changes(p) {
 				return err
 			}
-			_, _, err = s.o.Store.Write(ctx, t, name, meta, nil, compute, func(tx store.Tx, m Meta, _ scope.Plan) error {
+			_, _, err = s.o.Store.Write(ctx, t, name, meta, false, compute, func(ctx context.Context, tx store.Tx, m psstore.Meta, _ scope.Plan) error {
 				return s.record(ctx, tx, t, "pseudonymization.remove", resourceScope, m.ID,
 					map[string]any{"people": personNames(numbers), "entries_created": 0})
 			})

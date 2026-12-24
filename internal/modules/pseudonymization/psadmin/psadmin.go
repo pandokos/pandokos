@@ -15,6 +15,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
@@ -31,15 +32,12 @@ const operationTimeout = 30 * time.Second
 
 // Options configure the handlers.
 type Options struct {
-	Logger *slog.Logger
-	// Store is the storage of the vault. Without one every operation answers that it is unavailable.
+	Logger     *slog.Logger
 	Store      Store
 	Recognizer *recognizer.Client // nil: none is configured
 	Lists      *names.Lists
 	// Upgraded reports whether the upgrade to a schema was declared complete (store.DB.UpgradeCompleted).
 	Upgraded func(ctx context.Context, schema int) (bool, error)
-	// InTenant runs fn in a transaction of the tenant (store.DB.WithTenant).
-	InTenant func(ctx context.Context, t tenant.ID, fn func(ctx context.Context, tx store.Tx) error) error
 	// Record writes a row of the tenant's audit log; nil is audit.RecordTenant.
 	Record func(ctx context.Context, tx store.Tx, t tenant.ID, e audit.Event) error
 }
@@ -96,9 +94,6 @@ func run[T any](ctx context.Context, s *Server, operation, tenantText string,
 		if err != nil {
 			return nil, err
 		}
-		if s.o.Store == nil {
-			return nil, unavailable()
-		}
 		return fn(ctx, t)
 	}()
 	if err == nil {
@@ -108,14 +103,8 @@ func run[T any](ctx context.Context, s *Server, operation, tenantText string,
 }
 
 // refused gives the answer for the error of an operation and writes its line. No field of a line holds a text of
-// the request.
+// the request. An error that is no refusal, a stored value that does not open among them, stays an internal one.
 func (s *Server) refused(ctx context.Context, operation string, err error) error {
-	var unreadable *UnreadableError
-	if errors.As(err, &unreadable) {
-		s.o.Logger.ErrorContext(ctx, "pseudonymization entry unreadable",
-			"request_id", admin.RequestID(ctx), "cause", unreadable.Cause)
-		return err // an internal error
-	}
 	outcome := ""
 	var de *detect.Error
 	if errors.As(err, &de) {
@@ -133,31 +122,15 @@ func (s *Server) refused(ctx context.Context, operation string, err error) error
 	return answer
 }
 
-// repeats is how often a call is computed again from its read because the scope changed under it.
+// repeats is how often a call is computed again from its read because an entry it used was deleted.
 const repeats = 3
 
-// again runs a call that reads and then writes until it no longer finds the scope changed: a change is computed
-// again three times at most, a unique constraint that fires is answered once with another run.
-func (s *Server) again(ctx context.Context, call func() error) error {
-	changed, conflicted := 0, false
-	for {
-		err := call()
-		var repeated *RepeatedError
-		switch {
-		case errors.Is(err, ErrChanged):
-			if changed++; changed < repeats {
-				continue
-			}
-		case errors.As(err, &repeated):
-			if !conflicted {
-				conflicted = true
-				continue
-			}
-			s.o.Logger.WarnContext(ctx, "pseudonymization write repeated",
-				"request_id", admin.RequestID(ctx), "constraint", repeated.Constraint)
-			return busy()
+// again runs a call that reads and then writes until it no longer finds an entry gone.
+func again(call func() error) error {
+	for tried := 1; ; tried++ {
+		if err := call(); !errors.Is(err, psstore.ErrChanged) || tried == repeats {
+			return err
 		}
-		return err
 	}
 }
 

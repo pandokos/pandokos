@@ -14,6 +14,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -95,13 +96,13 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 		asked := false
 		var out protection
 		name := in.Body.Scope
-		err = s.again(ctx, func() error {
+		err = again(func() error {
 			state, meta, err := s.o.Store.Read(ctx, t, name)
 			if err != nil {
 				return err
 			}
-			if meta.RetiredInto != "" {
-				return retired(meta.Successor)
+			if err := meta.Retired(); err != nil {
+				return err
 			}
 			// The recognizer is asked once, whatever is computed again.
 			if !asked {
@@ -112,9 +113,9 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 				}
 				asked = true
 			}
-			compute := func(state *scope.State, meta Meta) (scope.Plan, error) {
-				if meta.RetiredInto != "" {
-					return scope.Plan{}, &RetiredError{Successor: meta.Successor}
+			compute := func(state *scope.State, meta psstore.Meta) (scope.Plan, error) {
+				if err := meta.Retired(); err != nil {
+					return scope.Plan{}, err
 				}
 				out, err = s.protect(state, texts, views, spans)
 				return out.plan, err
@@ -127,10 +128,9 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 				if len(p.Used) == 0 {
 					return nil
 				}
-				return s.o.Store.TouchUsed(ctx, t, name, meta, p.Used)
+				return s.o.Store.TouchUsed(ctx, t, meta, p.Used)
 			}
-			create := state.Options
-			_, _, err = s.o.Store.Write(ctx, t, name, meta, &create, compute, func(tx store.Tx, m Meta, p scope.Plan) error {
+			_, _, err = s.o.Store.Write(ctx, t, name, meta, true, compute, func(ctx context.Context, tx store.Tx, m psstore.Meta, p scope.Plan) error {
 				for _, e := range p.Entries {
 					if e.AliasOf == 0 {
 						continue

@@ -151,6 +151,10 @@ type Meta struct {
 	// RetiredInto is the identifier of the successor of a retired scope, and Successor its name.
 	RetiredInto, Successor string
 	Entries, People        int
+	// Name is empty for an erased scope.
+	Name string
+	// Labels are those of the values of the kind "other"; Restore and Check give them.
+	Labels []string
 
 	loaded *loaded
 }
@@ -168,6 +172,9 @@ type scopeRow = queries.FindScopesRow
 func metaOf(r scopeRow) Meta {
 	m := Meta{ID: r.ID.String(), Version: r.Version, Exists: true, Erased: r.Name == nil,
 		Entries: int(r.Entries), People: int(r.People)}
+	if r.Name != nil {
+		m.Name = *r.Name
+	}
 	if r.RetiredInto.Valid {
 		m.RetiredInto = r.RetiredInto.String()
 		if r.Successor != nil {

@@ -8,35 +8,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
-
-// The refusals of the storage.
-var (
-	// ErrNotFound is a scope that does not exist.
-	ErrNotFound = errors.New("psadmin: no such scope")
-	// ErrBusy is a lock that was not obtained, or a read or a set of locks repeated too often.
-	ErrBusy = errors.New("psadmin: the scope is busy")
-	// ErrChanged is a scope that changed under a call, which is to be computed again from the read.
-	ErrChanged = errors.New("psadmin: the scope changed")
-	// ErrTenantLimit is a tenant that has all the scopes it may have.
-	ErrTenantLimit = errors.New("psadmin: too many scopes")
-)
-
-// RetiredError is a change of a retired scope. Successor is the name of the scope to use instead.
-type RetiredError struct{ Successor string }
-
-func (*RetiredError) Error() string { return "psadmin: the scope is retired" }
-
-// RepeatedError is a write that a unique constraint refused.
-type RepeatedError struct{ Constraint string }
-
-func (*RepeatedError) Error() string { return "psadmin: a unique constraint refused a write" }
-
-// UnreadableError is a stored value that does not open: Cause is "authentication" or "binding".
-type UnreadableError struct{ Cause string }
-
-func (*UnreadableError) Error() string { return "psadmin: a stored value does not open" }
 
 func refusal(status int, code adminapi.ProblemCode, fields ...adminapi.FieldError) *adminapi.RequestError {
 	return &adminapi.RequestError{Status: status, Code: code, Fields: fields}
@@ -78,7 +52,7 @@ var detectStatus = map[adminapi.ProblemCode]int{
 func problemOf(err error) error {
 	var de *detect.Error
 	var se *scope.Error
-	var re *RetiredError
+	var re *psstore.RetiredError
 	switch {
 	case errors.As(err, &de):
 		return refusal(detectStatus[adminapi.ProblemCode(de.Code)], adminapi.ProblemCode(de.Code))
@@ -88,11 +62,13 @@ func problemOf(err error) error {
 		return refusal(http.StatusConflict, adminapi.ProblemCodeScopeLimitReached)
 	case errors.As(err, &re):
 		return retired(re.Successor)
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, psstore.ErrNotFound):
 		return admin.ErrNotFound
-	case errors.Is(err, ErrBusy), errors.Is(err, ErrChanged):
+	case errors.Is(err, psstore.ErrBusy), errors.Is(err, psstore.ErrChanged):
 		return busy()
-	case errors.Is(err, ErrTenantLimit):
+	case errors.Is(err, psstore.ErrUnavailable):
+		return unavailable()
+	case errors.Is(err, psstore.ErrTenantLimit):
 		return refusal(http.StatusConflict, adminapi.ProblemCodeTenantScopeLimitReached)
 	}
 	return err

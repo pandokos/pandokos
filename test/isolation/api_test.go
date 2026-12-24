@@ -225,6 +225,18 @@ func (w *apiWorld) fresh(t *testing.T, s side, op adminapi.Operation) apitest.Pa
 	if strings.Contains(op.Path, "{credential}") {
 		p.Credential = w.api.Credential(t, s.tenant.ID, s.adminKey, "openai", apitest.UniqueName("extra")).ID
 	}
+	// The erasure of a scope and its retirement need scopes that exist; each call gets one of its own, so that
+	// a scope retired or erased before does not answer for it.
+	if op.ID == "eraseValues" || op.ID == "retireScope" {
+		p.PseudonymizationScope = apitest.UniqueName("scope")
+		for _, name := range []string{p.PseudonymizationScope, "another-scope"} {
+			r := w.api.Do(t, "POST", "/v1/tenants/"+s.tenant.ID+"/pseudonymization/scopes/configure", s.adminKey,
+				map[string]any{"scope": name}, nil)
+			if r.Status != 200 {
+				t.Fatalf("a scope for %s: %d %q", op.ID, r.Status, r.Problem())
+			}
+		}
+	}
 	// The operations on a connection get one of their own: a removal leaves the others.
 	switch {
 	case strings.HasSuffix(op.Path, "/{connection}/consent"): // the revocation needs a consent that was started

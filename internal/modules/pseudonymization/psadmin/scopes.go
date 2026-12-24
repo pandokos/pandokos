@@ -2,13 +2,14 @@ package psadmin
 
 import (
 	"context"
+	"errors"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 )
 
 func modeName(m canon.Mode) adminapi.PseudonymizationRestoreMode {
@@ -25,10 +26,16 @@ func modeOf(name adminapi.PseudonymizationRestoreMode) canon.Mode {
 	return canon.Normalized
 }
 
-func described(i Info) *adminapi.PseudonymizationScope {
-	return &adminapi.PseudonymizationScope{ID: i.ID, Name: i.Name, Restore: modeName(i.Options.Restore),
-		SimilarWords: i.Options.SimilarWords, RetiredInto: i.RetiredInto, Entries: i.Entries, People: i.People,
-		CreatedAt: i.CreatedAt.UTC(), ErasedAt: admin.UTCPtr(i.ErasedAt)}
+func described(x psstore.Scope) *adminapi.PseudonymizationScope {
+	out := &adminapi.PseudonymizationScope{ID: x.ID, Restore: modeName(x.Restore), SimilarWords: x.SimilarWords,
+		Entries: x.Entries, People: x.People, CreatedAt: x.CreatedAt.UTC(), ErasedAt: admin.UTCPtr(x.ErasedAt)}
+	if x.Name != nil {
+		out.Name = *x.Name
+	}
+	if x.RetiredInto != nil {
+		out.RetiredInto = *x.RetiredInto
+	}
+	return out
 }
 
 // RetireScope serves retireScope.
@@ -38,21 +45,17 @@ func (s *Server) RetireScope(ctx context.Context, in adminapi.RetireScopeInput) 
 		if from == into {
 			return nil, invalid("into", "must be another scope")
 		}
-		err := s.o.Store.Group(ctx, t, []string{from, into}, false, func(tx store.Tx, group []Meta) error {
-			if len(group) < 2 || !group[0].Exists || !group[1].Exists {
-				return ErrNotFound
-			}
-			for _, m := range group[:2] {
-				if m.RetiredInto != "" {
-					return &RetiredError{Successor: m.Successor}
-				}
-			}
-			moved, err := s.o.Store.Retire(ctx, tx, t, group[0], group[1])
+		err := s.o.Store.Group(ctx, t, []string{from, into}, false, func(ctx context.Context, g *psstore.Group) error {
+			moved, err := g.Retire(ctx)
 			if err != nil {
 				return err
 			}
-			return s.record(ctx, tx, t, "pseudonymization.retire", resourceScope, group[0].ID,
-				map[string]any{"into": group[1].ID, "moved": moved})
+			retiredID, successorID := g.Named(0).ID, g.Named(1).ID
+			g.Record(func(ctx context.Context, tx store.Tx) error {
+				return s.record(ctx, tx, t, "pseudonymization.retire", resourceScope, retiredID,
+					map[string]any{"into": successorID, "moved": moved})
+			})
+			return nil
 		})
 		if err != nil {
 			return nil, err
@@ -68,31 +71,17 @@ func (s *Server) RetireScope(ctx context.Context, in adminapi.RetireScopeInput) 
 // ConfigureScope serves configureScope.
 func (s *Server) ConfigureScope(ctx context.Context, in adminapi.ConfigureScopeInput) (*adminapi.PseudonymizationScope, error) {
 	return run(ctx, s, "configure", in.Tenant, func(ctx context.Context, t tenant.ID) (*adminapi.PseudonymizationScope, error) {
-		change := func(m Meta, current scope.Options) (scope.Options, error) {
-			if m.RetiredInto != "" {
-				return current, &RetiredError{Successor: m.Successor}
-			}
-			next := current
-			if in.Body.Restore.Set {
-				next.Restore = modeOf(in.Body.Restore.Value)
-			}
-			if in.Body.SimilarWords.Set {
-				next.SimilarWords = in.Body.SimilarWords.Value
-			}
-			if next.Restore != current.Restore && m.Entries+m.People > 0 {
-				return current, invalidState("restore", "cannot change while the scope has entries or people")
-			}
-			if next.SimilarWords && next.Restore == canon.Exact {
-				field := "restore"
-				if in.Body.SimilarWords.Set {
-					field = "similar_words"
-				}
-				return current, invalidState(field, "similar words need the normalized restoration")
-			}
-			return next, nil
+		var similar *bool
+		var restore *canon.Mode
+		if in.Body.SimilarWords.Set {
+			similar = &in.Body.SimilarWords.Value
 		}
-		info, err := s.o.Store.Configure(ctx, t, in.Body.Scope, change,
-			func(tx store.Tx, m Meta, before, after scope.Options, _ bool) error {
+		if in.Body.Restore.Set {
+			m := modeOf(in.Body.Restore.Value)
+			restore = &m
+		}
+		info, err := s.o.Store.Configure(ctx, t, in.Body.Scope, similar, restore,
+			func(ctx context.Context, tx store.Tx, before, after psstore.Scope, _ bool) error {
 				detail := map[string]any{}
 				if before.Restore != after.Restore {
 					detail["restore"] = admin.Change(modeName(before.Restore), modeName(after.Restore))
@@ -100,8 +89,15 @@ func (s *Server) ConfigureScope(ctx context.Context, in adminapi.ConfigureScopeI
 				if before.SimilarWords != after.SimilarWords {
 					detail["similar_words"] = admin.Change(before.SimilarWords, after.SimilarWords)
 				}
-				return s.record(ctx, tx, t, "pseudonymization_scope.configure", resourceScope, m.ID, detail)
+				return s.record(ctx, tx, t, "pseudonymization_scope.configure", resourceScope, before.ID, detail)
 			})
+		if errors.Is(err, psstore.ErrInvalidState) {
+			// The words that are asked for need the normalized restoration; a scope with content keeps its own.
+			if similar != nil && *similar {
+				return nil, invalidState("similar_words", "needs the normalized restoration")
+			}
+			return nil, invalidState("restore", "cannot change while the scope has entries or people, or similar words")
+		}
 		if err != nil {
 			return nil, err
 		}
