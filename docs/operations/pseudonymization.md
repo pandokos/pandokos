@@ -254,7 +254,7 @@ A scope answer never holds a value. A retired scope has `retired_into`; an erase
 ```
 
 A new scope takes the defaults; an existing one keeps its own. `unused_retention_days` (1 to 3650) makes the worker
-delete, once an hour and at most 1,000 entries of a scope at a time, the values that no call used for that long,
+delete, once an hour and in batches of 1,000 entries of a scope, for up to 30 seconds of a tenant at a pass, the values that no call used for that long,
 declared ones too. While it is not set (`null`), nothing is ever deleted. The retention also runs for a suspended
 tenant.
 

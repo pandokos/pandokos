@@ -1186,8 +1186,8 @@ new tables.
 of 30 entries holds 3 million rows, about 1 GB. A scope row is about 170 bytes and stays after its erasure.
 
 **Retention.** For a tenant that set `unused_retention_days`, the worker job `Pseudonymization retention` runs every
-hour and deletes, scope by scope under the lock of the scope, at most 1,000 entries at a pass that no call used for that
-period. A busy scope waits for the next pass. Without the setting nothing is deleted. Only the date of last use is
+hour and deletes, scope by scope under the lock of the scope, the entries that no call used for that period: in batches
+of 1,000 for a scope until fewer are due or 30 seconds of the tenant have passed. A busy scope waits for the next pass. Without the setting nothing is deleted. Only the date of last use is
 written by a call that reads a value, at most once a day for each entry.
 
 The logging settings to use with the vault are in the [guide](pseudonymization.md#13-logs-and-the-database).
