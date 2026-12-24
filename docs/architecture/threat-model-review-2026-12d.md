@@ -320,11 +320,10 @@ ADR states are accepted with it: the maintainer accepted ADR 0102 to 0107 on 202
 
 ## Restore drill in force
 
-The [third record of December 2026](../operations/restore-drill-2026-12c.md), to be written after its run on the tree of
-the release. The drill now holds a vault, policies and the settings of the export in every tenant of every case
-(`drill.TestRestoreWithAVault`, `drill.TestBackupsHoldNoPersonalValue`). Until that record exists, the
-[second record](../operations/restore-drill-2026-12b.md) of 2026-12-23 is the last run, and it holds nothing of the
-vault.
+The [third record of December 2026](../operations/restore-drill-2026-12c.md), of the suite run on the tree of the release
+with the changes that close the findings: 26 cases, all passed. The drill now holds a vault and policies in every tenant
+of every case (`drill.TestRestoreWithAVault`, `drill.TestBackupsHoldNoPersonalValue`); it holds no settings of the text
+export.
 
 ## Results of the checks
 
