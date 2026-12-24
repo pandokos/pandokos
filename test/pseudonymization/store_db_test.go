@@ -383,6 +383,9 @@ func TestNameOfAnErasedScope(t *testing.T) {
 	// A scope whose only content is a person declared with an identifier, in a tenant with no data key.
 	other := worldOn(t, w.d, w.server)
 	other.exec(t, `DELETE FROM pandokos.tenant_data_key WHERE tenant_id = $1::uuid`, other.tid)
+	// The creation of the tenant already made a data key, with its row in the audit log.
+	const created = `SELECT count(*)::int FROM pandokos.audit_event WHERE tenant_id = $1::uuid AND action = 'data_key.create'`
+	rowsBefore := other.count(t, created, other.tid)
 	other.must(t, "/people/register", obj{"scope": "only", "people": []obj{{"id": "person-7"}}}, nil)
 	only := other.scopeID(t, "only")
 	other.erase(t, "only", obj{"all": true})
@@ -392,8 +395,8 @@ func TestNameOfAnErasedScope(t *testing.T) {
 	if n := other.count(t, `SELECT count(*)::int FROM pandokos.tenant_data_key WHERE tenant_id = $1::uuid`, other.tid); n != 1 {
 		t.Errorf("%d data keys after the erasure, want the one it created", n)
 	}
-	if n := other.count(t, `SELECT count(*)::int FROM pandokos.audit_event WHERE tenant_id = $1::uuid AND action = 'data_key.create'`, other.tid); n != 1 {
-		t.Errorf("%d rows data_key.create, want 1", n)
+	if n := other.count(t, created, other.tid) - rowsBefore; n != 1 {
+		t.Errorf("%d new rows data_key.create, want 1", n)
 	}
 	if got := found(t, w.d, "person-7"); len(got) != 0 {
 		t.Errorf("the identifier of an erased person is in %v", got)

@@ -660,10 +660,13 @@ func TestAuditRows(t *testing.T) {
 			t.Errorf("%s: detail %v of %s, want %v", r.Action, keys(r), r.ResourceType, want)
 		}
 	}
+	// The creation of the tenant already made a data key, with its row; the one deleted above is made again.
+	const created = `SELECT count(*)::int FROM pandokos.audit_event WHERE tenant_id = $1::uuid AND action = 'data_key.create'`
+	rowsBefore := w.count(t, created, w.tid)
 	text := w.protected(t, "c", "Mario")
 	step("protect")
-	if n := w.count(t, `SELECT count(*)::int FROM pandokos.audit_event WHERE tenant_id = $1::uuid AND action = 'data_key.create'`, w.tid); n != 1 {
-		t.Errorf("%d rows data_key.create, want 1", n)
+	if n := w.count(t, created, w.tid) - rowsBefore; n != 1 {
+		t.Errorf("%d new rows data_key.create, want 1", n)
 	}
 	id := w.scopeID(t, "c")
 
