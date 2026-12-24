@@ -453,6 +453,14 @@ and digits), so that a value is found in the writings in which it is recognised 
   the phone cannot be met.
 - **Two kinds on one span**: the longest wins; then the order `iban`, `tax_code`, `card`, `vat`, `phone`, `email`.
   An IBAN holds runs of digits that look like a phone: the longest wins, so it stays one IBAN.
+- **Nothing is left in clear by losing an overlap** (asked in review: does a value that loses to another stay in
+  clear? Checked: the digits of a date with those beside it could pass for a VAT number, which then dropped the
+  phone whole; random neighbours show more such cases. Changed). A VAT number or a card that starts or ends inside
+  a date or a time is no finding. When what no winner covers of a dropped match holds four digits or more, it is
+  joined with the winners it overlaps, as one finding under the kind of the longest; when that would pass 318
+  bytes, it is a finding of its own of that kind.
+- **A prefix in brackets** (asked in review, checked: `(080) …` followed by another number stayed in clear,
+  changed): a number that starts before a run of numbers is read as anywhere else.
 - **False positives** cost a spoiled answer, not a leak (§5.1 of the proposal). They are measured and reported
   (§10); an order number of ten digits that starts with `3` is a phone for this stage, and the guide says it.
 - The eleven digits of the tax code of a company are a VAT number for this stage.

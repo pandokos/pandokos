@@ -104,13 +104,15 @@ type others struct{ dates, amounts, long, split, phones spans }
 
 func shapes(text string, announced func(int) bool, work *int) others {
 	out := others{
-		dates:   matching(text, inDates, func(s string) bool { return isDate(s) || clock.MatchString(s) }),
+		dates:   matching(text, inDates, dateOrTime),
 		amounts: matching(text, inAmounts, amount.MatchString),
 		long:    matching(text, inNumbers, longInShortGroups),
 	}
 	out.splitRuns(text, announced, work)
 	return out
 }
+
+func dateOrTime(run string) bool { return isDate(run) || clock.MatchString(run) }
 
 // touches reports whether the part from from to to starts or ends inside one of the spans.
 func (s spans) touches(from, to int) bool {
