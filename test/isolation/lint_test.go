@@ -34,7 +34,7 @@ func TestSchemaLint(t *testing.T) {
 // TestDefaultSpecMatchesDesign is T-142 (changed in sprint 2.1 and 2.2, T-390): the spec is the one of sprint 1.3,
 // sections 5.10 and 6.1, with the vault tables, the metadata view and the pin of sprint 2.1,
 // sections 5.3 and 6. It is also T-1959: the fixtures and the grants of the six tables of the vault of
-// pseudonymization.
+// pseudonymization, and T-2007: those of its policies and bindings.
 func TestDefaultSpecMatchesDesign(t *testing.T) {
 	t.Parallel()
 	want := Spec{
