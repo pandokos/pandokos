@@ -81,9 +81,12 @@ func TestSealedValueIsBoundToItsToken(t *testing.T) {
 	a, b := w.entryOf(t, "contact-1", "name", 1), w.entryOf(t, "contact-1", "name", 2)
 	swap := func(column string) {
 		if column == "number" {
+			// Each takes the number of the other, so that a second call puts both back.
+			na := w.count(t, `SELECT number FROM pandokos.pseudonymization_entry WHERE id = $1::uuid`, a)
+			nb := w.count(t, `SELECT number FROM pandokos.pseudonymization_entry WHERE id = $1::uuid`, b)
 			w.exec(t, `UPDATE pandokos.pseudonymization_entry SET number = 900000 WHERE id = $1::uuid`, a)
-			w.exec(t, `UPDATE pandokos.pseudonymization_entry SET number = 1 WHERE id = $1::uuid`, b)
-			w.exec(t, `UPDATE pandokos.pseudonymization_entry SET number = 2 WHERE id = $1::uuid`, a)
+			w.exec(t, `UPDATE pandokos.pseudonymization_entry SET number = $2 WHERE id = $1::uuid`, b, na)
+			w.exec(t, `UPDATE pandokos.pseudonymization_entry SET number = $2 WHERE id = $1::uuid`, a, nb)
 			return
 		}
 		w.exec(t, `UPDATE pandokos.pseudonymization_entry x SET sealed = y.sealed FROM pandokos.pseudonymization_entry y
