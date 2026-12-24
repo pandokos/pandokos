@@ -1499,3 +1499,10 @@ Level: error
 Fields: `request_id`, `cause`
 
 A stored value of the vault was not restored and the request failed. `authentication`: the sealed value does not open with the tenant's data key; `binding`: it opens, and is not the value of the row that holds it. Check the vault and the database for a partial restore of rows.
+
+### `pseudonymization policy unusable`
+
+Level: error
+Fields: `request_id`, `cause`
+
+The policy that applies to a caller, or that was asked for, has a content that cannot be read, and the request was refused: nothing was protected. `authentication`: the sealed content does not open with the tenant's data key; `format`: it opens and is not the content of a policy; `lost`: its key is lost; `expression`: an expression of it does not compile. Write the policy again.

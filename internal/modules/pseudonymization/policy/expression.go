@@ -6,7 +6,7 @@ import (
 	"regexp/syntax"
 )
 
-// The bounds of custom patterns (sprint 16.3 design §6.8).
+// The bounds of custom patterns.
 const (
 	MaxExpressionBytes    = 256
 	MaxInstructions       = 200 // of one expression

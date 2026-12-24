@@ -71,9 +71,8 @@ VALUES (sqlc.arg(tenant_id), sqlc.arg(account), sqlc.narg(policy_id), sqlc.arg(e
 DELETE FROM pandokos.pseudonymization_binding WHERE service_account_id = sqlc.arg(account)::uuid;
 
 -- name: ListBindings :many
-SELECT b.service_account_id, a.name AS account_name, p.name AS policy_name, b.exempt, b.updated_at
+SELECT b.service_account_id, p.name AS policy_name, b.exempt, b.updated_at
   FROM pandokos.pseudonymization_binding b
-  JOIN pandokos.service_account a ON a.tenant_id = b.tenant_id AND a.id = b.service_account_id
   LEFT JOIN pandokos.pseudonymization_policy p ON p.id = b.policy_id
  WHERE sqlc.narg(after)::uuid IS NULL OR b.service_account_id > sqlc.narg(after)::uuid
  ORDER BY b.service_account_id

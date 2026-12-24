@@ -42,11 +42,14 @@
 -- with the person. For a tenant whose fingerprints of erased names were made with a lost key it also deletes the
 -- scopes that were erased whole, with their counters, because such a name can never be matched again: if it is used
 -- again its numbers start from 1.
+-- A policy of pseudonymization whose content was sealed under a lost data key is not deleted, which would leave its
+-- accounts unprotected without a word: its content is removed and it is marked as lost, with its counts and its
+-- bindings. Calls under it are refused until it is written again, which needs the permission to weaken.
 -- It ends by printing the number of credentials revoked, of destinations disabled, of previous
 -- secrets dropped, of connection credentials, connection tokens, started consents and queued revocations removed, of
 -- OAuth applications disabled, of organization webhooks disabled, of their previous secrets dropped, of organization
 -- sign-in providers disabled, of organization key versions destroyed, of data keys relabelled, of entries of
--- pseudonymization removed and of erased scopes of pseudonymization deleted. Run for a version
+-- pseudonymization removed, of policies of pseudonymization that lost their content and of erased scopes of pseudonymization deleted. Run for a version
 -- that does not exist, or run again, it changes nothing. It needs the schema of its release: run `pandokos migrate`
 -- first on an older backup.
 -- After it, no version may be active, and the next start of `serve` activates the new key.
@@ -176,6 +179,13 @@ WITH removed AS (
      USING pg_temp.lost_scope l WHERE l.tenant_id = s.tenant_id AND l.id = s.id
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'erased scopes of pseudonymization deleted', count(*) FROM removed;
+-- The policies of pseudonymization whose content was sealed under such a data key: marked, not deleted.
+WITH marked AS (
+    UPDATE pandokos.pseudonymization_policy p
+       SET sealed = NULL, key_version = NULL, content_lost = true, version = p.version + 1, updated_at = now()
+     WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key d WHERE d.tenant_id = p.tenant_id AND d.version = p.key_version)
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'pseudonymization policies without their content', count(*) FROM marked;
 -- The data keys in the organization form that carry the lost label but whose organization key is wrapped by
 -- another version stay openable: they take the label of that version (the version row cannot be deleted while a
 -- row names it). The guards of the table check a wrap in flight, not a label that moves to where the key already is.

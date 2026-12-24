@@ -390,6 +390,9 @@ be used on its own.
   whole or the person is erased, and in backups until those expire.
 - After the loss of a key-encryption key, the recovery script also deletes the scopes erased whole, with their
   counters ([vault guide](vault.md#5-what-its-loss-means)).
+- A **policy** whose terms, allow values or expressions were sealed under the lost key is not deleted: its content is
+  removed and it is marked as lost, with its counts and its bindings. Calls under it are refused until it is written
+  again, which needs the permission to weaken, since nobody can say what it protected.
 
 ## 10. Texts with JSON inside
 

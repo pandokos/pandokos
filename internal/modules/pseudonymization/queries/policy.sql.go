@@ -227,9 +227,8 @@ func (q *Queries) InsertPolicy(ctx context.Context, arg InsertPolicyParams) (int
 }
 
 const listBindings = `-- name: ListBindings :many
-SELECT b.service_account_id, a.name AS account_name, p.name AS policy_name, b.exempt, b.updated_at
+SELECT b.service_account_id, p.name AS policy_name, b.exempt, b.updated_at
   FROM pandokos.pseudonymization_binding b
-  JOIN pandokos.service_account a ON a.tenant_id = b.tenant_id AND a.id = b.service_account_id
   LEFT JOIN pandokos.pseudonymization_policy p ON p.id = b.policy_id
  WHERE $1::uuid IS NULL OR b.service_account_id > $1::uuid
  ORDER BY b.service_account_id
@@ -243,7 +242,6 @@ type ListBindingsParams struct {
 
 type ListBindingsRow struct {
 	ServiceAccountID pgtype.UUID
-	AccountName      string
 	PolicyName       *string
 	Exempt           bool
 	UpdatedAt        time.Time
@@ -260,7 +258,6 @@ func (q *Queries) ListBindings(ctx context.Context, arg ListBindingsParams) ([]L
 		var i ListBindingsRow
 		if err := rows.Scan(
 			&i.ServiceAccountID,
-			&i.AccountName,
 			&i.PolicyName,
 			&i.Exempt,
 			&i.UpdatedAt,

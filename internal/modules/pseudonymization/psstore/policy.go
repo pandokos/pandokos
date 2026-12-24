@@ -12,6 +12,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
@@ -335,11 +336,20 @@ func (s *Store) Bindings(ctx context.Context, t tenant.ID, after string, limit i
 	}
 	err = s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
 		list, err := queries.New(tx).ListBindings(ctx, queries.ListBindingsParams{After: from, PageSize: int32(limit)}) //nolint:gosec // bounded by the API
+		if err != nil {
+			return err
+		}
+		// The names of the accounts are the kernel's, read with the kernel's statement.
+		accounts := kqueries.New(tx)
 		for _, r := range list {
-			out = append(out, Binding{Account: r.ServiceAccountID.String(), AccountName: r.AccountName,
+			a, err := accounts.GetServiceAccount(ctx, r.ServiceAccountID.String())
+			if err != nil {
+				return err
+			}
+			out = append(out, Binding{Account: r.ServiceAccountID.String(), AccountName: a.Name,
 				Policy: deref(r.PolicyName), Exempt: r.Exempt, UpdatedAt: r.UpdatedAt})
 		}
-		return err
+		return nil
 	})
 	return out, translate(err)
 }
