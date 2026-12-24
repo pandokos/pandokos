@@ -78,7 +78,8 @@ func (s *Store) List(ctx context.Context, t tenant.ID, after string, limit int) 
 
 // Configure sets the options of the scope of a name, those that are not nil, and creates the scope when there is
 // none. The restore mode changes only while the scope holds no entry and no person, and similar words are refused
-// with the exact mode: ErrInvalidState. audit is called only when something was written.
+// with the exact mode: ErrInvalidState. A scope erased whole takes its clear name back. audit is called only when
+// the scope was created or an option changed.
 func (s *Store) Configure(ctx context.Context, t tenant.ID, name string, similarWords *bool, restore *canon.Mode,
 	audit func(ctx context.Context, tx store.Tx, before, after Scope, created bool) error,
 ) (out Scope, err error) {
@@ -98,12 +99,19 @@ func (s *Store) Configure(ctx context.Context, t tenant.ID, name string, similar
 			after.Restore == canon.Exact && after.SimilarWords {
 			return ErrInvalidState
 		}
-		out = after
 		changed := after.Restore != before.Restore || after.SimilarWords != before.SimilarWords
+		q := queries.New(tx)
+		// A scope erased whole has no clear name until it is written, and this call counts as a write.
+		if row.Name == nil {
+			if err := q.NameScope(ctx, queries.NameScopeParams{ID: row.ID, Name: name}); err != nil {
+				return err
+			}
+			after.Name = &name
+		}
+		out = after
 		if !changed && !created {
 			return nil
 		}
-		q := queries.New(tx)
 		if changed {
 			if err := q.ConfigureScope(ctx, queries.ConfigureScopeParams{ID: row.ID, Restore: restoreOf(after.Restore), SimilarWords: after.SimilarWords}); err != nil {
 				return err
