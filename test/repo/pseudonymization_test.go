@@ -155,10 +155,13 @@ func TestPseudonymizationDocument(t *testing.T) {
 
 // TestPseudonymizationStatements is T-R179 and T-R184: no statement of the module takes a parameter that can hold a
 // value in clear, an expression, a term or an allow value. The text parameters of the generated statements are the
-// listed ones: those of the vault, and of a policy its name, description, kinds, settings and model names.
+// listed ones: those of the vault, of a policy its name, description, kinds, settings and
+// model names, and of the audit rows of the gateway their members.
 func TestPseudonymizationStatements(t *testing.T) {
 	allowed := []string{"Name", "ExternalID", "Kind", "Label", "Role", "Series", "Restore", "DefaultRestore",
-		"Description", "OrdinaryWords", "Unreadable", "ExemptModels"}
+		"Description", "OrdinaryWords", "Unreadable", "ExemptModels", "Analysis",
+		// of the rows of the audit log that the gateway writes: identifiers, names and tokens, which hold no value
+		"RequestID", "Account", "Operation", "Provider", "Model", "Tokens"}
 	files, err := filepath.Glob(filepath.Join(root(t), "internal", "modules", "pseudonymization", "queries", "*.sql.go"))
 	if err != nil {
 		t.Fatal(err)
