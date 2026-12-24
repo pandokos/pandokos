@@ -18,8 +18,9 @@ the only two operations; no part of a request has rules of its own. If protectio
 call is refused and nothing is forwarded. For every other account nothing changes.
 
 Tokens belong to a **scope** chosen by the caller, for example a contact: inside it a value keeps its token from one
-call to the next, and erasing the scope erases the person. Without a scope, tokens live for one call and nothing is
-stored. A direct API gives the same two operations to programs that keep or move the data themselves.
+call to the next, and erasing the scope erases the person. A call of a protected account names a scope: without one it
+is refused, unless its policy says `scope_required: false`, for callers that want calls that store nothing (tokens then
+live for one call). A direct API gives the same two operations to programs that keep or move the data themselves.
 
 What to protect is the responsibility of the caller: Pandokos offers the service and is an intermediary. Pseudonymized
 data is still personal data (GDPR, article 4(5)): the module lowers the risk, it does not remove the obligations.

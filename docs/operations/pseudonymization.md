@@ -554,7 +554,7 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 | `labels` | `en`, `it` | `en` |
 | `unreadable` | `refuse`, `allow`: what a model call does with an image, a file or a part it cannot read | `refuse` |
 | `analyse` | `all`, `marked`: whether a model call is looked at whole or only in its [marked parts](protected-calls.md#8-protecting-only-what-you-mark); the direct API does not read it | `all` |
-| `scope_required` | `true` or `false`: whether a model call must name a scope | `false` |
+| `scope_required` | `true` or `false`: whether a model call must name a scope; `false` is for programs whose calls must store nothing, and needs `weaken` | `true` |
 | `exempt_models` | models as `provider/name` | none |
 
 ### The kinds
@@ -675,7 +675,7 @@ it answers `403 weakening_refused`, with the words below, and nothing is written
 | `ordinary_words` | `always` becomes `second_sign` |
 | `unreadable` | `refuse` becomes `allow` |
 | `analyse` | `all` becomes `marked` |
-| `scope_required` | `true` becomes `false` |
+| `scope_required` | `true` becomes `false`, or a new policy is made with `false` |
 | `exempt_models` | a new model is exempt |
 | `content_unknown` | a content was lost or cannot be opened, so nothing can be compared |
 

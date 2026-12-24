@@ -241,11 +241,11 @@ func TestGatewayBindingHolds(t *testing.T) {
 	t.Run("a policy changed to protect more holds as a binding does", func(t *testing.T) {
 		t.Parallel()
 		g := newGateway(t)
-		g.putPolicy(t, "grows", obj{"kinds": []string{"phone"}})
+		g.putPolicy(t, "grows", obj{"kinds": []string{"phone"}, "scope_required": false})
 		a := g.account(t)
 		g.bind(t, a.id, obj{"policy": "grows"})
 		g.served(t, "before", g.call(t, a, chatPath, bodyFor(chatPath, "nulla", false)))
-		g.putPolicy(t, "grows", obj{"kinds": []string{"phone", "email"}})
+		g.putPolicy(t, "grows", obj{"kinds": []string{"phone", "email"}, "scope_required": false})
 		time.Sleep(time.Second)
 		g.served(t, "after", g.call(t, a, chatPath, bodyFor(chatPath, text, false)), address(1))
 	})
@@ -380,4 +380,24 @@ func TestGatewayMetadataHeaders(t *testing.T) {
 			t.Errorf("%d usage records hold a value of a header", n)
 		}
 	}
+}
+
+// A policy that says nothing of the scope requires one, however much of the text it looks at: the refusal comes
+// before anything is sent and says which header to send. With the header the call is protected.
+func TestGatewayScopeRequiredByDefault(t *testing.T) {
+	t.Parallel()
+	g := newGateway(t)
+	for _, analyse := range []string{"all", "marked"} {
+		a := g.bound(t, obj{"kinds": []string{"email"}, "analyse": analyse})
+		body := bodyFor(chatPath, "scrivi a "+address(1), false)
+		before := g.up.count()
+		r := g.call(t, a, chatPath, body)
+		g.refusedCall(t, analyse+": no scope", r, before, http.StatusBadRequest, "scope_required")
+		if !strings.Contains(r.body, "X-Pandokos-Scope") {
+			t.Errorf("%s: the message does not name the header", analyse)
+		}
+	}
+	a := g.bound(t, obj{"kinds": []string{"email"}})
+	g.served(t, "with a scope", g.call(t, a, chatPath, bodyFor(chatPath, "scrivi a "+address(1), false),
+		"X-Pandokos-Scope", "contatto-1"), address(1))
 }

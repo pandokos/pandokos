@@ -46,6 +46,13 @@ of JSON on two CPUs, for all tenants together. Texts are cut and sent in small b
 what the recognizer answered is kept in the memory of the process, by a keyed hash of the text. A call that runs out
 of time is refused and a retry goes on from there.
 
+### A scope unless the policy says otherwise
+
+A protected call names a scope. A policy turns that off with `scope_required: false`, for callers whose calls must
+store nothing; turning it off, also in a new policy, needs `weaken` and is audited. Decided by the maintainer on
+2026-12-24, amending S-4, under which a call without a scope was the ordinary case. `embeddings` and requests with
+reasoning blocks need a scope whatever the policy says.
+
 ### Restoring from the tokens of the call
 
 Only the tokens that the gateway wrote into a request are restored in its answer. The call keeps the table token to

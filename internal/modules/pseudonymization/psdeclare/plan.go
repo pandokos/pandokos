@@ -117,9 +117,13 @@ func planPolicies(p *declare.Planner, h *held, d *Document) map[string]*policy.P
 		after[w.Name] = &send
 		res := resourcePolicy + w.Name
 		if cur == nil {
-			var weakened []string
+			weakened := policy.Created(&send)
 			if send.Default {
-				weakened = policy.Weaker(had, &send)
+				for _, w := range policy.Weaker(had, &send) {
+					if !slices.Contains(weakened, w) {
+						weakened = append(weakened, w)
+					}
+				}
 			}
 			p.Add("create", res, detail(nil, &send, weakened), put(id, send))
 			continue

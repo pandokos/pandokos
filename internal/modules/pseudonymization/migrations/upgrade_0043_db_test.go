@@ -44,7 +44,7 @@ func TestUpgrade0043(t *testing.T) {
 	policy("after")
 	var n int
 	if err := super.QueryRow(ctx, `SELECT count(*)::int FROM pandokos.pseudonymization_policy
-		WHERE "analyse" = 'all' AND NOT scope_required`).Scan(&n); err != nil || n != 2 {
+		WHERE "analyse" = 'all' AND scope_required`).Scan(&n); err != nil || n != 2 {
 		t.Errorf("%d policies have the defaults, %v", n, err)
 	}
 	if err := super.QueryRow(ctx, `SELECT count(*)::int FROM information_schema.columns WHERE table_schema = 'pandokos'

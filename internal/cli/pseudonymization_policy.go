@@ -18,9 +18,12 @@ type policyFile struct {
 	Labels        adminapi.PseudonymizationLabels        `yaml:"labels"`
 	Unreadable    adminapi.PseudonymizationUnreadable    `yaml:"unreadable"`
 	ExemptModels  []string                               `yaml:"exempt_models"`
-	Patterns      []adminapi.PseudonymizationPattern     `yaml:"patterns"`
-	Terms         []adminapi.PseudonymizationTerms       `yaml:"terms"`
-	Allow         []string                               `yaml:"allow"`
+	Analyse       adminapi.PseudonymizationAnalyse       `yaml:"analyse"`
+	// ScopeRequired left out is true: a scope is turned off only by saying so.
+	ScopeRequired *bool                              `yaml:"scope_required"`
+	Patterns      []adminapi.PseudonymizationPattern `yaml:"patterns"`
+	Terms         []adminapi.PseudonymizationTerms   `yaml:"terms"`
+	Allow         []string                           `yaml:"allow"`
 }
 
 // readPolicy reads a policy from a file or from standard input. What is refused is never quoted: a policy holds the
@@ -147,7 +150,8 @@ var policyCommands = []command{
 		out, err := a.client.PutPolicy(a.ctx, adminapi.PutPolicyInput{Tenant: tid, Policy: p.Name,
 			Body: adminapi.PseudonymizationPolicyRequest{Description: p.Description, Default: p.Default, Kinds: p.Kinds,
 				OrdinaryWords: p.OrdinaryWords, Labels: p.Labels, Unreadable: p.Unreadable, ExemptModels: p.ExemptModels,
-				Patterns: p.Patterns, Terms: p.Terms, Allow: p.Allow}})
+				Patterns: p.Patterns, Terms: p.Terms, Allow: p.Allow, Analyse: p.Analyse,
+				ScopeRequired: p.ScopeRequired == nil || *p.ScopeRequired}})
 		if err != nil {
 			return err
 		}
