@@ -888,9 +888,9 @@ func TestEraseOverAGroup(t *testing.T) {
 func TestDocumentsInsideStrings(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.rec.people("Mario", "Rossi", "3331234567")
+	w.rec.people("Mario", "Rossi")
 	doc := func(levels int) string {
-		s := `{"Mario":"said \"Rossi\"","n":3331234567}`
+		s := `{"Mario":"scrive \"Rossi\"","n":3331234567}`
 		for range levels - 1 {
 			b, err := json.Marshal(obj{"in": s})
 			if err != nil {
@@ -914,6 +914,8 @@ func TestDocumentsInsideStrings(t *testing.T) {
 	}
 	for levels := 2; levels <= 4; levels++ {
 		scope := "c" + strconv.Itoa(levels)
+		// A number is found when it is a value the scope knows: nothing the recognizer says makes one of it.
+		w.register(t, scope, obj{"id": "person-1", "phones": []string{"3331234567"}})
 		got := w.protected(t, scope, doc(levels))
 		if !unwrap(got, levels) || strings.Contains(got, "Mario") || strings.Contains(got, "Rossi") || strings.Contains(got, "3331234567") {
 			t.Errorf("%d levels: not protected or not valid at every level", levels)
