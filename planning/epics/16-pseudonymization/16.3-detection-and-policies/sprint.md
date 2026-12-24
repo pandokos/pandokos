@@ -1229,3 +1229,48 @@ planner; the recovery script.
 ## 18. As built
 
 Written at closing, but for the measurement, which comes before the patterns.
+
+### The measurement of §10
+
+**First run** (draw 1: seeds 1632, 1633, 1634), on the patterns of the commit "pattern: the checked patterns of the
+six structured kinds". Coverage and phone ceiling: **failed for phone, tax code, IBAN and card**.
+
+| Kind | n | Covered | Wilson 95% | Unseen n | Unseen covered | Wilson 95% | Passes |
+|---|---|---|---|---|---|---|---|
+| `email` | 2,000 | 2,000 | 0.99808 to 1.00000 | 300 | 300 | 0.98736 to 1.00000 | yes |
+| `phone` | 2,000 | 1,820 | 0.89666 to 0.92177 | 300 | 120 | 0.34617 to 0.45636 | **no** |
+| `tax_code` | 2,000 | 1,880 | 0.92872 to 0.94959 | 300 | 180 | 0.54364 to 0.65383 | **no** |
+| `iban` | 2,000 | 1,800 | 0.88608 to 0.91239 | 300 | 100 | 0.28239 to 0.38849 | **no** |
+| `card` | 2,000 | 1,760 | 0.86502 to 0.89352 | 300 | 60 | 0.15866 to 0.24893 | **no** |
+| `vat` | 2,000 | 2,000 | 0.99808 to 1.00000 | 300 | 300 | 0.98736 to 1.00000 | yes |
+
+Texts with no value that hold a finding, of 300 in each category:
+
+| Category | `email` | `phone` | `tax_code` | `iban` | `card` | `vat` |
+|---|---|---|---|---|---|---|
+| amount | 0 | 0 | 0 | 0 | 0 | 0 |
+| date | 0 | 0 | 0 | 0 | 0 | 0 |
+| order number | 0 | 52 | 0 | 0 | 0 | 0 |
+| other shapes | 0 | 3 | 0 | 1 | 0 | 0 |
+| postcode | 0 | 0 | 0 | 0 | 0 | 0 |
+| time | 0 | 0 | 0 | 0 | 0 | 0 |
+| wrong card | 0 | 0 | 0 | 0 | 0 | 0 |
+| wrong IBAN | 0 | 0 | 0 | 0 | 0 | 0 |
+| wrong tax code | 0 | 0 | 0 | 0 | 0 | 0 |
+| wrong VAT | 0 | 34 | 0 | 0 | 0 | 0 |
+| **all 3,000** | **0** | **89** | **0** | **1** | **0** | **0** |
+| ceiling | 6 | 90 | 6 | 6 | 6 | 6 |
+
+Mistyped values covered, no threshold: tax code 0 of 300, IBAN 0 of 300, card 0 of 300, VAT 0 of 300.
+
+- **All the misses are in writings that only the measure part has**, and every printed one is of a value whose
+  groups are parted by another white space than a plain one: a tab, a line break, a no-break space, a narrow
+  space. Every value of the other writings was covered. `pattern` then reads these as a plain space
+  (commit "pattern: the groups of a value parted by a tab, a line break or any space"), checked by T-1976 and on the
+  tuning parts. **Not measured again**: the next run is on a new draw (seeds 1635 and 1638). Its writings of the
+  15% are no longer unseen for these separators.
+- **The phone passes its ceiling by one text.** 86 of the 89 are order numbers and wrong VAT numbers, where §10
+  expected about 70 that the numbering rules accept; a new draw may exceed 90 (R-14).
+- Not measured: the findings on the 8,310 messages of the corpus of names.
+- Rule 10: the agent of C2 opened `structured-tuning.jsonl` and `structured-negative-tuning.jsonl` only, and saw of
+  the measure part what T-1979 prints: the two tables, and for each miss its line, writing and positions.
