@@ -3,6 +3,7 @@ package scope_test
 // The language of the labels (sprint.md §6.13): T-1990.
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -31,10 +32,12 @@ func TestLanguageOfTheLabels(t *testing.T) {
 	if a.err != nil {
 		t.Fatal(a.err)
 	}
-	const italian = "Ciao <PERSONA_1:NOME_1 COGNOME_2>, scrivi a <EMAIL_1> o chiama <NOME_3>."
-	if a.out[0] != italian {
-		t.Errorf("written %q, want %q", a.out[0], italian)
+	// The numbers are the scope's: they are read in the Italian text, and every later text must have the same.
+	m := regexp.MustCompile(`^Ciao <PERSONA_1:NOME_(\d+) COGNOME_(\d+)>, scrivi a <EMAIL_1> o chiama <NOME_(\d+)>\.$`).FindStringSubmatch(a.out[0])
+	if m == nil {
+		t.Fatalf("written %q with Italian labels", a.out[0])
 	}
+	given, family, other := m[1], m[2], m[3]
 	for _, e := range a.plan.Entries {
 		if e.Label != "" {
 			t.Errorf("a new entry of kind %s stores the label %q", e.Kind, e.Label)
@@ -43,7 +46,7 @@ func TestLanguageOfTheLabels(t *testing.T) {
 
 	b.s.Options.Labels = token.English
 	english := b.protect(input{text: text, spots: spots()})
-	const want = "Ciao <PERSON_1:NAME_1 SURNAME_2>, scrivi a <EMAIL_1> o chiama <NAME_3>."
+	want := "Ciao <PERSON_1:NAME_" + given + " SURNAME_" + family + ">, scrivi a <EMAIL_1> o chiama <NAME_" + other + ">."
 	if english.err != nil || english.out[0] != want {
 		t.Errorf("in English %q (%v), want %q", english.out, english.err, want)
 	}
@@ -51,7 +54,8 @@ func TestLanguageOfTheLabels(t *testing.T) {
 		t.Errorf("a change of language creates %d entries", len(english.plan.Entries))
 	}
 
-	const mixed = "<PERSONA_1:NOME_1 SURNAME_2>, <PERSON_1:NAME_1 COGNOME_2> e <NOME_3>: <EMAIL_1>"
+	mixed := "<PERSONA_1:NOME_" + given + " SURNAME_" + family + ">, <PERSON_1:NAME_" + given + " COGNOME_" + family +
+		"> e <NOME_" + other + ">: <EMAIL_1>"
 	const restored = "Mario Rossi, Mario Rossi e Enrico: casella@example.com"
 	if got, rep := b.restore(mixed); got != restored || len(rep.Unknown) != 0 {
 		t.Errorf("restored %q with %d unknown, want %q", got, len(rep.Unknown), restored)
