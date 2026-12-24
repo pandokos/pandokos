@@ -1,7 +1,7 @@
 # The load balancer
 
 What a load balancer in front of several Pandokos instances must do, why, and how the two that the repository
-ships and tests do it: **HAProxy 3.4** and **Traefik v3.8**. Use it to configure either one in production, or to
+ships and tests do it: **HAProxy 3.5** and **Traefik v3.8**. Use it to configure either one in production, or to
 judge a third (section 5). The instances are [described here](replicas.md); the Compose reference is in
 `deploy/compose/replicas` ([Compose guide](compose.md#three-replicas-behind-a-load-balancer)). Decisions:
 [ADR 0079](../adr/0079-replicas-behind-a-load-balancer.md).
@@ -16,7 +16,7 @@ Compose test per load balancer runs them (CI only).
 
 <a id="the-ten-requirements"></a>
 
-| # | Requirement | HAProxy 3.4 (LTS) | Traefik v3.8 |
+| # | Requirement | HAProxy 3.5 | Traefik v3.8 |
 |---|---|---|---|
 | 1 | Send a new request to the instance with the fewest requests in flight | `balance leastconn` | `strategy: p2c`: the closest Traefik has (section 3) |
 | 2 | An active health check on `GET /readyz` over TLS, every 2 s, out after 2 failures, in after 2 successes | `option httpchk GET /readyz`, `check inter 2s fall 2 rise 2` | `healthCheck` with `path: /readyz`, `scheme: https`, `interval: 2s`, `timeout: 1s` |
@@ -78,7 +78,7 @@ docker compose -f compose.yaml -f compose.traefik.yaml up -d --wait     # the ot
 
 | | HAProxy | Traefik |
 |---|---|---|
-| Image | `haproxy:3.4.9-alpine`, pinned by digest | `traefik:v3.8.3`, pinned by digest |
+| Image | `haproxy:3.5.1-alpine`, pinned by digest | `traefik:v3.8.3`, pinned by digest |
 | Files | `haproxy/haproxy.cfg` | `traefik/traefik.yaml` (static), `traefik/dynamic.yaml` |
 | Balancing | `balance leastconn` | `strategy: p2c` |
 | Providers of configuration | the file | the file provider only; no Docker socket, no dashboard, no API |
