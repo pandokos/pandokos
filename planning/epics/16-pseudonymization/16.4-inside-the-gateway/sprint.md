@@ -95,7 +95,9 @@ Use case UC-23 is complete with 16.4a.
 
 ## 4. What exists, counted on the code
 
-Counted on commit `f4d83ab`. Paths are under `internal/modules/llmgateway` unless they start otherwise.
+Counted on commit `f4d83ab` and read again by part A1 on the branch of 16.4: the lines of the gateway are
+unchanged; those of the module, of which 16.3 went on, are corrected below. Paths are under
+`internal/modules/llmgateway` unless they start otherwise.
 
 **The path of a call.** `gateway/handler.go:286` `ServeHTTP` runs: route (`:296`), authentication and authorization
 (`:299`), the body (`:305`-`:325`, `st.requestBytes` at `:325`), `ParseRequest` (`:328`, the model and the stream
@@ -143,7 +145,7 @@ tenant in a day (`resolver/unlimited.go`). The restoration follows the first, th
 
 **The module** (`internal/modules/pseudonymization`). What 16.4 calls, all of it existing:
 `psstore.AppliedPolicy` (`psstore/policy.go:253`), `policy.Exempts` (`policy/policy.go:134`), `detect.Pipeline`
-(`detect/scan.go:48`, `detect/pipeline.go:66` and `:96`), `psstore.Read` (`psstore/read.go:235`),
+(`detect/scan.go:70`, `Recognize` at `detect/pipeline.go:73`, `Find` at `:149`), `psstore.Read` (`psstore/read.go:235`),
 `scope.State.Protect` (`scope/protect.go:37`), `psstore.Write` (`psstore/write.go:123`), `jsontext`, `token`. The
 flow to follow is the one of the direct API, `psadmin/protect.go`. **The gateway role has no privilege on the
 tables of the module** (`migrations/sql/0040_pseudonymization.sql:222`, `0041_…:99`): migration 0042 grants them.
@@ -155,10 +157,12 @@ line there, and its adapter is beside `cmd/pandokos/serve_pseudonymization.go:30
 in `gateway/proxy.go` and `gateway/body.go`; 3 methods on `family.Adapter` and their two implementations (about
 1,500 lines: the text maps and the stream restorers); 5 codes in `family/family.go`; 5 columns of the usage record
 in the 13 places above; 1 new package `psgateway` (about 900 lines); 1 function in `token` (the prefix test);
-2 migrations; 1 line of wiring; 9 metrics; `gateSchema` (`psadmin/psadmin.go:30`); the preflight and the
+2 migrations; 1 line of wiring; 9 metrics; `policyGateSchema` (`psadmin/psadmin.go:38`); the preflight and the
 columns of the move (`lifecycle.go:74`, `:86`, `psstore/movecheck.go:26`); the new payload in the `Invalidate`
-functions that list the payloads of others (`psstore/store.go:114`, `credentials/opener.go:293`,
-`credentialbroker/call/resolve.go:281`; A1 counts the rest).
+functions that list the payloads of others, seven: `psstore/store.go:116`, `credentials/opener.go:294`,
+`credentialbroker/call/resolve.go:283`, `catalog/cache.go:224`, `limits/cache.go:184`, and two in
+`internal/kernel/authn/cache.go` (`:130`, `:294`). Without the new payload each empties its cache at every change
+of a policy.
 
 ## 5. Repository layout
 
@@ -221,9 +225,17 @@ type ProtectedCall struct {
 type Protection interface {
     State() ProtectionState                  // none, protected, exempt_account, exempt_model
     Texts() []string                         // the request texts to send, same number and order; nil when not protected
-    NewText(kind family.TextKind) family.TextRestorer // nil when not protected
-    End(ctx context.Context, delivered bool) (ProtectionReport, error) // writes the audit row; called once
+    NewText(kind family.TextKind, echo bool) family.TextRestorer // nil when not protected
+    Report() ProtectionReport                // what has been protected and restored so far
+    End(ctx context.Context, delivered bool) error // writes the audit row; called once
 }
+
+type ProtectionReport struct {
+    ValuesProtected, TokensRestored, TokensNotRestored int
+    NotRestored []string                     // at most 16 distinct tokens left
+}
+
+type ProtectionRefusal struct { Code family.ErrorCode; Reason string } // the error of Begin
 
 // family/text.go
 type TextRestorer interface {
@@ -231,6 +243,14 @@ type TextRestorer interface {
     End() string                       // what was held
 }
 ```
+
+As built by A1, three things differ from the first writing of the port. `Report` is apart from `End`, because a
+whole answer needs the tokens left for its header, and a stream for its member, before the row is written; `End`
+returns the error of the row alone. `echo` marks a text of the request that an answer repeats (the
+`instructions` of `responses`): it is restored and neither counted nor audited (§6.13), which the port could not
+say. A refusal is a `*ProtectionRefusal`; besides the five codes it can be `invalid_request`, for a bad scope
+name (§6.6). **`End` for a whole answer** is called by `restoreBody`, before the first byte (§6.13), and
+`Handler.finish` calls it only when it was not called.
 
 **Neither module imports the other** (KRN-05). `psgateway` has types of its own for a call and a text, made of
 strings; the adapter between them and the port is about 80 lines in `cmd/pandokos`, where the credential
@@ -348,6 +368,40 @@ these blocks are treated as text is O-1.
 **The metadata headers** (`X-Pandokos-Metadata-*`, `gateway/handler.go:533`) reach the usage record. Under a
 policy their values are searched in the same way; a known value or a checked pattern refuses the call.
 
+#### Types found by A1 without a row (O-9: proposed, not yet accepted)
+
+Read on 2026-12-24 in the public references of the providers (OpenAI: create a response, a chat completion,
+embeddings; Anthropic: create a message, stable and beta). No provider was called. Until a row is accepted, the
+rule above holds: **unreadable**, so refused under `unreadable: refuse`.
+
+| Where | Type or member | Proposed treatment |
+|---|---|---|
+| `responses` input | an item with no `type` and a `role` (the easy form of a message, the common one) | a message. **Without this row an ordinary call is refused** |
+| | an item with no `type` or a null one and an `id` alone | as `item_reference`: `KeptAtProvider` |
+| | `shell_call`, `shell_call_output`, `apply_patch_call`, `apply_patch_call_output`, `program`, `program_output` | commands, paths, diffs, code and outputs are text |
+| | `tool_search_call`, `mcp_approval_request` | `arguments` is a document |
+| | `mcp_approval_response`, `reasoning_deadline`, `current_time_reminder`, `clock_call`, `clock_call_output` | their free strings are text |
+| | `tool_search_output`, `additional_tools` | `tools` are definitions: structure |
+| | `configuration_update`, `compaction_trigger` | structure |
+| | `image_generation_call` | `revised_prompt` text; a `result` is an image: unreadable |
+| | `video_read_call`, `video_metadata_call` and their outputs; the part `input_video_reference` | calls text; media unreadable |
+| `responses` body | `prompt` (a template held by the provider, deprecated) | `KeptAtProvider` |
+| `chat.completions` | `messages[].audio` (`{id}` of an earlier audio answer) | unreadable |
+| `messages` blocks | `search_result`, `browser_state` | title, source, address and content are text |
+| | `mcp_tool_use`, `mcp_tool_result`, `advisor_tool_result` | inputs documents, results text |
+| | `tool_reference`, `mcp_tool_reference`, `mcp_toolset_reference`, `mcp_tool_listing`, `tool_addition`, `tool_removal`, `tool_definition` | names and definitions of tools: structure |
+| | `fallback` | structure |
+| | `container_upload` | unreadable |
+| | `compaction` (beta): a `content` that can be read, with `signature` and `encrypted_content` | **as a reasoning block**: passes when signed or encrypted and is never restored in an answer, since a changed byte is refused by the provider; readable without both, searched |
+| `messages` body | `thread` of type `continue` | `KeptAtProvider` |
+
+**Opaque members are structure in every type**, and the rows of the tables of C3 must say it: `signature`,
+`encrypted_content` (reasoning, compaction, and the results of a web search), `encrypted_index` of a citation,
+`encrypted_stdout`, `data` of `redacted_thinking`, `resumption.token`, `file_id`, `container_id`. A token written
+into one of them breaks the next turn. So are the members that hold one of a list of words (`reasoning.effort`,
+`service_tier`, `verbosity`, `truncation`, `include[]`, `modalities[]`, `speed`, `inference_geo`, `voice`): a scope
+that knows a name `Max` must not rewrite `"effort":"max"`.
+
 A string that is the arguments of a tool and an `input` written as an object are of kind `document`: `jsontext`
 protects the strings inside them, keys excluded, and keeps the document valid (16.2).
 
@@ -390,8 +444,9 @@ The header `X-Pandokos-Scope` names the scope (16.2: 1 to 128 characters of the 
 `invalid_request`). It is not forwarded (§4), not logged, not in the usage record, not in a span.
 
 - **With a scope**: one read of the vault (`psstore.Read`), detection, then one write if there are new values
-  (`psstore.Write`, with the lock of 16.2). A scope that was retired is followed to its successor, as the direct
-  API does.
+  (`psstore.Write`, with the lock of 16.2). A scope that was retired is followed to its successor by the gateway
+  itself, as 16.2 allows it to (`psstore.Meta.Successor`, `psstore.RetiredError`): the direct API does not, it
+  answers `scope_retired`. See O-11 for a request that holds a reasoning block.
 - **Without**: a state in memory, empty at the start of the call and dropped at its end (16.2 §11). No vault
   query (PSN-06). Numbers follow the order of appearance.
 
@@ -445,6 +500,36 @@ and 200,000 characters, of prose and of JSON.
   number of retries that the test bounds (T-2065);
 - **does not ask at all when the policy protects no kind that the recognizer finds.**
 
+**As 16.3 built it** (A1), in two points:
+
+- `detect.Pipeline.Recognize` asks **up to three times**: the decoded texts, the plain texts with an escape before
+  a letter as they are written, and the decoded ones that still have such an escape, once more decoded. Its result
+  (`detect.Spans`) has private members, so `psgateway` cannot build it. The batches and the memory therefore go
+  **below** it: `detect.Pipeline.Recognizer` becomes an interface with `recognizer.Client`'s `Analyze`, and
+  `psgateway` gives it one that cuts, batches, remembers and waits its turn. All three readings pass through it,
+  and `Recognize` is unchanged.
+- **A batch is bounded by the time of one request, not only by the three limits.** A request is ended at
+  `pseudonymization.recognizer.request_timeout` (10 s), and 16.3 saw 60,000 characters pass it on one core. A batch
+  that never ends leaves nothing in memory, and a retry would never go on. The size of a batch is a figure of A0.2:
+  small enough to be answered well within the timeout, and within `max_request_bytes` once encoded.
+
+**The expressions of a policy, and the bound of D-34** (A1; O-13). 16.3 refuses a call whose instructions times
+characters of every reading pass 36,000,000 (`detect.MaxWork`). Its two promises ("a policy of at most 200
+instructions is never refused") hold for the 60,000 characters of the direct API only: a conversation of 200,000
+characters under 201 instructions would pass it, and be refused for its history. So **the gateway applies the
+bound to each text on its own** (a batch of one text, for the expressions), never to their sum: `detect` gets an
+entry that builds the lists of the policy once, scans the views one by one under the bound, and reads the context
+between two, so that `protect_timeout` ends it. The batches of the recognizer are not concerned: `Scan` sends
+nothing. A text that passed once passes at every later turn. What is refused, the first time it appears
+(`protection_limit`, reason `text`), is one text over `36,000,000 / instructions` characters of all its readings:
+180,000 at 200 instructions, 90,000 at 400, and a third of that for a text that has backslashes and is read three
+times. The direct API is unchanged.
+
+**The history is not free under a policy.** The memory holds the answers of the recognizer only. The checked and
+custom patterns, the terms and the known values run over the whole history at each call (16.3: 125 to 155 ms for
+the six kinds on the worst 60,000 characters; about 14 ns for an instruction and a character), and `Find` runs a
+second time under the lock of the scope when there are new values. §11 is measured with a policy that has them.
+
 **One limit for the process towards the recognizer, with a fair share for each tenant.** At most
 `pseudonymization.gateway.recognizer_concurrency` batches are at the recognizer at once (default 2, the cores
 16.1 measured it on). The batches that wait are taken tenant by tenant in turn, so a tenant with a cold document
@@ -458,8 +543,8 @@ of 200,000 characters delays a chat message of another tenant by one batch at mo
 | analysed characters of one call (`…max_characters`) | **1,000,000** | `protection_limit`, reason `text` |
 | new values that one call adds to a scope (`…max_new_values`) | **2,000** | `protection_limit`, reason `new_values`; nothing is written |
 
-**No conversation that passed is refused later for its history.** The cost of a call is bounded by its new
-text, because the history is in memory; so the bound on characters is far over what a model accepts and is there
+**No conversation that passed is refused later for its history.** The time of the recognizer is bounded by the new
+text of a call, because its answers for the history are in memory (the rest of the detection is not, see above); so the bound on characters is far over what a model accepts and is there
 for the memory of the process, and the bound on new values is over what a first long document holds. A scope
 that is full (10,000 entries, 16.2) refuses with `protection_limit`, reason `scope_full`; the remedy is to retire
 it into a successor. The cap on new values closes R-11 of 16.3. A scope at its limits adds about 105 ms (16.2);
@@ -654,6 +739,16 @@ Five codes join the sixteen of `family/family.go`, each written in the form of t
 
 The message of each is fixed text. The reason is a label of the metric and a field of the log, never a value.
 
+As written by A1 (O-15), with the header `Retry-After: 5` set by the family for `protection_unavailable`:
+
+| Code | Message |
+|---|---|
+| `scope_required` | `Pandokos: this call needs a scope, named in the header X-Pandokos-Scope.` |
+| `content_not_protectable` | `Pandokos: the request holds content that cannot be protected.` |
+| `protection_limit` | `Pandokos: the request is over a limit of the protection of personal data.` |
+| `protection_unavailable` | `Pandokos: the request cannot be protected right now; retry later.` |
+| `restoration_failed` | `Pandokos: the answer of the provider cannot be restored.` |
+
 ### 6.16 The client that goes away
 
 The context of the request ends `Begin` (the recognizer call and the vault transaction are cancelled; a write
@@ -735,11 +830,12 @@ Migrations 0042 to 0044 only add (grants, triggers, two columns of the policy wi
 two functions, five nullable columns of the usage record, the export settings). The previous release reads and
 writes the same rows.
 
-**The gate.** Every operation of the module, the writes of policies and bindings included, already waits for
-`pandokos upgrade complete` (`psadmin/psadmin.go:86`, `gateSchema` at `:30`, today 40), which the operator runs
-when the last instance of the old release has stopped. This sprint **raises `gateSchema` to 43**, the schema of
-16.4a. So while a gateway that does not know the port can still run, no account can be bound, and no call can be
-served in clear by an old replica.
+**The gate.** 16.3 built two (`psadmin/psadmin.go`): the operations on the vault wait for the declared upgrade to
+schema 40 (`gateSchema`, `:33`), and **the writes of policies and bindings** for schema 41 (`policyGateSchema`,
+`:38`); reading a policy waits for nothing. This sprint **raises `policyGateSchema` to 43**, the schema of 16.4a.
+So while a gateway that does not know the port can still run, no account can be bound, and no call can be served in
+clear by an old replica. `gateSchema` stays: the direct API writes no policy. The constant changes in the commit that
+adds migrations 0042 and 0043 (C1): before them no upgrade to 43 can be declared, and every write would be refused.
 
 **The import of an organization** is the other way a binding can arrive. The module's part of the move
 (`lifecycle.go:86`) gets a preflight: when the bundle holds policies or bindings, the destination must have a
@@ -811,7 +907,7 @@ provider's stream that is not valid SSE.
 |---|---|---|
 | a call of an account without a policy | one query for each account in each `cache.principal_ttl`, none between | T-2028, T-2063 |
 | `Begin`, one chat message, scope known | 150 ms at the 95th percentile (recognizer 72 to 134 ms, vault read and write) | A0, F |
-| `Begin`, history in the cache, one new message | as above: the history costs a hash | A0 |
+| `Begin`, history in the cache, one new message | the history costs a hash at the recognizer, and the patterns, terms and known values over all of it (§6.7) | A0, F |
 | restoring a stream | under 5% more time to the last byte; X-5: a megabyte of plain text in 0.17 s at the worst piece size | C, F |
 | the audit row | §6.13 | A0 |
 
@@ -833,18 +929,30 @@ provider's stream that is not valid SSE.
 | D-12 | 20 s, 1,000,000 characters, 2,000 new values; one limit towards the recognizer, shared fairly | §6.7 |
 | D-16 | Without a scope, a request with a reasoning block is refused | §6.6: a wrong person could be restored |
 | D-17 | The policy of an account is known for `cache.principal_ttl` at most; triggers shorten it | §6.2 |
-| D-18 | `gateSchema` 43; imports ask for it | §9 |
+| D-18 | `policyGateSchema` 43; imports ask for it | §9 |
 | D-13 | Protecting writes no audit row | it reveals nothing |
 | D-14 | A provider's error body is not restored | it holds tokens at most |
 | D-15 | Two halves | the size; the export touches nothing of the call's path but one copy |
 
 ## 13. Open points
 
-**One point waits for the maintainer and is not applied.**
+**One point waits for the maintainer and is not applied; those raised by part A1 follow it.**
 
 | # | Point | State |
 |---|---|---|
 | O-1 | **A reasoning block that can be read.** S-8 says reasoning is never changed. §6.4 keeps that and searches such a block for what is already known, refusing the call when something is found. What remains: a name not known yet leaves in clear inside it. Treating such a block as text would close that, and changes S-8 | **open.** Recommendation: treat a reasoning block with no signature and no encrypted content as text |
+
+Raised by part A1, waiting for an answer before the part that builds it:
+
+| # | Point | Recommendation | Before |
+|---|---|---|---|
+| O-9 | Item and part types of the providers with no row (§6.4) | accept the table; the row of a message with no `type` is needed in any case | B1 |
+| O-10 | The refusals of the module that §6.15 does not map: a policy that cannot be opened or compiled (`policy_unusable`), a busy scope, a stored value that does not open, a tenant at its number of scopes, a value of the recognizer longer than its kind allows, a document that cannot be kept (`json_not_preserved`) | `protection_unavailable` for the first three; `protection_limit`, reason `scope_full`, for the fourth; `content_not_protectable` for the last two | B2 |
+| O-11 | A retired scope followed to its successor renumbers: a reasoning block of the history keeps tokens of the old scope, and `<NAME_2>` may be another person in the successor (the case of D-16) | refuse a request with a reasoning block whose scope was retired (`content_not_protectable`) | B2 |
+| O-12 | `messages` beta: `fallbacks` names other models that the provider may answer with; the gateway never resolved them, so an exempt model can hand a clear request to one that is not exempt | under a policy, a request with `fallbacks` is never `exempt_model`: it is protected | B1 |
+| O-13 | The bound of D-34 applied to each text (§6.7): one very large text is refused under a large policy | accept; the alternative is no bound of work in the gateway, `max_characters` and `protect_timeout` alone | B1 |
+| O-14 | What a readable reasoning block and a metadata header are searched with (§6.4 says known values and checked patterns) | the rules of the policy as they are: its kinds, custom patterns and terms, its allow list | B1 |
+| O-15 | The messages of the five codes (§6.15) | as written | B1 |
 
 Decided:
 
@@ -1012,8 +1120,8 @@ and the import guard of the repository tests, which gets the new packages.
 - No test of the product was run and nothing of the product was built: this sprint's branch holds documents and
   the experiment.
 - The audit figures of §6.13 are those of 16.2 on the direct API; the gateway path is measured by A0.
-- The item types of §6.4 are listed from the recorded streams and from memory of the providers' references:
-  A1 checks them against the references of the day.
+- The item types of §6.4 were checked by A1 against the public references of 2026-12-24; what has no row is in
+  §6.4 and O-9. The beta `responses` and provider-compatible dialects were not read.
 - No SDK was run against a modified stream: A0 does it before C4.
 - The overlap of 400 characters at a cut is the size of a part of the recognizer (16.1 D-7), not a measurement
   of this design.

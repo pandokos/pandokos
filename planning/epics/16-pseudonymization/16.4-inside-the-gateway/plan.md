@@ -109,11 +109,16 @@ The figures go in §18 and, where they differ, §6.7, §6.13 and §11 are correc
 - `gateway/ports.go`: the types of §6.1 as written there. `Options.Pseudonymizer` is required: `gateway.New`
   returns an error when it is nil, and `cmd/pandokos` does not start. `NoPseudonymizer` (state `none` for every
   call) is in a package of test helpers and the existing tests of the gateway name it.
-- `psadmin/psadmin.go:30`: `gateSchema = 43`.
+- The gate (§9) moves to C1: with no migration 0042 and 0043, a gate at 43 refuses every write of a policy.
+- `gateway.Options` and `server.Options` gain the port. Until C6 `cmd/pandokos` gives the stand-in
+  `unconnectedPseudonymizer` (every call `none`), so that the binary starts and serves as before.
+- The codes' rows in the gateway guide and in the tables of the error contract of earlier sprints; the two sweeps
+  that send a request for each code skip the five by name (`gateway/protection_codes_test.go`) until C6.
 - The item and part types of §6.4, checked against the providers' references of the day (read, not called): a
   type without a row is reported before B.
 - Empty packages `psgateway`, with `doc.go`.
-- The import guard of the repository tests: `llmgateway` imports nothing of `pseudonymization`, and the reverse.
+- The import guard exists already (the depguard rules of each module and `test/repo/boundary_test.go`): nothing is
+  added. `llmgateway` imports nothing of `pseudonymization`, and the reverse.
   `psgateway` has its own types; the adapter is in `cmd/pandokos/serve_pseudonymization.go` (written in C6).
 - The check of §4, line by line.
 
@@ -159,6 +164,7 @@ each with its reason.
   when the row cannot be appended.
 - `tokens` is checked in the function: at most 200, each of the form of a token. A value cannot be passed as a
   token.
+- `psadmin/psadmin.go:38`: `policyGateSchema = 43` (§9).
 - `lifecycle.go`: the preflight of the move part (§9): a bundle with a row of policy or binding asks the
   destination for a completed upgrade at schema 43 or later. `pseudonymization_exempt_day` is not in
   `movedTables`, and is in the list of what the erasure of a tenant deletes.
@@ -215,8 +221,8 @@ tables.
 
 ```go
 // family/adapter.go, on Adapter
-RestoreBody(op Operation, body []byte, newText func(TextKind) TextRestorer) ([]byte, error)
-NewStreamRestorer(op Operation, newText func(TextKind) TextRestorer, usage StreamReader) StreamRestorer
+RestoreBody(op Operation, body []byte, newText func(kind TextKind, echo bool) TextRestorer) ([]byte, error)
+NewStreamRestorer(op Operation, newText func(kind TextKind, echo bool) TextRestorer, usage StreamReader) StreamRestorer
 StreamError(op Operation, code ErrorCode, sequence int) []byte
 
 type StreamRestorer interface {
@@ -238,17 +244,21 @@ of the family arrives.
 ### C5a. `psgateway`, the recognizer side
 
 ```go
-// psgateway/recognize.go
-// Spans gives what the recognizer finds in each text: from memory, or asked in batches. On an error it returns
-// what it has; what was answered stays in memory.
-func (r *Recognizer) Spans(ctx context.Context, tenant tenant.ID, texts []string) ([][]recognizer.Span, error)
+// detect/pipeline.go: Pipeline.Recognizer becomes
+type Analyzer interface {
+    Analyze(ctx context.Context, texts []string, options ...recognizer.AnalyzeOption) (recognizer.Answer, error)
+}
+
+// psgateway/recognize.go: an Analyzer for one tenant. It answers each text from memory or asks in batches; on an
+// error what was answered stays in memory.
+func (r *Recognizer) Of(tenant tenant.ID) detect.Analyzer
 ```
 
 Cuts, batches, the cache and the limit as §6.7. The key of the cache is HMAC-SHA-256, under a key drawn at
-start, of the model's digest, the parameters of the call and the text. The limit is one queue for the process:
-at most `recognizer_concurrency` batches out, the next batch taken from the tenants that wait, in turn.
-`detect.Pipeline` gets the spans from here in place of its one call (`detect/pipeline.go:66`): the direct API
-keeps its own path, and what the two share is reported before anything moves.
+start, of the model's digest (that of the last answer: the cache is emptied when it changes), the parameters of the
+call and the text. The limit is one queue for the process: at most `recognizer_concurrency` batches out, the next
+batch taken from the tenants that wait, in turn. A nil client stays a nil interface, so that `Recognize` still says
+`recognizer_not_configured`.
 
 ### C5b. `psgateway`, the call
 
@@ -256,7 +266,8 @@ keeps its own path, and what the two share is reported before anything moves.
 `pseudonymization:<tenant>` and when the listener starts again (a line in the flush list of
 `cmd/pandokos/serve_gateway.go:106`). For a protected call: the markers (§6.4); the bounds (§6.7); the search of
 `Searched` and of the metadata headers with `detect.Pipeline.Scan` and the known values, never the recognizer;
-the views of `jsontext`; `Scan`, the spans of C5a when the policy has a kind of the recognizer, `Find`;
+the views of `jsontext`; `Scan` under the bound of each text (§6.7: a new entry of `detect`), `Recognize` through
+C5a when the policy has a kind of the recognizer, `Find`;
 `psstore.Read` or an empty state; `scope.State.Protect` (a token the caller wrote becomes an entry of the kind
 `text`, as `scope/protect.go:240` does); the cap on new values; `psstore.Write` when the plan is not empty. It
 follows `psadmin/protect.go` step by step, and what the two share moves to a function that both call: the agent
@@ -270,7 +281,8 @@ domain (16.2 §11), built in `cmd/pandokos/serve_gateway.go`.
 
 ### C6. The gateway
 
-- `cmd/pandokos/serve_pseudonymization.go`: the adapter; a nil port is an error at start.
+- `cmd/pandokos/serve_pseudonymization.go`: the adapter, in place of `unconnectedPseudonymizer`, which is removed.
+- A scenario for each of the five codes in the two sweeps; `gateway/protection_codes_test.go` is removed.
 - `gateway/protect.go`: the step between the credential and `Prepare`, after which `body` and `parsed` are the
   protected ones; the two headers read and removed from
   what is logged; `treatments`; the outcome into `reqState` (`protection`, `sentBytes`, the report); the clear
@@ -278,11 +290,13 @@ domain (16.2 §11), built in `cmd/pandokos/serve_gateway.go`.
 - `gateway/restore.go`: `restoreBody`; in `modifyResponse` the choice of the wrapper by the state of the call.
 - `gateway/body.go`: the mode `restore` of `streamBody`. A panic or an error of the restorer writes
   `StreamError` and ends the body; it never forwards the chunk as it came.
-- `Handler.finish` calls `Protection.End` once, on every path, before the usage record.
+- `Protection.End` is called once: by `restoreBody` for a whole answer, else by `Handler.finish`, on every path,
+  before the usage record.
 
 ### C7. Usage, metrics, logs, wiring
 
-The five columns in the places §4 lists. M100 to M108 in `cmd/pandokos/metrics.go` and the reference. The log
+The five columns in the places §4 lists. The five codes in the closed list of error codes of
+`internal/telemetry/request.go`. M100 to M108 in `cmd/pandokos/metrics.go` and the reference. The log
 fields. The line of wiring. The configuration keys of §6.7 with their bounds, refused at start when out of them.
 
 ## Part D — CI, upgrade
