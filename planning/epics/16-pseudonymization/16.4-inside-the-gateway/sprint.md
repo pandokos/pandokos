@@ -599,15 +599,15 @@ away does not take the row with it.
   record. The values were already delivered: if the row cannot be written, the call is logged, counted (M105) and
   marked in its usage record (`restoration_audited: false`), which the audit of a period can list (O-2, decided).
 
-**What it costs.** 16.2 measured the chain of one tenant: one writer 281 rows a second, 3 ms median and 5 ms at
-the 95th percentile; eight writers 451 a second, 13 and 45 ms; thirty-two, 267 ms at the 95th. So:
+**What it costs** (A0, §18: the function called by the gateway role, a database with `fsync` on). For one
+tenant: one caller 379 rows a second, 2.5 ms median and 3 ms at the 95th percentile; eight callers 427 a second,
+15 and 47 ms; thirty-two, 331 a second and 307 ms at the 95th; sixty-four, 449 ms. So:
 
-- a whole answer is delayed by 3 to 5 ms when the tenant is quiet, 13 to 45 ms with eight answers ending at once;
+- a whole answer is delayed by 3 to 5 ms when the tenant is quiet, 15 to 50 ms with eight answers ending at once;
 - a stream is not delayed in what the caller reads: the row is written after the last event;
-- **a tenant can end about 300 to 500 restored calls a second**, and that budget is shared with every other
-  audited operation of the tenant. Over it, the answers that are not streams queue: the wait is bounded at 2 s,
-  then `restoration_failed`. Part A0 measures this on the real path before anything else is built, and its figures
-  replace these.
+- **a tenant can end about 300 to 500 restored calls a second** (230 in the worst run), and that budget is shared
+  with every other audited operation of the tenant. Over it, the answers that are not streams queue: the wait is
+  bounded at 2 s, then `restoration_failed`. Eight tenants together wrote 750 a second with eight callers.
 
 Protecting writes no audit row: it reveals nothing to anybody. The write of new values is in the usage record's
 count (§6.14) and in the vault's own columns.
@@ -1038,6 +1038,33 @@ and the import guard of the repository tests, which gets the new packages.
 ## 18. As built
 
 Parts A1 to G4 are not built. The figures and results of part A0 follow.
+
+### A0.1 The audit row on the gateway path (2026-12-24): pass
+
+`experiments/pseudonymization/a0/audit` (build tag `a0`): a function with the rights of its owner, a copy of the
+one of the failures of authentication, appends one row with 20 tokens in its detail to the chain of a tenant;
+the gateway role calls it in a transaction of the tenant. A connection for each caller (the gateway's pool is 10
+by default: with more callers than connections they also wait for one, not measured). PostgreSQL 16.16 in Docker
+with `fsync`, `synchronous_commit` and `full_page_writes` on, client on the same machine, 4 cores, without TLS.
+30 s a case, three runs. Median of the runs with the lowest and the highest; ms. The load is the one of the last
+minute before each run of the case (runs 1, 2, 3): the trial waited 20 minutes in all for a load under 2.5 and
+then measured on a machine that other agents were using.
+
+| Tenants | Callers | Rows/s | p50 | p95 | p99 | Load |
+|---|---|---|---|---|---|---|
+| 1 | 1 | 379 (319–398) | 2.5 (2.4–2.5) | 3.2 (3.1–6.8) | 4.9 (4.6–8.2) | 2.2, 15.8, 12.8 |
+| 1 | 8 | 427 (407–449) | 15 (14–16) | 47 (42–48) | 68 (62–70) | 2.2, 13.4, 9.2 |
+| 1 | 32 | 331 (230–525) | 60 (38–88) | 307 (198–448) | 487 (315–700) | 2.4, 11.1, 8.2 |
+| 1 | 64 | 442 (283–463) | 92 (92–141) | 449 (424–727) | 775 (655–1150) | 2.3, 11.3, 9.1 |
+| 8 | 1 | 371 (343–387) | 2.4 (2.3–2.8) | 3.9 (3.8–4.9) | 5.3 (4.6–7.6) | 5.1, 9.4, 9.1 |
+| 8 | 8 | 752 (631–1017) | 9.9 (7.1–11) | 19 (15–24) | 26 (22–35) | 7.6, 6.5, 7.8 |
+| 8 | 32 | 782 (524–825) | 31 (28–48) | 105 (105–153) | 188 (183–258) | 9.3, 7.4, 9.8 |
+| 8 | 64 | 655 (537–658) | 56 (55–68) | 331 (319–403) | 670 (630–779) | 12.4, 11.0, 13.8 |
+
+Against the criterion (stop under 200 rows a second for one tenant, or over 100 ms at the 95th percentile with 8
+callers): **not hit** in any run. The lowest for one tenant was 230 rows a second; the highest p95 with 8 callers
+48 ms. §6.13 stands; its figures are these. **Not measured**: a run on the test database (`fsync` off) was
+started and stopped, its figures say less than these.
 
 ### A0.3 The SDKs on modified streams (2026-12-24): pass
 
