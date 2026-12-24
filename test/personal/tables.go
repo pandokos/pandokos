@@ -98,7 +98,7 @@ var Outputs = []OutputRow{
 	{OutMove, "OutMove", "the bundle of a move and the outputs of the five commands", "the identifier of a tenant", LeakSent, "test/cells", ""},
 	{OutHealth, "OutHealth", "/healthz and /readyz", "the word of the answer", LeakWritten, split, ""},
 	{OutKeyService, "OutKeyService", "what the key service receives", "the path of the key", LeakWritten, split, ""},
-	{OutGoroutines, "OutGoroutines", "the goroutine dump of a process that gets SIGQUIT", "a goroutine of the server", LeakWritten, "", "H2"},
+	{OutGoroutines, "OutGoroutines", "the goroutine dump of a process that gets SIGQUIT", "a goroutine of the server", LeakWritten, split, ""},
 	{OutVaultExport, "OutVaultExport", "an export with the vault but for its files of values and of scopes: the other files and " +
 		"both outputs of the command; a refusal of exportVaultValues", "the identifier of the tenant", LeakSent, split, ""},
 }

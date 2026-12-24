@@ -278,6 +278,20 @@ func (b Binary) Serve(tb testing.TB, env []string, args ...string) *Process {
 	return p
 }
 
+// Quit sends SIGQUIT: the Go runtime writes the stack of every goroutine to standard error and the process exits.
+func (p *Process) Quit(tb testing.TB) {
+	tb.Helper()
+	if err := p.cmd.Process.Signal(syscall.SIGQUIT); err != nil {
+		tb.Fatal(err)
+	}
+	select {
+	case <-p.exited:
+	case <-time.After(30 * time.Second):
+		tb.Fatal("the process did not exit within 30 s of SIGQUIT")
+	}
+	p.scan(tb)
+}
+
 func (p *Process) scan(tb testing.TB) {
 	tb.Helper()
 	p.Bin.Canaries.Scan(tb, "log of pandokos serve", []byte(p.Stdout.String()), []byte(p.Stderr.String()))
