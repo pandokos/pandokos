@@ -22,7 +22,7 @@ DBENV = set -a; if [ -z "$$PANDOKOS_TEST_DATABASE_URL" ] && [ -f local/testdb/en
 # Loads local/testvalkey/env (written by make valkey-up) unless the variable is already set.
 VKENV = set -a; if [ -z "$$PANDOKOS_TEST_VALKEY_ADDR" ] && [ -f local/testvalkey/env ]; then . ./local/testvalkey/env; fi; set +a;
 
-.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names
+.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names budget
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -272,6 +272,25 @@ test-recognizer: ## Tests against the built recognizer image, the Compose overri
 
 recognizer-measure: ## Coverage, memory and times of the built recognizer image, reported in local/recognizer
 	PANDOKOS_TEST_BUDGET=report PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 60m -v -run 'T189[5-9]|T1903' ./test/recognizer/
+
+budget: ## The budgets of pseudonymization, five runs on a quiet machine, kept in local/budget/ (needs make db-up, image and recognizer-image; BUDGET_FORCE=1 runs on a busy one)
+	@load=$$(cut -d' ' -f1 /proc/loadavg) || exit 1; \
+	first="budget: the load of the last minute is $$load"; \
+	if awk -v load="$$load" 'BEGIN { exit !(load > 0.3) }'; then \
+	  if [ "$(BUDGET_FORCE)" != 1 ]; then echo "$$first, over 0.3: nothing was run (BUDGET_FORCE=1 runs anyway)" >&2; exit 1; fi; \
+	  first="budget: forced by BUDGET_FORCE=1 at a load of $$load, over 0.3: these figures count for nothing"; \
+	fi; \
+	dir=local/budget/$$(date -u +%Y%m%dT%H%M%SZ); mkdir -p $$dir || exit 1; echo "$$first"; \
+	$(DBENV) export PANDOKOS_TEST_BUDGET=enforce; failed=0; \
+	for run in 1 2 3 4 5; do \
+	  out=$$dir/run-$$run.txt; echo "$$first" > $$out; ok=passed; \
+	  PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) \
+	    go test -tags recognizer -count=1 -timeout 50m -v -run '^TestT1899Budget$$' ./test/recognizer/ >> $$out 2>&1 || ok=failed; \
+	  go test -count=1 -timeout 30m -v -run '^(TestCallBudget|TestPolicyBudget)$$' ./test/pseudonymization/ >> $$out 2>&1 || ok=failed; \
+	  go test -count=1 -timeout 30m -v -run '^$$' -bench '^BenchmarkAuditedRestoreLoad$$' -benchtime 1x ./test/pseudonymization/ >> $$out 2>&1 || ok=failed; \
+	  echo "budget: run $$run of 5 $$ok: $$out (the benchmark of the audited load asserts nothing)"; [ $$ok = passed ] || failed=1; \
+	done; \
+	exit $$failed
 
 names-raw: ## Download the sources of the recognizer's lists of names into local/names-raw
 	sh internal/modules/pseudonymization/names/fetch.sh

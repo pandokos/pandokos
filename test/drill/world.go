@@ -17,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/examples/webhook-receiver/receiver"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/instance"
+	"github.com/pandokos/pandokos/test/vaultseed"
 )
 
 // Point is a time point of a case's world (sprint.md 5.1).
@@ -47,6 +48,8 @@ type Options struct {
 	GracePeriod string // tenant_deletion.grace_period, "0s" by default
 	LedgerRows  int    // the figure case: ledger rows written by SQL before B1 (0: none)
 	AuditRows   int    // the figure case: audit rows made by administration calls before B1 (0: none)
+	// LogStatements makes the source log every statement with its parameters, and count them in pg_stat_statements.
+	LogStatements bool
 	// Counters makes every instance of the world keep its counters in the test Valkey, under a prefix of the
 	// case (sprint 8.1, T-1214); the counter store is not backed up and keeps its data through the disaster.
 	Counters bool
@@ -174,9 +177,11 @@ type World struct {
 	keys           []*keyInfo
 	service        *service // the key service, when the case has one
 	broker         *brokerWorld
-	tokens         [2]int   // how many access and refresh tokens of the provider were registered as secrets
-	accepted       []string // the credentials the provider accepts
-	known          []string // every secret of the world, for the canaries and for redaction
+	recognizer     *vaultseed.Recognizer
+	vaults         map[string]*drillVault // by tenant (personal.go)
+	tokens         [2]int                 // how many access and refresh tokens of the provider were registered as secrets
+	accepted       []string               // the credentials the provider accepts
+	known          []string               // every secret of the world, for the canaries and for redaction
 	knownMu        sync.Mutex
 	sent           map[string]int // calls that were answered 200, by tenant
 	deleted        map[string]bool

@@ -156,7 +156,7 @@ func newBench(t *testing.T, extra ...string) *bench {
 	b.caFile = writeFile(t, "authority.pem", b.ca.CertPEM())
 	b.pool = x509.NewCertPool()
 	b.pool.AppendCertsFromPEM(b.ca.CertPEM())
-	b.env = append(b.db.Env(t), "PANDOKOS_LOG_LEVEL=debug", "PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT=2s",
+	b.env = append(append(b.db.Env(t), instance.VerboseEnv()...), "PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT=2s",
 		"PANDOKOS_TOKENS_PRIVATE_HOSTS=localhost", "PANDOKOS_UPSTREAM_TLS_CA_FILE="+b.idp.CAFile(),
 		"PANDOKOS_LISTENERS_INFERENCE_TLS_CERT_FILE="+certFile, "PANDOKOS_LISTENERS_INFERENCE_TLS_KEY_FILE="+keyFile,
 		"PANDOKOS_LISTENERS_INFERENCE_TLS_REQUEST_CLIENT_CERTIFICATE=true",

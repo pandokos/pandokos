@@ -81,17 +81,24 @@ func New(tb testing.TB, opts ...Option) *Database {
 	return create(tb, false, opts)
 }
 
-// create is New; with migrated it copies the database from the template that holds the schema of
-// every embedded migration (see template.go) instead of leaving it empty.
-func create(tb testing.TB, migrated bool, opts []Option) *Database {
+// Require skips or fails the test as New would when there is no database, for a test that has something to start
+// before its database.
+func Require(tb testing.TB) {
 	tb.Helper()
-	ms := migrationsOf(tb, opts)
 	switch act, msg := gate(EnvDatabaseURL, EnvNoDatabase, os.Getenv(EnvDatabaseURL), os.Getenv(EnvNoDatabase), os.Getenv("CI")); act {
 	case skip:
 		tb.Skip(msg)
 	case fail:
 		tb.Fatal(msg)
 	}
+}
+
+// create is New; with migrated it copies the database from the template that holds the schema of
+// every embedded migration (see template.go) instead of leaving it empty.
+func create(tb testing.TB, migrated bool, opts []Option) *Database {
+	tb.Helper()
+	ms := migrationsOf(tb, opts)
+	Require(tb)
 	cfg, err := pgx.ParseConfig(os.Getenv(EnvDatabaseURL))
 	if err != nil {
 		tb.Fatal("PANDOKOS_TEST_DATABASE_URL is not a valid PostgreSQL URL")
