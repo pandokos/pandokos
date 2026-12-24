@@ -237,6 +237,8 @@ func TestRecognizerTelemetryOff(t *testing.T) {
 // declared invented and holds no line that the secret scan would report.
 func TestRecognizerCorpus(t *testing.T) {
 	const dir = "experi" + "ments"
+	// The one directory that another check names, to skip it: exactly these words, in exactly this file.
+	const skipped, skippedIn = `"` + dir + `/pseudonymization/a0/sdk/go"`, "test/repo/repo_test.go"
 	read1 := 0
 	err := filepath.WalkDir(root(t), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -264,7 +266,8 @@ func TestRecognizerCorpus(t *testing.T) {
 		}
 		ast.Inspect(file, func(n ast.Node) bool {
 			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING &&
-				(strings.Contains(lit.Value, dir+"/") || lit.Value == `"`+dir+`"`) {
+				(strings.Contains(lit.Value, dir+"/") || lit.Value == `"`+dir+`"`) &&
+				!(lit.Value == skipped && path == filepath.Join(root(t), filepath.FromSlash(skippedIn))) {
 				t.Errorf("%s names %s", fset.Position(lit.Pos()), lit.Value)
 			}
 			return true
