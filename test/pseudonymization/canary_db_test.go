@@ -276,7 +276,7 @@ func (c planted) plantPolicies(t *testing.T, w *world) (bodies []string) {
 		}
 		note(r)
 	}
-	note(w.send(t, "PUT", "/accounts/"+account, obj{"policy": "standard", c.member: c.term}))
+	note(w.send(t, "PUT", "/accounts/"+account, obj{"policy": "standard", "extra": c.term}))
 	return bodies
 }
 

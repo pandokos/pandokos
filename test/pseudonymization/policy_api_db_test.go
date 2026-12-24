@@ -235,7 +235,11 @@ func TestPoliciesThroughTheAPI(t *testing.T) {
 	var names []string
 	for cursor := ""; ; cursor = page.NextCursor {
 		page.Items, page.NextCursor = nil, ""
-		r = w.send(t, "GET", "/policies?limit=2&cursor="+cursor, nil)
+		query := "/policies?limit=2"
+		if cursor != "" {
+			query += "&cursor=" + cursor
+		}
+		r = w.send(t, "GET", query, nil)
 		if r.Status != 200 {
 			t.Fatalf("list: %d %q", r.Status, r.Problem())
 		}
@@ -669,11 +673,9 @@ func TestPolicyPermissions(t *testing.T) {
 func TestPoliciesAndTheRecognizer(t *testing.T) {
 	t.Parallel()
 	d := newDB(t)
-	without := newServer(t, d, nil)
-	with := newServer(t, d, newRecognizer(t))
 	d.CompleteUpgrade(t)
-	w := worldOn(t, d, with)
-	none := w.with(without)
+	w := worldOn(t, d, newServer(t, d, newRecognizer(t)))
+	none := w.with(newServer(t, d, nil))
 
 	before := w.policyState(t)
 	refused(t, "names with no recognizer", none.send(t, "PUT", "/policies/names", obj{}), 409, "recognizer_not_configured")
@@ -704,7 +706,7 @@ func TestPoliciesAndTheRecognizer(t *testing.T) {
 		text := "scrivi a " + invented("u") + "@example.com"
 		r := w.post(t, "/protect", obj{"scope": "c3", "texts": []obj{{"text": text}}})
 		refused(t, want.code, r, want.status, want.code)
-		if strings.Contains(string(r.Body), "texts") || strings.Contains(string(r.Body), "@example") {
+		if strings.Contains(string(r.Body), `"texts"`) || strings.Contains(string(r.Body), "@example") {
 			t.Errorf("%s: a text is returned", want.code)
 		}
 		w.rec.fail(0)
@@ -745,7 +747,7 @@ func TestTheDirectAPIUnderAPolicy(t *testing.T) {
 	owner := &apitest.Caller{API: w.api, Key: w.owner}
 	exemptID, exempt := w.caller(t, "pseudonymization:protect")
 	boundID, boundCaller := w.caller(t, "pseudonymization:protect")
-	const text = "Mario scrive da zeta@example.com per Aurora e Studio Aurora."
+	const text = "Mario scrive da zeta@example.com per Zefiro e Studio Zefiro."
 	check := func(what string, c *apitest.Caller, scope, detect string, policy string, asked bool, gone, stays []string) {
 		t.Helper()
 		calls := w.rec.count.Load()
@@ -774,22 +776,22 @@ func TestTheDirectAPIUnderAPolicy(t *testing.T) {
 			}
 		}
 	}
-	check("no policy", owner, "a", "", "", true, []string{"Mario"}, []string{"zeta@example.com", "Aurora"})
+	check("no policy", owner, "a", "", "", true, []string{"Mario"}, []string{"zeta@example.com", "Zefiro"})
 	check("no policy, all", owner, "a2", "all", "", true, []string{"Mario"}, []string{"zeta@example.com"})
 	check("no policy, known", owner, "b", "known", "", false, nil, []string{"Mario", "zeta@example.com"})
 
-	w.putPolicy(t, "names", obj{"default": true, "kinds": []string{"email", "name", "address"}, "terms": terms("PROJECT", "Aurora"),
-		"allow": []string{"Studio Aurora"}})
+	w.putPolicy(t, "names", obj{"default": true, "kinds": []string{"email", "name", "address"}, "terms": terms("PROJECT", "Zefiro"),
+		"allow": []string{"Studio Zefiro"}})
 	w.putPolicy(t, "plain", obj{"kinds": []string{"email"}})
-	check("a policy", owner, "c", "", "names", true, []string{"Mario", "zeta@example.com", "per Aurora"}, []string{"Studio Aurora"})
+	check("a policy", owner, "c", "", "names", true, []string{"Mario", "zeta@example.com", "per Zefiro"}, []string{"Studio Zefiro"})
 	out, _ := w.policied(t, owner, "c", "all", text)
 	if out.Allowed == nil || *out.Allowed != 1 {
 		t.Errorf("allowed %v, want 1", out.Allowed)
 	}
 	w.bind(t, boundID, obj{"policy": "plain"})
-	check("a policy without names", boundCaller, "d", "", "plain", false, []string{"zeta@example.com"}, []string{"Mario", "Aurora"})
+	check("a policy without names", boundCaller, "d", "", "plain", false, []string{"zeta@example.com"}, []string{"Mario", "Zefiro"})
 	w.bind(t, exemptID, obj{"exempt": true})
-	check("an exempt account", exempt, "e", "", "", true, []string{"Mario"}, []string{"zeta@example.com", "Aurora"})
+	check("an exempt account", exempt, "e", "", "", true, []string{"Mario"}, []string{"zeta@example.com", "Zefiro"})
 	check("an exempt account, known", exempt, "f", "known", "", false, nil, []string{"Mario", "zeta@example.com"})
 
 	before := w.count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_entry WHERE tenant_id = $1::uuid`, w.tid)

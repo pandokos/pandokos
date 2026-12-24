@@ -1144,7 +1144,9 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		// The tenant of the fixture is active: it has no deletion (404), and no log kept for a deleted tenant (409).
 		// The webhook and the sign-in provider of the steps are deleted by them (404).
 		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404, "getOrganizationSigninProvider": 404, "getOrganizationOAuthApplication": 404,
-			"listOrganizationOAuthApplicationConnections": 404}[op.ID]
+			"listOrganizationOAuthApplicationConnections": 404,
+			// The fixture has no policy of pseudonymization.
+			"getPolicy": 404, "getPolicyContent": 404}[op.ID]
 		if want == 0 {
 			want = 200
 		}

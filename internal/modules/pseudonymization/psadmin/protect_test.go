@@ -18,6 +18,11 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
+// AppliedPolicy makes the stub of the other tests one of a vault with no policy.
+func (f *stub) AppliedPolicy(context.Context, tenant.ID, string) (psstore.Applied, error) {
+	return psstore.Applied{Source: psstore.SourceNone}, nil
+}
+
 // policied answers the policy of an account and, when a call writes, computes it again on another state of the scope,
 // as a write does when the scope changed between the read and the lock.
 type policied struct {
