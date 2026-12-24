@@ -159,3 +159,19 @@ func escaped(s string, levels int) string {
 	}
 	return s
 }
+
+// maxUnescapes bounds how often Unescape decodes: every level of a document in a string doubles the backslashes of
+// the levels below, so no text within the limits of a call holds more.
+const maxUnescapes = 16
+
+// Unescape decodes the escapes of JSON in s until none is left: what a string holds at any depth.
+func Unescape(s string) string {
+	for range maxUnescapes {
+		t := plain(s, false)
+		if t == s {
+			break
+		}
+		s = t
+	}
+	return s
+}

@@ -34,9 +34,16 @@ func refsOfToken(written string) ([]Ref, bool) {
 func scan(v jsontext.View, near func(string) bool, each func(s token.Span, written string, deep bool)) {
 	text := v.Text()
 	region := func(start, end int, deep bool) {
-		for _, s := range token.Scan(text[start:end], near) {
+		part := text[start:end]
+		if deep {
+			// A token there may still be written with the escapes of the documents it is inside. It is only
+			// listed, never replaced, so its place in the view is not needed.
+			part = jsontext.Unescape(part)
+		}
+		for _, s := range token.Scan(part, near) {
+			written := part[s.Start:s.End]
 			s.Start, s.End = start+s.Start, start+s.End
-			each(s, text[s.Start:s.End], deep)
+			each(s, written, deep)
 		}
 	}
 	leaves := v.Leaves()
