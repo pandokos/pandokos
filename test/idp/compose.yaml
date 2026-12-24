@@ -4,7 +4,7 @@ name: pandokos-testidp
 
 services:
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    image: quay.io/keycloak/keycloak:26.8.4-2@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${PANDOKOS_TEST_IDP_KEYCLOAK_ADMIN_PASSWORD:?run test/idp/up.sh}
@@ -65,7 +65,7 @@ services:
       retries: 30
 
   authentik-server:
-    image: ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
+    image: ghcr.io/goauthentik/server:2026.11.1@sha256:14657b22a2a406c7f33bf4884c6bef5ae69ac328fd9e8df183adccd9b28f1c9d
     command: server
     healthcheck: &authentik-health
       # The image's own check gives up after about 210 s, before up.sh's waits (and its log dump) do.
@@ -108,7 +108,7 @@ services:
       - "127.0.0.1:${PANDOKOS_IDP_AUTHENTIK_PORT}:9443"
 
   authentik-worker:
-    image: ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
+    image: ghcr.io/goauthentik/server:2026.11.1@sha256:14657b22a2a406c7f33bf4884c6bef5ae69ac328fd9e8df183adccd9b28f1c9d
     command: worker
     healthcheck: *authentik-health
     environment: *authentik-env

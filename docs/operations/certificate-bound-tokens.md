@@ -256,9 +256,9 @@ Evidence of 2026-12-05, from the test rig:
 
 | Provider | Version | Binds tokens | Evidence |
 |---|---|---|---|
-| Keycloak | 26.8.3 | yes | discovery: `tls_client_certificate_bound_access_tokens: true`, `tls_client_auth`; verified end to end (`test/idp`) |
+| Keycloak | 26.8.4-2 | yes | discovery: `tls_client_certificate_bound_access_tokens: true`, `tls_client_auth`; verified end to end (`test/idp`) |
 | Ory Hydra | v26.2.0 | no | discovery does not advertise it; mutual TLS requests closed as not planned upstream. Supported without binding |
-| authentik | 2026.11.0 | no | discovery does not advertise it; feature request goauthentik/authentik#22370 is open. Supported without binding |
+| authentik | 2026.11.1 | no | discovery does not advertise it; feature request goauthentik/authentik#22370 is open. Supported without binding |
 
 Hydra and authentik remain supported: their tokens are accepted as before, and refused (`certificate_binding_required`)
 when their registration requires binding, which the rig tests. Any other provider that issues JWT access tokens with
