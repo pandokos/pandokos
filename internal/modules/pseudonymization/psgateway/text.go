@@ -615,7 +615,7 @@ func meaning(escape string) string {
 	if len(escape) != len(`\u0000`) {
 		return " "
 	}
-	r, err := strconv.ParseUint(escape[2:], 16, 32)
+	r, err := strconv.ParseUint(escape[2:], 16, 16)
 	if err != nil {
 		return " "
 	}
