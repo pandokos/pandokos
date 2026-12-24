@@ -582,7 +582,13 @@ func TestBrokerCanary(t *testing.T) {
 		record(name+" invalid", b.get(path+"/%2e%2e", key), 400, "invalid_request")
 		record(name+" method", b.call(b.proc.Client, b.proc, "PROPPATCH", path, key, ""), 405, "invalid_request")
 		record(name+" forbidden", b.get(path, powerless), 403, "forbidden")
-		record(name+" too large", b.call(b.proc.Client, b.proc, "POST", path, key, strings.Repeat("a", 2048)), 413, "request_too_large")
+		// The one place is given back just after the answer of the call before it: on a loaded machine the next one can
+		// come first.
+		large := b.call(b.proc.Client, b.proc, "POST", path, key, strings.Repeat("a", 2048))
+		for end := time.Now().Add(10 * time.Second); large.status == 503 && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+			large = b.call(b.proc.Client, b.proc, "POST", path, key, strings.Repeat("a", 2048))
+		}
+		record(name+" too large", large, 413, "request_too_large")
 	}
 	record("not a connection", b.get("/-/other", key), 404, "not_found")
 	record("absent", b.get("/-/connections/absent", key), 404, "connection_not_found")
