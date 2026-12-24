@@ -262,10 +262,11 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 
 // recognized is what the recognizer and the rules give for the text of f.
 func (p *Pipeline) recognized(f *finding, scored []recognizer.Span, address bool) []piece {
-	found := rules.Find(f.text, scored, p.Lists)
+	find := rules.Find
 	if !address {
-		found = slices.DeleteFunc(found, func(x rules.Finding) bool { return x.Kind == rules.Address })
+		find = rules.Names // a name stays one in an address that is left in clear
 	}
+	found := find(f.text, scored, p.Lists)
 	out := f.pieces(found)
 	// What is read here may be left as written by the view that is returned.
 	for n := range out {

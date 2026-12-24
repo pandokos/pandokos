@@ -18,7 +18,7 @@ func phoneNumbers(f flat, start int, work *int, add func(from, to int)) {
 	}
 	canon.Spans(canon.Phone, part, func(begin, to int) {
 		*work++
-		if others.split.touches(begin, to) {
+		if others.leftOut(begin, to) {
 			return
 		}
 		from := begin

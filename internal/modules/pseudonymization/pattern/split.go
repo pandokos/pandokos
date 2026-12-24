@@ -39,6 +39,17 @@ func (o *others) splitRuns(text string, announced func(int) bool, work *int) {
 	})
 }
 
+// leftOut reports whether the part from from to to is no candidate because of a run read number by number: it starts
+// inside the run, or it ends inside one of its phones. A number that starts before the run, such as one with its
+// prefix in brackets, is read as anywhere else.
+func (o others) leftOut(from, to int) bool {
+	if _, _, ok := o.split.around(from); ok {
+		return true
+	}
+	_, end, ok := o.phones.around(to - 1)
+	return ok && to < end
+}
+
 // ibans are the longest parts of the text that are a right IBAN, in order.
 func ibans(text string, work *int) spans {
 	var out spans

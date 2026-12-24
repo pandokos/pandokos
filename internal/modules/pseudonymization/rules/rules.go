@@ -58,6 +58,22 @@ type finder struct {
 // Find corrects the answer of a recognizer for one text and returns what is to be replaced: whole words, sorted,
 // not overlapping, as byte offsets on rune boundaries. spans may be nil: the rules and the lists then work alone.
 func Find(s string, spans []recognizer.Span, lists *names.Lists) []Finding {
+	f := run(s, spans, lists)
+	var out []Finding
+	for i, m := range f.marks {
+		// A name has no digits. Without this, the dates and times of structured data are taken for personal data.
+		switch {
+		case f.place[i]:
+			out = append(out, Finding{f.off[m[0]], f.off[m[1]], Address})
+		case f.name[i] && !hasDigit(f.word(i)):
+			out = append(out, Finding{f.off[m[0]], f.off[m[1]], Name})
+		}
+	}
+	return out
+}
+
+// run marks the words of a text that are a name or a part of an address.
+func run(s string, spans []recognizer.Span, lists *names.Lists) *finder {
 	t := read(s)
 	n := len(t.marks)
 	f := &finder{text: t, lists: lists, low: make([]string, n), name: make([]bool, n), place: make([]bool, n), hint: make([]float64, n)}
@@ -74,18 +90,7 @@ func Find(s string, spans []recognizer.Span, lists *names.Lists) []Finding {
 	}
 	f.apostrophised()
 	f.particled(shouted)
-
-	var out []Finding
-	for i, m := range t.marks {
-		// A name has no digits. Without this, the dates and times of structured data are taken for personal data.
-		switch {
-		case f.place[i]:
-			out = append(out, Finding{t.off[m[0]], t.off[m[1]], Address})
-		case f.name[i] && !hasDigit(f.word(i)):
-			out = append(out, Finding{t.off[m[0]], t.off[m[1]], Name})
-		}
-	}
-	return out
+	return f
 }
 
 func (f *finder) word(i int) string { return f.slice(f.marks[i][0], f.marks[i][1]) }

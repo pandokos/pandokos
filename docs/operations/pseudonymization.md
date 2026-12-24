@@ -548,13 +548,13 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 
 | Kind | Found when |
 |---|---|
-| `email` | a local part, `@`, a domain whose last label has 2 to 24 letters. No checksum |
+| `email` | a local part, `@`, a domain whose last label has 2 to 24 letters; text glued after the domain stays, and a last label that runs into a digit is taken whole. The local part has letters, digits and `. _ % + -`, and ``! # $ ' * ^ ` ~`` between two of those. No checksum |
 | `phone` | 6 to 15 digits, an optional `+`, with the Italian numbering rules (with `+39` or `0039`: 9 or 10 digits that start with `3`, 6 to 11 that start with `0`, 6 to 10 that start with `8`; another prefix: 8 to 15 digits); or any such number after "tel", "cell", "telefono", "cellulare", "fax", "numero", "whatsapp" or "chiamare al" (at most five characters of space or punctuation between). Dates, times and amounts are not phones by their shape |
 | `tax_code` | the 16 characters of the Italian code, also in its four groups, with a right check character |
 | `iban` | country, check and account, in groups or not, with a right remainder and, for the countries listed, the right length |
 | `card` | 13 to 19 digits with a right Luhn digit and the first digits and length of a card network |
 | `vat` | 11 digits, with or without `IT`, with a right check digit and a tax office code; or a right check digit after "p.iva", "partita iva", "p. iva", "vat" or "c.f." |
-| `name`, `address` | by the recognizer. `address needs name`: a policy with `address` and without `name` is refused, because the recognizer labels about one word in six of an address as a name. With `name` alone, towns that the rules take for names are still replaced |
+| `name`, `address` | by the recognizer. `address needs name`: a policy with `address` and without `name` is refused, because the recognizer labels about one word in six of an address as a name. With `name` alone, towns that the rules take for names are still replaced, and so is a name that stands in an address (see below) |
 
 On a corpus of invented texts, asked alone, each of the six structured kinds covered 2000 of 2000 values (95% interval
 0.99808 to 1.00000), and 300 of 300 in writings the patterns had not seen. Of 3000 texts with no value, a phone was
@@ -568,10 +568,18 @@ What is not found, in plain words:
   waiting for the maintainer);
 - a tax code whose **seven** digit places all hold letters, which happens to a code issued again many times;
 - tax identifiers, phones and postcodes of **other countries** (IBANs of every country are found; use an expression);
-- an order number that looks like a phone **is** replaced: it spoils an answer, it does not leak;
 - **the first letter of a name after a backslash can stay in clear**. In `corp\nqzx`, `\n` can be read as an escape or
   as the letter it looks like: for a name that the lists do not know and the scope does not hold, the recognizer may
-  mark only what follows the letter. A value that must never show is declared, or listed as a term.
+  mark only what follows the letter. A value that must never show is declared, or listed as a term;
+- under a policy with `name` and without `address`, a name inside what is taken for an address is replaced when the
+  recognizer says it is a person or the name lists know it (a town or a word such as "scala" that is also a surname is
+  replaced too); a name that neither knows stays in clear, and so does a person's name that is the name of the street
+  (between "via", "piazza" and the like and the house number, or the next comma or slash);
+- numbers glued to letters, or written within a web address without `+`;
+- digits with two spaces or `_` between them;
+- a value escaped more than twice;
+- the part of an e-mail address that stands before `=`, `/`, `?`, `&`, `|`, `{` or `}` in its local part;
+- an order number that looks like a phone **is** replaced: it spoils an answer, it does not leak.
 
 Without `name` the recognizer is not asked, and a known surname that is also an ordinary word loses one of the signs
 that show it is a name. Where you register people and do not protect names, set `ordinary_words: always`.

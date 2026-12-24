@@ -411,6 +411,10 @@ Then 16.2's steps: assign in the scope, write the text.
   tuning part). So a policy with `address` and without `name` would leave one word in six of its addresses in
   clear: it is refused when written. A policy with `name` alone is sound; it still replaces, as names, the towns
   that the rules label so, and the guide says it.
+- **A name in an address that is not listed** (asked in review: `via Belsito 12 / Nicola` under `name` alone.
+  Checked: the name left with the dropped address. Changed): a word of a dropped address stays a name when a person
+  span of the recognizer covers it, the rules take it for one or the lists know it, unless it is part of the street's
+  own name, from the word for a street to the house number (or to a comma, a slash or other punctuation).
 - **Without a policy** (rule 4 of §6.4, or an exempt account) the direct API does what 16.2 does: stages 0, 1, 4,
   with names and addresses, and nothing of 2, 3 and 6 (O-1).
 - **PSN-16.** Stages 2 and 3 work leaf by leaf and never across two leaves; a number that is a value is replaced
@@ -424,13 +428,22 @@ and digits), so that a value is found in the writings in which it is recognised 
 
 | Kind | Shape | Accepted when |
 |---|---|---|
-| `email` | a run without spaces around one `@`: a local part of letters, digits and `. _ % + -`, at most 64 characters; a domain of labels with a last label of 2 to 24 letters, at most 253 characters. Punctuation, brackets and quotes at the ends are dropped; `mailto:` before is not part of it. A longer run is no e-mail, so a finding is at most 318 bytes | the shape holds: there is no checksum |
+| `email` | around an `@`: a local part of letters, digits and `. _ % + -`, and ``! # $ ' * ^ ` ~`` between two of those, at most 64 characters; then the longest part of labels, with a last label of 2 to 24 letters, at most 253 characters, that ends where a label cannot go on. A dot or a hyphen at the ends of the local part is dropped. A finding is at most 318 bytes | the shape holds: there is no checksum |
 | `phone` | 6 to 15 digits with single separators, an optional `+` (`canon.phones`) | after `+39` or `0039` is dropped: 9 or 10 digits that start with `3`; or 6 to 11 that start with `0`; or 6 to 10 that start with `8`. With another prefix after `+` or `00`: 8 to 15 digits. **Or** any candidate after a word that announces a phone ("tel", "cell", "telefono", "cellulare", "fax", "numero", "whatsapp", "chiamare al", and their forms with a full stop or a colon) |
 | `tax_code` | 16 letters and digits in the order of the Italian code, with the letters that stand for digits in a code issued twice; spaces between its four groups are accepted | the check character is right |
 | `iban` | two letters, two digits, 11 to 30 letters and digits, in groups or not | the remainder modulo 97 is 1 **and** the length is the country's, for the countries of the registry table in `pattern`; for another country code, the remainder alone |
 | `card` | 13 to 19 digits, in groups or not | the Luhn digit is right **and** the first digits and the length are those of a network in the table of `pattern` |
 | `vat` | 11 digits, with or without `IT` before | the check digit of the Italian number is right **and** digits 8 to 10 are an office code (001 to 100, 120, 121, 888, 999); or the check digit is right after a word that announces it ("p.iva", "partita iva", "p. iva", "vat", "c.f.") |
 
+- **E-mail addresses** (asked in review: which writings of an address stay in clear? Checked: an address with
+  text glued after its domain, such as `-2024`, `.x` or a digit, one with other characters of RFC 5322 in its local
+  part, and two `@` in a run were not found. Changed: more is protected, never less). The domain is the longest
+  part that has the shape; when there is none and the last label runs into a digit, the whole label is taken. Of
+  two `@`, the first address is taken, and what follows it when it makes one. The other characters are taken only
+  between two ordinary ones, so that a quote, a bracket or an emphasis mark around an address stays outside;
+  `= / ? & | { }` are never taken, because they part two values in real texts, and what stands before one of them
+  stays in clear. So `l'indirizzo'mario@example.com` is taken whole, and of a run longer than an address can be
+  the longest part that can is taken.
 - **The checksum decides** (S-6: "with the checksum where it exists"). A tax code or an IBAN with a wrong check is
   not a finding of this stage. O-8 proposes to change it for the two kinds whose shape is distinctive; it waits
   for the maintainer and the design follows the accepted decision. `pattern` keeps one table with a row for each
@@ -444,6 +457,14 @@ and digits), so that a value is found in the writings in which it is recognised 
   the phone cannot be met.
 - **Two kinds on one span**: the longest wins; then the order `iban`, `tax_code`, `card`, `vat`, `phone`, `email`.
   An IBAN holds runs of digits that look like a phone: the longest wins, so it stays one IBAN.
+- **Nothing is left in clear by losing an overlap** (asked in review: does a value that loses to another stay in
+  clear? Checked: the digits of a date with those beside it could pass for a VAT number, which then dropped the
+  phone whole; random neighbours show more such cases. Changed). A VAT number or a card that starts or ends inside
+  a date or a time is no finding. When what no winner covers of a dropped match holds four digits or more, it is
+  joined with the winners it overlaps, as one finding under the kind of the longest; when that would pass 318
+  bytes, it is a finding of its own of that kind.
+- **A prefix in brackets** (asked in review, checked: `(080) …` followed by another number stayed in clear,
+  changed): a number that starts before a run of numbers is read as anywhere else.
 - **False positives** cost a spoiled answer, not a leak (§5.1 of the proposal). They are measured and reported
   (§10); an order number of ten digits that starts with `3` is a phone for this stage, and the guide says it.
 - The eleven digits of the tax code of a company are a VAT number for this stage.
