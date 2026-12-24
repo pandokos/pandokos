@@ -506,13 +506,13 @@ available.
 
 ### 6.7 How long, how much
 
-**The time of a call is the time of its new text.** The recognizer reads 1,500 to 3,000 characters of prose a
-second and less of JSON and of text full of codes (16.1 §13: 500 to 700). **That is the throughput of new text of
-a recognizer, for all the tenants it serves together**: a pod with one recognizer protects about 2,000 new
-characters a second, whoever sends them. A chat message costs 72 to 134 ms at the 95th percentile; a new document
-of 30,000 characters about 15 s once; a cold conversation of 200,000 characters more than a minute. The design
-and the guide say this figure in these words, and A0 replaces it with what it measures on cold prompts of 50,000
-and 200,000 characters, of prose and of JSON.
+**The time of a call is the time of its new text.** Measured by A0 (§18) on cold prompts, with the recognizer of
+16.1 limited to 2 CPUs: **prose 1,300 to 1,450 new characters a second, JSON of tool results about 1,000**, and as
+low as 600 to 700 on a machine busy with other work. **That is the throughput of new text of a recognizer, for all
+the tenants it serves together**: a pod with one recognizer protects about 1,300 new characters a second, whoever
+sends them. A cold prompt of 50,000 characters takes 35 s of prose and 48 s of JSON; one of 200,000 about
+155 s and 205 s. A chat message alone costs 30 ms at the median and 46 ms at the 95th percentile. The design
+and the guide say this figure in these words.
 
 **How the recognizer is asked.** It takes at most 256 texts, 20,000 characters a text and 60,000 a request
 (`recognizer.Limits`, `recognizer/client.go:60`), and `detect.Pipeline.Recognize` asks once
@@ -521,7 +521,8 @@ and 200,000 characters, of prose and of JSON.
 - **cuts a text over 20,000 characters** at white space into parts that overlap by 400 characters, and keeps of
   each part the spans that do not touch a cut unless the next part holds them whole: no name of up to 400
   characters is lost at a cut (T-2064);
-- **asks in batches** within the three limits, one after the other;
+- **asks in batches** within the three limits, one after the other (**a batch holds at most 3,000 characters, O-33**: A0 found
+  that a batch of 60,000 characters takes 35 to 75 s, over `request_timeout` and over the bound of a call);
 - **keeps each answer in memory by text** (64 MiB, `pseudonymization.gateway.recognizer_cache`): key, a keyed
   hash of the text with the digest of the recognizer's model and its parameters, made with a key drawn at start;
   value, the positions and labels, never a character. **The policy is not in the key**: what the recognizer finds
@@ -564,7 +565,9 @@ second time under the lock of the scope when there are new values. §11 is measu
 **One limit for the process towards the recognizer, with a fair share for each tenant.** At most
 `pseudonymization.gateway.recognizer_concurrency` batches are at the recognizer at once (default 2, the cores
 16.1 measured it on). The batches that wait are taken tenant by tenant in turn, so a tenant with a cold document
-of 200,000 characters delays a chat message of another tenant by one batch at most (T-2066).
+of 200,000 characters delays a chat message of another tenant by one batch at most (T-2066). A batch is long:
+with both places held by two cold calls a chat message waited 67 to 81 s with batches of 60,000 characters, and 7
+to 12 s with batches of 6,000 (A0, O-33).
 
 **The bounds of a call.** Each is a refusal, never a call in clear.
 
@@ -937,8 +940,8 @@ provider's stream that is not valid SSE.
 | What | Budget | Measured where |
 |---|---|---|
 | a call of an account without a policy | one query for each account in each `cache.principal_ttl`, none between | T-2028, T-2063 |
-| `Begin`, one chat message, scope known | 150 ms at the 95th percentile (recognizer 72 to 134 ms, vault read and write) | A0, F |
-| `Begin`, history in the cache, one new message | the history costs a hash at the recognizer, and the patterns, terms and known values over all of it (§6.7) | A0, F |
+| `Begin`, one chat message, scope known | 150 ms at the 95th percentile (recognizer 46 ms alone in A0; vault read and write) | A0, F |
+| `Begin`, history in the cache, one new message | the history costs a hash at the recognizer, and the patterns, terms and known values over all of it (§6.7); but **the answer of the turn before comes back restored and is new text**: a turn of 300 characters and an answer of 800 cost 620 to 750 ms at the median in A0 (§18) | A0, F |
 | restoring a stream | under 5% more time to the last byte; X-5: a megabyte of plain text in 0.17 s at the worst piece size | C, F |
 | the audit row | §6.13 | A0 |
 
@@ -1005,6 +1008,7 @@ Decided:
 | O-27 | A single number, and a lowercase member name, that the tables do not hold | forwarded as written: accepted limits (§6.4) |
 | O-28 | `models` and `fallbacks` of the OpenAI family; a `thread` of another type than `new` and `continue` | they set `Fallbacks`; unreadable |
 | O-29 | The name of a participant | searched, never replaced, and the refusal names the member (§6.4). Members that accept any string are replaced |
+| O-33 | The size of a batch towards the recognizer (§6.7), after A0 | at most 3,000 characters, which also cut a longer text: at 60,000 no batch of a long prompt ended within the bound of a call, so no retry went on |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
@@ -1215,6 +1219,63 @@ Against the criterion (stop under 200 rows a second for one tenant, or over 100 
 callers): **not hit** in any run. The lowest for one tenant was 230 rows a second; the highest p95 with 8 callers
 48 ms. §6.13 stands; its figures are these. **Not measured**: a run on the test database (`fsync` off) was
 started and stopped, its figures say less than these.
+
+### A0.2 Cold prompts at the recognizer (2026-12-24): figures; the batches of §6.7 do not work
+
+`experiments/pseudonymization/a0/cold.py` against the image built by 16.1 (its `app` is that of this branch),
+`--cpus 2 --memory 600m`, hardened, on the 4 cores that other agents were using. Every text is made from the
+invented corpus. Texts over 20,000 characters cut at white space with 400 of overlap, batches sent one after the
+other, two places towards the recognizer given to the tenants in turn; a second tenant sends one chat message a
+second meanwhile. `timeout_ms` 120,000, the most of the contract: **with the default `request_timeout` of 10 s
+every batch of these prompts would have timed out**. Three runs; median with lowest and highest; the load before
+each run of the case. The recognizer was never killed.
+
+**A chat message with nothing else:** 30 ms median, 46 ms at the 95th percentile (100 messages, load 2.5).
+
+**Batches of 60,000 characters (§6.7 as designed):**
+
+| Prompt | Time, s | Chars/s | Batches, s each | Retries at 20 s | Chat meanwhile, p95 ms | Load |
+|---|---|---|---|---|---|---|
+| prose 50,000 | 34.6 (34.4–37.1) | 1,444 (1,349–1,453) | 1, 34–37 | **never ends** | 245 (238–317) | 2.3, 2.3, 4.3 |
+| JSON 50,000 | 47.8 (47.8–53.4) | 1,046 (936–1,046) | 1, 48–53 | **never ends** | 323 (319–371) | 2.3, 2.3, 4.7 |
+| prose 200,000 | 155 (140–159) | 1,288 (1,257–1,429) | 4, 35–43 | **never ends** | 305 (260–308) | 2.3, 2.2, 4.8 |
+| JSON 200,000 | 206 (195–280) | 970 (714–1,026) | 4, 29–76 | **never ends** | 360 (352–702) | 2.5, 2.9, 6.4 |
+
+The retries are not run: they follow from the times of the batches (each attempt keeps the batches that ended and
+asks the one in flight again). A batch longer than the bound is asked for ever.
+
+**Batches of 6,000 characters** (not the design: measured to see what a smaller batch gives):
+
+| Prompt | Time, s | Chars/s | Batches, s each | Retries at 20 s | Chat meanwhile, p95 ms | Load |
+|---|---|---|---|---|---|---|
+| prose 50,000 | 52.9 (50.8–53.1) | 945 (942–984) | 10, 2–9 | 2 (2–3) | 467 (414–515) | 2.5, 6.1, 9.0 |
+| JSON 50,000 | 82.4 (47.3–85.1) | 607 (588–1,057) | 12, 2–13 | 4 (2–5) | 543 (315–660) | 3.9, 7.7, 7.8 |
+| prose 200,000 | 213 (151–226) | 941 (884–1,322) | 40, 2–10 | 11 (8–13) | 485 (277–512) | 3.3, 10.9, 7.8 |
+| JSON 200,000 | 300 (210–325) | 668 (615–953) | 50, 2–18 | 17 (12–21) | 764 (376–801) | 5.4, 8.5, 14.7 |
+
+The times are higher than in the first table because the machine was busier (the first run of each case, at loads
+of 2.5 to 5, gives the figures of the first table). Under load a batch of 6,000 characters of JSON still passed
+10 s (18 s at most).
+
+**Two cold calls of one tenant holding both places** (50,000 of prose each), what a chat message of another tenant
+waits: with batches of 60,000 characters 67 to 81 s (one message in each of three runs, load 2.3 to 2.4); with
+batches of 6,000 a p95 of 8.9 to 11.7 s (ten messages a run, load 0.4 to 2.4). With one cold call the second place
+is free and the recognizer itself takes the parts in turn, hence the few hundred ms above.
+
+**A conversation of 30 turns** (a system prompt of 4,000 characters; each turn 300 of the user and 800 of the
+answer, both sent again with the history; loads 2.2 to 2.5):
+
+| | 30 turns, s | Turn, median ms | Turn, p95 ms | Turn 30, ms | Characters asked |
+|---|---|---|---|---|---|
+| one process, cache | 21.3 (20.7–24.4) | 647 (620–744) | 747 (743–1,082) | 650 (601–964) | 36,200 |
+| two in turn, cache | 40.9 (40.8–50.0) | 1,281 (1,247–1,562) | 2,542 (2,413–2,709) | 1,323 (1,240–1,710) | 71,300 |
+| no cache | 394 (376–397) | 14,698 (13,846–15,383) | 23,085 (20,449–23,089) | 23,581 (20,595–23,581) | 607,500 |
+
+So (O-7): without the cache turn 30 is already over the bound of 20 s; with two replicas taken in turn each pays
+the history, twice the characters and twice the time of a turn.
+
+**Not measured**: the vault and the rest of `Begin`; the cache of the product (here a set of hashes); two
+recognizers; batches of other sizes than 60,000 and 6,000.
 
 ### A0.3 The SDKs on modified streams (2026-12-24): pass
 
