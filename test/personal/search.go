@@ -139,8 +139,8 @@ func unbackslash(s []byte) []byte {
 		case 'b', 'f', 'n', 'r', 't':
 			out, i = append(out, ' '), i+1
 		case 'x':
-			if r, ok := number(i+2, 2); ok {
-				out, i = append(out, byte(r)), i+3
+			if b, err := hex.DecodeString(string(s[i+2 : min(i+4, len(s))])); err == nil && len(b) == 1 {
+				out, i = append(out, b[0]), i+3
 			} else {
 				out = append(out, '\\')
 			}
