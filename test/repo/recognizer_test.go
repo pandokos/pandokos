@@ -267,7 +267,7 @@ func TestRecognizerCorpus(t *testing.T) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING &&
 				(strings.Contains(lit.Value, dir+"/") || lit.Value == `"`+dir+`"`) &&
-				!(lit.Value == skipped && path == filepath.Join(root(t), filepath.FromSlash(skippedIn))) {
+				(lit.Value != skipped || path != filepath.Join(root(t), filepath.FromSlash(skippedIn))) {
 				t.Errorf("%s names %s", fset.Position(lit.Pos()), lit.Value)
 			}
 			return true
