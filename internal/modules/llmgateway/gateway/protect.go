@@ -116,6 +116,7 @@ func (h *Handler) protect(st *reqState, r *http.Request, parsed family.Request) 
 			break
 		}
 		h.protectedAs(st, state)
+		h.exportRequest(st, call.Texts, p.Texts())
 		return next, true
 	default:
 		h.refuseProtection(st, family.CodeProtectionUnavailable, "", "port")

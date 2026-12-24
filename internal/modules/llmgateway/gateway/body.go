@@ -79,8 +79,9 @@ type streamBody struct {
 
 	// Set for a protected call: the caller gets what the restorer says, and nothing else.
 	restorer family.StreamRestorer
-	provided int64 // bytes read from the provider
-	broken   bool  // the restorer cannot go on
+	provided int64               // bytes read from the provider
+	texts    *family.AnswerTexts // collects the answer for the export; nil when none is made
+	broken   bool                // the restorer cannot go on
 }
 
 func newStreamBody(h *Handler, st *reqState, resp *http.Response, r family.StreamReader, strip bool) *streamBody {

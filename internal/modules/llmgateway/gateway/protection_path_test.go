@@ -93,6 +93,7 @@ type provider struct {
 	mu      sync.Mutex
 	answer  []byte
 	stream  bool
+	status  int // 0 is 200
 	bodies  [][]byte
 	headers []http.Header
 }
@@ -101,11 +102,14 @@ func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	p.mu.Lock()
 	p.bodies, p.headers = append(p.bodies, body), append(p.headers, r.Header.Clone())
-	answer, stream := p.answer, p.stream
+	answer, stream, status := p.answer, p.stream, p.status
 	p.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	if stream {
 		w.Header().Set("Content-Type", "text/event-stream")
+	}
+	if status != 0 {
+		w.WriteHeader(status)
 	}
 	_, _ = w.Write(answer)
 }

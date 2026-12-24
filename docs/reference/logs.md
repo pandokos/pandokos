@@ -1024,6 +1024,27 @@ Fields: `request_id`, `method`, `route`, `status`, `outcome`, `error_code`, `inv
 
 One line for each request of the inference listener, after it ended, with its outcome, status, route, durations and the provider and model when they were resolved; the identifiers are the request's own and never the tenant's. At debug on the health paths of the administration listener.
 
+### `export of the text of calls failed`
+
+Level: warn
+Fields: `reason`, `status`
+
+The text of protected calls of one tenant could not be exported and is lost (M110): `setting` (it could not be read), `address`, `encoding`, `blocked_<reason>` (the egress guard refused the address), `unreachable`, or `status` with the HTTP status of the destination. Nothing of the tenant, of the address or of the answer is written. After a failed destination nothing is sent for that tenant for 30 seconds.
+
+### `export of the text of calls panicked`
+
+Level: error
+Fields: none
+
+Exporting the text of protected calls panicked; the text is lost. This is a bug: report it.
+
+### `export of a call failed`
+
+Level: error
+Fields: `request_id`
+
+Copying the text of a protected call for the export panicked; the call was not affected and its text is not exported. This is a bug: report it.
+
 ### `restoration failed`
 
 Level: error

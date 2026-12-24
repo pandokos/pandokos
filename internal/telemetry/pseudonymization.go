@@ -21,6 +21,8 @@ const (
 	AttrPseudonymizationState  = "pandokos.pseudonymization.gateway.state"
 	AttrPseudonymizationCode   = "pandokos.pseudonymization.gateway.code"
 	AttrPseudonymizationReason = "pandokos.pseudonymization.gateway.reason"
+
+	AttrPseudonymizationExportReason = "pandokos.pseudonymization.export.reason"
 )
 
 // The closed values of those attributes, in the order of the metrics reference.
@@ -40,6 +42,10 @@ var (
 	PseudonymizationReasons = []string{"policy", "exempt_record", "body", "operation", "kept_at_provider", "unreadable", "scope_name",
 		"scope_required", "marker", "searched", "identifier", "document", "value", "successor", "panic", "timeout", "vault",
 		"recognizer", "scope_full", "new_values", "text", "internal", "port"}
+
+	// Why the text of a protected call was lost: the queue was full, the destination did not take it, the setting
+	// could not be read, or the process stopped.
+	PseudonymizationExportReasons = []string{"full", "destination", "settings", "stopped"}
 )
 
 // ObservePseudonymizationRequest counts an operation of the direct API and records its time (M93 and M94).
@@ -178,4 +184,20 @@ func (m *Metrics) PseudonymizationRecognizerCache(hits, misses int) {
 			m.inst.gatewayCache.Add(context.Background(), int64(c.n), metric.WithAttributes(attribute.String("pandokos.result", c.result)))
 		}
 	}
+}
+
+var closedExportReasons = set(PseudonymizationExportReasons...)
+
+// ObservePseudonymizationExport counts protected calls whose text was to be exported: taken by the destination
+// when reason is empty (M109), else lost for that reason (M110).
+func (m *Metrics) ObservePseudonymizationExport(reason string, calls int) {
+	if m == nil || m.inst == nil || calls <= 0 {
+		return
+	}
+	if reason == "" {
+		m.inst.exportCalls.Add(context.Background(), int64(calls))
+		return
+	}
+	m.inst.exportDropped.Add(context.Background(), int64(calls), metric.WithAttributes(
+		attribute.String(AttrPseudonymizationExportReason, closedRequired(closedExportReasons, reason))))
 }
