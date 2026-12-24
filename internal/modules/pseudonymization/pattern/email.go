@@ -1,6 +1,7 @@
 package pattern
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -18,30 +19,26 @@ func localRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) || strings.ContainsRune("._%+-", r)
 }
 
-// longestElided bounds the letters that stand before an apostrophe of a local part, as in an Italian surname.
-const longestElided = 6
+// elisions are the pieces of surnames and names, Italian and foreign, that an apostrophe follows in a local part.
+var elisions = []string{"d", "dell", "dall", "l", "m", "n", "o", "sant", "de", "degl", "dagl"}
 
 func apostrophe(r rune) bool { return r == '\'' || r == '\u2019' }
 
-// elided reports whether before ends with a piece that an apostrophe of a local part can follow: 1 to
-// longestElided letters, from the start of the local part or from . _ - + or %.
+// elided reports whether before ends with one of the elisions, in any case, from the start of the local part or
+// from . _ - + or %.
 func elided(before string) bool {
-	n := 0
-	for before != "" {
-		r, size := utf8.DecodeLastRuneInString(before)
-		switch {
-		case unicode.IsLetter(r):
-			n++
-		case unicode.Is(unicode.Mn, r):
-		default:
-			return n > 0 && (!localRune(r) || strings.ContainsRune("._-+%", r))
+	from := len(before)
+	for from > 0 {
+		r, size := utf8.DecodeLastRuneInString(before[:from])
+		if !unicode.IsLetter(r) && !unicode.Is(unicode.Mn, r) {
+			if localRune(r) && !strings.ContainsRune("._-+%", r) {
+				return false
+			}
+			break
 		}
-		if n > longestElided {
-			return false
-		}
-		before = before[:len(before)-size]
+		from -= size
 	}
-	return n > 0
+	return slices.ContainsFunc(elisions, func(piece string) bool { return strings.EqualFold(before[from:], piece) })
 }
 
 func domainRune(r rune) bool {

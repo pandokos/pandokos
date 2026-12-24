@@ -548,7 +548,7 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 
 | Kind | Found when |
 |---|---|
-| `email` | a local part, `@`, a domain whose last label has 2 to 24 letters; text glued after the domain stays, and a last label that runs into a digit is taken whole. The local part has letters, digits and `. _ % + -`, and an apostrophe after 1 to 6 letters (`d'angelo`). A known or allowed address after such a piece, or before digits glued to its domain, keeps its own token or stays. No checksum |
+| `email` | a local part, `@`, a domain whose last label has 2 to 24 letters; text glued after the domain stays, and a last label that runs into a digit is taken whole. The local part has letters, digits and `. _ % + -`, and an apostrophe after `d`, `dell`, `dall`, `l`, `m`, `n`, `o`, `sant`, `de`, `degl` or `dagl` (`d'angelo`). A known or allowed address after such a piece, or before digits glued to its domain, keeps its own token or stays. No checksum |
 | `phone` | 6 to 15 digits, an optional `+`, with the Italian numbering rules (with `+39` or `0039`: 9 or 10 digits that start with `3`, 6 to 11 that start with `0`, 6 to 10 that start with `8`; another prefix: 8 to 15 digits); or any such number after "tel", "cell", "telefono", "cellulare", "fax", "numero", "whatsapp" or "chiamare al" (at most five characters of space or punctuation between). Dates, times and amounts are not phones by their shape |
 | `tax_code` | the 16 characters of the Italian code, also in its four groups, with a right check character |
 | `iban` | country, check and account, in groups or not, with a right remainder and, for the countries listed, the right length |
@@ -562,6 +562,9 @@ found in 78 of 3000, mostly order numbers and numbers with a wrong VAT check, an
 figures show that well-formed values in those writings are found, not what an installation will see
 ([ADR 0104](../adr/0104-detection-policies-and-refusal.md)).
 
+Two values glued by a sign, such as an IBAN and an e-mail address with a dot between them, may become **one token**.
+A declared address glued to an IBAN has then no token of its own.
+
 What is not found, in plain words:
 
 - a value with a **wrong check**: a tax code or an IBAN with one mistyped character stays in clear (open point O-8,
@@ -574,11 +577,11 @@ What is not found, in plain words:
 - under a policy with `name` and without `address`, a name inside what is taken for an address is replaced when the
   recognizer says it is a person or the name lists know it (a town or a word such as "scala" that is also a surname is
   replaced too); a name that neither knows stays in clear, and so does a person's name that is the name of the street
-  (between "via", "piazza" and the like and the house number, or the next comma or slash);
+  (after "via", "piazza" and the like, up to the house number, punctuation, a full stop before a space or the point where the recognizer sees a person start, abbreviations, titles and initials apart);
 - numbers glued to letters, or written within a web address without `+`;
 - digits with two spaces or `_` between them;
 - a value escaped more than twice;
-- the part of an e-mail address that stands before a character its local part does not take here, such as `!`, `#`, `*`, `=`, `/` or `&`, or before an apostrophe that follows digits or more than 6 letters;
+- the part of an e-mail address that stands before a character its local part does not take here, such as `!`, `#`, `*`, `=`, `/` or `&`, or before an apostrophe that follows anything but those pieces of a surname;
 - an order number that looks like a phone **is** replaced: it spoils an answer, it does not leak.
 
 Without `name` the recognizer is not asked, and a known surname that is also an ordinary word loses one of the signs

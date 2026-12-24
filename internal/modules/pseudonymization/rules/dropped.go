@@ -3,6 +3,7 @@ package rules
 import (
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
@@ -40,7 +41,7 @@ const (
 
 // Names is Find for a caller that replaces names and leaves addresses in clear: the names that Find gives, and the
 // words of an address that are a name too, by a person span of the recognizer, by the rules or by the lists. The
-// words of a street's own name, from the word for a street to the house number, stay part of the address.
+// words of a street's own name, from the word for a street to where streetNames ends it, stay part of the address.
 func Names(s string, spans []recognizer.Span, lists *names.Lists) []Finding {
 	s = broken(s)
 	f := run(s, spans, lists)
@@ -50,7 +51,11 @@ func Names(s string, spans []recognizer.Span, lists *names.Lists) []Finding {
 			f.over(from, to, func(i int) { person[i] = true })
 		}
 	}
-	ofStreet := f.streetNames()
+	starts := make([]bool, len(f.marks))
+	for i := range person {
+		starts[i] = person[i] && (i == 0 || !person[i-1])
+	}
+	ofStreet := f.streetNames(starts)
 	name := make([]bool, len(f.marks))
 	for i := len(f.marks) - 1; i >= 0; i-- {
 		low := f.low[i]
@@ -76,8 +81,19 @@ func Names(s string, spans []recognizer.Span, lists *names.Lists) []Finding {
 	return out
 }
 
-// streetNames marks each word for a street and the words of the name that follows it.
-func (f *finder) streetNames() []bool {
+// beforeName are the words after which a full stop or the start of a person ends no name of a street: titles,
+// saints, particles and their like. An initial, a word of one letter, is one too.
+var beforeName = words("dott dottor dottore dottoressa dr prof professor professore avv avvocato ing ingegnere " +
+	"geom geometra arch architetto rag gen generale cap capitano ten tenente col colonnello magg maggiore " +
+	"maresciallo sen senatore on onorevole cav comm sig mons monsignor card cardinale don padre madre fra frate suor " +
+	"papa beato beata san santa santo sant ss santi re regina principe principessa conte duca giudice presidente " +
+	"caduti martiri fratelli flli di de dei del dell dello della delle degli d da dal dalla la lo le li l e " +
+	"van von al ai alla")
+
+// streetNames marks each word for a street and the words of the name that follows it. The name ends at a number, at
+// punctuation, at a full stop before a space and where a person starts, as starts says; but not right after the
+// word for a street, nor after a title or an initial. In doubt a word is no part of it, and may be replaced.
+func (f *finder) streetNames(starts []bool) []bool {
 	out := make([]bool, len(f.marks))
 	for _, m := range streetWord.FindAllStringIndex(f.enc, -1) {
 		first := true
@@ -94,6 +110,10 @@ func (f *finder) streetNames() []bool {
 				if !first && (strings.ContainsAny(gap, endsStreetName) || strings.Contains(gap, spacedHyphen)) {
 					return
 				}
+				if !first && !beforeName[f.low[i-1]] && len([]rune(f.low[i-1])) > 1 &&
+					(starts[i] || fullStop(gap)) {
+					return
+				}
 				// A number ends the name, but one of the name itself, as in "via 4 Novembre".
 				if hasDigit(f.word(i)) && (!first || len(f.word(i)) > 2 || i+1 >= len(f.marks) ||
 					strings.TrimSpace(f.gap(i)) != "" || !startsWithLetter(f.word(i+1))) {
@@ -105,4 +125,10 @@ func (f *finder) streetNames() []bool {
 		})
 	}
 	return out
+}
+
+// fullStop reports whether what stands between two words holds a full stop before a space.
+func fullStop(gap string) bool {
+	at := strings.IndexByte(gap, '.')
+	return at >= 0 && strings.IndexFunc(gap[at+1:], unicode.IsSpace) >= 0
 }

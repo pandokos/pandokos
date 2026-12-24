@@ -415,7 +415,10 @@ Then 16.2's steps: assign in the scope, write the text.
   Checked: the name left with the dropped address. Changed): a word of a dropped address stays a name when a person
   span of the recognizer covers it, the rules take it for one or the lists know it, unless it is part of the street's
   own name, from the word for a street to the house number (or to a comma, a slash or other punctuation). A name outside an address is never hidden by a word for a
-  street before it, and a street written after an escaped line break is found as after a real one.
+  street before it, and a street written after an escaped line break is found as after a real one. The street's own name also ends at a full stop before a space and where a person span
+  of the recognizer starts (asked in review: `via Roma Mario Rossi` and `corso Italia. Nicola Ferrari` stayed in
+  clear), but not right after the word for a street, nor after a title, a saint or an initial. In doubt the word is
+  replaced: a spoiled street is better than a name in clear.
 - **Without a policy** (rule 4 of §6.4, or an exempt account) the direct API does what 16.2 does: stages 0, 1, 4,
   with names and addresses, and nothing of 2, 3 and 6 (O-1).
 - **PSN-16.** Stages 2 and 3 work leaf by leaf and never across two leaves; a number that is a value is replaced
@@ -429,7 +432,7 @@ and digits), so that a value is found in the writings in which it is recognised 
 
 | Kind | Shape | Accepted when |
 |---|---|---|
-| `email` | around an `@`: a local part of letters, digits and `. _ % + -`, and an apostrophe (`'` or `’`) after a piece of 1 to 6 letters, at most 64 characters; then the longest part of labels, with a last label of 2 to 24 letters, at most 253 characters, that ends where a label cannot go on. A dot or a hyphen at the ends of the local part is dropped. A finding of this shape is at most 318 bytes | the shape holds: there is no checksum |
+| `email` | around an `@`: a local part of letters, digits and `. _ % + -`, and an apostrophe (`'` or `’`) after `d`, `dell`, `dall`, `l`, `m`, `n`, `o`, `sant`, `de`, `degl` or `dagl`, at most 64 characters; then the longest part of labels, with a last label of 2 to 24 letters, at most 253 characters, that ends where a label cannot go on. A dot or a hyphen at the ends of the local part is dropped. A finding of this shape is at most 318 bytes | the shape holds: there is no checksum |
 | `phone` | 6 to 15 digits with single separators, an optional `+` (`canon.phones`) | after `+39` or `0039` is dropped: 9 or 10 digits that start with `3`; or 6 to 11 that start with `0`; or 6 to 10 that start with `8`. With another prefix after `+` or `00`: 8 to 15 digits. **Or** any candidate after a word that announces a phone ("tel", "cell", "telefono", "cellulare", "fax", "numero", "whatsapp", "chiamare al", and their forms with a full stop or a colon) |
 | `tax_code` | 16 letters and digits in the order of the Italian code, with the letters that stand for digits in a code issued twice; spaces between its four groups are accepted | the check character is right |
 | `iban` | two letters, two digits, 11 to 30 letters and digits, in groups or not | the remainder modulo 97 is 1 **and** the length is the country's, for the countries of the registry table in `pattern`; for another country code, the remainder alone |
@@ -441,8 +444,8 @@ and digits), so that a value is found in the writings in which it is recognised 
   part, and two `@` in a run were not found. Changed: more is protected, never less). The domain is the longest
   part that has the shape; when there is none and the last label runs into a digit, the whole label is taken. Of
   two `@`, the first address is taken, and what follows it when it makes one. Of a run longer than an address can
-  be the longest part that can is taken. Of the other characters of RFC 5322 only the apostrophe is taken, after a
-  short piece of letters, as in an Italian surname: a first decision took more of them, and the review showed that
+  be the longest part that can is taken. Of the other characters of RFC 5322 only the apostrophe is taken, after
+  the pieces of a surname that have one (any letters glued `Roma'` or `codice'` to the address): a first decision took more of them, and the review showed that
   they glued to the address what stood beside it. A known or an allowed address keeps its own token, or stays,
   inside a longer finding when what is outside it is such a piece or what runs on from its last label after a
   digit (`e'nicola@example.com`, `nicola@example.com1`); else the longer finding is replaced.
