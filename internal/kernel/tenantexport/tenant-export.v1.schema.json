@@ -1354,13 +1354,31 @@
         "default_similar_words": {
           "type": "boolean"
         },
+        "export_enabled": {
+          "description": "Whether the text of protected calls is exported over OTLP.",
+          "type": "boolean"
+        },
+        "export_endpoint": {
+          "description": "The destination of the tenant; absent when it has none.",
+          "type": "string"
+        },
+        "export_headers_set": {
+          "description": "Whether headers are stored for the destination of the tenant. No header is ever returned.",
+          "type": "boolean"
+        },
+        "organization_export_endpoint": {
+          "description": "The destination of the organization, used when the tenant has none.",
+          "type": "string"
+        },
         "unused_retention_days": {
           "type": "integer"
         }
       },
       "required": [
         "default_restore",
-        "default_similar_words"
+        "default_similar_words",
+        "export_enabled",
+        "export_headers_set"
       ],
       "type": "object"
     },

@@ -422,6 +422,10 @@ func (p *process) serve(ctx context.Context) int {
 	}
 	if p.gw != nil {
 		steps = append(steps, func() { unwritten = p.gw.writer.Close(flushCtx) })
+		if p.protection != nil {
+			// What is queued of the text of calls is sent while the flush lasts; what is left is lost.
+			steps = append(steps, func() { p.protection.out.Close(flushCtx) })
+		}
 	}
 	p.parallel(steps...)
 	if p.gw != nil {

@@ -133,6 +133,7 @@ type Settings struct {
 	DefaultRestore      canon.Mode
 	DefaultSimilarWords bool
 	UnusedRetentionDays *int // nil: never
+	Export              Export
 }
 
 // SettingsChange holds the members that change: a nil one stays. With SetRetention the retention becomes
@@ -142,6 +143,7 @@ type SettingsChange struct {
 	DefaultSimilarWords *bool
 	SetRetention        bool
 	UnusedRetentionDays *int
+	Export              ExportChange
 }
 
 func publicSettings(r queries.GetSettingsRow) Settings {
@@ -156,8 +158,14 @@ func publicSettings(r queries.GetSettingsRow) Settings {
 // Settings gives the settings of a tenant, the defaults when it never changed them and has no scope.
 func (s *Store) Settings(ctx context.Context, t tenant.ID) (out Settings, err error) {
 	err = s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-		row, err := settingsOf(ctx, queries.New(tx))
+		q := queries.New(tx)
+		row, err := settingsOf(ctx, q)
+		if err != nil {
+			return err
+		}
 		out = publicSettings(row)
+		export, err := q.GetExportSettings(ctx)
+		out.Export = exportOf(export)
 		return err
 	})
 	return out, translate(err)
@@ -180,6 +188,11 @@ func (s *Store) UpdateSettings(ctx context.Context, t tenant.ID, c SettingsChang
 			return err
 		}
 		before := publicSettings(queries.GetSettingsRow(row))
+		export, err := q.GetExportSettings(ctx)
+		if err != nil {
+			return err
+		}
+		before.Export = exportOf(export)
 		after := before
 		if c.DefaultRestore != nil {
 			after.DefaultRestore = *c.DefaultRestore
@@ -193,9 +206,12 @@ func (s *Store) UpdateSettings(ctx context.Context, t tenant.ID, c SettingsChang
 		if after.DefaultRestore == canon.Exact && after.DefaultSimilarWords {
 			return ErrInvalidState
 		}
+		if after.Export, err = c.Export.apply(before.Export); err != nil {
+			return err
+		}
 		out = after
 		if after.DefaultRestore == before.DefaultRestore && after.DefaultSimilarWords == before.DefaultSimilarWords &&
-			same(after.UnusedRetentionDays, before.UnusedRetentionDays) {
+			same(after.UnusedRetentionDays, before.UnusedRetentionDays) && !after.Export.changed(before.Export) {
 			return errNothing // and the row that the lock made is not kept
 		}
 		params := queries.UpdateSettingsParams{DefaultRestore: restoreOf(after.DefaultRestore), DefaultSimilarWords: after.DefaultSimilarWords}
@@ -205,6 +221,12 @@ func (s *Store) UpdateSettings(ctx context.Context, t tenant.ID, c SettingsChang
 		}
 		if err := q.UpdateSettings(ctx, params); err != nil {
 			return err
+		}
+		if after.Export.changed(before.Export) {
+			if err := s.writeExport(ctx, tx, t, c.Export, &after.Export); err != nil {
+				return err
+			}
+			out.Export = after.Export
 		}
 		if audit != nil {
 			return audit(ctx, tx, before, after)

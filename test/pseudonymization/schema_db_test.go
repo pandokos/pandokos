@@ -36,8 +36,10 @@ var vaultGrants = map[string]map[string]struct {
 }{
 	"pseudonymization_settings": {
 		"gateway": {table: "SI", update: "scopes updated_at"},
-		"admin":   {table: "SI", update: "default_restore default_similar_words name_key_version scopes unused_retention_days updated_at"},
-		"worker":  {table: "SD"},
+		// the headers of the text export are written by the administration, which does not read them back
+		"admin": {table: "SI", update: "default_restore default_similar_words export_enabled export_endpoint export_headers " +
+			"export_headers_key_version name_key_version scopes unused_retention_days updated_at", hidden: "export_headers"},
+		"worker": {table: "SD"},
 	},
 	"pseudonymization_scope": {
 		"gateway": {table: "SI", update: "entries name name_lookup people version"},
@@ -92,7 +94,7 @@ func TestSchema(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(files, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql"}) {
+	if !slices.Equal(files, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql", "0044_pseudonymization_export.sql"}) {
 		t.Fatalf("the module's migrations are %v", files)
 	}
 	d := newDB(t)

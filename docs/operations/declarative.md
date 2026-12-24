@@ -51,7 +51,7 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `price_lists` | `currency` | `versions` |
 | | `price_lists[].versions` | `provider`, `model`, `valid_from` | `note`, `rates` (`category`, `threshold`, `rate`) |
 | | `subject_mappings` | `issuer` (a name of an issuer of the organization), `subject` | `service_account` (a name), `description`. A tenant document that holds `token_issuers` is refused with a message that names the organization document |
-| | `pseudonymization` | a policy by `name`, a binding by the name of its account | `policies` (the members of a [policy](pseudonymization.md#14-policies) and `service_accounts`), `exempt_service_accounts`. A policy not in the document is left; **a binding or exemption not in it is cleared**. It holds terms in clear: keep the file as what it lists. Reading it needs the permission to write policies, else the export leaves it out |
+| | `pseudonymization` | a policy by `name`, a binding by the name of its account | `policies` (the members of a [policy](pseudonymization.md#14-policies) and `service_accounts`), `exempt_service_accounts`, `export` (`enabled`, `endpoint`; never the headers; left out, unchanged). A policy not in the document is left; **a binding or exemption not in it is cleared**. It holds terms in clear: keep the file as what it lists. Reading it needs the permission to write policies, else the export leaves it out |
 | | `event_destinations` | `name` | `description`, `url`, `event_types`, `enabled` |
 
 In `limits` the `subject` is `tenant`, `service_account: <name>`, `key: <key ID>` (the public key ID) or a

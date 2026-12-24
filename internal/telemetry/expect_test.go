@@ -137,6 +137,8 @@ var wantCatalogue = []want{
 	{"M106", "pandokos.pseudonymization.gateway.recognizer_cache", "C", "{text}", []string{"pandokos.result"}, "pandokos_pseudonymization_gateway_recognizer_cache_total"},
 	{"M107", "pandokos.pseudonymization.gateway.held", "H", "By", nil, "pandokos_pseudonymization_gateway_held_bytes"},
 	{"M108", "pandokos.pseudonymization.gateway.stream_errors", "C", "{stream}", nil, "pandokos_pseudonymization_gateway_stream_errors_total"},
+	{"M109", "pandokos.pseudonymization.export.calls", "C", "{request}", nil, "pandokos_pseudonymization_export_calls_total"},
+	{"M110", "pandokos.pseudonymization.export.dropped", "C", "{request}", []string{"pandokos.pseudonymization.export.reason"}, "pandokos_pseudonymization_export_dropped_total"},
 }
 
 // wantByName indexes wantCatalogue.

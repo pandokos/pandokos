@@ -23,6 +23,9 @@ type Text struct {
 	Value string // as the body holds it, JSON-decoded
 	Kind  TextKind
 	Role  string // of the message that holds it, "" where the body says none
+	// NotExported says that the text is not copied out of the installation: reasoning, a file name, something of a
+	// tool server or of a tool the provider runs, or a member the table does not know. It is protected as any other.
+	NotExported bool
 
 	start, end int  // where it is in the body
 	object     bool // written as an object, not as a string
@@ -94,10 +97,15 @@ type Rule struct {
 	keptThere  bool             // the value points at text the provider holds
 	otherModel bool             // the value names other models
 	logprobs   bool             // pieces of an answer, which cannot be protected
+	unexported bool             // no text here or below is copied out of the installation
 	sealed     []string         // a reasoning block is closed to everybody when one of these members is not empty
 	closed     Members          // the members of a closed reasoning block
 	open       Members          // the members of a reasoning block that can be read
 }
+
+// NotExported marks a value whose texts, and those of all it holds, are protected and never copied out of the
+// installation.
+func NotExported(r *Rule) *Rule { c := rowOf(r); c.unexported = true; return &c }
 
 // Members are the rows of an object, by name.
 type Members map[string]*Rule
@@ -355,6 +363,7 @@ type walker struct {
 	out       RequestTexts
 	role      string
 	searching bool // inside a reasoning block that can be read
+	private   bool // inside a value whose texts are not exported
 	err       error
 }
 
@@ -374,7 +383,8 @@ func (w *walker) text(n *node, kind TextKind) {
 	case w.searching:
 		w.out.Searched = append(w.out.Searched, value)
 	default:
-		w.out.Texts = append(w.out.Texts, Text{Value: value, Kind: kind, Role: w.role, start: n.start, end: n.end, object: object})
+		w.out.Texts = append(w.out.Texts, Text{Value: value, Kind: kind, Role: w.role, NotExported: w.private,
+			start: n.start, end: n.end, object: object})
 	}
 }
 
@@ -382,7 +392,11 @@ func (w *walker) text(n *node, kind TextKind) {
 // still protected.
 func (w *walker) unexpected(n *node) {
 	w.out.Unreadable++
+	// What it is is not known, so it is not exported.
+	outer := w.private
+	w.private = true
 	w.walk(n, nil)
+	w.private = outer
 }
 
 // keys checks the members of an object: a member given twice is read differently by different readers, and a
@@ -415,6 +429,11 @@ func (w *walker) walk(n *node, r *Rule) {
 	if r == nil {
 		w.open(n)
 		return
+	}
+	if r.unexported {
+		outer := w.private
+		w.private = true
+		defer func() { w.private = outer }()
 	}
 	if r.keptThere {
 		w.out.KeptAtProvider = true
@@ -544,7 +563,13 @@ func (w *walker) object(n *node, rows Members) {
 		}
 	}
 	for i := range n.members {
-		w.walk(&n.members[i].value, rows[n.members[i].key])
+		row, known := rows[n.members[i].key]
+		// A member that the rows of an object do not know may hold anything: it is text and is not exported. With no
+		// rows at all the object is of a value declared open, or already apart.
+		outer := w.private
+		w.private = outer || rows != nil && !known
+		w.walk(&n.members[i].value, row)
+		w.private = outer
 	}
 	w.role = outer
 }
@@ -565,7 +590,7 @@ func (w *walker) part(n *node, r *Rule) {
 	row, ok := r.types[name]
 	if !ok {
 		w.out.Unreadable++
-		row = Object(Members{"type": Word()})
+		row = NotExported(Object(Members{"type": Word()}))
 	}
 	// The row of a part is an object that keeps its type, or a reasoning block.
 	w.walk(n, row)

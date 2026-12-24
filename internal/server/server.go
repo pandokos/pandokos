@@ -40,6 +40,7 @@ type Options struct {
 	Catalogue     gateway.Catalogue       // required: provider and model resolution
 	Credentials   gateway.Credentials     // required: opens the provider credential of a call
 	Pseudonymizer gateway.Pseudonymizer   // required: protects the personal data of a call
+	Exporter      gateway.TextExporter    // optional: nil exports the text of no call
 	Failures      gateway.FailureRecorder // optional: records authentication failures
 	Egress        *egress.Guard           // required: the only way out of the process
 	Recorder      gateway.Recorder        // required: receives the usage record of every admitted request
@@ -195,6 +196,7 @@ func (s *Server) newInference(o Options, errLog *log.Logger, base func(net.Liste
 		DefaultOutputTokens:    cfg.Limits.DefaultOutputTokens,
 		Metrics:                o.Metrics,
 		Pseudonymizer:          o.Pseudonymizer,
+		Exporter:               o.Exporter,
 	})
 	if err != nil {
 		return fmt.Errorf("server: %w", err)

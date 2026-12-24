@@ -16,9 +16,10 @@ import (
 
 // Why the member cannot be planned or exported.
 const (
-	causeList    = "the caller may not read the policies"
-	causeContent = "the caller may not read the content of policies"
-	causeUpgrade = "the upgrade is not complete"
+	causeSettings = "the caller may not read the settings"
+	causeList     = "the caller may not read the policies"
+	causeContent  = "the caller may not read the content of policies"
+	causeUpgrade  = "the upgrade is not complete"
 )
 
 // held is what was read of a tenant. The read runs for every tenant document, so a refusal that says nothing about
@@ -29,6 +30,10 @@ type held struct {
 	// policies are those of the tenant by name, normalized; ContentUnknown marks a content that cannot be read.
 	policies map[string]*policy.Policy
 	bindings map[string]adminapi.PseudonymizationBinding // by the name of the account
+	// settings hold the export; nil, with the cause, when they cannot be read, which only a member with an export
+	// needs: the caller may not, or the upgrade is not complete.
+	settings      *adminapi.PseudonymizationSettings
+	settingsCause string
 }
 
 // causeOf is the cause under which a refusal is kept, empty for an error that is not one.
@@ -80,6 +85,15 @@ func (h *held) read(ctx context.Context, c *adminapi.Client, tenant string) erro
 	if err != nil {
 		h.cause = causeOf(err, causeList)
 		return err
+	}
+	settings, err := c.GetPseudonymizationSettings(ctx, adminapi.GetPseudonymizationSettingsInput{Tenant: tenant})
+	switch {
+	case causeOf(err, causeSettings) != "":
+		h.settingsCause = causeOf(err, causeSettings)
+	case err != nil:
+		return err
+	default:
+		h.settings = settings
 	}
 	for _, b := range bindings {
 		h.bindings[b.Name] = b
@@ -178,8 +192,15 @@ func export(st *declare.State) (any, []string) {
 			d.Policies[i].ServiceAccounts = append(d.Policies[i].ServiceAccounts, account)
 		}
 	}
-	if len(d.Policies) == 0 && len(d.ExemptServiceAccounts) == 0 {
-		return none, nil
+	switch s := h.settings; {
+	case h.settingsCause == causeUpgrade: // nothing can have been written
+	case s == nil:
+		leftOut = append(leftOut, memberKey+".export: "+h.settingsCause)
+	case s.ExportEnabled || s.ExportEndpoint != "":
+		d.Export = &Export{Enabled: s.ExportEnabled, Endpoint: s.ExportEndpoint}
 	}
-	return d, nil
+	if len(d.Policies) == 0 && len(d.ExemptServiceAccounts) == 0 && d.Export == nil {
+		return none, leftOut
+	}
+	return d, leftOut
 }

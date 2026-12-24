@@ -33,7 +33,10 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 	alpha := p.Pool.AddTenant("alpha")
 	beta := p.Pool.AddTenantIn(alpha, "beta")
 	orgID := organizationOf(t, p.Pool, alpha)
-	tables := vaultseed.Tables(t)
+	tables := vaultseed.TenantTables(t)
+	orgKey := filepath.Join(t.TempDir(), "organization.key")
+	p.Pool.CLI(p.Pool.Inst.PlatformKey, "organization", "administrator", orgID, "--name", "exporter", "--key-out", orgKey)
+	organizationHeader := vaultseed.SetOrganizationExport(t, p.Pool.CLI, orgKey, orgID)
 
 	type source struct {
 		vault         *vaultseed.Vault
@@ -107,6 +110,11 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 	}
 	for name, content := range bundleFiles(t, m.bundle) {
 		canary.Collect(personal.OutMove, fmt.Sprintf("the file %v of the bundle", name), content)
+		for _, header := range []string{organizationHeader, sources[0].vault.Header, sources[1].vault.Header} {
+			if bytes.Contains(content, []byte(header)) {
+				t.Errorf("the file %v of the bundle holds a header in clear", name)
+			}
+		}
 	}
 	if code, out, errs := m.importIn(); code != 0 {
 		t.Fatalf("import: exit %d\n%s%s", code, out, errs)
@@ -127,8 +135,21 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 	p.StartSilo(tenant.ID{}, append(append(slices.Clone(jobEnv), pin...), rec.Env())...)
 	resumeOrganization(p.Silo, alpha, alpha, beta)
 	// From here on the commands of each vault go to the destination.
+	if n := p.Pool.DB.Count(t, `SELECT count(*)::int FROM pandokos.`+vaultseed.OrganizationTable); n != 0 {
+		t.Errorf("the source holds %d destinations of organizations", n)
+	}
+	if n := p.Silo.DB.Count(t, `SELECT count(*)::int FROM pandokos.`+vaultseed.OrganizationTable+` WHERE headers_set`); n != 1 {
+		t.Errorf("the destination has %d destinations of the organization, want 1", n)
+	}
 	for _, s := range sources {
 		v := s.vault
+		// The export is as it was: on, with the address and its headers.
+		settings := p.Silo.CLI(v.Admin, "pseudonymization", "settings", "get", "--tenant", v.TenantID, "-o", "json")
+		for _, want := range []string{`"export_enabled": true`, `"export_headers_set": true`, vaultseed.Destination} {
+			if !strings.Contains(settings, want) {
+				t.Errorf("the settings at the destination lack %s: %s", want, settings)
+			}
+		}
 		moved := v.On(t, p.Silo.CLI)
 		if got := contentOf(p.Silo, v); got != s.content {
 			t.Error("the content of the policy is another at the destination")

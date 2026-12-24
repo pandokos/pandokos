@@ -117,6 +117,13 @@ refused** with `503 protection_unavailable`, since what it had to protect is not
 again with its whole content (`pandokos pseudonymization policy apply --file`, which needs `weaken`: the old content
 cannot be compared). Bindings and exemptions stay. Keep the documents of the policies outside Pandokos.
 
+**The export of the text of protected calls.** The headers of a tenant's collector are sealed in the same way. Where
+they are lost the script removes them and **turns the export off**: no text is sent without them. The address stays;
+the tenant gives the headers again and turns the export on. The destination that an organization gives its tenants is
+**removed**, with its headers, where its organization key is lost; an administrator of the organization sets it again
+(`pandokos organization pseudonymization-export set`), and its tenants export nothing until then. The script prints
+both numbers.
+
 Inference keys, platform keys, passwords and sessions are stored as hashes and need no key: they come back with
 the database and are never entered again. Secrets that are files of the configuration (database passwords, the
 OIDC client secret, the key service's token) are the operator's and are in no backup of Pandokos.

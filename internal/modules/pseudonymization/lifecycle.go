@@ -15,9 +15,9 @@ import (
 // columns are named: with movedColumns, a destination whose tables differ is refused and nothing is left behind.
 var movedTables = []move.Table{
 	{Name: "pseudonymization_settings", Class: move.ClassRecord,
-		Export: "COPY (SELECT tenant_id, default_restore, default_similar_words, unused_retention_days, scopes, name_key_version, updated_at" +
+		Export: "COPY (SELECT tenant_id, default_restore, default_similar_words, unused_retention_days, scopes, name_key_version, updated_at, export_enabled, export_endpoint, export_headers, export_headers_key_version" +
 			" FROM pandokos.pseudonymization_settings WHERE " + move.ByTenant + " ORDER BY tenant_id) TO STDOUT",
-		Import: "COPY pandokos.pseudonymization_settings (tenant_id, default_restore, default_similar_words, unused_retention_days, scopes, name_key_version, updated_at) FROM STDIN",
+		Import: "COPY pandokos.pseudonymization_settings (tenant_id, default_restore, default_similar_words, unused_retention_days, scopes, name_key_version, updated_at, export_enabled, export_endpoint, export_headers, export_headers_key_version) FROM STDIN",
 		Delete: "DELETE FROM pandokos.pseudonymization_settings WHERE " + move.ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.pseudonymization_settings WHERE " + move.ByTenant,
 		Order:  71},
@@ -75,7 +75,7 @@ var movedTables = []move.Table{
 // movedColumns are the columns of the tables, as the statements above name them. The check of the sealed values
 // reads the fields of an entry and of a policy by their positions.
 var movedColumns = map[string][]string{
-	"pseudonymization_settings":     {"tenant_id", "default_restore", "default_similar_words", "unused_retention_days", "scopes", "name_key_version", "updated_at"},
+	"pseudonymization_settings":     psstore.SettingsColumns,
 	"pseudonymization_scope":        {"tenant_id", "id", "name", "name_lookup", "restore", "similar_words", "retired_into", "version", "entries", "people", "created_at", "erased_at"},
 	"pseudonymization_counter":      {"tenant_id", "scope_id", "series", "last"},
 	"pseudonymization_entry":        psstore.EntryColumns,
@@ -83,6 +83,18 @@ var movedColumns = map[string][]string{
 	"pseudonymization_person_entry": {"tenant_id", "person_id", "form", "position", "entry_id"},
 	"pseudonymization_policy":       psstore.PolicyColumns,
 	"pseudonymization_binding":      {"tenant_id", "service_account_id", "policy_id", "exempt", "updated_at"},
+}
+
+// movedOrganizationTables is the destination of the text export of an organization. Its headers are a secret of the
+// organization, which the kernel moves before it and whose seal it checks.
+var movedOrganizationTables = []move.Table{
+	{Name: "pseudonymization_organization_export", Class: move.ClassRecord,
+		Export: "COPY (SELECT organization_id, id, endpoint, headers_set, updated_at FROM pandokos.pseudonymization_organization_export WHERE " +
+			move.ByOrganization + " ORDER BY organization_id) TO STDOUT",
+		Import: "COPY pandokos.pseudonymization_organization_export (organization_id, id, endpoint, headers_set, updated_at) FROM STDIN",
+		Delete: "DELETE FROM pandokos.pseudonymization_organization_export WHERE " + move.ByOrganization,
+		Count:  "SELECT count(*) FROM pandokos.pseudonymization_organization_export WHERE " + move.ByOrganization,
+		Order:  845},
 }
 
 // keptTables stay with the cell: the days of exempt traffic are what its own audit log was told. The release of the
@@ -97,7 +109,8 @@ var keptTables = []move.Table{
 // movePart is the module's part of the move of an organization between cells.
 func movePart() move.Part {
 	return move.Part{Owner: Name, Tables: append(append([]move.Table(nil), movedTables...), keptTables...), Columns: movedColumns,
-		Preflight: preflight, CheckSecrets: psstore.CheckSecrets}
+		OrganizationTables: append([]move.Table(nil), movedOrganizationTables...),
+		Preflight:          preflight, CheckSecrets: psstore.CheckSecrets}
 }
 
 // preflight refuses a bundle that holds a policy or a binding for a cell in which a process of an earlier release,

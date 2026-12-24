@@ -8279,6 +8279,58 @@ func (v PseudonymizationOrdinaryWords) Valid() bool {
 	return false
 }
 
+// PseudonymizationOrganizationExport is a schema of the administration API.
+type PseudonymizationOrganizationExport struct {
+	Endpoint   string    `json:"endpoint"`
+	HeadersSet bool      `json:"headers_set"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+var requiredPseudonymizationOrganizationExport = []string{"endpoint", "headers_set", "updated_at"}
+
+var nestedPseudonymizationOrganizationExport []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationOrganizationExport) Validate() []FieldError {
+	var errs []FieldError
+	return errs
+}
+
+// PseudonymizationOrganizationExportPut is a schema of the administration API.
+type PseudonymizationOrganizationExportPut struct {
+	// The base address of the OTLP/HTTP collector, https on a public address; /v1/traces is appended.
+	Endpoint string `json:"endpoint"`
+	// Headers sent to the destination, secrets; empty removes them. Given again whenever the endpoint changes.
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+var requiredPseudonymizationOrganizationExportPut = []string{"endpoint"}
+
+var nestedPseudonymizationOrganizationExportPut []nestedSpec
+
+// carriesValues tells decodeBody that the body carries personal values.
+func (*PseudonymizationOrganizationExportPut) carriesValues() {}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationOrganizationExportPut) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.Endpoint) < 1 {
+		errs = append(errs, FieldError{Field: "endpoint", Message: "length must be at least 1"})
+	}
+	if runeCount(v.Endpoint) > 2048 {
+		errs = append(errs, FieldError{Field: "endpoint", Message: "length must be at most 2048"})
+	}
+	if len(v.Headers) > 16 {
+		errs = append(errs, FieldError{Field: "headers", Message: "must have at most 16 members"})
+	}
+	for _, item := range v.Headers {
+		if runeCount(item) > 4096 {
+			errs = append(errs, FieldError{Field: "headers", Message: "length must be at most 4096"})
+		}
+	}
+	return errs
+}
+
 // PseudonymizationPattern is a schema of the administration API.
 type PseudonymizationPattern struct {
 	// 2 to 16 capital letters, not reserved. It must hold no personal data.
@@ -8582,9 +8634,17 @@ type PseudonymizationSettings struct {
 	DefaultRestore      PseudonymizationRestoreMode `json:"default_restore"`
 	DefaultSimilarWords bool                        `json:"default_similar_words"`
 	UnusedRetentionDays int                         `json:"unused_retention_days,omitempty"`
+	// Whether the text of protected calls is exported over OTLP.
+	ExportEnabled bool `json:"export_enabled"`
+	// The destination of the tenant; absent when it has none.
+	ExportEndpoint string `json:"export_endpoint,omitempty"`
+	// Whether headers are stored for the destination of the tenant. No header is ever returned.
+	ExportHeadersSet bool `json:"export_headers_set"`
+	// The destination of the organization, used when the tenant has none.
+	OrganizationExportEndpoint string `json:"organization_export_endpoint,omitempty"`
 }
 
-var requiredPseudonymizationSettings = []string{"default_restore", "default_similar_words"}
+var requiredPseudonymizationSettings = []string{"default_restore", "default_similar_words", "export_enabled", "export_headers_set"}
 
 var nestedPseudonymizationSettings []nestedSpec
 
@@ -8603,6 +8663,12 @@ type PseudonymizationSettingsUpdate struct {
 	DefaultSimilarWords Optional[bool]                        `json:"default_similar_words,omitzero"`
 	// Days after the last use; null means never.
 	UnusedRetentionDays Nullable[int] `json:"unused_retention_days,omitzero"`
+	// Turn the export of the text of protected calls on or off; on needs a destination, of the tenant or of its organization.
+	ExportEnabled Optional[bool] `json:"export_enabled,omitzero"`
+	// The base address of the OTLP/HTTP collector, https on a public address; /v1/traces is appended. Empty removes the destination and its headers.
+	ExportEndpoint Optional[string] `json:"export_endpoint,omitzero"`
+	// Headers sent to the destination, secrets; empty removes them. Given again whenever the endpoint changes.
+	ExportHeaders Optional[map[string]string] `json:"export_headers,omitzero"`
 }
 
 var requiredPseudonymizationSettingsUpdate = []string{}
@@ -8627,6 +8693,23 @@ func (v *PseudonymizationSettingsUpdate) Validate() []FieldError {
 	}
 	if v.UnusedRetentionDays.Set && !v.UnusedRetentionDays.Null && v.UnusedRetentionDays.Value > 3650 {
 		errs = append(errs, FieldError{Field: "unused_retention_days", Message: "must be at most 3650"})
+	}
+	if v.ExportEnabled.Set {
+	}
+	if v.ExportEndpoint.Set {
+		if runeCount(v.ExportEndpoint.Value) > 2048 {
+			errs = append(errs, FieldError{Field: "export_endpoint", Message: "length must be at most 2048"})
+		}
+	}
+	if v.ExportHeaders.Set {
+		if len(v.ExportHeaders.Value) > 16 {
+			errs = append(errs, FieldError{Field: "export_headers", Message: "must have at most 16 members"})
+		}
+		for _, item := range v.ExportHeaders.Value {
+			if runeCount(item) > 4096 {
+				errs = append(errs, FieldError{Field: "export_headers", Message: "length must be at most 4096"})
+			}
+		}
 	}
 	return errs
 }
@@ -11547,6 +11630,9 @@ var Operations = []Operation{
 	{ID: "deleteOrganizationOAuthApplication", Owner: "credential-broker", Method: "DELETE", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "name", Pattern: re0}}},
 	{ID: "listOrganizationOAuthApplicationConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications/{name}/connections", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "name", Pattern: re0}}},
 	{ID: "listOrganizationPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/platform-limits", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "getOrganizationPseudonymizationExport", Owner: "pseudonymization", Method: "GET", Path: "/v1/organizations/{organization}/pseudonymization/export", Permission: "organization_pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "putOrganizationPseudonymizationExport", Owner: "pseudonymization", Method: "PUT", Path: "/v1/organizations/{organization}/pseudonymization/export", Permission: "organization_pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}, CarriesValues: true},
+	{ID: "deleteOrganizationPseudonymizationExport", Owner: "pseudonymization", Method: "DELETE", Path: "/v1/organizations/{organization}/pseudonymization/export", Permission: "organization_pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
 	{ID: "reactivateOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/reactivate", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
 	{ID: "listOrganizationServiceAccounts", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/service-accounts", Permission: "organization_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
 	{ID: "createOrganizationServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/service-accounts", Permission: "organization_service_account:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
@@ -12176,6 +12262,22 @@ type ListOrganizationPlatformLimitsInput struct {
 	Organization string // path
 	Limit        int    // query; the zero value means absent
 	Cursor       string // query; the zero value means absent
+}
+
+// GetOrganizationPseudonymizationExportInput is the input of getOrganizationPseudonymizationExport.
+type GetOrganizationPseudonymizationExportInput struct {
+	Organization string // path
+}
+
+// PutOrganizationPseudonymizationExportInput is the input of putOrganizationPseudonymizationExport.
+type PutOrganizationPseudonymizationExportInput struct {
+	Organization string // path
+	Body         PseudonymizationOrganizationExportPut
+}
+
+// DeleteOrganizationPseudonymizationExportInput is the input of deleteOrganizationPseudonymizationExport.
+type DeleteOrganizationPseudonymizationExportInput struct {
+	Organization string // path
 }
 
 // ReactivateOrganizationInput is the input of reactivateOrganization.
@@ -14548,6 +14650,12 @@ type LlmGatewayServer interface {
 
 // PseudonymizationServer is implemented by the handlers of the operations that pseudonymization owns: one method per operation.
 type PseudonymizationServer interface {
+	// GetOrganizationPseudonymizationExport: GET /v1/organizations/{organization}/pseudonymization/export. Read where the organization's tenants export the text of protected calls
+	GetOrganizationPseudonymizationExport(ctx context.Context, in GetOrganizationPseudonymizationExportInput) (*PseudonymizationOrganizationExport, error)
+	// PutOrganizationPseudonymizationExport: PUT /v1/organizations/{organization}/pseudonymization/export. Set the destination of the text export for the organization's tenants
+	PutOrganizationPseudonymizationExport(ctx context.Context, in PutOrganizationPseudonymizationExportInput) (*PseudonymizationOrganizationExport, error)
+	// DeleteOrganizationPseudonymizationExport: DELETE /v1/organizations/{organization}/pseudonymization/export. Remove the destination of the text export of the organization
+	DeleteOrganizationPseudonymizationExport(ctx context.Context, in DeleteOrganizationPseudonymizationExportInput) (*PseudonymizationOrganizationExport, error)
 	// GetAccountPolicy: GET /v1/tenants/{tenant}/pseudonymization/accounts/{service_account}. Read the binding of a service account and the policy that applies to it
 	GetAccountPolicy(ctx context.Context, in GetAccountPolicyInput) (*AccountPolicy, error)
 	// SetAccountPolicy: PUT /v1/tenants/{tenant}/pseudonymization/accounts/{service_account}. Bind a service account to a policy or exempt it
@@ -23477,6 +23585,56 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 // PseudonymizationRoutes returns the routes of the operations that pseudonymization owns, over their server.
 func PseudonymizationRoutes(s PseudonymizationServer) Routes {
 	return Routes{owner: "pseudonymization", fns: map[string]routeFunc{
+		"getOrganizationPseudonymizationExport": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationPseudonymizationExportInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationPseudonymizationExport(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"putOrganizationPseudonymizationExport": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in PutOrganizationPseudonymizationExportInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPseudonymizationOrganizationExportPut, nestedPseudonymizationOrganizationExportPut, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.PutOrganizationPseudonymizationExport(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteOrganizationPseudonymizationExport": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteOrganizationPseudonymizationExportInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteOrganizationPseudonymizationExport(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
 		"getAccountPolicy": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in GetAccountPolicyInput
 			in.Tenant = params["tenant"]
@@ -24775,6 +24933,36 @@ func (c *Client) ListOrganizationPlatformLimits(ctx context.Context, in ListOrga
 	}
 	var out PlatformLimitList
 	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/platform-limits", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetOrganizationPseudonymizationExport calls GET /v1/organizations/{organization}/pseudonymization/export. Read where the organization's tenants export the text of protected calls
+func (c *Client) GetOrganizationPseudonymizationExport(ctx context.Context, in GetOrganizationPseudonymizationExportInput) (*PseudonymizationOrganizationExport, error) {
+	q := url.Values{}
+	var out PseudonymizationOrganizationExport
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/pseudonymization/export", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PutOrganizationPseudonymizationExport calls PUT /v1/organizations/{organization}/pseudonymization/export. Set the destination of the text export for the organization's tenants
+func (c *Client) PutOrganizationPseudonymizationExport(ctx context.Context, in PutOrganizationPseudonymizationExportInput) (*PseudonymizationOrganizationExport, error) {
+	q := url.Values{}
+	var out PseudonymizationOrganizationExport
+	if err := c.do(ctx, "PUT", "/v1/organizations/"+url.PathEscape(in.Organization)+"/pseudonymization/export", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteOrganizationPseudonymizationExport calls DELETE /v1/organizations/{organization}/pseudonymization/export. Remove the destination of the text export of the organization
+func (c *Client) DeleteOrganizationPseudonymizationExport(ctx context.Context, in DeleteOrganizationPseudonymizationExportInput) (*PseudonymizationOrganizationExport, error) {
+	q := url.Values{}
+	var out PseudonymizationOrganizationExport
+	if err := c.do(ctx, "DELETE", "/v1/organizations/"+url.PathEscape(in.Organization)+"/pseudonymization/export", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

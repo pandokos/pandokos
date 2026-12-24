@@ -170,6 +170,16 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				},
 				"pandokos_worker": {"SELECT"},
 			},
+			"pseudonymization_organization_export": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin": {
+					"DELETE",
+					"INSERT(endpoint,headers_set,id,organization_id)",
+					"SELECT",
+					"UPDATE(endpoint,headers_set,updated_at)",
+				},
+				"pandokos_worker": {"SELECT"},
+			},
 			"connection_service_account": {
 				"pandokos_gateway": {"SELECT"},
 				"pandokos_admin":   {"DELETE", "INSERT(connection_id,service_account_id,tenant_id)", "SELECT"},
@@ -538,8 +548,13 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			},
 			"pseudonymization_settings": {
 				"pandokos_gateway": {"INSERT", "SELECT", "UPDATE(scopes,updated_at)"},
-				"pandokos_admin":   {"INSERT", "SELECT", "UPDATE(default_restore,default_similar_words,name_key_version,scopes,unused_retention_days,updated_at)"},
-				"pandokos_worker":  {"DELETE", "SELECT"},
+				"pandokos_admin": {
+					"INSERT",
+					// Not the sealed headers of the text export.
+					"SELECT(default_restore,default_similar_words,export_enabled,export_endpoint,export_headers_key_version,name_key_version,scopes,tenant_id,unused_retention_days,updated_at)",
+					"UPDATE(default_restore,default_similar_words,export_enabled,export_endpoint,export_headers,export_headers_key_version,name_key_version,scopes,unused_retention_days,updated_at)",
+				},
+				"pandokos_worker": {"DELETE", "SELECT"},
 			},
 			"pseudonymization_scope": {
 				"pandokos_gateway": {"INSERT", "SELECT", "UPDATE(entries,name,name_lookup,people,version)"},
@@ -973,6 +988,18 @@ SELECT s.organization_id, s.id, 'a-' || substr(md5(random()::text), 1, 12), 'htt
 				Access: map[string]string{"admin/organization": "SIUD", "worker/organization": "S"},
 			},
 			{
+				// Listed after organization_secret: the destination is under the id of its secret's record.
+				Table: "pseudonymization_organization_export",
+				Insert: `WITH s AS (INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version)
+           VALUES ($1::uuid, gen_random_uuid(), 'fixture/secret', decode(repeat('00', 40), 'hex'), 1) RETURNING organization_id, id)
+INSERT INTO pandokos.pseudonymization_organization_export (organization_id, id, endpoint, headers_set)
+SELECT s.organization_id, s.id, 'https://collector.example.test', false FROM s ON CONFLICT (organization_id) DO NOTHING
+RETURNING organization_id::text`,
+				Key:    "organization_id",
+				Update: `headers_set = true`,
+				Access: map[string]string{"admin/organization": "SIUD", "worker/organization": "S", "gateway/tenant": "S", "admin/tenant": "S"},
+			},
+			{
 				Table: "organization_user_identity",
 				Insert: `WITH u AS (INSERT INTO pandokos.app_user (sign_in) VALUES ('oidc') RETURNING id),
  o AS (INSERT INTO pandokos.organization_user (organization_id, user_id) SELECT $1::uuid, u.id FROM u RETURNING user_id)
@@ -1068,6 +1095,7 @@ ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id::text`,
 			"tenant_oauth_applications", "tenant_oauth_application", "oauth_application_client",
 			"connection_consent_record", "connection_grant_revoke", "connection_revocation_take", "connection_revocation_finish", "connection_hygiene",
 			"organization_oauth_application_connections",
+			"pseudonymization_organization_export_changed",
 			"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention",
 			"cell_other_tenants", "cell_organization_of", "cell_organization_holds", "cell_outside_organization",
 			"organization_signin_user", "organization_signin_adopt_users",

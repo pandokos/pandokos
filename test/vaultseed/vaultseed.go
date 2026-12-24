@@ -132,6 +132,8 @@ type Vault struct {
 	Bound, Exempt, Policy string
 	// Values are the personal values that were planted, the terms of the policies among them.
 	Values []personal.Value
+	// Header is the value of the header stored for the destination of the tenant's text export, a secret.
+	Header string
 	run    CLI
 	tb     testing.TB
 }
@@ -253,6 +255,29 @@ func (v *Vault) account(name string) string {
 	return a.ID
 }
 
+// Destination is where the tenants of Build export the text of their protected calls; nothing is called there.
+const Destination = "https://collector.example.test"
+
+// OrganizationTable is the table of the module that is the organization's, not a tenant's.
+const OrganizationTable = "pseudonymization_organization_export"
+
+// TenantTables are Tables but the organization's.
+func TenantTables(tb testing.TB) []string {
+	tb.Helper()
+	return slices.DeleteFunc(slices.Clone(Tables(tb)), func(t string) bool { return t == OrganizationTable })
+}
+
+// SetOrganizationExport gives the organization a destination with a header, by the key of its administrator, and
+// returns the value of the header.
+func SetOrganizationExport(tb testing.TB, run CLI, key, organization string) string {
+	tb.Helper()
+	v := &Vault{tb: tb}
+	header := Word("Zo")
+	run(key, "organization", "pseudonymization-export", "set", "--organization", organization, "--file",
+		v.file(map[string]any{"endpoint": Destination + "/organization", "headers": map[string]string{"X-Key": header}}))
+	return header
+}
+
 // Build gives the tenant of the key file admin a vault of every shape: a declared person, a retired scope and its
 // successor, a similar word, an entry of kind text, a scope erased whole and an erased value (so that the counter is
 // past every entry), two policies with content, a bound account, an exempt one and the settings.
@@ -283,7 +308,9 @@ func Build(tb testing.TB, run CLI, rec *Recognizer, tenantID, admin string) *Vau
 	add(personal.Email, email)
 	add(personal.Term, term, otherTerm)
 
-	v.run(admin, "pseudonymization", "settings", "update", "--tenant", tenantID, "--file", v.file(map[string]any{"unused_retention_days": 3650}))
+	v.Header = Word("Zh")
+	v.run(admin, "pseudonymization", "settings", "update", "--tenant", tenantID, "--file", v.file(map[string]any{"unused_retention_days": 3650,
+		"export_enabled": true, "export_endpoint": Destination, "export_headers": map[string]string{"Authorization": v.Header}}))
 	for name, t := range map[string]string{v.Policy: term, "second": otherTerm} {
 		v.run(admin, "pseudonymization", "policy", "apply", "--tenant", tenantID, "--file", v.file(map[string]any{
 			"name": name, "terms": []map[string]any{{"label": "PROJECT", "values": []string{t}}}}))

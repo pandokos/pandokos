@@ -72,6 +72,9 @@ func exercise(t *testing.T, r *rig) {
 	r.m.ObservePseudonymizationCall(telemetry.PseudonymizationCall{State: "protected", Stream: true, ValuesProtected: 1, Restored: 1,
 		Record: "written", Held: 1, StreamError: true})
 	r.m.PseudonymizationRecognizerCache(1, 1)
+	// M109 and M110: the export of the text of protected calls.
+	r.m.ObservePseudonymizationExport("", 1)
+	r.m.ObservePseudonymizationExport("full", 1)
 	// M84 to M87: the brokered calls (sprint 15.2).
 	r.m.ObserveBrokerCall(telemetry.BrokerCall{Method: "GET", Outcome: "pandokos_error", ErrorCode: "forbidden", Echoes: 1, Duration: time.Millisecond})
 	r.m.BrokerActive(1)

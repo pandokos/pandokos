@@ -1217,3 +1217,12 @@ is about 300 bytes; a content of 2,000 terms about 60 KB; a tenant has at most 5
 
 Writes of policies and bindings, and the import of an organization that carries any, wait for the declared upgrade to
 schema 43.
+
+## 36. Migration 0044: the export of the text of protected calls
+
+`0044_pseudonymization_export` (`pseudonymization`) declares `compatible-from 38`; the schema is 44. It adds four
+columns to `pseudonymization_settings` (the export off by default), the table
+`pseudonymization_organization_export` with forced row-level security (one destination for each organization; its
+headers are a secret of the organization), and triggers that notify `pandokos_cache`. `pandokos_admin` loses the
+right to select the sealed headers of a tenant; `pandokos_gateway` reads them. The writes wait for the declared
+upgrade to schema 44.

@@ -789,6 +789,23 @@ func (f *fixt) steps(t *testing.T) []step {
 				return []auditRow{f.orgActor(auditRow{Action: "organization_oauth_application.delete", ResourceType: "organization_oauth_application", ResourceID: appID, RequestID: rid(r),
 					Detail: auditedApplication()}, w.org.ID, w.org.AdminKeyID)}
 			}},
+		{"putOrganizationPseudonymizationExport",
+			func() *apitest.Response {
+				return w.api.Do(t, "PUT", "/v1/organizations/"+w.org.ID+"/pseudonymization/export", w.org.AdminKey,
+					map[string]any{"endpoint": "https://collector.example.test/audited"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "organization_pseudonymization_export.update", ResourceType: "organization_pseudonymization_export",
+					ResourceID: w.org.ID, RequestID: rid(r), Detail: map[string]any{"endpoint_host": map[string]any{"from": nil, "to": "collector.example.test"}}}, w.org.ID, w.org.AdminKeyID)}
+			}},
+		{"deleteOrganizationPseudonymizationExport",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/organizations/"+w.org.ID+"/pseudonymization/export", w.org.AdminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "organization_pseudonymization_export.delete", ResourceType: "organization_pseudonymization_export",
+					ResourceID: w.org.ID, RequestID: rid(r), Detail: map[string]any{"endpoint_host": "collector.example.test"}}, w.org.ID, w.org.AdminKeyID)}
+			}},
 		{"suspendOrganization",
 			func() *apitest.Response {
 				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/suspend", w.platform, map[string]any{"reason": "unpaid"}, nil)
@@ -1144,6 +1161,7 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		// The tenant of the fixture is active: it has no deletion (404), and no log kept for a deleted tenant (409).
 		// The webhook and the sign-in provider of the steps are deleted by them (404).
 		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404, "getOrganizationSigninProvider": 404, "getOrganizationOAuthApplication": 404,
+			"getOrganizationPseudonymizationExport":       404,
 			"listOrganizationOAuthApplicationConnections": 404,
 			// The fixture has no policy of pseudonymization.
 			"getPolicy": 404, "getPolicyContent": 404}[op.ID]
@@ -1251,6 +1269,9 @@ func TestAuditIsAtomic(t *testing.T) {
 	if r := w.org.Do(t, "PUT", "/oauth-applications/atomic-app", map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
 		"token_url": "https://auth.example.test/token", "client_id": "pandokos", "client_secret": strings.Repeat("c", 24)}, nil); r.Status != 200 {
 		t.Fatalf("the atomic application: %d %s", r.Status, r.Body)
+	}
+	if r := w.org.Do(t, "PUT", "/pseudonymization/export", map[string]any{"endpoint": "https://collector.example.test"}, nil); r.Status != 200 {
+		t.Fatalf("the atomic destination of the export: %d %s", r.Status, r.Body)
 	}
 	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", f.w.adminKey, map[string]any{"name": "atomic-conn", "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil); r.Status != 201 {
 		t.Fatalf("creating the connection: %d %s", r.Status, r.Body)
@@ -1360,6 +1381,12 @@ func TestAuditIsAtomic(t *testing.T) {
 		"putOrganizationOAuthApplication": func() *apitest.Response {
 			return w.org.Do(t, "PUT", "/oauth-applications/atomic-app", map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
 				"token_url": "https://auth.example.test/token", "client_id": "pandokos", "description": "changed"}, nil)
+		},
+		"putOrganizationPseudonymizationExport": func() *apitest.Response {
+			return w.org.Do(t, "PUT", "/pseudonymization/export", map[string]any{"endpoint": "https://other.example.test"}, nil)
+		},
+		"deleteOrganizationPseudonymizationExport": func() *apitest.Response {
+			return w.org.Do(t, "DELETE", "/pseudonymization/export", nil, nil)
 		},
 		"startConnectionConsent": func() *apitest.Response {
 			return api.Do(t, "POST", "/v1/tenants/"+tid+"/connections/atomic-consent/consent", f.w.adminKey, nil, nil)

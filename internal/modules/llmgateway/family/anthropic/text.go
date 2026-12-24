@@ -17,6 +17,10 @@ type (
 
 var word = family.Word()
 
+// apart is a value whose texts are not exported: a file name, or something of a tool server or of a tool the
+// provider runs. They are protected as any other text. Reasoning is not among the texts at all.
+var apart = family.NotExported
+
 // block makes the row of a block: its type and its cache mark are structure.
 func block(m rows) *family.Rule { return family.Object(with(m)) }
 
@@ -82,18 +86,18 @@ func messagesTable() family.Table {
 		"file":    family.Unreadable(words("file_id")),
 	}
 
-	blocks["text"] = block(rows{"text": family.Str(), "citations": family.List(family.Typed(citations))})
+	blocks["text"] = block(rows{"text": family.Str(), "citations": apart(family.List(family.Typed(citations)))})
 	blocks["image"] = unreadable(rows{"source": family.Definition()})
 	blocks["document"] = block(rows{
-		"title": family.Str(), "context": family.Str(), "citations": family.Definition(),
+		"title": apart(family.Str()), "context": family.Str(), "citations": family.Definition(),
 		"source": family.Typed(sources),
 	})
 	blocks["search_result"] = block(rows{
 		"source": family.Str(), "title": family.Str(), "content": content, "citations": family.Definition(),
 	})
-	blocks["browser_state"] = block(rows{"tabs": family.List(family.Object(rows{
+	blocks["browser_state"] = apart(block(rows{"tabs": family.List(family.Object(rows{
 		"title": family.Str(), "url": family.Str(), "tab_id": word,
-	}))})
+	}))}))
 	blocks["container_upload"] = unreadable(rows{"file_id": word})
 
 	// Reasoning is never changed.
@@ -106,16 +110,16 @@ func messagesTable() family.Table {
 		with(rows{"signature": word, "encrypted_content": word}))
 
 	blocks["tool_use"] = toolCall(nil)
-	blocks["server_tool_use"] = toolCall(nil)
-	blocks["mcp_tool_use"] = toolCall(rows{"server_name": word})
+	blocks["server_tool_use"] = apart(toolCall(nil))
+	blocks["mcp_tool_use"] = apart(toolCall(rows{"server_name": word}))
 	blocks["tool_result"] = toolResult(content)
-	blocks["mcp_tool_result"] = toolResult(content)
+	blocks["mcp_tool_result"] = apart(toolResult(content))
 	for _, kind := range []string{
 		"web_search_tool_result", "web_fetch_tool_result", "code_execution_tool_result",
 		"bash_code_execution_tool_result", "text_editor_code_execution_tool_result", "tool_search_tool_result",
 		"advisor_tool_result",
 	} {
-		blocks[kind] = toolResult(result)
+		blocks[kind] = apart(toolResult(result))
 	}
 
 	blocks["tool_reference"] = block(rows{"tool_name": word})

@@ -65,6 +65,7 @@ type Options struct {
 	Metrics                Metrics                   // optional: nil records nothing
 	DefaultOutputTokens    int64                     // output tokens reserved per choice when the caller sets no limit; positive
 	Pseudonymizer          Pseudonymizer             // required: never absent by accident
+	Exporter               TextExporter              // optional: nil exports the text of no call
 	Now                    func() time.Time          // optional: the clock of the start of a request (default time.Now); a seam for tests
 }
 
@@ -88,6 +89,7 @@ type Handler struct {
 	propagate   bool
 	limits      Limits
 	metrics     Metrics
+	exporter    TextExporter
 	defaultOut  int64
 	now         func() time.Time // Options.Now
 	protector   Pseudonymizer    // Options.Pseudonymizer
@@ -167,6 +169,7 @@ func New(o Options) (*Handler, error) {
 		metrics:     o.Metrics,
 		defaultOut:  o.DefaultOutputTokens,
 		protector:   o.Pseudonymizer,
+		exporter:    o.Exporter,
 	}
 	h.proxy = h.newProxy(&classTransport{public: o.Public, private: o.Private})
 	return h, nil
@@ -260,9 +263,13 @@ type reqState struct {
 	protectionReason string
 	protectionReport ProtectionReport // as it was when the call ended
 	protectionEnded  bool
-	unaudited        bool // the record of a restoration could not be written
-	sentBytes        int  // of the body forwarded, when it is not the caller's
-	beginTime        time.Duration
+
+	callerSpan  trace.SpanContext   // of the caller's traceparent
+	export      *ExportedCall       // the copy of the text; nil when none is made
+	answerTexts *family.AnswerTexts // what is kept of the answer for the copy
+	unaudited   bool                // the record of a restoration could not be written
+	sentBytes   int                 // of the body forwarded, when it is not the caller's
+	beginTime   time.Duration
 }
 
 func stateOf(ctx context.Context) *reqState {
@@ -563,6 +570,7 @@ func (h *Handler) authenticate(r *http.Request, st *reqState) bool {
 	metadataHeader(st.sw.Header(), st.metadataDropped)
 	st.recordID = usage.NewID(st.start)
 	ctx := h.propagator.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+	st.callerSpan = callerSpanOf(trace.SpanContextFromContext(ctx))
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
@@ -678,6 +686,7 @@ func (h *Handler) finish(st *reqState, rec any) {
 	}
 	// What was restored is recorded before the usage of the call.
 	_ = h.endProtection(st, st.delivered && st.errCode == "")
+	h.sendExport(st)
 	if st.admitted {
 		h.finishRecord(st, outcome)
 	}

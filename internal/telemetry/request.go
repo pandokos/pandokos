@@ -281,6 +281,7 @@ type instruments struct {
 
 	gatewayCalls, gatewayRefusals, gatewayValues, gatewayTokens metric.Int64Counter
 	gatewayRecords, gatewayCache, gatewayStreamErrors           metric.Int64Counter
+	exportCalls, exportDropped                                  metric.Int64Counter
 	gatewayBegin, gatewayHeld                                   metric.Float64Histogram
 
 	mu   sync.RWMutex
@@ -345,6 +346,8 @@ func newInstruments(k *maker) *instruments {
 	in.gatewayCache = k.int64Counter(nameGatewayCache)
 	in.gatewayHeld = k.float64Histogram(nameGatewayHeld)
 	in.gatewayStreamErrors = k.int64Counter(nameGatewayStreamErrors)
+	in.exportCalls = k.int64Counter(nameExportCalls)
+	in.exportDropped = k.int64Counter(nameExportDropped)
 	return in
 }
 

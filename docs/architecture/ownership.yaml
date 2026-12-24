@@ -87,6 +87,7 @@ packages:
   pseudonymization:
     - internal/modules/pseudonymization
     - internal/modules/pseudonymization/canon
+    - internal/modules/pseudonymization/destination
     - internal/modules/pseudonymization/detect
     - internal/modules/pseudonymization/jsontext
     - internal/modules/pseudonymization/migrations
@@ -97,6 +98,7 @@ packages:
     - internal/modules/pseudonymization/policy
     - internal/modules/pseudonymization/psadmin
     - internal/modules/pseudonymization/psdeclare
+    - internal/modules/pseudonymization/psexport
     - internal/modules/pseudonymization/psgateway
     - internal/modules/pseudonymization/psstore
     - internal/modules/pseudonymization/queries
@@ -222,6 +224,7 @@ tables:
     - pseudonymization_counter
     - pseudonymization_entry
     - pseudonymization_exempt_day
+    - pseudonymization_organization_export
     - pseudonymization_person
     - pseudonymization_person_entry
     - pseudonymization_policy

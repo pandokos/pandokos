@@ -128,6 +128,9 @@ func TestMoveOfASealedVault(t *testing.T) {
 	}
 	ctx := ctxFor(t)
 	for _, tb := range part.Tables {
+		if tb.Class == move.ClassExcluded {
+			continue // no statement: a copy of an empty one may wait for ever
+		}
 		var buf bytes.Buffer
 		for i, db := range []*dbtest.Database{d, dst} {
 			tx, err := db.Super(t).Begin(ctx)

@@ -522,6 +522,7 @@ do not.
 | `listScopes` | `GET .../pseudonymization/scopes` | `pseudonymization:manage` |
 | `getPseudonymizationSettings` | `GET .../pseudonymization/settings` | `pseudonymization:manage` |
 | `updatePseudonymizationSettings` | `PATCH .../pseudonymization/settings` | `pseudonymization:manage` |
+| `getOrganizationPseudonymizationExport`, `putOrganizationPseudonymizationExport`, `deleteOrganizationPseudonymizationExport` | `GET`, `PUT`, `DELETE /v1/organizations/{organization}/pseudonymization/export` | `organization_pseudonymization:manage` |
 | `listPolicies` | `GET .../pseudonymization/policies` | `pseudonymization_policy:read` |
 | `getPolicy` | `GET .../pseudonymization/policies/{policy}` | `pseudonymization_policy:read` |
 | `getPolicyContent` | `GET .../pseudonymization/policies/{policy}/content` | `pseudonymization_policy:write` |
@@ -539,6 +540,14 @@ clear; the body names 1 to 100 scopes in `scopes`, or is `{}` for every scope. A
 
 `listScopes`, `listPolicies` and `listPolicyBindings` take `limit` and `cursor`; the cursor is the `next_cursor`
 of the page before, and is left out for the first page.
+
+The settings of a tenant also hold the export of the text of protected calls over OTLP/HTTP: `export_enabled`
+(off until written on), `export_endpoint` (the base address of the collector, `/v1/traces` is appended) and
+`export_headers`. The headers are secrets: they are sealed, never returned, and written again whenever the
+address changes (`export_headers_set` says whether some are stored). The address is `https` on a public
+address, or on a host of `events.webhook.private_hosts`, with no user info, query or fragment. An organization
+can set one destination for its tenants: a tenant with no address of its own uses it, and each tenant still
+turns the export on. Writing these waits for schema 44.
 
 A change of a policy or of a binding that protects less than what it replaces needs
 `pseudonymization_policy:weaken` too, and is otherwise refused with `weakening_refused`. Only the content of a
@@ -567,6 +576,7 @@ commands that return a generated password print it once on standard output, or w
 | Command | Operation |
 |---|---|
 | `whoami` | `getMe` |
+| `organization pseudonymization-export get`, `set` (`--file`, default standard input), `delete` (`--organization` defaults to the key's own) | `getOrganizationPseudonymizationExport`, `putOrganizationPseudonymizationExport`, `deleteOrganizationPseudonymizationExport` |
 | `tenant list`, `create` (`--organization` required, `--time-zone`, `--external-reference`, `--admin-name`, `--admin-key-expires-at`), `get` (shows `active_currency`, `active_currency_in_force`, `active_currency_effective_from`), `suspend` and `reactivate` (`--reason` required) | `listTenants`, `createOrganizationTenant`, `getTenant`, `suspendTenant`, `reactivateTenant` |
 | `tenant list`, `get`, `suspend`, `reactivate`, `delete`, `deletion get`, `deletion cancel` with the key of an organization (`--organization` defaults to its own) | `listOrganizationTenants`, `getOrganizationTenant`, `suspendOrganizationTenant`, `reactivateOrganizationTenant`, `requestOrganizationTenantDeletion`, `getOrganizationTenantDeletion`, `cancelOrganizationTenantDeletion` |
 | `organization key list`, `create` (`--service-account` required, `--key-out`), `revoke`; `organization audit list`, `head`, `export`; `organization get` with the key of an organization | `listOrganizationKeys`, `createOrganizationKey`, `revokeOrganizationKey`, `listOrganizationAuditEvents`, `getOrganizationAuditHead`, `exportOrganizationAudit`, `getOwnOrganization` |
