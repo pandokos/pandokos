@@ -213,7 +213,7 @@ func TestRoles(t *testing.T) {
 		authz.TenantSupportOpen, authz.TenantSupportRead, authz.PlatformAuditRead, authz.TenantDelete, authz.KEKRead, authz.PlatformEventRead,
 		authz.OrganizationDelete, authz.OrganizationSuspend, authz.OrganizationWrite, authz.PlatformOrganizationRead, authz.KEKRotate,
 		"tenant_connection:read", "tenant_connection:revoke"}
-	tenantAll := []string{psperm.Protect, psperm.Restore, psperm.Manage, authz.IdentityRead, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.MemberRead, authz.MemberWrite, authz.VirtualKeyRead, authz.VirtualKeyWrite, authz.VirtualKeyRevoke, perm.ModelInvoke,
+	tenantAll := []string{psperm.Protect, psperm.Restore, psperm.Manage, psperm.PolicyRead, psperm.PolicyWrite, psperm.PolicyWeaken, authz.IdentityRead, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.MemberRead, authz.MemberWrite, authz.VirtualKeyRead, authz.VirtualKeyWrite, authz.VirtualKeyRevoke, perm.ModelInvoke,
 		perm.CredentialRead, perm.CredentialWrite, perm.CredentialRotate, perm.CredentialDelete, perm.CredentialUse, perm.ModelRead, perm.ModelRestrict, perm.UsageRead,
 		authz.TokenIssuerRead, authz.SubjectMappingRead, authz.SubjectMappingWrite, authz.SubjectMappingDelete, perm.LimitRead, perm.LimitWrite, perm.LimitDelete,
 		perm.PriceListRead, perm.PriceListWrite, perm.PriceListDelete,

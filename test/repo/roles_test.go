@@ -186,6 +186,8 @@ func TestNoDecisionByRoleName(t *testing.T) {
 		"internal/modules/llmgateway/perm/perm.go": {"RoleCredentialManager": true, "RoleUsageViewer": true, "RoleAuditor": true, "RoleDeveloper": true, "RoleInference": true, "RolePlatformAuditor": true, "RoleOrganizationBilling": true},
 		// The broker's permissions do the same (sprint 15.1, section 5.6).
 		"internal/modules/credentialbroker/perm/perm.go": {"RoleCredentialManager": true, "RoleAuditor": true, "RoleDeveloper": true, "RoleInference": true, "RolePlatformAuditor": true},
+		// The permissions of pseudonymization name the auditor, which reads the policies (sprint 16.3).
+		"internal/modules/pseudonymization/perm/perm.go": {"RoleAuditor": true},
 	}
 	fset := token.NewFileSet()
 	seen := 0
