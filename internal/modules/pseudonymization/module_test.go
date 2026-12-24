@@ -18,8 +18,8 @@ import (
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// TestModule is T-2013: the module's name, eight tables, six permissions, one role and two migrations; no event
-// type, section or export kind; it is in the ownership map; neither of it and another module imports the other.
+// TestModule is T-2013: the module's name, eight tables, six permissions, one role and two migrations, one section;
+// no event type or export kind; it is in the ownership map; neither of it and another module imports the other.
 func TestModule(t *testing.T) {
 	var m module.Module
 	for _, x := range composition.Declared() {
@@ -63,8 +63,11 @@ func TestModule(t *testing.T) {
 		t.Errorf("role %s: scope %s, members %v, owner %q, permissions %v", r.Name, r.Scope, r.Members, r.Owner, r.Permissions)
 	}
 
-	if len(m.EventTypes()) != 0 || len(m.Sections()) != 0 || len(m.ExportKinds()) != 0 {
-		t.Error("the module declares an event type, a section or an export kind")
+	if len(m.EventTypes()) != 0 || len(m.ExportKinds()) != 0 {
+		t.Error("the module declares an event type or an export kind")
+	}
+	if s := m.Sections(); len(s) != 1 || s[0].Key != "pseudonymization" || s[0].Order != 120 {
+		t.Errorf("%d sections, want the member pseudonymization", len(s))
 	}
 	f := m.Migrations()
 	if f == nil {

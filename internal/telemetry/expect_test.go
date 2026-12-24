@@ -125,6 +125,8 @@ var wantCatalogue = []want{
 	{"M96", "pandokos.pseudonymization.tokens", "C", "{token}", []string{"pandokos.pseudonymization.token"}, "pandokos_pseudonymization_tokens_total"},
 	{"M97", "pandokos.pseudonymization.lock.wait", "H", "s", nil, "pandokos_pseudonymization_lock_wait_seconds"},
 	{"M98", "pandokos.pseudonymization.retention.entries", "C", "{entry}", nil, "pandokos_pseudonymization_retention_entries_total"},
+	// Sprint 16.3 (T-2010): what the stages of protect find.
+	{"M99", "pandokos.pseudonymization.findings", "C", "{finding}", []string{"pandokos.pseudonymization.stage"}, "pandokos_pseudonymization_findings_total"},
 }
 
 // wantByName indexes wantCatalogue.

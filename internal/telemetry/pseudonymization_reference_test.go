@@ -88,3 +88,58 @@ func TestPseudonymizationInTheReferences(t *testing.T) {
 		}
 	}
 }
+
+// TestPseudonymizationPoliciesInTheReferences is T-2010: M99 is in the metrics reference with the closed values of its
+// attribute and names no tenant, and the two lines of the policies are in the log reference with their level and
+// fields.
+func TestPseudonymizationPoliciesInTheReferences(t *testing.T) {
+	row := metricsRows(t)["pandokos.pseudonymization.findings"]
+	if len(row) < 3 || row[1] != "M99" || row[2] != "C" || strings.Contains(strings.Join(row, " "), "tenant") {
+		t.Errorf("docs/reference/metrics.md: the row of the findings is %v", row)
+	}
+	read := func(name string) string {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "docs", "reference", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	passage := ""
+	for _, line := range strings.Split(read("metrics.md"), "\n") {
+		if strings.HasPrefix(line, "| `pandokos.pseudonymization.stage`") {
+			passage = line
+		}
+	}
+	for _, v := range []string{"known", "pattern", "custom", "term", "recognizer", "allowed", "ordinary_left"} {
+		if !strings.Contains(passage, "`"+v+"`") {
+			t.Errorf("docs/reference/metrics.md does not list %q as a stage", v)
+		}
+	}
+	logs := read("logs.md")
+	for message, want := range map[string]struct {
+		level  string
+		fields []string
+	}{
+		"pseudonymization policy unusable": {"error", []string{"request_id", "cause"}},
+		"pseudonymization policy weakened": {"info", []string{"request_id", "operation", "weakened"}},
+	} {
+		at := regexp.MustCompile("(?m)^### `" + regexp.QuoteMeta(message) + "`\\s*$").FindStringIndex(logs)
+		if at == nil {
+			t.Errorf("docs/reference/logs.md has no row of %q", message)
+			continue
+		}
+		section := logs[at[1]:]
+		if i := strings.Index(section, "\n### "); i >= 0 {
+			section = section[:i]
+		}
+		if !strings.Contains(section, "Level: "+want.level) {
+			t.Errorf("%q: not %s", message, want.level)
+		}
+		for _, f := range want.fields {
+			if !regexp.MustCompile("(?m)^Fields:.*`" + f + "`").MatchString(section) {
+				t.Errorf("%q: no field %s", message, f)
+			}
+		}
+	}
+}
