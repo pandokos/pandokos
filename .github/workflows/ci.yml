@@ -649,8 +649,8 @@ jobs:
         env:
           PANDOKOS_TEST_IMAGE: pandokos:ci
       - name: Compose quick-start
-        # The override of the recognizer needs its image: the job recognizer runs that test.
-        run: go test -tags compose -count=1 -timeout 25m -skip '^TestReplicas|^TestRecognizerOverride$' ./test/compose/
+        # The tests of the recognizer need its image: the job recognizer runs them.
+        run: go test -tags compose -count=1 -timeout 25m -skip '^TestReplicas|^TestRecognizer' ./test/compose/
         env:
           PANDOKOS_TEST_IMAGE: pandokos:ci
       - name: Compose replicas
@@ -770,9 +770,9 @@ jobs:
           TESTS: ${{ matrix.tests }}
           PANDOKOS_TEST_IMAGE: pandokos:ci
           PANDOKOS_TEST_RECOGNIZER_IMAGE: pandokos-recognizer:ci
-      - name: Compose override of the recognizer
+      - name: Compose tests of the recognizer
         if: matrix.group == 'image'
-        run: go test -tags compose -count=1 -timeout 15m -run '^TestRecognizerOverride$' ./test/compose/
+        run: go test -tags compose -count=1 -timeout 15m -run '^TestRecognizer' ./test/compose/
         env:
           PANDOKOS_TEST_IMAGE: pandokos:ci
           PANDOKOS_TEST_RECOGNIZER_IMAGE: pandokos-recognizer:ci
