@@ -871,16 +871,16 @@ cost of S-1 (in process), accepted with the proposal, and is written in ADR 0105
 
 ## 9. Upgrade
 
-Migrations 0042 to 0044 only add (grants, triggers, two columns of the policy with defaults `all` and `false`,
+Migrations 0040, 0043 and 0044 only add (grants, triggers, two columns of the policy with defaults `all` and `true`,
 two functions, five nullable columns of the usage record, the export settings). The previous release reads and
 writes the same rows.
 
 **The gate.** 16.3 built two (`psadmin/psadmin.go`): the operations on the vault wait for the declared upgrade to
-schema 40 (`gateSchema`, `:33`), and **the writes of policies and bindings** for schema 41 (`policyGateSchema`,
+schema 41 (`gateSchema`, `:33`), and **the writes of policies and bindings** for schema 42 (`policyGateSchema`,
 `:38`); reading a policy waits for nothing. This sprint **raises `policyGateSchema` to 43**, the schema of 16.4a.
 So while a gateway that does not know the port can still run, no account can be bound, and no call can be served in
 clear by an old replica. `gateSchema` stays: the direct API writes no policy. The constant changes in the commit that
-adds migrations 0042 and 0043 (C1): before them no upgrade to 43 can be declared, and every write would be refused.
+adds migrations 0040 and 0043 (C1): before them no upgrade to 43 can be declared, and every write would be refused.
 
 **The import of an organization** is the other way a binding can arrive. The module's part of the move
 (`lifecycle.go:86`) gets a preflight: when the bundle holds policies or bindings, the destination must have a

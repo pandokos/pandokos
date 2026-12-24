@@ -239,6 +239,7 @@ A policy with `analyse: marked` looks only at the parts you mark. Send a code of
 call, in `X-Pandokos-Marker`, and write it around the parts:
 
 ```text
+X-Pandokos-Scope: contact-4711
 X-Pandokos-Marker: k7f3q9
 "content": "Riassumi: <<pandokos:k7f3q9:protect>>Anna, anna@example.com<<pandokos:k7f3q9:end>>"
 ```
