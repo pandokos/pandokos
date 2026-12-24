@@ -274,9 +274,10 @@ func holds(v reflect.Value, text string, seen map[uintptr]bool) bool {
 		return !v.IsNil() && holds(v.Elem(), text, seen)
 	case reflect.Struct:
 		for i := range v.NumField() {
-			// The writer and the contexts lead to the server's own buffers, which hold the request as it came.
+			// The writer and the contexts lead to the server's own buffers, which hold the request as it came; the
+			// handler and the provider's body lead to the connections, which other goroutines write.
 			switch v.Type().Field(i).Name {
-			case "protection", "protector", "sw", "callerCx", "outCx", "serverCx", "trailers":
+			case "protection", "protector", "sw", "callerCx", "outCx", "serverCx", "trailers", "h", "src":
 				continue
 			}
 			if holds(v.Field(i), text, seen) {

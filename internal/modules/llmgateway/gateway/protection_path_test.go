@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
@@ -124,6 +125,18 @@ func (o *seenObservations) Observe(x gateway.RequestObservation) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.all = append(o.all, x)
+}
+
+// written waits for the n observations, which are made after the request line, and writes them out.
+func (o *seenObservations) written(t *testing.T, n int) (out string) {
+	t.Helper()
+	testutil.Eventually(t, 5*time.Second, "the observation", func() bool {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		out = fmt.Sprintf("%+v", o.all)
+		return len(o.all) >= n
+	})
+	return out
 }
 
 // over builds a gateway with both families over a provider: "openai" and "anthropic", each with the model "m-1"
@@ -410,7 +423,7 @@ func TestCanaryOfTheOutputs(t *testing.T) {
 			outputs := map[string]string{
 				"log":              h.logs.String(),
 				"spans":            renderSpans(h.spans.Ended()),
-				"metrics":          fmt.Sprintf("%+v", metrics.all),
+				"metrics":          metrics.written(t, 1),
 				"usage record":     fmt.Sprintf("%+v", records),
 				"response headers": fmt.Sprintf("%v", got.header),
 			}
