@@ -215,10 +215,13 @@ type RegisterReport struct {
 	EntriesCreated int
 }
 
-// Key is the key of a value, to erase it in the other scopes of a group.
+// Key is the key of a value, to erase it in the other scopes of a group. A scope that keeps its values as the one of
+// the key does, which Mode says, looks for Key; any other derives its own from Shown, the value as it was opened.
 type Key struct {
 	Kind       canon.Kind
 	Label, Key string
+	Shown      string
+	Mode       canon.Mode
 }
 
 // Selector says what to erase: People, Values, Tokens or All. Keys are what Keys gave in the scopes of the group:
