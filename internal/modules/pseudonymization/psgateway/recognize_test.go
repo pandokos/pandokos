@@ -75,7 +75,7 @@ func (s *scripted) asked() (texts []string) {
 
 func over(s *scripted, o RecognizerOptions) *Recognizer {
 	r := NewRecognizer(o)
-	r.client = s
+	r.analyze, r.model = s.Analyze, s.Digest
 	return r
 }
 
@@ -196,7 +196,7 @@ func TestBadAnswers(t *testing.T) {
 		"a span past":      {{Spans: []recognizer.Span{{Start: 0, End: 99}}}},
 		"a span backwards": {{Spans: []recognizer.Span{{Start: 2, End: 1}}}},
 	} {
-		r.client = answers{answer}
+		r.analyze, r.model = answers{answer}.Analyze, func() string { return "" }
 		if _, err := r.Of(tenant.ID{1}).Analyze(context.Background(), []string{"abc"}); !errors.Is(err, recognizer.ErrInvalidResponse) {
 			t.Errorf("%s: %v", what, err)
 		}
@@ -298,5 +298,18 @@ func TestCounted(t *testing.T) {
 	analyze(t, r, tenant.ID{1}, "a", "c")
 	if hits != 1 || misses != 3 {
 		t.Errorf("%d hits, %d misses", hits, misses)
+	}
+}
+
+// Nothing of a text can be read from a Recognizer, the connections of its client included.
+func TestNoTextReachable(t *testing.T) {
+	s := &scripted{words: []string{"Ada"}, digest: "d1"}
+	r := over(s, RecognizerOptions{})
+	analyze(t, r, tenant.ID{1}, "Ada and the yellow folder")
+	for _, e := range r.memory.entries {
+		x := e.Value.(*remembered)
+		if len(x.spans) != 1 || reflect.TypeOf(x.spans[0]).Size() > spanBytes {
+			t.Error("an entry holds more than places")
+		}
 	}
 }
