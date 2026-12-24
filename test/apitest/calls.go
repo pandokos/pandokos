@@ -349,6 +349,8 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"scope": "a-scope", "people": []any{"a-person"}}
 	case "eraseValues":
 		body = map[string]any{"scope": cmp.Or(p.PseudonymizationScope, "a-scope"), "all": true}
+	case "exportVaultValues":
+		body = map[string]any{"scopes": []string{cmp.Or(p.PseudonymizationScope, "a-scope")}}
 	case "retireScope":
 		body = map[string]any{"scope": cmp.Or(p.PseudonymizationScope, "a-scope"), "into": "another-scope"}
 	case "configureScope", "describeScope":

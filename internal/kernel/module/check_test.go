@@ -150,6 +150,11 @@ func TestCheck(t *testing.T) {
 			`module: "alpha": export kind "two" has order 9001, which "one" has`,
 		},
 		{
+			"export option that is no word",
+			listOf(&fake{name: "alpha", kinds: []tenantexport.Kind{{Name: "thing", Order: 9001, Option: "The vault"}}}),
+			`module: "alpha": export kind "thing" has an option that is not a lower-case word`,
+		},
+		{
 			"move table twice",
 			listOf(&fake{name: "alpha", life: module.Lifecycle{Move: move.Part{Owner: "alpha", Tables: []move.Table{{Name: "x", Order: 9001}, {Name: "x", Order: 9002}}}}}),
 			`module: "alpha": move table "x" is declared twice`,

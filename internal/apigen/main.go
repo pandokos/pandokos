@@ -1008,8 +1008,9 @@ func (g *generator) operations() error {
 				return fail(errors.New("a 303 response is for a public GET"))
 			}
 			if info.output == "Stream" {
-				if m.method != "GET" || op.RequestBody != nil {
-					return fail(errors.New("a streamed answer is for a GET without a body"))
+				// A POST streams what it reads when what it reads is named in a body: a name that must not be in an address.
+				if (m.method != "GET" || op.RequestBody != nil) && (m.method != "POST" || op.RequestBody == nil) {
+					return fail(errors.New("a streamed answer is for a GET without a body or a POST with one"))
 				}
 				info.csv = g.streamsCSV(op)
 			}
@@ -1342,10 +1343,11 @@ func (g *generator) operations() error {
 				g.p("if in.Format == %s { accept = \"text/csv\" }", enumConst("ExportFormat", "csv"))
 				accept = "accept"
 			}
-			if o.method != http.MethodGet {
-				return fmt.Errorf("%s: a streamed answer is the answer of a GET", o.id)
+			if o.body != "" {
+				g.p("return c.doPostStream(ctx, %s, q, %s, %s)", expr, accept, bodyArg)
+			} else {
+				g.p("return c.doStream(ctx, %s, q, %s)", expr, accept)
 			}
-			g.p("return c.doStream(ctx, %s, q, %s)", expr, accept)
 			g.p("}\n")
 			continue
 		}

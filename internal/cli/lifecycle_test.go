@@ -309,6 +309,14 @@ func TestLifecycleCommands(t *testing.T) {
 				t.Errorf("%v: the API was called: %v", args, r.f.got)
 			}
 		}
+		// An option that no kind has is refused before any request, with those that exist.
+		u := newRig(t)
+		if code, _, errs := u.run(t, "tenant-export", "--tenant", tid, "--out", "x", "--with", "secrets"); code != 2 || !strings.Contains(errs, "vault") {
+			t.Errorf("an unknown option: exit %d (%s)", code, errs)
+		}
+		if len(u.f.got) != 0 {
+			t.Errorf("the API was called: %v", u.f.got)
+		}
 		// A directory that exists is not written into.
 		dir := t.TempDir()
 		r := newRig(t)

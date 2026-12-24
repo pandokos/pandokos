@@ -18,6 +18,9 @@ const kernelOwner = "kernel"
 
 var kebab = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
+// reExportOption is the form of the option of a kind of the tenant export: what --with takes.
+var reExportOption = regexp.MustCompile(`^[a-z]+$`)
+
 // Check refuses a list that cannot be composed: an empty or repeated name, a name that is not kebab case, a
 // table named twice or not sorted, a permission or a role that the catalogue does not hold under the module's name,
 // an owner of the catalogue that is not in the list, a role of a module that no module of the list returns, an event type, a section key, an export kind or a table
@@ -142,6 +145,9 @@ func Check(ms []Module) error {
 				return fmt.Errorf("module: %q: export kind %q is declared twice", name, k.Name)
 			}
 			kinds[k.Name] = true
+			if k.Option != "" && !reExportOption.MatchString(k.Option) {
+				return fmt.Errorf("module: %q: export kind %q has an option that is not a lower-case word", name, k.Name)
+			}
 			if other, ok := kindOrders[k.Order]; ok {
 				return fmt.Errorf("module: %q: export kind %q has order %d, which %q has", name, k.Name, k.Order, other)
 			}

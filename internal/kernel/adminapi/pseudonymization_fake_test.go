@@ -48,6 +48,10 @@ func (f *fake) ListScopes(_ context.Context, in adminapi.ListScopesInput) (*admi
 	f.rec("listScopes", in)
 	return &adminapi.PseudonymizationScopeList{}, nil
 }
+func (f *fake) ExportVaultValues(_ context.Context, in adminapi.ExportVaultValuesInput) (*adminapi.Stream, error) {
+	f.rec("exportVaultValues", in)
+	return f.stream("exportVaultValues", "application/x-ndjson")
+}
 func (f *fake) GetPseudonymizationSettings(_ context.Context, in adminapi.GetPseudonymizationSettingsInput) (*adminapi.PseudonymizationSettings, error) {
 	f.rec("getPseudonymizationSettings", in)
 	return &adminapi.PseudonymizationSettings{}, nil

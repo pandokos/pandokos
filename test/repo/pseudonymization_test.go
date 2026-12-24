@@ -18,8 +18,8 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// TestPseudonymizationDocument is T-R178 and T-R183: the tag and its owner, twelve operations of the vault and nine
-// of the policies, 314 in all. Of the twelve, every request body is marked as carrying values and the only path
+// TestPseudonymizationDocument is T-R178 and T-R183: the tag and its owner, thirteen operations of the vault and nine
+// of the policies, 315 in all. Of the thirteen, every request body is marked as carrying values and the only path
 // parameter is the tenant. Of the nine, the body with a content is marked, and a path has no parameter but the tenant,
 // a policy and a service account. No operation takes an Idempotency-Key and the only query parameters are limit and
 // cursor, so that no value of a person, and no name of a scope, is ever in an address.
@@ -55,6 +55,7 @@ func TestPseudonymizationDocument(t *testing.T) {
 		"registerPeople": "post /people/register", "removePeople": "post /people/remove", "eraseValues": "post /erase",
 		"retireScope": "post /scopes/retire", "configureScope": "post /scopes/configure", "describeScope": "post /scopes/describe",
 		"listScopes": "get /scopes", "getPseudonymizationSettings": "get /settings", "updatePseudonymizationSettings": "patch /settings",
+		"exportVaultValues": "post /values/export",
 	}
 	policies := map[string]string{
 		"listPolicies": "get /policies", "getPolicy": "get /policies/{policy}", "putPolicy": "put /policies/{policy}",
@@ -155,8 +156,8 @@ func TestPseudonymizationDocument(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("the tag has %d operations, want %d", len(got), len(want))
 	}
-	if total != 317 {
-		t.Errorf("the document has %d operations, want 317", total)
+	if total != 318 {
+		t.Errorf("the document has %d operations, want 318", total)
 	}
 }
 
@@ -471,6 +472,24 @@ func TestPseudonymizationCorpusOfTheTests(t *testing.T) {
 		_ = f.Close()
 		if got := hex.EncodeToString(h.Sum(nil)); got != want {
 			t.Errorf("%s: SHA-256 %s", name, got)
+		}
+	}
+}
+
+// TestVaultExportIsInTheReferences is T-R192: the operation, the permission, the audit action, the files and the
+// flag of the export of the vault are where a reader looks for them.
+func TestVaultExportIsInTheReferences(t *testing.T) {
+	for file, words := range map[string][]string{
+		"docs/reference/admin-api.md":      {"exportVaultValues", "/pseudonymization/values/export", "pseudonymization:export"},
+		"docs/reference/permissions.md":    {"pseudonymization:export"},
+		"docs/operations/audit.md":         {"pseudonymization.export"},
+		"docs/operations/tenant-export.md": {"--with vault", "pseudonymization_settings.json", "pseudonymization_scopes.ndjson", "pseudonymization_values.ndjson", "pseudonymization:export", "pseudonymization.export"},
+	} {
+		text := read(t, file)
+		for _, w := range words {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s does not name %s", file, w)
+			}
 		}
 	}
 }

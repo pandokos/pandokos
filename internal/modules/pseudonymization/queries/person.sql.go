@@ -122,6 +122,52 @@ func (q *Queries) InsertPeople(ctx context.Context, arg InsertPeopleParams) erro
 	return err
 }
 
+const listHolders = `-- name: ListHolders :many
+SELECT DISTINCT l.entry_id, p.external_id, p.number, p.active
+  FROM pandokos.pseudonymization_person p
+  JOIN pandokos.pseudonymization_person_entry l ON l.tenant_id = p.tenant_id AND l.person_id = p.id
+ WHERE p.scope_id = $1 AND l.entry_id = ANY($2::uuid[])
+ ORDER BY l.entry_id, p.number
+`
+
+type ListHoldersParams struct {
+	ScopeID pgtype.UUID
+	EntryID []pgtype.UUID
+}
+
+type ListHoldersRow struct {
+	EntryID    pgtype.UUID
+	ExternalID string
+	Number     int32
+	Active     bool
+}
+
+// The declared people that hold one of these entries, each once for an entry.
+func (q *Queries) ListHolders(ctx context.Context, arg ListHoldersParams) ([]ListHoldersRow, error) {
+	rows, err := q.db.Query(ctx, listHolders, arg.ScopeID, arg.EntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHoldersRow{}
+	for rows.Next() {
+		var i ListHoldersRow
+		if err := rows.Scan(
+			&i.EntryID,
+			&i.ExternalID,
+			&i.Number,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLinks = `-- name: ListLinks :many
 SELECT l.person_id, l.form, l.position, l.entry_id
   FROM pandokos.pseudonymization_person p

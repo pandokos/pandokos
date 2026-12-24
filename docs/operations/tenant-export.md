@@ -32,7 +32,8 @@ The command is a client of the API like the others: `PANDOKOS_CLI_SERVER`, `PAND
 tenant's ID. `--out` is a directory that **does not exist**: the files are written into `DIR.partial` and the
 directory is renamed at the end, so `DIR` exists only when the export is complete. A `403` on any read stops
 the export with the missing permission named and writes no manifest; an interrupted export leaves
-`DIR.partial` without a manifest, which you remove before trying again. On success it prints
+`DIR.partial` without a manifest, which you remove before trying again. `--with vault` adds the values of
+pseudonymization to the export ([below](#the-vault-on-request)). On success it prints
 `export of ID written to DIR: N files, M records, audit head seq S` (or the manifest with `-o json`).
 
 ## 2. The files
@@ -64,16 +65,66 @@ their costs, and the audit file the actors and details of the log: **neither is 
 Keep the export where you keep the tenant's other records. The head in the manifest lets you verify the
 log later: `pandokos audit verify --file audit_events.ndjson --expect-head <hash>` ([audit guide](audit.md)).
 
-**Pseudonymization.** The vault is not in the export. Texts that hold tokens can be read only while the tenant exists:
-restore them with `restoreTexts` before a deletion. The content of a policy (its patterns, terms and allow list) is not
-in the export either: it can hold personal data, and it leaves with the declarative export, `pandokos export`, run by a
+**Pseudonymization.** Without `--with vault` the export holds no token and no value of the vault: texts that hold
+tokens can then be read only while the tenant exists. The content of a policy (its patterns, terms and allow list) is
+not in the export: it can hold personal data, and it leaves with the declarative export, `pandokos export`, run by a
 caller that may write policies ([declarative guide](declarative.md)). Use the command of the server's version: the
 command of v0.7 against a server of v0.6 fails, because `listPolicies` answers `404` and an export is whole or is not
 made.
 
 The audit log in `audit_events.ndjson` names tokens: the row of a declaration names the people declared by their tokens
-(`PERSON_1`), and the row of a restoration the tokens restored. It never holds a value. No other file of the export
-holds a token.
+(`PERSON_1`), the row of a restoration the tokens restored, and the row of an export of the vault the tokens exported.
+It never holds a value. Without `--with vault` no other file of the export holds a token.
+
+### The vault, on request
+
+```
+pandokos tenant-export --tenant 8a1f0c2e-… --out ./acme-export --with vault
+```
+
+The export then holds **the personal data of the vault in clear**. The command says so on the error output, with the
+names of the files. Keep them as you keep a backup of the database, or better: nothing seals them. They are created
+with mode 0600, in a directory of mode 0700.
+
+| File | Content | Read with | Needs |
+|---|---|---|---|
+| `pseudonymization_settings.json` | the settings of pseudonymization, one object | `getPseudonymizationSettings` | `pseudonymization:manage` |
+| `pseudonymization_scopes.ndjson` | every scope, retired and erased ones included | `listScopes` | `pseudonymization:manage` |
+| `pseudonymization_values.ndjson` | one token of one scope with its value | `exportVaultValues` | `pseudonymization:export` |
+
+`pseudonymization:export` is a permission of its own, which of the built-in roles only `owner` and `tenant-admin`
+hold; a support action never gives it. The other permissions of §1 are needed as well. Without it the operation
+answers `403` before the first byte of a value, and the command fails: it names the permission and leaves
+`DIR.partial` without a manifest. An export without `--with vault` needs no permission that it did not need before.
+
+A line of the values holds `scope_id`, `scope`, `token` (with its brackets, the label in English), `kind`, `value`,
+`people` (the declared people that hold the value: `id`, `number`, `active`), `created_at` and `last_used_on`. The
+token of a person is its words, a line each. A value is what `restoreTexts` gives for that token alone. Exporting is
+not a use: it does not delay the removal of unused entries.
+
+**Audit.** Before the values of a piece of at most 200 tokens of a scope leave the server, a row
+`pseudonymization.export` with the tokens and their count, never a value, is committed in the tenant's log: no value
+leaves that the log does not hold ([audit guide](audit.md)). The reverse can happen: when a transfer is cut, the log
+may name tokens whose values did not arrive. The `audit_events.ndjson` of the same export does **not**
+hold these rows: it is written before the values are read. They are in the tenant's log on the server, and in a later
+export.
+
+**A large vault.** The command reads the list of scopes and asks for the values of at most 100 of them with each
+request. It cost about 8 ms for each scope on a test machine, mostly its row of audit: 100,000 scopes take about a quarter of
+an hour, and the command itself has no limit of time. The two files of scopes and values are read one after the other: a scope made
+while the command runs may be in one and not in the other, and a scope erased meanwhile has no lines. If a scope that never gave a token is erased whole just before its values
+are asked for, the command fails with `not_found` and makes no export: run it again. The server ends
+each request after 15 minutes: scopes of so many values that 100 of them take longer are exported by the API, with
+`POST /v1/tenants/{tenant}/pseudonymization/values/export` and fewer names in `scopes`.
+
+**A key that is revoked**, or a permission that is taken away, is refused at the next request: the request that is
+running ends first, so what still leaves is at most the values of its 100 scopes.
+
+**When it stops.** A request that fails is cut, the command fails and leaves `DIR.partial` without a manifest: that is
+what says that the export is not complete. `DIR.partial` then holds values in clear: remove it. The command also gives
+up when it receives nothing for two minutes. A tenant that is suspended or being deleted is refused, and one that stops
+being active while a request runs ends it with an error. A busy audit log is tried again a few times before the export
+is ended.
 
 ## 3. The schema
 

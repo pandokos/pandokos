@@ -23,7 +23,7 @@ const (
 // Options configure a Gateway.
 type Options struct {
 	Store      Store
-	Lists      *names.Lists       // nil: the built-in ones
+	Lists      *names.Lists       // nil: the built-in ones, loaded by the first call that needs them
 	Recognizer *recognizer.Client // nil: none is configured
 	// MaxCharacters bounds the analysed characters of one call, MaxNewValues the values that one call adds to a
 	// scope, and ProtectTimeout the time of Begin.
@@ -39,7 +39,7 @@ type Options struct {
 // Gateway protects the calls of the inference gateway. A process has one. It holds no text of a call.
 type Gateway struct {
 	store      Store
-	lists      *names.Lists
+	builtIn    *names.Lists
 	recognizer *Recognizer
 	policies   policies
 
@@ -58,9 +58,6 @@ type exemptKey struct {
 
 // New returns a Gateway.
 func New(o Options) *Gateway {
-	if o.Lists == nil {
-		o.Lists = names.Load()
-	}
 	if o.MaxCharacters <= 0 {
 		o.MaxCharacters = defaultMaxCharacters
 	}
@@ -74,7 +71,7 @@ func New(o Options) *Gateway {
 		o.PolicyTTL = defaultPolicyTTL
 	}
 	return &Gateway{
-		store: o.Store, lists: o.Lists,
+		store: o.Store, builtIn: o.Lists,
 		// The options are not kept: the client holds, in the buffers of its connections, the texts last sent.
 		recognizer: NewRecognizer(RecognizerOptions{Client: o.Recognizer, Concurrency: o.Concurrency,
 			CacheBytes: o.CacheBytes, MaxAge: o.CacheAge, Counted: o.Counted}),
@@ -84,6 +81,14 @@ func New(o Options) *Gateway {
 		protectTimeout: o.ProtectTimeout,
 		exempt:         map[exemptKey]bool{},
 	}
+}
+
+// lists are the name lists. A process whose calls no policy protects never loads them.
+func (g *Gateway) lists() *names.Lists {
+	if g.builtIn != nil {
+		return g.builtIn
+	}
+	return names.Load()
 }
 
 // Input is one text of a request.
@@ -217,5 +222,5 @@ func (g *Gateway) recordExempt(ctx context.Context, c Call) error {
 
 // pipeline is what finds the values of the calls of a tenant.
 func (g *Gateway) pipeline(t tenant.ID) *detect.Pipeline {
-	return &detect.Pipeline{Recognizer: g.recognizer.Of(t), Lists: g.lists}
+	return &detect.Pipeline{Recognizer: g.recognizer.Of(t), Lists: g.lists()}
 }

@@ -871,16 +871,16 @@ cost of S-1 (in process), accepted with the proposal, and is written in ADR 0105
 
 ## 9. Upgrade
 
-Migrations 0042 to 0044 only add (grants, triggers, two columns of the policy with defaults `all` and `false`,
+Migrations 0040, 0043 and 0044 only add (grants, triggers, two columns of the policy with defaults `all` and `true`,
 two functions, five nullable columns of the usage record, the export settings). The previous release reads and
 writes the same rows.
 
 **The gate.** 16.3 built two (`psadmin/psadmin.go`): the operations on the vault wait for the declared upgrade to
-schema 40 (`gateSchema`, `:33`), and **the writes of policies and bindings** for schema 41 (`policyGateSchema`,
+schema 41 (`gateSchema`, `:33`), and **the writes of policies and bindings** for schema 42 (`policyGateSchema`,
 `:38`); reading a policy waits for nothing. This sprint **raises `policyGateSchema` to 43**, the schema of 16.4a.
 So while a gateway that does not know the port can still run, no account can be bound, and no call can be served in
 clear by an old replica. `gateSchema` stays: the direct API writes no policy. The constant changes in the commit that
-adds migrations 0042 and 0043 (C1): before them no upgrade to 43 can be declared, and every write would be refused.
+adds migrations 0040 and 0043 (C1): before them no upgrade to 43 can be declared, and every write would be refused.
 
 **The import of an organization** is the other way a binding can arrive. The module's part of the move
 (`lifecycle.go:86`) gets a preflight: when the bundle holds policies or bindings, the destination must have a
@@ -1043,6 +1043,8 @@ Decided:
 | O-51 | The entries of token-shaped input give way past their bound, which is a deletion | the gateway role may `DELETE` entries of kind `text` of its tenant, by a restrictive row policy; no other row |
 | O-52 | No `CHECK` on `usage_record.protection`: a new one would not roll (L-24) | none, and L-24 stays: the writer of the usage record holds the words to the list, with a test (part C7) |
 | O-53 | Whether a protected account needs a scope (decision of the maintainer, 2026-12-24; amends S-4) | required by default: a policy says `scope_required: true` unless it is written with `false`, which is a weakening, also when the policy is made. The direct API names a scope in every call already |
+| O-54 | A call that ends before `Begin` and carries metadata: the gateway cannot know alone whether a policy applies | the port has `MayProtect`, a read of the cached policy with no text; an error counts as "may apply", and the record then holds no metadata |
+| O-55 | The caller's `tracestate` header is in the spans of every account, before any policy is read, as before this epic | unchanged, and said in the guide: it is not text of the call, and a caller must not put personal data in it |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 

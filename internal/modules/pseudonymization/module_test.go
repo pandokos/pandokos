@@ -44,7 +44,7 @@ func TestModule(t *testing.T) {
 
 	ranks := map[string]int{"pseudonymization:protect": 1240, "pseudonymization:restore": 1250, "pseudonymization:manage": 1260,
 		"pseudonymization_policy:read": 1270, "pseudonymization_policy:write": 1280, "pseudonymization_policy:weaken": 1290,
-		"organization_pseudonymization:manage": 1310}
+		"organization_pseudonymization:manage": 1310, "pseudonymization:export": 1300}
 	perms := m.Permissions()
 	if len(perms) != len(ranks) {
 		t.Errorf("%d permissions, want %d", len(perms), len(ranks))

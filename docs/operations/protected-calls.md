@@ -225,6 +225,9 @@ identifiers (`tool_call_id`, `call_id`, `id`); the `name` of a message of a tool
 of a reasoning item that also carries `encrypted_content`; a participant's name that no list or known value holds; and
 a name not known yet inside a readable reasoning block.
 
+**In the operator's traces:** a `tracestate` header that you send is exported with the spans of the call as you wrote
+it, for every account. Put no personal data in it.
+
 **The metadata of a call that ends early.** For an account with a policy, the usage record of a call that ends before
 the gateway has protected it (no usable credential, a limit, a caller that leaves, a protection that fails or refuses)
 keeps no `X-Pandokos-Metadata-*` entry: nobody has searched their values. `metadata_dropped` counts them; the response
@@ -236,6 +239,7 @@ A policy with `analyse: marked` looks only at the parts you mark. Send a code of
 call, in `X-Pandokos-Marker`, and write it around the parts:
 
 ```text
+X-Pandokos-Scope: contact-4711
 X-Pandokos-Marker: k7f3q9
 "content": "Riassumi: <<pandokos:k7f3q9:protect>>Anna, anna@example.com<<pandokos:k7f3q9:end>>"
 ```

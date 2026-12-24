@@ -503,7 +503,7 @@ answer `404` for an organization or a tenant that is not `active` or `suspended`
 
 The token vault is under `/v1/tenants/{tenant}/pseudonymization`. The name of a scope is a member of the body,
 never of the address or of a query, and every request body is marked `x-pandokos-values`. No operation takes an
-`Idempotency-Key`. The twelve operations of the vault answer `409 upgrade_pending` until an upgrade to schema 41 is
+`Idempotency-Key`. The thirteen operations of the vault answer `409 upgrade_pending` until an upgrade to schema 41 is
 declared complete; of the nine of policies and bindings, the four that write wait for schema 43 and the five that read
 do not.
 
@@ -514,6 +514,7 @@ do not.
 | `checkTexts` | `POST .../pseudonymization/check` | `pseudonymization:protect` |
 | `registerPeople` | `POST .../pseudonymization/people/register` | `pseudonymization:protect` |
 | `removePeople` | `POST .../pseudonymization/people/remove` | `pseudonymization:protect` |
+| `exportVaultValues` | `POST .../pseudonymization/values/export` | `pseudonymization:export` |
 | `eraseValues` | `POST .../pseudonymization/erase` | `pseudonymization:manage` |
 | `retireScope` | `POST .../pseudonymization/scopes/retire` | `pseudonymization:manage` |
 | `configureScope` | `POST .../pseudonymization/scopes/configure` | `pseudonymization:manage` |
@@ -531,6 +532,11 @@ do not.
 | `getAccountPolicy` | `GET .../pseudonymization/accounts/{service_account}` | `pseudonymization_policy:read` |
 | `setAccountPolicy` | `PUT .../pseudonymization/accounts/{service_account}` | `pseudonymization_policy:write` |
 | `clearAccountPolicy` | `DELETE .../pseudonymization/accounts/{service_account}` | `pseudonymization_policy:write` |
+
+`exportVaultValues` answers a stream of `application/x-ndjson`, a line for each token of each scope with its value in
+clear; the body names 1 to 100 scopes in `scopes`, or is `{}` for every scope. A row of audit for each piece of at most
+200 tokens is committed before its lines. A refusal comes before the first byte; a stream that fails is cut
+([export guide](../operations/tenant-export.md#the-vault-on-request)).
 
 `listScopes`, `listPolicies` and `listPolicyBindings` take `limit` and `cursor`; the cursor is the `next_cursor`
 of the page before, and is left out for the first page.
@@ -622,7 +628,7 @@ commands that return a generated password print it once on standard output, or w
 | `tenant deletion audit-head TENANT`, `tenant deletion audit-export TENANT` (`--out FILE`) | `getDeletedTenantAuditHead`, `exportDeletedTenantAuditEvents` |
 | `tenant deletion verify TENANT` | none: a composite command that checks the completion record against both chains ([deletion guide](../operations/tenant-deletion.md)) |
 | `kek-version list` | `listKEKVersions` |
-| `tenant-export --tenant ID --out DIR` (`--usage-from`), `tenant-export schema` | none: composite commands over the API; the second needs no server ([export guide](../operations/tenant-export.md)) |
+| `tenant-export --tenant ID --out DIR` (`--usage-from`, `--with vault`), `tenant-export schema` | none: composite commands over the API (`exportVaultValues` is read with `--with vault` only and has no command of its own); the second needs no server ([export guide](../operations/tenant-export.md)) |
 | `kek generate --out FILE` | none: a local command that writes a key-encryption key ([vault guide](../operations/vault.md)) |
 
 ### Credentials

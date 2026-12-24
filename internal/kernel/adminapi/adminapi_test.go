@@ -1996,7 +1996,7 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.ClearMetadataKeysInput{Tenant: tid}
 			add("clearMetadataKeys", in, func() error { _, err := c.ClearMetadataKeys(ctx, in); return err })
 		}
-		// The three streamed answers: the body is read to its end and holds the line the fake wrote.
+		// The streamed answers: the body is read to its end and holds the line the fake wrote.
 		readAll := func(id string, open func() (*adminapi.StreamBody, error)) func() error {
 			return func() error {
 				b, err := open()
@@ -2025,6 +2025,10 @@ func TestRouterAndClient(t *testing.T) {
 		{
 			in := adminapi.ExportPlatformAuditEventsInput{FromSeq: 1}
 			add("exportPlatformAuditEvents", in, readAll("exportPlatformAuditEvents", func() (*adminapi.StreamBody, error) { return c.ExportPlatformAuditEvents(ctx, in) }))
+		}
+		{
+			in := adminapi.ExportVaultValuesInput{Tenant: tid, Body: adminapi.VaultValuesRequest{Scopes: []string{"c"}}}
+			add("exportVaultValues", in, readAll("exportVaultValues", func() (*adminapi.StreamBody, error) { return c.ExportVaultValues(ctx, in) }))
 		}
 		{
 			in := adminapi.RequestTenantDeletionInput{Tenant: tid, Body: adminapi.TenantDeletionRequest{Reason: "why", ConfirmName: "acme"}}
@@ -2673,8 +2677,8 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.DeleteOrganizationPseudonymizationExportInput{Organization: "acme-org"}
 			add("deleteOrganizationPseudonymizationExport", in, func() error { _, err := c.DeleteOrganizationPseudonymizationExport(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 317 {
-			t.Fatalf("%d operations, want 317 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4 and the twelve of pseudonymization and the nine of its policies and the three of the text export)", len(adminapi.Operations))
+		if len(adminapi.Operations) != 318 {
+			t.Fatalf("%d operations, want 318 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4 and the thirteen of pseudonymization and the nine of its policies and the three of the text export)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

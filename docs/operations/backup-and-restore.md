@@ -50,8 +50,9 @@ nothing without the database. Keeping them apart is the point.
 The values of the [pseudonymization](pseudonymization.md) vault are sealed under the tenants' data keys, as the
 credentials are: a backup of the database holds them, and they open only with the key version that wraps the data key.
 The names of the scopes and the identifiers of declared people are never sealed: a backup holds them in clear. The
-tenant export does not hold the vault ([export guide](tenant-export.md)), so the backup of the database is its only
-copy.
+tenant export holds the vault only on request, in clear and in a form that cannot be imported
+([export guide](tenant-export.md#the-vault-on-request)), so the backup of the database is the only copy that the
+installation can use.
 
 ## 2. What is not backed up, and why it does not matter
 
@@ -363,6 +364,8 @@ not exist, it changes nothing. It needs the schema of its release: on an older b
 The script also removes the values of the [pseudonymization](pseudonymization.md) vault sealed under those data keys,
 and deletes the scopes that were erased whole, with their counters: a text that still holds old tokens of such a name
 must not be restored under it again ([vault guide](vault.md#5-what-its-loss-means)).
+It marks the policies of pseudonymization whose content is lost: **model calls under them are refused** until the tenant
+writes them again (`pandokos pseudonymization policy apply`).
 It writes no audit row: it is an act of the database administrator outside the product, so record it in your own
 log. Then start with a new key (step 6.4). Tenants whose data keys were under another version are not touched (proved by `TestLostKeyRecovery`, `internal/kernel/vault/sealer_db_test.go`; every tenant of a drill world is under the lost version).
 The tenant **enters its credentials again** and **makes the new credential the default** of its provider:
@@ -418,7 +421,7 @@ worker re-wraps.
 <a id="step-6-3s"></a>
 **6.3s The old version trimmed.** The identifier of a version of a key service is `transit-…`; take it from the
 refusal or from `pandokos kek-version list` kept before the loss. Run the script with it, then start Pandokos on
-the service (it already has a newer version): tenants enter their credentials again and make them the default,
+the service (it already has a newer version): tenants write their policies of pseudonymization again, enter their credentials again and make them the default,
 destinations are rotated and connections are brought back, as in 6.3.
 
 ```sh
@@ -431,7 +434,7 @@ the policy of Pandokos does not delete or create keys), the service lost with no
 new key, policy and token), and a snapshot older than a rotation with a database backup taken after the re-wrap
 (the service holds only the older version; `serve` refuses with `the configured key-encryption key version … was
 replaced by …`). In all three, run the script of 6.3s for every version the database names, start Pandokos on
-the service, and every tenant enters its credentials again, makes them the default and brings its connections back, as
+the service, and every tenant writes its policies of pseudonymization again, enters its credentials again, makes them the default and brings its connections back, as
 in 6.3.
 
 Choosing whether to keep an old key is a choice about erasure: an old backup with its old key keeps the

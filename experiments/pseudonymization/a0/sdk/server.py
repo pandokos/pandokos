@@ -6,7 +6,8 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-FOLDER = Path(sys.argv[1])
+# Read once, by name: no part of a request ever becomes a path.
+STREAMS = {p.stem: p.read_bytes() for p in Path(sys.argv[1]).glob("*.sse")}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -14,8 +15,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.rfile.read(int(self.headers.get("content-length", 0)))
-        name = self.path.split("/")[1]
-        body = (FOLDER / (Path(name).name + ".sse")).read_bytes()
+        body = STREAMS.get(self.path.split("/")[1])
+        if body is None:
+            self.send_error(404)
+            return
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.end_headers()

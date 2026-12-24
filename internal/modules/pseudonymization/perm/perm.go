@@ -14,6 +14,10 @@ const (
 	Manage  = "pseudonymization:manage"
 )
 
+// Export reads a whole vault in clear, for the export of a tenant. No built-in role names it, so owner and
+// tenant-admin alone hold it.
+const Export = "pseudonymization:export"
+
 // The permissions of the policies. Writing is not enough for a change that lowers a protection, which needs
 // PolicyWeaken too; alone, PolicyWeaken allows nothing.
 const (
@@ -38,7 +42,7 @@ var all = []authz.Permission{
 	{Name: PolicyRead, Description: "Reading the policies of pseudonymization, without their content, and which account follows which", Scope: authz.ScopeTenant, Rank: 1270, Roles: []string{authz.RoleAuditor}},
 	{Name: PolicyWrite, Description: "Writing and deleting policies of pseudonymization and their bindings where nothing is weakened, and reading a content", Scope: authz.ScopeTenant, Rank: 1280},
 	{Name: PolicyWeaken, Description: "With the permission to write, changes that lower or remove a protection of pseudonymization", Scope: authz.ScopeTenant, Rank: 1290},
-	// The rank 1300 is left to the permission that reads values in an export.
+	{Name: Export, Description: "Reading every value of the vault of a tenant in clear, for its export", Scope: authz.ScopeTenant, Rank: 1300},
 	{Name: ExportDestination, Description: "Setting where the tenants of the organization export the text of their protected calls", Scope: authz.ScopeOrganization, Rank: 1310},
 }
 

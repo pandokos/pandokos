@@ -1295,6 +1295,93 @@
       ],
       "type": "string"
     },
+    "PseudonymizationRestoreMode": {
+      "enum": [
+        "normalized",
+        "exact"
+      ],
+      "type": "string"
+    },
+    "PseudonymizationScope": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "entries": {
+          "type": "integer"
+        },
+        "erased_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/ID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "people": {
+          "type": "integer"
+        },
+        "restore": {
+          "$ref": "#/$defs/PseudonymizationRestoreMode"
+        },
+        "retired_into": {
+          "type": "string"
+        },
+        "similar_words": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "restore",
+        "similar_words",
+        "entries",
+        "people",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "PseudonymizationSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "default_restore": {
+          "$ref": "#/$defs/PseudonymizationRestoreMode"
+        },
+        "default_similar_words": {
+          "type": "boolean"
+        },
+        "export_enabled": {
+          "description": "Whether the text of protected calls is exported over OTLP.",
+          "type": "boolean"
+        },
+        "export_endpoint": {
+          "description": "The destination of the tenant; absent when it has none.",
+          "type": "string"
+        },
+        "export_headers_set": {
+          "description": "Whether headers are stored for the destination of the tenant. No header is ever returned.",
+          "type": "boolean"
+        },
+        "organization_export_endpoint": {
+          "description": "The destination of the organization, used when the tenant has none.",
+          "type": "string"
+        },
+        "unused_retention_days": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "default_restore",
+        "default_similar_words",
+        "export_enabled",
+        "export_headers_set"
+      ],
+      "type": "object"
+    },
     "PseudonymizationUnreadable": {
       "enum": [
         "refuse",
@@ -2083,6 +2170,75 @@
       "pattern": "^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$",
       "type": "string"
     },
+    "VaultValue": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "last_used_on": {
+          "description": "The day of the last use, as 2026-01-31.",
+          "type": "string"
+        },
+        "people": {
+          "description": "The declared people that hold the value.",
+          "items": {
+            "$ref": "#/$defs/VaultValuePerson"
+          },
+          "type": "array"
+        },
+        "scope": {
+          "description": "The name of the scope.",
+          "type": "string"
+        },
+        "scope_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "token": {
+          "description": "With its brackets. A label is written in English; a token in Italian names the same value. A token of a person holds several words, each a line.",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "value": {
+          "description": "What restore gives for this token alone.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope_id",
+        "scope",
+        "token",
+        "kind",
+        "value"
+      ],
+      "type": "object"
+    },
+    "VaultValuePerson": {
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The identifier the caller gave when it declared the person.",
+          "type": "string"
+        },
+        "number": {
+          "description": "The number of the person in its tokens.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "active"
+      ],
+      "type": "object"
+    },
     "VirtualKey": {
       "additionalProperties": false,
       "properties": {
@@ -2180,6 +2336,15 @@
     },
     "pseudonymization_policy": {
       "$ref": "#/$defs/PseudonymizationPolicy"
+    },
+    "pseudonymization_scope": {
+      "$ref": "#/$defs/PseudonymizationScope"
+    },
+    "pseudonymization_settings": {
+      "$ref": "#/$defs/PseudonymizationSettings"
+    },
+    "pseudonymization_value": {
+      "$ref": "#/$defs/VaultValue"
     },
     "role": {
       "$ref": "#/$defs/Role"
@@ -2282,7 +2447,10 @@
               "connection",
               "connection_call",
               "pseudonymization_policy",
-              "pseudonymization_binding"
+              "pseudonymization_binding",
+              "pseudonymization_settings",
+              "pseudonymization_scope",
+              "pseudonymization_value"
             ]
           },
           "name": {

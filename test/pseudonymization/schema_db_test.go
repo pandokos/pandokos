@@ -294,6 +294,7 @@ func operationCalls(scope string) []struct {
 		{"listScopes", "GET", "/scopes", nil},
 		{"getPseudonymizationSettings", "GET", "/settings", nil},
 		{"updatePseudonymizationSettings", "PATCH", "/settings", obj{"default_similar_words": false}},
+		{"exportVaultValues", "POST", "/values/export", obj{"scopes": []string{scope}}},
 	}
 }
 

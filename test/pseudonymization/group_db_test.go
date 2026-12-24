@@ -8,9 +8,9 @@ import (
 )
 
 // A group holds at most 1,000 scopes, since erase and retire work on all of it in one transaction; and an erasure
-// in a group of that size ends well within the time of an operation.
+// in a group of that size ends well within the time of an operation. It measures a time, so it runs beside no other
+// test of the package.
 func TestGroupOfTheMostScopes(t *testing.T) {
-	t.Parallel()
 	if testing.Short() {
 		t.Skip("builds a thousand scopes")
 	}

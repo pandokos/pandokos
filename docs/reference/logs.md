@@ -1504,7 +1504,14 @@ The lines of the token vault. None holds a scope, a token, an identifier or a va
 Level: warn
 Fields: `request_id`, `operation`, `code`, `recognizer_outcome`
 
-An operation of the token vault was refused: `code` is the problem code of the answer and `recognizer_outcome` how the call to the recognizer ended, empty when none was made. `operation` is `protect`, `restore`, `check`, `register`, `remove`, `erase`, `retire`, `configure`, `describe`, `list`, `get_settings`, `update_settings`, or one of the operations on the policies (`list_policies`, `get_policy`, `get_policy_content`, `put_policy`, `delete_policy`, `list_policy_bindings`, `get_account_policy`, `set_account_policy`, `clear_account_policy`). No field holds a text of the request.
+An operation of the token vault was refused: `code` is the problem code of the answer and `recognizer_outcome` how the call to the recognizer ended, empty when none was made. `operation` is `protect`, `restore`, `check`, `register`, `remove`, `erase`, `retire`, `configure`, `describe`, `list`, `get_settings`, `update_settings`, `export`, or one of the operations on the policies (`list_policies`, `get_policy`, `get_policy_content`, `put_policy`, `delete_policy`, `list_policy_bindings`, `get_account_policy`, `set_account_policy`, `clear_account_policy`). No field holds a text of the request.
+
+### `pseudonymization export stopped`
+
+Level: warn
+Fields: `request_id`
+
+The stream of the values of the vault to a tenant's export ended before its end: the reader went away, a piece could not be read or recorded, or the tenant stopped being active. No field holds a scope, a token or a value.
 
 ### `pseudonymization write repeated`
 
