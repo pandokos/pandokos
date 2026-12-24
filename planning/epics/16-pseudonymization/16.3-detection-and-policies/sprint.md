@@ -474,8 +474,8 @@ No error repeats the expression: it may hold a literal (§6.3).
   costs 400 × 60,000 × 14 ns = **0.34 s** on the largest call, under the half second of §11, and it is paid
   once a call (§6.6), never under a lock. The first design allowed 500 instructions for each of 20 expressions:
   the review found one of 363 that takes 0.3 s, and twenty of them 6 s (§13.1, B-2). The expressions that people
-  write are far from the limit: the six of the guide have 11 to 36 instructions, and the one for dates of birth
-  166.
+  write are far from the limit: the three of the guide have 11, 32 and, the one for dates of birth, 171 instructions
+  (together over 200, so that the work bound of §11 can apply to them).
 - **The bound is asserted, not hoped.** That no accepted policy passes 200 and 400 instructions is a property of
   validation, asserted on every run (T-1981, T-2011); the time is measured on the product and asserted when
   `PANDOKOS_TEST_BUDGET=enforce`. A later Go release that compiles an expression to more instructions makes the
@@ -1143,8 +1143,10 @@ IDs continue from T-1975 and T-R182.
 T-1963 is replaced by T-2013. The count of operations becomes 314. T-R178 keeps its rule for the twelve operations
 of 16.2 and T-R183 states the rule of the nine. T-R179 gains the parameters of T-R184. The golden of the generated
 permissions reference gains three lines. T-979 and T-1593 gain two tables. The probe's migration becomes 0042. The
-count of instruments goes from 98 to 99. `TestFuzzRunsInCI` gains `FuzzFind` and `FuzzExpression`. Every other test
-of 16.2 passes unchanged.
+count of instruments goes from 98 to 99. `TestFuzzRunsInCI` gains `FuzzFind` and `FuzzExpression`. The tests of
+`detect` of 16.2 call `Scan` before `Find`, whose signature changed, and one of their inputs has a space after its
+escape (a second request is made only for an escape directly before a letter, D-31). Every other test of 16.2 passes
+unchanged.
 
 ### Requirement coverage
 
@@ -1377,3 +1379,29 @@ seen. It gave the two tables above, unchanged.
 - T-2011, on a shared machine with two cores, without the recognizer, p95 added by a policy: six kinds 1.6 ms on 200
   characters (budget 1 ms) and 8 ms on 60,000 (30 ms); with 20 patterns and 2,000 terms 6.8 ms (budget 3 ms) and 29 ms
   (500 ms). The two budgets of the chat message were over there; not measured on the reference server.
+
+### Verification
+
+Done on 2026-12-24 on a shared machine of 4 cores, the tests at two, load between 2 and 13.
+
+- The server of the previous release, then this one: until `upgrade complete` the four writes answered
+  `409 upgrade_pending` and the five reads answered; after it the writes were accepted.
+- PostgreSQL with every statement and its parameters logged, under the database tests of the module: no term, allow
+  value, literal of an expression or value of a custom pattern in a statement of a runtime role. A description of a
+  policy is there, as §7 says, and so is a name that the canary of 16.2 sends as the name of a scope.
+- `AppliedPolicy` with 50 policies and 10,000 bindings: the binding by its primary key; the 50 policies, alone in their
+  table, by a sequential scan, and by the index of `(tenant_id, name)` once other tenants fill the table.
+- A declarative document with invented terms: `apply`, with and without `--dry-run`, printed none of them; the export
+  holds them, and applied again changes nothing. `apply` has no JSON output.
+- An organization with policies, bindings and exemptions moved with `organization-move` to a second database under
+  another key: verified, the contents open and the bindings apply.
+- The largest call of the slowest policy (two expressions of 63 repetitions and 2,000 terms) through the server:
+  293 ms at the median of five for 60,000 characters of one reading; 443 ms for about 31,000 characters of three
+  readings, close to the bound of §11; over it, `400` in 12 ms. §6.8 gives 0.34 s for the expressions of one reading.
+- A base64 blob of 60,000 characters: six structured kinds, 18 ms. With names, on a recognizer held to one core, the
+  call ended in `recognizer_timeout` (10 s), and so did 60,000 characters of plain Italian with no policy: the size of
+  a call that a recognizer serves in time is a matter of its cores, not of the policy.
+- T-2011 again, p95 added by a policy: six kinds 3.4 ms on 200 characters and 8.5 ms on 60,000; with 20 patterns and
+  2,000 terms 10 ms and 34 ms.
+- Not verified: the times on the reference server; the recovery script outside its tests; the Kubernetes and image
+  jobs of CI; the whole suites, which the CI of the pull request runs.

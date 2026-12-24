@@ -539,7 +539,10 @@ What is not found, in plain words:
   waiting for the maintainer);
 - a tax code whose **seven** digit places all hold letters, which happens to a code issued again many times;
 - tax identifiers, phones and postcodes of **other countries** (IBANs of every country are found; use an expression);
-- an order number that looks like a phone **is** replaced: it spoils an answer, it does not leak.
+- an order number that looks like a phone **is** replaced: it spoils an answer, it does not leak;
+- **the first letter of a name after a backslash can stay in clear**. In `corp\nqzx`, `\n` can be read as an escape or
+  as the letter it looks like: for a name that the lists do not know and the scope does not hold, the recognizer may
+  mark only what follows the letter. A value that must never show is declared, or listed as a term.
 
 Without `name` the recognizer is not asked, and a known surname that is also an ordinary word loses one of the signs
 that show it is a name. Where you register people and do not protect names, set `ordinary_words: always`.
@@ -552,6 +555,10 @@ checked when the policy is written: at most 256 bytes; every repetition has an u
 matches at least 3 and at most 64 characters; at most 200 instructions when compiled and 400 instructions for all the
 expressions of a policy; at most 20 patterns. A group named `value`, at most one and present in every match, narrows
 what is replaced to that group.
+
+An expression reads one value of a JSON document at a time, never the name of its member. The words that an expression
+asks for before a value must be in the same value: in `{"birth_date": "1980-04-03"}` the date below is not found, in
+the plain line `birth_date: 1980-04-03` it is. (The announcing words of the `phone` kind do read the member's name.)
 
 A practice code:
 
@@ -674,6 +681,14 @@ again, which needs the permission to weaken). Writing a policy with `name` where
 | Exempt models | 50 exempt models, `provider/name` | `400 invalid_request` |
 | A label | 2 to 16 capital letters, not reserved | `400 invalid_request` |
 | The body of a write | 1048576 bytes | `413 request_too_large` |
+| Compiled size of the expressions times the characters of every reading of the texts of a call | 36,000,000 | `400 invalid_request`, field `texts` |
+
+**Texts full of backslashes.** A text with backslashes is read up to three times (decoded, once more decoded, as
+written), and the expressions of the policy run over each reading. A call whose compiled instructions times the
+characters of all the readings pass 36,000,000 is refused: no text comes back, nothing is written and the recognizer is
+not asked. Only a policy of more than 200 instructions can be refused so, and only for texts with backslashes (a
+document inside a string, Windows paths); the three examples above are together over 200. Send less text in a call, or
+make the expressions smaller.
 
 **A caller can fill a scope.** The patterns make an entry of every invented e-mail address, and a scope holds 10,000
 entries, so a caller that may protect can close a scope of its own tenant to new values (`scope_limit_reached`). The way

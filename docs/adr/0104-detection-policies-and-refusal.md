@@ -66,6 +66,11 @@ recognizer, a change that protects less must be deliberate, and where protection
 | D-27 | An exempt model is `provider/name`, compared with what the call resolved to |
 | D-28 | A declarative document with the member says every binding and exemption; policies not in it are left |
 | D-29 | Only the writes wait for the upgrade; the declarative read keeps a refusal instead of returning it |
+| D-30 | What a policy looks for is searched in every reading of a text with backslashes: decoded, once more decoded, and, in a text that is no document, as written; what either finds is replaced |
+| D-31 | A plain text with an escape directly before a letter is given to the recognizer a second time, as written, in one more request |
+| D-32 | A string of a document, or a text once decoded, with an escape still before a letter is given to the recognizer once more decoded too |
+| D-33 | Where a finding is the letter of an escape and then exactly a value that the scope holds, the value keeps its token and the letter stays |
+| D-34 | The expressions of a policy run over at most 36,000,000 instruction-characters in a call, every reading counted; a call over it is refused before the recognizer is asked |
 
 ### The open points
 
@@ -105,6 +110,9 @@ are not in the coverage.
   gets its protection without that permission.
 - An exemption of a model trusts the operator of the catalogue, who decides where the model's provider points.
 - A caller that may protect can fill a scope with invented values; retiring the scope or erasing them is the way out.
+- A policy of more than 200 instructions refuses a call whose texts are long and full of backslashes (D-34).
+- A name that the lists do not know and the scope does not hold, written after a backslash, can keep its first letter in
+  clear; declaring it, or listing it as a term, finds it whole.
 - The sprint of the gateway adds the grants of the gateway role, markers and the required scope.
 
 ## Alternatives considered
