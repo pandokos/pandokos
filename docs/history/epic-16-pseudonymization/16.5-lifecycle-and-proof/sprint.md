@@ -910,8 +910,9 @@ where 2 are allowed. The bounds are those of the 95% interval.
   OpenAI, under the caps of 5 and 3. By §6.8 nothing was tuned on its answers.
 - **After run 2 the maintainer decided** (2026-12-24) that the product restores a token without its brackets in every
   text (16.4 O-57). Run 3 asks new cases, the third corpus, with the same sentence. It is at commit `79bb9ac` of the
-  branch of that change; what the branch changed after it is how an escape cut in two between two pieces of a stream is
-  held, and the pinned tests of it. No answer of a limit. A first start of run 3, on code that the review then found
+  branch of that change; the branch then changed how an escape cut in two between two pieces of a stream is held, and
+  no longer reads for bare tokens the texts that repeat the request, where none was restored. The measure was not run
+  again for that. No answer of a limit. A first start of run 3, on code that the review then found
   wrong, was stopped, and its answers were put aside unread. The three runs spent 0.95 dollars for Anthropic and 0.31 for
   OpenAI in all.
 - The one altered answer of run 3 is a token that the model did not finish (`<PERSONA`), which nothing can restore.
