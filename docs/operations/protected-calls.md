@@ -256,3 +256,27 @@ ordinary text, so a user cannot write one into your prompt.
 An administrator can exempt an account, or a model of a policy (`provider/name`, such as a model on your own server).
 The call passes as without a policy and says `exempt-account` or `exempt-model`. A request that names `fallbacks` or
 `models` to fall back to is not exempt by its model.
+
+## 10. The export of the text
+
+A tenant can have the text of its protected calls sent to a collector of its own, over OTLP/HTTP
+([ADR 0106](../adr/0106-the-text-of-protected-calls-over-otlp.md)). It is off until turned on, in the settings of the
+module ([how to set it](pseudonymization.md)).
+
+**What the collector gets**, one span for each protected call that reached the provider:
+
+- the span is named after the operation and the model; if you send `traceparent`, it joins your trace;
+- the event `pandokos.request` holds, in `gen_ai.input.messages`, the texts as the provider got them, with their roles;
+- the event `pandokos.response` holds, in `gen_ai.output.messages`, the texts as the model wrote them, with tokens,
+  before any value is put back. `embeddings` has no answer text;
+- the attribute `pandokos.export.truncated` says that the answer was over 1 MiB and is cut.
+
+Reasoning, images and files are never sent. Tokens are not personal values, but the export is not free of them: what a
+policy does not protect, and what you left unmarked, is there in clear, as the provider had it.
+
+**What you can rely on.** The export never delays or fails a call. It is best effort: there is no retry, and a text
+that cannot be queued or sent is lost and counted. A call with more than 2 MiB of text is not exported. One process
+sends for all tenants, one at a time, so several collectors that do not answer slow the export for everybody. A change
+of the settings holds within 30 seconds. The operator sees the count of calls exported and lost
+(`pandokos.pseudonymization.export.calls` and `.dropped`) and the line `export of the text of calls failed`, with no
+tenant, address or text.

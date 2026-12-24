@@ -419,6 +419,10 @@ var platformAndSelf = map[string]string{
 	// Sprint 15.3: the OAuth applications of an organization.
 	"listOrganizationOAuthApplications": "organization",
 	"getOrganizationOAuthApplication":   "organization",
+	// The destination of the text export of an organization.
+	"getOrganizationPseudonymizationExport":    "organization",
+	"putOrganizationPseudonymizationExport":    "organization",
+	"deleteOrganizationPseudonymizationExport": "organization",
 	// Sprint 15.4: the oversight of connections and the connections of an application.
 	"listOrganizationOAuthApplicationConnections": "organization",
 	"listOrganizationTenantConnections":           "organization",

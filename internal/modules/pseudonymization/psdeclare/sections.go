@@ -22,6 +22,15 @@ const memberKey = "pseudonymization"
 type Document struct {
 	Policies              []Policy `yaml:"policies,omitempty"`
 	ExemptServiceAccounts []string `yaml:"exempt_service_accounts,omitempty"`
+	// Export left out leaves the export of the tenant as it is.
+	Export *Export `yaml:"export,omitempty"`
+}
+
+// Export is the export of the text of protected calls over OTLP, without its headers, which are secrets and are
+// written only by the operation on the settings.
+type Export struct {
+	Enabled  bool   `yaml:"enabled"`
+	Endpoint string `yaml:"endpoint,omitempty"`
 }
 
 // Policy is an entry of the policies: a policy and the names of the service accounts bound to it. A member left out

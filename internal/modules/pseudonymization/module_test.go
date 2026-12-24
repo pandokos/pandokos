@@ -35,20 +35,22 @@ func TestModule(t *testing.T) {
 	}
 	tables := slices.Clone(m.Tables())
 	slices.Sort(tables)
-	want := []string{"pseudonymization_binding", "pseudonymization_counter", "pseudonymization_entry", "pseudonymization_exempt_day", "pseudonymization_person",
+	want := []string{"pseudonymization_binding", "pseudonymization_counter", "pseudonymization_entry", "pseudonymization_exempt_day",
+		"pseudonymization_organization_export", "pseudonymization_person",
 		"pseudonymization_person_entry", "pseudonymization_policy", "pseudonymization_scope", "pseudonymization_settings"}
 	if !slices.Equal(tables, want) {
 		t.Errorf("tables %v", tables)
 	}
 
 	ranks := map[string]int{"pseudonymization:protect": 1240, "pseudonymization:restore": 1250, "pseudonymization:manage": 1260,
-		"pseudonymization_policy:read": 1270, "pseudonymization_policy:write": 1280, "pseudonymization_policy:weaken": 1290, "pseudonymization:export": 1300}
+		"pseudonymization_policy:read": 1270, "pseudonymization_policy:write": 1280, "pseudonymization_policy:weaken": 1290,
+		"organization_pseudonymization:manage": 1310, "pseudonymization:export": 1300}
 	perms := m.Permissions()
 	if len(perms) != len(ranks) {
 		t.Errorf("%d permissions, want %d", len(perms), len(ranks))
 	}
 	for _, p := range perms {
-		if p.Rank != ranks[p.Name] || p.Scope != authz.ScopeTenant || p.Support ||
+		if p.Rank != ranks[p.Name] || p.Scope != scopeOf(p.Name) || p.Support ||
 			p.Owner != "pseudonymization" || p.Description == "" {
 			t.Errorf("permission %s: rank %d, scope %s, support %v, owner %q", p.Name, p.Rank, p.Scope, p.Support, p.Owner)
 		}
@@ -73,7 +75,7 @@ func TestModule(t *testing.T) {
 	f := m.Migrations()
 	if f == nil {
 		t.Error("the module has no migrations")
-	} else if names, err := fs.Glob(f, "*.sql"); err != nil || !slices.Equal(names, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql"}) {
+	} else if names, err := fs.Glob(f, "*.sql"); err != nil || !slices.Equal(names, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql", "0044_pseudonymization_export.sql"}) {
 		t.Errorf("migrations %v %v", names, err)
 	}
 
@@ -128,4 +130,12 @@ func TestModule(t *testing.T) {
 	if got := om.PackageOwners(); got["internal/modules/pseudonymization"] != "pseudonymization" {
 		t.Errorf("the ownership map: %v", got["internal/modules/pseudonymization"])
 	}
+}
+
+// scopeOf is the level of a permission of the module: the destination of the export is the organization's.
+func scopeOf(permission string) authz.Scope {
+	if strings.HasPrefix(permission, "organization_") {
+		return authz.ScopeOrganization
+	}
+	return authz.ScopeTenant
 }

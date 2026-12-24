@@ -67,6 +67,10 @@ func (h *Handler) restoreAnswer(st *reqState, resp *http.Response) error {
 		answer.unread = true
 		return errRestoration
 	}
+	// The export takes the answer as the provider wrote it, before any value is put back.
+	if texts := h.exportedAnswer(st); texts != nil {
+		h.collect(st, func() { texts.Body(body) })
+	}
 	// The usage is read from the provider's bytes, which hold tokens.
 	h.soft(st, func() {
 		u, ok, err := st.adapter.ReadUsage(st.op, body)
@@ -119,6 +123,7 @@ func (h *Handler) restoreStream(st *reqState, resp *http.Response) error {
 	}
 	st.streamBody = newStreamBody(h, st, resp, restorer, true)
 	st.streamBody.restorer = restorer
+	st.streamBody.texts = h.exportedAnswer(st)
 	resp.Body = st.streamBody
 	resp.Header.Del("Content-Length")
 	resp.ContentLength = -1
@@ -135,6 +140,9 @@ func (b *streamBody) restore(p []byte) (int, error) {
 		if n > 0 {
 			b.st.noteFirstByte(n)
 			b.provided += int64(n)
+			if b.texts != nil {
+				b.h.collect(b.st, func() { b.texts.Write(b.tmp[:n]) })
+			}
 			b.hold(b.pass(func() []byte { return b.restorer.Filter(b.tmp[:n]) }))
 		}
 		if err != nil {

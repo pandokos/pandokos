@@ -96,3 +96,18 @@ func (f *fake) ClearAccountPolicy(_ context.Context, in adminapi.ClearAccountPol
 	f.rec("clearAccountPolicy", in)
 	return &adminapi.NoContent{}, nil
 }
+
+func (f *fake) GetOrganizationPseudonymizationExport(_ context.Context, in adminapi.GetOrganizationPseudonymizationExportInput) (*adminapi.PseudonymizationOrganizationExport, error) {
+	f.rec("getOrganizationPseudonymizationExport", in)
+	return &adminapi.PseudonymizationOrganizationExport{}, nil
+}
+
+func (f *fake) PutOrganizationPseudonymizationExport(_ context.Context, in adminapi.PutOrganizationPseudonymizationExportInput) (*adminapi.PseudonymizationOrganizationExport, error) {
+	f.rec("putOrganizationPseudonymizationExport", in)
+	return &adminapi.PseudonymizationOrganizationExport{}, nil
+}
+
+func (f *fake) DeleteOrganizationPseudonymizationExport(_ context.Context, in adminapi.DeleteOrganizationPseudonymizationExportInput) (*adminapi.PseudonymizationOrganizationExport, error) {
+	f.rec("deleteOrganizationPseudonymizationExport", in)
+	return &adminapi.PseudonymizationOrganizationExport{}, nil
+}

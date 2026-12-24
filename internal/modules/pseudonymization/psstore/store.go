@@ -79,7 +79,11 @@ type Store struct {
 
 	sealer   *vault.Sealer
 	unsealer *vault.Unsealer
-	keysErr  error // why the store can neither seal nor open
+	// Those of the headers of the export, which have a domain of their own.
+	exportSealer   *vault.Sealer
+	exportUnsealer *vault.Unsealer
+	keys           *vault.Keyring // for the secrets of organizations; nil without keys
+	keysErr        error          // why the store can neither seal nor open
 
 	// The seams of the tests of this package.
 	afterRows func() // between the statements of a read
@@ -106,8 +110,21 @@ func New(o Options) *Store {
 	if err == nil {
 		s.unsealer, err = vault.NewUnsealer(vault.UnsealerOptions{Domain: d, DB: o.DB, Keyring: o.Keys, Logger: s.log, DataKeyTTL: ttl})
 	}
+	var headers vault.Domain
+	if err == nil {
+		headers, err = headersDomain()
+	}
+	if err == nil {
+		s.exportSealer, err = vault.NewSealer(o.Keys, headers)
+	}
+	if err == nil {
+		s.exportUnsealer, err = vault.NewUnsealer(vault.UnsealerOptions{Domain: headers, DB: o.DB, Keyring: o.Keys, Logger: s.log, DataKeyTTL: ttl})
+	}
 	if err != nil {
 		s.sealer, s.unsealer, s.keysErr = nil, nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		s.exportSealer, s.exportUnsealer = nil, nil
+	} else {
+		s.keys = o.Keys
 	}
 	return s
 }
@@ -123,16 +140,18 @@ func (s *Store) Invalidate(payload string) {
 		_, id, _ := strings.Cut(payload, ":")
 		if tid, err := tenant.ParseID(id); err == nil {
 			s.unsealer.Invalidate(tid)
+			s.exportUnsealer.Invalidate(tid)
 			return
 		}
 	}
-	s.unsealer.Flush()
+	s.Flush()
 }
 
 // Flush forgets every key.
 func (s *Store) Flush() {
 	if s.unsealer != nil {
 		s.unsealer.Flush()
+		s.exportUnsealer.Flush()
 	}
 }
 

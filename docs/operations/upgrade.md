@@ -385,6 +385,9 @@ With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-re
    deployment: it would forward a bound account in clear. A rollback after `upgrade complete` is not supported, as for
    every gated schema.
 
+   **The export of the text of protected calls (migration `0044`)** only adds columns, a table and triggers; writing
+   its settings waits for `pandokos upgrade complete` (schema 44).
+
 4. **Migrations `0019` and `0020` (sprints 8.3 and 8.4) do not roll.** `0020` drops what `0019` created and declares
    `compatible-from 20`, so only binaries that embed it run on that schema; v0.3.0 is stopped, the schema is migrated
    and v0.4.0 is started ([database guide](database.md#23-migration-0020-certificate-bound-tokens)). A cell pinned to a

@@ -27,9 +27,14 @@ var PolicyColumns = []string{"tenant_id", "id", "name", "description", "is_defau
 	"unreadable", "exempt_models", "patterns", "terms", "allowed", "key_version", "sealed", "content_lost", "version",
 	"created_at", "updated_at", "analyse", "scope_required"}
 
+// SettingsColumns are those of pseudonymization_settings, for the same use.
+var SettingsColumns = []string{"tenant_id", "default_restore", "default_similar_words", "unused_retention_days", "scopes",
+	"name_key_version", "updated_at", "export_enabled", "export_endpoint", "export_headers", "export_headers_key_version"}
+
 const (
-	anEntry  = "a sealed value of pseudonymization"
-	aContent = "the content of a policy of pseudonymization"
+	someHeaders = "the headers of a text export"
+	anEntry     = "a sealed value of pseudonymization"
+	aContent    = "the content of a policy of pseudonymization"
 )
 
 // CheckSecrets opens, in memory, every entry and every content of a policy of a tenant of the bundle in dir with the
@@ -64,6 +69,58 @@ func CheckSecrets(dir, tenantID string, open func(d vault.Domain, keyVersion str
 		if sealed {
 			opened++
 		}
+	}
+	n, err := checkHeaderRows(dir, tenantID, open)
+	if err != nil {
+		return 0, err
+	}
+	return opened + n, nil
+}
+
+// checkHeaderRows opens the sealed headers of the text export of a tenant of the bundle and reads them.
+func checkHeaderRows(dir, tenantID string, open func(d vault.Domain, keyVersion string) (*vault.DataKey, error)) (int, error) {
+	rows, err := move.ReadRows(dir, move.TenantTablePath(tenantID, "pseudonymization_settings"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	d, err := headersDomain()
+	if err != nil {
+		return 0, err
+	}
+	opened := 0
+	for _, r := range rows {
+		if r.Len() < len(SettingsColumns) {
+			return 0, errors.New("a row of pseudonymization_settings.copy has too few fields")
+		}
+		field := func(name string) (move.Value, error) { return r.Field(slices.Index(SettingsColumns, name)) }
+		sealed, err := field("export_headers")
+		if err != nil {
+			return 0, errors.New(someHeaders + " of the bundle cannot be read")
+		}
+		if sealed.Null {
+			continue
+		}
+		raw, err := sealed.Bytea()
+		if err != nil {
+			return 0, errors.New(someHeaders + " of the bundle are not a bytea")
+		}
+		version, err := field("export_headers_key_version")
+		if err != nil || version.Null {
+			return 0, errors.New(someHeaders + " of the bundle have no key version")
+		}
+		dk, err := open(d, string(version.Text))
+		if err != nil {
+			return 0, fmt.Errorf("%s %w", someHeaders, err)
+		}
+		plain, err := dk.Open(tenantID, raw)
+		if err != nil {
+			return 0, errors.New(someHeaders + " of the bundle do not open with their data key")
+		}
+		clear(plain)
+		opened++
 	}
 	return opened, nil
 }

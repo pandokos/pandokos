@@ -8,11 +8,15 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 )
 
-func init() { commands = append(commands, pseudonymizationCommands...) }
+func init() {
+	commands = append(commands, pseudonymizationCommands...)
+	commands = append(commands, organizationExportCommands...)
+}
 
 // maxRequestDocument is the largest body that the administration API reads.
 const maxRequestDocument = 1 << 20
@@ -159,4 +163,50 @@ var pseudonymizationCommands = []command{
 			return toAny(out.Items), out.NextCursor, nil
 		}, func(items []any) any { return map[string]any{"items": items} })
 	}},
+}
+
+// organizationExportCommand is a command of the destination of the text export of an organization.
+func organizationExportCommand(word, operation string, run func(a *app, organizationID, file string) (any, error)) command {
+	words := []string{"organization", "pseudonymization-export", word}
+	return command{words, operation, func(a *app, args []string) error {
+		fs := a.flags(strings.Join(words, " "))
+		org := fs.String("organization", "", "organization ID; default the organization of the key")
+		var file *string
+		if word == "set" {
+			file = fs.String("file", "-", `file with the JSON body of the request; "-" is standard input`)
+		}
+		if _, err := a.begin(fs, args, 0); err != nil {
+			return err
+		}
+		id, err := a.organizationOf(*org)
+		if err != nil {
+			return err
+		}
+		from := ""
+		if file != nil {
+			from = *file
+		}
+		out, err := run(a, id, from)
+		if err != nil {
+			return err
+		}
+		return a.printResource(out)
+	}}
+}
+
+// The headers of a destination are secrets: they are read from the document, never from a flag.
+var organizationExportCommands = []command{
+	organizationExportCommand("get", "getOrganizationPseudonymizationExport", func(a *app, id, _ string) (any, error) {
+		return a.client.GetOrganizationPseudonymizationExport(a.ctx, adminapi.GetOrganizationPseudonymizationExportInput{Organization: id})
+	}),
+	organizationExportCommand("set", "putOrganizationPseudonymizationExport", func(a *app, id, file string) (any, error) {
+		var body adminapi.PseudonymizationOrganizationExportPut
+		if err := requestDocument(file, &body); err != nil {
+			return nil, err
+		}
+		return a.client.PutOrganizationPseudonymizationExport(a.ctx, adminapi.PutOrganizationPseudonymizationExportInput{Organization: id, Body: body})
+	}),
+	organizationExportCommand("delete", "deleteOrganizationPseudonymizationExport", func(a *app, id, _ string) (any, error) {
+		return a.client.DeleteOrganizationPseudonymizationExport(a.ctx, adminapi.DeleteOrganizationPseudonymizationExportInput{Organization: id})
+	}),
 }

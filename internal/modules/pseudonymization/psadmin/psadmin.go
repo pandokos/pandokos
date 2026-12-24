@@ -50,6 +50,8 @@ type Options struct {
 	Record func(ctx context.Context, tx store.Tx, t tenant.ID, e audit.Event) error
 	// Metrics gives what records the operations, asked at each of them; nil, or a nil answer, records nothing.
 	Metrics func() *telemetry.Metrics
+	// PrivateHosts are the hosts that may name a private address as a destination of the export.
+	PrivateHosts []string
 }
 
 // Server serves the operations of pseudonymization.
@@ -59,6 +61,8 @@ type Server struct {
 	complete atomic.Bool
 	// policiesComplete does so for the gate of the writes of the policies.
 	policiesComplete atomic.Bool
+	// exportComplete for that of the writes of the export.
+	exportComplete atomic.Bool
 	// newFinder makes what finds the values of a call; nil is a detect.Pipeline. A test sets it to count the calls.
 	newFinder func() finder
 }
