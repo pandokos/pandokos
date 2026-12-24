@@ -104,14 +104,16 @@ not a use: it does not delay the removal of unused entries.
 
 **Audit.** Before the values of a piece of at most 200 tokens of a scope leave the server, a row
 `pseudonymization.export` with the tokens and their count, never a value, is committed in the tenant's log: no value
-leaves that the log does not hold ([audit guide](audit.md)). The `audit_events.ndjson` of the same export does **not**
+leaves that the log does not hold ([audit guide](audit.md)). The reverse can happen: when a transfer is cut, the log
+may name tokens whose values did not arrive. The `audit_events.ndjson` of the same export does **not**
 hold these rows: it is written before the values are read. They are in the tenant's log on the server, and in a later
 export.
 
 **A large vault.** The command reads the list of scopes and asks for the values of at most 100 of them with each
-request. It costs about 5.5 ms for each scope, mostly its row of audit: 100,000 scopes take about ten minutes, and the
-command itself has no limit of time. The two files of scopes and values are read one after the other: a scope made
-while the command runs may be in one and not in the other, and a scope erased meanwhile has no lines. The server ends
+request. It cost about 8 ms for each scope on a test machine, mostly its row of audit: 100,000 scopes take about a quarter of
+an hour, and the command itself has no limit of time. The two files of scopes and values are read one after the other: a scope made
+while the command runs may be in one and not in the other, and a scope erased meanwhile has no lines. If a scope that never gave a token is erased whole just before its values
+are asked for, the command fails with `not_found` and makes no export: run it again. The server ends
 each request after 15 minutes: scopes of so many values that 100 of them take longer are exported by the API, with
 `POST /v1/tenants/{tenant}/pseudonymization/values/export` and fewer names in `scopes`.
 
