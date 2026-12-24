@@ -1000,6 +1000,11 @@ Decided:
 | O-22 | Restoring would not keep a document (two keys become one) | it is written with its tokens, counted as unknown |
 | O-23 | Tokens without brackets in arguments that are cut or broken | read only when the arguments end as a JSON document |
 | O-24 | What the counts of a report count | distinct tokens (§6.13), never one for each place that says them |
+| O-25 | The size at which a text is cut | the size of a batch, 3,000 characters with 200 shared, not the 20,000 of §6.7 |
+| O-26 | How long an answer of the recognizer is remembered | 1 hour at most; the guide says it |
+| O-27 | The order of the turns at the recognizer | the waiting tenant served longest ago, one never served first |
+| O-28 | What the key of a remembered answer holds | tenant, model digest and text: other settings of the same model answer from memory until the age of O-26 |
+| O-29 | `…recognizer.max_request_bytes` under what a batch needs | its minimum is raised to what a batch needs (part C7) |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
