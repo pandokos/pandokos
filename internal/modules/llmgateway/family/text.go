@@ -47,7 +47,7 @@ type RequestTexts struct {
 	Fallbacks      bool // the request lets other models than the one it names answer
 }
 
-// Identifier is a value that names somebody or something and cannot be replaced, because a provider takes no
+// Identifier is a value that names somebody and cannot be replaced, because a provider takes no
 // token there: it is sent as it is, and searched. Member says where it was found, as the table writes it: it is
 // never text of the caller.
 type Identifier struct{ Member, Value string }
@@ -76,7 +76,6 @@ const (
 	ruleMap                         // an object whose keys the caller chooses
 	ruleParts                       // a text, or parts or items told apart by their type
 	ruleReasoning                   // a reasoning block
-	ruleIdentifier                  // a value that is searched and never changed
 	ruleParticipant                 // the name in a message: an identifier, but in a message of a tool
 )
 
@@ -124,9 +123,6 @@ func Strs() *Rule { return &Rule{kind: ruleTexts} }
 
 // Arguments is the arguments or the input of a tool.
 func Arguments() *Rule { return &Rule{kind: ruleDocument} }
-
-// Searched is an identifier, told to the caller as member.
-func Searched(member string) *Rule { return &Rule{kind: ruleIdentifier, member: member} }
 
 // ParticipantName is the member "name" of a message, told to the caller as member. In a message of the role
 // "tool" or "function" it names a tool, which is structure; in any other it names a participant, and is
@@ -443,13 +439,12 @@ func (w *walker) walk(n *node, r *Rule) {
 		if n.kind == jsonString && !r.orWord {
 			w.unexpected(n)
 		}
-	case ruleIdentifier, ruleParticipant:
+	case ruleParticipant:
 		if n.kind != jsonString {
 			w.unexpected(n)
 			return
 		}
-		tool := r.kind == ruleParticipant && (w.role == "tool" || w.role == "function")
-		if !tool && n.str != "" {
+		if w.role != "tool" && w.role != "function" && n.str != "" {
 			w.out.Identifiers = append(w.out.Identifiers, Identifier{Member: r.member, Value: n.str})
 		}
 	case ruleText:

@@ -71,8 +71,7 @@ func chatTable() family.Table {
 		"model":             word,
 		"messages":          family.List(message),
 		"user":              family.Str(),
-		"safety_identifier": family.Searched("safety_identifier"),
-		"prompt_cache_key":  family.Searched("prompt_cache_key"),
+		"safety_identifier": family.Str(),
 		// The keys are structure, every value is text.
 		"metadata":   family.Map(family.Str()),
 		"prediction": family.Object(rows{"type": word, "content": content}),
@@ -272,8 +271,7 @@ func responsesTable() family.Table {
 		"instructions":      family.Str(),
 		"input":             family.Items(items, untypedItem),
 		"user":              family.Str(),
-		"safety_identifier": family.Searched("safety_identifier"),
-		"prompt_cache_key":  family.Searched("prompt_cache_key"),
+		"safety_identifier": family.Str(),
 		"metadata":          family.Map(family.Str()),
 
 		"tools":       family.Definition(),
