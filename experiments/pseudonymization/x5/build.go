@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -36,15 +37,62 @@ func (sc script) texts() []string {
 	return out
 }
 
+// raw is a text that is JSON already.
+type raw string
+
+// value writes a value as JSON; one that is JSON already stays as it is.
+func value(v any) raw {
+	if r, ok := v.(raw); ok {
+		return r
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return raw(b)
+}
+
+// object writes the names and values given in turn, in their order, which a map would not keep.
+func object(pairs ...any) raw {
+	var b strings.Builder
+	b.WriteByte('{')
+	for i := 0; i < len(pairs); i += 2 {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(string(value(pairs[i])))
+		b.WriteByte(':')
+		b.WriteString(string(value(pairs[i+1])))
+	}
+	b.WriteByte('}')
+	return raw(b.String())
+}
+
+func list(items ...raw) raw {
+	var b strings.Builder
+	b.WriteByte('[')
+	for i, x := range items {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(string(x))
+	}
+	b.WriteByte(']')
+	return raw(b.String())
+}
+
+// id is the identifier of a block, as a provider would write it.
+func id(prefix string, block int) string { return fmt.Sprintf("%s_%d", prefix, block) }
+
 // build writes the stream of a script in a protocol, with its strings in a style.
 func build(protocol string, sc script, style int) []byte {
 	var b strings.Builder
-	q := func(s string) string { return encode(s, style) }
+	q := func(s string) raw { return raw(encode(s, style)) }
 	started := map[int]bool{}
 	var order []int
 	switch protocol {
 	case "messages":
-		ev := func(name, data string) { fmt.Fprintf(&b, "event: %s\ndata: %s\n\n", name, data) }
+		ev := func(name string, data raw) { fmt.Fprintf(&b, "event: %s\ndata: %s\n\n", name, data) }
 		ev("message_start", `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","content":[],"usage":{"input_tokens":3,"output_tokens":1}}}`)
 		for _, s := range sc.steps {
 			kind, field := "text_delta", "text"
@@ -53,27 +101,33 @@ func build(protocol string, sc script, style int) []byte {
 			}
 			if !started[s.block] {
 				started[s.block], order = true, append(order, s.block)
-				block := `{"type":"text","text":""}`
+				block := object("type", "text", "text", "")
 				if sc.specs[s.block].tool {
-					block = fmt.Sprintf(`{"type":"tool_use","id":"toolu_%d","name":"tool_%d","input":{}}`, s.block, s.block)
+					block = object("type", "tool_use", "id", id("toolu", s.block), "name", id("tool", s.block), "input", object())
 				}
-				ev("content_block_start", fmt.Sprintf(`{"type":"content_block_start","index":%d,"content_block":%s}`, s.block, block))
+				ev("content_block_start", object("type", "content_block_start", "index", s.block, "content_block", block))
 				if len(order) == 1 {
 					ev("ping", `{"type": "ping"}`)
 				}
 			}
-			ev("content_block_delta", fmt.Sprintf(`{"type":"content_block_delta","index":%d,"delta":{"type":"%s","%s":%s}   }`, s.block, kind, field, q(s.piece)))
+			// The spaces after the delta are of the provider.
+			ev("content_block_delta", object("type", "content_block_delta", "index", s.block,
+				"delta", object("type", kind, field, q(s.piece))+"   "))
 		}
 		if sc.closed {
 			for _, i := range order {
-				ev("content_block_stop", fmt.Sprintf(`{"type":"content_block_stop","index":%d}`, i))
+				ev("content_block_stop", object("type", "content_block_stop", "index", i))
 			}
 			ev("message_delta", `{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":9}}`)
 			ev("message_stop", `{"type":"message_stop"}`)
 		}
 	case "chat":
-		chunk := func(choices, usage string) {
-			fmt.Fprintf(&b, `data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"m","choices":%s,"usage":%s,"obfuscation":"x1"}`+"\n\n", choices, usage)
+		chunk := func(choices raw, usage any) {
+			fmt.Fprintf(&b, "data: %s\n\n", object("id", "chatcmpl-1", "object", "chat.completion.chunk", "created", 1,
+				"model", "m", "choices", choices, "usage", usage, "obfuscation", "x1"))
+		}
+		choice := func(index int, delta raw, finish any) {
+			chunk(list(object("index", index, "delta", delta, "finish_reason", finish)), nil)
 		}
 		// The number of a tool call among those of its choice.
 		call := func(block int) int {
@@ -95,79 +149,87 @@ func build(protocol string, sc script, style int) []byte {
 			c := sc.specs[s.block].choice
 			if !choices[c] {
 				choices[c], choiceOrder = true, append(choiceOrder, c)
-				chunk(fmt.Sprintf(`[{"index":%d,"delta":{"role":"assistant","content":"","refusal":null},"finish_reason":null}]`, c), "null")
+				choice(c, object("role", "assistant", "content", "", "refusal", nil), nil)
 			}
-			finish := "null"
+			var finish any
 			if sc.closed && sc.together && last[c] == i {
-				finish = `"stop"`
+				finish = "stop"
 			}
 			if !sc.specs[s.block].tool {
-				chunk(fmt.Sprintf(`[{"index":%d,"delta":{"content":%s},"finish_reason":%s}]`, c, q(s.piece), finish), "null")
+				choice(c, object("content", q(s.piece)), finish)
 				continue
 			}
 			if !started[s.block] {
 				started[s.block] = true
-				chunk(fmt.Sprintf(`[{"index":%d,"delta":{"tool_calls":[{"index":%d,"id":"call_%d","type":"function","function":{"name":"tool_%d","arguments":""}}]},"finish_reason":null}]`,
-					c, call(s.block), s.block, s.block), "null")
+				choice(c, object("tool_calls", list(object("index", call(s.block), "id", id("call", s.block), "type", "function",
+					"function", object("name", id("tool", s.block), "arguments", "")))), nil)
 			}
-			chunk(fmt.Sprintf(`[{"index":%d,"delta":{"tool_calls":[{"index":%d,"function":{"arguments":%s}}]},"finish_reason":%s}]`, c, call(s.block), q(s.piece), finish), "null")
+			choice(c, object("tool_calls", list(object("index", call(s.block), "function", object("arguments", q(s.piece))))), finish)
 		}
 		if sc.closed {
 			if !sc.together {
 				for _, c := range choiceOrder {
-					chunk(fmt.Sprintf(`[{"index":%d,"delta":{},"finish_reason":"stop"}]`, c), "null")
+					choice(c, object(), "stop")
 				}
 			}
-			chunk(`[]`, `{"prompt_tokens":3,"completion_tokens":9,"total_tokens":12}`)
+			chunk(list(), object("prompt_tokens", 3, "completion_tokens", 9, "total_tokens", 12))
 			b.WriteString("data: [DONE]\n\n")
 		}
 	default:
 		n := 0
-		ev := func(name, rest string) {
-			fmt.Fprintf(&b, "event: %s\ndata: {\"type\":\"%s\",\"sequence_number\":%d,%s}\n\n", name, name, n, rest)
+		ev := func(name string, pairs ...any) {
+			fmt.Fprintf(&b, "event: %s\ndata: %s\n\n", name, object(append([]any{"type", name, "sequence_number", n}, pairs...)...))
 			n++
 		}
-		item := func(i int, text string, done bool) string {
-			status := "in_progress"
+		part := func(text raw) raw {
+			return object("type", "output_text", "annotations", list(), "logprobs", list(), "text", text)
+		}
+		item := func(i int, text string, done bool) raw {
+			status, content := "in_progress", list()
 			if done {
-				status = "completed"
+				status, content = "completed", list(part(q(text)))
 			}
 			if sc.specs[i].tool {
-				return fmt.Sprintf(`{"id":"fc_%d","type":"function_call","status":"%s","arguments":%s,"call_id":"call_%d","name":"tool_%d"}`, i, status, q(text), i, i)
+				return object("id", id("fc", i), "type", "function_call", "status", status, "arguments", q(text),
+					"call_id", id("call", i), "name", id("tool", i))
 			}
-			content := "[]"
-			if done {
-				content = fmt.Sprintf(`[{"type":"output_text","annotations":[],"logprobs":[],"text":%s}]`, q(text))
-			}
-			return fmt.Sprintf(`{"id":"msg_%d","type":"message","status":"%s","content":%s,"role":"assistant"}`, i, status, content)
+			return object("id", id("msg", i), "type", "message", "status", status, "content", content, "role", "assistant")
 		}
-		ev("response.created", `"response":{"id":"resp_1","object":"response","status":"in_progress","instructions":null,"output":[]}`)
+		response := func(status string, output raw, more ...any) raw {
+			return object(append([]any{"id", "resp_1", "object", "response", "status", status, "instructions", nil,
+				"output", output}, more...)...)
+		}
+		ev("response.created", "response", response("in_progress", list()))
 		for _, s := range sc.steps {
 			i := s.block
 			if !started[i] {
 				started[i], order = true, append(order, i)
-				ev("response.output_item.added", fmt.Sprintf(`"output_index":%d,"item":%s`, i, item(i, "", false)))
+				ev("response.output_item.added", "output_index", i, "item", item(i, "", false))
 				if !sc.specs[i].tool {
-					ev("response.content_part.added", fmt.Sprintf(`"item_id":"msg_%d","output_index":%d,"content_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":""}`, i, i))
+					ev("response.content_part.added", "item_id", id("msg", i), "output_index", i, "content_index", 0, "part", part(`""`))
 				}
 			}
 			if sc.specs[i].tool {
-				ev("response.function_call_arguments.delta", fmt.Sprintf(`"item_id":"fc_%d","output_index":%d,"delta":%s,"obfuscation":"x1"`, i, i, q(s.piece)))
+				ev("response.function_call_arguments.delta", "item_id", id("fc", i), "output_index", i, "delta", q(s.piece),
+					"obfuscation", "x1")
 			} else {
-				ev("response.output_text.delta", fmt.Sprintf(`"item_id":"msg_%d","output_index":%d,"content_index":0,"delta":%s,"logprobs":[],"obfuscation":"x1"`, i, i, q(s.piece)))
+				ev("response.output_text.delta", "item_id", id("msg", i), "output_index", i, "content_index", 0,
+					"delta", q(s.piece), "logprobs", list(), "obfuscation", "x1")
 			}
 		}
 		if sc.closed {
 			texts := sc.texts()
-			var items []string
+			var items []raw
 			for _, i := range order {
+				text := q(texts[i])
 				if sc.specs[i].tool {
-					ev("response.function_call_arguments.done", fmt.Sprintf(`"item_id":"fc_%d","output_index":%d,"arguments":%s`, i, i, q(texts[i])))
+					ev("response.function_call_arguments.done", "item_id", id("fc", i), "output_index", i, "arguments", text)
 				} else {
-					ev("response.output_text.done", fmt.Sprintf(`"item_id":"msg_%d","output_index":%d,"content_index":0,"text":%s,"logprobs":[]`, i, i, q(texts[i])))
-					ev("response.content_part.done", fmt.Sprintf(`"item_id":"msg_%d","output_index":%d,"content_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":%s}`, i, i, q(texts[i])))
+					ev("response.output_text.done", "item_id", id("msg", i), "output_index", i, "content_index", 0,
+						"text", text, "logprobs", list())
+					ev("response.content_part.done", "item_id", id("msg", i), "output_index", i, "content_index", 0, "part", part(text))
 				}
-				ev("response.output_item.done", fmt.Sprintf(`"output_index":%d,"item":%s`, i, item(i, texts[i], true)))
+				ev("response.output_item.done", "output_index", i, "item", item(i, texts[i], true))
 			}
 			// The whole output, in the order of its indexes.
 			for i := range sc.specs {
@@ -175,7 +237,8 @@ func build(protocol string, sc script, style int) []byte {
 					items = append(items, item(i, texts[i], true))
 				}
 			}
-			ev("response.completed", fmt.Sprintf(`"response":{"id":"resp_1","object":"response","status":"completed","instructions":null,"output":[%s],"usage":{"input_tokens":3,"output_tokens":9}}`, strings.Join(items, ",")))
+			ev("response.completed", "response", response("completed", list(items...),
+				"usage", object("input_tokens", 3, "output_tokens", 9)))
 		}
 	}
 	return []byte(b.String())
