@@ -182,6 +182,12 @@ type Plan struct {
 	Used     []Ref // the stored entries the answer used: to touch
 }
 
+// Changes reports whether the plan writes anything but the day of use of what it used.
+func (p Plan) Changes() bool {
+	return len(p.Entries)+len(p.People)+len(p.Links)+len(p.Removed)+len(p.Restored)+len(p.Cleared)+len(p.Roles)+
+		len(p.Deleted.Entries)+len(p.Deleted.People)+len(p.Deleted.Links) > 0
+}
+
 // SimilarWord is a word given the token of another: the token of its own number, and the one written for it.
 type SimilarWord struct{ Given, TakenFor string }
 

@@ -2,6 +2,7 @@ package psgateway
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode"
@@ -44,12 +45,12 @@ type Session struct {
 	issued map[scope.Ref]scope.Shown
 	labels map[string]bool // those of the issued values of no reserved kind
 	held   int             // bytes of documents held by all texts
-	seen   map[string]bool // the tokens counted
+	seen   map[string]bool // the tokens counted, by what they name
 	report Report
 
 	state   string
 	texts   []string // of the request, protected; nil when the call is not protected
-	written []string // the tokens restored, in brackets, for the audit row
+	written []string // the tokens restored, written anew from what was read, for the audit row
 	record  *record  // nil: nothing is to be written at the end
 }
 
@@ -103,21 +104,27 @@ const (
 	incomplete
 )
 
-// count counts a token, the first time it is seen.
-func (s *Session) count(written string, o outcome) {
-	if s.seen[written] {
+// count counts a token the first time it is seen, however it is written: found is what was read of written. The
+// audit is given the token written anew, never what the answer wrote, which the database may not take.
+func (s *Session) count(found token.Token, written string, o outcome) {
+	// What was left in one place and is restored in another counts for both.
+	left := o == unknown || o == incomplete
+	key := []byte(fmt.Sprint(left, found.Person))
+	for _, w := range found.Words {
+		key = fmt.Append(key, " ", scope.RefOf(w))
+	}
+	if s.seen[string(key)] {
 		return
 	}
-	written = strings.Clone(written) // not to keep the text it was cut from
-	s.seen[written] = true
+	s.seen[string(key)] = true
 	switch o {
 	case restored:
 		s.report.Restored++
-		s.written = append(s.written, written)
+		s.written = append(s.written, found.String())
 		return
 	case bare:
 		s.report.Bare++
-		s.written = append(s.written, "<"+written+">")
+		s.written = append(s.written, found.String())
 		return
 	case unknown:
 		s.report.Unknown++
@@ -125,7 +132,7 @@ func (s *Session) count(written string, o outcome) {
 		s.report.Incomplete++
 	}
 	if len(s.report.NotRestored) < maxListed {
-		s.report.NotRestored = append(s.report.NotRestored, written)
+		s.report.NotRestored = append(s.report.NotRestored, strings.Clone(written)) // not to keep the text
 	}
 }
 
@@ -220,6 +227,7 @@ func (t *Text) document(text string) string {
 		return reserved || s.labels[label]
 	}
 	type found struct {
+		token   token.Token
 		written string
 		outcome outcome
 	}
@@ -234,7 +242,7 @@ func (t *Text) document(text string) string {
 		replace := func(span token.Span, value scope.Shown, o outcome) {
 			replacements = append(replacements, jsontext.Replacement{Start: leaf.Start + span.Start, End: leaf.Start + span.End,
 				With: value.Text, AsNumber: value.AsNumber})
-			all = append(all, found{part[span.Start:span.End], o})
+			all = append(all, found{span.Token, part[span.Start:span.End], o})
 		}
 		for _, span := range token.Scan(part, near) {
 			if span.Near {
@@ -243,9 +251,9 @@ func (t *Text) document(text string) string {
 			if value, ok := s.shown(span.Token); ok {
 				replace(span, value, restored)
 			} else if len(span.Token.Words) == 0 {
-				all = append(all, found{part[span.Start:span.End], incomplete})
+				all = append(all, found{span.Token, part[span.Start:span.End], incomplete})
 			} else {
-				all = append(all, found{part[span.Start:span.End], unknown})
+				all = append(all, found{span.Token, part[span.Start:span.End], unknown})
 			}
 		}
 		if t.arguments {
@@ -268,7 +276,7 @@ func (t *Text) document(text string) string {
 	}
 	if !t.echo {
 		for _, f := range all {
-			s.count(f.written, f.outcome)
+			s.count(f.token, f.written, f.outcome)
 		}
 	}
 	return out
@@ -366,11 +374,11 @@ func (t *Text) tokenAt(source string, out *strings.Builder, before string) (leng
 	if !t.echo {
 		switch {
 		case ok:
-			t.session.count(read, restored)
+			t.session.count(found, read, restored)
 		case len(found.Words) == 0:
-			t.session.count(read, incomplete)
+			t.session.count(found, read, incomplete)
 		default:
-			t.session.count(read, unknown)
+			t.session.count(found, read, unknown)
 		}
 	}
 	if !ok {

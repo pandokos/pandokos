@@ -71,7 +71,7 @@ func (s *Server) RegisterPeople(ctx context.Context, in adminapi.RegisterPeopleI
 			if err != nil {
 				return err
 			}
-			if !changes(p) {
+			if !p.Changes() {
 				if len(p.Used) == 0 {
 					return nil
 				}
@@ -134,7 +134,7 @@ func (s *Server) RemovePeople(ctx context.Context, in adminapi.RemovePeopleInput
 				return plan, nil
 			}
 			p, err := compute(state, meta)
-			if err != nil || !changes(p) {
+			if err != nil || !p.Changes() {
 				return err
 			}
 			_, _, err = s.o.Store.Write(ctx, t, name, meta, false, compute, func(ctx context.Context, tx store.Tx, m psstore.Meta, _ scope.Plan) error {

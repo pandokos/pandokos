@@ -331,3 +331,27 @@ func kept(before, after *document) bool {
 	}
 	return true
 }
+
+// TextError is the error of one of several texts.
+type TextError struct {
+	Text int // the position of the text
+	Err  error
+}
+
+func (e *TextError) Error() string { return e.Err.Error() }
+
+// Unwrap gives what was wrong with the text.
+func (e *TextError) Unwrap() error { return e.Err }
+
+// RewriteAll puts into each view its replacements. An error is a *TextError.
+func RewriteAll(views []View, repl [][]Replacement) ([]string, error) {
+	out := make([]string, len(views))
+	for i, v := range views {
+		t, err := v.Rewrite(repl[i])
+		if err != nil {
+			return nil, &TextError{Text: i, Err: err}
+		}
+		out[i] = t
+	}
+	return out, nil
+}
