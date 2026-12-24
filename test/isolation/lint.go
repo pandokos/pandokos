@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -167,7 +168,9 @@ func Lint(ctx context.Context, conn *pgx.Conn, spec Spec) ([]Finding, error) {
 		found := false
 		for _, p := range pols {
 			if p.name != "tenant_isolation" {
-				add("L-09", r.name, "policy %s besides tenant_isolation", p.name)
+				if !narrows(r.name, p) {
+					add("L-09", r.name, "policy %s besides tenant_isolation", p.name)
+				}
 				continue
 			}
 			found = true
@@ -310,6 +313,13 @@ func readRelations(ctx context.Context, conn *pgx.Conn) ([]relation, error) {
 		err := r.Scan(&x.name, &x.kind, &x.owner, &x.rls, &x.forced, &x.options)
 		return x, err
 	})
+}
+
+// narrows reports whether a policy is the one admitted besides tenant_isolation, with exactly this form: restrictive,
+// so that it can only take rows away, it keeps the deletions of the gateway role to the entries of token-shaped input.
+func narrows(table string, p policyRow) bool {
+	return table == "pseudonymization_entry" && p.name == "pseudonymization_entry_gateway_delete" && p.cmd == "d" &&
+		!p.permissive && slices.Equal(p.roles, []string{"pandokos_gateway"}) && p.using == "(kind = 'text'::text)" && p.withChek == ""
 }
 
 func readPolicies(ctx context.Context, conn *pgx.Conn, table string) ([]policyRow, error) {
