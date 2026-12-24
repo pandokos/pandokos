@@ -117,7 +117,7 @@ func TestGatewayGateOfTheImport(t *testing.T) {
 				if err := exec(`INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, kinds) VALUES ($1::uuid, 'main', '{email}')`, w.tid); err != nil {
 					t.Fatal(err)
 				}
-				if err := exec(`UPDATE pandokos.pseudonymization_policy SET analyse = 'marked', scope_required = true`); err != nil {
+				if err := exec(`UPDATE pandokos.pseudonymization_policy SET "analyse" = 'marked', scope_required = true`); err != nil {
 					t.Error("the policy has no columns analyse and scope_required")
 				}
 			case "binding":
@@ -181,7 +181,7 @@ func TestGatewayGateOfTheImport(t *testing.T) {
 			}
 			if held == "policy" {
 				if n := dst.d.Count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_policy
-					WHERE analyse = 'marked' AND scope_required`); n != 1 {
+					WHERE "analyse" = 'marked' AND scope_required`); n != 1 {
 					t.Error("analyse and scope_required did not arrive with the move")
 				}
 			}
