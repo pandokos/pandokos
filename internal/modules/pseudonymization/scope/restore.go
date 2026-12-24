@@ -120,3 +120,6 @@ func Restore(views []jsontext.View, shown map[Ref]Shown, near func(string) bool)
 	}
 	return repl, rep
 }
+
+// RefOf is what a word of a token names, whatever scope holds it.
+func RefOf(w token.Word) Ref { return refOf(w) }
