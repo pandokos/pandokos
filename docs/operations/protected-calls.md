@@ -150,8 +150,9 @@ Name words that a model writes in one pair of brackets without their person (`<N
 when the call issued every one of them ([the forms that are read](pseudonymization.md#restore)).
 
 **A token without its brackets** (`SURNAME_3`) is restored too, in prose and in the arguments of a tool, when the call
-issued it and it stands alone: not inside a longer word or number, nor in a token that the model altered (`<NAME_2 PHONE_1>`), which
-is left whole. If a
+issued it and it stands alone: not inside a longer word or number, nor in a token that the model altered
+(`<NAME_2 PHONE_1>`), which
+is left whole; after a `<` that starts such a token and is not closed, the words within 120 bytes are left too. If a
 text of your request already holds `SURNAME_3` written so, as a placeholder of a form or a name in a program, that word
 is yours and is left where the answer says it, with no report. Definitions of tools and schemas are not looked at for
 this: do not name a field there as a token is written.

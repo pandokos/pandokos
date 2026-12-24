@@ -26,6 +26,8 @@ func TestBareInProse(t *testing.T) {
 		{`\u201cCOGNOME_6\u201d COGNOME_6\n`, `\u201cQuantobelli\u201d Quantobelli\n`},
 		{`\u003cCOGNOME_6\u003eNOME_5 <COGNOME_6>NOME_5`, "QuantobelliZelmira QuantobelliZelmira"},
 		{"“COGNOME_6”, COGNOME_6… e COGNOME_6😀", "“Quantobelli”, Quantobelli… e Quantobelli😀"},
+		// An escape after a word that was not issued is read too, wherever it is cut.
+		{`AB_1\u003cNOME_5\u003e CNOME_5\nNOME_5`, `AB_1Zelmira CNOME_5\nZelmira`},
 		// A '<' that starts no token takes nothing with it.
 		{"se x < 10 allora COGNOME_6 paga, NOME_5 <- COGNOME_6", "se x < 10 allora Quantobelli paga, Zelmira <- Quantobelli"},
 		// What stands between angle brackets is one token, altered, and is left whole.
@@ -83,7 +85,7 @@ func TestBareHoldsLittle(t *testing.T) {
 
 // Texts of what makes a word go on, cut at every byte, give what they give whole, and the same report.
 func TestBareInPiecesAsWhole(t *testing.T) {
-	parts := []string{"COGNOME_6", "NOME_5", "NOME_", "COGN", "TELEFONO_2", "<COGNOME_6>", "<NOME_5 COGNOME_6>", "<NOME_5 TELEFONO_2>",
+	parts := []string{"COGNOME_6", "AB_1", "CNOME_5", "XYZ_12", "PHONE_6", "<nome 5", "NOME_5", "NOME_", "COGN", "TELEFONO_2", "<COGNOME_6>", "<NOME_5 COGNOME_6>", "<NOME_5 TELEFONO_2>",
 		"<", ">", " ", "1", "a", "B", "_", "è", "“", "…", "😀", "\xe2", "\u0301", `\`, `\n`, `\u00e8`, `\u201c`, `\u003c`, `\u003e`, `\u00`, `\C`, ":", "{", `"`}
 	random := rand.New(rand.NewPCG(9, 10))
 	for range 60_000 {

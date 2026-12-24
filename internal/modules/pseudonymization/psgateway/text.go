@@ -401,16 +401,17 @@ func (t *Text) prose(piece string, final bool) string {
 				continue
 			}
 			found, length, open := token.Bare(text[i:], final)
+			half := false
 			if after := i + length; length > 0 && after < len(text) && text[after] == '\\' {
 				_, n := unit(text[after:])
-				open = n == 0 && !final
+				half = n == 0 && !final // the escape is read with what follows, whatever the word
 				if n > 0 && token.InWord(meaning(text[after:after+n])) {
 					i = end
 					continue
 				}
 			}
-			if open {
-				if t.session.barely(text[i:]) {
+			if open || half {
+				if half || t.session.barely(text[i:]) {
 					t.watch(text[watched:i])
 					wrote(i)
 					return t.hold(&out, text, written, i)
