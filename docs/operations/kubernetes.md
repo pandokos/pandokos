@@ -265,7 +265,7 @@ On Kubernetes:
 | 9 | No affinity | `sessionAffinity: None` on both Services; do not add an affinity annotation |
 | 1, 3, 4, 5, 7, 10 | Fewest in flight; no buffering; timeouts at least 40 s to read a request and 10 m 30 s to answer; retry only a connection that could not be opened; the controller's own drain; forwarded headers | **The ingress controller's configuration**, which you write. The administration Ingress must not buffer either: the exports stream |
 
-**What the CI Traefik does, and does not.** The cluster suite runs one controller: Traefik v3.8.0, the image the Compose
+**What the CI Traefik does, and does not.** The cluster suite runs one controller: Traefik v3.8.3, the image the Compose
 reference pins, as a DaemonSet (`test/kind/ingress`) with the Kubernetes Ingress provider. It is a throwaway setup,
 not a recommendation, and it is **weaker than the load balancer guide in two ways you must know**:
 
