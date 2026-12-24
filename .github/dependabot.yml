@@ -8,6 +8,14 @@ updates:
     directory: /test/sdk
     schedule:
       interval: weekly
+  - package-ecosystem: gomod
+    directory: /experiments/pseudonymization/x5
+    schedule:
+      interval: weekly
+  - package-ecosystem: gomod
+    directory: /experiments/pseudonymization/a0/sdk/go
+    schedule:
+      interval: weekly
   - package-ecosystem: github-actions
     directory: /
     schedule:
