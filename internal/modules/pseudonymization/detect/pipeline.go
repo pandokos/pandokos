@@ -57,9 +57,15 @@ type Report struct {
 	Stages map[string]int
 }
 
+// Analyzer asks for the spans of texts, as recognizer.Client does: one Result for each text, in order, with byte
+// offsets of the text.
+type Analyzer interface {
+	Analyze(ctx context.Context, texts []string, options ...recognizer.AnalyzeOption) (recognizer.Answer, error)
+}
+
 // Pipeline finds the values of texts.
 type Pipeline struct {
-	Recognizer *recognizer.Client // nil: none is configured
+	Recognizer Analyzer // nil, or a nil *recognizer.Client: none is configured
 	Lists      *names.Lists
 }
 
@@ -75,7 +81,7 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 	if mode == ModeKnown {
 		return Spans{}, nil
 	}
-	if p.Recognizer == nil {
+	if c, ok := p.Recognizer.(*recognizer.Client); p.Recognizer == nil || ok && c == nil {
 		return Spans{}, &Error{Code: "recognizer_not_configured"}
 	}
 	texts := make([]string, len(views))
