@@ -83,6 +83,27 @@ part has a `category` and no entity.
 files, their copies, `structured_holdout.py`, the function `measure_only` of the generator, or the list of its
 writings at the end of this section.
 
+### Two draws
+
+| Draw | Seeds of the measure and negative parts | |
+|---|---|---|
+| 1 | 1632, 1633 | run once; not in the folder any more, it is in the history of the repository |
+| 2 | 1635, 1638 | the files of `corpus/`, on which the patterns are measured |
+
+**Why there is a second.** On the first draw the patterns did not meet the criterion: they missed values written with
+a line break, a tab, a no-break space or a narrow no-break space inside them, writings that only its measure part had.
+As the design says for that case (below, "If a kind fails either half"), the patterns are corrected on the tuning
+parts alone and measured on a new draw, because the first was seen. The criterion and the ceilings are unchanged.
+
+In the second draw:
+
+- the four writings are part of the tuning part and no longer count as unseen: the variation row of phone, tax code,
+  IBAN and card takes them in turn with the separators it had, in the tuning part and in the measure part. The counts
+  and the shares of the table are the same;
+- the measure part has new writings of its own, at least three for each kind, chosen without looking at the code of
+  the patterns, beside those of the first draw that were not missed (the list at the end);
+- the mistyped part (seed 1634) and the two tuning seeds are the same as before.
+
 ### The criterion
 
 **What is measured, for each of the six kinds on its own.** `pattern.Find` is asked for **that kind alone**. A
@@ -147,21 +168,34 @@ capitals. A mistyped value keeps its invented prefix, town or bank.
 ### The ceiling of the phone, counted
 
 On `structured-negative.jsonl` the generator counts the texts that hold a number that the numbering rules of §6.7
-accept:
+accept. The design expected about 70 written as a bare run of digits, which nobody can tell from a phone; the ceiling
+is 90.
 
-- **88 texts hold one written as a bare run of digits**, which nobody can tell from a phone: 54 order numbers and 34
-  of eleven digits with a wrong VAT check. The design expected about 70; the ceiling is 90.
-- **93 more hold one only with separators**: 47 dates (`03/12/2024`), 26 amounts, 17 times and 3 others. The
-  numbering rules alone would take them; a rule has to refuse them by their shape.
+| | Draw 1 | Draw 2 |
+|---|---|---|
+| **a bare run of digits** | 88: 54 order numbers, 34 of eleven digits with a wrong VAT check | **77**: 45 order numbers, 32 of eleven digits |
+| only with separators | 93: 47 dates, 26 amounts, 17 times, 3 others | 79: 32 dates, 28 amounts, 17 times, 2 others |
+
+The numbering rules alone would take those with separators too; a rule has to refuse them by their shape (§6.7).
 
 ### Digests (SHA-256)
+
+The files of `corpus/`:
 
 ```
 01459f93d0526e6acc1a5487657d361f2e43312327eb68080ad5c62b94475181  structured-tuning.jsonl
 3e4779dcdb01913571db148d38a033e6773de255e410a90887d1f78b5c048d0f  structured-negative-tuning.jsonl
+33afbaa909517facc58f7d20b1f5b1af0e44a6997b642095e39f82cf0b41e46d  structured-measure.jsonl
+911fbecb627cfd72222fd97d732e196f85eb83e26138c008edd5e6a46c8cdade  structured-negative.jsonl
+024331f62d52150286629d0f3e1e974eb75e2ac4dc5757aff8e4f1da2082fbc9  structured-mistyped.jsonl
+```
+
+The two parts of the first draw, and the tuning part it was run with:
+
+```
+2316e1da16615d78008c0cd011bd40ef978e9935dbeab19758117b2cbec1ce27  structured-tuning.jsonl
 2abbdf110684048ebb09700582497e75675054d6713a808652d79fb62b296189  structured-measure.jsonl
 b3cb67c5d94002fe0eea35d0c18c9807ccfcc2d20fa73a8a3b193e31bef13110  structured-negative.jsonl
-024331f62d52150286629d0f3e1e974eb75e2ac4dc5757aff8e4f1da2082fbc9  structured-mistyped.jsonl
 ```
 
 ### Dates of birth
@@ -186,17 +220,22 @@ that hold the words.
 
 ### The writings that only the measure part has
 
-Not to be read while writing the patterns. 300 values of each kind, in equal numbers for each writing; each has the
-value of `writing` in brackets.
+Not to be read while writing the patterns. 300 values of each kind, in numbers that differ by one at most between the
+writings of a kind. Each has the value of `writing` `unseen-` and its name. **New** are those of the second draw; the
+others were in the first and were not missed.
 
-| Kind | Writings |
-|---|---|
-| e-mail | display name and angle brackets (`unseen-display-name`), after an equals sign (`unseen-equals`), in a table with bars (`unseen-table-bar`), after a bullet (`unseen-bullet`) |
-| phone | no-break spaces (`unseen-no-break-space`), narrow no-break spaces (`unseen-narrow-space`), a line break inside (`unseen-line-break`), `unseen-equals`, `unseen-table-bar` |
-| tax code | `unseen-no-break-space`, `unseen-line-break`, `unseen-equals`, `unseen-bullet`, `unseen-table-bar` |
-| IBAN | `unseen-no-break-space`, `unseen-narrow-space`, tabs (`unseen-tab`), `unseen-line-break`, `unseen-equals`, `unseen-table-bar` |
-| card | `unseen-no-break-space`, `unseen-narrow-space`, `unseen-tab`, `unseen-line-break`, `unseen-table-bar` |
-| VAT number | `unseen-table-bar`, `unseen-equals`, `unseen-bullet`, between slashes (`unseen-slash`), after another announcing word: "cod. IVA", "P.I.", "Part. IVA n.", "R.I. e P.I." (`unseen-announced`) |
+| Kind | From the first draw | **New in the second** |
+|---|---|---|
+| e-mail | `display-name` (and angle brackets), `equals`, `table-bar`, `bullet` | `chat-emphasis`, `csv-field`, `html-link`, `signature-line` |
+| phone | `equals`, `table-bar` | `chat-emphasis`, `csv-field`, `emoji`, `hyphens`, `field-name` |
+| tax code | `equals`, `bullet`, `table-bar` | `chat-emphasis`, `csv-field`, `html-cell`, `field-name` |
+| IBAN | `equals`, `table-bar` | `chat-emphasis`, `csv-field`, `html-cell`, `field-name` |
+| card | `table-bar` | `chat-emphasis`, `csv-field`, `html-cell`, `field-name` |
+| VAT number | `table-bar`, `equals`, `bullet`, `slash`, `announced` (another announcing word) | `chat-emphasis`, `csv-field`, `html-cell` |
+
+`chat-emphasis` is between asterisks; `csv-field` between semicolons; `html-cell` in a cell of a table; `html-link` in
+the address of a `mailto` link; `signature-line` on a line of a signature; `emoji` after the sign of a telephone;
+`hyphens` with a hyphen between all groups; `field-name` after the name of the field with no colon.
 
 ## Foreign names
 

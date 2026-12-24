@@ -274,39 +274,47 @@ def table(kind, count, held, make, more=False):
     return out
 
 
-# The writings that only the measure part has, for each kind. None is in a row of the table.
-UNSEEN = {
+# The writings that only the measure part has, for each kind. None is in a row of the table nor in the tuning part.
+# KEPT were in the first draw and the patterns did not miss them; NEW are of the second draw.
+KEPT = {
     "email": ["display-name", "equals", "table-bar", "bullet"],
-    "phone": ["no-break-space", "narrow-space", "line-break", "equals", "table-bar"],
-    "tax_code": ["no-break-space", "line-break", "equals", "bullet", "table-bar"],
-    "iban": ["no-break-space", "narrow-space", "tab", "line-break", "equals", "table-bar"],
-    "card": ["no-break-space", "narrow-space", "tab", "line-break", "table-bar"],
+    "phone": ["equals", "table-bar"],
+    "tax_code": ["equals", "bullet", "table-bar"],
+    "iban": ["equals", "table-bar"],
+    "card": ["table-bar"],
     "vat": ["table-bar", "equals", "bullet", "slash", "announced"],
 }
-SEPARATORS = {"no-break-space": "\u00a0", "narrow-space": "\u202f", "tab": "\t"}
+NEW = {
+    "email": ["chat-emphasis", "csv-field", "html-link", "signature-line"],
+    "phone": ["chat-emphasis", "csv-field", "emoji", "hyphens", "field-name"],
+    "tax_code": ["chat-emphasis", "csv-field", "html-cell", "field-name"],
+    "iban": ["chat-emphasis", "csv-field", "html-cell", "field-name"],
+    "card": ["chat-emphasis", "csv-field", "html-cell", "field-name"],
+    "vat": ["chat-emphasis", "csv-field", "html-cell"],
+}
+UNSEEN = {kind: KEPT[kind] + NEW[kind] for kind in KINDS}
 ANNOUNCED = ["cod. IVA", "P.I.", "Part. IVA n.", "R.I. e P.I."]
+FIELD_NAMES = {
+    "phone": ["Mob.", "Cel.", "Mobile"], "tax_code": ["Cod. Fisc.", "Cod.Fisc.", "C.F. n."],
+    "iban": ["IBAN n.", "Cod. IBAN", "IBAN"], "card": ["Carta n.", "Carta di credito n.", "N. carta"],
+}
+EMOJI = ["\U0001F4DE", "\U0001F4F1", "\u260E\uFE0F"]
 
 
 def measure_only(count):
-    """count lines of each kind in the writings of UNSEEN, in equal numbers."""
+    """count lines of each kind in the writings of UNSEEN, in numbers that differ by one at most."""
     out = []
     for kind in KINDS:
-        assert count % len(UNSEEN[kind]) == 0
-        for writing in UNSEEN[kind]:
-            for i in range(count // len(UNSEEN[kind])):
+        share, rest = divmod(count, len(UNSEEN[kind]))
+        for n, writing in enumerate(UNSEEN[kind]):
+            for i in range(share + (n < rest)):
                 value = MAKE[kind]()
                 sentence = h.SENTENCES[kind][i % len(h.SENTENCES[kind])]
                 before, after = sentence.split("{v}")
                 label = h.LABELS[kind][i % 3]
                 key = R.choice(h.KEYS[kind])
-                if writing in SEPARATORS:
-                    value = SEPARATORS[writing].join(groups(kind, value))
-                elif writing == "line-break":
-                    parts = groups(kind, value)
-                    cut = R.randint(1, len(parts) - 1)
-                    value = " ".join(parts[:cut]) + "\n" + " ".join(parts[cut:])
                 if writing == "equals":
-                    before, after = R.choice([f"{before}{key}=", f"{key}=", f"{key} = "]), R.choice(["", f"&esito=ok", " " + after.strip()])
+                    before, after = R.choice([f"{before}{key}=", f"{key}=", f"{key} = "]), R.choice(["", "&esito=ok", " " + after.strip()])
                 elif writing == "table-bar":
                     pad = R.choice(["", " "])
                     before, after = f"| {label} |{pad}", f"{pad}| {R.choice(['ok', 'nuovo', 'verificato'])} |"
@@ -315,11 +323,32 @@ def measure_only(count):
                 elif writing == "slash":
                     before, after = f"{before}{label}/", f"/{R.choice(['ufficio', 'sede', 'attiva'])} {after.strip()}"
                 elif writing == "announced":
-                    before, after = f"{before}{ANNOUNCED[i % len(ANNOUNCED)]} ", after
+                    before = f"{before}{ANNOUNCED[i % len(ANNOUNCED)]} "
                 elif writing == "display-name":
                     name, surname = R.choice(NAMES), R.choice(SURNAMES)
                     shown = R.choice([f"{name} {surname}", f'"{surname}, {name}"'])
                     before, after = f"{R.choice(['Da: ', 'A: ', 'Cc: ', ''])}{shown} <", ">" + R.choice(["", " " + after.strip()])
+                elif writing == "chat-emphasis":
+                    mark = R.choice(["*", "**"])
+                    before, after = before + mark, mark + after
+                elif writing == "csv-field":
+                    before = f"{R.choice(['cliente', 'fornitore', 'socio'])};{R.choice(['attivo', 'nuovo', 'sospeso'])};"
+                    after = f";{R.choice(['ok', 'da verificare', 'archiviato'])}"
+                elif writing == "html-cell":
+                    before, after = f"<tr><td>{label}</td><td>", f"</td><td>{R.choice(['ok', 'nuovo', 'verificato'])}</td></tr>"
+                elif writing == "html-link":
+                    before, after = f'{before}<a href="mailto:', f'">{R.choice(["scrivici", "invia una mail", "contattaci"])}</a>'
+                elif writing == "signature-line":
+                    name = f"{R.choice(NAMES)} {R.choice(SURNAMES)}"
+                    before = f"Cordiali saluti\n{name}\n{R.choice(['E-mail', 'Email', 'Mail'])}: "
+                    after = R.choice(["", "\nUfficio ordini", "\nSede operativa"])
+                elif writing == "emoji":
+                    before = f"{before}{EMOJI[i % len(EMOJI)]} "
+                elif writing == "hyphens":
+                    value = R.choice(["", "+39-"]) + "-".join(groups(kind, value))
+                elif writing == "field-name":
+                    words = FIELD_NAMES[kind][i % len(FIELD_NAMES[kind])]
+                    before, after = f"{R.choice(['', 'Dati cliente. ', 'Riepilogo\n'])}{words} ", R.choice(["", " (confermato)", "\nGrazie"])
                 out.append(line(before + value + after, "unseen-" + writing, kind, len(before), value))
     return out
 
@@ -327,11 +356,8 @@ def measure_only(count):
 def has(writing, row):
     """Whether a line shows what sets the writing apart."""
     text, e = row["text"], row["entities"][0]
-    value, before, after = text[e["start"]:e["end"]], text[:e["start"]].rstrip(" "), text[e["end"]:].lstrip(" ")
-    if writing in SEPARATORS:
-        return SEPARATORS[writing] in value
-    if writing == "line-break":
-        return "\n" in value
+    kind, start = e["label"], e["start"]
+    value, before, after = text[start:e["end"]], text[:start].rstrip(" "), text[e["end"]:].lstrip(" ")
     if writing == "equals":
         return before.endswith("=")
     if writing == "table-bar":
@@ -342,7 +368,23 @@ def has(writing, row):
         return before.endswith("/") and after.startswith("/")
     if writing == "announced":
         return before.endswith(tuple(ANNOUNCED))
-    return bool(re.search(r"""(^|: )([A-Z][\w']*( [A-Z][\w']*)+|"[^"]+, [^"]+") <$""", text[:e["start"]]))  # display-name
+    if writing == "display-name":
+        return bool(re.search(r"""(^|: )([A-Z][\w']*( [A-Z][\w']*)+|"[^"]+, [^"]+") <$""", text[:start]))
+    if writing == "chat-emphasis":
+        return before.endswith("*") and after.startswith("*")
+    if writing == "csv-field":
+        return before.endswith(";") and after.startswith(";")
+    if writing == "html-cell":
+        return before.endswith("<td>") and after.startswith("</td>")
+    if writing == "html-link":
+        return before.endswith('href="mailto:') and after.startswith('">')
+    if writing == "signature-line":
+        return bool(re.search(r"\n(E-mail|Email|Mail): $", text[:start])) and after[:1] in ("", "\n")
+    if writing == "emoji":
+        return before.endswith(tuple(EMOJI))
+    if writing == "hyphens":
+        return kind == "phone" and bool(re.fullmatch(r"(\+39-)?\d{3}-\d{3}-\d{4}", value))
+    return before.endswith(tuple(FIELD_NAMES.get(kind, ["\0"])))  # field-name
 
 
 def check_apart(tuning, unseen):
@@ -351,8 +393,7 @@ def check_apart(tuning, unseen):
         kind, writing = r["entities"][0]["label"], r["writing"].removeprefix("unseen-")
         assert (kind, r["writing"]) not in seen and writing not in dict(ROWS)
         assert has(writing, r), (kind, writing, r["id"])
-    # The separators moved to the tuning part are no longer unseen.
-    for writing in {x for names in UNSEEN.values() for x in names} - {*SEPARATORS, "line-break"}:
+    for writing in {x for names in UNSEEN.values() for x in names}:
         found = [r["id"] for r in tuning if has(writing, r)]
         assert not found, f"the writing {writing} is in the tuning part: {found[:3]}"
     for first, second in ((SENTENCES, h.SENTENCES), (LABELS, h.LABELS), (KEYS, h.KEYS), (NEGATIVES, h.NEGATIVES)):
@@ -467,10 +508,11 @@ def build():
     parts["structured-tuning"] = finish("structured-tuning", [r for k in KINDS for r in table(k, 1000, False, MAKE[k], more=True)])
     seed(1637)
     parts["structured-negative-tuning"] = finish("structured-negative-tuning", negatives(150, NEGATIVES, TOWNS))
-    seed(1632)
-    rows = [r for k in KINDS for r in table(k, 1700, True, MAKE[k])] + measure_only(300)
+    # The second draw of the two measure parts: the first, seeds 1632 and 1633, was seen (README).
+    seed(1635)
+    rows = [r for k in KINDS for r in table(k, 1700, True, MAKE[k], more=True)] + measure_only(300)
     parts["structured-measure"] = finish("structured-measure", rows)
-    seed(1633)
+    seed(1638)
     parts["structured-negative"] = finish("structured-negative", negatives(300, h.NEGATIVES, h.TOWNS))
     seed(1634)
     parts["structured-mistyped"] = finish("structured-mistyped", [r for k in CHECKED for r in table(k, 300, True, lambda k=k: mistype(k))])
