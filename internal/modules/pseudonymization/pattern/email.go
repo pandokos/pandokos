@@ -13,9 +13,15 @@ const (
 	longestEmail  = longestLocal + 1 + longestDomain
 )
 
+// localRune: the characters that a local part takes wherever they stand.
 func localRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) || strings.ContainsRune("._%+-", r)
 }
+
+// innerRune: the other characters of an unquoted local part (RFC 5322) that are taken, and only between two of
+// localRune, so that a quote, a bracket or an emphasis mark around an address stays outside it. = / ? & | { and }
+// part two values in real texts and are never taken.
+func innerRune(r rune) bool { return strings.ContainsRune("!#$'*^`~", r) }
 
 func domainRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) || r == '.' || r == '-'
@@ -24,58 +30,93 @@ func domainRune(r rune) bool {
 // emails gives the e-mail addresses of a text, each read from its @ outwards. No more is read than an address can
 // hold, so that the cost stays in proportion to the text.
 func emails(text string, add func(from, to int)) {
+	taken := 0 // the end of the address found before: the next one does not reach into it
 	for at := 0; at < len(text); at++ {
 		i := strings.IndexByte(text[at:], '@')
 		if i < 0 {
 			return
 		}
 		at += i
-		from := at
-		for from > 0 && at-from <= longestEmail {
-			r, size := utf8.DecodeLastRuneInString(text[:from])
-			if !localRune(r) {
-				break
-			}
-			from -= size
-		}
-		// A second @ before makes it no address.
-		if at-from > longestEmail || from > 0 && text[from-1] == '@' {
+		from := localStart(text, taken, at)
+		if at-from > longestEmail {
 			continue
 		}
-		to := at + 1
-		for to < len(text) && to-at <= longestEmail {
-			r, size := utf8.DecodeRuneInString(text[to:])
-			if !domainRune(r) {
-				break
-			}
-			to += size
-		}
-		if to < len(text) && text[to] == '@' {
+		// A mark that stands after a dot or a hyphen left out is not between two characters of the local part.
+		local := strings.TrimLeftFunc(text[from:at], func(r rune) bool { return r == '.' || r == '-' || innerRune(r) })
+		if local == "" || utf8.RuneCountInString(local) > longestLocal {
 			continue
 		}
-		local := strings.TrimLeft(text[from:at], ".-")
-		domain := strings.TrimRight(text[at+1:to], ".-")
-		if local == "" || utf8.RuneCountInString(local) > longestLocal ||
-			utf8.RuneCountInString(domain) > longestDomain || len(local)+1+len(domain) > longestEmail ||
-			!domainShape(domain) {
+		domain := domainAfter(text, at, longestEmail-len(local)-1)
+		if domain == "" {
 			continue
 		}
-		add(at-len(local), at+1+len(domain))
+		taken = at + 1 + len(domain)
+		add(at-len(local), taken)
 	}
 }
 
-// domainShape: labels parted by dots, the last one of 2 to 24 letters.
-func domainShape(domain string) bool {
-	labels := strings.Split(domain, ".")
-	if len(labels) < 2 {
-		return false
-	}
-	for _, l := range labels {
-		if l == "" || l[0] == '-' || l[len(l)-1] == '-' {
-			return false
+// localStart is where the local part that ends at the @ begins, not before low.
+func localStart(text string, low, at int) int {
+	from := at
+	for from > low && at-from <= longestEmail {
+		r, size := utf8.DecodeLastRuneInString(text[low:from])
+		if !localRune(r) {
+			before, _ := utf8.DecodeLastRuneInString(text[low : from-size])
+			if !innerRune(r) || from == at || !localRune(before) {
+				break
+			}
 		}
+		from -= size
 	}
-	last := labels[len(labels)-1]
-	n := utf8.RuneCountInString(last)
-	return n >= 2 && n <= 24 && strings.IndexFunc(last, func(r rune) bool { return !unicode.IsLetter(r) }) < 0
+	return from
+}
+
+// domainAfter gives the longest part of what follows the @ that is written as a domain and ends where a label
+// cannot go on: labels parted by dots, the last one of 2 to 24 letters. What is glued to it stays in the text. When
+// no part is so, a last label of 2 to 24 letters that runs into a digit is taken whole, since the address would
+// stay in clear. It gives "" when there is neither. A domain has at most longestDomain characters and room bytes.
+func domainAfter(text string, at, room int) string {
+	var domain, glued string
+	start := at + 1
+	label, dots := start, 0
+	letters, onlyLetters, digitNext, hyphen := 0, true, false, false // of the label that is read
+	for to, n := start, 0; to-start <= room && n <= longestDomain; n++ {
+		r, size := utf8.DecodeRuneInString(text[to:])
+		in := to < len(text) && domainRune(r)
+		if !in || r == '.' || r == '-' {
+			// A label can end here.
+			if to == label || text[to-1] == '-' {
+				if !in || r == '.' || to == label {
+					break
+				}
+			} else if dots > 0 && letters >= 2 && letters <= 24 && (onlyLetters || digitNext && !hyphen) {
+				if onlyLetters {
+					domain = text[start:to]
+				} else {
+					glued = text[start:to]
+				}
+			}
+			if !in {
+				break
+			}
+			if r == '.' {
+				label, dots = to+1, dots+1
+				letters, onlyLetters, digitNext, hyphen = 0, true, false, false
+				to += size
+				continue
+			}
+			hyphen = true
+		}
+		if unicode.IsLetter(r) && onlyLetters {
+			letters++
+		} else {
+			digitNext = digitNext || onlyLetters && unicode.IsDigit(r)
+			onlyLetters = false
+		}
+		to += size
+	}
+	if domain == "" {
+		return glued
+	}
+	return domain
 }

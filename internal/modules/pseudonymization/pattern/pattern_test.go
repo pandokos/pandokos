@@ -153,6 +153,8 @@ func TestEmailLocal(t *testing.T) {
 		writing{"`" + v + "`", v},
 		writing{"*" + v + "*", v},
 		writing{"**" + v + "**", v},
+		writing{"vedi ...'" + v + "'", v},
+		writing{"-*" + v + "*", v},
 		writing{"key=" + v, v},
 		writing{"/" + v, v},
 		writing{"[" + v + "]", v},
