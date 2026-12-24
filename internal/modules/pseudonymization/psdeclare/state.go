@@ -126,7 +126,7 @@ func stored(a adminapi.PseudonymizationPolicy) *policy.Policy {
 func written(p *policy.Policy) Policy {
 	out := Policy{Name: p.Name, Description: p.Description, Default: p.Default, Kinds: kindNames(p),
 		OrdinaryWords: p.OrdinaryWords, Labels: string(p.Labels), Unreadable: p.Unreadable,
-		ExemptModels: declare.NonEmptyStrings(p.ExemptModels), Analyse: p.Analyse, ScopeRequired: p.ScopeRequired,
+		ExemptModels: declare.NonEmptyStrings(p.ExemptModels), Analyse: p.Analyse, ScopeRequired: &p.ScopeRequired,
 		Allow: declare.NonEmptyStrings(p.Content.Allow)}
 	for _, x := range p.Content.Patterns {
 		out.Patterns = append(out.Patterns, Pattern{Label: x.Label, Expression: x.Expression})

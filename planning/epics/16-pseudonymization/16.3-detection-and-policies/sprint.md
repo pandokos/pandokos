@@ -454,10 +454,9 @@ and digits), so that a value is found in the writings in which it is recognised 
   they glued to the address what stood beside it. A known or an allowed address keeps its own token, or stays,
   inside a longer finding when what is outside it is such a piece or what runs on from its last label after a
   digit (`e'nicola@example.com`, `nicola@example.com1`); else the longer finding is replaced.
-- **The checksum decides** (S-6: "with the checksum where it exists"). A tax code or an IBAN with a wrong check is
-  not a finding of this stage. O-8 proposes to change it for the two kinds whose shape is distinctive; it waits
-  for the maintainer and the design follows the accepted decision. `pattern` keeps one table with a row for each
-  kind and a column that says whether the check decides, so that O-8 is two cells and two test rows.
+- **The checksum decides** (S-6: "with the checksum where it exists"), but for the two shapes of O-8, decided on
+  2026-12-24: an Italian tax code and an Italian IBAN with a wrong check are findings (§13). `pattern` keeps one table
+  with a row for each kind and, where the check does not decide, what tells the shape.
 - **A date, an amount and a time are not phones, by their shape**, unless a word announces a phone just before: a date is
   day, month and year (or the year first) with one same separator among `/ . -`, day 1 to 31, month 1 to 12, a year of
   two or four digits (four between 1900 and 2099); an amount has groups of three after a dot or a space and may end
@@ -995,6 +994,54 @@ in it.
 
 **A rough trial while designing** is in §17.
 
+### O-8 accepted: the negative and the mistyped parts again
+
+**Written on 2026-12-24, after the rule of O-8 was committed and before either new part was drawn or anything was
+measured on it.** The author of the rule does not see these parts. The main part and the two tuning parts do not
+change (the negative tuning part still holds its wrong tax codes and IBANs, which are now values).
+
+- **Negative part**, seed 1640. Categories 6 and 9 leave it whole: every code of category 6 is such a tax code, and
+  every IBAN that the generator writes is Italian. It has the eight other categories, **2,400 texts**, 300 of each.
+  Ceilings: **at most 4 texts (0.2% of 2,400) for `email`, `tax_code`, `iban`, `card` and `vat`**, the same rate as
+  before; **at most 90 for `phone`**, the same number, because it is counted on the order numbers and the eleven
+  digits that hold a number the numbering rules accept, and those two categories stay as they were.
+- **Mistyped part**, seed 1641. For `tax_code` and `iban`, **2,000 values of each with one character replaced within
+  the class of its place**, made of the writings of the well-written ones: 1,700 in the rows of the table and 300 in
+  the writings that only the measure part has. **The threshold is that of the well-written ones: the lower end of the
+  95% Wilson interval of the coverage is at least 0.99, at most 11 misses in 2,000.** The sizes and the shares are
+  theirs too, since with 300 values not even a perfect result would reach 0.99 (0.98736). `card` and `vat` stay at
+  300 of each in the rows of the table, counted and reported with no threshold.
+- Each part is drawn once. A threshold that fails is reported, with no new draw and no change of the rule.
+
+**Measured on 2026-12-24**, once, on the parts just written, with the rule as committed. Every threshold and ceiling
+is met. "Before" is draw 2 of §18, on the rule without O-8 and the parts of seeds 1638 and 1634.
+
+| Coverage, before and after | `email` | `phone` | `tax_code` | `iban` | `card` | `vat` |
+|---|---|---|---|---|---|---|
+| well written, of 2,000 (the part is the same) | 2,000, 2,000 | 2,000, 2,000 | 2,000, 2,000 | 2,000, 2,000 | 2,000, 2,000 | 2,000, 2,000 |
+| of them the unseen writings, of 300 | 300, 300 | 300, 300 | 300, 300 | 300, 300 | 300, 300 | 300, 300 |
+| one character wrong, before | | | 0 of 300 | 0 of 300 | 0 of 300 | 0 of 300 |
+| one character wrong, after | | | **2,000 of 2,000** | **2,000 of 2,000** | 0 of 300 | 0 of 300 |
+| of them the unseen writings, after | | | 300 of 300 | 300 of 300 | | |
+
+With 2,000 of 2,000 the 95% interval is 0.99808 to 1.00000; with 300 of 300, 0.98736 to 1.00000.
+
+Texts with a finding, before (of 3,000) and after (of 2,400):
+
+| Category | `email` | `phone` | `tax_code` | `iban` | `card` | `vat` |
+|---|---|---|---|---|---|---|
+| amount, date, postcode, time | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| order number | 0, 0 | 44, 37 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| other shapes | 0, 0 | 2, 1 | 0, 0 | 0, 1 | 0, 0 | 0, 0 |
+| wrong card | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| wrong VAT | 0, 0 | 32, 28 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| wrong IBAN, wrong tax code | 0, none | 0, none | 0, none | 0, none | 0, none | 0, none |
+| **all** | **0, 0** | **78, 66** | **0, 0** | **0, 1** | **0, 0** | **0, 0** |
+| ceiling | 6, 4 | 90, 90 | 6, 4 | 6, 4 | 6, 4 | 6, 4 |
+
+The negative part no longer holds any IBAN with a wrong remainder, of Italy or of another country: the generator only
+ever wrote Italian ones, so this corpus says nothing of a foreign IBAN with a wrong check.
+
 ## 11. Performance
 
 Budget on the reference server (2 vCPU, 4 GB), at the 95th percentile, **added by this sprint** to a `protectTexts`
@@ -1072,7 +1119,7 @@ accepted decision: it waits for the maintainer, and the design does not apply it
 | O-5 | **`unreadable` is stored now** though only 16.4 reads it; `analyse` and "a scope is required" wait for 16.4 | **As designed.** The epic puts "what to do with content that cannot be read" in this sprint's policy, and from the first day the setting is audited and cannot be lowered without `weaken`. The other two are S-14 and S-4, which the epic gives to 16.4 | Decided as recommended, 2026-12-24 |
 | O-6 | **Exempt models are a member of the policy**, not a list of the tenant | **As designed.** One place says what protects an account. A tenant-wide list is one more table and one more answer to "why was this call not protected?" | Decided as recommended, 2026-12-24 |
 | O-7 | **A known value is replaced whatever the policy's kinds** | **As designed** (§6.6). The other reading lets a narrower policy show in clear a name that a scope holds and a history tokenized | Decided as recommended, 2026-12-24 |
-| O-8 | **Changes an accepted decision (S-6, "with the checksum where it exists").** A tax code or an Italian IBAN with one wrong character has a shape that nothing else has, and still names its holder: fifteen characters of sixteen are right. As accepted, it leaves in clear | **Replace it all the same, for `tax_code` and for an IBAN that starts with `IT`**: the checksum would accept a weak shape (card, VAT number) and never reject a strong one. Not applied: the design follows S-6. If accepted it is two rows of a table in `pattern`, and the mistyped part of the corpus shows the gain | **Waiting for the maintainer. Not applied**: the design follows S-6. Ready to add: one cell for each of the two kinds in the table of `pattern` (§6.7), two rows in T-1976, and the mistyped part of the corpus, which is counted on its own from the first run (§10) |
+| O-8 | **Changes an accepted decision (S-6, "with the checksum where it exists").** A tax code or an Italian IBAN with one wrong character has a shape that nothing else has, and still names its holder: fifteen characters of sixteen are right. As accepted, it leaves in clear | **Replace it all the same, for `tax_code` and for an IBAN that starts with `IT`**: the checksum would accept a weak shape (card, VAT number) and never reject a strong one. Not applied: the design follows S-6. If accepted it is two rows of a table in `pattern`, and the mistyped part of the corpus shows the gain | **Decided by the maintainer, 2026-12-24: protected.** A near miss is a value whose shape is right and whose check alone fails, as after one character replaced within the class of its place: the sixteen characters of a tax code in their order; for an IBAN, `IT`, two digits, a letter, ten digits and twelve letters or digits. A missing or an added character makes another shape and is **out**. Same kind of token, restored as written; two writings with different characters are two values |
 | O-9 | **Makes S-6 precise; read strictly, it changes an accepted decision ("the allow list is applied … on exact whole values").** If a value is left only when it *equals* an allow value, "Studio Legale Rossi" in the allow list leaves nothing: the recognizer finds "Rossi", which is not equal | **As designed** (§6.11): a value wholly inside an allowed occurrence is left; an allow value never uncovers a part of a value, which is what S-6 guards against. One line is added to S-6, as 16.2 did for its own points. If the strict reading is wanted, D-15 changes and U-3 is not met for names | Decided as recommended, 2026-12-24 |
 | O-10 | **No second person checks the corpus of §10**, and the same hands write generator and patterns | **Accepted with the caveat stated**, as the maintainer decided for 16.1. The measure part is drawn with its own seed and sentences and is not read while the patterns are written | Decided as recommended, 2026-12-24 |
 

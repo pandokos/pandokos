@@ -21,7 +21,6 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -240,18 +239,6 @@ const (
 	resourceScope    = "pseudonymization_scope"
 	resourceSettings = "pseudonymization_settings"
 )
-
-// nearOf says which labels make a near miss of a token: the reserved ones and those given.
-func nearOf(labels []string) func(string) bool {
-	own := map[string]bool{}
-	for _, l := range labels {
-		own[l] = true
-	}
-	return func(label string) bool {
-		_, reserved := token.Reserved(label)
-		return reserved || own[label]
-	}
-}
 
 // nonNil gives an empty list for none: a required list of an answer is never null.
 func nonNil[T any](list []T) []T {

@@ -105,6 +105,13 @@ func ibanShape(written string) bool {
 	return n >= 15 && n <= 34
 }
 
+// italianIBAN reports whether the key of an IBAN is written as an Italian one: IT, two check digits, the CIN letter,
+// the ten digits of bank and branch, and the twelve characters of the account.
+func italianIBAN(key string) bool {
+	return len(key) == ibanLengths["IT"] && strings.EqualFold(key[:2], "IT") && digitsOnly(key[2:4], 2, 2) &&
+		isLetter(key[4]) && digitsOnly(key[5:15], 10, 10)
+}
+
 // IBANChecked reports whether the key of an IBAN has the remainder and, for a country of the registry, its length.
 func IBANChecked(key string) bool {
 	if len(key) < 15 || len(key) > 34 || !ibanShape(key) {

@@ -31,7 +31,7 @@ var codeTable = []struct {
 	{CodeRateLimited, "rate_limited", 429, "Pandokos: a rate limit of Pandokos was reached; retry after the time given in Retry-After."},
 	{CodeQuotaExceeded, "quota_exceeded", 429, "Pandokos: a quota or budget of Pandokos was reached; it resets at the time given in Retry-After."},
 	{CodeNoPrice, "no_price", 409, "Pandokos: a budget applies to this call and the model has no price the budget can be measured with."},
-	{CodeScopeRequired, "scope_required", 400, "Pandokos: this call needs a scope, named in the header X-Pandokos-Scope."},
+	{CodeScopeRequired, "scope_required", 400, "Pandokos: this call needs a scope: send it again with the header X-Pandokos-Scope, an identifier of your own, without personal data, for the conversation or the person it is about."},
 	{CodeContentNotProtectable, "content_not_protectable", 422, "Pandokos: the request holds content that cannot be protected."},
 	{CodeProtectionLimit, "protection_limit", 413, "Pandokos: the request is over a limit of the protection of personal data."},
 	{CodeProtectionUnavailable, "protection_unavailable", 503, "Pandokos: the request cannot be protected right now; retry later."},

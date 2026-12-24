@@ -86,6 +86,18 @@ func Reserved(label string) (kind string, ok bool) {
 	return r.kind, ok
 }
 
+// NearOf says which labels make a near miss of a token: the reserved ones and those given.
+func NearOf(labels []string) func(string) bool {
+	own := map[string]bool{}
+	for _, l := range labels {
+		own[l] = true
+	}
+	return func(label string) bool {
+		_, reserved := Reserved(label)
+		return reserved || own[label]
+	}
+}
+
 // written is the reserved label that is written for a kind in a language.
 type written struct {
 	kind     string

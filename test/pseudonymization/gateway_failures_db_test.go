@@ -17,7 +17,7 @@ import (
 func TestGatewayDependencyFails(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t, "PANDOKOS_CACHE_PRINCIPAL_TTL=1s", "PANDOKOS_CACHE_DATA_KEY_TTL=1s", "PANDOKOS_CACHE_CREDENTIAL_TTL=60s")
-	a := g.bound(t, obj{"kinds": []string{"email", "name"}, "terms": terms("PROJECT", "Aurora")})
+	a := g.bound(t, obj{"kinds": []string{"email", "name"}, "terms": terms("PROJECT", "Aurora"), "scope_required": false})
 	g.ai.people("Zelmira Quantobelli")
 	n := 0
 	call := func(t *testing.T) reply {

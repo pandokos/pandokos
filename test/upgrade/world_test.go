@@ -119,9 +119,9 @@ func newWorldOf(t *testing.T, names []string, extra ...string) *world {
 	w.up = fakeprovider.New(t)
 	w.idp = fakeidp.Start(t, fakeidp.Options{})
 	w.env = append(w.db.Env(t),
-		"PANDOKOS_LOG_LEVEL=info", "PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT=20s", "PANDOKOS_LIMITS_TIME_ZONE="+w.zone,
+		"PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT=20s", "PANDOKOS_LIMITS_TIME_ZONE="+w.zone,
 		"PANDOKOS_TOKENS_PRIVATE_HOSTS=localhost", "PANDOKOS_UPSTREAM_TLS_CA_FILE="+w.idp.CAFile())
-	w.env = append(w.env, extra...)
+	w.env = append(append(w.env, instance.VerboseEnv()...), extra...)
 	old := instance.Previous(t)
 	w.inst = instance.NewInstallation(old, w.env)
 

@@ -119,7 +119,7 @@ func (p *policyStore) weakening(t testing.TB, what string, change func(record ps
 }
 
 func named(name string, mutate ...func(*policy.Policy)) policy.Policy {
-	p := policy.Policy{Name: name}
+	p := policy.Policy{Name: name, ScopeRequired: true}
 	for _, m := range mutate {
 		m(&p)
 	}

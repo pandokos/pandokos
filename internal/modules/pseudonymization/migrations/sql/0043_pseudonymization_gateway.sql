@@ -8,7 +8,7 @@
 ALTER TABLE pandokos.pseudonymization_policy
     ADD COLUMN "analyse" text NOT NULL DEFAULT 'all'
         CONSTRAINT pseudonymization_policy_analyse_valid CHECK ("analyse" IN ('all', 'marked')),
-    ADD COLUMN scope_required boolean NOT NULL DEFAULT false;
+    ADD COLUMN scope_required boolean NOT NULL DEFAULT true;
 
 GRANT UPDATE ("analyse", scope_required) ON pandokos.pseudonymization_policy TO pandokos_admin;
 GRANT SELECT ("analyse", scope_required) ON pandokos.pseudonymization_policy TO pandokos_worker;

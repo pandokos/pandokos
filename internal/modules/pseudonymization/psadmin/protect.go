@@ -52,24 +52,12 @@ func notPreserved(text int) error {
 
 // rewrite puts the replacements into the texts.
 func rewrite(views []jsontext.View, repl [][]jsontext.Replacement) ([]string, error) {
-	out := make([]string, len(views))
-	for i, v := range views {
-		t, err := v.Rewrite(repl[i])
-		if errors.Is(err, jsontext.ErrNotPreserved) {
-			return nil, notPreserved(i)
-		}
-		if err != nil {
-			return nil, err
-		}
-		out[i] = t
+	out, err := jsontext.RewriteAll(views, repl)
+	var at *jsontext.TextError
+	if errors.As(err, &at) && errors.Is(err, jsontext.ErrNotPreserved) {
+		return nil, notPreserved(at.Text)
 	}
-	return out, nil
-}
-
-// changes reports whether a plan writes anything but the day of use of what the answer used.
-func changes(p scope.Plan) bool {
-	return len(p.Entries)+len(p.People)+len(p.Links)+len(p.Removed)+len(p.Restored)+len(p.Cleared)+len(p.Roles)+
-		len(p.Deleted.Entries)+len(p.Deleted.People)+len(p.Deleted.Links) > 0
+	return out, err
 }
 
 // protection is what one computation of a call of protect gives.
@@ -141,14 +129,14 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 				if err := meta.Retired(); err != nil {
 					return scope.Plan{}, err
 				}
-				out, err = s.protect(state, rules.Labels, texts, views, spans, scanned)
+				out, err = s.protect(state, rules.Labels, texts, spans, scanned)
 				return out.plan, err
 			}
 			p, err := compute(state, meta)
 			if err != nil {
 				return err
 			}
-			if !changes(p) {
+			if !p.Changes() {
 				if len(p.Used) == 0 {
 					return nil
 				}
@@ -207,32 +195,19 @@ func (s *Server) rulesOfTheCaller(ctx context.Context, t tenant.ID) (psstore.App
 }
 
 // protect computes one call on one state of its scope, whose tokens are written in the language of the labels.
-func (s *Server) protect(state *scope.State, labels token.Language, texts []scope.Text, views []jsontext.View, spans detect.Spans,
+func (s *Server) protect(state *scope.State, labels token.Language, texts []scope.Text, spans detect.Spans,
 	scanned detect.Scanned) (protection, error) {
 	state.Lists, state.Options.Labels = s.lists(), labels
-	known := state.Known()
-	var own []string
-	for _, v := range known.Values {
-		if v.Ref.Kind == canon.Other {
-			own = append(own, v.Ref.Label)
-		}
-	}
-	pipeline := s.pipeline()
-	found, read, report := pipeline.Find(views, spans, scanned, known, nearOf(own))
-	texts = slices.Clone(texts)
-	for i := range texts {
-		texts[i].View = read[i]
-	}
-	repl, plan, rep, err := state.Protect(texts, found)
+	p, err := detect.Protect(s.pipeline(), state, texts, spans, scanned, state.Known())
 	if err != nil {
 		return protection{}, err
 	}
 	// The texts are rewritten before anything is written: a call that is refused writes nothing.
-	rewritten, err := rewrite(read, repl)
+	rewritten, err := rewrite(p.Views, p.Replacements)
 	if err != nil {
 		return protection{}, err
 	}
-	return protection{texts: rewritten, report: rep, found: report, plan: plan}, nil
+	return protection{texts: rewritten, report: p.Scope, found: p.Report, plan: p.Plan}, nil
 }
 
 // kinds is the order of the counts of an answer.

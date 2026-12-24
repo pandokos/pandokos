@@ -279,7 +279,7 @@ matches wins.
 | 4 | the operation has no row in the table of §6.3 | refused, `content_not_protectable` |
 | 5 | `KeptAtProvider` | refused, `content_not_protectable` |
 | 6 | `Unreadable > 0` and the policy says `unreadable: refuse` | refused, `content_not_protectable` |
-| 7 | `scope_required` and no scope header; `embeddings` and no scope header; **any reasoning block in the request and no scope header** (§6.6) | refused, `scope_required` |
+| 7 | `scope_required` (the default of a policy) and no scope header; `embeddings` and no scope header; **any reasoning block in the request and no scope header** (§6.6) | refused, `scope_required` |
 | 8 | `analyse: marked`, and no marker header or no marked part | refused, `content_not_protectable` |
 | 9 | a reasoning block that can be read holds a known value or a checked pattern (§6.4); a metadata header does (§6.4) | refused, `content_not_protectable` |
 | 10 | otherwise | `protected` |
@@ -483,7 +483,8 @@ The header `X-Pandokos-Scope` names the scope (16.2: 1 to 128 characters of the 
   itself, as 16.2 allows it to (`psstore.Meta.Successor`, `psstore.RetiredError`): the direct API does not, it
   answers `scope_retired`. A request whose scope was followed to a successor and that holds any reasoning block is
   refused, `content_not_protectable` (O-11).
-- **Without**: a state in memory, empty at the start of the call and dropped at its end (16.2 §11). No vault
+- **Without**, which a policy allows only with `scope_required: false` (the default is `true`, decision of the
+  maintainer of 2026-12-24, §13): a state in memory, empty at the start of the call and dropped at its end (16.2 §11). No vault
   query (PSN-06). Numbers follow the order of appearance.
 
 **Without a scope, a request that holds any reasoning block is refused, `scope_required`.** Numbers by position
@@ -523,8 +524,8 @@ and the guide say this figure in these words.
 (`recognizer.Limits`, `recognizer/client.go:60`), and `detect.Pipeline.Recognize` asks once
 (`detect/pipeline.go:66`). A call of the gateway does not fit. So `psgateway`:
 
-- **cuts a text over 3,000 characters** at white space into parts that overlap by 400 characters, and keeps of
-  each part the spans that do not touch a cut unless the next part holds them whole: no name of up to 400
+- **cuts a text over 3,000 characters** at white space into parts that overlap by 200 characters, and keeps of
+  each part the spans that do not touch a cut unless the next part holds them whole: no name of up to 200
   characters is lost at a cut (T-2064);
 - **asks in batches** within the three limits, one after the other (**a batch holds at most 3,000 characters, O-33**: A0 found
   that a batch of 60,000 characters takes 35 to 75 s, over `request_timeout` and over the bound of a call);
@@ -787,7 +788,7 @@ As written by A1 (O-15), with the header `Retry-After: 5` set by the family for 
 
 | Code | Message |
 |---|---|
-| `scope_required` | `Pandokos: this call needs a scope, named in the header X-Pandokos-Scope.` |
+| `scope_required` | `Pandokos: this call needs a scope: send it again with the header X-Pandokos-Scope, an identifier of your own, without personal data, for the conversation or the person it is about.` |
 | `content_not_protectable` | `Pandokos: the request holds content that cannot be protected.` |
 | `protection_limit` | `Pandokos: the request is over a limit of the protection of personal data.` |
 | `protection_unavailable` | `Pandokos: the request cannot be protected right now; retry later.` |
@@ -1041,6 +1042,7 @@ Decided:
 | O-50 | A call with a scope seals with the tenant's data key, which the gateway role cannot make | a write of a policy or a binding makes it where it is missing, in its transaction, once also when two write at once. Every tenant has one from the transaction that created it (so a binding of before the upgrade has one too), and there is no policy of an organization: it can miss only after the recovery from a lost key-encryption key, and the next write makes it |
 | O-51 | The entries of token-shaped input give way past their bound, which is a deletion | the gateway role may `DELETE` entries of kind `text` of its tenant, by a restrictive row policy; no other row |
 | O-52 | No `CHECK` on `usage_record.protection`: a new one would not roll (L-24) | none, and L-24 stays: the writer of the usage record holds the words to the list, with a test (part C7) |
+| O-53 | Whether a protected account needs a scope (decision of the maintainer, 2026-12-24; amends S-4) | required by default: a policy says `scope_required: true` unless it is written with `false`, which is a weakening, also when the policy is made. The direct API names a scope in every call already |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
@@ -1056,7 +1058,7 @@ A reviewer looked for what is wrong with the design. For each point: what was as
 | B3 | the limits of the recognizer do not fit a call | true: `recognizer.Limits` (`client.go:60`), one `Analyze` in `Recognize` (`pipeline.go:66`) | §6.7 rewritten: batches, cuts with overlap, the cache by text and not by policy, partial results kept, one limit for the process with fair shares, no call without a name kind, the throughput said plainly. T-2064 to T-2066; A0 measures cold prompts |
 | B4 | the gate | `gateSchema = 40` at `psadmin.go:30`; every operation passes `gate` (`:109`); the move part has no preflight (`lifecycle.go:86`) | §9: the constant to 43, the preflight, the one-way door, the moved columns. O-4 is closed without touching 16.3. T-2068 |
 | I1 | reasoning by type | the first design skipped every block of a reasoning type, readable or not | §6.4: the table by what a block holds; readable blocks searched without the recognizer; `item_reference` as `previous_response_id`. The limit is stated; O-1 stays open. T-2067 |
-| I2 | without a scope, numbers by position against reasoning blocks that keep old ones | true by construction (§6.6) | §6.2 row 7: refused, `scope_required`. It narrows "without a scope" of S-4 for these requests by refusing, never by passing: reported to the maintainer with O-1. T-2067 |
+| I2 | without a scope, numbers by position against reasoning blocks that keep old ones | true by construction (§6.6) | §6.2 row 7: refused, `scope_required`. It narrows "without a scope" of S-4 for these requests by refusing, never by passing: reported to the maintainer with O-1. T-2067. **Closed on 2026-12-24** by O-53: a scope is required by default |
 | I3 | structure by name at any depth is wrong | true: `name` is an identifier in a message and text in a tool's input | §6.4: a closed table by operation and path; `user` and `metadata` decided; rows for today's item types; `mcp_servers` whole as structure. T-2024 is a canary with one value in each leaf of a maximal body and the expected list written by hand |
 | I4 | where the member goes with the stripped usage chunk and with `n` over 1; do the SDKs accept it | the gateway removes the usage chunk it asked for (`openai/stream.go:54`) | §6.12: an added chunk before `[DONE]`; the usage reader first, the restorer after; tried on the SDKs in A0, dropped where refused. T-2051 |
 | I5 | bounds that refuse a conversation that passed before | the first bounds (400,000 and 500) could; the 1 MiB was written for all held text | §6.7: 1,000,000 and 2,000. §6.8, §6.10: 1 MiB is of held tool documents; repeated texts have the bound of a response. T-2033 |
@@ -1071,7 +1073,8 @@ A reviewer looked for what is wrong with the design. For each point: what was as
 | M7 | metadata headers reach the usage record | `handler.go:533`, `:351` | §6.4, §6.2 row 9: searched, refused. T-2075 |
 | M8 | forms with no consumer | | §6.12: one header, one member, no counts. §6.8: bare tokens in tool arguments only |
 
-None of these changes an accepted decision of the proposal but I2, which refuses a case S-4 allowed.
+None of these changes an accepted decision of the proposal but I2, which refuses a case S-4 allowed. S-4 was then
+amended (O-53).
 
 ## 14. Tests
 
@@ -1201,8 +1204,7 @@ and the import guard of the repository tests, which gets the new packages.
 - The item types of §6.4 were checked by A1 against the public references of 2026-12-24; what has no row is in
   §6.4 and O-9. The beta `responses` and provider-compatible dialects were not read.
 - No SDK was run against a modified stream: A0 does it before C4.
-- The overlap of 400 characters at a cut is the size of a part of the recognizer (16.1 D-7), not a measurement
-  of this design.
+- The overlap of 200 characters at a cut is reasoned from the length of names and addresses, not measured.
 - The sizes of §4 are estimates from the prototype (2,600 lines with its checks) and from the direct API's handler.
 - 16.3 was not closed: §6.20 of its design is what this design relies on; part A1 checks it again.
 

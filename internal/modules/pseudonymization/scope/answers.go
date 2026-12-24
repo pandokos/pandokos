@@ -104,3 +104,13 @@ func (k Known) With(more Known) Known {
 	k.Names = slices.Compact(k.Names)
 	return k
 }
+
+// Labels are those of the known values of the kind "other", as often as values have them.
+func (k Known) Labels() (out []string) {
+	for _, v := range k.Values {
+		if v.Ref.Kind == canon.Other {
+			out = append(out, v.Ref.Label)
+		}
+	}
+	return out
+}

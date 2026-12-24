@@ -8,6 +8,10 @@ puts the values back in the answer, streams included. Your program keeps calling
 provider sees the tokens. **Pseudonymized data is still personal data**, and the gateway does not find everything: see
 [what it does not protect from](pseudonymization.md#1-what-it-does-and-what-it-does-not-protect-from).
 
+**Send a scope with every call:** the header `X-Pandokos-Scope`, an identifier of your own for the conversation or the
+person it is about. A call of a protected account without it is refused with 400 `scope_required`, unless the policy
+says `scope_required: false` ([section 2](#2-the-one-header-the-scope)).
+
 ## 1. Turn it on
 
 The tenant's administrator writes a [policy](pseudonymization.md#14-policies) and binds your program's service account
@@ -27,9 +31,11 @@ request turns protection on or off, apart from what the policy says below.
 from call to call, which keeps a conversation consistent and the provider's prompt cache useful. It is 1 to 128
 letters, digits, `.`, `_`, `:` and `-`, starting with a letter or a digit, and holds **no personal data**.
 
-Without it the tokens live for one call: numbers follow the order in which values appear. The header is **required**
-when the policy says `scope_required: true`, for `embeddings`, and for any request that holds a reasoning block
-(a `thinking` block or a `reasoning` item sent back).
+The header is **required**. A request without it is refused before anything is stored or sent. A policy turns the
+requirement off with `scope_required: false`, for programs whose calls must store nothing: the tokens then live for one
+call, and numbers follow the order in which values appear. Turning it off needs
+[`weaken`](pseudonymization.md#14-policies). Even then `embeddings`, and any request that holds a reasoning block (a
+`thinking` block or a `reasoning` item sent back), need a scope. An exempt account or model needs none.
 
 ## 3. One example for each protocol
 
@@ -147,7 +153,7 @@ Each is in the form of the API you call, with `X-Pandokos-Error`. Nothing was se
 
 | Code | Status | Meaning | What to do |
 |---|---|---|---|
-| `scope_required` | 400 | the policy, `embeddings` or a reasoning block needs a scope | send `X-Pandokos-Scope` |
+| `scope_required` | 400 | the call has no scope: the policy asks for one unless it says `scope_required: false`; `embeddings` and reasoning blocks always | send it again with `X-Pandokos-Scope` |
 | `invalid_request` | 400 | the scope name is not allowed, or the header is given twice | fix the header |
 | `content_not_protectable` | 422 | something cannot be protected ([section 7](#7-what-does-not-work)); a message may end `The member is messages[].name.` | change the request; retrying does not help |
 | `protection_limit` | 413 | too much text, too many new values, or a full scope | [section 6](#6-long-texts-the-time-limit-and-retries); retrying does not help |

@@ -465,6 +465,9 @@ func (s *Store) PutPolicy(ctx context.Context, t tenant.ID, p policy.Policy, may
 		}
 		after := p
 		c := Change{Created: old == nil, Changed: true, After: &after}
+		if old == nil {
+			c.Weakened = policy.Created(&after)
+		}
 		if old != nil {
 			before, err := s.stored(ctx, q, t, *old)
 			if err != nil {

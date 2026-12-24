@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"unicode/utf8"
 
@@ -155,8 +156,9 @@ func coverage(lines []measured, miss func(kind canon.Kind, line measured, start,
 }
 
 // TestStructuredMeasure is T-1979: the measurement of sprint 16.3, section 10. Each kind is asked for alone. On
-// the measure part the lower end of the interval of its coverage is at least 0.99; of the 3,000 texts with no
-// value, at most 6 hold a finding, or 90 for the phone. What it prints holds no text and no value.
+// the measure part the lower end of the interval of its coverage is at least 0.99, and so it is on the mistyped
+// part for the tax code and the IBAN; of the 2,400 texts with no value, at most 4 hold a finding, or 90 for the
+// phone. What it prints holds no text and no value.
 func TestStructuredMeasure(t *testing.T) {
 	var misses []string
 	all, unseen := coverage(measurePart(t, "structured-measure"), func(kind canon.Kind, line measured, start, end int) {
@@ -183,7 +185,7 @@ func TestStructuredMeasure(t *testing.T) {
 	}
 
 	negative := measurePart(t, "structured-negative")
-	if len(negative) != 3000 {
+	if len(negative) != 2400 {
 		t.Errorf("%d texts with no value", len(negative))
 	}
 	var categories []string
@@ -210,7 +212,7 @@ func TestStructuredMeasure(t *testing.T) {
 	t.Logf("| all | %d | %d | %d | %d | %d | %d |", total[canon.Email], total[canon.Phone], total[canon.TaxCode],
 		total[canon.IBAN], total[canon.Card], total[canon.VAT])
 	for _, k := range structured {
-		ceiling := 6
+		ceiling := 4
 		if k == canon.Phone {
 			ceiling = 90
 		}
@@ -219,10 +221,31 @@ func TestStructuredMeasure(t *testing.T) {
 		}
 	}
 
-	mistyped, _ := coverage(measurePart(t, "structured-mistyped"), nil)
+	// A tax code or an IBAN with one wrong character is to be found as a right one is; the card and the VAT number
+	// are counted alone.
+	var near []string
+	mistyped, mistypedUnseen := coverage(measurePart(t, "structured-mistyped"), func(kind canon.Kind, line measured, start, end int) {
+		near = append(near, string(kind)+" "+line.ID+" "+line.Writing+" "+strconv.Itoa(start)+"-"+strconv.Itoa(end))
+	})
+	t.Log("mistyped: kind, n, covered, interval; of those, the writings that only the measure part has")
 	for _, k := range structured {
-		if mistyped[k].n > 0 {
-			t.Logf("mistyped, no threshold: | %s | %d | %d |", k, mistyped[k].n, mistyped[k].k)
+		if mistyped[k].n == 0 {
+			continue
+		}
+		low, high := wilson(mistyped[k].k, mistyped[k].n)
+		ulow, uhigh := wilson(mistypedUnseen[k].k, mistypedUnseen[k].n)
+		t.Logf("| %s | %d | %d | %.5f to %.5f | %d | %d | %.5f to %.5f |", k, mistyped[k].n, mistyped[k].k, low, high,
+			mistypedUnseen[k].n, mistypedUnseen[k].k, ulow, uhigh)
+		if k != canon.TaxCode && k != canon.IBAN {
+			continue
+		}
+		if mistyped[k].n != 2000 || low < 0.99 {
+			t.Errorf("%s: the coverage of the mistyped values fails", k)
+			for _, m := range near {
+				if strings.HasPrefix(m, string(k)+" ") {
+					t.Log("miss:", m)
+				}
+			}
 		}
 	}
 }

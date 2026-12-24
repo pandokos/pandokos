@@ -8437,8 +8437,8 @@ type PseudonymizationPolicyRequest struct {
 	Unreadable    PseudonymizationUnreadable    `json:"unreadable,omitempty"`
 	ExemptModels  []string                      `json:"exempt_models,omitempty"`
 	Analyse       PseudonymizationAnalyse       `json:"analyse,omitempty"`
-	// A call through the gateway must name a scope.
-	ScopeRequired bool                      `json:"scope_required,omitempty"`
+	// A call through the gateway must name a scope. Left out means true; false, for callers whose calls store nothing, needs weaken.
+	ScopeRequired bool                      `json:"scope_required"`
 	Patterns      []PseudonymizationPattern `json:"patterns,omitempty"`
 	Terms         []PseudonymizationTerms   `json:"terms,omitempty"`
 	Allow         []string                  `json:"allow,omitempty"`
@@ -23640,6 +23640,7 @@ func PseudonymizationRoutes(s PseudonymizationServer) Routes {
 				h.fail(w, r, op, err)
 				return
 			}
+			in.Body.ScopeRequired = true
 			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPseudonymizationPolicyRequest, nestedPseudonymizationPolicyRequest, &in.Body); err != nil {
 				h.fail(w, r, op, err)
 				return
