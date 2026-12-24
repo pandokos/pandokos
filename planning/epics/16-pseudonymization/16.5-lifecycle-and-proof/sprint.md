@@ -17,25 +17,28 @@ design: accepted 2026-12-24
   design of that sprint.
 - Base: 16.1 to 16.3 are on `main`. 16.4 is being built: 16.4a (the pseudonymized call) in part, 16.4b (the text
   export) after it. This design was read on the branch of 16.4 at commit `6c2cd49`.
-- **Accepted on 2026-12-24 with two points open, which wait for the maintainer and are not built** (§11): **O-1**,
-  whether the export of a tenant carries the values of its vault, and **O-2**, who may read a whole vault. O-3 is
-  decided: the application tells the model how to write the tokens.
+- **Accepted on 2026-12-24.** The maintainer answered the two points that the design had left open, the same
+  day (§11): **O-1**, the values of the vault are in the export of a tenant only on request; **O-2**, with a
+  permission of its own, `pseudonymization:export`, held by `owner` and `tenant-admin` only. O-3 was decided: the
+  application tells the model how to write the tokens.
 - The design was corrected after a review (§11.1): three blocking points, ten important, four minor.
-- Risk class: **low**: tests, two commands that measure, and documents. Product code: two export kinds (about
-  40 lines). No migration, table, metric, operation, permission or image. No change of the kernel.
+- Risk class: **high** for one part (an operation that returns every value of a vault in clear, §6.2), **low**
+  for the rest: tests, two commands that measure, and documents. Product code: two export kinds; for §6.2 one
+  operation, one permission, three kinds, one member of `tenantexport.Kind`, and a streamed answer to a `POST`.
+  No migration, table, metric or image.
 - Records: **new ADR 0107**, "The proof of pseudonymization, and the vault in a tenant's export".
-- **Two pull requests** (§2): **16.5a, lifecycle**, which needs nothing of 16.4 and starts now, and **16.5b,
-  proof**, after 16.4b is merged. A third, **16.5c, the vault on request**, exists only if the maintainer answers
-  yes to O-1.
+- **Two pull requests** (§2): **16.5a, lifecycle**, which needs nothing of 16.4, and **16.5b, proof**, after
+  16.4b is merged. **16.5c, the vault on request** (§6.2), follows the answers to O-1 and O-2.
 
 ## 1. Outcome
 
 After this sprint everything an agent can do for the epic is done. What is left is listed, by name, as the
 maintainer's (§6.11).
 
-- **A tenant's export holds its policies and their bindings** (§6.1). **It does not hold the vault**: no scope, no
-  token, no value. A tenant that keeps texts with tokens restores them before its deletion; the guides say so in
-  these words. **PSN-10 is met in part and stays open** until O-1 is answered.
+- **A tenant's export holds its policies and their bindings** (§6.1). **On request it holds the vault too**
+  (§6.2): the settings, the scopes and the values. Without the request nothing of the vault is in it. A tenant
+  that keeps texts with tokens restores them, or exports the vault, before its deletion. **PSN-10 is complete with
+  §6.2.**
 - **Deletion and the move are proved through the built binary**, not only on the database (§6.3, §6.4). Nothing is
   built for them: 16.2 and 16.3 built it.
 - **The restore drill holds a vault.** Today it holds none: finding F-41 of the last threat model review over
@@ -59,7 +62,7 @@ maintainer's (§6.11).
 | (a) | **An agent, alone, now** | The two export kinds; the proofs of deletion, move and restore through the binary; the canary; the SDK tests with the fake provider; the command, corpus, seeds and judge of (b), proved without a key; the target of (c); the documents |
 | (b) | **Needs real model keys and money** | The count of altered tokens on the product (§6.8). The maintainer gives two keys and runs one command. Cap: **5 dollars for Anthropic, 3 for OpenAI**, new money |
 | (c) | **Needs the reference server, or a machine that runs nothing else** | The budgets that earlier sprints missed or could not judge on a loaded machine (§6.9). The maintainer runs one command there |
-| (d) | **Only the maintainer** | O-1 and O-2; the wording of PSN-10 and PSN-12; the visibility of the package of the second image; the release candidate and the release; the review record of the threat model; the acceptance of the ADRs; closing the epic (§6.11) |
+| (d) | **Only the maintainer** | the wording of PSN-10 and PSN-12; the visibility of the package of the second image; the release candidate and the release; the review record of the threat model; the acceptance of the ADRs; closing the epic (§6.11) |
 
 ### In scope, first pull request (16.5a, lifecycle)
 
@@ -76,12 +79,11 @@ maintainer's (§6.11).
 
 ### Not in scope, and said so that nobody looks for it
 
-- **The vault in the export** (16.5c, §6.2): designed here, **not built** until O-1 and O-2 are answered.
 - **Anything of deletion, move, recovery after a lost key or retention.** They exist and have their tests (§4).
 - **An import of a tenant export** (ADR 0069: the export is not importable).
 - **The content of a policy in the tenant export.** It is in the declarative document, for a caller that may write
   policies (16.3, §18); `pandokos apply` puts it back.
-- **A new instrument, log line, configuration key, table, migration, operation or permission.**
+- **A new instrument, configuration key, table or migration**, and, outside §6.2, a new operation or permission.
 - **The Go SDK of Anthropic**, which `test/sdk` does not have (16.4 §18).
 - **The canary in a Kubernetes cluster**: the job `kind` builds no recognizer image. Said in the guide as not
   proved.
@@ -95,7 +97,7 @@ maintainer's (§6.11).
 
 | ID | What this sprint does for it |
 |---|---|
-| PSN-10 | **In part.** Policies and bindings are in the export. Deletion and move, built by 16.2 and 16.3, are proved through the binary. **The vault is not in the export: open, O-1** |
+| PSN-10 | Complete. Policies and bindings are in the export; the values of the vault are in it on request (§6.2). Deletion and move, built by 16.2 and 16.3, are proved through the binary |
 | PSN-11 | Every sentence of the requirement has its place in the guide (§6.10) |
 | PSN-09 | "Canary tests plant personal values and search every output for them": the outputs no earlier test searches (§4), across versions, replicas and failures. One limit is found and stated (§6.6, F-5) |
 | PSN-08 | "backups included": the drill proves what a backup still opens after an erasure, and that it opens nothing after a deletion **once the version of the key-encryption key is destroyed** |
@@ -165,35 +167,61 @@ var exportKinds = []tenantexport.Kind{
   §5.12). A kind that needs it in every export would make every export key a key that can erase.
 - The format version stays 1: an added file is an addition (ADR 0069, decision 4).
 
-### 6.2 The vault in the export: proposed, not built (O-1, O-2)
+### 6.2 The vault in the export, on request (O-1, O-2)
 
 **The question the epic leaves here**: in what form the export carries the values of the vault (PSN-10).
 
-**What this sprint ships.** No form: the vault is not in the export. The guides of the export and of the deletion
-of a tenant, and the release page, say: **"The vault is not in the export. Texts that hold tokens can be read
-only while the tenant exists: restore them with `restoreTexts` before a deletion."**
+**The answer: the values in clear, only when asked**, with a permission of their own and audit.
 
-**What is proposed for 16.5c, if the maintainer says yes.** The values in clear, only when asked
-(`pandokos tenant-export … --with vault`), three more files, and one new operation:
+```
+pandokos tenant-export --tenant 8a1f0c2e-… --out ./export --with vault
+```
 
-| Kind | Order | What a line is | Needs |
-|---|---|---|---|
-| `pseudonymization_settings` | 210 | the answer of `getPseudonymizationSettings` | `pseudonymization:manage` |
-| `pseudonymization_scope` | 220 | an item of `listScopes` | `pseudonymization:manage` |
-| `pseudonymization_value` | 230 | one token of one scope with its value | `pseudonymization:export` (O-2) |
+- **Without `--with vault` nothing changes**: the two files of §6.1, no scope, no token, no value, and no
+  permission that the export did not need before.
+- **With it, three more files:**
 
-- `exportVaultValues`, `POST /v1/tenants/{tenant}/pseudonymization/values/export`, a stream of lines: scope by
-  scope, in pieces of at most 200 tokens. For each piece one audit row with the tokens and never a value is
-  **committed before the values are opened** (the order of a restoration, `psstore/restore.go:62-64`).
-- A value is what `restoreTexts` gives for that token alone. The export writes no `last_used_on`
-  (`psstore/restore.go:85-100`): it would keep alive what the retention should remove.
-- A kind written on request is one member of `tenantexport.Kind` and one condition of the writer: the one
-  change of the kernel, and it amends ADR 0069. The permission amends ADR 0103.
-- The settings of 16.4b hold the address and the sealed headers of the text export: 16.5c reads what
-  `getPseudonymizationSettings` answers before it makes a file of it.
-- About 350 lines of product code and tests T-2078 to T-2082 and T-R192, which are reserved and not written.
+| Kind | File | Order | What a line is | Needs |
+|---|---|---|---|---|
+| `pseudonymization_settings` | `pseudonymization_settings.json` | 210 | the answer of `getPseudonymizationSettings` | `pseudonymization:manage` |
+| `pseudonymization_scope` | `pseudonymization_scopes.ndjson` | 220 | an item of `listScopes`: retired and erased scopes included | `pseudonymization:manage` |
+| `pseudonymization_value` | `pseudonymization_values.ndjson` | 230 | one token of one scope with its value | `pseudonymization:export` |
 
-Nothing of this is in 16.5a or 16.5b: no test, no document, no row of a table of §6.6.
+- **A kind written on request is one member of the kernel**: `tenantexport.Kind` gets `Option` (a word; empty for
+  a kind that every export writes), `tenantexport.Options` gets `With`, and the writer leaves out a kind whose
+  option was not asked. `--with` with a name that no kind has is refused before any request, with the names that
+  exist. The manifest lists the files written, so it shows whether the vault is in an export. Amends ADR 0069.
+- **The permission** `pseudonymization:export`: scope tenant, no built-in role names it, so `owner` and
+  `tenant-admin` hold it and no other; a support action never gives it. Amends ADR 0103.
+- **The operation**: `POST /v1/tenants/{tenant}/pseudonymization/values/export`, `exportVaultValues`, the body
+  `{"scopes": [...]}` (1 to 100 names; left out means every scope), the answer `application/x-ndjson`. A `POST`
+  because a scope name must not be in an address. A line: `scope_id`, `scope`, `token` (with its brackets,
+  labels in English; a token of a person is its words, a line each), `kind`, `value`, `people` (the declared
+  people that hold the value: `id`, `number`, `active`), `created_at`, `last_used_on`.
+- **A value is what `restoreTexts` gives for that token alone.** T-2079 compares the two for every token.
+- **Scope by scope, in the order of `listScopes`; inside a scope, in pieces of at most 200 tokens.** For each
+  piece, in one transaction of the tenant: the tenant is still active; the tokens are read; one audit row is
+  written (action `pseudonymization.export`, resource `pseudonymization_scope`, the tokens and their count, never
+  a value); the transaction commits. Only then are the values opened and the lines written. **No value leaves
+  that the log does not hold.** A row that cannot be written ends the stream before the values of its piece.
+- **It is not a use**: no `last_used_on` is written, so the retention removes what it would have removed.
+- **A tenant that is suspended or being deleted** is refused. One that stops being active while a stream runs ends
+  it with an error: a vault that the deletion empties never reads as an export that is whole.
+- **A stream that fails** is cut, as the two existing streams are; the command fails and leaves `DIR.partial`
+  without a manifest, which is what says that the export is not complete. A refusal for the permission comes
+  before the first byte of the answer, and no value and no row of audit precede it.
+- **The command** prints, with `--with vault`, one line on the error output: the files named hold personal values
+  in clear. The files are `0600` in a directory `0700`, from their creation. It asks for the values with no limit
+  of time on the answer as a whole: the client of the other commands gives up after 30 seconds.
+- **What it costs**: one row of audit for each scope, and one more for each further 200 tokens of it. The server
+  ends a stream after 15 minutes, as every stream: a vault that takes longer is exported with `scopes`, by the API.
+- **No new instrument**: the request is counted by M93 and M94 with the operation `export`.
+- The settings of 16.4b hold the address and the sealed headers of the text export: the file of the settings is
+  the answer of `getPseudonymizationSettings`, which whoever merges 16.4b reads again (part G): no sealed header
+  may be in it.
+
+**What it changes outside the module**, beyond the one member: the generator of the API and its client learn a
+streamed answer to a `POST` with a body (so far only to a `GET`).
 
 ### 6.3 Deletion: nothing to build, one proof
 
@@ -338,7 +366,7 @@ S-13 and 16.4, not here; this table writes them down so that the canary expects 
 | P-6 | A term, an allowed value or an expression of a policy: in the answer of `getPolicyContent` and in a declarative document | 16.3 §7 |
 | P-7 | The name of a scope and the identifier of a person: in their two columns, so in a dump, a backup, the write-ahead log and the statement log of PostgreSQL; in the answers of `describeScope` and `listScopes` | 16.2 §6: they must not be personal data, and the guide says so |
 
-(P-2 was the file of the vault's values: not built.) **Every error answer is searched for every value.**
+(P-2 is the file of the values of an export made `--with vault`.) **Every error answer is searched for every value.**
 **Everywhere else a value is a defect.** In the database a value is sealed.
 
 #### The outputs searched
@@ -564,7 +592,7 @@ An agent may run `BUDGET_FORCE=1 make budget` to see that the command works; **i
 
 **The rest.**
 
-- **The export** (`tenant-export.md`): the two files; **the vault is not in the export**; the content of a
+- **The export** (`tenant-export.md`): the two files; **the vault is in it on request**, `--with vault`, its permissions and warning; the content of a
   policy is not either and leaves with the declarative export, which needs the permission to write policies;
   the command of v0.7 against a server of v0.6 fails (§9).
 - **The deletion of a tenant**: restore your texts before; after the grace period no token can be read.
@@ -577,17 +605,16 @@ An agent may run `BUDGET_FORCE=1 make budget` to see that the command works; **i
   and what a forgotten marker does; **the sentence for the model (O-3)**, in Italian and in English; reading the
   report of tokens not restored; the five codes; what is slow; what is never restored.
 - **Operations**: core files and swap (not proved, §2); the canary's tables.
-- **ADR 0107**: what the canary searches and how; the places where a value may be; the vault is not in the
-  export, and what is proposed.
+- **ADR 0107**: what the canary searches and how; the places where a value may be; the vault is in the
+  export on request, and how.
 - **The draft of the release page**: the two files and the permission a custom export role needs; the vault is
-  not in the export; the limit on audit; a section "Open: maintainer" with the rows of §6.11.
+  in the export on request; the limit on audit; a section "Open: maintainer" with the rows of §6.11.
 
 ### 6.11 What only the maintainer does (kind d)
 
 Each is "open: maintainer" in §12 and §16, and is carried by name into the closing of the epic.
 
-1. **O-1 and O-2** (§11). With a yes, 16.5c is planned and built; with a no, the wording of PSN-10 loses "token
-   vault … part of its export".
+1. *(O-1 and O-2 are answered, §11.)*
 2. **The wording of PSN-12 and of R7.** PSN-12 says "at least 95% of names", and the names were accepted at a
    lower end of 93.2%, under the rule "accepted if over 90%, stated as measured beside the target" (16.1, O-6).
    The requirement and the criterion of R7 still read as if 95% were met: the maintainer amends them, or the
@@ -606,7 +633,10 @@ Each is "open: maintainer" in §12 and §16, and is carried by name into the clo
 
 | Guarantee | Held by | The test that fails without it |
 |---|---|---|
-| The export holds no value, no token, no scope name, no term | the two kinds read two operations that hold none | T-2076, T-2077 |
+| An export without `--with vault` holds no value, no token, no scope name, no term | the two kinds read two operations that hold none; the three others are not written | T-2076, T-2077, T-2078 |
+| A whole vault is read only with a permission that no built-in role but `owner` and `tenant-admin` holds | §6.2, O-2 | T-2080 |
+| No value leaves in an export that the audit log does not hold | the row is committed before the values are opened | T-2081 |
+| An export does not keep unused entries alive | it writes no `last_used_on` | T-2079 |
 | No personal value in any output of the whole product, outside the places written first | §6.6 | T-2087 to T-2092 |
 | A value of another tenant or scope is in no answer | values unique for each; P-1 searched | T-2087, T-2088 |
 | The search reads what it searches | a control and a leak for each output; the decoders | T-2086, T-R190 |
@@ -616,8 +646,8 @@ Each is "open: maintainer" in §12 and §16, and is carried by name into the clo
 
 ## 8. Failure modes
 
-Nothing new can fail in the product: the two kinds are list operations that exist. A `403` on one of them fails
-the export and leaves no manifest, as for every kind.
+The two kinds of §6.1 are list operations that exist. A `403` on one of them, or on an operation of §6.2, fails
+the export and leaves no manifest, as for every kind. §6.2 says how its stream fails.
 
 ## 9. Upgrade
 
@@ -629,7 +659,7 @@ whole or is not made. The guide says to use the command of the server's version.
 
 | # | Decision | Why |
 |---|---|---|
-| D-1 | The tenant export holds policies and bindings; the vault is not in it until O-1 is answered | a read permission stays enough for the export of every day; nothing that reads values is built on a guess |
+| D-1 | The tenant export holds policies and bindings always, the vault on request | a read permission stays enough for the export of every day |
 | D-2 | The content of a policy stays in the declarative document | it exists, and `apply` reads it back |
 | D-3 | Deletion, move and recovery get proofs and no code | §4 |
 | D-4 | The canary is one scenario and its tables, called by the suites that exist | they already collect every output; none plants a value |
@@ -642,25 +672,20 @@ whole or is not made. The guide says to use the command of the server's version.
 
 ## 11. Open points
 
-**O-1. Whether, and in what form, the export carries the values of the vault. Open: maintainer.**
+**O-1. Whether, and in what form, the export carries the values of the vault. Decided by the maintainer on
+2026-12-24: the values, only on request.**
 
-- *A: no value, and no scope* — **what this sprint ships.** The export holds the policies and the bindings and
-  nothing of the vault. A tenant that leaves restores its texts first. A text kept with tokens is lost at
-  deletion if somebody forgot; and the product has no way to list what a scope holds about a person.
+- *A: no value, and no scope.* A text kept with tokens is lost at deletion if somebody forgot.
 - *B: the values always.* Every export of every day writes a file with every personal value, and needs the
   permission to read them.
-- *C (recommended): the values on request* (§6.2), with a permission and an audit row of their own. One member
-  of the kernel.
+- ***C: the values on request*** (§6.2), with a permission and an audit row of their own. One member of the
+  kernel. **Chosen.**
 - *C2: as C, by a command of the module.* No change of the kernel; but the writer refuses a list of kinds that
   lacks one of the kernel's (`writer.go:99-107`), so it needs a writer of its own.
-- Example: a tenant keeps 40,000 support tickets with tokens in its own database and asks for its deletion. With
-  A the tickets become unreadable the day the grace period ends, unless a program restored each one before. With
-  C the operator runs the export once with `--with vault`, and keeps the file with the tickets.
-- With A for good: the wording of PSN-10 changes (§6.11). With C: 16.5c, about 350 lines, planned then.
 
-**O-2. Who may read a whole vault. Open: maintainer; asked only with C.**
+**O-2. Who may read a whole vault. Decided by the maintainer on 2026-12-24: a permission of its own.**
 
-- *A (recommended): a fourth permission, `pseudonymization:export`*, held by `owner` and `tenant-admin` only.
+- ***A: `pseudonymization:export`***, held by `owner` and `tenant-admin` only. **Chosen.**
 - *B: `pseudonymization:restore`.* A program that holds it to restore answers could then read every value of
   every scope in one request, without knowing one scope name.
 
@@ -698,12 +723,18 @@ checked, and what changed.
 
 Identifiers follow those 16.4 holds (to T-2075, T-R189, M110, ADR 0106, migration 0044). This sprint holds
 **T-2076 to T-2097, T-R190 to T-R192 and ADR 0107**, written in the head of 16.4's plan. Of these, T-2078 to
-T-2082 and T-R192 are of 16.5c and not written; T-2097 and T-R191 are not used. No metric and no migration.
+T-2082 and T-R192 are of 16.5c; T-2097 and T-R191 are not used. No metric and no migration.
 
 | ID | Kind | PR | What it proves |
 |---|---|---|---|
 | T-2076 | unit | a | The two kinds: names, files and orders unique in the binary; the generated schema has their definitions; no member of a line, at any depth, can hold a term, an expression, a value, a token or a scope name |
 | T-2077 | api | a | The export of a tenant with policies, bindings and a full vault: the two files with every policy and binding; the manifest counts them; **no file holds a planted value, term or scope name, and no file but the audit log holds a token**; the two files need no permission of pseudonymization beyond what `auditor` holds; a key without `pseudonymization_policy:read` fails with the permission named |
+| T-2078 | unit | c | A kind with an option is written only by an export that asks for it; the manifest lists what was written; `--with` with an unknown name is refused before any request and lists the names; an export without it is as before |
+| T-2079 | api | c | `exportVaultValues`: every token of every scope once, in the order of §6.2; each value equals what `restoreTexts` gives for that token alone, in a scope that restores `normalized` and in one that restores `exact`; a retired scope under its own name; a scope erased whole in no line; `scopes` limits it; an unknown scope is `404` and nothing is sent; `last_used_on` is unchanged; the people of a line are those declared |
+| T-2080 | api | c | Who: only `owner` and `tenant-admin`; a role with `restore` and `manage` and without `export` is refused before the first byte and writes no row; a platform principal is refused; another tenant's value is in no line; a suspended tenant and one being deleted are refused, also between two pieces; before `upgrade complete`, `409` |
+| T-2081 | api | c | One row for each piece of at most 200 tokens, with the tokens and no value, **committed before the first line of the piece is written**; a row that cannot be written ends the stream with no value of its piece; a client that goes away leaves at most one row more than the pieces it read; no more than a piece is held |
+| T-2082 | e2e | c | `pandokos tenant-export --with vault` by the binary: the five files of the module, `0600`; the values as the vault holds them; the warning; a key without `pseudonymization:export` fails with the permission named and leaves no directory of the export; a stream that breaks fails the command and leaves no manifest |
+| T-R192 | repo | c | The references hold the operation, the permission, the audit action, the files and the flag |
 | T-2083 | e2e | a, b | **Deletion** (§6.3) |
 | T-2084 | cells | a, b | **The move** (§6.4) |
 | T-2085 | drill | a | **Restore**: the points of §6.5 |
@@ -755,7 +786,7 @@ T-2082 and T-R192 are of 16.5c and not written; T-2097 and T-R191 are not used. 
 | Names and addresses are replaced, with the measured rates of the release and within its hardware budget | **Open: maintainer.** Names 93.2% under the 95% (§6.11, point 2); the budget is B-1 to B-3, not run |
 | The text of a call is exported only for a protected account, with tokens, and only when enabled | T-2070 to T-2074 (16.4b); output 9 |
 | The documentation states what detection does not catch | §6.10, read by the closing run |
-| (PSN-10) the export | **Open: maintainer** (O-1). Policies and bindings: T-2076, T-2077 |
+| (PSN-10) the export | Policies and bindings: T-2076, T-2077. The vault on request: T-2078 to T-2082 |
 | (X-4) altered tokens on the product | **Open: maintainer** (§6.8) |
 
 ## 13. Definition of done for this sprint
@@ -766,9 +797,9 @@ T-2082 and T-R192 are of 16.5c and not written; T-2097 and T-R191 are not used. 
   found was corrected and is listed in §16.
 - `BUDGET_FORCE=1 make budget` and the live program against the fake provider run to their end.
 - **The sprint is `done` when the agents' work is done.** Every row that waits for the maintainer says "open:
-  maintainer" in §12 and §16, and the closing of the epic lists them: O-1 and O-2, the count of §6.8, the budgets
+  maintainer" in §12 and §16, and the closing of the epic lists them: the count of §6.8, the budgets
   of §6.9, the wording of PSN-10 and PSN-12, the limit on audit, the release.
-- No migration; no non-test file under `internal/kernel` changed.
+- No migration; under `internal/kernel` only what §6.2 names.
 - ADR 0107 is merged as `proposed`; the guides and the draft of the release page are current.
 - The epic file keeps `status: in-progress`.
 
@@ -776,9 +807,8 @@ T-2082 and T-R192 are of 16.5c and not written; T-2097 and T-R191 are not used. 
 
 - **16.4, before it closes**: the limit on audit of a stream that is killed (§6.6). A row before the first
   restored byte would close it; that is 16.4's design and the maintainer's choice.
-- **16.5c**, with a yes to O-1: §6.2.
-- **The closing of epic 16**: the rows "open: maintainer"; no evidence for KRN-06 from this sprint, which does
-  not touch the kernel.
+- **The closing of epic 16**: the rows "open: maintainer"; for KRN-06, the one member of `tenantexport.Kind` and
+  the streamed `POST` of §6.2.
 - **Epic 10.** The threat model gains the tables of §6.6. The canary in a cluster. The Go SDK of Anthropic.
 - **Every later sprint** that adds an output of the product, or a place of a request, adds its row to the tables
   of `test/personal`; T-R190 fails otherwise.
@@ -813,7 +843,8 @@ T-2082 and T-R192 are of 16.5c and not written; T-2097 and T-R191 are not used. 
 | R-1 | The canary passes because it looked at nothing | a control and a leak for every output; T-2086; T-R190 |
 | R-2 | The canary finds a value late, and the sprint grows | the rows that need no gateway are in the first pull request, while 16.4 is open |
 | R-3 | The residual C-1 to C-7 is larger than a reader of R7 expects | written first, in the guide and in the release page; C-2 waits for O-1 of 16.4 |
-| R-4 | A tenant is deleted with texts it can no longer read | the guides and the release page say it; O-1 |
+| R-4 | A tenant is deleted with texts it can no longer read | the guides and the release page say it; the export with the vault |
+| R-11 | The file of an export with the vault is lost or left on a disk | on request only; a permission of its own; the warning; modes `0700` and `0600`; the guide |
 | R-5 | An arm of the live measure fails | expected for two of four; no tuning; the maintainer decides |
 | R-6 | A provider key leaks through the run | read from the environment only; searched in every file; `local/` not in git; no CI job |
 | R-7 | A budget fails on the reference server | B-4 is expected to; not tuned here |
@@ -827,7 +858,7 @@ Nothing is built.
 
 | Row | Result | Date | By |
 |---|---|---|---|
-| O-1, O-2 | open: maintainer | | |
+| O-1, O-2 | the values on request; a permission of their own | 2026-12-24 | maintainer |
 | The four arms of §6.8 | open: maintainer; not run | | |
 | B-1 to B-7 (§6.9) | open: maintainer; not run | | |
 | The wording of PSN-10 and PSN-12 | open: maintainer | | |
