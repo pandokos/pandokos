@@ -1,0 +1,65 @@
+package pattern_test
+
+import (
+	"testing"
+
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+)
+
+// TestPhone is T-1977: the numbering rules of section 6.7 one by one.
+func TestPhone(t *testing.T) {
+	same := func(v string) writing { return writing{v, v} }
+	none := func(v string) writing { return writing{v, ""} }
+	table(t, canon.Phone, []writing{
+		// Italian mobile numbers: 9 or 10 digits that start with 3.
+		same("395123456"), same("3951234567"), none("39512345"), none("39512345678"),
+		// Landlines: 6 to 11 that start with 0.
+		same("099900"), same("09990000000"), none("099900000000"),
+		// 6 to 10 that start with 8.
+		same("800000"), same("8000000000"), none("80000000000"),
+		// Other first digits.
+		none("4951234567"), none("123456789"),
+		// The Italian prefix is dropped before the rules.
+		same("+393951234567"), same("00393951234567"), same("+39 09 9900000"), none("+39 495 1234567"),
+		// Another prefix: 8 to 15 digits.
+		same("+44 20 0000 0000"), same("0044 20 0000 0000"), same("+4912345678"), none("+491234"),
+		// The writings of a number.
+		same("395 123 4567"), same("395-123-4567"), same("395.123.4567"), same("395/1234567"),
+		same("+39 (395) 123 4567"), {"(+39 395 1234567)", "+39 395 1234567"},
+		{"chiama il 3951234567, grazie", "3951234567"},
+		{"3951234567 2 volte", "3951234567"},
+		// Announced numbers: any candidate.
+		{"tel 4951234567", "4951234567"}, {"Tel. 123456", "123456"}, {"cell:123456", "123456"},
+		{"telefono: 123456", "123456"}, {"cellulare 123456", "123456"}, {"fax (123456)", "123456"},
+		{"numero 123456", "123456"}, {"WhatsApp: 123456", "123456"}, {"chiamare al 123456", "123456"},
+		{`{"tel":"123456"}`, "123456"},
+		none("hotel 123456"), none("tel del cliente 123456"), none("tel ---- 123456"),
+		// An order number that looks like a phone is one for this stage.
+		same("ordine 3000000001"),
+	})
+}
+
+// TestNoPhone is T-1977: dates, amounts, times, postcodes and years are no phone, unless a word announces one.
+func TestNoPhone(t *testing.T) {
+	none := func(v string) writing { return writing{v, ""} }
+	table(t, canon.Phone, []writing{
+		// Dates.
+		none("il 03/06/2022"), none("il 03-06-2022"), none("il 03.06.2022"), none("il 08/12/99"),
+		none("il 2022-06-03"), none("sono passato il 12-08-2024 senza"), none("2020-08-22T21:05:00Z"),
+		none("dal 01/02/2024 10:00"),
+		// Amounts.
+		none("8.832.297 euro"), none("euro 8 832 297"), none("EUR 3 400 000"), none("8.832.297,00"),
+		none("€ 3.400.000.000"), none("3.400.000.000 €"), none("€ 3951234567"), none("3951234567 euro"),
+		// Times.
+		none("alle 08.30.00"), none("alle 08:30"),
+		// Postcodes and years.
+		none("CAP 05625 Roma"), none("nel 2024"), none("dal 2023 al 2024"),
+		// The phone wins: a prefix, or nine or more digits that only spaces make look like an amount.
+		{"+39 800 000 000 euro", "+39 800 000 000"}, {"00 39 800 000 000", "00 39 800 000 000"},
+		{"il 800 000 000", "800 000 000"},
+		// A word that announces a phone wins over the shape.
+		{"tel 03/06/2022", "03/06/2022"}, {"tel. 8.832.297", "8.832.297"},
+		// A number inside a longer one of groups is none.
+		none("IT00 E999 9967 1683 0414 5061 724"),
+	})
+}
