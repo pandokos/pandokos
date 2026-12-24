@@ -165,7 +165,6 @@ type tokensStream struct {
 }
 
 func (s *tokensStream) send(event string, data any) {
-	s.w.Header().Set("Content-Type", "text/event-stream") // of use before the first event only
 	var out []byte
 	if event != "" {
 		out = []byte("event: " + event + "\n")
@@ -175,8 +174,13 @@ func (s *tokensStream) send(event string, data any) {
 	} else {
 		out = append(append(append(out, "data: "...), marshal(data)...), "\n\n"...)
 	}
-	_, _ = s.w.Write(out)
-	_ = http.NewResponseController(s.w).Flush()
+	writeEvent(s.w, out)
+}
+
+func writeEvent(w http.ResponseWriter, event []byte) {
+	w.Header().Set("Content-Type", "text/event-stream") // of use before the first event only
+	_, _ = w.Write(event)
+	_ = http.NewResponseController(w).Flush()
 }
 
 // numbered sends an event of the Responses API, which numbers its events.
