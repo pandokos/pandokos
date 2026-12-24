@@ -66,7 +66,7 @@ var vaultGrants = map[string]map[string]struct {
 	},
 }
 
-// T-1928: migrations 0039 and 0040: each constraint with the write it refuses; forced row-level security; the
+// T-1928: migrations 0039 and 0041: each constraint with the write it refuses; forced row-level security; the
 // triggers; the grants column by column as each role; no foreign key cascades; compatible-from 38.
 func TestSchema(t *testing.T) {
 	t.Parallel()
@@ -92,12 +92,12 @@ func TestSchema(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(files, []string{"0040_pseudonymization.sql", "0041_pseudonymization_policies.sql", "0042_pseudonymization_gateway.sql"}) {
+	if !slices.Equal(files, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql"}) {
 		t.Fatalf("the module's migrations are %v", files)
 	}
 	d := newDB(t)
-	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.schema_migration WHERE version IN (39, 40)`); n != 2 {
-		t.Fatalf("%d of the migrations 39 and 40 are applied", n)
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.schema_migration WHERE version IN (39, 41)`); n != 2 {
+		t.Fatalf("%d of the migrations 39 and 41 are applied", n)
 	}
 	tid := d.SeedTenant(t, "schema-a").String()
 	s := seedVault(t, d, tid)

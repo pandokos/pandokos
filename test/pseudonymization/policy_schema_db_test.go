@@ -70,13 +70,13 @@ func seedPolicies(t testing.TB, d *dbtest.Database, name string) seededPolicies 
 	return s
 }
 
-// T-1992: migration 0041: each constraint with the write it refuses; forced row-level security; the triggers; the
+// T-1992: migration 0042: each constraint with the write it refuses; forced row-level security; the triggers; the
 // grants column by column as each role; the cascade from an account and none from a policy; compatible-from 38.
 func TestPolicySchema(t *testing.T) {
 	t.Parallel()
 	d := newDB(t)
-	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.schema_migration WHERE version = 41`); n != 1 {
-		t.Fatalf("migration 41 is not applied")
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.schema_migration WHERE version = 42`); n != 1 {
+		t.Fatalf("migration 42 is not applied")
 	}
 	s := seedPolicies(t, d, "policy-schema-a")
 	other := seedPolicies(t, d, "policy-schema-b")
@@ -281,7 +281,7 @@ func policyUpgradeVault(t testing.TB, d *dbtest.Database) string {
 	return all.String()
 }
 
-// T-1993, the migration: from the schema of the previous release and from schema 40 with a vault, 0041 applies,
+// T-1993, the migration: from the schema of the previous release and from schema 41 with a vault, 0042 applies,
 // the file rolls, and the vault is as it was.
 func TestPolicyUpgrade(t *testing.T) {
 	t.Parallel()
@@ -289,17 +289,17 @@ func TestPolicyUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) < 41 || all[40].Version != 41 {
+	if len(all) < 42 || all[41].Version != 42 {
 		t.Fatalf("there are %d migrations", len(all))
 	}
 	var earlier []string
-	for _, m := range all[:40] {
+	for _, m := range all[:41] {
 		earlier = append(earlier, m.SQL)
 	}
-	if k := all[40].CompatibleFrom; k != 38 {
-		t.Errorf("0041 declares compatible-from %d, want 38", k)
+	if k := all[41].CompatibleFrom; k != 38 {
+		t.Errorf("0042 declares compatible-from %d, want 38", k)
 	}
-	for _, f := range isolation.LintRollingMigration(41, all[40].CompatibleFrom, all[40].SQL, earlier) {
+	for _, f := range isolation.LintRollingMigration(42, all[41].CompatibleFrom, all[41].SQL, earlier) {
 		t.Errorf("%s %s: %s", f.Rule, f.Object, f.Detail)
 	}
 
@@ -307,7 +307,7 @@ func TestPolicyUpgrade(t *testing.T) {
 		name    string
 		version int
 		applied int
-	}{{"previous release", 38, 3}, {"schema 40 with a vault", 40, 1}} {
+	}{{"previous release", 38, 4}, {"schema 41 with a vault", 41, 1}} {
 		t.Run(from.name, func(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -316,12 +316,12 @@ func TestPolicyUpgrade(t *testing.T) {
 			d.MigrateTo(t, from.version)
 			tn := d.SeedOrganizationTenant(t, dbtest.NewOrganization(t, d), "up41-tenant")
 			before := ""
-			if from.version == 40 {
+			if from.version == 41 {
 				seedVault(t, d, tn.String())
 				before = policyUpgradeVault(t, d)
 			}
-			res, err := migrate.Apply(ctx, d.Connect(t, "owner"), all[:41], "v-test")
-			if err != nil || len(res.Applied) != from.applied || res.Version != 41 {
+			res, err := migrate.Apply(ctx, d.Connect(t, "owner"), all[:42], "v-test")
+			if err != nil || len(res.Applied) != from.applied || res.Version != 42 {
 				t.Fatalf("applied %d migrations, version %d, err %v", len(res.Applied), res.Version, err)
 			}
 			if before != "" && policyUpgradeVault(t, d) != before {

@@ -9,6 +9,11 @@ design: accepted 2026-12-24
 
 # Sprint 16.3 — Detection and policies
 
+> **Migration numbers changed** (during sprint 16.4, so that the files of each module stay together,
+> [ADR 0088](../../../../docs/adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md)). What this sprint's documents call `0040_pseudonymization`,
+> `0041_pseudonymization_policies`, `0042_pseudonymization_gateway` and `0043_usage_protection` are now
+> `0041`, `0042`, `0043` and `0040`, with the same SQL. The migration of 16.4b stays `0044`.
+
 - Epic: [16 — Pseudonymization](../epic.md), section 16.3
 - Implementation plan: [plan.md](plan.md)
 - Decided already and not reopened here: the accepted

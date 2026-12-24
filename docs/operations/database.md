@@ -1164,14 +1164,14 @@ constraint `connection_call_method_valid` of `connection_call` with one that als
 earlier binary writes still passes. PostgreSQL checks the existing records while it holds the lock of the table; an upgrade
 from `v0.5` finds the table empty.
 
-## 33. Migrations 0039 and 0040: the vault of pseudonymization
+## 33. Migrations 0039 and 0041: the vault of pseudonymization
 
 Both declare `compatible-from 38`; the schema is 40. They are additive: a binary of the previous release ignores the
 new tables.
 
 **`0039_role_names` (kernel)** reserves the name of the built-in role `pseudonymization-user`.
 
-**`0040_pseudonymization` (`pseudonymization`)** adds six tables with forced row-level security
+**`0041_pseudonymization` (`pseudonymization`)** adds six tables with forced row-level security
 ([data model](../architecture/data-model.md#the-vault-of-pseudonymization-sprint-162),
 [guide](pseudonymization.md)). `pandokos_gateway` has no privilege on any of them.
 
@@ -1192,18 +1192,18 @@ written by a call that reads a value, at most once a day for each entry.
 
 The logging settings to use with the vault are in the [guide](pseudonymization.md#13-logs-and-the-database).
 
-## 34. Migration 0041: the policies of pseudonymization
+## 34. Migration 0042: the policies of pseudonymization
 
-`0041_pseudonymization_policies` (`pseudonymization`) declares `compatible-from 38`; the schema is 41. It adds two
+`0042_pseudonymization_policies` (`pseudonymization`) declares `compatible-from 38`; the schema is 42. It adds two
 tables with forced row-level security, one for policies and one for the bindings of service accounts
 ([data model](../architecture/data-model.md#the-policies-of-pseudonymization-sprint-163),
 [guide](pseudonymization.md#14-policies)). `pandokos_gateway` has no privilege on either. `pandokos_worker` reads and
 deletes them, for the deletion of a tenant, and cannot select the sealed content of a policy. A policy without content
 is about 300 bytes; a content of 2,000 terms about 60 KB; a tenant has at most 50 policies.
 
-## 35. Migrations 0042 and 0043: pseudonymization inside the gateway
+## 35. Migrations 0040 and 0043: pseudonymization inside the gateway
 
-`0042_pseudonymization_gateway` (`pseudonymization`) and `0043_usage_protection` (`llmgateway`) declare
+`0040_usage_protection` (`llmgateway`) and `0043_pseudonymization_gateway` (`pseudonymization`) declare
 `compatible-from 38`; the schema is 43. They only add:
 
 - two columns of `pseudonymization_policy` with defaults (`analyse`, `scope_required`), and triggers on policies and
