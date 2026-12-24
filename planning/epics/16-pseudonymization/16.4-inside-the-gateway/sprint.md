@@ -3,7 +3,7 @@ id: SPRINT-16.4
 title: Inside the gateway
 epic: EPIC-16
 release: v0.7
-status: todo
+status: done
 design: accepted 2026-12-24
 ---
 
