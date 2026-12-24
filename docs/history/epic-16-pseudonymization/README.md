@@ -2,7 +2,7 @@
 
 Completed 2026-12-24 for v0.7.0, which is **built and not released**: there is no tag and no release page yet (the
 [draft](../../releases/v0.7.0-draft.md) is current). Epic file as closed: [epic.md](epic.md). The designs and plans of
-the five sprints stay under [planning/epics/16-pseudonymization](../../../planning/epics/16-pseudonymization/epic.md).
+the five sprints are kept beside this file.
 
 ## Outcome
 
@@ -26,11 +26,11 @@ optional, off by default, and has no database, key or tenant.
 
 | Sprint | Design and plan | Delivered | Pull requests |
 |---|---|---|---|
-| 16.1 The recognizer | [sprint](../../../planning/epics/16-pseudonymization/16.1-the-recognizer/sprint.md), [plan](../../../planning/epics/16-pseudonymization/16.1-the-recognizer/plan.md) | The second image and its contract, the Go client, the rules and lists of names, Compose and chart, the measurements of coverage, memory and time | [#206](https://github.com/pandokos/pandokos/pull/206), merged as 29732ad |
-| 16.2 The vault and the direct API | [sprint](../../../planning/epics/16-pseudonymization/16.2-the-vault-and-the-direct-api/sprint.md), [plan](../../../planning/epics/16-pseudonymization/16.2-the-vault-and-the-direct-api/plan.md) | The module, the vault by scope, the register of people, similar words, the operations of the direct API, retention, erasure, audit of restorations | [#229](https://github.com/pandokos/pandokos/pull/229), merged as 91429df |
-| 16.3 Detection and policies | [sprint](../../../planning/epics/16-pseudonymization/16.3-detection-and-policies/sprint.md), [plan](../../../planning/epics/16-pseudonymization/16.3-detection-and-policies/plan.md) | Checked patterns of six kinds, the tenant's expressions and terms, policies and bindings with a permission to weaken, refusal | [#230](https://github.com/pandokos/pandokos/pull/230), merged as 86fbb3a |
-| 16.4 Inside the gateway | [sprint](../../../planning/epics/16-pseudonymization/16.4-inside-the-gateway/sprint.md), [plan](../../../planning/epics/16-pseudonymization/16.4-inside-the-gateway/plan.md) | The `Pseudonymizer` port, the pseudonymized call with streams restored for both families; then the export of its text over OTLP | [#234](https://github.com/pandokos/pandokos/pull/234), merged as 0c04004; [#235](https://github.com/pandokos/pandokos/pull/235), merged as 87b6684 |
-| 16.5 Lifecycle and proof | [sprint](../../../planning/epics/16-pseudonymization/16.5-lifecycle-and-proof/sprint.md), [plan](../../../planning/epics/16-pseudonymization/16.5-lifecycle-and-proof/plan.md) | Export, deletion, move and restore proved; the vault in the tenant export on request; the canary of personal values; SDK tests; the live measure; the guides | [#232](https://github.com/pandokos/pandokos/pull/232), merged as 10a4953; [#233](https://github.com/pandokos/pandokos/pull/233), merged as 95e4529; [#236](https://github.com/pandokos/pandokos/pull/236) |
+| 16.1 The recognizer | [sprint](16.1-the-recognizer/sprint.md), [plan](16.1-the-recognizer/plan.md) | The second image and its contract, the Go client, the rules and lists of names, Compose and chart, the measurements of coverage, memory and time | [#206](https://github.com/pandokos/pandokos/pull/206), merged as 29732ad |
+| 16.2 The vault and the direct API | [sprint](16.2-the-vault-and-the-direct-api/sprint.md), [plan](16.2-the-vault-and-the-direct-api/plan.md) | The module, the vault by scope, the register of people, similar words, the operations of the direct API, retention, erasure, audit of restorations | [#229](https://github.com/pandokos/pandokos/pull/229), merged as 91429df |
+| 16.3 Detection and policies | [sprint](16.3-detection-and-policies/sprint.md), [plan](16.3-detection-and-policies/plan.md) | Checked patterns of six kinds, the tenant's expressions and terms, policies and bindings with a permission to weaken, refusal | [#230](https://github.com/pandokos/pandokos/pull/230), merged as 86fbb3a |
+| 16.4 Inside the gateway | [sprint](16.4-inside-the-gateway/sprint.md), [plan](16.4-inside-the-gateway/plan.md) | The `Pseudonymizer` port, the pseudonymized call with streams restored for both families; then the export of its text over OTLP | [#234](https://github.com/pandokos/pandokos/pull/234), merged as 0c04004; [#235](https://github.com/pandokos/pandokos/pull/235), merged as 87b6684 |
+| 16.5 Lifecycle and proof | [sprint](16.5-lifecycle-and-proof/sprint.md), [plan](16.5-lifecycle-and-proof/plan.md) | Export, deletion, move and restore proved; the vault in the tenant export on request; the canary of personal values; SDK tests; the live measure; the guides | [#232](https://github.com/pandokos/pandokos/pull/232), merged as 10a4953; [#233](https://github.com/pandokos/pandokos/pull/233), merged as 95e4529; [#236](https://github.com/pandokos/pandokos/pull/236) |
 
 What differs from a design is the "As built" section of its
 `sprint.md`.
@@ -53,8 +53,8 @@ What differs from a design is the "As built" section of its
 
 Every text was invented, and no person outside the project checked a corpus.
 
-**Coverage** (model digest and method in [16.1](../../../planning/epics/16-pseudonymization/16.1-the-recognizer/sprint.md),
-section 13, and [16.3](../../../planning/epics/16-pseudonymization/16.3-detection-and-policies/sprint.md), section 18):
+**Coverage** (model digest and method in [16.1](16.1-the-recognizer/sprint.md),
+section 13, and [16.3](16.3-detection-and-policies/sprint.md), section 18):
 
 | What | Result | Target |
 |---|---|---|
