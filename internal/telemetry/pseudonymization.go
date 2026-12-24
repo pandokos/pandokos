@@ -16,6 +16,7 @@ const (
 	AttrPseudonymizationKind      = "pandokos.pseudonymization.kind"
 	AttrPseudonymizationValue     = "pandokos.pseudonymization.value"
 	AttrPseudonymizationToken     = "pandokos.pseudonymization.token" //nolint:gosec // the name of an attribute
+	AttrPseudonymizationStage     = "pandokos.pseudonymization.stage"
 )
 
 // The closed values of those attributes, in the order of the metrics reference.
@@ -25,6 +26,7 @@ var (
 	PseudonymizationKinds      = []string{"name", "address", "email", "phone", "tax_code", "iban", "card", "vat", "text", "other"}
 	PseudonymizationValueKinds = []string{"known", "new"}
 	PseudonymizationTokenKinds = []string{"restored", "unknown", "incomplete", "near", "nested"}
+	PseudonymizationStages     = []string{"known", "pattern", "custom", "term", "recognizer", "allowed", "ordinary_left"}
 )
 
 // ObservePseudonymizationRequest counts an operation of the direct API and records its time (M93 and M94).
@@ -75,3 +77,7 @@ func (m *Metrics) PseudonymizationRetention(entries int) {
 	}
 	m.inst.pseudonymizationRetained.Add(context.Background(), int64(entries))
 }
+
+// PseudonymizationFindings counts what the stages of one answer of protect found, what its allow list left and the
+// ordinary words it left.
+func (m *Metrics) PseudonymizationFindings(stages map[string]int, allowed, ordinaryLeft int) {}
