@@ -15,10 +15,13 @@ import (
 const getExport = `-- name: GetExport :one
 
 SELECT s.export_enabled, s.export_endpoint, s.export_headers, s.export_headers_key_version,
-       o.id AS organization_record, o.endpoint AS organization_endpoint, o.headers_set AS organization_headers_set
+       o.id AS organization_record, o.endpoint AS organization_endpoint, o.headers_set AS organization_headers_set,
+       coalesce(r.org::text, '')::text AS record_organization, coalesce(r.version::integer, 0)::integer AS record_key_version,
+       r.sealed::bytea AS record_sealed
   FROM (SELECT 1) AS one
   LEFT JOIN pandokos.pseudonymization_settings s ON true
   LEFT JOIN pandokos.pseudonymization_organization_export o ON o.organization_id = pandokos.tenant_organization_id()
+  LEFT JOIN LATERAL pandokos.tenant_organization_secret(o.id, 'pseudonymization/export-headers') AS r(org, version, sealed) ON true
 `
 
 type GetExportRow struct {
@@ -29,12 +32,16 @@ type GetExportRow struct {
 	OrganizationRecord      pgtype.UUID
 	OrganizationEndpoint    *string
 	OrganizationHeadersSet  *bool
+	RecordOrganization      string
+	RecordKeyVersion        int32
+	RecordSealed            []byte
 }
 
 // Statements of the export of the text of protected calls: what a tenant wrote, and the destination of its
 // organization. No statement of the administration reads a sealed header.
-// What the gateway needs, in one query: the export of the tenant of the session and the destination of its
-// organization. Every column is null when there is no such row.
+// What the gateway needs, in one statement: the export of the tenant of the session and the destination of its
+// organization with the record of its headers, so that an address and its headers are of one write. Every column is
+// null when there is no such row.
 func (q *Queries) GetExport(ctx context.Context) (GetExportRow, error) {
 	row := q.db.QueryRow(ctx, getExport)
 	var i GetExportRow
@@ -46,6 +53,9 @@ func (q *Queries) GetExport(ctx context.Context) (GetExportRow, error) {
 		&i.OrganizationRecord,
 		&i.OrganizationEndpoint,
 		&i.OrganizationHeadersSet,
+		&i.RecordOrganization,
+		&i.RecordKeyVersion,
+		&i.RecordSealed,
 	)
 	return i, err
 }

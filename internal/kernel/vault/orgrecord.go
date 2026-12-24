@@ -64,15 +64,37 @@ func (k *Keyring) OpenTenantOrganizationSecret(ctx context.Context, tx store.Tx,
 	if len(rows) != 1 {
 		return secret.Secret{}, &KeyringError{Step: "load", err: errOrganizationSecret}
 	}
-	version := rows[0].KeyVersion
+	return k.openRecord(ctx, tx, bound, OrganizationRecord{rows[0].OrganizationID, rows[0].KeyVersion, rows[0].Sealed})
+}
+
+// OrganizationRecord is a record as the database gave it to a tenant session, through
+// pandokos.tenant_organization_secret.
+type OrganizationRecord struct {
+	OrganizationID string
+	KeyVersion     int32
+	Sealed         []byte
+}
+
+// OpenTenantOrganizationRecord is OpenTenantOrganizationSecret for a caller that read the record itself, so that
+// it is of the same statement as what the caller reads with it. tx is the tenant session that read it.
+func (k *Keyring) OpenTenantOrganizationRecord(ctx context.Context, tx store.Tx, purpose, id string, r OrganizationRecord) (secret.Secret, error) {
+	bound, err := recordPurpose(purpose, id)
+	if err != nil {
+		return secret.Secret{}, &KeyringError{Step: "load", err: err}
+	}
+	return k.openRecord(ctx, tx, bound, r)
+}
+
+func (k *Keyring) openRecord(ctx context.Context, tx store.Tx, bound string, r OrganizationRecord) (secret.Secret, error) {
+	version := r.KeyVersion
 	kek, found, err := tenantKEK(ctx, tx, &version)
 	if err != nil {
 		return secret.Secret{}, &KeyringError{Version: version, Step: "load", err: err}
 	}
-	if !found || kek.org.String() != rows[0].OrganizationID {
+	if !found || kek.org.String() != r.OrganizationID {
 		return secret.Secret{}, &KeyringError{Version: version, Step: "load", err: ErrKeyVersionUnknown}
 	}
-	return k.openUnder(ctx, kek, bound, rows[0].Sealed)
+	return k.openUnder(ctx, kek, bound, r.Sealed)
 }
 
 // RecordResealAuditAction is the audit action of a reseal of a secret that a module owns, in the organization's log.
