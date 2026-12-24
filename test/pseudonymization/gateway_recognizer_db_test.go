@@ -25,19 +25,25 @@ func prose(tag string, n int) string {
 	return b.String()
 }
 
-// withinLimits checks every request to the recognizer against its three limits.
+// batchCharacters is the most characters of one request of the gateway, and so of one text of it.
+const batchCharacters = 3000
+
+// charactersAsked counts the characters of the requests.
+func charactersAsked(asks []ask) (n int) {
+	for _, a := range asks {
+		for _, s := range a.texts {
+			n += utf8.RuneCountInString(s)
+		}
+	}
+	return n
+}
+
+// withinLimits checks every request to the recognizer against the limits of a batch.
 func withinLimits(t *testing.T, asks []ask) {
 	t.Helper()
 	for _, a := range asks {
-		total := 0
-		for _, s := range a.texts {
-			n := utf8.RuneCountInString(s)
-			total += n
-			if n > 20000 {
-				t.Errorf("a text of %d characters", n)
-			}
-		}
-		if len(a.texts) > 256 || total > 60000 {
+		total := charactersAsked([]ask{a})
+		if len(a.texts) > 256 || total > batchCharacters {
 			t.Errorf("a request of %d texts and %d characters", len(a.texts), total)
 		}
 	}
@@ -122,7 +128,8 @@ func TestGatewayColdConversation(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
 	a := g.bound(t, withNames())
-	g.ai.slow(500 * time.Microsecond) // 2,000 characters a second, against the 20 s of a call
+	const perCharacter, bound = 500 * time.Microsecond, 20 * time.Second // 2,000 characters a second, and a call
+	g.ai.slow(perCharacter)
 	var turns []obj
 	total := 0
 	for i := range 25 {
@@ -130,36 +137,36 @@ func TestGatewayColdConversation(t *testing.T) {
 		total += len(s)
 		turns = append(turns, obj{"role": "user", "content": s})
 	}
+	// What two parts of a cut text share is read twice. A call gets through its bound less one batch, which it
+	// does not start when it would be cut off; one more call is allowed for a busy machine.
+	read := total + total/6
+	most := int(time.Duration(read)*perCharacter/(bound-2*batchCharacters*perCharacter)) + 2
 	body := obj{"model": chatModel, "messages": turns}
 	for attempt := 1; ; attempt++ {
-		before := g.up.count()
+		before, asked := g.up.count(), charactersAsked(g.ai.asked())
 		start := time.Now()
 		r := g.call(t, a, chatPath, body)
 		took := time.Since(start)
 		if r.status == http.StatusOK {
 			if attempt == 1 {
-				t.Errorf("100,000 cold characters passed at once, in %v", took)
+				t.Errorf("%d cold characters passed at once, in %v", total, took)
 			}
 			g.served(t, "at last", r)
 			break
 		}
 		g.unavailable(t, "a call out of time", r, before)
-		if took > 25*time.Second {
+		if took > bound+5*time.Second {
 			t.Errorf("the refusal came after %v", took)
 		}
-		if attempt == 3 || t.Failed() {
+		if charactersAsked(g.ai.asked()) == asked {
+			t.Fatalf("attempt %d asked for nothing", attempt)
+		}
+		if attempt == most || t.Failed() {
 			t.Fatalf("it did not pass at attempt %d", attempt)
 		}
 	}
-	// Each retry asks only for what is missing: what a refused call had asked and not been answered is asked again,
-	// at most one request for each refusal.
-	sent := 0
-	for _, x := range g.ai.asked() {
-		for _, s := range x.texts {
-			sent += utf8.RuneCountInString(s)
-		}
-	}
-	if limit := total + 2*60000 + 10000; sent > limit {
+	// Each retry asks only for what is missing: at most the batch that was cut off is asked again.
+	if sent, limit := charactersAsked(g.ai.asked()), read+most*batchCharacters; sent > limit {
 		t.Errorf("%d characters asked for a conversation of %d, at most %d with the requests cut off", sent, total, limit)
 	}
 }

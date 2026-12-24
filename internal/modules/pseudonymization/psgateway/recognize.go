@@ -79,6 +79,9 @@ type asking struct {
 	spans   [][]recognizer.Span
 	model   string // the digest of the model of what was taken from memory
 	changed bool   // an answer was of another model
+	// perCharacter is the longest time that a batch of this call took, for each of its characters; 0 before the
+	// first answer.
+	perCharacter time.Duration
 }
 
 // Analyze answers as recognizer.Client's does, for texts of any length and number. The answer names the model by
@@ -152,10 +155,14 @@ func (a tenantRecognizer) ask(ctx context.Context, q *asking, which []int, optio
 			}
 			texts, characters = append(texts, q.texts[n]), characters+c
 		}
-		answer, err := a.batch(ctx, texts, options)
+		// A batch that the end of the call would cut off is lost: after the first answer, none is started that may
+		// not end in time. The first is always asked for, so that a call made again gets further.
+		need := q.perCharacter * time.Duration(characters)
+		answer, took, err := a.batch(ctx, texts, need+need/4, options)
 		if err != nil {
 			return err
 		}
+		q.perCharacter = max(q.perCharacter, took/time.Duration(max(characters, 1)))
 		q.changed = q.changed || answer.Model.Digest != q.model
 		for k, n := range which[:len(texts)] {
 			q.spans[n] = answer.Results[k].Spans
@@ -166,27 +173,34 @@ func (a tenantRecognizer) ask(ctx context.Context, q *asking, which []int, optio
 	return nil
 }
 
-// batch is one request, made in the turn of the tenant. Its answer has spans inside each text.
-func (a tenantRecognizer) batch(ctx context.Context, texts []string,
-	options []recognizer.AnalyzeOption) (recognizer.Answer, error) {
+// batch is one request, made in the turn of the tenant; it is not made when less than need is left once the turn
+// has come. Its answer has spans inside each text, and took is how long the request took.
+func (a tenantRecognizer) batch(ctx context.Context, texts []string, need time.Duration,
+	options []recognizer.AnalyzeOption) (answer recognizer.Answer, took time.Duration, err error) {
+	late := &recognizer.Error{Err: recognizer.ErrTimeout}
 	if a.r.turns.take(ctx, a.tenant) != nil {
-		return recognizer.Answer{}, &recognizer.Error{Err: recognizer.ErrTimeout}
+		return recognizer.Answer{}, 0, late
 	}
 	defer a.r.turns.give()
-	answer, err := a.r.analyze(ctx, texts, options...)
-	if err != nil {
-		return recognizer.Answer{}, err
+	if end, ok := ctx.Deadline(); ok && need > 0 && time.Until(end) < need {
+		return recognizer.Answer{}, 0, late
 	}
+	start := time.Now()
+	answer, err = a.r.analyze(ctx, texts, options...)
+	if err != nil {
+		return recognizer.Answer{}, 0, err
+	}
+	took = time.Since(start)
 	invalid := &recognizer.Error{Err: recognizer.ErrInvalidResponse}
 	if len(answer.Results) != len(texts) {
-		return recognizer.Answer{}, invalid
+		return recognizer.Answer{}, 0, invalid
 	}
 	for i, result := range answer.Results {
 		for _, s := range result.Spans {
 			if s.Start < 0 || s.End <= s.Start || s.End > len(texts[i]) {
-				return recognizer.Answer{}, invalid
+				return recognizer.Answer{}, 0, invalid
 			}
 		}
 	}
-	return answer, nil
+	return answer, took, nil
 }
