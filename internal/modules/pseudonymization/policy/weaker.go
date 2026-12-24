@@ -7,8 +7,7 @@ import (
 )
 
 // Weaker says in which members next protects less than prev; nil when in none. A nil policy is no policy, and is
-// compared as the kinds name and address with nothing else (the table and the three paragraphs of §6.5 of the design
-// of sprint 16.3). Both policies are normalized ones.
+// compared as the kinds name and address with nothing else. Both policies are normalized ones.
 func Weaker(prev, next *Policy) []string {
 	var out []string
 	word := func(weaker bool, w string) {

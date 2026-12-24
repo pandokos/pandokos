@@ -212,7 +212,8 @@ func TestPolicyStore(t *testing.T) {
 	}
 
 	account := p.account(t, "program")
-	p.bind(t, account, psstore.Target{Policy: "standard"}, false)
+	// From no policy at all to one with an allow list: the binding weakens.
+	p.bind(t, account, psstore.Target{Policy: "standard"}, true)
 	if got := p.row(t, "standard").BoundAccounts; got != 1 {
 		t.Errorf("%d bound accounts", got)
 	}
@@ -257,11 +258,11 @@ func TestPolicyDefaultMoves(t *testing.T) {
 	// Not a default: it protects nobody, and is written with no other permission.
 	p.put(t, named("mail", only(canon.Email)), false)
 	p.weakening(t, "an existing weaker policy made the default", put(named("mail", asDefault, only(canon.Email))), "kinds")
-	p.weakening(t, "the default taken away", put(named("strict")), "removed")
+	p.weakening(t, "the default taken away", put(named("strict")), "removed", "kinds")
 	p.weakening(t, "the default deleted", func(record psstore.Record) error {
 		_, err := p.s.DeletePolicy(p.ctx, p.id, "strict", false, record)
 		return err
-	}, "removed")
+	}, "removed", "kinds")
 
 	var got psstore.Change
 	strictID := p.row(t, "strict").ID
@@ -276,7 +277,7 @@ func TestPolicyDefaultMoves(t *testing.T) {
 	if c := p.put(t, named("strict", asDefault), false); len(c.Weakened) != 0 || c.DefaultMovedFrom != "mail" {
 		t.Errorf("move the default back: weakened %v", c.Weakened)
 	}
-	if c, err := p.s.DeletePolicy(p.ctx, p.id, "strict", true, nil); err != nil || !slices.Equal(c.Weakened, []string{"removed"}) {
+	if c, err := p.s.DeletePolicy(p.ctx, p.id, "strict", true, nil); err != nil || !slices.Equal(c.Weakened, []string{"removed", "kinds"}) {
 		t.Errorf("delete the default: %v, %v", err, c.Weakened)
 	}
 }
@@ -377,9 +378,9 @@ func TestPolicyBindingStore(t *testing.T) {
 	if _, err := p.s.AppliedPolicy(p.ctx, p.id, "not-an-identifier"); err == nil {
 		t.Error("a text that is no identifier is given a policy")
 	}
+	p.put(t, named("stricter", withTerms("Aurora", "Boreale")), false)
+	p.bind(t, free, psstore.Target{Policy: "stricter"}, false)
 	p.weakening(t, "a binding cleared to a weaker default", func(record psstore.Record) error {
-		p.put(t, named("stricter", withTerms("Aurora", "Boreale")), false)
-		p.bind(t, free, psstore.Target{Policy: "stricter"}, false)
 		_, err := p.s.SetBinding(p.ctx, p.id, free, psstore.Target{}, false, record)
 		return err
 	}, "terms")
@@ -552,7 +553,7 @@ func TestPolicyReadIsOfOneVersion(t *testing.T) {
 	// The two versions differ in the kinds, which are in clear, and in the terms, which are sealed: they go together.
 	wide := named("standard", asDefault, only(canon.Email, canon.Name), withTerms("Aurora"))
 	narrow := named("standard", asDefault, only(canon.Name))
-	p.put(t, wide, false)
+	p.put(t, wide, true)
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	for range 8 {

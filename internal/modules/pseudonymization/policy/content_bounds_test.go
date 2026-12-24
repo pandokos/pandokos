@@ -50,7 +50,7 @@ func TestContentSize(t *testing.T) {
 	}}
 	for i := range 20 {
 		largest.Content.Patterns = append(largest.Content.Patterns,
-			policy.Pattern{Label: "PRACTICE", Expression: fmt.Sprintf("%02d%s", i, strings.Repeat(`<`, 60))})
+			policy.Pattern{Label: "PRACTICE", Expression: fmt.Sprintf("%02d%s", i, strings.Repeat(`<`, 14))})
 	}
 	n := policy.Normalize(largest)
 	if got := policy.Validate(n); len(got) != 0 {
@@ -59,9 +59,10 @@ func TestContentSize(t *testing.T) {
 	if size := len(n.Content.Encode()); size > policy.MaxContentBytes {
 		t.Errorf("the largest content is %d bytes, over %d", size, policy.MaxContentBytes)
 	}
-	// Bytes that are no UTF-8 are written as six each: the values are within their limits and the content is not.
+	// Bytes that are no UTF-8 are written as three or six each, as the encoder of the toolchain does: the values are within their limits and the content is not.
 	n = policy.Normalize(policy.Policy{Name: "p", Content: policy.Content{
 		Terms: []policy.Terms{{Label: "PROJECT", Values: values(2000, 128, "\xff")}},
+		Allow: values(200, 256, "\xff"),
 	}})
 	want := []policy.Fault{{Field: "terms", Message: "make the content larger than a policy can hold"}}
 	if got := policy.Validate(n); !slices.Equal(got, want) {

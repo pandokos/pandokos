@@ -59,9 +59,11 @@ func (f *faultList) label(field, label string) {
 	}
 }
 
-// size reports whether a value has 2 to limit bytes.
+// size reports whether a value has 2 to limit bytes and no control character.
 func (f *faultList) size(field, value string, limit int) bool {
 	switch {
+	case strings.ContainsFunc(value, unicode.IsControl):
+		f.add(field, "holds a control character")
 	case len(value) < minValue:
 		f.add(field, fmt.Sprintf("is shorter than %d bytes", minValue))
 	case len(value) > limit:
@@ -96,6 +98,10 @@ func Validate(p Policy) []Fault {
 	f.count("allow", len(p.Content.Allow), maxAllow)
 	for i, v := range p.Content.Allow {
 		f.size(fmt.Sprintf("allow[%d]", i), v, maxAllowedBytes)
+	}
+	// Within the limits above a content of valid text always fits; this answers before the column would.
+	if len(p.Content.Encode()) > MaxContentBytes {
+		f.add("terms", "make the content larger than a policy can hold")
 	}
 	return f
 }

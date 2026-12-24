@@ -11,6 +11,10 @@ import (
 // neither opens as the other.
 const contentFormat = 0x10
 
+// MaxContentBytes is the largest encoded content a policy can hold: what the column takes, less the 29 bytes that
+// sealing adds.
+const MaxContentBytes = 786432 - 29
+
 // errContent is what Decode answers: the decoder's own message can quote what it read.
 var errContent = errors.New("policy: not the content of a policy")
 
