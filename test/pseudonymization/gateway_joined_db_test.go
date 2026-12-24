@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/test/otlptest"
 	"github.com/pandokos/pandokos/test/wire"
 )
 
@@ -36,12 +37,17 @@ func wholeOf(protocol, text, args string) obj {
 
 func TestGatewayJoinedNameWords(t *testing.T) {
 	t.Parallel()
-	g := newGateway(t)
+	collector := otlptest.New(t)
+	g := newGateway(t, "PANDOKOS_TELEMETRY_OTLP_ENDPOINT="+collector.URL().String(), "PANDOKOS_TELEMETRY_METRICS_OTLP=true",
+		"PANDOKOS_TELEMETRY_METRICS_EXPORT_INTERVAL=5s", "PANDOKOS_TELEMETRY_OTLP_TIMEOUT=2s")
 	a := g.bound(t, withNames())
 	g.ai.people("Zelmira Quantobelli")
 
 	routes := []struct{ protocol, path string }{{"chat", chatPath}, {"responses", respPath}, {"messages", msgPath}}
-	var joined, unknown string
+	// What a model writes near a token is its own text: here a word that nothing but the answer holds.
+	const planted = "Vattelapesca"
+	const altered = "<nome 5 " + planted + ">"
+	var joined, unknown, mixed string
 	for _, route := range routes {
 		for _, stream := range []bool{false, true} {
 			what := route.protocol
@@ -55,8 +61,9 @@ func TestGatewayJoinedNameWords(t *testing.T) {
 				}
 				joined = "<" + words[0][1] + " " + words[1][1] + ">"
 				unknown = "<" + words[0][1] + " SURNAME_999>"
-				text := "x " + joined + " y " + unknown + " z"
-				args := joined + " e " + unknown
+				mixed = "<" + words[0][1] + " PHONE_2>"
+				text := "x " + joined + " y " + unknown + " z " + altered + " " + mixed
+				args := joined + " e " + unknown + " e " + altered
 				if !stream {
 					w.Header().Set("Content-Type", "application/json")
 					_, _ = io.WriteString(w, jsonOf(wholeOf(route.protocol, text, args)))
@@ -76,21 +83,21 @@ func TestGatewayJoinedNameWords(t *testing.T) {
 			g.served(t, what, r, "Zelmira", "Quantobelli")
 
 			const full = "Zelmira Quantobelli"
-			wantText, wantArgs := "x "+full+" y "+unknown+" z", jsonOf(obj{"a": full + " e " + unknown})
+			wantText := "x " + full + " y " + unknown + " z " + altered + " " + mixed
+			wantArgs := jsonOf(obj{"a": full + " e " + unknown + " e " + altered})
+			left := []string{unknown, altered, mixed}
 			if !stream {
-				var said []string
-				if route.protocol == "messages" {
-					said = []string{jsonOf(wantText), jsonOf(obj{"a": full + " e " + unknown})}
-				} else {
-					said = []string{jsonOf(wantText), jsonOf(wantArgs)}
+				said := []string{jsonOf(wantText), jsonOf(wantArgs)}
+				if route.protocol == "messages" { // the arguments are an object, not a string
+					said[1] = wantArgs
 				}
 				for i, s := range said {
 					if !strings.Contains(r.body, s) {
 						t.Errorf("%s: text %d is not restored", what, i)
 					}
 				}
-				if got := r.header.Get("X-Pandokos-Tokens-Not-Restored"); got != unknown {
-					t.Errorf("%s: the tokens reported take %d bytes, want %d", what, len(got), len(unknown))
+				if got := r.header.Get("X-Pandokos-Tokens-Not-Restored"); got != strings.Join(left, ", ") {
+					t.Errorf("%s: the tokens reported take %d bytes, want %d", what, len(got), len(strings.Join(left, ", ")))
 				}
 				continue
 			}
@@ -105,10 +112,25 @@ func TestGatewayJoinedNameWords(t *testing.T) {
 			if len(got) != 2 || got[0] != wantText || got[1] != wantArgs {
 				t.Errorf("%s: %d texts, not the two restored", what, len(got))
 			}
-			if !strings.Contains(r.body, `"tokens_not_restored":[`+jsonOf(unknown)+`]`) {
+			if !strings.Contains(r.body, `"tokens_not_restored":`+jsonOf(left)) {
 				t.Errorf("%s: the token that was left is not reported", what)
 			}
 		}
+	}
+
+	// The six answers were counted, and the text near the token went to the caller and nowhere else.
+	for i, u := range g.records(t, a, 6) {
+		if number(u.NotRestored) != 3 {
+			t.Errorf("record %d counts %d tokens left, want 3", i, number(u.NotRestored))
+		}
+	}
+	for i, row := range g.auditRows(t) {
+		if strings.Contains(row, planted) {
+			t.Errorf("audit row %d holds the text near a token", i)
+		}
+	}
+	if n := g.count(t, `SELECT count(*)::int FROM pandokos.usage_record u WHERE position($1 in to_jsonb(u)::text) > 0`, planted); n != 0 {
+		t.Errorf("%d usage records hold the text near a token", n)
 	}
 
 	// What a caller typed. In a text that the direct API is told is protected, a token of known words is kept and
@@ -127,5 +149,24 @@ func TestGatewayJoinedNameWords(t *testing.T) {
 	}
 	if textOf(chatPath, r) != typed {
 		t.Error("the answer is not the typed text")
+	}
+
+	g.proc.Stop(t) // the spans and the metrics are all sent when the process has ended
+	if strings.Contains(g.proc.Stdout.String(), planted) || strings.Contains(g.proc.Stderr.String(), planted) {
+		t.Error("the log holds the text near a token")
+	}
+	spans, metrics := collector.Spans(), collector.Metrics()
+	if len(spans) == 0 || len(metrics) == 0 {
+		t.Fatalf("%d spans and %d metrics arrived", len(spans), len(metrics))
+	}
+	for i, span := range spans {
+		if strings.Contains(span.String(), planted) {
+			t.Errorf("span %d holds the text near a token", i)
+		}
+	}
+	for i, m := range metrics {
+		if strings.Contains(m.String(), planted) {
+			t.Errorf("metrics %d hold the text near a token", i)
+		}
 	}
 }

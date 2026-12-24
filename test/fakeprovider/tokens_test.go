@@ -242,7 +242,7 @@ func TestTokensModel(t *testing.T) {
 			})
 			t.Run("a token never issued and one with a changed number", func(t *testing.T) {
 				got, args := askTokens(t, s, path, "fake-tokens unknown", true, true).joined()
-				for _, tok := range []string{"<PROJECT_7>", "<NAME_1001>"} {
+				for _, tok := range []string{"<PROJECT_7>", "<NAME_1001>", "<name 5>"} {
 					if !strings.Contains(got, tok) || !slices.Contains(argsOf(t, args), tok) {
 						t.Errorf("%s is not in %q and %q", tok, got, args)
 					}

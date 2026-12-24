@@ -28,7 +28,7 @@ func TestJoinedNameWords(t *testing.T) {
 	}{
 		{"prose", false, `a <NOME_5 COGNOME_6> b < NOME_5 COGNOME_6 > c \u003cNOME_5 COGNOME_6\u003e d <NOME_5 COGNOME_9> <NOME_5 TELEFONO_2>`,
 			"a Zelmira Quantobelli b Zelmira Quantobelli c Zelmira Quantobelli d <NOME_5 COGNOME_9> <NOME_5 TELEFONO_2>",
-			[]string{"<NOME_5 COGNOME_9>"}},
+			[]string{"<NOME_5 COGNOME_9>", "<NOME_5 TELEFONO_2>"}},
 		{"document", false, `{"a":"<NOME_5 COGNOME_6>","b":["< NOME_5 COGNOME_6 >","<NOME_5 COGNOME_9>"]}`,
 			`{"a":"Zelmira Quantobelli","b":["Zelmira Quantobelli","<NOME_5 COGNOME_9>"]}`, []string{"<NOME_5 COGNOME_9>"}},
 		{"arguments", true, `{"a":"<NOME_5 COGNOME_6>","b":"NOME_5 COGNOME_6","c":"<NOME_5 COGNOME_9>"}`,

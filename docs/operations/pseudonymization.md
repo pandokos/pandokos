@@ -227,7 +227,8 @@ altered) and `nested` (inside documents deeper than four levels). A list holds e
 together without their person (`<NAME_2 SURNAME_3>`, `<NOME_2 COGNOME_3>`), up to eight of them: some models write a
 person's token so. It is restored when every word is one of the tokens that can be restored, and listed as `unknown`
 otherwise. Pandokos never writes this form. A pair of brackets that holds a name word with anything else
-(`<NAME_2 PHONE_1>`) is no token: it stays as written and is listed as `near`.
+(`<NAME_2 PHONE_1>`) is no token: it stays as written and is listed as `near` (in a protected call, with the tokens
+left).
 
 ### Check
 

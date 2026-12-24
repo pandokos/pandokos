@@ -34,7 +34,7 @@ type Report struct {
 	ValuesProtected     int
 	Restored            int      // tokens in brackets
 	Bare                int      // tokens without brackets, in the arguments of a tool
-	Unknown, Incomplete int      // tokens left: with a word the call did not issue, or naming nobody
+	Unknown, Incomplete int      // tokens left: with a word the call did not issue or altered, or naming nobody
 	Held                int      // the most bytes of documents that were held at once
 	NotRestored         []string // the first tokens left, as the answer wrote them
 }
@@ -77,6 +77,12 @@ func (s *Session) NewText(document, echo bool) *Text {
 	return &Text{session: s, arguments: document, echo: echo}
 }
 
+// near reports whether a label makes a near miss of a token in this call.
+func (s *Session) near(label string) bool {
+	_, reserved := token.Reserved(label)
+	return reserved || s.labels[label]
+}
+
 // shown is what is written in place of a token, when every word of it was issued.
 func (s *Session) shown(t token.Token) (scope.Shown, bool) {
 	var out scope.Shown
@@ -102,16 +108,20 @@ const (
 	bare
 	unknown
 	incomplete
+	altered // a near miss of a token; it counts with the unknown ones
 )
 
 // count counts a token the first time it is seen, however it is written: found is what was read of written. The
 // audit is given the token written anew, never what the answer wrote, which the database may not take.
 func (s *Session) count(found token.Token, written string, o outcome) {
 	// What was left in one place and is restored in another counts for both.
-	left := o == unknown || o == incomplete
+	left := o == unknown || o == incomplete || o == altered
 	key := []byte(fmt.Sprint(left, found.Person))
 	for _, w := range found.Words {
 		key = fmt.Append(key, " ", scope.RefOf(w))
+	}
+	if o == altered { // a near miss names nothing: it is told apart by what was written
+		key = append(key, written...)
 	}
 	if s.seen[string(key)] {
 		return
@@ -126,7 +136,7 @@ func (s *Session) count(found token.Token, written string, o outcome) {
 		s.report.Bare++
 		s.written = append(s.written, found.String())
 		return
-	case unknown:
+	case unknown, altered:
 		s.report.Unknown++
 	case incomplete:
 		s.report.Incomplete++
@@ -150,6 +160,7 @@ type Text struct {
 	arguments, echo bool
 	state           int
 	held            []byte // of a document: all of it; of prose: what can still be a token, or half an escape
+	miss            []byte // of prose: what was written from the last '<', while it can end as a near miss
 	grammar         jsonPrefix
 }
 
@@ -222,10 +233,6 @@ func (t *Text) document(text string) string {
 		return t.prose(text, true)
 	}
 	s := t.session
-	near := func(label string) bool {
-		_, reserved := token.Reserved(label)
-		return reserved || s.labels[label]
-	}
 	type found struct {
 		token   token.Token
 		written string
@@ -244,8 +251,11 @@ func (t *Text) document(text string) string {
 				With: value.Text, AsNumber: value.AsNumber})
 			all = append(all, found{span.Token, part[span.Start:span.End], o})
 		}
-		for _, span := range token.Scan(part, near) {
+		for _, span := range token.Scan(part, s.near) {
 			if span.Near {
+				if span.End-span.Start <= token.MaxLen {
+					all = append(all, found{span.Token, part[span.Start:span.End], altered})
+				}
 				continue
 			}
 			if value, ok := s.shown(span.Token); ok {
@@ -257,7 +267,7 @@ func (t *Text) document(text string) string {
 			}
 		}
 		if t.arguments {
-			for _, span := range token.ScanBare(part, near) {
+			for _, span := range token.ScanBare(part, s.near) {
 				if value, ok := s.shown(span.Token); ok {
 					replace(span, value, bare)
 				}
@@ -292,7 +302,7 @@ func (t *Text) prose(piece string, final bool) string {
 		t.held = t.held[:0]
 	}
 	var out strings.Builder
-	written := 0
+	written, watched := 0, 0 // how far the text is copied to out, and searched for near misses
 	for i := 0; ; {
 		next := nextSpecial(text, i)
 		if next < 0 {
@@ -304,16 +314,20 @@ func (t *Text) prose(piece string, final bool) string {
 			if final {
 				break
 			}
+			t.watch(text[watched:i])
 			return t.hold(&out, text, written, i)
 		}
 		if c != '<' {
 			i += n
 			continue
 		}
+		t.watch(text[watched:i]) // first, so that what is left is listed in the order of the text
+		watched = i
 		length, open := t.tokenAt(text[i:], &out, text[written:i])
 		if length > 0 {
 			i += length
-			written = i
+			written, watched = i, i
+			t.miss = t.miss[:0]
 			continue
 		}
 		if open && !final {
@@ -321,11 +335,56 @@ func (t *Text) prose(piece string, final bool) string {
 		}
 		i += n
 	}
+	t.watch(text[watched:])
+	if final {
+		t.miss = t.miss[:0]
+	}
 	if written == 0 && out.Len() == 0 {
 		return text
 	}
 	out.WriteString(text[written:])
 	return out.String()
+}
+
+// watch reads prose that is written and counts the near misses of a token in it. Nothing is held back for them:
+// a copy, of the longest token at most, is kept from a '<' until its '>'. A longer one is not a near miss here.
+func (t *Text) watch(written string) {
+	if t.echo {
+		return
+	}
+	for i := 0; i < len(written); {
+		if len(t.miss) == 0 {
+			next := nextSpecial(written, i)
+			if next < 0 {
+				return
+			}
+			i = next
+		}
+		c, n := unit(written[i:])
+		if n == 0 { // half an escape at the end of the text
+			return
+		}
+		switch {
+		case c == '<':
+			t.miss = append(t.miss[:0], c)
+		case len(t.miss) == 0:
+		case c == opaque: // kept as it is written
+			t.miss = append(t.miss, written[i:i+n]...)
+		default:
+			t.miss = append(t.miss, c)
+		}
+		i += n
+		switch {
+		case len(t.miss) > token.MaxLen:
+			t.miss = t.miss[:0]
+		case c == '>' && len(t.miss) > 0:
+			read := string(t.miss)
+			if spans := token.Scan(read, t.session.near); len(spans) == 1 && spans[0].Near && spans[0].Start == 0 {
+				t.session.count(spans[0].Token, read, altered)
+			}
+			t.miss = t.miss[:0]
+		}
+	}
 }
 
 // hold keeps what starts at from and returns what comes before it.

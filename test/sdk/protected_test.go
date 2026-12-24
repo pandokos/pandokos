@@ -87,7 +87,7 @@ func checkArguments(t *testing.T, args string, more ...string) {
 }
 
 // left are the tokens that the control unknown adds.
-var left = []string{"<PROJECT_7>", "<NAME_1001>"}
+var left = []string{"<PROJECT_7>", "<NAME_1001>", "<name 5>"}
 
 func textWithLeft() string {
 	return strings.TrimSuffix(restoredText(), " end.") + " and " + strings.Join(left, " and ") + " end."
