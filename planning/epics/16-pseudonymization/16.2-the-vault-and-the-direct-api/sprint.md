@@ -959,7 +959,8 @@ The maintainer delegated these and reads them at the end.
     `invalid_request` on its path, checked before the database.
   - `known` and `created` in the `counts` of `protect`, and `known` of `check`, count distinct entries, not
     occurrences; `restored` counts occurrences.
-  - `similar_words[].given` is the token written for the new word.
+  - `similar_words[].given` is the token of the new word's own number, which the text does not have; the text has `taken_for`. They
+    are the two numbers of the audit row, and `given` is what `erase` takes to remove the new word alone.
   - At most 1,000 ids in one `remove` and 1,000 selectors in one `erase`.
   - The retention job runs for a suspended tenant too, since deleting is a duty; its API answers as for every
     suspended tenant.

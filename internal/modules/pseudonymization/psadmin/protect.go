@@ -209,7 +209,7 @@ func protectAnswer(name string, p protection) *adminapi.ProtectResponse {
 	}
 	for _, w := range p.report.SimilarWords {
 		// The token written for the new word is that of the word it is taken for: its own is never shown.
-		out.SimilarWords = append(out.SimilarWords, adminapi.SimilarWord{Given: w.TakenFor, TakenFor: w.TakenFor})
+		out.SimilarWords = append(out.SimilarWords, adminapi.SimilarWord{Given: w.Given, TakenFor: w.TakenFor})
 	}
 	return out
 }
