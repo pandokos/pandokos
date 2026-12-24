@@ -1225,6 +1225,9 @@ planner; the recovery script.
 - **R-14. A ceiling of §10 proves too tight or too loose.** It was fixed before any run, from the shares of the
   generator. If the phone fails it, the rule is narrowed on the tuning parts; raising a ceiling is the
   maintainer's decision, written in §18.
+- **R-15. A tax code whose seven digit places all hold letters is not found** (decided, 2026-12-24). Candidates are
+  cut as for a known value, from groups that hold a digit (`canon`). Such a code is one that was issued again
+  seven times over for one same body of letters. The guide says it (part E).
 
 ## 18. As built
 
@@ -1274,3 +1277,24 @@ Mistyped values covered, no threshold: tax code 0 of 300, IBAN 0 of 300, card 0 
 - Not measured: the findings on the 8,310 messages of the corpus of names.
 - Rule 10: the agent of C2 opened `structured-tuning.jsonl` and `structured-negative-tuning.jsonl` only, and saw of
   the measure part what T-1979 prints: the two tables, and for each miss its line, writing and positions.
+
+**After the first run**, decided by the maintainer on 2026-12-24 and built before the second draw is measured:
+
+- **Phones in a row are all found.** A run of digits of 13 or more that is no card number and no IBAN is split
+  between its groups into numbers that the rules of §6.7 accept each on their own; when the whole run does not
+  split so, a phone cut from a long number written in short groups is refused, as before. So two numbers followed
+  by another figure on the same line are both missed.
+- **An announcing word** can stand up to five characters of quotes, colon, equals sign, spaces or punctuation
+  before the number (the plan said three), so that the member of a document announces: `"telefono": "…"`.
+- **Cost.** The 1.5 s on 60,000 characters of single digits was the constant, not a growth faster than the text:
+  a key was made for each of the million parts that such a text is cut into, and checks and expressions ran on
+  each. `canon.Spans` now cuts without keys, and the cheap checks come first. With all six kinds, on a busy 4-core
+  machine with two cores: 125 to 155 ms for the two worst texts (`1 ` and `1.` repeated), under 100 ms for the
+  others. T-1976 asserts on every run that the parts judged grow in proportion to the text.
+- **Draw 2's tuning part** (the four separators): every value covered, and the same false positives on the
+  negative tuning part as before (phone 23 order numbers and 12 wrong VAT numbers of 1,500; no other kind).
+
+**On the 8,310 messages of the corpus of names** (tuning, holdout and test), each kind asked alone: **no finding
+outside a labelled value**. Inside a value of another label: `card` in an IBAN 3, `vat` in an IBAN 2, `phone` in
+an address 3, `iban` in an address 1. With all kinds asked together there are 3,004 findings for 3,000 labelled
+values of the structured kinds.
