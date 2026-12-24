@@ -807,6 +807,9 @@ var moduleEventWriters = map[string]bool{"connection_grant_event": true}
 var moduleKernelAccess = map[string]string{
 	"connection_revocation_take": "tenant",
 	"connection_consent_record":  "audit_event", "connection_revocation_finish": "audit_event",
+	// The rows of a restoration and of exempt traffic: the role of the gateway, which serves the call, cannot
+	// write the log.
+	"pseudonymization_record_gateway_restoration": "audit_event", "pseudonymization_record_exempt_traffic": "audit_event",
 }
 
 // TestSharedHistory is T-R144: the functions that migrations 0001 to 0020 leave and whose body names

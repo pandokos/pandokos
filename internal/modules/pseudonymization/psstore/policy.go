@@ -391,6 +391,24 @@ func (s *Store) changing(ctx context.Context, t tenant.ID, fn func(ctx context.C
 	}))
 }
 
+// ensureKey makes the data key of the tenant where it is missing, with the audit row of its creation. A write of
+// a policy or a binding does it, whatever it writes: the role of the gateway, which seals the values of the calls
+// that follow, cannot.
+func (s *Store) ensureKey(ctx context.Context, tx store.Tx, t tenant.ID) error {
+	if s.keysErr != nil {
+		return s.keysErr
+	}
+	created, kek, err := s.sealer.EnsureDataKey(ctx, tx, t)
+	if err != nil {
+		if errors.Is(err, vault.ErrUnavailable) {
+			err = errors.Join(ErrUnavailable, err)
+		}
+		return err
+	}
+	// A tenant has one version of its data key.
+	return admin.RecordDataKey(ctx, tx, t, vault.Sealed{DataKeyCreated: created, KeyVersion: 1, KEKVersion: kek})
+}
+
 // samePolicy reports whether two normalized policies are stored alike.
 func samePolicy(a, b policy.Policy) bool {
 	return !a.ContentUnknown && a.Name == b.Name && a.Description == b.Description && a.Default == b.Default &&
@@ -433,6 +451,9 @@ func (s *Store) PutPolicy(ctx context.Context, t tenant.ID, p policy.Policy, may
 	p = policy.Normalize(p)
 	p.ContentUnknown = false
 	err = s.changing(ctx, t, func(ctx context.Context, tx store.Tx, q *queries.Queries, list []queries.ListPoliciesRow) error {
+		if err := s.ensureKey(ctx, tx, t); err != nil {
+			return err
+		}
 		var old, def *queries.ListPoliciesRow // def is another policy that is the default
 		for i := range list {
 			switch {
@@ -606,6 +627,9 @@ func (s *Store) SetBinding(ctx context.Context, t tenant.ID, account string, to 
 		return Change{}, ErrInvalidState
 	}
 	err = s.changing(ctx, t, func(ctx context.Context, tx store.Tx, q *queries.Queries, list []queries.ListPoliciesRow) error {
+		if err := s.ensureKey(ctx, tx, t); err != nil {
+			return err
+		}
 		had, err := q.GetBinding(ctx, id)
 		bound := err == nil
 		if err != nil && !errors.Is(err, store.ErrNoRows) {

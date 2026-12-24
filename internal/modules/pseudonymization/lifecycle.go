@@ -100,9 +100,6 @@ func movePart() move.Part {
 		Preflight: preflight, CheckSecrets: psstore.CheckSecrets}
 }
 
-// sqlUpgradedForPolicies counts the completions of the upgrade of the cell at which its processes apply policies.
-const sqlUpgradedForPolicies = "SELECT count(*)::text FROM pandokos.upgrade_completed WHERE schema_version >= $1"
-
 // preflight refuses a bundle that holds a policy or a binding for a cell in which a process of an earlier release,
 // which would not apply them, may still run.
 func preflight(_ context.Context, p *move.Preflight) error {
@@ -117,11 +114,11 @@ func preflight(_ context.Context, p *move.Preflight) error {
 	if rows == 0 {
 		return nil
 	}
-	got, err := p.Clash(sqlUpgradedForPolicies, []any{psadmin.PolicyGateSchema})
+	upgraded, err := p.UpgradedTo(psadmin.PolicyGateSchema)
 	if err != nil {
 		return err
 	}
-	if len(got) != 1 || got[0][0] == "0" {
+	if !upgraded {
 		p.Refuse("the organization holds policies or bindings of pseudonymization: the upgrade of this cell must be complete at schema %d or later",
 			psadmin.PolicyGateSchema)
 	}

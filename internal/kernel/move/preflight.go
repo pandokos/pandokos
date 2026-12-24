@@ -80,6 +80,16 @@ func (p *Preflight) TenantRows(table string) (int, error) {
 	return n, nil
 }
 
+// UpgradedTo reports whether the cell has a completed upgrade at a schema version or a later one. A module asks
+// here: the record of the completed upgrades is the kernel's table.
+func (p *Preflight) UpgradedTo(version int) (bool, error) {
+	got, err := p.Clash("SELECT count(*)::text FROM pandokos.upgrade_completed WHERE schema_version >= $1", []any{version})
+	if err != nil {
+		return false, err
+	}
+	return len(got) == 1 && got[0][0] != "0", nil
+}
+
 // bundleRows reads a file of the bundle and decodes each row with the columns of the cell's table.
 func bundleRows(dir string, file File, cols []string) (lines [][]byte, out []BundleRow, err error) {
 	text, err := readFile(dir, file)

@@ -254,6 +254,7 @@ removes in the reverse.
 | `pseudonymization_person_entry` | `record` | copied as it is |
 | `pseudonymization_policy` | `record` | the policies of pseudonymization, their content sealed under the data keys; `rewrap` opens each content |
 | `pseudonymization_binding` | `record` | which service accounts follow which policy, or none |
+| `pseudonymization_exempt_day` | `excluded` | the days of exempt traffic that the source's audit log was told; the destination writes its own, and `release` removes them |
 | `trusted_issuer` | `record` | copied as it is, with its flag and authorities |
 | `platform_issuer_tenant` | `record` | copied as it is |
 | `subject_mapping` | `record` | copied as it is |

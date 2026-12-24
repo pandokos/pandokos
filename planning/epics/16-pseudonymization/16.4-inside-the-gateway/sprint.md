@@ -1032,6 +1032,10 @@ Decided:
 | O-46 | A value found at one place of a request | replaced in every text of the call, and known to the texts that are searched |
 | O-47 | Restoring without a scope | `normalized`, similar words off: the vault is not read (§6.6) |
 | O-48 | The bound on new values without a scope | none: a long history without a scope is not refused |
+| O-49 | The A0 program that requires the OpenAI SDK outside `test/sdk` (T-R176's neighbour, `TestDependencies`) | the rule admits `experiments/pseudonymization/a0/sdk/go` by its exact path, not the whole of `experiments` |
+| O-50 | A call with a scope seals with the tenant's data key, which the gateway role cannot make | a write of a policy or a binding makes it where it is missing, in its transaction, once also when two write at once. Every tenant has one from the transaction that created it (so a binding of before the upgrade has one too), and there is no policy of an organization: it can miss only after the recovery from a lost key-encryption key, and the next write makes it |
+| O-51 | The entries of token-shaped input give way past their bound, which is a deletion | the gateway role may `DELETE` entries of kind `text` of its tenant, by a restrictive row policy; no other row |
+| O-52 | No `CHECK` on `usage_record.protection`: a new one would not roll (L-24) | none, and L-24 stays: the writer of the usage record holds the words to the list, with a test (part C7) |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 

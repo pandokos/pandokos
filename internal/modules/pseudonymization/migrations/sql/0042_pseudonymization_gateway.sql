@@ -70,6 +70,12 @@ GRANT SELECT, INSERT ON pandokos.pseudonymization_counter TO pandokos_gateway;
 GRANT UPDATE (last) ON pandokos.pseudonymization_counter TO pandokos_gateway;
 GRANT SELECT, INSERT ON pandokos.pseudonymization_entry TO pandokos_gateway;
 GRANT UPDATE (alias_of, last_used_on) ON pandokos.pseudonymization_entry TO pandokos_gateway;
+-- The one deletion of the gateway: past their bound, the entries of token-shaped input give way to newer ones.
+-- Row security keeps it to the tenant of the session, and this policy to that kind.
+GRANT DELETE ON pandokos.pseudonymization_entry TO pandokos_gateway;
+CREATE POLICY pseudonymization_entry_gateway_delete ON pandokos.pseudonymization_entry
+    AS RESTRICTIVE FOR DELETE TO pandokos_gateway
+    USING (kind = 'text');
 GRANT SELECT ON pandokos.pseudonymization_person TO pandokos_gateway;
 GRANT SELECT ON pandokos.pseudonymization_person_entry TO pandokos_gateway;
 

@@ -266,7 +266,7 @@ func TestGatewayRoleIsolation(t *testing.T) {
 	w := newWorld(t)
 	other := worldOn(t, w.d, w.server)
 	w.rec.people("Zelmira", "Ortensio")
-	w.protected(t, "mine", "scrive Zelmira")
+	w.protected(t, "mine", "scrive Zelmira a <EMAIL_90>")
 	other.protected(t, "mine", "scrive Ortensio")
 	mine, err := tenant.ParseID(w.tid)
 	if err != nil {
@@ -290,7 +290,6 @@ func TestGatewayRoleIsolation(t *testing.T) {
 		"writing a policy":         `UPDATE pandokos.pseudonymization_policy SET unreadable = 'allow'`,
 		"writing a binding":        `INSERT INTO pandokos.pseudonymization_binding (tenant_id, service_account_id, exempt) VALUES ($1::uuid, pandokos.uuid_v7(), true)`,
 		"deleting a binding":       `DELETE FROM pandokos.pseudonymization_binding`,
-		"deleting an entry":        `DELETE FROM pandokos.pseudonymization_entry`,
 		"deleting a scope":         `DELETE FROM pandokos.pseudonymization_scope`,
 		"reading the days":         `SELECT * FROM pandokos.pseudonymization_exempt_day`,
 		"a row for another tenant": `UPDATE pandokos.pseudonymization_scope SET tenant_id = $1::uuid`,
@@ -306,6 +305,31 @@ func TestGatewayRoleIsolation(t *testing.T) {
 		if state, _ := sqlError(err); state != "42501" {
 			t.Errorf("%s: SQLSTATE %q, want the role refused", name, state)
 		}
+	}
+	// Of the entries it may delete those of token-shaped input, which give way past their bound, and no other.
+	entries := func(where string) int {
+		return w.count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_entry WHERE tenant_id = $1::uuid AND `+where, w.tid)
+	}
+	texts, others := entries("kind = 'text'"), entries("kind <> 'text'")
+	if texts == 0 || others == 0 {
+		t.Fatalf("%d entries of token-shaped input and %d others to delete", texts, others)
+	}
+	deleted := func(sql string) (n int64) {
+		if err := db.WithTenant(ctxFor(t), mine, func(ctx context.Context, tx store.Tx) error {
+			tag, err := tx.Exec(ctx, sql)
+			n = tag.RowsAffected()
+			return err
+		}); err != nil {
+			state, _ := sqlError(err)
+			t.Errorf("a deletion of entries: SQLSTATE %q", state)
+		}
+		return n
+	}
+	if n := deleted(`DELETE FROM pandokos.pseudonymization_entry WHERE kind <> 'text'`); n != 0 || entries("kind <> 'text'") != others {
+		t.Errorf("%d entries of other kinds were deleted", n)
+	}
+	if n := deleted(`DELETE FROM pandokos.pseudonymization_entry`); n != int64(texts) || entries("kind <> 'text'") != others {
+		t.Errorf("%d entries deleted, want the %d of token-shaped input", n, texts)
 	}
 	id := w.scopeID(t, "mine")
 	restore := func(tid string, tokens []string) error {

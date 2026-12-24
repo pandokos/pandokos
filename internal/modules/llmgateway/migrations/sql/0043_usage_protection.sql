@@ -9,5 +9,7 @@ ALTER TABLE pandokos.usage_record
     ADD COLUMN tokens_not_restored integer,
     ADD COLUMN restoration_audited boolean;
 
+-- No CHECK holds the words of protection: a new one on this table would not roll from the release before. The
+-- writer of the usage record is what holds them to the list.
 GRANT INSERT (protection, values_protected, tokens_restored, tokens_not_restored, restoration_audited)
     ON pandokos.usage_record TO pandokos_gateway;
