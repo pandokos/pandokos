@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -62,6 +63,14 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 		sources = append(sources, s)
 		values = append(values, v.Values...)
 	}
+	// What the outputs of the move must not hold, and what they must: the identifier of a tenant, and the name of a
+	// scope that has the shape of a personal value, which the bundle carries in clear.
+	canary := personal.NewCanary()
+	canary.Plant(values...)
+	canary.Control(personal.OutMove, alpha.ID)
+	leak := personal.For(alpha.ID, "names").Value(personal.Match)
+	sources[0].vault.Call(nil, map[string]any{"scope": leak.Text, "similar_words": true}, "scope", "configure")
+	canary.Leak(personal.OutMove, leak)
 	sealed := p.Pool.DB.Count(t, `SELECT (SELECT count(*) FROM pandokos.pseudonymization_entry WHERE tenant_id IN ($1::uuid, $2::uuid))::int
 		+ (SELECT count(*) FROM pandokos.pseudonymization_policy WHERE tenant_id IN ($1::uuid, $2::uuid) AND sealed IS NOT NULL)::int`, alpha.ID, beta.ID)
 
@@ -84,9 +93,7 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 		if code == 0 || !strings.Contains(errs, want) {
 			t.Errorf("rewrap of a changed %s: exit %d\n%s%s", table, code, out, errs)
 		}
-		if len(personal.Search([]byte(out+errs), values)) > 0 {
-			t.Errorf("the refusal of a changed %s quotes a value", table)
-		}
+		canary.Collect(personal.OutMove, "the refusal of a changed "+table, []byte(out+errs))
 	}
 
 	opened := regexp.MustCompile(`(\d+) secrets opened`).FindStringSubmatch(m.rewrap())
@@ -96,19 +103,18 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 	if n, _ := strconv.Atoi(opened[1]); n < sealed {
 		t.Errorf("rewrap opened %d secrets, want at least the %d of the module", n, sealed)
 	}
-	for _, content := range bundleFiles(t, m.bundle) {
-		if len(personal.Search(content, values)) > 0 {
-			t.Error("the bundle holds a value in the clear")
-		}
+	for name, content := range bundleFiles(t, m.bundle) {
+		canary.Collect(personal.OutMove, fmt.Sprintf("the file %v of the bundle", name), content)
 	}
 	if code, out, errs := m.importIn(); code != 0 {
 		t.Fatalf("import: exit %d\n%s%s", code, out, errs)
 	}
 	m.release(alpha.Organization)
 	for _, output := range m.outputs {
-		if len(personal.Search(output, values)) > 0 {
-			t.Error("an output of the commands of the move holds a value")
-		}
+		canary.Collect(personal.OutMove, "an output of a command of the move", output)
+	}
+	for _, problem := range canary.Verify(personal.OutMove) {
+		t.Error(problem)
 	}
 	for _, table := range tables {
 		if n := p.Pool.DB.Count(t, `SELECT count(*)::int FROM pandokos.`+table+` WHERE tenant_id IN ($1::uuid, $2::uuid)`, alpha.ID, beta.ID); n != 0 {

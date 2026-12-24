@@ -834,5 +834,15 @@ Nothing is built.
 
 ### The drill (T-2085, T-2091)
 
-**TO BE FILLED from the work of part B4**: the results and the figures of the drill, and whether "after a deletion" of
-§6.5, point 3, was proved. Nothing of it is in the guides or in the release page yet.
+Run once by part B4 with Docker, the whole package `test/drill`: it passed. No time is recorded: the machine was loaded.
+
+| What §6.5 and §6.6 ask | Result |
+|---|---|
+| Point 1: after each kind of restore the earlier tokens restore, the policy applies, a new value takes the next number | proved for the logical dump, the base backup to the end of the archive and the recovery to a restore point, for every tenant that should work (ninth point of `assertRestored`) |
+| Point 2: a person erased after the backup | proved: restored again with the backup; the restored audit log does not hold the erasure |
+| Point 3: **after a deletion** | **proved**, with the key service: while the version of that time exists, the backup gives back the values of the deleted tenant; once it is trimmed, `serve` refuses the backup and names the version, and after `recover-lost-kek.sql` the same request restores none |
+| Point 4 and rows 13 and 14: no value in clear | proved: the dump read through `pg_restore`; every column of the restored dump and of the restored base backup with its write-ahead log; the statement log with every parameter at full length; `pg_stat_statements` |
+| P-7 | the names of the scopes are in `pseudonymization_scope.name` and the identifiers of people in `pseudonymization_person.external_id`, and in no other column |
+
+No defect of the product was found. The sentences of the backup guide were confirmed. The deletion guide now says that
+a backup whose key version is destroyed starts only after the recovery script, which deletes entries of the vault.

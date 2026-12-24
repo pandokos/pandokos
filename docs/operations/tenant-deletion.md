@@ -204,8 +204,9 @@ What the product can promise ([ADR 0068](../adr/0068-key-encryption-key-versions
 5. **The price:** a backup taken before the rotation opens no credential and no value of the
    [pseudonymization](pseudonymization.md) vault once the old key is destroyed. The same key version protects both, and
    until it is destroyed a backup still opens the values of a deleted tenant.
-   Everything else in it restores; the tenants' credentials are then revoked, and those of their connections removed,
-   with `recover-lost-kek.sql`, and entered again. An operator who keeps the old key to keep old backups whole keeps the deleted tenants'
+   Everything else in it restores, but `serve` does not start on it until `recover-lost-kek.sql` has run: the script
+   revokes the tenants' credentials, removes those of their connections and deletes the entries of the vault that
+   only that version opened. The credentials are entered again; the entries of the vault cannot be. An operator who keeps the old key to keep old backups whole keeps the deleted tenants'
    credentials recoverable from them: choose explicitly.
 6. **A restored backup brings deleted tenants back** with their state of that time, and takes the platform's
    log back with it. Keep the output of `pandokos tenant deletion list` outside the database and request
