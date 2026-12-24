@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 )
@@ -16,6 +17,8 @@ func (unrecorded) Begin(ctx context.Context, c gateway.ProtectedCall) (gateway.P
 	p, err := protecting().Begin(ctx, c)
 	return unwritten{p}, err
 }
+
+func (unrecorded) MayProtect(context.Context, authz.Principal) bool { return true }
 
 type unwritten struct{ gateway.Protection }
 

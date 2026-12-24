@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
@@ -70,6 +71,8 @@ type protection struct {
 	p     *protector
 	texts []string
 }
+
+func (p *protector) MayProtect(context.Context, authz.Principal) bool { return true }
 
 func (x *protection) State() gateway.ProtectionState { return x.p.state }
 func (x *protection) Texts() []string                { return x.texts }

@@ -31,10 +31,7 @@ func (a protection) Begin(ctx context.Context, c gateway.ProtectedCall) (gateway
 		Fallbacks: c.Fallbacks, Unprotectable: c.Unprotectable,
 		Texts: make([]psgateway.Input, len(c.Texts)), Identifiers: make([]psgateway.Identifier, len(c.Identifiers)),
 	}
-	// Bindings are of service accounts, as in the direct API.
-	if c.Principal.Kind == authz.KindServiceAccount {
-		call.Account = c.Principal.ID
-	}
+	call.Account = accountOf(c.Principal)
 	for i, t := range c.Texts {
 		call.Texts[i] = psgateway.Input{Value: t.Value}
 	}
@@ -50,6 +47,19 @@ func (a protection) Begin(ctx context.Context, c gateway.ProtectedCall) (gateway
 		return nil, err
 	}
 	return protectedSession{s}, nil
+}
+
+// MayProtect implements gateway.Pseudonymizer.
+func (a protection) MayProtect(ctx context.Context, p authz.Principal) bool {
+	return a.gw.MayProtect(ctx, p.TenantID, accountOf(p))
+}
+
+// accountOf is the account a binding can name: bindings are of service accounts, as in the direct API.
+func accountOf(p authz.Principal) string {
+	if p.Kind == authz.KindServiceAccount {
+		return p.ID
+	}
+	return ""
 }
 
 // protectedSession is the gateway's view of one call of the module.

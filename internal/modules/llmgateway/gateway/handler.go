@@ -218,12 +218,13 @@ type reqState struct {
 	upstreamRequestID string
 
 	// Sprint 3.2: the usage record and the spans of an admitted request.
-	admitted        bool
-	ledgerFull      bool
-	recordID        string
-	traceID         string
-	metadata        map[string]string
-	metadataDropped int
+	admitted         bool
+	ledgerFull       bool
+	recordID         string
+	traceID          string
+	metadata         map[string]string
+	metadataDropped  int
+	metadataSearched bool // protection let the call through: the values of its metadata may be recorded
 	// metaKept and metaDropped are what the headers gave, before the tenant's policy (step 7).
 	metaKept        map[string]string
 	metaDropped     int

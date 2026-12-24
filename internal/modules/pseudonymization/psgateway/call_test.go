@@ -406,3 +406,20 @@ func TestNotProtectedSession(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Whether a policy may apply: no only when the policy read for the account says so.
+func TestMayProtect(t *testing.T) {
+	for source, want := range map[string]bool{"binding": true, "default": true, psstore.SourceExempt: false, psstore.SourceNone: false} {
+		v := vault(nil)
+		v.applied.Source = source
+		if got := over(v, nil).MayProtect(context.Background(), acme, "account-1"); got != want {
+			t.Errorf("%s: %v", source, got)
+		}
+	}
+	v := vault(nil)
+	v.applied.Source = psstore.SourceNone
+	v.at = func(context.Context, string) error { return errors.New("down") }
+	if !over(v, nil).MayProtect(context.Background(), acme, "account-1") {
+		t.Error("a policy that cannot be read is taken for none")
+	}
+}

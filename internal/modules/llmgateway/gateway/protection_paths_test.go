@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -41,6 +42,10 @@ func (c *counted) Begin(ctx context.Context, call gateway.ProtectedCall) (gatewa
 		return nil, err
 	}
 	return &countedProtection{p, c}, nil
+}
+
+func (c *counted) MayProtect(ctx context.Context, p authz.Principal) bool {
+	return c.inner.MayProtect(ctx, p)
 }
 
 func (c *counted) seen() (begins int, ends []bool) {

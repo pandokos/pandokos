@@ -178,6 +178,18 @@ func (g *Gateway) Begin(ctx context.Context, c Call) (s *Session, err error) {
 	return s, nil
 }
 
+// MayProtect reports whether a policy may apply to the calls of an account: false only when the policy read for
+// it says that none does or that it is exempt. It takes no text of any call.
+func (g *Gateway) MayProtect(ctx context.Context, t tenant.ID, account string) (may bool) {
+	may = true
+	defer func() { _ = recover() }()
+	k, err := g.policies.get(ctx, t, account)
+	if err != nil {
+		return true
+	}
+	return k.applied.Source != sourceNone && k.applied.Source != sourceExempt
+}
+
 // recordExempt writes the row of a day of exempt traffic, unless this process has written it already.
 func (g *Gateway) recordExempt(ctx context.Context, c Call) error {
 	key := exemptKey{c.Tenant, c.Account, c.Provider, c.Model}

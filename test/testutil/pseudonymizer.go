@@ -3,6 +3,7 @@ package testutil
 import (
 	"context"
 
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 )
@@ -15,6 +16,9 @@ type NoPseudonymizer struct{}
 func (NoPseudonymizer) Begin(context.Context, gateway.ProtectedCall) (gateway.Protection, error) {
 	return notProtected{}, nil
 }
+
+// MayProtect implements gateway.Pseudonymizer.
+func (NoPseudonymizer) MayProtect(context.Context, authz.Principal) bool { return false }
 
 type notProtected struct{}
 

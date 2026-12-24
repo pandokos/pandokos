@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
@@ -70,6 +71,12 @@ func (h *Handler) protect(st *reqState, r *http.Request, parsed family.Request) 
 	st.beginTime = st.now().Sub(began)
 	if err == nil {
 		st.protection = p
+		if p != nil {
+			switch p.State() {
+			case ProtectionNone, ProtectionProtected, ProtectionExemptAccount, ProtectionExemptModel:
+				st.metadataSearched = true
+			}
+		}
 	}
 	if r.Context().Err() != nil {
 		panic(http.ErrAbortHandler) // the caller is gone, or the server is being forced down
@@ -144,6 +151,28 @@ func (h *Handler) refuseProtection(st *reqState, code family.ErrorCode, member, 
 	st.adapter.WriteRefusal(st.sw, code, member)
 	st.errCode = code
 }
+
+// withholdMetadata drops the metadata of a call that ends before protection has searched their values, unless no
+// policy applies to the account: a value of a header can be one that a policy protects.
+func (h *Handler) withholdMetadata(st *reqState) {
+	if st.metadataSearched || len(st.metadata) == 0 || !h.mayProtect(st) {
+		return
+	}
+	st.metadataDropped += len(st.metadata)
+	st.metadata = map[string]string{}
+}
+
+// mayProtect asks the port whether a policy may apply. The call has ended: its context is not the one to ask
+// with. A port that cannot answer leaves it that one may.
+func (h *Handler) mayProtect(st *reqState) (may bool) {
+	may = true
+	defer func() { _ = recover() }() // the value may hold anything: it is dropped, and one may apply
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(st.callerCx), mayProtectTimeout)
+	defer cancel()
+	return h.protector.MayProtect(ctx, *st.principal)
+}
+
+const mayProtectTimeout = 2 * time.Second
 
 // endProtection records what was restored for the call. The port is told once, on whatever path the call ends.
 func (h *Handler) endProtection(st *reqState, delivered bool) (err error) {

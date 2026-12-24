@@ -213,9 +213,16 @@ With a policy that refuses what it cannot read (`unreadable: refuse`, the defaul
 | a JSON object with a member given twice, a body that is not UTF-8, or member names that are not lower-case letters, digits and `_` where the gateway does not know them | 422 |
 | batches, files, audio, images, moderation, fine-tuning, assistants | not routed for anyone: 404 |
 
-**Sent in clear, so write nothing personal there:** the definitions of tools and their schemas, `mcp_servers` and the
-settings of connectors, keys of JSON objects, a participant's name that no list or known value holds, and a name not
-known yet inside a readable reasoning block.
+**Sent in clear, so write nothing personal there:** the definitions of tools and their schemas; `mcp_servers` and the
+settings of connectors; keys of JSON objects; the names of the tools and functions that the history says were called;
+identifiers (`tool_call_id`, `call_id`, `id`); the `name` of a message of a tool or a function; the readable summary
+of a reasoning item that also carries `encrypted_content`; a participant's name that no list or known value holds; and
+a name not known yet inside a readable reasoning block.
+
+**The metadata of a call that ends early.** For an account with a policy, the usage record of a call that ends before
+the gateway has protected it (no usable credential, a limit, a caller that leaves, a protection that fails or refuses)
+keeps no `X-Pandokos-Metadata-*` entry: nobody has searched their values. `metadata_dropped` counts them; the response
+header of the same name does not, when the answer was already on its way.
 
 ## 8. Protecting only what you mark
 

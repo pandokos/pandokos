@@ -201,6 +201,9 @@ not zero, returned in the response header `X-Pandokos-Metadata-Dropped` and logg
 `metadata_dropped`; the count stops at 1000. Metadata is never forwarded to a provider, never logged, never put on a span,
 and no decision reads it.
 
+For an account with a policy of pseudonymization, a call that ends before it is protected records no metadata and
+counts it as dropped ([protected model calls](protected-calls.md#7-what-does-not-work)).
+
 **Metadata is stored exactly as sent.** It is the caller's to keep free of personal data and of
 content. Use opaque identifiers (an order number, a team code), not names, addresses or text.
 

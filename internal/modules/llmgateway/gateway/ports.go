@@ -242,6 +242,9 @@ type Pseudonymizer interface {
 	// Begin decides how a call is treated and, when it is protected, protects its texts. An error is a refusal:
 	// a *ProtectionRefusal, which never holds a text.
 	Begin(ctx context.Context, c ProtectedCall) (Protection, error)
+	// MayProtect reports whether a policy may apply to a call of p. It is asked only for a call that ends before
+	// Begin has answered and that has metadata to record: false only when it is known that none applies.
+	MayProtect(ctx context.Context, p authz.Principal) bool
 }
 
 // ProtectedCall is what is known of a call before it is forwarded.

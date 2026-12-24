@@ -242,6 +242,7 @@ func (h *Handler) safeRecordOf(st *reqState, logOutcome string) (r usage.Record)
 // finishRecord runs when an admitted request ends: it builds the record, ends the client span,
 // hands the record over and ends the server span, in that order.
 func (h *Handler) finishRecord(st *reqState, logOutcome string) {
+	h.withholdMetadata(st)
 	r := h.safeRecordOf(st, logOutcome)
 	st.rec = &r
 	st.endClient(&r)
