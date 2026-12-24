@@ -267,7 +267,7 @@ func (x *call) write(ctx context.Context, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !changes(p) {
+	if !p.Changes() {
 		if len(p.Used) == 0 {
 			return meta.ID, nil
 		}
@@ -281,55 +281,38 @@ func (x *call) write(ctx context.Context, name string) (string, error) {
 	return written.ID, err
 }
 
-// changes reports whether a plan writes anything but the day of use of what was used.
-func changes(p scope.Plan) bool {
-	return len(p.Entries)+len(p.People)+len(p.Links)+len(p.Removed)+len(p.Restored)+len(p.Cleared)+len(p.Roles)+
-		len(p.Deleted.Entries)+len(p.Deleted.People)+len(p.Deleted.Links) > 0
-}
-
-// nearOf says which labels make a near miss of a token: the reserved ones and those the scope has.
-func nearOf(known scope.Known) func(string) bool {
-	own := map[string]bool{}
-	for _, v := range known.Values {
-		if v.Ref.Kind == canon.Other {
-			own[v.Ref.Label] = true
-		}
-	}
-	return func(label string) bool {
-		_, reserved := token.Reserved(label)
-		return reserved || own[label]
-	}
-}
-
 // compute gives each value of the texts its token on one state of the scope, which it does not change, and checks
 // what is searched against it.
 func (x *call) compute(state *scope.State) error {
 	state.Lists, state.Options.Labels = x.g.lists, x.rules.Labels
 	known := state.Known()
-	read, repl, plan, err := x.find(state, known)
+	found, err := x.find(state, known)
 	if err != nil {
 		return err
 	}
 	// A value that was found at one place is from now on looked for in every text, as it will be in the next call:
 	// what is found late must not leave in clear where it stands earlier.
-	if len(plan.Entries) > 0 {
+	if len(found.Plan.Entries) > 0 {
 		fresh := &scope.State{Lists: x.g.lists, Options: state.Options}
-		fresh.Apply(scope.Plan{Entries: plan.Entries})
+		fresh.Apply(scope.Plan{Entries: found.Plan.Entries})
 		known = known.With(fresh.Known())
-		if read, repl, plan, err = x.find(state, known); err != nil {
+		if found, err = x.find(state, known); err != nil {
 			return err
 		}
 	}
-	out := computed{texts: make([]string, len(read)), issued: map[scope.Ref]scope.Shown{}, plan: plan}
+	// The texts are rewritten before anything is written: a call that is refused writes nothing.
+	texts, err := jsontext.RewriteAll(found.Views, found.Replacements)
+	if err != nil {
+		return err
+	}
+	plan := found.Plan
+	out := computed{texts: texts, issued: map[scope.Ref]scope.Shown{}, plan: plan}
 	made := map[scope.Ref]scope.Shown{}
 	for _, e := range plan.Entries {
 		made[scope.Ref{Kind: e.Kind, Label: e.Label, Number: e.Number}] = scope.Shown{Text: e.Shown, AsNumber: e.AsNumber}
 	}
-	for i, v := range read {
-		if out.texts[i], err = v.Rewrite(repl[i]); err != nil {
-			return err
-		}
-		for _, r := range repl[i] {
+	for _, repl := range found.Replacements {
+		for _, r := range repl {
 			out.replaced++
 			written, _, ok := token.At(r.With)
 			if !ok {
@@ -369,20 +352,18 @@ func (x *call) compute(state *scope.State) error {
 }
 
 // find gives the values of the texts for what is known, and the tokens that the state gives them.
-func (x *call) find(state *scope.State, known scope.Known) ([]jsontext.View, [][]jsontext.Replacement, scope.Plan, error) {
-	found, read, _ := x.pipeline.Find(x.views, x.spans, x.found, known, nearOf(known))
-	texts := make([]scope.Text, len(read))
-	for i, v := range read {
+func (x *call) find(state *scope.State, known scope.Known) (detect.Protected, error) {
+	texts := make([]scope.Text, len(x.views))
+	for i, v := range x.views {
 		texts[i] = scope.Text{View: v}
 	}
-	repl, plan, _, err := state.Protect(texts, found)
-	return read, repl, plan, err
+	return detect.Protect(x.pipeline, state, texts, x.spans, x.found, known)
 }
 
 // holdsValue reports whether the views hold a known value or what the rules find, without the recognizer. A token
 // is no value.
 func (x *call) holdsValue(views []jsontext.View, scanned detect.Scanned, known scope.Known) bool {
-	found, _, _ := x.pipeline.Find(views, detect.Spans{}, scanned, known, nearOf(known))
+	found, _, _ := x.pipeline.Find(views, detect.Spans{}, scanned, known, token.NearOf(known.Labels()))
 	return slices.ContainsFunc(found, func(list []scope.Found) bool {
 		return slices.ContainsFunc(list, func(f scope.Found) bool { return f.Kind != canon.Text })
 	})
