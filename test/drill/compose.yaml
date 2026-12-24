@@ -15,6 +15,8 @@ services:
       - archive_mode=on
       - -c
       - archive_command=test ! -f /backup/wal/%f && cp %p /backup/wal/%f
+      - -c
+      - shared_preload_libraries=${PANDOKOS_DRILL_PRELOAD:-}
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets:

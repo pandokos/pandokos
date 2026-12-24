@@ -19,6 +19,7 @@ import (
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/instance"
 	"github.com/pandokos/pandokos/test/testutil"
+	"github.com/pandokos/pandokos/test/vaultseed"
 )
 
 // This file is the installation of the source: what the guides say an operator does (roles, login
@@ -79,7 +80,8 @@ func NewWorld(t *testing.T, o Options) *World {
 	start := time.Now()
 	defer func() { t.Logf("phase NewWorld: %s", time.Since(start).Round(100*time.Millisecond)) }()
 	w := &World{T: t, Opts: o, P: NewProject(t), Canaries: &instance.Canaries{}, Bin: instance.Build(t),
-		Tenants: map[string]*Tenant{}, db: "pandokos", logins: map[string]login{}, sent: map[string]int{}, deleted: map[string]bool{}, requested: map[string]bool{}}
+		Tenants: map[string]*Tenant{}, db: "pandokos", logins: map[string]login{}, sent: map[string]int{}, deleted: map[string]bool{}, requested: map[string]bool{},
+		vaults: map[string]*drillVault{}}
 	w.Bin = w.Bin.WithCanaries(w.Canaries)
 	w.Upstream = fakeprovider.New(t)
 	w.Receiver = NewReceiver(t)
@@ -103,12 +105,20 @@ func NewWorld(t *testing.T, o Options) *World {
 		w.startCounters()
 	}
 	w.startBroker()
+	w.recognizer = vaultseed.NewRecognizer(t)
+	if o.LogStatements {
+		w.P.Env = append(w.P.Env, "PANDOKOS_DRILL_PRELOAD=pg_stat_statements")
+	}
 	w.P.Up(t, nil, Source)
 	w.srcAddr = w.P.Port(t, Source, "5432")
 
 	w.setupRoles(Source)
 	w.createLogins()
 	w.createDatabase(Source)
+	if o.LogStatements {
+		// After the login users: the statements that make them hold their passwords.
+		w.logStatements(Source)
+	}
 
 	conf := w.initialKey()
 	env := w.env(w.srcAddr, conf)
@@ -121,6 +131,10 @@ func NewWorld(t *testing.T, o Options) *World {
 		t.Fatalf("init: exit %d\n%s%s", code, w.redact(out), w.redact(errs))
 	}
 	w.reg(readTrim(w.platform))
+	// Until this the writes of pseudonymization answer that the upgrade is pending.
+	if code, out, errs := inst.Run(t, nil, "upgrade", "complete"); code != 0 {
+		t.Fatalf("upgrade complete: exit %d\n%s%s", code, w.redact(out), w.redact(errs))
+	}
 
 	w.startSource(conf)
 	w.refreshVersions()
@@ -132,6 +146,7 @@ func NewWorld(t *testing.T, o Options) *World {
 	for _, name := range worldTenants {
 		w.addTenant(name)
 		w.addConnections(name)
+		w.addVault(name)
 	}
 	// The dataset of the figure case is written before the destinations exist: a destination starts at
 	// the head of its log and receives what is recorded after it, so the events of the bulk are not
@@ -229,6 +244,7 @@ func (w *World) env(addr string, k keyConf) []string {
 	if w.Opts.Counters {
 		env = append(env, w.counterEnv()...)
 	}
+	env = append(env, w.recognizer.Env())
 	return append(env, w.broker.env()...)
 }
 

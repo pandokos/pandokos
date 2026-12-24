@@ -30,7 +30,8 @@ var worldTenants = []string{TenantA, TenantB, TenantC, TenantD}
 //  5. the quota of each tenant refuses at the count that the restored ledger gives;
 //  6. a destination receives a new event, signed with the secret issued before the backup;
 //  7. nothing was rotated before these passed (4.7): the list of versions is the same after;
-//  8. a brokered call through each kind of connection works, and so does a renewal (assertBrokered, F-41).
+//  8. a brokered call through each kind of connection works, and so does a renewal (assertBrokered, F-41);
+//  9. the vault of pseudonymization of each tenant serves as it did (assertPersonal).
 func assertRestored(t *testing.T, r *Restored, b *Backup, wantActivation string, working ...string) {
 	t.Helper()
 	w := r.W
@@ -94,6 +95,9 @@ func assertRestored(t *testing.T, r *Restored, b *Backup, wantActivation string,
 
 	// 8.
 	assertBrokered(t, r, b, working...)
+
+	// 9.
+	assertPersonal(t, r, working...)
 
 	// 4. and 7.
 	out := r.KekVersions()

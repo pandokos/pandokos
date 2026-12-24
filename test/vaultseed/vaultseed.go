@@ -194,6 +194,8 @@ type Protected struct {
 		Text string `json:"text"`
 	} `json:"texts"`
 	SimilarWords []struct{ Given, TakenFor string } `json:"similar_words"`
+	// Policy is the name of the policy that the call was under, empty under none.
+	Policy string `json:"policy"`
 }
 
 // Protect protects one text under a scope.
