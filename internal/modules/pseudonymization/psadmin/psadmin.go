@@ -30,7 +30,7 @@ const Owner = "pseudonymization"
 
 // gateSchema is the schema whose upgrade must be declared complete before the module is used: a worker of an
 // earlier release does not erase the module's rows with a tenant.
-const gateSchema = 40
+const gateSchema = 41
 
 // PolicyGateSchema is the schema whose upgrade must be declared complete before a policy or a binding is written, or
 // arrives with the move of an organization: a process of an earlier release does not apply them.

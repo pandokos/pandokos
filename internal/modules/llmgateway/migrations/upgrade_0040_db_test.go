@@ -12,22 +12,22 @@ import (
 	"github.com/pandokos/pandokos/test/isolation"
 )
 
-// TestUpgrade0043 is the upgrade test of the columns of protection of a usage record: the migration applies alone,
+// TestUpgrade0040 is the upgrade test of the columns of protection of a usage record: the migration applies alone,
 // the gateway may insert the five columns and still read none, and it rolls from the release before.
-func TestUpgrade0043(t *testing.T) {
+func TestUpgrade0040(t *testing.T) {
 	all, err := module.Migrations(composition.Declared())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) < 43 {
-		t.Fatalf("there are %d migrations, want 0043", len(all))
+	if len(all) < 40 {
+		t.Fatalf("there are %d migrations, want 0040", len(all))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	d := dbtest.New(t)
-	d.MigrateTo(t, 42)
-	res, err := migrate.Apply(ctx, d.Connect(t, "owner"), all[:43], "v-test")
-	if err != nil || len(res.Applied) != 1 || res.Applied[0].Version != 43 {
+	d.MigrateTo(t, 39)
+	res, err := migrate.Apply(ctx, d.Connect(t, "owner"), all[:40], "v-test")
+	if err != nil || len(res.Applied) != 1 || res.Applied[0].Version != 40 {
 		t.Fatalf("applied %d migrations, version %d, err %v", len(res.Applied), res.Version, err)
 	}
 	var insert, read int
@@ -38,10 +38,10 @@ func TestUpgrade0043(t *testing.T) {
 		t.Errorf("the gateway may insert %d and read %d of the five columns, %v", insert, read, err)
 	}
 	var earlier []string
-	for _, m := range all[:42] {
+	for _, m := range all[:39] {
 		earlier = append(earlier, m.SQL)
 	}
-	for _, f := range isolation.LintRollingMigration(43, all[42].CompatibleFrom, all[42].SQL, earlier) {
+	for _, f := range isolation.LintRollingMigration(40, all[39].CompatibleFrom, all[39].SQL, earlier) {
 		t.Errorf("%s %s: %s", f.Rule, f.Object, f.Detail)
 	}
 }

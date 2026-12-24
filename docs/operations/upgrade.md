@@ -375,7 +375,7 @@ With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-re
    - **A minor policy.** A repository test holds that a `K` is either the migration's own version or at least the
      schema version of the release pinned in `test/upgrade/PREVIOUS`: a minor promises one release back.
 
-   **The pseudonymization of model calls (v0.7, migrations `0042` and `0043`).** They only add (grants, triggers, two
+   **The pseudonymization of model calls (v0.7, migrations `0040` and `0043`).** They only add (grants, triggers, two
    columns of the policy with defaults `all` and `false`, two functions, five nullable columns of the usage record): the
    previous release reads and writes the same rows. The writes of policies and bindings wait for `pandokos upgrade
    complete` (schema 43); until then they answer `409 upgrade_pending`, so while a gateway that does not know the

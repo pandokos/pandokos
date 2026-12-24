@@ -506,7 +506,7 @@ logged with their parameters, or in the detail of an error. On an installation t
 `log_parameter_max_length = 0` and `log_parameter_max_length_on_error = 0`. Once more: a scope name must not be personal
 data.
 
-The database growth is in the [database guide](database.md#33-migrations-0039-and-0040-the-vault-of-pseudonymization).
+The database growth is in the [database guide](database.md#33-migrations-0039-and-0041-the-vault-of-pseudonymization).
 
 ## 14. Policies
 

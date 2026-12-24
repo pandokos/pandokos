@@ -602,10 +602,10 @@ their provider, which is how a version is routed to the provider that owns it
 
 ## The vault of pseudonymization (sprint 16.2)
 
-Six tables of the module `pseudonymization`, from migration `0040`
+Six tables of the module `pseudonymization`, from migration `0041`
 ([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)). Each has `tenant_id` first
 in its primary key, a foreign key to `tenant`, forced row-level security and the trigger `tenant_open`. Until migration
-`0042` the gateway role has no privilege on them ([database guide](../operations/database.md#33-migrations-0039-and-0040-the-vault-of-pseudonymization)).
+`0043` the gateway role has no privilege on them ([database guide](../operations/database.md#33-migrations-0039-and-0041-the-vault-of-pseudonymization)).
 
 | Table | Holds |
 |---|---|
@@ -624,9 +624,9 @@ in its primary key, a foreign key to `tenant`, forced row-level security and the
 
 ## The policies of pseudonymization (sprint 16.3)
 
-Two tables of the module, from migration `0041`
+Two tables of the module, from migration `0042`
 ([ADR 0104](../adr/0104-detection-policies-and-refusal.md)), with `tenant_id` first in the primary key, forced
-row-level security and the trigger `tenant_open`. Until migration `0042` the gateway role has no privilege on them.
+row-level security and the trigger `tenant_open`. Until migration `0043` the gateway role has no privilege on them.
 
 | Table | Holds |
 |---|---|
@@ -638,7 +638,7 @@ be deleted. A deletion of a tenant and a move of an organization take both table
 
 ## Pseudonymization inside the gateway (sprint 16.4)
 
-Migration `0042` of the module adds to `pseudonymization_policy` the columns `analyse` (`all` or `marked`; a reserved
+Migration `0043` of the module adds to `pseudonymization_policy` the columns `analyse` (`all` or `marked`; a reserved
 word of PostgreSQL, quoted in every statement) and `scope_required`, a notification on `pandokos_cache` at every change
 of a policy or a binding, and one table with `tenant_id` first in its primary key, forced row-level security and the
 trigger `tenant_open`:
@@ -653,7 +653,7 @@ entries of kind `text` (those of input shaped like a token, which give way past 
 only through two functions of the module. A write of a policy or of a binding makes the tenant's data key where it is
 missing, because the gateway role cannot.
 
-Migration `0043` adds to `usage_record` five nullable columns, none with content: `protection`, `values_protected`,
+Migration `0040` adds to `usage_record` five nullable columns, none with content: `protection`, `values_protected`,
 `tokens_restored`, `tokens_not_restored` and `restoration_audited`.
 
 ## Cells and certificate-bound tokens (sprints 8.3 and 8.4)
