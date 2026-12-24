@@ -104,14 +104,25 @@ not a use: it does not delay the removal of unused entries.
 
 **Audit.** Before the values of a piece of at most 200 tokens of a scope leave the server, a row
 `pseudonymization.export` with the tokens and their count, never a value, is committed in the tenant's log: no value
-leaves that the log does not hold. The log of the export therefore holds these rows
-([audit guide](audit.md)).
+leaves that the log does not hold ([audit guide](audit.md)). The `audit_events.ndjson` of the same export does **not**
+hold these rows: it is written before the values are read. They are in the tenant's log on the server, and in a later
+export.
 
-**When it stops.** A stream that fails is cut, the command fails and leaves `DIR.partial` without a manifest: that is
-what says that the export is not complete. `DIR.partial` then holds values in clear: remove it. A tenant that is
-suspended or being deleted is refused, and one that stops being active while a stream runs ends it with an error. The
-server ends a stream after 15 minutes: a vault that takes longer is exported by the API, with
-`POST /v1/tenants/{tenant}/pseudonymization/values/export` and the names of some scopes in `scopes` at a time.
+**A large vault.** The command reads the list of scopes and asks for the values of at most 100 of them with each
+request. It costs about 5.5 ms for each scope, mostly its row of audit: 100,000 scopes take about ten minutes, and the
+command itself has no limit of time. The two files of scopes and values are read one after the other: a scope made
+while the command runs may be in one and not in the other, and a scope erased meanwhile has no lines. The server ends
+each request after 15 minutes: scopes of so many values that 100 of them take longer are exported by the API, with
+`POST /v1/tenants/{tenant}/pseudonymization/values/export` and fewer names in `scopes`.
+
+**A key that is revoked**, or a permission that is taken away, is refused at the next request: the request that is
+running ends first, so what still leaves is at most the values of its 100 scopes.
+
+**When it stops.** A request that fails is cut, the command fails and leaves `DIR.partial` without a manifest: that is
+what says that the export is not complete. `DIR.partial` then holds values in clear: remove it. The command also gives
+up when it receives nothing for two minutes. A tenant that is suspended or being deleted is refused, and one that stops
+being active while a request runs ends it with an error. A busy audit log is tried again a few times before the export
+is ended.
 
 ## 3. The schema
 

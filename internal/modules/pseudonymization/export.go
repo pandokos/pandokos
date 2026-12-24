@@ -5,6 +5,7 @@ package pseudonymization
 
 import (
 	"context"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
@@ -40,9 +41,17 @@ func writeSettings(ctx context.Context, c *adminapi.Client, tenant string, w *te
 	return w.Line(raw)
 }
 
-// writeValues copies the stream of the values. A large vault takes longer than the time that a client gives one
-// request, which counts the reading of the answer: the values are read with a client that has none. The server ends
-// a stream that lasts too long, and the context still ends this one.
+const (
+	// scopesPerRequest is how many scopes one request for values names: the most that the operation takes.
+	scopesPerRequest = 100
+	// valuesIdleLimit is how long the answer of a request for values may stay silent.
+	valuesIdleLimit = 2 * time.Minute
+)
+
+// writeValues copies the values of the scopes that listScopes gives, a page of them for each request: the server
+// ends a request after a time, so no request is for a whole vault. A large one takes longer than the time that a
+// client gives one request, which counts the reading of the answer: the values are read with a client that has none,
+// and a limit on silence.
 func writeValues(ctx context.Context, c *adminapi.Client, tenant string, w *tenantexport.File, _ *tenantexport.Manifest, _ tenantexport.Window) error {
 	patient := *c
 	if c.HTTP != nil {
@@ -50,9 +59,40 @@ func writeValues(ctx context.Context, c *adminapi.Client, tenant string, w *tena
 		h.Timeout = 0
 		patient.HTTP = &h
 	}
-	body, err := patient.ExportVaultValues(ctx, adminapi.ExportVaultValuesInput{Tenant: tenant})
-	if err != nil {
-		return tenantexport.ReadError("exportVaultValues", err)
+	ask := func(names []string) error {
+		return tenantexport.CopyStream(ctx, w, "exportVaultValues", valuesIdleLimit,
+			func(ctx context.Context) (*adminapi.StreamBody, error) {
+				return patient.ExportVaultValues(ctx, adminapi.ExportVaultValuesInput{Tenant: tenant,
+					Body: adminapi.VaultValuesRequest{Scopes: names}})
+			})
 	}
-	return tenantexport.CopyLines(body, w, "exportVaultValues")
+	asked := false
+	for in := (adminapi.ListScopesInput{Tenant: tenant, Limit: scopesPerRequest}); ; {
+		page, err := c.ListScopes(ctx, in)
+		if err != nil {
+			return tenantexport.ReadError("listScopes", err)
+		}
+		var names []string
+		for _, x := range page.Items {
+			// A scope that was erased whole has no name and holds nothing.
+			if x.Name != "" {
+				names = append(names, x.Name)
+			}
+		}
+		if len(names) > 0 {
+			if err := ask(names); err != nil {
+				return err
+			}
+			asked = true
+		}
+		if page.NextCursor == "" || page.NextCursor == in.Cursor {
+			break
+		}
+		in.Cursor = page.NextCursor
+	}
+	if asked {
+		return nil
+	}
+	// No scope has a name: the request for every scope writes nothing, and is where the permission is checked.
+	return ask(nil)
 }

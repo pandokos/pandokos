@@ -228,6 +228,43 @@ func CopyLines(body *adminapi.StreamBody, w *File, opID string) error {
 	}
 }
 
+// CopyStream is CopyLines of the stream that open asks for, with a limit on silence and none on the whole: it
+// fails when nothing was received for idle, before the answer or in one read of it. The context that open gets ends
+// the request, and the client that open uses must have no time limit of its own.
+func CopyStream(ctx context.Context, w *File, opID string, idle time.Duration,
+	open func(context.Context) (*adminapi.StreamBody, error)) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	silent := fmt.Errorf("tenantexport: %s: nothing was received for %s", opID, idle)
+	timer := time.AfterFunc(idle, func() { cancel(silent) })
+	defer timer.Stop()
+	body, err := open(ctx)
+	timer.Stop()
+	if err != nil {
+		err = ReadError(opID, err)
+	} else {
+		body.Body = &idleBody{ReadCloser: body.Body, timer: timer, idle: idle}
+		err = CopyLines(body, w, opID)
+	}
+	if err != nil && errors.Is(context.Cause(ctx), silent) {
+		return silent
+	}
+	return err
+}
+
+// idleBody runs the timer while a read waits, and only then: writing what was read does not count.
+type idleBody struct {
+	io.ReadCloser
+	timer *time.Timer
+	idle  time.Duration
+}
+
+func (b *idleBody) Read(p []byte) (int, error) {
+	b.timer.Reset(b.idle)
+	defer b.timer.Stop()
+	return b.ReadCloser.Read(p)
+}
+
 // writeAudit reads the head, then the log up to it, and records the head in the manifest.
 func writeAudit(ctx context.Context, c *adminapi.Client, tenant string, w *File, m *Manifest, _ Window) error {
 	head, err := c.GetAuditHead(ctx, adminapi.GetAuditHeadInput{Tenant: tenant})

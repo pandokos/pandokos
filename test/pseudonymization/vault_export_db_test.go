@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
@@ -178,14 +180,15 @@ func TestExportVaultValues(t *testing.T) {
 	}
 
 	// The scopes of the body, in the order of creation whatever the order asked, each once.
-	two := w.exportValues(t, obj{"scopes": []string{"new", "kept", "new"}})
+	// A retired scope is asked by its name like any other.
+	two := w.exportValues(t, obj{"scopes": []string{"new", "old", "gone", "kept", "new"}})
 	var named []string
 	for _, l := range two {
 		if len(named) == 0 || named[len(named)-1] != l.Scope {
 			named = append(named, l.Scope)
 		}
 	}
-	if !slices.Equal(named, []string{"kept", "new"}) {
+	if !slices.Equal(named, []string{"kept", "old", "new"}) {
 		t.Errorf("the scopes asked give %v", named)
 	}
 	before := len(w.exportRows(t))
@@ -358,6 +361,44 @@ func TestExportVaultValuesAudit(t *testing.T) {
 		}
 		if len(tokens) != 453 {
 			t.Errorf("%d tokens in the rows", len(tokens))
+		}
+	})
+	t.Run("a head of the log that is busy for a while", func(t *testing.T) {
+		t.Parallel()
+		busy := 2
+		w, e := newExporter(t, func(ctx context.Context, tx store.Tx, id tenant.ID, ev audit.Event) error {
+			if ev.Action == "pseudonymization.export" && busy > 0 {
+				busy--
+				return &pgconn.PgError{Code: "55P03"}
+			}
+			return audit.RecordTenant(ctx, tx, id, ev)
+		})
+		w.many(t, "big", 250)
+		out := &watched{}
+		if err := e.stream(t, w.tid).Write(e.ctx, out); err != nil {
+			t.Fatalf("the stream: %v", err)
+		}
+		if n, rows := len(vaultLines(t, out.out.Bytes())), len(w.exportRows(t)); n != 250 || rows != 2 {
+			t.Errorf("%d lines and %d rows, want 250 and 2", n, rows)
+		}
+	})
+	t.Run("a head of the log that stays busy", func(t *testing.T) {
+		t.Parallel()
+		asked := 0
+		w, e := newExporter(t, func(ctx context.Context, tx store.Tx, id tenant.ID, ev audit.Event) error {
+			if ev.Action == "pseudonymization.export" {
+				asked++
+				return &pgconn.PgError{Code: "55P03"}
+			}
+			return audit.RecordTenant(ctx, tx, id, ev)
+		})
+		w.many(t, "big", 3)
+		out := &watched{}
+		if err := e.stream(t, w.tid).Write(e.ctx, out); err == nil {
+			t.Fatal("the stream ends well")
+		}
+		if asked != 5 || out.out.Len() != 0 {
+			t.Errorf("%d attempts and %d bytes, want 5 and none", asked, out.out.Len())
 		}
 	})
 	t.Run("a row that cannot be written", func(t *testing.T) {

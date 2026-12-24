@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -48,6 +49,8 @@ type fakeAPI struct {
 	cut      map[string]int      // by operation: close the connection after this many lines of a stream
 	onFirst  func()              // called at the first request of the audit head
 	pause    time.Duration       // waited between the lines of the values of a vault
+	honor    bool                // pages are as long as the request's limit asks, not two
+	asked    []string            // the body of every request of the values of a vault
 	ops      []adminapi.Operation
 }
 
@@ -118,6 +121,12 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		_, _ = fmt.Fprintf(w, `{"window":%d,"from":%q}`+"\n", n, r.URL.Query().Get("from"))
 	case "exportAuditEvents", "exportVaultValues":
+		if op.ID == "exportVaultValues" {
+			b, _ := io.ReadAll(r.Body)
+			f.mu.Lock()
+			f.asked = append(f.asked, string(b))
+			f.mu.Unlock()
+		}
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		for i, line := range f.items[op.ID] {
 			if cut > 0 && i == cut {
@@ -146,7 +155,11 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		if c := r.URL.Query().Get("cursor"); c != "" {
 			from, _ = strconv.Atoi(c)
 		}
-		to := min(from+2, len(items))
+		size := 2
+		if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && f.honor {
+			size = n
+		}
+		to := min(from+size, len(items))
 		w.Header().Set("Content-Type", "application/json")
 		body := `{"items":[` + strings.Join(items[from:to], ",") + `]`
 		if to < len(items) {

@@ -21,6 +21,9 @@ const ExportPieceSize = 200
 // ErrTenantInactive is a tenant that is suspended or being deleted.
 var ErrTenantInactive = errors.New("psstore: the tenant is not active")
 
+// recordTries is how often a piece is read and recorded before a busy database ends the export.
+const recordTries = 5
+
 // Cursor is the entry after which a piece starts; the zero Cursor is the start of a scope.
 type Cursor struct {
 	kind, label string
@@ -72,7 +75,8 @@ func (s *Store) ExportPiece(ctx context.Context, t tenant.ID, scopeID string, af
 	record func(context.Context, store.Tx, []Value) error) ([]Value, Cursor, error) {
 	var list []queries.ListEntriesAfterRow
 	var out []Value
-	err := s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
+	piece := func(ctx context.Context, tx store.Tx) error {
+		list, out = nil, nil
 		q := queries.New(tx)
 		if err := active(ctx, q, t); err != nil {
 			return err
@@ -105,7 +109,12 @@ func (s *Store) ExportPiece(ctx context.Context, t tenant.ID, scopeID string, af
 			return err
 		}
 		return record(ctx, tx, out)
-	})
+	}
+	err := s.db.WithTenant(ctx, t, piece)
+	// The head of the audit log was busy: nothing was committed and nothing of the piece has been sent.
+	for try := 1; try < recordTries && errors.Is(translate(err), ErrBusy); try++ {
+		err = s.db.WithTenant(ctx, t, piece)
+	}
 	if err != nil {
 		return nil, after, translate(err)
 	}
