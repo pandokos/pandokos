@@ -290,7 +290,8 @@ func TestOrder(t *testing.T) {
 	// The recognizer is asked once for all the texts, and each finding is in its own.
 	f := marking(t, person("Mario"), person("Luca"))
 	p := &detect.Pipeline{Recognizer: client(t, f.URL, nil), Lists: names.Load()}
-	vs := views(t, "sono Mario", `ciao\nLuca`)
+	// A second request is made for escapes directly before a letter alone (TestEscapeAsWritten).
+	vs := views(t, "sono Mario", `ciao\n Luca`)
 	got := found(t, p, "all", newVault(), vs)
 	check(t, "first of two texts", vs[0], got[0], name("Mario"))
 	check(t, "second of two texts", vs[1], got[1], name("Luca"))
