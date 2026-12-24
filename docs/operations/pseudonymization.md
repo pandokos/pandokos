@@ -525,7 +525,7 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 | `iban` | country, check and account, in groups or not, with a right remainder and, for the countries listed, the right length |
 | `card` | 13 to 19 digits with a right Luhn digit and the first digits and length of a card network |
 | `vat` | 11 digits, with or without `IT`, with a right check digit and a tax office code; or a right check digit after "p.iva", "partita iva", "p. iva", "vat" or "c.f." |
-| `name`, `address` | by the recognizer. `address needs name`: a policy with `address` and without `name` is refused, because the recognizer labels about one word in six of an address as a name. With `name` alone, towns that the rules take for names are still replaced |
+| `name`, `address` | by the recognizer. `address needs name`: a policy with `address` and without `name` is refused, because the recognizer labels about one word in six of an address as a name. With `name` alone, towns that the rules take for names are still replaced, and so is a name that stands in an address (see below) |
 
 On a corpus of invented texts, asked alone, each of the six structured kinds covered 2000 of 2000 values (95% interval
 0.99808 to 1.00000), and 300 of 300 in writings the patterns had not seen. Of 3000 texts with no value, a phone was
@@ -539,6 +539,10 @@ What is not found, in plain words:
   waiting for the maintainer);
 - a tax code whose **seven** digit places all hold letters, which happens to a code issued again many times;
 - tax identifiers, phones and postcodes of **other countries** (IBANs of every country are found; use an expression);
+- under a policy with `name` and without `address`, a name inside what is taken for an address is replaced when the
+  recognizer says it is a person or the name lists know it (a town or a word such as "scala" that is also a surname is
+  replaced too); a name that neither knows stays in clear, and so does a person's name that is the name of the street
+  (between "via", "piazza" and the like and the house number, or the next comma or slash);
 - numbers glued to letters, or written within a web address without `+`;
 - digits with two spaces or `_` between them;
 - a value escaped more than twice;

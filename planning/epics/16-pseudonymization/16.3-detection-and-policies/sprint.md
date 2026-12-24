@@ -411,6 +411,10 @@ Then 16.2's steps: assign in the scope, write the text.
   tuning part). So a policy with `address` and without `name` would leave one word in six of its addresses in
   clear: it is refused when written. A policy with `name` alone is sound; it still replaces, as names, the towns
   that the rules label so, and the guide says it.
+- **A name in an address that is not listed** (asked in review: `via Belsito 12 / Nicola` under `name` alone.
+  Checked: the name left with the dropped address. Changed): a word of a dropped address stays a name when a person
+  span of the recognizer covers it, the rules take it for one or the lists know it, unless it is part of the street's
+  own name, from the word for a street to the house number (or to a comma, a slash or other punctuation).
 - **Without a policy** (rule 4 of §6.4, or an exempt account) the direct API does what 16.2 does: stages 0, 1, 4,
   with names and addresses, and nothing of 2, 3 and 6 (O-1).
 - **PSN-16.** Stages 2 and 3 work leaf by leaf and never across two leaves; a number that is a value is replaced
