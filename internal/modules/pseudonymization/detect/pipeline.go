@@ -238,6 +238,7 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 				cmp.Compare(a.value, b.value))
 		})
 		matches = slices.Compact(matches)
+		matches = f.inside(matches, &found, wanted.addresses, scanned.allowKeys)
 		f.tokens(near)
 		var left []piece
 		if !scanned.always {

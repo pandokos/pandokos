@@ -11,6 +11,27 @@ import (
 // streetWord is a word for a street with what ends it, anywhere in a text.
 var streetWord = regexp.MustCompile(`\b` + street + `(?:\W|$)`)
 
+// escapedStreet is a word for a street right after a line break or a tab that the text writes as an escape, however
+// many times. The first group is the escape.
+var escapedStreet = regexp.MustCompile(`(\\+[nrtbf])` + street)
+
+// broken writes a line break, after spaces and so of the same length, for each escape before a word for a street,
+// so that the rules find the street as after a real one.
+func broken(s string) string {
+	found := escapedStreet.FindAllStringSubmatchIndex(s, -1)
+	if found == nil {
+		return s
+	}
+	out := []byte(s)
+	for _, m := range found {
+		for i := m[2]; i < m[3]; i++ {
+			out[i] = ' '
+		}
+		out[m[3]-1] = '\n'
+	}
+	return string(out)
+}
+
 // What, between two words, ends the name of a street.
 const (
 	endsStreetName = ",;:/\\()[]{}\"\n\r\t|\u2013\u2014"
@@ -21,6 +42,7 @@ const (
 // words of an address that are a name too, by a person span of the recognizer, by the rules or by the lists. The
 // words of a street's own name, from the word for a street to the house number, stay part of the address.
 func Names(s string, spans []recognizer.Span, lists *names.Lists) []Finding {
+	s = broken(s)
 	f := run(s, spans, lists)
 	person := make([]bool, len(f.marks))
 	for _, span := range spans {
@@ -33,9 +55,11 @@ func Names(s string, spans []recognizer.Span, lists *names.Lists) []Finding {
 	for i := len(f.marks) - 1; i >= 0; i-- {
 		low := f.low[i]
 		switch {
-		case hasDigit(f.word(i)) || ofStreet[i]:
+		case hasDigit(f.word(i)):
 		case !f.place[i]:
+			// A name outside an address is one, whatever word for a street stands before it.
 			name[i] = f.name[i]
+		case ofStreet[i]:
 		case particles[low]:
 			// A particle goes with the name word it stands before, when a capital or the recognizer says so.
 			name[i] = i+1 < len(name) && name[i+1] && (f.capitalised(i) || person[i])

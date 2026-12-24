@@ -18,10 +18,31 @@ func localRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) || strings.ContainsRune("._%+-", r)
 }
 
-// innerRune: the other characters of an unquoted local part (RFC 5322) that are taken, and only between two of
-// localRune, so that a quote, a bracket or an emphasis mark around an address stays outside it. = / ? & | { and }
-// part two values in real texts and are never taken.
-func innerRune(r rune) bool { return strings.ContainsRune("!#$'*^`~", r) }
+// longestElided bounds the letters that stand before an apostrophe of a local part, as in an Italian surname.
+const longestElided = 6
+
+func apostrophe(r rune) bool { return r == '\'' || r == '\u2019' }
+
+// elided reports whether before ends with a piece that an apostrophe of a local part can follow: 1 to
+// longestElided letters, from the start of the local part or from . _ - + or %.
+func elided(before string) bool {
+	n := 0
+	for before != "" {
+		r, size := utf8.DecodeLastRuneInString(before)
+		switch {
+		case unicode.IsLetter(r):
+			n++
+		case unicode.Is(unicode.Mn, r):
+		default:
+			return n > 0 && (!localRune(r) || strings.ContainsRune("._-+%", r))
+		}
+		if n > longestElided {
+			return false
+		}
+		before = before[:len(before)-size]
+	}
+	return n > 0
+}
 
 func domainRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) || r == '.' || r == '-'
@@ -41,8 +62,7 @@ func emails(text string, add func(from, to int)) {
 		if at-from > longestEmail {
 			continue
 		}
-		// A mark that stands after a dot or a hyphen left out is not between two characters of the local part.
-		local := strings.TrimLeftFunc(text[from:at], func(r rune) bool { return r == '.' || r == '-' || innerRune(r) })
+		local := strings.TrimLeft(text[from:at], ".-")
 		if local == "" || utf8.RuneCountInString(local) > longestLocal {
 			continue
 		}
@@ -55,14 +75,15 @@ func emails(text string, add func(from, to int)) {
 	}
 }
 
-// localStart is where the local part that ends at the @ begins, not before low.
+// localStart is where the local part that ends at the @ begins, not before low. An apostrophe is part of it only
+// between an elided piece and another character of it, so that a quote around an address stays outside.
 func localStart(text string, low, at int) int {
 	from := at
 	for from > low && at-from <= longestEmail {
 		r, size := utf8.DecodeLastRuneInString(text[low:from])
 		if !localRune(r) {
-			before, _ := utf8.DecodeLastRuneInString(text[low : from-size])
-			if !innerRune(r) || from == at || !localRune(before) {
+			next, _ := utf8.DecodeRuneInString(text[from:at])
+			if !apostrophe(r) || from == at || !localRune(next) || !elided(text[low:from-size]) {
 				break
 			}
 		}

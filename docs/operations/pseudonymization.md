@@ -548,7 +548,7 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 
 | Kind | Found when |
 |---|---|
-| `email` | a local part, `@`, a domain whose last label has 2 to 24 letters; text glued after the domain stays, and a last label that runs into a digit is taken whole. The local part has letters, digits and `. _ % + -`, and ``! # $ ' * ^ ` ~`` between two of those. No checksum |
+| `email` | a local part, `@`, a domain whose last label has 2 to 24 letters; text glued after the domain stays, and a last label that runs into a digit is taken whole. The local part has letters, digits and `. _ % + -`, and an apostrophe after 1 to 6 letters (`d'angelo`). A known or allowed address after such a piece, or before digits glued to its domain, keeps its own token or stays. No checksum |
 | `phone` | 6 to 15 digits, an optional `+`, with the Italian numbering rules (with `+39` or `0039`: 9 or 10 digits that start with `3`, 6 to 11 that start with `0`, 6 to 10 that start with `8`; another prefix: 8 to 15 digits); or any such number after "tel", "cell", "telefono", "cellulare", "fax", "numero", "whatsapp" or "chiamare al" (at most five characters of space or punctuation between). Dates, times and amounts are not phones by their shape |
 | `tax_code` | the 16 characters of the Italian code, also in its four groups, with a right check character |
 | `iban` | country, check and account, in groups or not, with a right remainder and, for the countries listed, the right length |
@@ -578,7 +578,7 @@ What is not found, in plain words:
 - numbers glued to letters, or written within a web address without `+`;
 - digits with two spaces or `_` between them;
 - a value escaped more than twice;
-- the part of an e-mail address that stands before `=`, `/`, `?`, `&`, `|`, `{` or `}` in its local part;
+- the part of an e-mail address that stands before a character its local part does not take here, such as `!`, `#`, `*`, `=`, `/` or `&`, or before an apostrophe that follows digits or more than 6 letters;
 - an order number that looks like a phone **is** replaced: it spoils an answer, it does not leak.
 
 Without `name` the recognizer is not asked, and a known surname that is also an ordinary word loses one of the signs

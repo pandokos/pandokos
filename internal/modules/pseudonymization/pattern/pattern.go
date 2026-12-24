@@ -3,6 +3,7 @@ package pattern
 import (
 	"cmp"
 	"slices"
+	"unicode"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 )
@@ -131,12 +132,9 @@ func candidates(text string, start, end int, kinds Kinds, work *int) []Match {
 	return all
 }
 
-// fewestLeft is the fewest digits of a match that lost an overlap which are not left in clear.
-const fewestLeft = 4
-
 // longest keeps, of the matches that overlap, the longest, and of two of one length the one whose kind has the
-// earlier row. When what no kept match covers of another holds fewestLeft digits or more, it is kept too: joined with
-// those it overlaps, under the kind of the longest of them. What it gives is sorted.
+// earlier row. When a letter or a digit of another is covered by no kept match, it is kept too: joined with those it
+// overlaps, under the kind of the longest of them. What it gives is sorted.
 func longest(text string, all []Match, start, end int) []Match {
 	if len(all) == 0 {
 		return nil
@@ -163,16 +161,10 @@ func longest(text string, all []Match, start, end int) []Match {
 		out = append(out, m)
 	}
 	for _, m := range lost {
-		left := 0
-		for i := m.Start; i < m.End; i++ {
-			if owner[i-start] == 0 && isDigit(text[i]) {
-				left++
-			}
-		}
-		if left < fewestLeft {
+		if !uncovered(text, m, owner, start) {
 			continue
 		}
-		join(m, &out, owner, start, give)
+		join(text, m, &out, owner, start, give)
 	}
 	// What was joined into another is left empty.
 	out = slices.DeleteFunc(out, func(m Match) bool { return m.Start == m.End })
@@ -180,9 +172,19 @@ func longest(text string, all []Match, start, end int) []Match {
 	return out
 }
 
+// uncovered reports whether a letter or a digit of m is in no match of owner.
+func uncovered(text string, m Match, owner []int32, start int) bool {
+	for i, r := range text[m.Start:m.End] {
+		if (unicode.IsLetter(r) || unicode.IsDigit(r)) && owner[m.Start+i-start] == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // join adds to out what of m no match has: as one match with those m overlaps, under the kind of the first of them,
 // which is the longest; or, when that would be longer than a match can be, as matches of its own of that kind.
-func join(m Match, out *[]Match, owner []int32, start int, give func(Match, int)) {
+func join(text string, m Match, out *[]Match, owner []int32, start int, give func(Match, int)) {
 	lo, hi, first := m.Start, m.End, -1
 	var over []int
 	for i := m.Start; i < m.End; i++ {
@@ -213,9 +215,10 @@ func join(m Match, out *[]Match, owner []int32, start int, give func(Match, int)
 		for j < m.End && owner[j-start] == 0 {
 			j++
 		}
-		rest := Match{Start: i, End: j, Kind: kind}
-		give(rest, len(*out))
-		*out = append(*out, rest)
+		if rest := (Match{Start: i, End: j, Kind: kind}); uncovered(text, rest, owner, start) {
+			give(rest, len(*out))
+			*out = append(*out, rest)
+		}
 		i = j
 	}
 }
