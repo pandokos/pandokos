@@ -169,8 +169,15 @@ func TestTenantExportOfPolicies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != len(kinds)+1 {
-		t.Errorf("%d files for %d kinds", len(files), len(kinds))
+	// Every kind that needs no option, and the manifest.
+	always := 0
+	for _, k := range kinds {
+		if k.Option == "" {
+			always++
+		}
+	}
+	if len(files) != always+1 {
+		t.Errorf("%d files for %d kinds", len(files), always)
 	}
 	for _, e := range files {
 		b, err := os.ReadFile(filepath.Join(dir, e.Name()))

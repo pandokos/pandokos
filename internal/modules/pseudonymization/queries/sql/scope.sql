@@ -105,3 +105,7 @@ SELECT c.series, c.last FROM pandokos.pseudonymization_counter c WHERE c.scope_i
 INSERT INTO pandokos.pseudonymization_counter (tenant_id, scope_id, series, last)
 SELECT sqlc.arg(tenant_id), sqlc.arg(scope_id), unnest(sqlc.arg(series)::text[]), unnest(sqlc.arg(last)::integer[])
     ON CONFLICT (tenant_id, scope_id, series) DO UPDATE SET last = EXCLUDED.last;
+
+-- name: TenantState :one
+-- A tenant reads its own row: the export of the vault asks it before each piece.
+SELECT t.state FROM pandokos.tenant t WHERE t.id = sqlc.arg(id)::uuid;

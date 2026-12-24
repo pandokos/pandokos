@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,6 +32,7 @@ var listKinds = map[string]string{
 	"subject_mapping": "listSubjectMappings", "platform_issuer": "listTenantPlatformIssuers", "limit": "listLimits", "platform_limit": "listTenantOrganizationLimits",
 	"limit_event": "listLimitEvents", "price_list_version": "listPriceListVersions", "member": "listMembers", "role": "listRoles", "support_action": "listSupportActions",
 	"pseudonymization_policy": "listPolicies", "pseudonymization_binding": "listPolicyBindings",
+	"pseudonymization_scope": "listScopes",
 }
 
 // fakeAPI answers the reads of an export from canned data, as the administration API would: pages of
@@ -46,6 +48,9 @@ type fakeAPI struct {
 	forbid   map[string]string   // by operation: the status to answer instead of the data
 	cut      map[string]int      // by operation: close the connection after this many lines of a stream
 	onFirst  func()              // called at the first request of the audit head
+	pause    time.Duration       // waited between the lines of the values of a vault
+	honor    bool                // pages are as long as the request's limit asks, not two
+	asked    []string            // the body of every request of the values of a vault
 	ops      []adminapi.Operation
 }
 
@@ -58,6 +63,7 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		}
 	}
 	f.items["exportAuditEvents"] = []string{`{"seq":1,"action":"a.b"}`, `{"seq":2,"action":"c.d"}`, `{"seq":3,"action":"e.f"}`}
+	f.items["exportVaultValues"] = []string{`{"token":"<NAME_1>"}`, `{"token":"<NAME_2>"}`, `{"token":"<NAME_3>"}`}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -114,7 +120,13 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		_, _ = fmt.Fprintf(w, `{"window":%d,"from":%q}`+"\n", n, r.URL.Query().Get("from"))
-	case "exportAuditEvents":
+	case "exportAuditEvents", "exportVaultValues":
+		if op.ID == "exportVaultValues" {
+			b, _ := io.ReadAll(r.Body)
+			f.mu.Lock()
+			f.asked = append(f.asked, string(b))
+			f.mu.Unlock()
+		}
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		for i, line := range f.items[op.ID] {
 			if cut > 0 && i == cut {
@@ -126,18 +138,28 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 				}
 				return
 			}
+			if i > 0 && op.ID == "exportVaultValues" {
+				time.Sleep(f.pause)
+			}
 			_, _ = w.Write([]byte(line + "\n"))
 			if fl, ok := w.(http.Flusher); ok {
 				fl.Flush()
 			}
 		}
+	case "getPseudonymizationSettings":
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"default_restore":"normalized","default_similar_words":false}`))
 	default:
 		items := f.items[op.ID]
 		from := 0
 		if c := r.URL.Query().Get("cursor"); c != "" {
 			from, _ = strconv.Atoi(c)
 		}
-		to := min(from+2, len(items))
+		size := 2
+		if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && f.honor {
+			size = n
+		}
+		to := min(from+size, len(items))
 		w.Header().Set("Content-Type", "application/json")
 		body := `{"items":[` + strings.Join(items[from:to], ",") + `]`
 		if to < len(items) {
@@ -208,7 +230,7 @@ func TestWriter(t *testing.T) {
 		for _, mf := range m.Files {
 			byName[mf.Name] = mf
 		}
-		for _, k := range allKinds() {
+		for _, k := range always() {
 			mf, ok := byName[k.File]
 			if !ok || mf.Kind != k.Name {
 				t.Errorf("the manifest has no entry %s of kind %s: %+v", k.File, k.Name, mf)
@@ -246,8 +268,8 @@ func TestWriter(t *testing.T) {
 				}
 			}
 		}
-		if len(m.Files) != len(allKinds()) {
-			t.Errorf("the manifest lists %d files for %d kinds", len(m.Files), len(allKinds()))
+		if len(m.Files) != len(always()) {
+			t.Errorf("the manifest lists %d files for %d kinds", len(m.Files), len(always()))
 		}
 		// The manifest on disk is the one returned, and says what §5.11 says.
 		var onDisk tenantexport.Manifest
@@ -269,15 +291,18 @@ func TestWriter(t *testing.T) {
 			}
 		}
 		entries, _ := os.ReadDir(dir)
-		if len(entries) != len(allKinds())+1 {
-			t.Errorf("%d files in the directory, want the %d of the kinds and the manifest", len(entries), len(allKinds()))
+		if len(entries) != len(always())+1 {
+			t.Errorf("%d files in the directory, want the %d of the kinds and the manifest", len(entries), len(always()))
 		}
 		// The log is read to the head named in the manifest.
 		if n := f.countRequests("audit-events/export?"); n != 1 || f.countRequests("to_seq=3") != 1 {
 			t.Errorf("the log was exported by %d requests (%d to the head): one request up to the head read first", n, f.countRequests("to_seq=3"))
 		}
 		// Every page of every list was asked for, through the cursor.
-		for _, op := range listKinds {
+		for kind, op := range listKinds {
+			if kind == "pseudonymization_scope" {
+				continue
+			}
 			if f.countRequests("cursor=2") == 0 || f.countRequests("cursor=4") == 0 {
 				t.Errorf("%s: the later pages were not requested (%v)", op, f.requests)
 				break

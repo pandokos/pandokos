@@ -25,6 +25,9 @@ type Store interface {
 	Describe(ctx context.Context, t tenant.ID, name string) (psstore.Scope, error)
 	List(ctx context.Context, t tenant.ID, after string, limit int) ([]psstore.Scope, error)
 	Settings(ctx context.Context, t tenant.ID) (psstore.Settings, error)
+	Active(ctx context.Context, t tenant.ID) error
+	ExportPiece(ctx context.Context, t tenant.ID, scopeID string, after psstore.Cursor,
+		record func(context.Context, store.Tx, []psstore.Value) error) ([]psstore.Value, psstore.Cursor, error)
 	UpdateSettings(ctx context.Context, t tenant.ID, c psstore.SettingsChange,
 		audit func(ctx context.Context, tx store.Tx, before, after psstore.Settings) error) (psstore.Settings, error)
 	PutPolicy(ctx context.Context, t tenant.ID, p policy.Policy, mayWeaken bool, record psstore.Record) (psstore.Change, error)

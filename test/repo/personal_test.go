@@ -66,8 +66,8 @@ func canaryCalls(t *testing.T, dir string) map[string][]string {
 // whole.
 func TestPersonalCanaryTables(t *testing.T) {
 	t.Parallel()
-	if len(personal.Outputs) != int(personal.OutGoroutines) {
-		t.Fatalf("%d outputs for %d constants", len(personal.Outputs), personal.OutGoroutines)
+	if len(personal.Outputs) != int(personal.OutVaultExport) {
+		t.Fatalf("%d outputs for %d constants", len(personal.Outputs), personal.OutVaultExport)
 	}
 	calls := map[string]map[string][]string{}
 	for i, o := range personal.Outputs {

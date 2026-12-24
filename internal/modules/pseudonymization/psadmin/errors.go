@@ -83,6 +83,8 @@ func problemOf(err error) error {
 		return refusal(http.StatusConflict, adminapi.ProblemCodeScopeLimitReached)
 	case errors.As(err, &re):
 		return retired(re.Successor)
+	case errors.Is(err, psstore.ErrTenantInactive):
+		return refusedInactive()
 	case errors.Is(err, psstore.ErrNotFound):
 		return admin.ErrNotFound
 	case errors.Is(err, psstore.ErrBusy), errors.Is(err, psstore.ErrChanged):

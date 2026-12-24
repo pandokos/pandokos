@@ -11253,6 +11253,93 @@ func (v *ValueCount) Validate() []FieldError {
 	return errs
 }
 
+// VaultValue is a schema of the administration API.
+type VaultValue struct {
+	ScopeID string `json:"scope_id"`
+	// The name of the scope.
+	Scope string `json:"scope"`
+	// With its brackets. A label is written in English; a token in Italian names the same value. A token of a person holds several words, each a line.
+	Token string `json:"token"`
+	Kind  string `json:"kind"`
+	// What restore gives for this token alone.
+	Value string `json:"value"`
+	// The declared people that hold the value.
+	People    []VaultValuePerson `json:"people,omitempty"`
+	CreatedAt *time.Time         `json:"created_at,omitempty"`
+	// The day of the last use, as 2026-01-31.
+	LastUsedOn string `json:"last_used_on,omitempty"`
+}
+
+var requiredVaultValue = []string{"scope_id", "scope", "token", "kind", "value"}
+
+var nestedVaultValue = []nestedSpec{{Name: "people", Many: true, Required: requiredVaultValuePerson, Nested: nestedVaultValuePerson}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *VaultValue) Validate() []FieldError {
+	var errs []FieldError
+	if !re3.MatchString(v.ScopeID) {
+		errs = append(errs, FieldError{Field: "scope_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if runeCount(v.Token) > 120 {
+		errs = append(errs, FieldError{Field: "token", Message: "length must be at most 120"})
+	}
+	for i := range v.People {
+		for _, e := range v.People[i].Validate() {
+			errs = append(errs, FieldError{Field: "people[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// VaultValuePerson is a schema of the administration API.
+type VaultValuePerson struct {
+	// The identifier the caller gave when it declared the person.
+	ID string `json:"id"`
+	// The number of the person in its tokens.
+	Number int  `json:"number"`
+	Active bool `json:"active"`
+}
+
+var requiredVaultValuePerson = []string{"id", "number", "active"}
+
+var nestedVaultValuePerson []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *VaultValuePerson) Validate() []FieldError {
+	var errs []FieldError
+	return errs
+}
+
+// VaultValuesRequest is a schema of the administration API.
+type VaultValuesRequest struct {
+	// Only these scopes. Left out means every scope of the tenant.
+	Scopes []string `json:"scopes,omitempty"`
+}
+
+var requiredVaultValuesRequest = []string{}
+
+var nestedVaultValuesRequest []nestedSpec
+
+// carriesValues tells decodeBody that the body carries personal values.
+func (*VaultValuesRequest) carriesValues() {}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *VaultValuesRequest) Validate() []FieldError {
+	var errs []FieldError
+	if v.Scopes != nil && len(v.Scopes) < 1 {
+		errs = append(errs, FieldError{Field: "scopes", Message: "must have at least 1 items"})
+	}
+	if len(v.Scopes) > 100 {
+		errs = append(errs, FieldError{Field: "scopes", Message: "must have at most 100 items"})
+	}
+	for _, item := range v.Scopes {
+		if !re7.MatchString(item) {
+			errs = append(errs, FieldError{Field: "scopes", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
+		}
+	}
+	return errs
+}
+
 // VirtualKey is a schema of the administration API.
 type VirtualKey struct {
 	ID               string `json:"id"`
@@ -11673,6 +11760,7 @@ var Operations = []Operation{
 	{ID: "retireScope", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/scopes/retire", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
 	{ID: "getPseudonymizationSettings", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/settings", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "updatePseudonymizationSettings", Owner: "pseudonymization", Method: "PATCH", Path: "/v1/tenants/{tenant}/pseudonymization/settings", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "exportVaultValues", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/values/export", Permission: "pseudonymization:export", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
 	{ID: "reactivateTenant", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/reactivate", Permission: "tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "listRoles", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/roles", Permission: "role:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "createRole", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/roles", Permission: "role:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
@@ -13553,6 +13641,12 @@ type UpdatePseudonymizationSettingsInput struct {
 	Body   PseudonymizationSettingsUpdate
 }
 
+// ExportVaultValuesInput is the input of exportVaultValues.
+type ExportVaultValuesInput struct {
+	Tenant string // path
+	Body   VaultValuesRequest
+}
+
 // ReactivateTenantInput is the input of reactivateTenant.
 type ReactivateTenantInput struct {
 	Tenant string // path
@@ -14496,6 +14590,8 @@ type PseudonymizationServer interface {
 	GetPseudonymizationSettings(ctx context.Context, in GetPseudonymizationSettingsInput) (*PseudonymizationSettings, error)
 	// UpdatePseudonymizationSettings: PATCH /v1/tenants/{tenant}/pseudonymization/settings. Change the settings of pseudonymization
 	UpdatePseudonymizationSettings(ctx context.Context, in UpdatePseudonymizationSettingsInput) (*PseudonymizationSettings, error)
+	// ExportVaultValues: POST /v1/tenants/{tenant}/pseudonymization/values/export. Read the values of the vault, a line for each token of each scope
+	ExportVaultValues(ctx context.Context, in ExportVaultValuesInput) (*Stream, error)
 }
 
 // Server is implemented by the handlers of the administration API: the servers of every owner.
@@ -23880,6 +23976,28 @@ func PseudonymizationRoutes(s PseudonymizationServer) Routes {
 			}
 			writeJSON(w, 200, out)
 		},
+		"exportVaultValues": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ExportVaultValuesInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredVaultValuesRequest, nestedVaultValuesRequest, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ExportVaultValues(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			h.writeStream(w, r, op, out)
+		},
 	}}
 }
 
@@ -27458,6 +27576,12 @@ func (c *Client) UpdatePseudonymizationSettings(ctx context.Context, in UpdatePs
 		return nil, err
 	}
 	return &out, nil
+}
+
+// ExportVaultValues calls POST /v1/tenants/{tenant}/pseudonymization/values/export. Read the values of the vault, a line for each token of each scope
+func (c *Client) ExportVaultValues(ctx context.Context, in ExportVaultValuesInput) (*StreamBody, error) {
+	q := url.Values{}
+	return c.doPostStream(ctx, "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/values/export", q, "application/x-ndjson", &in.Body)
 }
 
 // ReactivateTenant calls POST /v1/tenants/{tenant}/reactivate. Reactivate a suspended tenant

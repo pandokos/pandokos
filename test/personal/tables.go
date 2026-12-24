@@ -33,9 +33,10 @@ var Places = []Place{
 	{"Q-14", "a part that cannot be read", "no value is planted", "no value is planted"},
 }
 
-// Elsewhere are the other places where a value may be; everywhere else it is a defect. P-2 is not used.
+// Elsewhere are the other places where a value may be; everywhere else it is a defect.
 var Elsewhere = []Place{
 	{ID: "P-1", Place: "what a caller gets back for its own request, when the answer is a success, and the output of the commands that print it"},
+	{ID: "P-2", Place: "what exportVaultValues answers, and the file of values of an export made with the vault"},
 	{ID: "P-3", Place: "the request Pandokos sends to the recognizer"},
 	{ID: "P-4", Place: "what the provider receives from an exempt account or for an exempt model"},
 	{ID: "P-5", Place: "in mode marked, a value outside a marker: at the provider and in the text export"},
@@ -97,4 +98,6 @@ var Outputs = []OutputRow{
 	{OutHealth, "OutHealth", "/healthz and /readyz", "the word of the answer", LeakWritten, split, ""},
 	{OutKeyService, "OutKeyService", "what the key service receives", "the path of the key", LeakWritten, split, ""},
 	{OutGoroutines, "OutGoroutines", "the goroutine dump of a process that gets SIGQUIT", "a goroutine of the server", LeakWritten, "", "H2"},
+	{OutVaultExport, "OutVaultExport", "an export with the vault but for its files of values and of scopes: the other files and " +
+		"both outputs of the command; a refusal of exportVaultValues", "the identifier of the tenant", LeakSent, split, ""},
 }
