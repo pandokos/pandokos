@@ -1,7 +1,6 @@
 """Tokens in tool calls, in long histories and in Italian grammar: the rest of experiment X-4, after `models.py`.
 
     python3 models_api.py --check                               no network: proves that the judges are right
-    python3 models_api.py --show PART                           prints what a model would receive
     ANTHROPIC_API_KEY=... python3 models_api.py claude-haiku-5-5 PART
     OPENAI_API_KEY=...    python3 models_api.py gpt-6-luna PART
     python3 models_api.py --judge answers/*.jsonl               judges saved answers again, without calls, and prints the tables
@@ -479,7 +478,7 @@ def tables(files, verbose, since=0):
                 for name in {f"{kind} {more}".strip(), f"ALL {more}".strip(), "ALL"}:
                     groups.setdefault((row["model"], job["part"], job["shape"]), {}).setdefault(name, []).append(v)
                 if (v["altered"] or not v["right"]) and job["part"] != "gender" or v["altered"]:
-                    details.append((row["model"], job, step, v, row["steps"][step]))
+                    details.append((row["model"], job, step, v))
     for (model, part, shape), rows in sorted(groups.items()):
         print(f"\n{model}, {part}, {shape}")
         for name, vs in sorted(rows.items(), key=lambda x: (not x[0].startswith("ALL"), x[0])):
@@ -498,9 +497,8 @@ def tables(files, verbose, since=0):
                 line = f"  {name:34} " + ", ".join(f"{h} {share(sum(v['how'] == h for v in vs), n)}" for h in ("agrees", "opposite", "both", "avoided"))
             print(line + (f"; cut {sum(v['cut'] for v in vs)}" if any(v["cut"] for v in vs) else ""))
     if verbose:
-        for model, job, step, v, s in details:
-            print(f"\n--- {'ALTERED' if v['altered'] else 'wrong'} {model} {job} step {step + 1}\n{s['text']}\n{s['calls']}\nrestored: {v.get('restored')}\n"
-                  f"altered: {v['altered']} exchanged: {v['exchanged']} invalid: {v['invalid']}")
+        for model, job, step, v in details:
+            print(f"{'altered' if v['altered'] else 'wrong'}: {model} {job} step {step + 1}")
 
 
 # ------------------------------------------------------------------------------------------------------------------- check
@@ -618,10 +616,9 @@ def main():
     a.add_argument("model", nargs="?")
     a.add_argument("part", nargs="?", choices=list(BY_ID))
     a.add_argument("--check", action="store_true")
-    a.add_argument("--show", choices=list(BY_ID))
     a.add_argument("--judge", nargs="+", metavar="FILE")
     a.add_argument("--since", type=int, default=0, metavar="SEED", help="with --judge: only the answers with this seed or a later one")
-    a.add_argument("--wrong", action="store_true", help="with --judge: print every wrong or altered answer")
+    a.add_argument("--wrong", action="store_true", help="with --judge: name the place of every wrong or altered answer in the saved files")
     a.add_argument("--runs", type=int)
     a.add_argument("--start", type=int, default=100, help="first seed; 0 to 21 were used by models.py to choose the shape")
     a.add_argument("--shapes", nargs="+", choices=list(RULES), default=["person"])
@@ -637,11 +634,6 @@ def main():
         return check()
     if o.judge:
         return tables(o.judge, o.wrong, o.since)
-    if o.show:
-        for job in jobs(o.show, ("person",), 1, 100):
-            _, _, system, entries = prepare(job)
-            print(f"--- {job}\n[system] {system}\n" + "\n".join(f"[{e['role']}] {e['text']}" for e in entries) + "\n")
-        return
     if not o.model or not o.part:
         a.error("a model and a part are needed")
     folder = Path(o.folder)
