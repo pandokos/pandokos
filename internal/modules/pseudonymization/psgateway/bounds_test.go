@@ -60,14 +60,14 @@ func TestBounds(t *testing.T) {
 // TestHeldDocuments is T-2033 for the 1 MiB of documents of a call, shared by its texts; prose is not held.
 func TestHeldDocuments(t *testing.T) {
 	s, _ := issued(t, gatewayOf(t, with(nil), nil), "Zanzibar")
-	if _, err := s.NewText(false, false).Feed(strings.Repeat("a ", 1<<21)); err != nil {
+	if _, err := s.NewText(false).Feed(strings.Repeat("a ", 1<<21)); err != nil {
 		t.Error("prose is held")
 	}
 	half := `{"a":"` + strings.Repeat("a", 600<<10)
-	if _, err := s.NewText(true, false).Feed(half); err != nil {
+	if _, err := s.NewText(false).Feed(half); err != nil {
 		t.Fatalf("600 KiB of one document: %v", err)
 	}
-	if _, err := s.NewText(true, false).Feed(half); err == nil {
+	if _, err := s.NewText(false).Feed(half); err == nil {
 		t.Error("two documents of 600 KiB are held")
 	}
 }

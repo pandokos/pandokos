@@ -1,5 +1,10 @@
 package token
 
+import (
+	"strings"
+	"unicode/utf8"
+)
+
 // The reading of a token that arrives in pieces: what Scan reads of a whole text, asked of its beginning.
 
 // At reads the token that s starts with, and gives its length. It is what Scan finds at a '<'.
@@ -82,4 +87,41 @@ func wordStart(s string, i int) (w Word, end int, open bool) {
 		return Word{}, -1, true
 	}
 	return Word{Label: s[i:j]}, k, false
+}
+
+// Bare reads the word LABEL_n that text starts with, without brackets, and gives where it ends; 0 when there is none
+// or the word goes on. open says that text ends inside what can still be one: with final it has no more to come.
+func Bare(text string, final bool) (t Token, end int, open bool) {
+	if !final {
+		if _, _, open := wordStart(text, 0); open {
+			return Token{}, 0, true
+		}
+	}
+	w, end, ok := word(text, 0)
+	if !ok || inWordAfter(text, end) || end < len(text) && !utf8.FullRuneInString(text[end:]) {
+		return Token{}, 0, false
+	}
+	return asToken(w), end, false
+}
+
+// InWord reports whether what is written after s goes on a word or a number that s ends with. A character cut in two
+// is taken for a letter.
+func InWord(s string) bool {
+	r, size := utf8.DecodeLastRuneInString(s)
+	return inWordBefore(s, len(s)) || r == utf8.RuneError && size == 1
+}
+
+// LabelLike reports whether s starts with a reserved label, or with the start of one when nothing follows it.
+func LabelLike(s string) bool {
+	head, _, whole := strings.Cut(s, "_")
+	if whole {
+		_, ok := reserved[head]
+		return ok
+	}
+	for label := range reserved {
+		if strings.HasPrefix(label, head) {
+			return true
+		}
+	}
+	return false
 }

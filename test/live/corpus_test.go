@@ -14,6 +14,8 @@ import (
 
 // The corpus is written once, before the first run, and not changed after it: a change of a byte fails here.
 var digests = map[string]string{
+	"copies3": "f40dd4aea1361f08ae43cf02a4c6dfa8e94ed6c79072bd56d5789d0f85ddff0d",
+	"tools3":  "e1a7c3490b96cdec6ec1281e5e1590acf155a96ad1ad8fb69fb38bb585944748",
 	"copies2": "9a13213387b6f7d1da82513ef8adaa50a44d3ba91edba8180eab1a0ee356077b",
 	"tools2":  "8713efc1cec6b361e284373f67ffd2ed38936319aa24fc212610be34d285540c",
 	"copies":  "4d2bc3d6be148469b6682dde5960d07b700ff8265eb67ebb9cda27955c494795",
@@ -41,12 +43,14 @@ func TestCorpusIsTheCommittedOne(t *testing.T) {
 
 func TestCorpus(t *testing.T) {
 	// 43 seeds of 14 cases of prose; 60 seeds of 8 cases of tools, two of which have a second answer.
-	// The second corpus is as large, on seeds from 2100 on.
+	// The later ones are as large, on seeds from 2100 and from 2200 on.
 	for part, want := range map[string]struct{ cases, answers, perSeed, first, last int }{
 		"copies":  {602, 602, 14, 2000, 2042},
 		"tools":   {480, 600, 8, 2000, 2059},
 		"copies2": {602, 602, 14, 2100, 2142},
 		"tools2":  {480, 600, 8, 2100, 2159},
+		"copies3": {602, 602, 14, 2200, 2242},
+		"tools3":  {480, 600, 8, 2200, 2259},
 	} {
 		cases, err := Cases(part)
 		if err != nil {
@@ -60,7 +64,7 @@ func TestCorpus(t *testing.T) {
 			if c.Right.ThenText != nil || c.Right.ThenCalls != nil {
 				answers++
 			}
-			check(t, c, strings.TrimSuffix(part, "2"))
+			check(t, c, strings.TrimRight(part, "23"))
 		}
 		if len(cases) != want.cases || len(ids) != want.cases || answers != want.answers {
 			t.Errorf("%s: %d cases, %d names, %d answers", part, len(cases), len(ids), answers)
@@ -186,7 +190,7 @@ func TestSentence(t *testing.T) {
 // are the ones that run had.
 func TestEachCorpusHasItsSentence(t *testing.T) {
 	keys := sha256.New()
-	for corpus, version := range map[string]int{"": 1, "2": 2} {
+	for corpus, version := range map[string]int{"": 1, "2": 2, "3": 2} {
 		jobs, _, err := jobsOf(0, corpus)
 		if err != nil {
 			t.Fatal(err)
@@ -216,14 +220,14 @@ func TestEachCorpusHasItsSentence(t *testing.T) {
 
 // LIVE_CORPUS chooses the corpus; the first is the default.
 func TestTheCorpusIsChosen(t *testing.T) {
-	for name, want := range map[string]int{"": 2000, "1": 2000, "2": 2100} {
+	for name, want := range map[string]int{"": 2000, "1": 2000, "2": 2100, "3": 2200} {
 		s := fakeSettings(t, map[string]string{"LIVE_CORPUS": name})
 		jobs, total, err := s.jobs()
 		if err != nil || len(jobs) != 2*(602+480) || total["prose"] != 602 || jobs[0].c.Seed != want {
 			t.Errorf("LIVE_CORPUS=%q: %d jobs, %v", name, len(jobs), err)
 		}
 	}
-	if _, err := settingsFrom(environment(map[string]string{"PANDOKOS_LIVE_PROVIDER": "fake", "LIVE_CORPUS": "3"}), "root"); err == nil {
+	if _, err := settingsFrom(environment(map[string]string{"PANDOKOS_LIVE_PROVIDER": "fake", "LIVE_CORPUS": "4"}), "root"); err == nil {
 		t.Error("a corpus that there is not")
 	}
 }

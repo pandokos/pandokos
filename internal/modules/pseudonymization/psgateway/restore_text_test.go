@@ -62,11 +62,11 @@ func TestProseInPieces(t *testing.T) {
 	}
 	for i, text := range texts {
 		want := wire.Prose(strings.ReplaceAll(strings.ReplaceAll(text, `\u003c`, "<"), `\u003e`, ">"), values)
-		_, whole := feed(t, s.NewText(false, false), text)
+		_, whole := feed(t, s.NewText(false), text)
 		if whole != want {
 			t.Fatalf("text %d whole: %d bytes, %d wanted", i, len(whole), len(want))
 		}
-		after, one := feed(t, s.NewText(false, false), every(text)...)
+		after, one := feed(t, s.NewText(false), every(text)...)
 		if one != want {
 			t.Fatalf("text %d one character at a time: %d bytes, %d wanted", i, len(one), len(want))
 		}
@@ -83,7 +83,7 @@ func TestProseInPieces(t *testing.T) {
 		}
 		runes := []rune(text)
 		for k := 1; k < len(runes); k++ {
-			if _, got := feed(t, s.NewText(false, false), string(runes[:k]), string(runes[k:])); got != want {
+			if _, got := feed(t, s.NewText(false), string(runes[:k]), string(runes[k:])); got != want {
 				t.Fatalf("text %d cut at character %d: %d bytes, %d wanted", i, k, len(got), len(want))
 			}
 		}
@@ -93,7 +93,7 @@ func TestProseInPieces(t *testing.T) {
 // TestDocumentThatStopsBeingOne is T-2018.
 func TestDocumentThatStopsBeingOne(t *testing.T) {
 	s, tokens := issued(t, gatewayOf(t, with(nil), nil), "Zanzibar")
-	x := s.NewText(false, false)
+	x := s.NewText(false)
 	out, _ := x.Feed(`{"a":"` + tokens[0] + `"`)
 	if out != "" {
 		t.Fatalf("%d bytes of a document written before its end", len(out))
@@ -115,7 +115,7 @@ func TestDocument(t *testing.T) {
 		func(o *psgateway.Options) { o.Recognizer = w.client(t) })
 	s, tokens := issued(t, g, `O"Brien \ Co`, "Via Roma\n5")
 	document := `{"who":"` + tokens[0] + `","where":["` + tokens[1] + `"]}`
-	_, out := feed(t, s.NewText(true, false), every(document)...)
+	_, out := feed(t, s.NewText(false), every(document)...)
 	var got struct {
 		Who   string
 		Where []string
@@ -128,24 +128,38 @@ func TestDocument(t *testing.T) {
 	}
 }
 
-// TestBareToken is T-2020.
+// TestBareToken is T-2020, as changed after the live measure: in prose too.
 func TestBareToken(t *testing.T) {
 	s, tokens := issued(t, gatewayOf(t, with(nil), nil), "Zanzibar")
 	bare := strings.Trim(tokens[0], "<>")
 	for _, c := range []struct {
-		document bool
 		in, want string
 	}{
-		{true, `{"a":"` + bare + `"}`, `{"a":"Zanzibar"}`},
-		{true, `{"a":"to ` + bare + `."}`, `{"a":"to Zanzibar."}`},
-		{true, `{"a":"x` + bare + `","b":"` + bare + `x"}`, `{"a":"x` + bare + `","b":"` + bare + `x"}`},
-		{true, `{"a":"CLIENT_99"}`, `{"a":"CLIENT_99"}`},
-		{false, "call " + bare + " now", "call " + bare + " now"},
-		{false, `{"a": 1} is not the start: ` + bare, `{"a": 1} is not the start: ` + bare},
+		{`{"a":"` + bare + `"}`, `{"a":"Zanzibar"}`},
+		{`{"a":"to ` + bare + `."}`, `{"a":"to Zanzibar."}`},
+		{`{"a":"x` + bare + `","b":"` + bare + `x"}`, `{"a":"x` + bare + `","b":"` + bare + `x"}`},
+		{`{"a":"CLIENT_99"}`, `{"a":"CLIENT_99"}`},
+		{"call " + bare + " now", "call Zanzibar now"},
+		{`{"a": 1} is not the start: ` + bare, `{"a": 1} is not the start: Zanzibar`},
 	} {
-		if _, got := feed(t, s.NewText(c.document, false), every(c.in)...); got != c.want {
-			t.Errorf("document %t, %q gives %d bytes, %d wanted", c.document, c.in, len(got), len(c.want))
+		if _, got := feed(t, s.NewText(false), every(c.in)...); got != c.want {
+			t.Errorf("%q gives %d bytes, %d wanted", c.in, len(got), len(c.want))
 		}
+	}
+}
+
+// A word that the request itself holds without brackets is the caller's: it is left where the answer says it.
+func TestBareTokenOfTheCaller(t *testing.T) {
+	g := gatewayOf(t, with(nil), nil)
+	s := begin(t, g, call("", "Zanzibar", "fill in the field CLIENT_1 of the form"))
+	if s.Texts()[0] != "<CLIENT_1>" {
+		t.Fatalf("the token is %d bytes long", len(s.Texts()[0]))
+	}
+	if _, got := feed(t, s.NewText(false), "CLIENT_1 is for <CLIENT_1>"); got != "CLIENT_1 is for Zanzibar" {
+		t.Errorf("%d bytes", len(got))
+	}
+	if _, got := feed(t, s.NewText(false), `{"a":"CLIENT_1"}`); got != `{"a":"CLIENT_1"}` {
+		t.Errorf("in a document: %d bytes", len(got))
 	}
 }
 
@@ -153,7 +167,7 @@ func TestBareToken(t *testing.T) {
 func TestLeftTokens(t *testing.T) {
 	s, tokens := issued(t, gatewayOf(t, with(nil), nil), "Zanzibar")
 	left := "<PERSON_7> <NAME_9> <PERSON_1:" + strings.Trim(tokens[0], "<>") + " SURNAME_8>"
-	if _, got := feed(t, s.NewText(false, false), left); got != left {
+	if _, got := feed(t, s.NewText(false), left); got != left {
 		t.Errorf("a token that names nobody or is unknown was changed")
 	}
 	r := s.Report()
@@ -161,7 +175,7 @@ func TestLeftTokens(t *testing.T) {
 		t.Errorf("incomplete %d, unknown %d, restored %d, listed %d", r.Incomplete, r.Unknown, r.Restored, len(r.NotRestored))
 	}
 	for i := range 30 {
-		feed(t, s.NewText(false, false), "<NAME_"+strings.Repeat("1", 1+i%6)+">")
+		feed(t, s.NewText(false), "<NAME_"+strings.Repeat("1", 1+i%6)+">")
 	}
 	if n := len(s.Report().NotRestored); n > 16 {
 		t.Errorf("%d tokens listed, at most 16", n)
@@ -183,7 +197,7 @@ func TestOnceAndAsWritten(t *testing.T) {
 		if strings.Contains(sent[0], first) && strings.Contains(sent[1], first) {
 			t.Fatalf("scope %q: the token the caller wrote and that of the value are one", scopeName)
 		}
-		_, out := feed(t, s.NewText(false, false), sent[0])
+		_, out := feed(t, s.NewText(false), sent[0])
 		if out != c.Texts[0].Value {
 			t.Errorf("scope %q: what the caller wrote does not come back as written (%d bytes)", scopeName, len(out))
 		}
@@ -198,7 +212,7 @@ func TestOnlyIssued(t *testing.T) {
 	g := gatewayOf(t, with(nil), nil)
 	other := begin(t, g, call("s1", "Quokka")).Texts()[0]
 	s := begin(t, g, call("s1", "Zanzibar"))
-	if _, got := feed(t, s.NewText(false, false), other); got != other {
+	if _, got := feed(t, s.NewText(false), other); got != other {
 		t.Error("a token the request did not hold was restored")
 	}
 }

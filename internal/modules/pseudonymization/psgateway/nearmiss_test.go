@@ -30,7 +30,7 @@ func TestNearMissesReported(t *testing.T) {
 		run := func(how string, parts ...string) {
 			t.Helper()
 			s := joinedSession()
-			x := s.NewText(c.document, false)
+			x := s.NewText(false)
 			sent, got := "", ""
 			for _, p := range parts {
 				out, err := x.Feed(p)
@@ -65,12 +65,12 @@ func TestNearMissesReported(t *testing.T) {
 		run("byte by byte", each...)
 
 		s := joinedSession()
-		s.NewText(c.document, false).Whole(c.text)
+		s.NewText(false).Whole(c.text)
 		if r := s.Report(); !slices.Equal(r.NotRestored, c.left) {
 			t.Errorf("%s as a text that is there whole: %d listed", c.name, len(r.NotRestored))
 		}
 		s = joinedSession()
-		s.NewText(c.document, true).Whole(c.text)
+		s.NewText(true).Whole(c.text)
 		if r := s.Report(); r.Unknown != 0 || len(r.NotRestored) != 0 {
 			t.Errorf("%s: an echo of the request is counted", c.name)
 		}
@@ -81,7 +81,7 @@ func TestNearMissesReported(t *testing.T) {
 	for i := range maxListed + 3 {
 		text.WriteString("<name 5" + strings.Repeat("x", i) + "> ")
 	}
-	s.NewText(false, false).Whole(text.String())
+	s.NewText(false).Whole(text.String())
 	if r := s.Report(); r.Unknown != maxListed+3 || len(r.NotRestored) != maxListed {
 		t.Errorf("%d unknown, %d listed", r.Unknown, len(r.NotRestored))
 	}
@@ -94,11 +94,11 @@ func TestNearMissesRememberedHaveABound(t *testing.T) {
 	for i := range maxTold + 100 {
 		text.WriteString("<name" + strconv.Itoa(i+1) + "> ")
 	}
-	s.NewText(false, false).Whole(text.String())
+	s.NewText(false).Whole(text.String())
 	if r := s.Report(); r.Unknown != maxTold+100 || len(r.NotRestored) != maxListed || len(s.seen) != maxTold {
 		t.Errorf("%d unknown, %d listed, %d remembered", r.Unknown, len(r.NotRestored), len(s.seen))
 	}
-	s.NewText(false, false).Whole("<name1> <name" + strconv.Itoa(maxTold+1) + "> <name" + strconv.Itoa(maxTold+1) + ">")
+	s.NewText(false).Whole("<name1> <name" + strconv.Itoa(maxTold+1) + "> <name" + strconv.Itoa(maxTold+1) + ">")
 	if r := s.Report(); r.Unknown != maxTold+102 || len(s.seen) != maxTold {
 		t.Errorf("again: %d unknown, %d remembered", r.Unknown, len(s.seen))
 	}
@@ -110,7 +110,7 @@ func TestUnknownTokensRememberedHaveABound(t *testing.T) {
 	for i := range maxTold + 100 {
 		text.WriteString("<NAME_" + strconv.Itoa(i+1000) + "> ")
 	}
-	s.NewText(false, false).Whole(text.String())
+	s.NewText(false).Whole(text.String())
 	if r := s.Report(); r.Unknown != maxTold+100 || len(s.seen) != maxTold {
 		t.Errorf("%d unknown, %d remembered", r.Unknown, len(s.seen))
 	}

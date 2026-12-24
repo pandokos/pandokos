@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -251,9 +252,9 @@ func TestStoredAnswersAreJudgedAgainWithoutACall(t *testing.T) {
 	}
 }
 
-// The caps are of the two runs together: a run of the second corpus keeps its own directory, counts what the first
-// one spent, and does not start without its ledger.
-func TestTheCapsHoldOverBothRuns(t *testing.T) {
+// The caps are of the runs together: a run of a later corpus keeps its own directory, counts what the others
+// spent, and does not start without the ledgers of those before it.
+func TestTheCapsHoldOverTheRuns(t *testing.T) {
 	root := t.TempDir()
 	env := map[string]string{"LIVE_CORPUS": "2", "ANTHROPIC_API_KEY": "key-" + strings.Repeat("a", 12),
 		"OPENAI_API_KEY": "key-" + strings.Repeat("o", 12), "PRICE_ANTHROPIC": "0.10 0.50", "PRICE_OPENAI": "0.10 0.50",
@@ -263,8 +264,8 @@ func TestTheCapsHoldOverBothRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	earlier := filepath.Join(root, "local", "live", "spend.jsonl")
-	if s.dir != filepath.Join(root, "local", "live2") || s.other != earlier {
-		t.Fatalf("%s %s", s.dir, s.other)
+	if s.dir != filepath.Join(root, "local", "live2") || len(s.others) != 2 || s.others[0] != earlier {
+		t.Fatalf("%s %s", s.dir, s.others)
 	}
 	if _, err := newRun(s); err == nil || !strings.Contains(err.Error(), earlier) {
 		t.Fatalf("a second run without the ledger of the first: %v", err)
@@ -287,10 +288,32 @@ func TestTheCapsHoldOverBothRuns(t *testing.T) {
 		t.Errorf("over the two ledgers: %v", err)
 	}
 	r.close()
-	// The first run counts the second one too, once it has spent.
+	// The third counts both, and needs both.
+	env["LIVE_CORPUS"] = "3"
+	third, err := settingsFrom(environment(env), root)
+	if err != nil || third.dir != filepath.Join(root, "local", "live3") {
+		t.Fatalf("%s %v", third.dir, err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, "spend.jsonl"), []byte(`{"provider":"anthropic","dollars":0.25}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r, err = newRun(third); err != nil {
+		t.Fatal(err)
+	}
+	if a := r.ledgers[Anthropic].Spent(); math.Abs(a-0.5671) > 1e-9 {
+		t.Errorf("spent before the third: %v", a)
+	}
+	r.close()
+	if err := os.Remove(filepath.Join(s.dir, "spend.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newRun(third); err == nil || !strings.Contains(err.Error(), "live2") {
+		t.Fatalf("a third run without the ledger of the second: %v", err)
+	}
+	// The first run counts the later ones too, once they have spent.
 	delete(env, "LIVE_CORPUS")
 	s, err = settingsFrom(environment(env), root)
-	if err != nil || s.dir != filepath.Dir(earlier) || s.other != filepath.Join(root, "local", "live2", "spend.jsonl") {
-		t.Fatalf("%s %s %v", s.dir, s.other, err)
+	if err != nil || s.dir != filepath.Dir(earlier) || s.others[0] != filepath.Join(root, "local", "live2", "spend.jsonl") {
+		t.Fatalf("%s %s %v", s.dir, s.others, err)
 	}
 }
