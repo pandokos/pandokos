@@ -87,8 +87,9 @@ var Outputs = []OutputRow{
 	{OutTenantExport, "OutTenantExport", "the tenant export", "the identifier of the tenant", LeakSent, split, ""},
 	{OutDeclarative, "OutDeclarative", "a declarative export by a caller that may not read a content, the output of apply and of a plan",
 		"the name of a service account", LeakSent, split, ""},
+	// The text export is not built yet: the row has no suite until it is.
 	{OutTextExport, "OutTextExport", "the text export, in mode all and in mode marked", "a token", LeakSent, "", "H2"},
-	{OutProvider, "OutProvider", "what the provider receives from a protected account, in both modes", "a token", LeakSent, "", "H2"},
+	{OutProvider, "OutProvider", "what the provider receives from a protected account, in both modes", "a token", LeakSent, split, ""},
 	{OutErrors, "OutErrors", "error answers of every listener", "a request identifier", LeakWritten, split, ""},
 	{OutColumns, "OutColumns", "every column of every table, as text and as bytes", "a request identifier", LeakSent, split, ""},
 	{OutDumps, "OutDumps", "the logical dump, the physical backup and the write-ahead log", "a table of the module", LeakSent, "test/drill", ""},
