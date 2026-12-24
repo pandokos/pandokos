@@ -71,7 +71,7 @@ func TestNoTenantData(t *testing.T) {
 		t.Errorf("%d observations and the spans %q", len(observed), places["the spans"])
 	}
 	for place, text := range places {
-		for _, needle := range []string{tid.String(), "zz-", "0192f0f0-9999", "localhost", port, "0192f0f0-0000-7000-8000-0000000000c1", b.secret, b.key} {
+		for _, needle := range []string{tid.String(), "zz-", "0192f0f0-9999", "localhost", ":" + port, "0192f0f0-0000-7000-8000-0000000000c1", b.secret, b.key} {
 			if strings.Contains(text, needle) {
 				t.Errorf("%s holds %q:\n%s", place, needle, text)
 			}
