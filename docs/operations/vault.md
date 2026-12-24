@@ -111,6 +111,12 @@ fingerprint made with a lost key can never be matched again, and prints how many
 again its numbers start from 1: **a text that still holds old tokens of that name must not be restored under it**, since
 an old number can now mean a new value.
 
+**The policies of pseudonymization.** The patterns, the terms and the allowed values of a policy are sealed in the same
+way. The script marks the policies whose content is lost, and prints how many. **Every model call under such a policy is
+refused** with `503 protection_unavailable`, since what it had to protect is not known, until the tenant writes the policy
+again with its whole content (`pandokos pseudonymization policy apply --file`, which needs `weaken`: the old content
+cannot be compared). Bindings and exemptions stay. Keep the documents of the policies outside Pandokos.
+
 Inference keys, platform keys, passwords and sessions are stored as hashes and need no key: they come back with
 the database and are never entered again. Secrets that are files of the configuration (database passwords, the
 OIDC client secret, the key service's token) are the operator's and are in no backup of Pandokos.
@@ -133,7 +139,7 @@ Procedure after the loss of the key file:
    product, so record it in your own log. Run for every lost version; run again it changes nothing. For the vault of
    pseudonymization see above.
 3. `pandokos kek generate --out ...` a new key, mount it and start `serve`.
-4. Tell the tenants: they register their credentials again and make each new one the default of its provider
+4. Tell the tenants: they write their policies of pseudonymization again (see above), register their credentials again and make each new one the default of its provider
    (`pandokos credential set-default ID`): the revoked credential stays the default, and until another is chosen
    every call to that provider is answered with `409 no_credential`. The owner of each destination runs
    `pandokos event-destination rotate-secret`, gives the receiver the new secret and enables the destination;
