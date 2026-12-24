@@ -88,7 +88,7 @@ func startServerKeys(t *testing.T, providers map[string]string, targets map[stri
 		Catalogue:     testutil.StaticCatalogue(providers, targets),
 		Credentials:   testutil.StaticCredentials(secrets),
 		Egress:        testutil.TestGuard(t),
-		Pseudonymizer: testutil.NoPseudonymizer{},
+		Pseudonymizer: newProtection(t),
 		Recorder:      rec,
 		Tracer:        tp,
 	})
