@@ -392,6 +392,7 @@ S-13 and 16.4, not here; this table writes them down so that the canary expects 
 | 17 | `/healthz` and `/readyz` | the scenario |
 | 18 | What the key service receives | the requests the fake keeps (`transittest/server.go:220`) |
 | 19 | The goroutine dump of a process that gets `SIGQUIT` | the failures below |
+| 20 | An export with the vault but for its files of values (P-2) and of scopes (names, P-7, searched for personal values apart): the other files, both outputs of the command, a refusal of the operation (added 2026-12-24) | the command; the administration API |
 
 **Why row 13 restores.** A row over about 2 kB is compressed by PostgreSQL in its files and in the write-ahead
 log: a search of the raw bytes finds a short control and misses a long value. The raw search of today

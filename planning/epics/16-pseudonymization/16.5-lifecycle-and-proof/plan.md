@@ -233,13 +233,25 @@ open point on the export says "decided: on request (16.5, §6.2)", and nothing e
 **Written by part E for `pseudonymization.md`**, which 16.4 was changing. Add to section 9, "What erasure does, and
 does not", as it is here:
 
-> - **The vault is not in the tenant export.** Texts that hold tokens can be read only while the tenant exists: restore
->   them with `restoreTexts` before a deletion ([export guide](tenant-export.md)).
+> - **The vault is in the tenant export only on request.** Without `--with vault`, texts that hold tokens can be read
+>   only while the tenant exists: restore them with `restoreTexts` before a deletion, or take the export with the vault
+>   ([export guide](tenant-export.md#the-vault-on-request)). An export with the vault is a copy in clear that no erasure
+>   reaches.
 > - **A restored backup undoes the erasures made after it.** Erase again, from the list that your application keeps of
 >   the erasures it asked for: the audit rows say when and in which scope, not who or what
 >   ([backup and restore guide](backup-and-restore.md#5-after-a-restore)).
 > - The key-encryption key version protects the values as it protects the credentials: a backup opens no value of the
 >   vault once the version that wrapped its data key is destroyed.
+
+**Written by part C2 for `pseudonymization.md`**, for the same reason. Add where the operations and the permissions
+are listed, as it is here:
+
+> - `exportVaultValues` (`POST .../pseudonymization/values/export`, permission `pseudonymization:export`, `owner` and
+>   `tenant-admin` only) returns every token of the chosen scopes, or of all, with its value in clear, for the export of
+>   a tenant ([export guide](tenant-export.md#the-vault-on-request)). It is audited before the values leave
+>   (`pseudonymization.export`, tokens and counts), is not a use of an entry, and has no command of its own.
+
+Also: the counts "twelve operations" and "three permissions" of that document become thirteen and four.
 
 ## Part L — Verification and the closing run (an agent that wrote none of the parts)
 
