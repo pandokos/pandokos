@@ -14,9 +14,11 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// TestPseudonymizationDocument is T-R178: the tag and its owner, twelve operations, 305 in all; every request body
-// of the tag is marked as carrying values; none takes an Idempotency-Key; the only path parameter is the tenant and
-// the only query parameters are limit and cursor, so that no value of a person is ever in an address.
+// TestPseudonymizationDocument is T-R178 and T-R183: the tag and its owner, twelve operations of the vault and nine
+// of the policies, 314 in all. Of the twelve, every request body is marked as carrying values and the only path
+// parameter is the tenant. Of the nine, the body with a content is marked, and a path has no parameter but the tenant,
+// a policy and a service account. No operation takes an Idempotency-Key and the only query parameters are limit and
+// cursor, so that no value of a person, and no name of a scope, is ever in an address.
 func TestPseudonymizationDocument(t *testing.T) {
 	var doc struct {
 		Tags []struct {
@@ -49,6 +51,12 @@ func TestPseudonymizationDocument(t *testing.T) {
 		"registerPeople": "post /people/register", "removePeople": "post /people/remove", "eraseValues": "post /erase",
 		"retireScope": "post /scopes/retire", "configureScope": "post /scopes/configure", "describeScope": "post /scopes/describe",
 		"listScopes": "get /scopes", "getPseudonymizationSettings": "get /settings", "updatePseudonymizationSettings": "patch /settings",
+	}
+	policies := map[string]string{
+		"listPolicies": "get /policies", "getPolicy": "get /policies/{policy}", "putPolicy": "put /policies/{policy}",
+		"deletePolicy": "delete /policies/{policy}", "getPolicyContent": "get /policies/{policy}/content",
+		"listPolicyBindings": "get /bindings", "getAccountPolicy": "get /accounts/{service_account}",
+		"setAccountPolicy": "put /accounts/{service_account}", "clearAccountPolicy": "delete /accounts/{service_account}",
 	}
 	type parameter struct {
 		Ref  string `yaml:"$ref"`
@@ -97,7 +105,7 @@ func TestPseudonymizationDocument(t *testing.T) {
 				switch {
 				case strings.EqualFold(p.Name, "Idempotency-Key"):
 					t.Errorf("%s takes an Idempotency-Key", op.ID)
-				case p.In == "path" && p.Name != "tenant", p.In == "query" && p.Name != "limit" && p.Name != "cursor", p.In != "path" && p.In != "query":
+				case p.In == "path" && p.Name != "tenant" && (policies[op.ID] == "" || p.Name != "policy" && p.Name != "service_account"), p.In == "query" && p.Name != "limit" && p.Name != "cursor", p.In != "path" && p.In != "query":
 					t.Errorf("%s has the parameter %s in %s", op.ID, p.Name, p.In)
 				}
 			}
@@ -118,11 +126,15 @@ func TestPseudonymizationDocument(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if !s.Values {
+				// Of the policies, the body that writes a content is the one that carries values.
+				if !s.Values && (policies[op.ID] == "" || op.ID == "putPolicy") {
 					t.Errorf("the body of %s is not marked x-pandokos-values", op.ID)
 				}
 			}
 		}
+	}
+	for id, at := range policies {
+		want[id] = at
 	}
 	for id, at := range want {
 		if got[id] != at {
@@ -132,8 +144,8 @@ func TestPseudonymizationDocument(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("the tag has %d operations, want %d", len(got), len(want))
 	}
-	if total != 305 {
-		t.Errorf("the document has %d operations, want 305", total)
+	if total != 314 {
+		t.Errorf("the document has %d operations, want 314", total)
 	}
 }
 

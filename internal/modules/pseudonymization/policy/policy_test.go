@@ -74,6 +74,8 @@ func TestValidation(t *testing.T) {
 		{"name too long", func(p *policy.Policy) { p.Name = strings.Repeat("a", 64) }, []string{"name: must be 1 to 63 lower-case letters, digits and hyphens, with no hyphen at either end"}},
 		{"description", func(p *policy.Policy) { p.Description = strings.Repeat("\u00e8", 500) }, nil},
 		{"description too long", func(p *policy.Policy) { p.Description = strings.Repeat("a", 501) }, []string{"description: is longer than 500 characters"}},
+		{"description with a control character", func(p *policy.Policy) { p.Description = "two\nlines" }, []string{"description: holds a control character"}},
+		{"name with a control character", func(p *policy.Policy) { p.Name = "main\x00" }, []string{"name: holds a control character"}},
 		{"a kind that is none", func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Other} }, []string{"kinds: is not one of email, phone, tax_code, iban, card, vat, name, address"}},
 		{"address without name", func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Address} }, []string{"kinds: address needs name"}},
 		{"ordinary words", func(p *policy.Policy) { p.OrdinaryWords = "never" }, []string{"ordinary_words: is not one of second_sign, always"}},

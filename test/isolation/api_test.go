@@ -195,6 +195,17 @@ func (w *apiWorld) newConsentConnection(t *testing.T, s side, started bool) stri
 	return name
 }
 
+// newPolicy makes a policy of the side that is not the default, and returns its name.
+func (w *apiWorld) newPolicy(t *testing.T, s side) string {
+	t.Helper()
+	name := apitest.UniqueName("policy")
+	r := w.api.Do(t, "PUT", "/v1/tenants/"+s.tenant.ID+"/pseudonymization/policies/"+name, s.adminKey, map[string]any{"kinds": []string{"email"}}, nil)
+	if r.Status != 200 {
+		t.Fatalf("a policy: %d %q", r.Status, r.Problem())
+	}
+	return name
+}
+
 func (s side) params() apitest.Params {
 	return apitest.Params{Tenant: s.tenant.ID, ServiceAccount: s.sa.ID, VirtualKey: s.key.Key.ID, PlatformKey: "pabcdefghijklmnop", Credential: s.cred.ID,
 		Provider: s.provider, Endpoint: s.endpoint, Model: s.model, PriceVersion: s.priceVersion, PriceImport: s.priceImport,
@@ -236,6 +247,10 @@ func (w *apiWorld) fresh(t *testing.T, s side, op adminapi.Operation) apitest.Pa
 				t.Fatalf("a scope for %s: %d %q", op.ID, r.Status, r.Problem())
 			}
 		}
+	}
+	// The operations on a policy that is there get one of their own: a deletion leaves the others.
+	if strings.Contains(op.Path, "{policy}") && op.ID != "putPolicy" {
+		p.PseudonymizationPolicy = w.newPolicy(t, s)
 	}
 	// The operations on a connection get one of their own: a removal leaves the others.
 	switch {
@@ -562,6 +577,7 @@ func scopeOf(t *testing.T, op adminapi.Operation) authz.Scope {
 func TestCrossTenantIndistinguishable(t *testing.T) {
 	t.Parallel()
 	w := newAPIWorld(t)
+	theirPolicy := w.newPolicy(t, w.b)
 	rows := w.api.SnapshotTenant(t, w.b.tenant.ID)
 	checked := 0
 	for _, op := range apiOperations() {
@@ -633,12 +649,14 @@ func TestCrossTenantIndistinguishable(t *testing.T) {
 		// A second parameter: in A's own tenant, B's resource against a missing one.
 		if strings.Contains(op.Path, "{service_account}") || strings.Contains(op.Path, "{credential}") || (strings.Contains(op.Path, "{key}") && !strings.HasPrefix(op.Path, "/v1/platform-keys")) ||
 			strings.Contains(op.Path, "{mapping}") || (strings.Contains(op.Path, "{issuer}") && strings.HasPrefix(op.Path, "/v1/tenants/")) ||
-			(strings.Contains(op.Path, "{rule}") && strings.HasPrefix(op.Path, "/v1/tenants/")) || strings.Contains(op.Path, "{price}") || strings.Contains(op.Path, "{destination}") {
+			(strings.Contains(op.Path, "{rule}") && strings.HasPrefix(op.Path, "/v1/tenants/")) || strings.Contains(op.Path, "{price}") || strings.Contains(op.Path, "{destination}") ||
+			strings.Contains(op.Path, "{policy}") && op.ID != "putPolicy" { // a put of the name of B's policy makes one of A
 			real, missing := w.a.params(), w.a.params()
 			real.ServiceAccount, real.VirtualKey, real.Credential = w.b.sa.ID, w.b.key.Key.ID, w.b.cred.ID
 			real.TokenIssuer, real.SubjectMapping, real.LimitRule, real.TenantPrice, real.Destination = w.b.tokenIssuer, w.b.mapping, w.b.limitRule, w.b.tenantPrice, w.b.destination
 			missing.ServiceAccount, missing.VirtualKey, missing.Credential = randomUUID(t, w), randomKeyID(t), randomUUID(t, w)
 			missing.TokenIssuer, missing.SubjectMapping, missing.LimitRule, missing.TenantPrice, missing.Destination = randomUUID(t, w), randomUUID(t, w), randomUUID(t, w), randomUUID(t, w), randomUUID(t, w)
+			real.PseudonymizationPolicy, missing.PseudonymizationPolicy = theirPolicy, apitest.UniqueName("policy")
 			cr, cm := apitest.CallFor(t, op, real), apitest.CallFor(t, op, missing)
 			r1 := w.api.Do(t, cr.Method, cr.Path, w.a.adminKey, cr.Body, nil)
 			r2 := w.api.Do(t, cm.Method, cm.Path, w.a.adminKey, cm.Body, nil)
@@ -830,8 +848,8 @@ func TestKeyOfOneTenantCannotAddressAnother(t *testing.T) {
 		}
 		n++
 	}
-	if n != 112 {
-		t.Errorf("%d tenant operations, want 112 (the twelve of pseudonymization, and the list of the records of calls of sprint 15.4, the two of the consent and the list of OAuth applications of sprint 15.3, the seven of sprint 15.1 and the 92 below, less the three of a tenant's token issuers that sprint 13.2 removes: 24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
+	if n != 121 {
+		t.Errorf("%d tenant operations, want 121 (the twelve of pseudonymization and the nine of its policies, and the list of the records of calls of sprint 15.4, the two of the consent and the list of OAuth applications of sprint 15.3, the seven of sprint 15.1 and the 92 below, less the three of a tenant's token issuers that sprint 13.2 removes: 24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
 	}
 	if _, err := c.GetTenant(ctx(t), adminapi.GetTenantInput{Tenant: w.b.tenant.ID}); err == nil {
 		t.Error("a tenant key read a tenant")

@@ -56,3 +56,39 @@ func (f *fake) UpdatePseudonymizationSettings(_ context.Context, in adminapi.Upd
 	f.rec("updatePseudonymizationSettings", in)
 	return &adminapi.PseudonymizationSettings{}, nil
 }
+func (f *fake) ListPolicies(_ context.Context, in adminapi.ListPoliciesInput) (*adminapi.PseudonymizationPolicyList, error) {
+	f.rec("listPolicies", in)
+	return &adminapi.PseudonymizationPolicyList{}, nil
+}
+func (f *fake) GetPolicy(_ context.Context, in adminapi.GetPolicyInput) (*adminapi.PseudonymizationPolicy, error) {
+	f.rec("getPolicy", in)
+	return &adminapi.PseudonymizationPolicy{}, nil
+}
+func (f *fake) GetPolicyContent(_ context.Context, in adminapi.GetPolicyContentInput) (*adminapi.PseudonymizationPolicyContent, error) {
+	f.rec("getPolicyContent", in)
+	return &adminapi.PseudonymizationPolicyContent{}, nil
+}
+func (f *fake) PutPolicy(_ context.Context, in adminapi.PutPolicyInput) (*adminapi.PseudonymizationPolicy, error) {
+	f.rec("putPolicy", in)
+	return &adminapi.PseudonymizationPolicy{}, nil
+}
+func (f *fake) DeletePolicy(_ context.Context, in adminapi.DeletePolicyInput) (*adminapi.NoContent, error) {
+	f.rec("deletePolicy", in)
+	return &adminapi.NoContent{}, nil
+}
+func (f *fake) ListPolicyBindings(_ context.Context, in adminapi.ListPolicyBindingsInput) (*adminapi.PseudonymizationBindingList, error) {
+	f.rec("listPolicyBindings", in)
+	return &adminapi.PseudonymizationBindingList{}, nil
+}
+func (f *fake) GetAccountPolicy(_ context.Context, in adminapi.GetAccountPolicyInput) (*adminapi.AccountPolicy, error) {
+	f.rec("getAccountPolicy", in)
+	return &adminapi.AccountPolicy{}, nil
+}
+func (f *fake) SetAccountPolicy(_ context.Context, in adminapi.SetAccountPolicyInput) (*adminapi.AccountPolicy, error) {
+	f.rec("setAccountPolicy", in)
+	return &adminapi.AccountPolicy{}, nil
+}
+func (f *fake) ClearAccountPolicy(_ context.Context, in adminapi.ClearAccountPolicyInput) (*adminapi.NoContent, error) {
+	f.rec("clearAccountPolicy", in)
+	return &adminapi.NoContent{}, nil
+}

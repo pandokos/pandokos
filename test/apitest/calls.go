@@ -54,7 +54,8 @@ type Params struct {
 	OrganizationMapping   string // {mapping} of an organization
 	OrganizationUser      string // {user} of an organization
 
-	PseudonymizationScope string // the scope of an erasure and of a retirement, in the body; "a-scope" when empty
+	PseudonymizationScope  string // the scope of an erasure and of a retirement, in the body; "a-scope" when empty
+	PseudonymizationPolicy string // {policy}; "a-policy" when empty
 }
 
 // NoOrganization is the {organization} of a call whose Params name none: a well-formed name that no organization has.
@@ -351,6 +352,12 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"scope": "a-scope"}
 	case "updatePseudonymizationSettings":
 		body = map[string]any{}
+	// The operations on the policies and the bindings. A write that lowers no protection: no default, and no name.
+	case "listPolicies", "listPolicyBindings", "getPolicy", "getPolicyContent", "deletePolicy", "getAccountPolicy", "clearAccountPolicy":
+	case "putPolicy":
+		body = map[string]any{"kinds": []string{"email"}}
+	case "setAccountPolicy":
+		body = map[string]any{"exempt": true}
 	case "createConnection":
 		body = map[string]any{"name": UniqueName("conn"), "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}
 	case "updateConnection":
@@ -378,6 +385,7 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	path = strings.ReplaceAll(path, "{connection}", orDefault(p.Connection, NoConnection))
 	path = strings.ReplaceAll(path, "{name}", NoApplication)
 	path = strings.ReplaceAll(path, "{service_account}", p.ServiceAccount)
+	path = strings.ReplaceAll(path, "{policy}", orDefault(p.PseudonymizationPolicy, "a-policy"))
 	path = strings.ReplaceAll(path, "{provider}", p.Provider)
 	path = strings.ReplaceAll(path, "{endpoint}", p.Endpoint)
 	path = strings.ReplaceAll(path, "{model}", p.Model)

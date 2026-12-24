@@ -211,3 +211,9 @@ var identityMutations = map[string]bool{
 	"disableOrganizationTenantCredential": true, "revokeOrganizationTenantCredential": true,
 	"disableOrganizationTenantConnection": true, "revokeOrganizationTenantConnection": true,
 }
+
+// The changes of the policies of pseudonymization and of their bindings are audited, and undone when the audit
+// record cannot be written, in the tests of the module (T-2003, test/pseudonymization).
+var policyMutations = map[string]bool{
+	"putPolicy": true, "deletePolicy": true, "setAccountPolicy": true, "clearAccountPolicy": true,
+}
