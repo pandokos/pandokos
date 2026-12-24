@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -92,14 +93,34 @@ func (s *Session) shownBare(t token.Token) (scope.Shown, bool) {
 	if s.said == nil {
 		s.said = map[scope.Ref]bool{}
 		for _, text := range s.texts {
-			for _, span := range token.ScanBare(text, s.near) {
-				for _, w := range span.Token.Words {
-					s.said[scope.RefOf(w)] = true
-				}
-			}
+			s.say(text)
 		}
 	}
 	return value, !s.said[scope.RefOf(t.Words[0])]
+}
+
+// say notes the words without brackets of a text of the request, read as an answer is.
+func (s *Session) say(text string) {
+	note := func(part string) {
+		for _, span := range token.ScanBare(part, s.near) {
+			for _, w := range span.Token.Words {
+				s.said[scope.RefOf(w)] = true
+			}
+		}
+	}
+	view, err := jsontext.Decode(text, false)
+	if err != nil {
+		note(text)
+		return
+	}
+	decoded := view.Text()
+	if view.Plain() {
+		note(decoded)
+		return
+	}
+	for _, leaf := range view.Leaves() {
+		note(decoded[leaf.Start:leaf.End])
+	}
 }
 
 // barely reports whether text, the end of a piece, can still become a word that was issued.
@@ -209,7 +230,7 @@ type Text struct {
 	state   int
 	held    []byte // of a document: all of it; of prose: what can still be a token, or half an escape
 	miss    []byte // of prose: what was written from the last '<', while it can end as a near miss
-	inWord  bool   // of prose: the last character written goes on into a word
+	before  string // of prose: the end of what was written, to know whether a word goes on
 	grammar jsonPrefix
 }
 
@@ -352,14 +373,18 @@ func (t *Text) prose(piece string, final bool) string {
 	}
 	var out strings.Builder
 	written, watched := 0, 0 // how far the text is copied to out, and searched for near misses
-	// inWord reports whether what stands before i goes on into a word. An escape ends at escaped.
-	escaped, letter := 0, t.inWord
-	inWord := func(i int) bool {
-		if i == escaped {
-			return letter
+	// before is the end of what stands before i. What ends at escaped was an escape or a token, and stands for as.
+	escaped, as := 0, t.before
+	before := func(i int) string {
+		switch {
+		case i == escaped:
+			return as
+		case i < utf8.UTFMax && escaped == 0:
+			return t.before + text[:i]
 		}
-		return token.InWord(text[:i])
+		return text[max(escaped, i-utf8.UTFMax):i]
 	}
+	wrote := func(i int) { t.before = last(before(i)) }
 	for i := 0; ; {
 		next := nextStart(text, i)
 		if next < 0 {
@@ -371,15 +396,23 @@ func (t *Text) prose(piece string, final bool) string {
 			for end < len(text) && inBare(text[end]) {
 				end++
 			}
-			if t.echo || inWord(i) {
+			if t.echo || token.InWord(before(i)) {
 				i = end
 				continue
 			}
 			found, length, open := token.Bare(text[i:], final)
+			if after := i + length; length > 0 && after < len(text) && text[after] == '\\' {
+				_, n := unit(text[after:])
+				open = n == 0 && !final
+				if n > 0 && token.InWord(meaning(text[after:after+n])) {
+					i = end
+					continue
+				}
+			}
 			if open {
 				if t.session.barely(text[i:]) {
 					t.watch(text[watched:i])
-					t.inWord = false
+					wrote(i)
 					return t.hold(&out, text, written, i)
 				}
 				break
@@ -390,8 +423,9 @@ func (t *Text) prose(piece string, final bool) string {
 			}
 			t.watch(text[watched:i])
 			watched = i
-			// Between angle brackets it is part of a token that was altered, which is left whole.
-			if value, ok := t.session.shownBare(found); ok && len(t.miss) == 0 {
+			// Between the brackets of a token that was altered it is a part of it, which is left whole.
+			altered := len(t.miss) > 0 && token.NearStart(string(t.miss), t.session.near)
+			if value, ok := t.session.shownBare(found); ok && !altered {
 				t.session.count(found, text[i:i+length], bare)
 				out.WriteString(text[written:i])
 				out.WriteString(value.Text)
@@ -406,13 +440,12 @@ func (t *Text) prose(piece string, final bool) string {
 				break
 			}
 			t.watch(text[watched:i])
-			t.inWord = inWord(i)
+			wrote(i)
 			return t.hold(&out, text, written, i)
 		}
 		if c != '<' {
+			escaped, as = i+n, meaning(text[i:i+n])
 			i += n
-			// An escape \uXXXX that is no ASCII is taken for a letter, as most are.
-			escaped, letter = i, n == 6 && c == opaque || token.InWord(string(rune(c)))
 			continue
 		}
 		t.watch(text[watched:i]) // first, so that what is left is listed in the order of the text
@@ -421,17 +454,19 @@ func (t *Text) prose(piece string, final bool) string {
 		if length > 0 {
 			i += length
 			written, watched = i, i
+			escaped, as = i, ">"
 			t.miss = t.miss[:0]
 			continue
 		}
 		if open && !final {
-			t.inWord = inWord(i)
+			wrote(i)
 			return t.hold(&out, text, written, i)
 		}
 		i += n
+		escaped, as = i, "<"
 	}
 	t.watch(text[watched:])
-	t.inWord = inWord(len(text))
+	wrote(len(text))
 	if final {
 		t.miss = t.miss[:0]
 	}
@@ -457,8 +492,8 @@ func (t *Text) watch(written string) {
 			i = next
 		}
 		c, n := unit(written[i:])
-		if n == 0 { // half an escape at the end of the text
-			return
+		if n == 0 { // a backslash that begins no escape, since what can still be one is held
+			c, n = '\\', 1
 		}
 		switch {
 		case c == '<':
@@ -565,18 +600,25 @@ func nextStart(s string, from int) int {
 
 // nextSpecial is the first place from from that holds a '<' or a backslash, -1 when there is none.
 func nextSpecial(s string, from int) int {
-	i := strings.IndexByte(s[from:], '<')
-	before := s[from:]
-	if i >= 0 {
-		before = before[:i]
+	if i := strings.IndexAny(s[from:], `<\`); i >= 0 {
+		return from + i
 	}
-	if j := strings.IndexByte(before, '\\'); j >= 0 {
-		return from + j
+	return -1
+}
+
+// last is the end of s that holds its last character.
+func last(s string) string { return strings.Clone(s[max(0, len(s)-utf8.UTFMax):]) }
+
+// meaning is the character that an escape, as unit reads one, stands for: a space for one that is none of a word.
+func meaning(escape string) string {
+	if len(escape) != len(`\u0000`) {
+		return " "
 	}
-	if i < 0 {
-		return -1
+	r, err := strconv.ParseUint(escape[2:], 16, 32)
+	if err != nil {
+		return " "
 	}
-	return from + i
+	return string(rune(r))
 }
 
 // opaque stands for a character that is in no token.

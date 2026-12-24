@@ -150,7 +150,8 @@ Name words that a model writes in one pair of brackets without their person (`<N
 when the call issued every one of them ([the forms that are read](pseudonymization.md#restore)).
 
 **A token without its brackets** (`SURNAME_3`) is restored too, in prose and in the arguments of a tool, when the call
-issued it and it stands alone: not inside a longer word or number, nor between angle brackets with something else. If a
+issued it and it stands alone: not inside a longer word or number, nor in a token that the model altered (`<NAME_2 PHONE_1>`), which
+is left whole. If a
 text of your request already holds `SURNAME_3` written so, as a placeholder of a form or a name in a program, that word
 is yours and is left where the answer says it, with no report. Definitions of tools and schemas are not looked at for
 this: do not name a field there as a token is written.
@@ -160,7 +161,7 @@ this: do not name a field there as a token is written.
 - **reasoning** (`thinking`, `reasoning` items): you see tokens in it. It is sent back to the provider as it is;
 - **positions** (citations, annotations, log probabilities): they are positions in the text with tokens;
 - an error answer of the provider, which passes as it came and may quote tokens;
-- a token without its brackets that a text of your request holds in the same form (see below).
+- a token without its brackets that a text of your request holds in the same form (see above).
 
 ## 5. Errors
 

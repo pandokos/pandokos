@@ -93,22 +93,32 @@ func wordStart(s string, i int) (w Word, end int, open bool) {
 // or the word goes on. open says that text ends inside what can still be one: with final it has no more to come.
 func Bare(text string, final bool) (t Token, end int, open bool) {
 	if !final {
-		if _, _, open := wordStart(text, 0); open {
+		if _, end, open := wordStart(text, 0); open || end >= 0 && !utf8.FullRuneInString(text[end:]) {
 			return Token{}, 0, true
 		}
 	}
 	w, end, ok := word(text, 0)
-	if !ok || inWordAfter(text, end) || end < len(text) && !utf8.FullRuneInString(text[end:]) {
+	if !ok || inWordAfter(text, end) {
 		return Token{}, 0, false
 	}
 	return asToken(w), end, false
 }
 
-// InWord reports whether what is written after s goes on a word or a number that s ends with. A character cut in two
-// is taken for a letter.
-func InWord(s string) bool {
-	r, size := utf8.DecodeLastRuneInString(s)
-	return inWordBefore(s, len(s)) || r == utf8.RuneError && size == 1
+// InWord reports whether what is written after s goes on a word or a number that s ends with.
+func InWord(s string) bool { return inWordBefore(s, len(s)) }
+
+// NearStart reports whether s, which starts with '<', starts as a near miss does, or holds nothing else yet.
+func NearStart(s string, near func(label string) bool) bool {
+	i := spaces(s, 1)
+	j := i
+	for j < len(s) && letter(s[j]) {
+		j++
+	}
+	k := j
+	if k < len(s) && strings.IndexByte(" _:-", s[k]) >= 0 {
+		k++
+	}
+	return i == len(s) || j > i && k < len(s) && digit(s[k]) && near(strings.ToUpper(s[i:j]))
 }
 
 // LabelLike reports whether s starts with a reserved label, or with the start of one when nothing follows it.

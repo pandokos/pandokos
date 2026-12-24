@@ -22,7 +22,12 @@ func TestBareInProse(t *testing.T) {
 		{"COGNOME_61 COGNOME_9 COGNOME_06 COGNOME_ COGNOME cognome_6 PERSONA_5 TELEFONO_6",
 			"COGNOME_61 COGNOME_9 COGNOME_06 COGNOME_ COGNOME cognome_6 PERSONA_5 TELEFONO_6"},
 		{"MIO_COGNOME_6 COGNOME_6a COGNOME_6_ xCOGNOME_6 èCOGNOME_6 COGNOME_6è 1COGNOME_6", "MIO_COGNOME_6 COGNOME_6a COGNOME_6_ xCOGNOME_6 èCOGNOME_6 COGNOME_6è 1COGNOME_6"},
-		{`\u00e8COGNOME_6 \u0041COGNOME_6`, `\u00e8COGNOME_6 \u0041COGNOME_6`},
+		{`\u00e8COGNOME_6 \u0041COGNOME_6 COGNOME_6\u00e8 COGNOME_6\u0061`, `\u00e8COGNOME_6 \u0041COGNOME_6 COGNOME_6\u00e8 COGNOME_6\u0061`},
+		{`\u201cCOGNOME_6\u201d COGNOME_6\n`, `\u201cQuantobelli\u201d Quantobelli\n`},
+		{`\u003cCOGNOME_6\u003eNOME_5 <COGNOME_6>NOME_5`, "QuantobelliZelmira QuantobelliZelmira"},
+		{"“COGNOME_6”, COGNOME_6… e COGNOME_6😀", "“Quantobelli”, Quantobelli… e Quantobelli😀"},
+		// A '<' that starts no token takes nothing with it.
+		{"se x < 10 allora COGNOME_6 paga, NOME_5 <- COGNOME_6", "se x < 10 allora Quantobelli paga, Zelmira <- Quantobelli"},
 		// What stands between angle brackets is one token, altered, and is left whole.
 		{"<NOME_5 TELEFONO_2> <COGNOME_6: x> <NOME_5 COGNOME_9>", "<NOME_5 TELEFONO_2> <COGNOME_6: x> <NOME_5 COGNOME_9>"},
 	} {
@@ -73,5 +78,68 @@ func TestBareHoldsLittle(t *testing.T) {
 	}
 	if got, _ := newSession(nil).NewText(false).Feed("NOME"); got != "NOME" {
 		t.Error("a call that issued nothing holds text")
+	}
+}
+
+// Texts of what makes a word go on, cut at every byte, give what they give whole, and the same report.
+func TestBareInPiecesAsWhole(t *testing.T) {
+	parts := []string{"COGNOME_6", "NOME_5", "NOME_", "COGN", "TELEFONO_2", "<COGNOME_6>", "<NOME_5 COGNOME_6>", "<NOME_5 TELEFONO_2>",
+		"<", ">", " ", "1", "a", "B", "_", "è", "“", "…", "😀", "\xe2", "\u0301", `\`, `\n`, `\u00e8`, `\u201c`, `\u003c`, `\u003e`, `\u00`, `\C`, ":", "{", `"`}
+	random := rand.New(rand.NewPCG(9, 10))
+	for range 60_000 {
+		var b strings.Builder
+		for range random.IntN(9) {
+			b.WriteString(parts[random.IntN(len(parts))])
+		}
+		in := b.String()
+		whole, cut := joinedSession(), joinedSession()
+		want := whole.NewText(false).Whole(in)
+		if got := inPieces(t, cut.NewText(false), in, random); got != want {
+			t.Fatalf("%q in pieces gives %q, whole %q", in, got, want)
+		}
+		if w, c := whole.Report(), cut.Report(); w.Bare != c.Bare || w.Restored != c.Restored {
+			t.Fatalf("%q in pieces: %+v, whole %+v", in, c, w)
+		}
+	}
+}
+
+// A backslash is not half an escape where none begins: no near miss that the answer never wrote is told.
+func TestNoNearMissWithoutItsBackslash(t *testing.T) {
+	for _, in := range []string{`<\COGNOME_6 x>`, `<\TELEFONO_2COGNOME_>`} {
+		for _, cut := range []int{0, 3} {
+			s := joinedSession()
+			x := s.NewText(false)
+			_, _ = x.Feed(in[:cut])
+			_, _ = x.Feed(in[cut:])
+			x.End()
+			if r := s.Report(); len(r.NotRestored) != 0 {
+				t.Errorf("%q cut at %d tells %q", in, cut, r.NotRestored)
+			}
+		}
+	}
+}
+
+// The words of the request are read as those of the answer are, inside documents and escapes.
+func TestBareOfTheRequest(t *testing.T) {
+	for in, own := range map[string]bool{
+		"campo COGNOME_6": true, `{"note":"riga\nCOGNOME_6"}`: true, `{"note":"\u201cCOGNOME_6\u201d"}`: true,
+		`{"a":"{\"b\":\"x\\nCOGNOME_6\"}"}`: true, `a\nCOGNOME_6`: true, `{"COGNOME_6":1}`: true,
+		"scrive <COGNOME_6>": false, `{"a":"\u003cCOGNOME_6\u003e"}`: false, "COGNOME_61": false, "": false,
+	} {
+		s := joinedSession()
+		s.texts = []string{in}
+		want := "Quantobelli"
+		if own {
+			want = "COGNOME_6"
+		}
+		for _, form := range []string{"%", `{"a":"%"}`} {
+			if got := s.NewText(false).Whole(strings.Replace(form, "%", "COGNOME_6", 1)); got != strings.Replace(form, "%", want, 1) {
+				t.Errorf("a request with %q: %q", in, got)
+			}
+		}
+	}
+	// A document that repeats the request is the caller's.
+	if got := joinedSession().NewText(true).Whole(`{"a":"COGNOME_6 <COGNOME_6>"}`); got != `{"a":"COGNOME_6 Quantobelli"}` {
+		t.Errorf("an echoed document gives %q", got)
 	}
 }
