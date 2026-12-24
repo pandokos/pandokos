@@ -76,6 +76,14 @@ type Adapter interface {
 	ParseRequest(op Operation, body []byte) (Request, error) // wraps ErrInvalidRequest
 	ReadUsage(op Operation, body []byte) (Usage, bool, error)
 	NewStreamReader(op Operation, strip bool) StreamReader
+	// RestoreBody returns a whole answer with its texts restored, every other byte as it came. It fails on a
+	// body that is not JSON.
+	RestoreBody(op Operation, body []byte, newText func(kind TextKind, echo bool) TextRestorer) ([]byte, error)
+	// NewStreamRestorer returns the restorer of a stream, which gives usage the provider's bytes.
+	NewStreamRestorer(op Operation, newText func(kind TextKind, echo bool) TextRestorer, usage StreamReader) StreamRestorer
+	// StreamError is the event that ends a stream that cannot go on. sequence is its number, where events are
+	// numbered.
+	StreamError(op Operation, code ErrorCode, sequence int) []byte
 	// EstimateUsage estimates the usage of a request whose provider reported none.
 	EstimateUsage(op Operation, e Evidence) Usage
 	WriteError(w http.ResponseWriter, code ErrorCode)

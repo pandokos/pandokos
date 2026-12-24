@@ -190,6 +190,15 @@ func (t *Text) End() string {
 	return ""
 }
 
+// Whole restores a text that is there whole, as a whole answer or an event that says a text again holds it:
+// nothing of it is held, so the bound of the held documents is not its own.
+func (t *Text) Whole(text string) string {
+	if rest := strings.TrimLeftFunc(text, unicode.IsSpace); rest != "" && (rest[0] == '{' || rest[0] == '[') {
+		return t.document(text)
+	}
+	return t.prose(text, true)
+}
+
 // document restores a text that was held to its end.
 func (t *Text) document(text string) string {
 	view, err := jsontext.Decode(text, false)
