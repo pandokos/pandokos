@@ -1043,6 +1043,8 @@ Decided:
 | O-51 | The entries of token-shaped input give way past their bound, which is a deletion | the gateway role may `DELETE` entries of kind `text` of its tenant, by a restrictive row policy; no other row |
 | O-52 | No `CHECK` on `usage_record.protection`: a new one would not roll (L-24) | none, and L-24 stays: the writer of the usage record holds the words to the list, with a test (part C7) |
 | O-53 | Whether a protected account needs a scope (decision of the maintainer, 2026-12-24; amends S-4) | required by default: a policy says `scope_required: true` unless it is written with `false`, which is a weakening, also when the policy is made. The direct API names a scope in every call already |
+| O-54 | A call that ends before `Begin` and carries metadata: the gateway cannot know alone whether a policy applies | the port has `MayProtect`, a read of the cached policy with no text; an error counts as "may apply", and the record then holds no metadata |
+| O-55 | The caller's `tracestate` header is in the spans of every account, before any policy is read, as before this epic | unchanged, and said in the guide: it is not text of the call, and a caller must not put personal data in it |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
