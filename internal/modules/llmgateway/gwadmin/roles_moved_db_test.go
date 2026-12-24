@@ -59,7 +59,7 @@ func TestRolesOfTheGatewayAfterTheMove(t *testing.T) {
 			names = append(names, role.Name)
 		}
 		wantNames := []string{"owner", "tenant-admin", "credential-manager", "usage-viewer", "auditor", "developer", "inference", "read-only",
-			"platform-admin", "platform-auditor", "organization-admin", "organization-auditor", "organization-billing", "connection-user"}
+			"platform-admin", "platform-auditor", "organization-admin", "organization-auditor", "organization-billing", "connection-user", "pseudonymization-user"}
 		if !slices.Equal(names, wantNames) {
 			t.Errorf("listRoles is %v, want %v", names, wantNames)
 		}
