@@ -51,8 +51,15 @@ func plan(sel scope.Selector, states []*scope.State) (plans []scope.Plan, report
 	var keys []scope.Key
 	switch {
 	case len(sel.People) > 0:
+		// Each key once: the scopes of a group often hold the same values, and each scope reads them all.
+		seen := map[scope.Key]bool{}
 		for _, st := range states {
-			keys = append(keys, st.Keys(sel)...)
+			for _, k := range st.Keys(sel) {
+				if !seen[k] {
+					seen[k] = true
+					keys = append(keys, k)
+				}
+			}
 		}
 	case len(sel.Tokens) > 0:
 		keys = states[0].Keys(sel)

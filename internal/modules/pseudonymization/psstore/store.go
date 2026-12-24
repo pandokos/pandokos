@@ -38,6 +38,8 @@ var (
 	ErrNotFound = errors.New("psstore: no such scope")
 	// ErrTenantLimit is a tenant that holds its maximum number of scopes.
 	ErrTenantLimit = errors.New("psstore: the tenant holds its maximum number of scopes")
+	// ErrGroupLimit is a retirement that would make a group of more than MaxGroup scopes.
+	ErrGroupLimit = errors.New("psstore: the group would hold too many scopes")
 	// ErrInvalidState is a change that the state of the scope or of the settings does not allow.
 	ErrInvalidState = errors.New("psstore: not allowed in this state")
 	// ErrIntegrity is a stored value that does not open, or that is not the value of the row that holds it.

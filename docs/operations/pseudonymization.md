@@ -347,7 +347,8 @@ The error names the scope to use:
 
 So a program must change the name it sends. **To carry a kept history** (protected texts you stored) to the successor:
 restore each text under the retired name, then protect the result under the successor. Do it once. A chain is never
-longer than one: retiring the successor moves those retired into it to the new one.
+longer than one: retiring the successor moves those retired into it to the new one. A group, the successor and those
+retired into it, holds at most 1,000 scopes: a `retire` that would pass that is refused with `409 scope_limit_reached`.
 
 ## 9. Erasure
 
@@ -420,6 +421,7 @@ for one tenant is about 300 to 500 a second, and less on a busy server.
 | People of a call; names of a person; values of one kind of a person, and `others` | 100; 16; 16 and 32 | `400 invalid_request` |
 | Documents inside strings | 4 levels | `422 json_not_preserved` |
 | Entries of a scope (without `TEXT`); people of a scope | 10,000; 1,000 | `409 scope_limit_reached` |
+| Scopes of a group: a scope and those retired into it | 1,000 | `409 scope_limit_reached` on `retire` |
 | `TEXT` entries of a scope | 1,000: the oldest give way, never one of the call | none |
 | Different token-shaped parts of a call that become `TEXT` | 500 | `400 invalid_request` |
 | A number | 999,999 | `409 scope_limit_reached` |

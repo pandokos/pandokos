@@ -656,6 +656,7 @@ gets them through a custom role, which is a decision the tenant takes knowingly.
 | People of a call; names of a person; values of a person for each kind | 100; 16; 16 (`others` 32) | `400 invalid_request` |
 | Documents inside strings | 4 levels | `422 json_not_preserved` |
 | Entries of a scope, without those of kind `text`; people of a scope | 10,000; 1,000 | `409 scope_limit_reached` |
+| Scopes of a group: the successor and those retired into it | 1,000 | `409 scope_limit_reached` on `retire` (§8.2) |
 | Entries of kind `text` of a scope | 1,000; the oldest give way (§5.4) | none |
 | Different token-shaped parts of a call that become `<TEXT_n>` | 500 | `400 invalid_request`, field `texts` |
 | A number | 999,999 | `409 scope_limit_reached` |
@@ -930,6 +931,10 @@ The maintainer delegated these and reads them at the end.
   holds a backslash is read once more decoded (`"riga\\nMario"`). The recognizer and the rules read the decoded text
   alone: a value the scope does not know yet may lose its first letter there. The rule of the ordinary words holds in
   both readings.
+- **A group holds at most 1,000 scopes.** `erase` and `retire` lock and change the whole group in one transaction,
+  which has 30 s: with no bound a group could grow until it could not be erased. `retire` counts the group that results,
+  under the locks. Measured on a shared 4 vCPU machine: erasing a person declared in each of 1,000 small scopes takes
+  8 s. The bound is on the number of scopes, not on what they hold.
 - **Tokens without brackets**: an unknown label, a token in brackets and a label inside a longer word do not count.
   A person token with a word that is not known is unknown as a whole. `Restored` counts occurrences.
 - **Words.** Particles in a row join the word that follows, one at the end joins the word before, a hyphen does not divide.
