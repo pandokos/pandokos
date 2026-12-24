@@ -1,0 +1,852 @@
+---
+id: SPRINT-16.4
+title: Inside the gateway
+epic: EPIC-16
+release: v0.7
+status: todo
+design: proposed 2026-12-24
+---
+
+# Sprint 16.4 — Inside the gateway
+
+- Epic: [16 — Pseudonymization](../epic.md), section 16.4
+- Implementation plan: [plan.md](plan.md)
+- Decided already and not reopened here: the accepted
+  [pseudonymization proposal](../../../proposals/pseudonymization-high-level-design.md), S-1 to S-15. This sprint
+  builds S-1 (the port), S-8 (what is analysed), S-9 (restoring), S-14 (`analyse`), S-15 (the export) and the part
+  of S-4 that concerns a call (the scope header, tokens for one call). "S-n" refers to the proposal; "§n" alone to
+  this document; "16.2 §n" and "16.3 §n" to the designs of those sprints.
+- What exists: sprints 16.1 to 16.3 (the recognizer, the vault, the direct API, detection and policies). The code of
+  16.3 was still being reviewed while this was written; §4 counts on commit `f4d83ab`.
+- Risk class: **high** (a mistake sends personal data to a provider in clear, or changes the answer of a model for
+  every protected caller; new code on the path of every stream).
+- Records it follows: ADR 0015 and 0055 (telemetry), 0020 (the error contract), 0039 (the usage record), 0060
+  (roles), 0065 (the audit chain), 0088 (modules), 0102 to 0104. It writes **ADR 0105**, "The Pseudonymizer port
+  and the restoration of answers", and **ADR 0106**, "The text of protected calls over OTLP".
+- **The sprint is delivered in two halves**, each a pull request that can be released alone (§2): **16.4a, the
+  pseudonymized call**, and **16.4b, the export of its text**. The epic allows it. 16.4a is about 4,100 lines of Go
+  and SQL without tests; one pull request with the export would be too large to review.
+- **X-5 passed** (§10): the stream rewriter was tried before this design, on the recorded streams of both
+  families, and the design of §6.8 to §6.11 is the one that was tried.
+- **Open points** (§13): O-1 to O-4 change an accepted decision or let personal data pass. They are listed with a
+  recommendation and **not applied**. O-5 to O-8 are details and are decided here.
+
+## 1. Outcome
+
+A service account that has a policy calls a model through the gateway, as before. The request leaves with tokens
+in place of the personal values; the answer comes back with the values in place of the tokens, also when it is a
+stream. The caller changes nothing but, if it wants its tokens to last, one header that names the scope.
+
+A call that needs protection and cannot have it is refused with a stable code and nothing is forwarded. An account
+without a policy is served exactly as today, byte for byte.
+
+With the second half, a tenant can have the text of its protected calls, with tokens, sent to a trace viewer of
+its own.
+
+## 2. Scope
+
+### In scope, first half (16.4a)
+
+- The port `gateway.Pseudonymizer` and its two implementations: the one of the module (`psgateway`) and the one
+  that does nothing.
+- For each family, where the text of a request and of an answer is (`chat.completions`, `responses`,
+  `embeddings`, `messages`, `messages.count_tokens`).
+- Protection of the request; the scope header; tokens for one call; `analyse: marked`; `scope_required`; content
+  that cannot be read; exempt models and accounts.
+- Restoring answers: whole answers and streams.
+- Five error codes, in the form of each family, before the first byte and after it.
+- The usage record and the audit of a protected call; metrics; logs.
+- Migrations 0042 (the module) and 0043 (the usage record).
+
+### In scope, second half (16.4b)
+
+- The export of the text of protected calls over OTLP (§6.17): the setting, its audit, the queue, the spans.
+- Migration 0044.
+
+### Not in scope, and said so that nobody looks for it
+
+- **Retries and fallback to another provider.** The gateway has none today (§4). §6.5 fixes the rule that the
+  first of them must follow, and a test holds it.
+- **A response cache and idempotency keys.** The gateway has neither (§4). §6.5 says what the first of them must
+  do.
+- **Batches, files, audio, images, moderation, fine-tuning, the assistants and vector store routes.** The gateway
+  routes none of them (§4): they answer `endpoint_not_supported` to every caller, protected or not. §6.3 holds the
+  table and the test that fails when a route is added without a row.
+- **Positions reported by a provider** (citations, annotations, log probabilities) are of the text with tokens
+  (S-9): a documented limit.
+- **A shared cache of the recognizer's answers** across replicas (O-7).
+
+## 3. Requirements and use cases
+
+| Requirement | What this sprint does for it |
+|---|---|
+| PSN-06 | the port; one vault read for each request with a scope, none without; without the module, accounts with a policy are refused |
+| PSN-07 | streams restored event by event; tool arguments; only the tokens issued for the call; altered tokens left and reported; spaces next to the brackets |
+| PSN-09 | no value in logs, traces, metrics, usage, errors, audit; the restoration audited with the tokens; the usage record counts the protected values |
+| PSN-13 | five codes; nothing forwarded; no setting that continues in clear |
+| PSN-15 | content that cannot be read is refused unless the policy allows it |
+| PSN-17 | `analyse: all` and `marked` |
+| PSN-18 | the export (16.4b) |
+| KRN-05 | the port is declared by the gateway; `cmd/pandokos` connects it; neither module imports the other |
+
+Use case UC-23 is complete with 16.4a.
+
+## 4. What exists, counted on the code
+
+Counted on commit `f4d83ab`. Paths are under `internal/modules/llmgateway` unless they start otherwise.
+
+**The path of a call.** `gateway/handler.go:286` `ServeHTTP` runs: route (`:296`), authentication and authorization
+(`:299`), the body (`:305`-`:325`, `st.requestBytes` at `:325`), `ParseRequest` (`:328`, the model and the stream
+flag, nothing else), the catalogue (`:338`), the limits (`:355`), the credential (`:360`-`:376`), `Prepare`
+(`:382`), the proxy (`:395`). **Protection goes between `:376` and `:382`**: one new step.
+
+**The answer.** `gateway/proxy.go:100` `modifyResponse` chooses a wrapper of the body at `:125`-`:139`:
+`streamBody` for an event stream (`gateway/body.go:67`), `teeBody` for JSON (`body.go:142`, it copies at most
+4 MiB while it forwards), `countBody` for the rest. `streamBody.Read` (`body.go:88`) already has a mode that
+writes what a reader returns instead of what came (`strip`, `:89`-`:118`): **restoring is a third reader in that
+mode**. When the reader panics the bytes are forwarded as they came (`body.go:102`-`:105`): right for a reader
+that only looks, wrong for one that holds text (§6.11).
+
+**What a family knows.** `family/adapter.go:45` `Request` (model, stream, output bound, `Prepare`), `:57`
+`StreamReader` (`Filter`, `Flush`, the usage), `:68` `Adapter`. `family/sse/sse.go` cuts events out of chunks of
+any size, at most 1 MiB an event. `family/jsonbody.go` reads the members of an object and replaces one without
+touching the others. **No family knows where the text is**: that is new in every family.
+
+**Routes.** `family/openai/route.go:10`-`:16` and `family/anthropic/route.go:10`-`:14`: five operations. Any other
+path is `endpoint_not_supported`. `responses` with `background: true` is refused for everybody
+(`family/openai/request.go:151`).
+
+**What the gateway does not have.** No retry and no fallback: one `proxy.ServeHTTP` (`handler.go:395`). No
+response cache and no idempotency key: `grep -ri idempot internal/modules/llmgateway` finds nothing in the
+gateway (`internal/kernel/idem` is of the administration API).
+
+**Headers.** To the provider only the names of `RequestHeaders` pass (`gateway/proxy.go:82`,
+`family/openai/route.go:53`): a header `X-Pandokos-*` of the caller is never forwarded, and `Accept-Encoding` is
+not passed, so the provider's answer is never compressed when it reaches the wrappers. To the caller only the
+allowed names (`proxy.go:115`-`:120`).
+
+**Errors.** `family/family.go:137`-`:152`: sixteen codes, each with a status and a message, written in the form of
+the family by `Handler.fail` (`handler.go:256`). After the first byte the gateway writes no error today: it
+aborts the connection.
+
+**The usage record.** `usage/record.go:38`: about 30 fields, no content. A column added to it touches `usage/record.go`,
+`ledger/rows.go`, `queries/`, `gwadmin/usage.go`, `api/openapi/admin.v1.yaml`, the event schema
+`docs/reference/events/usage.recorded.v1.schema.json`, `test/isolation/spec.go` and the documents that describe
+the record (counted by following the last column added, `limit_state`: 30 files name it, 13 of them code or
+contracts).
+
+**Audit from the gateway role.** The role cannot insert into the audit chain. Two functions with the rights of
+their owner exist for it: the failures of authentication (`resolver/failures.go`) and the first unlimited call of a
+tenant in a day (`resolver/unlimited.go`). The restoration follows the first, the exempt model the second.
+
+**The module** (`internal/modules/pseudonymization`). What 16.4 calls, all of it existing:
+`psstore.AppliedPolicy` (`psstore/policy.go:253`), `policy.Exempts` (`policy/policy.go:134`), `detect.Pipeline`
+(`detect/scan.go:48`, `detect/pipeline.go:66` and `:96`), `psstore.Read` (`psstore/read.go:235`),
+`scope.State.Protect` (`scope/protect.go:37`), `psstore.Write` (`psstore/write.go:123`), `jsontext`, `token`. The
+flow to follow is the one of the direct API, `psadmin/protect.go`. **The gateway role has no privilege on the
+tables of the module** (`migrations/sql/0040_pseudonymization.sql:222`, `0041_…:99`): migration 0042 grants them.
+
+**Wiring.** `cmd/pandokos/serve_gateway.go:183` gives the gateway its ports; the port of this sprint is one more
+line there, and its adapter is beside `cmd/pandokos/serve_pseudonymization.go:30`. `internal/composition/composition.go:22` lists the modules.
+
+**Impact of 16.4a, by place.** 1 step and 9 fields of `reqState` in `gateway/handler.go`; 1 branch and 1 wrapper
+in `gateway/proxy.go` and `gateway/body.go`; 3 methods on `family.Adapter` and their two implementations (about
+1,500 lines: the text maps and the stream restorers); 5 codes in `family/family.go`; 5 columns of the usage record
+in the 13 places above; 1 new package `psgateway` (about 900 lines); 1 function in `token` (the prefix test);
+2 migrations; 1 line of wiring; 9 metrics.
+
+## 5. Repository layout
+
+```text
+internal/modules/llmgateway/
+  gateway/ports.go            + Pseudonymizer, Protection; the implementation that does nothing
+  gateway/protect.go          new: the step, the headers, the outcome
+  gateway/restore.go          new: restoreBody (whole answers), the restoring mode of streamBody
+  family/text.go              new: Text, TextKind, TextRestorer, the walk of a JSON value "all but structure"
+  family/openai/text.go       new: request texts and answer texts of chat.completions, responses, embeddings
+  family/openai/restore.go    new: the stream restorers of chat.completions and responses
+  family/anthropic/text.go    new
+  family/anthropic/restore.go new
+internal/modules/pseudonymization/
+  psgateway/                  new: the port's implementation: policy, markers, protect, the restorer of a text
+  token/prefix.go             new: Viable, the test "can still become a token"
+  migrations/sql/0042_pseudonymization_gateway.sql
+  migrations/sql/0044_pseudonymization_export.sql      (16.4b)
+  psexport/                   new (16.4b)
+internal/modules/llmgateway/migrations/sql/0043_usage_protection.sql
+cmd/pandokos/serve_pseudonymization.go   + the adapter between the port and psgateway
+experiments/pseudonymization/x5/   the prototype of §10: a module of its own, not part of the product
+```
+
+## 6. Architecture
+
+### 6.1 Who knows what
+
+Two things are kept apart, because each already has its owner.
+
+- **A family knows the wire**: which strings of a body are text, which are structure, how the pieces of a stream
+  belong to a text, how to write an event. It knows nothing of tokens.
+- **The module knows what to do with a text**: find the values, give tokens, and turn tokens back. It knows
+  nothing of a provider.
+
+The port is the line between them:
+
+```go
+// gateway/ports.go
+type Pseudonymizer interface {
+    // Begin decides how a call is treated and, when it is protected, protects its texts. An error is a refusal:
+    // it carries one of the five codes and never a text.
+    Begin(ctx context.Context, c ProtectedCall) (Protection, error)
+}
+
+type ProtectedCall struct {
+    Principal       authz.Principal
+    RequestID       string
+    Provider, Model string        // what the call resolved to in the catalogue, never what the caller wrote
+    Operation       string
+    Scope, Marker   string        // the two headers; "" when absent
+    Texts           []family.Text // the texts of the request, in the order of the body
+    Unreadable      int           // parts that cannot be read (images, audio, files)
+    KeptAtProvider  bool          // previous_response_id or conversation
+    Stream          bool
+}
+
+type Protection interface {
+    State() ProtectionState                  // none, protected, exempt_account, exempt_model
+    Texts() []string                         // the request texts to send, same number and order; nil when not protected
+    NewText(kind family.TextKind) family.TextRestorer // nil when not protected
+    End(ctx context.Context, delivered bool) (ProtectionReport, error) // writes the audit row; called once
+}
+
+// family/text.go
+type TextRestorer interface {
+    Feed(piece string) (string, error) // what can be written now; an error when too much is held (§6.8)
+    End() string                       // what was held
+}
+```
+
+**Neither module imports the other** (KRN-05). `psgateway` has types of its own for a call and a text, made of
+strings; the adapter between them and the port is about 80 lines in `cmd/pandokos`, where the credential
+broker's is.
+
+`family.Text` is one string of the body with its kind (`prose`, or `document` for the arguments of a tool and
+the input of a tool written as an object) and its place, so that the family can write the protected text back.
+The implementation that does nothing answers `none` to every call: it is what a build without the module, and a
+test of the gateway alone, use.
+
+### 6.2 The decision for a call
+
+`Begin` reads the policy of the account (`psstore.AppliedPolicy`, cached by tenant and version as 16.3 §6.20
+asks) and answers in this order. The first row that matches wins.
+
+| # | Condition | Result |
+|---|---|---|
+| 1 | the account has no policy and the tenant no default | `none`: the call is as today |
+| 2 | the account is exempt | `exempt_account`: as today, recorded (§6.14) |
+| 3 | the policy exempts the model: `policy.Exempts(Provider, Model)` on **what the catalogue resolved** | `exempt_model`: as today, recorded and audited (§6.14) |
+| 4 | the operation has no row in the table of §6.3 | refused, `content_not_protectable` |
+| 5 | `KeptAtProvider` | refused, `content_not_protectable` |
+| 6 | `Unreadable > 0` and the policy says `unreadable: refuse` | refused, `content_not_protectable` |
+| 7 | `scope_required` and no scope header; or `embeddings` and no scope header | refused, `scope_required` |
+| 8 | `analyse: marked`, and no marker header or no marked part | refused, `content_not_protectable` |
+| 9 | otherwise | `protected` |
+
+Rows 2 and 3 come before the refusals on purpose: an exempt call is not looked at, so it cannot be refused for
+what it holds. Row 3 compares the provider and the name of the model the call was resolved to, never the string
+the caller wrote: an alias cannot reach an exempt model's treatment, and a caller cannot claim it.
+
+Without the module (`Pseudonymizer` nil in the composition) the gateway cannot know whether an account has a
+policy. PSN-06 asks that such accounts be refused: the implementation that does nothing is used **only when the
+tables of the module do not exist in the database** (the build has no module); a build with the module whose
+store cannot be read refuses (§8).
+
+### 6.3 Every route that carries text
+
+| Operation | Text in the request | Text in the answer | Treatment under a policy |
+|---|---|---|---|
+| `chat.completions` | messages, tool results, tool arguments in the history | content, refusal, tool arguments | protected and restored |
+| `responses` | `instructions`, `input` (text, function outputs, arguments in the history) | output text, arguments; each in up to four places | protected and restored; `previous_response_id`, `conversation` and `background` refused |
+| `embeddings` | `input` | none (numbers) | protected with a scope; refused without (S-8) |
+| `messages` | `system`, messages, tool results, tool inputs in the history | text blocks, tool inputs | protected and restored |
+| `messages.count_tokens` | as `messages` | none (a number) | protected: the count is of what would be sent |
+| any other path | | | not routed: `endpoint_not_supported` for every caller |
+
+The table is data in `gateway/protect.go` (`treatments`). **A test walks `gateway.Routes()` and fails when an
+operation has no row** (T-2031): a route added later cannot pass in clear by being forgotten. A row can say
+`refuse`; it cannot say "as today".
+
+### 6.4 What is text in a request
+
+S-8 decides: **every string of the body is text unless it is known to be structure.** The walk of
+`family/text.go` visits the whole JSON value and each family gives the list of what is structure:
+
+- the names of members; `model`, `role`, `type`, `name`, `id`, and every identifier (`tool_call_id`,
+  `tool_use_id`, `call_id`, `user`, `previous_response_id`, …);
+- the definitions of tools and their schemas (`tools`, `functions`, `response_format`, `text.format`), and
+  `metadata`;
+- reasoning: blocks of type `thinking`, `redacted_thinking`, `reasoning`, and the members `signature` and
+  `encrypted_content`, whole and in either direction (S-8);
+- parts that cannot be read: `image_url`, `input_image`, `image`, `input_audio`, `audio`, `file`, `input_file`,
+  `document` with a source that is not text. They are counted in `Unreadable`, and a part of a type the family
+  does not know is counted there too: an unknown part is not read as structure.
+
+A string that is the arguments of a tool (`function.arguments`, `arguments` of a `function_call` item) and an
+`input` written as an object are of kind `document`: `jsontext` protects the strings inside them, keys excluded,
+and keeps the document valid (16.2).
+
+The protected text is written back with `<` and `>` as they are (`family.EncodeString` must not escape them:
+T-2023); the proposal measured that models copy the token better so.
+
+**`analyse: marked`** (S-14). The marker header carries the code. In each text the parts between
+`<<pandokos:CODE:protect>>` and `<<pandokos:CODE:end>>` are the texts given to the module; the rest is not looked
+at. The markers are removed from what is sent. A marker with another code, or with none, is ordinary text. A
+`protect` without its `end`, or the reverse, refuses the call (`content_not_protectable`): half a mark is a
+mistake, as a call with no mark is. Parts that cannot be read are not refused in `marked`: what is not marked is
+the caller's (S-14).
+
+### 6.5 The protected body, made once
+
+`Begin` returns the texts; the family writes them into the body; `Prepare` then does what it does today. **The
+protected body is made once for a call and is the only body the call has from there on**: the clear body is
+dropped from `reqState` before the proxy is called (T-2036). So:
+
+- a retry, or a fallback to another provider, when the gateway gets one, sends these same bytes; an exempt model
+  as the second target does not turn the body back to clear. The rule is held by the absence of the clear body,
+  not by care;
+- a response cache, when the gateway gets one, must key on the protected body and store the answer before it is
+  restored; with tokens for one call (§6.6) the key is stable for equal requests, and the stored answer holds no
+  value;
+- an idempotency key, when the gateway gets one, is of the request as the caller sent it and must not be stored
+  with the body.
+
+**Limits and price.** The reservation is taken before protection (S-8: protection comes after the limits, so a
+caller over its limits costs no detection), on the bytes the caller sent. The settlement and the price are of the
+figures the provider reports, which are of the protected body. When the provider reports none, the estimate is of
+the bytes **sent** (`reqState.sentBytes`, new; `gateway/estimate.go` reads it). The usage record's
+`request_bytes` stays what the caller sent, as today. `count_tokens` answers the count of the protected body:
+what a call would be charged.
+
+### 6.6 The scope of a call
+
+The header `X-Pandokos-Scope` names the scope (16.2: 1 to 128 characters of the scope's alphabet; a bad name is
+`invalid_request`). It is not forwarded (§4), not logged, not in the usage record, not in a span.
+
+- **With a scope**: one read of the vault (`psstore.Read`: the scope, its values and its people), detection, then
+  one write if there are new values (`psstore.Write`, with the lock of 16.2). A scope that was retired is
+  followed to its successor, as the direct API does: new values go to the successor.
+- **Without**: a state in memory, empty at the start of the call and dropped at its end (16.2 §11). No vault
+  query (PSN-06). Numbers follow the order of appearance.
+
+**Only the tokens issued for the call are restored** (PSN-07): `Begin` keeps the table token → value of the
+tokens it wrote into this request. The answer needs no second query, and a token of the same scope that this
+request did not hold is not restored: a caller gets back only values it sent in this same call.
+
+**Stable tokens and the provider's prompt cache.** A provider reuses its cache when the beginning of a request is
+byte for byte the beginning of an earlier one. With a scope the same value has the same token for the life of the
+scope. Without, numbers follow the order of appearance, so a history that only grows gives the same numbers to
+what was there. Detection is a function of the text, the policy and the known values, so the same text gives the
+same tokens. One exception is accepted by S-8: a name found only at the fifth message is from then on replaced in
+the first four too, and the cache is lost once. Reasoning blocks are never touched, so their signatures hold.
+**Argued and tested without a provider (T-2038); not measured against one**, because no model may be called from
+this design. Part F of the plan measures it when a key is available, and records the result.
+
+### 6.7 How long, how much
+
+A call's protection has three bounds. Each is a refusal, never a call in clear.
+
+| Bound | Default | Over it |
+|---|---|---|
+| time of `Begin`, the wait for the scope's lock and the recognizer included (`pseudonymization.gateway.protect_timeout`, 1 s to 120 s) | **20 s** | `protection_unavailable`, reason `timeout` |
+| analysed characters of one call (`…max_characters`, at most 2,000,000) and texts (4,096) | **400,000** | `protection_limit`, reason `text` |
+| new values that one call adds to a scope (`…max_new_values`) | **500** | `protection_limit`, reason `new_values`; nothing is written |
+| protections of one tenant running at once in a process (`…max_concurrent`) | **16** | `protection_unavailable`, reason `busy`, `Retry-After: 1` |
+
+Why these. The recognizer reads about 2,000 characters of prose a second and 500 to 700 of text full of codes
+(16.1 §13): **the time of a call is the time of its new text.** A chat message costs 72 to 134 ms at the 95th
+percentile; a new document of 30,000 characters costs about 15 s once. So the recognizer's answers are kept in
+memory (64 MiB, `…recognizer_cache`): key, a keyed hash of the text, the policy version and the recognizer's
+version, made with a key drawn at start; value, the positions and labels found, never a character of the text.
+The history of a conversation is then read from memory and only the new message goes to the recognizer. 20 s
+lets a first long document pass and bounds a scope of hostile shape, which 16.2 measured at seconds: such a call
+is refused at the bound, and the fourth row keeps one tenant from holding the recognizer for the others. A scope
+at its limits adds about 105 ms (16.2).
+
+A scope that is full (10,000 entries, 16.2) refuses with `protection_limit`, reason `scope_full`; the remedy is to
+retire it into a successor. The cap on new values closes R-11 of 16.3: a caller cannot fill a scope in one call,
+and filling it in twenty is visible in the metric M103.
+
+### 6.8 Restoring a text
+
+One type restores a text in pieces, whatever the family (`psgateway`, tried in X-5 as `block`):
+
+- **Prose.** Each piece is searched for tokens. What is written at once is everything up to the last `<` that
+  can still become a token (`token.Viable`, new: the prefix form of the reading that `token.Scan` does). **At
+  most one token is held: 120 characters**, and one escape. When the text ends, what is held is written as it is.
+- **A document** (tool arguments; an answer declared as JSON; any text that starts as an object or an array, S-13):
+  held whole while it can still be JSON, and restored when it ends with `jsontext`, so a value with a quote or a
+  new line is written as JSON and the arguments stay valid. From the byte that rules JSON out, the text is prose
+  and what was held is written. Held text is bounded: **1 MiB for a call**; over it the call ends with an error
+  (§6.11) and the arguments are not delivered with tokens in them, because a caller would execute them.
+- **Inside a document only**, a token without its brackets is accepted (`token.ScanBare`), when the word was
+  issued for this call and stands alone. The proposal measured one model that dropped the brackets of 0.8% of the
+  tokens in arguments, and none lost with this rule. In prose the brackets are required.
+- **A token is replaced when every word of it was issued for this call.** `<PERSON_n>` alone names nobody and is
+  never restored; an unknown or altered token stays as it is. Both are counted and reported (§6.12).
+- **A text is restored once**: a value that looks like a token is not read again (16.2).
+- **The same result as the direct API.** For a whole text the restorer gives what `scope.Restore` gives, the
+  tokens written with JSON escapes inside the text included (`jsontext` reads them once, 16.2). The escapes of
+  the wire are the family's: it decodes a piece before the restorer and encodes what comes back.
+- **Reasoning is never restored** (S-8): the caller sees tokens in the thinking of a model. Documented.
+
+### 6.9 Whole answers
+
+For an answer that is JSON and status 200, `restoreBody` (new, in place of `teeBody` when the call is protected)
+reads the whole body, at most 16 MiB, restores each text with the family's map of the answer and writes it with a
+new `Content-Length`. The usage is read from the same bytes. The audit row is written before the first byte
+(§6.13), and the header of §6.12 is set. A body over the bound, or that is not JSON, is `restoration_failed`.
+
+An answer that is not 200, or not JSON and not a stream, passes as it came (`countBody`): a provider's error may
+quote the request, and what it quotes are tokens.
+
+### 6.10 Streams
+
+`streamBody` gets a third mode, `restore`: it writes what the family's restorer returns. The restorer (X-5:
+`messages`, `chat`, `responses`) works on whole events, which `sse.Framing` gives it from chunks cut anywhere, and
+changes **only the string that carries a piece of text**; every other byte of an event is written as it came,
+and an event with no text is not touched.
+
+- **State is per text** (S-9): by block index (`messages`); by choice, and by tool call within a choice (`chat`);
+  by item and content index (`responses`). Texts that arrive interleaved do not mix.
+- **The end of a text** is `content_block_stop`; a chunk with a `finish_reason` for its choice, or `[DONE]`; the
+  `.done` event of the text, or `response.completed`. What is still held is written **before** that event: in the
+  same chunk when it carries the last piece, otherwise in one added event of the same shape as a piece. In
+  `responses` the events that follow an added one are renumbered (`sequence_number`).
+- **`responses` says a text again in up to four places** (`output_text.done`, `content_part.done`,
+  `output_item.done`, `response.completed`): each is restored whole. `response.created`, `in_progress` and
+  `completed` also repeat the `instructions` of the request, with tokens: restored too.
+- **Nothing waits for the end of the stream** but a document (§6.8). A piece of a held document is forwarded as
+  an event with an empty piece, so the caller keeps receiving events.
+- **A stream that stops** without its last events (the provider goes away, the output limit): what is held is
+  written, in added events, then the stream ends as it ended.
+
+### 6.11 Errors after the first byte
+
+Three things can fail once bytes were written: held text over its bound; an event over 1 MiB; a panic of the
+restorer. The gateway cannot forward the rest as it came, because text is held. It writes one error event in the
+form of the family (`Adapter.StreamError`, new) and closes:
+
+| Family | The event |
+|---|---|
+| `messages` | `event: error` with `{"type":"error","error":{"type":"api_error","message":…}}` |
+| `chat.completions` | `data: {"error":{"message":…,"type":"server_error","code":"restoration_failed"}}`, and no `[DONE]` |
+| `responses` | `event: error` with `{"type":"error","code":"restoration_failed","message":…,"sequence_number":n}` |
+
+What was already written stays written; it holds only restored text of the caller's own values. The usage record
+has the outcome and the code. Before the first byte every refusal goes through `Handler.fail`, as today.
+
+### 6.12 What the caller is told
+
+| Header | When |
+|---|---|
+| `X-Pandokos-Protection: protected`, `exempt-model` or `exempt-account` | every call of an account with a policy; absent for the others |
+| `X-Pandokos-Tokens-Not-Restored: 2` | an answer that is not a stream, when at least one token was left |
+| `X-Pandokos-Tokens-Not-Restored-List: <NAME_7>, <PERSON_2>` | with it: at most 16 distinct tokens, as written (a token is 120 ASCII characters at most) |
+
+**A stream cannot say it in a header**, which leaves before the text. Decided here (the epic left it to this
+design): the last event of the family that every client reads gets one more member, **only when there is
+something to say**:
+
+```json
+"pandokos": {"tokens_not_restored": 2, "list": ["<NAME_7>", "<PERSON_2>"]}
+```
+
+in `message_delta` (`messages`), in the chunk that carries the usage or else the last `finish_reason`
+(`chat.completions`), in `response.completed` (`responses`). Rejected: a trailer (few clients read one, and
+HTTP/1.1 proxies drop them); an event of a new name (strict clients of `messages` and `responses` fail on an
+unknown event; an unknown member they ignore); a comment line (no SDK shows it). A stream with nothing to report
+has no byte more than its texts need.
+
+### 6.13 The audit of a restoration, counted
+
+PSN-09: a restoration is audited with the tokens, never the values.
+
+**A protected call writes exactly this to the audit chain:**
+
+| Call | Rows |
+|---|---|
+| not protected, or protected and no token restored | **0** |
+| protected, 1 to 200 distinct tokens restored | **1** |
+| more | one for each 200: `ceil(n / 200)` |
+
+A row holds the request identifier, the account, the scope's identifier (none for tokens of one call), the
+operation, and the tokens restored. It is written by `Protection.End` through a function of the module with the
+rights of its owner (`pseudonymization.record_gateway_restoration`, migration 0042), as the failures of
+authentication are.
+
+- **An answer that is not a stream**: the row is written before the first byte. If it cannot be written the
+  answer is not delivered: `restoration_failed`.
+- **A stream**: the row is written when the stream ends, by the goroutine of the request, before the usage
+  record. The values were already delivered: if the row cannot be written, the call is logged, counted (M105) and
+  marked in its usage record (`restoration_audited: false`), which the audit of a period can list. See O-2.
+
+**What it costs.** 16.2 measured the chain of one tenant: one writer 281 rows a second, 3 ms median and 5 ms at
+the 95th percentile; eight writers 451 a second, 13 and 45 ms; thirty-two, 267 ms at the 95th. So:
+
+- a whole answer is delayed by 3 to 5 ms when the tenant is quiet, 13 to 45 ms with eight answers ending at once;
+- a stream is not delayed in what the caller reads: the row is written after the last event;
+- **a tenant can end about 300 to 500 restored calls a second**, and that budget is shared with every other
+  audited operation of the tenant. Over it, the answers that are not streams queue: the wait is bounded at 2 s,
+  then `restoration_failed`. Part A0 measures this on the real path before anything else is built, and its figures
+  replace these.
+
+Protecting writes no audit row: it reveals nothing to anybody. The write of new values is in the usage record's
+count (§6.14) and in the vault's own columns.
+
+### 6.14 Usage, exempt calls, metrics, logs
+
+The usage record gets five columns (migration 0043), none with content:
+
+| Column | Content |
+|---|---|
+| `protection` | `none`, `protected`, `exempt_account`, `exempt_model`, `refused`; null for records of before |
+| `values_protected` | tokens written into the request (PSN-09: usage counts the protected values) |
+| `tokens_restored`, `tokens_not_restored` | of the answer |
+| `restoration_audited` | false only in the case of §6.13 |
+
+**An exempt model** (16.3 R-12). Every such call has `protection: exempt_model` in its usage record, next to the
+provider and the model it resolved to, which the record already holds. And the audit chain gets one row for each
+tenant, account and model in a day, the first time (`pseudonymization.record_exempt_traffic`, in the manner of
+`record_unlimited_traffic`): "this account sent unprotected text to this model today". One row a day and not one a
+call, for the cost of §6.13.
+
+**Metrics** (M100 to M108; labels are closed lists, never a tenant or a scope): calls by protection state;
+refusals by code and reason; time of `Begin`; values protected; tokens restored and left; recognizer cache hits
+and misses; audit rows of restorations and their failures; bytes held at the end of a stream; stream errors after
+the first byte.
+
+**Logs and traces.** The request log gets `protection` and the three counts. No text, no token, no scope name, no
+marker code. The client span gets `pandokos.protection`. The canary test (T-2050) plants values in a request and
+an answer and searches every output of a call for them.
+
+### 6.15 Errors
+
+Five codes join the sixteen of `family/family.go`, each written in the form of the family as the others are.
+
+| Code | Status | When |
+|---|---|---|
+| `scope_required` | 400 | the policy requires a scope, or the operation does, and the header is absent |
+| `content_not_protectable` | 422 | a part that cannot be read; text kept at the provider; `marked` with no mark or half a mark |
+| `protection_limit` | 413 | more text, more new values, or a full scope (§6.7) |
+| `protection_unavailable` | 503, `Retry-After` | the policy store, the vault, the key service or the recognizer cannot answer; the time bound; too many at once |
+| `restoration_failed` | 502 | the answer cannot be restored or its audit row written (§6.9, §6.13); in a stream, §6.11 |
+
+The message of each is fixed text. The reason is a label of the metric and a field of the log, never a value.
+
+### 6.16 The client that goes away
+
+The context of the request ends `Begin` (the recognizer call and the vault transaction are cancelled; a write
+that committed stays: its tokens are valid for the next call). In a stream, the proxy stops reading the provider
+as today; `Protection.End` is called with `delivered: false` and writes the audit row for the tokens that were
+restored into bytes already written. What was held and never written is dropped with the call.
+
+### 6.17 The export of the text (16.4b)
+
+S-15 decides what and when; this section says how.
+
+- **Setting.** Per tenant, in the settings of the module (migration 0044): `export.enabled`, `export.endpoint`
+  (OTLP over HTTP), `export.headers` (sealed, as a secret of the tenant). An organization can set the destination
+  for its tenants. Changing it needs the permission to manage the module and writes an audit row. Off by default.
+- **Condition.** Only a call whose state is `protected`. An exempt call exports nothing (S-15).
+- **What.** Two span events on a span that joins the caller's trace (`traceparent`): the request texts as sent
+  and the answer texts **before** restoring, with their roles. Reasoning, images and files are left out. In
+  `marked`, what the caller left unmarked is there in clear, as the provider saw it (S-15).
+- **Path.** The texts are copied into a queue in memory, bounded per process (16 MiB) and per tenant (2 MiB); a
+  worker sends them. A full queue or a failing destination drops the text and counts it (M110). Nothing of this
+  is on the path of the call: the call copies and returns.
+- **Destination.** Checked by `egress.Guard`, as every outgoing call. It is never the telemetry of the operator:
+  the exporter is another client, built from the tenant's setting alone (T-2071 holds that the two share nothing).
+- **Streams.** The answer text is collected as it passes, bounded at 1 MiB a call; over it the export is cut and
+  says so.
+
+## 7. Security and privacy
+
+| Guarantee | Held by | The test that fails without it |
+|---|---|---|
+| A protected call never leaves in clear | one step, one body (§6.5); every failure is a refusal (§8) | T-2036, T-2044 |
+| A route cannot pass by being forgotten | the table of §6.3 | T-2031 |
+| A part the family does not know is not read as structure | §6.4 | T-2024 |
+| An exempt model is the one the call reached | §6.2 row 3 | T-2029 |
+| Only the tokens of this call are restored | §6.6 | T-2040 |
+| A value never breaks tool arguments | §6.8 | T-2019, T-2046 |
+| Tool arguments are never delivered half restored | §6.8, §6.11 | T-2047 |
+| The restored stream equals the restored whole answer at every cut | §6.10 | T-2041 to T-2045 |
+| The stream is not buffered | §6.8: 120 characters of prose | T-2043 |
+| No value in logs, traces, metrics, usage, errors, audit | §6.14 | T-2050 |
+| The scope name and the marker code are in no output | §6.6 | T-2050 |
+| A restoration is audited with its tokens | §6.13 | T-2052 |
+| The gateway role reads the vault of its tenant only | row security of 16.2, grants of 0042 | T-2055 |
+| The text export never reaches operational telemetry | §6.17 | T-2071 |
+| An account without a policy is served byte for byte as before | §6.2 row 1 | T-2028 |
+
+The gateway process now opens sealed values: it gets an `Unsealer` of the vault's domain (16.2 §11). This widens
+what a compromise of the gateway reaches, from the provider credentials to the vault of every tenant. It is the
+cost of S-1 (in process), accepted with the proposal, and is written in ADR 0105.
+
+## 8. Failure modes
+
+| What fails | The call |
+|---|---|
+| the policy cannot be read (database) | `protection_unavailable`. Never `none`: not knowing is not "no policy" |
+| the vault cannot be read or written; the scope's lock is not had in time | `protection_unavailable` |
+| the key service cannot open the data key | `protection_unavailable` |
+| the recognizer is away or slow, and the policy protects a kind it finds | `protection_unavailable`. A policy with no such kind does not call it |
+| the recognizer cache is lost (restart) | slower calls; nothing else |
+| the audit row of a restoration cannot be written | §6.13 |
+| the provider answers an error | passed as today; the usage record says `protected` |
+| the provider's stream stops | §6.10; the outcome as today |
+| the export destination is down | the text is lost and counted (§6.17) |
+| a replica of the previous release is still running (rolling upgrade) | it does not know the port: migration 0042 adds no policy by itself, and an account gets a binding only from an operator. The guide says: upgrade every replica, then bind (§9) |
+
+## 9. Upgrade
+
+Migrations 0042 to 0044 only add (grants, two columns of the policy with defaults `all` and `false`, two
+functions, five nullable columns of the usage record, the export settings). The previous release reads and
+writes the same rows. The one hazard is the last row of §8: **a tenant that already has policies from 16.3 and
+calls through a replica of the old release is not protected by it.** 16.3 could bind policies before the gateway
+knew them; the release note of v0.7 and the guide say that the gateway's replicas are upgraded first and accounts
+are bound after. Nothing in the code holds that order: see O-4.
+
+## 10. X-5: can streams be rewritten?
+
+Run before this design, as the epic asks. The prototype is `experiments/pseudonymization/x5` (Go, standard
+library, a module of its own; `go run . -streams ../streams`). It is the design of §6.8, §6.10: the three
+restorers, the text in pieces, the document held.
+
+**Pass criterion**: what a client reads of the restored stream equals the same answer restored whole, at every
+cut. The whole answer is restored by code written apart (an expression for the token, no pieces).
+
+| Check | Cases | Cuts | Result |
+|---|---|---|---|
+| the 38 recorded streams: 958,516 bytes, 3,005 events, 47 texts and arguments, 276 tokens (16 `messages`, 11 `chat`, 11 `responses`) | 38 | | pass |
+| the same, cut in two at every byte, and one byte at a time | 38 | 958,516 | pass |
+| written with `\u003c`, with every character as `\uXXXX`, with CRLF; cut at every byte | 114 | 2,532,687 | pass |
+| each of the 35 different texts cut in two at every character, in each protocol; then one character a piece | 34,491 | 1,441,851 | pass |
+| each text ended at every character, with the last events of the stream and without | 51,264 | | pass |
+| four texts at once (two choices, a text and two tool calls; four blocks; four items), pieces as recorded, 400 orders | 2,400 | 783,275 | pass |
+| the brackets of the tokens written as escapes inside the text, cut at every character | 33,072 | | pass |
+| values with a quote, a backslash, a new line, and values written as tokens | 25,632 | | pass |
+| random texts made of the parts of tokens, escapes and JSON, in random pieces, against the whole | 2,000,000 | | pass |
+| what is held; a megabyte of the worst texts | 44 | | pass |
+
+A cut at every byte is run so: the stream is restored event by event, and for every byte of every event a copy of
+the rewriter as it was before the event takes the event in two chunks; it must write the same bytes and be left
+in the same state as with the event whole. One cut in 257 is also run from the first byte to the last. Two
+cores, about six minutes.
+
+What it showed, and what the design took from it:
+
+- **Prose holds little.** 27 bytes at most on the recordings, 42 on the random texts. §6.8 states the bound, one
+  token.
+- **Arguments are short** (S-9 left the choice to this design): the longest recorded is 228 bytes. Holding them
+  whole costs nothing and is the only way to write a value as JSON without knowing where in a string a piece
+  ends. Hence D-5.
+- **The end of a text needs an event of its own** in 18 of 38 streams: the provider's last piece has left when
+  the event that closes the text arrives. Hence the added event of §6.10, and the renumbering in `responses`.
+- **1,948 of 3,005 events change**: a piece of text, or in `responses` the number. An event with no text is byte
+  for byte.
+- **A chunk that carries the last piece and the end of its choice** exists in the protocol `chat` though not in
+  the recordings: the made-up streams have it, and the restorer puts the held end in the same chunk.
+- **The prototype reads the held end again at every piece**: a megabyte of the worst text (a bracket and 118
+  spaces, again and again, a byte at a time) takes 9 to 10 s; a megabyte of plain text, 0.17 s. The product keeps the
+  state of the reading between pieces (`token.Viable` as a small machine); T-2043 measures it.
+
+**Result: pass.** Zero failures in 2,147,093 cases and 5,716,329 cuts. The first run found two mistakes, both
+of the check and not of the rewriter (it compared an empty slice with a missing one, and did not expect the
+renumbering).
+
+Not covered by X-5: the bare token of §6.8 (the recorded streams hold none); documents nested in strings and
+numbers written back as numbers (`jsontext` of 16.2 does them and has its own tests); the member of §6.12; a
+provider's stream that is not valid SSE.
+
+## 11. Performance
+
+| What | Budget | Measured where |
+|---|---|---|
+| a call of an account without a policy | no query and no allocation more than today: the policy answer is cached | T-2028, benchmark of part C |
+| `Begin`, one chat message, scope known | 150 ms at the 95th percentile (recognizer 72 to 134 ms, vault read and write) | A0, F |
+| `Begin`, history in the cache, one new message | as above: the history costs a hash | A0 |
+| restoring a stream | under 5% more time to the last byte; X-5: a megabyte of plain text in 0.17 s at the worst piece size | C, F |
+| the audit row | §6.13 | A0 |
+
+## 12. Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D-1 | The port works on texts, not on bodies | the family already owns the wire; the module must not learn three protocols |
+| D-2 | Exempt account and exempt model are decided before any refusal | an exempt call is not looked at |
+| D-3 | Reservation on the caller's bytes, settlement and price on the protected body | S-8 puts protection after the limits; a refused caller must cost no detection |
+| D-4 | Only the tokens issued for the call are restored, from memory | PSN-07; no second vault query |
+| D-5 | Documents are held whole; prose never more than a token | S-13; X-5 |
+| D-6 | A bare token is accepted inside a document only | the measured loss of brackets is there; in prose a bare word is too likely to be text |
+| D-7 | Held text over 1 MiB ends the call with an error | arguments with tokens would be executed by the caller |
+| D-8 | Un-restored tokens of a stream are reported in a member of the last event | §6.12 |
+| D-9 | One audit row a call, at its end | PSN-09 asks for the tokens, known only at the end |
+| D-10 | An exempt model writes one audit row a day for each account and model, and every call in usage | the cost of §6.13 |
+| D-11 | The answers of the recognizer are cached in the process, by a keyed hash | the time of a call is the time of its new text |
+| D-12 | 20 s, 400,000 characters, 500 new values, 16 at once | §6.7 |
+| D-13 | Protecting writes no audit row | it reveals nothing |
+| D-14 | A provider's error body is not restored | it holds tokens at most |
+| D-15 | Two halves | the size; the export touches nothing of the call's path but one copy |
+
+## 13. Open points
+
+**These four change an accepted decision or let personal data pass. They are not applied.**
+
+| # | Point | Recommendation |
+|---|---|---|
+| O-1 | **Reasoning in the request.** S-8 says reasoning blocks are never changed. A caller sends back the thinking of earlier turns; the model wrote it from text with tokens, so it holds tokens, but nothing checks it, and a caller can put any text in a block of type `thinking` that has no valid signature. That text leaves in clear | Keep S-8 for blocks with a signature or encrypted content. **Treat a reasoning block with neither as text.** It changes S-8, so it waits |
+| O-2 | **The audit of a stream comes after the values** (§6.13). PSN-09 says "audited"; it does not say "before" | Accept it as designed: the caller receives only values it sent in the same call (§6.6), so the row records a use, not a disclosure to somebody new. The strict alternative, a row before the first restored value with every token of the request, writes a row for calls that restore nothing and names tokens that were not restored |
+| O-3 | **Is a row a call needed at all?** For the same reason as O-2, the tokens restored inside a call could be counted in the usage record and not written to the chain. It would lift the ceiling of §6.13 | Keep the row for v0.7 (PSN-09 is accepted as written); decide with the figures of A0 |
+| O-4 | **Policies of 16.3 and replicas of the old release** (§9). During a rolling upgrade to v0.7 an old gateway replica serves a bound account in clear | 16.3 is not released: make the binding of an account refuse until every gateway replica reports a release that knows the port. It changes 16.3's API behaviour, so it waits |
+
+Decided here:
+
+| # | Point | Decision |
+|---|---|---|
+| O-5 | Where a stream reports the tokens it did not restore (left by the epic) | §6.12 |
+| O-6 | A caller that writes tokens itself in a request (it used the direct API) | they are text: not issued for this call, so not restored in the answer, and counted as left. The guide says to send values through the gateway or tokens through the direct API, not both |
+| O-7 | A cache of the recognizer's answers shared by the replicas | not in 16.4: in process only. With r replicas a conversation pays its history once on each. A0 measures the hit rate with two replicas; a shared cache is a later sprint if the figure asks for it |
+| O-8 | `Retry-After` of `protection_unavailable` | 5 s; 1 s for `busy` |
+
+## 14. Tests
+
+Identifiers from T-2016 and T-R189; part A1 of the plan checks they are free. Tests that need the database are in
+`_db_test.go`; none calls a provider: the provider is the recorded streams and a fake.
+
+### Pure packages
+
+| # | Test |
+|---|---|
+| T-2016 | `token.Viable`: for every prefix of every token of the table of `token`'s tests, true; for 2 million random texts, never false when a continuation makes `Scan` find a token at that `<` |
+| T-2017 | prose in pieces: for the texts of the recorded streams cut at every character, the pieces joined equal the text restored whole; at most 120 characters held |
+| T-2018 | a held text that stops being JSON is written at once and continues as prose |
+| T-2019 | a document: values with a quote, a backslash, a new line; the result is valid JSON and decodes to the values |
+| T-2020 | a bare token is restored in a document, when issued and alone; never in prose; never a word that was not issued |
+| T-2021 | `<PERSON_n>` alone, an unknown token, a token with one unknown word: left, and counted each in its count |
+| T-2022 | a text is restored once: a value that is written as a token stays |
+| T-2023 | the protected body holds `<` and `>` as such, in both families |
+| T-2024 | request texts of each operation: a table of bodies with every part type; structure is untouched byte for byte; a part of an unknown type counts as unreadable; reasoning is untouched |
+| T-2025 | a body with a member repeated, with escapes, with nesting at the bound: the walk reads what `encoding/json` reads |
+| T-2026 | markers: only marked parts are given; markers removed; another code is text; half a mark refuses; no mark refuses |
+| T-2027 | the decision table of §6.2, row by row and in its order |
+| T-2028 | no policy: the bytes sent and the bytes answered are those of the gateway without the port, for the recorded streams and whole answers |
+| T-2029 | the exempt model is compared with what the catalogue resolved: an alias of an exempt model is exempt, a caller's string that names one is not |
+| T-2030 | the five codes in the form of each family, with their status and headers |
+| T-2031 | every operation of `gateway.Routes()` has a row in `treatments`; no row says "as today" |
+| T-2032 | `embeddings` without a scope, `previous_response_id`, `conversation`: refused |
+| T-2033 | the three bounds of §6.7 and the limit of concurrent protections |
+| T-2034 | the recognizer cache: a text is sent once; another policy version or recognizer version is a miss; the cache holds no character of a text (its memory is searched) |
+| T-2035 | `count_tokens` sends the protected body |
+| T-2036 | after `Begin` the clear body is not reachable from `reqState`; the bytes the fake provider receives hold no planted value; a second send of the same call (the test calls the proxy twice) sends the same bytes |
+| T-2037 | the estimate at settlement reads the bytes sent; `request_bytes` is what the caller sent |
+| T-2038 | stable prefix: a conversation of ten turns protected turn by turn, with and without a scope: the body of turn n is a prefix of the body of turn n+1 up to the end of its messages; the accepted exception (a name found late) changes it once |
+| T-2039 | a scope retired into a successor: the call writes to the successor and restores |
+| T-2040 | a token of the scope that the request did not hold is not restored |
+
+### Streams (the tests X-5 becomes)
+
+| # | Test |
+|---|---|
+| T-2041 | the 38 recorded streams, restored: what a client reads equals the whole answer restored; events without text are byte for byte |
+| T-2042 | each cut in two at every byte, and fed one byte at a time: the same bytes |
+| T-2043 | no restorer holds more than one token of prose; the bytes held are measured at every event |
+| T-2044 | written with `\u003c`, with every character escaped, with CRLF: the same texts |
+| T-2045 | interleaved texts (two choices, text and two tool calls, four blocks, four items), pieces as recorded, 400 orders |
+| T-2046 | tool arguments with hostile values stay valid JSON at every cut |
+| T-2047 | held text over the bound: the error event of the family, then the end; no argument with a token was written |
+| T-2048 | a stream that stops at every character, with and without its last events: what was held is written |
+| T-2049 | `responses`: the four places and the `instructions` of the three events; `sequence_number` stays consecutive |
+| T-2050 | **canary**: planted values in a request and an answer; a protected call, whole and stream, refused and served; the log, the spans, the metrics, the usage record, the audit rows, the error bodies and the headers are searched for the values, the scope name and the marker code |
+| T-2051 | the member of §6.12 in the last event of each family, only when a token was left; the two headers of a whole answer |
+| T-R189 | fuzz: random chunks of random events through each restorer: no panic, and valid events in give valid events out |
+
+### Database and the whole path (`_db_test.go`)
+
+| # | Test |
+|---|---|
+| T-2052 | the audit rows of §6.13: 0, 1, and 2 for 201 tokens; the row holds tokens and no value |
+| T-2053 | the audit row cannot be written: a whole answer is `restoration_failed` and no byte of it was sent; a stream is delivered and its usage record says `restoration_audited: false` |
+| T-2054 | the usage record of each protection state; `values_protected` and the two counts |
+| T-2055 | isolation: the gateway role reads and writes the scopes of its tenant only; the two functions refuse another tenant |
+| T-2056 | exempt model: one audit row for an account and a model in a day, however many calls; every call in usage |
+| T-2057 | each row of §8: the store, the vault, the key service, the recognizer made to fail: the code, and the fake provider received nothing |
+| T-2058 | a client that goes away during `Begin` and during a stream: no goroutine left, the audit row of what was written |
+| T-2059 | new values over the cap: refused and the scope is unchanged; a full scope |
+| T-2060 | a protected call end to end for each operation, whole and stream, with a scope and without: one vault read with, no query without (the statements are counted) |
+| T-2061 | upgrade: the previous release reads and writes the usage record and the policies after 0042 and 0043 |
+
+### The export (16.4b)
+
+| # | Test |
+|---|---|
+| T-2070 | only `protected` calls export; the text is the one sent and the answer before restoring; reasoning and images are not there |
+| T-2071 | the exporter and the operator's telemetry share no client, no resource and no setting; a planted value in a marked call reaches neither |
+| T-2072 | a destination that is down, slow or refused by the egress guard: the call's time does not change; the drop is counted |
+| T-2073 | the setting is audited; the headers are sealed; the gateway role reads the setting of its tenant only |
+| T-2074 | the span joins the caller's trace |
+
+### Requirement coverage
+
+PSN-06: T-2027, T-2028, T-2060. PSN-07: T-2017 to T-2022, T-2040 to T-2049, T-2051. PSN-09: T-2050, T-2052,
+T-2054. PSN-13: T-2030, T-2057. PSN-15: T-2024, T-2032. PSN-17: T-2026. PSN-18: T-2070 to T-2074. KRN-05: T-2028
+and the import guard of the repository tests, which gets the new packages.
+
+## 15. Definition of done for this sprint
+
+- Every test of §14 of the half passes; `make check` and `make secrets` pass.
+- The figures of A0 are in §18 and, where they differ from §6.13 and §11, the text is corrected.
+- The guide of the gateway says: the header, the codes, what the caller is told, what is not restored
+  (reasoning, positions), the bounds.
+- ADR 0105 (first half) and ADR 0106 (second half) are written.
+- The open points O-1 to O-4 are answered by the maintainer, or still listed as open in the release note.
+
+## 16. Consequences for later sprints
+
+- The first retry, fallback, response cache or idempotency key of the gateway follows §6.5.
+- A new route is a row of §6.3.
+- 16.5 (the epic's last sprint) gets the metrics of §6.14 for its dashboards and the figures of A0 for its limits.
+
+## 17. Risks, and what was verified
+
+### Verified while designing (2026-12-24)
+
+- X-5 was run (§10): the figures are of this machine, two cores.
+- The lines of §4 were read on commit `f4d83ab`. The worktree of 16.3 that was still moving was at the same
+  commit when read.
+- The shape of the events of the three protocols is the one of the 38 recorded streams.
+
+### Not verified
+
+- **No provider was called.** The prompt cache (§6.6) is argued and tested without one. That strict clients
+  accept the member of §6.12 is from the SDKs' documented tolerance of unknown members, not from a run.
+- No test of the product was run and nothing of the product was built: this sprint's branch holds documents and
+  the experiment.
+- The audit figures of §6.13 are those of 16.2 on the direct API; the gateway path is measured by A0.
+- The sizes of §4 are estimates from the prototype (2,600 lines with its checks) and from the direct API's handler.
+- 16.3 was not closed: §6.20 of its design is what this design relies on; part A1 checks it again.
+
+### Risks
+
+| # | Risk | What is done |
+|---|---|---|
+| R-1 | A provider adds a part type that carries text | it counts as unreadable and is refused (§6.4), not passed; M101 shows it |
+| R-2 | A provider changes the shape of its stream | an event the restorer does not know is forwarded as it came; a text it does not see is not restored: tokens reach the caller, never values the provider |
+| R-3 | A client that fails on the added event at the end of a text | the event has the shape of a piece, which every client reads; F tries the official SDKs against recorded streams |
+| R-4 | Long new documents make calls slow (§6.7) | the bound and the cache; the guide says it; M102 |
+| R-5 | The gateway process opens the vault (§7) | ADR 0105; the role's grants are the least that works (T-2055) |
+| R-6 | The audit chain of a busy tenant (§6.13) | A0; O-3 |
+| R-7 | A JSON answer that is not declared is held whole (§6.8) | bounded at 1 MiB; a model that answers a long JSON array as prose is held until its end: documented |
+
+## 18. As built
+
+Empty until the sprint is implemented.

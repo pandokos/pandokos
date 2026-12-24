@@ -169,7 +169,7 @@ Exit for the epic: the acceptance criteria of R7 in the requirements.
 |---|---|
 | Dates of birth stay in clear. The first integrator tests sending the age instead; a pattern after words such as "nato il" is possible | the design of 16.3 |
 | Whether every restoration is audited, given the lock on the tenant's audit log | a measurement in 16.2 |
-| Where a stream reports the tokens it did not restore | the design of 16.4 |
+| Where a stream reports the tokens it did not restore | decided in the design of 16.4, §6.12: a member of the last event, only when there is something to say |
 | In what form the tenant's export carries the vault's values | the design of 16.5 |
 
 ## Risks
