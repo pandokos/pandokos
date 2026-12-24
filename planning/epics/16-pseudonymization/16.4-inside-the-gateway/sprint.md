@@ -28,7 +28,7 @@ design: accepted 2026-12-24
   and SQL without tests; one pull request with the export would be too large to review.
 - **X-5 passed** (§10): the stream rewriter was tried before this design, on the recorded streams of both
   families, and the design of §6.8 to §6.11 is the one that was tried.
-- **Open points** (§13): O-2 to O-21 are decided. **O-1 waits for the maintainer and is not applied**: whether a
+- **Open points** (§13): O-2 to O-24 are decided. **O-1 waits for the maintainer and is not applied**: whether a
   reasoning block that can be read is treated as text.
 - The design was reviewed by a reviewer who looked for what is wrong with it. What it asked, what was checked on
   the code and what changed is in §13.1: four blocking points, seven important, eight minor.
@@ -967,6 +967,9 @@ Decided:
 | O-19 | A request with `fallbacks` of an exempt account | the account stays `exempt_account` |
 | O-20 | Where the tests read the recorded streams from (T-R176 keeps Go code out of `experiments`) | copies in `test/wire/testdata/streams`, as long as the secret scan stays clean |
 | O-21 | T-2036 and `reqState` | part C6 gives the test a way to search it |
+| O-22 | Restoring would not keep a document (two keys become one) | it is written with its tokens, counted as unknown |
+| O-23 | Tokens without brackets in arguments that are cut or broken | read only when the arguments end as a JSON document |
+| O-24 | What the counts of a report count | distinct tokens (§6.13), never one for each place that says them |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
