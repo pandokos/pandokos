@@ -261,6 +261,7 @@ type reqState struct {
 	protectionEnded  bool
 	unaudited        bool // the record of a restoration could not be written
 	sentBytes        int  // of the body forwarded, when it is not the caller's
+	beginTime        time.Duration
 }
 
 func stateOf(ctx context.Context) *reqState {
@@ -704,6 +705,7 @@ func (h *Handler) logRequest(st *reqState, outcome string) {
 		attrs = append(attrs, "error_code", string(st.errCode))
 	}
 	attrs = append(attrs, st.limitAttrs()...)
+	attrs = append(attrs, st.protectionAttrs()...)
 	if st.invalidReason != "" {
 		attrs = append(attrs, "invalid_reason", st.invalidReason)
 	}
@@ -739,6 +741,30 @@ func (h *Handler) logRequest(st *reqState, outcome string) {
 		attrs = append(attrs, "usage_reader", "failed")
 	}
 	h.logger.Info("request", attrs...)
+}
+
+// protectionAttrs are the fields of the request line of a call of an account with a policy: how it was treated,
+// why it was refused, and the counts of a protected one. No text, no token and no name of a scope.
+func (st *reqState) protectionAttrs() []any {
+	if !st.underPolicy() {
+		return nil
+	}
+	attrs := []any{"protection", string(st.protectionState)}
+	switch st.protectionState {
+	case protectionRefused:
+		attrs = append(attrs, "protection_reason", st.protectionReason)
+	case ProtectionProtected:
+		p := st.protectionReport
+		attrs = append(attrs, "values_protected", p.ValuesProtected, "tokens_restored", p.TokensRestored,
+			"tokens_not_restored", p.TokensNotRestored)
+	}
+	return attrs
+}
+
+// underPolicy says that the account of the call has a policy: what an account without one is measured and logged
+// with is what it always was.
+func (st *reqState) underPolicy() bool {
+	return st.protectionState != "" && st.protectionState != ProtectionNone
 }
 
 func routeLabelOf(st *reqState) string {

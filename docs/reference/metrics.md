@@ -6,7 +6,7 @@ Every metric Pandokos exports, with its OpenTelemetry name, kind, unit, attribut
 
 The metrics follow the OpenTelemetry semantic conventions **1.41.0**, pinned by the import path `go.opentelemetry.io/otel/semconv/v1.41.0` and by the schema URL of the meter. Version 1.41.0 is the last that the Go semantic-convention packages ship with the GenAI conventions, which are in Development: names, units and attributes of `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `gen_ai.client.token.usage` and `http.server.request.duration` come from that package. A change of version is a change of the import path and a line in the release notes. The instruments of the `pandokos.` namespace are the product's own.
 
-The set is closed: 98 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
+The set is closed: 107 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
 
 ## Instruments
 
@@ -113,6 +113,15 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.pseudonymization.lock.wait` | M97 | H | `s` | none | `pandokos_pseudonymization_lock_wait_seconds` | Each wait of a request for the lock of a scope, or of the scopes of a group, a wait that failed included. |
 | `pandokos.pseudonymization.retention.entries` | M98 | C | `{entry}` | none | `pandokos_pseudonymization_retention_entries_total` | Entries of the vault of pseudonymization removed by their retention: no call had used them for the configured days. |
 | `pandokos.pseudonymization.findings` | M99 | C | `{finding}` | `pandokos.pseudonymization.stage` | `pandokos_pseudonymization_findings_total` | For each successful protect, the findings of its answer by stage: values the scope knew, checked patterns, custom patterns, terms and the recognizer; the values an allow list left in clear; the known words left because they are ordinary words. |
+| `pandokos.pseudonymization.gateway.calls` | M100 | C | `{request}` | `pandokos.pseudonymization.gateway.state` | `pandokos_pseudonymization_gateway_calls_total` | Each call of the gateway that reaches protection, when it ends, by the state of its usage record. |
+| `pandokos.pseudonymization.gateway.refusals` | M101 | C | `{request}` | `pandokos.pseudonymization.gateway.code`, `pandokos.pseudonymization.gateway.reason` | `pandokos_pseudonymization_gateway_refusals_total` | Each call that protection refused. |
+| `pandokos.pseudonymization.gateway.protect.duration` | M102 | H | `s` | none | `pandokos_pseudonymization_gateway_protect_duration_seconds` | For each call that reaches protection, the time to decide its treatment and, for a protected one, to write its request. |
+| `pandokos.pseudonymization.gateway.values` | M103 | C | `{token}` | none | `pandokos_pseudonymization_gateway_values_total` | For each protected call, the tokens written into its request. |
+| `pandokos.pseudonymization.gateway.tokens` | M104 | C | `{token}` | `pandokos.pseudonymization.token` | `pandokos_pseudonymization_gateway_tokens_total` | For each protected call, the distinct tokens of its answer that were put back (`restored`) and that were left (`left`). |
+| `pandokos.pseudonymization.gateway.restoration_records` | M105 | C | `{row}` | `pandokos.result` | `pandokos_pseudonymization_gateway_restoration_records_total` | Each protected call with a restoration to record, by whether its audit row was written. |
+| `pandokos.pseudonymization.gateway.recognizer_cache` | M106 | C | `{text}` | `pandokos.result` | `pandokos_pseudonymization_gateway_recognizer_cache_total` | The texts of protected calls that the recognizer is to read: `hit` when its answer was remembered, `miss` when it is asked. |
+| `pandokos.pseudonymization.gateway.held` | M107 | H | `By` | none | `pandokos_pseudonymization_gateway_held_bytes` | For each protected stream, the most bytes of documents it held at once. |
+| `pandokos.pseudonymization.gateway.stream_errors` | M108 | C | `{stream}` | none | `pandokos_pseudonymization_gateway_stream_errors_total` | Each protected stream ended by the error event `restoration_failed` after it had begun. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 
@@ -195,6 +204,9 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.pseudonymization.value` | `known`, `new` |
 | `pandokos.pseudonymization.token` | `restored`, `unknown`, `incomplete`, `near`, `nested` |
 | `pandokos.pseudonymization.stage` | `known`, `pattern`, `custom`, `term`, `recognizer`, `allowed`, `ordinary_left` |
+| `pandokos.pseudonymization.gateway.state` | `none`, `protected`, `exempt_account`, `exempt_model`, `refused` |
+| `pandokos.pseudonymization.gateway.code` | `scope_required`, `content_not_protectable`, `protection_limit`, `protection_unavailable`, `restoration_failed`, `invalid_request` |
+| `pandokos.pseudonymization.gateway.reason` | `policy`, `exempt_record`, `body`, `operation`, `kept_at_provider`, `unreadable`, `scope_name`, `scope_required`, `marker`, `searched`, `identifier`, `document`, `value`, `successor`, `panic`, `timeout`, `vault`, `recognizer`, `scope_full`, `new_values`, `text`, `internal`, `port` |
 | `pandokos.listener` | `inference`, `admin` |
 | `pandokos.authn.kind` | `key`, `token`, `unknown` |
 | `pandokos.authn.result` | `ok`, `failed`, `unavailable` |

@@ -3,6 +3,7 @@ package config
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
@@ -15,7 +16,17 @@ import (
 
 // Pseudonymization configures the module of the same name.
 type Pseudonymization struct {
-	Recognizer Recognizer `yaml:"recognizer"`
+	Recognizer Recognizer     `yaml:"recognizer"`
+	Gateway    ProtectedCalls `yaml:"gateway"`
+}
+
+// ProtectedCalls bounds the protection of the calls of the gateway.
+type ProtectedCalls struct {
+	ProtectTimeout        Duration `yaml:"protect_timeout"`
+	MaxCharacters         int      `yaml:"max_characters"`
+	MaxNewValues          int      `yaml:"max_new_values"`
+	RecognizerConcurrency int      `yaml:"recognizer_concurrency"`
+	RecognizerCache       int      `yaml:"recognizer_cache"`
 }
 
 // Recognizer configures the one recognizer of an installation; without an address there is none.
@@ -45,7 +56,52 @@ type RecognizerTLS struct {
 
 const recognizerPrefix = "pseudonymization.recognizer."
 
-func init() { keyTable = append(keyTable, recognizerKeys()...) }
+const gatewayPrefix = "pseudonymization.gateway."
+
+// minRecognizerRequest holds the largest batch that the gateway sends to the recognizer: 3,000 characters of six
+// bytes each at most, in up to 256 texts.
+const minRecognizerRequest = 20480
+
+func init() { keyTable = append(append(keyTable, recognizerKeys()...), protectedCallKeys()...) }
+
+func protectedCallKeys() []keyDef {
+	g := func(c *Config) *ProtectedCalls { return &c.Pseudonymization.Gateway }
+	return []keyDef{
+		serveDef(gatewayPrefix+"protect_timeout", "duration", "20s", "Time allowed to protect the request of one call, the recognizer included, from 1s to 120s",
+			setDuration(func(c *Config) *Duration { return &g(c).ProtectTimeout })),
+		serveDef(gatewayPrefix+"max_characters", "integer", "1000000", "Most characters of one protected call that are analysed, 1000 to 16000000",
+			setInt(func(c *Config) *int { return &g(c).MaxCharacters })),
+		serveDef(gatewayPrefix+"max_new_values", "integer", "2000", "Most new values that one call adds to a scope, 1 to 10000",
+			setInt(func(c *Config) *int { return &g(c).MaxNewValues })),
+		serveDef(gatewayPrefix+"recognizer_concurrency", "integer", "2", "Most requests of protected calls at the recognizer at once, 1 to 64",
+			setInt(func(c *Config) *int { return &g(c).RecognizerConcurrency })),
+		serveDef(gatewayPrefix+"recognizer_cache", "integer", "67108864", "Memory in bytes for the answers of the recognizer about texts already read, 1048576 to 1073741824",
+			setInt(func(c *Config) *int { return &g(c).RecognizerCache })),
+	}
+}
+
+// validateProtectedCalls applies the ranges of the keys of the protected calls.
+func validateProtectedCalls(c *Config) []Problem {
+	var ps []Problem
+	g := &c.Pseudonymization.Gateway
+	if d := time.Duration(g.ProtectTimeout); d < time.Second || d > 120*time.Second {
+		ps = append(ps, Problem{Key: gatewayPrefix + "protect_timeout", Message: "must be between 1s and 120s"})
+	}
+	for _, k := range []struct {
+		name         string
+		n, low, high int
+	}{
+		{"max_characters", g.MaxCharacters, 1000, 16000000},
+		{"max_new_values", g.MaxNewValues, 1, 10000},
+		{"recognizer_concurrency", g.RecognizerConcurrency, 1, 64},
+		{"recognizer_cache", g.RecognizerCache, 1 << 20, 1 << 30},
+	} {
+		if k.n < k.low || k.n > k.high {
+			ps = append(ps, Problem{Key: gatewayPrefix + k.name, Message: fmt.Sprintf("must be between %d and %d", k.low, k.high)})
+		}
+	}
+	return ps
+}
 
 func recognizerKeys() []keyDef {
 	r := func(c *Config) *Recognizer { return &c.Pseudonymization.Recognizer }
@@ -62,7 +118,7 @@ func recognizerKeys() []keyDef {
 			setString(func(c *Config) *string { return &r(c).TLS.ClientKeyFile })),
 		serveDef(recognizerPrefix+"request_timeout", "duration", "10s", "Time allowed to one request to the recognizer, connection included, from 100ms to 120s",
 			setDuration(func(c *Config) *Duration { return &r(c).RequestTimeout })),
-		serveDef(recognizerPrefix+"max_request_bytes", "integer", "262144", "Largest body of a request sent to the recognizer, 1024 to 1048576",
+		serveDef(recognizerPrefix+"max_request_bytes", "integer", "262144", "Largest body of a request sent to the recognizer, 20480 to 1048576",
 			setInt(func(c *Config) *int { return &r(c).MaxRequestBytes })),
 		serveDef(recognizerPrefix+"model_digest", "string", "", "When set, the only model accepted: sha256: and 64 hexadecimal digits",
 			setString(func(c *Config) *string { return &r(c).ModelDigest })),
@@ -158,8 +214,8 @@ func validateRecognizer(c *Config) []Problem {
 	if d := time.Duration(r.RequestTimeout); d < 100*time.Millisecond || d > 120*time.Second {
 		add("request_timeout", "must be between 100ms and 120s")
 	}
-	if n := r.MaxRequestBytes; n < 1024 || n > 1048576 {
-		add("max_request_bytes", "must be between 1024 and 1048576")
+	if n := r.MaxRequestBytes; n < minRecognizerRequest || n > 1048576 {
+		add("max_request_bytes", "must be between 20480 and 1048576")
 	}
 	if r.ModelDigest != "" && !reModelDigest.MatchString(r.ModelDigest) {
 		add("model_digest", "must be sha256: followed by 64 hexadecimal digits")

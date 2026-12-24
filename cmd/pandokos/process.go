@@ -80,6 +80,7 @@ type process struct {
 	fetchPrices                  func(ctx context.Context, url string) ([]byte, error)
 	keyCache                     *jwks.Cache // the issuer keys of the roles that authenticate tokens
 	recognizer                   *recognizerParts
+	protection                   *gatewayProtection // of the gateway role
 	tokens                       authn.TokenOptions
 	resource                     *telemetry.Resource
 	sources                      telemetry.Sources

@@ -162,6 +162,20 @@ func usageRecordOut(r queries.ListUsageRecordsRow) adminapi.UsageRecord {
 	if r.CertificateBound != nil {
 		o.CertificateBound = adminapi.Value(*r.CertificateBound)
 	}
+	if r.Protection != nil {
+		o.Protection = adminapi.Value(*r.Protection)
+	}
+	for _, c := range []struct {
+		from *int32
+		to   *adminapi.Nullable[int]
+	}{{r.ValuesProtected, &o.ValuesProtected}, {r.TokensRestored, &o.TokensRestored}, {r.TokensNotRestored, &o.TokensNotRestored}} {
+		if c.from != nil {
+			*c.to = adminapi.Value(int(*c.from))
+		}
+	}
+	if r.RestorationAudited != nil {
+		o.RestorationAudited = adminapi.Value(*r.RestorationAudited)
+	}
 	if r.CostStatus == "known" && r.Cost != nil {
 		o.Cost = adminapi.Value(*r.Cost)
 	}

@@ -31,7 +31,8 @@ SELECT u.id, u.started_at, u.request_id, u.trace_id, u.principal_kind, u.princip
        u.cost_status, u.cost_reason, u.cost, u.currency, u.price_version_id, u.cost_fallbacks, u.metadata,
        u.metadata_dropped, COALESCE(u.limit_state, '')::text AS limit_state,
        COALESCE(u.price_source, CASE WHEN u.price_version_id IS NOT NULL THEN 'catalogue' END, '')::text AS price_source,
-       u.certificate_bound
+       u.certificate_bound, u.protection, u.values_protected, u.tokens_restored, u.tokens_not_restored,
+       u.restoration_audited
   FROM pandokos.usage_record u
  WHERE u.started_at >= $1::timestamptz
    AND u.started_at <  $2::timestamptz
@@ -98,6 +99,11 @@ type ExportUsageRecordsRow struct {
 	LimitState            string
 	PriceSource           string
 	CertificateBound      *bool
+	Protection            *string
+	ValuesProtected       *int32
+	TokensRestored        *int32
+	TokensNotRestored     *int32
+	RestorationAudited    *bool
 }
 
 func (q *Queries) ExportUsageRecords(ctx context.Context, arg ExportUsageRecordsParams) ([]ExportUsageRecordsRow, error) {
@@ -163,6 +169,11 @@ func (q *Queries) ExportUsageRecords(ctx context.Context, arg ExportUsageRecords
 			&i.LimitState,
 			&i.PriceSource,
 			&i.CertificateBound,
+			&i.Protection,
+			&i.ValuesProtected,
+			&i.TokensRestored,
+			&i.TokensNotRestored,
+			&i.RestorationAudited,
 		); err != nil {
 			return nil, err
 		}

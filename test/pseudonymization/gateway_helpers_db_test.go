@@ -688,10 +688,11 @@ func (g *gw) super(t testing.TB, sql string, args ...any) {
 	g.exec(t, sql, args...)
 }
 
-// revoke takes a privilege from the gateway role, and returns what gives it back.
+// revoke takes a privilege from the gateway role, and returns what gives it back. The migrations grant to the group
+// role, of which the user of the process is a member: the privilege is taken there.
 func (g *gw) revoke(t testing.TB, privilege, object string) (restore func()) {
 	t.Helper()
-	role := pgx.Identifier{g.d.User("gateway")}.Sanitize()
+	role := pgx.Identifier{"pandokos_gateway"}.Sanitize()
 	g.exec(t, "REVOKE "+privilege+" ON "+object+" FROM "+role)
 	return func() { g.exec(t, "GRANT "+privilege+" ON "+object+" TO "+role) }
 }

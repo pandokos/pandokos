@@ -315,7 +315,7 @@ func TestRefusalNamesTheMemberAndKeepsNoMetadata(t *testing.T) {
 		if !strings.Contains(string(got.body), "The member is messages[].name.") {
 			t.Errorf("%s: the message does not name the member", path)
 		}
-		if c := port.last(t); !strings.Contains(strings.Join(c.Searched, " "), plantedValue) {
+		if c := port.last(t); !strings.Contains(strings.Join(c.Metadata, " "), plantedValue) {
 			t.Errorf("%s: the metadata header is not searched", path)
 		}
 		if rec := h.oneRecord(t); len(rec.Metadata) != 0 {

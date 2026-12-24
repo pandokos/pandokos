@@ -440,6 +440,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Caller metadata headers | `usage.ParseMetadata` | `usage.FuzzParseMetadata` |
 | Provider answer, usage object | `openai.ReadUsage`, `anthropic` (usage reader), `family.FlattenUsage` | `openai.FuzzReadUsage`, `anthropic.FuzzAnthropicReadUsage`, `family.FuzzFlattenUsage` |
 | Provider stream | `openai` and `anthropic` stream readers, `sse` framing | `openai.FuzzStreamReader`, `openai.FuzzResponsesStreamReader`, `anthropic.FuzzAnthropicStreamReader`, `sse.FuzzFraming` |
+| Provider stream of a protected call, its texts restored | `family.NewAnswerStream`, `openai.NewStreamRestorer`, `anthropic.NewStreamRestorer` | `wire.FuzzStreamRestorers` |
 | Key service answers (encrypt, decrypt, describe, identify, lookup, renew, login) | `vault` (`decodeEnvelope`, `transitCiphertext`, `transitUnquote`, `transitDecode` and the grant and description types) | `vault.FuzzTransitAnswer` |
 | Replies of the counter store (the answer of every script, the member information) | `limits` (the decoders of the store's replies) | `limits.FuzzDecodeStoreReply` |
 | A request to load period counters, read by a worker from the load queue of the counter store | `limits.decodeLoadRequest` | `limits.FuzzDecodeLoadRequest` |

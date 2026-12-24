@@ -114,9 +114,18 @@ func expectedRow(r usage.Record) map[string]any {
 		"cost_status": r.CostStatus, "cost_reason": reason, "currency": nilIf(r.Cost.Currency), "price_version_id": nilIf(r.Cost.VersionID), "price_source": nilIf(r.Cost.Source),
 		"cost_fallbacks": fallbacks, "metadata": stringMap(r.Metadata), "metadata_dropped": float64(r.MetadataDropped),
 		"limit_state": nilIf(r.LimitState), "certificate_bound": boolOrNil(r.CertificateBound),
-		// not written by the writer yet: no record is of a protected call
-		"protection": nil, "values_protected": nil, "tokens_restored": nil, "tokens_not_restored": nil, "restoration_audited": nil,
+		"protection": nilIf(r.Protection), "values_protected": intOrNil(r.ValuesProtected),
+		"tokens_restored": intOrNil(r.TokensRestored), "tokens_not_restored": intOrNil(r.TokensNotRestored),
+		"restoration_audited": boolOrNil(r.RestorationAudited),
 	}
+}
+
+// intOrNil is the value of an optional number as a row holds it, read as JSON.
+func intOrNil(n *int) any {
+	if n == nil {
+		return nil
+	}
+	return float64(*n)
 }
 
 // boolOrNil is the value of an optional boolean as a row holds it: NULL when absent.

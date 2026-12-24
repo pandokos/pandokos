@@ -1209,7 +1209,7 @@ is about 300 bytes; a content of 2,000 terms about 60 KB; a tenant has at most 5
 - two columns of `pseudonymization_policy` with defaults (`analyse`, `scope_required`), and triggers on policies and
   bindings that notify `pandokos_cache`;
 - the table `pseudonymization_exempt_day`, with forced row-level security;
-- grants to `pandokos_gateway` on the policies, the bindings and the vault, with no `DELETE`;
+- grants to `pandokos_gateway` on the policies, the bindings and the vault, with `DELETE` only of the vault's entries of kind `text`;
 - two functions with the rights of their owner, executed by `pandokos_gateway` only, that write one row of the audit
   chain of the tenant of the session;
 - five nullable columns of `usage_record`, which `pandokos_gateway` may insert

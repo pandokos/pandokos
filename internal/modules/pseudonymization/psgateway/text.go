@@ -34,6 +34,7 @@ type Report struct {
 	Restored            int      // tokens in brackets
 	Bare                int      // tokens without brackets, in the arguments of a tool
 	Unknown, Incomplete int      // tokens left: with a word the call did not issue, or naming nobody
+	Held                int      // the most bytes of documents that were held at once
 	NotRestored         []string // the first tokens left, as the answer wrote them
 }
 
@@ -179,6 +180,7 @@ func (t *Text) Feed(piece string) (string, error) {
 		return "", errTooMuchHeld
 	}
 	t.session.held += len(piece)
+	t.session.report.Held = max(t.session.report.Held, t.session.held)
 	t.held = append(t.held, piece...)
 	return space, nil
 }

@@ -181,7 +181,7 @@ func (p *process) gatewayOptions(o *server.Options, m *telemetry.Metrics, tracer
 	o.Authenticator = gatewayAuth{g.auth}
 	o.Catalogue = resolver.NewCatalogue(g.catalog, p.logger)
 	o.Credentials = resolver.NewCredentials(g.opener)
-	o.Pseudonymizer = unconnectedPseudonymizer{}
+	o.Pseudonymizer = protection{p.setupProtection(m)}
 	o.Failures = resolver.NewFailureAuditor(p.gatewayDB, p.logger, nil)
 	o.Egress = p.guard
 	o.Recorder = g.writer

@@ -170,8 +170,8 @@ with events bounded at 16 MiB and the arguments of tools held until complete (at
 one token at most (120 characters). Other answers pass as they came. Reasoning is never restored, and positions that a
 provider reports are of the text with tokens. A compressed answer of the provider cannot be restored.
 
-**Bounds of one call:** 20 s to protect it, 1,000,000 analysed characters, 2,000 new values in a scope, 10,000 entries
-in a scope. **Throughput of new text of one recognizer of two CPUs, for all callers together: about 1,300 characters a
+**Bounds of one call:** 20 s to protect it, 1,000,000 analysed characters, 2,000 new values added to a scope (no
+bound without one), 10,000 entries in a scope; the first three are the `pseudonymization.gateway.*` keys. **Throughput of new text of one recognizer of two CPUs, for all callers together: about 1,300 characters a
 second of prose and 1,000 of JSON**; a cold prompt of 50,000 characters takes 35 to 50 s and passes after retries. See
 [long texts](protected-calls.md#6-long-texts-the-time-limit-and-retries).
 

@@ -46,8 +46,11 @@ func TestGatewayAuditRows(t *testing.T) {
 		before := len(g.auditRows(t))
 		r := g.call(t, a, chatPath, bodyFor(chatPath, "nessun dato", false), scopeHeader, "audit-none")
 		g.served(t, "a call with no value", r)
-		if rows := g.auditRows(t)[before:]; len(rows) != 0 {
-			t.Errorf("%d rows written by a call with nothing restored", len(rows))
+		// The first call of the tenant without a limit writes a row of the limits, which is not of protection.
+		for _, row := range g.auditRows(t)[before:] {
+			if !strings.Contains(row, `"limit.unlimited_traffic"`) {
+				t.Error("a row is written by a call with nothing restored")
+			}
 		}
 	})
 
@@ -117,7 +120,6 @@ func TestGatewayAuditRows(t *testing.T) {
 			sc := "audit-echo-" + map[bool]string{true: "s", false: "w"}[stream]
 			instruction, said := address(2), address(3)
 			before := len(g.auditRows(t))
-			calls := g.count(t, `SELECT count(*)::int FROM pandokos.usage_record WHERE principal_id = $1`, a.id)
 			body := bodyFor(respPath, "scrivi a "+said, stream)
 			body["instructions"] = "firma come " + instruction
 			r := g.call(t, a, respPath, body, scopeHeader, sc)
@@ -139,10 +141,15 @@ func TestGatewayAuditRows(t *testing.T) {
 					t.Errorf("a token is %d times in the row", n)
 				}
 			}
-			all := g.records(t, a, calls+1)
-			last := all[len(all)-1]
-			if number(last.Restored) != 1 || number(last.NotRestored) != 0 {
-				t.Errorf("the record counts %d restored and %d left, want 1 and 0", number(last.Restored), number(last.NotRestored))
+			// The record of this call, not the last one: that of the call before can be written later than it was answered.
+			id := r.header.Get("X-Pandokos-Request-Id")
+			var restored, left int
+			soon(t, func() bool {
+				return g.api.Super(t).QueryRow(ctxFor(t), `SELECT tokens_restored, tokens_not_restored FROM pandokos.usage_record
+					WHERE request_id = $1`, id).Scan(&restored, &left) == nil
+			})
+			if restored != 1 || left != 0 {
+				t.Errorf("the record counts %d restored and %d left, want 1 and 0", restored, left)
 			}
 		})
 	}
@@ -202,8 +209,9 @@ func TestGatewayUsageRecord(t *testing.T) {
 	}
 	text := "scrivi a " + address(1) + " e a " + address(2)
 
+	// Its values reach the provider as written: they are not those that the protected call is searched for.
 	plain := g.account(t)
-	if r := g.call(t, plain, chatPath, bodyFor(chatPath, text, false)); r.status != 200 || r.header.Get(protectionHeader) != "" {
+	if r := g.call(t, plain, chatPath, bodyFor(chatPath, "scrivi a "+address(7), false)); r.status != 200 || r.header.Get(protectionHeader) != "" {
 		t.Errorf("an account with no policy: %d, header %q", r.status, r.header.Get(protectionHeader))
 	}
 	check(t, plain, "none", 0, 0, 0)
