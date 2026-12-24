@@ -19,6 +19,10 @@ type (
 
 var word = family.Word()
 
+// apart is a value whose texts are not exported: reasoning, a file name, or something of a tool server or of a
+// tool the provider runs. They are protected as any other text.
+var apart = family.NotExported
+
 // words makes the rows of an object whose named members are structure.
 func words(names ...string) rows {
 	out := rows{"type": word}
@@ -50,7 +54,7 @@ func chatTable() family.Table {
 		"refusal":     part(rows{"refusal": family.Str()}),
 		"image_url":   unreadable(rows{"image_url": imageURL()}),
 		"input_audio": unreadable(rows{"input_audio": family.Definition()}),
-		"file":        unreadable(rows{"file": family.Object(rows{"file_data": word, "file_id": word, "filename": family.Str()})}),
+		"file":        unreadable(rows{"file": family.Object(rows{"file_data": word, "file_id": word, "filename": apart(family.Str())})}),
 	}
 	content := family.Typed(chatParts)
 	function := family.Object(rows{"name": word, "arguments": family.Arguments()})
@@ -65,7 +69,10 @@ func chatTable() family.Table {
 		"role": word, "name": family.ParticipantName("messages[].name"), "content": content, "refusal": family.Str(),
 		"tool_calls": family.List(family.Typed(calls)), "tool_call_id": word, "function_call": function,
 		"audio":       family.Unreadable(rows{"id": word}),
-		"annotations": family.List(family.Typed(annotations)),
+		"annotations": apart(family.List(family.Typed(annotations))),
+		// The names under which compatible providers give back the reasoning of an earlier answer.
+		"reasoning": apart(nil), "reasoning_content": apart(nil), "reasoning_details": apart(nil),
+		"thinking_blocks": apart(nil),
 	})
 	return family.NewTable(rows{
 		"model":             word,
@@ -132,13 +139,13 @@ func responsesTable() family.Table {
 	contentParts := types{
 		"input_text": part(rows{"text": family.Str()}),
 		"output_text": part(rows{
-			"text": family.Str(), "annotations": family.List(family.Typed(annotations)),
+			"text": family.Str(), "annotations": apart(family.List(family.Typed(annotations))),
 			"logprobs": family.AnswerPieces(),
 		}),
 		"refusal":     part(rows{"refusal": family.Str()}),
 		"input_image": unreadable(rows{"image_url": word, "file_id": word, "detail": word}),
 		"input_file": unreadable(rows{
-			"file_data": word, "file_id": word, "file_url": word, "filename": family.Str(), "detail": word,
+			"file_data": word, "file_id": word, "file_url": word, "filename": apart(family.Str()), "detail": word,
 		}),
 		"input_audio":           unreadable(rows{"input_audio": family.Definition()}),
 		"input_video_reference": unreadable(rows{"id": word, "video_id": word}),
@@ -214,56 +221,56 @@ func responsesTable() family.Table {
 		"function_call_output":    outputs,
 		"custom_tool_call":        item(rows{"name": word, "namespace": word, "input": family.Str(), "caller": caller}),
 		"custom_tool_call_output": outputs,
-		"web_search_call":         item(rows{"action": family.Typed(searchActions)}),
-		"file_search_call": item(rows{
+		"web_search_call":         apart(item(rows{"action": family.Typed(searchActions)})),
+		"file_search_call": apart(item(rows{
 			"queries": family.Strs(),
 			"results": family.List(family.Object(rows{
 				"file_id": word, "filename": family.Str(), "text": family.Str(), "attributes": family.Map(nil),
 			})),
-		}),
-		"mcp_list_tools": item(rows{"server_label": word, "tools": family.Definition(), "error": family.Str()}),
-		"mcp_call": item(rows{
+		})),
+		"mcp_list_tools": apart(item(rows{"server_label": word, "tools": family.Definition(), "error": family.Str()})),
+		"mcp_call": apart(item(rows{
 			"server_label": word, "name": word, "arguments": family.Arguments(), "output": family.Str(),
 			"approval_request_id": word,
-		}),
-		"code_interpreter_call": item(rows{
+		})),
+		"code_interpreter_call": apart(item(rows{
 			"container_id": word, "code": family.Str(), "outputs": family.List(family.Typed(codeOutputs)),
-		}),
+		})),
 		"computer_call": item(rows{
 			"action": computerAction, "actions": family.List(computerAction), "pending_safety_checks": safetyChecks,
 		}),
 		"computer_call_output": item(rows{
 			"output": family.Typed(screenshots), "acknowledged_safety_checks": safetyChecks,
 		}),
-		"shell_call": item(rows{
+		"shell_call": apart(item(rows{
 			"action": family.Object(rows{"commands": family.Strs()}), "environment": family.Object(words("container_id")),
-		}),
-		"shell_call_output": item(rows{"output": family.List(family.Object(rows{
+		})),
+		"shell_call_output": apart(item(rows{"output": family.List(family.Object(rows{
 			"stdout": family.Str(), "stderr": family.Str(), "outcome": family.Typed(outcomes),
-		}))}),
+		}))})),
 		"apply_patch_call":        item(rows{"operation": family.Typed(patches)}),
 		"apply_patch_call_output": item(rows{"output": family.Str()}),
-		"program":                 item(rows{"code": family.Str(), "fingerprint": word}),
-		"program_output":          item(rows{"result": family.Str()}),
-		"tool_search_call":        arguments,
-		"tool_search_output":      definitions,
+		"program":                 apart(item(rows{"code": family.Str(), "fingerprint": word})),
+		"program_output":          apart(item(rows{"result": family.Str()})),
+		"tool_search_call":        apart(arguments),
+		"tool_search_output":      apart(definitions),
 		"additional_tools":        definitions,
 		"configuration_update":    item(rows{"reasoning": family.Object(rows{"effort": word})}),
 		"compaction_trigger":      item(nil),
-		"mcp_approval_request":    arguments,
-		"mcp_approval_response":   item(rows{"approval_request_id": word, "approve": word, "reason": family.Str()}),
+		"mcp_approval_request":    apart(arguments),
+		"mcp_approval_response":   apart(item(rows{"approval_request_id": word, "approve": word, "reason": family.Str()})),
 		"reasoning_deadline":      item(rows{"deadline": family.Str(), "reason": word}),
 		"current_time_reminder":   item(rows{"current_time": family.Str()}),
 		"clock_call":              item(nil),
 		"clock_call_output":       outputs,
-		"image_generation_call": item(rows{
+		"image_generation_call": apart(item(rows{
 			"revised_prompt": family.Str(), "result": family.Media(),
 			"action": word, "background": word, "output_format": word, "quality": word, "size": word,
-		}),
-		"video_read_call":            arguments,
-		"video_read_call_output":     outputs,
-		"video_metadata_call":        arguments,
-		"video_metadata_call_output": outputs,
+		})),
+		"video_read_call":            apart(arguments),
+		"video_read_call_output":     apart(outputs),
+		"video_metadata_call":        apart(arguments),
+		"video_metadata_call_output": apart(outputs),
 	}
 
 	return family.NewTable(rows{

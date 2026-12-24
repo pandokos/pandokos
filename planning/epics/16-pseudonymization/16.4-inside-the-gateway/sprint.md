@@ -1026,6 +1026,7 @@ Decided:
 | O-34 | Headers and addresses | a stored header never follows a changed address; the address is a base, `/v1/traces` appended unless it ends with it; no user info, query or fragment |
 | O-35 | Private addresses | the hosts of `events.webhook.private_hosts`, at the write and at every connection, by one rule (`pseudonymization/destination`); `localhost` only if listed |
 | O-36 | The bounds of the exporter | queue 16 MiB a process and 2 MiB a tenant, one worker, 10 s for one export, 30 s of rest after a failure, no retry, redirects not followed |
+| O-37 | What of a history is not exported (decided the careful side, after the review) | reasoning under any of its names, file names and document titles, everything of tool servers and of the provider's own tools, `shell` items, `browser_state`, citations and annotations, parts of an unknown type; all still protected. Held by `family.NotExported` in the tables and by a test that names every place where a text is read |
 | O-30 | How a stream restorer is told the tokens left, and how the gateway numbers the error event | `Report` takes a function, asked when the event is written (a count given before a chunk misses what the chunk restores); `Sequence()` on `StreamRestorer` |
 | O-31 | A `responses` stream that ends with `response.incomplete` or `response.failed` | carries the member of §6.12 as `response.completed` does |
 | O-32 | The bound of an event of a restored stream (§6.10 and §6.11 differed) | 16 MiB |
