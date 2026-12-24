@@ -121,7 +121,10 @@ func unbackslash(s []byte) []byte {
 			return 0, false
 		}
 		v, err := strconv.ParseUint(string(s[at:at+n]), 16, 32)
-		return rune(v), err == nil
+		if err != nil || v > unicode.MaxRune {
+			return 0, false
+		}
+		return rune(v), true
 	}
 	out := make([]byte, 0, len(s))
 	for i := 0; i < len(s); i++ {
