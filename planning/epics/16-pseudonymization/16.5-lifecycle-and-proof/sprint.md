@@ -895,6 +895,14 @@ does to ask for, judge and keep the answers is the same after it; the pace and t
 
 How the live measure differs from §6.8, as built:
 
+- **A defect of the program in the first run.** The expression that hides the shape of a key in what is printed was
+  also applied to the answers, and changed a piece of encrypted reasoning that the second turn sends back: the provider
+  answered 400 and the arm of tools of `gpt-6-luna` stopped at 231 of 480 cases. Answers are now kept and sent back
+  byte for byte, only the keys of the run are searched in them, and a changed answer of before is asked again.
+- **A 400 about one case** no longer stops its provider at once; the third does.
+- **`LIVE_REPLAY=1`** judges stored answers again without a call. **`LIVE_CORPUS=2`** chooses a second corpus of the
+  same size, seeds from 2100 on. The sentence for the model is unchanged.
+
 - **A run that stops is taken up again**, not run from the start: the answers kept in `local/live/answers.jsonl` are
   not asked again, so they are not paid twice. Each keeps the commit that received it; the report counts the answers
   of an earlier run by commit and warns when one is of other code.

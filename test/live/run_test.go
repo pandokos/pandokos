@@ -69,6 +69,8 @@ type settings struct {
 	cases    int // the first cases of each arm only; 0 is all
 	parallel map[string]int
 	limits   map[string]Limits
+	corpus   string // "" is the first corpus, "2" the second
+	replay   bool   // judge the stored answers again and call nobody
 	alter    string // fake provider only: the case whose answers it alters
 }
 
@@ -124,11 +126,27 @@ func settingsFrom(env func(string) string, root string) (settings, error) {
 	default:
 		return s, errors.New(`PANDOKOS_LIVE_PROVIDER is "fake" or empty`)
 	}
+	switch v := env("LIVE_REPLAY"); v {
+	case "":
+	case "1":
+		s.replay = true
+	default:
+		return s, errors.New(`LIVE_REPLAY is "1" or empty`)
+	}
+	switch v := env("LIVE_CORPUS"); v {
+	case "", "1":
+	case "2":
+		s.corpus = v
+	default:
+		return s, errors.New(`LIVE_CORPUS is "1", the default, or "2"`)
+	}
 	var missing []string
 	for _, p := range providers {
 		key, price, limit := "", env("PRICE_"+p.variable), env("CAP_"+p.variable)
-		if s.fake {
-			key = fixtures.CanaryProviderKey // a real key is not read
+		if s.fake || s.replay { // a real key is not read
+			if !s.replay {
+				key = fixtures.CanaryProviderKey
+			}
 			if price == "" {
 				price = "0.10 0.50"
 			}
@@ -139,7 +157,7 @@ func settingsFrom(env func(string) string, root string) (settings, error) {
 			key = env(p.variable + "_API_KEY")
 		}
 		for name, v := range map[string]string{p.variable + "_API_KEY": key, "PRICE_" + p.variable: price, "CAP_" + p.variable: limit} {
-			if v == "" {
+			if v == "" && (!s.replay || name != p.variable+"_API_KEY") {
 				missing = append(missing, name)
 			}
 		}
@@ -160,7 +178,10 @@ func settingsFrom(env func(string) string, root string) (settings, error) {
 		if err != nil || !(c > 0) || c > p.cap {
 			return s, fmt.Errorf("CAP_%s is a number of dollars over zero and at most %.2f", p.variable, p.cap)
 		}
-		s.keys[p.name], s.prices[p.name], s.caps[p.name] = key, Price{In: in, Out: out}, c
+		s.prices[p.name], s.caps[p.name] = Price{In: in, Out: out}, c
+		if key != "" {
+			s.keys[p.name] = key
+		}
 	}
 	if len(missing) > 0 {
 		slices.Sort(missing)
@@ -183,6 +204,9 @@ func settingsFrom(env func(string) string, root string) (settings, error) {
 	return s, nil
 }
 
+// jobs gives the calls of the corpus that the run was asked for.
+func (s settings) jobs() ([]job, map[string]int, error) { return jobsOf(s.cases, s.corpus) }
+
 // job is one case sent to one model.
 type job struct {
 	target   target
@@ -194,11 +218,11 @@ type job struct {
 
 // jobsOf spreads the cases of each arm over the operations of each model and over whole answers and streams. The
 // position in the seed is added to the seed, so that no kind of case always gets the same way.
-func jobsOf(cases int) ([]job, map[string]int, error) {
+func jobsOf(cases int, corpus ...string) ([]job, map[string]int, error) {
 	var out []job
 	total := map[string]int{} // cases of the whole corpus by arm
 	for _, p := range parts {
-		all, err := Cases(p.corpus)
+		all, err := Cases(p.corpus + strings.Join(corpus, ""))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -253,16 +277,19 @@ type kept struct {
 	Left   string `json:"left,omitempty"`
 	Commit string `json:"commit,omitempty"`
 	Body   string `json:"body"`
+	// Exact says that the body is as it came. A line without it was written by a program that could change it.
+	Exact bool `json:"exact,omitempty"`
 }
 
 type store struct {
 	mu      sync.Mutex
 	path    string
 	answers map[string]kept
+	dropped map[string]bool // changed by an earlier program: to be asked again
 }
 
 func openStore(path string) (*store, error) {
-	s := &store{path: path, answers: map[string]kept{}}
+	s := &store{path: path, answers: map[string]kept{}, dropped: map[string]bool{}}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
@@ -275,9 +302,18 @@ func openStore(path string) (*store, error) {
 	for sc.Scan() {
 		var k kept
 		// A line cut by a kill is left out: that one call is made again.
-		if json.Unmarshal(sc.Bytes(), &k) == nil && k.Key != "" {
-			s.answers[k.Key] = k
+		if json.Unmarshal(sc.Bytes(), &k) != nil || k.Key == "" {
+			continue
 		}
+		// An earlier program hid what had the shape of a key inside the body, so that it could not be sent back as
+		// the provider wrote it: such an answer is left out, and asked again.
+		if !k.Exact && strings.Contains(k.Body, hidden) {
+			delete(s.answers, k.Key)
+			s.dropped[k.Key] = true
+			continue
+		}
+		delete(s.dropped, k.Key)
+		s.answers[k.Key] = k
 	}
 	if len(b) > 0 && b[len(b)-1] != '\n' {
 		err = appendTo(path, []byte("\n"))
@@ -314,15 +350,30 @@ func (s *store) put(k kept) error {
 
 var keyShape = regexp.MustCompile(`\b(?:sk|org|proj|user|wrkspc)[-_][\w*-]{4,}`)
 
-// redact takes out of a text the keys of the run and anything shaped like a key or an account of a provider: an
-// error of a provider can quote a piece of them.
+const hidden = "<hidden>"
+
+// holdsKey says that a text holds a key of the run.
+func (s settings) holdsKey(text string) bool {
+	for _, k := range s.keys {
+		for _, f := range testutil.SecretForms(k) {
+			if strings.Contains(text, f) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// redact takes out of a text that is printed or reported the keys of the run and anything shaped like a key or an
+// account of a provider: an error of a provider can quote a piece of them. It is never used on an answer that is
+// kept or sent back: there the shape turns up by chance, in encrypted reasoning.
 func (s settings) redact(text string) string {
 	for _, k := range s.keys {
 		for _, f := range testutil.SecretForms(k) {
-			text = strings.ReplaceAll(text, f, "<hidden>")
+			text = strings.ReplaceAll(text, f, hidden)
 		}
 	}
-	return keyShape.ReplaceAllString(text, "<hidden>")
+	return keyShape.ReplaceAllString(text, hidden)
 }
 
 // keysIn names the files under dir that hold a key of the run.
@@ -387,6 +438,7 @@ type run struct {
 	pacers  map[string]*Pacer
 	locked  *os.File
 	commit  string
+	content map[string]int // cases refused for their content by provider
 	earlier map[string]int // answers of an earlier run by the commit that received them
 
 	mu        sync.Mutex
@@ -402,11 +454,35 @@ var (
 	errGivenUp     = errors.New("the call was given up")
 	errRefused     = errors.New("the product refused the call")
 	errUnprotected = errors.New("an answer that the product did not protect")
-	refusalsFinal  = []string{"content_not_protectable", "protection_limit", "scope_required", "invalid_request"}
-	retryStatus    = []int{408, 409, 500, 502, 503}
+	errContent     = errors.New("the provider refused the content of the case")
+	errKeyInAnswer = errors.New("an answer holds a key of the run")
+	errNotStored   = errors.New("no stored answer")
+	// contentStatus are the refusals that may be about one case. accountWords, in the body of one, say that it is
+	// about the account, the key, the model or a parameter, which every case would meet.
+	contentStatus = []int{400, 413, 422}
+	accountWords  = []string{"credit balance", "credit_balance", "usage limit", "billing", "insufficient_quota",
+		"model_not_found", "does not exist", "api key", "api_key", "permission", "authentication", "unsupported_parameter",
+		"unsupported_value", "unknown_parameter"}
+	refusalsFinal = []string{"content_not_protectable", "protection_limit", "scope_required", "invalid_request"}
+	retryStatus   = []int{408, 409, 500, 502, 503}
 	// spent are the codes of a 429 that no wait ends.
 	spent = []string{"enforced_spend_limit_reached", "insufficient_quota", "credit_balance_exhausted"}
 )
+
+// mostContent is the number of cases refused for their content that stops a provider.
+const mostContent = 3
+
+func ofTheAccount(body string) bool {
+	body = strings.ToLower(body)
+	return slices.ContainsFunc(accountWords, func(w string) bool { return strings.Contains(body, w) })
+}
+
+func (r *run) countContent(provider string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.content[provider]++
+	return r.content[provider]
+}
 
 func (r *run) stop(provider, why string) {
 	r.mu.Lock()
@@ -453,9 +529,13 @@ func (r *run) send(j job, scope, control string, body []byte) (kept, http.Header
 	defer resp.Body.Close()
 	b, err := io.ReadAll(resp.Body)
 	k := kept{Status: resp.StatusCode, Code: resp.Header.Get("X-Pandokos-Error"),
-		Left: resp.Header.Get("X-Pandokos-Tokens-Not-Restored"), Body: r.redact(string(b))}
+		Left: resp.Header.Get("X-Pandokos-Tokens-Not-Restored"), Body: string(b), Exact: true}
 	if err == nil && k.Status == http.StatusOK && resp.Header.Get("X-Pandokos-Protection") != "protected" {
 		return k, resp.Header, errUnprotected
+	}
+	// An answer is kept as it came or not at all.
+	if (k.Status == http.StatusOK || k.Code == "restoration_failed") && r.holdsKey(k.Body) {
+		return kept{}, resp.Header, errKeyInAnswer
 	}
 	return k, resp.Header, err
 }
@@ -486,6 +566,9 @@ func (r *run) ask(j job, scope, control string, entries []entry) (reply, error) 
 			return reply{}, errRefused
 		}
 		return j.read(k)
+	}
+	if r.replay {
+		return reply{}, errNotStored
 	}
 	provider := j.target.provider
 	ledger, pacer := r.ledgers[provider], r.pacers[provider]
@@ -522,7 +605,7 @@ func (r *run) ask(j job, scope, control string, entries []entry) (reply, error) 
 				why = errors.New("the account has no quota or credit left")
 			}
 			if why != nil {
-				r.stop(provider, fmt.Sprintf("status %d, %v. %.300s", k.Status, why, k.Body))
+				r.stop(provider, fmt.Sprintf("status %d, %v. %.300s", k.Status, why, r.redact(k.Body)))
 				return reply{}, errStopped
 			}
 			continue
@@ -549,6 +632,12 @@ func (r *run) ask(j job, scope, control string, entries []entry) (reply, error) 
 				return reply{}, errRefused
 			}
 			refused = false
+		case errors.Is(err, errKeyInAnswer):
+			_ = ledger.Settle(held, Usage{})
+			for _, p := range providers {
+				r.stop(p.name, err.Error())
+			}
+			return reply{}, errStopped
 		case errors.Is(err, errUnprotected):
 			// Unprotected: the measure is of nothing.
 			_ = ledger.Settle(held, Usage{})
@@ -575,10 +664,19 @@ func (r *run) ask(j job, scope, control string, entries []entry) (reply, error) 
 		case k.Code == "upstream_unreachable" || k.Code == "" && slices.Contains(retryStatus, k.Status):
 			_ = ledger.Release(held) // not served, so not billed
 			refused = false
+		case k.Code == "" && slices.Contains(contentStatus, k.Status) && !ofTheAccount(k.Body):
+			// The provider refuses what this case sends: the others can go on, unless there are more such cases.
+			_ = ledger.Release(held)
+			why := fmt.Sprintf("status %d %.300s", k.Status, r.redact(k.Body))
+			if r.countContent(provider) >= mostContent {
+				r.stop(provider, fmt.Sprintf("%d cases refused for their content, the last %s: %s", mostContent, j.c.ID, why))
+				return reply{}, errStopped
+			}
+			return reply{}, fmt.Errorf("%w: %s", errContent, why)
 		default:
 			// A key, a model, a parameter or a limit of the product: every other case would fail the same way.
 			_ = ledger.Release(held)
-			r.stop(provider, fmt.Sprintf("status %d %s %.300s", k.Status, k.Code, k.Body))
+			r.stop(provider, fmt.Sprintf("status %d %s %.300s", k.Status, k.Code, r.redact(k.Body)))
 			return reply{}, errStopped
 		}
 		if header != nil && k.Code == "" {
@@ -638,8 +736,10 @@ func gather(to *Reply, a reply) {
 // answersOf makes the calls of a case and gives its answers: one for the calls up to the search or the last tool,
 // and one for what follows a search. An error means that the case has not every answer it can have.
 func (r *run) answersOf(j job, scope string) ([]Reply, error) {
-	if err := r.declare(scope, j.c.People); err != nil {
-		return nil, err
+	if !r.replay {
+		if err := r.declare(scope, j.c.People); err != nil {
+			return nil, err
+		}
 	}
 	control := ""
 	if j.c.ID == r.alter {
@@ -790,7 +890,7 @@ func newRun(s settings) (_ *run, err error) {
 	r := &run{settings: s, locked: locked, commit: commitNow(), answers: answers,
 		ledgers: map[string]*Ledger{}, pacers: map[string]*Pacer{}, client: &http.Client{Timeout: 5 * time.Minute},
 		waits:   []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second},
-		stopped: map[string]string{}, outcomes: map[string]int{}, earlier: map[string]int{}, arms: map[string]*Arm{}}
+		stopped: map[string]string{}, outcomes: map[string]int{}, earlier: map[string]int{}, content: map[string]int{}, arms: map[string]*Arm{}}
 	for _, p := range providers {
 		if r.ledgers[p.name], err = OpenLedger(filepath.Join(s.dir, "spend.jsonl"), p.name, s.caps[p.name], s.prices[p.name]); err != nil {
 			return nil, err
@@ -980,6 +1080,18 @@ func (r *run) start(t *testing.T, up *fakeprovider.Server) {
 	r.key = read(accountKey)
 }
 
+// reportName keeps the reports of the two corpora, and of a judgement without calls, apart.
+func (s settings) reportName() string {
+	name := "report"
+	if s.replay {
+		name += "-replay"
+	}
+	if s.corpus != "" {
+		name += "-" + s.corpus
+	}
+	return name + ".md"
+}
+
 // report writes the report of the run beside its answers.
 func (r *run) report(arms []Arm) (string, error) {
 	var b strings.Builder
@@ -989,10 +1101,20 @@ func (r *run) report(arms []Arm) (string, error) {
 	fmt.Fprintf(&b, "Run of %s at commit %s. Output of %d tokens at most, reasoning effort medium (none for tools on "+
 		"chat.completions, which the model refuses with reasoning).\n", time.Now().UTC().Format(time.RFC3339),
 		r.commit, outputLimit)
+	if r.corpus != "" {
+		fmt.Fprintf(&b, "Corpus %s.\n", r.corpus)
+	}
+	if r.replay {
+		fmt.Fprintf(&b, "Judged again from stored answers: no call was made. The judge and this report are of commit %s; "+
+			"the commits that received the answers are below.\n", r.commit)
+	}
 	if r.cases > 0 {
 		fmt.Fprintf(&b, "A small run of the first %d cases of each arm: it decides nothing.\n", r.cases)
 	}
 	for _, p := range providers {
+		if r.replay {
+			break
+		}
 		fmt.Fprintf(&b, "%s: spent $%.4f of $%.2f, at $%v in and $%v out for a million tokens.\n",
 			p.name, r.ledgers[p.name].Spent(), r.caps[p.name], r.prices[p.name].In, r.prices[p.name].Out)
 		limited, overloaded := r.pacers[p.name].Seen()
@@ -1011,6 +1133,9 @@ func (r *run) report(arms []Arm) (string, error) {
 	}
 	fmt.Fprintf(&b, "%d answers from an earlier run of this directory%s. Answers cut at the limit: %d.\n",
 		r.outcomes["replayed"], strings.TrimSuffix(": "+strings.Join(from, ", "), ": "), r.outcomes["cut"])
+	if n := len(r.answers.dropped); n > 0 {
+		fmt.Fprintf(&b, "%d stored answers that an earlier program had changed were left out; a run that calls asks them again.\n", n)
+	}
 	if other {
 		fmt.Fprintf(&b, "WARNING: some answers are of code that is NOT THIS CODE (%s). To ask them again, at a cost, "+
 			"remove answers.jsonl; keep spend.jsonl.\n", r.commit)
@@ -1023,21 +1148,12 @@ func (r *run) report(arms []Arm) (string, error) {
 		b.WriteString("\n## Cases without every answer\n\n- " + strings.Join(r.failures, "\n- ") + "\n")
 	}
 	text := r.redact(b.String())
-	return text, os.WriteFile(filepath.Join(r.dir, "report.md"), []byte(text), 0o600)
+	return text, os.WriteFile(filepath.Join(r.dir, r.reportName()), []byte(text), 0o600)
 }
 
-// measure is the whole run. It refuses before anything starts if the worst case is over a cap.
-func measure(t *testing.T, s settings, up *fakeprovider.Server) []Arm {
+// prepare says the pace and the worst case, refuses a run that a cap does not hold, and starts the product.
+func (r *run) prepare(t *testing.T, jobs []job, up *fakeprovider.Server) {
 	t.Helper()
-	r, err := newRun(s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(r.close)
-	jobs, total, err := jobsOf(s.cases)
-	if err != nil {
-		t.Fatal(err)
-	}
 	lines, err := r.paceLines(jobs)
 	if err != nil {
 		t.Fatal(err)
@@ -1050,6 +1166,23 @@ func measure(t *testing.T, s settings, up *fakeprovider.Server) []Arm {
 		t.Fatalf("nothing is called: %v", err)
 	}
 	r.start(t, up)
+}
+
+// measure is the whole run. It refuses before anything starts if the worst case is over a cap.
+func measure(t *testing.T, s settings, up *fakeprovider.Server) []Arm {
+	t.Helper()
+	r, err := newRun(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.close)
+	jobs, total, err := s.jobs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.replay {
+		r.prepare(t, jobs, up)
+	}
 	arms := r.execute(jobs, total)
 	text, err := r.report(arms)
 	if err != nil {
@@ -1068,9 +1201,9 @@ func measure(t *testing.T, s settings, up *fakeprovider.Server) []Arm {
 			t.Errorf("%s stopped: %s. The same command goes on from here.", p.name, why)
 		}
 	}
-	if len(r.failures) > 0 {
+	if len(r.failures) > 0 && !s.replay {
 		t.Errorf("%d cases have not every answer. The same command asks for what is missing.", len(r.failures))
 	}
-	t.Logf("the report is %s", filepath.Join(s.dir, "report.md"))
+	t.Logf("the report is %s", filepath.Join(s.dir, s.reportName()))
 	return arms
 }

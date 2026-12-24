@@ -11,8 +11,10 @@ import (
 
 // The corpus is written once, before the first run, and not changed after it: a change of a byte fails here.
 var digests = map[string]string{
-	"copies": "4d2bc3d6be148469b6682dde5960d07b700ff8265eb67ebb9cda27955c494795",
-	"tools":  "ad5f5a7a5642005d703bca302f2cebe11f8524f21de73a3aa40c25ff64ba44f2",
+	"copies2": "9a13213387b6f7d1da82513ef8adaa50a44d3ba91edba8180eab1a0ee356077b",
+	"tools2":  "8713efc1cec6b361e284373f67ffd2ed38936319aa24fc212610be34d285540c",
+	"copies":  "4d2bc3d6be148469b6682dde5960d07b700ff8265eb67ebb9cda27955c494795",
+	"tools":   "ad5f5a7a5642005d703bca302f2cebe11f8524f21de73a3aa40c25ff64ba44f2",
 }
 
 func TestCorpusIsTheCommittedOne(t *testing.T) {
@@ -36,9 +38,12 @@ func TestCorpusIsTheCommittedOne(t *testing.T) {
 
 func TestCorpus(t *testing.T) {
 	// 43 seeds of 14 cases of prose; 60 seeds of 8 cases of tools, two of which have a second answer.
-	for part, want := range map[string]struct{ cases, answers, perSeed, last int }{
-		"copies": {602, 602, 14, 2042},
-		"tools":  {480, 600, 8, 2059},
+	// The second corpus is as large, on seeds from 2100 on.
+	for part, want := range map[string]struct{ cases, answers, perSeed, first, last int }{
+		"copies":  {602, 602, 14, 2000, 2042},
+		"tools":   {480, 600, 8, 2000, 2059},
+		"copies2": {602, 602, 14, 2100, 2142},
+		"tools2":  {480, 600, 8, 2100, 2159},
 	} {
 		cases, err := Cases(part)
 		if err != nil {
@@ -52,17 +57,17 @@ func TestCorpus(t *testing.T) {
 			if c.Right.ThenText != nil || c.Right.ThenCalls != nil {
 				answers++
 			}
-			check(t, c, part)
+			check(t, c, strings.TrimSuffix(part, "2"))
 		}
 		if len(cases) != want.cases || len(ids) != want.cases || answers != want.answers {
 			t.Errorf("%s: %d cases, %d names, %d answers", part, len(cases), len(ids), answers)
 		}
-		for seed := 2000; seed <= want.last; seed++ {
+		for seed := want.first; seed <= want.last; seed++ {
 			if seeds[seed] != want.perSeed {
 				t.Errorf("%s: seed %d has %d cases", part, seed, seeds[seed])
 			}
 		}
-		if len(seeds) != want.last-1999 {
+		if len(seeds) != want.last-want.first+1 {
 			t.Errorf("%s: %d seeds", part, len(seeds))
 		}
 	}
@@ -151,5 +156,19 @@ func TestSentence(t *testing.T) {
 	}
 	if _, err := Sentence("de"); err == nil {
 		t.Error("a language that the file does not have")
+	}
+}
+
+// LIVE_CORPUS chooses the corpus; the first is the default.
+func TestTheCorpusIsChosen(t *testing.T) {
+	for name, want := range map[string]int{"": 2000, "1": 2000, "2": 2100} {
+		s := fakeSettings(t, map[string]string{"LIVE_CORPUS": name})
+		jobs, total, err := s.jobs()
+		if err != nil || len(jobs) != 2*(602+480) || total["prose"] != 602 || jobs[0].c.Seed != want {
+			t.Errorf("LIVE_CORPUS=%q: %d jobs, %v", name, len(jobs), err)
+		}
+	}
+	if _, err := settingsFrom(environment(map[string]string{"PANDOKOS_LIVE_PROVIDER": "fake", "LIVE_CORPUS": "3"}), "root"); err == nil {
+		t.Error("a corpus that there is not")
 	}
 }

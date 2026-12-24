@@ -24,7 +24,7 @@ func TestLive(t *testing.T) {
 		}
 	}
 	var up *fakeprovider.Server
-	if s.fake {
+	if s.fake && !s.replay {
 		if err := os.RemoveAll(s.dir); err != nil {
 			t.Fatal(err)
 		}
