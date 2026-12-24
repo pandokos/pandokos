@@ -97,8 +97,10 @@ Give a program `pseudonymization-user` to protect texts. To let it restore or er
 The scope is always a member of the body, never part of the address, so that it is not logged with the address. No
 operation takes an `Idempotency-Key`; `protect` and `register` are safe to repeat.
 
-The commands take `--tenant` and `--file` (`-` for the standard input). The file holds the request body. Texts and
-people are never given as flags: every process of the host can see an argument.
+The commands take `--tenant`. Every command of an operation with a request body reads it, as JSON, from `--file`, or
+from the standard input without it or with `-`. Scope names, texts and people are never given as flags: every process
+of the host can see an argument. `scope list` takes `--limit`, `--cursor` and `--all`. A command refused with
+`scope_retired` prints `successor:` and the name on the standard output.
 
 ```sh
 pandokos pseudonymization protect --tenant acme --file request.json
@@ -340,7 +342,7 @@ The error names the scope to use:
 ```json
 {"type": "urn:pandokos:problem:scope_retired", "title": "Scope retired", "status": 409, "code": "scope_retired",
  "detail": "The scope was retired into another. Use the scope named in successor.",
- "request_id": "0192c4d1-6f0b-7aa2-9d1e-4b7c3f805e19", "successor": "contact-2041"}
+ "request_id": "084c5ea26b87e98fe367273ca988e8b0", "successor": "contact-2041"}
 ```
 
 So a program must change the name it sends. **To carry a kept history** (protected texts you stored) to the successor:
