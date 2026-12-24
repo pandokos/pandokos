@@ -18,7 +18,7 @@ import (
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// TestModule is T-1963: the module's name, six tables, three permissions, one role and its migration; no event
+// TestModule is T-2013: the module's name, eight tables, three permissions, one role and two migrations; no event
 // type, section or export kind; it is in the ownership map; neither of it and another module imports the other.
 func TestModule(t *testing.T) {
 	var m module.Module
@@ -35,8 +35,8 @@ func TestModule(t *testing.T) {
 	}
 	tables := slices.Clone(m.Tables())
 	slices.Sort(tables)
-	want := []string{"pseudonymization_counter", "pseudonymization_entry", "pseudonymization_person", "pseudonymization_person_entry",
-		"pseudonymization_scope", "pseudonymization_settings"}
+	want := []string{"pseudonymization_binding", "pseudonymization_counter", "pseudonymization_entry", "pseudonymization_person",
+		"pseudonymization_person_entry", "pseudonymization_policy", "pseudonymization_scope", "pseudonymization_settings"}
 	if !slices.Equal(tables, want) {
 		t.Errorf("tables %v", tables)
 	}
@@ -68,7 +68,7 @@ func TestModule(t *testing.T) {
 	f := m.Migrations()
 	if f == nil {
 		t.Error("the module has no migrations")
-	} else if names, err := fs.Glob(f, "*.sql"); err != nil || !slices.Equal(names, []string{"0040_pseudonymization.sql"}) {
+	} else if names, err := fs.Glob(f, "*.sql"); err != nil || !slices.Equal(names, []string{"0040_pseudonymization.sql", "0041_pseudonymization_policies.sql"}) {
 		t.Errorf("migrations %v %v", names, err)
 	}
 

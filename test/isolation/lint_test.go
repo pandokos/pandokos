@@ -525,6 +525,14 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				"pandokos_gateway": {"SELECT"},
 				"pandokos_admin":   {"DELETE", "INSERT(description,platform_issuer_id,service_account_id,subject,tenant_id,trusted_issuer_id)", "SELECT"},
 			},
+			"pseudonymization_policy": {
+				"pandokos_admin":  {"DELETE", "INSERT", "SELECT", "UPDATE(allowed,content_lost,description,exempt_models,is_default,key_version,kinds,labels,ordinary_words,patterns,sealed,terms,unreadable,updated_at,version)"},
+				"pandokos_worker": {"DELETE", "SELECT(allowed,content_lost,created_at,description,exempt_models,id,is_default,key_version,kinds,labels,name,ordinary_words,patterns,tenant_id,terms,unreadable,updated_at,version)"},
+			},
+			"pseudonymization_binding": {
+				"pandokos_admin":  {"DELETE", "INSERT", "SELECT", "UPDATE(exempt,policy_id,updated_at)"},
+				"pandokos_worker": {"DELETE", "SELECT"},
+			},
 			"pseudonymization_settings": {
 				"pandokos_admin":  {"INSERT", "SELECT", "UPDATE(default_restore,default_similar_words,name_key_version,scopes,unused_retention_days,updated_at)"},
 				"pandokos_worker": {"DELETE", "SELECT"},
@@ -551,6 +559,22 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			},
 		},
 		Fixtures: map[string]Fixture{
+			"pseudonymization_policy": {
+				Insert: `INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, kinds)
+VALUES ($1::uuid, 'p-' || substr(md5(random()::text), 1, 12), '{email}') RETURNING id::text`,
+				Update:     `description = 'changed'`,
+				Referenced: true,
+			},
+			"pseudonymization_binding": {
+				Insert: `WITH sa AS (INSERT INTO pandokos.service_account (tenant_id, name)
+            VALUES ($1::uuid, 'sa-' || substr(md5(random()::text), 1, 12)) RETURNING id),
+     p AS (INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, kinds)
+            VALUES ($1::uuid, 'p-' || substr(md5(random()::text), 1, 12), '{email}') RETURNING id)
+INSERT INTO pandokos.pseudonymization_binding (tenant_id, service_account_id, policy_id)
+SELECT $1::uuid, sa.id, p.id FROM sa, p RETURNING service_account_id::text`,
+				Key:    "service_account_id",
+				Update: `updated_at = now()`,
+			},
 			"pseudonymization_settings": {
 				Insert: `INSERT INTO pandokos.pseudonymization_settings (tenant_id) VALUES ($1::uuid) RETURNING tenant_id::text`,
 				Key:    "tenant_id",
