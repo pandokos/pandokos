@@ -322,8 +322,8 @@ ADR states are accepted with it: the maintainer accepted ADR 0102 to 0107 on 202
 
 The [third record of December 2026](../operations/restore-drill-2026-12c.md), of the suite run on the tree of the release
 with the changes that close the findings: 26 cases, all passed. The drill now holds a vault and policies in every tenant
-of every case (`drill.TestRestoreWithAVault`, `drill.TestBackupsHoldNoPersonalValue`); it holds no settings of the text
-export.
+of every case (`drill.TestRestoreWithAVault`, `drill.TestBackupsHoldNoPersonalValue`); each also has a stored
+destination of the text export, which no case asserts.
 
 ## Results of the checks
 
