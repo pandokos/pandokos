@@ -318,7 +318,7 @@ S-8 decides: **every string of the body is text unless it is known to be structu
 `family/text.go` visits the whole JSON value. What is structure is a **closed table for each operation, by
 path** from the root (`messages[].role`, `messages[].content[].type`, `tools`, …), never a member name at any
 depth: `name` is structure in `messages[].name` and text in the input of a tool
-(`messages[].content[].input.name`). A path the table does not hold is text when its value is a string, and the
+(`messages[].content[].input.name`); what the name of a participant is, see "Identifiers" below. A path the table does not hold is text when its value is a string, and the
 strings below it are text.
 
 **Structure**, for the operation and at the path the table gives:
@@ -350,6 +350,36 @@ and its output (the input of a custom tool is text), `web_search_call`, `file_se
 (`web_search_tool_result` and the others). In each, the queries, inputs, outputs and results are text or
 documents; identifiers and status are structure. Part A1 lists them against the providers' references of the
 day and reports a type without a row.
+
+**Identifiers: searched, never replaced.** A provider takes no token (`<`, `>`, spaces) in some members, and
+they can hold a person's name:
+
+| Member | Where |
+|---|---|
+| `messages[].name` (`chat.completions`, `messages`), `input[].name` of a message (`responses`) | the name of a participant. In a message of the role `tool` or `function` it names a tool: structure, as the name of a tool or function everywhere |
+| `safety_identifier`, `prompt_cache_key` | `chat.completions`, `responses` |
+
+`user` and `metadata.user_id` stay text. An identifier is sent as written and searched with the rules of the
+policy, the known values and the lists of names, without the recognizer: found, the call is refused,
+`content_not_protectable`, and the message says which member. **How the member is known:** the family gives these
+apart from `Searched`, as `RequestTexts.Identifiers`, each a `Value` and a `Member`; `Member` is written by the
+table (`messages[].name`, `input[].name`, `safety_identifier`, `prompt_cache_key`), never by the caller, so
+C5b searches them one at a time and can put it in the reason and, after the fixed message of §6.15, in the
+refusal. Limit: a name that no list and no known value holds leaves in clear there.
+
+**What the tables refuse or leave** (decided with part C3):
+
+- A member given twice, a body that is not UTF-8, and a member name the table does not choose that is not of
+  `a-z`, `0-9` and `_` (at most 64): the body cannot be protected. Keys of `metadata`, of documents and of
+  definitions are keys as S-13 has them. A name of that form that the table does not hold is forwarded as
+  written, also when it is a value used as a key: accepted limit.
+- Such a body is told to `Begin` (`ProtectedCall.Unprotectable`) and never refused before it, so that an account
+  without a policy is served as before. `Begin` refuses it, `content_not_protectable`, after the exempt rows,
+  whatever `unreadable` says.
+- `embeddings` with anything unreadable is refused whatever `unreadable` says: tokens already counted never pass.
+- A single number in a member without a row passes; an array of numbers there is unreadable.
+- `ProtectedCall.Fallbacks` also follows `models` and `fallbacks` of the OpenAI family. A `thread` of type `new`
+  is read as the request is; of any other type than `new` and `continue` it is unreadable.
 
 **Cannot be read**, counted in `Unreadable`: `image_url`, `input_image`, `image`, `input_audio`, `audio`, `file`,
 `input_file`, `document` with a source that is not text, `item_reference` (the text is at the provider:
