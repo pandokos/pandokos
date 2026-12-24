@@ -881,6 +881,20 @@ What differs from this document and from the plan, or is not yet checked:
 - **T-R190** holds the tables of the guide to those of `test/personal`. That every place Q holds a value is asserted
   by the canary itself (`PlantGateway`), and that `test/live` reads a key only from the environment by its own tests.
 
+How the live measure differs from §6.8, as built:
+
+- **A run that stops is taken up again**, not run from the start: the answers kept in `local/live/answers.jsonl` are
+  not asked again, so they are not paid twice. Each keeps the commit that received it; the report counts the answers
+  of an earlier run by commit and warns when one is of other code.
+- **The command** also needs `CAP_ANTHROPIC` and `CAP_OPENAI`, and the keys are not written on the command line.
+- **The pace.** Each provider has a pace of its own under its rate limits, by default four calls at a time at
+  most for Anthropic, at a quarter of the limits of its tier "Start", and two for OpenAI, at a careful pace. A 429 or a 529 holds the whole provider and is
+  not one of the three tries of a call; four in a row stop its run. The gateway passes `Retry-After` and the headers
+  of the limits to its caller, and makes no call again on its own.
+- **An answer cut at the limit with no text and no arguments** is counted apart and is not in the share of its arm.
+  Reasoning is not judged.
+- **A run that its worst case fits can still stop half way** at a cap: a call made again is reserved again.
+
 How the gateway's part of the canary differs from §6.6, as built:
 
 | What | As built |
@@ -900,6 +914,7 @@ How the gateway's part of the canary differs from §6.6, as built:
 |---|---|---|---|
 | O-1, O-2 | the values on request; a permission of their own | 2026-12-24 | maintainer |
 | PSN-10 | complete: the vault is in the export on request (#233) | 2026-12-24 | |
+| The sentence for the model (O-3) | approved | 2026-12-24 | maintainer |
 | The four arms of §6.8 | open: maintainer; not run | | |
 | B-1 to B-7 (§6.9) | open: maintainer; not run | | |
 | The wording of PSN-10 and PSN-12 | open: maintainer | | |

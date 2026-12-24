@@ -23,7 +23,7 @@ func environment(values map[string]string) func(string) string {
 
 func fakeSettings(t *testing.T, more map[string]string) settings {
 	t.Helper()
-	env := map[string]string{"PANDOKOS_LIVE_PROVIDER": "fake", "LIVE_PARALLEL": "4"}
+	env := map[string]string{"PANDOKOS_LIVE_PROVIDER": "fake", "PARALLEL_ANTHROPIC": "4", "PARALLEL_OPENAI": "4"}
 	for k, v := range more {
 		env[k] = v
 	}
@@ -57,7 +57,8 @@ func TestSettingsSpendNothingByDefault(t *testing.T) {
 		}
 	}
 	for name, v := range map[string]string{"CAP_ANTHROPIC": "5.01", "CAP_OPENAI": "0", "PRICE_OPENAI": "0.10", "PRICE_ANTHROPIC": "0 0.5",
-		"LIVE_CASES": "0", "LIVE_PARALLEL": "99", "PANDOKOS_LIVE_PROVIDER": "Fake"} {
+		"LIVE_CASES": "0", "PARALLEL_ANTHROPIC": "99", "PARALLEL_OPENAI": "0", "RPM_ANTHROPIC": "0", "RPM_OPENAI": "x",
+		"ITPM_ANTHROPIC": "500", "OTPM_ANTHROPIC": "3999", "TPM_OPENAI": "-1", "PANDOKOS_LIVE_PROVIDER": "Fake"} {
 		env := map[string]string{name: v}
 		for k, x := range full {
 			if k != name {
@@ -223,7 +224,7 @@ func TestARunCutByTheCapGoesOnWithoutPayingTwice(t *testing.T) {
 	// here to see the ledger alone.
 	s.prices = map[string]Price{Anthropic: {1e-9, 500}, OpenAI: {1e-9, 500}}
 	s.caps = map[string]float64{Anthropic: 2.015, OpenAI: 2.015}
-	s.parallel = 1
+	s.parallel = map[string]int{Anthropic: 1, OpenAI: 1}
 	first, err := newRun(s)
 	if err != nil {
 		t.Fatal(err)
@@ -245,6 +246,7 @@ func TestARunCutByTheCapGoesOnWithoutPayingTwice(t *testing.T) {
 		}
 	}
 	s.caps = map[string]float64{Anthropic: 1000, OpenAI: 1000}
+	first.close()
 	second, err := newRun(s)
 	if err != nil {
 		t.Fatal(err)

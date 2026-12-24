@@ -32,7 +32,9 @@ func TestWhatACallCostsAndStops(t *testing.T) {
 	}{
 		"an answer":                         {answers: []answer{ok}, calls: 1, spent: .002, kept: true},
 		"a limit, then an answer":           {answers: []answer{{status: 429}, ok}, calls: 2, spent: .002, kept: true},
-		"a limit four times":                {answers: []answer{{status: 429}}, want: errGivenUp, calls: 4},
+		"a limit four times":                {answers: []answer{{status: 429}}, want: errStopped, calls: 4, stopped: true},
+		"an overload four times":            {answers: []answer{{status: 529}}, want: errStopped, calls: 4, stopped: true},
+		"a spent quota":                     {answers: []answer{{status: 429, body: `{"error":{"code":"insufficient_quota"}}`}}, want: errStopped, calls: 1, stopped: true},
 		"a time out four times":             {answers: []answer{{status: 504, code: "upstream_timeout"}}, want: errGivenUp, calls: 4, spent: 16},
 		"a stream that does not end":        {answers: []answer{{status: 200, protection: "protected", body: "data: {}\n\n"}}, stream: true, want: errGivenUp, calls: 4, spent: 16},
 		"refused":                           {answers: []answer{{status: 422, code: "content_not_protectable"}}, want: errRefused, calls: 1},

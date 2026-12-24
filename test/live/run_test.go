@@ -8,6 +8,7 @@ package live
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,6 +16,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
+	"math"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"os/exec"
@@ -65,19 +69,55 @@ type settings struct {
 	prices   map[string]Price
 	caps     map[string]float64
 	cases    int // the first cases of each arm only; 0 is all
-	parallel int
+	parallel map[string]int
+	limits   map[string]Limits
 	alter    string // fake provider only: the case whose answers it alters
 }
 
+// The pace without a variable. Anthropic: a quarter of each limit that its tier "Start" publishes for the model,
+// since other programs may use the same account. OpenAI: far under its lowest paid tier, "Build", since the tier
+// of the account is not known.
 var providers = []struct {
 	name, variable string
 	cap            float64
-}{{Anthropic, "ANTHROPIC", CapAnthropic}, {OpenAI, "OPENAI", CapOpenAI}}
+	parallel       int
+	limits         Limits
+}{
+	{Anthropic, "ANTHROPIC", CapAnthropic, 4, Limits{Requests: 1000, Input: 500000, Output: 100000}},
+	{OpenAI, "OPENAI", CapOpenAI, 2, Limits{Requests: 60, Total: 100000}},
+}
+
+// paceOf reads the pace of one provider.
+func paceOf(env func(string) string, variable string, parallel *int, limits *Limits) error {
+	for _, v := range []struct {
+		name        string
+		to          *int
+		least, most int
+	}{
+		{"PARALLEL_", parallel, 1, 16},
+		{"RPM_", &limits.Requests, 1, 1e9},
+		{"ITPM_", &limits.Input, 10000, 1e9},
+		{"OTPM_", &limits.Output, outputLimit, 1e9},
+		{"TPM_", &limits.Total, 10000, 1e9},
+	} {
+		text := env(v.name + variable)
+		if text == "" || *v.to == 0 { // a limit that the provider does not have
+			continue
+		}
+		n, err := strconv.Atoi(text)
+		if err != nil || n < v.least || n > v.most {
+			return fmt.Errorf("%s%s is a number from %d to %d", v.name, variable, v.least, v.most)
+		}
+		*v.to = n
+	}
+	return nil
+}
 
 // settingsFrom reads the environment. With real providers nothing that spends has a default: keys, prices and
 // caps must all be there. An error names a variable and never quotes its value.
 func settingsFrom(env func(string) string, root string) (settings, error) {
-	s := settings{keys: map[string]string{}, prices: map[string]Price{}, caps: map[string]float64{}, parallel: 4}
+	s := settings{keys: map[string]string{}, prices: map[string]Price{}, caps: map[string]float64{},
+		parallel: map[string]int{}, limits: map[string]Limits{}}
 	switch v := env("PANDOKOS_LIVE_PROVIDER"); v {
 	case "":
 		s.dir = filepath.Join(root, "local", "live")
@@ -135,12 +175,12 @@ func settingsFrom(env func(string) string, root string) (settings, error) {
 		}
 		s.cases = n
 	}
-	if v := env("LIVE_PARALLEL"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 16 {
-			return s, errors.New("LIVE_PARALLEL is a number from 1 to 16")
+	for _, p := range providers {
+		parallel, limits := p.parallel, p.limits
+		if err := paceOf(env, p.variable, &parallel, &limits); err != nil {
+			return s, err
 		}
-		s.parallel = n
+		s.parallel[p.name], s.limits[p.name] = parallel, limits
 	}
 	return s, nil
 }
@@ -213,6 +253,7 @@ type kept struct {
 	Status int    `json:"status"`
 	Code   string `json:"code,omitempty"`
 	Left   string `json:"left,omitempty"`
+	Commit string `json:"commit,omitempty"`
 	Body   string `json:"body"`
 }
 
@@ -345,6 +386,11 @@ type run struct {
 	client    *http.Client
 	waits     []time.Duration
 
+	pacers  map[string]*Pacer
+	locked  *os.File
+	commit  string
+	earlier map[string]int // answers of an earlier run by the commit that received them
+
 	mu        sync.Mutex
 	stopped   map[string]string // provider to why no further call starts
 	outcomes  map[string]int    // answers cut, replayed, and calls given up
@@ -359,7 +405,9 @@ var (
 	errRefused     = errors.New("the product refused the call")
 	errUnprotected = errors.New("an answer that the product did not protect")
 	refusalsFinal  = []string{"content_not_protectable", "protection_limit", "scope_required", "invalid_request"}
-	retryStatus    = []int{408, 409, 429, 500, 502, 503, 529}
+	retryStatus    = []int{408, 409, 500, 502, 503}
+	// spent are the codes of a 429 that no wait ends.
+	spent = []string{"enforced_spend_limit_reached", "insufficient_quota", "credit_balance_exhausted"}
 )
 
 func (r *run) stop(provider, why string) {
@@ -383,10 +431,10 @@ func (r *run) count(what string) {
 }
 
 // send makes one attempt of a call.
-func (r *run) send(j job, scope, control string, body []byte) (kept, error) {
+func (r *run) send(j job, scope, control string, body []byte) (kept, http.Header, error) {
 	req, err := http.NewRequest(http.MethodPost, r.inference+paths[j.protocol], bytes.NewReader(body))
 	if err != nil {
-		return kept{}, err
+		return kept{}, nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Pandokos-Scope", scope)
@@ -402,16 +450,16 @@ func (r *run) send(j job, scope, control string, body []byte) (kept, error) {
 	}
 	resp, err := r.client.Do(req)
 	if err != nil {
-		return kept{}, err
+		return kept{}, nil, err
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(resp.Body)
 	k := kept{Status: resp.StatusCode, Code: resp.Header.Get("X-Pandokos-Error"),
 		Left: resp.Header.Get("X-Pandokos-Tokens-Not-Restored"), Body: r.redact(string(b))}
 	if err == nil && k.Status == http.StatusOK && resp.Header.Get("X-Pandokos-Protection") != "protected" {
-		return k, errUnprotected
+		return k, resp.Header, errUnprotected
 	}
-	return k, err
+	return k, resp.Header, err
 }
 
 // read turns a stored answer into what the caller received.
@@ -433,26 +481,57 @@ func (r *run) ask(j job, scope, control string, entries []entry) (reply, error) 
 	key := j.key(body)
 	if k, ok := r.answers.get(key); ok {
 		r.count("replayed")
+		r.mu.Lock()
+		r.earlier[k.Commit]++
+		r.mu.Unlock()
 		if k.Code != "" {
 			return reply{}, errRefused
 		}
 		return j.read(k)
 	}
 	provider := j.target.provider
-	ledger := r.ledgers[provider]
+	ledger, pacer := r.ledgers[provider], r.pacers[provider]
 	refused := false
-	for attempt := 0; ; attempt++ {
+	for attempt := 0; ; {
 		if r.isStopped(provider) {
+			return reply{}, errStopped
+		}
+		slot := pacer.Acquire((len(body)+addedBytes+1)/2, outputLimit)
+		if r.isStopped(provider) { // stopped while this call was waiting
+			pacer.Done(slot, 0, 0)
 			return reply{}, errStopped
 		}
 		held, err := ledger.Reserve(Planned{BodyBytes: len(body) + addedBytes, OutputLimit: outputLimit})
 		if err != nil {
+			pacer.Done(slot, 0, 0)
 			r.stop(provider, "the ledger: "+err.Error())
 			return reply{}, errStopped
 		}
-		k, err := r.send(j, scope, control, body)
-		k.Key = key
+		k, header, err := r.send(j, scope, control, body)
+		k.Key, k.Commit = key, r.commit
 		var a reply
+		var used reply
+		if err == nil && k.Status == http.StatusOK {
+			used, _ = j.read(k)
+		}
+		pacer.Done(slot, used.tokensIn, used.output)
+		pacer.Observe(header)
+		// A limit or an overload of the provider holds every call of it, and is not one of the tries of this one.
+		if err == nil && k.Code == "" && (k.Status == http.StatusTooManyRequests || k.Status == 529) {
+			_ = ledger.Release(held) // not served, so not billed
+			why := pacer.Limited(k.Status, header)
+			if slices.ContainsFunc(spent, func(code string) bool { return strings.Contains(k.Body, code) }) {
+				why = errors.New("the account has no quota or credit left")
+			}
+			if why != nil {
+				r.stop(provider, fmt.Sprintf("status %d, %v. %.300s", k.Status, why, k.Body))
+				return reply{}, errStopped
+			}
+			continue
+		}
+		if err == nil {
+			pacer.Served()
+		}
 		switch {
 		case err == nil && k.Status == http.StatusOK:
 			a, err = j.read(k)
@@ -504,13 +583,19 @@ func (r *run) ask(j job, scope, control string, entries []entry) (reply, error) 
 			r.stop(provider, fmt.Sprintf("status %d %s %.300s", k.Status, k.Code, k.Body))
 			return reply{}, errStopped
 		}
+		if header != nil && k.Code == "" {
+			if after := retryAfter(header, pacer.clock.Now()); after > 0 {
+				pacer.Hold(min(after, longestWait))
+			}
+		}
 		if attempt == len(r.waits) {
 			if refused {
 				return reply{}, errRefused
 			}
 			return reply{}, errGivenUp
 		}
-		time.Sleep(r.waits[attempt])
+		pacer.clock.Sleep(r.waits[attempt])
+		attempt++
 	}
 }
 
@@ -578,6 +663,7 @@ func (r *run) answersOf(j job, scope string) ([]Reply, error) {
 		}
 		if a.cut {
 			r.count("cut")
+			current.Cut = true
 		}
 		gather(&current, a)
 		made += len(a.calls)
@@ -614,26 +700,31 @@ func (r *run) execute(jobs []job, total map[string]int) []Arm {
 		complete bool
 	}
 	results := make([]done, len(jobs))
-	next := make(chan int)
 	var wg sync.WaitGroup
-	for range max(1, r.parallel) {
-		wg.Go(func() {
-			for i := range next {
-				j := jobs[i]
-				answers, err := r.answersOf(j, fmt.Sprintf("%s.%s.%d", j.target.model, j.arm, i))
-				results[i] = done{answers, err == nil}
-				if err != nil && !errors.Is(err, errStopped) {
-					r.mu.Lock()
-					r.failures = append(r.failures, r.redact(fmt.Sprintf("%s, %s, %s: %v", j.arm, j.target.model, j.c.ID, err)))
-					r.mu.Unlock()
-				}
+	// Each provider has its own workers, so that the pause of one does not hold the other.
+	for _, p := range providers {
+		next := make(chan int, len(jobs))
+		for i := range jobs {
+			if jobs[i].target.provider == p.name {
+				next <- i
 			}
-		})
+		}
+		close(next)
+		for range max(1, r.parallel[p.name]) {
+			wg.Go(func() {
+				for i := range next {
+					j := jobs[i]
+					answers, err := r.answersOf(j, fmt.Sprintf("%s.%s.%d", j.target.model, j.arm, i))
+					results[i] = done{answers, err == nil}
+					if err != nil && !errors.Is(err, errStopped) {
+						r.mu.Lock()
+						r.failures = append(r.failures, r.redact(fmt.Sprintf("%s, %s, %s: %v", j.arm, j.target.model, j.c.ID, err)))
+						r.mu.Unlock()
+					}
+				}
+			})
+		}
 	}
-	for i := range jobs {
-		next <- i
-	}
-	close(next)
 	wg.Wait()
 	for i, d := range results {
 		a := r.arms[armKey(jobs[i])]
@@ -651,26 +742,128 @@ func (r *run) execute(jobs []job, total map[string]int) []Arm {
 	return out
 }
 
-func newRun(s settings) (*run, error) {
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+// close gives the directory back.
+func (r *run) close() { _ = r.locked.Close() }
+
+// commitNow names the code of this run; "+changes" says that the tree is not what was committed.
+func commitNow() string {
+	out, err := exec.Command("git", "rev-parse", "--short", "HEAD").Output()
+	if err != nil {
+		return "unknown"
+	}
+	commit := strings.TrimSpace(string(out))
+	if changed, err := exec.Command("git", "status", "--porcelain", "--untracked-files=no").Output(); err != nil || len(changed) > 0 {
+		commit += "+changes"
+	}
+	return commit
+}
+
+// lockDir keeps a second run out of the directory: two runs would each count only their own calls under way.
+func lockDir(dir string) (*os.File, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("another run is using %s", dir)
+	}
+	return f, nil
+}
+
+// newRun takes the directory and only then reads what an earlier run left in it.
+func newRun(s settings) (_ *run, err error) {
+	locked, err := lockDir(s.dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = locked.Close()
+		}
+	}()
 	answers, err := openStore(filepath.Join(s.dir, "answers.jsonl"))
 	if err != nil {
 		return nil, err
 	}
-	r := &run{settings: s, answers: answers, ledgers: map[string]*Ledger{}, client: &http.Client{Timeout: 5 * time.Minute},
+	r := &run{settings: s, locked: locked, commit: commitNow(), answers: answers,
+		ledgers: map[string]*Ledger{}, pacers: map[string]*Pacer{}, client: &http.Client{Timeout: 5 * time.Minute},
 		waits:   []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second},
-		stopped: map[string]string{}, outcomes: map[string]int{}, arms: map[string]*Arm{}}
-	if s.fake {
-		r.waits = []time.Duration{0, 0, 0}
-	}
+		stopped: map[string]string{}, outcomes: map[string]int{}, earlier: map[string]int{}, arms: map[string]*Arm{}}
 	for _, p := range providers {
 		if r.ledgers[p.name], err = OpenLedger(filepath.Join(s.dir, "spend.jsonl"), p.name, s.caps[p.name], s.prices[p.name]); err != nil {
 			return nil, err
 		}
+		var clock Clock = wallClock{}
+		if s.fake {
+			clock = &VirtualClock{now: time.Now()}
+		}
+		r.pacers[p.name] = NewPacer(s.limits[p.name], clock, rand.Float64)
+		// The provider may still count the last minute of the run before this one.
+		if r.ledgers[p.name].Used() {
+			r.pacers[p.name].Hold(minute)
+		}
 	}
 	return r, nil
+}
+
+// What an answer of a case is taken to be, to say how long a run takes. Nobody measured them.
+const (
+	assumedOutput  = 500
+	assumedSeconds = 5
+)
+
+func plural(n int) string {
+	if n == 1 {
+		return "call"
+	}
+	return "calls"
+}
+
+// paceLines says the pace of each provider and how long the calls that are left take at it.
+func (r *run) paceLines(jobs []job) ([]string, error) {
+	var lines []string
+	for _, p := range providers {
+		calls, bytes := 0, 0
+		for _, j := range jobs {
+			if j.target.provider != p.name {
+				continue
+			}
+			body, err := j.body(j.history())
+			if err != nil {
+				return nil, err
+			}
+			if _, have := r.answers.get(j.key(body)); have {
+				continue
+			}
+			calls += j.c.MostCalls()
+			bytes += j.c.MostCalls() * (len(body) + addedBytes)
+		}
+		l, at := r.limits[p.name], max(1, r.parallel[p.name])
+		minutes := func(used, limit int) float64 {
+			if limit <= 0 {
+				return 0
+			}
+			return float64(used) / float64(limit)
+		}
+		input := bytes / 2
+		// The tokens of output of Anthropic count as they are made, and each call needs room for its whole limit.
+		byPace := func(output int) float64 {
+			return max(minutes(calls, l.Requests), minutes(input, l.Input), minutes(calls*output, l.Output),
+				minutes(input+calls*outputLimit, l.Total), float64(calls*assumedSeconds)/60/float64(at))
+		}
+		limits := fmt.Sprintf("%d requests, %d tokens of input and %d of output a minute", l.Requests, l.Input, l.Output)
+		if l.Total > 0 {
+			limits = fmt.Sprintf("%d requests and %d tokens a minute", l.Requests, l.Total)
+		}
+		lines = append(lines, fmt.Sprintf("pace %s: at most %d %s at a time, %s; %d calls left at most: about %.0f min "+
+			"(taking answers of %d tokens in %d s, not measured), %.0f min if every answer is as long as allowed",
+			p.name, at, plural(at), limits, calls, byPace(assumedOutput), assumedOutput, assumedSeconds, byPace(outputLimit)))
+	}
+	return lines, nil
 }
 
 // worstCase writes what the run can cost and refuses it if that is over what is left of a cap.
@@ -690,23 +883,16 @@ func (r *run) worstCase(tb testing.TB, jobs []job) error {
 			"cap $%.2f, spent before $%.4f", p.name, len(calls), worst, r.prices[p.name].In, r.prices[p.name].Out,
 			outputLimit, r.caps[p.name], l.Spent())
 		if err := l.Fits(calls); err != nil {
+			if in, out := l.sizes(calls); errors.Is(err, ErrOverCap) {
+				highest := (p.cap - l.Spent() - float64(in)*r.prices[p.name].In/1e6) / float64(out) * 1e6
+				err = fmt.Errorf("%w. At $%v in, these calls start under a cap of $%.2f with output at up to $%.2f a million; "+
+					"beyond that make a smaller run (LIVE_CASES), which decides nothing, or ask the maintainer",
+					err, r.prices[p.name].In, p.cap, math.Floor(max(0, highest)*100)/100)
+			}
 			refused = append(refused, err)
 		}
 	}
 	return errors.Join(refused...)
-}
-
-// lock keeps a second run out of the directory: two runs would each count only their own calls under way.
-func lock(tb testing.TB, dir string) {
-	tb.Helper()
-	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		tb.Fatalf("another run is using %s", dir)
-	}
-	tb.Cleanup(func() { _ = f.Close() })
 }
 
 var idLine = regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`)
@@ -802,22 +988,36 @@ func (r *run) report(arms []Arm) (string, error) {
 	if r.fake {
 		b.WriteString("FAKE PROVIDER: these figures say nothing about a real model.\n\n")
 	}
-	commit, _ := exec.Command("git", "rev-parse", "--short", "HEAD").Output()
 	fmt.Fprintf(&b, "Run of %s at commit %s. Output of %d tokens at most, reasoning effort medium (none for tools on "+
 		"chat.completions, which the model refuses with reasoning).\n", time.Now().UTC().Format(time.RFC3339),
-		strings.TrimSpace(string(commit)), outputLimit)
+		r.commit, outputLimit)
 	if r.cases > 0 {
 		fmt.Fprintf(&b, "A small run of the first %d cases of each arm: it decides nothing.\n", r.cases)
 	}
 	for _, p := range providers {
 		fmt.Fprintf(&b, "%s: spent $%.4f of $%.2f, at $%v in and $%v out for a million tokens.\n",
 			p.name, r.ledgers[p.name].Spent(), r.caps[p.name], r.prices[p.name].In, r.prices[p.name].Out)
+		limited, overloaded := r.pacers[p.name].Seen()
+		l := r.pacers[p.name].Limits()
+		fmt.Fprintf(&b, "%s: answers of a limit (429): %d, wanted 0; of an overload (529): %d. Pace at the end, a minute: "+
+			"%d requests, %d in, %d out, %d together (0 is no limit).\n", p.name, limited, overloaded, l.Requests, l.Input, l.Output, l.Total)
 		if why := r.stopped[p.name]; why != "" {
 			fmt.Fprintf(&b, "%s STOPPED: %s\n", p.name, why)
 		}
 	}
-	fmt.Fprintf(&b, "Calls answered from an earlier run of this directory: %d. Answers cut at the limit: %d.\n\n",
-		r.outcomes["replayed"], r.outcomes["cut"])
+	from := []string{}
+	other := false
+	for _, commit := range slices.Sorted(maps.Keys(r.earlier)) {
+		from = append(from, fmt.Sprintf("%d at commit %s", r.earlier[commit], cmp.Or(commit, "unknown")))
+		other = other || commit != r.commit
+	}
+	fmt.Fprintf(&b, "%d answers from an earlier run of this directory%s. Answers cut at the limit: %d.\n",
+		r.outcomes["replayed"], strings.TrimSuffix(": "+strings.Join(from, ", "), ": "), r.outcomes["cut"])
+	if other {
+		fmt.Fprintf(&b, "WARNING: some answers are of code that is NOT THIS CODE (%s). To ask them again, at a cost, "+
+			"remove answers.jsonl; keep spend.jsonl.\n", r.commit)
+	}
+	b.WriteString("\n")
 	if err := WriteReport(&b, arms); err != nil {
 		return "", err
 	}
@@ -835,11 +1035,19 @@ func measure(t *testing.T, s settings, up *fakeprovider.Server) []Arm {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lock(t, s.dir)
+	t.Cleanup(r.close)
 	jobs, total, err := jobsOf(s.cases)
 	if err != nil {
 		t.Fatal(err)
 	}
+	lines, err := r.paceLines(jobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range lines {
+		t.Log(line)
+	}
+	t.Log("a run that its worst case fits can still stop half way at a cap: a call that is made again is reserved again")
 	if err := r.worstCase(t, jobs); err != nil {
 		t.Fatalf("nothing is called: %v", err)
 	}
