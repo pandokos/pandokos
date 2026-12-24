@@ -342,6 +342,61 @@ func TestPersonalCanary(t *testing.T) {
 	c.Control(personal.OutDeclarative, "workload")
 	c.Leak(personal.OutDeclarative, sent)
 
+	// 20, the export with the vault. Its file of values is what it is asked for (P-2): it holds values of its tenant
+	// and none of another. Everything else that the command writes holds none.
+	withVault := filepath.Join(t.TempDir(), "with-vault")
+	cmd := instance.Binary{Path: w.Inst.Bin.Path}
+	code, out, errs := cmd.Run(t, []string{"PANDOKOS_CLI_SERVER=" + adminURL, "PANDOKOS_CLI_KEY_FILE=" + a.Admin},
+		"tenant-export", "--tenant", a.ID, "--out", withVault, "--with", "vault")
+	if code != 0 {
+		t.Fatalf("tenant-export with the vault: exit %d", code)
+	}
+	w.Inst.Canaries.ScanSecrets(t, "output of tenant-export with the vault", []byte(out), []byte(errs))
+	c.Collect(personal.OutVaultExport, "stdout of tenant-export --with vault", []byte(out))
+	c.Collect(personal.OutVaultExport, "stderr of tenant-export --with vault", []byte(errs))
+	var values []byte
+	if err := filepath.WalkDir(withVault, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if d.Name() == "pseudonymization_values.ndjson" {
+			values = b
+			return err
+		}
+		// The scopes are listed with their names, as listScopes answers them (P-7); they hold no personal value.
+		if d.Name() == "pseudonymization_scopes.ndjson" {
+			if hits := personal.Search(b, planted.Values()); len(hits) > 0 {
+				t.Errorf("the file of scopes holds %d personal values", len(hits))
+			}
+			return err
+		}
+		c.Collect(personal.OutVaultExport, d.Name(), b)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mine []personal.Value
+	for _, set := range planted.Sets[:2] {
+		mine = append(mine, set.Values()...)
+	}
+	if len(personal.Search(values, mine)) == 0 {
+		t.Error("the file of values holds no value of its tenant")
+	}
+	strangers := planted.Values()[len(mine):]
+	for _, hit := range personal.Search(values, strangers) {
+		t.Errorf("the file of values holds a %s of another tenant", strangers[hit.Value].Kind)
+	}
+	status, head, refusal := r.request(http.MethodPost, adminURL+"/v1/tenants/"+a.ID+"/pseudonymization/values/export",
+		fixture.ReadTrim(auditorKey), nil, "{}")
+	if status != http.StatusForbidden {
+		t.Errorf("an export of the values without the permission answers %d", status)
+	}
+	c.Collect(personal.OutVaultExport, "a refusal of exportVaultValues", answer(head, refusal))
+	errorAnswers.Write(answer(head, refusal))
+	c.Control(personal.OutVaultExport, a.ID)
+	c.Leak(personal.OutVaultExport, sent)
+
 	// 11, error answers.
 	c.Collect(personal.OutErrors, "error answers", errorAnswers.Bytes())
 	c.Control(personal.OutErrors, errorID)
@@ -465,7 +520,7 @@ func TestPersonalCanary(t *testing.T) {
 
 	for _, problem := range c.Verify(personal.OutLogs, personal.OutTelemetry, personal.OutUsage, personal.OutAudit, personal.OutEvents,
 		personal.OutCounters, personal.OutTenantExport, personal.OutDeclarative, personal.OutErrors, personal.OutColumns,
-		personal.OutStatements, personal.OutHealth, personal.OutKeyService) {
+		personal.OutStatements, personal.OutHealth, personal.OutKeyService, personal.OutVaultExport) {
 		t.Error(problem)
 	}
 }

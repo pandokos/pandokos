@@ -536,20 +536,36 @@ func TestStreamedAnswers(t *testing.T) {
 		}
 	})
 
+	t.Run("a POST with a body streams and sends it", func(t *testing.T) {
+		posted := replaceOnce(t, replaceOnce(t, path, "    get:\n", "    post:\n"), "      responses:",
+			"      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: {$ref: '#/components/schemas/Thing'}\n      responses:")
+		out, err := generate(writeSpec(t, doc(ndjsonOnly, posted)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"h.writeStream(", "c.doPostStream(", "&in.Body"} {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("the generated code has no %q", want)
+			}
+		}
+	})
+
 	t.Run("the shapes outside the construct are refused", func(t *testing.T) {
 		both := "    Export:\n      description: Lines.\n      content:\n        application/x-ndjson:\n          schema: {$ref: '#/components/schemas/Thing'}\n        application/json:\n          schema: {$ref: '#/components/schemas/Thing'}\n"
 		csvOnly := "    Export:\n      description: Lines.\n      content:\n        text/csv:\n          schema: {type: string}\n        application/x-ndjson:\n          schema: {type: string}\n"
 		otherType := "    Export:\n      description: Lines.\n      content:\n        application/x-ndjson:\n          schema: {$ref: '#/components/schemas/Thing'}\n        application/xml:\n          schema: {type: string}\n"
 		created := replaceOnce(t, path, `"200": {$ref: '#/components/responses/Export'}`, `"201": {$ref: '#/components/responses/Export'}`)
-		withBody := replaceOnce(t, replaceOnce(t, path, "    get:\n", "    post:\n"), "      responses:",
-			"      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: {$ref: '#/components/schemas/Thing'}\n      responses:")
+		body := "      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: {$ref: '#/components/schemas/Thing'}\n      responses:"
+		getWithBody := replaceOnce(t, path, "      responses:", body)
+		postWithout := replaceOnce(t, path, "    get:\n", "    post:\n")
 		twoSuccess := replaceOnce(t, path, "        \"400\":", "        \"201\": {$ref: '#/components/responses/Thing'}\n        \"400\":")
 		for name, c := range map[string]struct{ response, path string }{
 			"a stream with application/json too":     {both, path},
 			"a stream whose line schema is a string": {csvOnly, path},
 			"a stream with another media type":       {otherType, path},
 			"a 201 stream":                           {ndjsonOnly, created},
-			"a stream with a request body":           {ndjsonOnly, withBody},
+			"a GET stream with a request body":       {ndjsonOnly, getWithBody},
+			"a POST stream without a request body":   {ndjsonOnly, postWithout},
 			"a stream beside another success answer": {ndjsonOnly, twoSuccess},
 		} {
 			if _, err := generate(writeSpec(t, doc(c.response, c.path))); err == nil {

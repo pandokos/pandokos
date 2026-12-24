@@ -21,7 +21,7 @@ const (
 
 // The closed values of those attributes, in the order of the metrics reference.
 var (
-	PseudonymizationOperations = []string{"protect", "restore", "check", "register", "remove", "erase", "retire"}
+	PseudonymizationOperations = []string{"protect", "restore", "check", "register", "remove", "erase", "retire", "export"}
 	PseudonymizationOutcomes   = []string{"ok", "invalid", "refused", "busy", "limit", "error"}
 	PseudonymizationKinds      = []string{"name", "address", "email", "phone", "tax_code", "iban", "card", "vat", "text", "other"}
 	PseudonymizationValueKinds = []string{"known", "new"}

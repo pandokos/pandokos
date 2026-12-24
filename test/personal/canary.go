@@ -31,6 +31,7 @@ const (
 	OutHealth
 	OutKeyService
 	OutGoroutines
+	OutVaultExport
 )
 
 // Canary holds what a suite planted and what it collected from each output, and judges each row: it must hold its

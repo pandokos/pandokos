@@ -5,8 +5,9 @@
 - **Two pull requests.** 16.5a, lifecycle: parts A to F, on a branch the orchestrator creates from `main`, which
   holds sprints 16.1 to 16.3. 16.5b, proof: parts G to L, on a branch created from `main` after the pull request
   of 16.4b is merged.
-- **The vault is not built** (§6.2). No part writes `exportVaultValues`, a permission, a flag `--with`, a member
-  of `tenantexport.Kind`, their tests or their documents. A part that finds it needs one stops and reports.
+- **The vault on request** (§6.2) is part C2, planned after the maintainer answered O-1 and O-2 on 2026-12-24.
+  Parts A to E were written before the answers: where they say that the vault is not in the export, part C2 changes
+  their documents.
 - Each part is by one agent that reads sprint.md, this file and the rules below, and nothing of an earlier
   conversation.
 - **Part M is the maintainer's**: no agent does it.
@@ -20,6 +21,7 @@
 | B3 | a | The proofs of deletion and of the move (T-2083, T-2084, first halves) | medium: 600 lines | A | B2, B4, C1, D1, D2 |
 | B4 | a | The drill holds a vault (T-2085, T-2091) | medium: 600 lines | A; the search of B2, merged first | B3, C1, D1, D2 |
 | C1 | a | The two kinds of the export, tests first (T-2076, T-2077) | small: 250 lines | A | B2, B3, D1, D2 |
+| C2 | a | The kind written on request; `exportVaultValues`; the permission; the flag (T-2078 to T-2082, T-R192) | medium: 350 lines | C1 | |
 | D1 | a | `make budget` | small: 30 lines | A | all |
 | D2 | a | The live measure without the product: the corpus and its digests, the judge, the ledger (T-2096, first half) | medium: 400 lines | A | all |
 | E | a | The documents of the first pull request | small: documents | C1, B4 | D1, D2 |
@@ -86,11 +88,12 @@ runs its own test once where Docker is, and says so in its report when it is not
 | What | Before | After 16.5a | After 16.5b |
 |---|---|---|---|
 | Schema version; migrations; tables | what `main` has | unchanged | what 16.4b left |
-| Permissions, operations, audit actions, instruments, configuration keys | | unchanged | unchanged |
-| Export kinds of the binary | kernel, gateway, broker | + 2 (orders 190, 200) | the same |
-| Non-test files changed under `internal/kernel` | | none | none |
+| Permissions; operations; audit actions | | + 1 each (C2) | unchanged |
+| Instruments, configuration keys | | unchanged | unchanged |
+| Export kinds of the binary | kernel, gateway, broker | + 2 (orders 190, 200), + 3 on request (210 to 230) | the same |
+| Non-test files changed under `internal/kernel` | | the export kind and writer; the streamed `POST` (C2) | none |
 | Makefile targets | | + `budget` | + `live` |
-| Test identifiers | to T-2075, T-R189 (16.4) | T-2076, T-2077, T-2083 to T-2087, T-2091, T-2096, T-R190 | + T-2088 to T-2090, T-2092 to T-2095 |
+| Test identifiers | to T-2075, T-R189 (16.4) | T-2076, T-2077, T-2078 to T-2087, T-2091, T-2096, T-R190, T-R192 | + T-2088 to T-2090, T-2092 to T-2095 |
 | ADR | to 0106 (16.4) | | + 0107 |
 
 ## Part A — Reading the base
@@ -139,6 +142,13 @@ Tests first, committed alone: T-2076 and T-2077. Then `internal/modules/pseudony
 kinds of §6.1; `module.go:52` returns a copy of the list; `make generate` writes the schema. The fake of the
 writer's tests and the three tests that list the files of an export gain the two. `tenant-export.md` gains the
 two rows and the four sentences of §6.10.
+
+## Part C2 — The vault on request
+
+§6.2 is the design. Tests first (T-2078 to T-2082, T-R192; §12), seen red. Then: the kernel member and the
+condition of the writer; the permission; the streamed `POST` in the generator and the client; the operation and
+its schemas; the store's piece; the handler; the three kinds; the flag; the rows of the canary for the operation
+and for the output of the command; the documents.
 
 ## Part D — The two commands
 
@@ -218,18 +228,30 @@ each case; calls; keeps each answer with the product's report; judges at the end
 §6.10, item by item: "What is measured", "What the provider sees" with C-1 to C-7, the limit on audit, core
 files and swap, the table of the recognizer, the guide for applications, ADR 0107, the tables of the canary from
 `test/personal/tables.go`, the release draft with its section "Open: maintainer". The epic file: the row of the
-open point on the export says "open: maintainer (16.5, O-1)", and nothing else changes.
+open point on the export says "decided: on request (16.5, §6.2)", and nothing else changes.
 
 **Written by part E for `pseudonymization.md`**, which 16.4 was changing. Add to section 9, "What erasure does, and
 does not", as it is here:
 
-> - **The vault is not in the tenant export.** Texts that hold tokens can be read only while the tenant exists: restore
->   them with `restoreTexts` before a deletion ([export guide](tenant-export.md)).
+> - **The vault is in the tenant export only on request.** Without `--with vault`, texts that hold tokens can be read
+>   only while the tenant exists: restore them with `restoreTexts` before a deletion, or take the export with the vault
+>   ([export guide](tenant-export.md#the-vault-on-request)). An export with the vault is a copy in clear that no erasure
+>   reaches.
 > - **A restored backup undoes the erasures made after it.** Erase again, from the list that your application keeps of
 >   the erasures it asked for: the audit rows say when and in which scope, not who or what
 >   ([backup and restore guide](backup-and-restore.md#5-after-a-restore)).
 > - The key-encryption key version protects the values as it protects the credentials: a backup opens no value of the
 >   vault once the version that wrapped its data key is destroyed.
+
+**Written by part C2 for `pseudonymization.md`**, for the same reason. Add where the operations and the permissions
+are listed, as it is here:
+
+> - `exportVaultValues` (`POST .../pseudonymization/values/export`, permission `pseudonymization:export`, `owner` and
+>   `tenant-admin` only) returns every token of the chosen scopes, or of all, with its value in clear, for the export of
+>   a tenant ([export guide](tenant-export.md#the-vault-on-request)). It is audited before the values leave
+>   (`pseudonymization.export`, tokens and counts), is not a use of an entry, and has no command of its own.
+
+Also: the counts "twelve operations" and "three permissions" of that document become thirteen and four.
 
 ## Part L — Verification and the closing run (an agent that wrote none of the parts)
 

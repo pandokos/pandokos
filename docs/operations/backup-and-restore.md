@@ -50,8 +50,9 @@ nothing without the database. Keeping them apart is the point.
 The values of the [pseudonymization](pseudonymization.md) vault are sealed under the tenants' data keys, as the
 credentials are: a backup of the database holds them, and they open only with the key version that wraps the data key.
 The names of the scopes and the identifiers of declared people are never sealed: a backup holds them in clear. The
-tenant export does not hold the vault ([export guide](tenant-export.md)), so the backup of the database is its only
-copy.
+tenant export holds the vault only on request, in clear and in a form that cannot be imported
+([export guide](tenant-export.md#the-vault-on-request)), so the backup of the database is the only copy that the
+installation can use.
 
 ## 2. What is not backed up, and why it does not matter
 
