@@ -5,7 +5,9 @@ package chart
 import (
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 var reSummary = regexp.MustCompile(`Summary: (\d+) resources? found`)
@@ -37,9 +39,17 @@ func TestKubeconform(t *testing.T) {
 					if err != nil {
 						t.Fatalf("helm template: %v", err)
 					}
-					res, err := run(t, "", out, "kubeconform", "-strict", "-summary", "-kubernetes-version", version,
-						"-schema-location", "default",
-						"-schema-location", "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json", "-")
+					check := func() (string, error) {
+						return run(t, "", out, "kubeconform", "-strict", "-summary", "-kubernetes-version", version,
+							"-schema-location", "default",
+							"-schema-location", "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json", "-")
+					}
+					res, err := check()
+					// The schemas come from the network: one that did not arrive says nothing of the render.
+					for wait := 2 * time.Second; err != nil && wait <= 8*time.Second && strings.Contains(res, "failed downloading schema"); wait *= 2 {
+						time.Sleep(wait)
+						res, err = check()
+					}
 					if err != nil {
 						t.Fatalf("kubeconform: %v\n%s", err, res)
 					}
