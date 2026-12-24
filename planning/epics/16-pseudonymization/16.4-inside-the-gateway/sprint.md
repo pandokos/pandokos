@@ -28,7 +28,7 @@ design: accepted 2026-12-24
   and SQL without tests; one pull request with the export would be too large to review.
 - **X-5 passed** (§10): the stream rewriter was tried before this design, on the recorded streams of both
   families, and the design of §6.8 to §6.11 is the one that was tried.
-- **Open points** (§13): O-2 to O-8 are decided. **O-1 waits for the maintainer and is not applied**: whether a
+- **Open points** (§13): O-2 to O-15 are decided. **O-1 waits for the maintainer and is not applied**: whether a
   reasoning block that can be read is treated as text.
 - The design was reviewed by a reviewer who looked for what is wrong with it. What it asked, what was checked on
   the code and what changed is in §13.1: four blocking points, seven important, eight minor.
@@ -270,7 +270,7 @@ matches wins.
 |---|---|---|
 | 1 | the account has no policy and the tenant no default | `none`: the call is as today |
 | 2 | the account is exempt | `exempt_account`: as today, recorded (§6.14) |
-| 3 | the policy exempts the model: `policy.Exempts(Provider, Model)` on **what the catalogue resolved** | `exempt_model`: as today, recorded and audited (§6.14) |
+| 3 | the policy exempts the model: `policy.Exempts(Provider, Model)` on **what the catalogue resolved**, and the request names no `fallbacks` | `exempt_model`: as today, recorded and audited (§6.14) |
 | 4 | the operation has no row in the table of §6.3 | refused, `content_not_protectable` |
 | 5 | `KeptAtProvider` | refused, `content_not_protectable` |
 | 6 | `Unreadable > 0` and the policy says `unreadable: refuse` | refused, `content_not_protectable` |
@@ -368,13 +368,13 @@ these blocks are treated as text is O-1.
 **The metadata headers** (`X-Pandokos-Metadata-*`, `gateway/handler.go:533`) reach the usage record. Under a
 policy their values are searched in the same way; a known value or a checked pattern refuses the call.
 
-#### Types found by A1 without a row (O-9: proposed, not yet accepted)
+#### Types found by A1 without a row (O-9: accepted)
 
 Read on 2026-12-24 in the public references of the providers (OpenAI: create a response, a chat completion,
-embeddings; Anthropic: create a message, stable and beta). No provider was called. Until a row is accepted, the
-rule above holds: **unreadable**, so refused under `unreadable: refuse`.
+embeddings; Anthropic: create a message, stable and beta). No provider was called. A type that neither table holds is
+**unreadable**, so refused under `unreadable: refuse`.
 
-| Where | Type or member | Proposed treatment |
+| Where | Type or member | Treatment |
 |---|---|---|
 | `responses` input | an item with no `type` and a `role` (the easy form of a message, the common one) | a message. **Without this row an ordinary call is refused** |
 | | an item with no `type` or a null one and an `id` alone | as `item_reference`: `KeptAtProvider` |
@@ -446,7 +446,8 @@ The header `X-Pandokos-Scope` names the scope (16.2: 1 to 128 characters of the 
 - **With a scope**: one read of the vault (`psstore.Read`), detection, then one write if there are new values
   (`psstore.Write`, with the lock of 16.2). A scope that was retired is followed to its successor by the gateway
   itself, as 16.2 allows it to (`psstore.Meta.Successor`, `psstore.RetiredError`): the direct API does not, it
-  answers `scope_retired`. See O-11 for a request that holds a reasoning block.
+  answers `scope_retired`. A request whose scope was followed to a successor and that holds any reasoning block is
+  refused, `content_not_protectable` (O-11).
 - **Without**: a state in memory, empty at the start of the call and dropped at its end (16.2 §11). No vault
   query (PSN-06). Numbers follow the order of appearance.
 
@@ -936,23 +937,23 @@ provider's stream that is not valid SSE.
 
 ## 13. Open points
 
-**One point waits for the maintainer and is not applied; those raised by part A1 follow it.**
+**One point waits for the maintainer and is not applied. Those raised by part A1 are decided; those raised by part B1
+follow.**
 
 | # | Point | State |
 |---|---|---|
 | O-1 | **A reasoning block that can be read.** S-8 says reasoning is never changed. §6.4 keeps that and searches such a block for what is already known, refusing the call when something is found. What remains: a name not known yet leaves in clear inside it. Treating such a block as text would close that, and changes S-8 | **open.** Recommendation: treat a reasoning block with no signature and no encrypted content as text |
 
-Raised by part A1, waiting for an answer before the part that builds it:
+Raised by part B1, waiting for an answer:
 
 | # | Point | Recommendation | Before |
 |---|---|---|---|
-| O-9 | Item and part types of the providers with no row (§6.4) | accept the table; the row of a message with no `type` is needed in any case | B1 |
-| O-10 | The refusals of the module that §6.15 does not map: a policy that cannot be opened or compiled (`policy_unusable`), a busy scope, a stored value that does not open, a tenant at its number of scopes, a value of the recognizer longer than its kind allows, a document that cannot be kept (`json_not_preserved`) | `protection_unavailable` for the first three; `protection_limit`, reason `scope_full`, for the fourth; `content_not_protectable` for the last two | B2 |
-| O-11 | A retired scope followed to its successor renumbers: a reasoning block of the history keeps tokens of the old scope, and `<NAME_2>` may be another person in the successor (the case of D-16) | refuse a request with a reasoning block whose scope was retired (`content_not_protectable`) | B2 |
-| O-12 | `messages` beta: `fallbacks` names other models that the provider may answer with; the gateway never resolved them, so an exempt model can hand a clear request to one that is not exempt | under a policy, a request with `fallbacks` is never `exempt_model`: it is protected | B1 |
-| O-13 | The bound of D-34 applied to each text (§6.7): one very large text is refused under a large policy | accept; the alternative is no bound of work in the gateway, `max_characters` and `protect_timeout` alone | B1 |
-| O-14 | What a readable reasoning block and a metadata header are searched with (§6.4 says known values and checked patterns) | the rules of the policy as they are: its kinds, custom patterns and terms, its allow list | B1 |
-| O-15 | The messages of the five codes (§6.15) | as written | B1 |
+| O-16 | The names inside `psgateway` that the design does not give: `Store`, `Options`, `New`, `Call` with its `Input`, `Session`, `Text`, `Report`, `Refusal` (§6.1 gives the port only). The tests of B1 fix them (`psgateway/pure_fakes_test.go`), and those of B2 must use the same | as written in the tests; `Session.NewText(document, echo)`, with the `echo` of the port | C2 |
+| O-17 | How a stream restorer tells the gateway that a text restorer refused to hold more (§6.11): `StreamRestorer` has no way | a method `Err() error` on `StreamRestorer`; the tests look only at what the caller receives | C4 |
+| O-18 | The port is not told that other models may answer (O-12) | a member `Fallbacks` in `family.RequestTexts` and in `ProtectedCall`, used by the tests | C3 |
+| O-19 | O-12 and an exempt account: a request with `fallbacks` of an exempt account | stays `exempt_account`: it is not a matter of the model. Not tested | B2 |
+| O-20 | T-R176 (16.0) says that no Go file outside `experiments` reads it; the plan of B1 read the recorded streams from there | the streams are copied into `test/wire/testdata/streams`; the earlier test is not touched | B2 |
+| O-21 | T-2036 asks to search `reqState`, which no test can reach | C6 gives the test a way, or the test stays at what the provider, the log, the spans and the record see | C6 |
 
 Decided:
 
@@ -965,6 +966,15 @@ Decided:
 | O-6 | A caller that writes tokens itself in a request | they are text and come back as written (§6.6) |
 | O-7 | A cache of the recognizer's answers shared by the replicas | not in 16.4: in process only. With r replicas a conversation pays its history once on each. A0 measures it with two |
 | O-8 | `Retry-After` of `protection_unavailable` | 5 s |
+| O-9 | Item and part types of the providers with no row | the table of §6.4 is accepted; opaque members and enumerated words are structure; an unknown type is unreadable |
+| O-10 | Refusals of the module that §6.15 does not map | `protection_unavailable` for a policy that cannot be used, a busy scope, a stored value that does not open; `protection_limit`, reason `scope_full`, for a tenant at its number of scopes; `content_not_protectable` for a value too long and a document that cannot be kept |
+| O-11 | A retired scope followed to its successor, with reasoning blocks | a request whose scope was followed to a successor and that holds any reasoning block is `content_not_protectable`; the guide of the gateway says so |
+| O-12 | `fallbacks` of `messages` beta | a request with `fallbacks` is never exempt for its model. That such a request reaches models the catalogue did not resolve is outside this sprint: recorded for the maintainer |
+| O-13 | The bound of D-34 for each text | accepted, and stated (§6.7) |
+| O-14 | What readable reasoning and metadata headers are searched with | the rules of the policy, without the recognizer |
+| O-15 | The messages of the five codes | as written |
+
+The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
 ### 13.1 The review of the design (2026-12-24)
 
