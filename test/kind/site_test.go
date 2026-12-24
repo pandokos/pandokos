@@ -200,6 +200,9 @@ func splitImage(t *testing.T, env string) []string {
 	return m[1:]
 }
 
+// verbose is instance.VerboseEnv as values of the chart: what the canaries of the site read.
+var verbose = []string{"--set", "config.log.level=debug", "--set", "config.telemetry.traces.sample_ratio=1"}
+
 // install loads the images, installs the chart with --wait and returns the output. The migration Job is a
 // pre-install hook: it runs before any Deployment exists.
 func (s *site) install(valuesFile string) {
@@ -207,7 +210,7 @@ func (s *site) install(valuesFile string) {
 	for _, e := range requiredImages {
 		s.c.Load(os.Getenv(e))
 	}
-	out, err := s.c.Helm("install", release, s.chart, "-n", s.ns, "-f", valuesFile, "--wait", "--timeout", "8m")
+	out, err := s.c.Helm(append([]string{"install", release, s.chart, "-n", s.ns, "-f", valuesFile, "--wait", "--timeout", "8m"}, verbose...)...)
 	if err != nil {
 		s.t.Fatalf("helm install: %v\n%s", err, out)
 	}
@@ -216,8 +219,8 @@ func (s *site) install(valuesFile string) {
 // upgrade runs helm upgrade to the image of the environment variable and returns the output and the error.
 func (s *site) upgrade(valuesFile, imageEnv string) (string, error) {
 	s.t.Helper()
-	return s.c.Helm("upgrade", release, s.chart, "-n", s.ns, "-f", valuesFile, "--wait", "--timeout", "8m",
-		"--set", "image.repository="+imageRepo(s.t, imageEnv), "--set", "image.tag="+imageTag(s.t, imageEnv))
+	return s.c.Helm(append([]string{"upgrade", release, s.chart, "-n", s.ns, "-f", valuesFile, "--wait", "--timeout", "8m",
+		"--set", "image.repository=" + imageRepo(s.t, imageEnv), "--set", "image.tag=" + imageTag(s.t, imageEnv)}, verbose...)...)
 }
 
 // forward keeps a kubectl port-forward to a Service and returns the local address; it ends with the test.

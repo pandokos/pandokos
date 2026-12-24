@@ -4,6 +4,7 @@
     ANTHROPIC_API_KEY=... python3 models_api.py claude-haiku-5-5 PART
     OPENAI_API_KEY=...    python3 models_api.py gpt-6-luna PART
     python3 models_api.py --judge answers/*.jsonl               judges saved answers again, without calls, and prints the tables
+    python3 models_api.py --emit DIR PART --start N --runs N    writes the cases in clear to DIR/PART.jsonl, without calls (`copies` and `tools`)
 
 Parts: `copies` (the conversations of models.py, new seeds), `tools` (tool calls through the API), `long` (about 5,000 and 15,000
 tokens), `gender`. Shapes: `person` is the one chosen, `clear` the real names, to know how much is lost because of the tokens.
@@ -436,6 +437,53 @@ def jobs(part, shapes, runs, start):
 RUNS = {"copies": 72, "tools": 40, "long": 14, "gender": 14}
 
 
+# -------------------------------------------------------------------------------------------------------------------- emit
+def clear_case(job):
+    """A job as a program that calls a model reads it: the texts with the real values, the tools, the people whose data the texts
+    hold, in the form of a declaration of people, and what a right answer holds."""
+    job = dict(job, shape="clear")
+    case, world, system, entries = prepare(job)
+    plain = world.plain
+    people = []
+    for n, (first, last) in enumerate(world.people, 1):
+        person = dict(id=f"p{n}", names=[dict(given=first, family=last)])
+        if case.get("nick") == n:
+            person["names"].append(dict(given=world.forms(n, "n")[0], family=last))
+        if job["part"] == "tools":
+            owned = world.owned[n]
+            person |= dict(phones=[owned["t"]], emails=[owned["e"]], addresses=[owned["a"]])
+        people.append(person)
+    line = dict(id=f"{job['part']}/{job['seed']}/{case['id']}", part=job["part"], case=case["id"], seed=job["seed"], system=system,
+                messages=[dict(role=e["role"], text=e["text"]) for e in entries],
+                tools=[dict(name=n, description=d, schema=s) for n, d, s in (TOOLS[t] for t in case.get("tools", []))], people=people)
+
+    def calls(wanted):
+        return [dict(name=name, arguments={path: [("~" if w.startswith("~") else "") + plain(w.lstrip("~")) for w in (want if isinstance(want, list) else [want])]
+                                           for path, want in fields.items()}) for name, fields in wanted]
+
+    if job["part"] == "copies":
+        line["right"] = dict(want=[plain(w) for w in case["want"]], never=[plain(w) for w in case["never"]],
+                             ordered=case.get("ordered", False), json=case.get("json", False))
+        return line
+    line["right"] = dict(calls=calls(case["calls"]))
+    if case.get("result"):
+        line["result"] = world.write(case["result"])
+    if case.get("then"):
+        if isinstance(case["then"][0], str):
+            line["right"]["then_text"] = [plain(w) for w in case["then"]]
+        else:
+            line["right"]["then_calls"] = calls(case["then"])
+    return line
+
+
+def emit(folder, part, runs, start):
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps(clear_case(job), ensure_ascii=False) for job in jobs(part, ["clear"], runs, start)]
+    (folder / f"{part}.jsonl").write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="\n")
+    print(f"{part}: {len(lines)} cases, seeds {start} to {start + runs - 1}, in {folder}")
+
+
 # ------------------------------------------------------------------------------------------------------------------ tables
 def interval(k, n):
     """Clopper-Pearson, 95%, found by bisection: exact also when nothing or everything happened."""
@@ -617,6 +665,7 @@ def main():
     a.add_argument("part", nargs="?", choices=list(BY_ID))
     a.add_argument("--check", action="store_true")
     a.add_argument("--judge", nargs="+", metavar="FILE")
+    a.add_argument("--emit", metavar="DIR", help="write the cases of a part in clear, and call nobody")
     a.add_argument("--since", type=int, default=0, metavar="SEED", help="with --judge: only the answers with this seed or a later one")
     a.add_argument("--wrong", action="store_true", help="with --judge: name the place of every wrong or altered answer in the saved files")
     a.add_argument("--runs", type=int)
@@ -634,6 +683,11 @@ def main():
         return check()
     if o.judge:
         return tables(o.judge, o.wrong, o.since)
+    if o.emit:
+        part = o.part or o.model
+        if part not in ("copies", "tools"):
+            a.error("--emit needs the part `copies` or `tools`")
+        return emit(o.emit, part, o.runs or RUNS[part], o.start)
     if not o.model or not o.part:
         a.error("a model and a part are needed")
     folder = Path(o.folder)

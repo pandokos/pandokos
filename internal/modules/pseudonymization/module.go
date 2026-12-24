@@ -3,6 +3,7 @@ package pseudonymization
 import (
 	"context"
 	"io/fs"
+	"slices"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
@@ -49,7 +50,7 @@ func (*pseudonymization) Tables() []string {
 }
 func (*pseudonymization) EventTypes() []outbox.EventType   { return nil }
 func (*pseudonymization) Sections() []declare.Section      { return psdeclare.Sections() }
-func (*pseudonymization) ExportKinds() []tenantexport.Kind { return nil }
+func (*pseudonymization) ExportKinds() []tenantexport.Kind { return slices.Clone(exportKinds) }
 func (*pseudonymization) Lifecycle() module.Lifecycle {
 	return module.Lifecycle{Erase: psstore.EraseTenant, Move: movePart()}
 }
