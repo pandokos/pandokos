@@ -347,7 +347,12 @@ func TestScopes(t *testing.T) {
 	var names []string
 	var cursor string
 	for range 4 {
-		r := w.send(t, "GET", "/scopes?limit=2&cursor="+cursor, nil)
+		// As in the other lists, the first page is asked without a cursor: an empty one is refused.
+		query := "/scopes?limit=2"
+		if cursor != "" {
+			query += "&cursor=" + cursor
+		}
+		r := w.send(t, "GET", query, nil)
 		if r.Status != 200 {
 			t.Fatalf("list: %d %q", r.Status, r.Problem())
 		}
