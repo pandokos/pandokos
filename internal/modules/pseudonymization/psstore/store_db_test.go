@@ -120,7 +120,7 @@ func nearNone(string) bool { return false }
 func findings(v jsontext.View) (out []scope.Found) {
 	at, run := 0, 0
 	for _, part := range strings.Split(v.Text(), sep) {
-		f := scope.Found{Start: at, End: at + len(part), Kind: canon.Name}
+		f := scope.Found{Start: at, End: at + len(part), Kind: canon.Name, Written: part}
 		if len(token.Scan(part, nearNone)) == 1 {
 			f.Kind = canon.Text
 		} else {
