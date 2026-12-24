@@ -429,6 +429,13 @@ and digits), so that a value is found in the writings in which it is recognised 
   not a finding of this stage. O-8 proposes to change it for the two kinds whose shape is distinctive; it waits
   for the maintainer and the design follows the accepted decision. `pattern` keeps one table with a row for each
   kind and a column that says whether the check decides, so that O-8 is two cells and two test rows.
+- **A date, an amount and a time are not phones, by their shape**, unless a word announces a phone just before: a date is
+  day, month and year (or the year first) with one same separator among `/ . -`, day 1 to 31, month 1 to 12, a year of
+  two or four digits (four between 1900 and 2099); an amount has groups of three after a dot or a space and may end
+  with a comma and two digits, or stands beside `€`, `EUR` or `euro`; a time is two or three pairs of digits with colons
+  or dots within 23:59:59. The phone wins when it starts with `+` or `00`, or when it has nine or more digits and only
+  its spaces make it look like an amount. The corpus has 93 such texts of 3,000 (§10): without this rule the ceiling of
+  the phone cannot be met.
 - **Two kinds on one span**: the longest wins; then the order `iban`, `tax_code`, `card`, `vat`, `phone`, `email`.
   An IBAN holds runs of digits that look like a phone: the longest wins, so it stays one IBAN.
 - **False positives** cost a spoiled answer, not a leak (§5.1 of the proposal). They are measured and reported

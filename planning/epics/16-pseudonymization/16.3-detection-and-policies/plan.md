@@ -53,7 +53,7 @@ hold a text; what to run before closing a part; the checklist of `CONTRIBUTING.m
 
 10. **The measure parts of the corpus are not read.** Whoever writes `pattern` (C2) opens
     `structured-tuning.jsonl` and `structured-negative-tuning.jsonl`, and never `structured-measure.jsonl`,
-    `structured-negative.jsonl`, their copies in `detect/testdata`, the function `measure_only` of the generator,
+    `structured-negative.jsonl`, their copies in `detect/testdata`, the function `measure_only` of the generator, `structured_holdout.py`,
     the README's list of the writings that only the measure part has, or the output of T-1979 beyond its two
     tables and the positions of the misses. A miss is corrected by a writing added to a tuning part and found
     there. A0, which writes the generator, does not write `pattern`. The report of C2 says which files its agent
