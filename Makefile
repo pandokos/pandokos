@@ -53,8 +53,8 @@ test-sdk-ts: ## TypeScript SDK suite (needs node 22: npm ci runs first)
 	cd test/sdk && PANDOKOS_SDK_NODE=$$(command -v node) GOTOOLCHAIN=go$(RELEASE_GO) \
 		go test -tags sdkexternal -count=1 -run '^TestTypeScriptSDK$$' ./...
 
-test-compose: ## The Compose quick-start against a built image (not the replicas reference or the recognizer's override, which CI runs on their own): make image first
-	PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags compose -count=1 -timeout 25m -skip '^TestReplicas|^TestRecognizerOverride$$' ./test/compose/
+test-compose: ## The Compose quick-start against a built image (not the replicas reference or the tests of the recognizer, which CI runs on their own): make image first
+	PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags compose -count=1 -timeout 25m -skip '^TestReplicas|^TestRecognizer' ./test/compose/
 
 test-container: ## Tests against a built image: make image and make db-up first
 	@$(DBENV) PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags container -count=1 ./test/container/
@@ -266,9 +266,9 @@ recognizer-image: ## Run the recognizer's unit tests and build its image (RECOGN
 	docker buildx build -f recognizer/Dockerfile --target test $(RECOGNIZER_BUILD_ARGS) .
 	docker buildx build -f recognizer/Dockerfile $(RECOGNIZER_BUILD_ARGS) --load -t $(RECOGNIZER_IMAGE) .
 
-test-recognizer: ## Tests against the built recognizer image, the Compose override included: make image and make recognizer-image first
+test-recognizer: ## Tests against the built recognizer image, the Compose tests included: make image and make recognizer-image first
 	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 50m ./test/recognizer/
-	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags compose -count=1 -timeout 15m -run '^TestRecognizerOverride$$' ./test/compose/
+	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags compose -count=1 -timeout 15m -run '^TestRecognizer' ./test/compose/
 
 recognizer-measure: ## Coverage, memory and times of the built recognizer image, reported in local/recognizer
 	PANDOKOS_TEST_BUDGET=report PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 60m -v -run 'T189[5-9]|T1903' ./test/recognizer/
