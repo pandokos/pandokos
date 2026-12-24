@@ -131,9 +131,9 @@ flowchart LR
 | 15.4 | Lifecycle and proof | Export, deletion and move of a tenant's connections; organization and cell behaviour; end-to-end tests against real HTTP services and an OAuth 2.0 authorization server; operator and user documentation | done |
 | | **v0.7.0 — Pseudonymization** | | |
 | **16** | **[Pseudonymization](epics/16-pseudonymization/epic.md)** | | |
-| 16.1 | The recognizer | A second container, optional and without state, finds names of people and addresses in free text; its contract with Pandokos, the rules and lists of names around it; coverage, memory and time measured on the reference server | |
-| 16.2 | The token vault and the direct API | The `pseudonymization` module and its vault by scope: a token for each word of a name, the register of known people, similar words; protect, restore, check, register, remove, erase and retire; JSON stays valid; retention and erasure; audit without personal values | |
-| 16.3 | Detection and policies | Known values, checked patterns, the tenant's terms and the recognizer in order; policies bound to service accounts, with a tenant default and exemptions; a call that cannot be protected is refused | |
+| 16.1 | The recognizer | A second container, optional and without state, finds names of people and addresses in free text; its contract with Pandokos, the rules and lists of names around it; coverage, memory and time measured on the reference server | done |
+| 16.2 | The token vault and the direct API | The `pseudonymization` module and its vault by scope: a token for each word of a name, the register of known people, similar words; protect, restore, check, register, remove, erase and retire; JSON stays valid; retention and erasure; audit without personal values | done |
+| 16.3 | Detection and policies | Known values, checked patterns, the tenant's terms and the recognizer in order; policies bound to service accounts, with a tenant default and exemptions; a call that cannot be protected is refused | done |
 | 16.4 | Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; the request pseudonymized, whole or where marked, and the answer restored, streaming included, for every provider family; the text of protected calls exported over OTLP | |
 | 16.5 | Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch; a guide for applications that mark their texts | |
 | | **v1.0.0 — Hardening** | | |
