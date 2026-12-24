@@ -16,8 +16,8 @@ import (
 const (
 	// outputLimit is the most tokens an answer may have, as in the trials that called the providers directly.
 	outputLimit = 4000
-	Anthropic = "anthropic"
-	OpenAI    = "openai"
+	Anthropic   = "anthropic"
+	OpenAI      = "openai"
 )
 
 // The caps in dollars, over every run that uses the same ledger.
