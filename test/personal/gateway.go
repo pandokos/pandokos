@@ -290,9 +290,13 @@ func (g *gatewayRun) plan() []*planned {
 					toolUse(path, object{"query": p.both(g, asToken, asToken)}, p.both(g, asToken, asToken))...)
 				switch path {
 				case chat:
-					body["messages"] = append(body["messages"].([]any), object{"role": "system", "content": p.both(g, asToken, asToken)})
+					body["messages"] = append(body["messages"].([]any), object{"role": "system", "content": p.both(g, asToken, asToken)},
+						object{"role": "assistant", "content": []any{object{"type": "refusal", "refusal": p.both(g, asToken, asToken)}}})
+					body["stop"] = p.both(g, asToken, asToken)
 				case responses:
 					body["instructions"] = p.both(g, asToken, asToken)
+					body["input"] = append(body["input"].([]any), object{"type": "message", "role": "assistant",
+						"content": []any{object{"type": "refusal", "refusal": p.both(g, asToken, asToken)}}})
 				default:
 					body["system"] = p.both(g, asToken, asToken)
 				}

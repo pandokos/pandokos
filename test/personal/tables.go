@@ -13,19 +13,22 @@ type Place struct {
 const (
 	token   = "token"
 	refused = "refused"
+
+	markedIdentifier = "token (mode marked: inside a marker only, else clear: P-5)"
+	aKeyOutcome      = "a key of metadata: clear: C-6; a key of a document: token (mode marked: inside a marker only, else clear)"
 )
 
 // Places are the places of a request.
 var Places = []Place{
 	{"Q-1", "text: messages, system text, instructions, input and output of a tool, queries and results", token, token},
-	{"Q-2", "user, metadata.user_id, safety_identifier, prompt_cache_key, the values of metadata in the body", token, token},
+	{"Q-2", "user, metadata.user_id, safety_identifier, prompt_cache_key, the values of metadata in the body", markedIdentifier, markedIdentifier},
 	{"Q-3", "the name of a participant", refused, "clear: C-1"},
-	{"Q-4", "a reasoning block that can be read", refused, "clear: C-2"},
+	{"Q-4", "a reasoning block that can be read", "refused (mode marked: clear: C-2)", "clear: C-2"},
 	{"Q-5", "a reasoning block with a signature or encrypted", "clear: C-3", "clear: C-3"},
 	{"Q-6", "the definition of a tool and its schema, tool_choice, response_format, text.format", "clear: C-4", "clear: C-4"},
 	{"Q-7", "mcp_servers and the connectors of a tool", "clear: C-5", "clear: C-5"},
-	{"Q-8", "a key of a JSON document or of metadata, of the form a key may have", "clear: C-6", "clear: C-6"},
-	{"Q-9", "a member name of another form", refused, refused},
+	{"Q-8", "a key of metadata, of any form; a key of a JSON document that a tool is given", aKeyOutcome, aKeyOutcome},
+	{"Q-9", "a member name of another form that no table chooses, of the body or of a turn (not a key of metadata or of a document)", refused, refused},
 	{"Q-10", "a metadata header", refused, "clear: C-7"},
 	{"Q-11", "mode marked: inside a marker", token, token},
 	{"Q-12", "mode marked: outside every marker", "clear: P-5", "clear: P-5"},

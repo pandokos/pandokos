@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -230,6 +232,23 @@ func contentOf(body []byte) string {
 		}
 	}
 	return out.String()
+}
+
+// head is what a cut can leave of a token that was being held: its start, never closed.
+var head = regexp.MustCompile(`^<[A-Z]*(_[0-9]*)?$`)
+
+// startOf says whether what arrived of a cut stream is the start of the restored text, which may end in the start of
+// a token where one of its values stands.
+func startOf(got string, values []personal.Value, text string) bool {
+	i := strings.IndexByte(got, '<')
+	if i < 0 {
+		return strings.HasPrefix(text, got)
+	}
+	rest, ok := strings.CutPrefix(text, got[:i])
+	// A name is a token for each of its words.
+	return ok && head.MatchString(got[i:]) && slices.ContainsFunc(values, func(v personal.Value) bool {
+		return slices.ContainsFunc(strings.Fields(v.Text), func(word string) bool { return strings.HasPrefix(rest, word) })
+	})
 }
 
 // TestPersonalFailures is T-2089: protected calls while something outside the product fails, each followed by the
@@ -487,8 +506,7 @@ func TestPersonalFailures(t *testing.T) {
 		provider.set(cut, after)
 		got = ordinary(ctx, "f-four", true)
 		onlyOwn("F-4 cut", got)
-		// What arrived is the start of the text, restored, or with a token where a value is.
-		if clear := strings.SplitN(got.content, "<", 2)[0]; !strings.HasPrefix(text, clear) && !strings.Contains(got.content, "<") {
+		if !startOf(got.content, of("f-four"), text) {
 			t.Errorf("F-4: cut after %d events: the answer is not a start of the text", after)
 		}
 	}
@@ -543,9 +561,12 @@ func TestPersonalFailures(t *testing.T) {
 		t.Fatal("F-5: the answer names no request")
 	}
 	start()
-	succeeds("after the kill", "f-five-kill", false)
-	// The records of a later call are written: those of the killed one would be there too.
-	time.Sleep(3 * time.Second)
+	later := succeeds("after the kill", "f-five-kill", false).head.Get(family.HeaderRequestID)
+	// Once the records of a later call are written, those of the killed one would be there too.
+	testutil.Eventually(t, 30*time.Second, "the records of the later call", func() bool {
+		return count(`SELECT count(*) FROM pandokos.audit_event WHERE request_id = $1`, later) > 0 &&
+			count(`SELECT count(*) FROM pandokos.usage_record WHERE request_id = $1`, later) > 0
+	})
 	if n := count(`SELECT count(*) FROM pandokos.audit_event WHERE request_id = $1`, id); n != 0 {
 		t.Errorf("F-5: the killed call has %d audit rows: the stated limit no longer holds", n)
 	}

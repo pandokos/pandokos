@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +19,8 @@ import (
 	"github.com/pandokos/pandokos/test/personal"
 	"github.com/pandokos/pandokos/test/testutil"
 )
+
+var residualRow = regexp.MustCompile(`C-[0-9]+`)
 
 // canaryCalls are the calls of the methods of a personal.Canary in the test files of a directory, by the constant of
 // the row that each names.
@@ -116,7 +119,8 @@ func TestPersonalCanaryTables(t *testing.T) {
 	}
 	for _, p := range personal.Places {
 		for _, outcome := range []string{p.Known, p.Unknown} {
-			if id, ok := strings.CutPrefix(outcome, "clear: "); ok && strings.HasPrefix(id, "C-") {
+			// An outcome may hold several: each row of the residual that it names is counted.
+			for _, id := range residualRow.FindAllString(outcome, -1) {
 				if _, ok := residual[id]; !ok {
 					t.Errorf("%s names %s, which the residual does not hold", p.ID, id)
 				}

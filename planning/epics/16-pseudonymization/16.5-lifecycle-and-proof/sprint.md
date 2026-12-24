@@ -331,7 +331,7 @@ name that only the recognizer finds. Each planted value is its own, so the searc
 | Q-5 | A reasoning block with a signature or encrypted | **clear: C-3** | **clear: C-3** |
 | Q-6 | The definition of a tool and its schema, `tool_choice`, `response_format`, `text.format` | **clear: C-4** | **clear: C-4** |
 | Q-7 | `mcp_servers` and the connectors of a tool | **clear: C-5** | **clear: C-5** |
-| Q-8 | A key of `metadata`, of any form; a key of a JSON document (mode `marked`: outside every marker) | **a key of `metadata`: C-6; a key of a document: token** | the same |
+| Q-8 | A key of `metadata`, of any form; a key of a JSON document that a tool is given (mode `marked`: inside a marker only) | **a key of `metadata`: C-6; a key of a document: token** | the same |
 | Q-9 | A member name of another form that no table chooses, of the body or of a turn (not a key of `metadata` or of a document) | refused | refused |
 | Q-10 | A metadata header (`X-Pandokos-Metadata-*`) | refused | **clear: C-7** |
 | Q-11 | In mode `marked`: inside a marker | token | token |
