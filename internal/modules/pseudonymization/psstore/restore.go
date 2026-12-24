@@ -41,7 +41,7 @@ func findTokens(ctx context.Context, q *queries.Queries, k nameKey, refs []scope
 	if len(list) == 0 {
 		return f, current(ctx, q, k)
 	}
-	f.meta = Meta{ID: list[0].ScopeID.String(), Exists: true}
+	f.meta = Meta{ID: list[0].ScopeID.String(), Exists: true, Labels: list[0].Labels}
 	if list[0].RetiredInto.Valid {
 		f.meta.RetiredInto = list[0].RetiredInto.String()
 	}
@@ -71,9 +71,6 @@ func (s *Store) Restore(ctx context.Context, t tenant.ID, name string, refs []sc
 			return Meta{}, nil, translate(err)
 		}
 		err = s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-			if err := queries.New(tx).SetLockTimeout(ctx); err != nil {
-				return err
-			}
 			q := queries.New(tx)
 			var err error
 			if f, err = findTokens(ctx, q, k, refs); err != nil {
@@ -93,9 +90,15 @@ func (s *Store) Restore(ctx context.Context, t tenant.ID, name string, refs []sc
 					stale = append(stale, e.ID)
 				}
 			}
-			// The entries before the audit log, the order of every write.
-			if err := s.touch(ctx, q, stale); err != nil {
-				return err
+			// The entries before the audit log, the order of every write. Only a restoration that has entries to
+			// lock waits for a lock as a write does; the read ends with the time of the operation.
+			if len(stale) > 0 {
+				if err := q.SetLockTimeout(ctx); err != nil {
+					return err
+				}
+				if err := s.touch(ctx, q, stale); err != nil {
+					return err
+				}
 			}
 			if f.meta.Exists && record != nil {
 				return record(ctx, tx)
