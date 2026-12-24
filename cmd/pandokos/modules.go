@@ -131,8 +131,12 @@ type moduleCache interface {
 	Flush()
 }
 
-// cachingModules are the registered modules the notification listener reaches.
+// cachingModules are the registered modules the notification listener reaches, and the caches of the protection of
+// calls.
 func (p *process) cachingModules() (out []moduleCache) {
+	if p.protection != nil {
+		out = append(out, p.protection.gw, p.protection.store)
+	}
 	for _, m := range p.modules {
 		if c, ok := m.(moduleCache); ok {
 			out = append(out, c)

@@ -60,9 +60,9 @@ func (h *Handler) protect(st *reqState, r *http.Request, parsed family.Request) 
 	}
 	r.Header.Del(headerScope)
 	r.Header.Del(headerMarker)
-	// The metadata headers reach the usage record: their values are searched as the texts that are not changed.
+	// The metadata headers reach the usage record: their values are searched, and never changed.
 	for _, key := range slices.Sorted(maps.Keys(st.metadata)) {
-		call.Searched = append(slices.Clip(call.Searched), st.metadata[key])
+		call.Metadata = append(call.Metadata, st.metadata[key])
 	}
 
 	p, err := h.protector.Begin(r.Context(), call)

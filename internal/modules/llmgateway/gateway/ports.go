@@ -235,7 +235,8 @@ type ProtectedCall struct {
 	Unreadable      int                 // parts that cannot be read: images, audio, files
 	KeptAtProvider  bool                // the request points at text that the provider holds
 	Reasoning       bool                // the request holds a reasoning block of any kind
-	Searched        []string            // texts never changed but searched: readable reasoning, metadata headers
+	Searched        []string            // texts never changed but searched: readable reasoning
+	Metadata        []string            // the values of the metadata headers, searched like Searched
 	Identifiers     []family.Identifier // values that cannot be replaced, searched for names too
 	Fallbacks       bool                // the request lets other models than the one it names answer
 	Unprotectable   bool                // the body could not be read for protection: refused unless the call is not looked at
