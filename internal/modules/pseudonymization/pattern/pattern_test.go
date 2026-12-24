@@ -261,6 +261,38 @@ func TestKindsOnOneSpan(t *testing.T) {
 	}
 }
 
+// TestGroupSeparators is T-1976: the groups of a value are parted by a tab, a line break or a space of any width as by
+// a plain space, and the match is where the value is in the text.
+func TestGroupSeparators(t *testing.T) {
+	for i, sep := range []string{"\t", "\n", "\r\n", "\u00a0", "\u202f", "\u2009"} {
+		for kind, v := range map[canon.Kind]string{
+			canon.Card:    "4111 1111 1111 1111",
+			canon.IBAN:    "IT18 X999 9900 0000 0000 0000 123",
+			canon.TaxCode: "RSS MRA 80A01 A000C",
+			canon.Phone:   "395 123 4567",
+			canon.VAT:     "IT 23456780016",
+		} {
+			value := strings.ReplaceAll(v, " ", sep)
+			text := "\u00e8\u00a0qui: " + value + sep + "ora"
+			want := []string{string(kind) + ":" + value}
+			if got := found(text, pattern.Of(kind)); !reflect.DeepEqual(got, want) {
+				t.Errorf("separator %d, %s: %d values found", i, kind, len(got))
+			}
+		}
+	}
+	table(t, canon.Phone, []writing{
+		// Two numbers on two lines stay two numbers, and an amount with spaces of another width stays an amount.
+		{"tel\n123456", "123456"},
+		{"8\u00a0832\u00a0297 euro", ""},
+		{"8\u202f832\u202f297", ""},
+		{"395  123 4567", ""},
+	})
+	two := "347 123 4567\n348 765 4321"
+	if got := found(two, pattern.Of(canon.Phone)); len(got) != 2 {
+		t.Errorf("two numbers on two lines: %d found", len(got))
+	}
+}
+
 // TestPartOfAText is T-1976: Find stays inside the part asked, and reads before it for an announcing word only.
 func TestPartOfAText(t *testing.T) {
 	const text = `{"tel":"123456","b":"3951234567"}`

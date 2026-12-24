@@ -14,7 +14,7 @@ func FuzzFind(f *testing.F) {
 	for _, s := range []string{
 		"", "a@example.com b@example.org", "tel. +39 (395) 123 4567 / 3951234567",
 		"IT18 X999 9900 0000 0000 0000 123", "RSS MRA 80A01 A000C e %2B393951234567", "p.iva IT23456780016",
-		"4111 1111 1111 1111 il 03/06/2022 alle 08.30.00 per 8.832.297 \u20ac", "@@@.@ \xff 1\u03011 \u00e8@\u00e8.it",
+		"4111 1111 1111 1111 il 03/06/2022 alle 08.30.00 per 8.832.297 \u20ac", "395\u00a0123\r\n4567\tIT18\u202fX999", "@@@.@ \xff 1\u03011 \u00e8@\u00e8.it",
 	} {
 		f.Add(s, uint16(0), uint16(len(s)), uint8(pattern.All))
 	}

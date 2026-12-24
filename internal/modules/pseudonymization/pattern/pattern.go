@@ -68,21 +68,27 @@ type Match struct {
 }
 
 // Find gives the values of the kinds asked for in text[start:end], sorted and not overlapping. It reads the text
-// before start only for a word that announces a phone or a VAT number.
+// before start only for a word that announces a phone or a VAT number. The groups of a value can be parted by a tab,
+// a line break or a space of any width as by a plain space.
 func Find(text string, start, end int, kinds Kinds) []Match {
 	if start >= end || kinds&All == 0 {
 		return nil
 	}
-	part := text[start:end]
 	var all []Match
-	add := func(from, to int, kind canon.Kind) {
-		all = append(all, Match{Start: start + from, End: start + to, Kind: kind})
-	}
 	if kinds&emailBit != 0 {
-		emails(part, func(from, to int) { add(from, to, canon.Email) })
+		emails(text[start:end], func(from, to int) {
+			all = append(all, Match{Start: start + from, End: start + to, Kind: canon.Email})
+		})
+	}
+	// The other five kinds are written in groups, and are read in the flat form of the text.
+	f := flatten(text[:end])
+	first := f.index(start)
+	part := f.groups[first:]
+	add := func(from, to int, kind canon.Kind) {
+		all = append(all, Match{Start: f.source(first + from), End: f.source(first + to), Kind: kind})
 	}
 	if kinds&phoneBit != 0 {
-		phoneNumbers(text[:end], start, func(from, to int) { add(from, to, canon.Phone) })
+		phoneNumbers(f, first, func(from, to int) { add(from, to, canon.Phone) })
 	}
 	if kinds&(ibanBit|taxCodeBit|cardBit|vatBit) != 0 {
 		// One cut of the text serves the four kinds that are groups of letters and digits.
@@ -93,7 +99,7 @@ func Find(text string, start, end int, kinds Kinds) []Match {
 					continue
 				}
 				key := canon.Key(row.kind, canon.Normalized, written)
-				if row.sum(key) && (row.kind != canon.VAT || officeKnown(key) || vatAnnounced(text[:start+c.Start])) ||
+				if row.sum(key) && (row.kind != canon.VAT || officeKnown(key) || vatAnnounced(f.groups[:first+c.Start])) ||
 					!row.decides {
 					add(c.Start, c.End, row.kind)
 				}

@@ -6,11 +6,11 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 )
 
-// phoneNumbers gives the phones of text from start on: the candidates that a known value is found by, taken when
-// the numbering rules accept them or a word announces them.
-func phoneNumbers(text string, start int, add func(from, to int)) {
-	part := text[start:]
-	others := shapes(part)
+// phoneNumbers gives the phones of the flat form of a text from start on: the candidates that a known value is found
+// by, taken when the numbering rules accept them or a word announces them.
+func phoneNumbers(f flat, start int, add func(from, to int)) {
+	part, lines := f.groups[start:], f.lines[start:]
+	others := shapes(lines)
 	for _, c := range canon.Candidates(canon.Phone, canon.Normalized, part) {
 		from, to := c.Start, c.End
 		// A bracket that opens before the number and closes inside it is part of it.
@@ -20,7 +20,7 @@ func phoneNumbers(text string, start int, add func(from, to int)) {
 		}
 		written := part[c.Start:c.End]
 		digits, international := phoneDigits(written)
-		if phoneAnnounced(text[:start+from]) || numbered(digits, international) && !others.hold(part, c, digits, international) {
+		if phoneAnnounced(f.groups[:start+from]) || numbered(digits, international) && !others.hold(lines, c, digits, international) {
 			add(from, to)
 		}
 	}

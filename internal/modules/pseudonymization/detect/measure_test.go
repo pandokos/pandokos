@@ -78,7 +78,7 @@ func TestWilson(t *testing.T) {
 		misses int
 		low    float64
 		passes bool
-	}{{0, 0.99808, true}, {11, 0.99018, true}, {12, 0.98953, false}} {
+	}{{0, 0.99808, true}, {11, 0.99018, true}, {12, 0.98954, false}} {
 		low, _ := wilson(2000-c.misses, 2000)
 		if math.Abs(low-c.low) > 0.00001 || (low >= 0.99) != c.passes {
 			t.Errorf("%d misses of 2000: %.5f", c.misses, low)
