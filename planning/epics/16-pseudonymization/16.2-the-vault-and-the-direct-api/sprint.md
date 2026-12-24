@@ -328,7 +328,7 @@ accepts the labels of both languages, so a text written with one restores after 
 | Kind | `normalized` | `exact` |
 |---|---|---|
 | `name` (one word) | `lower`; `’` is `'`; no space after an apostrophe; a particle and its word joined by one space. Accents count: "Nicolò" and "Nicolo" are two | `nfc`, the characters as written |
-| `phone` | digits only; a leading `00` or `+`, then `39`, is dropped when ten digits or fewer remain | as written |
+| `phone` | digits only; a leading `00` or `+`, then `39`, is dropped when eleven digits or fewer remain | as written |
 | `email` | `lower` | as written |
 | `tax_code`, `iban`, `card`, `vat` | upper case, no spaces, dots or hyphens | as written |
 | `address` | `lower`; runs of spaces and of `, . ;` are one space | as written |
