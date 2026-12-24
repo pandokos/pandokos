@@ -3,7 +3,7 @@ id: SPRINT-16.2
 title: The vault and the direct API
 epic: EPIC-16
 release: v0.7
-status: todo
+status: in-progress
 design: frozen 2026-12-23
 ---
 
