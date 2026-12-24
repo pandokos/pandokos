@@ -42,12 +42,19 @@ func canaryCalls(t *testing.T, dir string) map[string][]string {
 			if !ok {
 				return true
 			}
-			row, ok := call.Args[0].(*ast.SelectorExpr)
-			if !ok {
-				return true
+			// The row is the first argument, but every argument of Verify is a row that it judges.
+			rows := call.Args[:1]
+			if method.Sel.Name == "Verify" {
+				rows = call.Args
 			}
-			if pkg, ok := row.X.(*ast.Ident); ok && pkg.Name == "personal" {
-				out[row.Sel.Name] = append(out[row.Sel.Name], method.Sel.Name)
+			for _, a := range rows {
+				row, ok := a.(*ast.SelectorExpr)
+				if !ok {
+					continue
+				}
+				if pkg, ok := row.X.(*ast.Ident); ok && pkg.Name == "personal" {
+					out[row.Sel.Name] = append(out[row.Sel.Name], method.Sel.Name)
+				}
 			}
 			return true
 		})
@@ -55,7 +62,7 @@ func canaryCalls(t *testing.T, dir string) map[string][]string {
 	return out
 }
 
-// T-R190: every row of the outputs has a collector, a control and a leak in the suite that it names; the tables are
+// T-R190: every row of the outputs has a collector, a control and a leak in the suite that it names, which judges it; the tables are
 // whole.
 func TestPersonalCanaryTables(t *testing.T) {
 	t.Parallel()
@@ -81,7 +88,7 @@ func TestPersonalCanaryTables(t *testing.T) {
 		if o.Leak == personal.LeakWritten {
 			leak = "WriteLeak"
 		}
-		for _, method := range []string{"Collect", "Control", leak} {
+		for _, method := range []string{"Collect", "Control", leak, "Verify"} {
 			if !slices.Contains(got, method) {
 				t.Errorf("output %d (%s): %s has no call of %s", o.Row, o.Name, o.Suite, method)
 			}
