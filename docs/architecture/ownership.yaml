@@ -92,8 +92,11 @@ packages:
     - internal/modules/pseudonymization/migrations
     - internal/modules/pseudonymization/names
     - internal/modules/pseudonymization/names/namesgen
+    - internal/modules/pseudonymization/pattern
     - internal/modules/pseudonymization/perm
+    - internal/modules/pseudonymization/policy
     - internal/modules/pseudonymization/psadmin
+    - internal/modules/pseudonymization/psdeclare
     - internal/modules/pseudonymization/psstore
     - internal/modules/pseudonymization/queries
     - internal/modules/pseudonymization/recognizer

@@ -114,6 +114,8 @@ Sprint 16.2 is not closed. The references below are to its code **as it is on 20
 sprint (`sprint/pseudoanonimization-s2`, `0b9da12`, a clean tree). The lines of `psadmin` moved once already while
 this design was written. Plan part A1 reads every line again on the closed sprint and reports what moved before
 anything is built.
+Read again by part A1: two lines had moved (`test/repo/pseudonymization_test.go`, `instruments.go`) and one file
+was missing (`test/isolation/lint_test.go`); the tables below say where they are.
 
 **Where a policy enters the code that exists: 13 files to change, 29 points** (two more are read and left as they are).
 
@@ -135,10 +137,11 @@ anything is built.
 | `internal/kernel/admin/problem.go` | 1 | the sentences of the codes `:18` | four |
 
 **Around the module: 9 more files.** `test/isolation/spec.go:554-623` (grants and fixtures of six tables) and
-`test/isolation/erasure_test.go:50-52` gain two tables; `deploy/postgres/recover-lost-kek.sql:118` gains the
+`test/isolation/erasure_test.go:50-52` gain two tables, as does the second copy of the specification in
+`test/isolation/lint_test.go:528-600`; `deploy/postgres/recover-lost-kek.sql:118` gains the
 policies; `test/probe/sql/0041_probe.sql` becomes `0042`; `test/repo/api_test.go:658` counts 305 operations and
-will count 314; `test/repo/pseudonymization_test.go:85` allows no path parameter but `tenant` (§6.15);
-`internal/telemetry/instruments.go:62`, `:195` has the module's instruments and gains one; `.golangci.yml:318-322`
+will count 314; `test/repo/pseudonymization_test.go:100` allows no path parameter but `tenant` (§6.15);
+`internal/telemetry/instruments.go:62`, `:200` has the module's instruments and gains one; `.golangci.yml:318-322`
 lists the pure packages and gains two; `docs/architecture/ownership.yaml` gains three packages.
 
 **What the product already does, and this sprint copies rather than invents.**

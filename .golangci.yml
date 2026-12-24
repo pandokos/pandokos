@@ -323,6 +323,8 @@ linters:
             - "**/internal/modules/pseudonymization/canon/**"
             - "**/internal/modules/pseudonymization/role/**"
             - "**/internal/modules/pseudonymization/jsontext/**"
+            - "**/internal/modules/pseudonymization/pattern/**"
+            - "**/internal/modules/pseudonymization/policy/**"
             - "!$test"
           deny:
             - pkg: github.com/pandokos/pandokos/internal/kernel/store
@@ -333,6 +335,16 @@ linters:
               desc: the rules of pseudonymization do no I/O
             - pkg: log/slog
               desc: the rules of pseudonymization write no log line
+        pseudonymization-declare-over-the-client:
+          list-mode: lax
+          files:
+            - "**/internal/modules/pseudonymization/psdeclare/**"
+            - "!$test"
+          allow:
+            - github.com/pandokos/pandokos/internal/modules/pseudonymization/policy
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal/modules
+              desc: psdeclare works through the generated client and takes the rules of the shape from policy
         pseudonymization-vault-only-in-psstore:
           list-mode: lax
           files:

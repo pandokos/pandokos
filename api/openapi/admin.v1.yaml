@@ -8780,6 +8780,10 @@ components:
         - recognizer_unavailable
         - recognizer_timeout
         - recognizer_too_large
+        - weakening_refused
+        - policy_in_use
+        - policy_limit_reached
+        - policy_unusable
     Problem:
       type: object
       description: RFC 9457 problem details with the members code, request_id and errors.

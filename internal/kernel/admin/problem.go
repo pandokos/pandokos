@@ -81,6 +81,12 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 	adminapi.ProblemCodeRecognizerUnavailable:   {503, "Recognizer unavailable", "The recognizer did not answer. Nothing was protected."},
 	adminapi.ProblemCodeRecognizerTimeout:       {504, "Recognizer timeout", "The recognizer did not answer in time. Nothing was protected."},
 	adminapi.ProblemCodeRecognizerTooLarge:      {413, "Too large for the recognizer", "The texts are too large for the recognizer. Nothing was protected."},
+
+	// The codes of the policies of pseudonymization.
+	adminapi.ProblemCodeWeakeningRefused:   {403, "Weakening refused", "The change lowers a protection and needs the permission to weaken. Nothing was changed."},
+	adminapi.ProblemCodePolicyInUse:        {409, "Policy in use", "Service accounts are bound to the policy. Bind them to another or clear their bindings first."},
+	adminapi.ProblemCodePolicyLimitReached: {409, "Policy limit reached", "The tenant holds its maximum number of policies."},
+	adminapi.ProblemCodePolicyUnusable:     {409, "Policy unusable", "The policy of this account cannot be applied. Nothing was protected. Write the policy again."},
 }
 
 // The errors of the handlers and of the hooks; the Error hook turns each into a problem.
