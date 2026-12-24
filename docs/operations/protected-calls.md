@@ -246,7 +246,7 @@ X-Pandokos-Marker: k7f3q9
 ```
 
 The markers are removed before the provider sees the text. **What you do not mark leaves in clear**, images and files
-included. No marked part, no header, or a marker without its other one is refused (422).
+included, and its texts go in clear to the [export of the text](#10-the-export-of-the-text) too, when it is on. No marked part, no header, or a marker without its other one is refused (422).
 A value that you marked in one place and not in another leaves in clear where it is not marked. Metadata headers and
 names of participants are searched all the same, reasoning is neither searched nor refused, and it still needs a scope. A marker with another code is
 ordinary text, so a user cannot write one into your prompt.

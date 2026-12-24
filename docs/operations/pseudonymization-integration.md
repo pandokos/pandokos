@@ -40,7 +40,9 @@ X-Pandokos-Marker: k7f3q9
 "content": "Riassumi: <<pandokos:k7f3q9:protect>>Anna, anna@example.com<<pandokos:k7f3q9:end>>"
 ```
 
-**What you forget to mark leaves in clear**, and a value marked in one place is clear where it is not marked. A call
+**What you forget to mark leaves in clear**, to the provider and to the tenant's collector when the
+[export of the text](protected-calls.md#10-the-export-of-the-text) is on, and a value marked in one place is clear
+where it is not marked. A call
 with no marked part, no header, or a marker without its other one is refused (422)
 ([details](protected-calls.md#8-protecting-only-what-you-mark)).
 

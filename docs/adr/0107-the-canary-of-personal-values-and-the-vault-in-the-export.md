@@ -28,6 +28,11 @@ The places are written before the first run, as data in `test/personal/tables.go
 expected of each place (token, refused, or clear), the other places where a value may be, and the values that leave in
 clear by design. Everywhere else a value is a defect. A new row is a decision of the maintainer.
 
+The export of the text of protected calls ([ADR 0106](0106-the-text-of-protected-calls-over-otlp.md)) is one of the
+outputs, read at a collector of the tenant in both modes. It holds tokens, and in the mode of the marked parts the
+values left unmarked. No value that leaves in clear by design at another place of a request is in it, and the sealed
+headers of its destination are in no export of the tenant.
+
 ### The vault in the export
 
 The tenant export holds no token and no value unless it is asked for with `--with vault`. That needs a permission of its

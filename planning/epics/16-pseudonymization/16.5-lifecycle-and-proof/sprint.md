@@ -3,7 +3,7 @@ id: SPRINT-16.5
 title: Lifecycle and proof
 epic: EPIC-16
 release: v0.7
-status: todo
+status: done
 design: accepted 2026-12-24
 ---
 
@@ -860,9 +860,13 @@ T-2082 and T-R192 are of 16.5c; T-2097 and T-R191 are not used. No metric and no
 
 ## 16. As built
 
-The first pull request, 16.5a, is built. Of the second, 16.5b, the gateway, the recognizer's image, the failures, the
-measure through the product and the documents are built; the rows 10, 15 and 19 of the outputs have their suites. Row 9
-(the text export) is pending.
+Both pull requests are built. Every row of the outputs has its suite, row 9 (the export of the text, merged from
+16.4b) included, and F-7 and the export setting of T-2083 are proved.
+
+**Open: maintainer**, every point of §6.11: the wording of PSN-12 and of R7; `make live` (the count of altered tokens
+with real models) and `make budget` (on a quiet machine), neither run and nothing claimed for them; the name of the
+reference server; a release candidate; the package of the recognizer made public; the review record of the threat
+model; O-1 of 16.4 and the limit on audit; the records 0102 to 0107, the closing of the epic, the tag.
 
 What differs from this document and from the plan, or is not yet checked:
 
@@ -909,6 +913,10 @@ How the gateway's part of the canary differs from §6.6, as built:
 | T-2083 | The rows of the exempt day come from an exempt model only, never from an exempt account |
 | B-7 (§6.9) | Not measured by a program; left for `make budget` |
 | Row 15 | The recognizer serves no `/metrics`: its log, `/v1/info`, the health routes and the `404` are read |
+| Row 9, P-5 | One span for each call of a protected account that reached the provider. In mode `marked` the values left unmarked are in it in clear, keys of a tool's arguments included; no value of C-1 to C-8 is |
+| T-2071 | No test carries the number: `TestWhatIsSent` of `psexport` holds that no setting nor resource of the operator's telemetry reaches the export, the canary of one installation that the operator's collector gets none of the text |
+| F-7 | The guard's case is an address changed in the database: the write of the setting refuses an inner address |
+| The port of the gateway over the module | Moved to `internal/composition/protection`, so that `test/sdk` runs the one of the binary and no copy of it |
 
 | Row | Result | Date | By |
 |---|---|---|---|

@@ -7,8 +7,8 @@ model calls of an account with a [policy](#14-policies): see [protected model ca
 application starts from the [integration guide](pseudonymization-integration.md). From release v0.7
 ([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)).
 
-**Pseudonymized data is still personal data** (GDPR, article 4(5)). The module lowers the risk. It does not remove any
-obligation.
+**Pseudonymized data is still personal data** (GDPR, article 4(5)). The module lowers the risk. It does not guarantee
+that no personal data is sent, and it does not remove any obligation.
 
 ## 1. What it does, and what it does not protect from
 
@@ -546,7 +546,7 @@ The database growth is in the [database guide](database.md#33-migrations-0039-an
 ## 14. Policies
 
 A **policy** says what is personal data for your tenant: the kinds to look for, your own expressions and terms, the
-values never to replace, and three settings. It applies to calls of `protect`, and later to calls to models.
+values never to replace, and three settings. It applies to calls of `protect` and to calls to models.
 
 The policy of a call is, in this order: the policy the calling service account is **bound** to; none, if the account is
 **exempt**; the tenant's **default** policy; none. A user with a session has no binding. Nothing in a request chooses a
@@ -868,6 +868,13 @@ length of the rest of the text. It can link the calls of one scope by their toke
 [exempt account or model](protected-calls.md#9-exempt-accounts-and-models) sends everything in clear, and so does what
 an application does not [mark](protected-calls.md#8-protecting-only-what-you-mark) under `analyse: marked`.
 
+**The collector of the tenant also sees the text, if the tenant turns the export of the text on.** It is off until then
+([protected calls, section 10](protected-calls.md#10-the-export-of-the-text)). The collector gets, for each protected
+call that reached the provider, the texts as the provider had them and as the model answered, with tokens. So **what
+you did not mark under `analyse: marked` goes to the collector in clear too**, as does any value that was not found.
+None of the places C-1 to C-8 below is in the export: names of participants, reasoning, definitions of tools,
+`mcp_servers`, keys of `metadata`, metadata headers, identifiers and names of tools are not among its texts.
+
 **These leave in clear by design**, even for a protected account:
 
 | | What leaves in clear | Where it is then found |
@@ -952,7 +959,7 @@ that the search must find. The tables below are kept equal to `test/personal/tab
 | 6 | the counter store: every key and value | the identifier of a tenant | written | `test/topology` |
 | 7 | the tenant export | the identifier of the tenant | sent | `test/topology` |
 | 8 | a declarative export by a caller that may not read a content, the output of apply and of a plan | the name of a service account | sent | `test/topology` |
-| 9 | the text export, in mode all and in mode marked | a token | sent | none yet |
+| 9 | the export of the text, at a collector of the tenant, in mode all and in mode marked | a token | sent | `test/topology` |
 | 10 | what the provider receives from a protected account, in both modes | a token | sent | `test/topology` |
 | 11 | error answers of every listener | a request identifier | written | `test/topology` |
 | 12 | every column of every table, as text and as bytes | a request identifier | sent | `test/topology` |
