@@ -823,7 +823,25 @@ T-2082 and T-R192 are of 16.5c and not written; T-2097 and T-R191 are not used. 
 
 ## 16. As built
 
-Nothing is built.
+The first pull request, 16.5a, is built. The second, 16.5b, is not: it brings the gateway, the recognizer's image and
+the measure through the product, with the rows 9, 10, 15 and 19 of the outputs (pending in `test/personal`).
+
+What differs from this document and from the plan, or is not yet checked:
+
+- **The corpus of the live measure** has 602 cases of prose, not 600 (14 a seed), and 480 cases of tools with 600
+  answers.
+- **The leaks of the canary.** Of the 13 rows that the canary of one installation judges, the leak of 7 is written by
+  the test into the collected bytes, since no allowed way reaches the output: logs, telemetry, events, counter store,
+  error answers, health, key service. The others, the dumps and the move are sent through the product. `pg_stat_statements`
+  in the drill has a written leak too: it counts statements without their parameters.
+- **A leak of the shape of a personal value** travels as the description of a service account: the name of a scope,
+  which the product also keeps in clear, cannot hold an accent or an apostrophe.
+- **The search** also reads a doubled quote, as PostgreSQL logs a parameter; searches a card, a tax code and a VAT
+  number as their letters and digits alone, as a telephone number and an IBAN; searches a telephone number without the
+  prefix of its country and an address without its punctuation; stops at five decodings; and reads an output in pieces
+  of 4 MB.
+- **T-R190** does not yet check that every place Q and C has a planted value (16.5b), that the tables of the guide are
+  those of `test/personal` (16.5b), or that `test/live` reads a key only from the environment (16.5b).
 
 | Row | Result | Date | By |
 |---|---|---|---|
