@@ -22,17 +22,17 @@ var (
 )
 
 var (
-	re0  = regexp.MustCompile("^([A-Z]{3})?$")
-	re1  = regexp.MustCompile("^[A-Z]{3}$")
-	re2  = regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
-	re3  = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}$")
-	re4  = regexp.MustCompile("^[a-z_]+:[a-z_]+$")
-	re5  = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$")
-	re6  = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
-	re7  = regexp.MustCompile("^[0-9a-f]{64}$")
-	re8  = regexp.MustCompile("^1\\.0$")
-	re9  = regexp.MustCompile("^[0-9]+$")
-	re10 = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+	re0  = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+	re1  = regexp.MustCompile("^([A-Z]{3})?$")
+	re2  = regexp.MustCompile("^[A-Z]{3}$")
+	re3  = regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+	re4  = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}$")
+	re5  = regexp.MustCompile("^[a-z_]+:[a-z_]+$")
+	re6  = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$")
+	re7  = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+	re8  = regexp.MustCompile("^[0-9a-f]{64}$")
+	re9  = regexp.MustCompile("^1\\.0$")
+	re10 = regexp.MustCompile("^[0-9]+$")
 	re11 = regexp.MustCompile("^[0-9a-f]{32}$")
 	re12 = regexp.MustCompile("^https?://[^/?#@\\s]+(/[^?#\\s]*)?$")
 	re13 = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,62}$")
@@ -63,6 +63,49 @@ var (
 	re38 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
 )
 
+// AccountPolicy is a schema of the administration API.
+type AccountPolicy struct {
+	Binding PseudonymizationBindingKind `json:"binding"`
+	// The policy the account is bound to.
+	Policy  string                        `json:"policy,omitempty"`
+	Applies PseudonymizationAppliedPolicy `json:"applies"`
+}
+
+var requiredAccountPolicy = []string{"binding", "applies"}
+
+var nestedAccountPolicy = []nestedSpec{{Name: "applies", Required: requiredPseudonymizationAppliedPolicy, Nested: nestedPseudonymizationAppliedPolicy}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *AccountPolicy) Validate() []FieldError {
+	var errs []FieldError
+	if !v.Binding.Valid() {
+		errs = append(errs, FieldError{Field: "binding", Message: "must be one of policy, exempt, none"})
+	}
+	for _, e := range v.Applies.Validate() {
+		errs = append(errs, FieldError{Field: "applies." + e.Field, Message: e.Message})
+	}
+	return errs
+}
+
+// AccountPolicyRequest is a schema of the administration API.
+type AccountPolicyRequest struct {
+	Policy string `json:"policy,omitempty"`
+	Exempt bool   `json:"exempt,omitempty"`
+}
+
+var requiredAccountPolicyRequest = []string{}
+
+var nestedAccountPolicyRequest []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *AccountPolicyRequest) Validate() []FieldError {
+	var errs []FieldError
+	if v.Policy != "" && !re0.MatchString(v.Policy) {
+		errs = append(errs, FieldError{Field: "policy", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
 // ActiveCurrency is a schema of the administration API.
 type ActiveCurrency struct {
 	Currency string `json:"currency"`
@@ -80,10 +123,10 @@ var nestedActiveCurrency = []nestedSpec{{Name: "inactive_limits", Many: true, Re
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ActiveCurrency) Validate() []FieldError {
 	var errs []FieldError
-	if !re0.MatchString(v.Currency) {
+	if !re1.MatchString(v.Currency) {
 		errs = append(errs, FieldError{Field: "currency", Message: "must match ^([A-Z]{3})?$"})
 	}
-	if !re1.MatchString(v.InForce) {
+	if !re2.MatchString(v.InForce) {
 		errs = append(errs, FieldError{Field: "in_force", Message: "must match ^[A-Z]{3}$"})
 	}
 	if len(v.InactiveLimits) > 100 {
@@ -109,7 +152,7 @@ var nestedActiveCurrencySet []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ActiveCurrencySet) Validate() []FieldError {
 	var errs []FieldError
-	if !re0.MatchString(v.Currency) {
+	if !re1.MatchString(v.Currency) {
 		errs = append(errs, FieldError{Field: "currency", Message: "must match ^([A-Z]{3})?$"})
 	}
 	return errs
@@ -163,7 +206,7 @@ var nestedAppliedCeiling []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *AppliedCeiling) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.Level.Valid() {
@@ -284,7 +327,7 @@ var nestedAuditEvent []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *AuditEvent) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	return errs
@@ -430,14 +473,14 @@ var nestedBuiltinRole []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *BuiltinRole) Validate() []FieldError {
 	var errs []FieldError
-	if !re3.MatchString(v.Name) {
+	if !re4.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
 	if !v.Scope.Valid() {
 		errs = append(errs, FieldError{Field: "scope", Message: "must be one of platform, tenant, self, organization"})
 	}
 	for _, item := range v.Permissions {
-		if !re4.MatchString(item) {
+		if !re5.MatchString(item) {
 			errs = append(errs, FieldError{Field: "permissions", Message: "must match ^[a-z_]+:[a-z_]+$"})
 		}
 		if runeCount(item) > 64 {
@@ -485,10 +528,10 @@ var nestedCapability = []nestedSpec{{Name: "checks", Required: requiredCapabilit
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Capability) Validate() []FieldError {
 	var errs []FieldError
-	if !re3.MatchString(v.Provider) {
+	if !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re5.MatchString(v.Model) {
+	if !re6.MatchString(v.Model) {
 		errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
 	for _, e := range v.Checks.Validate() {
@@ -541,7 +584,7 @@ func (*CheckRequest) carriesValues() {}
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *CheckRequest) Validate() []FieldError {
 	var errs []FieldError
-	if !re6.MatchString(v.Scope) {
+	if !re7.MatchString(v.Scope) {
 		errs = append(errs, FieldError{Field: "scope", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	if len(v.Texts) > 256 {
@@ -591,7 +634,7 @@ var nestedClientCertificateAuthorityInfo []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ClientCertificateAuthorityInfo) Validate() []FieldError {
 	var errs []FieldError
-	if !re7.MatchString(v.Sha256) {
+	if !re8.MatchString(v.Sha256) {
 		errs = append(errs, FieldError{Field: "sha256", Message: "must match ^[0-9a-f]{64}$"})
 	}
 	return errs
@@ -619,10 +662,10 @@ var nestedCloudEvent []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *CloudEvent) Validate() []FieldError {
 	var errs []FieldError
-	if !re8.MatchString(v.Specversion) {
+	if !re9.MatchString(v.Specversion) {
 		errs = append(errs, FieldError{Field: "specversion", Message: "must match ^1\\.0$"})
 	}
-	if v.Sequence != "" && !re9.MatchString(v.Sequence) {
+	if v.Sequence != "" && !re10.MatchString(v.Sequence) {
 		errs = append(errs, FieldError{Field: "sequence", Message: "must match ^[0-9]+$"})
 	}
 	return errs
@@ -657,10 +700,10 @@ var nestedConnection = []nestedSpec{{Name: "scheme", Required: requiredConnectio
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Connection) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	for _, e := range v.Scheme.Validate() {
@@ -715,7 +758,7 @@ func (v *ConnectionAccess) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "service_accounts", Message: "must not repeat an item"})
 	}
 	for _, item := range v.ServiceAccounts {
-		if !re10.MatchString(item) {
+		if !re0.MatchString(item) {
 			errs = append(errs, FieldError{Field: "service_accounts", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -744,16 +787,16 @@ var nestedConnectionCall []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ConnectionCall) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !re11.MatchString(v.RequestID) {
 		errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 	}
-	if !re2.MatchString(v.ConnectionID) {
+	if !re3.MatchString(v.ConnectionID) {
 		errs = append(errs, FieldError{Field: "connection_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.ConnectionName) {
+	if !re0.MatchString(v.ConnectionName) {
 		errs = append(errs, FieldError{Field: "connection_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -872,7 +915,7 @@ var nestedConnectionCreate = []nestedSpec{{Name: "scheme", Required: requiredCon
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ConnectionCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 500 {
@@ -1039,7 +1082,7 @@ func (v *ConnectionScheme) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "scopes", Message: "length must be at most 255"})
 		}
 	}
-	if v.Application != "" && !re10.MatchString(v.Application) {
+	if v.Application != "" && !re0.MatchString(v.Application) {
 		errs = append(errs, FieldError{Field: "application", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -1272,16 +1315,16 @@ var nestedCredential []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Credential) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re3.MatchString(v.Provider) {
+	if !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re10.MatchString(v.Label) {
+	if !re0.MatchString(v.Label) {
 		errs = append(errs, FieldError{Field: "label", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.Owner.Valid() {
@@ -1353,10 +1396,10 @@ var nestedCredentialCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *CredentialCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re3.MatchString(v.Provider) {
+	if !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re10.MatchString(v.Label) {
+	if !re0.MatchString(v.Label) {
 		errs = append(errs, FieldError{Field: "label", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Secret) < 8 {
@@ -1469,7 +1512,7 @@ var nestedCredentialUpdate []nestedSpec
 func (v *CredentialUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Label.Set {
-		if !re10.MatchString(v.Label.Value) {
+		if !re0.MatchString(v.Label.Value) {
 			errs = append(errs, FieldError{Field: "label", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -1517,7 +1560,7 @@ var nestedDeclaredPerson = []nestedSpec{{Name: "names", Many: true, Required: re
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *DeclaredPerson) Validate() []FieldError {
 	var errs []FieldError
-	if !re6.MatchString(v.ID) {
+	if !re7.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	if len(v.Names) > 16 {
@@ -1645,13 +1688,13 @@ var nestedEndpoint []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Endpoint) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re3.MatchString(v.Provider) {
+	if !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -1674,7 +1717,7 @@ var nestedEndpointCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *EndpointCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !re12.MatchString(v.BaseURL) {
@@ -1784,7 +1827,7 @@ func (*EraseRequest) carriesValues() {}
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *EraseRequest) Validate() []FieldError {
 	var errs []FieldError
-	if !re6.MatchString(v.Scope) {
+	if !re7.MatchString(v.Scope) {
 		errs = append(errs, FieldError{Field: "scope", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	if v.People != nil && len(v.People) < 1 {
@@ -1794,7 +1837,7 @@ func (v *EraseRequest) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "people", Message: "must have at most 1000 items"})
 	}
 	for _, item := range v.People {
-		if !re6.MatchString(item) {
+		if !re7.MatchString(item) {
 			errs = append(errs, FieldError{Field: "people", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 		}
 	}
@@ -2076,13 +2119,13 @@ var nestedEventDestination = []nestedSpec{{Name: "delivery", Required: requiredE
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *EventDestination) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.URL) < 9 {
@@ -2123,7 +2166,7 @@ var nestedEventDestinationCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *EventDestinationCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 500 {
@@ -2293,7 +2336,7 @@ var nestedEventDestinationUpdate []nestedSpec
 func (v *EventDestinationUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Name.Set {
-		if !re10.MatchString(v.Name.Value) {
+		if !re0.MatchString(v.Name.Value) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -2421,13 +2464,13 @@ var nestedInactiveLimit []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *InactiveLimit) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.RuleID) {
+	if !re3.MatchString(v.RuleID) {
 		errs = append(errs, FieldError{Field: "rule_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.Metric.Valid() {
 		errs = append(errs, FieldError{Field: "metric", Message: "must be one of concurrent_requests, requests_per_minute, tokens_per_minute, requests_per_day, requests_per_month, tokens_per_day, tokens_per_month, cost_per_day, cost_per_month"})
 	}
-	if !re1.MatchString(v.Currency) {
+	if !re2.MatchString(v.Currency) {
 		errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
 	}
 	return errs
@@ -2645,13 +2688,13 @@ var nestedLimitEvent []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *LimitEvent) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.Kind.Valid() {
 		errs = append(errs, FieldError{Field: "kind", Message: "must be one of threshold_reached, exhausted"})
 	}
-	if !re2.MatchString(v.RuleID) {
+	if !re3.MatchString(v.RuleID) {
 		errs = append(errs, FieldError{Field: "rule_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.RuleLevel.Valid() {
@@ -2769,7 +2812,7 @@ var nestedLimitRule []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *LimitRule) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.SubjectKind.Valid() {
@@ -2829,10 +2872,10 @@ func (v *LimitRuleCreate) Validate() []FieldError {
 	if runeCount(v.SubjectID) > 64 {
 		errs = append(errs, FieldError{Field: "subject_id", Message: "length must be at most 64"})
 	}
-	if v.Provider != "" && !re3.MatchString(v.Provider) {
+	if v.Provider != "" && !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if v.Model != "" && !re5.MatchString(v.Model) {
+	if v.Model != "" && !re6.MatchString(v.Model) {
 		errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
 	if !v.Metric.Valid() {
@@ -2847,7 +2890,7 @@ func (v *LimitRuleCreate) Validate() []FieldError {
 	if v.Amount != "" && !re16.MatchString(v.Amount) {
 		errs = append(errs, FieldError{Field: "amount", Message: "must match ^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$"})
 	}
-	if v.Currency != "" && !re1.MatchString(v.Currency) {
+	if v.Currency != "" && !re2.MatchString(v.Currency) {
 		errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
 	}
 	if len(v.Thresholds) > 4 {
@@ -3021,7 +3064,7 @@ var nestedLimitUsage []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *LimitUsage) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.RuleID) {
+	if !re3.MatchString(v.RuleID) {
 		errs = append(errs, FieldError{Field: "rule_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	return errs
@@ -3162,7 +3205,7 @@ var nestedMember []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Member) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.UserID) {
+	if !re3.MatchString(v.UserID) {
 		errs = append(errs, FieldError{Field: "user_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.SignIn.Valid() {
@@ -3184,7 +3227,7 @@ func (v *Member) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "managed_by", Message: "must be one of tenant, platform, organization"})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -3235,7 +3278,7 @@ func (v *MemberCreate) Validate() []FieldError {
 	if v.Username != "" && !re17.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
-	if v.UserID != "" && !re2.MatchString(v.UserID) {
+	if v.UserID != "" && !re3.MatchString(v.UserID) {
 		errs = append(errs, FieldError{Field: "user_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -3254,7 +3297,7 @@ func (v *MemberCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "roles", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -3327,7 +3370,7 @@ func (v *MemberUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "roles", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Roles.Value {
-			if !re3.MatchString(item) {
+			if !re4.MatchString(item) {
 				errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 		}
@@ -3364,7 +3407,7 @@ func (v *Membership) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "tenant." + e.Field, Message: e.Message})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -3462,16 +3505,16 @@ var nestedModel []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Model) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re3.MatchString(v.Provider) {
+	if !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
 	if !v.ApiFamily.Valid() {
 		errs = append(errs, FieldError{Field: "api_family", Message: "must be one of openai, anthropic"})
 	}
-	if !re5.MatchString(v.Name) {
+	if !re6.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
 	if !re19.MatchString(v.Ref) {
@@ -3526,10 +3569,10 @@ var nestedModelCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ModelCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re3.MatchString(v.Provider) {
+	if !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re5.MatchString(v.Name) {
+	if !re6.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
 	if v.UpstreamID != "" && !re20.MatchString(v.UpstreamID) {
@@ -3597,13 +3640,13 @@ var nestedModelGrant []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ModelGrant) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ModelID) {
+	if !re3.MatchString(v.ModelID) {
 		errs = append(errs, FieldError{Field: "model_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.TenantName) {
+	if !re0.MatchString(v.TenantName) {
 		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -3645,10 +3688,10 @@ var nestedModelOrganizationGrant []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ModelOrganizationGrant) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.OrganizationID) {
+	if !re3.MatchString(v.OrganizationID) {
 		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.OrganizationName) {
+	if !re0.MatchString(v.OrganizationName) {
 		errs = append(errs, FieldError{Field: "organization_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -3848,10 +3891,10 @@ var nestedNamedRef []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *NamedRef) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -3893,10 +3936,10 @@ var nestedOAuthApplicationConnection []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OAuthApplicationConnection) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Connection) {
+	if !re0.MatchString(v.Connection) {
 		errs = append(errs, FieldError{Field: "connection", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -3966,16 +4009,16 @@ var nestedOrganization []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Organization) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of active, suspended, deleting, deleted"})
 	}
-	if !re0.MatchString(v.BillingCurrency) {
+	if !re1.MatchString(v.BillingCurrency) {
 		errs = append(errs, FieldError{Field: "billing_currency", Message: "must match ^([A-Z]{3})?$"})
 	}
 	if v.UsageTotalsReadBy != "" && !v.UsageTotalsReadBy.Valid() {
@@ -4003,7 +4046,7 @@ var nestedOrganizationAPIKey = []nestedSpec{{Name: "service_account", Required: 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationAPIKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !re22.MatchString(v.KeyID) {
@@ -4030,7 +4073,7 @@ var nestedOrganizationAPIKeyCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationAPIKeyCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.ServiceAccount) {
+	if !re0.MatchString(v.ServiceAccount) {
 		errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -4059,7 +4102,7 @@ var nestedOrganizationAPIKeyCreated = []nestedSpec{{Name: "service_account", Req
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationAPIKeyCreated) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !re22.MatchString(v.KeyID) {
@@ -4117,7 +4160,7 @@ func (v *OrganizationAdministrator) Validate() []FieldError {
 	if v.Kind != "" && !v.Kind.Valid() {
 		errs = append(errs, FieldError{Field: "kind", Message: "must be one of service_account, user"})
 	}
-	if v.Name != "" && !re10.MatchString(v.Name) {
+	if v.Name != "" && !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -4179,7 +4222,7 @@ var nestedOrganizationAdministratorKey = []nestedSpec{{Name: "service_account", 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationAdministratorKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !re22.MatchString(v.KeyID) {
@@ -4226,7 +4269,7 @@ var nestedOrganizationAdministratorUser []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationAdministratorUser) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !re17.MatchString(v.Username) {
@@ -4251,7 +4294,7 @@ var nestedOrganizationCreate = []nestedSpec{{Name: "administrator", Required: re
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -4263,7 +4306,7 @@ func (v *OrganizationCreate) Validate() []FieldError {
 	if v.MaxTenants > 100000 {
 		errs = append(errs, FieldError{Field: "max_tenants", Message: "must be at most 100000"})
 	}
-	if v.BillingCurrency != "" && !re0.MatchString(v.BillingCurrency) {
+	if v.BillingCurrency != "" && !re1.MatchString(v.BillingCurrency) {
 		errs = append(errs, FieldError{Field: "billing_currency", Message: "must match ^([A-Z]{3})?$"})
 	}
 	if v.Administrator != nil {
@@ -4327,7 +4370,7 @@ func (v *OrganizationDeletionRequest) Validate() []FieldError {
 	if runeCount(v.Reason) > 500 {
 		errs = append(errs, FieldError{Field: "reason", Message: "length must be at most 500"})
 	}
-	if !re10.MatchString(v.ConfirmName) {
+	if !re0.MatchString(v.ConfirmName) {
 		errs = append(errs, FieldError{Field: "confirm_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -4355,10 +4398,10 @@ var nestedOrganizationEvent []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationEvent) Validate() []FieldError {
 	var errs []FieldError
-	if !re8.MatchString(v.Specversion) {
+	if !re9.MatchString(v.Specversion) {
 		errs = append(errs, FieldError{Field: "specversion", Message: "must match ^1\\.0$"})
 	}
-	if !re9.MatchString(v.Sequence) {
+	if !re10.MatchString(v.Sequence) {
 		errs = append(errs, FieldError{Field: "sequence", Message: "must match ^[0-9]+$"})
 	}
 	return errs
@@ -4528,10 +4571,10 @@ var nestedOrganizationIssuer = []nestedSpec{{Name: "client_certificate_authority
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationIssuer) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -4621,7 +4664,7 @@ func (*OrganizationIssuerCreate) sentEmpty() []string { return []string{"subject
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationIssuerCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -4718,7 +4761,7 @@ var nestedOrganizationIssuerUpdate []nestedSpec
 func (v *OrganizationIssuerUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Name.Set {
-		if !re10.MatchString(v.Name.Value) {
+		if !re0.MatchString(v.Name.Value) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -4874,13 +4917,13 @@ var nestedOrganizationLimit []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationLimit) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if v.TenantID != "" && !re2.MatchString(v.TenantID) {
+	if v.TenantID != "" && !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if v.TenantName != "" && !re10.MatchString(v.TenantName) {
+	if v.TenantName != "" && !re0.MatchString(v.TenantName) {
 		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.Metric.Valid() {
@@ -4925,16 +4968,16 @@ var nestedOrganizationLimitCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationLimitCreate) Validate() []FieldError {
 	var errs []FieldError
-	if v.Tenant != "" && !re10.MatchString(v.Tenant) {
+	if v.Tenant != "" && !re0.MatchString(v.Tenant) {
 		errs = append(errs, FieldError{Field: "tenant", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Reason) > 500 {
 		errs = append(errs, FieldError{Field: "reason", Message: "length must be at most 500"})
 	}
-	if v.Provider != "" && !re3.MatchString(v.Provider) {
+	if v.Provider != "" && !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if v.Model != "" && !re5.MatchString(v.Model) {
+	if v.Model != "" && !re6.MatchString(v.Model) {
 		errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
 	if !v.Metric.Valid() {
@@ -4949,7 +4992,7 @@ func (v *OrganizationLimitCreate) Validate() []FieldError {
 	if v.Amount != "" && !re16.MatchString(v.Amount) {
 		errs = append(errs, FieldError{Field: "amount", Message: "must match ^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$"})
 	}
-	if v.Currency != "" && !re1.MatchString(v.Currency) {
+	if v.Currency != "" && !re2.MatchString(v.Currency) {
 		errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
 	}
 	if len(v.Thresholds) > 4 {
@@ -5051,13 +5094,13 @@ var nestedOrganizationModelGrant = []nestedSpec{{Name: "tenants", Many: true, Re
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationModelGrant) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ModelID) {
+	if !re3.MatchString(v.ModelID) {
 		errs = append(errs, FieldError{Field: "model_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re3.MatchString(v.Provider) {
+	if !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re5.MatchString(v.Model) {
+	if !re6.MatchString(v.Model) {
 		errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
 	for i := range v.Tenants {
@@ -5104,10 +5147,10 @@ var nestedOrganizationModelGrantTenant []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationModelGrantTenant) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.TenantName) {
+	if !re0.MatchString(v.TenantName) {
 		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -5142,7 +5185,7 @@ var nestedOrganizationOAuthApplication []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationOAuthApplication) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.ClientAuth.Valid() {
@@ -5258,10 +5301,10 @@ var nestedOrganizationRef []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationRef) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -5285,17 +5328,17 @@ var nestedOrganizationServiceAccount []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationServiceAccount) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -5319,7 +5362,7 @@ var nestedOrganizationServiceAccountCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationServiceAccountCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -5335,7 +5378,7 @@ func (v *OrganizationServiceAccountCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "roles", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -5393,7 +5436,7 @@ func (v *OrganizationServiceAccountUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "roles", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Roles.Value {
-			if !re3.MatchString(item) {
+			if !re4.MatchString(item) {
 				errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 		}
@@ -5553,7 +5596,7 @@ var nestedOrganizationSubjectMapping = []nestedSpec{{Name: "issuer", Required: r
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationSubjectMapping) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	for _, e := range v.Issuer.Validate() {
@@ -5591,7 +5634,7 @@ var nestedOrganizationSubjectMappingCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationSubjectMappingCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Issuer) {
+	if !re0.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Subject) < 1 {
@@ -5600,7 +5643,7 @@ func (v *OrganizationSubjectMappingCreate) Validate() []FieldError {
 	if runeCount(v.Subject) > 255 {
 		errs = append(errs, FieldError{Field: "subject", Message: "length must be at most 255"})
 	}
-	if !re10.MatchString(v.ServiceAccount) {
+	if !re0.MatchString(v.ServiceAccount) {
 		errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -5655,10 +5698,10 @@ var nestedOrganizationTenant = []nestedSpec{{Name: "deletion", Required: require
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationTenant) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.State.Valid() {
@@ -5706,7 +5749,7 @@ var nestedOrganizationTenantCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationTenantCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -5718,7 +5761,7 @@ func (v *OrganizationTenantCreate) Validate() []FieldError {
 	if runeCount(v.TimeZone) > 64 {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at most 64"})
 	}
-	if v.AdminServiceAccountName != "" && !re10.MatchString(v.AdminServiceAccountName) {
+	if v.AdminServiceAccountName != "" && !re0.MatchString(v.AdminServiceAccountName) {
 		errs = append(errs, FieldError{Field: "admin_service_account_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if v.ExternalReference != "" && !re27.MatchString(v.ExternalReference) {
@@ -5834,7 +5877,7 @@ var nestedOrganizationTenantUpdate []nestedSpec
 func (v *OrganizationTenantUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Name.Set {
-		if !re10.MatchString(v.Name.Value) {
+		if !re0.MatchString(v.Name.Value) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -5916,7 +5959,7 @@ var nestedOrganizationUpdate []nestedSpec
 func (v *OrganizationUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Name.Set {
-		if !re10.MatchString(v.Name.Value) {
+		if !re0.MatchString(v.Name.Value) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -5934,7 +5977,7 @@ func (v *OrganizationUpdate) Validate() []FieldError {
 		}
 	}
 	if v.BillingCurrency.Set {
-		if !re0.MatchString(v.BillingCurrency.Value) {
+		if !re1.MatchString(v.BillingCurrency.Value) {
 			errs = append(errs, FieldError{Field: "billing_currency", Message: "must match ^([A-Z]{3})?$"})
 		}
 	}
@@ -5996,10 +6039,10 @@ var nestedOrganizationUsageRow []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationUsageRow) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.TenantName) {
+	if !re0.MatchString(v.TenantName) {
 		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -6034,7 +6077,7 @@ var nestedOrganizationUser = []nestedSpec{{Name: "tenants", Many: true, Required
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationUser) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.SignIn.Valid() {
@@ -6053,7 +6096,7 @@ func (v *OrganizationUser) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of active, disabled"})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -6099,7 +6142,7 @@ func (v *OrganizationUserCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "roles", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -6145,7 +6188,7 @@ func (v *OrganizationUserMembership) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "tenant." + e.Field, Message: e.Message})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -6174,7 +6217,7 @@ func (v *OrganizationUserMembershipPut) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "roles", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -6236,7 +6279,7 @@ func (v *OrganizationUserUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "roles", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Roles.Value {
-			if !re3.MatchString(item) {
+			if !re4.MatchString(item) {
 				errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 		}
@@ -6287,7 +6330,7 @@ var nestedPasswordReset []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PasswordReset) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.UserID) {
+	if !re3.MatchString(v.UserID) {
 		errs = append(errs, FieldError{Field: "user_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	return errs
@@ -6311,7 +6354,7 @@ var nestedPermission []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Permission) Validate() []FieldError {
 	var errs []FieldError
-	if !re4.MatchString(v.Name) {
+	if !re5.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z_]+:[a-z_]+$"})
 	}
 	if runeCount(v.Name) > 64 {
@@ -6419,10 +6462,10 @@ var nestedPlatformIssuer = []nestedSpec{{Name: "client_certificate_authority_inf
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformIssuer) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -6556,7 +6599,7 @@ func (*PlatformIssuerCreate) sentEmpty() []string { return []string{"subject_cla
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformIssuerCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -6649,13 +6692,13 @@ var nestedPlatformIssuerTenant []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformIssuerTenant) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.IssuerID) {
+	if !re3.MatchString(v.IssuerID) {
 		errs = append(errs, FieldError{Field: "issuer_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.TenantName) {
+	if !re0.MatchString(v.TenantName) {
 		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.ClaimValue) < 1 {
@@ -6714,7 +6757,7 @@ var nestedPlatformIssuerUpdate []nestedSpec
 func (v *PlatformIssuerUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Name.Set {
-		if !re10.MatchString(v.Name.Value) {
+		if !re0.MatchString(v.Name.Value) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -6845,13 +6888,13 @@ var nestedPlatformKeyCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformKeyCreate) Validate() []FieldError {
 	var errs []FieldError
-	if v.ServiceAccount != "" && !re10.MatchString(v.ServiceAccount) {
+	if v.ServiceAccount != "" && !re0.MatchString(v.ServiceAccount) {
 		errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if v.Role != "" && !re3.MatchString(v.Role) {
+	if v.Role != "" && !re4.MatchString(v.Role) {
 		errs = append(errs, FieldError{Field: "role", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
 	return errs
@@ -6931,13 +6974,13 @@ var nestedPlatformLimit []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformLimit) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if v.OrganizationID != "" && !re2.MatchString(v.OrganizationID) {
+	if v.OrganizationID != "" && !re3.MatchString(v.OrganizationID) {
 		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if v.OrganizationName != "" && !re10.MatchString(v.OrganizationName) {
+	if v.OrganizationName != "" && !re0.MatchString(v.OrganizationName) {
 		errs = append(errs, FieldError{Field: "organization_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.Metric.Valid() {
@@ -6982,16 +7025,16 @@ var nestedPlatformLimitCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformLimitCreate) Validate() []FieldError {
 	var errs []FieldError
-	if v.Organization != "" && !re10.MatchString(v.Organization) {
+	if v.Organization != "" && !re0.MatchString(v.Organization) {
 		errs = append(errs, FieldError{Field: "organization", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Reason) > 500 {
 		errs = append(errs, FieldError{Field: "reason", Message: "length must be at most 500"})
 	}
-	if v.Provider != "" && !re3.MatchString(v.Provider) {
+	if v.Provider != "" && !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if v.Model != "" && !re5.MatchString(v.Model) {
+	if v.Model != "" && !re6.MatchString(v.Model) {
 		errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
 	if !v.Metric.Valid() {
@@ -7006,7 +7049,7 @@ func (v *PlatformLimitCreate) Validate() []FieldError {
 	if v.Amount != "" && !re16.MatchString(v.Amount) {
 		errs = append(errs, FieldError{Field: "amount", Message: "must match ^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$"})
 	}
-	if v.Currency != "" && !re1.MatchString(v.Currency) {
+	if v.Currency != "" && !re2.MatchString(v.Currency) {
 		errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
 	}
 	if len(v.Thresholds) > 4 {
@@ -7064,17 +7107,17 @@ var nestedPlatformServiceAccount []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformServiceAccount) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -7098,7 +7141,7 @@ var nestedPlatformServiceAccountCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformServiceAccountCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -7114,7 +7157,7 @@ func (v *PlatformServiceAccountCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "roles", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -7172,7 +7215,7 @@ func (v *PlatformServiceAccountUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "roles", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Roles.Value {
-			if !re3.MatchString(item) {
+			if !re4.MatchString(item) {
 				errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 		}
@@ -7200,7 +7243,7 @@ var nestedPlatformSubjectMapping = []nestedSpec{{Name: "issuer", Required: requi
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformSubjectMapping) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	for _, e := range v.Issuer.Validate() {
@@ -7238,7 +7281,7 @@ var nestedPlatformSubjectMappingCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformSubjectMappingCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Issuer) {
+	if !re0.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Subject) < 1 {
@@ -7247,7 +7290,7 @@ func (v *PlatformSubjectMappingCreate) Validate() []FieldError {
 	if runeCount(v.Subject) > 255 {
 		errs = append(errs, FieldError{Field: "subject", Message: "length must be at most 255"})
 	}
-	if !re10.MatchString(v.ServiceAccount) {
+	if !re0.MatchString(v.ServiceAccount) {
 		errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -7333,10 +7376,10 @@ var nestedPlatformUsageRow []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformUsageRow) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.OrganizationID) {
+	if !re3.MatchString(v.OrganizationID) {
 		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.OrganizationName) {
+	if !re0.MatchString(v.OrganizationName) {
 		errs = append(errs, FieldError{Field: "organization_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -7399,7 +7442,7 @@ var nestedPriceImport = []nestedSpec{{Name: "items", Many: true, Required: requi
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PriceImport) Validate() []FieldError {
 	var errs []FieldError
-	if v.ID != "" && !re2.MatchString(v.ID) {
+	if v.ID != "" && !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.Source.Valid() {
@@ -7446,10 +7489,10 @@ var nestedPriceImportItem = []nestedSpec{{Name: "issues", Many: true, Required: 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PriceImportItem) Validate() []FieldError {
 	var errs []FieldError
-	if !re3.MatchString(v.Provider) {
+	if !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re5.MatchString(v.Model) {
+	if !re6.MatchString(v.Model) {
 		errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
 	for i := range v.Issues {
@@ -7554,7 +7597,7 @@ var nestedPriceOverride = []nestedSpec{{Name: "rates", Many: true, Required: req
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PriceOverride) Validate() []FieldError {
 	var errs []FieldError
-	if !re1.MatchString(v.Currency) {
+	if !re2.MatchString(v.Currency) {
 		errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
 	}
 	if runeCount(v.Note) > 500 {
@@ -7644,16 +7687,16 @@ var nestedPriceVersion = []nestedSpec{{Name: "rates", Many: true, Required: requ
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PriceVersion) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re2.MatchString(v.ModelID) {
+	if !re3.MatchString(v.ModelID) {
 		errs = append(errs, FieldError{Field: "model_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.Source.Valid() {
 		errs = append(errs, FieldError{Field: "source", Message: "must be one of import, override"})
 	}
-	if v.ImportID != "" && !re2.MatchString(v.ImportID) {
+	if v.ImportID != "" && !re3.MatchString(v.ImportID) {
 		errs = append(errs, FieldError{Field: "import_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	for i := range v.Rates {
@@ -7736,7 +7779,7 @@ func (v *Problem) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "errors[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
 		}
 	}
-	if v.Successor != "" && !re6.MatchString(v.Successor) {
+	if v.Successor != "" && !re7.MatchString(v.Successor) {
 		errs = append(errs, FieldError{Field: "successor", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	return errs
@@ -7826,7 +7869,7 @@ func (*ProtectRequest) carriesValues() {}
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ProtectRequest) Validate() []FieldError {
 	var errs []FieldError
-	if !re6.MatchString(v.Scope) {
+	if !re7.MatchString(v.Scope) {
 		errs = append(errs, FieldError{Field: "scope", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	if len(v.Texts) > 256 {
@@ -7851,9 +7894,13 @@ type ProtectResponse struct {
 	SimilarWords  []SimilarWord   `json:"similar_words"`
 	UnknownTokens []string        `json:"unknown_tokens"`
 	OrdinaryLeft  int             `json:"ordinary_left"`
+	// Name of the policy applied; absent when none applies.
+	Policy string `json:"policy,omitempty"`
+	// Values that the allow list of the policy left in clear.
+	Allowed int `json:"allowed"`
 }
 
-var requiredProtectResponse = []string{"scope", "texts", "counts", "similar_words", "unknown_tokens", "ordinary_left"}
+var requiredProtectResponse = []string{"scope", "texts", "counts", "similar_words", "unknown_tokens", "ordinary_left", "allowed"}
 
 var nestedProtectResponse = []nestedSpec{{Name: "texts", Many: true, Required: requiredProtectedText, Nested: nestedProtectedText}, {Name: "counts", Many: true, Required: requiredValueCount, Nested: nestedValueCount}, {Name: "similar_words", Many: true, Required: requiredSimilarWord, Nested: nestedSimilarWord}}
 
@@ -7934,10 +7981,10 @@ var nestedProvider []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Provider) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re3.MatchString(v.Name) {
+	if !re4.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
 	if !v.ApiFamily.Valid() {
@@ -7966,7 +8013,7 @@ var nestedProviderCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ProviderCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re3.MatchString(v.Name) {
+	if !re4.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
 	if !v.ApiFamily.Valid() {
@@ -8051,6 +8098,89 @@ func (v *ProviderUpdate) Validate() []FieldError {
 	return errs
 }
 
+// PseudonymizationAppliedPolicy is a schema of the administration API.
+type PseudonymizationAppliedPolicy struct {
+	Source PseudonymizationPolicySource `json:"source"`
+	// Absent when no policy applies.
+	Policy string `json:"policy,omitempty"`
+}
+
+var requiredPseudonymizationAppliedPolicy = []string{"source"}
+
+var nestedPseudonymizationAppliedPolicy []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationAppliedPolicy) Validate() []FieldError {
+	var errs []FieldError
+	if !v.Source.Valid() {
+		errs = append(errs, FieldError{Field: "source", Message: "must be one of binding, default, exempt, none"})
+	}
+	return errs
+}
+
+// PseudonymizationBinding is a schema of the administration API.
+type PseudonymizationBinding struct {
+	ServiceAccount string `json:"service_account"`
+	Name           string `json:"name"`
+	// Absent for an exempt account.
+	Policy    string    `json:"policy,omitempty"`
+	Exempt    bool      `json:"exempt"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+var requiredPseudonymizationBinding = []string{"service_account", "name", "exempt", "updated_at"}
+
+var nestedPseudonymizationBinding []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationBinding) Validate() []FieldError {
+	var errs []FieldError
+	if !re3.MatchString(v.ServiceAccount) {
+		errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	return errs
+}
+
+// PseudonymizationBindingKind is an enumeration of the administration API.
+type PseudonymizationBindingKind string
+
+// Values of PseudonymizationBindingKind.
+const (
+	PseudonymizationBindingKindPolicy PseudonymizationBindingKind = "policy"
+	PseudonymizationBindingKindExempt PseudonymizationBindingKind = "exempt"
+	PseudonymizationBindingKindNone   PseudonymizationBindingKind = "none"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v PseudonymizationBindingKind) Valid() bool {
+	switch v {
+	case PseudonymizationBindingKindPolicy, PseudonymizationBindingKindExempt, PseudonymizationBindingKindNone:
+		return true
+	}
+	return false
+}
+
+// PseudonymizationBindingList is a schema of the administration API.
+type PseudonymizationBindingList struct {
+	Items      []PseudonymizationBinding `json:"items"`
+	NextCursor string                    `json:"next_cursor,omitempty"`
+}
+
+var requiredPseudonymizationBindingList = []string{"items"}
+
+var nestedPseudonymizationBindingList = []nestedSpec{{Name: "items", Many: true, Required: requiredPseudonymizationBinding, Nested: nestedPseudonymizationBinding}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationBindingList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
 // PseudonymizationDetect is an enumeration of the administration API.
 type PseudonymizationDetect string
 
@@ -8095,6 +8225,260 @@ func (v PseudonymizationKind) Valid() bool {
 	return false
 }
 
+// PseudonymizationLabels is an enumeration of the administration API.
+type PseudonymizationLabels string
+
+// Values of PseudonymizationLabels.
+const (
+	PseudonymizationLabelsEn PseudonymizationLabels = "en"
+	PseudonymizationLabelsIt PseudonymizationLabels = "it"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v PseudonymizationLabels) Valid() bool {
+	switch v {
+	case PseudonymizationLabelsEn, PseudonymizationLabelsIt:
+		return true
+	}
+	return false
+}
+
+// PseudonymizationOrdinaryWords is an enumeration of the administration API.
+type PseudonymizationOrdinaryWords string
+
+// Values of PseudonymizationOrdinaryWords.
+const (
+	PseudonymizationOrdinaryWordsSecondSign PseudonymizationOrdinaryWords = "second_sign"
+	PseudonymizationOrdinaryWordsAlways     PseudonymizationOrdinaryWords = "always"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v PseudonymizationOrdinaryWords) Valid() bool {
+	switch v {
+	case PseudonymizationOrdinaryWordsSecondSign, PseudonymizationOrdinaryWordsAlways:
+		return true
+	}
+	return false
+}
+
+// PseudonymizationPattern is a schema of the administration API.
+type PseudonymizationPattern struct {
+	// 2 to 16 capital letters, not reserved. It must hold no personal data.
+	Label string `json:"label"`
+	// An RE2 expression with every repetition bounded.
+	Expression string `json:"expression"`
+}
+
+var requiredPseudonymizationPattern = []string{"label", "expression"}
+
+var nestedPseudonymizationPattern []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationPattern) Validate() []FieldError {
+	var errs []FieldError
+	return errs
+}
+
+// PseudonymizationPolicy is a schema of the administration API.
+type PseudonymizationPolicy struct {
+	Name          string                        `json:"name"`
+	Description   string                        `json:"description"`
+	Default       bool                          `json:"default"`
+	Kinds         []PseudonymizationPolicyKind  `json:"kinds"`
+	OrdinaryWords PseudonymizationOrdinaryWords `json:"ordinary_words"`
+	Labels        PseudonymizationLabels        `json:"labels"`
+	Unreadable    PseudonymizationUnreadable    `json:"unreadable"`
+	ExemptModels  []string                      `json:"exempt_models"`
+	PatternCount  int                           `json:"pattern_count"`
+	TermCount     int                           `json:"term_count"`
+	AllowCount    int                           `json:"allow_count"`
+	// The content was lost with a key: the policy refuses its calls until it is written again.
+	ContentLost   bool      `json:"content_lost"`
+	Version       int       `json:"version"`
+	BoundAccounts int       `json:"bound_accounts"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+var requiredPseudonymizationPolicy = []string{"name", "description", "default", "kinds", "ordinary_words", "labels", "unreadable", "exempt_models", "pattern_count", "term_count", "allow_count", "content_lost", "version", "bound_accounts", "created_at", "updated_at"}
+
+var nestedPseudonymizationPolicy []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationPolicy) Validate() []FieldError {
+	var errs []FieldError
+	for _, item := range v.Kinds {
+		if !item.Valid() {
+			errs = append(errs, FieldError{Field: "kinds", Message: "every item must be one of email, phone, tax_code, iban, card, vat, name, address"})
+		}
+	}
+	if !v.OrdinaryWords.Valid() {
+		errs = append(errs, FieldError{Field: "ordinary_words", Message: "must be one of second_sign, always"})
+	}
+	if !v.Labels.Valid() {
+		errs = append(errs, FieldError{Field: "labels", Message: "must be one of en, it"})
+	}
+	if !v.Unreadable.Valid() {
+		errs = append(errs, FieldError{Field: "unreadable", Message: "must be one of refuse, allow"})
+	}
+	for _, item := range v.ExemptModels {
+		if !re19.MatchString(item) {
+			errs = append(errs, FieldError{Field: "exempt_models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
+		}
+	}
+	return errs
+}
+
+// PseudonymizationPolicyContent is a schema of the administration API.
+type PseudonymizationPolicyContent struct {
+	Patterns []PseudonymizationPattern `json:"patterns"`
+	Terms    []PseudonymizationTerms   `json:"terms"`
+	Allow    []string                  `json:"allow"`
+}
+
+var requiredPseudonymizationPolicyContent = []string{"patterns", "terms", "allow"}
+
+var nestedPseudonymizationPolicyContent = []nestedSpec{{Name: "patterns", Many: true, Required: requiredPseudonymizationPattern, Nested: nestedPseudonymizationPattern}, {Name: "terms", Many: true, Required: requiredPseudonymizationTerms, Nested: nestedPseudonymizationTerms}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationPolicyContent) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Patterns {
+		for _, e := range v.Patterns[i].Validate() {
+			errs = append(errs, FieldError{Field: "patterns[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	for i := range v.Terms {
+		for _, e := range v.Terms[i].Validate() {
+			errs = append(errs, FieldError{Field: "terms[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// PseudonymizationPolicyKind is an enumeration of the administration API.
+type PseudonymizationPolicyKind string
+
+// Values of PseudonymizationPolicyKind.
+const (
+	PseudonymizationPolicyKindEmail   PseudonymizationPolicyKind = "email"
+	PseudonymizationPolicyKindPhone   PseudonymizationPolicyKind = "phone"
+	PseudonymizationPolicyKindTaxCode PseudonymizationPolicyKind = "tax_code"
+	PseudonymizationPolicyKindIban    PseudonymizationPolicyKind = "iban"
+	PseudonymizationPolicyKindCard    PseudonymizationPolicyKind = "card"
+	PseudonymizationPolicyKindVat     PseudonymizationPolicyKind = "vat"
+	PseudonymizationPolicyKindName    PseudonymizationPolicyKind = "name"
+	PseudonymizationPolicyKindAddress PseudonymizationPolicyKind = "address"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v PseudonymizationPolicyKind) Valid() bool {
+	switch v {
+	case PseudonymizationPolicyKindEmail, PseudonymizationPolicyKindPhone, PseudonymizationPolicyKindTaxCode, PseudonymizationPolicyKindIban, PseudonymizationPolicyKindCard, PseudonymizationPolicyKindVat, PseudonymizationPolicyKindName, PseudonymizationPolicyKindAddress:
+		return true
+	}
+	return false
+}
+
+// PseudonymizationPolicyList is a schema of the administration API.
+type PseudonymizationPolicyList struct {
+	Items      []PseudonymizationPolicy `json:"items"`
+	NextCursor string                   `json:"next_cursor,omitempty"`
+}
+
+var requiredPseudonymizationPolicyList = []string{"items"}
+
+var nestedPseudonymizationPolicyList = []nestedSpec{{Name: "items", Many: true, Required: requiredPseudonymizationPolicy, Nested: nestedPseudonymizationPolicy}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationPolicyList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// PseudonymizationPolicyRequest is a schema of the administration API.
+type PseudonymizationPolicyRequest struct {
+	// At most 500 characters. It must hold no personal data.
+	Description string `json:"description,omitempty"`
+	Default     bool   `json:"default,omitempty"`
+	// Left out means all of them; an empty list means none. address needs name.
+	Kinds         []PseudonymizationPolicyKind  `json:"kinds,omitempty"`
+	OrdinaryWords PseudonymizationOrdinaryWords `json:"ordinary_words,omitempty"`
+	Labels        PseudonymizationLabels        `json:"labels,omitempty"`
+	Unreadable    PseudonymizationUnreadable    `json:"unreadable,omitempty"`
+	ExemptModels  []string                      `json:"exempt_models,omitempty"`
+	Patterns      []PseudonymizationPattern     `json:"patterns,omitempty"`
+	Terms         []PseudonymizationTerms       `json:"terms,omitempty"`
+	Allow         []string                      `json:"allow,omitempty"`
+}
+
+var requiredPseudonymizationPolicyRequest = []string{}
+
+var nestedPseudonymizationPolicyRequest = []nestedSpec{{Name: "patterns", Many: true, Required: requiredPseudonymizationPattern, Nested: nestedPseudonymizationPattern}, {Name: "terms", Many: true, Required: requiredPseudonymizationTerms, Nested: nestedPseudonymizationTerms}}
+
+// carriesValues tells decodeBody that the body carries personal values.
+func (*PseudonymizationPolicyRequest) carriesValues() {}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationPolicyRequest) Validate() []FieldError {
+	var errs []FieldError
+	for _, item := range v.Kinds {
+		if !item.Valid() {
+			errs = append(errs, FieldError{Field: "kinds", Message: "every item must be one of email, phone, tax_code, iban, card, vat, name, address"})
+		}
+	}
+	if v.OrdinaryWords != "" && !v.OrdinaryWords.Valid() {
+		errs = append(errs, FieldError{Field: "ordinary_words", Message: "must be one of second_sign, always"})
+	}
+	if v.Labels != "" && !v.Labels.Valid() {
+		errs = append(errs, FieldError{Field: "labels", Message: "must be one of en, it"})
+	}
+	if v.Unreadable != "" && !v.Unreadable.Valid() {
+		errs = append(errs, FieldError{Field: "unreadable", Message: "must be one of refuse, allow"})
+	}
+	for _, item := range v.ExemptModels {
+		if !re19.MatchString(item) {
+			errs = append(errs, FieldError{Field: "exempt_models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
+		}
+	}
+	for i := range v.Patterns {
+		for _, e := range v.Patterns[i].Validate() {
+			errs = append(errs, FieldError{Field: "patterns[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	for i := range v.Terms {
+		for _, e := range v.Terms[i].Validate() {
+			errs = append(errs, FieldError{Field: "terms[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// PseudonymizationPolicySource is an enumeration of the administration API.
+type PseudonymizationPolicySource string
+
+// Values of PseudonymizationPolicySource.
+const (
+	PseudonymizationPolicySourceBinding PseudonymizationPolicySource = "binding"
+	PseudonymizationPolicySourceDefault PseudonymizationPolicySource = "default"
+	PseudonymizationPolicySourceExempt  PseudonymizationPolicySource = "exempt"
+	PseudonymizationPolicySourceNone    PseudonymizationPolicySource = "none"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v PseudonymizationPolicySource) Valid() bool {
+	switch v {
+	case PseudonymizationPolicySourceBinding, PseudonymizationPolicySourceDefault, PseudonymizationPolicySourceExempt, PseudonymizationPolicySourceNone:
+		return true
+	}
+	return false
+}
+
 // PseudonymizationRestoreMode is an enumeration of the administration API.
 type PseudonymizationRestoreMode string
 
@@ -8133,7 +8517,7 @@ var nestedPseudonymizationScope []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PseudonymizationScope) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.Restore.Valid() {
@@ -8217,6 +8601,41 @@ func (v *PseudonymizationSettingsUpdate) Validate() []FieldError {
 	return errs
 }
 
+// PseudonymizationTerms is a schema of the administration API.
+type PseudonymizationTerms struct {
+	// 2 to 16 capital letters, not reserved. It must hold no personal data.
+	Label  string   `json:"label"`
+	Values []string `json:"values"`
+}
+
+var requiredPseudonymizationTerms = []string{"label", "values"}
+
+var nestedPseudonymizationTerms []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationTerms) Validate() []FieldError {
+	var errs []FieldError
+	return errs
+}
+
+// PseudonymizationUnreadable is an enumeration of the administration API.
+type PseudonymizationUnreadable string
+
+// Values of PseudonymizationUnreadable.
+const (
+	PseudonymizationUnreadableRefuse PseudonymizationUnreadable = "refuse"
+	PseudonymizationUnreadableAllow  PseudonymizationUnreadable = "allow"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v PseudonymizationUnreadable) Valid() bool {
+	switch v {
+	case PseudonymizationUnreadableRefuse, PseudonymizationUnreadableAllow:
+		return true
+	}
+	return false
+}
+
 // Reason is a schema of the administration API.
 type Reason struct {
 	// Recorded in the audit log.
@@ -8252,7 +8671,7 @@ func (*RegisterRequest) carriesValues() {}
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *RegisterRequest) Validate() []FieldError {
 	var errs []FieldError
-	if !re6.MatchString(v.Scope) {
+	if !re7.MatchString(v.Scope) {
 		errs = append(errs, FieldError{Field: "scope", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	if len(v.People) > 100 {
@@ -8321,14 +8740,14 @@ func (*RemoveRequest) carriesValues() {}
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *RemoveRequest) Validate() []FieldError {
 	var errs []FieldError
-	if !re6.MatchString(v.Scope) {
+	if !re7.MatchString(v.Scope) {
 		errs = append(errs, FieldError{Field: "scope", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	if len(v.People) > 1000 {
 		errs = append(errs, FieldError{Field: "people", Message: "must have at most 1000 items"})
 	}
 	for _, item := range v.People {
-		if !re6.MatchString(item) {
+		if !re7.MatchString(item) {
 			errs = append(errs, FieldError{Field: "people", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 		}
 	}
@@ -8408,7 +8827,7 @@ func (*RestoreRequest) carriesValues() {}
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *RestoreRequest) Validate() []FieldError {
 	var errs []FieldError
-	if !re6.MatchString(v.Scope) {
+	if !re7.MatchString(v.Scope) {
 		errs = append(errs, FieldError{Field: "scope", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	if len(v.Texts) > 256 {
@@ -8458,10 +8877,10 @@ func (*RetireRequest) carriesValues() {}
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *RetireRequest) Validate() []FieldError {
 	var errs []FieldError
-	if !re6.MatchString(v.Scope) {
+	if !re7.MatchString(v.Scope) {
 		errs = append(errs, FieldError{Field: "scope", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
-	if !re6.MatchString(v.Into) {
+	if !re7.MatchString(v.Into) {
 		errs = append(errs, FieldError{Field: "into", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	return errs
@@ -8487,20 +8906,20 @@ var nestedRole = []nestedSpec{{Name: "assignments", Required: requiredRoleAssign
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Role) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re3.MatchString(v.Name) {
+	if !re4.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
 	if runeCount(v.Description) > 500 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
 	}
 	for _, item := range v.Permissions {
-		if !re4.MatchString(item) {
+		if !re5.MatchString(item) {
 			errs = append(errs, FieldError{Field: "permissions", Message: "must match ^[a-z_]+:[a-z_]+$"})
 		}
 		if runeCount(item) > 64 {
@@ -8548,7 +8967,7 @@ var nestedRoleCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *RoleCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re3.MatchString(v.Name) {
+	if !re4.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
 	if runeCount(v.Description) > 500 {
@@ -8561,7 +8980,7 @@ func (v *RoleCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "permissions", Message: "must have at most 64 items"})
 	}
 	for _, item := range v.Permissions {
-		if !re4.MatchString(item) {
+		if !re5.MatchString(item) {
 			errs = append(errs, FieldError{Field: "permissions", Message: "must match ^[a-z_]+:[a-z_]+$"})
 		}
 		if runeCount(item) > 64 {
@@ -8657,7 +9076,7 @@ func (v *RoleUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "permissions", Message: "must have at most 64 items"})
 		}
 		for _, item := range v.Permissions.Value {
-			if !re4.MatchString(item) {
+			if !re5.MatchString(item) {
 				errs = append(errs, FieldError{Field: "permissions", Message: "must match ^[a-z_]+:[a-z_]+$"})
 			}
 			if runeCount(item) > 64 {
@@ -8690,7 +9109,7 @@ func (*ScopeConfigure) carriesValues() {}
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ScopeConfigure) Validate() []FieldError {
 	var errs []FieldError
-	if !re6.MatchString(v.Scope) {
+	if !re7.MatchString(v.Scope) {
 		errs = append(errs, FieldError{Field: "scope", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	if v.SimilarWords.Set {
@@ -8718,7 +9137,7 @@ func (*ScopeRef) carriesValues() {}
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ScopeRef) Validate() []FieldError {
 	var errs []FieldError
-	if !re6.MatchString(v.Scope) {
+	if !re7.MatchString(v.Scope) {
 		errs = append(errs, FieldError{Field: "scope", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"})
 	}
 	return errs
@@ -8745,13 +9164,13 @@ var nestedServiceAccount []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ServiceAccount) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.State.Valid() {
@@ -8777,7 +9196,7 @@ var nestedServiceAccountCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ServiceAccountCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 500 {
@@ -8790,7 +9209,7 @@ func (v *ServiceAccountCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "roles", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Roles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -8854,7 +9273,7 @@ var nestedServiceAccountUpdate []nestedSpec
 func (v *ServiceAccountUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Name.Set {
-		if !re10.MatchString(v.Name.Value) {
+		if !re0.MatchString(v.Name.Value) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -8871,7 +9290,7 @@ func (v *ServiceAccountUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "roles", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Roles.Value {
-			if !re3.MatchString(item) {
+			if !re4.MatchString(item) {
 				errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 		}
@@ -8900,7 +9319,7 @@ var nestedSession = []nestedSpec{{Name: "user", Required: requiredSessionUser, N
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Session) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	for _, e := range v.User.Validate() {
@@ -8947,7 +9366,7 @@ var nestedSessionUser []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *SessionUser) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.SignIn.Valid() {
@@ -9011,7 +9430,7 @@ var nestedSignInRequest []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *SignInRequest) Validate() []FieldError {
 	var errs []FieldError
-	if v.Organization != "" && !re10.MatchString(v.Organization) {
+	if v.Organization != "" && !re0.MatchString(v.Organization) {
 		errs = append(errs, FieldError{Field: "organization", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Username) < 1 {
@@ -9134,7 +9553,7 @@ var nestedSubjectMapping = []nestedSpec{{Name: "issuer", Required: requiredNamed
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *SubjectMapping) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	for _, e := range v.Issuer.Validate() {
@@ -9172,7 +9591,7 @@ var nestedSubjectMappingCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *SubjectMappingCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Issuer) {
+	if !re0.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Subject) < 1 {
@@ -9181,7 +9600,7 @@ func (v *SubjectMappingCreate) Validate() []FieldError {
 	if runeCount(v.Subject) > 255 {
 		errs = append(errs, FieldError{Field: "subject", Message: "length must be at most 255"})
 	}
-	if !re10.MatchString(v.ServiceAccount) {
+	if !re0.MatchString(v.ServiceAccount) {
 		errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -9236,20 +9655,20 @@ var nestedSupportAction = []nestedSpec{{Name: "actor", Required: requiredSupport
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *SupportAction) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if v.OrganizationID != "" && !re2.MatchString(v.OrganizationID) {
+	if v.OrganizationID != "" && !re3.MatchString(v.OrganizationID) {
 		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	for _, e := range v.Actor.Validate() {
 		errs = append(errs, FieldError{Field: "actor." + e.Field, Message: e.Message})
 	}
 	for _, item := range v.Permissions {
-		if !re4.MatchString(item) {
+		if !re5.MatchString(item) {
 			errs = append(errs, FieldError{Field: "permissions", Message: "must match ^[a-z_]+:[a-z_]+$"})
 		}
 		if runeCount(item) > 64 {
@@ -9396,7 +9815,7 @@ func (v *SupportActionOpen) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "permissions", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Permissions {
-		if !re4.MatchString(item) {
+		if !re5.MatchString(item) {
 			errs = append(errs, FieldError{Field: "permissions", Message: "must match ^[a-z_]+:[a-z_]+$"})
 		}
 		if runeCount(item) > 64 {
@@ -9465,14 +9884,14 @@ var nestedSupportGrant = []nestedSpec{{Name: "tenant", Required: requiredTenantR
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *SupportGrant) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	for _, e := range v.Tenant.Validate() {
 		errs = append(errs, FieldError{Field: "tenant." + e.Field, Message: e.Message})
 	}
 	for _, item := range v.Permissions {
-		if !re4.MatchString(item) {
+		if !re5.MatchString(item) {
 			errs = append(errs, FieldError{Field: "permissions", Message: "must match ^[a-z_]+:[a-z_]+$"})
 		}
 		if runeCount(item) > 64 {
@@ -9509,10 +9928,10 @@ var nestedTenant []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Tenant) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.State.Valid() {
@@ -9524,7 +9943,7 @@ func (v *Tenant) Validate() []FieldError {
 	if runeCount(v.TimeZone) > 64 {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at most 64"})
 	}
-	if !re0.MatchString(v.ActiveCurrency) {
+	if !re1.MatchString(v.ActiveCurrency) {
 		errs = append(errs, FieldError{Field: "active_currency", Message: "must match ^([A-Z]{3})?$"})
 	}
 	if !re27.MatchString(v.ExternalReference) {
@@ -9533,7 +9952,7 @@ func (v *Tenant) Validate() []FieldError {
 	if runeCount(v.ExternalReference) > 255 {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "length must be at most 255"})
 	}
-	if v.OrganizationID != "" && !re2.MatchString(v.OrganizationID) {
+	if v.OrganizationID != "" && !re3.MatchString(v.OrganizationID) {
 		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	return errs
@@ -9572,7 +9991,7 @@ var nestedTenantDeletion = []nestedSpec{{Name: "requested_by", Required: require
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantDeletion) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !re27.MatchString(v.ExternalReference) {
@@ -9684,7 +10103,7 @@ func (v *TenantDeletionRequest) Validate() []FieldError {
 	if runeCount(v.Reason) > 500 {
 		errs = append(errs, FieldError{Field: "reason", Message: "length must be at most 500"})
 	}
-	if !re10.MatchString(v.ConfirmName) {
+	if !re0.MatchString(v.ConfirmName) {
 		errs = append(errs, FieldError{Field: "confirm_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -9866,7 +10285,7 @@ var nestedTenantOAuthApplication []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantOAuthApplication) Validate() []FieldError {
 	var errs []FieldError
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -9915,10 +10334,10 @@ var nestedTenantPlatformIssuer []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantPlatformIssuer) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !re23.MatchString(v.Issuer) {
@@ -9977,13 +10396,13 @@ var nestedTenantPriceCreate = []nestedSpec{{Name: "rates", Many: true, Required:
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantPriceCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re3.MatchString(v.Provider) {
+	if !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re5.MatchString(v.Model) {
+	if !re6.MatchString(v.Model) {
 		errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
-	if !re1.MatchString(v.Currency) {
+	if !re2.MatchString(v.Currency) {
 		errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
 	}
 	if v.Kind != "" && !v.Kind.Valid() {
@@ -10039,7 +10458,7 @@ var nestedTenantPriceList []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantPriceList) Validate() []FieldError {
 	var errs []FieldError
-	if !re1.MatchString(v.Currency) {
+	if !re2.MatchString(v.Currency) {
 		errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
 	}
 	return errs
@@ -10088,22 +10507,22 @@ var nestedTenantPriceVersion = []nestedSpec{{Name: "rates", Many: true, Required
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantPriceVersion) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re2.MatchString(v.ModelID) {
+	if !re3.MatchString(v.ModelID) {
 		errs = append(errs, FieldError{Field: "model_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re3.MatchString(v.Provider) {
+	if !re4.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re5.MatchString(v.Model) {
+	if !re6.MatchString(v.Model) {
 		errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
 	if !v.Kind.Valid() {
 		errs = append(errs, FieldError{Field: "kind", Message: "must be one of price, end"})
 	}
-	if !re1.MatchString(v.Currency) {
+	if !re2.MatchString(v.Currency) {
 		errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
 	}
 	for i := range v.Rates {
@@ -10152,16 +10571,16 @@ var nestedTenantRef []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantRef) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
 	}
-	if v.OrganizationID != "" && !re2.MatchString(v.OrganizationID) {
+	if v.OrganizationID != "" && !re3.MatchString(v.OrganizationID) {
 		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	return errs
@@ -10254,10 +10673,10 @@ var nestedTokenIssuer []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TokenIssuer) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re10.MatchString(v.Name) {
+	if !re0.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -10392,7 +10811,7 @@ var nestedUsageRecord = []nestedSpec{{Name: "other_units", Many: true, Required:
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *UsageRecord) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	for i := range v.OtherUnits {
@@ -10580,7 +10999,7 @@ var nestedUser []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *User) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
+	if !re3.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if !v.SignIn.Valid() {
@@ -10599,7 +11018,7 @@ func (v *User) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of active, disabled"})
 	}
 	for _, item := range v.PlatformRoles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "platform_roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -10648,7 +11067,7 @@ func (v *UserCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "platform_roles", Message: "must not repeat an item"})
 	}
 	for _, item := range v.PlatformRoles {
-		if !re3.MatchString(item) {
+		if !re4.MatchString(item) {
 			errs = append(errs, FieldError{Field: "platform_roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 		}
 	}
@@ -10766,7 +11185,7 @@ func (v *UserUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "platform_roles", Message: "must not repeat an item"})
 		}
 		for _, item := range v.PlatformRoles.Value {
-			if !re3.MatchString(item) {
+			if !re4.MatchString(item) {
 				errs = append(errs, FieldError{Field: "platform_roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 		}
@@ -10821,13 +11240,13 @@ func (v *VirtualKey) Validate() []FieldError {
 	if !re34.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^t[a-z2-7]{16}$"})
 	}
-	if !re2.MatchString(v.TenantID) {
+	if !re3.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re2.MatchString(v.ServiceAccountID) {
+	if !re3.MatchString(v.ServiceAccountID) {
 		errs = append(errs, FieldError{Field: "service_account_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if v.CredentialID != "" && !re2.MatchString(v.CredentialID) {
+	if v.CredentialID != "" && !re3.MatchString(v.CredentialID) {
 		errs = append(errs, FieldError{Field: "credential_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	for _, item := range v.Models {
@@ -10858,13 +11277,13 @@ var nestedVirtualKeyCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *VirtualKeyCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ServiceAccountID) {
+	if !re3.MatchString(v.ServiceAccountID) {
 		errs = append(errs, FieldError{Field: "service_account_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if v.CredentialID != "" && !re2.MatchString(v.CredentialID) {
+	if v.CredentialID != "" && !re3.MatchString(v.CredentialID) {
 		errs = append(errs, FieldError{Field: "credential_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if v.Models != nil && len(v.Models) < 1 {
@@ -10891,7 +11310,7 @@ func (v *VirtualKeyCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "scopes", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Scopes {
-		if !re4.MatchString(item) {
+		if !re5.MatchString(item) {
 			errs = append(errs, FieldError{Field: "scopes", Message: "must match ^[a-z_]+:[a-z_]+$"})
 		}
 	}
@@ -10947,7 +11366,7 @@ var Operations = []Operation{
 	{ID: "startOidcSignIn", Owner: "kernel", Method: "GET", Path: "/v1/auth/oidc/start", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 303, HasBody: false, PathParams: []PathParam{}},
 	{ID: "changePassword", Owner: "kernel", Method: "POST", Path: "/v1/auth/password", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{}},
 	{ID: "listOwnSessions", Owner: "kernel", Method: "GET", Path: "/v1/auth/sessions", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "deleteOwnSession", Owner: "kernel", Method: "DELETE", Path: "/v1/auth/sessions/{session}", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "session", Pattern: re2}}},
+	{ID: "deleteOwnSession", Owner: "kernel", Method: "DELETE", Path: "/v1/auth/sessions/{session}", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "session", Pattern: re3}}},
 	{ID: "signIn", Owner: "kernel", Method: "POST", Path: "/v1/auth/sign-in", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{}},
 	{ID: "signOut", Owner: "kernel", Method: "POST", Path: "/v1/auth/sign-out", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listLegacyIdentities", Owner: "kernel", Method: "GET", Path: "/v1/identity/legacy", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
@@ -10955,107 +11374,107 @@ var Operations = []Operation{
 	{ID: "getMe", Owner: "kernel", Method: "GET", Path: "/v1/me", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listModels", Owner: "llm-gateway", Method: "GET", Path: "/v1/models", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createModel", Owner: "llm-gateway", Method: "POST", Path: "/v1/models", Permission: "catalog:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getModel", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "updateModel", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/models/{model}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "deleteModel", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "clearPriceOverride", Owner: "llm-gateway", Method: "POST", Path: "/v1/models/{model}/clear-price-override", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "listModelGrants", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}/grants", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "grantModel", Owner: "llm-gateway", Method: "PUT", Path: "/v1/models/{model}/grants/{organization}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "organization", Pattern: re10}}},
-	{ID: "revokeModelGrant", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}/grants/{organization}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "organization", Pattern: re10}}},
-	{ID: "listPriceVersions", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}/prices", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "createPriceOverride", Owner: "llm-gateway", Method: "POST", Path: "/v1/models/{model}/prices", Permission: "catalog:price", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "deletePriceVersion", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}/prices/{price_version}", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "price_version", Pattern: re2}}},
+	{ID: "getModel", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re3}}},
+	{ID: "updateModel", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/models/{model}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re3}}},
+	{ID: "deleteModel", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re3}}},
+	{ID: "clearPriceOverride", Owner: "llm-gateway", Method: "POST", Path: "/v1/models/{model}/clear-price-override", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re3}}},
+	{ID: "listModelGrants", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}/grants", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re3}}},
+	{ID: "grantModel", Owner: "llm-gateway", Method: "PUT", Path: "/v1/models/{model}/grants/{organization}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re3}, {Name: "organization", Pattern: re0}}},
+	{ID: "revokeModelGrant", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}/grants/{organization}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re3}, {Name: "organization", Pattern: re0}}},
+	{ID: "listPriceVersions", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}/prices", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re3}}},
+	{ID: "createPriceOverride", Owner: "llm-gateway", Method: "POST", Path: "/v1/models/{model}/prices", Permission: "catalog:price", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re3}}},
+	{ID: "deletePriceVersion", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}/prices/{price_version}", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re3}, {Name: "price_version", Pattern: re3}}},
 	{ID: "getOwnOrganization", Owner: "kernel", Method: "GET", Path: "/v1/organization", Permission: "organization:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listOrganizations", Owner: "kernel", Method: "GET", Path: "/v1/organizations", Permission: "platform_organization:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations", Permission: "organization:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getOrganization", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}", Permission: "platform_organization:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "updateOrganization", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}", Permission: "organization:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "createOrganizationAdministrator", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/administrators", Permission: "organization:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "listOrganizationAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/audit/events", Permission: "organization_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "exportOrganizationAudit", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/audit/export", Permission: "organization_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "getOrganizationAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/audit/head", Permission: "organization_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "requestOrganizationDeletion", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/deletion", Permission: "organization:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "getOrganizationEventWebhook", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/event-webhook", Permission: "organization_event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "putOrganizationEventWebhook", Owner: "kernel", Method: "PUT", Path: "/v1/organizations/{organization}/event-webhook", Permission: "organization_event:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "deleteOrganizationEventWebhook", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/event-webhook", Permission: "organization_event:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "rotateOrganizationEventWebhookSecret", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/event-webhook/rotate-secret", Permission: "organization_event:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "exportOrganizationEvents", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/events/export", Permission: "organization_event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "listOrganizationKeyVersions", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/key-versions", Permission: "kek:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "rotateOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/key-versions", Permission: "kek:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "listOrganizationKeys", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/keys", Permission: "organization_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "createOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/keys", Permission: "organization_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "revokeOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/keys/{key}/revoke", Permission: "organization_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "key", Pattern: re22}}},
-	{ID: "getOrganizationLimitTimeZone", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/limit-time-zone", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "setOrganizationLimitTimeZone", Owner: "llm-gateway", Method: "PUT", Path: "/v1/organizations/{organization}/limit-time-zone", Permission: "platform_limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "listOrganizationLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/limits", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "createOrganizationLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/organizations/{organization}/limits", Permission: "organization_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "getOrganizationLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/limits/{rule}", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "rule", Pattern: re2}}},
-	{ID: "updateOrganizationLimit", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/organizations/{organization}/limits/{rule}", Permission: "organization_limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "rule", Pattern: re2}}},
-	{ID: "deleteOrganizationLimit", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/organizations/{organization}/limits/{rule}", Permission: "organization_limit:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "rule", Pattern: re2}}},
-	{ID: "listOrganizationModelGrants", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/model-grants", Permission: "organization_grant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "grantOrganizationModel", Owner: "llm-gateway", Method: "PUT", Path: "/v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}", Permission: "organization_grant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
-	{ID: "revokeOrganizationModel", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}", Permission: "organization_grant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
-	{ID: "listOrganizationOAuthApplications", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications", Permission: "organization_oauth_application:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "getOrganizationOAuthApplication", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "name", Pattern: re10}}},
-	{ID: "putOrganizationOAuthApplication", Owner: "credential-broker", Method: "PUT", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "name", Pattern: re10}}},
-	{ID: "deleteOrganizationOAuthApplication", Owner: "credential-broker", Method: "DELETE", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "name", Pattern: re10}}},
-	{ID: "listOrganizationOAuthApplicationConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications/{name}/connections", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "name", Pattern: re10}}},
-	{ID: "listOrganizationPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/platform-limits", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "reactivateOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/reactivate", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "listOrganizationServiceAccounts", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/service-accounts", Permission: "organization_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "createOrganizationServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/service-accounts", Permission: "organization_service_account:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "getOrganizationServiceAccount", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/service-accounts/{service_account}", Permission: "organization_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "service_account", Pattern: re10}}},
-	{ID: "updateOrganizationServiceAccount", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/service-accounts/{service_account}", Permission: "organization_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "service_account", Pattern: re10}}},
-	{ID: "disableOrganizationServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/service-accounts/{service_account}/disable", Permission: "organization_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "service_account", Pattern: re10}}},
-	{ID: "enableOrganizationServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/service-accounts/{service_account}/enable", Permission: "organization_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "service_account", Pattern: re10}}},
-	{ID: "getOrganizationSigninProvider", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/signin-provider", Permission: "organization_signin_provider:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "putOrganizationSigninProvider", Owner: "kernel", Method: "PUT", Path: "/v1/organizations/{organization}/signin-provider", Permission: "organization_signin_provider:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "deleteOrganizationSigninProvider", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/signin-provider", Permission: "organization_signin_provider:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "listOrganizationSubjectMappings", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/subject-mappings", Permission: "organization_subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "createOrganizationSubjectMapping", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/subject-mappings", Permission: "organization_subject_mapping:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "getOrganizationSubjectMapping", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/subject-mappings/{mapping}", Permission: "organization_subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "mapping", Pattern: re2}}},
-	{ID: "deleteOrganizationSubjectMapping", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/subject-mappings/{mapping}", Permission: "organization_subject_mapping:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "mapping", Pattern: re2}}},
-	{ID: "suspendOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/suspend", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "listOrganizationTenants", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants", Permission: "organization_tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "createOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants", Permission: "organization_tenant:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "getOrganizationTenant", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}", Permission: "organization_tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}}},
-	{ID: "updateOrganizationTenant", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/tenants/{tenant}", Permission: "organization_tenant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}}},
-	{ID: "listOrganizationTenantConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}}},
-	{ID: "getOrganizationTenantConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "disableOrganizationTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/disable", Permission: "organization_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "revokeOrganizationTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/revoke", Permission: "organization_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "listOrganizationTenantCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials", Permission: "organization_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}}},
-	{ID: "getOrganizationTenantCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}", Permission: "organization_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "disableOrganizationTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}/disable", Permission: "organization_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "revokeOrganizationTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}/revoke", Permission: "organization_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "getOrganizationTenantDeletion", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/deletion", Permission: "organization_tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}}},
-	{ID: "requestOrganizationTenantDeletion", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/deletion", Permission: "organization_tenant:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}}},
-	{ID: "cancelOrganizationTenantDeletion", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/tenants/{tenant}/deletion", Permission: "organization_tenant:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}}},
-	{ID: "reactivateOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/reactivate", Permission: "organization_tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}}},
-	{ID: "listOrganizationSupportActions", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/support-actions", Permission: "organization_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}}},
-	{ID: "openOrganizationSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/support-actions", Permission: "organization_support:open", Public: false, Idempotent: true, ReasonRequired: true, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}}},
-	{ID: "getOrganizationSupportAction", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/support-actions/{action}", Permission: "organization_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
-	{ID: "closeOrganizationSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/support-actions/{action}/close", Permission: "organization_support:open", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
-	{ID: "suspendOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/suspend", Permission: "organization_tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "tenant", Pattern: re2}}},
-	{ID: "listOrganizationIssuers", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/token-issuers", Permission: "organization_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "createOrganizationIssuer", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/token-issuers", Permission: "organization_issuer:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "getOrganizationIssuer", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/token-issuers/{issuer}", Permission: "organization_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "issuer", Pattern: re10}}},
-	{ID: "updateOrganizationIssuer", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/token-issuers/{issuer}", Permission: "organization_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "issuer", Pattern: re10}}},
-	{ID: "deleteOrganizationIssuer", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/token-issuers/{issuer}", Permission: "organization_issuer:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "issuer", Pattern: re10}}},
-	{ID: "exportOrganizationUsage", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/usage-export", Permission: "organization_usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "getOrganizationUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/usage-report", Permission: "organization_usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "listOrganizationUsers", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "createOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users", Permission: "organization_user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}}},
-	{ID: "getOrganizationUser", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users/{user}", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "user", Pattern: re17}}},
-	{ID: "updateOrganizationUser", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/users/{user}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "user", Pattern: re17}}},
-	{ID: "disableOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/disable", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "user", Pattern: re17}}},
-	{ID: "enableOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/enable", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "user", Pattern: re17}}},
-	{ID: "resetOrganizationUserPassword", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/reset-password", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "user", Pattern: re17}}},
-	{ID: "revokeOrganizationUserSessions", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/revoke-sessions", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "user", Pattern: re17}}},
-	{ID: "getOrganizationUserMembership", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "user", Pattern: re17}, {Name: "tenant", Pattern: re2}}},
-	{ID: "putOrganizationUserMembership", Owner: "kernel", Method: "PUT", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "user", Pattern: re17}, {Name: "tenant", Pattern: re2}}},
-	{ID: "deleteOrganizationUserMembership", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "user", Pattern: re17}, {Name: "tenant", Pattern: re2}}},
-	{ID: "unlockOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/unlock", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re10}, {Name: "user", Pattern: re17}}},
+	{ID: "getOrganization", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}", Permission: "platform_organization:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "updateOrganization", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}", Permission: "organization:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "createOrganizationAdministrator", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/administrators", Permission: "organization:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "listOrganizationAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/audit/events", Permission: "organization_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "exportOrganizationAudit", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/audit/export", Permission: "organization_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "getOrganizationAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/audit/head", Permission: "organization_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "requestOrganizationDeletion", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/deletion", Permission: "organization:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "getOrganizationEventWebhook", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/event-webhook", Permission: "organization_event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "putOrganizationEventWebhook", Owner: "kernel", Method: "PUT", Path: "/v1/organizations/{organization}/event-webhook", Permission: "organization_event:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "deleteOrganizationEventWebhook", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/event-webhook", Permission: "organization_event:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "rotateOrganizationEventWebhookSecret", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/event-webhook/rotate-secret", Permission: "organization_event:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "exportOrganizationEvents", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/events/export", Permission: "organization_event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "listOrganizationKeyVersions", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/key-versions", Permission: "kek:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "rotateOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/key-versions", Permission: "kek:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "listOrganizationKeys", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/keys", Permission: "organization_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "createOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/keys", Permission: "organization_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "revokeOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/keys/{key}/revoke", Permission: "organization_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "key", Pattern: re22}}},
+	{ID: "getOrganizationLimitTimeZone", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/limit-time-zone", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "setOrganizationLimitTimeZone", Owner: "llm-gateway", Method: "PUT", Path: "/v1/organizations/{organization}/limit-time-zone", Permission: "platform_limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "listOrganizationLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/limits", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "createOrganizationLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/organizations/{organization}/limits", Permission: "organization_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "getOrganizationLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/limits/{rule}", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "rule", Pattern: re3}}},
+	{ID: "updateOrganizationLimit", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/organizations/{organization}/limits/{rule}", Permission: "organization_limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "rule", Pattern: re3}}},
+	{ID: "deleteOrganizationLimit", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/organizations/{organization}/limits/{rule}", Permission: "organization_limit:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "rule", Pattern: re3}}},
+	{ID: "listOrganizationModelGrants", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/model-grants", Permission: "organization_grant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "grantOrganizationModel", Owner: "llm-gateway", Method: "PUT", Path: "/v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}", Permission: "organization_grant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "model", Pattern: re3}, {Name: "tenant", Pattern: re3}}},
+	{ID: "revokeOrganizationModel", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}", Permission: "organization_grant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "model", Pattern: re3}, {Name: "tenant", Pattern: re3}}},
+	{ID: "listOrganizationOAuthApplications", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications", Permission: "organization_oauth_application:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "getOrganizationOAuthApplication", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "name", Pattern: re0}}},
+	{ID: "putOrganizationOAuthApplication", Owner: "credential-broker", Method: "PUT", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "name", Pattern: re0}}},
+	{ID: "deleteOrganizationOAuthApplication", Owner: "credential-broker", Method: "DELETE", Path: "/v1/organizations/{organization}/oauth-applications/{name}", Permission: "organization_oauth_application:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "name", Pattern: re0}}},
+	{ID: "listOrganizationOAuthApplicationConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/oauth-applications/{name}/connections", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "name", Pattern: re0}}},
+	{ID: "listOrganizationPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/platform-limits", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "reactivateOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/reactivate", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "listOrganizationServiceAccounts", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/service-accounts", Permission: "organization_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "createOrganizationServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/service-accounts", Permission: "organization_service_account:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "getOrganizationServiceAccount", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/service-accounts/{service_account}", Permission: "organization_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "service_account", Pattern: re0}}},
+	{ID: "updateOrganizationServiceAccount", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/service-accounts/{service_account}", Permission: "organization_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "service_account", Pattern: re0}}},
+	{ID: "disableOrganizationServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/service-accounts/{service_account}/disable", Permission: "organization_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "service_account", Pattern: re0}}},
+	{ID: "enableOrganizationServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/service-accounts/{service_account}/enable", Permission: "organization_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "service_account", Pattern: re0}}},
+	{ID: "getOrganizationSigninProvider", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/signin-provider", Permission: "organization_signin_provider:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "putOrganizationSigninProvider", Owner: "kernel", Method: "PUT", Path: "/v1/organizations/{organization}/signin-provider", Permission: "organization_signin_provider:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "deleteOrganizationSigninProvider", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/signin-provider", Permission: "organization_signin_provider:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "listOrganizationSubjectMappings", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/subject-mappings", Permission: "organization_subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "createOrganizationSubjectMapping", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/subject-mappings", Permission: "organization_subject_mapping:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "getOrganizationSubjectMapping", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/subject-mappings/{mapping}", Permission: "organization_subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "mapping", Pattern: re3}}},
+	{ID: "deleteOrganizationSubjectMapping", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/subject-mappings/{mapping}", Permission: "organization_subject_mapping:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "mapping", Pattern: re3}}},
+	{ID: "suspendOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/suspend", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "listOrganizationTenants", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants", Permission: "organization_tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "createOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants", Permission: "organization_tenant:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "getOrganizationTenant", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}", Permission: "organization_tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}}},
+	{ID: "updateOrganizationTenant", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/tenants/{tenant}", Permission: "organization_tenant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}}},
+	{ID: "listOrganizationTenantConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}}},
+	{ID: "getOrganizationTenantConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}", Permission: "organization_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "disableOrganizationTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/disable", Permission: "organization_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "revokeOrganizationTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/revoke", Permission: "organization_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "listOrganizationTenantCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials", Permission: "organization_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}}},
+	{ID: "getOrganizationTenantCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}", Permission: "organization_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "disableOrganizationTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}/disable", Permission: "organization_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "revokeOrganizationTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}/revoke", Permission: "organization_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "getOrganizationTenantDeletion", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/deletion", Permission: "organization_tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}}},
+	{ID: "requestOrganizationTenantDeletion", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/deletion", Permission: "organization_tenant:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}}},
+	{ID: "cancelOrganizationTenantDeletion", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/tenants/{tenant}/deletion", Permission: "organization_tenant:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}}},
+	{ID: "reactivateOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/reactivate", Permission: "organization_tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}}},
+	{ID: "listOrganizationSupportActions", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/support-actions", Permission: "organization_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}}},
+	{ID: "openOrganizationSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/support-actions", Permission: "organization_support:open", Public: false, Idempotent: true, ReasonRequired: true, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}}},
+	{ID: "getOrganizationSupportAction", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/support-actions/{action}", Permission: "organization_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}, {Name: "action", Pattern: re3}}},
+	{ID: "closeOrganizationSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/support-actions/{action}/close", Permission: "organization_support:open", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}, {Name: "action", Pattern: re3}}},
+	{ID: "suspendOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/suspend", Permission: "organization_tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "tenant", Pattern: re3}}},
+	{ID: "listOrganizationIssuers", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/token-issuers", Permission: "organization_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "createOrganizationIssuer", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/token-issuers", Permission: "organization_issuer:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "getOrganizationIssuer", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/token-issuers/{issuer}", Permission: "organization_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "issuer", Pattern: re0}}},
+	{ID: "updateOrganizationIssuer", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/token-issuers/{issuer}", Permission: "organization_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "issuer", Pattern: re0}}},
+	{ID: "deleteOrganizationIssuer", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/token-issuers/{issuer}", Permission: "organization_issuer:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "issuer", Pattern: re0}}},
+	{ID: "exportOrganizationUsage", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/usage-export", Permission: "organization_usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "getOrganizationUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/usage-report", Permission: "organization_usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "listOrganizationUsers", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "createOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users", Permission: "organization_user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}}},
+	{ID: "getOrganizationUser", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users/{user}", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "user", Pattern: re17}}},
+	{ID: "updateOrganizationUser", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/users/{user}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "user", Pattern: re17}}},
+	{ID: "disableOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/disable", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "user", Pattern: re17}}},
+	{ID: "enableOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/enable", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "user", Pattern: re17}}},
+	{ID: "resetOrganizationUserPassword", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/reset-password", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "user", Pattern: re17}}},
+	{ID: "revokeOrganizationUserSessions", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/revoke-sessions", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "user", Pattern: re17}}},
+	{ID: "getOrganizationUserMembership", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "user", Pattern: re17}, {Name: "tenant", Pattern: re3}}},
+	{ID: "putOrganizationUserMembership", Owner: "kernel", Method: "PUT", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "user", Pattern: re17}, {Name: "tenant", Pattern: re3}}},
+	{ID: "deleteOrganizationUserMembership", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/users/{user}/tenants/{tenant}", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "user", Pattern: re17}, {Name: "tenant", Pattern: re3}}},
+	{ID: "unlockOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users/{user}/unlock", Permission: "organization_user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re0}, {Name: "user", Pattern: re17}}},
 	{ID: "listPermissions", Owner: "kernel", Method: "GET", Path: "/v1/permissions", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listPlatformAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-audit-events", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "exportPlatformAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-audit-events/export", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
@@ -11063,190 +11482,199 @@ var Operations = []Operation{
 	{ID: "exportPlatformEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-events/export", Permission: "platform_event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listPlatformIssuers", Owner: "kernel", Method: "GET", Path: "/v1/platform-issuers", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformIssuer", Owner: "kernel", Method: "POST", Path: "/v1/platform-issuers", Permission: "platform_issuer:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformIssuer", Owner: "kernel", Method: "GET", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
-	{ID: "updatePlatformIssuer", Owner: "kernel", Method: "PATCH", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
-	{ID: "deletePlatformIssuer", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
-	{ID: "convertPlatformIssuer", Owner: "kernel", Method: "POST", Path: "/v1/platform-issuers/{issuer}/convert", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
-	{ID: "listPlatformIssuerTenants", Owner: "kernel", Method: "GET", Path: "/v1/platform-issuers/{issuer}/tenants", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
-	{ID: "deletePlatformIssuerTenant", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
+	{ID: "getPlatformIssuer", Owner: "kernel", Method: "GET", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re3}}},
+	{ID: "updatePlatformIssuer", Owner: "kernel", Method: "PATCH", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "issuer", Pattern: re3}}},
+	{ID: "deletePlatformIssuer", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re3}}},
+	{ID: "convertPlatformIssuer", Owner: "kernel", Method: "POST", Path: "/v1/platform-issuers/{issuer}/convert", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "issuer", Pattern: re3}}},
+	{ID: "listPlatformIssuerTenants", Owner: "kernel", Method: "GET", Path: "/v1/platform-issuers/{issuer}/tenants", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re3}}},
+	{ID: "deletePlatformIssuerTenant", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re3}, {Name: "tenant", Pattern: re3}}},
 	{ID: "listPlatformKeys", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys", Permission: "platform_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re30}}},
 	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re30}}},
 	{ID: "listPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/platform-limits", Permission: "platform_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
-	{ID: "updatePlatformLimit", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
-	{ID: "deletePlatformLimit", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
+	{ID: "getPlatformLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re3}}},
+	{ID: "updatePlatformLimit", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "rule", Pattern: re3}}},
+	{ID: "deletePlatformLimit", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re3}}},
 	{ID: "listPlatformServiceAccounts", Owner: "kernel", Method: "GET", Path: "/v1/platform-service-accounts", Permission: "platform_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/platform-service-accounts", Permission: "platform_service_account:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformServiceAccount", Owner: "kernel", Method: "GET", Path: "/v1/platform-service-accounts/{service_account}", Permission: "platform_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "service_account", Pattern: re10}}},
-	{ID: "updatePlatformServiceAccount", Owner: "kernel", Method: "PATCH", Path: "/v1/platform-service-accounts/{service_account}", Permission: "platform_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "service_account", Pattern: re10}}},
-	{ID: "disablePlatformServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/platform-service-accounts/{service_account}/disable", Permission: "platform_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "service_account", Pattern: re10}}},
-	{ID: "enablePlatformServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/platform-service-accounts/{service_account}/enable", Permission: "platform_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "service_account", Pattern: re10}}},
+	{ID: "getPlatformServiceAccount", Owner: "kernel", Method: "GET", Path: "/v1/platform-service-accounts/{service_account}", Permission: "platform_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "service_account", Pattern: re0}}},
+	{ID: "updatePlatformServiceAccount", Owner: "kernel", Method: "PATCH", Path: "/v1/platform-service-accounts/{service_account}", Permission: "platform_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "service_account", Pattern: re0}}},
+	{ID: "disablePlatformServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/platform-service-accounts/{service_account}/disable", Permission: "platform_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "service_account", Pattern: re0}}},
+	{ID: "enablePlatformServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/platform-service-accounts/{service_account}/enable", Permission: "platform_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "service_account", Pattern: re0}}},
 	{ID: "listPlatformSubjectMappings", Owner: "kernel", Method: "GET", Path: "/v1/platform-subject-mappings", Permission: "platform_subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformSubjectMapping", Owner: "kernel", Method: "POST", Path: "/v1/platform-subject-mappings", Permission: "platform_subject_mapping:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformSubjectMapping", Owner: "kernel", Method: "GET", Path: "/v1/platform-subject-mappings/{mapping}", Permission: "platform_subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "mapping", Pattern: re2}}},
-	{ID: "deletePlatformSubjectMapping", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-subject-mappings/{mapping}", Permission: "platform_subject_mapping:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "mapping", Pattern: re2}}},
+	{ID: "getPlatformSubjectMapping", Owner: "kernel", Method: "GET", Path: "/v1/platform-subject-mappings/{mapping}", Permission: "platform_subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "mapping", Pattern: re3}}},
+	{ID: "deletePlatformSubjectMapping", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-subject-mappings/{mapping}", Permission: "platform_subject_mapping:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "mapping", Pattern: re3}}},
 	{ID: "exportPlatformUsage", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-usage-export", Permission: "platform_usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "getPlatformUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-usage-report", Permission: "platform_usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listPriceImports", Owner: "llm-gateway", Method: "GET", Path: "/v1/price-imports", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "runPriceImport", Owner: "llm-gateway", Method: "POST", Path: "/v1/price-imports", Permission: "catalog:price", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPriceImport", Owner: "llm-gateway", Method: "GET", Path: "/v1/price-imports/{price_import}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "price_import", Pattern: re2}}},
+	{ID: "getPriceImport", Owner: "llm-gateway", Method: "GET", Path: "/v1/price-imports/{price_import}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "price_import", Pattern: re3}}},
 	{ID: "listProviders", Owner: "llm-gateway", Method: "GET", Path: "/v1/providers", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createProvider", Owner: "llm-gateway", Method: "POST", Path: "/v1/providers", Permission: "catalog:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getProvider", Owner: "llm-gateway", Method: "GET", Path: "/v1/providers/{provider}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
-	{ID: "updateProvider", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/providers/{provider}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
-	{ID: "deleteProvider", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/providers/{provider}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
-	{ID: "listEndpoints", Owner: "llm-gateway", Method: "GET", Path: "/v1/providers/{provider}/endpoints", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
-	{ID: "createEndpoint", Owner: "llm-gateway", Method: "POST", Path: "/v1/providers/{provider}/endpoints", Permission: "catalog:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
-	{ID: "getEndpoint", Owner: "llm-gateway", Method: "GET", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re10}}},
-	{ID: "updateEndpoint", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re10}}},
-	{ID: "deleteEndpoint", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re10}}},
+	{ID: "getProvider", Owner: "llm-gateway", Method: "GET", Path: "/v1/providers/{provider}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re4}}},
+	{ID: "updateProvider", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/providers/{provider}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re4}}},
+	{ID: "deleteProvider", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/providers/{provider}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re4}}},
+	{ID: "listEndpoints", Owner: "llm-gateway", Method: "GET", Path: "/v1/providers/{provider}/endpoints", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re4}}},
+	{ID: "createEndpoint", Owner: "llm-gateway", Method: "POST", Path: "/v1/providers/{provider}/endpoints", Permission: "catalog:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re4}}},
+	{ID: "getEndpoint", Owner: "llm-gateway", Method: "GET", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re4}, {Name: "endpoint", Pattern: re0}}},
+	{ID: "updateEndpoint", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re4}, {Name: "endpoint", Pattern: re0}}},
+	{ID: "deleteEndpoint", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re4}, {Name: "endpoint", Pattern: re0}}},
 	{ID: "listBuiltinRoles", Owner: "kernel", Method: "GET", Path: "/v1/roles", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "listTenantConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/tenant-connections/{tenant}", Permission: "tenant_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getTenantConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/tenant-connections/{tenant}/{connection}", Permission: "tenant_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "disableTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenant-connections/{tenant}/{connection}/disable", Permission: "tenant_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "revokeTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenant-connections/{tenant}/{connection}/revoke", Permission: "tenant_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "listTenantCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenant-credentials/{tenant}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getTenantCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenant-credentials/{tenant}/{credential}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "disableTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenant-credentials/{tenant}/{credential}/disable", Permission: "tenant_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "revokeTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenant-credentials/{tenant}/{credential}/revoke", Permission: "tenant_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "listTenantConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/tenant-connections/{tenant}", Permission: "tenant_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getTenantConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/tenant-connections/{tenant}/{connection}", Permission: "tenant_connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "disableTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenant-connections/{tenant}/{connection}/disable", Permission: "tenant_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "revokeTenantConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenant-connections/{tenant}/{connection}/revoke", Permission: "tenant_connection:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "listTenantCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenant-credentials/{tenant}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getTenantCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenant-credentials/{tenant}/{credential}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "disableTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenant-credentials/{tenant}/{credential}/disable", Permission: "tenant_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "revokeTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenant-credentials/{tenant}/{credential}/revoke", Permission: "tenant_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
 	{ID: "listTenantDeletions", Owner: "kernel", Method: "GET", Path: "/v1/tenant-deletions", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "listTenantSupportActions", Owner: "kernel", Method: "GET", Path: "/v1/tenant-support/{tenant}/actions", Permission: "tenant_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "openSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/tenant-support/{tenant}/actions", Permission: "tenant_support:open", Public: false, Idempotent: true, ReasonRequired: true, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getTenantSupportAction", Owner: "kernel", Method: "GET", Path: "/v1/tenant-support/{tenant}/actions/{action}", Permission: "tenant_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
-	{ID: "closeSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/tenant-support/{tenant}/actions/{action}/close", Permission: "tenant_support:open", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
+	{ID: "listTenantSupportActions", Owner: "kernel", Method: "GET", Path: "/v1/tenant-support/{tenant}/actions", Permission: "tenant_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "openSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/tenant-support/{tenant}/actions", Permission: "tenant_support:open", Public: false, Idempotent: true, ReasonRequired: true, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getTenantSupportAction", Owner: "kernel", Method: "GET", Path: "/v1/tenant-support/{tenant}/actions/{action}", Permission: "tenant_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "action", Pattern: re3}}},
+	{ID: "closeSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/tenant-support/{tenant}/actions/{action}/close", Permission: "tenant_support:open", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "action", Pattern: re3}}},
 	{ID: "listTenants", Owner: "kernel", Method: "GET", Path: "/v1/tenants", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "getTenant", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getActiveCurrency", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/active-currency", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "setActiveCurrency", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/active-currency", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "exportAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events/export", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-head", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getCapability", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/capability", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listConnectionCalls", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connection-calls", Permission: "connection_call:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connections", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenants/{tenant}/connections", Permission: "connection:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "updateConnection", Owner: "credential-broker", Method: "PATCH", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "deleteConnection", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "startConnectionConsent", Owner: "credential-broker", Method: "POST", Path: "/v1/tenants/{tenant}/connections/{connection}/consent", Permission: "connection:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "revokeConnectionConsent", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}/consent", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "writeConnectionCredential", Owner: "credential-broker", Method: "PUT", Path: "/v1/tenants/{tenant}/connections/{connection}/credential", Permission: "connection:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "revokeConnectionCredential", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}/credential", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re10}}},
-	{ID: "listCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "updateCredential", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "deleteCredential", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "disableCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/disable", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "enableCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/enable", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "revokeCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/revoke", Permission: "credential:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "replaceCredentialSecret", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/credentials/{credential}/secret", Permission: "credential:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "setDefaultCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/set-default", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "getTenantDeletion", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/deletion", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "requestTenantDeletion", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/deletion", Permission: "tenant:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "exportDeletedTenantAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/deletion/audit-events/export", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getDeletedTenantAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/deletion/audit-head", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "cancelTenantDeletion", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/deletion/cancel", Permission: "tenant:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listEventDestinations", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createEventDestination", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations", Permission: "event_destination:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getEventDestination", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "updateEventDestination", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "deleteEventDestination", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "listEventDeadLetters", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/dead-letters", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "replayEventDeadLetters", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/dead-letters/replay", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "rewindEventDestination", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/rewind", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "rotateEventDestinationSecret", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/rotate-secret", Permission: "event_destination:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "testEventDestination", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/test", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 202, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "exportEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/events/export", Permission: "event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listLimitEvents", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limit-events", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/limits", Permission: "limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
-	{ID: "updateLimit", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
-	{ID: "deleteLimit", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
-	{ID: "getLimitUsage", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limits/{rule}/usage", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
-	{ID: "listMembers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/members", Permission: "member:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members", Permission: "member:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getMember", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "updateMember", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "deleteMember", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "disableMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/disable", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "enableMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/enable", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "resetMemberPassword", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/reset-password", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "revokeMemberSessions", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/revoke-sessions", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "unlockMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/unlock", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "getMetadataKeys", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "setMetadataKeys", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "clearMetadataKeys", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getModelRestriction", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "setModelRestriction", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "clearModelRestriction", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listTenantModels", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/models", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listTenantOAuthApplications", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/oauth-applications", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listTenantOrganizationLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/organization-limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listTenantPlatformIssuers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/platform-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listPriceLists", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/price-lists", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listPriceListVersions", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createPriceListVersion", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getPriceListVersion", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/prices/{price}", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "price", Pattern: re2}}},
-	{ID: "deletePriceListVersion", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/prices/{price}", Permission: "price_list:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "price", Pattern: re2}}},
-	{ID: "checkTexts", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/check", Permission: "pseudonymization:protect", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}, CarriesValues: true},
-	{ID: "eraseValues", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/erase", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}, CarriesValues: true},
-	{ID: "registerPeople", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/people/register", Permission: "pseudonymization:protect", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}, CarriesValues: true},
-	{ID: "removePeople", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/people/remove", Permission: "pseudonymization:protect", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}, CarriesValues: true},
-	{ID: "protectTexts", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/protect", Permission: "pseudonymization:protect", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}, CarriesValues: true},
-	{ID: "restoreTexts", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/restore", Permission: "pseudonymization:restore", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}, CarriesValues: true},
-	{ID: "listScopes", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/scopes", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "configureScope", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/scopes/configure", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}, CarriesValues: true},
-	{ID: "describeScope", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/scopes/describe", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}, CarriesValues: true},
-	{ID: "retireScope", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/scopes/retire", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}, CarriesValues: true},
-	{ID: "getPseudonymizationSettings", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/settings", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "updatePseudonymizationSettings", Owner: "pseudonymization", Method: "PATCH", Path: "/v1/tenants/{tenant}/pseudonymization/settings", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}, CarriesValues: true},
-	{ID: "reactivateTenant", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/reactivate", Permission: "tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listRoles", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/roles", Permission: "role:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createRole", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/roles", Permission: "role:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getRole", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
-	{ID: "updateRole", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
-	{ID: "deleteRole", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
-	{ID: "activateRole", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/roles/{role}/activate", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
-	{ID: "deactivateRole", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/roles/{role}/deactivate", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
-	{ID: "listServiceAccounts", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/service-accounts", Permission: "service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts", Permission: "service_account:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getServiceAccount", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}", Permission: "service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
-	{ID: "updateServiceAccount", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
-	{ID: "disableServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}/disable", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
-	{ID: "enableServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}/enable", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
-	{ID: "listSubjectMappings", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/subject-mappings", Permission: "subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createSubjectMapping", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/subject-mappings", Permission: "subject_mapping:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getSubjectMapping", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/subject-mappings/{mapping}", Permission: "subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "mapping", Pattern: re2}}},
-	{ID: "deleteSubjectMapping", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/subject-mappings/{mapping}", Permission: "subject_mapping:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "mapping", Pattern: re2}}},
-	{ID: "listSupportActions", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/support-actions", Permission: "support_action:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getSupportAction", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/support-actions/{action}", Permission: "support_action:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
-	{ID: "endSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/support-actions/{action}/end", Permission: "support_action:end", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
-	{ID: "suspendTenant", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/suspend", Permission: "tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getTenantTimeZone", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/time-zone", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "setTenantTimeZone", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/time-zone", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listTokenIssuers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/token-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getTokenIssuer", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/token-issuers/{issuer}", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "issuer", Pattern: re2}}},
-	{ID: "listUsageRecords", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-records", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "exportUsageRecords", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-records/export", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listVirtualKeys", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re34}}},
-	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re34}}},
+	{ID: "getTenant", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getActiveCurrency", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/active-currency", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "setActiveCurrency", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/active-currency", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "exportAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events/export", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-head", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getCapability", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/capability", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listConnectionCalls", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connection-calls", Permission: "connection_call:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connections", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "createConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenants/{tenant}/connections", Permission: "connection:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "updateConnection", Owner: "credential-broker", Method: "PATCH", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "deleteConnection", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "startConnectionConsent", Owner: "credential-broker", Method: "POST", Path: "/v1/tenants/{tenant}/connections/{connection}/consent", Permission: "connection:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "revokeConnectionConsent", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}/consent", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "writeConnectionCredential", Owner: "credential-broker", Method: "PUT", Path: "/v1/tenants/{tenant}/connections/{connection}/credential", Permission: "connection:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "revokeConnectionCredential", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}/credential", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "connection", Pattern: re0}}},
+	{ID: "listCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "createCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "updateCredential", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "deleteCredential", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "disableCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/disable", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "enableCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/enable", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "revokeCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/revoke", Permission: "credential:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "replaceCredentialSecret", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/credentials/{credential}/secret", Permission: "credential:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "setDefaultCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/set-default", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "credential", Pattern: re3}}},
+	{ID: "getTenantDeletion", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/deletion", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "requestTenantDeletion", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/deletion", Permission: "tenant:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "exportDeletedTenantAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/deletion/audit-events/export", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getDeletedTenantAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/deletion/audit-head", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "cancelTenantDeletion", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/deletion/cancel", Permission: "tenant:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listEventDestinations", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "createEventDestination", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations", Permission: "event_destination:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getEventDestination", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "destination", Pattern: re3}}},
+	{ID: "updateEventDestination", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "destination", Pattern: re3}}},
+	{ID: "deleteEventDestination", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "destination", Pattern: re3}}},
+	{ID: "listEventDeadLetters", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/dead-letters", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "destination", Pattern: re3}}},
+	{ID: "replayEventDeadLetters", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/dead-letters/replay", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "destination", Pattern: re3}}},
+	{ID: "rewindEventDestination", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/rewind", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "destination", Pattern: re3}}},
+	{ID: "rotateEventDestinationSecret", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/rotate-secret", Permission: "event_destination:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "destination", Pattern: re3}}},
+	{ID: "testEventDestination", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/test", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 202, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "destination", Pattern: re3}}},
+	{ID: "exportEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/events/export", Permission: "event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listLimitEvents", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limit-events", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "createLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/limits", Permission: "limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "rule", Pattern: re3}}},
+	{ID: "updateLimit", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "rule", Pattern: re3}}},
+	{ID: "deleteLimit", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "rule", Pattern: re3}}},
+	{ID: "getLimitUsage", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limits/{rule}/usage", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "rule", Pattern: re3}}},
+	{ID: "listMembers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/members", Permission: "member:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "createMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members", Permission: "member:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getMember", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "user", Pattern: re3}}},
+	{ID: "updateMember", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "user", Pattern: re3}}},
+	{ID: "deleteMember", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "user", Pattern: re3}}},
+	{ID: "disableMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/disable", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "user", Pattern: re3}}},
+	{ID: "enableMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/enable", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "user", Pattern: re3}}},
+	{ID: "resetMemberPassword", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/reset-password", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "user", Pattern: re3}}},
+	{ID: "revokeMemberSessions", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/revoke-sessions", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "user", Pattern: re3}}},
+	{ID: "unlockMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/unlock", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "user", Pattern: re3}}},
+	{ID: "getMetadataKeys", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "setMetadataKeys", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "clearMetadataKeys", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getModelRestriction", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "setModelRestriction", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "clearModelRestriction", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listTenantModels", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/models", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listTenantOAuthApplications", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/oauth-applications", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listTenantOrganizationLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/organization-limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listTenantPlatformIssuers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/platform-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listPriceLists", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/price-lists", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listPriceListVersions", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "createPriceListVersion", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getPriceListVersion", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/prices/{price}", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "price", Pattern: re3}}},
+	{ID: "deletePriceListVersion", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/prices/{price}", Permission: "price_list:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "price", Pattern: re3}}},
+	{ID: "getAccountPolicy", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/accounts/{service_account}", Permission: "pseudonymization_policy:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "service_account", Pattern: re3}}},
+	{ID: "setAccountPolicy", Owner: "pseudonymization", Method: "PUT", Path: "/v1/tenants/{tenant}/pseudonymization/accounts/{service_account}", Permission: "pseudonymization_policy:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "service_account", Pattern: re3}}},
+	{ID: "clearAccountPolicy", Owner: "pseudonymization", Method: "DELETE", Path: "/v1/tenants/{tenant}/pseudonymization/accounts/{service_account}", Permission: "pseudonymization_policy:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "service_account", Pattern: re3}}},
+	{ID: "listPolicyBindings", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/bindings", Permission: "pseudonymization_policy:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "checkTexts", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/check", Permission: "pseudonymization:protect", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "eraseValues", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/erase", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "registerPeople", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/people/register", Permission: "pseudonymization:protect", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "removePeople", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/people/remove", Permission: "pseudonymization:protect", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "listPolicies", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/policies", Permission: "pseudonymization_policy:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getPolicy", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/policies/{policy}", Permission: "pseudonymization_policy:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "policy", Pattern: re0}}},
+	{ID: "putPolicy", Owner: "pseudonymization", Method: "PUT", Path: "/v1/tenants/{tenant}/pseudonymization/policies/{policy}", Permission: "pseudonymization_policy:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "policy", Pattern: re0}}, CarriesValues: true},
+	{ID: "deletePolicy", Owner: "pseudonymization", Method: "DELETE", Path: "/v1/tenants/{tenant}/pseudonymization/policies/{policy}", Permission: "pseudonymization_policy:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "policy", Pattern: re0}}},
+	{ID: "getPolicyContent", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/policies/{policy}/content", Permission: "pseudonymization_policy:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "policy", Pattern: re0}}},
+	{ID: "protectTexts", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/protect", Permission: "pseudonymization:protect", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "restoreTexts", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/restore", Permission: "pseudonymization:restore", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "listScopes", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/scopes", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "configureScope", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/scopes/configure", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "describeScope", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/scopes/describe", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "retireScope", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/scopes/retire", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "getPseudonymizationSettings", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/settings", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "updatePseudonymizationSettings", Owner: "pseudonymization", Method: "PATCH", Path: "/v1/tenants/{tenant}/pseudonymization/settings", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "reactivateTenant", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/reactivate", Permission: "tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listRoles", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/roles", Permission: "role:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "createRole", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/roles", Permission: "role:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getRole", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "role", Pattern: re4}}},
+	{ID: "updateRole", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "role", Pattern: re4}}},
+	{ID: "deleteRole", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "role", Pattern: re4}}},
+	{ID: "activateRole", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/roles/{role}/activate", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "role", Pattern: re4}}},
+	{ID: "deactivateRole", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/roles/{role}/deactivate", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "role", Pattern: re4}}},
+	{ID: "listServiceAccounts", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/service-accounts", Permission: "service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "createServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts", Permission: "service_account:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getServiceAccount", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}", Permission: "service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "service_account", Pattern: re3}}},
+	{ID: "updateServiceAccount", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "service_account", Pattern: re3}}},
+	{ID: "disableServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}/disable", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "service_account", Pattern: re3}}},
+	{ID: "enableServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}/enable", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "service_account", Pattern: re3}}},
+	{ID: "listSubjectMappings", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/subject-mappings", Permission: "subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "createSubjectMapping", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/subject-mappings", Permission: "subject_mapping:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getSubjectMapping", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/subject-mappings/{mapping}", Permission: "subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "mapping", Pattern: re3}}},
+	{ID: "deleteSubjectMapping", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/subject-mappings/{mapping}", Permission: "subject_mapping:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "mapping", Pattern: re3}}},
+	{ID: "listSupportActions", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/support-actions", Permission: "support_action:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getSupportAction", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/support-actions/{action}", Permission: "support_action:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "action", Pattern: re3}}},
+	{ID: "endSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/support-actions/{action}/end", Permission: "support_action:end", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "action", Pattern: re3}}},
+	{ID: "suspendTenant", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/suspend", Permission: "tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getTenantTimeZone", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/time-zone", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "setTenantTimeZone", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/time-zone", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listTokenIssuers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/token-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getTokenIssuer", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/token-issuers/{issuer}", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "issuer", Pattern: re3}}},
+	{ID: "listUsageRecords", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-records", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "exportUsageRecords", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-records/export", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "listVirtualKeys", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "createVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
+	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "key", Pattern: re34}}},
+	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "key", Pattern: re34}}},
 	{ID: "listUsers", Owner: "kernel", Method: "GET", Path: "/v1/users", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createUser", Owner: "kernel", Method: "POST", Path: "/v1/users", Permission: "user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getUser", Owner: "kernel", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "updateUser", Owner: "kernel", Method: "PATCH", Path: "/v1/users/{user}", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "disableUser", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/disable", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "enableUser", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/enable", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "resetUserPassword", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/reset-password", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "revokeUserSessions", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/revoke-sessions", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "unlockUser", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/unlock", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
+	{ID: "getUser", Owner: "kernel", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re3}}},
+	{ID: "updateUser", Owner: "kernel", Method: "PATCH", Path: "/v1/users/{user}", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re3}}},
+	{ID: "disableUser", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/disable", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re3}}},
+	{ID: "enableUser", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/enable", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re3}}},
+	{ID: "resetUserPassword", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/reset-password", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re3}}},
+	{ID: "revokeUserSessions", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/revoke-sessions", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re3}}},
+	{ID: "unlockUser", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/unlock", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re3}}},
 }
 
 // GetAuthMethodsInput is the input of getAuthMethods.
@@ -12955,6 +13383,32 @@ type DeletePriceListVersionInput struct {
 	Price  string // path
 }
 
+// GetAccountPolicyInput is the input of getAccountPolicy.
+type GetAccountPolicyInput struct {
+	Tenant         string // path
+	ServiceAccount string // path
+}
+
+// SetAccountPolicyInput is the input of setAccountPolicy.
+type SetAccountPolicyInput struct {
+	Tenant         string // path
+	ServiceAccount string // path
+	Body           AccountPolicyRequest
+}
+
+// ClearAccountPolicyInput is the input of clearAccountPolicy.
+type ClearAccountPolicyInput struct {
+	Tenant         string // path
+	ServiceAccount string // path
+}
+
+// ListPolicyBindingsInput is the input of listPolicyBindings.
+type ListPolicyBindingsInput struct {
+	Tenant string // path
+	Limit  int    // query; the zero value means absent
+	Cursor string // query; the zero value means absent
+}
+
 // CheckTextsInput is the input of checkTexts.
 type CheckTextsInput struct {
 	Tenant string // path
@@ -12977,6 +13431,38 @@ type RegisterPeopleInput struct {
 type RemovePeopleInput struct {
 	Tenant string // path
 	Body   RemoveRequest
+}
+
+// ListPoliciesInput is the input of listPolicies.
+type ListPoliciesInput struct {
+	Tenant string // path
+	Limit  int    // query; the zero value means absent
+	Cursor string // query; the zero value means absent
+}
+
+// GetPolicyInput is the input of getPolicy.
+type GetPolicyInput struct {
+	Tenant string // path
+	Policy string // path
+}
+
+// PutPolicyInput is the input of putPolicy.
+type PutPolicyInput struct {
+	Tenant string // path
+	Policy string // path
+	Body   PseudonymizationPolicyRequest
+}
+
+// DeletePolicyInput is the input of deletePolicy.
+type DeletePolicyInput struct {
+	Tenant string // path
+	Policy string // path
+}
+
+// GetPolicyContentInput is the input of getPolicyContent.
+type GetPolicyContentInput struct {
+	Tenant string // path
+	Policy string // path
 }
 
 // ProtectTextsInput is the input of protectTexts.
@@ -13928,6 +14414,14 @@ type LlmGatewayServer interface {
 
 // PseudonymizationServer is implemented by the handlers of the operations that pseudonymization owns: one method per operation.
 type PseudonymizationServer interface {
+	// GetAccountPolicy: GET /v1/tenants/{tenant}/pseudonymization/accounts/{service_account}. Read the binding of a service account and the policy that applies to it
+	GetAccountPolicy(ctx context.Context, in GetAccountPolicyInput) (*AccountPolicy, error)
+	// SetAccountPolicy: PUT /v1/tenants/{tenant}/pseudonymization/accounts/{service_account}. Bind a service account to a policy or exempt it
+	SetAccountPolicy(ctx context.Context, in SetAccountPolicyInput) (*AccountPolicy, error)
+	// ClearAccountPolicy: DELETE /v1/tenants/{tenant}/pseudonymization/accounts/{service_account}. Clear the binding of a service account, which follows the default again
+	ClearAccountPolicy(ctx context.Context, in ClearAccountPolicyInput) (*NoContent, error)
+	// ListPolicyBindings: GET /v1/tenants/{tenant}/pseudonymization/bindings. List the service accounts that have a binding, by ID
+	ListPolicyBindings(ctx context.Context, in ListPolicyBindingsInput) (*PseudonymizationBindingList, error)
 	// CheckTexts: POST /v1/tenants/{tenant}/pseudonymization/check. Say which tokens of texts a scope knows, without their values
 	CheckTexts(ctx context.Context, in CheckTextsInput) (*CheckResponse, error)
 	// EraseValues: POST /v1/tenants/{tenant}/pseudonymization/erase. Erase people, values, tokens or everything from a scope and its group
@@ -13936,6 +14430,16 @@ type PseudonymizationServer interface {
 	RegisterPeople(ctx context.Context, in RegisterPeopleInput) (*RegisterResponse, error)
 	// RemovePeople: POST /v1/tenants/{tenant}/pseudonymization/people/remove. End the declaration of people; their tokens still restore
 	RemovePeople(ctx context.Context, in RemovePeopleInput) (*RemoveResponse, error)
+	// ListPolicies: GET /v1/tenants/{tenant}/pseudonymization/policies. List the policies of a tenant by name, without their content
+	ListPolicies(ctx context.Context, in ListPoliciesInput) (*PseudonymizationPolicyList, error)
+	// GetPolicy: GET /v1/tenants/{tenant}/pseudonymization/policies/{policy}. Read a policy without its content
+	GetPolicy(ctx context.Context, in GetPolicyInput) (*PseudonymizationPolicy, error)
+	// PutPolicy: PUT /v1/tenants/{tenant}/pseudonymization/policies/{policy}. Create or replace a policy
+	PutPolicy(ctx context.Context, in PutPolicyInput) (*PseudonymizationPolicy, error)
+	// DeletePolicy: DELETE /v1/tenants/{tenant}/pseudonymization/policies/{policy}. Delete a policy that no service account is bound to
+	DeletePolicy(ctx context.Context, in DeletePolicyInput) (*NoContent, error)
+	// GetPolicyContent: GET /v1/tenants/{tenant}/pseudonymization/policies/{policy}/content. Read the patterns, terms and allow list of a policy
+	GetPolicyContent(ctx context.Context, in GetPolicyContentInput) (*PseudonymizationPolicyContent, error)
 	// ProtectTexts: POST /v1/tenants/{tenant}/pseudonymization/protect. Replace the personal values of texts with the tokens of a scope
 	ProtectTexts(ctx context.Context, in ProtectTextsInput) (*ProtectResponse, error)
 	// RestoreTexts: POST /v1/tenants/{tenant}/pseudonymization/restore. Put back the values behind the tokens of a scope
@@ -13985,7 +14489,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Organization = v
 			}
-			if in.Organization != "" && !re10.MatchString(in.Organization) {
+			if in.Organization != "" && !re0.MatchString(in.Organization) {
 				errs = append(errs, FieldError{Field: "organization", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if len(errs) > 0 {
@@ -14068,7 +14572,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Organization = v
 			}
-			if in.Organization != "" && !re10.MatchString(in.Organization) {
+			if in.Organization != "" && !re0.MatchString(in.Organization) {
 				errs = append(errs, FieldError{Field: "organization", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if len(errs) > 0 {
@@ -14270,7 +14774,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Name = v
 			}
-			if in.Name != "" && !re10.MatchString(in.Name) {
+			if in.Name != "" && !re0.MatchString(in.Name) {
 				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if len(errs) > 0 {
@@ -14914,7 +15418,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Name = v
 			}
-			if in.Name != "" && !re10.MatchString(in.Name) {
+			if in.Name != "" && !re0.MatchString(in.Name) {
 				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if len(errs) > 0 {
@@ -15135,7 +15639,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Issuer = v
 			}
-			if in.Issuer != "" && !re10.MatchString(in.Issuer) {
+			if in.Issuer != "" && !re0.MatchString(in.Issuer) {
 				errs = append(errs, FieldError{Field: "issuer", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if v, ok := q["service_account"]; ok {
@@ -15144,7 +15648,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ServiceAccount = v
 			}
-			if in.ServiceAccount != "" && !re10.MatchString(in.ServiceAccount) {
+			if in.ServiceAccount != "" && !re0.MatchString(in.ServiceAccount) {
 				errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if v, ok := q["subject"]; ok {
@@ -15647,7 +16151,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Name = v
 			}
-			if in.Name != "" && !re10.MatchString(in.Name) {
+			if in.Name != "" && !re0.MatchString(in.Name) {
 				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if v, ok := q["enabled"]; ok {
@@ -16351,7 +16855,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Name = v
 			}
-			if in.Name != "" && !re10.MatchString(in.Name) {
+			if in.Name != "" && !re0.MatchString(in.Name) {
 				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if v, ok := q["enabled"]; ok {
@@ -16706,7 +17210,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Name = v
 			}
-			if in.Name != "" && !re10.MatchString(in.Name) {
+			if in.Name != "" && !re0.MatchString(in.Name) {
 				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if len(errs) > 0 {
@@ -16870,7 +17374,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Issuer = v
 			}
-			if in.Issuer != "" && !re10.MatchString(in.Issuer) {
+			if in.Issuer != "" && !re0.MatchString(in.Issuer) {
 				errs = append(errs, FieldError{Field: "issuer", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if v, ok := q["service_account"]; ok {
@@ -16879,7 +17383,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ServiceAccount = v
 			}
-			if in.ServiceAccount != "" && !re10.MatchString(in.ServiceAccount) {
+			if in.ServiceAccount != "" && !re0.MatchString(in.ServiceAccount) {
 				errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if v, ok := q["subject"]; ok {
@@ -17200,7 +17704,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Name = v
 			}
-			if in.Name != "" && !re10.MatchString(in.Name) {
+			if in.Name != "" && !re0.MatchString(in.Name) {
 				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if len(errs) > 0 {
@@ -17354,7 +17858,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.SupportActionID = v
 			}
-			if in.SupportActionID != "" && !re2.MatchString(in.SupportActionID) {
+			if in.SupportActionID != "" && !re3.MatchString(in.SupportActionID) {
 				errs = append(errs, FieldError{Field: "support_action_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 			}
 			if len(errs) > 0 {
@@ -18448,7 +18952,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Name = v
 			}
-			if in.Name != "" && !re10.MatchString(in.Name) {
+			if in.Name != "" && !re0.MatchString(in.Name) {
 				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if len(errs) > 0 {
@@ -18618,7 +19122,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Issuer = v
 			}
-			if in.Issuer != "" && !re10.MatchString(in.Issuer) {
+			if in.Issuer != "" && !re0.MatchString(in.Issuer) {
 				errs = append(errs, FieldError{Field: "issuer", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if v, ok := q["service_account"]; ok {
@@ -18627,7 +19131,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ServiceAccount = v
 			}
-			if in.ServiceAccount != "" && !re10.MatchString(in.ServiceAccount) {
+			if in.ServiceAccount != "" && !re0.MatchString(in.ServiceAccount) {
 				errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if v, ok := q["subject"]; ok {
@@ -18879,7 +19383,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Name = v
 			}
-			if in.Name != "" && !re10.MatchString(in.Name) {
+			if in.Name != "" && !re0.MatchString(in.Name) {
 				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if v, ok := q["enabled"]; ok {
@@ -18969,7 +19473,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ServiceAccountID = v
 			}
-			if in.ServiceAccountID != "" && !re2.MatchString(in.ServiceAccountID) {
+			if in.ServiceAccountID != "" && !re3.MatchString(in.ServiceAccountID) {
 				errs = append(errs, FieldError{Field: "service_account_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 			}
 			if len(errs) > 0 {
@@ -19729,7 +20233,7 @@ func CredentialBrokerRoutes(s CredentialBrokerServer) Routes {
 				}
 				in.Connection = v
 			}
-			if in.Connection != "" && !re10.MatchString(in.Connection) {
+			if in.Connection != "" && !re0.MatchString(in.Connection) {
 				errs = append(errs, FieldError{Field: "connection", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 			}
 			if v, ok := q["service_account"]; ok {
@@ -19738,7 +20242,7 @@ func CredentialBrokerRoutes(s CredentialBrokerServer) Routes {
 				}
 				in.ServiceAccount = v
 			}
-			if in.ServiceAccount != "" && !re2.MatchString(in.ServiceAccount) {
+			if in.ServiceAccount != "" && !re3.MatchString(in.ServiceAccount) {
 				errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 			}
 			if v, ok := q["request_id"]; ok {
@@ -20042,7 +20546,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Provider = v
 			}
-			if in.Provider != "" && !re3.MatchString(in.Provider) {
+			if in.Provider != "" && !re4.MatchString(in.Provider) {
 				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 			if v, ok := q["name"]; ok {
@@ -20051,7 +20555,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Name = v
 			}
-			if in.Name != "" && !re5.MatchString(in.Name) {
+			if in.Name != "" && !re6.MatchString(in.Name) {
 				errs = append(errs, FieldError{Field: "name", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 			}
 			if v, ok := q["status"]; ok {
@@ -20712,7 +21216,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Provider = v
 			}
-			if in.Provider != "" && !re3.MatchString(in.Provider) {
+			if in.Provider != "" && !re4.MatchString(in.Provider) {
 				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 			if len(errs) > 0 {
@@ -21560,7 +22064,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Provider = v
 			}
-			if in.Provider != "" && !re3.MatchString(in.Provider) {
+			if in.Provider != "" && !re4.MatchString(in.Provider) {
 				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 			if len(errs) > 0 {
@@ -21694,7 +22198,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Provider = v
 			}
-			if in.Provider != "" && !re3.MatchString(in.Provider) {
+			if in.Provider != "" && !re4.MatchString(in.Provider) {
 				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 			if v, ok := q["model"]; ok {
@@ -21703,7 +22207,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Model = v
 			}
-			if in.Model != "" && !re5.MatchString(in.Model) {
+			if in.Model != "" && !re6.MatchString(in.Model) {
 				errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 			}
 			if len(errs) > 0 {
@@ -21772,7 +22276,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Provider = v
 			}
-			if in.Provider != "" && !re3.MatchString(in.Provider) {
+			if in.Provider != "" && !re4.MatchString(in.Provider) {
 				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 			if len(errs) > 0 {
@@ -22025,7 +22529,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Rule = v
 			}
-			if in.Rule != "" && !re2.MatchString(in.Rule) {
+			if in.Rule != "" && !re3.MatchString(in.Rule) {
 				errs = append(errs, FieldError{Field: "rule", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 			}
 			if len(errs) > 0 {
@@ -22112,7 +22616,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Provider = v
 			}
-			if in.Provider != "" && !re3.MatchString(in.Provider) {
+			if in.Provider != "" && !re4.MatchString(in.Provider) {
 				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 			if v, ok := q["model"]; ok {
@@ -22121,7 +22625,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Model = v
 			}
-			if in.Model != "" && !re5.MatchString(in.Model) {
+			if in.Model != "" && !re6.MatchString(in.Model) {
 				errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 			}
 			if len(errs) > 0 {
@@ -22369,7 +22873,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Provider = v
 			}
-			if in.Provider != "" && !re3.MatchString(in.Provider) {
+			if in.Provider != "" && !re4.MatchString(in.Provider) {
 				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 			if len(errs) > 0 {
@@ -22486,7 +22990,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Currency = v
 			}
-			if in.Currency != "" && !re1.MatchString(in.Currency) {
+			if in.Currency != "" && !re2.MatchString(in.Currency) {
 				errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
 			}
 			if v, ok := q["provider"]; ok {
@@ -22495,7 +22999,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Provider = v
 			}
-			if in.Provider != "" && !re3.MatchString(in.Provider) {
+			if in.Provider != "" && !re4.MatchString(in.Provider) {
 				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 			if v, ok := q["model"]; ok {
@@ -22504,7 +23008,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Model = v
 			}
-			if in.Model != "" && !re5.MatchString(in.Model) {
+			if in.Model != "" && !re6.MatchString(in.Model) {
 				errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 			}
 			if v, ok := q["at"]; ok {
@@ -22679,7 +23183,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Provider = v
 			}
-			if in.Provider != "" && !re3.MatchString(in.Provider) {
+			if in.Provider != "" && !re4.MatchString(in.Provider) {
 				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 			if v, ok := q["limit_state"]; ok {
@@ -22732,7 +23236,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Provider = v
 			}
-			if in.Provider != "" && !re3.MatchString(in.Provider) {
+			if in.Provider != "" && !re4.MatchString(in.Provider) {
 				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 			in.Format = ExportFormat("ndjson")
@@ -22808,7 +23312,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Provider = v
 			}
-			if in.Provider != "" && !re3.MatchString(in.Provider) {
+			if in.Provider != "" && !re4.MatchString(in.Provider) {
 				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 			}
 			if v, ok := q["model"]; ok {
@@ -22817,7 +23321,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.Model = v
 			}
-			if in.Model != "" && !re5.MatchString(in.Model) {
+			if in.Model != "" && !re6.MatchString(in.Model) {
 				errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 			}
 			if len(errs) > 0 {
@@ -22837,6 +23341,107 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 // PseudonymizationRoutes returns the routes of the operations that pseudonymization owns, over their server.
 func PseudonymizationRoutes(s PseudonymizationServer) Routes {
 	return Routes{owner: "pseudonymization", fns: map[string]routeFunc{
+		"getAccountPolicy": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetAccountPolicyInput
+			in.Tenant = params["tenant"]
+			in.ServiceAccount = params["service_account"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetAccountPolicy(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"setAccountPolicy": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SetAccountPolicyInput
+			in.Tenant = params["tenant"]
+			in.ServiceAccount = params["service_account"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredAccountPolicyRequest, nestedAccountPolicyRequest, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.SetAccountPolicy(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"clearAccountPolicy": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ClearAccountPolicyInput
+			in.Tenant = params["tenant"]
+			in.ServiceAccount = params["service_account"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.ClearAccountPolicy(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			_ = out
+			writeNoContent(w)
+		},
+		"listPolicyBindings": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPolicyBindingsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListPolicyBindings(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
 		"checkTexts": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in CheckTextsInput
 			in.Tenant = params["tenant"]
@@ -22919,6 +23524,122 @@ func PseudonymizationRoutes(s PseudonymizationServer) Routes {
 				return
 			}
 			out, err := s.RemovePeople(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listPolicies": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPoliciesInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListPolicies(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getPolicy": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetPolicyInput
+			in.Tenant = params["tenant"]
+			in.Policy = params["policy"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetPolicy(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"putPolicy": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in PutPolicyInput
+			in.Tenant = params["tenant"]
+			in.Policy = params["policy"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPseudonymizationPolicyRequest, nestedPseudonymizationPolicyRequest, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.PutPolicy(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deletePolicy": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeletePolicyInput
+			in.Tenant = params["tenant"]
+			in.Policy = params["policy"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeletePolicy(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			_ = out
+			writeNoContent(w)
+		},
+		"getPolicyContent": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetPolicyContentInput
+			in.Tenant = params["tenant"]
+			in.Policy = params["policy"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetPolicyContent(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -26470,6 +27191,52 @@ func (c *Client) DeletePriceListVersion(ctx context.Context, in DeletePriceListV
 	return &out, nil
 }
 
+// GetAccountPolicy calls GET /v1/tenants/{tenant}/pseudonymization/accounts/{service_account}. Read the binding of a service account and the policy that applies to it
+func (c *Client) GetAccountPolicy(ctx context.Context, in GetAccountPolicyInput) (*AccountPolicy, error) {
+	q := url.Values{}
+	var out AccountPolicy
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/accounts/"+url.PathEscape(in.ServiceAccount)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SetAccountPolicy calls PUT /v1/tenants/{tenant}/pseudonymization/accounts/{service_account}. Bind a service account to a policy or exempt it
+func (c *Client) SetAccountPolicy(ctx context.Context, in SetAccountPolicyInput) (*AccountPolicy, error) {
+	q := url.Values{}
+	var out AccountPolicy
+	if err := c.do(ctx, "PUT", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/accounts/"+url.PathEscape(in.ServiceAccount)+"", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ClearAccountPolicy calls DELETE /v1/tenants/{tenant}/pseudonymization/accounts/{service_account}. Clear the binding of a service account, which follows the default again
+func (c *Client) ClearAccountPolicy(ctx context.Context, in ClearAccountPolicyInput) (*NoContent, error) {
+	q := url.Values{}
+	var out NoContent
+	if err := c.do(ctx, "DELETE", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/accounts/"+url.PathEscape(in.ServiceAccount)+"", q, nil, 204, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListPolicyBindings calls GET /v1/tenants/{tenant}/pseudonymization/bindings. List the service accounts that have a binding, by ID
+func (c *Client) ListPolicyBindings(ctx context.Context, in ListPolicyBindingsInput) (*PseudonymizationBindingList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	var out PseudonymizationBindingList
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/bindings", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // CheckTexts calls POST /v1/tenants/{tenant}/pseudonymization/check. Say which tokens of texts a scope knows, without their values
 func (c *Client) CheckTexts(ctx context.Context, in CheckTextsInput) (*CheckResponse, error) {
 	q := url.Values{}
@@ -26505,6 +27272,62 @@ func (c *Client) RemovePeople(ctx context.Context, in RemovePeopleInput) (*Remov
 	q := url.Values{}
 	var out RemoveResponse
 	if err := c.do(ctx, "POST", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/people/remove", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListPolicies calls GET /v1/tenants/{tenant}/pseudonymization/policies. List the policies of a tenant by name, without their content
+func (c *Client) ListPolicies(ctx context.Context, in ListPoliciesInput) (*PseudonymizationPolicyList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	var out PseudonymizationPolicyList
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/policies", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetPolicy calls GET /v1/tenants/{tenant}/pseudonymization/policies/{policy}. Read a policy without its content
+func (c *Client) GetPolicy(ctx context.Context, in GetPolicyInput) (*PseudonymizationPolicy, error) {
+	q := url.Values{}
+	var out PseudonymizationPolicy
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/policies/"+url.PathEscape(in.Policy)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PutPolicy calls PUT /v1/tenants/{tenant}/pseudonymization/policies/{policy}. Create or replace a policy
+func (c *Client) PutPolicy(ctx context.Context, in PutPolicyInput) (*PseudonymizationPolicy, error) {
+	q := url.Values{}
+	var out PseudonymizationPolicy
+	if err := c.do(ctx, "PUT", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/policies/"+url.PathEscape(in.Policy)+"", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeletePolicy calls DELETE /v1/tenants/{tenant}/pseudonymization/policies/{policy}. Delete a policy that no service account is bound to
+func (c *Client) DeletePolicy(ctx context.Context, in DeletePolicyInput) (*NoContent, error) {
+	q := url.Values{}
+	var out NoContent
+	if err := c.do(ctx, "DELETE", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/policies/"+url.PathEscape(in.Policy)+"", q, nil, 204, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetPolicyContent calls GET /v1/tenants/{tenant}/pseudonymization/policies/{policy}/content. Read the patterns, terms and allow list of a policy
+func (c *Client) GetPolicyContent(ctx context.Context, in GetPolicyContentInput) (*PseudonymizationPolicyContent, error) {
+	q := url.Values{}
+	var out PseudonymizationPolicyContent
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/policies/"+url.PathEscape(in.Policy)+"/content", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

@@ -15,9 +15,12 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
@@ -51,6 +54,15 @@ type Server struct {
 	o Options
 	// complete keeps a true answer of the gate for the life of the process.
 	complete atomic.Bool
+	// newFinder makes what finds the values of a call; nil is a detect.Pipeline. A test sets it to count the calls.
+	newFinder func() finder
+}
+
+// finder is what a call of protect asks of package detect.
+type finder interface {
+	Recognize(ctx context.Context, mode detect.Mode, views []jsontext.View, options ...recognizer.AnalyzeOption) (detect.Spans, error)
+	Scan(views []jsontext.View, rules *policy.Compiled) detect.Scanned
+	Find(views []jsontext.View, spans detect.Spans, scanned detect.Scanned, known scope.Known, near func(string) bool) ([][]scope.Found, detect.Report)
 }
 
 var _ adminapi.PseudonymizationServer = (*Server)(nil)
@@ -74,8 +86,11 @@ func (s *Server) lists() *names.Lists {
 	return names.Load()
 }
 
-func (s *Server) pipeline() detect.Pipeline {
-	return detect.Pipeline{Recognizer: s.o.Recognizer, Lists: s.lists()}
+func (s *Server) pipeline() finder {
+	if s.newFinder != nil {
+		return s.newFinder()
+	}
+	return &detect.Pipeline{Recognizer: s.o.Recognizer, Lists: s.lists()}
 }
 
 // Part is what the module registers with the administration API.

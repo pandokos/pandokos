@@ -6645,6 +6645,178 @@ paths:
         "415": {$ref: '#/components/responses/UnsupportedMediaType'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/policies:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listPolicies
+      tags: [pseudonymization]
+      summary: List the policies of a tenant by name, without their content
+      x-pandokos-permission: pseudonymization_policy:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationPolicyList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/policies/{policy}:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/PseudonymizationPolicy'}
+    get:
+      operationId: getPolicy
+      tags: [pseudonymization]
+      summary: Read a policy without its content
+      x-pandokos-permission: pseudonymization_policy:read
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationPolicy'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+    put:
+      operationId: putPolicy
+      tags: [pseudonymization]
+      summary: Create or replace a policy
+      description: >-
+        The whole policy with its content: a member left out takes its default. A change that protects less also needs pseudonymization_policy:weaken (weakening_refused). With default true the policy takes the default from the one that had it.
+      x-pandokos-permission: pseudonymization_policy:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PseudonymizationPolicyRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationPolicy'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+    delete:
+      operationId: deletePolicy
+      tags: [pseudonymization]
+      summary: Delete a policy that no service account is bound to
+      description: >-
+        Deleting the default policy also needs pseudonymization_policy:weaken.
+      x-pandokos-permission: pseudonymization_policy:write
+      responses:
+        "204": {$ref: '#/components/responses/Deleted'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/policies/{policy}/content:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/PseudonymizationPolicy'}
+    get:
+      operationId: getPolicyContent
+      tags: [pseudonymization]
+      summary: Read the patterns, terms and allow list of a policy
+      x-pandokos-permission: pseudonymization_policy:write
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationPolicyContent'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/bindings:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listPolicyBindings
+      tags: [pseudonymization]
+      summary: List the service accounts that have a binding, by ID
+      x-pandokos-permission: pseudonymization_policy:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationBindingList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/accounts/{service_account}:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/ServiceAccount'}
+    get:
+      operationId: getAccountPolicy
+      tags: [pseudonymization]
+      summary: Read the binding of a service account and the policy that applies to it
+      x-pandokos-permission: pseudonymization_policy:read
+      responses:
+        "200": {$ref: '#/components/responses/AccountPolicy'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+    put:
+      operationId: setAccountPolicy
+      tags: [pseudonymization]
+      summary: Bind a service account to a policy or exempt it
+      description: >-
+        Exactly one of policy and exempt true. A change that protects less also needs pseudonymization_policy:weaken.
+      x-pandokos-permission: pseudonymization_policy:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountPolicyRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/AccountPolicy'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+    delete:
+      operationId: clearAccountPolicy
+      tags: [pseudonymization]
+      summary: Clear the binding of a service account, which follows the default again
+      description: >-
+        A change that protects less also needs pseudonymization_policy:weaken.
+      x-pandokos-permission: pseudonymization_policy:write
+      responses:
+        "204": {$ref: '#/components/responses/Deleted'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
 components:
   securitySchemes:
     key:
@@ -6682,6 +6854,12 @@ components:
       required: true
       description: Service account ID.
       schema: {$ref: '#/components/schemas/ID'}
+    PseudonymizationPolicy:
+      name: policy
+      in: path
+      required: true
+      description: Name of a policy of pseudonymization.
+      schema: {$ref: '#/components/schemas/Name'}
     AccountRef:
       name: service_account
       in: path
@@ -7753,8 +7931,33 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/PseudonymizationSettings'}
+    PseudonymizationPolicy:
+      description: 'The policy, without its content.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PseudonymizationPolicy'}
+    PseudonymizationPolicyList:
+      description: 'A page of policies.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PseudonymizationPolicyList'}
+    PseudonymizationPolicyContent:
+      description: 'The content of the policy.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PseudonymizationPolicyContent'}
+    PseudonymizationBindingList:
+      description: 'A page of bindings.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PseudonymizationBindingList'}
+    AccountPolicy:
+      description: 'The binding of the account and what applies to it.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AccountPolicy'}
     PseudonymizationConflict:
-      description: 'The state does not allow the operation. Codes: upgrade_pending, scope_retired, scope_limit_reached, tenant_scope_limit_reached, tokens_not_restored, recognizer_not_configured, invalid_state.'
+      description: 'The state does not allow the operation. Codes: upgrade_pending, scope_retired, scope_limit_reached, tenant_scope_limit_reached, tokens_not_restored, recognizer_not_configured, invalid_state, policy_in_use, policy_limit_reached, policy_unusable.'
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
@@ -11040,6 +11243,115 @@ components:
     PseudonymizationDetect: {type: string, enum: [all, known]}
     PseudonymizationRestoreMode: {type: string, enum: [normalized, exact]}
     PseudonymizationKind: {type: string, enum: [name, address, email, phone, tax_code, iban, card, vat, text, other]}
+    PseudonymizationPolicyKind: {type: string, enum: [email, phone, tax_code, iban, card, vat, name, address]}
+    PseudonymizationOrdinaryWords: {type: string, enum: [second_sign, always]}
+    PseudonymizationLabels: {type: string, enum: [en, it]}
+    PseudonymizationUnreadable: {type: string, enum: [refuse, allow]}
+    PseudonymizationBindingKind: {type: string, enum: [policy, exempt, none]}
+    PseudonymizationPolicySource: {type: string, enum: [binding, default, exempt, none]}
+    PseudonymizationPattern:
+      type: object
+      additionalProperties: false
+      required: [label, expression]
+      properties:
+        label: {type: string, description: '2 to 16 capital letters, not reserved. It must hold no personal data.'}
+        expression: {type: string, description: 'An RE2 expression with every repetition bounded.'}
+    PseudonymizationTerms:
+      type: object
+      additionalProperties: false
+      required: [label, values]
+      properties:
+        label: {type: string, description: '2 to 16 capital letters, not reserved. It must hold no personal data.'}
+        values: {type: array, items: {type: string}}
+    PseudonymizationPolicy:
+      type: object
+      additionalProperties: false
+      required: [name, description, default, kinds, ordinary_words, labels, unreadable, exempt_models, pattern_count, term_count, allow_count, content_lost, version, bound_accounts, created_at, updated_at]
+      properties:
+        name: {type: string}
+        description: {type: string}
+        default: {type: boolean}
+        kinds: {type: array, items: {$ref: '#/components/schemas/PseudonymizationPolicyKind'}}
+        ordinary_words: {$ref: '#/components/schemas/PseudonymizationOrdinaryWords'}
+        labels: {$ref: '#/components/schemas/PseudonymizationLabels'}
+        unreadable: {$ref: '#/components/schemas/PseudonymizationUnreadable'}
+        exempt_models: {type: array, items: {$ref: '#/components/schemas/ModelRef'}}
+        pattern_count: {type: integer}
+        term_count: {type: integer}
+        allow_count: {type: integer}
+        content_lost: {type: boolean, description: 'The content was lost with a key: the policy refuses its calls until it is written again.'}
+        version: {type: integer, format: int64}
+        bound_accounts: {type: integer}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    PseudonymizationPolicyRequest:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      properties:
+        description: {type: string, description: 'At most 500 characters. It must hold no personal data.'}
+        default: {type: boolean}
+        kinds: {type: array, items: {$ref: '#/components/schemas/PseudonymizationPolicyKind'}, description: 'Left out means all of them; an empty list means none. address needs name.'}
+        ordinary_words: {$ref: '#/components/schemas/PseudonymizationOrdinaryWords'}
+        labels: {$ref: '#/components/schemas/PseudonymizationLabels'}
+        unreadable: {$ref: '#/components/schemas/PseudonymizationUnreadable'}
+        exempt_models: {type: array, items: {$ref: '#/components/schemas/ModelRef'}}
+        patterns: {type: array, items: {$ref: '#/components/schemas/PseudonymizationPattern'}}
+        terms: {type: array, items: {$ref: '#/components/schemas/PseudonymizationTerms'}}
+        allow: {type: array, items: {type: string}}
+    PseudonymizationPolicyContent:
+      type: object
+      additionalProperties: false
+      required: [patterns, terms, allow]
+      properties:
+        patterns: {type: array, items: {$ref: '#/components/schemas/PseudonymizationPattern'}}
+        terms: {type: array, items: {$ref: '#/components/schemas/PseudonymizationTerms'}}
+        allow: {type: array, items: {type: string}}
+    PseudonymizationPolicyList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PseudonymizationPolicy'}}
+        next_cursor: {type: string}
+    PseudonymizationBinding:
+      type: object
+      additionalProperties: false
+      required: [service_account, name, exempt, updated_at]
+      properties:
+        service_account: {$ref: '#/components/schemas/ID'}
+        name: {type: string}
+        policy: {type: string, description: Absent for an exempt account.}
+        exempt: {type: boolean}
+        updated_at: {type: string, format: date-time}
+    PseudonymizationBindingList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PseudonymizationBinding'}}
+        next_cursor: {type: string}
+    PseudonymizationAppliedPolicy:
+      type: object
+      additionalProperties: false
+      required: [source]
+      properties:
+        source: {$ref: '#/components/schemas/PseudonymizationPolicySource'}
+        policy: {type: string, description: Absent when no policy applies.}
+    AccountPolicy:
+      type: object
+      additionalProperties: false
+      required: [binding, applies]
+      properties:
+        binding: {$ref: '#/components/schemas/PseudonymizationBindingKind'}
+        policy: {type: string, description: The policy the account is bound to.}
+        applies: {$ref: '#/components/schemas/PseudonymizationAppliedPolicy'}
+    AccountPolicyRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        policy: {$ref: '#/components/schemas/Name'}
+        exempt: {type: boolean}
     ProtectText:
       type: object
       additionalProperties: false
@@ -11080,7 +11392,7 @@ components:
     ProtectResponse:
       type: object
       additionalProperties: false
-      required: [scope, texts, counts, similar_words, unknown_tokens, ordinary_left]
+      required: [scope, texts, counts, similar_words, unknown_tokens, ordinary_left, allowed]
       properties:
         scope: {type: string}
         texts: {type: array, items: {$ref: '#/components/schemas/ProtectedText'}}
@@ -11088,6 +11400,8 @@ components:
         similar_words: {type: array, items: {$ref: '#/components/schemas/SimilarWord'}}
         unknown_tokens: {type: array, items: {type: string}}
         ordinary_left: {type: integer}
+        policy: {type: string, description: Name of the policy applied; absent when none applies.}
+        allowed: {type: integer, description: Values that the allow list of the policy left in clear.}
     RestoreRequest:
       type: object
       additionalProperties: false

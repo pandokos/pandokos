@@ -132,8 +132,8 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `pseudonymization:protect` | tenant | - | Protecting texts, checking the tokens in them, registering and removing people | `checkTexts`, `protectTexts`, `registerPeople`, `removePeople` | `owner`, `tenant-admin`, `pseudonymization-user` |
 | `pseudonymization:restore` | tenant | - | Restoring the personal values behind the tokens in texts | `restoreTexts` | `owner`, `tenant-admin` |
 | `pseudonymization:manage` | tenant | - | Erasing values and people, retiring, reading and configuring scopes, and the settings of pseudonymization | `configureScope`, `describeScope`, `eraseValues`, `getPseudonymizationSettings`, `listScopes`, `retireScope`, `updatePseudonymizationSettings` | `owner`, `tenant-admin` |
-| `pseudonymization_policy:read` | tenant | - | Reading the policies of pseudonymization, without their content, and which account follows which | - | `owner`, `tenant-admin`, `auditor`, `read-only` |
-| `pseudonymization_policy:write` | tenant | - | Writing and deleting policies of pseudonymization and their bindings where nothing is weakened, and reading a content | - | `owner`, `tenant-admin` |
+| `pseudonymization_policy:read` | tenant | - | Reading the policies of pseudonymization, without their content, and which account follows which | `getAccountPolicy`, `getPolicy`, `listPolicies`, `listPolicyBindings` | `owner`, `tenant-admin`, `auditor`, `read-only` |
+| `pseudonymization_policy:write` | tenant | - | Writing and deleting policies of pseudonymization and their bindings where nothing is weakened, and reading a content | `clearAccountPolicy`, `deletePolicy`, `getPolicyContent`, `putPolicy`, `setAccountPolicy` | `owner`, `tenant-admin` |
 | `pseudonymization_policy:weaken` | tenant | - | With the permission to write, changes that lower or remove a protection of pseudonymization | - | `owner`, `tenant-admin` |
 
 ## Built-in roles
