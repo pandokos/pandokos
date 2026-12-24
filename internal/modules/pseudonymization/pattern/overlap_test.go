@@ -29,6 +29,37 @@ func TestChanceNumbers(t *testing.T) {
 	table(t, canon.VAT, []writing{{"10/05/2023 23456780016", "23456780016"}, {"23456780016 10.30", "23456780016"}})
 }
 
+// TestReplacedWhole is T-1976: a value glued to an address leaves nothing of itself in clear.
+func TestReplacedWhole(t *testing.T) {
+	const address = "mario@example.com"
+	for i, text := range []string{
+		"IT18 X999 9900 0000 0000 0000 123'" + address,
+		"IT18 X999 9900 0000 0000 0000 123." + address,
+		"IT18 X999 9900 0000 0000 0000 123-" + address,
+		"RSS MRA 80A01 A000C'x@example.it",
+		"347 1234567'" + address,
+		"(080) 5931359*" + address,
+	} {
+		covered := coveredBy(text)
+		for at, c := range text {
+			if (unicode.IsLetter(c) || unicode.IsDigit(c)) && !covered[at] {
+				t.Errorf("row %d: a character is left in clear at %d; %v", i, at, spansOfAll(text))
+				break
+			}
+		}
+	}
+}
+
+func coveredBy(text string) []bool {
+	covered := make([]bool, len(text))
+	for _, m := range pattern.Find(text, 0, len(text), pattern.All) {
+		for i := m.Start; i < m.End; i++ {
+			covered[i] = true
+		}
+	}
+	return covered
+}
+
 func spansOfAll(text string) [][2]int {
 	var out [][2]int
 	for _, m := range pattern.Find(text, 0, len(text), pattern.All) {
@@ -64,7 +95,7 @@ func neighbours(r *rand.Rand) string {
 		func() string { return digits(1 + r.IntN(5)) },
 		func() string { return []string{"tel", "p.iva", "euro", "n.", "ord"}[r.IntN(5)] },
 	}
-	separators := []string{" ", " ", " ", "-", ".", "/", ", ", "", "\n", " +"}
+	separators := []string{" ", " ", " ", "-", ".", "/", ", ", "", "\n", " +", "'", "*", "_", "#", "(", ") "}
 	var b strings.Builder
 	for i := range 2 + r.IntN(5) {
 		if i > 0 {
@@ -75,35 +106,27 @@ func neighbours(r *rand.Rand) string {
 	return b.String()
 }
 
-// TestNothingLostToAnOverlap is T-1976: what a kind takes and then loses to another stays in clear nowhere, but for
-// less than four digits.
+// TestNothingLostToAnOverlap is T-1976: every letter and digit of what a kind takes and then loses to another is
+// replaced all the same.
 func TestNothingLostToAnOverlap(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // the texts of a test
 	failures := 0
 	for n := range 200_000 {
 		text := neighbours(r)
-		covered := make([]bool, len(text))
-		for _, m := range pattern.Find(text, 0, len(text), pattern.All) {
-			for i := m.Start; i < m.End; i++ {
-				covered[i] = true
-			}
-		}
+		covered := coveredBy(text)
 		for _, c := range pattern.Candidates(text) {
-			left := 0
-			for i := c.Start; i < c.End; i++ {
-				if !covered[i] && unicode.IsDigit(rune(text[i])) {
-					left++
+			at := strings.IndexFunc(text[c.Start:c.End], func(x rune) bool { return unicode.IsLetter(x) || unicode.IsDigit(x) })
+			for i, x := range text[c.Start:c.End] {
+				if at >= 0 && (unicode.IsLetter(x) || unicode.IsDigit(x)) && !covered[c.Start+i] {
+					if failures++; failures < 4 {
+						t.Errorf("text %d: a character of a %s is left in clear", n, c.Kind)
+					}
+					at = -1
 				}
-			}
-			if left >= 4 {
-				if failures++; failures < 4 {
-					t.Errorf("text %d: %d digits of a %s are left in clear", n, left, c.Kind)
-				}
-				break
 			}
 		}
 	}
 	if failures > 0 {
-		t.Errorf("%d texts with digits left in clear", failures)
+		t.Errorf("%d matches with characters left in clear", failures)
 	}
 }

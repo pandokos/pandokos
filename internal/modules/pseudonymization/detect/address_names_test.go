@@ -59,3 +59,35 @@ func TestNamesInAnAddress(t *testing.T) {
 }
 
 func words(s string) []string { return canon.Words(s) }
+
+// TestNamesBesideAnEscape is T-1976: under a policy of names alone a street after a written line break is left as
+// after a real one, and a word for a street that begins no address hides no name.
+func TestNamesBesideAnEscape(t *testing.T) {
+	r := ruled(t, []canon.Kind{canon.Name})
+	replaced := func(text string) []string {
+		view, found, _ := under(t, r, holding(), text, nil)
+		var out []string
+		for _, f := range found {
+			out = append(out, view.Text()[f.Start:f.End])
+		}
+		return out
+	}
+	for i, row := range []struct{ text, want string }{
+		{"Mario Rossi\nvia Belsito 12", "Mario Rossi"},
+		{`Mario Rossi\nvia Belsito 12`, "Mario Rossi"},
+		{`Mario Rossi\r\nvia Belsito 12`, "Mario Rossi"},
+		{`Mario Rossi\\nvia Belsito 12`, "Mario Rossi"},
+		{`riga\tvia Mario Rossi 12`, ""},
+		{`Nicola\nvia Mario Rossi 12`, "Nicola"},
+		{`Nicola\\nvia Mario Rossi 12`, "Nicola"},
+		{`{"a":"Nicola\nvia Mario Rossi 12"}`, "Nicola"},
+		{`{"a":"Mario Rossi\nvia Belsito 12"}`, "Mario Rossi"},
+		{`{"a":"Mario Rossi\\nvia Belsito 12"}`, "Mario Rossi"},
+		{"risposta via email Mario Rossi", "Mario Rossi"},
+		{"va via domani Mario Rossi", "Mario Rossi"},
+	} {
+		if got := replaced(row.text); !slices.Equal(got, words(row.want)) {
+			t.Errorf("row %d: %d findings, want %d", i, len(got), len(words(row.want)))
+		}
+	}
+}

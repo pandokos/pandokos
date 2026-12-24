@@ -126,38 +126,36 @@ func TestEmailDomain(t *testing.T) {
 	}
 }
 
-// TestEmailLocal is T-1976: the local part takes the other characters of RFC 5322 between two ordinary ones, and no
-// delimiter around an address; = / ? & | { } are not taken at all.
+// TestEmailLocal is T-1976: of the other characters of RFC 5322 the local part takes the apostrophe alone, straight
+// or typographic, and only after a short piece of letters, as in an Italian surname.
 func TestEmailLocal(t *testing.T) {
 	const v = "mario@example.com"
 	var rows []writing
-	for _, c := range "!#$'*^`~" {
-		s := "a" + string(c) + "b@example.com"
-		rows = append(rows, writing{s, s},
-			writing{string(c) + v, v},
-			writing{"x " + string(c) + v + string(c), v},
-			writing{"a." + string(c) + " " + v, v},
-			writing{"ab" + string(c) + string(c) + "cd@example.com", "cd@example.com"})
+	for _, c := range "!#$*^`~=/?&|{}" {
+		rows = append(rows, writing{"ab" + string(c) + v, v}, writing{string(c) + v + string(c), v})
 	}
-	for _, c := range "=/?&|{}" {
-		rows = append(rows, writing{"ab" + string(c) + v, v})
+	for _, q := range []string{"'", "\u2019"} {
+		for _, s := range []string{"d@", "mario.d@", "dell@", "a_d@", "x-d@", "x+d@", "x%d@", "abcdef@"} {
+			s = strings.TrimSuffix(s, "@") + q + "angelo@example.com"
+			rows = append(rows, writing{s, s}, writing{q + s + q, s})
+		}
+		rows = append(rows,
+			writing{"abcdefg" + q + v, v},
+			writing{"456" + q + v, v},
+			writing{"a1" + q + v, v},
+			writing{"mario.456" + q + v, v},
+			writing{"vedi ..." + q + v + q, v},
+			writing{"d" + q + q + v, v},
+			writing{"l" + q + "indirizzo" + q + v, v},
+		)
 	}
 	table(t, canon.Email, append(rows,
-		writing{"d'angelo@example.com", "d'angelo@example.com"},
-		writing{"'d'angelo@example.com'", "d'angelo@example.com"},
-		// Nothing tells an apostrophe of the address from one of the words before: all is taken.
-		writing{"l'indirizzo'mario@example.com", "l'indirizzo'mario@example.com"},
-		writing{"l'indirizzo 'mario@example.com'", v},
+		writing{"citt\u00e0'x@example.com", "citt\u00e0'x@example.com"},
 		writing{"{" + v + "}", v},
-		writing{"'" + v + "'", v},
-		writing{"`" + v + "`", v},
-		writing{"*" + v + "*", v},
 		writing{"**" + v + "**", v},
-		writing{"vedi ...'" + v + "'", v},
 		writing{"-*" + v + "*", v},
 		writing{"key=" + v, v},
 		writing{"/" + v, v},
-		writing{"[" + v + "]", v},
 	))
 	// Two addresses beside a separator stay two.
 	two := []string{"email:a@example.com", "email:c@example.org"}
