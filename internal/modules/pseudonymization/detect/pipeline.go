@@ -30,8 +30,9 @@ const ModeKnown Mode = "known"
 // from the same score.
 const secondSign = .15
 
-// maxAddress is the most bytes of one value: an address is not put together from words beyond it.
-const maxAddress = 512
+// The most bytes of one value, and of one that has a label: package scope refuses a longer one. An address is not
+// put together past the first of the two.
+const maxValue, maxOtherValue = 512, 256
 
 // Spans are the answer of the recognizer for the texts of a call.
 type Spans struct {
@@ -98,7 +99,7 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 	out := make([][]scope.Found, len(views))
 	var report Report
 	for i, v := range views {
-		f := &finding{view: v, text: v.Text(), taken: make([]bool, len(v.Text()))}
+		f := &finding{view: v, text: v.Text(), taken: make([]bool, len(v.Text())), exact: known.Mode == canon.Exact}
 		f.regions()
 		f.tokens(near)
 		matches := wanted.in(f)
@@ -106,16 +107,29 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 		var scored []recognizer.Span
 		if spans.asked {
 			scored = spans.results[i].Spans
-			recognized = f.pieces(rules.Find(f.text, scored, p.Lists))
+			found := rules.Find(f.text, scored, p.Lists)
+			if !scanned.address {
+				found = slices.DeleteFunc(found, func(x rules.Finding) bool { return x.Kind == rules.Address })
+			}
+			recognized = f.pieces(found)
 		}
-		matches, left := p.signed(f, matches, recognized, scored)
-		f.claimAll(matches, recognized)
+		var left []piece
+		if !scanned.always {
+			matches, left = p.signed(f, matches, recognized, scored)
+		}
+		report.Allowed += f.claimAll(matches, scanned.views[i], recognized, scanned.allowKeys)
 		for _, m := range left {
 			if !slices.Contains(f.taken[m.start:m.end], true) {
 				report.OrdinaryLeft++
 			}
 		}
 		out[i] = f.done()
+		for stage, n := range f.stages {
+			if report.Stages == nil {
+				report.Stages = map[string]int{}
+			}
+			report.Stages[stage] += n
+		}
 	}
 	return out, report
 }
@@ -134,6 +148,8 @@ type piece struct {
 	label      string
 	rank       int  // between two values of one span the lower one wins
 	part       bool // a part of a value: never looked for again
+	stage      string
+	written    string // how the value is stored, when not as the text writes it
 }
 
 // finding is the search of one view.
@@ -143,6 +159,9 @@ type finding struct {
 	parts []region
 	taken []bool // the bytes already given to a finding
 	found []scope.Found
+	// exact says that the scope restores a value as the text wrote it.
+	exact  bool
+	stages map[string]int // the findings of each stage
 }
 
 func (f *finding) regions() {
@@ -196,7 +215,7 @@ func (f *finding) pieces(found []rules.Finding) []piece {
 			start, end = hyphenated(f.text, max(start, low), end, low)
 		}
 		if last != nil && last.kind == kind && f.joins(*last, start) {
-			if kind == canon.Name || end-last.start <= maxAddress {
+			if kind == canon.Name || end-last.start <= maxValue {
 				last.end = end
 				continue
 			}
@@ -331,31 +350,24 @@ func union(spans []recognizer.Span) [][2]int {
 	return out
 }
 
-// claimAll gives the bytes to the known values and to what was recognized. A finding that contains another takes
-// it whole. Of two that overlap, the earlier step keeps its span and what is left of the other is a part: the
-// values that are no name words come first, the longest first, then the name words, then the recognized.
-func (f *finding) claimAll(matches, recognized []piece) {
+// claimAll gives the bytes to what the stages found, and says how many values the allow list left. A finding that
+// contains another takes it whole. Of two that overlap, the earlier stage keeps its span and what is left of the
+// other is a part: the known values that are no name words come first, the longest first, then the known name words,
+// the checked patterns, the custom ones, the terms and the recognized.
+func (f *finding) claimAll(matches []piece, scanned scannedView, recognized []piece,
+	keys map[canon.Kind]map[string]bool) int {
 	// Of two known values of one span, one stays.
 	slices.SortFunc(matches, func(a, b piece) int {
 		return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(b.end, a.end), cmp.Compare(a.rank, b.rank))
 	})
 	whole := matches[:0]
-	reach, r := 0, 0 // the end of the furthest match so far; the first recognized piece that ends after the start
+	reach := 0 // the end of the furthest match so far
 	for _, m := range matches {
 		if m.end <= reach {
 			continue
 		}
 		reach = m.end
-		// The recognized pieces do not overlap: one alone can hold this match.
-		for r < len(recognized) && recognized[r].end <= m.start {
-			r++
-		}
-		if r < len(recognized) {
-			x := recognized[r]
-			if x.start <= m.start && m.end <= x.end && x.end-x.start > m.end-m.start {
-				continue
-			}
-		}
+		m.stage = stageKnown
 		whole = append(whole, m)
 	}
 	name := func(p piece) int {
@@ -367,10 +379,49 @@ func (f *finding) claimAll(matches, recognized []piece) {
 	slices.SortStableFunc(whole, func(a, b piece) int {
 		return cmp.Or(cmp.Compare(name(a), name(b)), cmp.Compare(b.end-b.start, a.end-a.start))
 	})
-	for _, list := range [][]piece{whole, recognized} {
+	for i := range recognized {
+		recognized[i].stage = stageRecognizer
+	}
+	// What Scan gave is used again: the lists are copied.
+	lists := [][]piece{whole, slices.Clone(scanned.patterns), slices.Clone(scanned.custom), slices.Clone(scanned.terms),
+		recognized}
+	var words []piece
+	if keys != nil { // there is an allow list
+		words = nameWords(lists)
+	}
+	outermost(lists)
+	var values []value
+	if keys != nil {
+		values = f.permit(lists, words, scanned.allowed, keys)
+	}
+	for _, list := range lists {
 		for _, p := range list {
 			f.claim(p)
 		}
+	}
+	return f.count(values)
+}
+
+// outermost drops from the lists each piece that lies wholly inside a longer one of any of them.
+func outermost(lists [][]piece) {
+	var all [][2]int
+	for _, list := range lists {
+		for _, p := range list {
+			all = append(all, [2]int{p.start, p.end})
+		}
+	}
+	// A span comes after every span that holds it.
+	slices.SortFunc(all, func(a, b [2]int) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(b[1], a[1])) })
+	inner := map[[2]int]bool{}
+	reach := 0 // the end of the furthest span before this one
+	for _, s := range slices.Compact(all) {
+		if s[1] <= reach {
+			inner[s] = true
+		}
+		reach = max(reach, s[1])
+	}
+	for i, list := range lists {
+		lists[i] = slices.DeleteFunc(list, func(p piece) bool { return inner[[2]int{p.start, p.end}] })
 	}
 }
 
@@ -395,6 +446,7 @@ func (f *finding) claim(p piece) {
 			left := p
 			left.start, left.end = start, start+len(word)
 			left.part = p.kind != canon.Name && p.kind != canon.Text
+			left.written = "" // what is left of a value is stored as the text writes it
 			f.add(left)
 		}
 		i = j
@@ -406,8 +458,18 @@ func (f *finding) add(p piece) {
 		f.taken[i] = true
 	}
 	number := len(f.view.Leaves()) > 0 && f.regionOf(p.start).number
+	written := f.text[p.start:p.end]
+	if p.written != "" && !f.exact {
+		written = p.written
+	}
+	if p.stage != "" {
+		if f.stages == nil {
+			f.stages = map[string]int{}
+		}
+		f.stages[p.stage]++
+	}
 	f.found = append(f.found, scope.Found{
-		Start: p.start, End: p.end, Kind: p.kind, Label: p.label, Written: f.text[p.start:p.end], AsNumber: number, Part: p.part,
+		Start: p.start, End: p.end, Kind: p.kind, Label: p.label, Written: written, AsNumber: number, Part: p.part,
 	})
 }
 

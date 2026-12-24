@@ -219,7 +219,11 @@ func (c *protecting) value(view string, f Found, out []jsontext.Replacement) ([]
 	} else if token.Label(string(f.Kind), false, c.s.Options.Labels) == "" {
 		return nil, &Error{Code: codeBroken}
 	}
-	written := view[f.Start:f.End]
+	// A finding can say how its value is written: a term of a policy is stored as the policy writes it.
+	written := f.Written
+	if written == "" {
+		written = view[f.Start:f.End]
+	}
 	mode := c.s.Options.Restore
 	id := identity{kind: f.Kind, label: label, asNumber: f.AsNumber, part: f.Part, key: keyOf(f.Kind, mode, written)}
 	ref, ok := c.find(id)

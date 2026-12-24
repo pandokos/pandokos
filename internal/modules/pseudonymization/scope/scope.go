@@ -109,7 +109,8 @@ type Text struct {
 	Protected bool
 }
 
-// Found is a part of a view to be replaced. NameRun numbers the runs of name words of a text from 1, and is 0 for
+// Found is a part of a view to be replaced. Written is how its value is written, that of the view when empty; a
+// name word is always read from the view. NameRun numbers the runs of name words of a text from 1, and is 0 for
 // what is no name word; a token-shaped part has the kind "text".
 type Found struct {
 	Start, End int
