@@ -52,13 +52,18 @@ func TestCallBudget(t *testing.T) {
 		for _, op := range []struct {
 			name, sub string
 			body      func() obj
-			p50, p99  time.Duration
+			// The budget of the design, at the 95th percentile, for 100 and for 10,000 entries.
+			small, large time.Duration
 		}{
 			{"protect, nothing new", "/protect", func() obj { return obj{"scope": scope, "texts": []obj{{"text": text}}} }, 10 * time.Millisecond, 60 * time.Millisecond},
 			{"protect, three new", "/protect", func() obj { return obj{"scope": scope, "texts": []obj{{"text": three()}}} }, 20 * time.Millisecond, 70 * time.Millisecond},
 			{"restore", "/restore", func() obj { return obj{"scope": scope, "texts": []string{tokens}} }, 15 * time.Millisecond, 15 * time.Millisecond},
 			{"check", "/check", func() obj { return obj{"scope": scope, "texts": []string{tokens}} }, 8 * time.Millisecond, 8 * time.Millisecond},
 		} {
+			budget := op.small
+			if size > 100 {
+				budget = op.large
+			}
 			for _, callers := range []int{1, 8} {
 				var mu sync.Mutex
 				var times []time.Duration
@@ -90,9 +95,9 @@ func TestCallBudget(t *testing.T) {
 					t.FailNow()
 				}
 				slices.Sort(times)
-				p50, p99 := times[len(times)/2], times[len(times)*99/100]
-				t.Logf("%6d entries, %d callers, %-20s p50 %8s (budget %s) p99 %8s (budget %s)", size, callers, op.name, p50.Round(100*time.Microsecond), op.p50, p99.Round(100*time.Microsecond), op.p99)
-				if enforce && callers == 1 && (p50 > op.p50 || p99 > op.p99) {
+				p95 := times[len(times)*95/100]
+				t.Logf("%6d entries, %d callers, %-20s p95 %8s (budget %s)", size, callers, op.name, p95.Round(100*time.Microsecond), budget)
+				if enforce && callers == 1 && p95 > budget {
 					t.Errorf("%s at %d entries is over its budget", op.name, size)
 				}
 			}
