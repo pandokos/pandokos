@@ -1,6 +1,6 @@
 # 0107. The canary of personal values, and the vault in the export
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 
 The design of [sprint 16.5](../../planning/epics/16-pseudonymization/16.5-lifecycle-and-proof/sprint.md);
@@ -48,3 +48,7 @@ that can be imported (a second form of the vault to protect and to keep compatib
 - A tenant that wants to read its stored texts after it leaves restores them first, or exports the vault.
 - An export with the vault is as sensitive as the data it lists, and erasure does not reach it.
 - Core files and swap are not proved by the canary; a process killed in the middle of a stream writes no audit row.
+
+## History
+
+- 2026-12-24: accepted by the maintainer after review, for release v0.7.0. A process killed in the middle of a stream writes no audit row: accepted as a known limit.

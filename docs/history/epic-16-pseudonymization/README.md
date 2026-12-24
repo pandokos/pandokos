@@ -1,7 +1,6 @@
 # Epic 16 — Pseudonymization: record
 
-Completed 2026-12-24 for v0.7.0, which is **built and not released**: there is no tag and no release page yet (the
-[draft](../../releases/v0.7.0-draft.md) is current). Epic file as closed: [epic.md](epic.md). The designs and plans of
+Completed 2026-12-24, for v0.7.0 ([release page](../../releases/v0.7.0.md)). Epic file as closed: [epic.md](epic.md). The designs and plans of
 the five sprints are kept beside this file.
 
 ## Outcome
@@ -49,6 +48,7 @@ What differs from a design is the "As built" section of its
 | 2026-12-24 | **The values of the vault are in the tenant export only on request**, with a permission of its own, `pseudonymization:export`, held by `owner` and `tenant-admin` only |
 | 2026-12-24 | **The sentence that tells the model how to write the tokens** is approved; the application sends it ([integration guide](../../operations/pseudonymization-integration.md)) |
 | 2026-12-24 | **A token that the model writes without its brackets is restored** in every text of an answer, when the call issued it and the request does not hold it in that form |
+| 2026-12-24 | At the close of the epic: PSN-12 and the criteria of R7 are amended (target 95% for names, accepted at 90% or more at the lower end); PSN-10 is closed as built; a readable reasoning block is searched for what is known and is not treated as text (O-1 of 16.4), and the limit on audit, both accepted as known limits; ADR 0102 to 0107 are accepted |
 
 ## What was measured
 
@@ -103,7 +103,7 @@ recognizer), [0103](../../adr/0103-the-token-vault-scopes-tokens-per-word-the-re
 [0105](../../adr/0105-protection-inside-the-gateway-and-the-restoring-of-answers.md) (protection inside the gateway),
 [0106](../../adr/0106-the-text-of-protected-calls-over-otlp.md) (the export of the text) and
 [0107](../../adr/0107-the-canary-of-personal-values-and-the-vault-in-the-export.md) (the canary, and the vault in the
-export). **All six are proposed**: the maintainer accepts them at the final review.
+export). All six were accepted by the maintainer on 2026-12-24.
 
 ## Known limits
 
@@ -114,7 +114,7 @@ export). **All six are proposed**: the maintainer accepts them at the final revi
   metadata headers ([guide, section 16](../../operations/pseudonymization.md#16-what-the-provider-sees)).
 - After a `<` that starts a token and is not closed, tokens without their brackets within 120 bytes are left as they are,
   and are not reported.
-- A readable reasoning block is searched for what is known and is not treated as text (open point O-1 of 16.4).
+- A readable reasoning block is searched for what is known and is not treated as text (O-1 of 16.4; accepted as a limit on 2026-12-24).
 - Under `analyse: marked`, what is not marked leaves in clear, to the provider and to the export of the text.
 - A process killed in the middle of a stream has given restored values and written no audit row.
 - Core files and swap are not proved. Erasure deletes rows and is not cryptographic: a backup opens them until it
@@ -132,13 +132,6 @@ Not tried: the Go SDK of Anthropic, the arm64 image of the recognizer, its relea
 
 ## Maintainer actions
 
-- Run `make budget` on a quiet machine.
-- Amend the wording of PSN-12 and of the acceptance criteria of R7, or say in the release page that the requirement is
-  met in part; close the wording of PSN-10.
-- Accept ADR 0102 to 0107.
-- Name the reference server; make a release candidate; make the package `pandokos-recognizer` public after its first
-  push.
-- Write the review record of the threat model for v0.7; decide O-1 of 16.4 and the limit on audit.
-- Before the upgrade of an installation with custom roles that export a tenant, add `pseudonymization_policy:read`
-  ([upgrade notes](../../releases/v0.7.0-draft.md)).
-- Tag v0.7.0 and move `test/upgrade/PREVIOUS`.
+Those of the release are on its [page](../../releases/v0.7.0.md#maintainer-actions-outside-the-repository). Still open
+from the epic: run `make budget` on a quiet machine, name the reference server, make the package
+`pandokos-recognizer` public after its first push.

@@ -429,7 +429,7 @@ The minimum is PostgreSQL 16, and every major from 16 to the latest stable, 19, 
 ([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)): CI runs the whole suite on 16 and on 19 on
 every change, and on 17 and 18 every night and in each pull request that updates them. A move to a later major is the database's own procedure; the audit
 chains stay verifiable across it (the drill restores a dump of 16 into the latest major and verifies both; the
-[drill record](restore-drill-2026-12b.md) names the majors it ran on). The Compose reference deployment runs
+[drill record](restore-drill-2026-12c.md) names the majors it ran on). The Compose reference deployment runs
 PostgreSQL 19 from v0.4.0 (18 in v0.3, 16 before). **An installation made with an earlier reference must move its
 database before `docker compose up` with the new files**: from 18, the
 [procedure of the Compose guide](compose.md#moving-an-installation-from-postgresql-18-to-19); from 16, the

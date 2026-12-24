@@ -1,6 +1,6 @@
 # 0103. The token vault: scopes, tokens per word, the register and erasure
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-23
 
 Records decisions S-4, S-5, S-6, S-10 and S-12 of the accepted
@@ -116,3 +116,4 @@ a text that still holds their old tokens must not be restored under such a name 
 ## History
 
 - 2026-12-24: decision 8 amended by sprint 16.5, decided by the maintainer: the export of a tenant holds the values of the vault only on request ([ADR 0069](0069-tenant-data-export.md)), through `exportVaultValues` and its own permission, `pseudonymization:export`. A row of audit with tokens and counts is committed before the values of each piece leave.
+- 2026-12-24: accepted by the maintainer after review, for release v0.7.0.

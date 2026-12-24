@@ -1,6 +1,6 @@
 # 0105. Protection inside the gateway and the restoring of answers
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 
 Records decisions S-1, S-7, S-8, S-9 and S-14 of the accepted
@@ -94,3 +94,7 @@ in a day, and is refused if it cannot.
 - A retry to another provider, a response cache or idempotency keys, when the gateway gets one, must use the
   protected body.
 - The export of the text of protected calls is the second half of the sprint and has its own record.
+
+## History
+
+- 2026-12-24: accepted by the maintainer after review, for release v0.7.0. A readable reasoning block is searched for what is known and is not treated as text: accepted as a known limit.

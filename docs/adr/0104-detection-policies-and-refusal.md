@@ -1,6 +1,6 @@
 # 0104. Detection policies, the checked patterns and refusal
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 
 Records decisions S-2, S-3, S-6 and S-13 of the accepted
@@ -137,3 +137,7 @@ The maintainer decided O-8. It changes S-6 ("with the checksum where it exists")
 Measured on parts drawn again after the rule was written (section 10 of the design): 2,000 of 2,000 mistyped values
 covered for each of the two kinds; on 2,400 texts with no value, an IBAN found in 1 and a tax code in none. The
 corpus holds no foreign IBAN with a wrong check.
+
+## History
+
+- 2026-12-24: accepted by the maintainer after review, for release v0.7.0.

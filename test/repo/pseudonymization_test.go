@@ -428,7 +428,7 @@ func TestPseudonymizationPolicyDocumentsAreWritten(t *testing.T) {
 				t.Errorf("ADR %s does not link ADR 0104", from)
 			}
 		}
-		mentionsAll(t, "ADR 0104", read(t, "docs/adr/"+record), "Status: proposed", "O-8")
+		mentionsAll(t, "ADR 0104", read(t, "docs/adr/"+record), "Status: accepted", "O-8")
 	}
 	const where = "docs/operations/pseudonymization.md"
 	guide := strings.ReplaceAll(read(t, where), ",", "")

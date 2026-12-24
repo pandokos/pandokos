@@ -1,6 +1,6 @@
 # 0102. The recognizer: a second container, its contract, the model and how it was chosen
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-23
 
 Records decisions S-7 and S-11 of the accepted
@@ -136,3 +136,7 @@ labels for dates, times and ages do not count).
 
 No point of section 12 of the sprint design is unanswered. The size of the parts (O-8) was chosen on the figures of
 the closing of the sprint: 400 characters with 80 of overlap.
+
+## History
+
+- 2026-12-24: accepted by the maintainer after review, for release v0.7.0.

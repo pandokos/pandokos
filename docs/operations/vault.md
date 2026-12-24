@@ -92,7 +92,7 @@ If the key file is lost and no copy exists, the sealed secrets can never be open
 every tenant must re-enter its provider credentials and those of its connections, loses the values of its pseudonymization
 vault, and rotate the signing secret of each
 event destination, and every organization must write the client secrets of its applications again. Nothing else is lost. The recovery is run by the drill of the [backup guide](backup-and-restore.md)
-([record](restore-drill-2026-12b.md)).
+([record](restore-drill-2026-12c.md)).
 
 | Lost | Comes back | Cannot be recovered | The owner (tenant) must | The operator must |
 |---|---|---|---|---|

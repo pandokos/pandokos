@@ -1,6 +1,6 @@
 # 0106. The text of protected calls over OTLP
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 
 Records decision S-15 of the accepted
@@ -58,3 +58,7 @@ tokens, the text the provider saw can leave with less risk than the text the cal
 - A change of the setting takes effect at once with the database's notification, and **within 30 seconds** without it.
 - What is queued in a process that stops is sent while the shutdown allows it, and lost after.
 - A collector on a private address is the operator's choice, made for webhooks and the export together.
+
+## History
+
+- 2026-12-24: accepted by the maintainer after review, for release v0.7.0.
