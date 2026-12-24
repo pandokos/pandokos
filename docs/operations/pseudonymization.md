@@ -37,8 +37,9 @@ It does **not**:
   permission can name any scope;
 - **hide from an account that may protect whether a scope holds a value it can guess.** A value keeps its token, so a
   caller with `pseudonymization:protect` that sends guesses with `detect: known` learns which of them the scope already
-  holds and, with similar words on, which are one typing slip from a value it holds. It is told no value it did not
-  know. A call that only finds known values writes no audit row;
+  holds, and that call writes no audit row. With similar words on, a guess one typing slip from a declared or listed
+  name is confirmed only by a call that detects it as a name, which creates an entry and writes the audit row
+  `pseudonymization.similar_word`. It is told no value it did not know;
 - **keep a text safe on its way.** Requests and answers hold the texts in clear: use TLS;
 - **recognise a value inside an identifier**, such as a name in a file name ("rossi_mario.pdf").
 

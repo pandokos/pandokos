@@ -21,11 +21,13 @@ The review read the branch of the release at `f73c296`, which differs from the r
 by documents. The review changed no code of the product, so the closing commit is the reviewed one. The release pull
 request also holds what closes F-47 to F-50 and F-56, made after the review on the same day: a change of migration
 `0044`, which was not released, the preflight of an organization move, the script `deploy/postgres/recover-lost-kek.sql`,
-and cases added to tests. **Those changes were made after the review, by separate work, and were not reviewed again.**
+and cases added to tests. **Those changes were made after the review, by separate work.** The reviewer of the first part
+then read them once: F-47 to F-51 are closed with no new defect, and one sentence of the guide on F-46 was corrected. The
+sentences that close F-52, F-54 and F-55, and the test of F-56, were not read again by a reviewer.
 
 **Outcome.** No finding is high or medium. No path was found by which a tenant reaches the vault of another, a stored
 value is returned to an account that may not restore, or a protected call reaches a provider in clear after a failure.
-Eleven findings are low: four are fixed or have a test added (F-47 to F-50), one more asks for a test (F-56), four are
+Eleven findings are low: five are fixed or have a test added (F-47 to F-50, F-56), four are
 texts that said more or less than the code (F-51, F-53, F-54, F-55), and two are residuals accepted for the release, to be
 confirmed by the maintainer at the tag (F-46, F-52).
 
@@ -66,8 +68,9 @@ row; opening a test is a reading, not a run against a mutant. It is not a penetr
 ## Findings
 
 Decisions are `fixed`, `test added`, `wording`, `accepted`, `deferred` or `maintainer action`, as before. Separate work
-after the review, on the same day, closed F-47 to F-51 and F-53 to F-56 in the code, the tests and the guides. **That
-work was not reviewed again by the reviewers.** The rows of the model are the reviewers' own. The maintainer accepted the decisions of the epic on 2026-12-24; the two residuals
+after the review, on the same day, closed F-47 to F-51 and F-53 to F-56 in the code, the tests and the guides. The
+reviewer of the first part read what closes F-47 to F-51 and found it right; the rest was not read again. The rows of
+the model are the reviewers' own. The maintainer accepted the decisions of the epic on 2026-12-24; the two residuals
 that this review states for the first time (F-46, F-52) are accepted for the release and wait for the maintainer's
 confirmation at the tag.
 
@@ -83,7 +86,7 @@ confirmation at the tag.
 | F-53 | wording | The row TM-135 of the security model and the list "Sent in clear" of [protected calls](../operations/protected-calls.md) | - | - | Members that hold a word of the protocol are forwarded as written and are not read: `service_tier`, `truncation` and, of a location, `country` and `timezone`, while `city` and `region` are protected. The list of what is sent in clear did not name them. Read. Low |
 | F-54 | wording | The section "Protected model calls" and the row TM-141 of the security model | - | - | The model said "a token the caller typed comes back as typed". The code restores every token that the call issued, also where the caller typed the same token; only a token that the call did not issue comes back as written. Read; `psgateway.TestOnlyIssued` and `psgateway.TestSessionsDoNotShare` hold the half that was true. Low |
 | F-55 | wording | The row TM-143 of the security model and [protected calls](../operations/protected-calls.md) | - | - | A value restored into JSON that stands inside prose (a fenced block, or after words) is not escaped: a value with a quote breaks that JSON, and one with `","k":"v` adds a member for a caller that parses the block. Reproduced. An answer that is only a document, and the arguments of a tool, are restored as JSON. It is the design of sprint 16.4 and the value is the caller's own, so no boundary is crossed; no operator's document said it. Low |
-| F-56 | test added | TODO-RELEASE | - | - | No test held that an encoded answer (`Content-Encoding`) of a provider on a protected call is refused with `restoration_failed` and not passed on unrestored or half read. The control was found by reading `internal/modules/llmgateway/gateway/restore.go`. Low |
+| F-56 | test added | `gateway.TestEncodedAnswerOfAProtectedCall` | - | - | No test held that an encoded answer (`Content-Encoding`) of a provider on a protected call is refused with `restoration_failed` and not passed on unrestored or half read. The control was found by reading `internal/modules/llmgateway/gateway/restore.go`. Low |
 
 Observations that are not findings:
 
@@ -329,16 +332,15 @@ vault.
   [release page](../releases/v0.7.0.md), not read again here.
 - The reviewers ran no full suite. They ran throwaway tests of their own, each once, against PostgreSQL and Valkey of
   the test setup, with Go 1.27.5 and two CPUs, with the results the findings give.
-- `go test ./test/repo/` after the changes of this review, once: everything passed, the traceability of the model and
-  the rules of this record included, but two checks that wait for work not done yet: the row of F-56 names no test,
-  and the release page links the drill record `restore-drill-2026-12c.md`, which is written after its run.
-- What closes F-47 to F-50 was run by the work that made it, not by the reviewers.
+- `go test ./test/repo/` with this record, the test of F-56 and the drill record in place: everything passed, the
+  traceability of the model and the rules of this record included.
+- The tests of what closes F-47 to F-51 were run by the work that made it and again by the reviewer who read it.
 
 ## Not reviewed
 
 - Any independent review. Sprint 10.2 is the independent assessment.
-- **What closes F-47 to F-51 and F-53 to F-56**: written after the review, by separate work, and not read by the
-  reviewers.
+- **What closes F-52 and F-54 to F-56** (sentences of the guides and one test): written after the review, by separate
+  work, and not read again by the reviewers.
 - The suites that need a container, a cluster or the previous release were read, not run: `test/recognizer`,
   `test/compose`, `test/chart`, `test/drill`, `test/e2e`, `test/cells`, `test/upgrade`. The image of the recognizer was
   not built. No fuzz target was run. `test/wire` and `test/personal` were not run. `make budget` was not run.
