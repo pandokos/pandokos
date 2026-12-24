@@ -220,6 +220,17 @@ files and swap, the table of the recognizer, the guide for applications, ADR 010
 `test/personal/tables.go`, the release draft with its section "Open: maintainer". The epic file: the row of the
 open point on the export says "open: maintainer (16.5, O-1)", and nothing else changes.
 
+**Written by part E for `pseudonymization.md`**, which 16.4 was changing. Add to section 9, "What erasure does, and
+does not", as it is here:
+
+> - **The vault is not in the tenant export.** Texts that hold tokens can be read only while the tenant exists: restore
+>   them with `restoreTexts` before a deletion ([export guide](tenant-export.md)).
+> - **A restored backup undoes the erasures made after it.** Erase again, from the list that your application keeps of
+>   the erasures it asked for: the audit rows say when and in which scope, not who or what
+>   ([backup and restore guide](backup-and-restore.md#5-after-a-restore)).
+> - The key-encryption key version protects the values as it protects the credentials: a backup opens no value of the
+>   vault once the version that wrapped its data key is destroyed.
+
 ## Part L — Verification and the closing run (an agent that wrote none of the parts)
 
 - The table of R7 (§12), row by row: each test exists under its identifier and passes; each "open: maintainer"

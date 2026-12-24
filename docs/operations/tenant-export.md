@@ -14,7 +14,9 @@ which keeps the identifiers, the keys and the audit chain and is an operator's t
 
 The tenant runs it, with a key or a session that holds **every read permission** of the tenant (the
 `owner` role does), `connection:read`, `connection_call:read` and `pseudonymization_policy:read` among them, even when
-the tenant has no connection or no policy. It reads the administration API only, so it holds what the tenant may read and nothing
+the tenant has no connection or no policy. Of the built-in roles, `owner` and `tenant-admin` hold every read of an
+export. `auditor` holds the read of the two files of pseudonymization, but cannot make an export by itself: it holds
+neither `usage:read` nor `price_list:read`. It reads the administration API only, so it holds what the tenant may read and nothing
 else: no secret of a credential (VLT-04), no secret of a key, no password hash, no session token, nothing of
 another tenant. The platform cannot make the export for a tenant, because the platform reads no usage
 ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)), and a suspended tenant reads nothing (TEN-10): **take
@@ -68,6 +70,10 @@ in the export either: it can hold personal data, and it leaves with the declarat
 caller that may write policies ([declarative guide](declarative.md)). Use the command of the server's version: the
 command of v0.7 against a server of v0.6 fails, because `listPolicies` answers `404` and an export is whole or is not
 made.
+
+The audit log in `audit_events.ndjson` names tokens: the row of a declaration names the people declared by their tokens
+(`PERSON_1`), and the row of a restoration the tokens restored. It never holds a value. No other file of the export
+holds a token.
 
 ## 3. The schema
 
