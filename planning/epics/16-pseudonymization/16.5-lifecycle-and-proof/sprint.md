@@ -241,8 +241,8 @@ all written before the first backup. `assertRestored` (`assert_test.go:24-33`) g
    ("it is not cryptographic erasure", `pseudonymization.md:417-423`); the test holds the sentence to the
    product. **The operator must erase again, and the restored database cannot say what**: the audit rows of
    those erasures are restored away with everything else, and the module sends no event. The guide names the
-   two sources there are: the list the application keeps of the erasures it asked for, and the audit exports
-   kept outside the backup.
+   one source there is: the list the application keeps of the erasures it asked for. An audit export kept
+   outside the backup tells that an erasure happened, in which scope and how many entries, never of whom.
 3. **Deletion and a backup.** A restored backup holds the tenant's wrapped data key. So a value of a deleted
    tenant stops opening **only after the version of the key-encryption key of that time is destroyed** (VLT-11);
    before that the backup opens it, and the guide says so. T-2085 proves both halves if the drill can destroy a
@@ -568,7 +568,7 @@ An agent may run `BUDGET_FORCE=1 make budget` to see that the command works; **i
   policy is not either and leaves with the declarative export, which needs the permission to write policies;
   the command of v0.7 against a server of v0.6 fails (§9).
 - **The deletion of a tenant**: restore your texts before; after the grace period no token can be read.
-- **Retention, erasure and backups**: section 9 of the guide gains what §6.5 proves, with the two sources for
+- **Retention, erasure and backups**: section 9 of the guide gains what §6.5 proves, with the source for
   "erase again" and the sentence on the key version; the guide of backups gains its paragraph.
 - **Audit**: the limit of §6.6 (a process killed in the middle of a stream).
 - **The installation with and without the recognizer**: one table in the guide of the recognizer.
@@ -703,7 +703,7 @@ T-2082 and T-R192 are of 16.5c and not written; T-2097 and T-R191 are not used. 
 | ID | Kind | PR | What it proves |
 |---|---|---|---|
 | T-2076 | unit | a | The two kinds: names, files and orders unique in the binary; the generated schema has their definitions; no member of a line, at any depth, can hold a term, an expression, a value, a token or a scope name |
-| T-2077 | api | a | The export of a tenant with policies, bindings and a full vault: the two files with every policy and binding; the manifest counts them; **no file holds a planted value, term, token or scope name**; a key with `auditor` makes it; a key without `pseudonymization_policy:read` fails with the permission named |
+| T-2077 | api | a | The export of a tenant with policies, bindings and a full vault: the two files with every policy and binding; the manifest counts them; **no file holds a planted value, term or scope name, and no file but the audit log holds a token**; the two files need no permission of pseudonymization beyond what `auditor` holds; a key without `pseudonymization_policy:read` fails with the permission named |
 | T-2083 | e2e | a, b | **Deletion** (§6.3) |
 | T-2084 | cells | a, b | **The move** (§6.4) |
 | T-2085 | drill | a | **Restore**: the points of §6.5 |
@@ -719,6 +719,15 @@ T-2082 and T-R192 are of 16.5c and not written; T-2097 and T-R191 are not used. 
 | T-2095 | sdk | b | The TypeScript SDKs of both families |
 | T-2096 | unit | a, b | The live program without a key (§6.8) |
 | T-R190 | repo | a, b | Every row of the outputs has a collector, a control and a leak in a suite; every place Q and C has a planted value; the tables of the guide are those of `test/personal`; `test/live` is built by no CI job and reads a key only from the environment |
+
+**T-2077, corrected while building** (both accepted by the coordinator):
+
+- The first text said "a key with `auditor` makes it". `auditor` cannot make a tenant export at all: it holds neither
+  `usage:read` nor `price_list:read`, which the kernel's and the gateway's files need. The test makes the export with a
+  service account that holds `auditor` and a custom role with the other reads and no permission of pseudonymization.
+- The first text said that no file holds a token. The audit log does, by the design of 16.2: the row of a declaration
+  names the people by their tokens, and the row of a restoration the tokens restored. The test plants declarations only
+  and allows `PERSON_n` in the rows `pseudonymization.register` of `audit_events.ndjson`, and nowhere else.
 
 ### Changed tests of earlier sprints
 
@@ -822,3 +831,8 @@ Nothing is built.
 | The four arms of §6.8 | open: maintainer; not run | | |
 | B-1 to B-7 (§6.9) | open: maintainer; not run | | |
 | The wording of PSN-10 and PSN-12 | open: maintainer | | |
+
+### The drill (T-2085, T-2091)
+
+**TO BE FILLED from the work of part B4**: the results and the figures of the drill, and whether "after a deletion" of
+§6.5, point 3, was proved. Nothing of it is in the guides or in the release page yet.

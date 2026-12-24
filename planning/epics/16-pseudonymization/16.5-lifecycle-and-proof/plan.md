@@ -166,7 +166,7 @@ own. Part H5 adds the tests of 16.4 for B-7 if part G found that they assert.
 ## Part E — Documents of the first pull request
 
 The guide of the export (in C1). The guide of the deletion of a tenant: restore your texts before. The guide of
-backups: the vault, the key version, the two sources for "erase again". The draft of the release page: the two
+backups: the vault, the key version, the source for "erase again". The draft of the release page: the two
 files, the permission a custom export role needs, the vault not in the export. The edits of
 `pseudonymization.md` go to part K if 16.4a is not merged.
 
@@ -219,6 +219,17 @@ each case; calls; keeps each answer with the product's report; judges at the end
 files and swap, the table of the recognizer, the guide for applications, ADR 0107, the tables of the canary from
 `test/personal/tables.go`, the release draft with its section "Open: maintainer". The epic file: the row of the
 open point on the export says "open: maintainer (16.5, O-1)", and nothing else changes.
+
+**Written by part E for `pseudonymization.md`**, which 16.4 was changing. Add to section 9, "What erasure does, and
+does not", as it is here:
+
+> - **The vault is not in the tenant export.** Texts that hold tokens can be read only while the tenant exists: restore
+>   them with `restoreTexts` before a deletion ([export guide](tenant-export.md)).
+> - **A restored backup undoes the erasures made after it.** Erase again, from the list that your application keeps of
+>   the erasures it asked for: the audit rows say when and in which scope, not who or what
+>   ([backup and restore guide](backup-and-restore.md#5-after-a-restore)).
+> - The key-encryption key version protects the values as it protects the credentials: a backup opens no value of the
+>   vault once the version that wrapped its data key is destroyed.
 
 ## Part L — Verification and the closing run (an agent that wrote none of the parts)
 

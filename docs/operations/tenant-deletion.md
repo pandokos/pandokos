@@ -21,6 +21,9 @@ start with the kept records of a deleted tenant in its database ([cells guide](c
 2. **The tenant exports its data** with `pandokos tenant-export` ([export guide](tenant-export.md)). The
    platform cannot do it for the tenant: it reads no usage ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)).
    A tenant suspended for another reason is reactivated for the export.
+   **The vault is not in the export.** Texts that hold tokens of [pseudonymization](pseudonymization.md) can be read
+   only while the tenant exists: restore them with `restoreTexts` before a deletion. Do it before the request: a
+   suspended tenant restores nothing, and after the grace period no token can be read.
 3. **Request the deletion**, with a reason and the tenant's name as confirmation:
 
    ```
@@ -198,7 +201,9 @@ What the product can promise ([ADR 0068](../adr/0068-key-encryption-key-versions
    you accept that nothing can open it again, set `min_encryption_version` and trim it in the service. That
    is the operator's act too, Pandokos does not do it ([external key
    guide](external-key.md#8-erasure-in-backups)).
-5. **The price:** a backup taken before the rotation opens no credential once the old key is destroyed.
+5. **The price:** a backup taken before the rotation opens no credential and no value of the
+   [pseudonymization](pseudonymization.md) vault once the old key is destroyed. The same key version protects both, and
+   until it is destroyed a backup still opens the values of a deleted tenant.
    Everything else in it restores; the tenants' credentials are then revoked, and those of their connections removed,
    with `recover-lost-kek.sql`, and entered again. An operator who keeps the old key to keep old backups whole keeps the deleted tenants'
    credentials recoverable from them: choose explicitly.

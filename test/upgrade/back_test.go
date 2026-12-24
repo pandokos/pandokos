@@ -79,7 +79,8 @@ func TestGoingBackIsARestore(t *testing.T) {
 	// installation (the key file is not in any dump).
 	back := dbtest.New(t)
 	Restore(t, dump, back)
-	env := append(back.Env(t), "PANDOKOS_VAULT_KEK_LOCAL_KEY_FILE="+w.db.KEKFile(t), "PANDOKOS_LOG_LEVEL=info", "PANDOKOS_LIMITS_TIME_ZONE="+w.zone)
+	env := append(back.Env(t), "PANDOKOS_VAULT_KEK_LOCAL_KEY_FILE="+w.db.KEKFile(t), "PANDOKOS_LIMITS_TIME_ZONE="+w.zone)
+	env = append(env, instance.VerboseEnv()...)
 	old := w.inst.Bin
 	if code, out, errs := old.Run(t, env, "migrate", "status"); code != 0 || !strings.Contains(out, fmt.Sprintf("schema is at version %d;", prev)) {
 		t.Fatalf("migrate status of the restored database by the previous binary, want schema version %d: exit %d\n%s%s", prev, code, out, errs)

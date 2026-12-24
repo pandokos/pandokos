@@ -219,16 +219,15 @@ func (w *World) env(addr string, k keyConf) []string {
 	if grace == "" {
 		grace = "0s"
 	}
-	env := []string{
-		"PANDOKOS_LOG_LEVEL=info",
-		"PANDOKOS_DATABASE_ADDRESS=" + addr, "PANDOKOS_DATABASE_NAME=" + w.db, "PANDOKOS_DATABASE_TLS_MODE=disable",
+	env := append(instance.VerboseEnv(),
+		"PANDOKOS_DATABASE_ADDRESS="+addr, "PANDOKOS_DATABASE_NAME="+w.db, "PANDOKOS_DATABASE_TLS_MODE=disable",
 		"PANDOKOS_PRICING_IMPORT_AT_START=false",
-		"PANDOKOS_LIMITS_TIME_ZONE=" + w.zone,
+		"PANDOKOS_LIMITS_TIME_ZONE="+w.zone,
 		"PANDOKOS_EVENTS_RELAY_INTERVAL=100ms", "PANDOKOS_EVENTS_DELIVERY_TIMEOUT=1s", "PANDOKOS_EVENTS_DELIVERY_BACKOFF_MAX=5s",
 		"PANDOKOS_EVENTS_WEBHOOK_PRIVATE_HOSTS=localhost",
-		"PANDOKOS_TENANT_DELETION_GRACE_PERIOD=" + grace, "PANDOKOS_TENANT_DELETION_INTERVAL=10s",
+		"PANDOKOS_TENANT_DELETION_GRACE_PERIOD="+grace, "PANDOKOS_TENANT_DELETION_INTERVAL=10s",
 		"PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT=5s",
-	}
+	)
 	for _, r := range []string{"owner", "gateway", "admin", "worker"} {
 		up := strings.ToUpper(r)
 		env = append(env, "PANDOKOS_DATABASE_"+up+"_USER="+w.logins[r].User, "PANDOKOS_DATABASE_"+up+"_PASSWORD_FILE="+w.logins[r].PasswordFile)

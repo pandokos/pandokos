@@ -33,6 +33,12 @@ const (
 	Allowed Kind = "allowed" // a value of the allow list of a policy
 )
 
+// The names that are not personal and that only some outputs may hold.
+const (
+	ScopeName Kind = "scope name"
+	PersonID  Kind = "identifier of a person"
+)
+
 // Value is one invented personal value.
 type Value struct {
 	Kind Kind

@@ -47,6 +47,12 @@ restore reads must be in the archive before the server that wrote it is lost.
 A database backup holds only sealed secrets and wrapped data keys, so it cannot open anything; a key file holds
 nothing without the database. Keeping them apart is the point.
 
+The values of the [pseudonymization](pseudonymization.md) vault are sealed under the tenants' data keys, as the
+credentials are: a backup of the database holds them, and they open only with the key version that wraps the data key.
+The names of the scopes and the identifiers of declared people are never sealed: a backup holds them in clear. The
+tenant export does not hold the vault ([export guide](tenant-export.md)), so the backup of the database is its only
+copy.
+
 ## 2. What is not backed up, and why it does not matter
 
 - **Caches** (principals, credentials, data keys, catalogue, issuer keys): rebuilt from the database.
@@ -284,6 +290,14 @@ the person consents again (`pandokos connection consent`). `pandokos connection 
 tenant which ones. A provider that does not replace refresh tokens needs nothing: the renewal goes on. A consent revoked
 after the backup is stored again; if the provider honoured the revocation it refuses the token in the same way,
 otherwise revoke it again. The records of the calls made after the backup are missing.
+
+**Erasures of pseudonymization made after the backup are undone.** A person or a value erased since is in the restored
+database again, and its tokens restore again. **Erase it again.** The restored database cannot say what: the audit rows
+of those erasures are restored away with everything else, and the module sends no event. There are two sources, both
+outside the backup: the list that your application keeps of the erasures it asked for, and the exports of the audit log
+you kept ([audit guide](audit.md)). A row of an export says when an erasure was made, in which scope, by which kind of
+selector and how many entries and people it removed; it names neither the person nor the value. So only the
+application's list says what to erase: keep it.
 
 ## 6. The four cases of the key
 

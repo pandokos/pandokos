@@ -2,6 +2,7 @@ package personal
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 )
@@ -37,6 +38,7 @@ const (
 type Canary struct {
 	mu      sync.Mutex
 	planted []Value
+	allowed map[int][]Output // the rows that a restricted value may be in, by its index
 	rows    map[Output]*row
 }
 
@@ -59,6 +61,18 @@ func (c *Canary) Plant(values ...Value) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.planted = append(c.planted, values...)
+}
+
+// Restrict plants a value that may be in the outputs named and in no other, as the name of a scope may be in the
+// database.
+func (c *Canary) Restrict(v Value, in ...Output) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.allowed == nil {
+		c.allowed = map[int][]Output{}
+	}
+	c.allowed[len(c.planted)] = in
+	c.planted = append(c.planted, v)
 }
 
 // Planted are the values planted.
@@ -100,6 +114,20 @@ func (c *Canary) Leak(o Output, v Value) {
 	c.row(o).leaks = append(c.row(o).leaks, v)
 }
 
+// Largest gives the size and the source of the largest collected part.
+func (c *Canary) Largest() (size int, source string, data []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, r := range c.rows {
+		for _, p := range r.parts {
+			if len(p.data) > size {
+				size, source, data = len(p.data), p.source, p.data
+			}
+		}
+	}
+	return size, source, data
+}
+
 // WriteLeak is Leak for an output that no allowed way reaches: the test writes the value into the collected bytes,
 // encoded as the output encodes.
 func (c *Canary) WriteLeak(o Output, v Value, encoded []byte) {
@@ -134,7 +162,7 @@ func (c *Canary) Verify(rows ...Output) []string {
 		for _, p := range r.parts {
 			for _, h := range Search(p.data, values) {
 				got[h.Value] = true
-				if h.Value < len(c.planted) {
+				if h.Value < len(c.planted) && !slices.Contains(c.allowed[h.Value], o) {
 					problems = append(problems, fmt.Sprintf("output %d: planted value %d (%s) is in %s, read as %q",
 						o, h.Value, c.planted[h.Value].Kind, p.source, h.Path))
 				}
@@ -146,18 +174,24 @@ func (c *Canary) Verify(rows ...Output) []string {
 				if i >= len(r.controls) {
 					what = "planted leak"
 				}
-				problems = append(problems, fmt.Sprintf("output %d: a %s is not found", o, what))
+				problems = append(problems, fmt.Sprintf("output %d: %s %d is not found", o, what, i))
 			}
 		}
 	}
 	return problems
 }
 
-// Find describes the planted values that are in data, for a harness that scans an output as it comes. It quotes none.
+// Find describes the planted values that are in data, for a harness that scans an output as it comes. It quotes
+// none, and leaves the restricted values to Verify, which knows the row.
 func (c *Canary) Find(data []byte) []string {
-	planted := c.Planted()
+	c.mu.Lock()
+	planted, allowed := slices.Clone(c.planted), maps.Clone(c.allowed)
+	c.mu.Unlock()
 	var out []string
 	for _, h := range Search(data, planted) {
+		if _, restricted := allowed[h.Value]; restricted {
+			continue
+		}
 		out = append(out, fmt.Sprintf("personal value %d (%s), read as %q", h.Value, planted[h.Value].Kind, h.Path))
 	}
 	return out
