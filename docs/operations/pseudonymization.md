@@ -223,6 +223,12 @@ altered) and `nested` (inside documents deeper than four levels). A list holds e
 
 **Restore a text once.** A value can itself look like a token, if a user typed it.
 
+**The forms that are read.** A token may have spaces next to its brackets (`< NAME_2 >`). Name words may also stand
+together without their person (`<NAME_2 SURNAME_3>`, `<NOME_2 COGNOME_3>`), up to eight of them: some models write a
+person's token so. It is restored when every word is one of the tokens that can be restored, and listed as `unknown`
+otherwise. Pandokos never writes this form. A pair of brackets that holds a name word with anything else
+(`<NAME_2 PHONE_1>`) is no token: it stays as written and is listed as `near`.
+
 ### Check
 
 The same lists, without any value.

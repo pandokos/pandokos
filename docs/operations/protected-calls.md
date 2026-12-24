@@ -140,6 +140,9 @@ added chunk with `"choices": []` just before `[DONE]`. The official SDKs of Pyth
 streams; the Python helper `responses.stream()` does not show the member (read the events). The Anthropic Go SDK was
 not tried.
 
+Name words that a model writes in one pair of brackets without their person (`<NAME_2 SURNAME_3>`) are restored too,
+when the call issued every one of them ([the forms that are read](pseudonymization.md#restore)).
+
 **Not restored, by design:**
 
 - **reasoning** (`thinking`, `reasoning` items): you see tokens in it. It is sent back to the provider as it is;

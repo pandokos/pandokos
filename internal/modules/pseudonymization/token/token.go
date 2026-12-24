@@ -13,8 +13,9 @@ type Word struct {
 	Number int
 }
 
-// Token is a token. Person 0 is a plain token of one word; a person with no words is the token of a person alone,
-// which has the shape of a token and restores nothing.
+// Token is a token. Person 0 is a plain token of one word, or name words that stand together without their person,
+// a form that is read and never written; a person with no words is the token of a person alone, which has the shape
+// of a token and restores nothing.
 type Token struct {
 	Person int
 	Words  []Word
@@ -218,13 +219,16 @@ func bracketed(text string, start int) (Token, int, bool) {
 			return Token{}, 0, false
 		}
 		t.Words = []Word{w}
-		for len(t.Words) < MaxWords && i < len(s) && s[i] == ' ' {
-			next, end, ok := word(s, i+1)
-			if !ok {
-				break
-			}
-			t.Words, i = append(t.Words, next), end
+	}
+	// Behind a person any word goes on. Without one only name words stand together, which models write when they
+	// leave the person out.
+	named := t.Person == 0 && nameWord(first)
+	for (named || t.Person > 0 && len(t.Words) > 0) && len(t.Words) < MaxWords && i < len(s) && s[i] == ' ' {
+		next, end, ok := word(s, i+1)
+		if !ok || named && !nameWord(next) {
+			break
 		}
+		t.Words, i = append(t.Words, next), end
 	}
 	i = spaces(s, i)
 	if i >= len(s) || s[i] != '>' {
@@ -240,6 +244,9 @@ func asToken(w Word) Token {
 	}
 	return Token{Words: []Word{w}}
 }
+
+// nameWord reports whether a word is a first name or a surname, in any language.
+func nameWord(w Word) bool { return reserved[w.Label].kind == "name" }
 
 // word reads LABEL_NUMBER at i.
 func word(s string, i int) (Word, int, bool) {
