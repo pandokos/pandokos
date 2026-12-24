@@ -87,7 +87,7 @@ func TestNearMissesReported(t *testing.T) {
 	}
 }
 
-// The distinct near misses that are remembered have a bound: those past it are still counted, each time.
+// The tokens left that are remembered have a bound: those past it are still counted, each time.
 func TestNearMissesRememberedHaveABound(t *testing.T) {
 	s := joinedSession()
 	var text strings.Builder
@@ -101,5 +101,17 @@ func TestNearMissesRememberedHaveABound(t *testing.T) {
 	s.NewText(false, false).Whole("<name1> <name" + strconv.Itoa(maxTold+1) + "> <name" + strconv.Itoa(maxTold+1) + ">")
 	if r := s.Report(); r.Unknown != maxTold+102 || len(s.seen) != maxTold {
 		t.Errorf("again: %d unknown, %d remembered", r.Unknown, len(s.seen))
+	}
+}
+
+func TestUnknownTokensRememberedHaveABound(t *testing.T) {
+	s := joinedSession()
+	var text strings.Builder
+	for i := range maxTold + 100 {
+		text.WriteString("<NAME_" + strconv.Itoa(i+1000) + "> ")
+	}
+	s.NewText(false, false).Whole(text.String())
+	if r := s.Report(); r.Unknown != maxTold+100 || len(s.seen) != maxTold {
+		t.Errorf("%d unknown, %d remembered", r.Unknown, len(s.seen))
 	}
 }

@@ -23,16 +23,16 @@ const (
 	maxHeld = 1 << 20
 	// maxListed bounds the tokens left that a report names.
 	maxListed = 16
-	// maxTold bounds the distinct near misses that are told apart. They are any text of the model, so past this
-	// number a new one is counted each time it is written and nothing of it is kept.
+	// maxTold bounds the distinct tokens left, near misses included, that are told apart. The model can write any
+	// number of them, so past this one a new one is counted each time it is written and nothing of it is kept.
 	maxTold = 256
 )
 
 // errTooMuchHeld is the refusal to hold more of a document. It holds no text.
 var errTooMuchHeld = errors.New("psgateway: the documents of the call are too large to hold")
 
-// Report counts what one call protected and restored. A token counts once, however often the answer says it, and so
-// does a near miss, but past the first maxTold distinct ones. It holds tokens and never a value.
+// Report counts what one call protected and restored. A token counts once, however often the answer says it; one
+// that is left does so only among the first maxTold distinct ones. It holds tokens and never a value.
 type Report struct {
 	ValuesProtected     int
 	Restored            int      // tokens in brackets
@@ -131,7 +131,7 @@ func (s *Session) count(found token.Token, written string, o outcome) {
 		return
 	}
 	switch {
-	case o != altered:
+	case !left:
 		s.seen[string(key)] = true
 	case s.told < maxTold:
 		s.seen[string(key)] = true
