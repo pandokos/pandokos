@@ -4,9 +4,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/pandokos/pandokos/test/testutil"
 )
 
 // The corpus is written once, before the first run, and not changed after it: a change of a byte fails here.
@@ -135,27 +138,79 @@ func check(t *testing.T, c Case, part string) {
 	}
 }
 
+// The first sentence is the one of the first run, byte for byte; the second adds the form of a full name.
 func TestSentence(t *testing.T) {
+	added := map[string]struct{ after, text string }{
+		"it": {"dove al posto di N c'è un numero.", " Il nome completo di una persona ha la forma <PERSONA_N:NOME_N COGNOME_N>: " +
+			"copialo tutto intero. Se ti serve solo una parte, scrivi <NOME_N> o <COGNOME_N>, sempre con i segni < e >."},
+		"en": {"with a number in the place of N.", " The full name of a person has the form <PERSON_N:NAME_N SURNAME_N>: " +
+			"copy it whole. If you need only a part, write <NAME_N> or <SURNAME_N>, always with the signs < and >."},
+	}
+	guide, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "docs", "operations", "pseudonymization-integration.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, language := range []string{"it", "en"} {
-		s, err := Sentence(language)
+		first, err := Sentence(language, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
-		// An example with a number is a token, which the gateway replaces as a value that the caller typed.
-		if regexp.MustCompile(`_[0-9]`).MatchString(s) {
-			t.Errorf("%s: an example in the shape of a token: %q", language, s)
+		second, err := Sentence(language, 2)
+		if err != nil {
+			t.Fatal(err)
 		}
-		for _, want := range []string{"< ", " >", "&lt;", "&gt;", "_N>"} {
-			if !strings.Contains(s, want) {
-				t.Errorf("%s: no %q in %q", language, want, s)
+		before, after, _ := strings.Cut(first, added[language].after)
+		if want := before + added[language].after + added[language].text + after; second != want {
+			t.Errorf("%s: the second sentence is %q", language, second)
+		}
+		// The guide gives the sentence in use, as it is in the file.
+		if !strings.Contains(string(guide), "\n> "+second+"\n") {
+			t.Errorf("%s: the guide does not give the second sentence", language)
+		}
+		for _, s := range []string{first, second} {
+			// An example with a number is a token, which the gateway replaces as a value that the caller typed.
+			if regexp.MustCompile(`_[0-9]`).MatchString(s) || strings.ContainsAny(s, "\r\n") {
+				t.Errorf("%s: an example in the shape of a token, or two lines: %q", language, s)
 			}
 		}
-		if strings.ContainsAny(s, "\r\n") {
-			t.Errorf("%s: more than one line", language)
+	}
+	if _, err := Sentence("de", 1); err == nil {
+		t.Error("a language that the file does not have")
+	}
+	if _, err := Sentence("it", 3); err == nil {
+		t.Error("a sentence that there is not")
+	}
+}
+
+// Each corpus is asked with its own sentence, and the answers of the first run are found by their calls: their keys
+// are the ones that run had.
+func TestEachCorpusHasItsSentence(t *testing.T) {
+	keys := sha256.New()
+	for corpus, version := range map[string]int{"": 1, "2": 2} {
+		jobs, _, err := jobsOf(0, corpus)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sentence, err := Sentence("it", version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, j := range jobs {
+			system, err := j.system()
+			if err != nil || system != j.c.System+" "+sentence {
+				t.Fatalf("corpus %q, %s: %v %q", corpus, j.c.ID, err, system)
+			}
+			if corpus == "" {
+				body, err := j.body(j.history())
+				if err != nil {
+					t.Fatal(err)
+				}
+				keys.Write([]byte(jobs[i].key(body)))
+			}
 		}
 	}
-	if _, err := Sentence("de"); err == nil {
-		t.Error("a language that the file does not have")
+	if got := hex.EncodeToString(keys.Sum(nil)); got != "62ee96dbf6e25b6b9d92e33bd748008f377879c0943c24e76f895589673c89fc" {
+		t.Errorf("the calls of the first corpus changed: %s", got)
 	}
 }
 

@@ -212,3 +212,47 @@ func TestStoredAnswersAreJudgedAgainWithoutACall(t *testing.T) {
 		t.Errorf("the replay has no report of its own: %v", err)
 	}
 }
+
+// The caps are of the two runs together: a run of the second corpus keeps its own directory, counts what the first
+// one spent, and does not start without its ledger.
+func TestTheCapsHoldOverBothRuns(t *testing.T) {
+	root := t.TempDir()
+	env := map[string]string{"LIVE_CORPUS": "2", "ANTHROPIC_API_KEY": "key-" + strings.Repeat("a", 12),
+		"OPENAI_API_KEY": "key-" + strings.Repeat("o", 12), "PRICE_ANTHROPIC": "0.10 0.50", "PRICE_OPENAI": "0.10 0.50",
+		"CAP_ANTHROPIC": "5", "CAP_OPENAI": "3"}
+	s, err := settingsFrom(environment(env), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier := filepath.Join(root, "local", "live", "spend.jsonl")
+	if s.dir != filepath.Join(root, "local", "live2") || s.other != earlier {
+		t.Fatalf("%s %s", s.dir, s.other)
+	}
+	if _, err := newRun(s); err == nil || !strings.Contains(err.Error(), earlier) {
+		t.Fatalf("a second run without the ledger of the first: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(earlier), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(earlier, []byte(`{"provider":"anthropic","dollars":0.3171}`+"\n"+`{"provider":"openai","dollars":0.0962}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := newRun(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, o := r.ledgers[Anthropic].Spent(), r.ledgers[OpenAI].Spent(); a != 0.3171 || o != 0.0962 {
+		t.Errorf("spent before: %v %v", a, o)
+	}
+	// 2.95 dollars more would fit a cap of 3 alone.
+	if err := r.ledgers[OpenAI].Fits([]Planned{{BodyBytes: 2, OutputLimit: 5_900_000}}); !errors.Is(err, ErrOverCap) {
+		t.Errorf("over the two ledgers: %v", err)
+	}
+	r.close()
+	// The first run counts the second one too, once it has spent.
+	delete(env, "LIVE_CORPUS")
+	s, err = settingsFrom(environment(env), root)
+	if err != nil || s.dir != filepath.Dir(earlier) || s.other != filepath.Join(root, "local", "live2", "spend.jsonl") {
+		t.Fatalf("%s %s %v", s.dir, s.other, err)
+	}
+}

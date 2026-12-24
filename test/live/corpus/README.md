@@ -32,4 +32,5 @@ The command calls nobody. Python 3.13, standard library only. No seed from 2000 
 
 A line is one case: the system text and the messages with the real values, the tools, the people to declare in the
 scope before the call, the result of the search where there is one, and what a right answer holds. The sentence that
-tells the model how to write the tokens is not in the lines: it is in `../sentence.txt`.
+tells the model how to write the tokens is not in the lines: the first corpus is asked with `../sentence.txt`, the
+second with `../sentence2.txt`, which the integration guide gives.

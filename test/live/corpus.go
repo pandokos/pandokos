@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-//go:embed corpus/*.jsonl sentence.txt
+//go:embed corpus/*.jsonl sentence.txt sentence2.txt
 var files embed.FS
 
 // Name is one way of writing the name of a person.
@@ -100,12 +100,16 @@ func (c Case) MostCalls() int {
 	return max(1, len(c.Right.Calls))
 }
 
-// Sentence gives the sentence that tells a model how to write the tokens, "it" or "en". The application puts it in
-// its instructions; the gateway writes no text of its own into a request.
-func Sentence(language string) (string, error) {
-	b, err := files.ReadFile("sentence.txt")
+// sentences are the files of the sentence that tells a model how to write the tokens. The first is the one of the
+// first run, kept so that its answers can be judged again; the second is the one in use, which the guide gives.
+var sentences = map[int]string{1: "sentence.txt", 2: "sentence2.txt"}
+
+// Sentence gives a version of the sentence, "it" or "en". The application puts it in its instructions; the gateway
+// writes no text of its own into a request.
+func Sentence(language string, version int) (string, error) {
+	b, err := files.ReadFile(sentences[version])
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("no sentence %d", version)
 	}
 	for line := range strings.Lines(string(b)) {
 		if s, ok := strings.CutPrefix(line, language+": "); ok {

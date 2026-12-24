@@ -901,7 +901,11 @@ How the live measure differs from §6.8, as built:
   byte for byte, only the keys of the run are searched in them, and a changed answer of before is asked again.
 - **A 400 about one case** no longer stops its provider at once; the third does.
 - **`LIVE_REPLAY=1`** judges stored answers again without a call. **`LIVE_CORPUS=2`** chooses a second corpus of the
-  same size, seeds from 2100 on. The sentence for the model is unchanged.
+  same size, seeds from 2100 on.
+- **The sentence for the model, version 2**, approved by the maintainer on 2026-12-24, after the first run: version 1
+  did not show the form of a full name, `<PERSONA_N:NOME_N COGNOME_N>`, which the sentence of the experiments did. The
+  second run asks the second corpus with it, keeps its own directory (`local/live2`) and counts under the same caps
+  what the first spent (0.3171 dollars for Anthropic and 0.0962 for OpenAI).
 
 - **A run that stops is taken up again**, not run from the start: the answers kept in `local/live/answers.jsonl` are
   not asked again, so they are not paid twice. Each keeps the commit that received it; the report counts the answers

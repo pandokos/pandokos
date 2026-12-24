@@ -24,11 +24,12 @@ the recognizer.
 The model sees tokens such as `<NAME_1>`, and sometimes writes them differently. Add one of these sentences to your
 system prompt or instructions, in the language of your texts:
 
-> Alcuni dati del testo sono sostituiti da riferimenti fra i segni < e >, della forma <NOME_N> o <TELEFONO_N>, dove al posto di N c'è un numero. Quando nomini una persona o scrivi un suo dato usa i riferimenti, copiati esattamente, anche negli argomenti degli strumenti. I segni < e > fanno parte del riferimento: scrivili sempre, anche negli argomenti degli strumenti, e mai come &lt; e &gt;.
+> Alcuni dati del testo sono sostituiti da riferimenti fra i segni < e >, della forma <NOME_N> o <TELEFONO_N>, dove al posto di N c'è un numero. Il nome completo di una persona ha la forma <PERSONA_N:NOME_N COGNOME_N>: copialo tutto intero. Se ti serve solo una parte, scrivi <NOME_N> o <COGNOME_N>, sempre con i segni < e >. Quando nomini una persona o scrivi un suo dato usa i riferimenti, copiati esattamente, anche negli argomenti degli strumenti. I segni < e > fanno parte del riferimento: scrivili sempre, anche negli argomenti degli strumenti, e mai come &lt; e &gt;.
 
-> Some data in the text is replaced by references between the signs < and >, of the form <NAME_N> or <PHONE_N>, with a number in the place of N. When you name a person or write their data, use the references, copied exactly, in the arguments of tools too. The signs < and > are part of a reference: always write them, in the arguments of tools too, and never as &lt; and &gt;.
+> Some data in the text is replaced by references between the signs < and >, of the form <NAME_N> or <PHONE_N>, with a number in the place of N. The full name of a person has the form <PERSON_N:NAME_N SURNAME_N>: copy it whole. If you need only a part, write <NAME_N> or <SURNAME_N>, always with the signs < and >. When you name a person or write their data, use the references, copied exactly, in the arguments of tools too. The signs < and > are part of a reference: always write them, in the arguments of tools too, and never as &lt; and &gt;.
 
-How often a real model alters a token with this sentence is not measured on the product yet.
+How often a real model alters a token with these sentences is not measured on the product yet: the figures of a first run
+are of a shorter one, which did not show the form of a full name.
 
 ## 3. Mark a text, if your policy looks at marked parts only
 

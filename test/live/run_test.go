@@ -70,6 +70,7 @@ type settings struct {
 	parallel map[string]int
 	limits   map[string]Limits
 	corpus   string // "" is the first corpus, "2" the second
+	other    string // the ledger of the run of the other corpus, whose spending the caps count too
 	replay   bool   // judge the stored answers again and call nobody
 	alter    string // fake provider only: the case whose answers it alters
 }
@@ -140,6 +141,12 @@ func settingsFrom(env func(string) string, root string) (settings, error) {
 	default:
 		return s, errors.New(`LIVE_CORPUS is "1", the default, or "2"`)
 	}
+	// Each corpus has a directory of its own, and the caps hold over the ledgers of both.
+	first, second := s.dir, s.dir+"2"
+	if s.corpus == "2" {
+		first, second = second, first
+	}
+	s.dir, s.other = first, filepath.Join(second, "spend.jsonl")
 	var missing []string
 	for _, p := range providers {
 		key, price, limit := "", env("PRICE_"+p.variable), env("CAP_"+p.variable)
@@ -214,6 +221,7 @@ type job struct {
 	c        Case
 	protocol string
 	stream   bool
+	sentence int // the version of the sentence in the instructions; 0 is the first
 }
 
 // jobsOf spreads the cases of each arm over the operations of each model and over whole answers and streams. The
@@ -221,8 +229,13 @@ type job struct {
 func jobsOf(cases int, corpus ...string) ([]job, map[string]int, error) {
 	var out []job
 	total := map[string]int{} // cases of the whole corpus by arm
+	// The second corpus is asked with the second sentence.
+	suffix, sentence := strings.Join(corpus, ""), 1
+	if suffix == "2" {
+		sentence = 2
+	}
 	for _, p := range parts {
-		all, err := Cases(p.corpus + strings.Join(corpus, ""))
+		all, err := Cases(p.corpus + suffix)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -235,7 +248,7 @@ func jobsOf(cases int, corpus ...string) ([]job, map[string]int, error) {
 				continue
 			}
 			for _, t := range targets {
-				out = append(out, job{target: t, arm: p.arm, c: c, stream: n%2 == 1,
+				out = append(out, job{target: t, arm: p.arm, c: c, sentence: sentence, stream: n%2 == 1,
 					protocol: t.protocols[(n/2)%len(t.protocols)]})
 			}
 		}
@@ -244,7 +257,7 @@ func jobsOf(cases int, corpus ...string) ([]job, map[string]int, error) {
 }
 
 func (j job) system() (string, error) {
-	sentence, err := Sentence("it")
+	sentence, err := Sentence("it", max(1, j.sentence))
 	return j.c.System + " " + sentence, err
 }
 
@@ -437,6 +450,7 @@ type run struct {
 
 	pacers  map[string]*Pacer
 	locked  *os.File
+	also    *os.File // the lock of the directory of the other corpus
 	commit  string
 	content map[string]int // cases refused for their content by provider
 	earlier map[string]int // answers of an earlier run by the commit that received them
@@ -841,7 +855,12 @@ func (r *run) execute(jobs []job, total map[string]int) []Arm {
 }
 
 // close gives the directory back.
-func (r *run) close() { _ = r.locked.Close() }
+func (r *run) close() {
+	_ = r.locked.Close()
+	if r.also != nil {
+		_ = r.also.Close()
+	}
+}
 
 // commitNow names the code of this run; "+changes" says that the tree is not what was committed.
 func commitNow() string {
@@ -883,17 +902,41 @@ func newRun(s settings) (_ *run, err error) {
 			_ = locked.Close()
 		}
 	}()
+	// Two runs at once would not see each other's calls under way: the directory of the other one is taken too.
+	var also *os.File
+	if s.other != "" {
+		if _, err := os.Stat(filepath.Dir(s.other)); err == nil {
+			if also, err = lockDir(filepath.Dir(s.other)); err != nil {
+				_ = locked.Close()
+				return nil, err
+			}
+		}
+	}
+	defer func() {
+		if err != nil && also != nil {
+			_ = also.Close()
+		}
+	}()
 	answers, err := openStore(filepath.Join(s.dir, "answers.jsonl"))
 	if err != nil {
 		return nil, err
 	}
-	r := &run{settings: s, locked: locked, commit: commitNow(), answers: answers,
+	r := &run{settings: s, locked: locked, also: also, commit: commitNow(), answers: answers,
 		ledgers: map[string]*Ledger{}, pacers: map[string]*Pacer{}, client: &http.Client{Timeout: 5 * time.Minute},
 		waits:   []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second},
 		stopped: map[string]string{}, outcomes: map[string]int{}, earlier: map[string]int{}, content: map[string]int{}, arms: map[string]*Arm{}}
+	// The second run follows the first: without its ledger, what it spent would not be counted.
+	if _, err := os.Stat(s.other); err != nil && s.corpus == "2" && !s.fake && !s.replay {
+		return nil, fmt.Errorf("nothing is called: the ledger of the first run is not at %s, and the caps hold over both", s.other)
+	}
 	for _, p := range providers {
 		if r.ledgers[p.name], err = OpenLedger(filepath.Join(s.dir, "spend.jsonl"), p.name, s.caps[p.name], s.prices[p.name]); err != nil {
 			return nil, err
+		}
+		if s.other != "" {
+			if err := r.ledgers[p.name].CountToo(s.other); err != nil {
+				return nil, err
+			}
 		}
 		var clock Clock = wallClock{}
 		if s.fake {
@@ -1080,14 +1123,11 @@ func (r *run) start(t *testing.T, up *fakeprovider.Server) {
 	r.key = read(accountKey)
 }
 
-// reportName keeps the reports of the two corpora, and of a judgement without calls, apart.
+// reportName keeps the report of a judgement without calls apart from that of the run.
 func (s settings) reportName() string {
 	name := "report"
 	if s.replay {
 		name += "-replay"
-	}
-	if s.corpus != "" {
-		name += "-" + s.corpus
 	}
 	return name + ".md"
 }
