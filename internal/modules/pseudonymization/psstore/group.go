@@ -8,6 +8,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -288,7 +289,11 @@ func (s *Store) Group(ctx context.Context, t tenant.ID, names []string, settings
 			for i, id := range before {
 				ids[i] = uuidOf(id)
 			}
+			start := time.Now()
 			locked, err := q.LockScopes(ctx, ids)
+			if s.lockWait != nil {
+				s.lockWait(ctx, time.Since(start))
+			}
 			if err != nil {
 				return err
 			}

@@ -260,20 +260,22 @@ type instruments struct {
 	eventDur     metric.Float64Histogram
 	keyDur       metric.Float64Histogram
 
-	storeCalls, storeModes, storeGen, storeDeferred metric.Int64Counter
-	storeDur                                        metric.Float64Histogram
-	loadDur                                         metric.Float64Histogram
-	loadServed                                      metric.Int64Counter
-	cellRefusals                                    metric.Int64Counter
-	brokerDuration, brokerToken                     metric.Float64Histogram
-	brokerErrors, brokerEchoes, brokerConsents      metric.Int64Counter
-	brokerActive                                    metric.Int64UpDownCounter
-	upgradePending, installationDEK, identityLegacy metric.Int64Gauge
-	organizationKeysPending                         metric.Int64Gauge
-	legacyTokens, organizationEvents                metric.Int64Counter
-	recognizerRequests                              metric.Int64Counter
-	recognizerDur                                   metric.Float64Histogram
-	pseudonymizationRetained                        metric.Int64Counter
+	storeCalls, storeModes, storeGen, storeDeferred  metric.Int64Counter
+	storeDur                                         metric.Float64Histogram
+	loadDur                                          metric.Float64Histogram
+	loadServed                                       metric.Int64Counter
+	cellRefusals                                     metric.Int64Counter
+	brokerDuration, brokerToken                      metric.Float64Histogram
+	brokerErrors, brokerEchoes, brokerConsents       metric.Int64Counter
+	brokerActive                                     metric.Int64UpDownCounter
+	upgradePending, installationDEK, identityLegacy  metric.Int64Gauge
+	organizationKeysPending                          metric.Int64Gauge
+	legacyTokens, organizationEvents                 metric.Int64Counter
+	recognizerRequests                               metric.Int64Counter
+	recognizerDur                                    metric.Float64Histogram
+	pseudonymizationRequests, pseudonymizationValues metric.Int64Counter
+	pseudonymizationTokens, pseudonymizationRetained metric.Int64Counter
+	pseudonymizationDur, pseudonymizationLockWait    metric.Float64Histogram
 
 	mu   sync.RWMutex
 	sets map[setKey]metric.MeasurementOption // the options of the attribute sets seen, kept boxed once
@@ -321,6 +323,11 @@ func newInstruments(k *maker) *instruments {
 	in.brokerConsents = k.int64Counter(nameBrokerConsents)
 	in.recognizerRequests = k.int64Counter(nameRecognizerRequests)
 	in.recognizerDur = k.float64Histogram(nameRecognizerDuration)
+	in.pseudonymizationRequests = k.int64Counter(namePseudonymizationRequests)
+	in.pseudonymizationDur = k.float64Histogram(namePseudonymizationDuration)
+	in.pseudonymizationValues = k.int64Counter(namePseudonymizationValues)
+	in.pseudonymizationTokens = k.int64Counter(namePseudonymizationTokens)
+	in.pseudonymizationLockWait = k.float64Histogram(namePseudonymizationLockWait)
 	in.pseudonymizationRetained = k.int64Counter(namePseudonymizationRetained)
 	return in
 }

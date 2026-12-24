@@ -59,6 +59,11 @@ const (
 	nameRecognizerRequests = "pandokos.recognizer.requests"
 	nameRecognizerDuration = "pandokos.recognizer.duration"
 
+	namePseudonymizationRequests = "pandokos.pseudonymization.requests"
+	namePseudonymizationDuration = "pandokos.pseudonymization.duration"
+	namePseudonymizationValues   = "pandokos.pseudonymization.values"
+	namePseudonymizationTokens   = "pandokos.pseudonymization.tokens" //nolint:gosec // the name of an instrument
+	namePseudonymizationLockWait = "pandokos.pseudonymization.lock.wait"
 	namePseudonymizationRetained = "pandokos.pseudonymization.retention.entries"
 )
 
@@ -192,6 +197,11 @@ var catalogue = []InstrumentSpec{
 	spec(nameRecognizerRequests, "C", "{request}", "Requests to the recognizer, by how they ended.", AttrRecognizerOutcome),
 	spec(nameRecognizerDuration, "H", "s", "The time of one request to the recognizer, by how it ended.", AttrRecognizerOutcome),
 
+	spec(namePseudonymizationRequests, "C", "{request}", "Operations of the direct API of pseudonymization, by operation and outcome.", AttrPseudonymizationOperation, AttrPseudonymizationOutcome),
+	spec(namePseudonymizationDuration, "H", "s", "The time of one operation of the direct API of pseudonymization, by operation and outcome.", AttrPseudonymizationOperation, AttrPseudonymizationOutcome),
+	spec(namePseudonymizationValues, "C", "{value}", "Distinct values that the answers of protect hold, by kind: known to the scope or new.", AttrPseudonymizationKind, AttrPseudonymizationValue),
+	spec(namePseudonymizationTokens, "C", "{token}", "Tokens of the texts given to restore, by what was found of them.", AttrPseudonymizationToken),
+	spec(namePseudonymizationLockWait, "H", "s", "The wait of a transaction for the lock of a scope of pseudonymization."),
 	spec(namePseudonymizationRetained, "C", "{entry}", "Entries of the vault of pseudonymization removed because no call used them."),
 }
 
@@ -299,5 +309,7 @@ func views() []sdkmetric.View {
 		hist(nameBrokerDuration, durationBounds),
 		hist(nameBrokerToken, durationBounds),
 		hist(nameRecognizerDuration, durationBounds),
+		hist(namePseudonymizationDuration, durationBounds),
+		hist(namePseudonymizationLockWait, storeBounds),
 	}
 }

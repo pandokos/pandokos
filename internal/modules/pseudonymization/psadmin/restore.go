@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
+	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
 const (
@@ -73,6 +74,7 @@ func (s *Server) RestoreTexts(ctx context.Context, in adminapi.RestoreTextsInput
 			return nil, err
 		}
 		if refusedTexts != nil {
+			s.countTokens(0, l.report) // nothing was restored
 			return nil, refusal(http.StatusConflict, adminapi.ProblemCodeTokensNotRestored, refusedTexts...)
 		}
 		repl, rep := scope.Restore(views, shown, nearOf(meta.Labels))
@@ -80,9 +82,18 @@ func (s *Server) RestoreTexts(ctx context.Context, in adminapi.RestoreTextsInput
 		if err != nil {
 			return nil, err
 		}
+		s.countTokens(rep.Restored, rep)
 		return &adminapi.RestoreResponse{Texts: texts, Restored: rep.Restored, Unknown: nonNil(rep.Unknown),
 			Incomplete: nonNil(rep.Incomplete), Near: nonNil(rep.Near), Nested: nonNil(rep.Nested)}, nil
 	})
+}
+
+// countTokens records what a call of restore found of its tokens.
+func (s *Server) countTokens(restored int, r scope.RestoreReport) {
+	m := s.o.Metrics()
+	for i, n := range []int{restored, len(r.Unknown), len(r.Incomplete), len(r.Near), len(r.Nested)} {
+		m.PseudonymizationTokens(telemetry.PseudonymizationTokenKinds[i], n)
+	}
 }
 
 // leftIn gives the positions of the texts that hold something that is not restored.

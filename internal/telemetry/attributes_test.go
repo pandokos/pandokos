@@ -46,6 +46,16 @@ func in(v string, list ...[]string) bool {
 // gave), or the credential ID the test gave on M9.
 func closedValue(instrument, key, value string, catalogue map[string]bool) bool {
 	switch key {
+	case "pandokos.pseudonymization.operation":
+		return in(value, telemetry.PseudonymizationOperations)
+	case "pandokos.pseudonymization.outcome":
+		return in(value, telemetry.PseudonymizationOutcomes)
+	case "pandokos.pseudonymization.kind":
+		return in(value, telemetry.PseudonymizationKinds)
+	case "pandokos.pseudonymization.value":
+		return in(value, telemetry.PseudonymizationValueKinds)
+	case "pandokos.pseudonymization.token":
+		return in(value, telemetry.PseudonymizationTokenKinds)
 	case "pandokos.recognizer.outcome":
 		return in(value, recognizerOutcomes)
 	case "http.request.method":

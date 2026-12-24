@@ -1,6 +1,7 @@
 package pseudonymization
 
 import (
+	"context"
 	"io/fs"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
+	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
 // Name is the name of the module: the owner of its packages in the ownership map.
@@ -61,11 +63,24 @@ func (m *pseudonymization) Register(k module.Kernel, r module.Registrar) error {
 	if k.Admin == nil {
 		return nil
 	}
-	db, lists := k.DB[module.RoleAdmin], names.Load()
-	m.vault = psstore.New(psstore.Options{DB: db, Keys: k.Keys, Lists: lists, Logger: k.Logger, DataKeyTTL: m.o.DataKeyTTL})
+	db, lists, metrics := k.DB[module.RoleAdmin], names.Load(), metricsOf(k)
+	m.vault = psstore.New(psstore.Options{DB: db, Keys: k.Keys, Lists: lists, Logger: k.Logger, DataKeyTTL: m.o.DataKeyTTL,
+		LockWait: func(_ context.Context, d time.Duration) { metrics().PseudonymizationLockWait(d) }})
 	r.Admin(psadmin.New(psadmin.Options{Logger: k.Logger, Store: m.vault, Recognizer: m.o.Recognizer, Lists: lists,
-		Upgraded: db.UpgradeCompleted}).Part())
+		Upgraded: db.UpgradeCompleted, Metrics: metrics}).Part())
 	return nil
+}
+
+// metricsOf gives the meter of the process at the moment something is recorded: it is made after the modules are
+// registered. A nil Metrics records nothing.
+func metricsOf(k module.Kernel) func() *telemetry.Metrics {
+	return func() *telemetry.Metrics {
+		if k.Telemetry == nil {
+			return nil
+		}
+		m, _ := k.Telemetry()
+		return m
+	}
 }
 
 // Invalidate forgets the keys that a notification of the database says are stale.

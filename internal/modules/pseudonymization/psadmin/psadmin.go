@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
+	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
 // Owner is the owner label of the operations of this package in the API document (x-pandokos-owner).
@@ -40,6 +42,8 @@ type Options struct {
 	Upgraded func(ctx context.Context, schema int) (bool, error)
 	// Record writes a row of the tenant's audit log; nil is audit.RecordTenant.
 	Record func(ctx context.Context, tx store.Tx, t tenant.ID, e audit.Event) error
+	// Metrics gives what records the operations, asked at each of them; nil, or a nil answer, records nothing.
+	Metrics func() *telemetry.Metrics
 }
 
 // Server serves the operations of pseudonymization.
@@ -56,6 +60,9 @@ var _ adminapi.PseudonymizationServer = (*Server)(nil)
 func New(o Options) *Server {
 	if o.Record == nil {
 		o.Record = audit.RecordTenant
+	}
+	if o.Metrics == nil {
+		o.Metrics = func() *telemetry.Metrics { return nil }
 	}
 	return &Server{o: o, pipeline: detect.Pipeline{Recognizer: o.Recognizer, Lists: o.Lists}}
 }
@@ -84,6 +91,7 @@ func (s *Server) gate(ctx context.Context) error {
 // error and the line of a refusal.
 func run[T any](ctx context.Context, s *Server, operation, tenantText string,
 	fn func(ctx context.Context, t tenant.ID) (*T, error)) (*T, error) {
+	start := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	out, err := func() (*T, error) {
@@ -96,10 +104,17 @@ func run[T any](ctx context.Context, s *Server, operation, tenantText string,
 		}
 		return fn(ctx, t)
 	}()
-	if err == nil {
-		return out, nil
+	if err != nil {
+		err = s.refused(ctx, operation, err)
 	}
-	return nil, s.refused(ctx, operation, err)
+	// The direct API is these seven operations; the management of scopes and settings is not counted.
+	if slices.Contains(telemetry.PseudonymizationOperations, operation) {
+		s.o.Metrics().ObservePseudonymizationRequest(operation, outcomeOf(err), time.Since(start))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // refused gives the answer for the error of an operation and writes its line. No field of a line holds a text of
@@ -120,6 +135,30 @@ func (s *Server) refused(ctx context.Context, operation string, err error) error
 			"operation", operation, "code", string(re.Code), "recognizer_outcome", outcome)
 	}
 	return answer
+}
+
+// outcomeOf is the outcome of an operation in the metrics.
+func outcomeOf(err error) string {
+	var re *adminapi.RequestError
+	switch {
+	case err == nil:
+		return "ok"
+	case errors.Is(err, admin.ErrNotFound):
+		return "refused"
+	case !errors.As(err, &re):
+		return "error"
+	}
+	switch re.Code {
+	case adminapi.ProblemCodeInvalidRequest, adminapi.ProblemCodeJsonNotPreserved:
+		return "invalid"
+	case adminapi.ProblemCodeScopeBusy:
+		return "busy"
+	case adminapi.ProblemCodeScopeLimitReached, adminapi.ProblemCodeTenantScopeLimitReached, adminapi.ProblemCodeRecognizerTooLarge:
+		return "limit"
+	case adminapi.ProblemCodeUnavailable, adminapi.ProblemCodeRecognizerUnavailable, adminapi.ProblemCodeRecognizerTimeout:
+		return "error"
+	}
+	return "refused"
 }
 
 // repeats is how often a call is computed again from its read because an entry it used was deleted.

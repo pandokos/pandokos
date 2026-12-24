@@ -6,7 +6,7 @@ Every metric Pandokos exports, with its OpenTelemetry name, kind, unit, attribut
 
 The metrics follow the OpenTelemetry semantic conventions **1.41.0**, pinned by the import path `go.opentelemetry.io/otel/semconv/v1.41.0` and by the schema URL of the meter. Version 1.41.0 is the last that the Go semantic-convention packages ship with the GenAI conventions, which are in Development: names, units and attributes of `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `gen_ai.client.token.usage` and `http.server.request.duration` come from that package. A change of version is a change of the import path and a line in the release notes. The instruments of the `pandokos.` namespace are the product's own.
 
-The set is closed: 87 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
+The set is closed: 98 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
 
 ## Instruments
 
@@ -106,6 +106,11 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.recognizer.up` | M90 | G | `{recognizer}` | none | `pandokos_recognizer_up` | Read at collection: 1 when the last probe of the recognizer passed. Only a process with the role `gateway` or `admin` and `pseudonymization.recognizer.address` has it; the recognizer is no part of `/readyz`. |
 | `pandokos.recognizer.requests` | M91 | C | `{request}` | `pandokos.recognizer.outcome` | `pandokos_recognizer_requests_total` | Each request that asks the recognizer to analyze texts, when it ends; the probes are not counted. |
 | `pandokos.recognizer.duration` | M92 | H | `s` | `pandokos.recognizer.outcome` | `pandokos_recognizer_duration_seconds` | The time of each of those requests, a failed one included. |
+| `pandokos.pseudonymization.requests` | M93 | C | `{request}` | `pandokos.pseudonymization.operation`, `pandokos.pseudonymization.outcome` | `pandokos_pseudonymization_requests_total` | Each operation of the direct API of pseudonymization (protect, restore, check, register, remove, erase, retire) that reaches the module, when it ends. Scopes and settings management is not counted, and neither is a request the administration API refuses before the module: a body it cannot read, a missing permission. |
+| `pandokos.pseudonymization.duration` | M94 | H | `s` | `pandokos.pseudonymization.operation`, `pandokos.pseudonymization.outcome` | `pandokos_pseudonymization_duration_seconds` | The time of each of those operations, the recognizer's included. |
+| `pandokos.pseudonymization.values` | M95 | C | `{value}` | `pandokos.pseudonymization.kind`, `pandokos.pseudonymization.value` | `pandokos_pseudonymization_values_total` | For each successful protect, the distinct values its answer holds: those the scope knew and those the call made. |
+| `pandokos.pseudonymization.tokens` | M96 | C | `{token}` | `pandokos.pseudonymization.token` | `pandokos_pseudonymization_tokens_total` | For each restore: the tokens put back, each occurrence counted, and the different ones of each list of the answer (unknown, incomplete, near, nested). A refused strict restoration counts those lists and nothing restored. |
+| `pandokos.pseudonymization.lock.wait` | M97 | H | `s` | none | `pandokos_pseudonymization_lock_wait_seconds` | Each wait of a request for the lock of a scope, or of the scopes of a group, a wait that failed included. |
 | `pandokos.pseudonymization.retention.entries` | M98 | C | `{entry}` | none | `pandokos_pseudonymization_retention_entries_total` | Entries of the vault of pseudonymization removed by their retention: no call had used them for the configured days. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
@@ -125,9 +130,9 @@ Both ways out give the same names, so one dashboard serves both. The rule (rule 
 
 | Set | Instruments | Boundaries |
 |---|---|---|
-| Durations | `http.server.request.duration`, `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `pandokos.broker.call.duration`, `pandokos.broker.token.duration`, `pandokos.recognizer.duration` | 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92 (seconds) |
+| Durations | `http.server.request.duration`, `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `pandokos.broker.call.duration`, `pandokos.broker.token.duration`, `pandokos.recognizer.duration`, `pandokos.pseudonymization.duration` | 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92 (seconds) |
 | Token counts | `gen_ai.client.token.usage` | 1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864 |
-| Counter store durations | `pandokos.limits.store.duration` | 0.0005, 0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048 (seconds) |
+| Counter store durations | `pandokos.limits.store.duration`, `pandokos.pseudonymization.lock.wait` | 0.0005, 0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048 (seconds) |
 | Load waits | `pandokos.limits.load.duration` | 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5 (seconds) |
 | Ratios | `pandokos.limits.estimate_ratio` | 0.1, 0.25, 0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2, 4 |
 
@@ -183,6 +188,11 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.broker.token.outcome` | `ok`, `invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`, `invalid_grant` |
 | `pandokos.broker.consent.outcome` | `connected`, `denied`, `provider_error`, `expired`, `connection_changed`, `exchange_failed`, `unavailable`, `invalid_request` |
 | `pandokos.recognizer.outcome` | `ok`, `too_large`, `timeout`, `unavailable`, `overloaded`, `blocked`, `invalid_response`, `contract_mismatch`, `model_mismatch` |
+| `pandokos.pseudonymization.operation` | `protect`, `restore`, `check`, `register`, `remove`, `erase`, `retire` |
+| `pandokos.pseudonymization.outcome` | `ok`, `invalid` (`invalid_request`, `json_not_preserved`), `refused` (`not_found`, `invalid_state`, `scope_retired`, `tokens_not_restored`, `upgrade_pending`, `recognizer_not_configured`), `busy` (`scope_busy`), `limit` (`scope_limit_reached`, `tenant_scope_limit_reached`, `recognizer_too_large`), `error` (`unavailable`, `recognizer_unavailable`, `recognizer_timeout`, an internal error) |
+| `pandokos.pseudonymization.kind` | `name`, `address`, `email`, `phone`, `tax_code`, `iban`, `card`, `vat`, `text`, `other` |
+| `pandokos.pseudonymization.value` | `known`, `new` |
+| `pandokos.pseudonymization.token` | `restored`, `unknown`, `incomplete`, `near`, `nested` |
 | `pandokos.listener` | `inference`, `admin` |
 | `pandokos.authn.kind` | `key`, `token`, `unknown` |
 | `pandokos.authn.result` | `ok`, `failed`, `unavailable` |

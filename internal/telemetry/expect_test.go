@@ -118,7 +118,12 @@ var wantCatalogue = []want{
 	{"M90", "pandokos.recognizer.up", "G", "{recognizer}", nil, "pandokos_recognizer_up"},
 	{"M91", "pandokos.recognizer.requests", "C", "{request}", []string{"pandokos.recognizer.outcome"}, "pandokos_recognizer_requests_total"},
 	{"M92", "pandokos.recognizer.duration", "H", "s", []string{"pandokos.recognizer.outcome"}, "pandokos_recognizer_duration_seconds"},
-	// Sprint 16.2: the retention of pseudonymization.
+	// Sprint 16.2 (T-1960): the direct API of pseudonymization and the retention of its vault.
+	{"M93", "pandokos.pseudonymization.requests", "C", "{request}", []string{"pandokos.pseudonymization.operation", "pandokos.pseudonymization.outcome"}, "pandokos_pseudonymization_requests_total"},
+	{"M94", "pandokos.pseudonymization.duration", "H", "s", []string{"pandokos.pseudonymization.operation", "pandokos.pseudonymization.outcome"}, "pandokos_pseudonymization_duration_seconds"},
+	{"M95", "pandokos.pseudonymization.values", "C", "{value}", []string{"pandokos.pseudonymization.kind", "pandokos.pseudonymization.value"}, "pandokos_pseudonymization_values_total"},
+	{"M96", "pandokos.pseudonymization.tokens", "C", "{token}", []string{"pandokos.pseudonymization.token"}, "pandokos_pseudonymization_tokens_total"},
+	{"M97", "pandokos.pseudonymization.lock.wait", "H", "s", nil, "pandokos_pseudonymization_lock_wait_seconds"},
 	{"M98", "pandokos.pseudonymization.retention.entries", "C", "{entry}", nil, "pandokos_pseudonymization_retention_entries_total"},
 }
 

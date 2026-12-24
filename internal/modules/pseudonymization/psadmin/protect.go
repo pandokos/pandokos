@@ -147,7 +147,11 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 		if err != nil {
 			return nil, err
 		}
-		return protectAnswer(name, out), nil
+		answer := protectAnswer(name, out)
+		for _, c := range answer.Counts {
+			s.o.Metrics().PseudonymizationValues(string(c.Kind), c.Known, c.Created)
+		}
+		return answer, nil
 	})
 }
 

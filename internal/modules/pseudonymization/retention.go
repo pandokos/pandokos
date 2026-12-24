@@ -28,17 +28,13 @@ type retention struct {
 	db      *store.DB
 	store   *psstore.Store
 	log     *slog.Logger
-	metrics *telemetry.Metrics // nil records nothing
+	metrics func() *telemetry.Metrics // gives nil where nothing is recorded
 
 	failures int
 }
 
 func newRetention(k module.Kernel, db *store.DB) *retention {
-	r := &retention{db: db, store: psstore.New(psstore.Options{DB: db, Logger: k.Logger}), log: k.Logger}
-	if k.Telemetry != nil {
-		r.metrics, _ = k.Telemetry()
-	}
-	return r
+	return &retention{db: db, store: psstore.New(psstore.Options{DB: db, Logger: k.Logger}), log: k.Logger, metrics: metricsOf(k)}
 }
 
 // run makes a pass when it starts and every hour until ctx ends.
@@ -134,7 +130,7 @@ func (r *retention) tenant(ctx context.Context, id tenant.ID, n *removed) (first
 				break
 			}
 			inScope += deleted
-			r.metrics.PseudonymizationRetention(deleted)
+			r.metrics().PseudonymizationRetention(deleted)
 			if deleted < psstore.ExpireBatch { // nothing more is due in this scope
 				break
 			}

@@ -108,6 +108,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, environ [
 		for _, f := range pe.Problem.Errors {
 			fmt.Fprintf(stderr, "  %s: %s\n", f.Field, f.Message)
 		}
+		// The one member of a problem that a program goes on with: the scope that a retired one gave way to.
+		if pe.Problem.Successor != "" {
+			fmt.Fprintf(stdout, "successor: %s\n", pe.Problem.Successor)
+		}
 		return 1
 	}
 	msg := err.Error()

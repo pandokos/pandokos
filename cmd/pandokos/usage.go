@@ -44,6 +44,9 @@ Commands:
   connection list|get|create|update|delete|set-credential|revoke-credential|consent|revoke-consent|applications
   connection calls --tenant T [--connection N] [--service-account ID] [--request-id R] [--from T --to T]
   tenant-connection list|get|disable|revoke
+  pseudonymization protect|restore|check|register|remove|erase|retire [--file FILE]
+  pseudonymization scope list|describe|configure
+  pseudonymization settings get|update
   provider list|create|get|update|delete
   endpoint list|create|get|update|delete
   model list|create|get|update|delete|grants|grant|revoke
