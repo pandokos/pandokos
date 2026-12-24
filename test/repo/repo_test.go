@@ -126,7 +126,7 @@ func TestDependencies(t *testing.T) {
 		}
 	}
 	sort.Strings(direct)
-	if want := []string{"github.com/go-jose/go-jose/v4", "github.com/go-logr/logr", "github.com/jackc/pgx/v5", "github.com/valkey-io/valkey-go", "go.opentelemetry.io/otel", "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp", "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp", "go.opentelemetry.io/otel/metric", "go.opentelemetry.io/otel/sdk", "go.opentelemetry.io/otel/sdk/metric", "go.opentelemetry.io/otel/trace", "go.opentelemetry.io/proto/otlp", "go.yaml.in/yaml/v3", "golang.org/x/crypto", "google.golang.org/protobuf"}; !reflect.DeepEqual(direct, want) {
+	if want := []string{"github.com/go-jose/go-jose/v4", "github.com/go-logr/logr", "github.com/jackc/pgx/v5", "github.com/valkey-io/valkey-go", "go.opentelemetry.io/otel", "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp", "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp", "go.opentelemetry.io/otel/metric", "go.opentelemetry.io/otel/sdk", "go.opentelemetry.io/otel/sdk/metric", "go.opentelemetry.io/otel/trace", "go.opentelemetry.io/proto/otlp", "go.yaml.in/yaml/v3", "golang.org/x/crypto", "golang.org/x/text", "google.golang.org/protobuf"}; !reflect.DeepEqual(direct, want) {
 		t.Errorf("direct requirements = %v, want exactly %v", direct, want)
 	}
 	if !regexp.MustCompile(`(?m)^go 1\.26\.0$`).MatchString(gomod) {
@@ -391,7 +391,7 @@ func TestStoreIsTheOnlyDatabaseAccess(t *testing.T) {
 			// Sprint 14.3: the gateway's part of the move (gwmove) runs statements of its own in the same transaction.
 			tenantMove := strings.HasPrefix(rel, "internal/kernel/move/") || strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/")
 			// Sprint 14.3: the gateway's statements are generated in its own package, as the kernel's are in internal/kernel/store/queries.
-			generated := strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") || strings.HasPrefix(rel, "internal/modules/credentialbroker/queries/")
+			generated := strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") || strings.HasPrefix(rel, "internal/modules/credentialbroker/queries/") || strings.HasPrefix(rel, "internal/modules/pseudonymization/queries/")
 			if !strings.HasPrefix(rel, "internal/kernel/store/") && !tenantMove && !generated && strings.Contains(text, `"github.com/jackc/pgx`) {
 				t.Errorf("%s imports the database driver; only internal/kernel/store, internal/kernel/move, internal/modules/llmgateway/gwmove and the modules' queries may", rel)
 			}

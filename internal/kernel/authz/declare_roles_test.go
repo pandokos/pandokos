@@ -245,7 +245,7 @@ func goldenLines(t *testing.T, name string) []string {
 func withoutConnections(line string) string {
 	cols := strings.Split(line, "\t")
 	cols[len(cols)-1] = strings.Join(slices.DeleteFunc(strings.Fields(cols[len(cols)-1]), func(p string) bool {
-		return slices.ContainsFunc([]string{"connection:", "connection_call:", "tenant_connection:", "organization_connection:", "organization_oauth_application:"},
+		return slices.ContainsFunc([]string{"connection:", "connection_call:", "tenant_connection:", "organization_connection:", "organization_oauth_application:", "pseudonymization:"},
 			func(prefix string) bool { return strings.HasPrefix(p, prefix) })
 	}), " ")
 	return strings.Join(cols, "\t")
@@ -258,8 +258,8 @@ func withoutConnections(line string) string {
 func TestNothingVisibleMoved(t *testing.T) {
 	t.Parallel()
 	was, is := goldenLines(t, "roles.v05.golden"), goldenLines(t, "roles.golden")
-	if len(was) != 13 || len(is) != 14 {
-		t.Fatalf("%d lines of v0.5 and %d now, want 13 and 14", len(was), len(is))
+	if len(was) != 13 || len(is) != 15 {
+		t.Fatalf("%d lines of v0.5 and %d now, want 13 and 15", len(was), len(is))
 	}
 	for i, w := range was {
 		got := withoutConnections(is[i])

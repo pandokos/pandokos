@@ -86,10 +86,21 @@ packages:
     - internal/modules/llmgateway/usage
   pseudonymization:
     - internal/modules/pseudonymization
+    - internal/modules/pseudonymization/canon
+    - internal/modules/pseudonymization/detect
+    - internal/modules/pseudonymization/jsontext
+    - internal/modules/pseudonymization/migrations
     - internal/modules/pseudonymization/names
     - internal/modules/pseudonymization/names/namesgen
+    - internal/modules/pseudonymization/perm
+    - internal/modules/pseudonymization/psadmin
+    - internal/modules/pseudonymization/psstore
+    - internal/modules/pseudonymization/queries
     - internal/modules/pseudonymization/recognizer
+    - internal/modules/pseudonymization/role
     - internal/modules/pseudonymization/rules
+    - internal/modules/pseudonymization/scope
+    - internal/modules/pseudonymization/token
   shell:
     - cmd/pandokos
     - internal/apigen
@@ -202,6 +213,13 @@ tables:
     - usage_record_default
     - usage_rollup
     - usage_rollup_state
+  pseudonymization:
+    - pseudonymization_counter
+    - pseudonymization_entry
+    - pseudonymization_person
+    - pseudonymization_person_entry
+    - pseudonymization_scope
+    - pseudonymization_settings
 
 # Since sprint 14.3 both lists are empty and the keys stay, so that a later entry is visible as a change of
 # this file. An entry needs an amendment of ADR 0088.

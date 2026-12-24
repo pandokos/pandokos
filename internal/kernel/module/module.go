@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
@@ -15,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
 // Module is one vertical compiled into the binary. The contract is internal (P-2).
@@ -65,6 +68,10 @@ type Kernel struct {
 	Keys   *vault.Keyring     // passed on to vault.NewSealer and vault.NewUnsealer, never called
 	Egress *egress.Guard
 	Admin  *admin.Base // the kit of the administration API; nil without the admin role
+	// Telemetry gives the meter and the tracer provider of the process. They are made after the modules are
+	// registered: a module calls it when it records, never in Register, and gets nils before they exist. The
+	// member itself is nil where nothing is recorded.
+	Telemetry func() (*telemetry.Metrics, trace.TracerProvider)
 }
 
 // Registrar is what a module registers with.

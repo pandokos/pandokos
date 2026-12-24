@@ -101,10 +101,11 @@ func (r *transitRig) run(t *testing.T) {
 	t.Cleanup(func() { stop(); <-done })
 }
 
-// advance moves both clocks.
+// advance moves both clocks, the one of the double first: the clock of the provider wakes it, and a renewal asked before
+// the double has moved would be granted for longer than the test expects.
 func (r *transitRig) advance(d time.Duration) {
-	r.clock.advance(d)
 	r.s.Advance(d)
+	r.clock.advance(d)
 }
 
 // readyRig is a started rig on the default setup.

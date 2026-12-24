@@ -1,0 +1,90 @@
+package telemetry_test
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/pandokos/pandokos/test/testutil"
+)
+
+// TestPseudonymizationInTheReferences is T-1960: M93 to M98 are in the metrics reference with the closed values of
+// their attributes, and the five lines of the module are in the log reference with their level and fields; no
+// attribute of these metrics names a tenant.
+func TestPseudonymizationInTheReferences(t *testing.T) {
+	rows := metricsRows(t)
+	for name, want := range map[string][2]string{
+		"pandokos.pseudonymization.requests": {"M93", "C"}, "pandokos.pseudonymization.duration": {"M94", "H"},
+		"pandokos.pseudonymization.values": {"M95", "C"}, "pandokos.pseudonymization.tokens": {"M96", "C"},
+		"pandokos.pseudonymization.lock.wait": {"M97", "H"}, "pandokos.pseudonymization.retention.entries": {"M98", "C"},
+	} {
+		row := rows[name]
+		if len(row) < 3 || row[1] != want[0] || row[2] != want[1] {
+			t.Errorf("docs/reference/metrics.md: no row of %s as %s %s: %v", name, want[0], want[1], row)
+			continue
+		}
+		if strings.Contains(strings.Join(row, " "), "tenant") {
+			t.Errorf("%s: its row names a tenant", name)
+		}
+	}
+	read := func(name string) string {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "docs", "reference", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	metrics := read("metrics.md")
+	for attribute, values := range map[string][]string{
+		"pandokos.pseudonymization.operation": {"protect", "restore", "check", "register", "remove", "erase", "retire"},
+		"pandokos.pseudonymization.outcome":   {"ok", "invalid", "refused", "busy", "limit", "error"},
+		"pandokos.pseudonymization.kind":      {"name", "text"},
+		"pandokos.pseudonymization.value":     {"known", "new"},
+		"pandokos.pseudonymization.token":     {"restored", "unknown", "incomplete", "near", "nested"},
+	} {
+		passage := ""
+		for _, line := range strings.Split(metrics, "\n") {
+			if strings.Contains(line, "`"+attribute+"`") {
+				passage += line + "\n"
+			}
+		}
+		for _, v := range values {
+			if !strings.Contains(passage, "`"+v+"`") {
+				t.Errorf("docs/reference/metrics.md does not list %q as a value of %s", v, attribute)
+			}
+		}
+	}
+
+	logs := read("logs.md")
+	for message, want := range map[string]struct {
+		level  string
+		fields []string
+	}{
+		"pseudonymization refused":           {"warn", []string{"request_id", "operation", "code", "recognizer_outcome"}},
+		"pseudonymization write repeated":    {"warn", []string{"request_id", "constraint"}},
+		"pseudonymization entry unreadable":  {"error", []string{"request_id", "cause"}},
+		"pseudonymization retention applied": {"info", []string{"entries", "scopes", "tenants"}},
+		"pseudonymization retention failing": {"warn", []string{"error_class", "sqlstate", "failures"}},
+	} {
+		at := regexp.MustCompile("(?m)^### `" + regexp.QuoteMeta(message) + "`\\s*$").FindStringIndex(logs)
+		if at == nil {
+			t.Errorf("docs/reference/logs.md has no row of %q", message)
+			continue
+		}
+		section := logs[at[1]:]
+		if i := strings.Index(section, "\n### "); i >= 0 {
+			section = section[:i]
+		}
+		if !strings.Contains(section, "Level: "+want.level) {
+			t.Errorf("%q: not %s", message, want.level)
+		}
+		for _, f := range want.fields {
+			if !regexp.MustCompile("(?m)^Fields:.*`" + f + "`").MatchString(section) {
+				t.Errorf("%q: no field %s", message, f)
+			}
+		}
+	}
+}

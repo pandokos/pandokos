@@ -544,6 +544,15 @@ func TestBrokerCanary(t *testing.T) {
 			returned = append(returned, a.body)
 		}
 	}
+	// An answer is sent before the call gives back its place, the only one here: on a loaded machine the next call can
+	// come in between.
+	settled := func(do func() answer) answer {
+		got := do()
+		for end := time.Now().Add(10 * time.Second); got.status == 503 && time.Now().Before(end); got = do() {
+			time.Sleep(50 * time.Millisecond)
+		}
+		return got
+	}
 	for name, flags := range map[string][]string{
 		"header": {"--scheme", "api_key_header", "--header-name", "x-api-key"},
 		"bearer": {"--scheme", "bearer"},
@@ -582,10 +591,12 @@ func TestBrokerCanary(t *testing.T) {
 		record(name+" invalid", b.get(path+"/%2e%2e", key), 400, "invalid_request")
 		record(name+" method", b.call(b.proc.Client, b.proc, "PROPPATCH", path, key, ""), 405, "invalid_request")
 		record(name+" forbidden", b.get(path, powerless), 403, "forbidden")
-		record(name+" too large", b.call(b.proc.Client, b.proc, "POST", path, key, strings.Repeat("a", 2048)), 413, "request_too_large")
+		record(name+" too large", settled(func() answer {
+			return b.call(b.proc.Client, b.proc, "POST", path, key, strings.Repeat("a", 2048))
+		}), 413, "request_too_large")
 	}
 	record("not a connection", b.get("/-/other", key), 404, "not_found")
-	record("absent", b.get("/-/connections/absent", key), 404, "connection_not_found")
+	record("absent", settled(func() answer { return b.get("/-/connections/absent", key) }), 404, "connection_not_found")
 	b.connection(o, "bare", "", "--base-url", b.api.srv.URL, "--private", "--scheme", "bearer", "--all-service-accounts")
 	record("no credential", b.get("/-/connections/bare", key), 409, "no_credential")
 	other := "canary-other-" + random()

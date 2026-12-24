@@ -14,7 +14,7 @@ LDFLAGS := -s -w -buildid= -X $(PKG)/internal/buildinfo.Version=$(VERSION) -X $(
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 GITLEAKS := github.com/zricethezav/gitleaks/v8@v8.30.1
 SQLC := github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
-GENERATED := internal/kernel/adminapi internal/kernel/store/queries internal/modules/llmgateway/queries internal/modules/credentialbroker/queries docs/reference/permissions.md docs/reference/tenant-export.v1.schema.json internal/kernel/tenantexport docs/reference/events
+GENERATED := internal/kernel/adminapi internal/kernel/store/queries internal/modules/llmgateway/queries internal/modules/credentialbroker/queries internal/modules/pseudonymization/queries docs/reference/permissions.md docs/reference/tenant-export.v1.schema.json internal/kernel/tenantexport docs/reference/events
 FUZZTIME ?= 30s
 
 # Loads local/testdb/env (written by make db-up) unless the variable is already set.
@@ -150,7 +150,7 @@ migrations-sum: ## Rewrite the checksum file of each directory of migrations tha
 	  ( cd "$$d" && for f in *.sql; do printf '%s %s\n' "$$f" "$$(sha256sum "$$f" | cut -d' ' -f1)"; done > ../migrations.sum ); \
 	done
 
-generate: ## Regenerate internal/kernel/adminapi and the export schema (apigen), docs/reference/permissions.md (permdoc), docs/reference/events (the event schemas) and internal/kernel/store/queries, internal/modules/llmgateway/queries and internal/modules/credentialbroker/queries (sqlc)
+generate: ## Regenerate internal/kernel/adminapi and the export schema (apigen), docs/reference/permissions.md (permdoc), docs/reference/events (the event schemas) and internal/kernel/store/queries, internal/modules/llmgateway/queries, internal/modules/credentialbroker/queries and internal/modules/pseudonymization/queries (sqlc)
 	go run ./internal/apigen -spec api/openapi/admin.v1.yaml -out internal/kernel/adminapi/adminapi.gen.go -export-schema docs/reference/tenant-export.v1.schema.json
 	cp docs/reference/tenant-export.v1.schema.json internal/kernel/tenantexport/tenant-export.v1.schema.json
 	mkdir -p docs/reference/events && rm -f docs/reference/events/*.schema.json && cp internal/kernel/outbox/schema/*.schema.json internal/modules/llmgateway/events/*.schema.json internal/modules/credentialbroker/events/*.schema.json docs/reference/events/
@@ -200,6 +200,8 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/kernel/admin/ -run '^$$' -fuzz '^FuzzOrigin$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/rules/ -run '^$$' -fuzz '^FuzzFind$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/recognizer/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/pseudonymization/token/ -run '^$$' -fuzz '^FuzzScan$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/pseudonymization/jsontext/ -run '^$$' -fuzz '^FuzzDocument$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/outbox/ -run '^$$' -fuzz '^FuzzValidateURL$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/egress/ -run '^$$' -fuzz '^FuzzClassify$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/auditchain/ -run '^$$' -fuzz '^FuzzCanonical$$' -fuzztime $(FUZZTIME)
@@ -210,12 +212,13 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/modules/credentialbroker/connection/ -run '^$$' -fuzz '^FuzzEndpointURL$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/credentialbroker/oauth/ -run '^$$' -fuzz '^FuzzTokenAnswer$$' -fuzztime $(FUZZTIME)
 
-bench: ## Usage reader, limits, gateway metrics and event-trigger benchmarks (the last needs make db-up, the limits make valkey-up)
+bench: ## Usage reader, limits, gateway metrics, event-trigger and audit load benchmarks (the last two need make db-up, the limits make valkey-up)
 	go test ./internal/modules/llmgateway/family/openai/ -run '^$$' -bench . -benchmem
 	@$(VKENV) go test ./internal/modules/llmgateway/limits/ -run '^$$' -bench . -benchmem
 	go test ./internal/modules/llmgateway/resolver/ -run '^$$' -bench . -benchmem
 	go test ./internal/modules/llmgateway/gateway/ -run '^$$' -bench BenchmarkRequestWithMetrics -benchmem
 	go test ./internal/modules/llmgateway/ledger/ -run '^$$' -bench BenchmarkLedgerBatchOutbox -benchmem
+	go test ./test/pseudonymization/ -run '^$$' -bench . -benchtime 1x
 
 fmt: ## Format the code
 	gofmt -w cmd internal test

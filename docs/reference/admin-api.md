@@ -499,13 +499,38 @@ answer `404` for an organization or a tenant that is not `active` or `suspended`
   tenant. Changed: `model grant|revoke MODEL --organization O` (`revoke-grant` and `--tenant` are gone),
   `platform-limit create --organization O` (`--for-tenant` is gone) and `limit platform` is now `limit organization`.
 
+## Pseudonymization
+
+The token vault is under `/v1/tenants/{tenant}/pseudonymization`. The name of a scope is a member of the body,
+never of the address or of a query, and every request body is marked `x-pandokos-values`. No operation takes an
+`Idempotency-Key`. Every operation answers `409 upgrade_pending` until an upgrade to schema 40 is declared
+complete.
+
+| Operation | Method and path | Permission |
+|---|---|---|
+| `protectTexts` | `POST .../pseudonymization/protect` | `pseudonymization:protect` |
+| `restoreTexts` | `POST .../pseudonymization/restore` | `pseudonymization:restore` |
+| `checkTexts` | `POST .../pseudonymization/check` | `pseudonymization:protect` |
+| `registerPeople` | `POST .../pseudonymization/people/register` | `pseudonymization:protect` |
+| `removePeople` | `POST .../pseudonymization/people/remove` | `pseudonymization:protect` |
+| `eraseValues` | `POST .../pseudonymization/erase` | `pseudonymization:manage` |
+| `retireScope` | `POST .../pseudonymization/scopes/retire` | `pseudonymization:manage` |
+| `configureScope` | `POST .../pseudonymization/scopes/configure` | `pseudonymization:manage` |
+| `describeScope` | `POST .../pseudonymization/scopes/describe` | `pseudonymization:manage` |
+| `listScopes` | `GET .../pseudonymization/scopes` | `pseudonymization:manage` |
+| `getPseudonymizationSettings` | `GET .../pseudonymization/settings` | `pseudonymization:manage` |
+| `updatePseudonymizationSettings` | `PATCH .../pseudonymization/settings` | `pseudonymization:manage` |
+
+`listScopes` takes `limit` and `cursor`; the cursor is the `next_cursor` of the page before, and is left out for
+the first page.
+
 ## The accepted subset of OpenAPI 3.1
 
 `internal/apigen` accepts a deliberate subset and fails on anything else: `openapi: 3.1.0`; path
 items with `get`, `post`, `patch`, `put`, `delete`; operations with a unique lower-camel-case
 `operationId` and a mandatory `x-pandokos-permission` (or `x-pandokos-public: true` with `security: []` for the four sign-in operations; a `303` response with a `Location` header as the only response of a public `GET`; the header parameter `IdempotencyKey`; `x-pandokos-lenient-query: true`; `headers` on responses are accepted and ignored); exactly one tag per operation, and on every tag `x-pandokos-owner`, which is `kernel` or the name of the module (kebab case) that serves the operations of the tag; path parameters that are strings with a
 pattern, query parameters that are optional strings, enumerations or integers; flat JSON request
-bodies; exactly one 2xx response; every other response `application/problem+json` with the schema
+bodies; `x-pandokos-values: true` on the schema of a request body that carries personal values (an unknown member of such a body is answered with the path of the object that holds it, never with its name); exactly one 2xx response; every other response `application/problem+json` with the schema
 `Problem`; component objects with `additionalProperties: false`. A keyword it does not know is an
 error, so the document cannot state a rule the generated code does not enforce.
 

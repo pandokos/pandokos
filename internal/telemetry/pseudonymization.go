@@ -1,0 +1,77 @@
+package telemetry
+
+import (
+	"context"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+)
+
+// The attribute keys of the instruments of pseudonymization. None names a tenant, a scope, a person, a token or a
+// label of the kind "other".
+const (
+	AttrPseudonymizationOperation = "pandokos.pseudonymization.operation"
+	AttrPseudonymizationOutcome   = "pandokos.pseudonymization.outcome"
+	AttrPseudonymizationKind      = "pandokos.pseudonymization.kind"
+	AttrPseudonymizationValue     = "pandokos.pseudonymization.value"
+	AttrPseudonymizationToken     = "pandokos.pseudonymization.token" //nolint:gosec // the name of an attribute
+)
+
+// The closed values of those attributes, in the order of the metrics reference.
+var (
+	PseudonymizationOperations = []string{"protect", "restore", "check", "register", "remove", "erase", "retire"}
+	PseudonymizationOutcomes   = []string{"ok", "invalid", "refused", "busy", "limit", "error"}
+	PseudonymizationKinds      = []string{"name", "address", "email", "phone", "tax_code", "iban", "card", "vat", "text", "other"}
+	PseudonymizationValueKinds = []string{"known", "new"}
+	PseudonymizationTokenKinds = []string{"restored", "unknown", "incomplete", "near", "nested"}
+)
+
+// ObservePseudonymizationRequest counts an operation of the direct API and records its time (M93 and M94).
+func (m *Metrics) ObservePseudonymizationRequest(operation, outcome string, d time.Duration) {
+	if m == nil || m.inst == nil {
+		return
+	}
+	attrs := metric.WithAttributes(attribute.String(AttrPseudonymizationOperation, operation),
+		attribute.String(AttrPseudonymizationOutcome, outcome))
+	m.inst.pseudonymizationRequests.Add(context.Background(), 1, attrs)
+	m.inst.pseudonymizationDur.Record(context.Background(), d.Seconds(), attrs)
+}
+
+// PseudonymizationValues counts the distinct values of one kind that an answer of protect holds: those its scope
+// knew and those it made (M95).
+func (m *Metrics) PseudonymizationValues(kind string, known, created int) {
+	if m == nil || m.inst == nil {
+		return
+	}
+	for i, n := range []int{known, created} {
+		if n > 0 {
+			m.inst.pseudonymizationValues.Add(context.Background(), int64(n), metric.WithAttributes(
+				attribute.String(AttrPseudonymizationKind, kind), attribute.String(AttrPseudonymizationValue, PseudonymizationValueKinds[i])))
+		}
+	}
+}
+
+// PseudonymizationTokens counts what a restoration found of the tokens of its texts (M96).
+func (m *Metrics) PseudonymizationTokens(token string, n int) {
+	if m == nil || m.inst == nil || n <= 0 {
+		return
+	}
+	m.inst.pseudonymizationTokens.Add(context.Background(), int64(n), metric.WithAttributes(attribute.String(AttrPseudonymizationToken, token)))
+}
+
+// PseudonymizationLockWait records how long a transaction waited for the lock of a scope (M97).
+func (m *Metrics) PseudonymizationLockWait(d time.Duration) {
+	if m == nil || m.inst == nil {
+		return
+	}
+	m.inst.pseudonymizationLockWait.Record(context.Background(), d.Seconds())
+}
+
+// PseudonymizationRetention counts the entries of the vault that were removed because no call used them (M98).
+func (m *Metrics) PseudonymizationRetention(entries int) {
+	if m == nil || m.inst == nil || entries <= 0 {
+		return
+	}
+	m.inst.pseudonymizationRetained.Add(context.Background(), int64(entries))
+}

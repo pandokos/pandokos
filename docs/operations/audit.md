@@ -51,6 +51,14 @@ There are three logs: each tenant's, each organization's, and the platform's.
 - **OAuth applications of an organization** are rows of the **organization's** log:
   `organization_oauth_application.create`, `.update` (with `secret_changed` and `consents_voided`) and `.delete`;
   `organization_secret.reseal` is written when the worker seals a client secret again after a rotation.
+- **Pseudonymization** ([guide](pseudonymization.md#11-what-is-audited)) writes rows of the tenant's log, with resource
+  type `pseudonymization_scope` and the identifier of the scope: `pseudonymization.restore` (several rows above 200
+  different tokens), `pseudonymization.register`, `.remove`, `.erase` (one row for each scope of the group that lost
+  something), `.retire`, `pseudonymization.similar_word` and `pseudonymization_scope.configure`; and, with resource type
+  `pseudonymization_settings`, `pseudonymization_settings.update`. A refused strict restoration is a row with the
+  outcome `failure`. A detail holds numbers and counts, never a value, a name of a scope or an identifier of yours, and
+  no row has a reason. Protecting is counted and not audited, apart from a similar word; a restoration of a scope that
+  does not exist writes no row.
 - Reading is not audited.
 
 ## 2. Reading and filtering

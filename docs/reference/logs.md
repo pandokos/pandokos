@@ -37,13 +37,14 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `binary_schema_version` | integer | The schema version this binary was built for: the number of its migrations. |
 | `cache` | string | The cache that was flushed. |
 | `cell` | string | The name of the cell (`tenancy.cell_name`); empty when the cell has none. |
-| `cause` | string | The class of a failure of the vault (`kek_unavailable`, a key-encryption key version the configuration does not provide; `kek_provider_unavailable`, a key service that cannot answer now; `data_key_unwrap`; `kek_replaced`), or the step of the event relay that failed. |
+| `cause` | string | The class of a failure of the vault (`kek_unavailable`, a key-encryption key version the configuration does not provide; `kek_provider_unavailable`, a key service that cannot answer now; `data_key_unwrap`; `kek_replaced`), why a sealed value of the token vault is unreadable (`authentication`, `binding`), or the step of the event relay that failed. |
 | `check` | string | The name of a readiness check. |
 | `class` | string | The class of a failed fetch. |
 | `commit` | string | The build commit. |
 | `compatible_from` | integer | The lowest schema version a binary may have been built for and still run on a schema that includes the migration; the migration's own version when it allows only the binaries that embed it. |
 | `complete` | boolean | Whether the upgrade to identity by level was declared complete. |
 | `config` | object | The configuration of an OpenTelemetry provider, as the SDK reports it; no value of a secret. |
+| `code` | string | The problem code of a refused operation of the token vault. |
 | `constraint` | string | The name of the database constraint a record broke. |
 | `contract` | string | The version of the interface the recognizer declares, major.minor. |
 | `count` | integer | The number of occurrences since the last line. |
@@ -59,6 +60,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `echo_removed` | integer | The number of headers of the answer of an external API removed because they held the credential. |
 | `egress_reason` | string | The reason the egress guard refused the call. |
 | `endpoint` | string | The name of the endpoint of the provider the request was sent to. |
+| `entries` | integer | Entries of the vault of pseudonymization that a pass of their retention removed. |
 | `error` | string | The text of an error that holds nothing of a tenant or a secret. |
 | `error_class` | string | The class of a failure: a short word, never the error text. |
 | `error_code` | string | The Pandokos error code of the answer. |
@@ -132,6 +134,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `reason` | string | A closed word that says why. |
 | `records` | integer | Records of brokered calls that a pass of their retention removed. |
 | `refusal` | string | Why a brokered call was refused, where the answer does not say it: `unknown` (no connection of that name), `not_admitted` (the caller may not use it), `tenant_share` (the tenant has its share of the calls in flight) or `loop` (the call was already forwarded by a Pandokos). |
+| `recognizer_outcome` | string | How the call to the recognizer of a refused operation of the token vault ended, a value of `pandokos.recognizer.outcome` ([metrics](metrics.md)); empty when none was made. |
 | `request_id` | string | The request ID of the request the line is about (also the X-Pandokos-Request-Id header). |
 | `retention` | string | How long events are kept, as a duration. |
 | `rewrapped` | integer | Data keys this process re-wrapped under the active key version before it retired the replaced one. |
@@ -142,6 +145,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `rule` | string | The text of a group rule that was skipped. |
 | `schemaURL` | string | The schema URL of an OpenTelemetry scope. |
 | `schema_version` | integer | The number of migrations applied in the database. |
+| `scopes` | integer | Scopes of pseudonymization that a pass of the retention removed entries of. |
 | `setting` | string | A weak setting of the transit key: `exportable`, `plaintext_backup`, `deletion_allowed`, `auto_rotate` or `root_token`. |
 | `settled` | boolean | Whether the database took the result of a token request; false when it was not stored or recorded. |
 | `shape` | string | The shape of a claim. |
@@ -158,7 +162,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `support` | boolean | True when the request ran under a support action. |
 | `target` | string | What a purge round was purging. |
 | `tenant_issuers` | integer | Issuers of tenants: mirrored or converted by a pass, or left in the model of v0.4. |
-| `tenants` | integer | Tenants whose conversion of identity raised and was rolled back in a pass. |
+| `tenants` | integer | Tenants whose conversion of identity raised and was rolled back in a pass; for `pseudonymization retention applied`, tenants a pass removed entries of. |
 | `tier` | string | The tier of the cell: `silo` when it is pinned to one organization (or, through `tenancy.pinned_tenant`, to the organization of one tenant), `pool` otherwise. |
 | `time` | string | The time of the line, UTC, RFC 3339. |
 | `time_zone` | string | The time zone of the limits. |
@@ -963,6 +967,20 @@ Fields: `error_class`, `sqlstate`, `failures`
 
 A pass of the retention failed; it is tried again. Written at most once in a while, with the number of passes that failed in a row.
 
+### `pseudonymization retention applied`
+
+Level: info
+Fields: `entries`, `scopes`, `tenants`
+
+Written by the worker when a pass removed entries of the vault of pseudonymization that no call used for longer than their tenant keeps them: how many entries, of how many scopes, of how many tenants.
+
+### `pseudonymization retention failing`
+
+Level: warn
+Fields: `error_class`, `sqlstate`, `failures`
+
+A pass of that removal failed for a tenant or a scope; it is tried again an hour later. `failures` counts the passes that failed in a row.
+
 ### `brokered calls enabled`
 
 Level: info
@@ -1456,3 +1474,28 @@ Level: warn
 Fields: `request_id`, `outcome`, `status`
 
 A request to analyze texts failed with `outcome`; `status` is the HTTP status of the answer, 0 without one.
+
+## Pseudonymization
+
+The lines of the token vault. None holds a scope, a token, an identifier or a value.
+
+### `pseudonymization refused`
+
+Level: warn
+Fields: `request_id`, `operation`, `code`, `recognizer_outcome`
+
+An operation of the token vault was refused: `code` is the problem code of the answer and `recognizer_outcome` how the call to the recognizer ended, empty when none was made. `operation` is `protect`, `restore`, `check`, `register`, `remove`, `erase`, `retire`, `configure`, `describe`, `list`, `get_settings` or `update_settings`. No field holds a text of the request.
+
+### `pseudonymization write repeated`
+
+Level: warn
+Fields: `request_id`, `constraint`
+
+A unique constraint refused a write of the vault although the scope was locked, and the write was run once more; a second refusal answers `503` `scope_busy`. The writes of a scope are serialised, so report the line with the name of the constraint.
+
+### `pseudonymization entry unreadable`
+
+Level: error
+Fields: `request_id`, `cause`
+
+A stored value of the vault was not restored and the request failed. `authentication`: the sealed value does not open with the tenant's data key; `binding`: it opens, and is not the value of the row that holds it. Check the vault and the database for a partial restore of rows.

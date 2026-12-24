@@ -13,9 +13,10 @@ is built, and nothing of it was tested.
   tenant, and writes no file. It is not part of Pandokos's binary and never calls it.
 - A model for **Italian**. Coverage is not complete: see the [figures](#coverage-and-resources). A name it misses
   stays in clear.
-- **Nothing uses its answer yet.** In this release Pandokos builds the client and asks the recognizer for its
-  description (`GET /v1/info`) at start and every 30 s; no text of a call is sent to it. Policies, the replacement of
-  values and the gateway's part come with later sprints of the module `pseudonymization`.
+- **Only the direct API uses it.** Pandokos asks the recognizer for its description (`GET /v1/info`) at start and
+  every 30 s, and sends it the texts of `protect` calls of the [pseudonymization guide](pseudonymization.md). No text
+  of a model call is sent to it. Policies and the gateway's part come with later sprints of the module
+  `pseudonymization`.
 - Without `pseudonymization.recognizer.address` there is no client, no probe, no metric and no log line, and the
   installation is as it was.
 - It is **not part of readiness**: a recognizer that is down does not stop Pandokos or take it out of service.
@@ -44,25 +45,27 @@ recognizer:
   enabled: true
 ```
 
-The chart adds a **sidecar** to the pods that serve the gateway (`gateway` with topology `split`, or `single`),
-listening on `127.0.0.1:8090`, and sets `pseudonymization.recognizer.address` on the container beside it: no
+The chart adds a **sidecar** to the pods that serve the gateway or the administration API (`gateway` and `admin` with
+topology `split`, or `single`; never the `worker`), listening on `127.0.0.1:8090`, and sets
+`pseudonymization.recognizer.address` on the container beside it: no
 certificate and no network rule. Values: `recognizer.image.{repository,tag,digest,pullPolicy}`,
 `recognizer.resources` (by default a request of 1 CPU and 600 MiB, a memory limit of 600 MiB, no CPU limit) and
 `recognizer.env`, which takes `RECOGNIZER_THREADS`, `RECOGNIZER_QUEUE`, `RECOGNIZER_PART_CHARS` and
-`RECOGNIZER_PART_OVERLAP`. Each gateway pod loads the model once. With no CPU limit the threads default to every CPU
+`RECOGNIZER_PART_OVERLAP`. Each pod with the sidecar loads the model once. With no CPU limit the threads default to every CPU
 of the node that the pod may use: set `RECOGNIZER_THREADS` to what you give it.
 
 - `config.pseudonymization.recognizer.address` is refused with `recognizer.enabled`: the chart sets it.
 - With topology `split`, `config.pseudonymization.recognizer.model_digest` and `.request_timeout` become environment
-  variables of the gateway container and are left out of the file that every role reads. The chart refuses the other
-  keys of the section there: a role without the address would not start with them.
-- The administration pods of `split` have no sidecar and no address, so only the gateway pods have the probe and the
-  metrics.
+  variables of the gateway and administration containers and are left out of the file that every role reads. The chart
+  refuses the other keys of the section there: the worker has no address and would not start with them.
+- The `admin` pods of `split` have the sidecar because the direct API of
+  [pseudonymization](pseudonymization.md#3-setting-it-up) runs there. The price is 600 MiB more memory and, by default,
+  a request of 1 CPU more in each of them.
 - The sidecar has a liveness probe on `:8091` and **no readiness probe**, on purpose: a recognizer that loads or is
-  slow must not take the gateway out of service. A pod is still not ready while one of its containers is stopped, so
+  slow must not take its pod out of service. A pod is still not ready while one of its containers is stopped, so
   a recognizer that is killed, for example for memory, takes its pod out of the Service until it has restarted.
-- In a pod the recognizer shares the network of Pandokos, and the gateway's network policy lets it reach the
-  internet on 443: see [no way out](#no-way-out).
+- In a pod the recognizer shares the network of Pandokos, and the network policies of the gateway and the
+  administration pods let it reach the internet on 443: see [no way out](#no-way-out).
 
 ## A recognizer on another host
 
@@ -146,7 +149,7 @@ Pandokos writes four lines ([log reference](../reference/logs.md)): `recognizer 
 `recognizer request failed` (request ID, outcome, status). Three instruments
 ([metrics reference](../reference/metrics.md)): `pandokos.recognizer.up` (M90, 1 when the last probe passed),
 `pandokos.recognizer.requests` (M91) and `pandokos.recognizer.duration` (M92), by outcome. M91 and M92 count the
-requests that analyze texts, and nothing sends one in this release; the probes are not counted.
+requests that analyze texts, those of `protect`; the probes are not counted.
 
 The recognizer writes JSON lines to standard output: `recognizer started` (model, digest, threads, queue and
 parts), `request` for each request of the API (the request ID, the path, the status, the error code, `duration_ms`

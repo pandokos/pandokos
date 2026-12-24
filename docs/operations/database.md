@@ -1163,3 +1163,32 @@ constraint `connection_call_method_valid` of `connection_call` with one that als
 ([ADR 0099](../adr/0099-the-brokered-call.md)), and changes no row and no grant. The constraint only widens, so what an
 earlier binary writes still passes. PostgreSQL checks the existing records while it holds the lock of the table; an upgrade
 from `v0.5` finds the table empty.
+
+## 33. Migrations 0039 and 0040: the vault of pseudonymization
+
+Both declare `compatible-from 38`; the schema is 40. They are additive: a binary of the previous release ignores the
+new tables.
+
+**`0039_role_names` (kernel)** reserves the name of the built-in role `pseudonymization-user`.
+
+**`0040_pseudonymization` (`pseudonymization`)** adds six tables with forced row-level security
+([data model](../architecture/data-model.md#the-vault-of-pseudonymization-sprint-162),
+[guide](pseudonymization.md)). `pandokos_gateway` has no privilege on any of them.
+
+- `pandokos_admin` reads and writes them, by column where a row must not change: an entry is updated only in its role,
+  its alias and its date of last use; a counter only upwards, which a trigger enforces; no settings row and no counter
+  is deleted by it.
+- `pandokos_worker` deletes rows of all six, for the retention of unused values and the deletion of a tenant. It selects
+  every column of an entry **but the sealed value**, and can update only what it needs to lock rows and to change them
+  at a deletion.
+
+**Sizes.** An entry is about 190 bytes with a short value and about 350 with its indexes. A tenant with 100,000 scopes
+of 30 entries holds 3 million rows, about 1 GB. A scope row is about 170 bytes and stays after its erasure.
+
+**Retention.** For a tenant that set `unused_retention_days`, the worker job `Pseudonymization retention` runs every
+hour and deletes, scope by scope under the lock of the scope, the entries that no call used for that period: in batches
+of 1,000 for a scope until fewer are due or 30 seconds of the tenant have passed. A busy scope waits for the next pass. Without the setting nothing is deleted. Only the date of last use is
+written by a call that reads a value, at most once a day for each entry.
+
+The logging settings to use with the vault are in the [guide](pseudonymization.md#13-logs-and-the-database).
+

@@ -206,13 +206,13 @@ func TestBrokerMigrations(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(read(t, "sqlc.yaml")), &conf); err != nil {
 		t.Fatal(err)
 	}
-	if len(conf.SQL) != 3 {
-		t.Fatalf("sqlc.yaml has %d entries, want 3", len(conf.SQL))
+	if len(conf.SQL) != 4 {
+		t.Fatalf("sqlc.yaml has %d entries, want 4", len(conf.SQL))
 	}
 	var queries []string
 	for _, e := range conf.SQL {
 		queries = append(queries, e.Queries)
-		if !slices.Equal(e.Schema, conf.SQL[0].Schema) || !slices.Contains(e.Schema, brokerDir+"/migrations/sql") || len(e.Schema) != 3 {
+		if !slices.Equal(e.Schema, conf.SQL[0].Schema) || !slices.Contains(e.Schema, brokerDir+"/migrations/sql") || len(e.Schema) != 4 {
 			t.Errorf("the schema list of %s is %v", e.Queries, e.Schema)
 		}
 	}

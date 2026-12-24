@@ -225,6 +225,18 @@ func (w *apiWorld) fresh(t *testing.T, s side, op adminapi.Operation) apitest.Pa
 	if strings.Contains(op.Path, "{credential}") {
 		p.Credential = w.api.Credential(t, s.tenant.ID, s.adminKey, "openai", apitest.UniqueName("extra")).ID
 	}
+	// The erasure of a scope and its retirement need scopes that exist; each call gets one of its own, so that
+	// a scope retired or erased before does not answer for it.
+	if op.ID == "eraseValues" || op.ID == "retireScope" {
+		p.PseudonymizationScope = apitest.UniqueName("scope")
+		for _, name := range []string{p.PseudonymizationScope, "another-scope"} {
+			r := w.api.Do(t, "POST", "/v1/tenants/"+s.tenant.ID+"/pseudonymization/scopes/configure", s.adminKey,
+				map[string]any{"scope": name}, nil)
+			if r.Status != 200 {
+				t.Fatalf("a scope for %s: %d %q", op.ID, r.Status, r.Problem())
+			}
+		}
+	}
 	// The operations on a connection get one of their own: a removal leaves the others.
 	switch {
 	case strings.HasSuffix(op.Path, "/{connection}/consent"): // the revocation needs a consent that was started
@@ -818,8 +830,8 @@ func TestKeyOfOneTenantCannotAddressAnother(t *testing.T) {
 		}
 		n++
 	}
-	if n != 100 {
-		t.Errorf("%d tenant operations, want 100 (the list of the records of calls of sprint 15.4, the two of the consent and the list of OAuth applications of sprint 15.3, the seven of sprint 15.1 and the 92 below, less the three of a tenant's token issuers that sprint 13.2 removes: 24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
+	if n != 112 {
+		t.Errorf("%d tenant operations, want 112 (the twelve of pseudonymization, and the list of the records of calls of sprint 15.4, the two of the consent and the list of OAuth applications of sprint 15.3, the seven of sprint 15.1 and the 92 below, less the three of a tenant's token issuers that sprint 13.2 removes: 24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
 	}
 	if _, err := c.GetTenant(ctx(t), adminapi.GetTenantInput{Tenant: w.b.tenant.ID}); err == nil {
 		t.Error("a tenant key read a tenant")

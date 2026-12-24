@@ -116,8 +116,9 @@ func TestFuzzRunsInCI(t *testing.T) {
 			t.Errorf("%s names a fuzz target: the workflows call make fuzz", name)
 		}
 	}
-	// The list both workflows run has the two targets of the recognizer (sprint 16.1).
-	for _, target := range []string{"FuzzFind", "FuzzDecode"} {
+	// The list both workflows run has the targets of pseudonymization: the recognizer's two, the tokens and the
+	// documents.
+	for _, target := range []string{"FuzzFind", "FuzzDecode", "FuzzScan", "FuzzDocument"} {
 		if !strings.Contains(read(t, "Makefile"), "-fuzz '^"+target+"$$'") {
 			t.Errorf("make fuzz does not run %s", target)
 		}

@@ -23,7 +23,9 @@ const (
 	gatewayTables = "internal/modules/llmgateway/gwmove/tables.go"
 	// brokerTables is the file of the credential broker's part of the inventory (sprint 15.1).
 	brokerTables = "internal/modules/credentialbroker/lifecycle.go"
-	bridgeDir    = "deploy/compose/bridge"
+	// pseudonymizationTables is the file of pseudonymization's part of the inventory (sprint 16.2).
+	pseudonymizationTables = "internal/modules/pseudonymization/lifecycle.go"
+	bridgeDir              = "deploy/compose/bridge"
 )
 
 // stringLiterals returns every string literal of the Go files that are not tests, with the file that holds it
@@ -152,14 +154,14 @@ func TestMoveGuideInventory(t *testing.T) {
 func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 	banned := []string{"DELETE FROM pandokos.", "COPY ", "session_replication_role"}
 	for _, rel := range rootGoFiles(t) {
-		if strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") || strings.HasPrefix(rel, "internal/modules/credentialbroker/queries/") || strings.HasPrefix(rel, "test/") {
+		if strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") || strings.HasPrefix(rel, "internal/modules/credentialbroker/queries/") || strings.HasPrefix(rel, "internal/modules/pseudonymization/queries/") || strings.HasPrefix(rel, "test/") {
 			continue
 		}
 		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root(t), rel), nil, parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatalf("%s: %v", rel, err)
 		}
-		isInventory := rel == inventoryFile || rel == gatewayTables || rel == brokerTables
+		isInventory := rel == inventoryFile || rel == gatewayTables || rel == brokerTables || rel == pseudonymizationTables
 		ast.Inspect(file, func(n ast.Node) bool {
 			lit, ok := n.(*ast.BasicLit)
 			if !ok || lit.Kind != token.STRING {
@@ -211,7 +213,7 @@ func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 		}
 		if strings.Contains(text, `"github.com/pandokos/pandokos/internal/kernel/move"`) && !strings.HasPrefix(rel, "cmd/pandokos/") && !strings.HasPrefix(rel, "internal/kernel/move/") &&
 			// The contract names the move's part (sprint 14.3); the probe module of the tests fills it.
-			!strings.HasPrefix(rel, "internal/kernel/module/") && !strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/") && rel != brokerTables && rel != brokerMoveCheck && !strings.HasPrefix(rel, "test/probe/") {
+			!strings.HasPrefix(rel, "internal/kernel/module/") && !strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/") && rel != brokerTables && rel != pseudonymizationTables && rel != brokerMoveCheck && rel != pseudonymizationMoveCheck && !strings.HasPrefix(rel, "test/probe/") {
 			t.Errorf("%s imports internal/kernel/move: only cmd/pandokos and the module contract may", rel)
 		}
 	}

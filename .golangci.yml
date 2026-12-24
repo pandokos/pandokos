@@ -39,6 +39,7 @@ linters:
             - github.com/go-jose/go-jose/v4
             - golang.org/x/crypto
             - github.com/valkey-io/valkey-go
+            - golang.org/x/text/unicode/norm # pseudonymization: the normal form of a value, for its key
         argon2-only-in-password:
           list-mode: lax
           files:
@@ -77,6 +78,7 @@ linters:
             - "!**/internal/modules/llmgateway/gwmove/**" # the gateway's part of the move (sprint 14.3, section 5.10): its statements are constants too
             - "!**/internal/modules/llmgateway/queries/**" # the gateway's generated statements, as the kernel's are under store (sprint 14.3, section 5.13)
             - "!**/internal/modules/credentialbroker/queries/**" # the broker's generated statements, likewise (sprint 15.1)
+            - "!**/internal/modules/pseudonymization/queries/**" # pseudonymization's generated statements, likewise
           deny:
             - pkg: github.com/jackc/pgx/v5
               desc: only internal/kernel/store talks to the database; use store.DB
@@ -313,6 +315,33 @@ linters:
           deny:
             - pkg: github.com/pandokos/pandokos/internal/modules
               desc: a module never imports another module; declare a port (ADR 0088)
+        pseudonymization-pure-packages:
+          list-mode: lax
+          files:
+            - "**/internal/modules/pseudonymization/scope/**"
+            - "**/internal/modules/pseudonymization/token/**"
+            - "**/internal/modules/pseudonymization/canon/**"
+            - "**/internal/modules/pseudonymization/role/**"
+            - "**/internal/modules/pseudonymization/jsontext/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal/kernel/store
+              desc: the rules of pseudonymization do no I/O; psstore reads and writes
+            - pkg: github.com/pandokos/pandokos/internal/kernel/vault
+              desc: the rules of pseudonymization see no key; psstore seals and opens
+            - pkg: net/http
+              desc: the rules of pseudonymization do no I/O
+            - pkg: log/slog
+              desc: the rules of pseudonymization write no log line
+        pseudonymization-vault-only-in-psstore:
+          list-mode: lax
+          files:
+            - "**/internal/modules/pseudonymization/**"
+            - "!**/internal/modules/pseudonymization/psstore/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal/kernel/vault
+              desc: only psstore seals and opens the values of the vault
         llm-gateway-imports-no-other-module:
           list-mode: lax
           files:

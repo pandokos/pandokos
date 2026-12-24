@@ -98,6 +98,9 @@ func (p *process) setupGateway() error {
 			if g.broker != nil {
 				g.broker.Invalidate(name)
 			}
+			for _, m := range p.cachingModules() {
+				m.Invalidate(name)
+			}
 		},
 		OnReset: func() {
 			g.auth.Flush()
@@ -107,6 +110,9 @@ func (p *process) setupGateway() error {
 			g.rules.Flush()
 			if g.broker != nil {
 				g.broker.Flush()
+			}
+			for _, m := range p.cachingModules() {
+				m.Flush()
 			}
 		},
 	})

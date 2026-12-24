@@ -1,4 +1,4 @@
-# Chart test values: the three Deployments, with the recognizer's sidecar in the gateway's pods.
+# Chart test values: the three Deployments, with the recognizer's sidecar in the gateway's and the administration pods.
 # Secret names are placeholders of the shape a canary scan looks for, never values.
 database:
   passwords:

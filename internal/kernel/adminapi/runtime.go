@@ -41,6 +41,8 @@ type Operation struct {
 	Status         int // status of the successful response
 	HasBody        bool
 	PathParams     []PathParam
+	// CarriesValues marks an operation whose body carries personal values (x-pandokos-values).
+	CarriesValues bool
 }
 
 // PathParam is one {name} segment and the pattern its value must match.
@@ -100,6 +102,9 @@ func (o Optional[T]) IsZero() bool { return !o.Set }
 // MarshalJSON writes the value.
 func (o Optional[T]) MarshalJSON() ([]byte, error) { return json.Marshal(o.Value) }
 
+// valueType is the type of the value, for the walk of a body.
+func (Optional[T]) valueType() reflect.Type { return reflect.TypeFor[T]() }
+
 // errNullMember is reported by Optional.UnmarshalJSON for a null.
 var errNullMember = errors.New("must not be null")
 
@@ -120,6 +125,8 @@ type RequestError struct {
 	Status int          // 400, 404, 413 or 415
 	Code   ProblemCode  // invalid_request, not_found, request_too_large, unsupported_media_type
 	Fields []FieldError // for invalid_request, when single members are at fault
+	// Successor is the name of the scope to use instead; written only with scope_retired.
+	Successor string
 }
 
 func (e *RequestError) Error() string { return "adminapi: " + string(e.Code) }
@@ -456,6 +463,10 @@ func decodeBody(r *http.Request, limit int64, bodyRequired bool, required []stri
 			return invalidField(field, "has the wrong type")
 		}
 		if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+			if _, ok := dst.(interface{ carriesValues() }); ok {
+				// A member name may be the name of a person: only the object that holds it is said.
+				return invalidField(holderOfUnknownMember(raw, reflect.TypeOf(dst)), "has a member that is not part of this body")
+			}
 			if carriesSecret(dst) {
 				// A secret put in the place of a member name must not come back in the answer.
 				return invalidField("body", "has a member that is not part of this body")
@@ -471,6 +482,94 @@ func decodeBody(r *http.Request, limit int64, bodyRequired bool, required []stri
 		return invalidField("body", "does not match the schema")
 	}
 	return nil
+}
+
+// holderOfUnknownMember returns the path of the object of raw that holds the first member t does not have:
+// "body", "people[0]", "people[0].names[1]". The path is made of the names of t and of positions, never of
+// anything raw holds. raw is valid JSON.
+func holderOfUnknownMember(raw []byte, t reflect.Type) string {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber() // a number too large for a float must not stop the walk
+	if path, found := walkMembers(dec, t, ""); found && path != "" {
+		return path
+	}
+	return "body"
+}
+
+// walkMembers reads the next value of dec beside the type it decodes into, and stops at the first member of an
+// object that its struct does not have. A nil type reads the value without looking into it.
+func walkMembers(dec *json.Decoder, t reflect.Type, path string) (string, bool) {
+	for t != nil {
+		if o, ok := reflect.Zero(t).Interface().(interface{ valueType() reflect.Type }); ok && t.Kind() == reflect.Struct {
+			t = o.valueType()
+		} else if t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		} else {
+			break
+		}
+	}
+	if t != nil && reflect.PointerTo(t).Implements(reflect.TypeFor[json.Unmarshaler]()) {
+		t = nil // the type reads itself: it has no members of the schema
+	}
+	tok, err := dec.Token()
+	if err != nil {
+		return "", false
+	}
+	switch tok {
+	case json.Delim('{'):
+		for dec.More() {
+			key, err := dec.Token()
+			if err != nil {
+				return "", false
+			}
+			var member reflect.Type
+			at := path // the keys of a map are the caller's: they are not in the path
+			switch {
+			case t != nil && t.Kind() == reflect.Struct:
+				name, _ := key.(string)
+				field, ok := jsonMember(t, name)
+				if !ok {
+					return path, true
+				}
+				member = field.Type
+				at, _, _ = strings.Cut(field.Tag.Get("json"), ",")
+				if path != "" {
+					at = path + "." + at
+				}
+			case t != nil && t.Kind() == reflect.Map:
+				member = t.Elem()
+			}
+			if p, found := walkMembers(dec, member, at); found {
+				return p, true
+			}
+		}
+	case json.Delim('['):
+		var item reflect.Type
+		if t != nil && t.Kind() == reflect.Slice {
+			item = t.Elem()
+		}
+		for i := 0; dec.More(); i++ {
+			if p, found := walkMembers(dec, item, path+"["+strconv.Itoa(i)+"]"); found {
+				return p, true
+			}
+		}
+	default:
+		return "", false
+	}
+	_, _ = dec.Token() // the closing delimiter
+	return "", false
+}
+
+// jsonMember is the field of the struct t that encoding/json fills from the member name: names are compared
+// without regard to case.
+func jsonMember(t reflect.Type, name string) (reflect.StructField, bool) {
+	for i := range t.NumField() {
+		f := t.Field(i)
+		if tag, _, _ := strings.Cut(f.Tag.Get("json"), ","); tag != "" && tag != "-" && strings.EqualFold(tag, name) {
+			return f, true
+		}
+	}
+	return reflect.StructField{}, false
 }
 
 // carriesSecret reports whether the body type has a member named secret or ending in _secret: the unknown

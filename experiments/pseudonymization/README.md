@@ -25,11 +25,15 @@ real messages**, not even with the names replaced.
 | `shrink.py` | Rizzo-PII in 8 bits with a vocabulary reduced to Italian |
 | `link.py` | compares ways of deciding who is who |
 | `tolerance.py` | measures how far a written word can be from a registered name |
+| `foreign.py`, `foreign.txt` | first names and surnames of the languages of foreign residents, from open data, for that measure |
 | `roles.py` | first name or surname? Position alone (`nameparser`) or position and lists; needs `nameparser` 1.1.3 |
 | `structured.py` | texts with JSON inside: whole text or only the values? |
 | `golden.py` | what `rules.py` returns on the corpus of the product's tests, for the parity of the Go rules |
 | `vault_model.py` | the rules of the vault as an executable model, attacked with random sequences of calls |
+| `vault_golden.py` | the traces of that model, which the Go tests of the vault read; from this folder, `python3 -B vault_golden.py` |
 | `models.py` | asks a language model the same questions with real names and with three shapes of token |
+| `models_api.py` | the same with tool calls, long histories and gender, through the providers' APIs; `wire.py` speaks their protocols |
+| `streams.py`, `streams/` | raw streams of answers with tokens, in three protocols, for the experiment on streams (X-5) |
 
 The test half has 1,362 names, 997 addresses and 1,000 structured values. The names include common words
 (Viola, Stella), foreign names, short forms, surnames alone or written first, lower case, capitals and typing
@@ -41,9 +45,50 @@ python3 generate.py
 python3 score.py predictions.jsonl 0.5
 python3 knowledge.py /some/folder
 python3 tolerance.py /some/folder
+python3 foreign.py /some/folder   # rewrites foreign.txt from Wikidata, which changes over time
+python3 tolerance.py foreign
 python3 models.py --check      # then: OPENAI_API_KEY=... (or ANTHROPIC_API_KEY=...) python3 models.py MODEL --effort medium
 python3 link.py /some/folder/lists.json   # with nameparser 1.1.3 it also measures the approach of the first integrator's service
 ```
+
+## Foreign names
+
+**Source** of `foreign.txt`: [Wikidata](https://www.wikidata.org/), licence
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), read on 2026-12-23 through its query service by
+`foreign.py`. Names only, no person. For Romanian (`ro`), Albanian (`sq`), Arabic (`ar`), Ukrainian (`uk`),
+Russian (`ru`), Chinese (`zh`), Hindi (`hi`), Bengali (`bn`), Spanish (`es`) and Tagalog (`tl`): the name items of
+the language, and those borne by people with the citizenship of a country where it is spoken (Romania; Albania,
+Kosovo; Morocco, Egypt, Tunisia; Ukraine; Russia; China; India; Bangladesh; Peru, Ecuador; the Philippines), with
+their labels in `mul`, `en`, `it` and `fr`, so that the common spellings are in. Only Latin letters. At most 1,500
+words of a kind for each language, chosen by their hash; Bengali has fewer. A language of this file says where a
+word was found, not that it belongs to it: the citizens of a country bear names of many origins.
+
+**How it is measured** (fixed before the first run, and not changed after). 20,000 scopes, seed 16, of 3 first
+names and 2 surnames. Each word of a scope comes with equal chance from `foreign.txt` (any word alike, so rare
+names are as likely as common ones) or from the lists of the product (as frequent as their residents). One word of
+another person arrives, a first name or a surname of `foreign.txt`. It takes a registered token when it is in no
+list (`names.Known`), is no ordinary word, has five letters or more, and exactly one word of the scope is one slip
+away, comparing lower case with accents. **This case decides**: passed at most 0.2%, with the upper end of the 95%
+interval (Wilson) at most 0.5%. The other populations that the script prints are to understand the figure and
+decide nothing.
+
+**Result** (2026-12-23): **passed**. The lists of the product hold 2,916 of the 10,775 different first names of
+`foreign.txt` (27.1%) and 2,574 of the 12,729 surnames (20.2%), so most of the population is names they do not know.
+
+| Population | Another person takes a registered token | Typing slips recovered |
+|---|---|---|
+| **scope half foreign, new word foreign (decides)** | **6 of 19,996 = 0.030% (0.014–0.065)** | **82.9% (82.4–83.5)** |
+| new word from either, as the scope | 0 of 19,943 = 0% (0–0.019) | 82.4% (81.9–82.9) |
+| all foreign, languages mixed | 4 of 19,994 = 0.020% (0.008–0.051) | 81.1% (80.5–81.6) |
+| all of one language, drawn for each scope | 10 of 19,973 = 0.050% (0.027–0.092) | 80.1% (79.6–80.7) |
+| the worst single language, `bn` | 22 of 19,921 = 0.110% (0.073–0.167) | 75.2% (74.6–75.8) |
+| the other single languages | 0.015% to 0.075%; highest upper end 0.124% (`zh`) | 56.6% (`zh`, short names) to 87.8% (`uk`) |
+
+No slip was given to a word other than the one mistyped. In the deciding population there were only 6 different
+pairs, each once: *dutta* > *dutra*, *gremo* > *greco*, *lucía* > *luca*, *marma* > *maria*, *parves* > *parvesh*,
+*żanna* > *anna* (new word > registered). Not measured: real traffic; how often the people of one scope have
+similar names (relatives, "Ivanov" and "Ivanova" when neither is listed) beyond the draw above; names typed with
+spellings that Wikidata does not carry.
 
 ## First results
 
@@ -54,6 +99,24 @@ and shape, with 22 runs; about 18 cents in all, first runs included.
 |---|---|---|---|---|
 | `gpt-6-luna` | 286 | 3 | 306 | 1 |
 | `claude-haiku-5-5` | 286 | 0 | 304 | 3 |
+
+**Tokens in tools and long histories** (`models_api.py`, 2026-12-23, medium effort; 95% interval). People and words share one counter,
+and the instructions ask to always write `<` and `>`. Measured again on new seeds (from 400) after being chosen on others. Haiku still
+declines some value questions, saying it only has references. Without a hint in the text, gender cannot be known (base shape, 70
+answers: agrees in 17% on Haiku, 40% on Luna). Spent: $4.29 and $1.93, all trials included.
+
+| | `claude-haiku-5-5` | `gpt-6-luna` |
+|---|---|---|
+| Altered, prose (602 / 541) | 0.2% (0–0.9) | 0.6% (0.1–1.6) |
+| Altered, tools (400) | 0.8% (0.2–2.2) | 0% (0–0.9) |
+| the same, before the two changes (400 / 200) | 8.8% (6.2–12.0) | 0.5% (0–2.8) |
+| the same, after, also accepting bare tokens (400) | 0% (0–0.9) | 0% (0–0.9) |
+| Value right, about 5,000 tokens (120) | 87.5% (80.2–92.8) | 99.2% (95.4–100) |
+| Value of another person (120) | 0% (0–3.0) | 0% (0–3.0) |
+
+**Streams** (`streams.py`, same day): 38 answers as they arrived; signatures and encrypted reasoning are replaced by letters `A`.
+A token comes in 1 to 5 pieces from Anthropic and 5 to 16 from OpenAI, and `<` often ends a piece. The protocol `responses` of
+OpenAI repeats the text in four places, which all have to be restored.
 
 **Recognizers**, test half, threshold 0.5, spans extended to whole words. A value counts only if fully covered.
 

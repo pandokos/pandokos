@@ -15,11 +15,13 @@ image:
   pullPolicy: IfNotPresent
 
 # The recognizer of personal data (docs/operations/recognizer.md), off by default. When enabled it runs as a
-# sidecar of the pods that serve the gateway (gateway, or single), which reach it on the loopback address. One
+# sidecar of the pods that serve the gateway or the administration API (gateway and admin, or single; never the
+# worker), which reach it on the loopback address. With topology split each admin pod also needs 600 MiB more
+# memory and, by default, requests 1 CPU more. One
 # recognizer elsewhere is configuration instead: config.pseudonymization.recognizer, over https.
 recognizer:
   # Add the sidecar. The chart then sets pseudonymization.recognizer.address. With topology split the chart
-  # refuses every other config.pseudonymization.recognizer key: the pods without the sidecar would not start.
+  # refuses every other config.pseudonymization.recognizer key: the worker, which has no sidecar, would not start.
   enabled: false
   image:
     # Image repository.
@@ -30,7 +32,7 @@ recognizer:
     digest: ""
     # Kubernetes image pull policy.
     pullPolicy: IfNotPresent
-  # Resources of the sidecar. No CPU limit; each gateway pod loads the model once.
+  # Resources of the sidecar. No CPU limit; each pod with the sidecar loads the model once.
   resources:
     requests:
       cpu: "1"

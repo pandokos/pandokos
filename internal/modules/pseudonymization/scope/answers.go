@@ -1,0 +1,87 @@
+package scope
+
+// What an answer and its audit row say of a state and of the tokens of texts, beside what the changes report.
+
+import (
+	"strconv"
+
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
+)
+
+// PersonNumber is the number of a person in its tokens, 0 for a person the scope does not have.
+func (s *State) PersonNumber(id string) int {
+	if x := s.people[id]; x != nil {
+		return x.number
+	}
+	return 0
+}
+
+// TakenFor is the number of the word whose token the name word of this number takes, 0 for its own.
+func (s *State) TakenFor(number int) int {
+	if e := s.entries[Ref{Kind: canon.Name, Number: number}]; e != nil {
+		return e.aliasOf
+	}
+	return 0
+}
+
+// WrittenWord is a word of a token: what it names and the label and number as written, such as "NAME_1".
+type WrittenWord struct {
+	Ref     Ref
+	Written string
+}
+
+// Tally gives the words of the tokens that Restore replaces with what is shown, each value once, and how many
+// tokens and near misses it leaves as written, each occurrence counted.
+func Tally(views []jsontext.View, shown map[Ref]Shown, near func(string) bool) (words []WrittenWord, left int) {
+	seen := map[Ref]bool{}
+	for _, v := range views {
+		scan(v, near, func(s token.Span, _ string, deep bool) {
+			if deep && s.Near {
+				return
+			}
+			restored := !deep && !s.Near && len(s.Token.Words) > 0
+			for _, w := range s.Token.Words {
+				_, ok := shown[refOf(w)]
+				restored = restored && ok
+			}
+			if !restored {
+				left++
+				return
+			}
+			for _, w := range s.Token.Words {
+				if ref := refOf(w); !seen[ref] {
+					seen[ref] = true
+					words = append(words, WrittenWord{Ref: ref, Written: w.Label + "_" + strconv.Itoa(w.Number)})
+				}
+			}
+		})
+	}
+	return words, left
+}
+
+// Bare gives the tokens written without their brackets, for the labels that near accepts, each once and a bounded
+// number of them.
+func Bare(views []jsontext.View, near func(string) bool) (out []string) {
+	listed := lists{}
+	for _, v := range views {
+		text := v.Text()
+		region := func(start, end int) {
+			for _, s := range token.ScanBare(text[start:end], near) {
+				listed.add("near", &out, text[start+s.Start:start+s.End])
+			}
+		}
+		leaves := v.Leaves()
+		if len(leaves) == 0 {
+			region(0, len(text))
+			continue
+		}
+		for _, l := range leaves {
+			if !l.Deep {
+				region(l.Start, l.End)
+			}
+		}
+	}
+	return out
+}

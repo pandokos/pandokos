@@ -2577,8 +2577,56 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.ListOrganizationOAuthApplicationConnectionsInput{Organization: "acme-org", Name: "crm-app", Limit: 5}
 			add("listOrganizationOAuthApplicationConnections", in, func() error { _, err := c.ListOrganizationOAuthApplicationConnections(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 293 {
-			t.Fatalf("%d operations, want 293 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4)", len(adminapi.Operations))
+		{
+			in := adminapi.ProtectTextsInput{Tenant: tid, Body: adminapi.ProtectRequest{Scope: "c", Texts: []adminapi.ProtectText{{Text: "a text"}}}}
+			add("protectTexts", in, func() error { _, err := c.ProtectTexts(ctx, in); return err })
+		}
+		{
+			in := adminapi.RestoreTextsInput{Tenant: tid, Body: adminapi.RestoreRequest{Scope: "c", Texts: []string{"a text"}, Strict: true}}
+			add("restoreTexts", in, func() error { _, err := c.RestoreTexts(ctx, in); return err })
+		}
+		{
+			in := adminapi.CheckTextsInput{Tenant: tid, Body: adminapi.CheckRequest{Scope: "c", Texts: []string{"a text"}}}
+			add("checkTexts", in, func() error { _, err := c.CheckTexts(ctx, in); return err })
+		}
+		{
+			in := adminapi.RegisterPeopleInput{Tenant: tid, Body: adminapi.RegisterRequest{Scope: "c", People: []adminapi.DeclaredPerson{{ID: "p1"}}}}
+			add("registerPeople", in, func() error { _, err := c.RegisterPeople(ctx, in); return err })
+		}
+		{
+			in := adminapi.RemovePeopleInput{Tenant: tid, Body: adminapi.RemoveRequest{Scope: "c", People: []string{"p1"}}}
+			add("removePeople", in, func() error { _, err := c.RemovePeople(ctx, in); return err })
+		}
+		{
+			in := adminapi.EraseValuesInput{Tenant: tid, Body: adminapi.EraseRequest{Scope: "c", All: true}}
+			add("eraseValues", in, func() error { _, err := c.EraseValues(ctx, in); return err })
+		}
+		{
+			in := adminapi.RetireScopeInput{Tenant: tid, Body: adminapi.RetireRequest{Scope: "c", Into: "d"}}
+			add("retireScope", in, func() error { _, err := c.RetireScope(ctx, in); return err })
+		}
+		{
+			in := adminapi.ConfigureScopeInput{Tenant: tid, Body: adminapi.ScopeConfigure{Scope: "c", SimilarWords: adminapi.Some(true)}}
+			add("configureScope", in, func() error { _, err := c.ConfigureScope(ctx, in); return err })
+		}
+		{
+			in := adminapi.DescribeScopeInput{Tenant: tid, Body: adminapi.ScopeRef{Scope: "c"}}
+			add("describeScope", in, func() error { _, err := c.DescribeScope(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListScopesInput{Tenant: tid, Limit: 3}
+			add("listScopes", in, func() error { _, err := c.ListScopes(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetPseudonymizationSettingsInput{Tenant: tid}
+			add("getPseudonymizationSettings", in, func() error { _, err := c.GetPseudonymizationSettings(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdatePseudonymizationSettingsInput{Tenant: tid, Body: adminapi.PseudonymizationSettingsUpdate{UnusedRetentionDays: adminapi.Null[int]()}}
+			add("updatePseudonymizationSettings", in, func() error { _, err := c.UpdatePseudonymizationSettings(ctx, in); return err })
+		}
+		if len(adminapi.Operations) != 305 {
+			t.Fatalf("%d operations, want 305 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4 and the twelve of pseudonymization)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

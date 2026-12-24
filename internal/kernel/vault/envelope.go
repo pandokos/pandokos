@@ -134,12 +134,21 @@ func (k *DataKey) Open(credentialID string, sealed []byte) ([]byte, error) {
 // Fingerprint returns the first 16 bytes of HMAC-SHA-256 of plaintext under the fingerprint
 // subkey, as 32 hexadecimal characters. A domain without a fingerprint subkey is an error.
 func (k *DataKey) Fingerprint(plaintext []byte) (string, error) {
+	fp, err := k.fingerprint(plaintext)
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(fp), nil
+}
+
+// fingerprint is Fingerprint as bytes.
+func (k *DataKey) fingerprint(plaintext []byte) ([]byte, error) {
 	if k.fpKey == nil {
-		return "", errNoFingerprint
+		return nil, errNoFingerprint
 	}
 	m := hmac.New(sha256.New, k.fpKey)
 	m.Write(plaintext)
-	return hex.EncodeToString(m.Sum(nil)[:fingerprintLen]), nil
+	return m.Sum(nil)[:fingerprintLen], nil
 }
 
 // Hint returns the last four characters of a secret of 16 characters or more, and the empty

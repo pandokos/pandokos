@@ -13,13 +13,15 @@ pods, so the egress of the gateway role must allow every destination, the privat
 opens port 443 outside the private ranges only, and anything else goes in `networkPolicy.egress.extra.gateway`.
 
 The recognizer of personal data (`recognizer.enabled`, off by default) is a sidecar of the pods that serve the
-gateway, reached on the loopback address: it adds no flow that leaves the pod, so the network policies are the
-same. It needs 600 MiB of memory in each of those pods. A recognizer elsewhere is
+gateway or the administration API (`gateway` and `admin`, or `single`; never the `worker`), reached on the loopback
+address: it adds no flow that leaves the pod, so the network policies are the same. It needs 600 MiB of memory and,
+by default, requests 1 CPU in each of those pods: with topology `split` the `admin` pods too, because the direct API
+of pseudonymization runs there. A recognizer elsewhere is
 `config.pseudonymization.recognizer` with an `https` address and a client certificate mounted with `extraVolumes`;
 it is allowed for in `networkPolicy.egress.extra`.
 
 With the sidecar, `config.pseudonymization.recognizer.address` is refused: the chart sets it. With topology `split`,
-`model_digest` and `request_timeout` of the same section are given to the gateway container as environment variables
+`model_digest` and `request_timeout` of the same section are given to the containers beside the sidecar as environment variables
 and left out of the file that every role reads; its other keys are refused there. See the
 [recognizer guide](../../../docs/operations/recognizer.md).
 

@@ -175,6 +175,9 @@ func TestModuleMatchesTheMap(t *testing.T) {
 	}
 }
 
+// pseudonymizationMoveCheck is the check of the vault's values in a bundle; only its store may import the vault.
+const pseudonymizationMoveCheck = "internal/modules/pseudonymization/psstore/movecheck.go"
+
 // The rule of §5.13: the kernel's statements name no table of a module; a module writes only its own
 // tables; it reads, besides its own, the kernel tables its rows point at (a literal: adding to it is a
 // decision of the maintainer).
@@ -548,8 +551,9 @@ func TestOperationOwners(t *testing.T) {
 			t.Errorf("%s: owner %s, but its permission %s belongs to %q", id, owner, op.Permission, permOwner[op.Permission])
 		}
 	}
-	if count["kernel"] != 178 || count["llm-gateway"] != 91 || count["credential-broker"] != 24 || len(opOwner) != 293 {
-		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 178, llm-gateway 91 and credential-broker 24", count, len(opOwner))
+	if count["kernel"] != 178 || count["llm-gateway"] != 91 || count["credential-broker"] != 24 || count["pseudonymization"] != 12 ||
+		len(opOwner) != 305 {
+		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 178, llm-gateway 91, credential-broker 24 and pseudonymization 12", count, len(opOwner))
 	}
 	if !strings.Contains(read(t, "docs/reference/admin-api.md"), "x-pandokos-owner") {
 		t.Error("docs/reference/admin-api.md does not document x-pandokos-owner")
@@ -698,7 +702,7 @@ func TestKeysStayInTheKernel(t *testing.T) {
 	for _, rel := range contractSources(t, "internal/modules") {
 		f := contractParse(t, rel, 0)
 		// The broker's check of a bundle of a move is the other place that is handed a data key (sprint 15.4).
-		moveCheck := rel == brokerMoveCheck
+		moveCheck := rel == brokerMoveCheck || rel == pseudonymizationMoveCheck
 		name := names[strings.Split(strings.TrimPrefix(rel, "internal/modules/"), "/")[0]]
 		if name == "" {
 			t.Errorf("%s is in no package of a module of the map", rel)

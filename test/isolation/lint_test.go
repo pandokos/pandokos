@@ -33,7 +33,8 @@ func TestSchemaLint(t *testing.T) {
 
 // TestDefaultSpecMatchesDesign is T-142 (changed in sprint 2.1 and 2.2, T-390): the spec is the one of sprint 1.3,
 // sections 5.10 and 6.1, with the vault tables, the metadata view and the pin of sprint 2.1,
-// sections 5.3 and 6.
+// sections 5.3 and 6. It is also T-1959: the fixtures and the grants of the six tables of the vault of
+// pseudonymization.
 func TestDefaultSpecMatchesDesign(t *testing.T) {
 	t.Parallel()
 	want := Spec{
@@ -525,8 +526,80 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				"pandokos_gateway": {"SELECT"},
 				"pandokos_admin":   {"DELETE", "INSERT(description,platform_issuer_id,service_account_id,subject,tenant_id,trusted_issuer_id)", "SELECT"},
 			},
+			"pseudonymization_settings": {
+				"pandokos_admin":  {"INSERT", "SELECT", "UPDATE(default_restore,default_similar_words,name_key_version,scopes,unused_retention_days,updated_at)"},
+				"pandokos_worker": {"DELETE", "SELECT"},
+			},
+			"pseudonymization_scope": {
+				"pandokos_admin":  {"DELETE", "INSERT", "SELECT", "UPDATE(entries,erased_at,name,name_lookup,people,restore,retired_into,similar_words,version)"},
+				"pandokos_worker": {"DELETE", "SELECT", "UPDATE(entries,version)"},
+			},
+			"pseudonymization_counter": {
+				"pandokos_admin":  {"INSERT", "SELECT", "UPDATE(last)"},
+				"pandokos_worker": {"DELETE", "SELECT"},
+			},
+			"pseudonymization_entry": {
+				"pandokos_admin":  {"DELETE", "INSERT", "SELECT", "UPDATE(alias_of,last_used_on,role)"},
+				"pandokos_worker": {"DELETE", "SELECT(alias_of,as_number,created_at,id,key_version,kind,label,last_used_on,lookup,number,part,role,scope_id,tenant_id)", "UPDATE(last_used_on)"},
+			},
+			"pseudonymization_person": {
+				"pandokos_admin":  {"DELETE", "INSERT", "SELECT", "UPDATE(active)"},
+				"pandokos_worker": {"DELETE", "SELECT"},
+			},
+			"pseudonymization_person_entry": {
+				"pandokos_admin":  {"DELETE", "INSERT", "SELECT", "UPDATE(form,position)"},
+				"pandokos_worker": {"DELETE", "SELECT", "UPDATE(form,position)"},
+			},
 		},
 		Fixtures: map[string]Fixture{
+			"pseudonymization_settings": {
+				Insert: `INSERT INTO pandokos.pseudonymization_settings (tenant_id) VALUES ($1::uuid) RETURNING tenant_id::text`,
+				Key:    "tenant_id",
+				Update: `scopes = 1`,
+			},
+			"pseudonymization_scope": {
+				Insert: `INSERT INTO pandokos.pseudonymization_scope (tenant_id, name, restore)
+VALUES ($1::uuid, 's-' || substr(md5(random()::text), 1, 12), 'normalized') RETURNING id::text`,
+				Update:     `similar_words = true`,
+				Referenced: true,
+			},
+			"pseudonymization_counter": {
+				Insert: `WITH s AS (INSERT INTO pandokos.pseudonymization_scope (tenant_id, name, restore)
+            VALUES ($1::uuid, 's-' || substr(md5(random()::text), 1, 12), 'normalized') RETURNING id)
+INSERT INTO pandokos.pseudonymization_counter (tenant_id, scope_id, series, last)
+SELECT $1::uuid, s.id, 'name', 1 FROM s RETURNING scope_id::text`,
+				Key:    "scope_id",
+				Update: `last = 2`,
+			},
+			"pseudonymization_entry": {
+				Insert: `WITH s AS (INSERT INTO pandokos.pseudonymization_scope (tenant_id, name, restore)
+            VALUES ($1::uuid, 's-' || substr(md5(random()::text), 1, 12), 'normalized') RETURNING id),
+     e AS (INSERT INTO pandokos.pseudonymization_entry (tenant_id, id, scope_id, kind, number, lookup, key_version, sealed)
+            SELECT $1::uuid, pandokos.uuid_v7(), s.id, 'email', 1, decode(md5(random()::text), 'hex'), 1, decode(repeat('00', 61), 'hex') FROM s RETURNING id, scope_id)
+SELECT id::text FROM e`,
+				Update: `last_used_on = CURRENT_DATE - 1`,
+			},
+			"pseudonymization_person": {
+				Insert: `WITH s AS (INSERT INTO pandokos.pseudonymization_scope (tenant_id, name, restore)
+            VALUES ($1::uuid, 's-' || substr(md5(random()::text), 1, 12), 'normalized') RETURNING id),
+     e AS (INSERT INTO pandokos.pseudonymization_entry (tenant_id, id, scope_id, kind, number, lookup, key_version, sealed)
+            SELECT $1::uuid, pandokos.uuid_v7(), s.id, 'email', 1, decode(md5(random()::text), 'hex'), 1, decode(repeat('00', 61), 'hex') FROM s RETURNING id, scope_id)
+INSERT INTO pandokos.pseudonymization_person (tenant_id, scope_id, external_id, number)
+            SELECT $1::uuid, e.scope_id, 'p', 1 FROM e RETURNING id::text`,
+				Update: `active = false`,
+			},
+			"pseudonymization_person_entry": {
+				Insert: `WITH s AS (INSERT INTO pandokos.pseudonymization_scope (tenant_id, name, restore)
+            VALUES ($1::uuid, 's-' || substr(md5(random()::text), 1, 12), 'normalized') RETURNING id),
+     e AS (INSERT INTO pandokos.pseudonymization_entry (tenant_id, id, scope_id, kind, number, lookup, key_version, sealed)
+            SELECT $1::uuid, pandokos.uuid_v7(), s.id, 'email', 1, decode(md5(random()::text), 'hex'), 1, decode(repeat('00', 61), 'hex') FROM s RETURNING id, scope_id),
+     p AS (INSERT INTO pandokos.pseudonymization_person (tenant_id, scope_id, external_id, number)
+            SELECT $1::uuid, e.scope_id, 'p', 1 FROM e RETURNING id)
+INSERT INTO pandokos.pseudonymization_person_entry (tenant_id, person_id, form, position, entry_id)
+SELECT $1::uuid, p.id, 0, 0, e.id FROM p, e RETURNING person_id::text`,
+				Key:    "person_id",
+				Update: `position = 1`,
+			},
 			"service_account": {
 				Insert: `INSERT INTO pandokos.service_account (tenant_id, name) VALUES ($1::uuid, 'sa-' || substr(md5(random()::text), 1, 12)) RETURNING id::text`,
 				Update: `description = 'changed'`,

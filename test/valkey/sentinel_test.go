@@ -13,6 +13,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"log/slog"
+	mathrand "math/rand/v2"
 	"net"
 	"os"
 	"os/exec"
@@ -90,22 +91,31 @@ type topology struct {
 	tls      *tls.Config
 }
 
+// taken holds the ports given to the topologies of this process, which start in parallel.
+var taken sync.Map
+
+// freePorts returns loopback ports that nothing listens on. They are below 32768, where the ports that Linux gives to
+// outgoing connections begin: a port from there can be taken between this check and the start of the container.
 func freePorts(t *testing.T, n int) []int {
 	t.Helper()
-	var ls []net.Listener
 	var out []int
-	for range n {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
+	for range 1000 {
+		if len(out) == n {
+			return out
 		}
-		ls = append(ls, l)
-		out = append(out, l.Addr().(*net.TCPAddr).Port)
-	}
-	for _, l := range ls {
+		p := 20000 + mathrand.IntN(12000)
+		if _, used := taken.LoadOrStore(p, true); used {
+			continue
+		}
+		l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(p))
+		if err != nil {
+			continue
+		}
 		_ = l.Close()
+		out = append(out, p)
 	}
-	return out
+	t.Fatal("no free ports")
+	return nil
 }
 
 func randomHex(t *testing.T, n int) string {
@@ -126,7 +136,11 @@ func (tp *topology) compose(t *testing.T, args ...string) string {
 	cmd.Env = append(os.Environ(), tp.env()...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("docker compose %s: %v\n%s", strings.Join(args, " "), err, out)
+		// The project is removed with the test, so its logs are read now.
+		logs := exec.CommandContext(ctx, "docker", "compose", "-p", tp.project, "-f", tp.file, "logs", "--no-color", "--tail", "40") //nolint:gosec // the test's own project
+		logs.Env = cmd.Env
+		lines, _ := logs.CombinedOutput()
+		t.Fatalf("docker compose %s: %v\n%s\n%s", strings.Join(args, " "), err, out, lines)
 	}
 	return string(out)
 }

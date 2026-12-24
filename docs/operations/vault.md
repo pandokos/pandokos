@@ -18,6 +18,9 @@ and erasure in backups). With a key service (OpenBao or HashiCorp Vault) in plac
 | Data key | one per tenant, created when the tenant registers its first credential | Wrapped, in the table `tenant_data_key`: by the organization key of its tenant (organization form) or, before the upgrade is complete, directly by the key-encryption key (v0.4 form); the version it names is the key-encryption key's, always the active one |
 | Secret | the provider API key | Sealed under the tenant's data key, in `provider_credential.secret` |
 
+The values of [pseudonymization](pseudonymization.md) are sealed under the tenant's data key too, and are opened by the
+administration role.
+
 The database therefore never holds anything it can open by itself. A fingerprint and a four
 character hint of each secret are kept in clear to tell credentials apart; the secret is never
 returned by any API operation, logged or audited.
@@ -86,7 +89,8 @@ version is **retired and every copy of its file destroyed**. See "Rotating the k
 ## 5. What its loss means
 
 If the key file is lost and no copy exists, the sealed secrets can never be opened again, so
-every tenant must re-enter its provider credentials and those of its connections, and rotate the signing secret of each
+every tenant must re-enter its provider credentials and those of its connections, loses the values of its pseudonymization
+vault, and rotate the signing secret of each
 event destination, and every organization must write the client secrets of its applications again. Nothing else is lost. The recovery is run by the drill of the [backup guide](backup-and-restore.md)
 ([record](restore-drill-2026-12b.md)).
 
@@ -99,6 +103,13 @@ event destination, and every organization must write the client secrets of its a
 | The key service's unseal shares, with a snapshot | as the key entirely | as the key entirely | as the key entirely | as the key entirely |
 | The database with no backup | nothing | everything | everything | install again |
 | The audit heads kept outside | the chains still verify internally | the proof that the restored chain is the one that existed | nothing | anchor the heads again from now |
+
+**The pseudonymization vault.** The values sealed under a lost data key cannot be opened again, and nobody can enter
+them again: their tokens in texts you kept are never restored. The recovery script removes them, with what holds them in
+the declarations of people. It also **deletes the scopes that were erased whole**, with their counters, because a
+fingerprint made with a lost key can never be matched again, and prints how many it deleted. If such a name is used
+again its numbers start from 1: **a text that still holds old tokens of that name must not be restored under it**, since
+an old number can now mean a new value.
 
 Inference keys, platform keys, passwords and sessions are stored as hashes and need no key: they come back with
 the database and are never entered again. Secrets that are files of the configuration (database passwords, the
@@ -119,7 +130,8 @@ Procedure after the loss of the key file:
    destroyed and data keys it relabelled. Of the connections it **removes** the credentials, tokens, started consents and
    queued revocations sealed under it (the connections stay), and it **disables the OAuth applications** whose client
    secret is lost; it prints each number. It writes no audit row: it is an act of the database administrator outside the
-   product, so record it in your own log. Run for every lost version; run again it changes nothing.
+   product, so record it in your own log. Run for every lost version; run again it changes nothing. For the vault of
+   pseudonymization see above.
 3. `pandokos kek generate --out ...` a new key, mount it and start `serve`.
 4. Tell the tenants: they register their credentials again and make each new one the default of its provider
    (`pandokos credential set-default ID`): the revoked credential stays the default, and until another is chosen
@@ -314,8 +326,8 @@ to every secret: for them `validate` proves that the endpoint is reachable, not 
 - Memory: a running gateway holds up to 10 000 opened credentials and 10 000 data keys; a secret
   stays in its memory for the cache lifetime.
 - One process (R-5): in v0.1 `serve` runs the administration and the inference plane together, so both
-  database users share one memory space. That the admin plane cannot decrypt is enforced by database
-  grants today and becomes a property of the deployment when the roles run apart.
+  database users share one memory space. That the admin plane cannot decrypt credentials is enforced by database
+  grants today (it does open the values of [pseudonymization](pseudonymization.md)) and becomes a property of the deployment when the roles run apart.
 - Erasure and old backups: see section 4 and "Rotating the key". A deletion is complete in the
   database at once and in backups when the versions it recorded are retired and their files destroyed.
 - Rotation is manual (a new file and two restarts, or a new version in the key service and a restart); there

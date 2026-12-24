@@ -244,7 +244,7 @@ func New(o Options) (*Handler, error) {
 				s.log.Error("panic recovered", "request_id", st.id, "panic_type", fmt.Sprintf("%T", p), "stack", string(debug.Stack()))
 				if rec.status == 0 {
 					st.errCode = adminapi.ProblemCodeInternal
-					writeProblem(rec, st.id, adminapi.ProblemCodeInternal, nil)
+					writeProblem(rec, st.id, adminapi.ProblemCodeInternal, nil, "")
 				}
 			}
 			s.finishIdempotent(st, rec.status)
@@ -719,6 +719,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 	st := stateOf(r.Context())
 	code := adminapi.ProblemCodeInternal
 	var fields []adminapi.FieldError
+	var successor string
 	var re *adminapi.RequestError
 	var ie *invalidError
 	var st2 *stateError
@@ -732,7 +733,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 	}
 	switch {
 	case errors.As(err, &re):
-		code, fields = re.Code, re.Fields
+		code, fields, successor = re.Code, re.Fields, re.Successor
+		if code == adminapi.ProblemCodeScopeBusy {
+			w.Header().Set("Retry-After", "1")
+		}
 	case errors.As(err, &ie):
 		code, fields = adminapi.ProblemCodeInvalidRequest, ie.fields
 	case errors.As(err, &st2):
@@ -839,7 +843,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		s.log.Error("internal error", attrs...)
 	}
 	st.errCode = code
-	writeProblem(w, st.id, code, fields)
+	writeProblem(w, st.id, code, fields, successor)
 }
 
 // retryAfter rounds a delay up to whole seconds, at least one.

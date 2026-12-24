@@ -600,6 +600,28 @@ their provider, which is how a version is routed to the provider that owns it
 ([ADR 0033](../adr/0033-vault-formats-and-key-identifiers.md),
 [ADR 0073](../adr/0073-the-transit-key-provider.md)).
 
+## The vault of pseudonymization (sprint 16.2)
+
+Six tables of the module `pseudonymization`, from migration `0040`
+([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)). Each has `tenant_id` first
+in its primary key, a foreign key to `tenant`, forced row-level security and the trigger `tenant_open`. The gateway role
+has no privilege on them ([database guide](../operations/database.md#33-migrations-0039-and-0040-the-vault-of-pseudonymization)).
+
+| Table | Holds |
+|---|---|
+| `pseudonymization_settings` | One row a tenant: the defaults of a new scope, the period after which unused values are deleted, the number of scopes |
+| `pseudonymization_scope` | A scope: its clear name, or the keyed fingerprint of it once erased whole; how it restores; the scope it was retired into; a `version` that every write raises. The row is locked to write |
+| `pseudonymization_counter` | For each series of numbers that was used in a scope, the last number. It only grows |
+| `pseudonymization_entry` | A value: kind, label, number, the keyed fingerprint it is found by, the value sealed |
+| `pseudonymization_person` | A declared person: the caller's identifier and its number |
+| `pseudonymization_person_entry` | Which entries are the words of each name and the values of a person |
+
+- **No foreign key cascades.** The code deletes in a fixed order: links of people, entries, people, counters, scopes,
+  settings.
+- **A scope that issued a number keeps its row** while the tenant lives, so that a number is never used twice.
+- **Deletion of a tenant** empties the six tables before its data key is destroyed, and **a move of an organization**
+  carries them; rows move as they are, since the data key moves too.
+
 ## Cells and certificate-bound tokens (sprints 8.3 and 8.4)
 
 A registration of a token issuer, in either table, carries two members of certificate-bound tokens (migration `0020`):

@@ -58,6 +58,13 @@ func exercise(t *testing.T, r *rig) {
 	r.m.OrganizationKeysPending(2)
 	// M91 and M92: a request to the recognizer (sprint 16.1).
 	r.m.ObserveRecognizerRequest("ok", 30*time.Millisecond)
+	// M93 to M97: the direct API of pseudonymization (sprint 16.2).
+	r.m.ObservePseudonymizationRequest("protect", "ok", time.Millisecond)
+	r.m.PseudonymizationValues("name", 1, 1)
+	r.m.PseudonymizationTokens("restored", 1)
+	r.m.PseudonymizationLockWait(time.Millisecond)
+	// M98: the entries removed by the retention of pseudonymization (sprint 16.2).
+	r.m.PseudonymizationRetention(1)
 	// M84 to M87: the brokered calls (sprint 15.2).
 	r.m.ObserveBrokerCall(telemetry.BrokerCall{Method: "GET", Outcome: "pandokos_error", ErrorCode: "forbidden", Echoes: 1, Duration: time.Millisecond})
 	r.m.BrokerActive(1)

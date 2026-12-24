@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +34,10 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
+	_ "github.com/pandokos/pandokos/internal/modules/pseudonymization/perm" // its permissions and role, as the binary declares them
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixtures"
@@ -493,8 +498,8 @@ type build struct {
 // states maps the options a mutate function receives to the build they belong to.
 var states sync.Map // *admin.Options -> *build
 
-// compose builds the kit and the modules' parts from b and sets them in o: Base, and the parts of llm-gateway and
-// credential-broker in o.Parts (after the parts o already holds from other owners). The broker's part is left out
+// compose builds the kit and the modules' parts from b and sets them in o: Base, and the parts of llm-gateway,
+// credential-broker and pseudonymization in o.Parts (after the parts o already holds from other owners). The broker's part is left out
 // while it has no route.
 func (b *build) compose(tb testing.TB, o *admin.Options) {
 	tb.Helper()
@@ -519,6 +524,13 @@ func (b *build) compose(tb testing.TB, o *admin.Options) {
 	cb.Base = base
 	if p := cbadmin.New(cb).Part(); !reflect.ValueOf(p.Routes).IsZero() {
 		parts = append(parts, p)
+	}
+	// Pseudonymization's part, unless the options already hold one of their own.
+	if !slices.ContainsFunc(parts, func(p admin.Part) bool { return p.Owner == psadmin.Owner }) {
+		lists := names.Load()
+		parts = append(parts, psadmin.New(psadmin.Options{Logger: base.Logger(), Lists: lists,
+			Store:    psstore.New(psstore.Options{DB: base.DB(), Keys: o.Keyring, Lists: lists, Logger: base.Logger()}),
+			Upgraded: base.DB().UpgradeCompleted}).Part())
 	}
 	o.Base, o.Parts = base, parts
 	b.dirty = false

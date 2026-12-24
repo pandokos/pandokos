@@ -5,22 +5,21 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
-	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/composition"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization"
 	"github.com/pandokos/pandokos/test/ownership"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-type registrar struct{ module.Registrar } // any registration would panic: the module has none
-
-// TestModule is T-1886: the module's name; no table, permission, route, job or migration; it is in the ownership
-// map; neither of it and another module imports the other.
+// TestModule is T-1963: the module's name, six tables, three permissions, one role and its migration; no event
+// type, section or export kind; it is in the ownership map; neither of it and another module imports the other.
 func TestModule(t *testing.T) {
 	var m module.Module
 	for _, x := range composition.Declared() {
@@ -34,19 +33,43 @@ func TestModule(t *testing.T) {
 	if err := module.Check(composition.Declared()); err != nil {
 		t.Errorf("module.Check: %v", err)
 	}
-	lc := m.Lifecycle()
-	if len(m.Tables()) != 0 || len(m.Permissions()) != 0 || len(m.Roles()) != 0 || len(m.EventTypes()) != 0 ||
-		len(m.Sections()) != 0 || len(m.ExportKinds()) != 0 || !reflect.ValueOf(lc).IsZero() {
-		t.Error("the module declares something")
+	tables := slices.Clone(m.Tables())
+	slices.Sort(tables)
+	want := []string{"pseudonymization_counter", "pseudonymization_entry", "pseudonymization_person", "pseudonymization_person_entry",
+		"pseudonymization_scope", "pseudonymization_settings"}
+	if !slices.Equal(tables, want) {
+		t.Errorf("tables %v", tables)
 	}
-	if f := m.Migrations(); f != nil {
-		if entries, err := fs.ReadDir(f, "."); err != nil || len(entries) != 0 {
-			t.Errorf("the module has migrations: %v %v", entries, err)
+
+	ranks := map[string]int{"pseudonymization:protect": 1240, "pseudonymization:restore": 1250, "pseudonymization:manage": 1260}
+	perms := m.Permissions()
+	if len(perms) != len(ranks) {
+		t.Errorf("%d permissions, want %d", len(perms), len(ranks))
+	}
+	for _, p := range perms {
+		if p.Rank != ranks[p.Name] || p.Scope != authz.ScopeTenant || p.Support ||
+			p.Owner != "pseudonymization" || p.Description == "" {
+			t.Errorf("permission %s: rank %d, scope %s, support %v, owner %q", p.Name, p.Rank, p.Scope, p.Support, p.Owner)
 		}
 	}
-	// Routes and jobs are registered through the registrar: this one panics on any call.
-	if err := m.Register(module.Kernel{}, registrar{}); err != nil {
-		t.Errorf("Register: %v", err)
+	roles := m.Roles()
+	if len(roles) != 1 {
+		t.Fatalf("%d roles, want 1", len(roles))
+	}
+	r := roles[0]
+	if r.Name != "pseudonymization-user" || r.Scope != authz.ScopeTenant || r.Members || r.Owner != "pseudonymization" || r.Description == "" ||
+		!slices.Equal(r.Permissions, []string{"pseudonymization:protect"}) {
+		t.Errorf("role %s: scope %s, members %v, owner %q, permissions %v", r.Name, r.Scope, r.Members, r.Owner, r.Permissions)
+	}
+
+	if len(m.EventTypes()) != 0 || len(m.Sections()) != 0 || len(m.ExportKinds()) != 0 {
+		t.Error("the module declares an event type, a section or an export kind")
+	}
+	f := m.Migrations()
+	if f == nil {
+		t.Error("the module has no migrations")
+	} else if names, err := fs.Glob(f, "*.sql"); err != nil || !slices.Equal(names, []string{"0040_pseudonymization.sql"}) {
+		t.Errorf("migrations %v %v", names, err)
 	}
 
 	root := testutil.RepoRoot(t)

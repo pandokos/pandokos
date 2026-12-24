@@ -37,8 +37,8 @@ func addressOf(t *testing.T, objs []Object, main map[string]any) string {
 }
 
 // TestRecognizerSidecar is T-1901: by default nothing of the recognizer; enabled, the sidecar of the pods that
-// serve the gateway with its probes, limits and security context, and its address on loopback; the schema refuses
-// an unknown value.
+// serve the gateway or the administration API, never of the worker, with its probes, limits and security context,
+// and its address on loopback; the schema refuses an unknown value.
 func TestRecognizerSidecar(t *testing.T) {
 	t.Parallel()
 
@@ -61,18 +61,21 @@ func TestRecognizerSidecar(t *testing.T) {
 		}
 	})
 
-	for f, deployment := range map[string]string{"split.yaml": "pandokos-gateway", "single.yaml": ""} {
+	// The deployments that have the sidecar; none named: the one deployment of topology single.
+	for f, deployments := range map[string][]string{"split.yaml": {"pandokos-gateway", "pandokos-admin"}, "single.yaml": nil} {
 		t.Run("enabled, "+f, func(t *testing.T) {
 			objs := Render(t, f, "recognizer.enabled=true")
 			var serving []Object
 			for _, o := range of(objs, "Deployment") {
-				if deployment == "" || o.Name == deployment {
+				if deployments == nil || slices.Contains(deployments, o.Name) {
 					serving = append(serving, o)
 				} else if named(o, recognizerContainer) != nil {
 					t.Errorf("%s has the sidecar", o.Name)
+				} else if got := addressOf(t, objs, named(o, "pandokos")); got != "" {
+					t.Errorf("%s is given the address %q", o.Name, got)
 				}
 			}
-			if len(serving) != 1 {
+			if len(serving) != max(len(deployments), 1) {
 				t.Fatalf("the deployments: %s", describe(objs))
 			}
 			for _, o := range of(objs, "Job") {
@@ -80,46 +83,48 @@ func TestRecognizerSidecar(t *testing.T) {
 					t.Errorf("%s has the sidecar", o.Name)
 				}
 			}
-			main, side := named(serving[0], "pandokos"), named(serving[0], recognizerContainer)
-			if main == nil || side == nil {
-				t.Fatalf("%s has no recognizer container", serving[0].Name)
-			}
-			if image := str(side, "image"); !strings.HasPrefix(image, "ghcr.io/pandokos/pandokos-recognizer:") {
-				t.Errorf("image %q", image)
-			}
-			// A probe that a loading or failing recognizer does not pass would take the gateway out of service with it.
-			for _, probe := range []string{"startupProbe", "readinessProbe"} {
-				if mapAt(side, probe) != nil {
-					t.Errorf("the sidecar has a %s", probe)
+			for _, o := range serving {
+				main, side := named(o, "pandokos"), named(o, recognizerContainer)
+				if main == nil || side == nil {
+					t.Fatalf("%s has no recognizer container", o.Name)
 				}
-			}
-			for probe, path := range map[string]string{"livenessProbe": "/healthz"} {
-				got := mapAt(side, probe, "httpGet")
-				port := got["port"]
-				if name, ok := port.(string); ok {
-					for _, p := range list(side, "ports") {
-						if str(p, "name") == name {
-							port, _ = num(p, "containerPort")
-						}
+				if image := str(side, "image"); !strings.HasPrefix(image, "ghcr.io/pandokos/pandokos-recognizer:") {
+					t.Errorf("image %q", image)
+				}
+				// A probe that a loading or failing recognizer does not pass would take the gateway out of service with it.
+				for _, probe := range []string{"startupProbe", "readinessProbe"} {
+					if mapAt(side, probe) != nil {
+						t.Errorf("the sidecar has a %s", probe)
 					}
 				}
-				if got == nil || fmt.Sprint(port) != "8091" || path != "" && str(got, "path") != path {
-					t.Errorf("%s: %v", probe, got)
+				for probe, path := range map[string]string{"livenessProbe": "/healthz"} {
+					got := mapAt(side, probe, "httpGet")
+					port := got["port"]
+					if name, ok := port.(string); ok {
+						for _, p := range list(side, "ports") {
+							if str(p, "name") == name {
+								port, _ = num(p, "containerPort")
+							}
+						}
+					}
+					if got == nil || fmt.Sprint(port) != "8091" || path != "" && str(got, "path") != path {
+						t.Errorf("%s: %v", probe, got)
+					}
 				}
-			}
-			res := mapAt(side, "resources")
-			if str(res, "requests", "memory") != "600Mi" || str(res, "limits", "memory") != "600Mi" ||
-				fmt.Sprint(at(res, "requests", "cpu")) != "1" || at(res, "limits", "cpu") != nil {
-				t.Errorf("resources: %v", res)
-			}
-			if !reflect.DeepEqual(mapAt(side, "securityContext"), mapAt(main, "securityContext")) {
-				t.Errorf("security context: %v", mapAt(side, "securityContext"))
-			}
-			if len(list(side, "volumeMounts")) != 0 {
-				t.Errorf("the sidecar mounts %v", list(side, "volumeMounts"))
-			}
-			if got := addressOf(t, objs, main); got != "http://127.0.0.1:8090" {
-				t.Errorf("the address: %q", got)
+				res := mapAt(side, "resources")
+				if str(res, "requests", "memory") != "600Mi" || str(res, "limits", "memory") != "600Mi" ||
+					fmt.Sprint(at(res, "requests", "cpu")) != "1" || at(res, "limits", "cpu") != nil {
+					t.Errorf("resources: %v", res)
+				}
+				if !reflect.DeepEqual(mapAt(side, "securityContext"), mapAt(main, "securityContext")) {
+					t.Errorf("security context: %v", mapAt(side, "securityContext"))
+				}
+				if len(list(side, "volumeMounts")) != 0 {
+					t.Errorf("the sidecar mounts %v", list(side, "volumeMounts"))
+				}
+				if got := addressOf(t, objs, main); got != "http://127.0.0.1:8090" {
+					t.Errorf("the address: %q", got)
+				}
 			}
 			err := RenderErr(t, f, "recognizer.enabled=true", "config.pseudonymization.recognizer.address=http://elsewhere:8090")
 			if !strings.Contains(err.Error(), "config.pseudonymization.recognizer.address is set by the chart") {
@@ -129,7 +134,7 @@ func TestRecognizerSidecar(t *testing.T) {
 	}
 
 	// The two keys that change nothing of where the recognizer is: with the sidecar they are settings of the
-	// gateway alone, in split too, where the file is read by the pods that have no address as well.
+	// pods with the sidecar, in split too, where the file is read by the worker, which has no address.
 	t.Run("the digest and the timeout", func(t *testing.T) {
 		digest := "sha256:" + strings.Repeat("cd", 32)
 		set := []string{"recognizer.enabled=true", "config.pseudonymization.recognizer.model_digest=" + digest,
@@ -138,7 +143,7 @@ func TestRecognizerSidecar(t *testing.T) {
 		if got := str(configOf(t, single), "pseudonymization", "recognizer", "model_digest"); got != digest {
 			t.Errorf("single: the file has the digest %q", got)
 		}
-		for f, deployment := range map[string]string{"split.yaml": "pandokos-gateway"} {
+		for f, deployments := range map[string][]string{"split.yaml": {"pandokos-gateway", "pandokos-admin"}} {
 			objs := Render(t, f, set...)
 			with := 0
 			for _, o := range of(objs, "Deployment") {
@@ -149,7 +154,7 @@ func TestRecognizerSidecar(t *testing.T) {
 				}
 				got := [2]string{env["PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST"], env["PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_REQUEST_TIMEOUT"]}
 				want := [2]string{}
-				if serving && (deployment == "" || o.Name == deployment) {
+				if serving && slices.Contains(deployments, o.Name) {
 					with++
 					want = [2]string{digest, "20s"}
 				}
@@ -157,7 +162,7 @@ func TestRecognizerSidecar(t *testing.T) {
 					t.Errorf("%s of %s: %v, want %v", o.Name, f, got, want)
 				}
 			}
-			if with != 1 {
+			if with != len(deployments) {
 				t.Errorf("%s: %d deployments serve with the sidecar", f, with)
 			}
 			if got := at(configOf(t, objs), "pseudonymization", "recognizer"); got != nil && len(got.(map[string]any)) != 0 {
@@ -173,15 +178,17 @@ func TestRecognizerSidecar(t *testing.T) {
 	t.Run("image, variables", func(t *testing.T) {
 		digest := "sha256:" + strings.Repeat("ab", 32)
 		objs := Render(t, "split.yaml", "recognizer.enabled=true", "recognizer.image.digest="+digest, "recognizer.env.RECOGNIZER_QUEUE=32")
-		side := named(find(t, objs, "Deployment", "pandokos-gateway"), recognizerContainer)
-		if side == nil {
-			t.Fatal("no sidecar")
-		}
-		if image := str(side, "image"); image != "ghcr.io/pandokos/pandokos-recognizer@"+digest {
-			t.Errorf("image %q", image)
-		}
-		if env := fmt.Sprint(list(side, "env")); !strings.Contains(env, "RECOGNIZER_QUEUE") || !strings.Contains(env, "32") {
-			t.Errorf("env: %s", env)
+		for _, deployment := range []string{"pandokos-gateway", "pandokos-admin"} {
+			side := named(find(t, objs, "Deployment", deployment), recognizerContainer)
+			if side == nil {
+				t.Fatalf("%s: no sidecar", deployment)
+			}
+			if image := str(side, "image"); image != "ghcr.io/pandokos/pandokos-recognizer@"+digest {
+				t.Errorf("%s: image %q", deployment, image)
+			}
+			if env := fmt.Sprint(list(side, "env")); !strings.Contains(env, "RECOGNIZER_QUEUE") || !strings.Contains(env, "32") {
+				t.Errorf("%s: env: %s", deployment, env)
+			}
 		}
 	})
 

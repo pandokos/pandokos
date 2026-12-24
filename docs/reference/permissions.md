@@ -129,13 +129,16 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `tenant_connection:revoke` | platform | in tenant | Disabling a connection of a tenant or revoking its credential, with a reason | `disableTenantConnection`, `revokeTenantConnection` | `platform-admin` |
 | `organization_connection:read` | organization | - | Reading and listing the connections of the tenants of the organization (metadata), and the connections that use an application | `getOrganizationTenantConnection`, `listOrganizationOAuthApplicationConnections`, `listOrganizationTenantConnections` | `organization-admin`, `organization-auditor` |
 | `organization_connection:revoke` | organization | - | Disabling a connection of a tenant of the organization or revoking its credential, with a reason | `disableOrganizationTenantConnection`, `revokeOrganizationTenantConnection` | `organization-admin` |
+| `pseudonymization:protect` | tenant | - | Protecting texts, checking the tokens in them, registering and removing people | `checkTexts`, `protectTexts`, `registerPeople`, `removePeople` | `owner`, `tenant-admin`, `pseudonymization-user` |
+| `pseudonymization:restore` | tenant | - | Restoring the personal values behind the tokens in texts | `restoreTexts` | `owner`, `tenant-admin` |
+| `pseudonymization:manage` | tenant | - | Erasing values and people, retiring, reading and configuring scopes, and the settings of pseudonymization | `configureScope`, `describeScope`, `eraseValues`, `getPseudonymizationSettings`, `listScopes`, `retireScope`, `updatePseudonymizationSettings` | `owner`, `tenant-admin` |
 
 ## Built-in roles
 
 | Role | Scope | Members | Description | Permissions |
 |---|---|---|---|---|
-| `owner` | tenant | yes | Holds every permission of the tenant, now and when permissions are added | `audit:read`, `connection:delete`, `connection:read`, `connection:rotate`, `connection:use`, `connection:write`, `connection_call:read`, `credential:delete`, `credential:read`, `credential:rotate`, `credential:use`, `credential:write`, `event:read`, `event_destination:delete`, `event_destination:read`, `event_destination:write`, `identity:read`, `limit:delete`, `limit:read`, `limit:write`, `member:read`, `member:write`, `model:invoke`, `model:read`, `model:restrict`, `price_list:delete`, `price_list:read`, `price_list:write`, `role:delete`, `role:read`, `role:write`, `service_account:read`, `service_account:write`, `subject_mapping:delete`, `subject_mapping:read`, `subject_mapping:write`, `support_action:end`, `support_action:read`, `tenant_setting:write`, `token_issuer:read`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
-| `tenant-admin` | tenant | yes | Administers one tenant day to day: everything but what is kept for owners | `audit:read`, `connection:delete`, `connection:read`, `connection:rotate`, `connection:use`, `connection:write`, `connection_call:read`, `credential:delete`, `credential:read`, `credential:rotate`, `credential:use`, `credential:write`, `event:read`, `event_destination:delete`, `event_destination:read`, `event_destination:write`, `identity:read`, `limit:delete`, `limit:read`, `limit:write`, `member:read`, `member:write`, `model:invoke`, `model:read`, `model:restrict`, `price_list:delete`, `price_list:read`, `price_list:write`, `role:delete`, `role:read`, `role:write`, `service_account:read`, `service_account:write`, `subject_mapping:delete`, `subject_mapping:read`, `subject_mapping:write`, `support_action:read`, `tenant_setting:write`, `token_issuer:read`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
+| `owner` | tenant | yes | Holds every permission of the tenant, now and when permissions are added | `audit:read`, `connection:delete`, `connection:read`, `connection:rotate`, `connection:use`, `connection:write`, `connection_call:read`, `credential:delete`, `credential:read`, `credential:rotate`, `credential:use`, `credential:write`, `event:read`, `event_destination:delete`, `event_destination:read`, `event_destination:write`, `identity:read`, `limit:delete`, `limit:read`, `limit:write`, `member:read`, `member:write`, `model:invoke`, `model:read`, `model:restrict`, `price_list:delete`, `price_list:read`, `price_list:write`, `pseudonymization:manage`, `pseudonymization:protect`, `pseudonymization:restore`, `role:delete`, `role:read`, `role:write`, `service_account:read`, `service_account:write`, `subject_mapping:delete`, `subject_mapping:read`, `subject_mapping:write`, `support_action:end`, `support_action:read`, `tenant_setting:write`, `token_issuer:read`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
+| `tenant-admin` | tenant | yes | Administers one tenant day to day: everything but what is kept for owners | `audit:read`, `connection:delete`, `connection:read`, `connection:rotate`, `connection:use`, `connection:write`, `connection_call:read`, `credential:delete`, `credential:read`, `credential:rotate`, `credential:use`, `credential:write`, `event:read`, `event_destination:delete`, `event_destination:read`, `event_destination:write`, `identity:read`, `limit:delete`, `limit:read`, `limit:write`, `member:read`, `member:write`, `model:invoke`, `model:read`, `model:restrict`, `price_list:delete`, `price_list:read`, `price_list:write`, `pseudonymization:manage`, `pseudonymization:protect`, `pseudonymization:restore`, `role:delete`, `role:read`, `role:write`, `service_account:read`, `service_account:write`, `subject_mapping:delete`, `subject_mapping:read`, `subject_mapping:write`, `support_action:read`, `tenant_setting:write`, `token_issuer:read`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
 | `credential-manager` | tenant | yes | Manages the credentials of the tenant | `connection:delete`, `connection:read`, `connection:rotate`, `connection:write`, `connection_call:read`, `credential:delete`, `credential:read`, `credential:rotate`, `credential:write`, `identity:read`, `model:read` |
 | `usage-viewer` | tenant | yes | Reads usage, prices and limits | `event:read`, `identity:read`, `limit:read`, `model:read`, `price_list:read`, `usage:read` |
 | `auditor` | tenant | yes | Reads how the tenant is configured, who may do what, what the platform did in it, and the tenant's audit log | `audit:read`, `connection:read`, `connection_call:read`, `credential:read`, `event_destination:read`, `identity:read`, `limit:read`, `member:read`, `model:read`, `role:read`, `service_account:read`, `subject_mapping:read`, `support_action:read`, `token_issuer:read`, `virtual_key:read` |
@@ -148,54 +151,58 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `organization-auditor` | organization | no | Reads everything of the organization that can be read | `organization:read`, `organization_audit:read`, `organization_connection:read`, `organization_credential:read`, `organization_event:read`, `organization_grant:read`, `organization_issuer:read`, `organization_key:read`, `organization_limit:read`, `organization_oauth_application:read`, `organization_service_account:read`, `organization_signin_provider:read`, `organization_subject_mapping:read`, `organization_support:read`, `organization_tenant:read`, `organization_usage:read`, `organization_user:read` |
 | `organization-billing` | organization | no | Reads the organization's usage totals and grants; sets the ceilings of its tenants | `organization_grant:read`, `organization_limit:delete`, `organization_limit:read`, `organization_limit:write`, `organization_usage:read` |
 | `connection-user` | tenant | no | Calls external APIs through the connections that admit the account | `connection:use` |
+| `pseudonymization-user` | tenant | no | Protects texts and registers the people in them; reads no value back | `pseudonymization:protect` |
 
 ## Permissions by tenant role
 
-| Tenant permission | `owner` | `tenant-admin` | `credential-manager` | `usage-viewer` | `auditor` | `developer` | `inference` | `read-only` | `connection-user` | Allows |
-|---|---|---|---|---|---|---|---|---|---|---|
-| `service_account:read` | x | x | - | - | x | x | - | x | - | Reading and listing service accounts and their roles |
-| `service_account:write` | x | x | - | - | - | - | - | - | - | Creating, changing, disabling and enabling service accounts; assigning roles |
-| `virtual_key:read` | x | x | - | - | x | x | - | x | - | Reading and listing virtual keys (metadata) |
-| `virtual_key:write` | x | x | - | - | - | x | - | - | - | Issuing a virtual key |
-| `virtual_key:revoke` | x | x | - | - | - | x | - | - | - | Revoking a virtual key |
-| `model:invoke` | x | x | - | - | - | x | x | - | - | Calling a model through the inference listener |
-| `credential:read` | x | x | x | - | x | x | - | x | - | Reading and listing provider credentials (metadata) |
-| `credential:write` | x | x | x | - | - | - | - | - | - | Registering a credential; changing its label, description and expiry; disabling and enabling it; choosing the default |
-| `credential:rotate` | x | x | x | - | - | - | - | - | - | Replacing the secret of a credential |
-| `credential:delete` | x | x | x | - | - | - | - | - | - | Revoking and deleting a credential |
-| `credential:use` | x | x | - | - | - | x | x | - | - | Having one's model calls authenticated to the provider with a credential of the tenant |
-| `model:read` | x | x | x | x | x | x | - | x | - | Listing the models available to the tenant, with the prices that apply to it; reading the tenant's model restriction |
-| `model:restrict` | x | x | - | - | - | - | - | - | - | Setting and clearing the tenant's model restriction |
-| `usage:read` | x | x | - | x | - | x | - | x | - | Listing the tenant's usage records |
-| `token_issuer:read` | x | x | - | - | x | - | - | x | - | Reading and listing the token issuers of the tenant's organization |
-| `subject_mapping:read` | x | x | - | - | x | - | - | x | - | Reading and listing the mappings of identities onto the tenant's service accounts |
-| `subject_mapping:write` | x | x | - | - | - | - | - | - | - | Letting an identity of an issuer of the organization act as a service account of the tenant, with all its roles |
-| `subject_mapping:delete` | x | x | - | - | - | - | - | - | - | Deleting the mapping of an identity onto a service account of the tenant |
-| `limit:read` | x | x | - | x | x | x | - | x | - | Reading and listing the tenant's limit rules, the platform ceilings that apply to it, its limit events and the tenant's time zone |
-| `limit:write` | x | x | - | - | - | - | - | - | - | Creating and changing a limit rule of the tenant |
-| `limit:delete` | x | x | - | - | - | - | - | - | - | Deleting a limit rule of the tenant |
-| `price_list:read` | x | x | - | x | - | - | - | x | - | Reading the tenant's price lists and their versions, and the tenant's active currency |
-| `price_list:write` | x | x | - | - | - | - | - | - | - | Adding a price version to one of the tenant's price lists |
-| `price_list:delete` | x | x | - | - | - | - | - | - | - | Removing a price version of the tenant's lists that has not started |
-| `member:read` | x | x | - | - | x | - | - | x | - | Reading and listing the members of the tenant and their roles |
-| `member:write` | x | x | - | - | - | - | - | - | - | Adding and removing members and setting their roles; creating local accounts that the tenant manages, and for those: disabling, enabling, resetting the password, unlocking, ending sessions |
-| `role:read` | x | x | - | - | x | - | - | x | - | Reading and listing the custom roles of the tenant |
-| `role:write` | x | x | - | - | - | - | - | - | - | Defining and changing a custom role; deactivating and activating it |
-| `role:delete` | x | x | - | - | - | - | - | - | - | Deleting a custom role that nobody holds |
-| `support_action:read` | x | x | - | - | x | - | - | x | - | Reading the support actions that the platform opened in the tenant |
-| `support_action:end` | x | - | - | - | - | - | - | - | - | Ending a support action of the platform in the tenant |
-| `tenant_setting:write` | x | x | - | - | - | - | - | - | - | Setting the tenant's time zone, its active currency and the metadata keys it accepts |
-| `audit:read` | x | x | - | - | x | - | - | - | - | Reading the tenant's audit log, the head of its chain and its export |
-| `event_destination:read` | x | x | - | - | x | - | - | x | - | Reading and listing the tenant's event destinations, their delivery state and their dead letters |
-| `event_destination:write` | x | x | - | - | - | - | - | - | - | Creating and changing an event destination; enabling and disabling it; rotating its signing secret; sending a test event; rewinding it and replaying its dead letters |
-| `event_destination:delete` | x | x | - | - | - | - | - | - | - | Deleting an event destination with its dead letters |
-| `event:read` | x | x | - | x | - | - | - | x | - | Exporting the tenant's events (usage data) |
-| `connection:read` | x | x | x | - | x | x | - | x | - | Reading and listing connections, with the metadata of their credentials |
-| `connection:write` | x | x | x | - | - | - | - | - | - | Creating and changing a connection; enabling and disabling it |
-| `connection:rotate` | x | x | x | - | - | - | - | - | - | Writing and replacing the credential of a connection |
-| `connection:delete` | x | x | x | - | - | - | - | - | - | Revoking the credential of a connection; deleting a connection |
-| `connection:use` | x | x | - | - | - | - | - | - | x | Calling an external API through a connection that admits the account |
-| `connection_call:read` | x | x | x | - | x | - | - | x | - | Reading and listing the records of the calls made through the tenant's connections |
+| Tenant permission | `owner` | `tenant-admin` | `credential-manager` | `usage-viewer` | `auditor` | `developer` | `inference` | `read-only` | `connection-user` | `pseudonymization-user` | Allows |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `service_account:read` | x | x | - | - | x | x | - | x | - | - | Reading and listing service accounts and their roles |
+| `service_account:write` | x | x | - | - | - | - | - | - | - | - | Creating, changing, disabling and enabling service accounts; assigning roles |
+| `virtual_key:read` | x | x | - | - | x | x | - | x | - | - | Reading and listing virtual keys (metadata) |
+| `virtual_key:write` | x | x | - | - | - | x | - | - | - | - | Issuing a virtual key |
+| `virtual_key:revoke` | x | x | - | - | - | x | - | - | - | - | Revoking a virtual key |
+| `model:invoke` | x | x | - | - | - | x | x | - | - | - | Calling a model through the inference listener |
+| `credential:read` | x | x | x | - | x | x | - | x | - | - | Reading and listing provider credentials (metadata) |
+| `credential:write` | x | x | x | - | - | - | - | - | - | - | Registering a credential; changing its label, description and expiry; disabling and enabling it; choosing the default |
+| `credential:rotate` | x | x | x | - | - | - | - | - | - | - | Replacing the secret of a credential |
+| `credential:delete` | x | x | x | - | - | - | - | - | - | - | Revoking and deleting a credential |
+| `credential:use` | x | x | - | - | - | x | x | - | - | - | Having one's model calls authenticated to the provider with a credential of the tenant |
+| `model:read` | x | x | x | x | x | x | - | x | - | - | Listing the models available to the tenant, with the prices that apply to it; reading the tenant's model restriction |
+| `model:restrict` | x | x | - | - | - | - | - | - | - | - | Setting and clearing the tenant's model restriction |
+| `usage:read` | x | x | - | x | - | x | - | x | - | - | Listing the tenant's usage records |
+| `token_issuer:read` | x | x | - | - | x | - | - | x | - | - | Reading and listing the token issuers of the tenant's organization |
+| `subject_mapping:read` | x | x | - | - | x | - | - | x | - | - | Reading and listing the mappings of identities onto the tenant's service accounts |
+| `subject_mapping:write` | x | x | - | - | - | - | - | - | - | - | Letting an identity of an issuer of the organization act as a service account of the tenant, with all its roles |
+| `subject_mapping:delete` | x | x | - | - | - | - | - | - | - | - | Deleting the mapping of an identity onto a service account of the tenant |
+| `limit:read` | x | x | - | x | x | x | - | x | - | - | Reading and listing the tenant's limit rules, the platform ceilings that apply to it, its limit events and the tenant's time zone |
+| `limit:write` | x | x | - | - | - | - | - | - | - | - | Creating and changing a limit rule of the tenant |
+| `limit:delete` | x | x | - | - | - | - | - | - | - | - | Deleting a limit rule of the tenant |
+| `price_list:read` | x | x | - | x | - | - | - | x | - | - | Reading the tenant's price lists and their versions, and the tenant's active currency |
+| `price_list:write` | x | x | - | - | - | - | - | - | - | - | Adding a price version to one of the tenant's price lists |
+| `price_list:delete` | x | x | - | - | - | - | - | - | - | - | Removing a price version of the tenant's lists that has not started |
+| `member:read` | x | x | - | - | x | - | - | x | - | - | Reading and listing the members of the tenant and their roles |
+| `member:write` | x | x | - | - | - | - | - | - | - | - | Adding and removing members and setting their roles; creating local accounts that the tenant manages, and for those: disabling, enabling, resetting the password, unlocking, ending sessions |
+| `role:read` | x | x | - | - | x | - | - | x | - | - | Reading and listing the custom roles of the tenant |
+| `role:write` | x | x | - | - | - | - | - | - | - | - | Defining and changing a custom role; deactivating and activating it |
+| `role:delete` | x | x | - | - | - | - | - | - | - | - | Deleting a custom role that nobody holds |
+| `support_action:read` | x | x | - | - | x | - | - | x | - | - | Reading the support actions that the platform opened in the tenant |
+| `support_action:end` | x | - | - | - | - | - | - | - | - | - | Ending a support action of the platform in the tenant |
+| `tenant_setting:write` | x | x | - | - | - | - | - | - | - | - | Setting the tenant's time zone, its active currency and the metadata keys it accepts |
+| `audit:read` | x | x | - | - | x | - | - | - | - | - | Reading the tenant's audit log, the head of its chain and its export |
+| `event_destination:read` | x | x | - | - | x | - | - | x | - | - | Reading and listing the tenant's event destinations, their delivery state and their dead letters |
+| `event_destination:write` | x | x | - | - | - | - | - | - | - | - | Creating and changing an event destination; enabling and disabling it; rotating its signing secret; sending a test event; rewinding it and replaying its dead letters |
+| `event_destination:delete` | x | x | - | - | - | - | - | - | - | - | Deleting an event destination with its dead letters |
+| `event:read` | x | x | - | x | - | - | - | x | - | - | Exporting the tenant's events (usage data) |
+| `connection:read` | x | x | x | - | x | x | - | x | - | - | Reading and listing connections, with the metadata of their credentials |
+| `connection:write` | x | x | x | - | - | - | - | - | - | - | Creating and changing a connection; enabling and disabling it |
+| `connection:rotate` | x | x | x | - | - | - | - | - | - | - | Writing and replacing the credential of a connection |
+| `connection:delete` | x | x | x | - | - | - | - | - | - | - | Revoking the credential of a connection; deleting a connection |
+| `connection:use` | x | x | - | - | - | - | - | - | x | - | Calling an external API through a connection that admits the account |
+| `connection_call:read` | x | x | x | - | x | - | - | x | - | - | Reading and listing the records of the calls made through the tenant's connections |
+| `pseudonymization:protect` | x | x | - | - | - | - | - | - | - | x | Protecting texts, checking the tokens in them, registering and removing people |
+| `pseudonymization:restore` | x | x | - | - | - | - | - | - | - | - | Restoring the personal values behind the tokens in texts |
+| `pseudonymization:manage` | x | x | - | - | - | - | - | - | - | - | Erasing values and people, retiring, reading and configuring scopes, and the settings of pseudonymization |
 
 ## Permissions by platform role
 

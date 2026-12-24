@@ -87,8 +87,8 @@ func TestIssuerPermissions(t *testing.T) {
 				}
 			}
 		}
-		if n := len(roles); n != 14 {
-			t.Errorf("%d built-in roles, want fourteen", n)
+		if n := len(roles); n != 15 {
+			t.Errorf("%d built-in roles, want fifteen", n)
 		}
 	})
 

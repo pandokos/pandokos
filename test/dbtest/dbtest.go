@@ -27,6 +27,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	cbmigrations "github.com/pandokos/pandokos/internal/modules/credentialbroker/migrations"
 	gwmigrations "github.com/pandokos/pandokos/internal/modules/llmgateway/migrations"
+	psmigrations "github.com/pandokos/pandokos/internal/modules/pseudonymization/migrations"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -210,6 +211,12 @@ type brokerMigrations struct{}
 func (brokerMigrations) Name() string      { return "credential-broker" }
 func (brokerMigrations) Migrations() fs.FS { return cbmigrations.FS() }
 
+// pseudonymizationMigrations stands for pseudonymization when no list is given.
+type pseudonymizationMigrations struct{}
+
+func (pseudonymizationMigrations) Name() string      { return "pseudonymization" }
+func (pseudonymizationMigrations) Migrations() fs.FS { return psmigrations.FS() }
+
 // WithModules makes the database for a list of modules: the kernel's migrations and theirs, merged as
 // the binary merges them. Without the option the list is the one of the binary: the kernel's migrations and
 // each module's (their directories are leaf packages, so this package needs not import the modules).
@@ -238,7 +245,7 @@ func migrationsOf(tb testing.TB, opts []Option) []migrate.Migration {
 		o(&c)
 	}
 	if !c.set {
-		c.modules = []Module{gatewayMigrations{}, brokerMigrations{}}
+		c.modules = []Module{gatewayMigrations{}, brokerMigrations{}, pseudonymizationMigrations{}}
 	}
 	names := make([]string, len(c.modules))
 	owners := make([]migrations.Owner, len(c.modules))

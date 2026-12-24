@@ -87,7 +87,8 @@ Requirements: PSN-12; PSN-09 (the recognizer).
 - The vault by scope (S-4, S-5): a token for each word of a name, with its label; one for the whole value of the other
   kinds; numbers never reused. The options `restore` (`normalized` or `exact`) and `similar_words` (off by default). Creation
   under a lock on the scope, a unique constraint as last defence.
-- The optional register of known people (S-12) and the form `<PERSON_1:NAME_1 SURNAME_2>`.
+- The optional register of known people (S-12) and the form `<PERSON_3:NAME_1 SURNAME_2>`:
+  people, first names and surnames share one counter (S-5).
 - The direct API (S-10): protect, restore, check, register, remove, erase, retire. A scope is required. Here protect finds
   the values known to the scope and, through 16.1, names and addresses; patterns, terms and policies come with 16.3.
 - Texts with JSON inside (S-13): a valid document stays valid after protection and after restoration.
@@ -97,7 +98,7 @@ Requirements: PSN-12; PSN-09 (the recognizer).
   tests with planted personal values.
 - The rules of the executable model (section 4.2) as property tests of the product, with concurrency, retired scopes
   and texts already protected added.
-- X-6 completed on foreign names before `similar_words` is built; what is left of X-4 on the shape of the tokens.
+- X-6 completed on foreign names before `similar_words` is built. X-4 on the shape of the tokens is done (S-5).
 
 Requirements: PSN-01, PSN-04, PSN-05, PSN-08, PSN-09, PSN-14, PSN-16.
 

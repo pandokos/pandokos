@@ -36,10 +36,17 @@
 -- (`pandokos organization oauth-application set`), which is then sealed under the new organization key version. The
 -- row of organization_secret stays until then: the application hangs on it. An application that was already disabled
 -- needs its secret too before it is enabled.
+-- The vault of pseudonymization is sealed under the tenant's data keys too, and nobody can enter its values again.
+-- The script removes the entries sealed under a lost one, with the similar words that point at them and what holds
+-- them in the declarations of people: a declared name that loses a word stops being a name and its other words stay
+-- with the person. For a tenant whose fingerprints of erased names were made with a lost key it also deletes the
+-- scopes that were erased whole, with their counters, because such a name can never be matched again: if it is used
+-- again its numbers start from 1.
 -- It ends by printing the number of credentials revoked, of destinations disabled, of previous
 -- secrets dropped, of connection credentials, connection tokens, started consents and queued revocations removed, of
 -- OAuth applications disabled, of organization webhooks disabled, of their previous secrets dropped, of organization
--- sign-in providers disabled, of organization key versions destroyed and of data keys relabelled. Run for a version
+-- sign-in providers disabled, of organization key versions destroyed, of data keys relabelled, of entries of
+-- pseudonymization removed and of erased scopes of pseudonymization deleted. Run for a version
 -- that does not exist, or run again, it changes nothing. It needs the schema of its release: run `pandokos migrate`
 -- first on an older backup.
 -- After it, no version may be active, and the next start of `serve` activates the new key.
@@ -108,6 +115,67 @@ WITH removed AS (
      WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key d WHERE d.tenant_id = r.tenant_id AND d.version = r.key_version)
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'queued revocations removed', count(*) FROM removed;
+-- The vault of pseudonymization. First the entries that cannot be opened and the words taken for one of them, then
+-- what names them, then the entries; all before the data keys go.
+CREATE TEMPORARY TABLE IF NOT EXISTS pg_temp.lost_entry (tenant_id uuid NOT NULL, id uuid NOT NULL, PRIMARY KEY (tenant_id, id));
+DELETE FROM pg_temp.lost_entry;
+INSERT INTO pg_temp.lost_entry
+SELECT e.tenant_id, e.id FROM pandokos.pseudonymization_entry e
+ WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key d WHERE d.tenant_id = e.tenant_id AND d.version = e.key_version);
+INSERT INTO pg_temp.lost_entry
+SELECT e.tenant_id, e.id FROM pandokos.pseudonymization_entry e
+  JOIN pg_temp.lost_entry l ON l.tenant_id = e.tenant_id AND l.id = e.alias_of
+    ON CONFLICT DO NOTHING;
+-- The declared names that lose a word, read before any row of them goes.
+CREATE TEMPORARY TABLE IF NOT EXISTS pg_temp.broken_name (tenant_id uuid NOT NULL, person_id uuid NOT NULL, form smallint NOT NULL);
+DELETE FROM pg_temp.broken_name;
+INSERT INTO pg_temp.broken_name
+SELECT DISTINCT p.tenant_id, p.person_id, p.form FROM pandokos.pseudonymization_person_entry p
+  JOIN pg_temp.lost_entry l ON l.tenant_id = p.tenant_id AND l.id = p.entry_id
+ WHERE p.form > 0;
+DELETE FROM pandokos.pseudonymization_person_entry p
+ USING pg_temp.lost_entry l WHERE l.tenant_id = p.tenant_id AND l.id = p.entry_id;
+-- Their other words become values of their person, at the next free positions.
+WITH stays AS (
+    SELECT p.tenant_id, p.person_id, p.form, p.position,
+           coalesce((SELECT max(f.position) FROM pandokos.pseudonymization_person_entry f
+                      WHERE f.tenant_id = p.tenant_id AND f.person_id = p.person_id AND f.form = 0), -1)
+         + row_number() OVER (PARTITION BY p.tenant_id, p.person_id ORDER BY p.form, p.position) AS next
+      FROM pandokos.pseudonymization_person_entry p
+      JOIN pg_temp.broken_name b ON b.tenant_id = p.tenant_id AND b.person_id = p.person_id AND b.form = p.form)
+UPDATE pandokos.pseudonymization_person_entry p SET form = 0, position = s.next
+  FROM stays s
+ WHERE p.tenant_id = s.tenant_id AND p.person_id = s.person_id AND p.form = s.form AND p.position = s.position;
+UPDATE pandokos.pseudonymization_scope s SET entries = s.entries - n.entries, version = s.version + 1
+  FROM (SELECT e.tenant_id, e.scope_id, count(*)::integer AS entries FROM pandokos.pseudonymization_entry e
+          JOIN pg_temp.lost_entry l ON l.tenant_id = e.tenant_id AND l.id = e.id
+         GROUP BY e.tenant_id, e.scope_id) n
+ WHERE s.tenant_id = n.tenant_id AND s.id = n.scope_id;
+WITH removed AS (
+    DELETE FROM pandokos.pseudonymization_entry e
+     USING pg_temp.lost_entry l WHERE l.tenant_id = e.tenant_id AND l.id = e.id
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'pseudonymization entries removed', count(*) FROM removed;
+-- The erased scopes, which have only a fingerprint of their name, of the tenants whose fingerprints were made with a
+-- lost key.
+CREATE TEMPORARY TABLE IF NOT EXISTS pg_temp.lost_scope (tenant_id uuid NOT NULL, id uuid NOT NULL, PRIMARY KEY (tenant_id, id));
+DELETE FROM pg_temp.lost_scope;
+INSERT INTO pg_temp.lost_scope
+SELECT s.tenant_id, s.id FROM pandokos.pseudonymization_scope s
+  JOIN pandokos.pseudonymization_settings t ON t.tenant_id = s.tenant_id
+ WHERE s.name IS NULL
+   AND EXISTS (SELECT 1 FROM pg_temp.lost_data_key d WHERE d.tenant_id = t.tenant_id AND d.version = t.name_key_version);
+DELETE FROM pandokos.pseudonymization_counter c
+ USING pg_temp.lost_scope l WHERE l.tenant_id = c.tenant_id AND l.id = c.scope_id;
+UPDATE pandokos.pseudonymization_settings t
+   SET scopes = t.scopes - (SELECT count(*)::integer FROM pg_temp.lost_scope l WHERE l.tenant_id = t.tenant_id),
+       name_key_version = NULL, updated_at = now()
+ WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key d WHERE d.tenant_id = t.tenant_id AND d.version = t.name_key_version);
+WITH removed AS (
+    DELETE FROM pandokos.pseudonymization_scope s
+     USING pg_temp.lost_scope l WHERE l.tenant_id = s.tenant_id AND l.id = s.id
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'erased scopes of pseudonymization deleted', count(*) FROM removed;
 -- The data keys in the organization form that carry the lost label but whose organization key is wrapped by
 -- another version stay openable: they take the label of that version (the version row cannot be deleted while a
 -- row names it). The guards of the table check a wrap in flight, not a label that moves to where the key already is.
