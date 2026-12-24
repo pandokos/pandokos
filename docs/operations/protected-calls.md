@@ -1,7 +1,8 @@
 # Protected model calls
 
 This page is for whoever writes a program that calls a model through the gateway with an account that has a
-pseudonymization policy. From release v0.7.
+pseudonymization policy. From release v0.7. The order of the work is in the
+[integration guide](pseudonymization-integration.md).
 
 The gateway replaces personal values in the request with tokens such as `<NAME_1>`, sends that to the provider, and
 puts the values back in the answer, streams included. Your program keeps calling the same URL with the same body. The
@@ -220,9 +221,9 @@ With a policy that refuses what it cannot read (`unreadable: refuse`, the defaul
 | batches, files, audio, images, moderation, fine-tuning, assistants | not routed for anyone: 404 |
 
 **Sent in clear, so write nothing personal there:** the definitions of tools and their schemas; `mcp_servers` and the
-settings of connectors; keys of JSON objects; the names of the tools and functions that the history says were called;
+settings of connectors; the keys of `metadata` and of the definitions; the names of the tools and functions that the history says were called;
 identifiers (`tool_call_id`, `call_id`, `id`); the `name` of a message of a tool or a function; the readable summary
-of a reasoning item that also carries `encrypted_content`; a participant's name that no list or known value holds; and
+of a reasoning item that also carries `encrypted_content`; a participant's name that no list, rule or known value finds; and
 a name not known yet inside a readable reasoning block.
 
 **In the operator's traces:** a `tracestate` header that you send is exported with the spans of the call as you wrote

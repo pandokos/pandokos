@@ -13,14 +13,24 @@ is built, and nothing of it was tested.
   tenant, and writes no file. It is not part of Pandokos's binary and never calls it.
 - A model for **Italian**. Coverage is not complete: see the [figures](#coverage-and-resources). A name it misses
   stays in clear.
-- **Only the direct API uses it.** Pandokos asks the recognizer for its description (`GET /v1/info`) at start and
-  every 30 s, and sends it the texts of `protect` calls of the [pseudonymization guide](pseudonymization.md). No text
-  of a model call is sent to it. Under a [policy](pseudonymization.md#14-policies) it is asked only if
-  the policy protects names; a policy without names does not need it. The gateway's part comes with a later sprint of
-  the module `pseudonymization`.
+- **The direct API and protected model calls use it.** Pandokos asks the recognizer for its description
+  (`GET /v1/info`) at start and every 30 s, and sends it the texts of `protect` calls of the
+  [pseudonymization guide](pseudonymization.md) and of [protected model calls](protected-calls.md). Under a
+  [policy](pseudonymization.md#14-policies) it is asked only if the policy protects names; a policy without names does
+  not need it.
 - Without `pseudonymization.recognizer.address` there is no client, no probe, no metric and no log line, and the
   installation is as it was.
 - It is **not part of readiness**: a recognizer that is down does not stop Pandokos or take it out of service.
+
+## With and without it
+
+| | Without a recognizer | With one |
+|---|---|---|
+| `protect` with `detect: all`, the default | `409 recognizer_not_configured` | finds names and addresses |
+| `protect` with `detect: known` | known and declared values only; **an undeclared name stays in clear** | the same |
+| Writing a policy that lists `name` | `409 recognizer_not_configured` | accepted |
+| A policy without `name` and `address` | works | works, and does not ask it |
+| A recognizer that is down, for a model call under a policy with `name` | | `503 protection_unavailable`: nothing is sent |
 
 ## Installing it with Compose
 
