@@ -34,7 +34,7 @@ func (s *site) reachable(namespace, image, host, port string) bool {
 // namespace); else it is recorded as not run.
 func TestChartNetworkPolicy(t *testing.T) {
 	s := newSite(t)
-	image := ComposeImage(t, "test/db/latest/compose.yaml") // Alpine (sh, nc), already on the node
+	image := s.c.thirdParty(t, "test/db/latest/compose.yaml") // Alpine (sh, nc), already on the node
 	s.c.Kubectl("create", "namespace", "outsider")
 	s.c.Kubectl("create", "namespace", "other-ingress")
 
