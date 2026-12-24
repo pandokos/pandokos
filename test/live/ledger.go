@@ -113,16 +113,25 @@ func (l *Ledger) most(p Planned) (float64, error) {
 	return l.cost((p.BodyBytes+1)/2, p.OutputLimit), nil
 }
 
-// Fits refuses a list of calls whose reservations together could pass the cap. A run asks it for its whole corpus
-// before its first call.
-func (l *Ledger) Fits(calls []Planned) error {
+// Worst is what the reservations of a list of calls add up to.
+func (l *Ledger) Worst(calls []Planned) (float64, error) {
 	sum := 0.0
 	for _, p := range calls {
 		m, err := l.most(p)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		sum += m
+	}
+	return sum, nil
+}
+
+// Fits refuses a list of calls whose reservations together could pass the cap. A run asks it for its whole corpus
+// before its first call.
+func (l *Ledger) Fits(calls []Planned) error {
+	sum, err := l.Worst(calls)
+	if err != nil {
+		return err
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()

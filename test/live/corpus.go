@@ -21,9 +21,9 @@ type Name struct {
 type Person struct {
 	ID        string   `json:"id"`
 	Names     []Name   `json:"names"`
-	Phones    []string `json:"phones"`
-	Emails    []string `json:"emails"`
-	Addresses []string `json:"addresses"`
+	Phones    []string `json:"phones,omitempty"`
+	Emails    []string `json:"emails,omitempty"`
+	Addresses []string `json:"addresses,omitempty"`
 }
 
 // Message is one message of a case.

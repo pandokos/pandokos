@@ -22,7 +22,7 @@ DBENV = set -a; if [ -z "$$PANDOKOS_TEST_DATABASE_URL" ] && [ -f local/testdb/en
 # Loads local/testvalkey/env (written by make valkey-up) unless the variable is already set.
 VKENV = set -a; if [ -z "$$PANDOKOS_TEST_VALKEY_ADDR" ] && [ -f local/testvalkey/env ]; then . ./local/testvalkey/env; fi; set +a;
 
-.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names budget
+.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names budget live
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -272,6 +272,9 @@ test-recognizer: ## Tests against the built recognizer image, the Compose overri
 
 recognizer-measure: ## Coverage, memory and times of the built recognizer image, reported in local/recognizer
 	PANDOKOS_TEST_BUDGET=report PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 60m -v -run 'T189[5-9]|T1903' ./test/recognizer/
+
+live: ## Altered tokens with real models: SPENDS MONEY; needs make db-up, both API keys, PRICE_ANTHROPIC="IN OUT" PRICE_OPENAI="IN OUT" CAP_ANTHROPIC=5 CAP_OPENAI=3 (LIVE_CASES=8 for a small run; PANDOKOS_LIVE_PROVIDER=fake spends nothing)
+	@$(DBENV) go test -tags live -count=1 -timeout 6h -v -run '^TestLive$$' ./test/live/
 
 budget: ## The budgets of pseudonymization, five runs on a quiet machine, kept in local/budget/ (needs make db-up, image and recognizer-image; BUDGET_FORCE=1 runs on a busy one)
 	@load=$$(cut -d' ' -f1 /proc/loadavg) || exit 1; \
