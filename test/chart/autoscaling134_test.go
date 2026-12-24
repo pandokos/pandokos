@@ -152,7 +152,7 @@ func TestAutoscalerOn(t *testing.T) {
 			if err != nil {
 				t.Fatalf("helm template: %v", err)
 			}
-			res, err := run(t, "", out, "kubeconform", "-strict", "-summary", "-kubernetes-version", version, "-schema-location", "default", "-")
+			res, err := kubeconform(t, out, version, "-schema-location", "default")
 			if err != nil || !strings.Contains(res, "Invalid: 0, Errors: 0") {
 				t.Fatalf("kubeconform %s: %v\n%s", version, err, res)
 			}
