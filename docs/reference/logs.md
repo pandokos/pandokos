@@ -184,6 +184,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `voided_grants` | integer | Grants that a pass of the hygiene of consents deleted because their application had changed. |
 | `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
 | `warning` | string | The text of a configuration warning; never a value. |
+| `weakened` | array of strings | In what a change of a policy of pseudonymization protects less: `removed`, `kinds`, `patterns`, `terms`, `allow`, `ordinary_words`, `unreadable`, `exempt_models` or `content_unknown`. |
 | `workers` | integer | Destinations the event relay delivers to at once (event relay), or the live workers a gateway sees (the lines about workers). |
 
 ## Telemetry
@@ -1484,7 +1485,7 @@ The lines of the token vault. None holds a scope, a token, an identifier or a va
 Level: warn
 Fields: `request_id`, `operation`, `code`, `recognizer_outcome`
 
-An operation of the token vault was refused: `code` is the problem code of the answer and `recognizer_outcome` how the call to the recognizer ended, empty when none was made. `operation` is `protect`, `restore`, `check`, `register`, `remove`, `erase`, `retire`, `configure`, `describe`, `list`, `get_settings` or `update_settings`. No field holds a text of the request.
+An operation of the token vault was refused: `code` is the problem code of the answer and `recognizer_outcome` how the call to the recognizer ended, empty when none was made. `operation` is `protect`, `restore`, `check`, `register`, `remove`, `erase`, `retire`, `configure`, `describe`, `list`, `get_settings`, `update_settings`, or one of the operations on the policies (`list_policies`, `get_policy`, `get_policy_content`, `put_policy`, `delete_policy`, `list_policy_bindings`, `get_account_policy`, `set_account_policy`, `clear_account_policy`). No field holds a text of the request.
 
 ### `pseudonymization write repeated`
 
@@ -1499,6 +1500,13 @@ Level: error
 Fields: `request_id`, `cause`
 
 A stored value of the vault was not restored and the request failed. `authentication`: the sealed value does not open with the tenant's data key; `binding`: it opens, and is not the value of the row that holds it. Check the vault and the database for a partial restore of rows.
+
+### `pseudonymization policy weakened`
+
+Level: info
+Fields: `request_id`, `operation`, `weakened`
+
+A change of a policy or of a binding protects less than what it replaced, made by a caller that holds `pseudonymization_policy:weaken`. `weakened` says in what, as the audit row does.
 
 ### `pseudonymization policy unusable`
 

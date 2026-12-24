@@ -32,6 +32,10 @@ const Owner = "pseudonymization"
 // earlier release does not erase the module's rows with a tenant.
 const gateSchema = 40
 
+// policyGateSchema is the schema whose upgrade must be declared complete before a policy or a binding is written: a
+// process of an earlier release does not apply them.
+const policyGateSchema = 41
+
 // operationTimeout bounds one operation as a whole.
 const operationTimeout = 30 * time.Second
 
@@ -54,6 +58,8 @@ type Server struct {
 	o Options
 	// complete keeps a true answer of the gate for the life of the process.
 	complete atomic.Bool
+	// policiesComplete does so for the gate of the writes of the policies.
+	policiesComplete atomic.Bool
 	// newFinder makes what finds the values of a call; nil is a detect.Pipeline. A test sets it to count the calls.
 	newFinder func() finder
 }
@@ -98,30 +104,55 @@ func (s *Server) Part() admin.Part {
 	return admin.Part{Owner: Owner, Routes: adminapi.PseudonymizationRoutes(s)}
 }
 
-func (s *Server) gate(ctx context.Context) error {
-	if s.complete.Load() {
+// gate refuses until the upgrade to a schema was declared complete; complete keeps a true answer.
+func (s *Server) gate(ctx context.Context, schema int, complete *atomic.Bool) error {
+	if complete.Load() {
 		return nil
 	}
-	done, err := s.o.Upgraded(ctx, gateSchema)
+	done, err := s.o.Upgraded(ctx, schema)
 	if err != nil {
 		return err
 	}
 	if !done {
 		return refusal(http.StatusConflict, adminapi.ProblemCodeUpgradePending)
 	}
-	s.complete.Store(true)
+	complete.Store(true)
 	return nil
 }
 
-// run is what every operation does around its own work: the gate, the tenant, the bound of time, the answer for an
-// error and the line of a refusal.
+// run is what every operation on the vault does around its own work: the gate, the tenant, the bound of time, the
+// answer for an error and the line of a refusal.
 func run[T any](ctx context.Context, s *Server, operation, tenantText string,
+	fn func(ctx context.Context, t tenant.ID) (*T, error)) (*T, error) {
+	return serve(ctx, s, operation, tenantText, func(ctx context.Context) error {
+		return s.gate(ctx, gateSchema, &s.complete)
+	}, fn)
+}
+
+// Whether an operation on the policies reads or writes them.
+const (
+	reads  = false
+	writes = true
+)
+
+// runPolicy is run for an operation on the policies and the bindings: only a write waits for an upgrade.
+func runPolicy[T any](ctx context.Context, s *Server, operation, tenantText string, write bool,
+	fn func(ctx context.Context, t tenant.ID) (*T, error)) (*T, error) {
+	return serve(ctx, s, operation, tenantText, func(ctx context.Context) error {
+		if !write {
+			return nil
+		}
+		return s.gate(ctx, policyGateSchema, &s.policiesComplete)
+	}, fn)
+}
+
+func serve[T any](ctx context.Context, s *Server, operation, tenantText string, gate func(context.Context) error,
 	fn func(ctx context.Context, t tenant.ID) (*T, error)) (*T, error) {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	out, err := func() (*T, error) {
-		if err := s.gate(ctx); err != nil {
+		if err := gate(ctx); err != nil {
 			return nil, err
 		}
 		t, err := admin.TenantID(tenantText)
@@ -133,7 +164,7 @@ func run[T any](ctx context.Context, s *Server, operation, tenantText string,
 	if err != nil {
 		err = s.refused(ctx, operation, err)
 	}
-	// The direct API is these seven operations; the management of scopes and settings is not counted.
+	// The direct API is these seven operations; the management of scopes, settings and policies is not counted.
 	if slices.Contains(telemetry.PseudonymizationOperations, operation) {
 		s.o.Metrics().ObservePseudonymizationRequest(operation, outcomeOf(err), time.Since(start))
 	}

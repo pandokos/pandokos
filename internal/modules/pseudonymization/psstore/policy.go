@@ -269,6 +269,21 @@ func (s *Store) AppliedPolicy(ctx context.Context, t tenant.ID, account string) 
 	return Applied{Source: source, ID: r.ID.String(), Version: deref(r.Version), Policy: &p}, nil
 }
 
+// ServiceAccount is nil when the account is a service account of the tenant, and ErrNotFound otherwise.
+func (s *Store) ServiceAccount(ctx context.Context, t tenant.ID, account string) error {
+	if !uuidOf(account).Valid {
+		return ErrNotFound
+	}
+	err := s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
+		_, err := kqueries.New(tx).GetServiceAccount(ctx, account)
+		return err
+	})
+	if errors.Is(err, store.ErrNoRows) {
+		return ErrNotFound
+	}
+	return translate(err)
+}
+
 // Account gives the binding of an account and what applies to it, without opening any content.
 func (s *Store) Account(ctx context.Context, t tenant.ID, account string) (AccountPolicy, error) {
 	r, source, err := s.applied(ctx, t, account)

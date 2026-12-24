@@ -74,13 +74,22 @@ func (f *faultList) size(field, value string, limit int) bool {
 	return false
 }
 
+// ValidName reports whether a policy may have this name.
+func ValidName(name string) bool { return nameShape.MatchString(name) }
+
 // Validate gives the rules that a normalized policy breaks; none for a valid one.
 func Validate(p Policy) []Fault {
 	var f faultList
-	if !nameShape.MatchString(p.Name) {
+	switch {
+	case strings.ContainsFunc(p.Name, unicode.IsControl):
+		f.add("name", "holds a control character")
+	case !ValidName(p.Name):
 		f.add("name", "must be 1 to 63 lower-case letters, digits and hyphens, with no hyphen at either end")
 	}
-	if utf8.RuneCountInString(p.Description) > maxDescription {
+	switch {
+	case strings.ContainsFunc(p.Description, unicode.IsControl):
+		f.add("description", "holds a control character")
+	case utf8.RuneCountInString(p.Description) > maxDescription:
 		f.add("description", fmt.Sprintf("is longer than %d characters", maxDescription))
 	}
 	f.kinds(p.Kinds)

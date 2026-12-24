@@ -9,6 +9,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
@@ -18,6 +19,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 // maxCharacters bounds all the texts of a call together; the document of the API bounds each and their number.
@@ -93,6 +95,20 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 		for i, v := range views {
 			texts[i] = scope.Text{View: v, Protected: in.Body.Texts[i].Protected}
 		}
+		applied, rules, err := s.rulesOfTheCaller(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		mode := detect.Mode(in.Body.Detect)
+		if p := applied.Policy; p != nil {
+			// A policy says what is looked for: a caller cannot ask for less.
+			if mode == detect.ModeKnown {
+				return nil, invalid("detect", "cannot be known: a policy applies to this account")
+			}
+			if !rules.Names {
+				mode = detect.ModeKnown
+			}
+		}
 		var spans detect.Spans
 		var scanned detect.Scanned
 		asked := false
@@ -109,20 +125,20 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 			// The recognizer is asked once, whatever is computed again.
 			if !asked {
 				pipeline := s.pipeline()
-				spans, err = pipeline.Recognize(ctx, detect.Mode(in.Body.Detect), views,
+				spans, err = pipeline.Recognize(ctx, mode, views,
 					recognizer.WithRequestID(admin.RequestID(ctx)))
 				if err != nil {
 					return err
 				}
 				// What the texts and the rules give alone is found once too, and under no lock of the scope.
-				scanned = pipeline.Scan(views, policy.Baseline())
+				scanned = pipeline.Scan(views, rules)
 				asked = true
 			}
 			compute := func(state *scope.State, meta psstore.Meta) (scope.Plan, error) {
 				if err := meta.Retired(); err != nil {
 					return scope.Plan{}, err
 				}
-				out, err = s.protect(state, texts, views, spans, scanned)
+				out, err = s.protect(state, rules.Labels, texts, views, spans, scanned)
 				return out.plan, err
 			}
 			p, err := compute(state, meta)
@@ -153,6 +169,9 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 			return nil, err
 		}
 		answer := protectAnswer(name, out)
+		if applied.Policy != nil {
+			answer.Policy = applied.Policy.Name
+		}
 		for _, c := range answer.Counts {
 			s.o.Metrics().PseudonymizationValues(string(c.Kind), c.Known, c.Created)
 		}
@@ -160,19 +179,42 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 	})
 }
 
-// protect computes one call on one state of its scope.
-func (s *Server) protect(state *scope.State, texts []scope.Text, views []jsontext.View, spans detect.Spans,
+// rulesOfTheCaller reads the policy that applies to the caller and compiles it; with none they are the rules of a
+// call with no policy. Only a service account has a binding of its own.
+func (s *Server) rulesOfTheCaller(ctx context.Context, t tenant.ID) (psstore.Applied, *policy.Compiled, error) {
+	account := ""
+	if p := admin.PrincipalOf(ctx); p.Kind == authz.KindServiceAccount && p.TenantID == t {
+		account = p.ID
+	}
+	applied, err := s.o.Store.AppliedPolicy(ctx, t, account)
+	if err != nil {
+		return psstore.Applied{}, nil, err
+	}
+	if applied.Policy == nil {
+		return applied, policy.Baseline(), nil
+	}
+	rules, err := policy.Compile(applied.Policy)
+	if err != nil {
+		// The error may hold the expression: it goes neither into the line nor into the answer.
+		s.o.Logger.ErrorContext(ctx, "pseudonymization policy unusable", "request_id", admin.RequestID(ctx), "cause", "expression")
+		return psstore.Applied{}, nil, unusable()
+	}
+	return applied, rules, nil
+}
+
+// protect computes one call on one state of its scope, whose tokens are written in the language of the labels.
+func (s *Server) protect(state *scope.State, labels token.Language, texts []scope.Text, views []jsontext.View, spans detect.Spans,
 	scanned detect.Scanned) (protection, error) {
-	state.Lists = s.lists()
+	state.Lists, state.Options.Labels = s.lists(), labels
 	known := state.Known()
-	var labels []string
+	var own []string
 	for _, v := range known.Values {
 		if v.Ref.Kind == canon.Other {
-			labels = append(labels, v.Ref.Label)
+			own = append(own, v.Ref.Label)
 		}
 	}
 	pipeline := s.pipeline()
-	found, report := pipeline.Find(views, spans, scanned, known, nearOf(labels))
+	found, report := pipeline.Find(views, spans, scanned, known, nearOf(own))
 	repl, plan, rep, err := state.Protect(texts, found)
 	if err != nil {
 		return protection{}, err
@@ -214,7 +256,7 @@ func counts(p scope.Plan) []adminapi.ValueCount {
 func protectAnswer(name string, p protection) *adminapi.ProtectResponse {
 	out := &adminapi.ProtectResponse{Scope: name, Texts: []adminapi.ProtectedText{}, Counts: counts(p.plan),
 		SimilarWords: []adminapi.SimilarWord{}, UnknownTokens: nonNil(slices.Clone(p.report.Unknown)),
-		OrdinaryLeft: p.found.OrdinaryLeft}
+		OrdinaryLeft: p.found.OrdinaryLeft, Allowed: p.found.Allowed}
 	for _, t := range p.texts {
 		out.Texts = append(out.Texts, adminapi.ProtectedText{Text: t})
 	}

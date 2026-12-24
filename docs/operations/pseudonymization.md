@@ -141,12 +141,15 @@ The person took the number 1, then each word of the name took its own (2 and 3),
             {"kind": "phone", "known": 1, "created": 0}],
  "similar_words": [],
  "unknown_tokens": [],
- "ordinary_left": 0}
+ "ordinary_left": 0,
+ "allowed": 0}
 ```
 
 The answer has the same number of texts in the same order. `Anna` was found by the recognizer and got a new token.
 `ordinary_left` counts known names that are also ordinary words and were left, because nothing showed that they are
 names (a capital inside a sentence, a name beside them, a title before them).
+`allowed` counts what the allow list of a policy left in clear; under a policy the answer also has its name in
+`policy`.
 
 - `detect`: `all` (default) or `known`.
 - `protected: true` on a text says that it already holds tokens of this scope. A known token stays. An unknown or

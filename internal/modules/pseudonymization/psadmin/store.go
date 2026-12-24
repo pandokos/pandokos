@@ -6,6 +6,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -26,6 +27,16 @@ type Store interface {
 	Settings(ctx context.Context, t tenant.ID) (psstore.Settings, error)
 	UpdateSettings(ctx context.Context, t tenant.ID, c psstore.SettingsChange,
 		audit func(ctx context.Context, tx store.Tx, before, after psstore.Settings) error) (psstore.Settings, error)
+	PutPolicy(ctx context.Context, t tenant.ID, p policy.Policy, mayWeaken bool, record psstore.Record) (psstore.Change, error)
+	DeletePolicy(ctx context.Context, t tenant.ID, name string, mayWeaken bool, record psstore.Record) (psstore.Change, error)
+	SetBinding(ctx context.Context, t tenant.ID, account string, to psstore.Target, mayWeaken bool,
+		record psstore.Record) (psstore.Change, error)
+	Policy(ctx context.Context, t tenant.ID, name string, content bool) (psstore.PolicyRow, error)
+	Policies(ctx context.Context, t tenant.ID, after string, limit int) ([]psstore.PolicyRow, error)
+	Bindings(ctx context.Context, t tenant.ID, after string, limit int) ([]psstore.Binding, error)
+	ServiceAccount(ctx context.Context, t tenant.ID, account string) error
+	Account(ctx context.Context, t tenant.ID, account string) (psstore.AccountPolicy, error)
+	AppliedPolicy(ctx context.Context, t tenant.ID, account string) (psstore.Applied, error)
 }
 
 var _ Store = (*psstore.Store)(nil)

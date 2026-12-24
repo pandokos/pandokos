@@ -520,9 +520,22 @@ complete.
 | `listScopes` | `GET .../pseudonymization/scopes` | `pseudonymization:manage` |
 | `getPseudonymizationSettings` | `GET .../pseudonymization/settings` | `pseudonymization:manage` |
 | `updatePseudonymizationSettings` | `PATCH .../pseudonymization/settings` | `pseudonymization:manage` |
+| `listPolicies` | `GET .../pseudonymization/policies` | `pseudonymization_policy:read` |
+| `getPolicy` | `GET .../pseudonymization/policies/{policy}` | `pseudonymization_policy:read` |
+| `getPolicyContent` | `GET .../pseudonymization/policies/{policy}/content` | `pseudonymization_policy:write` |
+| `putPolicy` | `PUT .../pseudonymization/policies/{policy}` | `pseudonymization_policy:write` |
+| `deletePolicy` | `DELETE .../pseudonymization/policies/{policy}` | `pseudonymization_policy:write` |
+| `listPolicyBindings` | `GET .../pseudonymization/bindings` | `pseudonymization_policy:read` |
+| `getAccountPolicy` | `GET .../pseudonymization/accounts/{service_account}` | `pseudonymization_policy:read` |
+| `setAccountPolicy` | `PUT .../pseudonymization/accounts/{service_account}` | `pseudonymization_policy:write` |
+| `clearAccountPolicy` | `DELETE .../pseudonymization/accounts/{service_account}` | `pseudonymization_policy:write` |
 
-`listScopes` takes `limit` and `cursor`; the cursor is the `next_cursor` of the page before, and is left out for
-the first page.
+`listScopes`, `listPolicies` and `listPolicyBindings` take `limit` and `cursor`; the cursor is the `next_cursor`
+of the page before, and is left out for the first page.
+
+A change of a policy or of a binding that protects less than what it replaces needs
+`pseudonymization_policy:weaken` too, and is otherwise refused with `weakening_refused`. Only the content of a
+policy holds its patterns, terms and allow values.
 
 ## The accepted subset of OpenAPI 3.1
 
