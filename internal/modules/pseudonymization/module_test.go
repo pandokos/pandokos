@@ -18,7 +18,7 @@ import (
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// TestModule is T-2013: the module's name, eight tables, three permissions, one role and two migrations; no event
+// TestModule is T-2013: the module's name, eight tables, six permissions, one role and two migrations; no event
 // type, section or export kind; it is in the ownership map; neither of it and another module imports the other.
 func TestModule(t *testing.T) {
 	var m module.Module
@@ -41,7 +41,8 @@ func TestModule(t *testing.T) {
 		t.Errorf("tables %v", tables)
 	}
 
-	ranks := map[string]int{"pseudonymization:protect": 1240, "pseudonymization:restore": 1250, "pseudonymization:manage": 1260}
+	ranks := map[string]int{"pseudonymization:protect": 1240, "pseudonymization:restore": 1250, "pseudonymization:manage": 1260,
+		"pseudonymization_policy:read": 1270, "pseudonymization_policy:write": 1280, "pseudonymization_policy:weaken": 1290}
 	perms := m.Permissions()
 	if len(perms) != len(ranks) {
 		t.Errorf("%d permissions, want %d", len(perms), len(ranks))
