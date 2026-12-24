@@ -604,8 +604,8 @@ their provider, which is how a version is routed to the provider that owns it
 
 Six tables of the module `pseudonymization`, from migration `0040`
 ([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)). Each has `tenant_id` first
-in its primary key, a foreign key to `tenant`, forced row-level security and the trigger `tenant_open`. The gateway role
-has no privilege on them ([database guide](../operations/database.md#33-migrations-0039-and-0040-the-vault-of-pseudonymization)).
+in its primary key, a foreign key to `tenant`, forced row-level security and the trigger `tenant_open`. Until migration
+`0042` the gateway role has no privilege on them ([database guide](../operations/database.md#33-migrations-0039-and-0040-the-vault-of-pseudonymization)).
 
 | Table | Holds |
 |---|---|
@@ -626,7 +626,7 @@ has no privilege on them ([database guide](../operations/database.md#33-migratio
 
 Two tables of the module, from migration `0041`
 ([ADR 0104](../adr/0104-detection-policies-and-refusal.md)), with `tenant_id` first in the primary key, forced
-row-level security and the trigger `tenant_open`. The gateway role has no privilege on them.
+row-level security and the trigger `tenant_open`. Until migration `0042` the gateway role has no privilege on them.
 
 | Table | Holds |
 |---|---|
@@ -635,6 +635,24 @@ row-level security and the trigger `tenant_open`. The gateway role has no privil
 
 A unique index allows one default a tenant. A binding goes with its account (cascade); a policy with a binding cannot
 be deleted. A deletion of a tenant and a move of an organization take both tables.
+
+## Pseudonymization inside the gateway (sprint 16.4)
+
+Migration `0042` of the module adds to `pseudonymization_policy` the columns `analyse` (`all` or `marked`; a reserved
+word of PostgreSQL, quoted in every statement) and `scope_required`, a notification on `pandokos_cache` at every change
+of a policy or a binding, and one table with `tenant_id` first in its primary key, forced row-level security and the
+trigger `tenant_open`:
+
+| Table | Holds |
+|---|---|
+| `pseudonymization_exempt_day` | One row for each account, provider, model and day on which unprotected text went to an exempt model: whether the audit row of the day is written |
+
+A deletion of a tenant empties it; a move of an organization does not carry it, and the release of the source removes
+its rows. The gateway role reads policies and bindings, reads and writes the vault of its tenant without deleting from
+it, and writes its audit rows only through two functions of the module.
+
+Migration `0043` adds to `usage_record` five nullable columns, none with content: `protection`, `values_protected`,
+`tokens_restored`, `tokens_not_restored` and `restoration_audited`.
 
 ## Cells and certificate-bound tokens (sprints 8.3 and 8.4)
 

@@ -93,3 +93,10 @@ func TestCutIsStable(t *testing.T) {
 		}
 	}
 }
+
+// The size of a batch: a batch of this many characters is answered in a few seconds on the cores that were measured.
+func TestSizes(t *testing.T) {
+	if batchChars != 3_000 || cutOverlap != 200 {
+		t.Error(batchChars, cutOverlap)
+	}
+}

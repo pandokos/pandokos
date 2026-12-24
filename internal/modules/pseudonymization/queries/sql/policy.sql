@@ -23,7 +23,7 @@ SELECT sqlc.embed(p),
 -- name: ListPolicies :many
 -- Every policy of the tenant without its content: a tenant holds few.
 SELECT p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models,
-       p.patterns, p.terms, p.allowed, p.content_lost, p.version, p.created_at, p.updated_at,
+       p."analyse", p.scope_required, p.patterns, p.terms, p.allowed, p.content_lost, p.version, p.created_at, p.updated_at,
        (SELECT count(*) FROM pandokos.pseudonymization_binding b WHERE b.policy_id = p.id)::integer AS bound_accounts
   FROM pandokos.pseudonymization_policy p ORDER BY p.name COLLATE "C";
 
@@ -32,10 +32,10 @@ SELECT p.key_version, p.sealed, p.content_lost FROM pandokos.pseudonymization_po
 
 -- name: InsertPolicy :one
 INSERT INTO pandokos.pseudonymization_policy (tenant_id, id, name, description, is_default, kinds, ordinary_words,
-       labels, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed)
+       labels, unreadable, exempt_models, "analyse", scope_required, patterns, terms, allowed, key_version, sealed)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(id), sqlc.arg(name)::text, sqlc.arg(description)::text, sqlc.arg(is_default),
        sqlc.arg(kinds)::text[], sqlc.arg(ordinary_words)::text, sqlc.arg(labels)::text, sqlc.arg(unreadable)::text,
-       sqlc.arg(exempt_models)::text[], sqlc.arg(patterns), sqlc.arg(terms), sqlc.arg(allowed),
+       sqlc.arg(exempt_models)::text[], sqlc.arg(analysis)::text, sqlc.arg(scope_required), sqlc.arg(patterns), sqlc.arg(terms), sqlc.arg(allowed),
        sqlc.narg(key_version), sqlc.narg(sealed))
 RETURNING version;
 
@@ -44,6 +44,7 @@ UPDATE pandokos.pseudonymization_policy
    SET description = sqlc.arg(description)::text, is_default = sqlc.arg(is_default), kinds = sqlc.arg(kinds)::text[],
        ordinary_words = sqlc.arg(ordinary_words)::text, labels = sqlc.arg(labels)::text,
        unreadable = sqlc.arg(unreadable)::text, exempt_models = sqlc.arg(exempt_models)::text[],
+       "analyse" = sqlc.arg(analysis)::text, scope_required = sqlc.arg(scope_required),
        patterns = sqlc.arg(patterns), terms = sqlc.arg(terms), allowed = sqlc.arg(allowed),
        key_version = sqlc.narg(key_version), sealed = sqlc.narg(sealed), content_lost = false,
        version = version + 1, updated_at = now()

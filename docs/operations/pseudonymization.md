@@ -553,6 +553,8 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 | `analyse` | `all`, `marked`: whether a model call is looked at whole or only in its [marked parts](protected-calls.md#8-protecting-only-what-you-mark); the direct API does not read it | `all` |
 | `scope_required` | `true` or `false`: whether a model call must name a scope | `false` |
 | `exempt_models` | models as `provider/name` | none |
+| `analyse` | `all`, `marked`: whether a call to a model is analysed whole or only where the caller marked text; used by the gateway later | `all` |
+| `scope_required` | `true`, `false`: whether a call to a model must name a scope; used by the gateway later | `false` |
 
 ### The kinds
 
@@ -674,6 +676,8 @@ it answers `403 weakening_refused`, with the words below, and nothing is written
 | `analyse` | `all` becomes `marked` |
 | `scope_required` | `true` becomes `false` |
 | `exempt_models` | a new model is exempt |
+| `analyse` | `all` becomes `marked` |
+| `scope_required` | `true` becomes `false` |
 | `content_unknown` | a content was lost or cannot be opened, so nothing can be compared |
 
 Where one side is no policy (none, or an exemption), it counts as a policy of names and addresses. So a **first**

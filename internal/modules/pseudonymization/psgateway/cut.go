@@ -12,12 +12,14 @@ import (
 
 const (
 	// batchChars is the most characters, as code points, of one request to the recognizer, and so of one part of a
-	// text: a batch must be answered well within the time of a request, or a retry would never go on.
-	batchChars = 10_000
+	// text: a batch must be answered well within the time of a request, or a retry would never go on. The recognizer
+	// reads about 1,000 characters a second on two cores, and less on a busy machine.
+	batchChars = 3_000
 	// batchTexts is the most texts of one request.
 	batchTexts = 256
-	// cutOverlap is the longest name, in characters, that is never lost where a long text is cut.
-	cutOverlap = 400
+	// cutOverlap is the longest name, in characters, that is never lost where a long text is cut: no name of a person
+	// and hardly any address is longer, and what two parts share is read twice.
+	cutOverlap = 200
 	// recognizerTextChars is the longest text that the recognizer takes.
 	recognizerTextChars = 20_000
 )

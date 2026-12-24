@@ -45,6 +45,11 @@ type Session struct {
 	held   int             // bytes of documents held by all texts
 	seen   map[string]bool // the tokens counted
 	report Report
+
+	state   string
+	texts   []string // of the request, protected; nil when the call is not protected
+	written []string // the tokens restored, in brackets, for the audit row
+	record  *record  // nil: nothing is to be written at the end
 }
 
 func newSession(issued map[scope.Ref]scope.Shown) *Session {
@@ -107,9 +112,11 @@ func (s *Session) count(written string, o outcome) {
 	switch o {
 	case restored:
 		s.report.Restored++
+		s.written = append(s.written, written)
 		return
 	case bare:
 		s.report.Bare++
+		s.written = append(s.written, "<"+written+">")
 		return
 	case unknown:
 		s.report.Unknown++

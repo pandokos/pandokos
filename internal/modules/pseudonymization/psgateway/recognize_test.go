@@ -111,7 +111,7 @@ func TestNoRecognizer(t *testing.T) {
 func TestBatches(t *testing.T) {
 	s := &scripted{words: []string{"Ada"}, digest: "d1"}
 	r := over(s, RecognizerOptions{})
-	texts := []string{"", "Ada è qui", "Ada è qui", strings.Repeat("é", 6000), strings.Repeat("à", 6000)}
+	texts := []string{"", "Ada è qui", "Ada è qui", strings.Repeat("é", 2000), strings.Repeat("à", 2000)}
 	for i := range 600 {
 		texts = append(texts, "messaggio "+strconv.Itoa(i))
 	}
@@ -177,7 +177,7 @@ func TestPartialResultsStay(t *testing.T) {
 	r := over(s, RecognizerOptions{})
 	var texts []string
 	for i := range 5 {
-		texts = append(texts, strconv.Itoa(i)+strings.Repeat(" a", 4000))
+		texts = append(texts, strconv.Itoa(i)+strings.Repeat(" a", 1000))
 	}
 	answer, err := r.Of(tenant.ID{1}).Analyze(context.Background(), texts)
 	if !errors.Is(err, recognizer.ErrTimeout) || answer.Results != nil {
@@ -311,5 +311,52 @@ func TestNoTextReachable(t *testing.T) {
 		if len(x.spans) != 1 || reflect.TypeOf(x.spans[0]).Size() > spanBytes {
 			t.Error("an entry holds more than places")
 		}
+	}
+}
+
+// Near the end of the time of a call no batch is started that could not be answered: what was asked is kept, and
+// each call asks for something new, so calls made again get to the end.
+func TestNoBatchThatWouldBeCutOff(t *testing.T) {
+	const batch = 60 * time.Millisecond
+	var cutOff, answered int
+	s := &scripted{digest: "d1", before: func(ctx context.Context, _ int) error {
+		select {
+		case <-time.After(batch):
+			answered++
+			return nil
+		case <-ctx.Done():
+			cutOff++
+			return &recognizer.Error{Err: recognizer.ErrTimeout}
+		}
+	}}
+	r := over(s, RecognizerOptions{})
+	var texts []string
+	for i := range 8 {
+		texts = append(texts, strconv.Itoa(i)+strings.Repeat(" a", 1400))
+	}
+	for attempt := 1; ; attempt++ {
+		had := answered
+		ctx, cancel := context.WithTimeout(context.Background(), 5*batch/2)
+		_, err := r.Of(tenant.ID{1}).Analyze(ctx, texts)
+		cancel()
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, recognizer.ErrTimeout) || answered == had || attempt > 8 {
+			t.Fatalf("attempt %d: %d batches more, %v", attempt, answered-had, err)
+		}
+	}
+	if cutOff != 0 || answered != len(texts) {
+		t.Errorf("%d batches cut off, %d answered for %d", cutOff, answered, len(texts))
+	}
+}
+
+// The first batch of a call is asked for whatever time is left, so that a slow batch before does not stop all.
+func TestFirstBatchIsAlwaysAsked(t *testing.T) {
+	s := &scripted{digest: "d1"}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+	defer cancel()
+	if _, err := over(s, RecognizerOptions{}).Of(tenant.ID{1}).Analyze(ctx, []string{"x"}); err != nil || len(s.batches) != 1 {
+		t.Errorf("%d batches, %v", len(s.batches), err)
 	}
 }

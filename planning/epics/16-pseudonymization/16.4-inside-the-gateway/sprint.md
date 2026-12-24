@@ -708,7 +708,11 @@ PSN-09: a restoration is audited with the tokens, never the values.
 A row holds the request identifier, the account, the scope's identifier (none for tokens of one call), the
 operation, and the tokens restored: the distinct tokens of what the model wrote (§6.10). It is written by
 `Protection.End` through a function of the module with the rights of its owner
-(`pseudonymization_record_gateway_restoration`, migration 0042), as the failures of authentication are. `End`
+(`pseudonymization_record_gateway_restoration`, migration 0042), as the failures of authentication are. Its action
+is `pseudonymization.restore_gateway`, its resource type `pseudonymization_scope`, its actor the service account.
+The function checks that the tenant given is that of the session and nothing else about the tenant. The store
+starts a further row when the tokens of one pass 6,000 bytes, so that the detail stays within the 8,192 of the
+log: a call with long tokens can write more rows than `ceil(n / 200)`. `End`
 runs with a context that the end of the request does not cancel, and its own bound of 5 s: a caller that goes
 away does not take the row with it.
 
@@ -745,7 +749,8 @@ The usage record gets five columns (migration 0043), none with content:
 **An exempt model** (16.3 R-12). Every such call has `protection: exempt_model` in its usage record, next to the
 provider and the model it resolved to, which the record already holds. And the audit chain gets one row for each
 tenant, account and model in a day, the first time (`pseudonymization_record_exempt_traffic`, in the manner of
-`record_unlimited_traffic`): "this account sent unprotected text to this model today". One row a day and not one a
+`record_unlimited_traffic`; action `pseudonymization.exempt_traffic`, resource type `service_account`): "this
+account sent unprotected text to this model today". One row a day and not one a
 call, for the cost of §6.13. Once written, the process remembers it for the day and asks the database no more.
 **If the row cannot be written the call is refused** (`protection_unavailable`): text does not leave in clear
 without its record.
@@ -1017,6 +1022,16 @@ Decided:
 | O-36 | The outcome of the usage record for the five codes | `scope_required`, `content_not_protectable` and `protection_limit` are `rejected_policy`; `protection_unavailable` and `restoration_failed` are `internal_error` |
 | O-37 | The figures of a protected call's answer in the usage record | `response_bytes` is what the caller got; an estimate of usage reads the bytes of the provider |
 | O-38 | A scope or marker header given twice | the values are joined with a comma: a doubled scope is then a bad name, `invalid_request` |
+| O-39 | The size at which a text is cut | the size of a batch, 3,000 characters with 200 shared, not the 20,000 of §6.7 |
+| O-40 | How long an answer of the recognizer is remembered | 1 hour at most; the guide says it |
+| O-41 | The order of the turns at the recognizer | the waiting tenant served longest ago, one never served first |
+| O-42 | What the key of a remembered answer holds | tenant, model digest and text: other settings of the same model answer from memory until the age of O-40 |
+| O-43 | `…recognizer.max_request_bytes` under what a batch needs | its minimum is raised to what a batch needs (part C7) |
+| O-44 | `marked` and reasoning | reasoning is neither searched nor refused; metadata and identifiers are still searched, and reasoning still needs a scope |
+| O-45 | Identifiers with signs between names | read also with the signs as spaces: a name written so is refused |
+| O-46 | A value found at one place of a request | replaced in every text of the call, and known to the texts that are searched |
+| O-47 | Restoring without a scope | `normalized`, similar words off: the vault is not read (§6.6) |
+| O-48 | The bound on new values without a scope | none: a long history without a scope is not refused |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 

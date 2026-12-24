@@ -96,6 +96,7 @@ func Validate(p Policy) []Fault {
 	f.oneOf("ordinary_words", p.OrdinaryWords, secondSign, always)
 	f.oneOf("labels", string(p.Labels), string(token.English), string(token.Italian))
 	f.oneOf("unreadable", p.Unreadable, refuse, allow)
+	f.oneOf("analyse", p.Analyse, all, marked)
 	f.count("exempt_models", len(p.ExemptModels), maxModels)
 	for i, m := range p.ExemptModels {
 		if !modelShape.MatchString(m) {

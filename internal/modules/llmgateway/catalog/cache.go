@@ -230,7 +230,7 @@ func (c *Cache) Invalidate(payload string) {
 		c.mu.Unlock()
 		return
 	case payload == "platform", payload == "issuers", strings.HasPrefix(payload, "probe:"), strings.HasPrefix(payload, "vault:"),
-		payload == "limits", strings.HasPrefix(payload, "limits:"):
+		payload == "limits", strings.HasPrefix(payload, "limits:"), strings.HasPrefix(payload, "pseudonymization:"):
 		return
 	case strings.HasPrefix(payload, "catalog:"), strings.HasPrefix(payload, "tenant:"):
 		_, rest, _ := strings.Cut(payload, ":")
