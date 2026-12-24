@@ -217,10 +217,12 @@ tables:
     - usage_rollup
     - usage_rollup_state
   pseudonymization:
+    - pseudonymization_binding
     - pseudonymization_counter
     - pseudonymization_entry
     - pseudonymization_person
     - pseudonymization_person_entry
+    - pseudonymization_policy
     - pseudonymization_scope
     - pseudonymization_settings
 

@@ -43,8 +43,8 @@ func (*pseudonymization) Permissions() []authz.Permission { return perm.All() }
 func (*pseudonymization) Roles() []authz.Role             { return authz.RolesOf(Name) }
 func (*pseudonymization) Migrations() fs.FS               { return migrations.FS() }
 func (*pseudonymization) Tables() []string {
-	return []string{"pseudonymization_counter", "pseudonymization_entry", "pseudonymization_person",
-		"pseudonymization_person_entry", "pseudonymization_scope", "pseudonymization_settings"}
+	return []string{"pseudonymization_binding", "pseudonymization_counter", "pseudonymization_entry", "pseudonymization_person",
+		"pseudonymization_person_entry", "pseudonymization_policy", "pseudonymization_scope", "pseudonymization_settings"}
 }
 func (*pseudonymization) EventTypes() []outbox.EventType   { return nil }
 func (*pseudonymization) Sections() []declare.Section      { return nil }
