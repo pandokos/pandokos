@@ -39,6 +39,7 @@ real messages**, not even with the names replaced.
 | `streams.py`, `streams/` | raw streams of answers with tokens, in three protocols, for the experiment on streams (X-5) |
 | `x5/` | the experiment on streams: a prototype of the rewriter that restores them, in Go, a module of its own (`cd x5 && go run . -streams ../streams`) |
 | `a0/audit/` | trial A0 of sprint 16.4: rows a second of the audit chain through a function called by the gateway role (`go test -tags a0 -run TestAuditRow -v`, with a test database) |
+| `a0/cold.py` | trial A0 of sprint 16.4: cold prompts, chat messages meanwhile and 30 turns at a running recognizer (`python3 cold.py prompts URL`, also `chat`, `turns`) |
 | `a0/sdk/` | trial A0 of sprint 16.4: the streams as the design restores them (`cd x5 && go run . -streams ../streams -emit DIR`), served by `server.py` and read by the official SDKs of Python (`read.py`), TypeScript (`read.mjs`) and Go (`go/`); `summary.py` counts |
 
 The test half has 1,362 names, 997 addresses and 1,000 structured values. The names include common words
