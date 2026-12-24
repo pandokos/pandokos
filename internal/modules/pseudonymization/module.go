@@ -29,6 +29,8 @@ type Options struct {
 	Recognizer *recognizer.Client
 	// DataKeyTTL is how long an opened data key of the vault is kept in memory; 5 minutes when zero.
 	DataKeyTTL time.Duration
+	// ExportPrivateHosts are the hosts that may name a private address as a destination of the text export.
+	ExportPrivateHosts []string
 }
 
 // pseudonymization is the module: what it declares, and the vault once Register made it.
@@ -70,7 +72,8 @@ func (m *pseudonymization) Register(k module.Kernel, r module.Registrar) error {
 	m.vault = psstore.New(psstore.Options{DB: db, Keys: k.Keys, Logger: k.Logger, DataKeyTTL: m.o.DataKeyTTL,
 		LockWait: func(_ context.Context, d time.Duration) { metrics().PseudonymizationLockWait(d) }})
 	r.Admin(psadmin.New(psadmin.Options{Logger: k.Logger, Store: m.vault, Recognizer: m.o.Recognizer,
-		Upgraded: db.UpgradeCompleted, Metrics: metrics}).Part())
+		Upgraded: db.UpgradeCompleted, Metrics: metrics,
+		PrivateHosts: m.o.ExportPrivateHosts}).Part())
 	return nil
 }
 

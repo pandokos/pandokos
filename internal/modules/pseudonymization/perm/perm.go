@@ -22,6 +22,9 @@ const (
 	PolicyWeaken = "pseudonymization_policy:weaken"
 )
 
+// ExportDestination is the permission of an organization over the destination of the text export of its tenants.
+const ExportDestination = "organization_pseudonymization:manage"
+
 // Owner is the name of the module that declares the permissions.
 const Owner = "pseudonymization"
 
@@ -35,6 +38,8 @@ var all = []authz.Permission{
 	{Name: PolicyRead, Description: "Reading the policies of pseudonymization, without their content, and which account follows which", Scope: authz.ScopeTenant, Rank: 1270, Roles: []string{authz.RoleAuditor}},
 	{Name: PolicyWrite, Description: "Writing and deleting policies of pseudonymization and their bindings where nothing is weakened, and reading a content", Scope: authz.ScopeTenant, Rank: 1280},
 	{Name: PolicyWeaken, Description: "With the permission to write, changes that lower or remove a protection of pseudonymization", Scope: authz.ScopeTenant, Rank: 1290},
+	// The rank 1300 is left to the permission that reads values in an export.
+	{Name: ExportDestination, Description: "Setting where the tenants of the organization export the text of their protected calls", Scope: authz.ScopeOrganization, Rank: 1310},
 }
 
 func init() {

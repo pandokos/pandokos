@@ -43,13 +43,14 @@ func TestModule(t *testing.T) {
 	}
 
 	ranks := map[string]int{"pseudonymization:protect": 1240, "pseudonymization:restore": 1250, "pseudonymization:manage": 1260,
-		"pseudonymization_policy:read": 1270, "pseudonymization_policy:write": 1280, "pseudonymization_policy:weaken": 1290}
+		"pseudonymization_policy:read": 1270, "pseudonymization_policy:write": 1280, "pseudonymization_policy:weaken": 1290,
+		"organization_pseudonymization:manage": 1310}
 	perms := m.Permissions()
 	if len(perms) != len(ranks) {
 		t.Errorf("%d permissions, want %d", len(perms), len(ranks))
 	}
 	for _, p := range perms {
-		if p.Rank != ranks[p.Name] || p.Scope != authz.ScopeTenant || p.Support ||
+		if p.Rank != ranks[p.Name] || p.Scope != scopeOf(p.Name) || p.Support ||
 			p.Owner != "pseudonymization" || p.Description == "" {
 			t.Errorf("permission %s: rank %d, scope %s, support %v, owner %q", p.Name, p.Rank, p.Scope, p.Support, p.Owner)
 		}
@@ -129,4 +130,12 @@ func TestModule(t *testing.T) {
 	if got := om.PackageOwners(); got["internal/modules/pseudonymization"] != "pseudonymization" {
 		t.Errorf("the ownership map: %v", got["internal/modules/pseudonymization"])
 	}
+}
+
+// scopeOf is the level of a permission of the module: the destination of the export is the organization's.
+func scopeOf(permission string) authz.Scope {
+	if strings.HasPrefix(permission, "organization_") {
+		return authz.ScopeOrganization
+	}
+	return authz.ScopeTenant
 }

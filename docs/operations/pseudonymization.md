@@ -280,7 +280,7 @@ A scope answer never holds a value. A retired scope has `retired_into`; an erase
 `GET /settings`:
 
 ```json
-{"default_restore": "normalized", "default_similar_words": false}
+{"default_restore": "normalized", "default_similar_words": false, "export_enabled": false, "export_headers_set": false}
 ```
 
 `PATCH /settings` changes only the members you send.
@@ -290,8 +290,24 @@ A scope answer never holds a value. A retired scope has `retired_into`; an erase
 ```
 
 ```json
-{"default_restore": "normalized", "default_similar_words": false, "unused_retention_days": 365}
+{"default_restore": "normalized", "default_similar_words": false, "export_enabled": false, "export_headers_set": false, "unused_retention_days": 365}
 ```
+
+The settings also hold the export of the text of protected calls over OTLP/HTTP. It is off until written on:
+
+```text
+{"export_enabled": true, "export_endpoint": "https://collector.example.com",
+ "export_headers": {"Authorization": "..."}}
+```
+
+`export_endpoint` is the base address of the collector (`/v1/traces` is appended): `https` on a public address, or
+on a host of `events.webhook.private_hosts`, with no user info, query or fragment. The headers are secrets: sealed
+under the tenant's key, never returned (`export_headers_set` says whether some are stored), never in a log, an audit
+row or a declarative document. A stored header never follows to another address: give the headers again with the new
+address, or `{}` for none. An empty address removes the destination and its headers. An organization can set one
+destination for its tenants (`pandokos organization pseudonymization-export set`, permission
+`organization_pseudonymization:manage`): a tenant with no address of its own uses it, with its headers, and each
+tenant still turns the export on.
 
 A new scope takes the defaults; an existing one keeps its own. `unused_retention_days` (1 to 3650) makes the worker
 delete, once an hour and in batches of 1,000 entries of a scope, for up to 30 seconds of a tenant at a pass, the values that no call used for that long,
@@ -719,6 +735,9 @@ A tenant's document can hold the member `pseudonymization` ([declarative guide](
 with its `service_accounts`, and `exempt_service_accounts`. A policy that differs is replaced; one that is not in the
 document is reported and left. **The member says every binding**: an account bound or exempt in the system and not in
 it is cleared, through the same rules as a change by hand. A document without the member changes nothing.
+
+The member can also say `export: {enabled, endpoint}`, never the headers; left out, the export stays as it is. A plan
+refuses to move an address that has stored headers. Planning it needs `pseudonymization:manage`.
 
 A document with terms holds them in clear: it is as sensitive as what it lists. An export includes the content only for
 a caller that may read it, and otherwise leaves the member out and says so. A plan shows counts, labels and the words

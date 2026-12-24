@@ -77,6 +77,11 @@ var organizationOperations13_3 = []string{
 	"exportOrganizationEvents",
 }
 
+// organizationExportOperations are the destination of the text export of an organization: their paths name nothing
+// but the organization, and TestOrganizationOperationsAreIsolated walks them.
+var organizationExportOperations = []string{"getOrganizationPseudonymizationExport", "putOrganizationPseudonymizationExport",
+	"deleteOrganizationPseudonymizationExport"}
+
 // identityWorld is what one organization has: an account, an issuer, a mapping, a user, a support action, a credential.
 type identityWorld struct {
 	org                                          *apitest.Organization
@@ -138,7 +143,7 @@ func TestIdentityOperationsAreIsolated(t *testing.T) {
 	prefix := "/v1/organizations/{organization}"
 	walked := 0
 	for _, op := range adminapi.Operations {
-		if !strings.HasPrefix(op.Path, prefix) || organizationOperations13_1[op.ID] || slices.Contains(organizationOperations13_3, op.ID) || slices.Contains(organizationOperations13_4, op.ID) || slices.Contains(organizationOperations15_3, op.ID) || slices.Contains(organizationOperations15_4, op.ID) {
+		if !strings.HasPrefix(op.Path, prefix) || organizationOperations13_1[op.ID] || slices.Contains(organizationOperations13_3, op.ID) || slices.Contains(organizationOperations13_4, op.ID) || slices.Contains(organizationOperations15_3, op.ID) || slices.Contains(organizationOperations15_4, op.ID) || slices.Contains(organizationExportOperations, op.ID) {
 			continue
 		}
 		if !known[op.ID] {

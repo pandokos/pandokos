@@ -54,7 +54,7 @@ type ExportChange struct {
 type ExportError struct{ Member, Why string }
 
 // Error says which member and why.
-func (e *ExportError) Error() string { return "psstore: export." + e.Member + " " + e.Why }
+func (e *ExportError) Error() string { return "psstore: export " + e.Member + " " + e.Why }
 
 // Unwrap reports ErrInvalidState.
 func (e *ExportError) Unwrap() error { return ErrInvalidState }

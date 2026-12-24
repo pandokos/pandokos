@@ -2661,8 +2661,20 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.ClearAccountPolicyInput{Tenant: tid, ServiceAccount: tid}
 			add("clearAccountPolicy", in, func() error { _, err := c.ClearAccountPolicy(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 314 {
-			t.Fatalf("%d operations, want 314 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4 and the twelve of pseudonymization and the nine of its policies)", len(adminapi.Operations))
+		{
+			in := adminapi.GetOrganizationPseudonymizationExportInput{Organization: "acme-org"}
+			add("getOrganizationPseudonymizationExport", in, func() error { _, err := c.GetOrganizationPseudonymizationExport(ctx, in); return err })
+		}
+		{
+			in := adminapi.PutOrganizationPseudonymizationExportInput{Organization: "acme-org", Body: adminapi.PseudonymizationOrganizationExportPut{Endpoint: "https://collector.example.test"}}
+			add("putOrganizationPseudonymizationExport", in, func() error { _, err := c.PutOrganizationPseudonymizationExport(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteOrganizationPseudonymizationExportInput{Organization: "acme-org"}
+			add("deleteOrganizationPseudonymizationExport", in, func() error { _, err := c.DeleteOrganizationPseudonymizationExport(ctx, in); return err })
+		}
+		if len(adminapi.Operations) != 317 {
+			t.Fatalf("%d operations, want 317 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4 and the twelve of pseudonymization and the nine of its policies and the three of the text export)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

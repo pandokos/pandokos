@@ -57,7 +57,9 @@ There are three logs: each tenant's, each organization's, and the platform's.
   something), `.retire`, `pseudonymization.similar_word` and `pseudonymization_scope.configure`; and, with resource type
   `pseudonymization_settings`, `pseudonymization_settings.update`. A refused strict restoration is a row with the
   outcome `failure`. A detail holds numbers and counts, never a value, a name of a scope or an identifier of yours, and
-  no row has a reason. Protecting is counted and not audited, apart from a similar word; a restoration of a scope that
+  no row has a reason. A change of the text export writes `export_enabled`, the host of the address and that headers were
+  written or removed, never a path or a header; the destination of an organization is a row of the organization's log,
+  `organization_pseudonymization_export.update` or `.delete`. Protecting is counted and not audited, apart from a similar word; a restoration of a scope that
   does not exist writes no row.
 - **Policies of pseudonymization** ([guide](pseudonymization.md#14-policies)) write `pseudonymization_policy.create`,
   `.update` and `.delete` (resource type `pseudonymization_policy`), and `pseudonymization_binding.set` and `.clear`

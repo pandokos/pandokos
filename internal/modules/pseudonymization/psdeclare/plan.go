@@ -20,6 +20,7 @@ import (
 const (
 	resourcePolicy  = "pseudonymization_policy "
 	resourceBinding = "pseudonymization_binding "
+	resourceExport  = "pseudonymization_export"
 )
 
 // plan creates and replaces the policies of the member and sets its bindings. A policy that the member leaves out is
@@ -39,7 +40,7 @@ func plan(p *declare.Planner, st *declare.State, v any) error {
 	}
 	after := planPolicies(p, h, d)
 	planBindings(p, h, d, after)
-	return nil
+	return planExport(p, h, d.Export)
 }
 
 // knownAccounts refuses a name that neither the tenant nor the document has as a service account.
@@ -355,4 +356,46 @@ func planBindings(p *declare.Planner, h *held, d *Document, after map[string]*po
 				return err
 			})
 	}
+}
+
+// planExport changes the export of the tenant to what the member says. The headers stay where they are: an address
+// that has stored headers is changed only where they can be given again.
+func planExport(p *declare.Planner, h *held, want *Export) error {
+	if want == nil {
+		return nil
+	}
+	if h.settings == nil {
+		return fmt.Errorf("%s.export: %s", memberKey, h.settingsCause)
+	}
+	cur := h.settings
+	var body adminapi.PseudonymizationSettingsUpdate
+	var said []string
+	if want.Endpoint != cur.ExportEndpoint {
+		if cur.ExportHeadersSet && want.Endpoint != "" {
+			return declare.Invalidf("%s.export.endpoint: headers are stored for the address the tenant has and do not follow to "+
+				"another: change it on the settings, with the headers", memberKey)
+		}
+		body.ExportEndpoint = adminapi.Optional[string]{Set: true, Value: want.Endpoint}
+		said = append(said, "endpoint")
+		if cur.ExportHeadersSet {
+			said = append(said, "the stored headers are removed")
+		}
+	}
+	if want.Enabled != cur.ExportEnabled {
+		body.ExportEnabled = adminapi.Optional[bool]{Set: true, Value: want.Enabled}
+		word := "off"
+		if want.Enabled {
+			word = "on"
+		}
+		said = append(said, "turned "+word)
+	}
+	if len(said) == 0 {
+		return nil
+	}
+	id := p.Target.Tenant
+	p.Update(resourceExport, strings.Join(said, ", "), func(ctx context.Context, c *adminapi.Client) error {
+		_, err := c.UpdatePseudonymizationSettings(ctx, adminapi.UpdatePseudonymizationSettingsInput{Tenant: id, Body: body})
+		return err
+	})
+	return nil
 }

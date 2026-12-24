@@ -62,6 +62,10 @@ func TestPseudonymizationDocument(t *testing.T) {
 		"listPolicyBindings": "get /bindings", "getAccountPolicy": "get /accounts/{service_account}",
 		"setAccountPolicy": "put /accounts/{service_account}", "clearAccountPolicy": "delete /accounts/{service_account}",
 	}
+	// The destination of the text export of an organization, the module's operations outside the path of a tenant.
+	const exportAt = " /v1/organizations/{organization}/pseudonymization/export"
+	organizationExport := map[string]string{"getOrganizationPseudonymizationExport": "get" + exportAt,
+		"putOrganizationPseudonymizationExport": "put" + exportAt, "deleteOrganizationPseudonymizationExport": "delete" + exportAt}
 	type parameter struct {
 		Ref  string `yaml:"$ref"`
 		Name string `yaml:"name"`
@@ -109,7 +113,7 @@ func TestPseudonymizationDocument(t *testing.T) {
 				switch {
 				case strings.EqualFold(p.Name, "Idempotency-Key"):
 					t.Errorf("%s takes an Idempotency-Key", op.ID)
-				case p.In == "path" && p.Name != "tenant" && (policies[op.ID] == "" || p.Name != "policy" && p.Name != "service_account"), p.In == "query" && p.Name != "limit" && p.Name != "cursor", p.In != "path" && p.In != "query":
+				case p.In == "path" && p.Name != "tenant" && (organizationExport[op.ID] == "" || p.Name != "organization") && (policies[op.ID] == "" || p.Name != "policy" && p.Name != "service_account"), p.In == "query" && p.Name != "limit" && p.Name != "cursor", p.In != "path" && p.In != "query":
 					t.Errorf("%s has the parameter %s in %s", op.ID, p.Name, p.In)
 				}
 			}
@@ -140,6 +144,9 @@ func TestPseudonymizationDocument(t *testing.T) {
 	for id, at := range policies {
 		want[id] = at
 	}
+	for id, at := range organizationExport {
+		want[id] = at
+	}
 	for id, at := range want {
 		if got[id] != at {
 			t.Errorf("%s: %q, want %q", id, got[id], at)
@@ -148,8 +155,8 @@ func TestPseudonymizationDocument(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("the tag has %d operations, want %d", len(got), len(want))
 	}
-	if total != 314 {
-		t.Errorf("the document has %d operations, want 314", total)
+	if total != 317 {
+		t.Errorf("the document has %d operations, want 317", total)
 	}
 }
 
@@ -161,6 +168,8 @@ func TestPseudonymizationStatements(t *testing.T) {
 	allowed := []string{"Name", "ExternalID", "Kind", "Label", "Role", "Series", "Restore", "DefaultRestore",
 		"Description", "OrdinaryWords", "Unreadable", "ExemptModels", "Analysis",
 		// of the rows of the audit log that the gateway writes: identifiers, names and tokens, which hold no value
+		// the address of a destination of the text export: configuration, not a value
+		"Endpoint",
 		"RequestID", "Account", "Operation", "Provider", "Model", "Tokens"}
 	files, err := filepath.Glob(filepath.Join(root(t), "internal", "modules", "pseudonymization", "queries", "*.sql.go"))
 	if err != nil {

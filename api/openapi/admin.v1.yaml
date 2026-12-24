@@ -6605,6 +6605,58 @@ paths:
         "409": {$ref: '#/components/responses/PseudonymizationConflict'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/organizations/{organization}/pseudonymization/export:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: getOrganizationPseudonymizationExport
+      tags: [pseudonymization]
+      summary: Read where the organization's tenants export the text of protected calls
+      x-pandokos-permission: organization_pseudonymization:manage
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationOrganizationExport'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+    put:
+      operationId: putOrganizationPseudonymizationExport
+      tags: [pseudonymization]
+      summary: Set the destination of the text export for the organization's tenants
+      description: >-
+        Used by a tenant of the organization that turned the export on and has no destination of its own.
+      x-pandokos-permission: organization_pseudonymization:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PseudonymizationOrganizationExportPut'}
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationOrganizationExport'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+    delete:
+      operationId: deleteOrganizationPseudonymizationExport
+      tags: [pseudonymization]
+      summary: Remove the destination of the text export of the organization
+      description: >-
+        The response is the destination as it was.
+      x-pandokos-permission: organization_pseudonymization:manage
+      responses:
+        "200": {$ref: '#/components/responses/PseudonymizationOrganizationExport'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
   /v1/tenants/{tenant}/pseudonymization/settings:
     parameters:
       - {$ref: '#/components/parameters/Tenant'}
@@ -7926,6 +7978,11 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/PseudonymizationScopeList'}
+    PseudonymizationOrganizationExport:
+      description: 'The settings.'
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PseudonymizationOrganizationExport'}
     PseudonymizationSettings:
       description: 'The settings.'
       content:
@@ -11598,11 +11655,31 @@ components:
     PseudonymizationSettings:
       type: object
       additionalProperties: false
-      required: [default_restore, default_similar_words]
+      required: [default_restore, default_similar_words, export_enabled, export_headers_set]
       properties:
         default_restore: {$ref: '#/components/schemas/PseudonymizationRestoreMode'}
         default_similar_words: {type: boolean}
         unused_retention_days: {type: integer}
+        export_enabled: {type: boolean, description: 'Whether the text of protected calls is exported over OTLP.'}
+        export_endpoint: {type: string, description: 'The destination of the tenant; absent when it has none.'}
+        export_headers_set: {type: boolean, description: 'Whether headers are stored for the destination of the tenant. No header is ever returned.'}
+        organization_export_endpoint: {type: string, description: 'The destination of the organization, used when the tenant has none.'}
+    PseudonymizationOrganizationExport:
+      type: object
+      additionalProperties: false
+      required: [endpoint, headers_set, updated_at]
+      properties:
+        endpoint: {type: string}
+        headers_set: {type: boolean}
+        updated_at: {type: string, format: date-time}
+    PseudonymizationOrganizationExportPut:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      required: [endpoint]
+      properties:
+        endpoint: {type: string, minLength: 1, maxLength: 2048, description: 'The base address of the OTLP/HTTP collector, https on a public address; /v1/traces is appended.'}
+        headers: {type: object, maxProperties: 16, additionalProperties: {type: string, maxLength: 4096}, writeOnly: true, description: 'Headers sent to the destination, secrets; empty removes them. Given again whenever the endpoint changes.'}
     PseudonymizationSettingsUpdate:
       type: object
       additionalProperties: false
@@ -11611,3 +11688,6 @@ components:
         default_restore: {$ref: '#/components/schemas/PseudonymizationRestoreMode'}
         default_similar_words: {type: boolean}
         unused_retention_days: {type: [integer, 'null'], minimum: 1, maximum: 3650, description: 'Days after the last use; null means never.'}
+        export_enabled: {type: boolean, description: 'Turn the export of the text of protected calls on or off; on needs a destination, of the tenant or of its organization.'}
+        export_endpoint: {type: string, maxLength: 2048, description: 'The base address of the OTLP/HTTP collector, https on a public address; /v1/traces is appended. Empty removes the destination and its headers.'}
+        export_headers: {type: object, maxProperties: 16, additionalProperties: {type: string, maxLength: 4096}, writeOnly: true, description: 'Headers sent to the destination, secrets; empty removes them. Given again whenever the endpoint changes.'}

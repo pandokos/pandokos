@@ -76,6 +76,8 @@ func (p *process) moduleOptions() composition.Options {
 		o.Refresh = gwadmin.RefreshOptions{Enabled: true, URL: cfg.Pricing.Refresh.ParsedURL.String(), Fetch: p.fetchPrices}
 	}
 	ps := pseudonymization.Options{DataKeyTTL: time.Duration(cfg.Cache.DataKeyTTL)}
+	// A destination of the text export may be private where one of an event may.
+	ps.ExportPrivateHosts = cfg.Events.Webhook.PrivateHosts
 	if p.recognizer != nil {
 		ps.Recognizer = p.recognizer.client
 	}

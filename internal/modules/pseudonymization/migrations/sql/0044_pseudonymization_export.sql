@@ -87,7 +87,7 @@ BEGIN
         v_org := NEW.organization_id;
     END IF;
     PERFORM pg_catalog.pg_notify('pandokos_cache', 'pseudonymization:' || l.tenant_id::text)
-       FROM pandokos.organization_tenant l WHERE l.organization_id = v_org;
+       FROM pandokos.organization_tenant_links(v_org) l;
     PERFORM pandokos.definer_settings_restore(v_settings);
     RETURN NULL;
 END

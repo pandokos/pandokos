@@ -3,6 +3,7 @@ package psadmin
 import (
 	"context"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
@@ -27,6 +28,11 @@ type Store interface {
 	Settings(ctx context.Context, t tenant.ID) (psstore.Settings, error)
 	UpdateSettings(ctx context.Context, t tenant.ID, c psstore.SettingsChange,
 		audit func(ctx context.Context, tx store.Tx, before, after psstore.Settings) error) (psstore.Settings, error)
+	OrganizationExport(ctx context.Context, org organization.ID) (psstore.Destination, error)
+	PutOrganizationExport(ctx context.Context, org organization.ID, c psstore.DestinationChange,
+		audit func(ctx context.Context, tx store.Tx, before, after psstore.Destination) error) (psstore.Destination, error)
+	DeleteOrganizationExport(ctx context.Context, org organization.ID,
+		audit func(ctx context.Context, tx store.Tx, had psstore.Destination) error) (psstore.Destination, error)
 	PutPolicy(ctx context.Context, t tenant.ID, p policy.Policy, mayWeaken bool, record psstore.Record) (psstore.Change, error)
 	DeletePolicy(ctx context.Context, t tenant.ID, name string, mayWeaken bool, record psstore.Record) (psstore.Change, error)
 	SetBinding(ctx context.Context, t tenant.ID, account string, to psstore.Target, mayWeaken bool,

@@ -12,7 +12,9 @@ import (
 )
 
 func settingsAnswer(x psstore.Settings) *adminapi.PseudonymizationSettings {
-	out := &adminapi.PseudonymizationSettings{DefaultRestore: modeName(x.DefaultRestore), DefaultSimilarWords: x.DefaultSimilarWords}
+	out := &adminapi.PseudonymizationSettings{DefaultRestore: modeName(x.DefaultRestore), DefaultSimilarWords: x.DefaultSimilarWords,
+		ExportEnabled: x.Export.Enabled, ExportEndpoint: x.Export.Endpoint, ExportHeadersSet: x.Export.HeadersSet,
+		OrganizationExportEndpoint: x.Export.OrganizationEndpoint}
 	if x.UnusedRetentionDays != nil {
 		out.UnusedRetentionDays = *x.UnusedRetentionDays
 	}
@@ -45,6 +47,15 @@ func (s *Server) UpdatePseudonymizationSettings(ctx context.Context, in adminapi
 		if c.SetRetention = body.UnusedRetentionDays.Set; c.SetRetention && !body.UnusedRetentionDays.Null {
 			c.UnusedRetentionDays = &body.UnusedRetentionDays.Value
 		}
+		if body.ExportEnabled.Set || body.ExportEndpoint.Set || body.ExportHeaders.Set {
+			if err := s.gate(ctx, ExportGateSchema, &s.exportComplete); err != nil {
+				return nil, err
+			}
+			var err error
+			if c.Export, err = s.exportChange(body); err != nil {
+				return nil, err
+			}
+		}
 		x, err := s.o.Store.UpdateSettings(ctx, t, c, func(ctx context.Context, tx store.Tx, before, after psstore.Settings) error {
 			detail := map[string]any{}
 			if a, b := before.DefaultRestore, after.DefaultRestore; a != b {
@@ -56,8 +67,16 @@ func (s *Server) UpdatePseudonymizationSettings(ctx context.Context, in adminapi
 			if a, b := days(before.UnusedRetentionDays), days(after.UnusedRetentionDays); a != b {
 				detail["unused_retention_days"] = admin.Change(a, b)
 			}
+			exportDetail(detail, before.Export, after.Export)
+			if err := admin.RecordDataKey(ctx, tx, t, after.Export.Sealed); err != nil {
+				return err
+			}
 			return s.record(ctx, tx, t, "pseudonymization_settings.update", resourceSettings, t.String(), detail)
 		})
+		var refusedBy *psstore.ExportError
+		if errors.As(err, &refusedBy) {
+			return nil, invalidState("export_"+refusedBy.Member, refusedBy.Why)
+		}
 		if errors.Is(err, psstore.ErrInvalidState) {
 			field := "default_restore"
 			if c.DefaultSimilarWords != nil && *c.DefaultSimilarWords {

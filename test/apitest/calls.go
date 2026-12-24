@@ -329,6 +329,9 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"reason": "test"}
 	case "listTenantOAuthApplications", "listOrganizationOAuthApplications", "getOrganizationOAuthApplication", "deleteOrganizationOAuthApplication":
 		// Sprint 15.3: the reads of OAuth applications, and the removal of one that a refused call leaves alone.
+	case "getOrganizationPseudonymizationExport", "deleteOrganizationPseudonymizationExport":
+	case "putOrganizationPseudonymizationExport":
+		body = map[string]any{"endpoint": "https://collector.example.test"}
 	case "putOrganizationOAuthApplication":
 		body = map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
 			"token_url": "https://auth.example.test/token", "client_id": "pandokos", "client_secret": fixtures.CanaryCredential}
