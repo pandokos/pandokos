@@ -65,7 +65,9 @@ func (h *Handler) protect(st *reqState, r *http.Request, parsed family.Request) 
 		call.Metadata = append(call.Metadata, st.metadata[key])
 	}
 
+	began := st.now()
 	p, err := h.protector.Begin(r.Context(), call)
+	st.beginTime = st.now().Sub(began)
 	if err == nil {
 		st.protection = p
 	}

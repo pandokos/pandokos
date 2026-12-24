@@ -8129,6 +8129,11 @@ components:
         metadata_dropped: {type: integer}
         limit_state: {type: string, description: 'limited, unlimited, unverified or not_evaluated; empty for a record written before the field existed.'}
         certificate_bound: {type: [boolean, "null"], description: 'For a request authenticated by a token: whether the token was bound to the client certificate of its connection (RFC 8705). Absent, never null, for any other request.'}
+        protection: {type: [string, "null"], description: 'How the personal data of the call were treated: none, protected, exempt_account, exempt_model or refused. Absent, never null, for a request that did not reach that step and for a record written before the field existed.'}
+        values_protected: {type: [integer, "null"], description: 'Tokens written into the request. Only of a protected call.'}
+        tokens_restored: {type: [integer, "null"], description: 'Distinct tokens put back in the answer. Only of a protected call.'}
+        tokens_not_restored: {type: [integer, "null"], description: 'Distinct tokens of the answer that were left. Only of a protected call.'}
+        restoration_audited: {type: [boolean, "null"], description: 'false when the audit row of a restoration could not be written, true when it was; absent when nothing was restored.'}
     UsageRecordList:
       type: object
       additionalProperties: false

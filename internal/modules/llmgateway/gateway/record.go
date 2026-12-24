@@ -127,6 +127,7 @@ func (h *Handler) recordOf(st *reqState, logOutcome string) usage.Record {
 		OutputSource:     usage.SourceNone,
 		CostStatus:       "none",
 		LimitState:       string(st.limitState),
+		Protection:       string(st.protectionState),
 		Metadata:         st.metadata,
 
 		MetadataDropped: st.metadataDropped,
@@ -205,6 +206,7 @@ func (h *Handler) recordOf(st *reqState, logOutcome string) usage.Record {
 		}
 	}
 	r.Duration = st.now().Sub(st.start)
+	st.protectionCounts(&r)
 	return r
 }
 
@@ -254,4 +256,16 @@ func metadataHeader(w http.Header, dropped int) {
 		return
 	}
 	w.Del(family.HeaderMetadataDropped)
+}
+
+// protectionCounts fills what a protected call counts in its record.
+func (st *reqState) protectionCounts(r *usage.Record) {
+	if st.protectionState != ProtectionProtected {
+		return
+	}
+	p := st.protectionReport
+	r.ValuesProtected, r.TokensRestored, r.TokensNotRestored = &p.ValuesProtected, &p.TokensRestored, &p.TokensNotRestored
+	if audited := !st.unaudited; st.unaudited || p.TokensRestored > 0 {
+		r.RestorationAudited = &audited
+	}
 }

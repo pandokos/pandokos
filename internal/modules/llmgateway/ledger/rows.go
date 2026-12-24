@@ -53,6 +53,11 @@ type row struct {
 	Metadata              map[string]string `json:"metadata"`
 	MetadataDropped       int               `json:"metadata_dropped"`
 	LimitState            *string           `json:"limit_state"`
+	Protection            *string           `json:"protection"`
+	ValuesProtected       *int              `json:"values_protected"`
+	TokensRestored        *int              `json:"tokens_restored"`
+	TokensNotRestored     *int              `json:"tokens_not_restored"`
+	RestorationAudited    *bool             `json:"restoration_audited"`
 }
 
 func strOrNil(s string) *string {
@@ -102,6 +107,8 @@ func rowOf(r *usage.Record) row {
 		Metadata:        map[string]string{},
 		MetadataDropped: r.MetadataDropped,
 		LimitState:      strOrNil(r.LimitState),
+		Protection:      strOrNil(r.Protection), ValuesProtected: r.ValuesProtected, TokensRestored: r.TokensRestored,
+		TokensNotRestored: r.TokensNotRestored, RestorationAudited: r.RestorationAudited,
 	}
 	if r.Cost.VersionID != "" {
 		x.PriceSource = strOrNil(r.Cost.Source)

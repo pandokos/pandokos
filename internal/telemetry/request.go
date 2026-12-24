@@ -83,7 +83,8 @@ var (
 	closedErrors = set(
 		"unauthenticated", "endpoint_not_supported", "request_too_large", "upstream_unreachable", "upstream_timeout", "internal",
 		"forbidden", "tenant_suspended", "unavailable", "model_not_allowed", "no_credential", "invalid_request", "request_timeout",
-		"rate_limited", "quota_exceeded", "no_price")
+		"rate_limited", "quota_exceeded", "no_price",
+		"scope_required", "content_not_protectable", "protection_limit", "protection_unavailable", "restoration_failed")
 )
 
 func set(values ...string) map[string]struct{} {
@@ -278,6 +279,10 @@ type instruments struct {
 	pseudonymizationFindings                         metric.Int64Counter
 	pseudonymizationDur, pseudonymizationLockWait    metric.Float64Histogram
 
+	gatewayCalls, gatewayRefusals, gatewayValues, gatewayTokens metric.Int64Counter
+	gatewayRecords, gatewayCache, gatewayStreamErrors           metric.Int64Counter
+	gatewayBegin, gatewayHeld                                   metric.Float64Histogram
+
 	mu   sync.RWMutex
 	sets map[setKey]metric.MeasurementOption // the options of the attribute sets seen, kept boxed once
 }
@@ -331,6 +336,15 @@ func newInstruments(k *maker) *instruments {
 	in.pseudonymizationLockWait = k.float64Histogram(namePseudonymizationLockWait)
 	in.pseudonymizationRetained = k.int64Counter(namePseudonymizationRetained)
 	in.pseudonymizationFindings = k.int64Counter(namePseudonymizationFindings)
+	in.gatewayCalls = k.int64Counter(nameGatewayCalls)
+	in.gatewayRefusals = k.int64Counter(nameGatewayRefusals)
+	in.gatewayBegin = k.float64Histogram(nameGatewayBegin)
+	in.gatewayValues = k.int64Counter(nameGatewayValues)
+	in.gatewayTokens = k.int64Counter(nameGatewayTokens)
+	in.gatewayRecords = k.int64Counter(nameGatewayRecords)
+	in.gatewayCache = k.int64Counter(nameGatewayCache)
+	in.gatewayHeld = k.float64Histogram(nameGatewayHeld)
+	in.gatewayStreamErrors = k.int64Counter(nameGatewayStreamErrors)
 	return in
 }
 

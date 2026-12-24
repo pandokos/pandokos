@@ -20,9 +20,13 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `Readers` | array | The readers of an OpenTelemetry meter provider, as the SDK reports them. |
 | `Resource` | array | The resource of an OpenTelemetry meter provider: the attributes of the process, no value of a secret. |
 | `SchemaURL` | string | The schema URL of an OpenTelemetry meter scope. |
+| `protection` | string | How the personal data of the call were treated: protected, exempt_account, exempt_model or refused. Only for a call of an account with a policy. |
+| `protection_reason` | string | Why protection refused the call: a word of a closed list, never text of the caller. |
 | `revocations` | integer | Queued revocations that a pass of the hygiene of consents deleted. |
 | `seq` | integer | The sequence number of an event in the log of an organization. |
 | `time_zones` | integer | Time zones of organizations set by a pass of the conversion of governance (the zone of the organization's first tenant). |
+| `tokens_not_restored` | integer | Distinct tokens of the answer of a protected call that were left in it. |
+| `tokens_restored` | integer | Distinct tokens of the answer of a protected call whose values were put back. |
 | `type` | string | The CloudEvents type of an event, for example `io.pandokos.organization.tenant_created.v1`; it holds no data of the event. |
 | `Version` | string | The version of an OpenTelemetry meter scope. |
 | `Views` | array | The views of an OpenTelemetry meter provider, as the SDK reports them. |
@@ -180,6 +184,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `usage_reader` | string | failed when the reader of the answer gave up. |
 | `usage_records` | integer | Usage records removed by a retention run, in total over the installation. |
 | `users` | integer | Users: split by organization by a pass, or left because their username is taken. |
+| `values_protected` | integer | Tokens written into the request of a protected call. |
 | `version` | string | The build version; for `organization webhook secret resealed` and `organization signin secret resealed`, the number of the key version that now seals the secret. |
 | `voided_grants` | integer | Grants that a pass of the hygiene of consents deleted because their application had changed. |
 | `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
@@ -1015,7 +1020,7 @@ Recording the metrics of a request failed or panicked; the request was not affec
 ### `request`
 
 Level: info, debug
-Fields: `request_id`, `method`, `route`, `status`, `outcome`, `error_code`, `invalid_reason`, `duration_ms`, `provider`, `endpoint`, `stream`, `usage_injected`, `upstream_status`, `ttfb_ms`, `upstream_error`, `egress_reason`, `ledger`, `trace_id`, `usage_reader`, `limit_state`, `limits_unverified`
+Fields: `request_id`, `method`, `route`, `status`, `outcome`, `error_code`, `invalid_reason`, `duration_ms`, `provider`, `endpoint`, `stream`, `usage_injected`, `upstream_status`, `ttfb_ms`, `upstream_error`, `egress_reason`, `ledger`, `trace_id`, `usage_reader`, `limit_state`, `limits_unverified`, `protection`, `protection_reason`, `values_protected`, `tokens_restored`, `tokens_not_restored`
 
 One line for each request of the inference listener, after it ended, with its outcome, status, route, durations and the provider and model when they were resolved; the identifiers are the request's own and never the tenant's. At debug on the health paths of the administration listener.
 

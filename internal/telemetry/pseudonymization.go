@@ -17,6 +17,10 @@ const (
 	AttrPseudonymizationValue     = "pandokos.pseudonymization.value"
 	AttrPseudonymizationToken     = "pandokos.pseudonymization.token" //nolint:gosec // the name of an attribute
 	AttrPseudonymizationStage     = "pandokos.pseudonymization.stage"
+
+	AttrPseudonymizationState  = "pandokos.pseudonymization.gateway.state"
+	AttrPseudonymizationCode   = "pandokos.pseudonymization.gateway.code"
+	AttrPseudonymizationReason = "pandokos.pseudonymization.gateway.reason"
 )
 
 // The closed values of those attributes, in the order of the metrics reference.
@@ -27,6 +31,15 @@ var (
 	PseudonymizationValueKinds = []string{"known", "new"}
 	PseudonymizationTokenKinds = []string{"restored", "unknown", "incomplete", "near", "nested"}
 	PseudonymizationStages     = []string{"known", "pattern", "custom", "term", "recognizer", "allowed", "ordinary_left"}
+
+	// Of the calls of the gateway. The reasons are those of a refusal of the module, and "port" for one that gave
+	// none.
+	PseudonymizationStates = []string{"none", "protected", "exempt_account", "exempt_model", "refused"}
+	PseudonymizationCodes  = []string{"scope_required", "content_not_protectable", "protection_limit", "protection_unavailable",
+		"restoration_failed", "invalid_request"}
+	PseudonymizationReasons = []string{"policy", "exempt_record", "body", "operation", "kept_at_provider", "unreadable", "scope_name",
+		"scope_required", "marker", "searched", "identifier", "document", "value", "successor", "panic", "timeout", "vault",
+		"recognizer", "scope_full", "new_values", "text", "internal", "port"}
 )
 
 // ObservePseudonymizationRequest counts an operation of the direct API and records its time (M93 and M94).
@@ -94,6 +107,75 @@ func (m *Metrics) PseudonymizationFindings(stages map[string]int, allowed, ordin
 		}
 		if n > 0 {
 			m.inst.pseudonymizationFindings.Add(context.Background(), int64(n), metric.WithAttributes(attribute.String(AttrPseudonymizationStage, stage)))
+		}
+	}
+}
+
+// PseudonymizationCall is what is measured of one call of the gateway that reached protection. It holds counts and
+// words of closed lists: no tenant, no scope and no text.
+type PseudonymizationCall struct {
+	State                                        string
+	Code, Reason                                 string // of a refusal
+	Begin                                        time.Duration
+	Stream                                       bool
+	ValuesProtected, Restored, NotRestored, Held int
+	Record                                       string // of a restoration: written, failed or "" for none
+	StreamError                                  bool
+}
+
+var (
+	closedStates  = set(PseudonymizationStates...)
+	closedReasons = set(PseudonymizationReasons...)
+	closedCodes   = set(PseudonymizationCodes...)
+)
+
+// ObservePseudonymizationCall records a call of the gateway (M100 to M105, M107 and M108).
+func (m *Metrics) ObservePseudonymizationCall(c PseudonymizationCall) {
+	if m == nil || m.inst == nil {
+		return
+	}
+	in, ctx := m.inst, context.Background()
+	in.gatewayCalls.Add(ctx, 1, metric.WithAttributes(attribute.String(AttrPseudonymizationState, closedRequired(closedStates, c.State))))
+	in.gatewayBegin.Record(ctx, c.Begin.Seconds())
+	switch c.State {
+	case "refused":
+		in.gatewayRefusals.Add(ctx, 1, metric.WithAttributes(
+			attribute.String(AttrPseudonymizationCode, closedRequired(closedCodes, c.Code)),
+			attribute.String(AttrPseudonymizationReason, closedRequired(closedReasons, c.Reason))))
+	case "protected":
+		in.gatewayValues.Add(ctx, int64(c.ValuesProtected))
+		for _, t := range [...]struct {
+			token string
+			n     int
+		}{{"restored", c.Restored}, {"left", c.NotRestored}} {
+			if t.n > 0 {
+				in.gatewayTokens.Add(ctx, int64(t.n), metric.WithAttributes(attribute.String(AttrPseudonymizationToken, t.token)))
+			}
+		}
+		if c.Record != "" {
+			in.gatewayRecords.Add(ctx, 1, metric.WithAttributes(attribute.String("pandokos.result", c.Record)))
+		}
+		if c.Stream {
+			in.gatewayHeld.Record(ctx, float64(c.Held))
+		}
+		if c.StreamError {
+			in.gatewayStreamErrors.Add(ctx, 1)
+		}
+	}
+}
+
+// PseudonymizationRecognizerCache counts the texts of protected calls whose answer of the recognizer was
+// remembered and those it was asked for (M106).
+func (m *Metrics) PseudonymizationRecognizerCache(hits, misses int) {
+	if m == nil || m.inst == nil {
+		return
+	}
+	for _, c := range [...]struct {
+		result string
+		n      int
+	}{{"hit", hits}, {"miss", misses}} {
+		if c.n > 0 {
+			m.inst.gatewayCache.Add(context.Background(), int64(c.n), metric.WithAttributes(attribute.String("pandokos.result", c.result)))
 		}
 	}
 }

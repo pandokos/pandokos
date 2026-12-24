@@ -77,7 +77,7 @@ func (s protectedSession) Report() gateway.ProtectionReport {
 	r := s.s.Report()
 	return gateway.ProtectionReport{
 		ValuesProtected: r.ValuesProtected, TokensRestored: r.Restored + r.Bare,
-		TokensNotRestored: r.Unknown + r.Incomplete, NotRestored: r.NotRestored,
+		TokensNotRestored: r.Unknown + r.Incomplete, NotRestored: r.NotRestored, Held: r.Held,
 	}
 }
 
@@ -87,13 +87,20 @@ func (s protectedSession) End(ctx context.Context, delivered bool) error {
 
 // setupProtection builds the protection of the calls of the gateway: one for the process, on the pool of the
 // gateway role.
-func (p *process) setupProtection() *psgateway.Gateway {
+func (p *process) setupProtection(m *telemetry.Metrics) *psgateway.Gateway {
 	lists := names.Load()
+	limits := p.cfg.Pseudonymization.Gateway
 	g := &gatewayProtection{store: psstore.New(psstore.Options{
 		DB: p.gatewayDB, Keys: p.keys, Lists: lists, Logger: p.logger, DataKeyTTL: time.Duration(p.cfg.Cache.DataKeyTTL),
 	})}
 	o := psgateway.Options{
 		Store: psgateway.Database(g.store), Lists: lists, PolicyTTL: time.Duration(p.cfg.Cache.PrincipalTTL),
+		Counted:        m.PseudonymizationRecognizerCache,
+		ProtectTimeout: time.Duration(limits.ProtectTimeout),
+		MaxCharacters:  limits.MaxCharacters,
+		MaxNewValues:   limits.MaxNewValues,
+		Concurrency:    limits.RecognizerConcurrency,
+		CacheBytes:     limits.RecognizerCache,
 	}
 	if p.recognizer != nil {
 		o.Recognizer = p.recognizer.client

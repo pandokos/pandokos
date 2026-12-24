@@ -561,7 +561,11 @@ func Defaults() *Config {
 		Reports:          Reports{RollupInterval: Duration(time.Minute)},
 		TenantDeletion:   TenantDeletion{GracePeriod: Duration(168 * time.Hour), Interval: Duration(time.Minute)},
 		Support:          Support{Enabled: true, MaxDuration: Duration(time.Hour)},
-		Pseudonymization: Pseudonymization{Recognizer: Recognizer{RequestTimeout: Duration(10 * time.Second), MaxRequestBytes: 262144}},
+		Pseudonymization: Pseudonymization{
+			Recognizer: Recognizer{RequestTimeout: Duration(10 * time.Second), MaxRequestBytes: 262144},
+			Gateway: ProtectedCalls{ProtectTimeout: Duration(20 * time.Second), MaxCharacters: 1000000, MaxNewValues: 2000,
+				RecognizerConcurrency: 2, RecognizerCache: 67108864},
+		},
 		Vault: Vault{KEK: VaultKEK{Provider: "local", Transit: VaultKEKTransit{
 			Mount:                 "transit",
 			Auth:                  VaultKEKTransitAuth{AppRole: VaultKEKTransitAppRole{Mount: "approle"}},

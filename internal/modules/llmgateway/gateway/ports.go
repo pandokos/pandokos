@@ -111,6 +111,26 @@ type Metrics interface {
 	Observe(o RequestObservation)
 }
 
+// ProtectionObservation is what the gateway measures of the protection of one call. It holds counts and words of
+// closed lists.
+type ProtectionObservation struct {
+	State        string        // the protection of the usage record
+	Code, Reason string        // of a refusal
+	Begin        time.Duration // the time of Begin
+	Stream       bool
+	// Of a protected call. Record is "written" or "failed" when the call had a restoration to record. StreamError
+	// says that an error event ended its stream.
+	ValuesProtected, Restored, NotRestored, Held int
+	Record                                       string
+	StreamError                                  bool
+}
+
+// ProtectionMetrics is what a Metrics port also implements when it measures the protection of calls: it is told
+// once for each call that reached that step.
+type ProtectionMetrics interface {
+	ObserveProtection(o ProtectionObservation)
+}
+
 // RequestObservation is what the gateway measures of one request of the inference listener.
 // It holds no identifier of a tenant, caller, key, request or trace (ADR 0055, ADR 0062).
 type RequestObservation struct {
@@ -263,6 +283,7 @@ type ProtectionReport struct {
 	ValuesProtected                   int // tokens written into the request
 	TokensRestored, TokensNotRestored int
 	NotRestored                       []string // at most 16 distinct tokens left, as the answer wrote them
+	Held                              int      // the most bytes of documents that were held at once
 }
 
 // ProtectionRefusal is the error of Begin.

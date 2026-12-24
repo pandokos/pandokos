@@ -10832,6 +10832,16 @@ type UsageRecord struct {
 	LimitState string `json:"limit_state"`
 	// For a request authenticated by a token: whether the token was bound to the client certificate of its connection (RFC 8705). Absent, never null, for any other request.
 	CertificateBound Nullable[bool] `json:"certificate_bound,omitzero"`
+	// How the personal data of the call were treated: none, protected, exempt_account, exempt_model or refused. Absent, never null, for a request that did not reach that step and for a record written before the field existed.
+	Protection Nullable[string] `json:"protection,omitzero"`
+	// Tokens written into the request. Only of a protected call.
+	ValuesProtected Nullable[int] `json:"values_protected,omitzero"`
+	// Distinct tokens put back in the answer. Only of a protected call.
+	TokensRestored Nullable[int] `json:"tokens_restored,omitzero"`
+	// Distinct tokens of the answer that were left. Only of a protected call.
+	TokensNotRestored Nullable[int] `json:"tokens_not_restored,omitzero"`
+	// false when the audit row of a restoration could not be written, true when it was; absent when nothing was restored.
+	RestorationAudited Nullable[bool] `json:"restoration_audited,omitzero"`
 }
 
 var requiredUsageRecord = []string{"id", "request_id", "trace_id", "started_at", "duration_ms", "principal_kind", "principal_id", "key_id", "credential_id", "provider", "api_family", "operation", "endpoint", "model", "model_id", "upstream_model", "stream", "outcome", "error_code", "upstream_status", "ttfb_ms", "request_bytes", "response_bytes", "input_source", "output_source", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens", "estimated_input_tokens", "estimated_output_tokens", "other_units", "provider_usage", "cost_status", "cost_reason", "currency", "price_version_id", "price_source", "cost_fallbacks", "metadata", "metadata_dropped", "limit_state"}

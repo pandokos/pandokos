@@ -171,6 +171,12 @@ func csvCells(r any, idx []int) []string {
 			} else {
 				out = append(out, "")
 			}
+		case adminapi.Nullable[int]:
+			if x.Set && !x.Null {
+				out = append(out, strconv.Itoa(x.Value))
+			} else {
+				out = append(out, "")
+			}
 		case adminapi.Nullable[string]:
 			if x.Set && !x.Null {
 				out = append(out, x.Value)
