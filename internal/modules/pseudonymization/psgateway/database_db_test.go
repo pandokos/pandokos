@@ -94,7 +94,7 @@ func TestDatabase(t *testing.T) {
 		} else if s.Texts()[0] != first {
 			t.Error("the second call gives other tokens")
 		}
-		if _, out := feed(t, s.NewText(false, false), s.Texts()[0]); out != c.Texts[0].Value {
+		if _, out := feed(t, s.NewText(false), s.Texts()[0]); out != c.Texts[0].Value {
 			t.Error("the answer is not restored")
 		}
 		if err := s.End(b.ctx, true); err != nil {
@@ -237,7 +237,7 @@ func TestDatabaseUsedEntryDeleted(t *testing.T) {
 	if hooked.step != nil || b.entries("s1") != 1 {
 		t.Errorf("%d entries", b.entries("s1"))
 	}
-	if _, out := feed(t, s.NewText(false, false), s.Texts()[0]); out != c.Texts[0].Value {
+	if _, out := feed(t, s.NewText(false), s.Texts()[0]); out != c.Texts[0].Value {
 		t.Error("the answer is not restored")
 	}
 }

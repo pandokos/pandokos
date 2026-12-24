@@ -160,6 +160,45 @@ func (c *Cluster) Load(image string) {
 	}
 }
 
+// thirdParty returns the name under which the node of the cluster holds an image that a compose file pins. The machine
+// downloads it once and every cluster takes it from there: a download for each cluster of the suite meets the limit
+// of the registry. When that does not work the pinned name is returned, and the node downloads it itself.
+func (c *Cluster) thirdParty(tb testing.TB, rel string) string {
+	tb.Helper()
+	pinned := ComposeImage(tb, rel)
+	local := "pandokos-kind:" + sha256Hex(pinned)[:16]
+	docker := func(args ...string) (string, error) {
+		out, err := exec.Command("docker", args...).CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+	if _, err := docker("image", "inspect", local); err != nil {
+		var out string
+		for try := range 6 {
+			if out, err = docker("pull", "--quiet", pinned); err == nil {
+				break
+			}
+			time.Sleep(time.Duration(try+1) * 10 * time.Second)
+		}
+		// Committed from a container never started, the image is of this platform alone: kind loads no other.
+		if err == nil {
+			if out, err = docker("create", pinned); err == nil {
+				id := out
+				out, err = docker("commit", id, local)
+				_, _ = docker("rm", id)
+			}
+		}
+		if err != nil {
+			tb.Logf("the cluster downloads %s itself: %v: %s", pinned, err, out)
+			return pinned
+		}
+	}
+	if out, err := c.run("", "kind", "load", "docker-image", local, "--name", c.Name); err != nil {
+		tb.Logf("the cluster downloads %s itself: %v: %s", pinned, err, out)
+		return pinned
+	}
+	return local
+}
+
 // Namespace creates a namespace for one test and returns its name; its pods' logs are collected at cleanup.
 func (c *Cluster) Namespace(tb testing.TB) string {
 	tb.Helper()
@@ -265,7 +304,7 @@ func (c *Cluster) Prerequisites(tb testing.TB, ns string) *Services {
 	c.Kubectl("create", "secret", "generic", s.DatabaseCASecret, "-n", ns, "--from-file=ca.crt="+pgCA)
 	super := newPassword()
 	c.secret(ns, "pg-superuser", map[string]string{"password": super})
-	c.KubectlStdin(postgresManifest(ComposeImage(tb, "test/db/latest/compose.yaml")), "apply", "-n", ns, "-f", "-")
+	c.KubectlStdin(postgresManifest(c.thirdParty(tb, "test/db/latest/compose.yaml")), "apply", "-n", ns, "-f", "-")
 	c.waitReady(ns, "postgres")
 	roles, err := os.ReadFile(filepath.Join(root, "deploy", "postgres", "roles.sql"))
 	if err != nil {
@@ -295,7 +334,7 @@ func (c *Cluster) Prerequisites(tb testing.TB, ns string) *Services {
 	c.secret(ns, s.ValkeySecret, map[string]string{"password": vpw})
 	acl := fmt.Sprintf("user default off\nuser %s on #%s ~* resetchannels -@all %s\n", s.ValkeyUser, sha256Hex(vpw), valkeyCommands(tb))
 	c.secret(ns, "valkey-acl", map[string]string{"users.acl": acl})
-	c.KubectlStdin(valkeyManifest(ComposeImage(tb, "test/valkey/compose.yaml")), "apply", "-n", ns, "-f", "-")
+	c.KubectlStdin(valkeyManifest(c.thirdParty(tb, "test/valkey/compose.yaml")), "apply", "-n", ns, "-f", "-")
 	c.waitReady(ns, "valkey")
 	s.ValkeyAddress = "valkey." + ns + ".svc:6379"
 	return s
@@ -342,7 +381,7 @@ func (c *Cluster) Ingress(tb testing.TB) {
 		tb.Fatalf("test/kind/ingress is missing (%v): the ingress controller's manifests are part D3 of the sprint", err)
 	}
 	// The image is the one the Compose reference of the load balancers pins: the manifest holds a %s for it.
-	image := ComposeImage(tb, "deploy/compose/replicas/compose.traefik.yaml")
+	image := c.thirdParty(tb, "deploy/compose/replicas/compose.traefik.yaml")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		tb.Fatal(err)

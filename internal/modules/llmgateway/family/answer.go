@@ -235,14 +235,21 @@ func IsToolUseType(kind string) bool {
 	return kind == "tool_use" || kind == "server_tool_use" || kind == "mcp_tool_use"
 }
 
+// inTokens are characters of which prose with a token holds one: its bracket, an escape, or the sign before the number
+// of a token that lost its brackets.
+const inTokens = `<\_`
+
 func (w *AnswerWalk) text(v JSONValue, kind TextKind, echo bool) {
 	raw := w.body[v.Start:v.End]
-	// Prose with no bracket and no escape holds no token.
-	if w.err != nil || len(raw) == 2 || kind == Prose && bytes.IndexByte(raw, '<') < 0 && bytes.IndexByte(raw, '\\') < 0 {
+	in := inTokens
+	if echo { // where a token without its brackets is the caller's own word
+		in = `<\`
+	}
+	if w.err != nil || len(raw) == 2 || kind == Prose && !bytes.ContainsAny(raw, in) {
 		return
 	}
 	s := decodeJSONString(raw)
-	if kind == Prose && strings.IndexByte(s, '<') < 0 && strings.IndexByte(s, '\\') < 0 {
+	if kind == Prose && !strings.ContainsAny(s, in) {
 		return
 	}
 	out, err := WholeText(w.NewText(kind, echo), s)

@@ -37,7 +37,7 @@ func TestJoinedNameWords(t *testing.T) {
 		run := func(how string, restore func(x *Text) (string, error)) {
 			t.Helper()
 			s := joinedSession()
-			got, err := restore(s.NewText(c.arguments, false))
+			got, err := restore(s.NewText(false))
 			if err != nil {
 				t.Fatal(err)
 			}

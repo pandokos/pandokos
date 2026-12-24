@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -36,7 +37,7 @@ var errTooMuchHeld = errors.New("psgateway: the documents of the call are too la
 type Report struct {
 	ValuesProtected     int
 	Restored            int      // tokens in brackets
-	Bare                int      // tokens without brackets, in the arguments of a tool
+	Bare                int      // tokens without brackets
 	Unknown, Incomplete int      // tokens left: with a word the call did not issue or altered, or naming nobody
 	Held                int      // the most bytes of documents that were held at once
 	NotRestored         []string // the first tokens left, as the answer wrote them
@@ -53,9 +54,10 @@ type Session struct {
 	report Report
 
 	state   string
-	texts   []string // of the request, protected; nil when the call is not protected
-	written []string // the tokens restored, written anew from what was read, for the audit row
-	record  *record  // nil: nothing is to be written at the end
+	texts   []string           // of the request, protected; nil when the call is not protected
+	said    map[scope.Ref]bool // the words that the request itself holds without brackets; nil until one is asked for
+	written []string           // the tokens restored, written anew from what was read, for the audit row
+	record  *record            // nil: nothing is to be written at the end
 }
 
 func newSession(issued map[scope.Ref]scope.Shown) *Session {
@@ -75,10 +77,67 @@ func (s *Session) Report() Report {
 	return r
 }
 
-// NewText restores one text of the answer. document marks the arguments of a tool, where a token is also read
-// without its brackets. echo marks a text of the request that the answer repeats: it is not counted.
-func (s *Session) NewText(document, echo bool) *Text {
-	return &Text{session: s, arguments: document, echo: echo}
+// NewText restores one text of the answer. echo marks a text of the request that the answer repeats: it is not
+// counted, and a word without brackets in it is the caller's own.
+func (s *Session) NewText(echo bool) *Text {
+	return &Text{session: s, echo: echo}
+}
+
+// shownBare is shown for a token written without its brackets. A word that the request holds in that form is text of
+// the caller, a placeholder or a name in a program, and the answer may be repeating it.
+func (s *Session) shownBare(t token.Token) (scope.Shown, bool) {
+	value, ok := s.shown(t)
+	if !ok {
+		return scope.Shown{}, false
+	}
+	if s.said == nil {
+		s.said = map[scope.Ref]bool{}
+		for _, text := range s.texts {
+			s.say(text)
+		}
+	}
+	return value, !s.said[scope.RefOf(t.Words[0])]
+}
+
+// say notes the words without brackets of a text of the request, read as an answer is.
+func (s *Session) say(text string) {
+	note := func(part string) {
+		for _, span := range token.ScanBare(part, s.near) {
+			for _, w := range span.Token.Words {
+				s.said[scope.RefOf(w)] = true
+			}
+		}
+	}
+	view, err := jsontext.Decode(text, false)
+	if err != nil {
+		note(text)
+		return
+	}
+	decoded := view.Text()
+	if view.Plain() {
+		note(decoded)
+		return
+	}
+	for _, leaf := range view.Leaves() {
+		note(decoded[leaf.Start:leaf.End])
+	}
+}
+
+// barely reports whether text, the end of a piece, can still become a word that was issued.
+func (s *Session) barely(text string) bool {
+	if len(s.issued) == 0 {
+		return false
+	}
+	if token.LabelLike(text) {
+		return true
+	}
+	head, _, whole := strings.Cut(text, "_")
+	for label := range s.labels {
+		if label == head || !whole && strings.HasPrefix(label, head) {
+			return true
+		}
+	}
+	return false
 }
 
 // near reports whether a label makes a near miss of a token in this call.
@@ -166,12 +225,13 @@ const (
 
 // Text restores one text that arrives in pieces.
 type Text struct {
-	session         *Session
-	arguments, echo bool
-	state           int
-	held            []byte // of a document: all of it; of prose: what can still be a token, or half an escape
-	miss            []byte // of prose: what was written from the last '<', while it can end as a near miss
-	grammar         jsonPrefix
+	session *Session
+	echo    bool
+	state   int
+	held    []byte // of a document: all of it; of prose: what can still be a token, or half an escape
+	miss    []byte // of prose: what was written from the last '<', while it can end as a near miss
+	before  string // of prose: the end of what was written, to know whether a word goes on
+	grammar jsonPrefix
 }
 
 // Feed returns what can be written now. It is an error to hold more of the documents of a call than 1 MiB; the
@@ -276,9 +336,9 @@ func (t *Text) document(text string) string {
 				all = append(all, found{span.Token, part[span.Start:span.End], unknown})
 			}
 		}
-		if t.arguments {
+		if !t.echo {
 			for _, span := range token.ScanBare(part, s.near) {
-				if value, ok := s.shown(span.Token); ok {
+				if value, ok := s.shownBare(span.Token); ok {
 					replace(span, value, bare)
 				}
 			}
@@ -313,21 +373,79 @@ func (t *Text) prose(piece string, final bool) string {
 	}
 	var out strings.Builder
 	written, watched := 0, 0 // how far the text is copied to out, and searched for near misses
+	// before is the end of what stands before i. What ends at escaped was an escape or a token, and stands for as.
+	escaped, as := 0, t.before
+	before := func(i int) string {
+		switch {
+		case i == escaped:
+			return as
+		case i < utf8.UTFMax && escaped == 0:
+			return t.before + text[:i]
+		}
+		return text[max(escaped, i-utf8.UTFMax):i]
+	}
+	wrote := func(i int) { t.before = last(before(i)) }
 	for i := 0; ; {
-		next := nextSpecial(text, i)
+		next := nextStart(text, i)
 		if next < 0 {
 			break
 		}
 		i = next
+		if c := text[i]; c >= 'A' && c <= 'Z' {
+			end := i + 1
+			for end < len(text) && inBare(text[end]) {
+				end++
+			}
+			if t.echo || token.InWord(before(i)) {
+				i = end
+				continue
+			}
+			found, length, open := token.Bare(text[i:], final)
+			half := false
+			if after := i + length; length > 0 && after < len(text) && text[after] == '\\' {
+				_, n := unit(text[after:])
+				half = n == 0 && !final // the escape is read with what follows, whatever the word
+				if n > 0 && token.InWord(meaning(text[after:after+n])) {
+					i = end
+					continue
+				}
+			}
+			if open || half {
+				if half || t.session.barely(text[i:]) {
+					t.watch(text[watched:i])
+					wrote(i)
+					return t.hold(&out, text, written, i)
+				}
+				break
+			}
+			if length == 0 {
+				i = end
+				continue
+			}
+			t.watch(text[watched:i])
+			watched = i
+			// Between the brackets of a token that was altered it is a part of it, which is left whole.
+			altered := len(t.miss) > 0 && token.NearStart(string(t.miss), t.session.near)
+			if value, ok := t.session.shownBare(found); ok && !altered {
+				t.session.count(found, text[i:i+length], bare)
+				out.WriteString(text[written:i])
+				out.WriteString(value.Text)
+				written, watched = i+length, i+length
+			}
+			i += length
+			continue
+		}
 		c, n := unit(text[i:])
 		if n == 0 { // half an escape at the end
 			if final {
 				break
 			}
 			t.watch(text[watched:i])
+			wrote(i)
 			return t.hold(&out, text, written, i)
 		}
 		if c != '<' {
+			escaped, as = i+n, meaning(text[i:i+n])
 			i += n
 			continue
 		}
@@ -337,15 +455,19 @@ func (t *Text) prose(piece string, final bool) string {
 		if length > 0 {
 			i += length
 			written, watched = i, i
+			escaped, as = i, ">"
 			t.miss = t.miss[:0]
 			continue
 		}
 		if open && !final {
+			wrote(i)
 			return t.hold(&out, text, written, i)
 		}
 		i += n
+		escaped, as = i, "<"
 	}
 	t.watch(text[watched:])
+	wrote(len(text))
 	if final {
 		t.miss = t.miss[:0]
 	}
@@ -371,8 +493,8 @@ func (t *Text) watch(written string) {
 			i = next
 		}
 		c, n := unit(written[i:])
-		if n == 0 { // half an escape at the end of the text
-			return
+		if n == 0 { // a backslash that begins no escape, since what can still be one is held
+			c, n = '\\', 1
 		}
 		switch {
 		case c == '<':
@@ -463,20 +585,41 @@ func inToken(c byte) bool {
 	return c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == ' ' || c == ':' || c == '>'
 }
 
+// inBare reports whether a character goes on a word LABEL_n.
+func inBare(c byte) bool { return c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' }
+
+// nextStart is the first place from from where a token, in brackets or not, or an escape can start: -1 when there is
+// none.
+func nextStart(s string, from int) int {
+	for i := from; i < len(s); i++ {
+		if c := s[i]; c == '<' || c == '\\' || c >= 'A' && c <= 'Z' {
+			return i
+		}
+	}
+	return -1
+}
+
 // nextSpecial is the first place from from that holds a '<' or a backslash, -1 when there is none.
 func nextSpecial(s string, from int) int {
-	i := strings.IndexByte(s[from:], '<')
-	before := s[from:]
-	if i >= 0 {
-		before = before[:i]
+	if i := strings.IndexAny(s[from:], `<\`); i >= 0 {
+		return from + i
 	}
-	if j := strings.IndexByte(before, '\\'); j >= 0 {
-		return from + j
+	return -1
+}
+
+// last is the end of s that holds its last character.
+func last(s string) string { return strings.Clone(s[max(0, len(s)-utf8.UTFMax):]) }
+
+// meaning is the character that an escape, as unit reads one, stands for: a space for one that is none of a word.
+func meaning(escape string) string {
+	if len(escape) != len(`\u0000`) {
+		return " "
 	}
-	if i < 0 {
-		return -1
+	r, err := strconv.ParseUint(escape[2:], 16, 16)
+	if err != nil {
+		return " "
 	}
-	return from + i
+	return string(rune(r))
 }
 
 // opaque stands for a character that is in no token.

@@ -191,7 +191,7 @@ Prose and document as §6.8. The escapes of the wire are the family's: a piece i
 what comes back is encoded (the prototype carried them itself because it had no family layer). Escapes written
 inside the text are read once for finding, as `jsontext` does for a whole text; T-2017 compares every result with
 `scope.Restore` of the whole text. `budget` is the 1 MiB of the call, shared by its texts; over it `Feed` returns an error
-value that the family turns into §6.11. Bare tokens are read only in a `Text` made for the arguments of a tool. `report` counts restored, bare, unknown, incomplete, and keeps the first
+value that the family turns into §6.11. Bare tokens are read only in a `Text` made for the arguments of a tool. (Changed by O-57: in every text.) `report` counts restored, bare, unknown, incomplete, and keeps the first
 16 distinct tokens left.
 
 ### C3. The texts of a request
