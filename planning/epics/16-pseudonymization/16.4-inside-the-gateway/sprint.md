@@ -562,7 +562,9 @@ design): the member is added to one event that every client reads, **only when t
   that chunk (`family/openai/stream.go:54`-`:61`, the mode `strip`). Not in a chunk with a `finish_reason`:
   with `n` over 1 each choice has its own and none is the last of the call. The usage reader runs first and
   removes its chunk; the restorer runs on what is left and adds its own, which has no usage and is not removed.
-  One report for the call, whatever `n`.
+  One report for the call, whatever `n`. **The added chunk carries the `id`, `object`, `created` and `model` of
+  the provider's chunks** (A0, §18): the accumulator of the Go SDK refuses a chunk whose `id` is not the one of
+  the chunks before it.
 
 Rejected: a trailer (few clients read one); an event of a new name (strict clients of `messages` and `responses`
 fail on an unknown event); a comment line (no SDK shows it).
@@ -1035,4 +1037,30 @@ and the import guard of the repository tests, which gets the new packages.
 
 ## 18. As built
 
-Empty until the sprint is implemented.
+Parts A1 to G4 are not built. The figures and results of part A0 follow.
+
+### A0.3 The SDKs on modified streams (2026-12-24): pass
+
+The programs are `experiments/pseudonymization/a0/sdk` (their streams come from the restorers of X-5,
+`x5/emit.go`). A local server answered the 38 recorded streams and streams made from them by hand, restored as
+the design says (renumbering in `responses`), each as recorded (the control), restored, and restored with the
+member of §6.12. Made by hand: the chat completions three times over (`n` of 3), without the usage chunk, and a
+text of each protocol that ends on a `<`, so that the end of a text leaves in an added event. No provider was
+called. SDKs, the pinned ones: Python `openai` 3.68.0 and `anthropic` 2.20.0; TypeScript `openai` 7.74.0 and
+`@anthropic-ai/sdk` 1.20.0; Go `openai-go` 3.111.0. Each read every stream in two ways: event by event, and
+with the helper that puts the whole answer together. 1,260 readings.
+
+| SDK | Protocol | Text, restored and with the member | Member |
+|---|---|---|---|
+| Python | `messages` | right, 17 streams, both ways | read on the events, both ways |
+| Python | `chat.completions` | right, 35 streams, both ways | read on the chunks, both ways |
+| Python | `responses` | right, 12 streams, both ways | read event by event; **not seen through `responses.stream()`**, which builds the last event again: ignored |
+| TypeScript | all three | right, both ways | read, both ways |
+| Go | `chat.completions`, `responses` | right, both ways | read, both ways (`JSON.ExtraFields`) |
+
+- **No SDK fails on the member, on the added events or on the renumbering**: the member stays in all three
+  protocols; T-2051 stands.
+- **The added chunk needs the envelope of the provider's chunks.** A variant with `choices` and the member alone
+  made the accumulator of the Go SDK refuse it (the `id` differs) in all of its 35 streams, and the Python chat
+  helper did not show the member. With `id`, `object`, `created` and `model` all is right (§6.12, corrected).
+- **Not tried**: `messages` with the Go SDK of Anthropic, which `test/sdk` does not have.

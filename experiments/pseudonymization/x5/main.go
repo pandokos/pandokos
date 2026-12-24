@@ -202,10 +202,15 @@ func main() {
 	quick := flag.Bool("quick", false, "leave out the cuts at every byte of the streams written in other ways")
 	random := flag.Int("random", 2_000_000, "random texts of the last check")
 	flag.IntVar(&workers, "workers", 2, "cores used")
+	out := flag.String("emit", "", "write the streams of trial A0 of sprint 16.4 into this folder and stop")
 	flag.Parse()
 	recs := load(*dir)
 	if len(recs) == 0 {
 		fatal(fmt.Errorf("no recorded stream in %s", *dir))
+	}
+	if *out != "" {
+		emit(recs, *out)
+		return
 	}
 	var results []*result
 	start := func(name string) (*result, func()) {
