@@ -814,8 +814,8 @@ installation will see.
 | Another person's word taken for a slip (similar words) | at most 0.06% | [similar words](#7-similar-words) |
 
 **Tokens altered by a real model**, through the product with the Italian sentence of the
-[integration guide](pseudonymization-integration.md#2-tell-the-model-how-to-write-tokens): none of 1,202 answers with
-`claude-haiku-5-5`; with `gpt-6-luna` none of 600 with tools and 5 of 602 in prose, over the 2 allowed.
+[integration guide](pseudonymization-integration.md#2-tell-the-model-how-to-write-tokens): 1 of 1,202 answers with
+`claude-haiku-5-5`, a token that the model did not finish, and none of 1,202 with `gpt-6-luna`.
 
 **Not measured.** The time and memory budgets are **not measured on a quiet machine**: see
 [for whoever runs the installation](#for-whoever-runs-the-installation).

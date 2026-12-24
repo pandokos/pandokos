@@ -29,9 +29,8 @@ system prompt or instructions, in the language of your texts:
 > Some data in the text is replaced by references between the signs < and >, of the form <NAME_N> or <PHONE_N>, with a number in the place of N. The full name of a person has the form <PERSON_N:NAME_N SURNAME_N>: copy it whole. If you need only a part, write <NAME_N> or <SURNAME_N>, always with the signs < and >. When you name a person or write their data, use the references, copied exactly, in the arguments of tools too. The signs < and > are part of a reference: always write them, in the arguments of tools too, and never as &lt; and &gt;.
 
 Measured with the Italian sentence, on 602 answers of prose and 600 with tools for each model: `claude-haiku-5-5` altered
-none; `gpt-6-luna` altered none with tools and 5 in prose (0.8%), each time a surname written without its signs
-(`COGNOME_3`). In prose such a token reaches you as it is and is **not** listed among the tokens not restored, so look
-for words of that form in the answer. The English sentence and other models are not measured.
+one, a token it did not finish; `gpt-6-luna` altered none. A token that a model writes without its signs (`COGNOME_3`) is
+[restored too](protected-calls.md). The English sentence and other models are not measured.
 
 ## 3. Mark a text, if your policy looks at marked parts only
 

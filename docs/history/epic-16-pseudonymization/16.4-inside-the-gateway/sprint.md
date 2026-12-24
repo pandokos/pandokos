@@ -608,7 +608,7 @@ One type restores a text in pieces, whatever the family (`psgateway`, tried in X
 - **Inside the arguments of a tool only**, a token without its brackets is accepted (`token.ScanBare`), when the
   word was issued for this call and stands alone. The proposal measured one model that dropped the brackets of
   0.8% of the tokens in arguments, and none lost with this rule. In prose and in an answer that is JSON the
-  brackets are required.
+  brackets are required. *Changed by O-57: in every text.*
 - **A token is replaced when every word of it was issued for this call.** `<PERSON_n>` alone names nobody and is
   never restored; an unknown or altered token stays as it is. Both are reported (§6.12).
 - **A text is restored once**: a value that looks like a token is not read again (16.2).
@@ -965,7 +965,7 @@ provider's stream that is not valid SSE.
 | D-3 | Reservation on the caller's bytes, settlement and price on the protected body | S-8 puts protection after the limits; a refused caller must cost no detection |
 | D-4 | Only the tokens issued for the call are restored, from memory | PSN-07; no second vault query |
 | D-5 | Documents are held whole; prose never more than a token | S-13; X-5 |
-| D-6 | A bare token is accepted inside the arguments of a tool only | the measured loss of brackets is there; in prose a bare word is too likely to be text |
+| D-6 | A bare token is accepted inside the arguments of a tool only | the measured loss of brackets is there; in prose a bare word is too likely to be text. *Changed by O-57* |
 | D-7 | Held text over 1 MiB ends the call with an error | arguments with tokens would be executed by the caller |
 | D-8 | Un-restored tokens of a stream are reported in a member of one event that every client reads, after the SDKs were tried | §6.12 |
 | D-9 | One audit row a call, at its end | PSN-09 asks for the tokens, known only at the end |
@@ -1054,6 +1054,7 @@ Decided:
 | O-54 | A call that ends before `Begin` and carries metadata: the gateway cannot know alone whether a policy applies | the port has `MayProtect`, a read of the cached policy with no text; an error counts as "may apply", and the record then holds no metadata |
 | O-55 | The caller's `tracestate` header is in the spans of every account, before any policy is read, as before this epic | unchanged, and said in the guide: it is not text of the call, and a caller must not put personal data in it |
 | O-56 | A bracketed token may hold two or more name words (first name or surname, both languages) without a person, up to 8 words and 120 characters. It is restored only when every word was issued for the call; otherwise it stays and is reported as unknown. A name word with another kind is no token but a near miss. The product never writes the form. The gateway reports near misses, of at most 120 bytes, in the header and the stream member and counts them with the unknown tokens, as §6.8 says of altered tokens; in a stream they are found in the text as it is written, and no more is held. Their text goes to the caller only. | The measure with live models found it: models see `<PERSONA_1:NOME_5 COGNOME_6>` and at times write `<NOME_5 COGNOME_6>` (in the arguments of tools for 49 of 600 answers of one model, and in prose). The reader of the experiments that gave the accepted figures (0.8% and 0.2% of tokens lost) accepts it, so the product was stricter than what was measured. |
+| O-57 | **D-6 changed by the maintainer, 2026-12-24**, after the live measure of 16.5: `gpt-6-luna` wrote five surnames of 602 answers of prose without their brackets. A word `LABEL_n` without brackets is restored in every text of the answer, when it was issued for the call, stands alone (`COGNOME_3`, not `COGNOME_31` nor `MIO_COGNOME_3`), is in capitals, and is not part of a token altered between its brackets. | A word that a text of the request holds in the same form is the caller's own (a placeholder of a form, a name in a program) and is left, in the arguments of a tool too. The direct API still wants the brackets, and `check` lists such words |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
@@ -1082,7 +1083,7 @@ A reviewer looked for what is wrong with the design. For each point: what was as
 | M5 | the exempt row | | §6.14: remembered in the process; a call is refused when it cannot be written. T-2056 |
 | M6 | the input of custom tools | | §6.4, §6.8: text, restored as prose |
 | M7 | metadata headers reach the usage record | `handler.go:533`, `:351` | §6.4, §6.2 row 9: searched, refused. T-2075 |
-| M8 | forms with no consumer | | §6.12: one header, one member, no counts. §6.8: bare tokens in tool arguments only |
+| M8 | forms with no consumer | | §6.12: one header, one member, no counts. §6.8: bare tokens in tool arguments only (since O-57 in every text) |
 
 None of these changes an accepted decision of the proposal but I2, which refuses a case S-4 allowed. S-4 was then
 amended (O-53).
@@ -1100,7 +1101,7 @@ Identifiers from T-2016 and T-R189; part A1 of the plan checks they are free. Te
 | T-2017 | prose in pieces: for the texts of the recorded streams cut at every character, the pieces joined equal the text restored whole; at most 120 characters held |
 | T-2018 | a held text that stops being JSON is written at once and continues as prose |
 | T-2019 | a document: values with a quote, a backslash, a new line; the result is valid JSON and decodes to the values |
-| T-2020 | a bare token is restored in a document, when issued and alone; never in prose; never a word that was not issued |
+| T-2020 | a bare token is restored, when issued and alone; never a word that was not issued, nor one that the request holds in that form (O-57) |
 | T-2021 | `<PERSON_n>` alone, an unknown token, a token with one unknown word: left, and counted each in its count |
 | T-2022 | a text is restored once: a value that is written as a token stays |
 | T-2023 | the protected body holds `<` and `>` as such, in both families |

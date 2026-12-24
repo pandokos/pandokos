@@ -30,7 +30,7 @@ optional, off by default, and has no database, key or tenant.
 | 16.2 The vault and the direct API | [sprint](16.2-the-vault-and-the-direct-api/sprint.md), [plan](16.2-the-vault-and-the-direct-api/plan.md) | The module, the vault by scope, the register of people, similar words, the operations of the direct API, retention, erasure, audit of restorations | [#229](https://github.com/pandokos/pandokos/pull/229), merged as 91429df |
 | 16.3 Detection and policies | [sprint](16.3-detection-and-policies/sprint.md), [plan](16.3-detection-and-policies/plan.md) | Checked patterns of six kinds, the tenant's expressions and terms, policies and bindings with a permission to weaken, refusal | [#230](https://github.com/pandokos/pandokos/pull/230), merged as 86fbb3a |
 | 16.4 Inside the gateway | [sprint](16.4-inside-the-gateway/sprint.md), [plan](16.4-inside-the-gateway/plan.md) | The `Pseudonymizer` port, the pseudonymized call with streams restored for both families; then the export of its text over OTLP | [#234](https://github.com/pandokos/pandokos/pull/234), merged as 0c04004; [#235](https://github.com/pandokos/pandokos/pull/235), merged as 87b6684 |
-| 16.5 Lifecycle and proof | [sprint](16.5-lifecycle-and-proof/sprint.md), [plan](16.5-lifecycle-and-proof/plan.md) | Export, deletion, move and restore proved; the vault in the tenant export on request; the canary of personal values; SDK tests; the live measure; the guides | [#232](https://github.com/pandokos/pandokos/pull/232), merged as 10a4953; [#233](https://github.com/pandokos/pandokos/pull/233), merged as 95e4529; [#236](https://github.com/pandokos/pandokos/pull/236) |
+| 16.5 Lifecycle and proof | [sprint](16.5-lifecycle-and-proof/sprint.md), [plan](16.5-lifecycle-and-proof/plan.md) | Export, deletion, move and restore proved; the vault in the tenant export on request; the canary of personal values; SDK tests; the live measure; the guides | [#232](https://github.com/pandokos/pandokos/pull/232), merged as 10a4953; [#233](https://github.com/pandokos/pandokos/pull/233), merged as 95e4529; [#236](https://github.com/pandokos/pandokos/pull/236), merged as 2fb0d90; the tokens without their brackets, a change of 16.4: [#237](https://github.com/pandokos/pandokos/pull/237) |
 
 What differs from a design is the "As built" section of its
 `sprint.md`.
@@ -48,6 +48,7 @@ What differs from a design is the "As built" section of its
 | 2026-12-24 | **Near misses are protected**: an Italian tax code or Italian IBAN with one wrong character is replaced too |
 | 2026-12-24 | **The values of the vault are in the tenant export only on request**, with a permission of its own, `pseudonymization:export`, held by `owner` and `tenant-admin` only |
 | 2026-12-24 | **The sentence that tells the model how to write the tokens** is approved; the application sends it ([integration guide](../../operations/pseudonymization-integration.md)) |
+| 2026-12-24 | **A token that the model writes without its brackets is restored** in every text of an answer, when the call issued it and the request does not hold it in that form |
 
 ## What was measured
 
@@ -79,16 +80,18 @@ section 13, and [16.3](16.3-detection-and-policies/sprint.md), section 18):
 | A cold prompt of 50,000 characters | **refused** with `503` until retries have done it |
 
 **Altered tokens with real models.** `make live` counts them with one model of each family, through the product.
-Three arms of four pass (at most 2 altered); prose with `gpt-6-luna` fails with 5.
+All four arms pass in the last run (at most 2 altered).
 
-| Arm | Model | Run 1: sentence 1, corpus 1 | Run 2: sentence 2, corpus 2 | At most 2 |
-|---|---|---|---|---|
-| prose | `claude-haiku-5-5` | 5 of 602 (0.83%) | 0 of 602 (at most 0.63%) | passes |
-| prose | `gpt-6-luna` | 31 of 602 (5.15%) | 5 of 602 (0.83%; 0.36% to 1.93%) | **fails** |
-| tools | `claude-haiku-5-5` | 49 of 600 (8.17%) | 0 of 600 (at most 0.64%) | passes |
-| tools | `gpt-6-luna` | 1 of 289, not complete | 0 of 600 (at most 0.64%) | passes |
+| Arm | Model | Run 1: sentence 1, corpus 1 | Run 2: sentence 2, corpus 2 | Run 3: sentence 2, corpus 3 | At most 2 |
+|---|---|---|---|---|---|
+| prose | `claude-haiku-5-5` | 5 of 602 (0.83%) | 0 of 602 (at most 0.63%) | 1 of 602 (0.17%; 0.03% to 0.93%) | passes |
+| prose | `gpt-6-luna` | 31 of 602 (5.15%) | 5 of 602 (0.83%; 0.36% to 1.93%): failed | 0 of 602 (at most 0.63%) | passes |
+| tools | `claude-haiku-5-5` | 49 of 600 (8.17%) | 0 of 600 (at most 0.64%) | 0 of 600 (at most 0.64%) | passes |
+| tools | `gpt-6-luna` | 1 of 289, not complete | 0 of 600 (at most 0.64%) | 0 of 600 (at most 0.64%) | passes |
 
-The five are a surname without its signs (`COGNOME_3`). What changed between the runs is in the sprint 16.5, section 16.
+The five of run 2 are a surname without its brackets (`COGNOME_3`), which the product restores since then; the one of
+run 3 is a token that the model did not finish (`<PERSONA`). What changed between the runs is in the sprint 16.5,
+section 16.
 
 **Budgets of 16.5** (`make budget`, on a quiet machine): **not run**.
 
@@ -109,7 +112,8 @@ export). **All six are proposed**: the maintainer accepts them at the final revi
 - Places of a request that leave in clear by design: participants' names that only the recognizer would know, reasoning
   blocks, definitions of tools and schemas, connectors, keys of `metadata`, identifiers and names of tools, and names in
   metadata headers ([guide, section 16](../../operations/pseudonymization.md#16-what-the-provider-sees)).
-- A token that the model writes in prose without its signs (`COGNOME_3`) is neither restored nor reported to the caller.
+- After a `<` that starts a token and is not closed, tokens without their brackets within 120 bytes are left as they are,
+  and are not reported.
 - A readable reasoning block is searched for what is known and is not treated as text (open point O-1 of 16.4).
 - Under `analyse: marked`, what is not marked leaves in clear, to the provider and to the export of the text.
 - A process killed in the middle of a stream has given restored values and written no audit row.
@@ -128,8 +132,7 @@ Not tried: the Go SDK of Anthropic, the arm64 image of the recognizer, its relea
 
 ## Maintainer actions
 
-- Decide on the arm of the live measure that fails (prose with `gpt-6-luna`, 5 of 602: accept it, or restore
-  or list such a token, or change the sentence, and measure again); run `make budget` on a quiet machine.
+- Run `make budget` on a quiet machine.
 - Amend the wording of PSN-12 and of the acceptance criteria of R7, or say in the release page that the requirement is
   met in part; close the wording of PSN-10.
 - Accept ADR 0102 to 0107.
