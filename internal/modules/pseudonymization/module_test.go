@@ -35,7 +35,8 @@ func TestModule(t *testing.T) {
 	}
 	tables := slices.Clone(m.Tables())
 	slices.Sort(tables)
-	want := []string{"pseudonymization_binding", "pseudonymization_counter", "pseudonymization_entry", "pseudonymization_exempt_day", "pseudonymization_person",
+	want := []string{"pseudonymization_binding", "pseudonymization_counter", "pseudonymization_entry", "pseudonymization_exempt_day",
+		"pseudonymization_organization_export", "pseudonymization_person",
 		"pseudonymization_person_entry", "pseudonymization_policy", "pseudonymization_scope", "pseudonymization_settings"}
 	if !slices.Equal(tables, want) {
 		t.Errorf("tables %v", tables)
@@ -73,7 +74,7 @@ func TestModule(t *testing.T) {
 	f := m.Migrations()
 	if f == nil {
 		t.Error("the module has no migrations")
-	} else if names, err := fs.Glob(f, "*.sql"); err != nil || !slices.Equal(names, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql"}) {
+	} else if names, err := fs.Glob(f, "*.sql"); err != nil || !slices.Equal(names, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql", "0044_pseudonymization_export.sql"}) {
 		t.Errorf("migrations %v %v", names, err)
 	}
 

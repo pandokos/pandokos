@@ -46,6 +46,7 @@ func (*pseudonymization) Roles() []authz.Role             { return authz.RolesOf
 func (*pseudonymization) Migrations() fs.FS               { return migrations.FS() }
 func (*pseudonymization) Tables() []string {
 	return []string{"pseudonymization_binding", "pseudonymization_counter", "pseudonymization_entry", "pseudonymization_exempt_day",
+		"pseudonymization_organization_export",
 		"pseudonymization_person",
 		"pseudonymization_person_entry", "pseudonymization_policy", "pseudonymization_scope", "pseudonymization_settings"}
 }
