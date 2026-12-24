@@ -56,6 +56,9 @@ const moduleName = "pseudonymization"
 var vaultTables = []string{"pseudonymization_settings", "pseudonymization_scope", "pseudonymization_counter",
 	"pseudonymization_entry", "pseudonymization_person", "pseudonymization_person_entry"}
 
+// movedTableNames are every table of the module that a move carries, in the order of the move.
+var movedTableNames = append(slices.Clone(vaultTables), "pseudonymization_policy", "pseudonymization_binding")
+
 func newDB(t testing.TB) *dbtest.Database {
 	t.Helper()
 	return dbtest.NewMigrated(t, dbtest.WithModules(composition.Declared()...))

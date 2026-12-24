@@ -98,6 +98,29 @@ func (d *Database) superExec(tb testing.TB, what, sql string, args ...any) {
 	d.seedExec(tb, what, sql, args...)
 }
 
+// populatePolicies gives the tenant a default policy, with the placeholder of a content, a second policy, an account
+// bound to it and an exempt account. A database without the tables gets nothing.
+func (d *Database) populatePolicies(tb testing.TB, tid tenant.ID, sfx, bound string, withSecrets bool) {
+	tb.Helper()
+	if d.seedScalar(tb, "populate: has policies", `SELECT (to_regclass('pandokos.pseudonymization_policy') IS NOT NULL)::text`) != "true" {
+		return
+	}
+	id := tid.String()
+	sealed := `INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, is_default, kinds, terms, key_version, sealed)
+		VALUES ($1::uuid, 'pop-' || $2, true, '{email,name}', 1, 1, decode(repeat('00', 61), 'hex'))`
+	if !withSecrets {
+		sealed = `INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, is_default, kinds)
+		VALUES ($1::uuid, 'pop-' || $2, true, '{email,name}')`
+	}
+	d.superExec(tb, "populate: default policy", sealed, id, sfx)
+	second := d.seedScalar(tb, "populate: second policy", `INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, kinds)
+		VALUES ($1::uuid, 'pop-second-' || $2, '{email}') RETURNING id::text`, id, sfx)
+	d.superExec(tb, "populate: binding", `INSERT INTO pandokos.pseudonymization_binding (tenant_id, service_account_id, policy_id)
+		VALUES ($1::uuid, $2::uuid, $3::uuid)`, id, bound, second)
+	d.superExec(tb, "populate: exemption", `INSERT INTO pandokos.pseudonymization_binding (tenant_id, service_account_id, exempt)
+		VALUES ($1::uuid, $2::uuid, true)`, id, d.SeedServiceAccount(tb, tid, "exempt-"+sfx))
+}
+
 // populateVault gives the tenant a scope with a person, a retired scope and an erased one and, with the placeholders
 // of secrets, entries of which one is a similar word. A database without the tables of the module gets nothing.
 func (d *Database) populateVault(tb testing.TB, id, sfx string, withSecrets bool) {
@@ -209,6 +232,7 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 
 	// The vault of pseudonymization.
 	d.populateVault(tb, id, sfx, withSecrets)
+	d.populatePolicies(tb, tid, sfx, sa, withSecrets)
 
 	// Configuration (group C).
 	d.SeedPlatformLimit(tb, &tid, "requests_per_minute", 500)

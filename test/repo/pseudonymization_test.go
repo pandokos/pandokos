@@ -312,3 +312,68 @@ func TestPseudonymizationRulesHaveNoSwitch(t *testing.T) {
 		t.Error("the package scope has no file")
 	}
 }
+
+// TestPseudonymizationPolicyRulesArePure is T-R187: the patterns and the policy are pure packages for the linter, and
+// no file of them or of the declarative member names a label of the design.
+func TestPseudonymizationPolicyRulesArePure(t *testing.T) {
+	lint := read(t, ".golangci.yml")
+	_, rule, found := strings.Cut(lint, "pseudonymization-pure-packages:")
+	rule, _, _ = strings.Cut(rule, "deny:")
+	for _, p := range []string{"pattern", "policy"} {
+		if !found || !strings.Contains(rule, "**/internal/modules/pseudonymization/"+p+"/**") {
+			t.Errorf("%s is not among the pure packages", p)
+		}
+	}
+	label := regexp.MustCompile(`§|\bsprint\b|\b[DSOBIR]-[0-9]+\b|\bT-R?[0-9]+\b|\bPSN-[0-9]+\b`)
+	for _, p := range []string{"pattern", "policy", "psdeclare"} {
+		files, err := filepath.Glob(filepath.Join(root(t), "internal", "modules", "pseudonymization", p, "*.go"))
+		if err != nil || len(files) == 0 {
+			t.Errorf("%s has no file: %v", p, err)
+		}
+		for _, path := range files {
+			if strings.HasSuffix(path, "_test.go") {
+				continue
+			}
+			if found := label.FindString(read(t, relPath(t, path))); found != "" {
+				t.Errorf("%s/%s names %q", p, filepath.Base(path), found)
+			}
+		}
+	}
+}
+
+// TestNoOperationDeletesAnAccount is T-R188. The binding of a service account goes with its row in the database,
+// with no audit row: an operation that deletes one account of a tenant must write the row of the binding it removes.
+func TestNoOperationDeletesAnAccount(t *testing.T) {
+	var doc struct {
+		Paths map[string]map[string]yaml.Node `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal([]byte(read(t, "api/openapi/admin.v1.yaml")), &doc); err != nil {
+		t.Fatal(err)
+	}
+	account := regexp.MustCompile(`^/v1/tenants/\{tenant\}/service-accounts(/\{[a-z_]+\}(/delete)?)?$`)
+	deletes := regexp.MustCompile(`(?i)^(delete|remove|purge)ServiceAccounts?$`)
+	seen := 0
+	for path, item := range doc.Paths {
+		for method, node := range item {
+			if method == "parameters" {
+				continue
+			}
+			var op struct {
+				ID string `yaml:"operationId"`
+			}
+			if err := node.Decode(&op); err != nil {
+				t.Fatal(err)
+			}
+			if account.MatchString(path) {
+				seen++
+			}
+			if account.MatchString(path) && (method == "delete" || strings.HasSuffix(path, "/delete")) || deletes.MatchString(op.ID) {
+				t.Errorf("%s deletes a service account of a tenant: it must write the audit row "+
+					"pseudonymization_binding.clear for the binding that goes with the account", op.ID)
+			}
+		}
+	}
+	if seen == 0 {
+		t.Error("no operation on a service account of a tenant was found: the paths moved")
+	}
+}

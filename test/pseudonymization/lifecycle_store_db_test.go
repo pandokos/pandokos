@@ -103,7 +103,7 @@ func TestMoveNamesEveryColumn(t *testing.T) {
 			t.Errorf("%s: the statements and the columns are not those of the catalogue: %s", tb.Name, list)
 		}
 	}
-	if len(part.Tables) != len(vaultTables) {
+	if len(part.Tables) != len(movedTableNames) {
 		t.Errorf("%d tables", len(part.Tables))
 	}
 }
