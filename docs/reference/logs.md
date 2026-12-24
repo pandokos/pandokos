@@ -1019,6 +1019,20 @@ Fields: `request_id`, `method`, `route`, `status`, `outcome`, `error_code`, `inv
 
 One line for each request of the inference listener, after it ended, with its outcome, status, route, durations and the provider and model when they were resolved; the identifiers are the request's own and never the tenant's. At debug on the health paths of the administration listener.
 
+### `restoration failed`
+
+Level: error
+Fields: `request_id`, `panic_type`
+
+Putting the values back into the answer of a protected call panicked; the answer was not delivered, or its stream ended with an error event. This is a bug: report it.
+
+### `restoration not audited`
+
+Level: error
+Fields: `request_id`
+
+The record of the values restored by a protected call could not be written. A whole answer was not delivered; a stream had already been. If it repeats, check the database.
+
 ### `usage reader failed`
 
 Level: error

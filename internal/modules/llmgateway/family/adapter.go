@@ -92,6 +92,8 @@ type Adapter interface {
 	// EstimateUsage estimates the usage of a request whose provider reported none.
 	EstimateUsage(op Operation, e Evidence) Usage
 	WriteError(w http.ResponseWriter, code ErrorCode)
+	// WriteRefusal is WriteError for a refusal that is about one member of the request, which the message names.
+	WriteRefusal(w http.ResponseWriter, code ErrorCode, member string)
 	// Recognizes reports whether a request that reached no provider looks like a call of this
 	// family. It reads the method, the native path and the header only.
 	Recognizes(method, nativePath string, h http.Header) bool

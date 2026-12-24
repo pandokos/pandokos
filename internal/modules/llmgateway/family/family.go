@@ -239,6 +239,15 @@ func (c ErrorCode) Message() string {
 	}
 }
 
+// MessageAbout is Message followed by the member of the request that it is about, named as the table of the
+// family writes it and never by the caller; Message alone when member is "".
+func (c ErrorCode) MessageAbout(member string) string {
+	if member == "" {
+		return c.Message()
+	}
+	return c.Message() + " The member is " + member + "."
+}
+
 // RetryAfter is the value of the header Retry-After that an error of the code carries whoever writes it, ""
 // for none.
 func (c ErrorCode) RetryAfter() string {

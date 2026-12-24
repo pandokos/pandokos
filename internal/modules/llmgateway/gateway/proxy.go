@@ -112,6 +112,10 @@ func (h *Handler) modifyResponse(resp *http.Response) error {
 		st.upstreamRequestID = id
 	}
 
+	// A protected answer is read to be restored. The gateway asks for no encoding, so an encoded one cannot be.
+	restore := st.protectionState == ProtectionProtected && !textless[st.op.Name] && resp.StatusCode == http.StatusOK
+	encoding := resp.Header.Get("Content-Encoding")
+
 	allowed := http.Header{}
 	for name, values := range resp.Header {
 		if st.adapter.AllowResponseHeader(http.CanonicalHeaderKey(name)) {
@@ -122,7 +126,17 @@ func (h *Handler) modifyResponse(resp *http.Response) error {
 	resp.Trailer = nil // provider trailers are dropped; the wrappers drop them again at the end of the body
 
 	contentType := resp.Header.Get("Content-Type")
+	stream := strings.HasPrefix(contentType, "text/event-stream")
+	if restore && encoding != "" && !strings.EqualFold(encoding, "identity") &&
+		(stream || strings.HasPrefix(contentType, "application/json")) {
+		_ = resp.Body.Close()
+		return errRestoration
+	}
 	switch {
+	case restore && stream:
+		return h.restoreStream(st, resp)
+	case restore && strings.HasPrefix(contentType, "application/json"):
+		return h.restoreAnswer(st, resp)
 	case resp.StatusCode == http.StatusOK && strings.HasPrefix(contentType, "text/event-stream"):
 		st.streamBody = newStreamBody(h, st, resp, st.adapter.NewStreamReader(st.op, st.strip), st.strip)
 		resp.Body = st.streamBody
@@ -170,6 +184,8 @@ func (h *Handler) errorHandler(_ http.ResponseWriter, r *http.Request, err error
 		}
 		h.logger.Warn("egress blocked", attrs...)
 		h.fail(st, family.CodeUpstreamUnreachable)
+	case errors.Is(err, errRestoration):
+		h.fail(st, family.CodeRestorationFailed)
 	case errors.Is(err, errRedirect):
 		st.upstreamErr = "redirect"
 		h.fail(st, family.CodeUpstreamUnreachable)
