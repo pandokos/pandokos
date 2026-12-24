@@ -142,15 +142,15 @@ func TestMarkers(t *testing.T) {
 // TestStablePrefix is T-2038: ten turns, with and without a scope; a name found late changes the beginning once.
 func TestStablePrefix(t *testing.T) {
 	for _, scopeName := range []string{"", "s1"} {
-		w := recognizing(t, map[string]string{"my colleague Nicola": "person"})
+		w := recognizing(t, map[string]string{"my colleague Qorvel": "person"})
 		g := gatewayOf(t, with(func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Email, canon.Name} }),
 			func(o *psgateway.Options) { o.Recognizer = w.client(t) })
 		var history, before []string
 		changes := 0
 		for turn := range 10 {
-			text := "turn about Zanzibar and nicola" + strings.Repeat(".", turn) + " x" + string(rune('a'+turn)) + "@example.com"
+			text := "turn about Zanzibar and qorvel" + strings.Repeat(".", turn) + " x" + string(rune('a'+turn)) + "@example.com"
 			if turn == 4 {
-				text = "my colleague Nicola"
+				text = "my colleague Qorvel"
 			}
 			history = append(history, text)
 			got := begin(t, g, call(scopeName, history...)).Texts()

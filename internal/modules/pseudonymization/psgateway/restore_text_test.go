@@ -123,7 +123,7 @@ func TestDocument(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("the document is not JSON any more (%d bytes)", len(out))
 	}
-	if got.Who != `O"Brien \ Co` || len(got.Where) != 1 || got.Where[0] != "Via Roma\n5" {
+	if got.Who != `O"Brien \ Co` || len(got.Where) != 1 || got.Where[0] != "Via Roma 5" { // as a scope restores it: runs of space are one
 		t.Error("the document does not decode to the values")
 	}
 }
