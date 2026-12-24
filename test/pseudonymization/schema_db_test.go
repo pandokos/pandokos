@@ -39,7 +39,8 @@ var vaultGrants = map[string]map[string]struct {
 		// the headers of the text export are written by the administration, which does not read them back
 		"admin": {table: "SI", update: "default_restore default_similar_words export_enabled export_endpoint export_headers " +
 			"export_headers_key_version name_key_version scopes unused_retention_days updated_at", hidden: "export_headers"},
-		"worker": {table: "SD"},
+		// the worker reads the defaults and the retention, nothing of the text export
+		"worker": {table: "SD", hidden: "export_enabled export_endpoint export_headers export_headers_key_version updated_at"},
 	},
 	"pseudonymization_scope": {
 		"gateway": {table: "SI", update: "entries name name_lookup people version"},
@@ -217,7 +218,7 @@ func TestSchema(t *testing.T) {
 				if err := r.Scan(&col, &sel, &ins, &upd, &del); err != nil {
 					t.Fatal(err)
 				}
-				if wantSel := strings.Contains(want.table, "S") && col != want.hidden; sel != wantSel {
+				if wantSel := strings.Contains(want.table, "S") && !slices.Contains(strings.Fields(want.hidden), col); sel != wantSel {
 					t.Errorf("%s may select %s.%s: %v, want %v", role, tbl, col, sel, wantSel)
 				}
 				if ins != strings.Contains(want.table, "I") || del != strings.Contains(want.table, "D") {
