@@ -122,6 +122,8 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.pseudonymization.gateway.recognizer_cache` | M106 | C | `{text}` | `pandokos.result` | `pandokos_pseudonymization_gateway_recognizer_cache_total` | The texts of protected calls that the recognizer is to read: `hit` when its answer was remembered, `miss` when it is asked. |
 | `pandokos.pseudonymization.gateway.held` | M107 | H | `By` | none | `pandokos_pseudonymization_gateway_held_bytes` | For each protected stream, the most bytes of documents it held at once. |
 | `pandokos.pseudonymization.gateway.stream_errors` | M108 | C | `{stream}` | none | `pandokos_pseudonymization_gateway_stream_errors_total` | Each protected stream ended by the error event `restoration_failed` after it had begun. |
+| `pandokos.pseudonymization.export.calls` | M109 | C | `{request}` | none | `pandokos_pseudonymization_export_calls_total` | Each protected call whose text the export destination of its tenant took. |
+| `pandokos.pseudonymization.export.dropped` | M110 | C | `{request}` | `pandokos.pseudonymization.export.reason` | `pandokos_pseudonymization_export_dropped_total` | Each protected call whose text was to be exported and is lost: `full` (the queue was at a bound), `destination` (it did not take it, or had just failed), `settings` (the setting could not be read), `stopped` (the process stopped). |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 

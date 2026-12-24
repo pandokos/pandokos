@@ -16,7 +16,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
-	"github.com/pandokos/pandokos/internal/kernel/outbox"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/destination"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 )
@@ -36,24 +36,13 @@ const resourceOrganizationExport = "organization_pseudonymization_export"
 var ownHeaders = []string{"host", "content-type", "content-length", "content-encoding", "user-agent", "connection",
 	"transfer-encoding", "te", "trailer", "upgrade", "keep-alive", "proxy-connection", "proxy-authorization"}
 
-// checkEndpoint applies to a destination the rules of every outgoing destination; the message never quotes it. A
-// secret has no place in the address, which is shown and exported: no user information and no query.
+// checkEndpoint refuses an address that the rule of the destinations does not allow; the message never quotes it.
 func (s *Server) checkEndpoint(field, raw string) error {
-	const message = "must be an https address of a public host, or of a host that the installation lists as private, " +
-		"with no user information, query or fragment"
-	if err := outbox.ValidateURL(raw, s.o.PrivateHosts); err != nil {
-		return invalid(field, message)
+	if destination.Allowed(raw, s.o.PrivateHosts) {
+		return nil
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.RawQuery != "" || u.ForceQuery {
-		return invalid(field, message)
-	}
-	host := strings.ToLower(u.Hostname())
-	if (host == "localhost" || strings.HasSuffix(host, ".localhost")) &&
-		!slices.ContainsFunc(s.o.PrivateHosts, func(h string) bool { return strings.EqualFold(h, host) }) {
-		return invalid(field, message)
-	}
-	return nil
+	return invalid(field, "must be an https address of a public host, or of a host that the installation lists as private, "+
+		"with no user information, query or fragment")
 }
 
 func isTokenByte(c byte) bool {

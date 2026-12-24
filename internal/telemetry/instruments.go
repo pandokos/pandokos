@@ -76,6 +76,8 @@ const (
 	nameGatewayCache        = "pandokos.pseudonymization.gateway.recognizer_cache"
 	nameGatewayHeld         = "pandokos.pseudonymization.gateway.held"
 	nameGatewayStreamErrors = "pandokos.pseudonymization.gateway.stream_errors"
+	nameExportCalls         = "pandokos.pseudonymization.export.calls"
+	nameExportDropped       = "pandokos.pseudonymization.export.dropped"
 )
 
 // Attribute lists shared by several instruments.
@@ -225,6 +227,8 @@ var catalogue = []InstrumentSpec{
 	spec(nameGatewayCache, "C", "{text}", "Texts of protected calls for the recognizer, by result: its answer was remembered (hit) or it was asked (miss).", resultAttr...),
 	spec(nameGatewayHeld, "H", "By", "The most bytes of documents that a protected stream held at once."),
 	spec(nameGatewayStreamErrors, "C", "{stream}", "Protected streams ended by an error event after they had begun."),
+	spec(nameExportCalls, "C", "{request}", "Protected calls whose text the destination of their tenant took."),
+	spec(nameExportDropped, "C", "{request}", "Protected calls whose text was not exported and is lost, by reason.", AttrPseudonymizationExportReason),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.

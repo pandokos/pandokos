@@ -137,7 +137,7 @@ type moduleCache interface {
 // calls.
 func (p *process) cachingModules() (out []moduleCache) {
 	if p.protection != nil {
-		out = append(out, p.protection.gw, p.protection.store)
+		out = append(out, p.protection.gw, p.protection.store, p.protection.out)
 	}
 	for _, m := range p.modules {
 		if c, ok := m.(moduleCache); ok {
