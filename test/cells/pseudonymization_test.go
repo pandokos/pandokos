@@ -51,6 +51,7 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 	var values []personal.Value
 	for _, tn := range []*topology.Tenant{alpha, beta} {
 		v := vaultseed.Build(t, p.Pool.CLI, rec, tn.ID, tn.Admin)
+		p.Pool.DB.SeedExemptDay(t, tn.ID, v.Exempt)
 		s := source{vault: v, content: contentOf(p.Pool, v), bound: accountOf(p.Pool, v, v.Bound), exempt: accountOf(p.Pool, v, v.Exempt)}
 		p.Pool.DB.QueryRow(t, `SELECT c.last FROM pandokos.pseudonymization_counter c
 			JOIN pandokos.pseudonymization_scope s ON s.tenant_id = c.tenant_id AND s.id = c.scope_id

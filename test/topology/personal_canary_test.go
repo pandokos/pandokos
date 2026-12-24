@@ -216,7 +216,11 @@ func TestPersonalCanary(t *testing.T) {
 	updateID := head.Get(requestid.Header)
 
 	// A call of the gateway, with a value of the shape of an address of e-mail in a metadata header: the leak of the
-	// usage records.
+	// usage records. The account is exempt, or the default policy would refuse the call.
+	status, _, _ = r.request(http.MethodPut, adminURL+"/v1/tenants/"+a.ID+"/pseudonymization/accounts/"+a.SA, adminKey, nil, `{"exempt":true}`)
+	if status != http.StatusOK {
+		t.Fatalf("the exemption of the service account: %d", status)
+	}
 	metadata := leaked("metadata").Value(personal.Email)
 	chat := `{"model":"` + fakeprovider.ModelBasic + `","messages":[{"role":"user","content":"call"}]}`
 	status, head, _ = r.request(http.MethodPost, gatewayURL+"/openai/v1/chat/completions", a.Key,
