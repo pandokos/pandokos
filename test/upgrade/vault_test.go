@@ -4,6 +4,8 @@ package upgrade
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -43,8 +45,26 @@ func TestUpgradeToTheVault(t *testing.T) {
 	if code, out, errs := proc.CLI(t, a.Admin, "role", "delete", "--tenant", a.ID, role); code != 0 {
 		t.Fatalf("delete the custom role: exit %d\n%s%s", code, out, errs)
 	}
+	// A policy is written only once every instance reads it: until then the operation waits (T-1993).
+	file := filepath.Join(t.TempDir(), "policy.yaml")
+	if err := os.WriteFile(file, []byte("name: standard\nkinds: [email]\nordinary_words: always\nterms:\n  - label: PROJECT\n    values: [Aurora]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	apply := []string{"pseudonymization", "policy", "apply", "--tenant", a.ID, "--file", file}
+	if code, out, errs := proc.CLI(t, a.Admin, apply...); code == 0 || !strings.Contains(out+errs, "upgrade_pending") {
+		t.Errorf("a policy before upgrade complete: exit %d\n%s%s", code, out, errs)
+	}
 	if code, out := run("upgrade", "complete"); code != 0 {
 		t.Fatalf("upgrade complete: exit %d\n%s", code, out)
+	}
+	for _, args := range [][]string{
+		{"service-account", "create", "--tenant", a.ID, "intake"},
+		apply,
+		{"pseudonymization", "account", "bind", "--tenant", a.ID, "--policy", "standard", "intake"},
+	} {
+		if code, out, errs := proc.CLI(t, a.Admin, args...); code != 0 {
+			t.Errorf("%s: exit %d\n%s%s", strings.Join(args, " "), code, out, errs)
+		}
 	}
 
 	// The vault, through the store of the module: what the new schema and its grants let the administration role do.
