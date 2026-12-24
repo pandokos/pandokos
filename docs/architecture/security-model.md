@@ -732,6 +732,14 @@ rows and is not cryptographic erasure: a backup still opens them until it expire
 ([guide](../operations/pseudonymization.md#what-erasure-does-and-does-not)). A process with the administration role
 alone may keep the derived keys of a deleted tenant for the lifetime of its cache.
 
+**Policies** ([ADR 0104](../adr/0104-detection-policies-and-refusal.md)). The expressions, terms and allow values of a
+policy can be personal data: they are sealed as one value under the tenant's data key, shown only to who may write, and
+absent from logs, audit rows and errors. The declarative document holds them in clear, in the tenant's own hands. A
+change that protects less needs `pseudonymization_policy:weaken`; no organization or platform principal and no support
+action has any of the three permissions of policies. Two things weaken without it: whoever can issue keys of an exempt
+or weakly bound account gets its protection, and the operator of the catalogue can change where the provider of an
+exempt model points.
+
 ## Credentials issued by Pandokos
 
 A virtual key looks like `pdk_<key id>_<secret><checksum>`. The key ID is public and is how the

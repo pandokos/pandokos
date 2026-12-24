@@ -198,6 +198,20 @@ The two parts of the first draw, and the tuning part it was run with:
 b3cb67c5d94002fe0eea35d0c18c9807ccfcc2d20fa73a8a3b193e31bef13110  structured-negative.jsonl
 ```
 
+### Results
+
+Measured with each kind asked alone (the test `T-1979`; every run is in section 18 of the sprint design).
+
+| Run | Kind | Covered of 2,000 | Unseen of 300 | Passes |
+|---|---|---|---|---|
+| draw 1 | e-mail, VAT number | 2,000 | 300 | yes |
+| draw 1 | phone, tax code, IBAN, card | 1,820, 1,880, 1,800, 1,760 | 120, 180, 100, 60 | no |
+| draw 2 | the six kinds | 2,000 each (95% interval 0.99808 to 1.00000) | 300 each (0.98736 to 1.00000) | yes |
+
+On the 3,000 negative texts of draw 2 a phone is found in 78 (ceiling 90) and no other kind finds anything (ceiling 6);
+no mistyped value is covered. After draw 2 one change for phones in long runs of digits was made, and the same files
+gave the same tables: a regression, not a third measure.
+
 ### Dates of birth
 
 Dates of birth are no kind: they stay in clear. `birthdates.py` tries one custom expression (171 instructions of

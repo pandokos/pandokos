@@ -1192,3 +1192,11 @@ written by a call that reads a value, at most once a day for each entry.
 
 The logging settings to use with the vault are in the [guide](pseudonymization.md#13-logs-and-the-database).
 
+## 34. Migration 0041: the policies of pseudonymization
+
+`0041_pseudonymization_policies` (`pseudonymization`) declares `compatible-from 38`; the schema is 41. It adds two
+tables with forced row-level security, one for policies and one for the bindings of service accounts
+([data model](../architecture/data-model.md#the-policies-of-pseudonymization-sprint-163),
+[guide](pseudonymization.md#14-policies)). `pandokos_gateway` has no privilege on either. `pandokos_worker` reads and
+deletes them, for the deletion of a tenant, and cannot select the sealed content of a policy. A policy without content
+is about 300 bytes; a content of 2,000 terms about 60 KB; a tenant has at most 50 policies.

@@ -622,6 +622,20 @@ has no privilege on them ([database guide](../operations/database.md#33-migratio
 - **Deletion of a tenant** empties the six tables before its data key is destroyed, and **a move of an organization**
   carries them; rows move as they are, since the data key moves too.
 
+## The policies of pseudonymization (sprint 16.3)
+
+Two tables of the module, from migration `0041`
+([ADR 0104](../adr/0104-detection-policies-and-refusal.md)), with `tenant_id` first in the primary key, forced
+row-level security and the trigger `tenant_open`. The gateway role has no privilege on them.
+
+| Table | Holds |
+|---|---|
+| `pseudonymization_policy` | A policy: name, description, whether it is the default, kinds, settings, exempt models; the counts of its expressions, term values and allow values; their content sealed as one value, or the mark that it was lost; a `version` |
+| `pseudonymization_binding` | For a service account that does not follow the default: the policy it is bound to, or that it is exempt |
+
+A unique index allows one default a tenant. A binding goes with its account (cascade); a policy with a binding cannot
+be deleted. A deletion of a tenant and a move of an organization take both tables.
+
 ## Cells and certificate-bound tokens (sprints 8.3 and 8.4)
 
 A registration of a token issuer, in either table, carries two members of certificate-bound tokens (migration `0020`):

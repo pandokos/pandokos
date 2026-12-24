@@ -19,11 +19,12 @@ It does:
 
 It does **not**:
 
-- **find everything.** In this release it finds values the scope already knows, values you declare
-  ([people](#6-declared-people)) and, through the [recognizer](recognizer.md), names of people and addresses in Italian
-  text. It does not find e-mail addresses, phones, tax codes, IBANs or cards that nobody declared. A name the
-  recognizer misses stays in clear: see its [coverage](recognizer.md#coverage-and-resources); names written in other
-  alphabets are mostly missed. Dates of birth stay in clear. Also not found: a value written percent-encoded (in a
+- **find everything.** It finds values the scope already knows, values you declare
+  ([people](#6-declared-people)), through the [recognizer](recognizer.md) names of people and addresses in Italian
+  text, and under a [policy](#14-policies) e-mail addresses, phones, Italian tax codes and VAT numbers, IBANs, cards,
+  your own expressions and terms. Without a policy it does not find the structured kinds that nobody declared. A name
+  the recognizer misses stays in clear: see its [coverage](recognizer.md#coverage-and-resources); names written in
+  other alphabets are mostly missed. Dates of birth stay in clear. Also not found: a value written percent-encoded (in a
   web address, for example), a value with its label glued to it with no space or punctuation, and a name written
   together with an Arabic or Hebrew prefix;
 - **act on model calls.** The gateway does not pseudonymize. Your program calls the module before and after its own
@@ -52,7 +53,7 @@ an empty one: every token is unknown. `describe`, `remove`, `erase` and `retire`
 
 ## 3. Setting it up
 
-- **The administration role does the work.** The twelve operations are part of the administration API, under
+- **The administration role does the work.** The twenty-one operations are part of the administration API, under
   `/v1/tenants/{tenant}/pseudonymization`. The gateway role has no access to the vault.
 - **The recognizer** must be configured for the administration process to find names and addresses
   (`pseudonymization.recognizer.address`, [recognizer guide](recognizer.md)). With the Helm chart,
@@ -74,6 +75,8 @@ an empty one: every token is unknown. `describe`, `remove`, `erase` and `retire`
 | `pseudonymization:restore` | restore | `owner`, `tenant-admin` |
 | `pseudonymization:manage` | erase, retire, scopes, settings | `owner`, `tenant-admin` |
 
+The permissions of [policies](#14-policies) are apart.
+
 Give a program `pseudonymization-user` to protect texts. To let it restore or erase, make a
 [custom role](roles.md#2-custom-roles): that is a decision you take knowingly.
 
@@ -93,6 +96,8 @@ Give a program `pseudonymization-user` to protect texts. To let it restore or er
 | List scopes | `GET /scopes` | `scope list` |
 | Read the settings | `GET /settings` | `settings get` |
 | Change the settings | `PATCH /settings` | `settings update` |
+
+The nine operations of policies and bindings are in [policies](#permissions-and-operations-of-policies).
 
 The scope is always a member of the body, never part of the address, so that it is not logged with the address. No
 operation takes an `Idempotency-Key`; `protect` and `register` are safe to repeat.
@@ -151,7 +156,7 @@ names (a capital inside a sentence, a name beside them, a title before them).
 `allowed` counts what the allow list of a policy left in clear; under a policy the answer also has its name in
 `policy`.
 
-- `detect`: `all` (default) or `known`.
+- `detect`: `all` (default) or `known`. Under a [policy](#14-policies) `known` is refused.
 - `protected: true` on a text says that it already holds tokens of this scope. A known token stays. An unknown or
   altered one becomes a `<TEXT_n>` token and is listed in `unknown_tokens`.
 - In a text **not** marked so, anything with the shape of a token, typed by a user for example, becomes `<TEXT_n>` and
@@ -460,3 +465,214 @@ logged with their parameters, or in the detail of an error. On an installation t
 data.
 
 The database growth is in the [database guide](database.md#33-migrations-0039-and-0040-the-vault-of-pseudonymization).
+
+## 14. Policies
+
+A **policy** says what is personal data for your tenant: the kinds to look for, your own expressions and terms, the
+values never to replace, and three settings. It applies to calls of `protect`, and later to calls to models.
+
+The policy of a call is, in this order: the policy the calling service account is **bound** to; none, if the account is
+**exempt**; the tenant's **default** policy; none. A user with a session has no binding. Nothing in a request chooses a
+policy, and `detect: known` is refused where one applies (`400 invalid_request`, field `detect`). With no policy the
+direct API finds what a scope knows, and names and addresses. A value that a scope already knows is replaced whatever
+the policy lists. The answer of `protect` names the policy applied in `policy` and counts in `allowed` the values the
+allow list left.
+
+### An example
+
+```yaml
+name: standard
+default: true
+kinds: [email, phone, tax_code, iban, card, vat, name, address]
+labels: it
+patterns:
+  - {label: PRACTICE, expression: 'PR-[0-9]{6}'}
+terms:
+  - {label: PROJECT, values: [Aurora, Boreale]}
+allow: ["Studio Esempio", "via Roma 1, 70121 Bari"]
+```
+
+```sh
+pandokos pseudonymization policy apply --tenant acme --file standard.yaml
+pandokos pseudonymization account bind --tenant acme --policy standard intake-agent
+pandokos pseudonymization account exempt --tenant acme public-pages
+```
+
+`policy apply` reads one policy in YAML or JSON, from `--file` or from the standard input. No flag takes an expression,
+a term or an allow value. A write replaces the whole policy: a member left out takes its default.
+
+| Member | Values | Default |
+|---|---|---|
+| `name` | 1 to 63 lower-case letters, digits and hyphens; never changes | |
+| `description` | at most 500 characters; put no personal data in it | empty |
+| `default` | `true` or `false` | `false` |
+| `kinds` | `email`, `phone`, `tax_code`, `iban`, `card`, `vat`, `name`, `address`; an empty list means none | all of them |
+| `patterns`, `terms`, `allow` | below | none |
+| `ordinary_words` | `second_sign`, `always` | `second_sign` |
+| `labels` | `en`, `it` | `en` |
+| `unreadable` | `refuse`, `allow`: what a call to a model does with an image or a file; used by the gateway later | `refuse` |
+| `exempt_models` | models as `provider/name` | none |
+
+### The kinds
+
+| Kind | Found when |
+|---|---|
+| `email` | a local part, `@`, a domain whose last label has 2 to 24 letters. No checksum |
+| `phone` | 6 to 15 digits, an optional `+`, with the Italian numbering rules (with `+39` or `0039`: 9 or 10 digits that start with `3`, 6 to 11 that start with `0`, 6 to 10 that start with `8`; another prefix: 8 to 15 digits); or any such number after "tel", "cell", "telefono", "cellulare", "fax", "numero", "whatsapp" or "chiamare al" (at most five characters of space or punctuation between). Dates, times and amounts are not phones by their shape |
+| `tax_code` | the 16 characters of the Italian code, also in its four groups, with a right check character |
+| `iban` | country, check and account, in groups or not, with a right remainder and, for the countries listed, the right length |
+| `card` | 13 to 19 digits with a right Luhn digit and the first digits and length of a card network |
+| `vat` | 11 digits, with or without `IT`, with a right check digit and a tax office code; or a right check digit after "p.iva", "partita iva", "p. iva", "vat" or "c.f." |
+| `name`, `address` | by the recognizer. `address needs name`: a policy with `address` and without `name` is refused, because the recognizer labels about one word in six of an address as a name. With `name` alone, towns that the rules take for names are still replaced |
+
+On a corpus of invented texts, asked alone, each of the six structured kinds covered 2000 of 2000 values (95% interval
+0.99808 to 1.00000), and 300 of 300 in writings the patterns had not seen. Of 3000 texts with no value, a phone was
+found in 78 of 3000, mostly order numbers and numbers with a wrong VAT check, and no other kind found anything. The
+figures show that well-formed values in those writings are found, not what an installation will see
+([ADR 0104](../adr/0104-detection-policies-and-refusal.md)).
+
+What is not found, in plain words:
+
+- a value with a **wrong check**: a tax code or an IBAN with one mistyped character stays in clear (open point O-8,
+  waiting for the maintainer);
+- a tax code whose **seven** digit places all hold letters, which happens to a code issued again many times;
+- tax identifiers, phones and postcodes of **other countries** (IBANs of every country are found; use an expression);
+- an order number that looks like a phone **is** replaced: it spoils an answer, it does not leak.
+
+Without `name` the recognizer is not asked, and a known surname that is also an ordinary word loses one of the signs
+that show it is a name. Where you register people and do not protect names, set `ordinary_words: always`.
+
+### Your own expressions
+
+An expression is in the syntax of Go's `regexp` (RE2), with a label of 2 to 16 capital letters that is not reserved.
+The model sees the label, so put no personal data in it. The value gets a token such as `<PRACTICE_1>`. The bounds,
+checked when the policy is written: at most 256 bytes; every repetition has an upper bound (no `*`, `+` or `{n,}`); it
+matches at least 3 and at most 64 characters; at most 200 instructions when compiled and 400 instructions for all the
+expressions of a policy; at most 20 patterns. A group named `value`, at most one and present in every match, narrows
+what is replaced to that group.
+
+A practice code:
+
+```yaml
+- {label: PRACTICE, expression: 'PR-[0-9]{6}'}
+```
+
+A number after a label, keeping the words before it in clear:
+
+```yaml
+- {label: CASE, expression: '(?i)pratica n\. ?(?P<value>[0-9]{4,10})'}
+```
+
+A date of birth after the words that announce it:
+
+```yaml
+- label: BIRTHDATE
+  expression: >-
+    (?i)\b(?:nat[oa](?: a [a-zàèéìòù' ]{2,30}?)? il|data di nascita|data_nascita|birth_date|dob)[ :="']{0,4}(?P<value>\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d\d-\d\d|\d{1,2} [a-z]{4,9} \d{4})
+```
+
+On an invented set it found 500 of 500 announced dates of birth (99.2% to 100%), 500 of 1000 of all dates of birth
+(46.9% to 53.1%: a date nobody announces is not found), and it took 100 of 1000 other dates (8.3% to 12.0%). A model
+that receives the token **can no longer compute an age**. If a model needs the age, send the age instead of the date.
+
+### Terms and the allow list
+
+A **term list** is a label and values of 2 to 128 bytes that hold a letter or a digit. A value is found whatever the
+capitals and the spacing, on word boundaries; accents count. It is stored as the policy writes it. A policy has at
+most 20 lists and 2000 term values.
+
+The **allow list** (at most 200 allow values of 2 to 256 bytes) is applied last. A value that lies wholly inside an
+occurrence of an allow value is left in clear: with "Studio Legale Rossi" allowed, "Rossi" in that phrase stays; with
+"Rossi" allowed, "Mario Rossi" is still replaced, since an allow value never uncovers a part of a value. A structured
+value is also left in another writing (a phone with dots); a name, an address and a labelled value are compared by
+their place alone. **An allow value that is a person's name leaves that person in clear in every text.**
+
+### The three settings and the exemptions
+
+`ordinary_words: always` replaces a known name that is also an ordinary word without a second sign. `labels` chooses the
+words a model sees (`<NAME_1>` or `<NOME_1>`); changing it starts a provider's prompt cache again, once, and both
+languages are read back. `unreadable` is stored for the gateway.
+
+An **exempt account** gets what the direct API gives without a policy. Whoever can issue keys of an exempt account, or of one bound
+to a weaker policy, gets that protection without the permission to weaken: this is accepted, and the guard is on who
+may create keys. An **exempt model** (`provider/name`, at most 50 exempt models) trusts the operator of the catalogue:
+a model on a private endpoint stays the same name if the operator changes where the provider points.
+
+### What weakens
+
+A change that protects less needs `pseudonymization_policy:weaken` besides the permission of its operation. Without it
+it answers `403 weakening_refused`, with the words below, and nothing is written. With it the audit row has them.
+
+| Word | The new protection is less when |
+|---|---|
+| `removed` | there was a policy and there is none |
+| `kinds` | a kind is no longer listed |
+| `patterns` | a pair of label and expression is gone |
+| `terms` | a pair of label and value is gone |
+| `allow` | there is a new allow value |
+| `ordinary_words` | `always` becomes `second_sign` |
+| `unreadable` | `refuse` becomes `allow` |
+| `exempt_models` | a new model is exempt |
+| `content_unknown` | a content was lost or cannot be opened, so nothing can be compared |
+
+Where one side is no policy (none, or an exemption), it counts as a policy of names and addresses. So a **first**
+default policy that lists no names is a weakening for the direct API. A change that only adds protection never needs
+the permission.
+
+### Permissions and operations of policies
+
+| Permission | Allows | Built-in roles besides `owner` and `tenant-admin` |
+|---|---|---|
+| `pseudonymization_policy:read` | policies without their content, bindings | `auditor`, `read-only` |
+| `pseudonymization_policy:write` | writing and deleting policies and bindings that weaken nothing; reading a content | none |
+| `pseudonymization_policy:weaken` | with `write`, a change that weakens | none |
+
+| Operation | Method and path | Command (`pandokos pseudonymization …`) |
+|---|---|---|
+| List policies | `GET /policies` | `policy list` |
+| Read a policy (no content) | `GET /policies/{policy}` | `policy get` |
+| Read its content | `GET /policies/{policy}/content` | `policy content` |
+| Write a policy | `PUT /policies/{policy}` | `policy apply` |
+| Delete a policy | `DELETE /policies/{policy}` | `policy delete` |
+| List bindings | `GET /bindings` | `account list` |
+| Read an account's policy | `GET /accounts/{service_account}` | `account get` |
+| Bind or exempt | `PUT /accounts/{service_account}` | `account bind`, `account exempt` |
+| Follow the default again | `DELETE /accounts/{service_account}` | `account clear` |
+
+After an upgrade the four operations that write answer `409 upgrade_pending` until `pandokos upgrade complete`.
+Deleting a policy to which accounts are bound answers `409 policy_in_use`. Every change writes a row in the tenant's
+audit log (`pseudonymization_policy.create`, `.update`, `.delete`; `pseudonymization_binding.set`, `.clear`) with
+names, words, labels and counts, never a term, an allow value or an expression.
+
+### In a declarative document
+
+A tenant's document can hold the member `pseudonymization` ([declarative guide](declarative.md)): the policies, each
+with its `service_accounts`, and `exempt_service_accounts`. A policy that differs is replaced; one that is not in the
+document is reported and left. **The member says every binding**: an account bound or exempt in the system and not in
+it is cleared, through the same rules as a change by hand. A document without the member changes nothing.
+
+A document with terms holds them in clear: it is as sensitive as what it lists. An export includes the content only for
+a caller that may read it, and otherwise leaves the member out and says so. A plan shows counts, labels and the words
+of a weakening, never a value.
+
+### Refusals and limits
+
+A call under a policy returns its texts only if every stage it asks for ran. Otherwise it returns no text and writes
+nothing: the four `recognizer_*` codes when the policy lists `name`; `409 policy_unusable` when the content of the
+policy cannot be opened, was lost with a key, or holds an expression this release does not accept (write the policy
+again, which needs the permission to weaken). Writing a policy with `name` where no recognizer is configured answers
+`409 recognizer_not_configured`.
+
+| What | Limit | Over it |
+|---|---|---|
+| Policies of a tenant | 50 policies | `409 policy_limit_reached` |
+| Patterns; compiled size together; an expression | 20 patterns; 400 instructions; 200 instructions, 64 characters of match | `400 invalid_request` |
+| Term values, lists, a term | 2000 term values; 20 lists; 2 to 128 bytes | `400 invalid_request` |
+| Allow values | 200 allow values; 2 to 256 bytes | `400 invalid_request` |
+| Exempt models | 50 exempt models, `provider/name` | `400 invalid_request` |
+| A label | 2 to 16 capital letters, not reserved | `400 invalid_request` |
+| The body of a write | 1048576 bytes | `413 request_too_large` |
+
+**A caller can fill a scope.** The patterns make an entry of every invented e-mail address, and a scope holds 10,000
+entries, so a caller that may protect can close a scope of its own tenant to new values (`scope_limit_reached`). The way
+out is to retire the scope, or to erase the values that were added ([erasure](#9-erasure)).

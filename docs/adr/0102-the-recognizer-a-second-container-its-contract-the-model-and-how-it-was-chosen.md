@@ -111,6 +111,8 @@ labels for dates, times and ages do not count).
   other alphabets are not the model's job. The measured values are in the figures.
 - Sprint 16.2 is the first to send text to it, from the direct API
   ([ADR 0103](0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)).
+- Under a policy of a tenant it is asked only if the policy protects names
+  ([ADR 0104](0104-detection-policies-and-refusal.md)).
 - Sprints 16.2 to 16.4 build on it: the module gains its vault and policies; the client and the rules become the last
   stage of detection; the errors of the client become refusal codes; results are cached by the model digest.
 

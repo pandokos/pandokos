@@ -1338,3 +1338,17 @@ letters glued before. A piece of a date, a time or an amount is not taken as suc
 
 T-1979 was then run again on the files of draw 2, **as a regression and not as a third measure**: the draw had been
 seen. It gave the two tables above, unchanged.
+
+### The declarative member, the commands and the metric
+
+- The member of a document is applied by the client, as every member: its writes are the operations `putPolicy`,
+  `setAccountPolicy` and `clearAccountPolicy`, so the server decides what weakens and writes the same audit rows.
+- The read keeps also a `409 policy_unusable` of one content, which the design did not name: the plan shows the policy
+  as to be written again (`content_unknown`), and an export leaves the member out and names the policy.
+- The generated client dropped an empty list of kinds, which the server read as all of them: the member `kinds` of the
+  request is now sent when empty (`x-pandokos-empty-sent` in the API document).
+- `account bind` and `account exempt` are two commands of one operation; T-219 lists the second.
+- The probe migration and the tests of the merged migrations take 0041 into account.
+- T-2011, on a shared machine with two cores, without the recognizer, p95 added by a policy: six kinds 1.6 ms on 200
+  characters (budget 1 ms) and 8 ms on 60,000 (30 ms); with 20 patterns and 2,000 terms 6.8 ms (budget 3 ms) and 29 ms
+  (500 ms). The two budgets of the chat message were over there; not measured on the reference server.
