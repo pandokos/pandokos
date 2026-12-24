@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -106,7 +107,7 @@ type planned struct {
 }
 
 // PlantGateway sends a value that is known and one that only the recognizer finds through each place of a request
-// (the rows Q-1 to Q-13 of Places), for each operation where the place exists, and asserts the outcome of the row
+// (the rows of Places), for each operation where the place exists, and asserts the outcome of the row
 // for each. Q-14 holds no value. The policies and bindings are made on the tenant.
 func PlantGateway(tb testing.TB, in Installation, gw Gateway, t Tenant) Sent {
 	tb.Helper()
@@ -132,13 +133,19 @@ func PlantGateway(tb testing.TB, in Installation, gw Gateway, t Tenant) Sent {
 	}
 	plan := g.plan()
 	for account, people := range g.people {
-		g.s.ok(t, http.MethodPost, "/people/register", object{"scope": g.scopes[account], "people": people}, nil, nil)
+		// One call declares at most 100 people.
+		for part := range slices.Chunk(people, 100) {
+			g.s.ok(t, http.MethodPost, "/people/register", object{"scope": g.scopes[account], "people": part}, nil, nil)
+		}
 	}
 	for _, p := range plan {
 		g.call(p)
 	}
 	// Every row with a value has calls.
-	for _, place := range Places[:len(Places)-1] {
+	for _, place := range Places {
+		if place.ID == "Q-14" {
+			continue
+		}
 		n := g.sent.Calls[place.ID]
 		if place.ID == "Q-11" || place.ID == "Q-12" {
 			n = g.sent.Calls["Q-11 and Q-12"]
@@ -307,6 +314,7 @@ func (g *gatewayRun) plan() []*planned {
 	}
 	out = append(out, g.unread()...)
 	out = append(out, g.marked()...)
+	out = append(out, g.structure()...)
 	return append(out, g.exempt()...)
 }
 
@@ -533,6 +541,45 @@ func (g *gatewayRun) marked() []*planned {
 		text := markedText(p.both(g, asToken, asToken)) + " " + p.both(g, asClear, asClear)
 		p.body = g.request(path, text)
 		out = append(out, p)
+	}
+	return out
+}
+
+// structure is Q-15: the identifiers and the names of tools, functions and servers of a conversation. A value there
+// is one that a text would have replaced, and each place holds a value of its own, so that each is judged alone.
+func (g *gatewayRun) structure() []*planned {
+	var out []*planned
+	for _, account := range []string{inAll, noScope} {
+		for _, known := range []bool{true, false} {
+			for _, path := range conversations {
+				p := &planned{row: "Q-15", account: account, path: path}
+				p.body = g.request(path, turn(account))
+				v := func() string { return p.add(g, aKey, known, asClear) }
+				var items []any
+				member := "messages"
+				switch path {
+				case chat:
+					items = []any{
+						object{"role": "assistant", "tool_calls": []any{object{"id": v(), "type": "function",
+							"function": object{"name": v(), "arguments": "{}"}}}},
+						object{"role": "tool", "tool_call_id": v(), "name": v(), "content": "fatto"}}
+				case responses:
+					member = "input"
+					items = []any{
+						object{"type": "function_call", "id": v(), "call_id": v(), "name": v(), "arguments": "{}"},
+						object{"type": "function_call_output", "call_id": v(), "output": "fatto"},
+						object{"type": "mcp_call", "id": v(), "server_label": v(), "name": v(), "arguments": "{}", "output": "fatto"}}
+				default:
+					items = []any{
+						object{"role": "assistant", "content": []any{
+							object{"type": "tool_use", "id": v(), "name": v(), "input": object{}},
+							object{"type": "mcp_tool_use", "id": v(), "server_name": v(), "name": v(), "input": object{}}}},
+						object{"role": "user", "content": []any{object{"type": "tool_result", "tool_use_id": v(), "content": "fatto"}}}}
+				}
+				p.body[member] = append(p.body[member].([]any), items...)
+				out = append(out, p)
+			}
+		}
 	}
 	return out
 }

@@ -109,7 +109,7 @@ func TestPersonalCanaryTables(t *testing.T) {
 		}
 		residual[r.ID] = false
 	}
-	for i := 1; i <= 14; i++ {
+	for i := 1; i <= 15; i++ {
 		if !places["Q-"+itoa(i)] {
 			t.Errorf("no place Q-%d", i)
 		}
@@ -127,6 +127,43 @@ func TestPersonalCanaryTables(t *testing.T) {
 	for id, named := range residual {
 		if !named {
 			t.Errorf("no place leaves a value in clear as %s", id)
+		}
+	}
+}
+
+// canaryRows are the lines that the guide of pseudonymization holds for the tables of the canary.
+func canaryRows() []string {
+	var rows []string
+	for _, p := range personal.Places {
+		rows = append(rows, "| "+p.ID+" | "+p.Place+" | "+p.Known+" | "+p.Unknown+" |")
+	}
+	for _, p := range personal.Elsewhere {
+		rows = append(rows, "| "+p.ID+" | "+p.Place+" |")
+	}
+	for _, r := range personal.Residual {
+		rows = append(rows, "| "+r.ID+" | "+r.InClear+" | "+r.FoundIn+" |")
+	}
+	for _, o := range personal.Outputs {
+		suite := "none yet"
+		if o.Suite != "" {
+			suite = "`" + o.Suite + "`"
+		}
+		rows = append(rows, "| "+strconv.Itoa(int(o.Row))+" | "+o.Name+" | "+o.Control+" | "+o.Leak+" | "+suite+" |")
+	}
+	return rows
+}
+
+// T-R190: the tables of the guide are those of test/personal.
+func TestPersonalCanaryTablesInTheGuide(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "docs/operations/pseudonymization.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(b), "\n")
+	for _, row := range canaryRows() {
+		if !slices.Contains(lines, row) {
+			t.Errorf("the guide misses the row:\n%s", row)
 		}
 	}
 }

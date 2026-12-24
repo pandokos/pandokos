@@ -31,6 +31,7 @@ var Places = []Place{
 	{"Q-12", "mode marked: outside every marker", "clear: P-5", "clear: P-5"},
 	{"Q-13", "any place, from an exempt account or for an exempt model", "clear: P-4", "clear: P-4"},
 	{"Q-14", "a part that cannot be read", "no value is planted", "no value is planted"},
+	{"Q-15", "an identifier, or the name of a tool, a function or a server of a conversation", "clear: C-8", "clear: C-8"},
 }
 
 // Elsewhere are the other places where a value may be; everywhere else it is a defect.
@@ -50,7 +51,7 @@ type Left struct{ ID, InClear, FoundIn, DecidedBy string }
 
 // Residual are the places where a value of a protected account leaves in clear by design.
 var Residual = []Left{
-	{"C-1", "a participant's name that no list and no known value holds", "at the provider", "sprint 16.4, 6.4"},
+	{"C-1", "a participant's name that no list, rule or known value finds", "at the provider", "sprint 16.4, 6.4"},
 	{"C-2", "in a readable reasoning block, a name the scope does not know yet", "at the provider", "sprint 16.4, 6.4"},
 	{"C-3", "anything in a signed or encrypted reasoning block", "at the provider", "S-8"},
 	{"C-4", "anything in the definition of a tool or a schema", "at the provider", "S-8"},
@@ -58,6 +59,8 @@ var Residual = []Left{
 	{"C-6", "a value used as a key", "at the provider; in tokens-only outputs the key is unchanged", "S-13"},
 	{"C-7", "in a metadata header, a name only the recognizer knows",
 		"the usage record, the usage export, the reports, the usage events", "sprint 16.4"},
+	{"C-8", "a value written where the request holds an identifier or a name of a tool, a function or a server",
+		"at the provider", "sprint 16.4, 6.4"},
 }
 
 // The two ways a leak reaches an output.
@@ -94,7 +97,7 @@ var Outputs = []OutputRow{
 	{OutColumns, "OutColumns", "every column of every table, as text and as bytes", "a request identifier", LeakSent, split, ""},
 	{OutDumps, "OutDumps", "the logical dump, the physical backup and the write-ahead log", "a table of the module", LeakSent, "test/drill", ""},
 	{OutStatements, "OutStatements", "the statement log of PostgreSQL and pg_stat_statements", "a statement of the module", LeakSent, split, ""},
-	{OutRecognizer, "OutRecognizer", "the recognizer: its log, /metrics, /v1/info", "a line of its log", LeakWritten, "", "H4"},
+	{OutRecognizer, "OutRecognizer", "the recognizer: its log, /v1/info, the health routes and the 404", "a line of its log", LeakWritten, "test/compose", ""},
 	{OutMove, "OutMove", "the bundle of a move and the outputs of the five commands", "the identifier of a tenant", LeakSent, "test/cells", ""},
 	{OutHealth, "OutHealth", "/healthz and /readyz", "the word of the answer", LeakWritten, split, ""},
 	{OutKeyService, "OutKeyService", "what the key service receives", "the path of the key", LeakWritten, split, ""},
