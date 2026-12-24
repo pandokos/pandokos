@@ -32,7 +32,8 @@ func TestRetiredScopes(t *testing.T) {
 		t.Error("the retired name does not restore its own Mario")
 	}
 	// The chain: after B is retired into C no call under A or B issues a token.
-	w.protect(t, "fixed-c", "Ciao")
+	// A protect that finds nothing creates no scope, and only a scope that exists is retired into.
+	w.must(t, "/scopes/configure", obj{"scope": "fixed-c"}, nil)
 	w.retire(t, "fixed-b", "fixed-c")
 	before := w.api.SnapshotTenant(t, w.tid)
 	for _, s := range []string{"fixed-a", "fixed-b"} {
