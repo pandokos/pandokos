@@ -32,6 +32,9 @@ func completedAt(t testing.TB, d *dbtest.Database, schema int) {
 // gatewaySchema is the schema at which a gateway protects calls.
 const gatewaySchema = 43
 
+// vaultSchema is the schema at which the vault is used.
+const vaultSchema = 41
+
 // T-2068, the writes: before the upgrade is complete at the schema of the gateway's protection, every write of a
 // policy and of a binding is refused.
 func TestGatewayGateOfTheWrites(t *testing.T) {
@@ -86,7 +89,8 @@ func (c *cell) config(t *testing.T) *config.Config {
 }
 
 // T-2068, the import: a bundle with a policy or a binding is refused by a destination whose upgrade is not complete
-// at the schema of the gateway's protection; without them it passes; analyse and scope_required arrive with a move.
+// at the schema of the gateway's protection, and a bundle with a vault by one not complete at the schema of the
+// vault; without any of them it passes; analyse and scope_required arrive with a move.
 func TestGatewayGateOfTheImport(t *testing.T) {
 	t.Parallel()
 	var parts []move.Part
@@ -95,13 +99,18 @@ func TestGatewayGateOfTheImport(t *testing.T) {
 			parts = append(parts, p)
 		}
 	}
-	for name, held := range map[string]string{"with a policy": "policy", "with a binding": "binding", "with neither": ""} {
+	for name, held := range map[string]string{"with a policy": "policy", "with a binding": "binding", "with a vault": "vault", "with none": ""} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			ctx := context.Background()
 			src, dst := newCell(t), newCell(t)
 			src.d.CompleteUpgrade(t)
-			w := worldOn(t, src.d, newServer(t, src.d, newRecognizer(t)))
+			rec := newRecognizer(t)
+			w := worldOn(t, src.d, newServer(t, src.d, rec))
+			if held == "vault" {
+				rec.people("Mario")
+				w.protected(t, "one", "Mario")
+			}
 			org := w.api.TenantsOrganization(t)
 			platform := w.api.Client(w.api.PlatformKey())
 			if _, err := platform.SuspendTenant(ctx, adminapi.SuspendTenantInput{Tenant: w.tid, Body: adminapi.RequiredReason{Reason: "move"}}); err != nil {
@@ -164,15 +173,19 @@ func TestGatewayGateOfTheImport(t *testing.T) {
 					ManifestSHA256: digest(), Version: "test"})
 				return err
 			}
-			completedAt(t, dst.d, gatewaySchema-1)
+			before := gatewaySchema - 1
+			if held == "vault" {
+				before = vaultSchema - 1
+			}
+			completedAt(t, dst.d, before)
 			if held == "" {
 				if err := imported(); err != nil {
-					t.Errorf("a bundle with no policy and no binding: %v", err)
+					t.Errorf("a bundle with no vault, no policy and no binding: %v", err)
 				}
 				return
 			}
 			if err := imported(); err == nil {
-				t.Fatal("imported into a destination that may still run a gateway that does not protect")
+				t.Fatal("imported into a destination that may still run a process of an earlier release")
 			}
 			dst.d.SuperExecReplica(t, "the completion", `UPDATE pandokos.upgrade_completed
 				SET schema_version = (SELECT max(version) FROM pandokos.schema_migration)`)

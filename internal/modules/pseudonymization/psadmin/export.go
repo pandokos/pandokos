@@ -45,7 +45,7 @@ func (s *Server) ExportVaultValues(ctx context.Context, in adminapi.ExportVaultV
 	err := func() error {
 		ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 		defer cancel()
-		if err := s.gate(ctx, gateSchema, &s.complete); err != nil {
+		if err := s.gate(ctx, GateSchema, &s.complete); err != nil {
 			return err
 		}
 		var err error

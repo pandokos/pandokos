@@ -392,7 +392,7 @@ The key service is backed up by its own **storage snapshot**, not by the transit
 one needs an exportable key, which Pandokos refuses); the procedure is the service's and Pandokos cannot see it. For OpenBao with integrated storage it is `GET sys/storage/raft/snapshot` (`bao operator raft snapshot
 save`), restored into an empty, initialised server with `POST sys/storage/raft/snapshot-force`, then unsealed
 with the **original** unseal share: the original root token and the token or AppRole of Pandokos work again, and
-the tokens of the new server do not. The restore is drilled with OpenBao ([record](restore-drill-2026-12b.md));
+the tokens of the new server do not. The restore is drilled with OpenBao ([record](restore-drill-2026-12c.md));
 HashiCorp Vault's snapshot is its own documented procedure and is not drilled. What matters here:
 
 - **A database backup needs the key versions that wrapped its data keys** (since v0.5, its organization keys, which the

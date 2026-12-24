@@ -1166,7 +1166,7 @@ from `v0.5` finds the table empty.
 
 ## 33. Migrations 0039 and 0041: the vault of pseudonymization
 
-Both declare `compatible-from 38`; the schema is 40. They are additive: a binary of the previous release ignores the
+Both declare `compatible-from 38`; after `0041` the schema is 41. They are additive: a binary of the previous release ignores the
 new tables.
 
 **`0039_role_names` (kernel)** reserves the name of the built-in role `pseudonymization-user`.
@@ -1224,5 +1224,6 @@ schema 43.
 columns to `pseudonymization_settings` (the export off by default), the table
 `pseudonymization_organization_export` with forced row-level security (one destination for each organization; its
 headers are a secret of the organization), and triggers that notify `pandokos_cache`. `pandokos_admin` loses the
-right to select the sealed headers of a tenant; `pandokos_gateway` reads them. The writes wait for the declared
+right to select the sealed headers of a tenant, and so does `pandokos_worker`, which selects only the defaults and the
+retention of the settings; `pandokos_gateway` reads them. The writes wait for the declared
 upgrade to schema 44.

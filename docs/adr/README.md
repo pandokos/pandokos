@@ -107,12 +107,12 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0099](0099-the-brokered-call.md) | The brokered call: the entry, what is removed and what is returned, the error contract and the record of a call | accepted |
 | [0100](0100-credentials-that-renew-themselves.md) | Credentials that renew themselves: the two OAuth 2.0 grants, renewal on demand and what a tenant sees | accepted |
 | [0101](0101-records-export-and-oversight-of-connections.md) | Records, export and oversight of connections | accepted |
-| [0102](0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md) | The recognizer: a second container, its contract, the model and how it was chosen | proposed |
-| [0103](0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md) | The token vault: scopes, tokens per word, the register and erasure | proposed |
-| [0104](0104-detection-policies-and-refusal.md) | Detection policies, the checked patterns and refusal | proposed |
-| [0105](0105-protection-inside-the-gateway-and-the-restoring-of-answers.md) | Protection inside the gateway and the restoring of answers | proposed |
-| [0106](0106-the-text-of-protected-calls-over-otlp.md) | The text of protected calls over OTLP | proposed |
-| [0107](0107-the-canary-of-personal-values-and-the-vault-in-the-export.md) | The canary of personal values, and the vault in the export | proposed |
+| [0102](0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md) | The recognizer: a second container, its contract, the model and how it was chosen | accepted |
+| [0103](0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md) | The token vault: scopes, tokens per word, the register and erasure | accepted |
+| [0104](0104-detection-policies-and-refusal.md) | Detection policies, the checked patterns and refusal | accepted |
+| [0105](0105-protection-inside-the-gateway-and-the-restoring-of-answers.md) | Protection inside the gateway and the restoring of answers | accepted |
+| [0106](0106-the-text-of-protected-calls-over-otlp.md) | The text of protected calls over OTLP | accepted |
+| [0107](0107-the-canary-of-personal-values-and-the-vault-in-the-export.md) | The canary of personal values, and the vault in the export | accepted |
 
 ## Questions from SOW 0.1 and where they were decided
 
@@ -135,5 +135,5 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | 17, 18. Events for external systems | 0014, 0070, 0071, 0072, 0094 |
 | 19. Kubernetes topologies and silos | 0016, 0084, 0085, 0095, 0079 (replicas behind a load balancer), 0081, 0082, 0083 (separate roles, the rolling upgrade, the Helm chart) |
 | 20. Service-level objectives | Targets in requirement GW-17; validated in epic 10 |
-| 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, 0097, data model; the restore is drilled ([record](../operations/restore-drill-2026-12b.md)) |
+| 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, 0097, data model; the restore is drilled ([record](../operations/restore-drill-2026-12c.md)) |
 | 22. Trust boundaries and threats | [Security model](../architecture/security-model.md), [review record](../architecture/threat-model-review-2026-11.md), 0074 |

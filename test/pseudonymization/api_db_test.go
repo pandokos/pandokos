@@ -104,6 +104,22 @@ func TestRestore(t *testing.T) {
 	if len(rows) != 1 || rows[0].Action != "pseudonymization.restore" || rows[0].Outcome != "failure" || rows[0].Detail["tokens"] != nil {
 		t.Errorf("the refused strict restoration: %d rows", len(rows))
 	}
+	// Where the audit row of a restoration cannot be written, no value comes back.
+	refuse := func(sql string) {
+		t.Helper()
+		if _, err := w.d.Super(t).Exec(context.Background(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refuse(`CREATE FUNCTION pandokos.test_refuse_audit() RETURNS trigger LANGUAGE plpgsql
+		AS $$ BEGIN RAISE EXCEPTION 'no audit row'; END $$`)
+	refuse(`CREATE TRIGGER test_refuse_audit BEFORE INSERT ON pandokos.audit_event
+		FOR EACH ROW WHEN (NEW.action = 'pseudonymization.restore') EXECUTE FUNCTION pandokos.test_refuse_audit()`)
+	r = w.post(t, "/restore", obj{"scope": "one", "texts": []string{mario}})
+	if r.Status != http.StatusInternalServerError || r.Problem() != "internal" || strings.Contains(string(r.Body), "Mario") {
+		t.Errorf("restore with no audit row: %d %q, or a value in the answer", r.Status, r.Problem())
+	}
+	refuse(`DROP TRIGGER test_refuse_audit ON pandokos.audit_event`)
 	// A value that has the shape of a token comes back and is not searched again.
 	text := w.protected(t, "three", "Scrive <NAME_1> da qui")
 	if got := w.restored(t, "three", text); got != "Scrive <NAME_1> da qui" {

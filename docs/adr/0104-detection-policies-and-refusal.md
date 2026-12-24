@@ -1,6 +1,6 @@
 # 0104. Detection policies, the checked patterns and refusal
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 
 Records decisions S-2, S-3, S-6 and S-13 of the accepted
@@ -70,7 +70,7 @@ recognizer, a change that protects less must be deliberate, and where protection
 | D-31 | A plain text with an escape directly before a letter is given to the recognizer a second time, as written, in one more request |
 | D-32 | A string of a document, or a text once decoded, with an escape still before a letter is given to the recognizer once more decoded too |
 | D-33 | Where a finding is the letter of an escape and then exactly a value that the scope holds, the value keeps its token and the letter stays |
-| D-34 | The expressions of a policy run over at most 36,000,000 instruction-characters in a call, every reading counted; a call over it is refused before the recognizer is asked |
+| D-34 | The expressions of a policy run over at most 36,000,000 instruction-characters, every reading counted: in a call of the direct API; for each text in a protected call. What is over it is refused before the recognizer is asked |
 
 ### The open points
 
@@ -137,3 +137,7 @@ The maintainer decided O-8. It changes S-6 ("with the checksum where it exists")
 Measured on parts drawn again after the rule was written (section 10 of the design): 2,000 of 2,000 mistyped values
 covered for each of the two kinds; on 2,400 texts with no value, an IBAN found in 1 and a tax code in none. The
 corpus holds no foreign IBAN with a wrong check.
+
+## History
+
+- 2026-12-24: accepted by the maintainer after review, for release v0.7.0.

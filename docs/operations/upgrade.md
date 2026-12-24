@@ -381,7 +381,7 @@ With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-re
    complete` (schema 43); until then they answer `409 upgrade_pending`, so while a gateway that does not know the
    protection can still run, no account can be bound and no call can be served in clear by an old replica. An import of
    an organization with policies or bindings is refused unless the destination has a completed upgrade at schema 43 or
-   later. **A door that opens one way:** after the first binding, a binary older than v0.7 must not serve traffic for that
+   later, and one with a vault unless it has one at schema 41 or later. **A door that opens one way:** after the first binding, a binary older than v0.7 must not serve traffic for that
    deployment: it would forward a bound account in clear. A rollback after `upgrade complete` is not supported, as for
    every gated schema.
 
@@ -429,7 +429,7 @@ The minimum is PostgreSQL 16, and every major from 16 to the latest stable, 19, 
 ([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)): CI runs the whole suite on 16 and on 19 on
 every change, and on 17 and 18 every night and in each pull request that updates them. A move to a later major is the database's own procedure; the audit
 chains stay verifiable across it (the drill restores a dump of 16 into the latest major and verifies both; the
-[drill record](restore-drill-2026-12b.md) names the majors it ran on). The Compose reference deployment runs
+[drill record](restore-drill-2026-12c.md) names the majors it ran on). The Compose reference deployment runs
 PostgreSQL 19 from v0.4.0 (18 in v0.3, 16 before). **An installation made with an earlier reference must move its
 database before `docker compose up` with the new files**: from 18, the
 [procedure of the Compose guide](compose.md#moving-an-installation-from-postgresql-18-to-19); from 16, the

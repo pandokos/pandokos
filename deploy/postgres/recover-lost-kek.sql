@@ -144,17 +144,26 @@ SELECT DISTINCT p.tenant_id, p.person_id, p.form FROM pandokos.pseudonymization_
  WHERE p.form > 0;
 DELETE FROM pandokos.pseudonymization_person_entry p
  USING pg_temp.lost_entry l WHERE l.tenant_id = p.tenant_id AND l.id = p.entry_id;
--- Their other words become values of their person, at the next free positions.
-WITH stays AS (
-    SELECT p.tenant_id, p.person_id, p.form, p.position,
-           coalesce((SELECT max(f.position) FROM pandokos.pseudonymization_person_entry f
-                      WHERE f.tenant_id = p.tenant_id AND f.person_id = p.person_id AND f.form = 0), -1)
-         + row_number() OVER (PARTITION BY p.tenant_id, p.person_id ORDER BY p.form, p.position) AS next
+-- Their other words become values of their person, at the next free positions: each word once, and not a word that
+-- the person already holds as a value. What is then left of those names goes.
+WITH words AS (
+    SELECT DISTINCT ON (p.tenant_id, p.person_id, p.entry_id) p.tenant_id, p.person_id, p.form, p.position
       FROM pandokos.pseudonymization_person_entry p
-      JOIN pg_temp.broken_name b ON b.tenant_id = p.tenant_id AND b.person_id = p.person_id AND b.form = p.form)
+      JOIN pg_temp.broken_name b ON b.tenant_id = p.tenant_id AND b.person_id = p.person_id AND b.form = p.form
+     WHERE NOT EXISTS (SELECT 1 FROM pandokos.pseudonymization_person_entry v
+                        WHERE v.tenant_id = p.tenant_id AND v.person_id = p.person_id AND v.form = 0 AND v.entry_id = p.entry_id)
+     ORDER BY p.tenant_id, p.person_id, p.entry_id, p.form, p.position),
+stays AS (
+    SELECT w.tenant_id, w.person_id, w.form, w.position,
+           coalesce((SELECT max(f.position) FROM pandokos.pseudonymization_person_entry f
+                      WHERE f.tenant_id = w.tenant_id AND f.person_id = w.person_id AND f.form = 0), -1)
+         + row_number() OVER (PARTITION BY w.tenant_id, w.person_id ORDER BY w.form, w.position) AS next
+      FROM words w)
 UPDATE pandokos.pseudonymization_person_entry p SET form = 0, position = s.next
   FROM stays s
  WHERE p.tenant_id = s.tenant_id AND p.person_id = s.person_id AND p.form = s.form AND p.position = s.position;
+DELETE FROM pandokos.pseudonymization_person_entry p
+ USING pg_temp.broken_name b WHERE b.tenant_id = p.tenant_id AND b.person_id = p.person_id AND b.form = p.form;
 UPDATE pandokos.pseudonymization_scope s SET entries = s.entries - n.entries, version = s.version + 1
   FROM (SELECT e.tenant_id, e.scope_id, count(*)::integer AS entries FROM pandokos.pseudonymization_entry e
           JOIN pg_temp.lost_entry l ON l.tenant_id = e.tenant_id AND l.id = e.id

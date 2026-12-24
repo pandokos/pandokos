@@ -37,7 +37,7 @@ A release is the tag `vMAJOR.MINOR.PATCH` on the commit of `main` that met its a
 | **v0.4.0** | Scale-out | 8 | 4 | 4 done |
 | **v0.5.0** | Kernel and organizations | 14, then 13 | 7 | 7 done |
 | **v0.6.0** | Credential broker | 15 | 4 | 4 done |
-| **v0.7.0** | Pseudonymization | 16 | 5 | 5 done; not yet released |
+| **v0.7.0** | Pseudonymization | 16 | 5 | 5 done |
 | **v1.0.0** | Hardening | 10, extended to the three modules | 3 | to be re-estimated, now that epic 16 is closed |
 | Unscheduled | More providers | 9 | 2 | no target date |
 
@@ -142,8 +142,8 @@ flowchart LR
 | 10.2 | Independent security assessment | Independent assessment, covering the organization scope and the two new modules, and fixes; the threat model and the fuzzing targets extended to `credential-broker` and `pseudonymization`; authentication-strength checks | |
 | 10.3 | Documentation and 1.0 | The restore drill and the upgrade test repeated, the two new modules included; complete documentation; the presentation of Pandokos in the README and the documentation index rewritten for 1.0 (the security boundary, the kernel and its three modules); release | |
 
-**Next.** v0.7.0 is built and not released. Before its tag come the actions of the maintainer listed in the
-[record of epic 16](../docs/history/epic-16-pseudonymization/README.md#maintainer-actions); then epic 10, hardening.
+**Next.** Epic 10, hardening. What is left for the maintainer around the tag of v0.7.0 is on the
+[release page](../docs/releases/v0.7.0.md#maintainer-actions-outside-the-repository).
 
 ## Unscheduled
 

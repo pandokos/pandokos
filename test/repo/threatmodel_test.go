@@ -133,7 +133,7 @@ func testFunctions(t *testing.T) map[string][]string {
 
 const (
 	modelFile      = "docs/architecture/security-model.md"
-	reviewedCommit = "cdaf2c58d8c5f080ceb2fff66580c9890a980c4d" // the commit the review of release v0.6.0 (December 2026, the third record of the month) read
+	reviewedCommit = "29707fd52c6c36a4793198438700e0b12b95b56a" // the commit the review of release v0.7.0 (December 2026, the fourth record of the month) read
 )
 
 // newestReview returns the path of the newest review record (the lexically greatest file name of
@@ -224,9 +224,9 @@ var proofRE = regexp.MustCompile(`^[a-z][a-z0-9]*\.(Test|Fuzz)[A-Za-z0-9_]*$`)
 // function that exists and a fuzz target that exists; the status line links the newest record.
 func TestThreatModelTraceability(t *testing.T) {
 	boundaries, statements, threats, text := modelIdentifiers(t)
-	consecutive(t, "boundaries", "TB-", 1, 15, boundaries)
+	consecutive(t, "boundaries", "TB-", 1, 19, boundaries)
 	consecutive(t, "statements", "TS-", 1, 3, statements)
-	consecutive(t, "threats", "TM-", 2, 114, threats)
+	consecutive(t, "threats", "TM-", 2, 151, threats)
 
 	tests := testFunctions(t)
 	check := func(kind string, rows [][]string) {

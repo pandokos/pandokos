@@ -20,8 +20,8 @@ The files are in `deploy/compose/`:
 ## Prerequisites
 
 - Docker with Compose v2, and `openssl` on the host.
-- The Pandokos image. The default `ghcr.io/pandokos/pandokos:0.6` follows the latest patch release of the minor version
-  (today `v0.6.0`): the release workflow moves `0.6` and `latest` at every release that is not a
+- The Pandokos image. The default `ghcr.io/pandokos/pandokos:0.7` follows the latest patch release of the minor version
+  (today `v0.7.0`): the release workflow moves `0.7` and `latest` at every release that is not a
   pre-release. The reference follows the minor tag on purpose, so that a first trial gets the patches; production pins the digest printed on the release page (`PANDOKOS_IMAGE=ghcr.io/pandokos/pandokos@sha256:<digest>`, after the verification of the [container guide](container.md#verifying-a-release)). To run exactly one release by its tag, set `PANDOKOS_IMAGE=ghcr.io/pandokos/pandokos:0.6.0`. To run your own
   build instead, build it with `make image` in the repository and prefix the `docker compose` commands
   with `PANDOKOS_IMAGE=pandokos:dev`.
@@ -213,7 +213,7 @@ shape of [running several instances](replicas.md), and the requirements on the l
 [load balancer guide](load-balancer.md). It is not a production deployment either: one host, one Valkey with no
 persistence and a self-signed certificate.
 
-**It needs an image of v0.4 or later**, which the default `ghcr.io/pandokos/pandokos:0.6` is. An image of v0.3
+**It needs an image of v0.4 or later**, which the default `ghcr.io/pandokos/pandokos:0.7` is. An image of v0.3
 only warns of the variables it does not know: `PANDOKOS_LIMITS_STORE_*` and `PANDOKOS_SHUTDOWN_READINESS_DELAY` would be
 ignored and every instance would count on its own, in silence.
 
@@ -268,7 +268,7 @@ PostgreSQL 16 follows [its own section](#moving-an-installation-from-postgresql-
 
 It is a logical dump with the 18 server and a restore into a new 19 server, as in the move from 16: the restore of a
 dump into a later major is the case the restore drill runs and verifies, with both audit chains
-(`TestRestoreOnLaterMajor`, [drill record](restore-drill-2026-12b.md); a physical backup cannot be restored on
+(`TestRestoreOnLaterMajor`, [drill record](restore-drill-2026-12c.md); a physical backup cannot be restored on
 another major). The commands run in `deploy/compose`, and the dump and restore follow the
 [backup and restore guide](backup-and-restore.md) (steps 1.a, 4.2 and 4.6). Expect an interval without service
 that grows with the size of the database. The three-replica reference (`deploy/compose/replicas`) has the same

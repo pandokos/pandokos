@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" width="1200" height="440" role="img" aria-labelledby="t d">
+<title id="t">Pandokos: many tenants, one roof</title>
+<desc id="d">Three arches side by side, one for each tenant. A light goes through each arch and none crosses into another.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
+.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace}
+.arch{stroke-dasharray:640;animation:draw 1.8s ease-out both}@keyframes draw{from{stroke-dashoffset:640}to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.dot{display:none}}
+</style>
+<rect width="1200" height="440" rx="20" fill="#0f1720"/>
+<defs>
+<radialGradient id="g" cx="0.76" cy="0.6" r="0.45"><stop offset="0" stop-color="#dca33f" stop-opacity=".20"/><stop offset="1" stop-color="#dca33f" stop-opacity="0"/></radialGradient>
+<linearGradient id="a0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dca33f" stop-opacity=".05"/><stop offset="1" stop-color="#dca33f" stop-opacity=".30"/></linearGradient>
+<linearGradient id="a1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8edf2" stop-opacity=".05"/><stop offset="1" stop-color="#e8edf2" stop-opacity=".30"/></linearGradient>
+<linearGradient id="a2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f93bd" stop-opacity=".05"/><stop offset="1" stop-color="#6f93bd" stop-opacity=".30"/></linearGradient>
+<clipPath id="c"><rect width="1200" height="440" rx="20"/></clipPath></defs>
+<g clip-path="url(#c)"><rect width="1200" height="440" fill="url(#g)"/>
+<path class="arch" d="M690 350V180.0A60.0 60.0 0 0 1 810 180.0V350" fill="url(#a0)" stroke="#dca33f" stroke-width="8"/>
+<path class="arch" d="M850 350V180.0A60.0 60.0 0 0 1 970 180.0V350" fill="url(#a1)" stroke="#e8edf2" stroke-width="8"/>
+<path class="arch" d="M1010 350V180.0A60.0 60.0 0 0 1 1130 180.0V350" fill="url(#a2)" stroke="#6f93bd" stroke-width="8"/>
+<path d="M660 354H1160" stroke="#2a3947" stroke-width="4"/>
+<circle class="dot" r="7" fill="#dca33f" opacity="0"><animateMotion dur="4.5s" begin="0.0s" repeatCount="indefinite" path="M750 338V165"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.75;1" dur="4.5s" begin="0.0s" repeatCount="indefinite"/></circle>
+<circle class="dot" r="7" fill="#dca33f" opacity="0"><animateMotion dur="4.5s" begin="1.5s" repeatCount="indefinite" path="M750 338V165"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.75;1" dur="4.5s" begin="1.5s" repeatCount="indefinite"/></circle>
+<circle class="dot" r="7" fill="#dca33f" opacity="0"><animateMotion dur="4.5s" begin="3.0s" repeatCount="indefinite" path="M750 338V165"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.75;1" dur="4.5s" begin="3.0s" repeatCount="indefinite"/></circle>
+<text x="750" y="400" font-size="20" fill="#8b9bab" font-weight="500" text-anchor="middle">tenant A</text>
+<circle class="dot" r="7" fill="#e8edf2" opacity="0"><animateMotion dur="4.5s" begin="0.4s" repeatCount="indefinite" path="M910 338V165"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.75;1" dur="4.5s" begin="0.4s" repeatCount="indefinite"/></circle>
+<circle class="dot" r="7" fill="#e8edf2" opacity="0"><animateMotion dur="4.5s" begin="1.9s" repeatCount="indefinite" path="M910 338V165"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.75;1" dur="4.5s" begin="1.9s" repeatCount="indefinite"/></circle>
+<circle class="dot" r="7" fill="#e8edf2" opacity="0"><animateMotion dur="4.5s" begin="3.4s" repeatCount="indefinite" path="M910 338V165"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.75;1" dur="4.5s" begin="3.4s" repeatCount="indefinite"/></circle>
+<text x="910" y="400" font-size="20" fill="#8b9bab" font-weight="500" text-anchor="middle">tenant B</text>
+<circle class="dot" r="7" fill="#6f93bd" opacity="0"><animateMotion dur="4.5s" begin="0.8s" repeatCount="indefinite" path="M1070 338V165"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.75;1" dur="4.5s" begin="0.8s" repeatCount="indefinite"/></circle>
+<circle class="dot" r="7" fill="#6f93bd" opacity="0"><animateMotion dur="4.5s" begin="2.3s" repeatCount="indefinite" path="M1070 338V165"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.75;1" dur="4.5s" begin="2.3s" repeatCount="indefinite"/></circle>
+<circle class="dot" r="7" fill="#6f93bd" opacity="0"><animateMotion dur="4.5s" begin="3.8s" repeatCount="indefinite" path="M1070 338V165"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.75;1" dur="4.5s" begin="3.8s" repeatCount="indefinite"/></circle>
+<text x="1070" y="400" font-size="20" fill="#8b9bab" font-weight="500" text-anchor="middle">tenant C</text>
+<rect y="432" width="400" height="8" fill="#dca33f"/><rect x="400" y="432" width="400" height="8" fill="#e8edf2"/><rect x="800" y="432" width="400" height="8" fill="#6f93bd"/></g>
+<text x="64" y="150" font-size="88" fill="#e8edf2" font-weight="800" text-anchor="start">Pandokos</text>
+<text x="68" y="212" font-size="36" fill="#c4d0db" font-weight="400" text-anchor="start">Many tenants. One roof.</text>
+<text x="68" y="260" font-size="36" fill="#dca33f" font-weight="700" text-anchor="start">Every key, call and secret apart.</text>
+<text x="68" y="330" font-size="23" fill="#8b9bab" font-weight="400" text-anchor="start">Self-hosted LLM gateway, credential broker</text>
+<text x="68" y="362" font-size="23" fill="#8b9bab" font-weight="400" text-anchor="start">and pseudonymization for multi-tenant platforms</text>
+</svg>

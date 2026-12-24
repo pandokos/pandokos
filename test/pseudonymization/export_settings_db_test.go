@@ -94,6 +94,10 @@ func TestExportSettings(t *testing.T) {
 	if _, err := d.Connect(t, "admin").Exec(ctx, `SELECT export_headers FROM pandokos.pseudonymization_settings`); store.SQLState(err) != "42501" {
 		t.Errorf("the role of the administration reads the sealed headers: %v", err)
 	}
+	// The worker removes the row of a deleted tenant and reads its retention; it has no use for the headers.
+	if _, err := d.Connect(t, "worker").Exec(ctx, `SELECT export_headers FROM pandokos.pseudonymization_settings`); store.SQLState(err) != "42501" {
+		t.Errorf("the role of the worker reads the sealed headers: %v", err)
+	}
 
 	// The destination of the organization is used by a tenant that turned the export on and named none.
 	orgHeaders := map[string]string{"X-Collector-Key": headerValue("org")}

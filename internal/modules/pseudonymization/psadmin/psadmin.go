@@ -27,9 +27,9 @@ import (
 // Owner is the owner label of the operations of this package in the API document (x-pandokos-owner).
 const Owner = "pseudonymization"
 
-// gateSchema is the schema whose upgrade must be declared complete before the module is used: a worker of an
-// earlier release does not erase the module's rows with a tenant.
-const gateSchema = 41
+// GateSchema is the schema whose upgrade must be declared complete before the module is used, or a vault arrives
+// with the move of an organization: a worker of an earlier release does not erase the module's rows with a tenant.
+const GateSchema = 41
 
 // PolicyGateSchema is the schema whose upgrade must be declared complete before a policy or a binding is written, or
 // arrives with the move of an organization: a process of an earlier release does not apply them.
@@ -128,7 +128,7 @@ func (s *Server) gate(ctx context.Context, schema int, complete *atomic.Bool) er
 func run[T any](ctx context.Context, s *Server, operation, tenantText string,
 	fn func(ctx context.Context, t tenant.ID) (*T, error)) (*T, error) {
 	return serve(ctx, s, operation, tenantText, func(ctx context.Context) error {
-		return s.gate(ctx, gateSchema, &s.complete)
+		return s.gate(ctx, GateSchema, &s.complete)
 	}, fn)
 }
 

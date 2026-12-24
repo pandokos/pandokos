@@ -200,16 +200,26 @@ func TestRetentionOfASuspendedTenant(t *testing.T) {
 }
 
 // The recovery when only some entries of a scope were sealed under the lost key: a declared name that loses a word
-// stops being one, its other word becomes a value of the person at the next free position, and the word taken for a
-// lost one goes even though its own key is not lost.
+// stops being one, its other word becomes a value of the person at the next free position, and once only when two
+// such names held it, and the word taken for a lost one goes even though its own key is not lost.
 func TestRecoveryKeepsWhatIsNotLost(t *testing.T) {
 	t.Parallel()
 	d := newDB(t)
 	tid := d.SeedTenant(t, "partly").String()
 	d.SeedDataKey(t, tid)
 	seed := seedVault(t, d, tid)
-	// Only the given name is left under the lost data key, version 1.
-	d.SuperExecReplica(t, "another key", `UPDATE pandokos.pseudonymization_entry SET key_version = 2 WHERE tenant_id = $1::uuid AND id <> $2::uuid`, tid, seed.given)
+	// A second declared name of the person: another given name with the same family name.
+	var second string
+	if err := d.Super(t).QueryRow(ctxFor(t), `INSERT INTO pandokos.pseudonymization_entry (tenant_id, id, scope_id, kind, number, role, lookup, key_version, sealed)
+		VALUES ($1::uuid, pandokos.uuid_v7(), $2::uuid, 'name', 5, 'given', decode(md5('5'), 'hex'), 1, decode(repeat('00', 61), 'hex'))
+		RETURNING id::text`, tid, seed.scope).Scan(&second); err != nil {
+		t.Fatal(err)
+	}
+	d.SuperExecReplica(t, "its count", `UPDATE pandokos.pseudonymization_scope SET entries = entries + 1 WHERE id = $1::uuid`, seed.scope)
+	d.SuperExecReplica(t, "the second name", `INSERT INTO pandokos.pseudonymization_person_entry (tenant_id, person_id, form, position, entry_id)
+		VALUES ($1::uuid, $2::uuid, 2, 0, $3::uuid), ($1::uuid, $2::uuid, 2, 1, $4::uuid)`, tid, seed.who, second, seed.family)
+	// Only the two given names are left under the lost data key, version 1.
+	d.SuperExecReplica(t, "another key", `UPDATE pandokos.pseudonymization_entry SET key_version = 2 WHERE tenant_id = $1::uuid AND id NOT IN ($2::uuid, $3::uuid)`, tid, seed.given, second)
 	script, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "deploy", "postgres", "recover-lost-kek.sql"))
 	if err != nil {
 		t.Fatal(err)

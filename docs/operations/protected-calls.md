@@ -157,6 +157,10 @@ text of your request already holds `SURNAME_3` written so, as a placeholder of a
 is yours and is left where the answer says it, with no report. Definitions of tools and schemas are not looked at for
 this: do not name a field there as a token is written.
 
+A value is written as JSON, with its escapes, where the whole text is a JSON document or the arguments of a tool. JSON
+that stands inside prose, such as a fenced block, is restored as prose, so a value with a quote or a backslash can
+break it: ask for a JSON answer or a tool call when you parse the result.
+
 **Not restored, by design:**
 
 - **reasoning** (`thinking`, `reasoning` items): you see tokens in it. It is sent back to the provider as it is;
@@ -239,7 +243,8 @@ With a policy that refuses what it cannot read (`unreadable: refuse`, the defaul
 
 **Sent in clear, so write nothing personal there:** the definitions of tools and their schemas; `mcp_servers` and the
 settings of connectors; the keys of `metadata` and of the definitions; the names of the tools and functions that the history says were called;
-identifiers (`tool_call_id`, `call_id`, `id`); the `name` of a message of a tool or a function; the readable summary
+identifiers (`tool_call_id`, `call_id`, `id`); the members that hold a word of the protocol, among them `country` and
+`timezone` of a location; the `name` of a message of a tool or a function; the readable summary
 of a reasoning item that also carries `encrypted_content`; a participant's name that no list, rule or known value finds; and
 a name not known yet inside a readable reasoning block.
 

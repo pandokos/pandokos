@@ -106,8 +106,8 @@ func TestRoleMatrix(t *testing.T) {
 				}
 			}
 		}
-		// inference, connection-user and pseudonymization-user hold no permission that an operation of the administration API needs.
-		if (allowed < 2 && !programRole(role.Name)) || refused < 20 {
+		// inference and connection-user hold no permission that an operation of the administration API needs.
+		if (allowed < 2 && role.Name != perm.RoleInference && role.Name != "connection-user") || refused < 20 {
 			t.Errorf("%s %s: %d allowed and %d refused operations: the test proves nothing", role.Name, kind, allowed, refused)
 		}
 	}
@@ -145,8 +145,7 @@ func TestRoleMatrix(t *testing.T) {
 	}
 }
 
-// programRole says whether the role is one that only a program holds and that holds nothing of the
-// administration.
+// programRole says whether the role is one that only a program holds.
 func programRole(name string) bool {
 	return name == perm.RoleInference || name == "connection-user" || name == "pseudonymization-user"
 }
