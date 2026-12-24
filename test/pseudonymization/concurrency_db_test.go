@@ -173,6 +173,10 @@ func TestHeldLock(t *testing.T) {
 	if r.Header.Get("Retry-After") != "1" || took < 1500*time.Millisecond || took > 2500*time.Millisecond {
 		t.Errorf("Retry-After %q after %s", r.Header.Get("Retry-After"), took)
 	}
+	// Before the calls below: a restoration is recorded in the audit log.
+	if w.api.SnapshotTenant(t, w.tid) != before {
+		t.Error("something was written")
+	}
 	if w.restored(t, "contact-1", mario) != "Mario." {
 		t.Error("restore under a held lock")
 	}
@@ -181,9 +185,6 @@ func TestHeldLock(t *testing.T) {
 		t.Error("a protect with nothing new under a held lock")
 	}
 	commit()
-	if w.api.SnapshotTenant(t, w.tid) != before {
-		t.Error("something was written")
-	}
 }
 
 // T-1935: the scope changes between the two phases of protect: everything but the recognizer's answer is computed
