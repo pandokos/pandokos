@@ -19,6 +19,10 @@ func TestLedgerOnAdminPool(t *testing.T) {
 	d.SeedModel(t, "openai", "ap-m1")
 	sa := w.saA.ID
 	key := decodeInto[adminapi.VirtualKeyCreated](t, w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/virtual-keys", map[string]any{"service_account_id": sa}), 201).Key.ID
+	// The usage counted is the one of the current day (UTC): the rows and both readings must be of one day.
+	for time.Now().UTC().Add(-3*time.Second).Day() != time.Now().UTC().Add(20*time.Second).Day() {
+		time.Sleep(100 * time.Millisecond)
+	}
 	now := time.Now().UTC()
 	d.SeedUsage(t, w.idA,
 		dbtest.UsageRow{StartedAt: now.Add(-2 * time.Second), PrincipalID: sa, KeyID: key, Provider: "openai", Model: "ap-m1", InputTokens: 10, OutputTokens: 5},

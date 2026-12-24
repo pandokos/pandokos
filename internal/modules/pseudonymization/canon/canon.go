@@ -95,6 +95,9 @@ func phoneKey(written string) string {
 	return nationalKey(strings.HasPrefix(strings.TrimLeft(written, "( \t"), "+"), digits)
 }
 
+// maxNational is the most digits of an Italian number without its prefix.
+const maxNational = 11
+
 // nationalKey is the key of the digits of a phone, written after a + or not.
 func nationalKey(plus bool, digits string) string {
 	rest := digits
@@ -105,7 +108,7 @@ func nationalKey(plus bool, digits string) string {
 	default:
 		return digits
 	}
-	if national, ok := strings.CutPrefix(rest, "39"); ok && national != "" && len(national) <= 10 {
+	if national, ok := strings.CutPrefix(rest, "39"); ok && national != "" && len(national) <= maxNational {
 		return national
 	}
 	return digits

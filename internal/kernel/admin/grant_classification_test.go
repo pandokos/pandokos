@@ -136,6 +136,10 @@ func grantClassification() map[string]kind {
 		"closeSupportAction":        grantNone,
 		"completeOidcSignIn":        grantNone,
 		"createCredential":          grantNone,
+		// Sprint 16.2: the vault of pseudonymization gives nobody a permission.
+		"protectTexts": grantNone, "restoreTexts": grantNone, "checkTexts": grantNone, "registerPeople": grantNone, "removePeople": grantNone,
+		"eraseValues": grantNone, "retireScope": grantNone, "configureScope": grantNone, "describeScope": grantNone, "listScopes": grantNone,
+		"getPseudonymizationSettings": grantNone, "updatePseudonymizationSettings": grantNone,
 		// Sprint 15.1: giving access to a connection is a grant of connection:use.
 		"createConnection": grantConfers, "updateConnection": grantConfers, "deleteConnection": grantContains,
 		"listConnections": grantNone, "getConnection": grantNone, "writeConnectionCredential": grantNone, "revokeConnectionCredential": grantNone,

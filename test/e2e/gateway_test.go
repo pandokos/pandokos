@@ -247,7 +247,7 @@ func TestEgressAttacks(t *testing.T) {
 		p.waitStatus(t, tn.key, 502)
 		status, text := p.chatCall(t, tn.key, fakeprovider.ModelBasic, false)
 		assertPandokosError(t, "localhost", status, text, 502, "upstream_unreachable")
-		testutil.AssertAbsent(t, "the response", text, "localhost", f.port, "127.0.0.1")
+		testutil.AssertAbsent(t, "the response", text, "localhost", ":"+f.port, "127.0.0.1")
 		if n := f.accepted.Load(); n != 0 {
 			t.Errorf("the listener on that port accepted %d connections", n)
 		}

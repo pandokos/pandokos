@@ -87,6 +87,8 @@ func problemOf(err error) error {
 		return busy()
 	case errors.Is(err, psstore.ErrUnavailable):
 		return unavailable()
+	case errors.Is(err, psstore.ErrGroupLimit):
+		return refusal(http.StatusConflict, adminapi.ProblemCodeScopeLimitReached)
 	case errors.Is(err, psstore.ErrTenantLimit):
 		return refusal(http.StatusConflict, adminapi.ProblemCodeTenantScopeLimitReached)
 	}

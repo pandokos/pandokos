@@ -17,6 +17,10 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
+// MaxGroup is the most scopes of a group, the successor included: erasing and retiring change all of it in one
+// transaction, under the time of an operation.
+const MaxGroup = 1000
+
 // Group is a set of scopes that one transaction holds locked. It lives as long as the function it is given to.
 type Group struct {
 	s        *Store
@@ -189,7 +193,7 @@ func (g *Group) EraseAll(ctx context.Context) ([]Meta, error) {
 // Retire retires the first scope named into the second: the first and every scope retired into it answer for the
 // second from then on. A successor that was erased whole takes back the name of the request. It returns how many
 // scopes were pointed at the successor. Either scope being retired is a RetiredError, and both being one is
-// ErrInvalidState.
+// ErrInvalidState; a group of more than MaxGroup scopes is ErrGroupLimit.
 func (g *Group) Retire(ctx context.Context) (moved int, err error) {
 	from, into := g.rows[g.named[0]], g.rows[g.named[1]]
 	for _, i := range []int{0, 1} {
@@ -199,6 +203,10 @@ func (g *Group) Retire(ctx context.Context) (moved int, err error) {
 	}
 	if from.ID == into.ID {
 		return 0, ErrInvalidState
+	}
+	// Neither scope is retired, so what the locks hold is the group that results.
+	if len(g.order) > MaxGroup {
+		return 0, ErrGroupLimit
 	}
 	ids := []queries.UUID{from.ID}
 	for _, id := range g.order {

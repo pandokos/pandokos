@@ -994,7 +994,7 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		byOp[s.op] = true
 	}
 	for _, op := range adminapi.Operations {
-		if op.Method != "GET" && !byOp[op.ID] && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !identityMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] && !policyMutations[op.ID] {
+		if op.Method != "GET" && !byOp[op.ID] && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !identityMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] && !policyMutations[op.ID] && !vaultMutations[op.ID] {
 			t.Errorf("the mutating operation %s has no audit step: add it (the catalogue operations are in TestCatalogAudit, the token issuer operations in TestIssuerAudit)", op.ID)
 		}
 	}
@@ -1259,6 +1259,18 @@ func TestAuditIsAtomic(t *testing.T) {
 		t.Fatalf("writing its credential: %d %s", r.Status, r.Body)
 	}
 
+	// Two scopes of pseudonymization, one with a person: what the vault's calls act on.
+	vault := func(method, path string, body any) func() *apitest.Response {
+		return func() *apitest.Response {
+			return api.Do(t, method, "/v1/tenants/"+tid+"/pseudonymization"+path, w.adminKey, body, nil)
+		}
+	}
+	for _, scope := range []string{"atomic", "atomic-other"} {
+		if r := vault("POST", "/people/register", map[string]any{"scope": scope, "people": []any{map[string]any{"id": "person-1", "names": []any{map[string]any{"text": "Mario Rossi"}}}}})(); r.Status != 200 {
+			t.Fatalf("registering a person in %s: %d %s", scope, r.Status, r.Body)
+		}
+	}
+
 	calls := map[string]func() *apitest.Response{
 		"createRole": func() *apitest.Response {
 			return api.Do(t, "POST", "/v1/tenants/"+tid+"/roles", f.w.adminKey, map[string]any{"name": "atomic-new-role", "permissions": []string{"usage:read"}}, nil)
@@ -1388,6 +1400,13 @@ func TestAuditIsAtomic(t *testing.T) {
 		"enableServiceAccount": func() *apitest.Response {
 			return api.Do(t, "POST", "/v1/tenants/"+tid+"/service-accounts/"+f.dormant.ID+"/enable", f.w.adminKey, nil, nil)
 		},
+		"restoreTexts":                   vault("POST", "/restore", map[string]any{"scope": "atomic", "texts": []string{"<NAME_1>"}}),
+		"registerPeople":                 vault("POST", "/people/register", map[string]any{"scope": "atomic", "people": []any{map[string]any{"id": "person-2", "names": []any{map[string]any{"text": "Luca Bianchi"}}}}}),
+		"removePeople":                   vault("POST", "/people/remove", map[string]any{"scope": "atomic", "people": []string{"person-1"}}),
+		"eraseValues":                    vault("POST", "/erase", map[string]any{"scope": "atomic", "people": []string{"person-1"}}),
+		"retireScope":                    vault("POST", "/scopes/retire", map[string]any{"scope": "atomic", "into": "atomic-other"}),
+		"configureScope":                 vault("POST", "/scopes/configure", map[string]any{"scope": "atomic-configured", "similar_words": true}),
+		"updatePseudonymizationSettings": vault("PATCH", "/settings", map[string]any{"unused_retention_days": 30}),
 		"createVirtualKey": func() *apitest.Response {
 			return api.Do(t, "POST", "/v1/tenants/"+tid+"/virtual-keys", f.w.adminKey, map[string]any{"service_account_id": f.w.sa.ID, "expires_at": rfc(exp)}, nil)
 		},
@@ -1453,7 +1472,7 @@ func TestAuditIsAtomic(t *testing.T) {
 		},
 	}
 	for _, op := range adminapi.Operations {
-		if op.Method != "GET" && calls[op.ID] == nil && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !identityMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] && !policyMutations[op.ID] {
+		if op.Method != "GET" && calls[op.ID] == nil && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !identityMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] && !policyMutations[op.ID] && !vaultWithoutAuditRow[op.ID] {
 			t.Errorf("the mutating operation %s has no call here: add it (the catalogue operations are in TestCatalogAudit, the token issuer operations in TestIssuerAudit)", op.ID)
 		}
 	}

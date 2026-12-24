@@ -5,6 +5,7 @@ package pseudonymization_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -935,5 +936,40 @@ func TestDocumentsInsideStrings(t *testing.T) {
 	got := w.restore(t, "c5", string(b))
 	if got.Restored != 1 || !slices.Equal(got.Nested, []string{mario}) || !json.Valid([]byte(got.Texts[0])) {
 		t.Errorf("restore of five levels: %d restored, nested %v", got.Restored, got.Nested)
+	}
+}
+
+// configure counts as a write: on a scope erased whole it puts the clear name back, and records no change of
+// options that was not made.
+func TestConfigureNamesAnErasedScope(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.rec.people("Mario")
+	for _, c := range []struct {
+		scope   string
+		options obj
+		audited int
+	}{
+		{"plain", obj{}, 0},
+		{"changed", obj{"similar_words": true}, 1},
+	} {
+		w.protect(t, c.scope, "Mario")
+		w.erase(t, c.scope, obj{"all": true})
+		if d := w.describe(t, c.scope); d.Name != nil && *d.Name != "" {
+			t.Fatalf("%s: an erased scope has a name", c.scope)
+		}
+		before := len(w.audit(t))
+		body := obj{"scope": c.scope}
+		maps.Copy(body, c.options)
+		var out scopeOut
+		w.must(t, "/scopes/configure", body, &out)
+		for what, d := range map[string]scopeOut{"configure": out, "describe": w.describe(t, c.scope)} {
+			if d.Name == nil || *d.Name != c.scope {
+				t.Errorf("%s: %s does not give the name", c.scope, what)
+			}
+		}
+		if got := len(w.audit(t)) - before; got != c.audited {
+			t.Errorf("%s: %d audit rows, want %d", c.scope, got, c.audited)
+		}
 	}
 }

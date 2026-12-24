@@ -68,7 +68,7 @@ type Server struct {
 type finder interface {
 	Recognize(ctx context.Context, mode detect.Mode, views []jsontext.View, options ...recognizer.AnalyzeOption) (detect.Spans, error)
 	Scan(views []jsontext.View, rules *policy.Compiled) detect.Scanned
-	Find(views []jsontext.View, spans detect.Spans, scanned detect.Scanned, known scope.Known, near func(string) bool) ([][]scope.Found, detect.Report)
+	Find(views []jsontext.View, spans detect.Spans, scanned detect.Scanned, known scope.Known, near func(string) bool) ([][]scope.Found, []jsontext.View, detect.Report)
 }
 
 var _ adminapi.PseudonymizationServer = (*Server)(nil)

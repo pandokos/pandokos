@@ -44,10 +44,12 @@ func (s *State) Keys(sel Selector) []Key {
 	}
 	seen := map[Key]bool{}
 	for ref := range s.selected(sel).entries {
-		seen[Key{Kind: ref.Kind, Label: ref.Label, Key: s.entries[ref].key}] = true
+		e := s.entries[ref]
+		seen[Key{Kind: ref.Kind, Label: ref.Label, Key: e.key, Shown: e.shown, Mode: s.Options.Restore}] = true
 	}
 	return slices.SortedFunc(maps.Keys(seen), func(a, b Key) int {
-		return cmp.Or(cmp.Compare(kindOrder[a.Kind], kindOrder[b.Kind]), strings.Compare(a.Label, b.Label), strings.Compare(a.Key, b.Key))
+		return cmp.Or(cmp.Compare(kindOrder[a.Kind], kindOrder[b.Kind]), strings.Compare(a.Label, b.Label), strings.Compare(a.Key, b.Key),
+			strings.Compare(a.Shown, b.Shown), cmp.Compare(a.Mode, b.Mode))
 	})
 }
 
@@ -72,12 +74,15 @@ func (s *State) selected(sel Selector) selected {
 func (s *State) selectedKeys(sel Selector, m *selected) map[Key]bool {
 	keys := map[Key]bool{}
 	for _, k := range sel.Keys {
-		keys[k] = true
+		if k.Shown != "" && k.Mode != s.Options.Restore {
+			k.Key = keyOf(k.Kind, s.Options.Restore, k.Shown)
+		}
+		keys[Key{Kind: k.Kind, Label: k.Label, Key: k.Key}] = true
 	}
 	keysOf := func(x *person, each func(Key)) {
 		for _, ref := range x.links {
 			if e := s.entries[ref]; e != nil {
-				each(Key{ref.Kind, ref.Label, e.key})
+				each(Key{Kind: ref.Kind, Label: ref.Label, Key: e.key})
 			}
 		}
 	}
@@ -115,12 +120,12 @@ func (s *State) selectValues(values []Value, keys map[Key]bool, m *selected) {
 	}
 	matched := make([]bool, len(values))
 	for ref, e := range s.entries {
-		if keys[Key{ref.Kind, ref.Label, e.key}] {
+		if keys[Key{Kind: ref.Kind, Label: ref.Label, Key: e.key}] {
 			m.entries[ref] = true
 		}
-		asked := wanted[Key{ref.Kind, ref.Label, e.key}]
+		asked := wanted[Key{Kind: ref.Kind, Label: ref.Label, Key: e.key}]
 		if ref.Label != "" { // a value without a label matches any
-			asked = append(slices.Clip(asked), wanted[Key{ref.Kind, "", e.key}]...)
+			asked = append(slices.Clip(asked), wanted[Key{Kind: ref.Kind, Key: e.key}]...)
 		}
 		for _, i := range asked {
 			m.entries[ref], matched[i] = true, true

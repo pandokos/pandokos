@@ -853,3 +853,88 @@ func TestCheckOfAMove(t *testing.T) {
 		t.Error("an entry that is not of its row passes")
 	}
 }
+
+// TestCheckOfManyTokens: the labels of a scope are read once for a call, not once for each token asked for.
+func TestCheckOfManyTokens(t *testing.T) {
+	b := newBed(t)
+	s := b.store()
+	id := b.tenant("many-tokens")
+	b.protect(s, id, "large", word())
+	b.exec(`INSERT INTO pandokos.pseudonymization_entry
+	               (tenant_id, id, scope_id, kind, label, number, lookup, key_version, sealed)
+	        SELECT s.tenant_id, pandokos.uuid_v7(), s.id, 'other', 'BADGE', n, decode(md5(n::text), 'hex'), 1,
+	               decode(repeat('00', 40), 'hex')
+	          FROM pandokos.pseudonymization_scope s, generate_series(1, 9990) n
+	         WHERE s.tenant_id = '` + id.String() + `'`)
+	b.exec(`ANALYZE pandokos.pseudonymization_entry`)
+	refs := make([]scope.Ref, 2000)
+	for i := range refs {
+		refs[i] = scope.Ref{Kind: canon.Other, Label: "BADGE", Number: i + 1}
+	}
+	start := time.Now()
+	meta, held, err := s.Check(b.ctx, id, "large", refs)
+	took := time.Since(start)
+	if err != nil || len(held) != len(refs) || len(meta.Labels) != 1 {
+		t.Fatalf("%d entries held, %d labels: %v", len(held), len(meta.Labels), err)
+	}
+	// One pass over the entries for each token takes several seconds; one for the call some tens of milliseconds.
+	if took > 1500*time.Millisecond {
+		t.Errorf("check took %v", took)
+	}
+}
+
+// TestRetentionAgainstAnUncommittedUse: the job has read an entry as unused while a call that uses it has not yet
+// committed. It waits for the row, sees the new date and keeps the entry; the other unused one goes.
+func TestRetentionAgainstAnUncommittedUse(t *testing.T) {
+	t.Parallel()
+	b := newBed(t)
+	s := b.store()
+	worker := New(Options{DB: b.d.Open(t, store.RoleWorker), Keys: b.ring})
+	id := b.tenant("touched")
+	if _, err := register(b.ctx, s, id, "contact-1", scope.Person{ID: "p1", Phones: []string{"333 000 0000"},
+		Emails: []string{"nobody@example.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	b.exec(`UPDATE pandokos.pseudonymization_entry SET last_used_on = CURRENT_DATE - 100 WHERE tenant_id = $1::uuid`, id.String())
+	ids, err := worker.UnusedScopes(b.ctx, id, 30)
+	if err != nil || len(ids) != 1 {
+		t.Fatalf("%d scopes with unused entries: %v", len(ids), err)
+	}
+
+	use, err := b.d.Super(t).Begin(b.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = use.Rollback(context.Background()) }()
+	if _, err := use.Exec(b.ctx, `UPDATE pandokos.pseudonymization_entry SET last_used_on = CURRENT_DATE
+		WHERE tenant_id = $1::uuid AND kind = 'phone'`, id.String()); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		n   int
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		n, err := worker.Expire(b.ctx, id, ids[0], 30)
+		done <- result{n, err}
+	}()
+	for deadline := time.Now().Add(1500 * time.Millisecond); ; time.Sleep(10 * time.Millisecond) {
+		if b.count(`SELECT count(*)::int FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the job does not wait for the entry that is in use")
+		}
+	}
+	if err := use.Commit(b.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; got.err != nil || got.n != 1 {
+		t.Fatalf("expired %d entries, want the e-mail address alone: %v", got.n, got.err)
+	}
+	if n := b.count(`SELECT count(*)::int FROM pandokos.pseudonymization_entry WHERE tenant_id = $1::uuid AND kind = 'phone'`, id.String()); n != 1 {
+		t.Error("the entry that was used is gone")
+	}
+	b.invariants()
+}

@@ -35,16 +35,25 @@ type Scanned struct {
 	address, always bool
 }
 
-// scannedView is what one view holds, whatever the scope holds. Each list of pieces is in the order in which its
-// pieces take their bytes. Find changes none of them.
+// scannedView is what one view holds, whatever the scope holds. Find changes none of it.
 type scannedView struct {
+	// read is what the decoded text holds, as offsets of the view.
+	read hits
+}
+
+// hits are the findings of the stages of one view, and the places where an allow value stands.
+type hits struct {
 	patterns, custom, terms []piece
 	allowed                 occurrences
 }
 
+// lists gives the three lists of pieces.
+func (h *hits) lists() []*[]piece { return []*[]piece{&h.patterns, &h.custom, &h.terms} }
+
 // Scan finds once what depends on the texts and the rules alone: the checked patterns, the custom patterns, the
 // terms and the occurrences of the allow values. rules is the policy of the call, compiled; policy.Baseline() when
-// no policy applies. It reads no scope and is called before one is read.
+// no policy applies. It reads
+// no scope and is called before one is read.
 func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) Scanned {
 	s := Scanned{
 		views: make([]scannedView, len(views)), allowKeys: allowKeys(rules.Allow),
@@ -59,30 +68,40 @@ func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) Scanned {
 		return piece{kind: canon.Other, label: rules.Terms[i].Label, written: value, rank: i, stage: stageTerm}
 	})
 	allow := listed(rules.Allow, func(int, string) piece { return piece{} })
+	look := func(out *hits, f *finding, r region) {
+		out.patterns = f.checked(out.patterns, r, kinds)
+		out.custom = f.custom(out.custom, r, rules.Patterns)
+		text := f.text[r.start:r.end]
+		terms.in(text, func(what piece, start, end int) {
+			out.terms = f.term(out.terms, r, what, r.start+start, r.start+end)
+		})
+		allow.in(text, func(_ piece, start, end int) {
+			out.allowed = append(out.allowed, [2]int{r.start + start, r.start + end})
+		})
+	}
 	for i, v := range views {
-		f := &finding{view: v, text: v.Text()}
-		f.regions()
+		f := newFinding(v)
 		out := &s.views[i]
 		for _, r := range f.parts {
-			out.patterns = f.checked(out.patterns, r, kinds)
-			out.custom = f.custom(out.custom, r, rules.Patterns)
-			text := f.text[r.start:r.end]
-			terms.in(text, func(what piece, start, end int) {
-				out.terms = f.term(out.terms, r, what, r.start+start, r.start+end)
-			})
-			allow.in(text, func(_ piece, start, end int) {
-				out.allowed = append(out.allowed, [2]int{r.start + start, r.start + end})
-			})
+			look(&out.read, f, r)
 		}
-		for _, list := range [][]piece{out.patterns, out.custom, out.terms} {
-			slices.SortFunc(list, func(a, b piece) int {
-				return cmp.Or(cmp.Compare(b.end-b.start, a.end-a.start), cmp.Compare(a.rank, b.rank),
-					cmp.Compare(a.start, b.start))
-			})
-		}
-		out.allowed.index()
 	}
 	return s
+}
+
+// clone is a copy that may be changed: what Scan gave is used again.
+func (h hits) clone() hits {
+	return hits{
+		patterns: slices.Clone(h.patterns), custom: slices.Clone(h.custom), terms: slices.Clone(h.terms),
+		allowed: slices.Clone(h.allowed),
+	}
+}
+
+// sortPieces puts the pieces of a stage in the order in which they take their bytes.
+func sortPieces(list []piece) {
+	slices.SortStableFunc(list, func(a, b piece) int {
+		return cmp.Or(cmp.Compare(b.end-b.start, a.end-a.start), cmp.Compare(a.rank, b.rank), cmp.Compare(a.start, b.start))
+	})
 }
 
 // valueList are values of the policy to be looked for, in each of the two ways.
@@ -118,12 +137,18 @@ func (l valueList) in(text string, found func(what piece, start, end int)) {
 	}
 }
 
-// checked adds what the checked patterns of these kinds find in a region.
-func (f *finding) checked(out []piece, r region, kinds pattern.Kinds) []piece {
-	from := max(0, r.start-announceWindow)
+// window is where the text starts that is read before the region that starts at at.
+func (f *finding) window(at int) int {
+	from := max(0, at-announceWindow)
 	for from > 0 && !utf8.RuneStart(f.text[from]) {
 		from--
 	}
+	return from
+}
+
+// checked adds what the checked patterns of these kinds find in a region.
+func (f *finding) checked(out []piece, r region, kinds pattern.Kinds) []piece {
+	from := f.window(r.start)
 	// The text before the window is not given: each leaf would otherwise cost all that stands before it.
 	for _, m := range pattern.Find(f.text[from:r.end], r.start-from, r.end-from, kinds) {
 		start, end := f.widen(r, from+m.Start, from+m.End, maxValue)

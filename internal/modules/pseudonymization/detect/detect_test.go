@@ -155,7 +155,8 @@ func views(t testing.TB, texts ...string) (out []jsontext.View) {
 
 // find runs Scan and Find with no policy and no answer of the recognizer.
 func find(p *detect.Pipeline, vs []jsontext.View, known scope.Known) ([][]scope.Found, detect.Report) {
-	return p.Find(vs, detect.Spans{}, p.Scan(vs, policy.Baseline()), known, near)
+	out, _, report := p.Find(vs, detect.Spans{}, p.Scan(vs, policy.Baseline()), known, near)
+	return out, report
 }
 
 // found runs the two steps over the texts and gives the findings of each, sorted.
@@ -165,7 +166,7 @@ func found(t *testing.T, p *detect.Pipeline, mode string, v *vault, vs []jsontex
 	if err != nil {
 		t.Fatalf("Recognize: %v", err)
 	}
-	out, _ := p.Find(vs, spans, p.Scan(vs, policy.Baseline()), v.state.Known(), near)
+	out, _, _ := p.Find(vs, spans, p.Scan(vs, policy.Baseline()), v.state.Known(), near)
 	if len(out) != len(vs) {
 		t.Fatalf("Find: %d lists for %d texts", len(out), len(vs))
 	}

@@ -63,7 +63,7 @@ func TestRoleMatrix(t *testing.T) {
 	other, _ := api.Tenant(t, "matrix-platform-probes") // the platform roles probe another tenant: a platform administrator suspends the one it probes
 	tenantParams, platformParams := probeParams(t, api, acme.ID), probeParams(t, api, other.ID)
 	roles := apitest.GoldenRoles(t)
-	if len(roles) != 14 {
+	if len(roles) != 15 {
 		t.Fatalf("%d roles in the golden file", len(roles))
 	}
 	self := []string{authz.IdentityRead, authz.SessionSelf}
@@ -106,7 +106,7 @@ func TestRoleMatrix(t *testing.T) {
 				}
 			}
 		}
-		// inference and connection-user hold no permission that an operation of the administration API needs.
+		// inference, connection-user and pseudonymization-user hold no permission that an operation of the administration API needs.
 		if (allowed < 2 && !programRole(role.Name)) || refused < 20 {
 			t.Errorf("%s %s: %d allowed and %d refused operations: the test proves nothing", role.Name, kind, allowed, refused)
 		}
@@ -132,7 +132,7 @@ func TestRoleMatrix(t *testing.T) {
 				if role.Members {
 					check(t, role, api.MemberAs(t, acme.ID, role.Name), "session", tenantParams)
 				} else if !programRole(role.Name) {
-					t.Errorf("the golden file says that %s cannot be held by a person: only inference and connection-user are such roles", role.Name)
+					t.Errorf("the golden file says that %s cannot be held by a person: only inference, connection-user and pseudonymization-user are such roles", role.Name)
 				}
 				return
 			}
@@ -147,7 +147,9 @@ func TestRoleMatrix(t *testing.T) {
 
 // programRole says whether the role is one that only a program holds and that holds nothing of the
 // administration.
-func programRole(name string) bool { return name == perm.RoleInference || name == "connection-user" }
+func programRole(name string) bool {
+	return name == perm.RoleInference || name == "connection-user" || name == "pseudonymization-user"
+}
 
 // TestMeMatrix is T-868, the exit condition: for each role getMe reports exactly the line of the
 // golden file, at the top level for keys and platform users, in memberships for members.

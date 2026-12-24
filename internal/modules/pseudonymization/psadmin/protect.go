@@ -214,13 +214,17 @@ func (s *Server) protect(state *scope.State, labels token.Language, texts []scop
 		}
 	}
 	pipeline := s.pipeline()
-	found, report := pipeline.Find(views, spans, scanned, known, nearOf(own))
+	found, read, report := pipeline.Find(views, spans, scanned, known, nearOf(own))
+	texts = slices.Clone(texts)
+	for i := range texts {
+		texts[i].View = read[i]
+	}
 	repl, plan, rep, err := state.Protect(texts, found)
 	if err != nil {
 		return protection{}, err
 	}
 	// The texts are rewritten before anything is written: a call that is refused writes nothing.
-	rewritten, err := rewrite(views, repl)
+	rewritten, err := rewrite(read, repl)
 	if err != nil {
 		return protection{}, err
 	}

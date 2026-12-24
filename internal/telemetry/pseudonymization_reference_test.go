@@ -41,7 +41,7 @@ func TestPseudonymizationInTheReferences(t *testing.T) {
 	for attribute, values := range map[string][]string{
 		"pandokos.pseudonymization.operation": {"protect", "restore", "check", "register", "remove", "erase", "retire"},
 		"pandokos.pseudonymization.outcome":   {"ok", "invalid", "refused", "busy", "limit", "error"},
-		"pandokos.pseudonymization.kind":      {"name", "surname", "text"},
+		"pandokos.pseudonymization.kind":      {"name", "text"},
 		"pandokos.pseudonymization.value":     {"known", "new"},
 		"pandokos.pseudonymization.token":     {"restored", "unknown", "incomplete", "near", "nested"},
 	} {

@@ -217,3 +217,13 @@ var identityMutations = map[string]bool{
 var policyMutations = map[string]bool{
 	"putPolicy": true, "deletePolicy": true, "setAccountPolicy": true, "clearAccountPolicy": true,
 }
+
+// vaultMutations are the operations of pseudonymization that are not a GET: test/pseudonymization TestAuditRows
+// holds the rows of those that write, and that check and describe write none.
+var vaultMutations = map[string]bool{
+	"protectTexts": true, "restoreTexts": true, "checkTexts": true, "registerPeople": true, "removePeople": true,
+	"eraseValues": true, "retireScope": true, "configureScope": true, "describeScope": true, "updatePseudonymizationSettings": true,
+}
+
+// vaultWithoutAuditRow are those that write no row of the audit log: protect counts, check and describe read.
+var vaultWithoutAuditRow = map[string]bool{"protectTexts": true, "checkTexts": true, "describeScope": true}

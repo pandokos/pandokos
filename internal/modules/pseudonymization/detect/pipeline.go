@@ -93,31 +93,67 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 // Find gives what is to be replaced in each view, sorted and not overlapping. spans are those Recognize gave for
 // the same views, and scanned is what Scan gave for them. It may be called again on another state of the scope: it
 // runs no expression and no checked pattern. near says which labels make a near miss of a token.
+//
+// The findings are offsets of the views that are returned, which the texts are protected and rewritten with: a view
+// of a text that is no document keeps as written the escapes that a value of the text as written touches.
 func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, known scope.Known,
-	near func(string) bool) ([][]scope.Found, Report) {
+	near func(string) bool) ([][]scope.Found, []jsontext.View, Report) {
 	wanted := newSearch(known)
 	out := make([][]scope.Found, len(views))
+	read := slices.Clone(views)
 	var report Report
 	for i, v := range views {
-		f := &finding{view: v, text: v.Text(), taken: make([]bool, len(v.Text())), exact: known.Mode == canon.Exact}
-		f.regions()
-		f.tokens(near)
+		f := newFinding(v)
 		matches := wanted.in(f)
 		var recognized []piece
 		var scored []recognizer.Span
 		if spans.asked {
 			scored = spans.results[i].Spans
-			found := rules.Find(f.text, scored, p.Lists)
-			if !scanned.address {
-				found = slices.DeleteFunc(found, func(x rules.Finding) bool { return x.Kind == rules.Address })
-			}
-			recognized = f.pieces(found)
+			recognized = p.recognized(f, scored, scanned.address)
 		}
+		found := scanned.views[i].read.clone()
+		if v.Plain() && v.Text() != v.Source() {
+			source := newFinding(jsontext.Literal(v.Source()))
+			var writtenMatches []piece
+			wanted.read(source.text, func(what piece, start, end int) {
+				what.start, what.end = start, end
+				writtenMatches = append(writtenMatches, what)
+			})
+			var places [][2]int
+			for _, w := range writtenMatches {
+				places = append(places, [2]int{w.start, w.end})
+			}
+			// One view for all that was found: the escapes that a value of the text as written touches stay as written,
+			// and every span of either reading is brought to it.
+			kept := v.Keeping(places)
+			move := func(start, end int) (int, int) { return kept.Cover(v.Place(start, end)) }
+			for _, list := range append(found.lists(), &matches, &recognized) {
+				moved(*list, move)
+			}
+			moved(writtenMatches, kept.Cover)
+			for n, a := range found.allowed {
+				found.allowed[n][0], found.allowed[n][1] = move(a[0], a[1])
+			}
+			scored = movedSpans(scored, move)
+			matches = append(matches, writtenMatches...)
+			f, read[i] = newFinding(kept), kept
+		}
+		f.exact = known.Mode == canon.Exact
+		for _, list := range found.lists() {
+			sortPieces(*list)
+		}
+		found.allowed.index()
+		// Two readings find most values twice.
+		slices.SortFunc(matches, func(a, b piece) int {
+			return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end), cmp.Compare(a.rank, b.rank))
+		})
+		matches = slices.Compact(matches)
+		f.tokens(near)
 		var left []piece
 		if !scanned.always {
 			matches, left = p.signed(f, matches, recognized, scored)
 		}
-		report.Allowed += f.claimAll(matches, scanned.views[i], recognized, scanned.allowKeys)
+		report.Allowed += f.claimAll(matches, found, recognized, scanned.allowKeys)
 		for _, m := range left {
 			if !slices.Contains(f.taken[m.start:m.end], true) {
 				report.OrdinaryLeft++
@@ -131,7 +167,38 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 			report.Stages[stage] += n
 		}
 	}
-	return out, report
+	return out, read, report
+}
+
+// recognized is what the recognizer and the rules give for the text of f.
+func (p *Pipeline) recognized(f *finding, scored []recognizer.Span, address bool) []piece {
+	found := rules.Find(f.text, scored, p.Lists)
+	if !address {
+		found = slices.DeleteFunc(found, func(x rules.Finding) bool { return x.Kind == rules.Address })
+	}
+	return f.pieces(found)
+}
+
+// moved brings the pieces to another view of their text.
+func moved(list []piece, move func(start, end int) (int, int)) {
+	for n := range list {
+		list[n].start, list[n].end = move(list[n].start, list[n].end)
+	}
+}
+
+// movedSpans is a copy of the spans brought to another view of their text.
+func movedSpans(spans []recognizer.Span, move func(start, end int) (int, int)) []recognizer.Span {
+	out := slices.Clone(spans)
+	for n := range out {
+		out[n].Start, out[n].End = move(out[n].Start, out[n].End)
+	}
+	return out
+}
+
+func newFinding(v jsontext.View) *finding {
+	f := &finding{view: v, text: v.Text(), taken: make([]bool, len(v.Text()))}
+	f.regions()
+	return f
 }
 
 // region is a part of a view that is looked into on its own: a leaf of a document, or the whole of another text.
@@ -354,7 +421,7 @@ func union(spans []recognizer.Span) [][2]int {
 // contains another takes it whole. Of two that overlap, the earlier stage keeps its span and what is left of the
 // other is a part: the known values that are no name words come first, the longest first, then the known name words,
 // the checked patterns, the custom ones, the terms and the recognized.
-func (f *finding) claimAll(matches []piece, scanned scannedView, recognized []piece,
+func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
 	keys map[canon.Kind]map[string]bool) int {
 	// Of two known values of one span, one stays.
 	slices.SortFunc(matches, func(a, b piece) int {
@@ -382,9 +449,7 @@ func (f *finding) claimAll(matches []piece, scanned scannedView, recognized []pi
 	for i := range recognized {
 		recognized[i].stage = stageRecognizer
 	}
-	// What Scan gave is used again: the lists are copied.
-	lists := [][]piece{whole, slices.Clone(scanned.patterns), slices.Clone(scanned.custom), slices.Clone(scanned.terms),
-		recognized}
+	lists := [][]piece{whole, scanned.patterns, scanned.custom, scanned.terms, recognized}
 	var words []piece
 	if keys != nil { // there is an allow list
 		words = nameWords(lists)

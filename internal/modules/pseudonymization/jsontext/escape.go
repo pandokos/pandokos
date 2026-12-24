@@ -44,13 +44,19 @@ func plain(s string, exact bool) string {
 	return b.String()
 }
 
-// unescaped is the part of in from from to to with its escapes decoded. It reads it twice, to make room for the
-// runs once.
-func unescaped(in layer, from, to int) layer {
+// unescaped is the part of in from from to to with its escapes decoded, but for those that touch a span of kept:
+// spans of the part, sorted and apart. It reads the part twice, to make room for the runs once.
+func unescaped(in layer, from, to int, kept [][2]int) layer {
 	part := in.sub(from, to)
 	decode := func(b *builder) {
-		written := 0
+		written, next := 0, 0
 		escapes(part.s, false, func(i, n int, decoded string) {
+			for next < len(kept) && kept[next][1] <= i {
+				next++
+			}
+			if next < len(kept) && kept[next][0] < i+n {
+				return
+			}
 			b.copy(part, written, i)
 			start, size := part.start(i), len(decoded)
 			// What stands for one character is some thousands of bytes of the source at the very most, four levels

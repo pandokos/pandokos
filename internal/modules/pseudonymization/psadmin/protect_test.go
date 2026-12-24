@@ -56,7 +56,7 @@ func (c *counting) Scan(views []jsontext.View, rules *policy.Compiled) detect.Sc
 }
 
 func (c *counting) Find(views []jsontext.View, spans detect.Spans, scanned detect.Scanned, known scope.Known,
-	near func(string) bool) ([][]scope.Found, detect.Report) {
+	near func(string) bool) ([][]scope.Found, []jsontext.View, detect.Report) {
 	*c.finds++
 	return c.Pipeline.Find(views, spans, scanned, known, near)
 }

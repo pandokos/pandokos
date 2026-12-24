@@ -70,8 +70,9 @@ func TestConnectionUserOverTheAPI(t *testing.T) {
 	if err := json.Unmarshal(r.Body, &list); err != nil || len(list.Items) == 0 {
 		t.Fatalf("listRoles: %v %s", err, r.Body)
 	}
-	if last := list.Items[len(list.Items)-1]; last.Name != "connection-user" || last.Members {
-		t.Errorf("the last role of listRoles is %+v", last)
+	// pseudonymization-user, of a later module, comes after it.
+	if n := len(list.Items); n < 2 || list.Items[n-2].Name != "connection-user" || list.Items[n-2].Members || list.Items[n-1].Name != "pseudonymization-user" {
+		t.Errorf("the last roles of listRoles are %+v", list.Items)
 	}
 
 	r = w.do(t, "POST", base+"/roles", obj{"name": "connection-user", "permissions": []string{"connection:read"}})
