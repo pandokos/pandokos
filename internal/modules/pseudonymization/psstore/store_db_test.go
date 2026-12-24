@@ -853,3 +853,32 @@ func TestCheckOfAMove(t *testing.T) {
 		t.Error("an entry that is not of its row passes")
 	}
 }
+
+// TestCheckOfManyTokens: the labels of a scope are read once for a call, not once for each token asked for.
+func TestCheckOfManyTokens(t *testing.T) {
+	b := newBed(t)
+	s := b.store()
+	id := b.tenant("many-tokens")
+	b.protect(s, id, "large", word())
+	b.exec(`INSERT INTO pandokos.pseudonymization_entry
+	               (tenant_id, id, scope_id, kind, label, number, lookup, key_version, sealed)
+	        SELECT s.tenant_id, pandokos.uuid_v7(), s.id, 'other', 'BADGE', n, decode(md5(n::text), 'hex'), 1,
+	               decode(repeat('00', 40), 'hex')
+	          FROM pandokos.pseudonymization_scope s, generate_series(1, 9990) n
+	         WHERE s.tenant_id = '` + id.String() + `'`)
+	b.exec(`ANALYZE pandokos.pseudonymization_entry`)
+	refs := make([]scope.Ref, 2000)
+	for i := range refs {
+		refs[i] = scope.Ref{Kind: canon.Other, Label: "BADGE", Number: i + 1}
+	}
+	start := time.Now()
+	meta, held, err := s.Check(b.ctx, id, "large", refs)
+	took := time.Since(start)
+	if err != nil || len(held) != len(refs) || len(meta.Labels) != 1 {
+		t.Fatalf("%d entries held, %d labels: %v", len(held), len(meta.Labels), err)
+	}
+	// One pass over the entries for each token takes several seconds; one for the call some tens of milliseconds.
+	if took > 1500*time.Millisecond {
+		t.Errorf("check took %v", took)
+	}
+}

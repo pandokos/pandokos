@@ -43,17 +43,17 @@ func (q *Queries) DeleteScopeEntries(ctx context.Context, scopeID pgtype.UUID) e
 }
 
 const findTokens = `-- name: FindTokens :many
-WITH scope AS (
-    SELECT s.tenant_id, s.id, s.version, s.retired_into
+WITH scope AS MATERIALIZED (
+    SELECT s.tenant_id, s.id, s.version, s.retired_into,
+           ARRAY(SELECT DISTINCT o.label FROM pandokos.pseudonymization_entry o
+                  WHERE o.tenant_id = s.tenant_id AND o.scope_id = s.id AND o.kind = 'other')::text[] AS labels
       FROM pandokos.pseudonymization_scope s
      WHERE s.name = $1::text OR s.name_lookup = $2::bytea
 ), asked AS (
     SELECT unnest($3::text[]) AS kind, unnest($4::text[]) AS label,
            unnest($5::integer[]) AS number
 )
-SELECT s.id AS scope_id, s.retired_into, CURRENT_DATE::date AS today,
-       ARRAY(SELECT DISTINCT o.label FROM pandokos.pseudonymization_entry o
-              WHERE o.tenant_id = s.tenant_id AND o.scope_id = s.id AND o.kind = 'other')::text[] AS labels,
+SELECT s.id AS scope_id, s.retired_into, CURRENT_DATE::date AS today, s.labels,
        f.id, coalesce(f.kind, '')::text AS kind, coalesce(f.label, '')::text AS label,
        coalesce(f.number, 0)::integer AS number, coalesce(f.as_number, false)::boolean AS as_number,
        coalesce(f.part, false)::boolean AS part, coalesce(f.key_version, 0)::integer AS key_version, f.sealed,
@@ -94,7 +94,7 @@ type FindTokensRow struct {
 
 // The one statement of restore and check: the scope and its entries with the numbers asked for, sealed. A scope with
 // no such entry answers with one row without an entry. labels are those of the scope's values of the kind "other":
-// they say what is nearly a token.
+// they say what is nearly a token. The CTE is materialized so that they are read once, not once for each row.
 func (q *Queries) FindTokens(ctx context.Context, arg FindTokensParams) ([]FindTokensRow, error) {
 	rows, err := q.db.Query(ctx, findTokens,
 		arg.Name,
