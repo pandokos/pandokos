@@ -79,16 +79,113 @@ func TestEmail(t *testing.T) {
 		{"nicol\u00f2@example.org", "nicol\u00f2@example.org"},
 		{strings.Repeat("a", 64) + "@example.com", strings.Repeat("a", 64) + "@example.com"},
 		{strings.Repeat("a", 65) + "@example.com", ""},
-		{"a@" + strings.Repeat("abcdefgh.", 28) + "com", ""},
+		// Of a run longer than an address can be, the longest part that can is taken.
+		{"a@" + strings.Repeat("abcdefgh.", 28) + "com", "a@" + strings.Repeat("abcdefgh.", 27) + "abcdefgh"},
 		{"mario@example", ""},
 		{"mario@example.c", ""},
 		{"mario@example.123", ""},
 		{"mario@" + "example." + strings.Repeat("a", 25), ""},
 		{"@mario_club", ""},
 		{"mario@@example.com", ""},
-		{"a@b@example.com", ""},
+		{"a@b@example.com", "b@example.com"},
 		{"mario @ example.com", ""},
 	})
+}
+
+// TestEmailDomain is T-1976: the domain is the longest part of what follows the @ that is written as a domain, and
+// what is glued to it stays; a last label that runs into a digit is taken whole when no shorter part is a domain.
+func TestEmailDomain(t *testing.T) {
+	const v = "mario.rossi@example.com"
+	table(t, canon.Email, []writing{
+		{v + "-2024", v},
+		{v + ".2 volte", v},
+		{v + ".bak2", v},
+		{v + ".x", v},
+		{v + "-3951234567", v},
+		{v + "-", v},
+		{v + "..it", v},
+		{v + ".-it", v},
+		{v + "_old", v},
+		{v + ".community", v + ".community"},
+		{v + "-abc.example", v + "-abc.example"},
+		{"mario@example.co-uk", "mario@example.co"},
+		{v + "1", v + "1"},
+		{v + "x1", v + "x1"},
+		{v + "1abc", v + "1abc"},
+		{v + "1.", v + "1"},
+		{v + "1-2", v + "1"},
+		// A shorter part that is a domain is preferred to a label that runs into a digit.
+		{"mario@uffici.example.com1", "mario@uffici.example"},
+		{"mario@example.c1", ""},
+		{"mario@example.1com", ""},
+		{"mario@com1", ""},
+	})
+	want := []string{"email:" + v, "phone:3951234567"}
+	if got := found(v+"-3951234567", pattern.All); !reflect.DeepEqual(got, want) {
+		t.Errorf("an address and a phone glued to it: %d values found", len(got))
+	}
+}
+
+// TestEmailLocal is T-1976: the local part takes the other characters of RFC 5322 between two ordinary ones, and no
+// delimiter around an address; = / ? & | { } are not taken at all.
+func TestEmailLocal(t *testing.T) {
+	const v = "mario@example.com"
+	var rows []writing
+	for _, c := range "!#$'*^`~" {
+		s := "a" + string(c) + "b@example.com"
+		rows = append(rows, writing{s, s},
+			writing{string(c) + v, v},
+			writing{"x " + string(c) + v + string(c), v},
+			writing{"a." + string(c) + " " + v, v},
+			writing{"ab" + string(c) + string(c) + "cd@example.com", "cd@example.com"})
+	}
+	for _, c := range "=/?&|{}" {
+		rows = append(rows, writing{"ab" + string(c) + v, v})
+	}
+	table(t, canon.Email, append(rows,
+		writing{"d'angelo@example.com", "d'angelo@example.com"},
+		writing{"'d'angelo@example.com'", "d'angelo@example.com"},
+		// Nothing tells an apostrophe of the address from one of the words before: all is taken.
+		writing{"l'indirizzo'mario@example.com", "l'indirizzo'mario@example.com"},
+		writing{"l'indirizzo 'mario@example.com'", v},
+		writing{"{" + v + "}", v},
+		writing{"'" + v + "'", v},
+		writing{"`" + v + "`", v},
+		writing{"*" + v + "*", v},
+		writing{"**" + v + "**", v},
+		writing{"key=" + v, v},
+		writing{"/" + v, v},
+		writing{"[" + v + "]", v},
+	))
+	// Two addresses beside a separator stay two.
+	two := []string{"email:a@example.com", "email:c@example.org"}
+	for i, text := range []string{
+		"?to=a@example.com&cc=c@example.org", "a@example.com|c@example.org", "'a@example.com','c@example.org'",
+		"a@example.com/c@example.org", "{a@example.com}{c@example.org}",
+	} {
+		if got := found(text, pattern.Of(canon.Email)); !reflect.DeepEqual(got, two) {
+			t.Errorf("two addresses, row %d: %v", i, spans(text, canon.Email))
+		}
+	}
+}
+
+// TestEmailTwoAts is T-1976: of two @ in one run the first address is taken, and what follows it when it is one too.
+func TestEmailTwoAts(t *testing.T) {
+	for i, r := range []struct {
+		text string
+		want []string
+	}{
+		{"a.b@x.example@y.example.org", []string{"email:a.b@x.example"}},
+		{"a.b@example.com.c@example.org", []string{"email:a.b@example.com", "email:c@example.org"}},
+		{"a@example.com-2024rossi@example.org", []string{"email:a@example.com", "email:2024rossi@example.org"}},
+		{"a@b@example.com", []string{"email:b@example.com"}},
+		{"@mario@example.com", []string{"email:mario@example.com"}},
+		{"mario@example.com@", []string{"email:mario@example.com"}},
+	} {
+		if got := found(r.text, pattern.Of(canon.Email)); !reflect.DeepEqual(got, r.want) {
+			t.Errorf("row %d: %d values found, want %d; %v", i, len(got), len(r.want), spans(r.text, canon.Email))
+		}
+	}
 }
 
 // TestTaxCode is T-1976 for tax codes: the check character and the letters that stand for digits.
