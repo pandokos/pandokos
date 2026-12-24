@@ -28,7 +28,7 @@ design: accepted 2026-12-24
   and SQL without tests; one pull request with the export would be too large to review.
 - **X-5 passed** (§10): the stream rewriter was tried before this design, on the recorded streams of both
   families, and the design of §6.8 to §6.11 is the one that was tried.
-- **Open points** (§13): O-2 to O-32 are decided. **O-1 waits for the maintainer and is not applied**: whether a
+- **Open points** (§13): O-2 to O-38 are decided. **O-1 waits for the maintainer and is not applied**: whether a
   reasoning block that can be read is treated as text.
 - The design was reviewed by a reviewer who looked for what is wrong with it. What it asked, what was checked on
   the code and what changed is in §13.1: four blocking points, seven important, eight minor.
@@ -1012,6 +1012,11 @@ Decided:
 | O-31 | A `responses` stream that ends with `response.incomplete` or `response.failed` | carries the member of §6.12 as `response.completed` does |
 | O-32 | The bound of an event of a restored stream (§6.10 and §6.11 differed) | 16 MiB |
 | O-33 | The size of a batch towards the recognizer (§6.7), after A0 | at most 3,000 characters, which also cut a longer text: at 60,000 no batch of a long prompt ended within the bound of a call, so no retry went on |
+| O-34 | The metadata of a call that protection refuses | the usage record of a refused call keeps no metadata |
+| O-35 | How the message of a refusal names a member (§6.4) | the fixed message of §6.15 followed by `The member is messages[].name.` |
+| O-36 | The outcome of the usage record for the five codes | `scope_required`, `content_not_protectable` and `protection_limit` are `rejected_policy`; `protection_unavailable` and `restoration_failed` are `internal_error` |
+| O-37 | The figures of a protected call's answer in the usage record | `response_bytes` is what the caller got; an estimate of usage reads the bytes of the provider |
+| O-38 | A scope or marker header given twice | the values are joined with a comma: a doubled scope is then a bad name, `invalid_request` |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
