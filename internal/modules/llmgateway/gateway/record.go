@@ -16,7 +16,8 @@ func outcomeOf(st *reqState, logOutcome string) usage.Outcome {
 	switch st.errCode {
 	case "":
 	case family.CodeTenantSuspended, family.CodeForbidden, family.CodeModelNotAllowed, family.CodeEndpointNotSupported,
-		family.CodeNoCredential, family.CodeInvalidRequest, family.CodeRequestTooLarge:
+		family.CodeNoCredential, family.CodeInvalidRequest, family.CodeRequestTooLarge,
+		family.CodeScopeRequired, family.CodeContentNotProtectable, family.CodeProtectionLimit:
 		return usage.OutcomeRejectedPolicy
 	case family.CodeRateLimited, family.CodeQuotaExceeded, family.CodeNoPrice:
 		return usage.OutcomeRejectedLimit
@@ -48,6 +49,8 @@ func outcomeOf(st *reqState, logOutcome string) usage.Outcome {
 // could not make sense of the answer, and then nothing it saw is used.
 func (h *Handler) providerUsage(st *reqState) (u family.Usage, parts family.Parts, gaveUp bool) {
 	switch {
+	case st.restored != nil:
+		u, parts, gaveUp = st.restored.usage, st.restored.parts, st.restored.unread
 	case st.streamBody != nil:
 		r := st.streamBody.reader
 		h.soft(st, func() { st.deltas = r.Deltas() })
@@ -124,6 +127,7 @@ func (h *Handler) recordOf(st *reqState, logOutcome string) usage.Record {
 		OutputSource:     usage.SourceNone,
 		CostStatus:       "none",
 		LimitState:       string(st.limitState),
+		Protection:       string(st.protectionState),
 		Metadata:         st.metadata,
 
 		MetadataDropped: st.metadataDropped,
@@ -174,7 +178,7 @@ func (h *Handler) recordOf(st *reqState, logOutcome string) usage.Record {
 		}
 		if parts != family.PartsAll {
 			evidence := family.Evidence{
-				RequestBytes: int64(st.requestBytes), ResponseBytes: st.responseBytes(),
+				RequestBytes: st.bytesSent(), ResponseBytes: st.bytesProvided(),
 				Deltas: st.deltas, Stream: st.streamBody != nil,
 			}
 			e := st.adapter.EstimateUsage(st.op, evidence)
@@ -202,6 +206,7 @@ func (h *Handler) recordOf(st *reqState, logOutcome string) usage.Record {
 		}
 	}
 	r.Duration = st.now().Sub(st.start)
+	st.protectionCounts(&r)
 	return r
 }
 
@@ -237,6 +242,7 @@ func (h *Handler) safeRecordOf(st *reqState, logOutcome string) (r usage.Record)
 // finishRecord runs when an admitted request ends: it builds the record, ends the client span,
 // hands the record over and ends the server span, in that order.
 func (h *Handler) finishRecord(st *reqState, logOutcome string) {
+	h.withholdMetadata(st)
 	r := h.safeRecordOf(st, logOutcome)
 	st.rec = &r
 	st.endClient(&r)
@@ -251,4 +257,16 @@ func metadataHeader(w http.Header, dropped int) {
 		return
 	}
 	w.Del(family.HeaderMetadataDropped)
+}
+
+// protectionCounts fills what a protected call counts in its record.
+func (st *reqState) protectionCounts(r *usage.Record) {
+	if st.protectionState != ProtectionProtected {
+		return
+	}
+	p := st.protectionReport
+	r.ValuesProtected, r.TokensRestored, r.TokensNotRestored = &p.ValuesProtected, &p.TokensRestored, &p.TokensNotRestored
+	if audited := !st.unaudited; st.unaudited || p.TokensRestored > 0 {
+		r.RestorationAudited = &audited
+	}
 }

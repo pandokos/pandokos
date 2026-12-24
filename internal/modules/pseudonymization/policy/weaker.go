@@ -36,6 +36,8 @@ func Weaker(prev, next *Policy) []string {
 	word(both && was.OrdinaryWords == always && is.OrdinaryWords != always, "ordinary_words")
 	word(both && was.Unreadable != allow && is.Unreadable == allow, "unreadable")
 	word(both && missing(is.ExemptModels, was.ExemptModels), "exempt_models")
+	word(both && was.Analyse != marked && is.Analyse == marked, "analyse")
+	word(both && was.ScopeRequired && !is.ScopeRequired, "scope_required")
 	word(unknown, "content_unknown")
 	return out
 }
@@ -55,4 +57,13 @@ func pairs(lists []Terms) []pair {
 		}
 	}
 	return out
+}
+
+// Created says in which members a new policy protects less than what a policy is when nothing is said of them:
+// the requirement of a scope, which is turned off only by who may weaken. Weaker compares what calls are under.
+func Created(p *Policy) []string {
+	if p.ScopeRequired {
+		return nil
+	}
+	return []string{"scope_required"}
 }

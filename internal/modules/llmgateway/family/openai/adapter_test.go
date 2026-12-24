@@ -249,6 +249,8 @@ func TestAdapterErrors(t *testing.T) {
 		family.CodeEndpointNotSupported, family.CodeNoCredential, family.CodeInvalidRequest, family.CodeRequestTimeout,
 		family.CodeRequestTooLarge, family.CodeUpstreamUnreachable, family.CodeUpstreamTimeout, family.CodeUnavailable,
 		family.CodeInternal, family.CodeRateLimited, family.CodeQuotaExceeded, family.CodeNoPrice,
+		family.CodeScopeRequired, family.CodeContentNotProtectable, family.CodeProtectionLimit,
+		family.CodeProtectionUnavailable, family.CodeRestorationFailed,
 	} {
 		want[string(c)] = struct {
 			status int

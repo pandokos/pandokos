@@ -27,7 +27,7 @@ func sqlError(err error) (state, constraint string) {
 	return "", ""
 }
 
-// The privileges of the two roles that have any: S select, I insert, D delete on the table; the columns that UPDATE
+// The privileges of the three roles: S select, I insert, D delete on the table; the columns that UPDATE
 // covers; the columns that SELECT leaves out.
 var vaultGrants = map[string]map[string]struct {
 	table  string
@@ -35,32 +35,38 @@ var vaultGrants = map[string]map[string]struct {
 	hidden string
 }{
 	"pseudonymization_settings": {
-		"admin":  {table: "SI", update: "default_restore default_similar_words name_key_version scopes unused_retention_days updated_at"},
-		"worker": {table: "SD"},
+		"gateway": {table: "SI", update: "scopes updated_at"},
+		"admin":   {table: "SI", update: "default_restore default_similar_words name_key_version scopes unused_retention_days updated_at"},
+		"worker":  {table: "SD"},
 	},
 	"pseudonymization_scope": {
-		"admin":  {table: "SID", update: "entries erased_at name name_lookup people restore retired_into similar_words version"},
-		"worker": {table: "SD", update: "entries version"},
+		"gateway": {table: "SI", update: "entries name name_lookup people version"},
+		"admin":   {table: "SID", update: "entries erased_at name name_lookup people restore retired_into similar_words version"},
+		"worker":  {table: "SD", update: "entries version"},
 	},
 	"pseudonymization_counter": {
-		"admin":  {table: "SI", update: "last"},
-		"worker": {table: "SD"},
+		"gateway": {table: "SI", update: "last"},
+		"admin":   {table: "SI", update: "last"},
+		"worker":  {table: "SD"},
 	},
 	"pseudonymization_entry": {
-		"admin":  {table: "SID", update: "alias_of last_used_on role"},
-		"worker": {table: "SD", update: "last_used_on", hidden: "sealed"},
+		"gateway": {table: "SID", update: "alias_of last_used_on"},
+		"admin":   {table: "SID", update: "alias_of last_used_on role"},
+		"worker":  {table: "SD", update: "last_used_on", hidden: "sealed"},
 	},
 	"pseudonymization_person": {
-		"admin":  {table: "SID", update: "active"},
-		"worker": {table: "SD"},
+		"gateway": {table: "S"},
+		"admin":   {table: "SID", update: "active"},
+		"worker":  {table: "SD"},
 	},
 	"pseudonymization_person_entry": {
-		"admin":  {table: "SID", update: "form position"},
-		"worker": {table: "SD", update: "form position"},
+		"gateway": {table: "S"},
+		"admin":   {table: "SID", update: "form position"},
+		"worker":  {table: "SD", update: "form position"},
 	},
 }
 
-// T-1928: migrations 0039 and 0040: each constraint with the write it refuses; forced row-level security; the
+// T-1928: migrations 0039 and 0041: each constraint with the write it refuses; forced row-level security; the
 // triggers; the grants column by column as each role; no foreign key cascades; compatible-from 38.
 func TestSchema(t *testing.T) {
 	t.Parallel()
@@ -86,12 +92,12 @@ func TestSchema(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(files, []string{"0040_pseudonymization.sql", "0041_pseudonymization_policies.sql"}) {
+	if !slices.Equal(files, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql"}) {
 		t.Fatalf("the module's migrations are %v", files)
 	}
 	d := newDB(t)
-	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.schema_migration WHERE version IN (39, 40)`); n != 2 {
-		t.Fatalf("%d of the migrations 39 and 40 are applied", n)
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.schema_migration WHERE version IN (39, 41)`); n != 2 {
+		t.Fatalf("%d of the migrations 39 and 41 are applied", n)
 	}
 	tid := d.SeedTenant(t, "schema-a").String()
 	s := seedVault(t, d, tid)
@@ -253,9 +259,13 @@ func TestSchema(t *testing.T) {
 			t.Errorf("%s cannot lock a scope: %v", role, err)
 		}
 	}
+	// Of entries the gateway deletes those of token-shaped input alone, which TestGatewayRoleIsolation holds.
 	for _, tbl := range vaultTables {
-		if state, _ := sqlError(as("gateway", `SELECT tenant_id FROM pandokos.`+tbl)); state != "42501" {
-			t.Errorf("the gateway reads %s: SQLSTATE %q", tbl, state)
+		if tbl == "pseudonymization_entry" {
+			continue
+		}
+		if state, _ := sqlError(as("gateway", `DELETE FROM pandokos.`+tbl)); state != "42501" {
+			t.Errorf("the gateway deletes from %s: SQLSTATE %q", tbl, state)
 		}
 	}
 }

@@ -1140,6 +1140,14 @@
       "pattern": "^[a-z][a-z0-9-]{0,62}$",
       "type": "string"
     },
+    "PseudonymizationAnalyse": {
+      "description": "The whole of each text of a call through the gateway, or only its marked parts.",
+      "enum": [
+        "all",
+        "marked"
+      ],
+      "type": "string"
+    },
     "PseudonymizationBinding": {
       "additionalProperties": false,
       "properties": {
@@ -1189,6 +1197,9 @@
         "allow_count": {
           "type": "integer"
         },
+        "analyse": {
+          "$ref": "#/$defs/PseudonymizationAnalyse"
+        },
         "bound_accounts": {
           "type": "integer"
         },
@@ -1230,6 +1241,10 @@
         "pattern_count": {
           "type": "integer"
         },
+        "scope_required": {
+          "description": "A call through the gateway must name a scope.",
+          "type": "boolean"
+        },
         "term_count": {
           "type": "integer"
         },
@@ -1254,6 +1269,8 @@
         "labels",
         "unreadable",
         "exempt_models",
+        "analyse",
+        "scope_required",
         "pattern_count",
         "term_count",
         "allow_count",
@@ -1996,6 +2013,13 @@
         "principal_kind": {
           "type": "string"
         },
+        "protection": {
+          "description": "How the personal data of the call were treated: none, protected, exempt_account, exempt_model or refused. Absent, never null, for a request that did not reach that step and for a record written before the field existed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "provider": {
           "type": "string"
         },
@@ -2018,6 +2042,13 @@
         "response_bytes": {
           "type": "integer"
         },
+        "restoration_audited": {
+          "description": "false when the audit row of a restoration could not be written, true when it was; absent when nothing was restored.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "started_at": {
           "format": "date-time",
           "type": "string"
@@ -2025,6 +2056,20 @@
         "stream": {
           "description": "False also when the request was refused before its body was read.",
           "type": "boolean"
+        },
+        "tokens_not_restored": {
+          "description": "Distinct tokens of the answer that were left. Only of a protected call.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tokens_restored": {
+          "description": "Distinct tokens put back in the answer. Only of a protected call.",
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "trace_id": {
           "description": "Empty when the request had no trace.",
@@ -2040,6 +2085,13 @@
         "upstream_status": {
           "description": "0 when the provider did not answer.",
           "type": "integer"
+        },
+        "values_protected": {
+          "description": "Tokens written into the request. Only of a protected call.",
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [

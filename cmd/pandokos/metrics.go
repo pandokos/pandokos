@@ -28,7 +28,10 @@ import (
 // the observation, with no allocation.
 type gatewayMetrics struct{ m *telemetry.Metrics }
 
-var _ gateway.Metrics = gatewayMetrics{}
+var (
+	_ gateway.Metrics           = gatewayMetrics{}
+	_ gateway.ProtectionMetrics = gatewayMetrics{}
+)
 
 func (g gatewayMetrics) Observe(o gateway.RequestObservation) {
 	g.m.ObserveRequest(telemetry.Request{
@@ -41,6 +44,10 @@ func (g gatewayMetrics) Observe(o gateway.RequestObservation) {
 		Refusal:  (*telemetry.RefusalObservation)(o.Refusal),
 		Estimate: (*telemetry.EstimateObservation)(o.Estimate),
 	})
+}
+
+func (g gatewayMetrics) ObserveProtection(o gateway.ProtectionObservation) {
+	g.m.ObservePseudonymizationCall(telemetry.PseudonymizationCall(o))
 }
 
 func ledgerSource(w *ledger.Writer) func() telemetry.LedgerStats {

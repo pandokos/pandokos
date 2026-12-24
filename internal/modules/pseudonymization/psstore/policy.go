@@ -135,7 +135,8 @@ type Target struct {
 type Record func(ctx context.Context, tx store.Tx, c Change) error
 
 // words is the order of what policy.Weaker says, for the changes that compare more than two policies.
-var words = []string{"removed", "kinds", "patterns", "terms", "allow", "ordinary_words", "unreadable", "exempt_models", "content_unknown"}
+var words = []string{"removed", "kinds", "patterns", "terms", "allow", "ordinary_words", "unreadable", "exempt_models", "analyse",
+	"scope_required", "content_unknown"}
 
 // union is the words of both lists, each once, in their order.
 func union(a, b []string) (out []string) {
@@ -157,7 +158,7 @@ func policyRow(r queries.ListPoliciesRow) PolicyRow {
 		ID: r.ID.String(),
 		Policy: policy.Policy{Name: r.Name, Description: r.Description, Default: r.IsDefault, Kinds: kinds,
 			OrdinaryWords: r.OrdinaryWords, Labels: token.Language(r.Labels), Unreadable: r.Unreadable,
-			ExemptModels: append([]string{}, r.ExemptModels...)},
+			ExemptModels: append([]string{}, r.ExemptModels...), Analyse: r.Analyse, ScopeRequired: r.ScopeRequired},
 		Counts:      Counts{Patterns: int(r.Patterns), Terms: int(r.Terms), Allow: int(r.Allowed)},
 		ContentLost: r.ContentLost, Version: r.Version, BoundAccounts: int(r.BoundAccounts),
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
@@ -257,7 +258,8 @@ func (s *Store) AppliedPolicy(ctx context.Context, t tenant.ID, account string) 
 	}
 	p := policyRow(queries.ListPoliciesRow{ID: r.ID, Name: deref(r.Name), Description: deref(r.Description),
 		IsDefault: deref(r.IsDefault), Kinds: r.Kinds, OrdinaryWords: deref(r.OrdinaryWords), Labels: deref(r.Labels),
-		Unreadable: deref(r.Unreadable), ExemptModels: r.ExemptModels}).Policy
+		Unreadable: deref(r.Unreadable), ExemptModels: r.ExemptModels, Analyse: deref(r.Analyse),
+		ScopeRequired: deref(r.ScopeRequired)}).Policy
 	content, cause, err := s.openContent(ctx, t, r.ID.String(), r.KeyVersion, r.Sealed, deref(r.ContentLost))
 	if err != nil {
 		return Applied{}, err
@@ -313,7 +315,7 @@ func (s *Store) Policy(ctx context.Context, t tenant.ID, name string, content bo
 	r := got.PandokosPseudonymizationPolicy
 	out := policyRow(queries.ListPoliciesRow{ID: r.ID, Name: r.Name, Description: r.Description, IsDefault: r.IsDefault,
 		Kinds: r.Kinds, OrdinaryWords: r.OrdinaryWords, Labels: r.Labels, Unreadable: r.Unreadable,
-		ExemptModels: r.ExemptModels, Patterns: r.Patterns, Terms: r.Terms, Allowed: r.Allowed, ContentLost: r.ContentLost,
+		ExemptModels: r.ExemptModels, Analyse: r.Analyse, ScopeRequired: r.ScopeRequired, Patterns: r.Patterns, Terms: r.Terms, Allowed: r.Allowed, ContentLost: r.ContentLost,
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, BoundAccounts: got.BoundAccounts})
 	if !content {
 		return out, nil
@@ -389,11 +391,30 @@ func (s *Store) changing(ctx context.Context, t tenant.ID, fn func(ctx context.C
 	}))
 }
 
+// ensureKey makes the data key of the tenant where it is missing, with the audit row of its creation. A write of
+// a policy or a binding does it, whatever it writes: the role of the gateway, which seals the values of the calls
+// that follow, cannot.
+func (s *Store) ensureKey(ctx context.Context, tx store.Tx, t tenant.ID) error {
+	if s.keysErr != nil {
+		return s.keysErr
+	}
+	created, kek, err := s.sealer.EnsureDataKey(ctx, tx, t)
+	if err != nil {
+		if errors.Is(err, vault.ErrUnavailable) {
+			err = errors.Join(ErrUnavailable, err)
+		}
+		return err
+	}
+	// A tenant has one version of its data key.
+	return admin.RecordDataKey(ctx, tx, t, vault.Sealed{DataKeyCreated: created, KeyVersion: 1, KEKVersion: kek})
+}
+
 // samePolicy reports whether two normalized policies are stored alike.
 func samePolicy(a, b policy.Policy) bool {
 	return !a.ContentUnknown && a.Name == b.Name && a.Description == b.Description && a.Default == b.Default &&
 		slices.Equal(a.Kinds, b.Kinds) && a.OrdinaryWords == b.OrdinaryWords && a.Labels == b.Labels &&
 		a.Unreadable == b.Unreadable && slices.Equal(a.ExemptModels, b.ExemptModels) &&
+		a.Analyse == b.Analyse && a.ScopeRequired == b.ScopeRequired &&
 		slices.Equal(a.Content.Encode(), b.Content.Encode())
 }
 
@@ -430,6 +451,9 @@ func (s *Store) PutPolicy(ctx context.Context, t tenant.ID, p policy.Policy, may
 	p = policy.Normalize(p)
 	p.ContentUnknown = false
 	err = s.changing(ctx, t, func(ctx context.Context, tx store.Tx, q *queries.Queries, list []queries.ListPoliciesRow) error {
+		if err := s.ensureKey(ctx, tx, t); err != nil {
+			return err
+		}
 		var old, def *queries.ListPoliciesRow // def is another policy that is the default
 		for i := range list {
 			switch {
@@ -441,6 +465,9 @@ func (s *Store) PutPolicy(ctx context.Context, t tenant.ID, p policy.Policy, may
 		}
 		after := p
 		c := Change{Created: old == nil, Changed: true, After: &after}
+		if old == nil {
+			c.Weakened = policy.Created(&after)
+		}
 		if old != nil {
 			before, err := s.stored(ctx, q, t, *old)
 			if err != nil {
@@ -505,11 +532,13 @@ func (s *Store) PutPolicy(ctx context.Context, t tenant.ID, p policy.Policy, may
 			c.Version, err = q.InsertPolicy(ctx, queries.InsertPolicyParams{TenantID: uuidOf(t.String()), ID: id, Name: p.Name,
 				Description: p.Description, IsDefault: p.Default, Kinds: kinds, OrdinaryWords: p.OrdinaryWords,
 				Labels: string(p.Labels), Unreadable: p.Unreadable, ExemptModels: p.ExemptModels,
+				Analysis: p.Analyse, ScopeRequired: p.ScopeRequired,
 				Patterns: patterns, Terms: terms, Allowed: allowed, KeyVersion: keyVersion, Sealed: sealed})
 		} else {
 			c.Version, err = q.UpdatePolicy(ctx, queries.UpdatePolicyParams{ID: id, Description: p.Description,
 				IsDefault: p.Default, Kinds: kinds, OrdinaryWords: p.OrdinaryWords, Labels: string(p.Labels),
-				Unreadable: p.Unreadable, ExemptModels: p.ExemptModels, Patterns: patterns, Terms: terms, Allowed: allowed,
+				Unreadable: p.Unreadable, ExemptModels: p.ExemptModels, Analysis: p.Analyse, ScopeRequired: p.ScopeRequired,
+				Patterns: patterns, Terms: terms, Allowed: allowed,
 				KeyVersion: keyVersion, Sealed: sealed})
 		}
 		if err != nil {
@@ -601,6 +630,9 @@ func (s *Store) SetBinding(ctx context.Context, t tenant.ID, account string, to 
 		return Change{}, ErrInvalidState
 	}
 	err = s.changing(ctx, t, func(ctx context.Context, tx store.Tx, q *queries.Queries, list []queries.ListPoliciesRow) error {
+		if err := s.ensureKey(ctx, tx, t); err != nil {
+			return err
+		}
 		had, err := q.GetBinding(ctx, id)
 		bound := err == nil
 		if err != nil && !errors.Is(err, store.ErrNoRows) {

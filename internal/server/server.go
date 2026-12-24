@@ -39,6 +39,7 @@ type Options struct {
 	Broker        http.Handler            // optional: brokered calls on the inference listener, under /-/
 	Catalogue     gateway.Catalogue       // required: provider and model resolution
 	Credentials   gateway.Credentials     // required: opens the provider credential of a call
+	Pseudonymizer gateway.Pseudonymizer   // required: protects the personal data of a call
 	Failures      gateway.FailureRecorder // optional: records authentication failures
 	Egress        *egress.Guard           // required: the only way out of the process
 	Recorder      gateway.Recorder        // required: receives the usage record of every admitted request
@@ -193,6 +194,7 @@ func (s *Server) newInference(o Options, errLog *log.Logger, base func(net.Liste
 		Limits:                 o.Limits,
 		DefaultOutputTokens:    cfg.Limits.DefaultOutputTokens,
 		Metrics:                o.Metrics,
+		Pseudonymizer:          o.Pseudonymizer,
 	})
 	if err != nil {
 		return fmt.Errorf("server: %w", err)

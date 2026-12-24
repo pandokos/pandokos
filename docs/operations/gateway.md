@@ -3,7 +3,8 @@
 The inference listener forwards requests of a provider's own API to that provider, on behalf of a
 tenant, with the tenant's stored credential. This page says what a caller sends, what a call needs,
 what Pandokos changes in a request, which errors it answers with, and how outbound connections are
-controlled. It applies from sprint 3.1; sprint 3.2 adds two operations, streaming details, caller metadata and the usage record; sprint 3.3 adds the `anthropic` family and OpenAI-compatible providers; sprint 4.1 adds tokens of trusted issuers as a second credential; sprint 5.1 adds limits (step 7b); sprint 5.2 adds quotas and budgets to that step.
+controlled. It applies from sprint 3.1; sprint 3.2 adds two operations, streaming details, caller metadata and the usage record; sprint 3.3 adds the `anthropic` family and OpenAI-compatible providers; sprint 4.1 adds tokens of trusted issuers as a second credential; sprint 5.1 adds limits (step 7b); sprint 5.2 adds quotas and budgets to that step; release v0.7 adds the protection of personal data
+(section 3a, and [protected model calls](protected-calls.md)).
 
 The same listener also serves, when `credential-broker.call.enabled` is true, the calls through the connections of the
 credential broker, under `/-/connections/`: no provider name starts with `-`, and nothing of this page applies to them
@@ -126,7 +127,8 @@ identity (PRV-02; see [data flows](../reference/data-flows.md)). The one excepti
 `Traceparent` and `Tracestate`: with `telemetry.traces.propagate` on, Pandokos sets them itself from
 its own span ([telemetry guide](telemetry.md)); the caller's are never copied.
 
-Response headers pass through an allow-list per family; status and body pass unchanged.
+Response headers pass through an allow-list per family; status and body pass unchanged, apart from the restored answers of
+protected calls (section 3a).
 
 | Family | Passed response headers |
 |---|---|
@@ -135,6 +137,43 @@ Response headers pass through an allow-list per family; status and body pass unc
 
 The provider's request ID (`X-Request-Id` for `openai`, `Request-Id` for `anthropic`) is logged as
 `upstream_request_id`.
+
+3. For an account with a pseudonymization policy the personal values in the texts are replaced with tokens
+   (section 3a).
+
+## 3a. Protected calls
+
+A service account with a policy of the `pseudonymization` module ([protected model calls](protected-calls.md)) has its
+call protected. An account without one is served exactly as above, byte for byte.
+
+**Where the step is.** After the limits and the credential, before the forward. A caller over its limits costs no
+detection, and the reservation is taken on the bytes the caller sent; the settlement uses the provider's figures, which
+are of the protected body. A refusal forwards nothing, and a call that needs protection and cannot have it is never
+forwarded in clear.
+
+| Operation | Request | Answer |
+|---|---|---|
+| `chat.completions`, `responses`, `messages` | protected | restored, whole or streamed |
+| `embeddings` | protected; needs a scope | numbers, passed |
+| `messages.count_tokens` | protected | a count, passed |
+
+| Header | Direction | Meaning |
+|---|---|---|
+| `X-Pandokos-Scope` | request | the scope of the tokens; never forwarded, logged or recorded |
+| `X-Pandokos-Marker` | request | the code of the marked parts, for a policy with `analyse: marked`; never forwarded |
+| `X-Pandokos-Protection` | answer | `protected`, `exempt-model`, `exempt-account`; absent without a policy |
+| `X-Pandokos-Tokens-Not-Restored` | answer, not a stream | at most 16 tokens that were left; a stream says it in the member `pandokos` |
+
+**Restored answers** are the only answers whose body changes: a JSON answer with status 200 is read whole (at most
+16 MiB) and written with a new `Content-Length`; a stream is restored event by event, changing only the pieces of text,
+with events bounded at 16 MiB and the arguments of tools held until complete (at most 1 MiB a call). Prose is held for
+one token at most (120 characters). Other answers pass as they came. Reasoning is never restored, and positions that a
+provider reports are of the text with tokens. A compressed answer of the provider cannot be restored.
+
+**Bounds of one call:** 20 s to protect it, 1,000,000 analysed characters, 2,000 new values added to a scope (no
+bound without one), 10,000 entries in a scope; the first three are the `pseudonymization.gateway.*` keys. **Throughput of new text of one recognizer of two CPUs, for all callers together: about 1,300 characters a
+second of prose and 1,000 of JSON**; a cold prompt of 50,000 characters takes 35 to 50 s and passes after retries. See
+[long texts](protected-calls.md#6-long-texts-the-time-limit-and-retries).
 
 ## 4. Errors
 
@@ -146,7 +185,7 @@ The provider's request ID (`X-Request-Id` for `openai`, `Request-Id` for `anthro
 | `model_not_allowed` | 403 | the model is not available to this tenant |
 | `endpoint_not_supported` | 404 | the provider or operation is not served |
 | `no_credential` | 409 | the tenant has no usable credential for the provider |
-| `invalid_request` | 400 | the body is not one JSON object with one string member `model`, or a `responses` request asks for background processing |
+| `invalid_request` | 400 | the body is not one JSON object with one string member `model`, a `responses` request asks for background processing, or the scope name of a protected call is not allowed |
 | `request_timeout` | 408 | the body was not received within `limits.request_body_read_timeout` |
 | `request_too_large` | 413 | the body is over `limits.max_request_body_bytes` |
 | `upstream_unreachable` | 502 | the provider could not be reached, the egress guard refused the connection, or the provider answered with a redirect |
@@ -155,6 +194,11 @@ The provider's request ID (`X-Request-Id` for `openai`, `Request-Id` for `anthro
 | `rate_limited` | 429 | a limit of Pandokos was reached (requests or tokens per minute, or requests in flight); the answer carries `Retry-After` and the `X-Pandokos-Limit*` headers ([limits guide](limits.md)). The usage record has outcome `rejected_limit` |
 | `quota_exceeded` | 429 | a quota or budget of Pandokos was reached (requests, tokens or cost per day or month); the answer carries `Retry-After`, the `X-Pandokos-Limit*` headers, `X-Pandokos-Limit-Scope` and `X-Pandokos-Limit-Level`, and for a budget `X-Pandokos-Limit-Currency`. The usage record has outcome `rejected_limit` |
 | `no_price` | 409 | a budget applies to the call and the model has no price the budget can be measured with (`limits.on_unknown_price` is `refuse`); there is no `Retry-After`, waiting does not help. The usage record has outcome `rejected_limit` |
+| `scope_required` | 400 | the account's pseudonymization policy (by default), or the operation, requires a scope and the header `X-Pandokos-Scope` is absent |
+| `content_not_protectable` | 422 | a call to be protected holds a part that cannot be read or text that the provider holds, or its marked parts are absent or half marked |
+| `protection_limit` | 413 | a call to be protected holds more text, adds more new values or needs a fuller scope than protection allows |
+| `protection_unavailable` | 503 | the call cannot be protected now: the policy, the vault, the key service or the recognizer does not answer, or the time is up (the answer carries `Retry-After: 5`) |
+| `restoration_failed` | 502 | the answer cannot be restored, or its restoration cannot be recorded |
 | `internal` | 500 | an unexpected failure |
 
 Anthropic error types. On an `anthropic` route the body is `{"type":"error","error":{"type":<type>,"message":"Pandokos: ..."}}`
@@ -162,13 +206,13 @@ and `type` is the provider's type for the status:
 
 | Code | Anthropic `error.type` |
 |---|---|
-| `invalid_request`, `no_credential`, `no_price` | `invalid_request_error` |
+| `invalid_request`, `no_credential`, `no_price`, `scope_required`, `content_not_protectable` | `invalid_request_error` |
 | `unauthenticated` | `authentication_error` |
 | `forbidden`, `tenant_suspended`, `model_not_allowed` | `permission_error` |
 | `endpoint_not_supported` | `not_found_error` |
 | `request_timeout`, `upstream_timeout` | `timeout_error` |
-| `request_too_large` | `request_too_large` |
-| `internal`, `upstream_unreachable`, `unavailable` | `api_error` |
+| `request_too_large`, `protection_limit` | `request_too_large` |
+| `internal`, `upstream_unreachable`, `unavailable`, `protection_unavailable`, `restoration_failed` | `api_error` |
 | `rate_limited`, `quota_exceeded` | `rate_limit_error` |
 
 Every Pandokos error carries the headers `X-Pandokos-Error` (the code) and `X-Pandokos-Request-Id`,
@@ -196,7 +240,8 @@ keeps failing ([limits guide](limits.md)).
 
 ## 4a. Streaming
 
-A stream is forwarded as the provider sends it: each read from the provider is written to the caller
+A stream of a call that is not protected is forwarded as the provider sends it (a protected one is
+restored, section 3a): each read from the provider is written to the caller
 and flushed before the next read, with no timer or buffer of Pandokos's in between. Two modes:
 
 - **Observe**: the caller asked for usage itself, or the operation is `responses`. The caller gets
@@ -207,7 +252,7 @@ and flushed before the next read, with no timer or buffer of Pandokos's in betwe
   difference** ([ADR 0024](../adr/0024-openai-stream-usage-option.md)): the provider also puts
   `"usage":null` in every other chunk when the option is on, and that member is left in place.
 
-- **Anthropic streams** are always observed, never changed: the caller gets the provider's bytes in
+- **Anthropic streams** of calls that are not protected are always observed, never changed: the caller gets the provider's bytes in
   the same writes. The reader takes the input side from the `message_start` event and, from each
   `message_delta`, the cumulative output; events are read by the `type` of their data, whatever the
   `event:` line says. A stream that ends after `message_start` is recorded with the provider's input
@@ -238,6 +283,7 @@ describes the usage record every authenticated request leaves.
 | Request headers | `listeners.inference.max_header_bytes` (65536), `read_header_timeout` (10 s) | 431 or closed connection |
 | Number of header values | 500 (the default of Go 1.27's `net/http`; not configurable) | 431 |
 | Request body size | `limits.max_request_body_bytes` (10485760) | 413 `request_too_large` |
+| Restored answer of a protected call | fixed, 16 MiB (an answer, or one event of a stream); 1 MiB of held tool arguments | `restoration_failed` |
 | Request body time | `limits.request_body_read_timeout` (30 s) | 408 `request_timeout` |
 | Connect and TLS handshake | `upstream.connect_timeout` (10 s) | 502 `upstream_unreachable` |
 | Whole forwarded request, stream included | `limits.max_request_duration` (10 m) | 504 before the provider's headers; the response is cut after |

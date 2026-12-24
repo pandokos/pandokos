@@ -142,7 +142,8 @@ elsewhere).
 
    A preflight collects every reason the import cannot proceed (the ledger differs, the cell is pinned to another
    organization, an ID or a name exists, a dependency conflicts, a user exists, a key ID or issuer is taken, the keys
-   are wrapped by a key this cell does not hold) and exits 3 with one reason per line before anything is written.
+   are wrapped by a key this cell does not hold, the bundle holds policies or bindings of pseudonymization and the
+   destination has no completed upgrade to schema 43) and exits 3 with one reason per line before anything is written.
    Then, in one transaction with the triggers off for it alone, the missing dependencies are inserted, every file is
    copied, the directories are rebuilt, and the cell's rows are exported again and compared with the manifest: **a
    difference rolls the whole transaction back**. With the triggers on again, `organization.move_in` and one
@@ -253,6 +254,7 @@ removes in the reverse.
 | `pseudonymization_person_entry` | `record` | copied as it is |
 | `pseudonymization_policy` | `record` | the policies of pseudonymization, their content sealed under the data keys; `rewrap` opens each content |
 | `pseudonymization_binding` | `record` | which service accounts follow which policy, or none |
+| `pseudonymization_exempt_day` | `excluded` | the days of exempt traffic that the source's audit log was told; the destination writes its own, and `release` removes them |
 | `trusted_issuer` | `record` | copied as it is, with its flag and authorities |
 | `platform_issuer_tenant` | `record` | copied as it is |
 | `subject_mapping` | `record` | copied as it is |

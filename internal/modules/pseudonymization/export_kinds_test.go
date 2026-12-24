@@ -74,8 +74,8 @@ func TestExportKinds(t *testing.T) {
 	// name of a scope. A member that is added fails here until somebody says what it holds. The names and the
 	// description are of a policy and of a service account, and must hold no personal data.
 	members := map[string][]string{
-		"pseudonymization_policy": {"allow_count", "bound_accounts", "content_lost", "created_at", "default", "description",
-			"exempt_models", "kinds", "labels", "name", "ordinary_words", "pattern_count", "term_count", "unreadable", "updated_at", "version"},
+		"pseudonymization_policy": {"allow_count", "analyse", "bound_accounts", "content_lost", "created_at", "default", "description",
+			"exempt_models", "kinds", "labels", "name", "ordinary_words", "pattern_count", "scope_required", "term_count", "unreadable", "updated_at", "version"},
 		"pseudonymization_binding": {"exempt", "name", "policy", "service_account", "updated_at"},
 	}
 	for def, want := range members {

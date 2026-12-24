@@ -40,6 +40,9 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 	run := func(keyFile string, args ...string) string { return p.mustCLI(t, keyFile, args...) }
 	doomed := vaultseed.Build(t, run, rec, doomedID, doomedAdmin)
 	kept := vaultseed.Build(t, run, rec, found[1], otherAdmin)
+	for _, v := range []*vaultseed.Vault{doomed, kept} {
+		p.db.SeedExemptDay(t, v.TenantID, v.Exempt)
+	}
 
 	tables := vaultseed.Tables(t)
 	rows := func(table, tenantID string) int {

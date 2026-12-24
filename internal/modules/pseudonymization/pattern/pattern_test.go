@@ -202,9 +202,9 @@ func TestTaxCode(t *testing.T) {
 		{"CF:" + v, v},
 		{"VRDLGU75C12A000L", "VRDLGU75C12A000L"},
 		{"RSSMRA8LA0MA000F", "RSSMRA8LA0MA000F"},
-		{"RSSMRA80A01A000D", ""},  // wrong check character
-		{"RSSMRA80A01A0000", ""},  // a digit where the check letter is
-		{"RSSM RA80A01A000C", ""}, // a space that is not between two groups
+		{"RSSMRA80A01A000D", "RSSMRA80A01A000D"}, // a wrong check character: a near miss (O-8)
+		{"RSSMRA80A01A0000", ""},                 // a digit where the check letter is
+		{"RSSM RA80A01A000C", ""},                // a space that is not between two groups
 		{"RSS-MRA-80A01-A000C", ""},
 		{"RSSMRA80A01A000CX", ""},
 		{"XRSSMRA80A01A000C", ""},
@@ -235,9 +235,9 @@ func TestIBAN(t *testing.T) {
 		{"NL10ZZZZ0000000001", "NL10ZZZZ0000000001"},
 		{"NO6099990000001", "NO6099990000001"},
 		{unknown, unknown},
-		{"IT19X9999900000000000000123", ""}, // wrong remainder
-		{"IT68X999990000000000000012", ""},  // right remainder, one short for the country
-		{"DE2599999999000000000", ""},       // the same
+		{"IT19X9999900000000000000123", "IT19X9999900000000000000123"}, // a wrong remainder, Italian (O-8)
+		{"IT68X999990000000000000012", ""},                             // right remainder, one short for the country
+		{"DE2599999999000000000", ""},                                  // the same
 		{"XX" + v, ""},
 	})
 	for key, want := range map[string]bool{v: true, german: true, unknown: true, "DE2599999999000000000": false,

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
@@ -92,19 +93,26 @@ func TestMoveNamesEveryColumn(t *testing.T) {
 	t.Parallel()
 	part := vaultLifecycle(t).Move
 	d := newDB(t)
+	moved := 0
 	for _, tb := range part.Tables {
+		if tb.Class == move.ClassExcluded {
+			continue
+		}
+		moved++
+		// A statement quotes a column whose name is a reserved word; the catalogue does not.
+		export, load := strings.ReplaceAll(tb.Export, `"`, ""), strings.ReplaceAll(tb.Import, `"`, "")
 		var list string
 		if err := d.Super(t).QueryRow(ctxFor(t), `SELECT string_agg(column_name::text, ', ' ORDER BY ordinal_position)
 			FROM information_schema.columns WHERE table_schema = 'pandokos' AND table_name = $1`, tb.Name).Scan(&list); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(tb.Export, "COPY (SELECT "+list+" FROM ") || tb.Import != "COPY pandokos."+tb.Name+" ("+list+") FROM STDIN" ||
+		if !strings.HasPrefix(export, "COPY (SELECT "+list+" FROM ") || load != "COPY pandokos."+tb.Name+" ("+list+") FROM STDIN" ||
 			strings.Join(part.Columns[tb.Name], ", ") != list {
 			t.Errorf("%s: the statements and the columns are not those of the catalogue: %s", tb.Name, list)
 		}
 	}
-	if len(part.Tables) != len(movedTableNames) {
-		t.Errorf("%d tables", len(part.Tables))
+	if moved != len(movedTableNames) {
+		t.Errorf("%d tables", moved)
 	}
 }
 
@@ -180,9 +188,10 @@ func TestRetentionOfASuspendedTenant(t *testing.T) {
 	if len(log.Find(t, "pseudonymization retention failing")) > 0 {
 		t.Error("the retention failed")
 	}
-	for _, value := range []string{"Mario", "Rossi", "contact-1", "person-1", "333"} {
+	// The number whole, as given and as kept: three digits of it alone are found in the times of the lines.
+	for _, value := range []string{"Mario", "Rossi", "contact-1", "person-1", "333 000 1122", "3330001122"} {
 		if strings.Contains(log.String(), value) {
-			t.Error("a line of the job holds a value or a name")
+			t.Errorf("a line of the job holds the value or the name %q:\n%s", value, log.String())
 		}
 	}
 }

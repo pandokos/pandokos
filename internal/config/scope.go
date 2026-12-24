@@ -55,8 +55,11 @@ var scopes = map[string]string{
 	"listeners.health.address":                           ScopeInstance,     // the shape of one process: it listens where its pod does
 	"listeners.health.metrics_token_file":                ScopeInstance,     // a path to a secret, rolled instance by instance
 	"listeners.inference.tls.request_client_certificate": ScopeInstallation, // a request is decided by it
-	"log.":             ScopeInstance,
-	"pricing.":         ScopeInstallation,
+	"log.":     ScopeInstance,
+	"pricing.": ScopeInstallation,
+	"pseudonymization.gateway.protect_timeout":        ScopeInstance, // a timeout of one process
+	"pseudonymization.gateway.recognizer_cache":       ScopeInstance, // a memory size of one process
+	"pseudonymization.gateway.recognizer_concurrency": ScopeInstance, // the shape of one process
 	"reports.":         ScopeInstallation, // a job of the worker, as tenant_deletion.interval
 	"retention.":       ScopeInstallation,
 	"shutdown.":        ScopeInstance,

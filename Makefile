@@ -213,6 +213,7 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/modules/credentialbroker/connection/ -run '^$$' -fuzz '^FuzzHeaderName$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/credentialbroker/connection/ -run '^$$' -fuzz '^FuzzEndpointURL$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/credentialbroker/oauth/ -run '^$$' -fuzz '^FuzzTokenAnswer$$' -fuzztime $(FUZZTIME)
+	go test ./test/wire/ -run '^$$' -fuzz '^FuzzStreamRestorers$$' -fuzztime $(FUZZTIME)
 
 bench: ## Usage reader, limits, gateway metrics, event-trigger and audit load benchmarks (the last two need make db-up, the limits make valkey-up)
 	go test ./internal/modules/llmgateway/family/openai/ -run '^$$' -bench . -benchmem

@@ -93,6 +93,13 @@ type Client struct {
 // New returns a Client.
 func New(o Options) *Client { return &Client{o: o} }
 
+// Digest is that of the model of the last answer that was accepted, of Info or of Analyze; empty before one.
+func (c *Client) Digest() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.digest
+}
+
 // AnalyzeOption changes one call of Analyze.
 type AnalyzeOption func(*analyzeCall)
 

@@ -110,6 +110,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0102](0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md) | The recognizer: a second container, its contract, the model and how it was chosen | proposed |
 | [0103](0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md) | The token vault: scopes, tokens per word, the register and erasure | proposed |
 | [0104](0104-detection-policies-and-refusal.md) | Detection policies, the checked patterns and refusal | proposed |
+| [0105](0105-protection-inside-the-gateway-and-the-restoring-of-answers.md) | Protection inside the gateway and the restoring of answers | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 

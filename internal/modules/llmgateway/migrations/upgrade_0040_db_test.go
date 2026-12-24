@@ -12,29 +12,34 @@ import (
 	"github.com/pandokos/pandokos/test/isolation"
 )
 
-// TestUpgrade0040 is the upgrade part of T-1928 for the tables: migration 0040 applies alone on the schema of the
-// one before it, with a tenant already there, and the file rolls from the previous release.
+// TestUpgrade0040 is the upgrade test of the columns of protection of a usage record: the migration applies alone,
+// the gateway may insert the five columns and still read none, and it rolls from the release before.
 func TestUpgrade0040(t *testing.T) {
 	all, err := module.Migrations(composition.Declared())
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(all) < 40 {
+		t.Fatalf("there are %d migrations, want 0040", len(all))
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	d := dbtest.New(t)
 	d.MigrateTo(t, 39)
-	d.SeedOrganizationTenant(t, dbtest.NewOrganization(t, d), "up40-tenant")
 	res, err := migrate.Apply(ctx, d.Connect(t, "owner"), all[:40], "v-test")
 	if err != nil || len(res.Applied) != 1 || res.Applied[0].Version != 40 {
 		t.Fatalf("applied %d migrations, version %d, err %v", len(res.Applied), res.Version, err)
 	}
-
+	var insert, read int
+	if err := d.Super(t).QueryRow(ctx, `SELECT count(*) FILTER (WHERE has_column_privilege('pandokos_gateway', 'pandokos.usage_record', c, 'INSERT'))::int,
+			count(*) FILTER (WHERE has_column_privilege('pandokos_gateway', 'pandokos.usage_record', c, 'SELECT'))::int
+		FROM unnest(ARRAY['protection', 'values_protected', 'tokens_restored', 'tokens_not_restored', 'restoration_audited']) AS c`).
+		Scan(&insert, &read); err != nil || insert != 5 || read != 0 {
+		t.Errorf("the gateway may insert %d and read %d of the five columns, %v", insert, read, err)
+	}
 	var earlier []string
 	for _, m := range all[:39] {
 		earlier = append(earlier, m.SQL)
-	}
-	if k := all[39].CompatibleFrom; k != 38 {
-		t.Errorf("0040 declares compatible-from %d, want 38", k)
 	}
 	for _, f := range isolation.LintRollingMigration(40, all[39].CompatibleFrom, all[39].SQL, earlier) {
 		t.Errorf("%s %s: %s", f.Rule, f.Object, f.Detail)

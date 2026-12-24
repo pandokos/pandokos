@@ -97,6 +97,7 @@ packages:
     - internal/modules/pseudonymization/policy
     - internal/modules/pseudonymization/psadmin
     - internal/modules/pseudonymization/psdeclare
+    - internal/modules/pseudonymization/psgateway
     - internal/modules/pseudonymization/psstore
     - internal/modules/pseudonymization/queries
     - internal/modules/pseudonymization/recognizer
@@ -220,6 +221,7 @@ tables:
     - pseudonymization_binding
     - pseudonymization_counter
     - pseudonymization_entry
+    - pseudonymization_exempt_day
     - pseudonymization_person
     - pseudonymization_person_entry
     - pseudonymization_policy

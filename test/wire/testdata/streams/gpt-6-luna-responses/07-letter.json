@@ -1,0 +1,49 @@
+{
+ "model": "gpt-6-luna",
+ "protocol": "responses",
+ "case": "letter",
+ "request": {
+  "model": "gpt-6-luna",
+  "max_output_tokens": 4000,
+  "instructions": "Sei l'assistente di uno studio professionale. Leggi la conversazione e rispondi alla richiesta in italiano, in modo breve. I nomi delle persone sono sostituiti da riferimenti: ogni parola di un nome ha il suo, per esempio <NOME_1> <COGNOME_2>. La stessa parola ha sempre lo stesso numero. Quando la persona è nota, il riferimento lo dice: <PERSONA_1:NOME_1 COGNOME_2> è la persona 1, chiamata con quelle parole. Telefoni, e-mail e indirizzi sono sostituiti allo stesso modo, per esempio <TELEFONO_1>, <EMAIL_1>, <INDIRIZZO_1>. Quando nomini una persona o scrivi un suo dato usa i riferimenti, copiati esattamente, anche negli argomenti degli strumenti.",
+  "input": [
+   {
+    "role": "user",
+    "content": "Studio: Oggi vengono <PERSONA_1:NOME_1 COGNOME_2>, telefono <TELEFONO_1>, mail <EMAIL_1>, e <NOME_3> <COGNOME_4>, telefono <TELEFONO_2>, mail <EMAIL_2>. <PERSONA_1:NOME_1 COGNOME_2> abita in <INDIRIZZO_1>, <NOME_3> <COGNOME_4> in <INDIRIZZO_2>. <PERSONA_3:NOME_5 COGNOME_6> aspetta una conferma al <TELEFONO_3>.\n\nRichiesta: Scrivi a <PERSONA_1:NOME_1 COGNOME_2> un messaggio di circa 120 parole che riassuma l'appuntamento di <NOME_3> <COGNOME_4> e dica di chiamare <PERSONA_3:NOME_5 COGNOME_6>, con i loro recapiti."
+   }
+  ],
+  "reasoning": {
+   "effort": "medium"
+  },
+  "store": false,
+  "include": [
+   "reasoning.encrypted_content"
+  ],
+  "stream": true
+ },
+ "redacted": 3,
+ "values": {
+  "NOME_1": "Salvatore",
+  "COGNOME_2": "Dal Pozzo",
+  "TELEFONO_1": "395 447 6191",
+  "EMAIL_1": "salvatore.dalpozzo1@example.com",
+  "NOME_3": "Michele",
+  "COGNOME_4": "Fontana",
+  "TELEFONO_2": "398 313 5652",
+  "EMAIL_2": "michele.fontana2@example.org",
+  "INDIRIZZO_1": "viale dei Tigli 163, Ancona",
+  "INDIRIZZO_2": "strada statale 16 km 168, Pisa",
+  "NOME_5": "Pasquale",
+  "COGNOME_6": "Moretti",
+  "TELEFONO_3": "398 800 7609"
+ },
+ "blocks": [
+  {
+   "key": "1.0",
+   "type": "text",
+   "name": null,
+   "joined": "Buongiorno <PERSONA_1:NOME_1 COGNOME_2>, le riepilogo l’appuntamento previsto per oggi con <NOME_3> <COGNOME_4>. Non mi è stato indicato un orario, quindi le suggerisco di verificare direttamente questo dettaglio. Per contattare <NOME_3> <COGNOME_4>, può usare il telefono <TELEFONO_2> oppure scrivere a <EMAIL_2>. La persona abita in <INDIRIZZO_2>; l’indirizzo è riportato come recapito, ma non è specificato che l’appuntamento si svolga lì. Inoltre, <PERSONA_3:NOME_5 COGNOME_6> è in attesa di una conferma: la prego di chiamarla al <TELEFONO_3> appena possibile. In questo modo potrà aggiornare entrambe le persone e chiarire eventuali dettagli organizzativi. Cordiali saluti.",
+   "pieces": 214
+  }
+ ]
+}

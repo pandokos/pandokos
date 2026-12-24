@@ -127,6 +127,16 @@ var wantCatalogue = []want{
 	{"M98", "pandokos.pseudonymization.retention.entries", "C", "{entry}", nil, "pandokos_pseudonymization_retention_entries_total"},
 	// Sprint 16.3 (T-2010): what the stages of protect find.
 	{"M99", "pandokos.pseudonymization.findings", "C", "{finding}", []string{"pandokos.pseudonymization.stage"}, "pandokos_pseudonymization_findings_total"},
+	// Sprint 16.4: the protected calls of the gateway.
+	{"M100", "pandokos.pseudonymization.gateway.calls", "C", "{request}", []string{"pandokos.pseudonymization.gateway.state"}, "pandokos_pseudonymization_gateway_calls_total"},
+	{"M101", "pandokos.pseudonymization.gateway.refusals", "C", "{request}", []string{"pandokos.pseudonymization.gateway.code", "pandokos.pseudonymization.gateway.reason"}, "pandokos_pseudonymization_gateway_refusals_total"},
+	{"M102", "pandokos.pseudonymization.gateway.protect.duration", "H", "s", nil, "pandokos_pseudonymization_gateway_protect_duration_seconds"},
+	{"M103", "pandokos.pseudonymization.gateway.values", "C", "{token}", nil, "pandokos_pseudonymization_gateway_values_total"},
+	{"M104", "pandokos.pseudonymization.gateway.tokens", "C", "{token}", []string{"pandokos.pseudonymization.token"}, "pandokos_pseudonymization_gateway_tokens_total"},
+	{"M105", "pandokos.pseudonymization.gateway.restoration_records", "C", "{row}", []string{"pandokos.result"}, "pandokos_pseudonymization_gateway_restoration_records_total"},
+	{"M106", "pandokos.pseudonymization.gateway.recognizer_cache", "C", "{text}", []string{"pandokos.result"}, "pandokos_pseudonymization_gateway_recognizer_cache_total"},
+	{"M107", "pandokos.pseudonymization.gateway.held", "H", "By", nil, "pandokos_pseudonymization_gateway_held_bytes"},
+	{"M108", "pandokos.pseudonymization.gateway.stream_errors", "C", "{stream}", nil, "pandokos_pseudonymization_gateway_stream_errors_total"},
 }
 
 // wantByName indexes wantCatalogue.

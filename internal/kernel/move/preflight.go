@@ -64,6 +64,32 @@ func (p *Preflight) tableAt(path, name string) (lines [][]byte, out []BundleRow,
 	return bundleRows(p.dir, f, cols)
 }
 
+// TenantRows counts the rows of a table in the files of the bundle's tenants; a tenant with no file of it has none.
+func (p *Preflight) TenantRows(table string) (int, error) {
+	n := 0
+	for _, t := range p.m.Tenants {
+		if _, err := p.m.fileAt(TenantTablePath(t.TenantID, table)); err != nil {
+			continue
+		}
+		_, rs, err := p.tenantTable(t.TenantID, table)
+		if err != nil {
+			return 0, err
+		}
+		n += len(rs)
+	}
+	return n, nil
+}
+
+// UpgradedTo reports whether the cell has a completed upgrade at a schema version or a later one. A module asks
+// here: the record of the completed upgrades is the kernel's table.
+func (p *Preflight) UpgradedTo(version int) (bool, error) {
+	got, err := p.Clash("SELECT count(*)::text FROM pandokos.upgrade_completed WHERE schema_version >= $1", []any{version})
+	if err != nil {
+		return false, err
+	}
+	return len(got) == 1 && got[0][0] != "0", nil
+}
+
 // bundleRows reads a file of the bundle and decodes each row with the columns of the cell's table.
 func bundleRows(dir string, file File, cols []string) (lines [][]byte, out []BundleRow, err error) {
 	text, err := readFile(dir, file)

@@ -187,7 +187,7 @@ func (c *RuleCache) Invalidate(payload string) {
 		c.flush("limits")
 		return
 	case payload == "platform", payload == "issuers", payload == "catalog", strings.HasPrefix(payload, "catalog:"),
-		strings.HasPrefix(payload, "vault:"), strings.HasPrefix(payload, "probe:"):
+		strings.HasPrefix(payload, "vault:"), strings.HasPrefix(payload, "probe:"), strings.HasPrefix(payload, "pseudonymization:"):
 		return
 	case strings.HasPrefix(payload, "limits:"), strings.HasPrefix(payload, "tenant:"):
 		_, rest, _ := strings.Cut(payload, ":")

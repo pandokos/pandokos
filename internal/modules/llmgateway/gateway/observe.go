@@ -17,6 +17,9 @@ func (h *Handler) observe(st *reqState, outcome string, est *EstimateObservation
 		}
 	}()
 	h.metrics.Observe(h.observation(st, outcome, est))
+	if m, ok := h.metrics.(ProtectionMetrics); ok && st.protectionState != "" {
+		m.ObserveProtection(st.protectionObservation())
+	}
 }
 
 // observation builds the observation from the state of the request and its record only: no
@@ -117,4 +120,24 @@ func routeLabel(path string) string {
 	l := "/{provider}" + path
 	routeLabels.Store(path, l)
 	return l
+}
+
+// protectionObservation is what is measured of the protection of the call.
+func (st *reqState) protectionObservation() ProtectionObservation {
+	o := ProtectionObservation{State: string(st.protectionState), Begin: st.beginTime, Stream: st.streamKnown && st.stream}
+	switch st.protectionState {
+	case protectionRefused:
+		o.Code, o.Reason = string(st.errCode), st.protectionReason
+	case ProtectionProtected:
+		p := st.protectionReport
+		o.ValuesProtected, o.Restored, o.NotRestored, o.Held = p.ValuesProtected, p.TokensRestored, p.TokensNotRestored, p.Held
+		switch {
+		case st.unaudited:
+			o.Record = "failed"
+		case p.TokensRestored > 0:
+			o.Record = "written"
+		}
+		o.StreamError = st.streamBody != nil && st.streamBody.broken
+	}
+	return o
 }

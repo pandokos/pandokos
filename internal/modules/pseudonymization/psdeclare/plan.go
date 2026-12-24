@@ -117,9 +117,13 @@ func planPolicies(p *declare.Planner, h *held, d *Document) map[string]*policy.P
 		after[w.Name] = &send
 		res := resourcePolicy + w.Name
 		if cur == nil {
-			var weakened []string
+			weakened := policy.Created(&send)
 			if send.Default {
-				weakened = policy.Weaker(had, &send)
+				for _, w := range policy.Weaker(had, &send) {
+					if !slices.Contains(weakened, w) {
+						weakened = append(weakened, w)
+					}
+				}
 			}
 			p.Add("create", res, detail(nil, &send, weakened), put(id, send))
 			continue
@@ -166,6 +170,8 @@ func members(a, b *policy.Policy) []string {
 	differ("labels", a.Labels == b.Labels)
 	differ("unreadable", a.Unreadable == b.Unreadable)
 	differ("exempt_models", slices.Equal(a.ExemptModels, b.ExemptModels))
+	differ("analyse", a.Analyse == b.Analyse)
+	differ("scope_required", a.ScopeRequired == b.ScopeRequired)
 	if a.ContentUnknown {
 		return append(out, "content")
 	}
@@ -259,7 +265,9 @@ func put(tenant string, w policy.Policy) declare.Call {
 			OrdinaryWords: adminapi.PseudonymizationOrdinaryWords(w.OrdinaryWords),
 			Labels:        adminapi.PseudonymizationLabels(w.Labels),
 			Unreadable:    adminapi.PseudonymizationUnreadable(w.Unreadable),
-			ExemptModels:  w.ExemptModels, Allow: w.Content.Allow}
+			ExemptModels:  w.ExemptModels,
+			Analyse:       adminapi.PseudonymizationAnalyse(w.Analyse),
+			ScopeRequired: w.ScopeRequired, Allow: w.Content.Allow}
 		for i, k := range w.Kinds {
 			body.Kinds[i] = adminapi.PseudonymizationPolicyKind(k)
 		}

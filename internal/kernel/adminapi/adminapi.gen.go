@@ -8098,6 +8098,24 @@ func (v *ProviderUpdate) Validate() []FieldError {
 	return errs
 }
 
+// PseudonymizationAnalyse: The whole of each text of a call through the gateway, or only its marked parts.
+type PseudonymizationAnalyse string
+
+// Values of PseudonymizationAnalyse.
+const (
+	PseudonymizationAnalyseAll    PseudonymizationAnalyse = "all"
+	PseudonymizationAnalyseMarked PseudonymizationAnalyse = "marked"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v PseudonymizationAnalyse) Valid() bool {
+	switch v {
+	case PseudonymizationAnalyseAll, PseudonymizationAnalyseMarked:
+		return true
+	}
+	return false
+}
+
 // PseudonymizationAppliedPolicy is a schema of the administration API.
 type PseudonymizationAppliedPolicy struct {
 	Source PseudonymizationPolicySource `json:"source"`
@@ -8289,9 +8307,12 @@ type PseudonymizationPolicy struct {
 	Labels        PseudonymizationLabels        `json:"labels"`
 	Unreadable    PseudonymizationUnreadable    `json:"unreadable"`
 	ExemptModels  []string                      `json:"exempt_models"`
-	PatternCount  int                           `json:"pattern_count"`
-	TermCount     int                           `json:"term_count"`
-	AllowCount    int                           `json:"allow_count"`
+	Analyse       PseudonymizationAnalyse       `json:"analyse"`
+	// A call through the gateway must name a scope.
+	ScopeRequired bool `json:"scope_required"`
+	PatternCount  int  `json:"pattern_count"`
+	TermCount     int  `json:"term_count"`
+	AllowCount    int  `json:"allow_count"`
 	// The content was lost with a key: the policy refuses its calls until it is written again.
 	ContentLost   bool      `json:"content_lost"`
 	Version       int       `json:"version"`
@@ -8300,7 +8321,7 @@ type PseudonymizationPolicy struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-var requiredPseudonymizationPolicy = []string{"name", "description", "default", "kinds", "ordinary_words", "labels", "unreadable", "exempt_models", "pattern_count", "term_count", "allow_count", "content_lost", "version", "bound_accounts", "created_at", "updated_at"}
+var requiredPseudonymizationPolicy = []string{"name", "description", "default", "kinds", "ordinary_words", "labels", "unreadable", "exempt_models", "analyse", "scope_required", "pattern_count", "term_count", "allow_count", "content_lost", "version", "bound_accounts", "created_at", "updated_at"}
 
 var nestedPseudonymizationPolicy []nestedSpec
 
@@ -8325,6 +8346,9 @@ func (v *PseudonymizationPolicy) Validate() []FieldError {
 		if !re19.MatchString(item) {
 			errs = append(errs, FieldError{Field: "exempt_models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
+	}
+	if !v.Analyse.Valid() {
+		errs = append(errs, FieldError{Field: "analyse", Message: "must be one of all, marked"})
 	}
 	return errs
 }
@@ -8412,9 +8436,12 @@ type PseudonymizationPolicyRequest struct {
 	Labels        PseudonymizationLabels        `json:"labels,omitempty"`
 	Unreadable    PseudonymizationUnreadable    `json:"unreadable,omitempty"`
 	ExemptModels  []string                      `json:"exempt_models,omitempty"`
-	Patterns      []PseudonymizationPattern     `json:"patterns,omitempty"`
-	Terms         []PseudonymizationTerms       `json:"terms,omitempty"`
-	Allow         []string                      `json:"allow,omitempty"`
+	Analyse       PseudonymizationAnalyse       `json:"analyse,omitempty"`
+	// A call through the gateway must name a scope. Left out means true; false, for callers whose calls store nothing, needs weaken.
+	ScopeRequired bool                      `json:"scope_required"`
+	Patterns      []PseudonymizationPattern `json:"patterns,omitempty"`
+	Terms         []PseudonymizationTerms   `json:"terms,omitempty"`
+	Allow         []string                  `json:"allow,omitempty"`
 }
 
 var requiredPseudonymizationPolicyRequest = []string{}
@@ -8445,6 +8472,9 @@ func (v *PseudonymizationPolicyRequest) Validate() []FieldError {
 		if !re19.MatchString(item) {
 			errs = append(errs, FieldError{Field: "exempt_models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
+	}
+	if v.Analyse != "" && !v.Analyse.Valid() {
+		errs = append(errs, FieldError{Field: "analyse", Message: "must be one of all, marked"})
 	}
 	for i := range v.Patterns {
 		for _, e := range v.Patterns[i].Validate() {
@@ -10802,6 +10832,16 @@ type UsageRecord struct {
 	LimitState string `json:"limit_state"`
 	// For a request authenticated by a token: whether the token was bound to the client certificate of its connection (RFC 8705). Absent, never null, for any other request.
 	CertificateBound Nullable[bool] `json:"certificate_bound,omitzero"`
+	// How the personal data of the call were treated: none, protected, exempt_account, exempt_model or refused. Absent, never null, for a request that did not reach that step and for a record written before the field existed.
+	Protection Nullable[string] `json:"protection,omitzero"`
+	// Tokens written into the request. Only of a protected call.
+	ValuesProtected Nullable[int] `json:"values_protected,omitzero"`
+	// Distinct tokens put back in the answer. Only of a protected call.
+	TokensRestored Nullable[int] `json:"tokens_restored,omitzero"`
+	// Distinct tokens of the answer that were left. Only of a protected call.
+	TokensNotRestored Nullable[int] `json:"tokens_not_restored,omitzero"`
+	// false when the audit row of a restoration could not be written, true when it was; absent when nothing was restored.
+	RestorationAudited Nullable[bool] `json:"restoration_audited,omitzero"`
 }
 
 var requiredUsageRecord = []string{"id", "request_id", "trace_id", "started_at", "duration_ms", "principal_kind", "principal_id", "key_id", "credential_id", "provider", "api_family", "operation", "endpoint", "model", "model_id", "upstream_model", "stream", "outcome", "error_code", "upstream_status", "ttfb_ms", "request_bytes", "response_bytes", "input_source", "output_source", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens", "estimated_input_tokens", "estimated_output_tokens", "other_units", "provider_usage", "cost_status", "cost_reason", "currency", "price_version_id", "price_source", "cost_fallbacks", "metadata", "metadata_dropped", "limit_state"}
@@ -23696,6 +23736,7 @@ func PseudonymizationRoutes(s PseudonymizationServer) Routes {
 				h.fail(w, r, op, err)
 				return
 			}
+			in.Body.ScopeRequired = true
 			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPseudonymizationPolicyRequest, nestedPseudonymizationPolicyRequest, &in.Body); err != nil {
 				h.fail(w, r, op, err)
 				return

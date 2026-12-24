@@ -17,6 +17,8 @@ type Policy struct {
 	Labels            token.Language
 	Unreadable        string   // "refuse", "allow"
 	ExemptModels      []string // each "provider/name", as the catalogue names a model
+	Analyse           string   // "all", "marked": the whole of each text, or its marked parts
+	ScopeRequired     bool     // a call must name a scope
 	Content           Content
 	// ContentUnknown marks a policy read from the store whose content was lost or did not open. It is never in a
 	// request and never stored; Weaker says "content_unknown" for it.
@@ -49,6 +51,7 @@ var AllKinds = []canon.Kind{canon.Email, canon.Phone, canon.TaxCode, canon.IBAN,
 const (
 	secondSign, always = "second_sign", "always"
 	refuse, allow      = "refuse", "allow"
+	all, marked        = "all", "marked"
 )
 
 // Normalize gives the policy as it is stored: defaults filled, kinds sorted and without repeats, values trimmed,
@@ -72,6 +75,9 @@ func Normalize(p Policy) Policy {
 		p.Unreadable = refuse
 	}
 	p.ExemptModels = distinct(p.ExemptModels)
+	if p.Analyse == "" {
+		p.Analyse = all
+	}
 	p.Content.Patterns = slices.Clone(p.Content.Patterns)
 	p.Content.Terms = joined(p.Content.Terms)
 	p.Content.Allow = distinct(trimmed(p.Content.Allow))

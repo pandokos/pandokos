@@ -83,6 +83,7 @@ func newOptions(t *testing.T, up *fakeprovider.Server, cfg *config.Config, logs 
 		Egress:        testutil.TestGuard(t),
 		Recorder:      &testutil.MemoryRecorder{},
 		Tracer:        tracenoop.NewTracerProvider(),
+		Pseudonymizer: testutil.NoPseudonymizer{},
 	}
 }
 

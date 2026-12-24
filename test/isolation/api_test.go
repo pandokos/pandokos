@@ -782,6 +782,7 @@ func inferenceHandler(t *testing.T, w *apiWorld) (*httptest.Server, *testutil.Me
 	rec := &testutil.MemoryRecorder{}
 	h, err := gateway.New(gateway.Options{
 		DefaultOutputTokens: 4096,
+		Pseudonymizer:       testutil.NoPseudonymizer{},
 		Logger:              logger, Authenticator: gatewayAuth{auth},
 		Catalogue:     testutil.StaticCatalogue(map[string]string{"openai": "openai"}, map[string]gateway.Target{"openai/fake-basic": testutil.TargetFor(up, "openai", "fake-basic")}),
 		Credentials:   testutil.StaticCredentials(map[string]string{"openai": fixtures.CanaryProviderKey}),

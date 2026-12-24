@@ -213,6 +213,10 @@ What is lost without a scope, and must be said to who uses it: **embeddings** of
 need a scope; **batch and asynchronous answers** are refused, because the call that reads them no longer has the
 tokens; a **signed reasoning block** cannot be renumbered if the application changes what comes before it.
 
+**Amended by the maintainer on 2026-12-24.** For a protected account the scope is **required by default** through the
+gateway. It is turned off only explicitly, in the single policy (`scope_required: false`), for callers that want calls
+that store nothing, and turning it off is a weakening. "Without" in the table above is what such a policy gives.
+
 **Two contacts turn out to be one.** The absorbed scope is *retired*: it still restores its tokens, new texts go to the other, and
 erasing the second erases both. Nothing is moved or renumbered.
 

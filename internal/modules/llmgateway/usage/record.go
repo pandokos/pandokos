@@ -71,6 +71,15 @@ type Record struct {
 	// LimitState is how the limits treated the request: limited, unlimited, unverified or
 	// not_evaluated; empty when the gateway did not set it.
 	LimitState string
+
+	// Protection is how the personal data of the call were treated: none, protected, exempt_account, exempt_model
+	// or refused; empty when the call did not reach that step. The counts are of a protected call, nil for any
+	// other. RestorationAudited is false when the record of a restoration could not be written, true when it was,
+	// nil when nothing was restored.
+	Protection                        string
+	ValuesProtected                   *int
+	TokensRestored, TokensNotRestored *int
+	RestorationAudited                *bool
 }
 
 // Validate checks the constraints of the table in Go. It names the field, never a value.
@@ -148,6 +157,10 @@ func (r *Record) checks() []check {
 		{"metadata", metadataSize(r.Metadata) <= 4096},
 		{"metadata_dropped", r.MetadataDropped >= 0 && r.MetadataDropped <= 1000},
 		{"limit_state", validLimitState(r.LimitState)},
+		{"protection", validProtection(r.Protection)},
+		{"values_protected", r.ValuesProtected == nil || *r.ValuesProtected >= 0},
+		{"tokens_restored", r.TokensRestored == nil || *r.TokensRestored >= 0},
+		{"tokens_not_restored", r.TokensNotRestored == nil || *r.TokensNotRestored >= 0},
 	}
 }
 
@@ -196,6 +209,14 @@ func validOutcome(o Outcome) bool {
 
 func validSource(s Source) bool {
 	return s == SourceProvider || s == SourceEstimated || s == SourceNone
+}
+
+func validProtection(s string) bool {
+	switch s {
+	case "", "none", "protected", "exempt_account", "exempt_model", "refused":
+		return true
+	}
+	return false
 }
 
 func validLimitState(s string) bool {

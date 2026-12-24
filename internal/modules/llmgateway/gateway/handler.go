@@ -64,6 +64,7 @@ type Options struct {
 	Limits                 Limits                    // optional: nil enforces no limit
 	Metrics                Metrics                   // optional: nil records nothing
 	DefaultOutputTokens    int64                     // output tokens reserved per choice when the caller sets no limit; positive
+	Pseudonymizer          Pseudonymizer             // required: never absent by accident
 	Now                    func() time.Time          // optional: the clock of the start of a request (default time.Now); a seam for tests
 }
 
@@ -89,6 +90,8 @@ type Handler struct {
 	metrics     Metrics
 	defaultOut  int64
 	now         func() time.Time // Options.Now
+	protector   Pseudonymizer    // Options.Pseudonymizer
+	ended       func(*reqState)  // nil but in a test, which searches the state of a request for its texts
 }
 
 // New validates the options and returns a Handler.
@@ -120,6 +123,8 @@ func New(o Options) (*Handler, error) {
 		return nil, errors.New("gateway: Tracer is required")
 	case o.DefaultOutputTokens <= 0:
 		return nil, errors.New("gateway: DefaultOutputTokens must be positive")
+	case o.Pseudonymizer == nil:
+		return nil, errors.New("gateway: Pseudonymizer is required")
 	}
 	families := make(map[string]family.Adapter, len(o.Families))
 	for name, a := range o.Families {
@@ -161,6 +166,7 @@ func New(o Options) (*Handler, error) {
 		limits:      o.Limits,
 		metrics:     o.Metrics,
 		defaultOut:  o.DefaultOutputTokens,
+		protector:   o.Pseudonymizer,
 	}
 	h.proxy = h.newProxy(&classTransport{public: o.Public, private: o.Private})
 	return h, nil
@@ -212,12 +218,13 @@ type reqState struct {
 	upstreamRequestID string
 
 	// Sprint 3.2: the usage record and the spans of an admitted request.
-	admitted        bool
-	ledgerFull      bool
-	recordID        string
-	traceID         string
-	metadata        map[string]string
-	metadataDropped int
+	admitted         bool
+	ledgerFull       bool
+	recordID         string
+	traceID          string
+	metadata         map[string]string
+	metadataDropped  int
+	metadataSearched bool // protection let the call through: the values of its metadata may be recorded
 	// metaKept and metaDropped are what the headers gave, before the tenant's policy (step 7).
 	metaKept        map[string]string
 	metaDropped     int
@@ -245,6 +252,17 @@ type reqState struct {
 	streamBody *streamBody
 	teeBody    *teeBody
 	countBody  *countBody
+	restored   *restoredBody
+
+	// Protection of personal data. No field here holds a text of the call.
+	protection       Protection // what Begin decided; nil when it was not asked or refused
+	protectionState  ProtectionState
+	protectionReason string
+	protectionReport ProtectionReport // as it was when the call ended
+	protectionEnded  bool
+	unaudited        bool // the record of a restoration could not be written
+	sentBytes        int  // of the body forwarded, when it is not the caller's
+	beginTime        time.Duration
 }
 
 func stateOf(ctx context.Context) *reqState {
@@ -375,12 +393,22 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	st.credential, st.credentialID, st.pinned, st.opened, st.counted = cred.Secret, cred.ID, cred.Pinned, true, true
 
+	// Step 8b: protection. From here on what was read of the body, which alone is forwarded, is of the
+	// protected one.
+	parsed, ok := h.protect(st, r, parsed)
+	if !ok {
+		return
+	}
+
 	// Step 9: forward. A request that was cancelled in steps 2 to 8 is not forwarded.
 	if r.Context().Err() != nil {
 		panic(http.ErrAbortHandler)
 	}
 	prepared, strip := parsed.Prepare(family.Preparation{UpstreamModel: target.UpstreamModel, StreamUsage: target.StreamUsage})
 	st.parsed, st.stream, st.strip = true, parsed.Stream(), strip
+	if st.protectionState == ProtectionProtected {
+		st.sentBytes = len(prepared)
+	}
 
 	st.forwardAt = st.now()
 	outCx, cancel := context.WithTimeout(r.Context(), h.maxDuration)
@@ -645,6 +673,11 @@ func (h *Handler) finish(st *reqState, rec any) {
 			h.observe(st, outcome, est)
 		}
 	}()
+	if h.ended != nil {
+		h.ended(st)
+	}
+	// What was restored is recorded before the usage of the call.
+	_ = h.endProtection(st, st.delivered && st.errCode == "")
 	if st.admitted {
 		h.finishRecord(st, outcome)
 	}
@@ -673,6 +706,7 @@ func (h *Handler) logRequest(st *reqState, outcome string) {
 		attrs = append(attrs, "error_code", string(st.errCode))
 	}
 	attrs = append(attrs, st.limitAttrs()...)
+	attrs = append(attrs, st.protectionAttrs()...)
 	if st.invalidReason != "" {
 		attrs = append(attrs, "invalid_reason", st.invalidReason)
 	}
@@ -710,6 +744,30 @@ func (h *Handler) logRequest(st *reqState, outcome string) {
 	h.logger.Info("request", attrs...)
 }
 
+// protectionAttrs are the fields of the request line of a call of an account with a policy: how it was treated,
+// why it was refused, and the counts of a protected one. No text, no token and no name of a scope.
+func (st *reqState) protectionAttrs() []any {
+	if !st.underPolicy() {
+		return nil
+	}
+	attrs := []any{"protection", string(st.protectionState)}
+	switch st.protectionState {
+	case protectionRefused:
+		attrs = append(attrs, "protection_reason", st.protectionReason)
+	case ProtectionProtected:
+		p := st.protectionReport
+		attrs = append(attrs, "values_protected", p.ValuesProtected, "tokens_restored", p.TokensRestored,
+			"tokens_not_restored", p.TokensNotRestored)
+	}
+	return attrs
+}
+
+// underPolicy says that the account of the call has a policy: what an account without one is measured and logged
+// with is what it always was.
+func (st *reqState) underPolicy() bool {
+	return st.protectionState != "" && st.protectionState != ProtectionNone
+}
+
 func routeLabelOf(st *reqState) string {
 	if st.matched {
 		return st.op.Method + " /{provider}" + st.op.Path
@@ -719,6 +777,8 @@ func routeLabelOf(st *reqState) string {
 
 func (st *reqState) responseBytes() int64 {
 	switch {
+	case st.restored != nil:
+		return st.restored.sent
 	case st.streamBody != nil:
 		return st.streamBody.bytes
 	case st.teeBody != nil:

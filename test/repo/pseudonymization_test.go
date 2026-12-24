@@ -156,10 +156,13 @@ func TestPseudonymizationDocument(t *testing.T) {
 
 // TestPseudonymizationStatements is T-R179 and T-R184: no statement of the module takes a parameter that can hold a
 // value in clear, an expression, a term or an allow value. The text parameters of the generated statements are the
-// listed ones: those of the vault, and of a policy its name, description, kinds, settings and model names.
+// listed ones: those of the vault, of a policy its name, description, kinds, settings and
+// model names, and of the audit rows of the gateway their members.
 func TestPseudonymizationStatements(t *testing.T) {
 	allowed := []string{"Name", "ExternalID", "Kind", "Label", "Role", "Series", "Restore", "DefaultRestore",
-		"Description", "OrdinaryWords", "Unreadable", "ExemptModels"}
+		"Description", "OrdinaryWords", "Unreadable", "ExemptModels", "Analysis",
+		// of the rows of the audit log that the gateway writes: identifiers, names and tokens, which hold no value
+		"RequestID", "Account", "Operation", "Provider", "Model", "Tokens"}
 	files, err := filepath.Glob(filepath.Join(root(t), "internal", "modules", "pseudonymization", "queries", "*.sql.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -441,8 +444,8 @@ func TestPseudonymizationPolicyDocumentsAreWritten(t *testing.T) {
 func TestPseudonymizationCorpusOfTheTests(t *testing.T) {
 	for name, want := range map[string]string{
 		"structured-measure":  "33afbaa909517facc58f7d20b1f5b1af0e44a6997b642095e39f82cf0b41e46d",
-		"structured-negative": "911fbecb627cfd72222fd97d732e196f85eb83e26138c008edd5e6a46c8cdade",
-		"structured-mistyped": "024331f62d52150286629d0f3e1e974eb75e2ac4dc5757aff8e4f1da2082fbc9",
+		"structured-negative": "7f05b393639e88b78974046b6506cd51489cdcf4668655567666131c2f11a47d",
+		"structured-mistyped": "f54c6cad7592b038a94156870a83d1f9dcc34ebf8782c038cbf110b2cc786e6b",
 	} {
 		f, err := os.Open(filepath.Join(root(t), "internal", "modules", "pseudonymization", "detect", "testdata", name+".jsonl.gz"))
 		if err != nil {

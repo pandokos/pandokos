@@ -64,6 +64,10 @@ func (adapter) EstimateUsage(op family.Operation, e family.Evidence) family.Usag
 
 func (adapter) WriteError(w http.ResponseWriter, code family.ErrorCode) { WriteError(w, code) }
 
+func (adapter) WriteRefusal(w http.ResponseWriter, code family.ErrorCode, member string) {
+	writeError(w, code, code.MessageAbout(member))
+}
+
 // Recognizes reports whether a request looks like a call of this family: its method and native
 // path are one of the operations of the family.
 func (adapter) Recognizes(method, nativePath string, _ http.Header) bool {

@@ -27,14 +27,17 @@ type Document struct {
 // Policy is an entry of the policies: a policy and the names of the service accounts bound to it. A member left out
 // takes its default. Kinds left out are all of them and an empty list is none, so it is always written.
 type Policy struct {
-	Name            string    `yaml:"name"`
-	Description     string    `yaml:"description,omitempty"`
-	Default         bool      `yaml:"default,omitempty"`
-	Kinds           []string  `yaml:"kinds"`
-	OrdinaryWords   string    `yaml:"ordinary_words,omitempty"`
-	Labels          string    `yaml:"labels,omitempty"`
-	Unreadable      string    `yaml:"unreadable,omitempty"`
-	ExemptModels    []string  `yaml:"exempt_models,omitempty"`
+	Name          string   `yaml:"name"`
+	Description   string   `yaml:"description,omitempty"`
+	Default       bool     `yaml:"default,omitempty"`
+	Kinds         []string `yaml:"kinds"`
+	OrdinaryWords string   `yaml:"ordinary_words,omitempty"`
+	Labels        string   `yaml:"labels,omitempty"`
+	Unreadable    string   `yaml:"unreadable,omitempty"`
+	ExemptModels  []string `yaml:"exempt_models,omitempty"`
+	Analyse       string   `yaml:"analyse,omitempty"`
+	// ScopeRequired left out is true: a scope is turned off only by saying so.
+	ScopeRequired   *bool     `yaml:"scope_required,omitempty"`
 	Patterns        []Pattern `yaml:"patterns,omitempty"`
 	Terms           []Terms   `yaml:"terms,omitempty"`
 	Allow           []string  `yaml:"allow,omitempty"`
@@ -63,7 +66,8 @@ func Sections() []declare.Section {
 // policy is the entry as the rules see it, normalized: defaults filled and values trimmed.
 func (w Policy) policy() policy.Policy {
 	p := policy.Policy{Name: w.Name, Description: w.Description, Default: w.Default, OrdinaryWords: w.OrdinaryWords,
-		Unreadable: w.Unreadable, ExemptModels: w.ExemptModels, Content: policy.Content{Allow: w.Allow}}
+		Unreadable: w.Unreadable, ExemptModels: w.ExemptModels, Analyse: w.Analyse, ScopeRequired: w.ScopeRequired == nil || *w.ScopeRequired,
+		Content: policy.Content{Allow: w.Allow}}
 	p.SetWritten(w.Kinds, w.Labels)
 	for _, x := range w.Patterns {
 		p.Content.Patterns = append(p.Content.Patterns, policy.Pattern{Label: x.Label, Expression: x.Expression})

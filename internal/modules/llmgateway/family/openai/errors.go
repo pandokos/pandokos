@@ -18,9 +18,11 @@ type errorBody struct {
 
 // WriteError writes a Pandokos error in the OpenAI error shape. It sets Content-Type,
 // X-Pandokos-Error and the status of the code. The request ID header is set by the gateway.
-func WriteError(w http.ResponseWriter, code family.ErrorCode) {
+func WriteError(w http.ResponseWriter, code family.ErrorCode) { writeError(w, code, code.Message()) }
+
+func writeError(w http.ResponseWriter, code family.ErrorCode, message string) {
 	var b errorBody
-	b.Error.Message = code.Message()
+	b.Error.Message = message
 	b.Error.Type = "pandokos_error"
 	b.Error.Code = string(code)
 	body, err := json.Marshal(b)
@@ -29,6 +31,9 @@ func WriteError(w http.ResponseWriter, code family.ErrorCode) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set(family.HeaderError, string(code))
+	if after := code.RetryAfter(); after != "" {
+		w.Header().Set("Retry-After", after)
+	}
 	w.WriteHeader(code.Status())
 	_, _ = w.Write(body)
 }

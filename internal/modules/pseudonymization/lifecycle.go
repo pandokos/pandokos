@@ -3,7 +3,10 @@ package pseudonymization
 // What the deletion of a tenant and the move of an organization do with the vault.
 
 import (
+	"context"
+
 	"github.com/pandokos/pandokos/internal/kernel/move"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 )
 
@@ -54,9 +57,9 @@ var movedTables = []move.Table{
 		Count:  "SELECT count(*) FROM pandokos.pseudonymization_person_entry WHERE " + move.ByTenant,
 		Order:  76},
 	{Name: "pseudonymization_policy", Class: move.ClassRecord,
-		Export: "COPY (SELECT tenant_id, id, name, description, is_default, kinds, ordinary_words, labels, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed, content_lost, version, created_at, updated_at" +
+		Export: "COPY (SELECT tenant_id, id, name, description, is_default, kinds, ordinary_words, labels, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed, content_lost, version, created_at, updated_at, \"analyse\", scope_required" +
 			" FROM pandokos.pseudonymization_policy WHERE " + move.ByTenant + " ORDER BY tenant_id, id) TO STDOUT",
-		Import: "COPY pandokos.pseudonymization_policy (tenant_id, id, name, description, is_default, kinds, ordinary_words, labels, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed, content_lost, version, created_at, updated_at) FROM STDIN",
+		Import: "COPY pandokos.pseudonymization_policy (tenant_id, id, name, description, is_default, kinds, ordinary_words, labels, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed, content_lost, version, created_at, updated_at, \"analyse\", scope_required) FROM STDIN",
 		Delete: "DELETE FROM pandokos.pseudonymization_policy WHERE " + move.ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.pseudonymization_policy WHERE " + move.ByTenant,
 		Order:  77},
@@ -82,8 +85,42 @@ var movedColumns = map[string][]string{
 	"pseudonymization_binding":      {"tenant_id", "service_account_id", "policy_id", "exempt", "updated_at"},
 }
 
+// keptTables stay with the cell: the days of exempt traffic are what its own audit log was told. The release of the
+// source removes them.
+var keptTables = []move.Table{
+	{Name: "pseudonymization_exempt_day", Class: move.ClassExcluded,
+		Delete: "DELETE FROM pandokos.pseudonymization_exempt_day WHERE " + move.ByTenant,
+		Count:  "SELECT count(*) FROM pandokos.pseudonymization_exempt_day WHERE " + move.ByTenant,
+		Order:  79},
+}
+
 // movePart is the module's part of the move of an organization between cells.
 func movePart() move.Part {
-	return move.Part{Owner: Name, Tables: append([]move.Table(nil), movedTables...), Columns: movedColumns,
-		CheckSecrets: psstore.CheckSecrets}
+	return move.Part{Owner: Name, Tables: append(append([]move.Table(nil), movedTables...), keptTables...), Columns: movedColumns,
+		Preflight: preflight, CheckSecrets: psstore.CheckSecrets}
+}
+
+// preflight refuses a bundle that holds a policy or a binding for a cell in which a process of an earlier release,
+// which would not apply them, may still run.
+func preflight(_ context.Context, p *move.Preflight) error {
+	rows := 0
+	for _, table := range []string{"pseudonymization_policy", "pseudonymization_binding"} {
+		n, err := p.TenantRows(table)
+		if err != nil {
+			return err
+		}
+		rows += n
+	}
+	if rows == 0 {
+		return nil
+	}
+	upgraded, err := p.UpgradedTo(psadmin.PolicyGateSchema)
+	if err != nil {
+		return err
+	}
+	if !upgraded {
+		p.Refuse("the organization holds policies or bindings of pseudonymization: the upgrade of this cell must be complete at schema %d or later",
+			psadmin.PolicyGateSchema)
+	}
+	return nil
 }

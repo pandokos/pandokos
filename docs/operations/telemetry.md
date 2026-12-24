@@ -3,7 +3,7 @@
 Pandokos exports traces and metrics over OTLP/HTTP to a collector you run, and can serve the metrics
 to Prometheus itself. Each authenticated request produces two spans, joined to the caller's trace when
 the caller sent one, and one observation of the metrics. A span carries only the attributes the
-OpenTelemetry semantic conventions make Required; a metric carries only values of closed lists and
+OpenTelemetry semantic conventions make Required, and one says whether the call was protected; a metric carries only values of closed lists and
 the names of your catalogue; neither holds content or anything of the tenant. This page says how to
 configure the export, what the spans and the metrics hold, who decides what is sampled, what happens
 when the collector is away, how to scrape the metrics and how to look at them. Decisions:
@@ -73,13 +73,15 @@ log line of its own: `pandokos.broker.consents` counts it and the audit log reco
 gateway has no trace.
 
 Attributes, the complete list: only those the OpenTelemetry semantic conventions mark **Required**,
-nothing else. The server span follows the HTTP server span, the provider span the GenAI inference span
-(`gen_ai.client.inference`).
+and one of Pandokos: `pandokos.protection` on the provider span of a call of an account with a pseudonymization
+policy, with `protected`, `exempt_account` or `exempt_model`
+([ADR 0105](../adr/0105-protection-inside-the-gateway-and-the-restoring-of-answers.md)). The server span follows the
+HTTP server span, the provider span the GenAI inference span (`gen_ai.client.inference`).
 
 | Span | Attributes |
 |---|---|
 | server | `http.request.method`, `url.path` (`/<provider>/<native path>`, never the query string), `url.scheme` |
-| provider | `gen_ai.operation.name` (`chat` for chat completions, responses and messages, `embeddings`, or `messages.count_tokens`), `gen_ai.provider.name` (the provider segment of the route) |
+| provider | `gen_ai.operation.name` (`chat` for chat completions, responses and messages, `embeddings`, or `messages.count_tokens`), `gen_ai.provider.name` (the provider segment of the route); `pandokos.protection` when the account has a policy |
 
 The span status is `Error` for the outcomes `upstream_error`, `timeout` and `internal_error` and unset
 otherwise; there is no status description, no event and no link. The span names carry no model: the

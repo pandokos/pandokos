@@ -72,12 +72,12 @@ func TestRecognizerConfiguration(t *testing.T) {
 	t.Run("http", func(t *testing.T) {
 		c, _ := mustLoad(t, recognizerSource(t, map[string]string{
 			"address": "http://recognizer:8090", "local_networks": "172.31.254.3/29,fd00:1:2::9/64",
-			"request_timeout": "100ms", "max_request_bytes": "1024", "model_digest": "sha256:" + strings.Repeat("0a", 32),
+			"request_timeout": "100ms", "max_request_bytes": "20480", "model_digest": "sha256:" + strings.Repeat("0a", 32),
 		}))
 		r := c.Pseudonymization.Recognizer
 		want := []netip.Prefix{netip.MustParsePrefix("172.31.254.0/29"), netip.MustParsePrefix("fd00:1:2::/64")}
 		if r.URL == nil || r.URL.String() != "http://recognizer:8090" || !slices.Equal(r.Networks, want) ||
-			r.TLS.Certificate != nil || r.MaxRequestBytes != 1024 || time.Duration(r.RequestTimeout) != 100*time.Millisecond {
+			r.TLS.Certificate != nil || r.MaxRequestBytes != 20480 || time.Duration(r.RequestTimeout) != 100*time.Millisecond {
 			t.Errorf("%+v", r)
 		}
 	})
@@ -175,7 +175,7 @@ func TestRecognizerConfiguration(t *testing.T) {
 		for key, values := range map[string][]string{
 			"local_networks":    {"10.0.0.1", "10.0.0.0/33", "recognizer", "10.0.0.0/8,nothing"},
 			"request_timeout":   {"99ms", "121s", "0s", "-1s", "soon"},
-			"max_request_bytes": {"1023", "1048577", "0", "-1", "many"},
+			"max_request_bytes": {"1023", "20479", "1048577", "0", "-1", "many"},
 			"model_digest": {strings.Repeat("0a", 32), "sha256:" + strings.Repeat("0a", 31), "sha256:" + strings.Repeat("0g", 32),
 				"sha512:" + strings.Repeat("0a", 32), "sha256:" + strings.Repeat("0a", 33)},
 		} {

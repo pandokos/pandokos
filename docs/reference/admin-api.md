@@ -503,8 +503,8 @@ answer `404` for an organization or a tenant that is not `active` or `suspended`
 
 The token vault is under `/v1/tenants/{tenant}/pseudonymization`. The name of a scope is a member of the body,
 never of the address or of a query, and every request body is marked `x-pandokos-values`. No operation takes an
-`Idempotency-Key`. The thirteen operations of the vault answer `409 upgrade_pending` until an upgrade to schema 40 is
-declared complete; of the nine of policies and bindings, the four that write wait for schema 41 and the five that read
+`Idempotency-Key`. The thirteen operations of the vault answer `409 upgrade_pending` until an upgrade to schema 41 is
+declared complete; of the nine of policies and bindings, the four that write wait for schema 43 and the five that read
 do not.
 
 | Operation | Method and path | Permission |

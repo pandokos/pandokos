@@ -150,6 +150,13 @@ const (
 	CodeRateLimited          ErrorCode = "rate_limited"           // 429
 	CodeQuotaExceeded        ErrorCode = "quota_exceeded"         // 429
 	CodeNoPrice              ErrorCode = "no_price"               // 409
+
+	// The codes of a call whose personal data must be protected.
+	CodeScopeRequired         ErrorCode = "scope_required"          // 400
+	CodeContentNotProtectable ErrorCode = "content_not_protectable" // 422
+	CodeProtectionLimit       ErrorCode = "protection_limit"        // 413
+	CodeProtectionUnavailable ErrorCode = "protection_unavailable"  // 503
+	CodeRestorationFailed     ErrorCode = "restoration_failed"      // 502
 )
 
 // Status returns the HTTP status of the code.
@@ -159,9 +166,9 @@ func (c ErrorCode) Status() int {
 		return 401
 	case CodeEndpointNotSupported:
 		return 404
-	case CodeRequestTooLarge:
+	case CodeRequestTooLarge, CodeProtectionLimit:
 		return 413
-	case CodeUpstreamUnreachable:
+	case CodeUpstreamUnreachable, CodeRestorationFailed:
 		return 502
 	case CodeUpstreamTimeout:
 		return 504
@@ -169,13 +176,15 @@ func (c ErrorCode) Status() int {
 		return 403
 	case CodeNoCredential, CodeNoPrice:
 		return 409
-	case CodeInvalidRequest:
+	case CodeInvalidRequest, CodeScopeRequired:
 		return 400
+	case CodeContentNotProtectable:
+		return 422
 	case CodeRequestTimeout:
 		return 408
 	case CodeRateLimited, CodeQuotaExceeded:
 		return 429
-	case CodeUnavailable:
+	case CodeUnavailable, CodeProtectionUnavailable:
 		return 503
 	default:
 		return 500
@@ -215,9 +224,37 @@ func (c ErrorCode) Message() string {
 		return "Pandokos: a quota or budget of Pandokos was reached; it resets at the time given in Retry-After."
 	case CodeNoPrice:
 		return "Pandokos: a budget applies to this call and the model has no price the budget can be measured with."
+	case CodeScopeRequired:
+		return "Pandokos: this call needs a scope: send it again with the header X-Pandokos-Scope, an identifier of your own, without personal data, for the conversation or the person it is about."
+	case CodeContentNotProtectable:
+		return "Pandokos: the request holds content that cannot be protected."
+	case CodeProtectionLimit:
+		return "Pandokos: the request is over a limit of the protection of personal data."
+	case CodeProtectionUnavailable:
+		return "Pandokos: the request cannot be protected right now; retry later."
+	case CodeRestorationFailed:
+		return "Pandokos: the answer of the provider cannot be restored."
 	default:
 		return "Pandokos: internal error."
 	}
+}
+
+// MessageAbout is Message followed by the member of the request that it is about, named as the table of the
+// family writes it and never by the caller; Message alone when member is "".
+func (c ErrorCode) MessageAbout(member string) string {
+	if member == "" {
+		return c.Message()
+	}
+	return c.Message() + " The member is " + member + "."
+}
+
+// RetryAfter is the value of the header Retry-After that an error of the code carries whoever writes it, ""
+// for none.
+func (c ErrorCode) RetryAfter() string {
+	if c == CodeProtectionUnavailable {
+		return "5"
+	}
+	return ""
 }
 
 // Headers set on every error raised by Pandokos.

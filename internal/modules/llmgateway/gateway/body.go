@@ -73,8 +73,14 @@ type streamBody struct {
 	strip    bool
 	tmp      []byte
 	pending  []byte
+	held     []byte // what pending is a part of, when it is not tmp or the caller's: owned by this body
 	err      error
 	bytes    int64
+
+	// Set for a protected call: the caller gets what the restorer says, and nothing else.
+	restorer family.StreamRestorer
+	provided int64 // bytes read from the provider
+	broken   bool  // the restorer cannot go on
 }
 
 func newStreamBody(h *Handler, st *reqState, resp *http.Response, r family.StreamReader, strip bool) *streamBody {
@@ -86,6 +92,9 @@ func newStreamBody(h *Handler, st *reqState, resp *http.Response, r family.Strea
 }
 
 func (b *streamBody) Read(p []byte) (int, error) {
+	if b.restorer != nil {
+		return b.restore(p)
+	}
 	if !b.strip {
 		return b.observe(p)
 	}
@@ -99,17 +108,17 @@ func (b *streamBody) Read(p []byte) (int, error) {
 			chunk := b.tmp[:n]
 			var out []byte
 			if b.h.soft(b.st, func() { out = b.reader.Filter(chunk) }) {
-				b.pending = out
+				b.hold(out)
 			} else {
-				b.pending = chunk
+				b.hold(chunk)
 			}
 		}
 		if err != nil {
 			b.err = err
 			b.trailers.end(err)
 			var rest []byte
-			if b.h.soft(b.st, func() { rest = b.reader.Flush() }) && len(rest) > 0 {
-				b.pending = append(b.pending[:len(b.pending):len(b.pending)], rest...)
+			if b.h.soft(b.st, func() { rest = b.reader.Flush() }) {
+				b.hold(rest)
 			}
 		}
 	}
@@ -117,6 +126,17 @@ func (b *streamBody) Read(p []byte) (int, error) {
 	b.pending = b.pending[n:]
 	b.bytes += int64(n)
 	return n, nil
+}
+
+// hold adds to what the caller is still to be given. A reader or a restorer returns bytes of its own buffers,
+// which its next call writes over: they are copied before that call is made.
+func (b *streamBody) hold(out []byte) {
+	if len(b.pending) == 0 {
+		b.held = b.held[:0]
+		b.pending = b.held
+	}
+	b.held = append(b.pending, out...)
+	b.pending = b.held
 }
 
 // observe forwards what the provider sent: one read into the caller's buffer, the same slice

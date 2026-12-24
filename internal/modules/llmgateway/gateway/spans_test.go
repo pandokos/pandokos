@@ -289,9 +289,23 @@ func TestSpans(t *testing.T) {
 		}
 	})
 
+	t.Run("a call of an account with a policy says how it was treated", func(t *testing.T) {
+		h := newHarness(t, func(o *gateway.Options) { o.Pseudonymizer = protecting() })
+		h.sendAuthed(t, route, chat("fake-basic", false))
+		server, client := endedSpans(t, h, 2)
+		note(server)
+		note(client)
+		if got := attrs(client)["pandokos.protection"].AsString(); got != string(gateway.ProtectionProtected) {
+			t.Errorf("the client span says %q", got)
+		}
+		if _, ok := attrs(server)["pandokos.protection"]; ok {
+			t.Error("the server span carries the attribute of the client span")
+		}
+	})
+
 	t.Run("the attributes are exactly gateway.SpanAttributes", func(t *testing.T) {
 		known := map[string]bool{}
-		for _, k := range append(append([]string(nil), serverAttrs...), clientAttrs...) {
+		for _, k := range append(append([]string{"pandokos.protection"}, serverAttrs...), clientAttrs...) {
 			known[k] = true
 		}
 		for _, k := range gateway.SpanAttributes {

@@ -747,7 +747,9 @@ func scenarios() []scenario {
 		return fixedAuth{p: p}
 	}
 	basic := func(t *testing.T, mutate func(*gateway.Options)) *harness { return newHarness(t, mutate) }
-	return []scenario{
+	return append(protectionScenarios(basic, func(t *testing.T, h *harness) captured {
+		return h.sendAuthed(t, route, chat("fake-basic", false))
+	}), []scenario{
 		{family.CodeUnauthenticated, func(t *testing.T) (captured, *harness) {
 			h := basic(t, nil)
 			return h.send(t, http.MethodPost, route, chat("fake-basic", false), http.Header{}), h
@@ -827,7 +829,7 @@ func scenarios() []scenario {
 			h := basic(t, func(o *gateway.Options) { o.Limits = lim })
 			return h.sendAuthed(t, route, chat("fake-basic", false)), h
 		}},
-	}
+	}...)
 }
 
 // TestErrorContract is T-439: each code of section 5.8 by its condition, with the status, both

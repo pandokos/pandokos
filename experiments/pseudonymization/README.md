@@ -37,6 +37,10 @@ real messages**, not even with the names replaced.
 | `models.py` | asks a language model the same questions with real names and with three shapes of token |
 | `models_api.py` | the same with tool calls, long histories and gender, through the providers' APIs; `wire.py` speaks their protocols |
 | `streams.py`, `streams/` | raw streams of answers with tokens, in three protocols, for the experiment on streams (X-5) |
+| `x5/` | the experiment on streams: a prototype of the rewriter that restores them, in Go, a module of its own (`cd x5 && go run . -streams ../streams`) |
+| `a0/audit/` | trial A0 of sprint 16.4: rows a second of the audit chain through a function called by the gateway role (`go test -tags a0 -run TestAuditRow -v`, with a test database) |
+| `a0/cold.py` | trial A0 of sprint 16.4: cold prompts, chat messages meanwhile and 30 turns at a running recognizer (`python3 cold.py prompts URL`, also `chat`, `turns`) |
+| `a0/sdk/` | trial A0 of sprint 16.4: the streams as the design restores them (`cd x5 && go run . -streams ../streams -emit DIR`), served by `server.py` and read by the official SDKs of Python (`read.py`), TypeScript (`read.mjs`) and Go (`go/`); `summary.py` counts |
 
 The test half has 1,362 names, 997 addresses and 1,000 structured values. The names include common words
 (Viola, Stella), foreign names, short forms, surnames alone or written first, lower case, capitals and typing
@@ -76,8 +80,8 @@ part has a `category` and no entity.
 | `structured-tuning.jsonl` | 6,000 | 1,000 values of each kind | writing the patterns |
 | `structured-negative-tuning.jsonl` | 1,500 | 150 texts of each category, none with a value | writing the patterns |
 | `structured-measure.jsonl` | 12,000 | 2,000 values of each kind: 1,700 in the writings of the tuning part, 300 in writings it does not have | the coverage |
-| `structured-negative.jsonl` | 3,000 | 300 texts of each category | the ceiling of false positives |
-| `structured-mistyped.jsonl` | 1,200 | 300 values of each kind that has a checksum, one character wrong | counted on its own, no threshold |
+| `structured-negative.jsonl` | 2,400 | 300 texts of each category but the two of a wrong tax code and a wrong IBAN | the ceiling of false positives |
+| `structured-mistyped.jsonl` | 4,600 | one character wrong: 2,000 tax codes and 2,000 IBANs (1,700 in the writings of the tuning part, 300 in the others), 300 cards and 300 VAT numbers | the coverage of the near misses (tax code, IBAN); card and VAT number counted, no threshold |
 
 **Whoever writes the patterns** opens the two tuning parts and nothing else of this corpus: not the other three
 files, their copies, `structured_holdout.py`, the function `measure_only` of the generator, or the list of its
@@ -103,6 +107,11 @@ In the second draw:
 - the measure part has new writings of its own, at least three for each kind, chosen without looking at the code of
   the patterns, beside those of the first draw that were not missed (the list at the end);
 - the mistyped part (seed 1634) and the two tuning seeds are the same as before.
+
+**Since O-8** (2026-12-24: a tax code or an Italian IBAN with one wrong character is protected) the negative and the
+mistyped parts are drawn again, once, with the seeds 1640 and 1641. The measure part and the tuning parts are the
+same bytes; the negative tuning part still holds its wrong tax codes and IBANs, which are now values. The criterion of
+the two new parts is under "O-8" below. The parts of the seeds 1638 and 1634 are in the history of the repository.
 
 ### The criterion
 
@@ -135,9 +144,12 @@ measured again on a new draw of the two measure parts, seeds 1635 and 1638, then
 was seen. After two repeats the maintainer decides: a stated lower figure, a narrower promise, or a higher ceiling
 with its reason. Every run is in §18, the failed ones too.
 
-**If O-8 is accepted later.** The texts of categories 6 and 9 that are an Italian tax code or IBAN with one wrong
-character become values to find. They are then drawn in the mistyped part and no longer in the negative one, with a
-new seed, and the mistyped part gets a threshold of its own. Until then it is counted and reported.
+**O-8**, accepted on 2026-12-24. The texts of categories 6 and 9, each an Italian tax code or IBAN with one wrong
+character, are values to find: they are in the mistyped part and no longer in the negative one. Written before the new
+parts were drawn: **the coverage of the mistyped tax codes and IBANs has the threshold of the well-written ones**
+(lower end of the interval at least 0.99, at most 11 misses in 2,000); the negative part has 2,400 texts and holds **at
+most 4 (0.2%)** with a finding for `email`, `tax_code`, `iban`, `card` and `vat`, **at most 90** for `phone`, whose
+numbers are in categories that stayed. Card and VAT number with a wrong check are counted, with no threshold.
 
 ### The tuning part after the first draw
 
@@ -186,6 +198,13 @@ The files of `corpus/`:
 01459f93d0526e6acc1a5487657d361f2e43312327eb68080ad5c62b94475181  structured-tuning.jsonl
 3e4779dcdb01913571db148d38a033e6773de255e410a90887d1f78b5c048d0f  structured-negative-tuning.jsonl
 33afbaa909517facc58f7d20b1f5b1af0e44a6997b642095e39f82cf0b41e46d  structured-measure.jsonl
+7f05b393639e88b78974046b6506cd51489cdcf4668655567666131c2f11a47d  structured-negative.jsonl
+f54c6cad7592b038a94156870a83d1f9dcc34ebf8782c038cbf110b2cc786e6b  structured-mistyped.jsonl
+```
+
+The negative and the mistyped parts of the seeds 1638 and 1634, on which draw 2 was measured:
+
+```
 911fbecb627cfd72222fd97d732e196f85eb83e26138c008edd5e6a46c8cdade  structured-negative.jsonl
 024331f62d52150286629d0f3e1e974eb75e2ac4dc5757aff8e4f1da2082fbc9  structured-mistyped.jsonl
 ```
@@ -211,6 +230,11 @@ Measured with each kind asked alone (the test `T-1979`; every run is in section 
 On the 3,000 negative texts of draw 2 a phone is found in 78 (ceiling 90) and no other kind finds anything (ceiling 6);
 no mistyped value is covered. After draw 2 one change for phones in long runs of digits was made, and the same files
 gave the same tables: a regression, not a third measure.
+
+**O-8** (2026-12-24, seeds 1640 and 1641, run once): mistyped tax codes 2,000 of 2,000 and IBANs 2,000 of 2,000, the 300
+of each in the unseen writings included; cards and VAT numbers with a wrong check 0 of 300 each. On the 2,400 negative
+texts a phone is found in 66 (ceiling 90), an IBAN in 1 (ceiling 4) and no other kind finds anything. The measure part
+gives what it gave.
 
 ### Dates of birth
 
@@ -317,6 +341,39 @@ answers: agrees in 17% on Haiku, 40% on Luna). Spent: $4.29 and $1.93, all trial
 **Streams** (`streams.py`, same day): 38 answers as they arrived; signatures and encrypted reasoning are replaced by letters `A`.
 A token comes in 1 to 5 pieces from Anthropic and 5 to 16 from OpenAI, and `<` often ends a piece. The protocol `responses` of
 OpenAI repeats the text in four places, which all have to be restored.
+
+**The stream rewriter (X-5)** (`x5/`, 2026-12-24, two cores, no network). The prototype restores a stream event by
+event: prose is searched piece by piece and only the end that can still become a token is held; the arguments of a tool,
+and any text that starts as JSON, are held until they end and restored as a document. The criterion: what a client reads
+of the restored stream is the same answer restored whole, at every cut. The whole answer is restored by code written
+apart, which reads a token with an expression and knows no pieces.
+
+| Check | Cases | Cuts | Result |
+|---|---|---|---|
+| the 38 recorded streams (958,516 bytes, 3,005 events, 47 texts and arguments, 276 tokens) | 38 | | pass |
+| the same, cut in two at every byte, and one byte at a time | 38 | 958,516 | pass |
+| written with `\u003c`, with every character as `\uXXXX`, with CRLF; cut at every byte | 114 | 2,532,687 | pass |
+| each of the 35 different texts cut in two at every character, in each protocol; then one character a piece | 34,491 | 1,441,851 | pass |
+| each text ended at every character, with the last events of the stream and without | 51,264 | | pass |
+| four texts at once (two choices, a text and two tool calls; four blocks; four items), pieces as recorded, 400 orders | 2,400 | 783,275 | pass |
+| the brackets of the tokens written as escapes inside the text, cut at every character | 33,072 | | pass |
+| values with a quote, a backslash, a new line, and values written as tokens | 25,632 | | pass |
+| random texts made of the parts of tokens, escapes and JSON, in random pieces, against the whole | 2,000,000 | | pass |
+| what is held; a megabyte of the worst texts | 44 | | pass |
+
+A cut at every byte is run so: the stream is restored event by event, and for every byte of every event a copy of the
+rewriter as it was before the event takes the event in two chunks; it must write the same bytes and be left in the same
+state. One cut in 257 is also run from the first byte to the last.
+
+- **What is held.** Prose: 27 bytes at most on the recordings, 42 on the random texts; the bound is one token. Arguments
+  are held whole: the longest recorded is 228 bytes.
+- **What changes.** 1,948 of 3,005 events: a piece of text, or in `responses` the number of the event. 18 events are
+  added, each to carry the end of a text before the event that closes it. An event with no text is byte for byte.
+- **Time.** A megabyte of plain text fed one byte at a time: 0.17 s. The worst text found (a bracket and 118 spaces,
+  again and again, a byte at a time): 9 to 10 s a megabyte, because the prototype reads the held end again at every piece. The
+  product keeps the state of the reading between pieces.
+- **Not covered**: tokens without brackets; documents inside strings and numbers written back as numbers (`jsontext`
+  has its own tests); a stream that is not valid SSE.
 
 **Recognizers**, test half, threshold 0.5, spans extended to whole words. A value counts only if fully covered.
 

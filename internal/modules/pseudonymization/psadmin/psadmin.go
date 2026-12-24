@@ -21,7 +21,6 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -30,11 +29,11 @@ const Owner = "pseudonymization"
 
 // gateSchema is the schema whose upgrade must be declared complete before the module is used: a worker of an
 // earlier release does not erase the module's rows with a tenant.
-const gateSchema = 40
+const gateSchema = 41
 
-// policyGateSchema is the schema whose upgrade must be declared complete before a policy or a binding is written: a
-// process of an earlier release does not apply them.
-const policyGateSchema = 41
+// PolicyGateSchema is the schema whose upgrade must be declared complete before a policy or a binding is written, or
+// arrives with the move of an organization: a process of an earlier release does not apply them.
+const PolicyGateSchema = 43
 
 // operationTimeout bounds one operation as a whole.
 const operationTimeout = 30 * time.Second
@@ -142,7 +141,7 @@ func runPolicy[T any](ctx context.Context, s *Server, operation, tenantText stri
 		if !write {
 			return nil
 		}
-		return s.gate(ctx, policyGateSchema, &s.policiesComplete)
+		return s.gate(ctx, PolicyGateSchema, &s.policiesComplete)
 	}, fn)
 }
 
@@ -240,18 +239,6 @@ const (
 	resourceScope    = "pseudonymization_scope"
 	resourceSettings = "pseudonymization_settings"
 )
-
-// nearOf says which labels make a near miss of a token: the reserved ones and those given.
-func nearOf(labels []string) func(string) bool {
-	own := map[string]bool{}
-	for _, l := range labels {
-		own[l] = true
-	}
-	return func(label string) bool {
-		_, reserved := token.Reserved(label)
-		return reserved || own[label]
-	}
-}
 
 // nonNil gives an empty list for none: a required list of an answer is never null.
 func nonNil[T any](list []T) []T {

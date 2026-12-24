@@ -81,6 +81,10 @@ The caller's own `model` string is stored only once it has resolved to a catalog
 | Column | Meaning |
 |---|---|
 | `limit_state` | `limited`: at least one rule matched and every matching limit was evaluated, whether the request was reserved against them or refused by one (429, or 409 `no_price`). `unlimited`: no rule of the platform, the tenant, the service account or the key matched the request for its provider and model. `unverified`: a matching limit could not be evaluated: the rules could not be read (503), or counters could not be loaded or reserved, so the request was refused (503) or, with `limits.on_store_failure: allow`, admitted without them. `not_evaluated`: the request ended before the limits were consulted (refused for its body, its model or a policy), or the gateway runs without a limiter. Empty (NULL): the row was written before sprint 5.3 ([limits guide](limits.md), section 15) |
+| `protection` | how the personal data of the call were treated: `none` (the account has no policy), `protected`, `exempt_account`, `exempt_model` or `refused` ([protected calls](protected-calls.md)); empty (NULL) for a request that ended before that step and for a record written by an earlier release |
+| `values_protected` | tokens written into the request; only of a protected call |
+| `tokens_restored`, `tokens_not_restored` | distinct tokens of the answer that were put back and that were left in it; only of a protected call |
+| `restoration_audited` | `false` when the audit row of a restoration could not be written (a stream already on its way), `true` when it was; empty when nothing was restored |
 
 **Estimated by Pandokos** (empty unless the source is `estimated`)
 
@@ -196,6 +200,9 @@ is dropped and counted; the request proceeds. The count is stored in `metadata_d
 not zero, returned in the response header `X-Pandokos-Metadata-Dropped` and logged as
 `metadata_dropped`; the count stops at 1000. Metadata is never forwarded to a provider, never logged, never put on a span,
 and no decision reads it.
+
+For an account with a policy of pseudonymization, a call that ends before it is protected records no metadata and
+counts it as dropped ([protected model calls](protected-calls.md#7-what-does-not-work)).
 
 **Metadata is stored exactly as sent.** It is the caller's to keep free of personal data and of
 content. Use opaque identifiers (an order number, a team code), not names, addresses or text.
@@ -490,7 +497,7 @@ Every usage record the ledger writer inserts is also an event, `io.pandokos.usag
 trigger of the table in the same statement: no record exists without its event, and none is produced for a
 record the writer skipped as a duplicate. The event holds the record's quantities by token category, the
 estimated cost with its status and currency, the price version, the principal and key IDs, the request and trace
-IDs, `limit_state` and the caller's metadata, and **no content**. Tenants receive them by webhook or pull them
+IDs, `limit_state` and the caller's metadata, and **no content**. The event does not carry the protection columns. Tenants receive them by webhook or pull them
 ([events guide](events.md), [event reference](../reference/events.md)); events are kept for `events.retention`,
 the ledger for `retention.usage_months`, so the ledger and its export stay the record. The event doubles the rows
 of a ledger batch: the cost is measured and written in the [events guide](events.md#11-the-cost-on-the-ledger).

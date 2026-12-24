@@ -103,7 +103,7 @@ func TestFamilies(t *testing.T) {
 				"openai/fake-basic":    testutil.TargetFor(up, "openai", "fake-basic"),
 			}),
 			Credentials: testutil.StaticCredentials(map[string]string{"openai": fixtures.CanaryProviderKey, "anthropic": fixtures.CanaryProviderKey}),
-			Egress:      testutil.TestGuard(t), Recorder: rec, Tracer: tp,
+			Egress:      testutil.TestGuard(t), Recorder: rec, Tracer: tp, Pseudonymizer: testutil.NoPseudonymizer{},
 		})
 		if err != nil {
 			t.Fatal(err)

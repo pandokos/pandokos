@@ -31,17 +31,18 @@ type check struct {
 	shape func(written string) bool
 	// sum says whether the key of a value passes the checksum; nil when the kind has none.
 	sum func(key string) bool
-	// decides says that a value with a wrong checksum is no finding.
-	decides bool
+	// near says whether a key with a wrong checksum is a finding all the same: its shape alone tells what it is, so
+	// that a value with one mistyped character is not left in clear. nil where the checksum decides.
+	near func(key string) bool
 }
 
 // checks has a row for each kind, in the order in which two kinds on one span of the same length are preferred.
 // Phones and e-mail addresses are cut by scans of their own, and VAT numbers can be announced by a word.
 var checks = [...]check{
-	{kind: canon.IBAN, shape: ibanShape, sum: IBANChecked, decides: true},
-	{kind: canon.TaxCode, shape: taxCodeShape, sum: TaxCodeChecked, decides: true},
-	{kind: canon.Card, shape: cardShape, sum: CardChecked, decides: true},
-	{kind: canon.VAT, shape: vatShape, sum: VATChecked, decides: true},
+	{kind: canon.IBAN, shape: ibanShape, sum: IBANChecked, near: italianIBAN},
+	{kind: canon.TaxCode, shape: taxCodeShape, sum: TaxCodeChecked, near: taxCodeShape},
+	{kind: canon.Card, shape: cardShape, sum: CardChecked},
+	{kind: canon.VAT, shape: vatShape, sum: VATChecked},
 	{kind: canon.Phone},
 	{kind: canon.Email},
 }
@@ -123,7 +124,7 @@ func candidates(text string, start, end int, kinds Kinds, work *int) []Match {
 				}
 				key := canon.Key(row.kind, canon.Normalized, written)
 				if row.sum(key) && (row.kind != canon.VAT || officeKnown(key) || vatAnnounced(f.groups[:first+from])) ||
-					!row.decides {
+					row.near != nil && row.near(key) {
 					add(from, to, row.kind)
 				}
 			}

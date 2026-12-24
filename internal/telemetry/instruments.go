@@ -66,6 +66,16 @@ const (
 	namePseudonymizationLockWait = "pandokos.pseudonymization.lock.wait"
 	namePseudonymizationRetained = "pandokos.pseudonymization.retention.entries"
 	namePseudonymizationFindings = "pandokos.pseudonymization.findings"
+
+	nameGatewayCalls        = "pandokos.pseudonymization.gateway.calls"
+	nameGatewayRefusals     = "pandokos.pseudonymization.gateway.refusals"
+	nameGatewayBegin        = "pandokos.pseudonymization.gateway.protect.duration"
+	nameGatewayValues       = "pandokos.pseudonymization.gateway.values"
+	nameGatewayTokens       = "pandokos.pseudonymization.gateway.tokens" //nolint:gosec // the name of an instrument
+	nameGatewayRecords      = "pandokos.pseudonymization.gateway.restoration_records"
+	nameGatewayCache        = "pandokos.pseudonymization.gateway.recognizer_cache"
+	nameGatewayHeld         = "pandokos.pseudonymization.gateway.held"
+	nameGatewayStreamErrors = "pandokos.pseudonymization.gateway.stream_errors"
 )
 
 // Attribute lists shared by several instruments.
@@ -205,6 +215,16 @@ var catalogue = []InstrumentSpec{
 	spec(namePseudonymizationLockWait, "H", "s", "The wait of a transaction for the lock of a scope of pseudonymization."),
 	spec(namePseudonymizationRetained, "C", "{entry}", "Entries of the vault of pseudonymization removed because no call used them."),
 	spec(namePseudonymizationFindings, "C", "{finding}", "What the stages of protect found in the calls that succeeded, what an allow list left and the ordinary words left, by stage.", AttrPseudonymizationStage),
+
+	spec(nameGatewayCalls, "C", "{request}", "Calls of the gateway that reached protection, by how they were treated.", AttrPseudonymizationState),
+	spec(nameGatewayRefusals, "C", "{request}", "Calls that protection refused, by code and reason.", AttrPseudonymizationCode, AttrPseudonymizationReason),
+	spec(nameGatewayBegin, "H", "s", "The time to decide how a call is treated and to protect its request."),
+	spec(nameGatewayValues, "C", "{token}", "Tokens written into the requests of protected calls."),
+	spec(nameGatewayTokens, "C", "{token}", "Distinct tokens of the answers of protected calls: put back or left.", AttrPseudonymizationToken),
+	spec(nameGatewayRecords, "C", "{row}", "Audit rows of restorations by result: written, failed.", resultAttr...),
+	spec(nameGatewayCache, "C", "{text}", "Texts of protected calls for the recognizer, by result: its answer was remembered (hit) or it was asked (miss).", resultAttr...),
+	spec(nameGatewayHeld, "H", "By", "The most bytes of documents that a protected stream held at once."),
+	spec(nameGatewayStreamErrors, "C", "{stream}", "Protected streams ended by an error event after they had begun."),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.
@@ -313,5 +333,7 @@ func views() []sdkmetric.View {
 		hist(nameRecognizerDuration, durationBounds),
 		hist(namePseudonymizationDuration, durationBounds),
 		hist(namePseudonymizationLockWait, storeBounds),
+		hist(nameGatewayBegin, durationBounds),
+		hist(nameGatewayHeld, tokenBounds),
 	}
 }

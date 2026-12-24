@@ -2,7 +2,8 @@
 
 The `pseudonymization` module replaces personal values in texts with tokens, such as `<NAME_1>` or `<PHONE_1>`, and puts
 the values back later, for a caller that may see them. A program sends its texts to the administration API, gets them
-back with tokens, sends those wherever it needs, and restores the answer. From release v0.7
+back with tokens, sends those wherever it needs, and restores the answer. The gateway does the same by itself for the
+model calls of an account with a [policy](#14-policies): see [protected model calls](protected-calls.md). From release v0.7
 ([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)).
 
 **Pseudonymized data is still personal data** (GDPR, article 4(5)). The module lowers the risk. It does not remove any
@@ -27,10 +28,10 @@ It does **not**:
   other alphabets are mostly missed. Dates of birth stay in clear. Also not found: a value written percent-encoded (in a
   web address, for example), a value with its label glued to it with no space or punctuation, and a name written
   together with an Arabic or Hebrew prefix;
-- **act on model calls.** The gateway does not pseudonymize. Your program calls the module before and after its own
-  call;
-- **hide anything from the installation.** The administration process reads and opens the vault and sends your texts
-  to the recognizer. Whoever runs Pandokos, its database and its key can read the values;
+- **act on model calls without a policy.** The gateway protects the calls of an account that has one
+  ([protected model calls](protected-calls.md)); the others pass as they are;
+- **hide anything from the installation.** The administration and gateway processes read and open the vault and send
+  your texts to the recognizer. Whoever runs Pandokos, its database and its key can read the values;
 - **separate your programs from one another.** A scope is not an access control. Every account of the tenant with the
   permission can name any scope;
 - **keep a text safe on its way.** Requests and answers hold the texts in clear: use TLS;
@@ -53,8 +54,10 @@ an empty one: every token is unknown. `describe`, `remove`, `erase` and `retire`
 
 ## 3. Setting it up
 
-- **The administration role does the work.** The twenty-one operations are part of the administration API, under
-  `/v1/tenants/{tenant}/pseudonymization`. The gateway role has no access to the vault.
+- **The administration role does the work of the direct API.** The twenty-one operations are part of the administration
+  API, under `/v1/tenants/{tenant}/pseudonymization`. The gateway role reads and writes the vault only to protect model
+  calls.
+- **For protected model calls** the gateway process needs the recognizer too, when a policy lists `name` or `address`.
 - **The recognizer** must be configured for the administration process to find names and addresses
   (`pseudonymization.recognizer.address`, [recognizer guide](recognizer.md)). With the Helm chart,
   `recognizer.enabled` adds the sidecar to the gateway and administration pods (never the worker), so the direct API has
@@ -312,6 +315,8 @@ The scope's `restore` says what comes back.
 
 Accents count: "Nicolò" and "Nicolo" are two values.
 
+A model call with no scope has no setting of its own to read: it restores as `normalized`, with similar words off.
+
 ## 6. Declared people
 
 A caller with records can declare the people of a scope (`register`). A declared name is then written as one token,
@@ -444,7 +449,13 @@ document cut in half are not guaranteed.
 Protecting is counted and not audited, apart from a similar word. `restore`, `register`, `remove`, `erase`, `retire`
 and the changes of configuration and settings write a row in the tenant's audit log, in the transaction of the change,
 with numbers and counts and never a value or a name of a scope. A restoration that cannot be recorded returns nothing.
-The retention job writes no audit row.
+
+A model call that restored tokens writes one row the same way (one for each 200 different tokens), with the request,
+the account, the scope, the operation and the tokens; a whole answer is not delivered without it, and a stream writes it
+at its end. A model call to an exempt model writes one row a day for each account and model, and is refused if it
+cannot. Protecting writes none. The actions are `pseudonymization.restore_gateway` (the restoration of a model call)
+and `pseudonymization.exempt_traffic` (the row of the day for an exempt model). The retention job writes no audit
+row.
 
 A restoration writes one audit row (several above 200 different tokens), and the rows of one tenant are written one
 after the other. In our measures a tenant that sustains 100 restorations a second is served in about 10 ms; the most
@@ -495,7 +506,7 @@ logged with their parameters, or in the detail of an error. On an installation t
 `log_parameter_max_length = 0` and `log_parameter_max_length_on_error = 0`. Once more: a scope name must not be personal
 data.
 
-The database growth is in the [database guide](database.md#33-migrations-0039-and-0040-the-vault-of-pseudonymization).
+The database growth is in the [database guide](database.md#33-migrations-0039-and-0041-the-vault-of-pseudonymization).
 
 ## 14. Policies
 
@@ -541,7 +552,9 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 | `patterns`, `terms`, `allow` | below | none |
 | `ordinary_words` | `second_sign`, `always` | `second_sign` |
 | `labels` | `en`, `it` | `en` |
-| `unreadable` | `refuse`, `allow`: what a call to a model does with an image or a file; used by the gateway later | `refuse` |
+| `unreadable` | `refuse`, `allow`: what a model call does with an image, a file or a part it cannot read | `refuse` |
+| `analyse` | `all`, `marked`: whether a model call is looked at whole or only in its [marked parts](protected-calls.md#8-protecting-only-what-you-mark); the direct API does not read it | `all` |
+| `scope_required` | `true` or `false`: whether a model call must name a scope; `false` is for programs whose calls must store nothing, and needs `weaken` | `true` |
 | `exempt_models` | models as `provider/name` | none |
 
 ### The kinds
@@ -550,16 +563,18 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 |---|---|
 | `email` | a local part, `@`, a domain whose last label has 2 to 24 letters; text glued after the domain stays, and a last label that runs into a digit is taken whole. The local part has letters, digits and `. _ % + -`, and an apostrophe after `d`, `dell`, `dall`, `l`, `m`, `n`, `o`, `sant`, `de`, `degl` or `dagl` (`d'angelo`). A known or allowed address after such a piece, or before digits glued to its domain, keeps its own token or stays. No checksum |
 | `phone` | 6 to 15 digits, an optional `+`, with the Italian numbering rules (with `+39` or `0039`: 9 or 10 digits that start with `3`, 6 to 11 that start with `0`, 6 to 10 that start with `8`; another prefix: 8 to 15 digits); or any such number after "tel", "cell", "telefono", "cellulare", "fax", "numero", "whatsapp" or "chiamare al" (at most five characters of space or punctuation between). Dates, times and amounts are not phones by their shape |
-| `tax_code` | the 16 characters of the Italian code, also in its four groups, with a right check character |
-| `iban` | country, check and account, in groups or not, with a right remainder and, for the countries listed, the right length |
+| `tax_code` | the 16 characters of the Italian code, also in its four groups; the check character need not be right |
+| `iban` | country, check and account, in groups or not, with a right remainder and, for the countries listed, the right length. An Italian one (`IT`, two digits, a letter, ten digits, twelve letters or digits) is found also with a wrong remainder |
 | `card` | 13 to 19 digits with a right Luhn digit and the first digits and length of a card network |
 | `vat` | 11 digits, with or without `IT`, with a right check digit and a tax office code; or a right check digit after "p.iva", "partita iva", "p. iva", "vat" or "c.f." |
 | `name`, `address` | by the recognizer. `address needs name`: a policy with `address` and without `name` is refused, because the recognizer labels about one word in six of an address as a name. With `name` alone, towns that the rules take for names are still replaced, and so is a name that stands in an address (see below) |
 
 On a corpus of invented texts, asked alone, each of the six structured kinds covered 2000 of 2000 values (95% interval
-0.99808 to 1.00000), and 300 of 300 in writings the patterns had not seen. Of 3000 texts with no value, a phone was
-found in 78 of 3000, mostly order numbers and numbers with a wrong VAT check, and no other kind found anything. The
-figures show that well-formed values in those writings are found, not what an installation will see
+0.99808 to 1.00000), and 300 of 300 in writings the patterns had not seen. A tax code and an Italian IBAN with one
+wrong character were covered 2000 of 2000 times each; a card or VAT number with one, 0 of 300. The texts with no value
+were first 3000, with a phone found in 78 of 3000. Since a mistyped tax code or Italian IBAN is a value, they are 2400:
+a phone was found in 66, mostly order numbers and numbers with a wrong VAT check, an IBAN in 1, and no other kind found
+anything. The figures show that values in those writings are found, not what an installation will see
 ([ADR 0104](../adr/0104-detection-policies-and-refusal.md)).
 
 Two values glued by a sign, such as an IBAN and an e-mail address with a dot between them, may become **one token**.
@@ -567,8 +582,11 @@ A declared address glued to an IBAN has then no token of its own.
 
 What is not found, in plain words:
 
-- a value with a **wrong check**: a tax code or an IBAN with one mistyped character stays in clear (open point O-8,
-  waiting for the maintainer);
+- a **card or VAT number with a wrong check**, and an **IBAN of another country** with a wrong check: they stay in
+  clear. A tax code or an Italian IBAN with one mistyped character is protected (O-8): it gets a token of its kind,
+  is restored as it was written, and is not the same value as the right one;
+- a tax code or an Italian IBAN with a **missing or an added character**, or with a character of the wrong sort in its
+  place, such as a letter among the digits of an IBAN's bank code;
 - a tax code whose **seven** digit places all hold letters, which happens to a code issued again many times;
 - tax identifiers, phones and postcodes of **other countries** (IBANs of every country are found; use an expression);
 - **the first letter of a name after a backslash can stay in clear**. In `corp\nqzx`, `\n` can be read as an escape or
@@ -640,7 +658,7 @@ their place alone. **An allow value that is a person's name leaves that person i
 
 `ordinary_words: always` replaces a known name that is also an ordinary word without a second sign. `labels` chooses the
 words a model sees (`<NAME_1>` or `<NOME_1>`); changing it starts a provider's prompt cache again, once, and both
-languages are read back. `unreadable` is stored for the gateway.
+languages are read back. `unreadable`, `analyse` and `scope_required` apply to model calls.
 
 An **exempt account** gets what the direct API gives without a policy. Whoever can issue keys of an exempt account, or of one bound
 to a weaker policy, gets that protection without the permission to weaken: this is accepted, and the guard is on who
@@ -661,6 +679,8 @@ it answers `403 weakening_refused`, with the words below, and nothing is written
 | `allow` | there is a new allow value |
 | `ordinary_words` | `always` becomes `second_sign` |
 | `unreadable` | `refuse` becomes `allow` |
+| `analyse` | `all` becomes `marked` |
+| `scope_required` | `true` becomes `false`, or a new policy is made with `false` |
 | `exempt_models` | a new model is exempt |
 | `content_unknown` | a content was lost or cannot be opened, so nothing can be compared |
 

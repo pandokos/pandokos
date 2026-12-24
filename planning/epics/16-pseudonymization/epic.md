@@ -18,8 +18,9 @@ the only two operations; no part of a request has rules of its own. If protectio
 call is refused and nothing is forwarded. For every other account nothing changes.
 
 Tokens belong to a **scope** chosen by the caller, for example a contact: inside it a value keeps its token from one
-call to the next, and erasing the scope erases the person. Without a scope, tokens live for one call and nothing is
-stored. A direct API gives the same two operations to programs that keep or move the data themselves.
+call to the next, and erasing the scope erases the person. A call of a protected account names a scope: without one it
+is refused, unless its policy says `scope_required: false`, for callers that want calls that store nothing (tokens then
+live for one call). A direct API gives the same two operations to programs that keep or move the data themselves.
 
 What to protect is the responsibility of the caller: Pandokos offers the service and is an intermediary. Pseudonymized
 data is still personal data (GDPR, article 4(5)): the module lowers the risk, it does not remove the obligations.
@@ -169,7 +170,7 @@ Exit for the epic: the acceptance criteria of R7 in the requirements.
 |---|---|
 | Dates of birth stay in clear. The first integrator tests sending the age instead; a pattern after words such as "nato il" is possible | answered by 16.3: no kind; the guide gives the expression with its measured figures (O-4). To be looked at again after that test |
 | Whether every restoration is audited, given the lock on the tenant's audit log | a measurement in 16.2 |
-| Where a stream reports the tokens it did not restore | the design of 16.4 |
+| Where a stream reports the tokens it did not restore | decided in the design of 16.4, §6.12: a member of the last event, only when there is something to say |
 | In what form the tenant's export carries the vault's values | the design of 16.5 |
 
 ## Risks

@@ -13,7 +13,7 @@ import (
 )
 
 const appliedPolicy = `-- name: AppliedPolicy :one
-SELECT (b.service_account_id IS NOT NULL)::boolean AS bound, coalesce(b.exempt, false)::boolean AS exempt, p.tenant_id, p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models, p.patterns, p.terms, p.allowed, p.key_version, p.sealed, p.content_lost, p.version, p.created_at, p.updated_at
+SELECT (b.service_account_id IS NOT NULL)::boolean AS bound, coalesce(b.exempt, false)::boolean AS exempt, p.tenant_id, p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models, p.patterns, p.terms, p.allowed, p.key_version, p.sealed, p.content_lost, p.version, p.created_at, p.updated_at, p."analyse", p.scope_required
   FROM (SELECT $1::uuid AS account) a
   LEFT JOIN pandokos.pseudonymization_binding b ON b.service_account_id = a.account
   LEFT JOIN pandokos.pseudonymization_policy p
@@ -42,6 +42,8 @@ type AppliedPolicyRow struct {
 	Version       *int64
 	CreatedAt     *time.Time
 	UpdatedAt     *time.Time
+	Analyse       *string
+	ScopeRequired *bool
 }
 
 // The policy of an account in one statement: its binding, the policy it names or the default, and why.
@@ -70,6 +72,8 @@ func (q *Queries) AppliedPolicy(ctx context.Context, account pgtype.UUID) (Appli
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Analyse,
+		&i.ScopeRequired,
 	)
 	return i, err
 }
@@ -120,7 +124,7 @@ func (q *Queries) GetBinding(ctx context.Context, account pgtype.UUID) (GetBindi
 }
 
 const getPolicy = `-- name: GetPolicy :one
-SELECT p.tenant_id, p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models, p.patterns, p.terms, p.allowed, p.key_version, p.sealed, p.content_lost, p.version, p.created_at, p.updated_at,
+SELECT p.tenant_id, p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models, p.patterns, p.terms, p.allowed, p.key_version, p.sealed, p.content_lost, p.version, p.created_at, p.updated_at, p."analyse", p.scope_required,
        (SELECT count(*) FROM pandokos.pseudonymization_binding b WHERE b.policy_id = p.id)::integer AS bound_accounts
   FROM pandokos.pseudonymization_policy p WHERE p.name = $1::text
 `
@@ -153,6 +157,8 @@ func (q *Queries) GetPolicy(ctx context.Context, name string) (GetPolicyRow, err
 		&i.PandokosPseudonymizationPolicy.Version,
 		&i.PandokosPseudonymizationPolicy.CreatedAt,
 		&i.PandokosPseudonymizationPolicy.UpdatedAt,
+		&i.PandokosPseudonymizationPolicy.Analyse,
+		&i.PandokosPseudonymizationPolicy.ScopeRequired,
 		&i.BoundAccounts,
 	)
 	return i, err
@@ -177,11 +183,11 @@ func (q *Queries) GetSealed(ctx context.Context, id pgtype.UUID) (GetSealedRow, 
 
 const insertPolicy = `-- name: InsertPolicy :one
 INSERT INTO pandokos.pseudonymization_policy (tenant_id, id, name, description, is_default, kinds, ordinary_words,
-       labels, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed)
+       labels, unreadable, exempt_models, "analyse", scope_required, patterns, terms, allowed, key_version, sealed)
 VALUES ($1, $2, $3::text, $4::text, $5,
        $6::text[], $7::text, $8::text, $9::text,
-       $10::text[], $11, $12, $13,
-       $14, $15)
+       $10::text[], $11::text, $12, $13, $14, $15,
+       $16, $17)
 RETURNING version
 `
 
@@ -196,6 +202,8 @@ type InsertPolicyParams struct {
 	Labels        string
 	Unreadable    string
 	ExemptModels  []string
+	Analysis      string
+	ScopeRequired bool
 	Patterns      int32
 	Terms         int32
 	Allowed       int32
@@ -215,6 +223,8 @@ func (q *Queries) InsertPolicy(ctx context.Context, arg InsertPolicyParams) (int
 		arg.Labels,
 		arg.Unreadable,
 		arg.ExemptModels,
+		arg.Analysis,
+		arg.ScopeRequired,
 		arg.Patterns,
 		arg.Terms,
 		arg.Allowed,
@@ -274,7 +284,7 @@ func (q *Queries) ListBindings(ctx context.Context, arg ListBindingsParams) ([]L
 
 const listPolicies = `-- name: ListPolicies :many
 SELECT p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models,
-       p.patterns, p.terms, p.allowed, p.content_lost, p.version, p.created_at, p.updated_at,
+       p."analyse", p.scope_required, p.patterns, p.terms, p.allowed, p.content_lost, p.version, p.created_at, p.updated_at,
        (SELECT count(*) FROM pandokos.pseudonymization_binding b WHERE b.policy_id = p.id)::integer AS bound_accounts
   FROM pandokos.pseudonymization_policy p ORDER BY p.name COLLATE "C"
 `
@@ -289,6 +299,8 @@ type ListPoliciesRow struct {
 	Labels        string
 	Unreadable    string
 	ExemptModels  []string
+	Analyse       string
+	ScopeRequired bool
 	Patterns      int32
 	Terms         int32
 	Allowed       int32
@@ -319,6 +331,8 @@ func (q *Queries) ListPolicies(ctx context.Context) ([]ListPoliciesRow, error) {
 			&i.Labels,
 			&i.Unreadable,
 			&i.ExemptModels,
+			&i.Analyse,
+			&i.ScopeRequired,
 			&i.Patterns,
 			&i.Terms,
 			&i.Allowed,
@@ -358,10 +372,11 @@ UPDATE pandokos.pseudonymization_policy
    SET description = $1::text, is_default = $2, kinds = $3::text[],
        ordinary_words = $4::text, labels = $5::text,
        unreadable = $6::text, exempt_models = $7::text[],
-       patterns = $8, terms = $9, allowed = $10,
-       key_version = $11, sealed = $12, content_lost = false,
+       "analyse" = $8::text, scope_required = $9,
+       patterns = $10, terms = $11, allowed = $12,
+       key_version = $13, sealed = $14, content_lost = false,
        version = version + 1, updated_at = now()
- WHERE id = $13
+ WHERE id = $15
 RETURNING version
 `
 
@@ -373,6 +388,8 @@ type UpdatePolicyParams struct {
 	Labels        string
 	Unreadable    string
 	ExemptModels  []string
+	Analysis      string
+	ScopeRequired bool
 	Patterns      int32
 	Terms         int32
 	Allowed       int32
@@ -390,6 +407,8 @@ func (q *Queries) UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) (int
 		arg.Labels,
 		arg.Unreadable,
 		arg.ExemptModels,
+		arg.Analysis,
+		arg.ScopeRequired,
 		arg.Patterns,
 		arg.Terms,
 		arg.Allowed,

@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -33,7 +34,7 @@ type lookup struct {
 
 // look reads the tokens of the views against the entries the scope holds.
 func look(views []jsontext.View, meta psstore.Meta, held map[scope.Ref]scope.Shown) lookup {
-	l := lookup{meta: meta, near: nearOf(meta.Labels)}
+	l := lookup{meta: meta, near: token.NearOf(meta.Labels)}
 	_, l.report = scope.Restore(views, held, l.near)
 	l.words, l.left = scope.Tally(views, held, l.near)
 	return l
@@ -46,7 +47,7 @@ func (s *Server) RestoreTexts(ctx context.Context, in adminapi.RestoreTextsInput
 		if err != nil {
 			return nil, err
 		}
-		refs, _ := scope.Refs(views, nearOf(nil))
+		refs, _ := scope.Refs(views, token.NearOf(nil))
 		var l lookup
 		var refusedTexts []adminapi.FieldError
 		meta, shown, err := s.o.Store.Restore(ctx, t, in.Body.Scope, refs,
@@ -77,7 +78,7 @@ func (s *Server) RestoreTexts(ctx context.Context, in adminapi.RestoreTextsInput
 			s.countTokens(0, l.report) // nothing was restored
 			return nil, refusal(http.StatusConflict, adminapi.ProblemCodeTokensNotRestored, refusedTexts...)
 		}
-		repl, rep := scope.Restore(views, shown, nearOf(meta.Labels))
+		repl, rep := scope.Restore(views, shown, token.NearOf(meta.Labels))
 		texts, err := rewrite(views, repl)
 		if err != nil {
 			return nil, err
@@ -134,7 +135,7 @@ func (s *Server) CheckTexts(ctx context.Context, in adminapi.CheckTextsInput) (*
 		if err != nil {
 			return nil, err
 		}
-		refs, _ := scope.Refs(views, nearOf(nil))
+		refs, _ := scope.Refs(views, token.NearOf(nil))
 		meta, held, err := s.o.Store.Check(ctx, t, in.Body.Scope, refs)
 		if err != nil {
 			return nil, err

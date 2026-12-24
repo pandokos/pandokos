@@ -391,6 +391,10 @@ func TestOrganizationImportWorks(t *testing.T) {
 	dst.w.Provider.Accept(credentials...)
 	for _, tn := range org.Tenants {
 		dst.w.DB.SuperExecReplica(t, "restrictions", `DELETE FROM pandokos.tenant_model_restriction WHERE tenant_id = $1::uuid`, tn.ID)
+		// The content of the seeded policy is a placeholder that does not open, and a call under it would be refused.
+		for _, table := range []string{"pseudonymization_binding", "pseudonymization_policy"} {
+			dst.w.DB.SuperExecReplica(t, "policies", `DELETE FROM pandokos.`+table+` WHERE tenant_id = $1::uuid`, tn.ID)
+		}
 	}
 	dst.w.CLI(dst.w.Inst.PlatformKey, "organization", "reactivate", "--reason", "T-1602", org.Name)
 	for _, tn := range org.Tenants {
