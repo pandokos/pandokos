@@ -29,9 +29,16 @@ func Allowed(raw string, private []string) bool {
 	if err != nil || u.RawQuery != "" || u.ForceQuery {
 		return false
 	}
+	// A client maps a host in other than ASCII to another one, which can be of this machine: none is taken.
+	if strings.ContainsFunc(u.Hostname(), func(r rune) bool { return r > 0x7f }) {
+		return false
+	}
 	host := name(u.Hostname())
-	// The check of the address above reads an address only in its full form, and a name with a dot at its end not
-	// at all: both are decided here on the host without the dot.
+	if host == "" {
+		return false
+	}
+	// The check of the address above reads an address only in its full form, and a name with dots at its end not
+	// at all: both are decided here on the host without them.
 	if a, err := netip.ParseAddr(host); err == nil {
 		c := egress.Classify(a.Unmap().WithZone(""))
 		return c != egress.AddrForbidden && (c != egress.AddrPrivate || listed(host, private))
@@ -43,8 +50,8 @@ func Allowed(raw string, private []string) bool {
 	return (host != "localhost" && !strings.HasSuffix(host, ".localhost")) || listed(host, private)
 }
 
-// name is the host in lower case, without the dot that may end it.
-func name(host string) string { return strings.ToLower(strings.TrimSuffix(host, ".")) }
+// name is the host in lower case, without the dots that may end it.
+func name(host string) string { return strings.ToLower(strings.TrimRight(host, ".")) }
 
 // numeric says whether the last label of a host is a number, decimal or hexadecimal.
 func numeric(label string) bool {

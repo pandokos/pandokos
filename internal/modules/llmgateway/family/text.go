@@ -23,8 +23,8 @@ type Text struct {
 	Value string // as the body holds it, JSON-decoded
 	Kind  TextKind
 	Role  string // of the message that holds it, "" where the body says none
-	// NotExported says that the text is not copied out of the installation: reasoning, a file name, or something
-	// of a tool server or of a tool the provider runs. It is protected as any other.
+	// NotExported says that the text is not copied out of the installation: reasoning, a file name, something of a
+	// tool server or of a tool the provider runs, or a member the table does not know. It is protected as any other.
 	NotExported bool
 
 	start, end int  // where it is in the body
@@ -563,7 +563,13 @@ func (w *walker) object(n *node, rows Members) {
 		}
 	}
 	for i := range n.members {
-		w.walk(&n.members[i].value, rows[n.members[i].key])
+		row, known := rows[n.members[i].key]
+		// A member that the rows of an object do not know may hold anything: it is text and is not exported. With no
+		// rows at all the object is of a value declared open, or already apart.
+		outer := w.private
+		w.private = outer || rows != nil && !known
+		w.walk(&n.members[i].value, row)
+		w.private = outer
 	}
 	w.role = outer
 }

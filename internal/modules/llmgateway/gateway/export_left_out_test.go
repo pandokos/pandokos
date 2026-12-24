@@ -12,20 +12,21 @@ import (
 // text, and are not copied. Every text of these bodies says whether it is exported: kept-N is, gone-N is not.
 func TestExportLeavesOutOfTheHistory(t *testing.T) {
 	bodies := map[string]string{
-		"chat": `{"model":"m-1","messages":[
-			{"role":"assistant","content":"kept-1","reasoning_content":"gone-1","reasoning":"gone-2",
+		"chat": `{"model":"m-1","said_at_root":"gone-9","models":[{"of_a_model":"kept-5"}],"messages":[
+			{"role":"assistant","content":"kept-1","reasoning_text":"gone-10","thinking":"gone-11",
+			 "provider_specific_fields":{"thought":"gone-12","more":[{"deep":"gone-13"}]},"reasoning_content":"gone-1","reasoning":"gone-2",
 			 "reasoning_details":[{"type":"reasoning.text","text":"gone-3"}],"thinking_blocks":[{"thinking":"gone-4"}],
 			 "annotations":[{"type":"url_citation","url_citation":{"url":"gone-5","title":"gone-6"}}],
 			 "tool_calls":[{"id":"c","type":"function","function":{"name":"f","arguments":"{\"a\":\"kept-2\"}"}}]},
 			{"role":"tool","tool_call_id":"c","content":"kept-3"},
-			{"role":"user","content":[{"type":"text","text":"kept-4"},{"type":"file","file":{"file_id":"f","filename":"gone-7"}},
+			{"role":"user","content":[{"type":"text","text":"kept-4","note":"gone-14"},{"type":"file","file":{"file_id":"f","filename":"gone-7"}},
 			 {"type":"thinking","thinking":"gone-8"}]}]}`,
-		"responses": `{"model":"m-1","instructions":"kept-1","input":[
+		"responses": `{"model":"m-1","said_at_root":"gone-25","instructions":"kept-1","input":[
 			{"type":"message","role":"user","content":[{"type":"input_text","text":"kept-2"},
 			 {"type":"input_file","file_id":"f","filename":"gone-1"}]},
 			{"type":"message","role":"assistant","content":[{"type":"output_text","text":"kept-3","annotations":[
 			 {"type":"file_citation","file_id":"f","filename":"gone-2"},{"type":"url_citation","url":"gone-3","title":"gone-4"}]}]},
-			{"type":"function_call","call_id":"c","name":"f","arguments":"{\"a\":\"kept-4\"}"},
+			{"type":"function_call","call_id":"c","name":"f","arguments":"{\"a\":\"kept-4\"}","thought":"gone-26"},
 			{"type":"function_call_output","call_id":"c","output":[{"type":"input_text","text":"kept-5"},
 			 {"type":"input_file","file_id":"f","filename":"gone-5"}]},
 			{"type":"custom_tool_call","call_id":"d","name":"g","input":"kept-6"},
@@ -41,9 +42,9 @@ func TestExportLeavesOutOfTheHistory(t *testing.T) {
 			{"type":"program","code":"gone-21","fingerprint":"p"},{"type":"program_output","result":"gone-22"},
 			{"type":"reasoning","summary":[{"type":"summary_text","text":"gone-23"}]},
 			{"type":"never_heard_of","said":"gone-24"}]}`,
-		"messages": `{"model":"m-1","max_tokens":9,"system":"kept-1","messages":[{"role":"assistant","content":[
+		"messages": `{"model":"m-1","said_at_root":"gone-14","max_tokens":9,"system":"kept-1","messages":[{"role":"assistant","content":[
 			{"type":"thinking","thinking":"gone-1"},
-			{"type":"text","text":"kept-2","citations":[{"type":"web_search_result_location","cited_text":"gone-2","url":"gone-3","title":"gone-4"}]},
+			{"type":"text","thought":"gone-15","text":"kept-2","citations":[{"type":"web_search_result_location","cited_text":"gone-2","url":"gone-3","title":"gone-4"}]},
 			{"type":"tool_use","id":"t","name":"f","input":{"a":"kept-3"}},
 			{"type":"server_tool_use","id":"s","name":"web_search","input":{"query":"gone-5"}},
 			{"type":"web_search_tool_result","tool_use_id":"s","content":[{"type":"web_search_result","url":"gone-6","title":"gone-7"}]},

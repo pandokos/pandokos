@@ -2,6 +2,7 @@ package openai
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -123,5 +124,20 @@ func TestEveryTextRowIsDecided(t *testing.T) {
 		if !slices.Equal(got, rows) {
 			t.Errorf("%s: the places of text are\n%s", op, strings.Join(got, "\n"))
 		}
+	}
+}
+
+// A member that a table does not know is protected as text and not exported.
+func TestUnknownMemberIsProtectedAndNotExported(t *testing.T) {
+	read, err := requestTables[OperationChatCompletions].Read([]byte(`{"messages":[{"role":"user","content":"a","thought":{"of":["b"]}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, x := range read.Texts {
+		got = append(got, x.Value+" "+strconv.FormatBool(x.NotExported))
+	}
+	if want := []string{"a false", "b true"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
 	}
 }

@@ -277,7 +277,7 @@ Never sent:
 - in the history, what belongs to tool servers and to the provider's own tools: `mcp_*` blocks and items,
   `server_tool_use` and the results of server tools, the search, file search, code interpreter, image generation, tool
   search, program, video and `shell` items, `browser_state`, and citations and annotations;
-- a part of a type that the gateway does not know.
+- a part of a type, and a member of a request, that the gateway does not know.
 
 The calls and results of the tools you run (`function`, `custom`, `tool_use` and `tool_result`, `computer`,
 `apply_patch`) are sent. Tokens are not personal values, but the export is not free of them: what a
