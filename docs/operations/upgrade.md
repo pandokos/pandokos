@@ -381,7 +381,7 @@ With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-re
    complete` (schema 43); until then they answer `409 upgrade_pending`, so while a gateway that does not know the
    protection can still run, no account can be bound and no call can be served in clear by an old replica. An import of
    an organization with policies or bindings is refused unless the destination has a completed upgrade at schema 43 or
-   later. **A door that opens one way:** after the first binding, a binary older than v0.7 must not serve traffic for that
+   later, and one with a vault unless it has one at schema 41 or later. **A door that opens one way:** after the first binding, a binary older than v0.7 must not serve traffic for that
    deployment: it would forward a bound account in clear. A rollback after `upgrade complete` is not supported, as for
    every gated schema.
 

@@ -113,27 +113,37 @@ func movePart() move.Part {
 		Preflight:          preflight, CheckSecrets: psstore.CheckSecrets}
 }
 
-// preflight refuses a bundle that holds a policy or a binding for a cell in which a process of an earlier release,
-// which would not apply them, may still run.
+// preflight refuses a bundle for a cell in which a process of an earlier release may still run: with a vault, whose
+// rows its worker would not delete with their tenant, and with a policy or a binding, which it would not apply.
 func preflight(_ context.Context, p *move.Preflight) error {
-	rows := 0
-	for _, table := range []string{"pseudonymization_policy", "pseudonymization_binding"} {
-		n, err := p.TenantRows(table)
+	for _, g := range []struct {
+		holds  string
+		tables []string
+		schema int
+	}{
+		{"a vault", []string{"pseudonymization_settings", "pseudonymization_scope", "pseudonymization_counter",
+			"pseudonymization_entry", "pseudonymization_person", "pseudonymization_person_entry"}, psadmin.GateSchema},
+		{"policies or bindings", []string{"pseudonymization_policy", "pseudonymization_binding"}, psadmin.PolicyGateSchema},
+	} {
+		rows := 0
+		for _, table := range g.tables {
+			n, err := p.TenantRows(table)
+			if err != nil {
+				return err
+			}
+			rows += n
+		}
+		if rows == 0 {
+			continue
+		}
+		upgraded, err := p.UpgradedTo(g.schema)
 		if err != nil {
 			return err
 		}
-		rows += n
-	}
-	if rows == 0 {
-		return nil
-	}
-	upgraded, err := p.UpgradedTo(psadmin.PolicyGateSchema)
-	if err != nil {
-		return err
-	}
-	if !upgraded {
-		p.Refuse("the organization holds policies or bindings of pseudonymization: the upgrade of this cell must be complete at schema %d or later",
-			psadmin.PolicyGateSchema)
+		if !upgraded {
+			p.Refuse("the organization holds %s of pseudonymization: the upgrade of this cell must be complete at schema %d or later",
+				g.holds, g.schema)
+		}
 	}
 	return nil
 }
