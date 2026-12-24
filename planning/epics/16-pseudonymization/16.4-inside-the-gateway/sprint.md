@@ -1019,6 +1019,13 @@ Decided:
 | O-27 | A single number, and a lowercase member name, that the tables do not hold | forwarded as written: accepted limits (§6.4) |
 | O-28 | `models` and `fallbacks` of the OpenAI family; a `thread` of another type than `new` and `continue` | they set `Fallbacks`; unreadable |
 | O-29 | The name of a participant | searched, never replaced, and the refusal names the member (§6.4). Members that accept any string are replaced |
+| O-30 | When a call is exported (16.4b) | protected, and the provider answered or the call timed out; `embeddings` and `count_tokens` export the request only; the answer is taken before restoring, up to 1 MiB |
+| O-31 | The shape of the export | a span `<operation> <model>` with `gen_ai.*` attributes, events `pandokos.request` and `pandokos.response` whose texts are in the message shape of the GenAI conventions; protobuf over HTTP |
+| O-32 | The settings in the API | flat members `export_enabled`, `export_endpoint`, `export_headers`, `export_headers_set`, `organization_export_endpoint`; the declarative document holds `enabled` and `endpoint` only, left out means unchanged; no declarative member for the organization; the tenant export holds no header |
+| O-33 | The destination of an organization | its own resource, permission `organization_pseudonymization:manage`; a tenant with no address of its own uses it, with its headers; each tenant turns the export on |
+| O-34 | Headers and addresses | a stored header never follows a changed address; the address is a base, `/v1/traces` appended unless it ends with it; no user info, query or fragment |
+| O-35 | Private addresses | the hosts of `events.webhook.private_hosts`, at the write and at every connection, by one rule (`pseudonymization/destination`); `localhost` only if listed |
+| O-36 | The bounds of the exporter | queue 16 MiB a process and 2 MiB a tenant, one worker, 10 s for one export, 30 s of rest after a failure, no retry, redirects not followed |
 | O-30 | How a stream restorer is told the tokens left, and how the gateway numbers the error event | `Report` takes a function, asked when the event is written (a count given before a chunk misses what the chunk restores); `Sequence()` on `StreamRestorer` |
 | O-31 | A `responses` stream that ends with `response.incomplete` or `response.failed` | carries the member of §6.12 as `response.completed` does |
 | O-32 | The bound of an event of a restored stream (§6.10 and §6.11 differed) | 16 MiB |

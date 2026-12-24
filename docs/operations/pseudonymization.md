@@ -293,15 +293,17 @@ A scope answer never holds a value. A retired scope has `retired_into`; an erase
 {"default_restore": "normalized", "default_similar_words": false, "export_enabled": false, "export_headers_set": false, "unused_retention_days": 365}
 ```
 
-The settings also hold the export of the text of protected calls over OTLP/HTTP. It is off until written on:
+The settings also hold the [export of the text of protected calls](protected-calls.md#10-the-export-of-the-text) over
+OTLP/HTTP. It is off until written on:
 
 ```text
 {"export_enabled": true, "export_endpoint": "https://collector.example.com",
  "export_headers": {"Authorization": "..."}}
 ```
 
-`export_endpoint` is the base address of the collector (`/v1/traces` is appended): `https` on a public address, or
-on a host of `events.webhook.private_hosts`, with no user info, query or fragment. The headers are secrets: sealed
+`export_endpoint` is the base address of the collector (`/v1/traces` is appended, unless the path already ends with
+it): `https` on a public address, or a host of `events.webhook.private_hosts`, for which `http` is allowed too; with
+no user info, query or fragment. The headers are secrets: sealed
 under the tenant's key, never returned (`export_headers_set` says whether some are stored), never in a log, an audit
 row or a declarative document. A stored header never follows to another address: give the headers again with the new
 address, or `{}` for none. An empty address removes the destination and its headers. An organization can set one

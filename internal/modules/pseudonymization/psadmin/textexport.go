@@ -16,8 +16,8 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/destination"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/destination"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 )
 
