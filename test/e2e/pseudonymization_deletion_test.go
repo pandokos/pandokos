@@ -44,7 +44,8 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 		p.db.SeedExemptDay(t, v.TenantID, v.Exempt)
 	}
 
-	tables := vaultseed.Tables(t)
+	vaultseed.SetOrganizationExport(t, run, orgKey, org)
+	tables := vaultseed.TenantTables(t)
 	rows := func(table, tenantID string) int {
 		return p.db.Count(t, `SELECT count(*)::int FROM pandokos.`+table+` WHERE tenant_id = $1::uuid`, tenantID)
 	}
@@ -132,6 +133,11 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 		if got, _ := kept.Protect(x.Scope, x.Plain); got != x.Protected {
 			t.Errorf("text %d of the other tenant has other tokens: %s, were %s", i, got, x.Protected)
 		}
+	}
+
+	// The destination that the organization gives its tenants is not the deleted tenant's.
+	if n := p.db.Count(t, `SELECT count(*)::int FROM pandokos.`+vaultseed.OrganizationTable); n != 1 {
+		t.Errorf("%d destinations of organizations after the deletion of a tenant, want 1", n)
 	}
 
 	d := cliJSON(t, p, boot, "tenant", "deletion", "get", doomed.TenantID)

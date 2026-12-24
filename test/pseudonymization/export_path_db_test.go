@@ -30,7 +30,7 @@ type textDestination struct {
 }
 
 // newTextDestination is an OTLP endpoint that a gateway reaches as https://example.com, through a proxy of its own:
-// the egress guard lets no tenant name a destination on this machine.
+// the egress guard lets no tenant name a destination on this machine unless the operator lists its host.
 func newTextDestination(t *testing.T) *textDestination {
 	t.Helper()
 	d := &textDestination{}
