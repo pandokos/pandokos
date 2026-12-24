@@ -92,3 +92,16 @@ func TestStreamThatCannotGoOn(t *testing.T) {
 		}
 	}
 }
+
+// TestMemberOfEveryLastEvent: a response that ends cut short or failed says the tokens left too.
+func TestMemberOfEveryLastEvent(t *testing.T) {
+	for _, name := range []string{"response.incomplete", "response.failed"} {
+		body := []byte("event: " + name + "\ndata: {\"type\":\"" + name + "\",\"sequence_number\":0,\"response\":{\"object\":\"response\",\"output\":[]}}\n\n")
+		r := restorer(t, "responses", &families.Restorers{Values: values}, false)
+		r.Report(func() []string { return []string{"<NAME_7>"} })
+		got := read(t, "responses", append(bytes.Clone(r.Filter(body)), r.Flush()...))
+		if len(got.Members) != 1 {
+			t.Errorf("%s: %d members", name, len(got.Members))
+		}
+	}
+}

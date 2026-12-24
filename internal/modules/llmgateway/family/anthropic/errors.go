@@ -41,10 +41,12 @@ type errorBody struct {
 
 // WriteError writes a Pandokos error in the Anthropic error shape. It sets Content-Type,
 // X-Pandokos-Error and the status of the code. The request ID header is set by the gateway.
-func WriteError(w http.ResponseWriter, code family.ErrorCode) {
+func WriteError(w http.ResponseWriter, code family.ErrorCode) { writeError(w, code, code.Message()) }
+
+func writeError(w http.ResponseWriter, code family.ErrorCode, message string) {
 	b := errorBody{Type: "error"}
 	b.Error.Type = ErrorType(code)
-	b.Error.Message = code.Message()
+	b.Error.Message = message
 	body, err := json.Marshal(b)
 	if err != nil { // cannot happen: the body holds constants
 		body = []byte(`{"type":"error","error":{"type":"api_error","message":"Pandokos: internal error."}}`)

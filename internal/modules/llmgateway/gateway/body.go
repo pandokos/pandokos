@@ -75,6 +75,11 @@ type streamBody struct {
 	pending  []byte
 	err      error
 	bytes    int64
+
+	// Set for a protected call: the caller gets what the restorer says, and nothing else.
+	restorer family.StreamRestorer
+	provided int64 // bytes read from the provider
+	broken   bool  // the restorer cannot go on
 }
 
 func newStreamBody(h *Handler, st *reqState, resp *http.Response, r family.StreamReader, strip bool) *streamBody {
@@ -86,6 +91,9 @@ func newStreamBody(h *Handler, st *reqState, resp *http.Response, r family.Strea
 }
 
 func (b *streamBody) Read(p []byte) (int, error) {
+	if b.restorer != nil {
+		return b.restore(p)
+	}
 	if !b.strip {
 		return b.observe(p)
 	}

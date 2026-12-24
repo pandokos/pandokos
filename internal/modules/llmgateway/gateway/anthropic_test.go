@@ -116,6 +116,9 @@ func anthropicErrorBody(code family.ErrorCode) string {
 		family.CodeRequestTooLarge: "request_too_large", family.CodeRateLimited: "rate_limit_error",
 		family.CodeQuotaExceeded: "rate_limit_error", family.CodeNoPrice: "invalid_request_error",
 		family.CodeInternal: "api_error", family.CodeUpstreamUnreachable: "api_error", family.CodeUnavailable: "api_error",
+		family.CodeScopeRequired: "invalid_request_error", family.CodeContentNotProtectable: "invalid_request_error",
+		family.CodeProtectionLimit: "request_too_large", family.CodeProtectionUnavailable: "api_error",
+		family.CodeRestorationFailed: "api_error",
 	}[code]
 	msg := strings.ReplaceAll(code.Message(), `"`, `\"`)
 	return `{"type":"error","error":{"type":"` + typ + `","message":"` + msg + `"}}`
@@ -364,7 +367,9 @@ func anthropicScenarios() []scenario {
 		return fixedAuth{p: p}
 	}
 	basic := func(t *testing.T, mutate func(*gateway.Options)) *harness { return newFamilies(t, mutate) }
-	return []scenario{
+	return append(protectionScenarios(basic, func(t *testing.T, h *harness) captured {
+		return h.sendA(t, anthropicRoute, messages("fake-basic", false), anthropicHdr())
+	}), []scenario{
 		{family.CodeUnauthenticated, func(t *testing.T) (captured, *harness) {
 			h := basic(t, nil)
 			return h.sendA(t, anthropicRoute, messages("fake-basic", false), http.Header{"Anthropic-Version": {anthropicVersion}}), h
@@ -447,7 +452,7 @@ func anthropicScenarios() []scenario {
 			h := basic(t, func(o *gateway.Options) { o.Limits = lim })
 			return h.sendA(t, anthropicRoute, messages("fake-basic", false), anthropicHdr()), h
 		}},
-	}
+	}...)
 }
 
 // TestAnthropicErrors is T-531: each Pandokos refusal on an anthropic route has the Anthropic
@@ -455,9 +460,6 @@ func anthropicScenarios() []scenario {
 func TestAnthropicErrors(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
-	for _, code := range codesNotRaisedYet {
-		seen[string(code)] = true
-	}
 	for _, s := range anthropicScenarios() {
 		seen[string(s.code)] = true
 		t.Run(string(s.code), func(t *testing.T) {

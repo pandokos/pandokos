@@ -268,6 +268,7 @@ type ProtectionReport struct {
 type ProtectionRefusal struct {
 	Code   family.ErrorCode
 	Reason string // a word of a closed list, for the metrics and the log
+	Member string // the member of the request it is about, as the table of its family names it; "" for none
 }
 
 // Error holds no text of the call.

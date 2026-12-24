@@ -91,6 +91,7 @@ type Handler struct {
 	defaultOut  int64
 	now         func() time.Time // Options.Now
 	protector   Pseudonymizer    // Options.Pseudonymizer
+	ended       func(*reqState)  // nil but in a test, which searches the state of a request for its texts
 }
 
 // New validates the options and returns a Handler.
@@ -250,6 +251,16 @@ type reqState struct {
 	streamBody *streamBody
 	teeBody    *teeBody
 	countBody  *countBody
+	restored   *restoredBody
+
+	// Protection of personal data. No field here holds a text of the call.
+	protection       Protection // what Begin decided; nil when it was not asked or refused
+	protectionState  ProtectionState
+	protectionReason string
+	protectionReport ProtectionReport // as it was when the call ended
+	protectionEnded  bool
+	unaudited        bool // the record of a restoration could not be written
+	sentBytes        int  // of the body forwarded, when it is not the caller's
 }
 
 func stateOf(ctx context.Context) *reqState {
@@ -380,12 +391,22 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	st.credential, st.credentialID, st.pinned, st.opened, st.counted = cred.Secret, cred.ID, cred.Pinned, true, true
 
+	// Step 8b: protection. From here on what was read of the body, which alone is forwarded, is of the
+	// protected one.
+	parsed, ok := h.protect(st, r, parsed)
+	if !ok {
+		return
+	}
+
 	// Step 9: forward. A request that was cancelled in steps 2 to 8 is not forwarded.
 	if r.Context().Err() != nil {
 		panic(http.ErrAbortHandler)
 	}
 	prepared, strip := parsed.Prepare(family.Preparation{UpstreamModel: target.UpstreamModel, StreamUsage: target.StreamUsage})
 	st.parsed, st.stream, st.strip = true, parsed.Stream(), strip
+	if st.protectionState == ProtectionProtected {
+		st.sentBytes = len(prepared)
+	}
 
 	st.forwardAt = st.now()
 	outCx, cancel := context.WithTimeout(r.Context(), h.maxDuration)
@@ -650,6 +671,11 @@ func (h *Handler) finish(st *reqState, rec any) {
 			h.observe(st, outcome, est)
 		}
 	}()
+	if h.ended != nil {
+		h.ended(st)
+	}
+	// What was restored is recorded before the usage of the call.
+	_ = h.endProtection(st, st.delivered && st.errCode == "")
 	if st.admitted {
 		h.finishRecord(st, outcome)
 	}
@@ -724,6 +750,8 @@ func routeLabelOf(st *reqState) string {
 
 func (st *reqState) responseBytes() int64 {
 	switch {
+	case st.restored != nil:
+		return st.restored.sent
 	case st.streamBody != nil:
 		return st.streamBody.bytes
 	case st.teeBody != nil:

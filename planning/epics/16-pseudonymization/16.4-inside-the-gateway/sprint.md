@@ -28,7 +28,7 @@ design: accepted 2026-12-24
   and SQL without tests; one pull request with the export would be too large to review.
 - **X-5 passed** (§10): the stream rewriter was tried before this design, on the recorded streams of both
   families, and the design of §6.8 to §6.11 is the one that was tried.
-- **Open points** (§13): O-2 to O-24 are decided. **O-1 waits for the maintainer and is not applied**: whether a
+- **Open points** (§13): O-2 to O-32 are decided. **O-1 waits for the maintainer and is not applied**: whether a
   reasoning block that can be read is treated as text.
 - The design was reviewed by a reviewer who looked for what is wrong with it. What it asked, what was checked on
   the code and what changed is in §13.1: four blocking points, seven important, eight minor.
@@ -518,7 +518,7 @@ and the guide say this figure in these words.
 (`recognizer.Limits`, `recognizer/client.go:60`), and `detect.Pipeline.Recognize` asks once
 (`detect/pipeline.go:66`). A call of the gateway does not fit. So `psgateway`:
 
-- **cuts a text over 20,000 characters** at white space into parts that overlap by 400 characters, and keeps of
+- **cuts a text over 3,000 characters** at white space into parts that overlap by 400 characters, and keeps of
   each part the spans that do not touch a cut unless the next part holds them whole: no name of up to 400
   characters is lost at a cut (T-2064);
 - **asks in batches** within the three limits, one after the other (**a batch holds at most 3,000 characters, O-33**: A0 found
@@ -647,7 +647,7 @@ and an event with no text is not touched.
 
 ### 6.11 Errors after the first byte
 
-Three things can fail once bytes were written: held text over its bound; an event over 1 MiB; a panic of the
+Three things can fail once bytes were written: held text over its bound; an event over 16 MiB; a panic of the
 restorer. The gateway cannot forward the rest as it came, because text is held. It writes one error event in the
 form of the family (`Adapter.StreamError`, new) and closes:
 
@@ -675,7 +675,7 @@ have a reader.
 design): the member is added to one event that every client reads, **only when there is something to say**.
 
 - `messages`: in `message_delta`.
-- `responses`: in `response.completed`, at the top of the event.
+- `responses`: in `response.completed`, `response.incomplete` or `response.failed`, at the top of the event.
 - `chat.completions`: in **one added chunk with `"choices": []`, written just before `[DONE]`**. Not in the
   chunk that carries the usage: when the caller did not ask for the usage, the gateway asked for it and removes
   that chunk (`family/openai/stream.go:54`-`:61`, the mode `strip`). Not in a chunk with a `finish_reason`:
@@ -1008,6 +1008,9 @@ Decided:
 | O-27 | A single number, and a lowercase member name, that the tables do not hold | forwarded as written: accepted limits (§6.4) |
 | O-28 | `models` and `fallbacks` of the OpenAI family; a `thread` of another type than `new` and `continue` | they set `Fallbacks`; unreadable |
 | O-29 | The name of a participant | searched, never replaced, and the refusal names the member (§6.4). Members that accept any string are replaced |
+| O-30 | How a stream restorer is told the tokens left, and how the gateway numbers the error event | `Report` takes a function, asked when the event is written (a count given before a chunk misses what the chunk restores); `Sequence()` on `StreamRestorer` |
+| O-31 | A `responses` stream that ends with `response.incomplete` or `response.failed` | carries the member of §6.12 as `response.completed` does |
+| O-32 | The bound of an event of a restored stream (§6.10 and §6.11 differed) | 16 MiB |
 | O-33 | The size of a batch towards the recognizer (§6.7), after A0 | at most 3,000 characters, which also cut a longer text: at 60,000 no batch of a long prompt ended within the bound of a call, so no retry went on |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
