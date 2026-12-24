@@ -22,6 +22,8 @@ HERE = Path(__file__).resolve().parent
 TESTDATA = HERE.parents[1] / "internal/modules/pseudonymization/detect/testdata"
 KINDS = ["email", "phone", "tax_code", "iban", "card", "vat"]
 CHECKED = ["tax_code", "iban", "card", "vat"]
+PROTECTED = ["tax_code", "iban"]  # with one character wrong they are values still
+NEAR_MISSES = ["wrong_tax_code", "wrong_iban"]  # the categories of negative texts that hold such a one
 ROWS = [("alone", 10), ("sentence", 30), ("variation", 20), ("case", 10), ("punctuation", 10), ("json", 10), ("label", 10)]
 
 # The first set: sentences, labels and keys of the two tuning parts.
@@ -301,14 +303,14 @@ FIELD_NAMES = {
 EMOJI = ["\U0001F4DE", "\U0001F4F1", "\u260E\uFE0F"]
 
 
-def measure_only(count):
+def measure_only(count, kinds=KINDS, make=MAKE):
     """count lines of each kind in the writings of UNSEEN, in numbers that differ by one at most."""
     out = []
-    for kind in KINDS:
+    for kind in kinds:
         share, rest = divmod(count, len(UNSEEN[kind]))
         for n, writing in enumerate(UNSEEN[kind]):
             for i in range(share + (n < rest)):
-                value = MAKE[kind]()
+                value = make[kind]()
                 sentence = h.SENTENCES[kind][i % len(h.SENTENCES[kind])]
                 before, after = sentence.split("{v}")
                 label = h.LABELS[kind][i % 3]
@@ -512,11 +514,17 @@ def build():
     seed(1635)
     rows = [r for k in KINDS for r in table(k, 1700, True, MAKE[k], more=True)] + measure_only(300)
     parts["structured-measure"] = finish("structured-measure", rows)
-    seed(1638)
-    parts["structured-negative"] = finish("structured-negative", negatives(300, h.NEGATIVES, h.TOWNS))
-    seed(1634)
-    parts["structured-mistyped"] = finish("structured-mistyped", [r for k in CHECKED for r in table(k, 300, True, lambda k=k: mistype(k))])
-    check_apart(parts["structured-tuning"], [r for r in parts["structured-measure"] if r["writing"].startswith("unseen-")])
+    # A tax code or an Italian IBAN with one character wrong is a value: the negative part has no such text, and the
+    # mistyped part has as many of them, in the same writings, as the measure part has well-written ones.
+    seed(1640)
+    none = {c: pool for c, pool in h.NEGATIVES.items() if c not in NEAR_MISSES}
+    parts["structured-negative"] = finish("structured-negative", negatives(300, none, h.TOWNS))
+    seed(1641)
+    wrong = {k: lambda k=k: mistype(k) for k in CHECKED}
+    rows = [r for k in CHECKED for r in table(k, 1700 if k in PROTECTED else 300, True, wrong[k], more=True)]
+    parts["structured-mistyped"] = finish("structured-mistyped", rows + measure_only(300, PROTECTED, wrong))
+    check_apart(parts["structured-tuning"], [r for name in ("structured-measure", "structured-mistyped")
+                                             for r in parts[name] if r["writing"].startswith("unseen-")])
     return parts
 
 
