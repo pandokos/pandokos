@@ -40,8 +40,6 @@ import (
 )
 
 const (
-	// outputLimit is the most tokens an answer may have, as in the trials that called the providers directly.
-	outputLimit = 4000
 	// addedBytes is what a provider reads and the program does not send: its own prompt around tools, and tokens
 	// longer than the values they replace. Counted at two bytes a token.
 	addedBytes = 2000

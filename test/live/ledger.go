@@ -14,6 +14,8 @@ import (
 
 // The providers, each with a cap of its own.
 const (
+	// outputLimit is the most tokens an answer may have, as in the trials that called the providers directly.
+	outputLimit = 4000
 	Anthropic = "anthropic"
 	OpenAI    = "openai"
 )
