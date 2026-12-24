@@ -4,7 +4,7 @@ title: Detection and policies
 epic: EPIC-16
 release: v0.7
 status: todo
-design: proposed 2026-12-24
+design: accepted 2026-12-24
 ---
 
 # Sprint 16.3 — Detection and policies
@@ -23,9 +23,11 @@ design: proposed 2026-12-24
 - Records it follows: ADR 0008 and 0033 (sealed values), 0055 and 0063 (logs), 0060 (roles), 0065 (the audit chain),
   0067 and 0068 (deletion), 0074 (fuzzing), 0082 (rolling upgrades), 0088 (modules), 0102 (the recognizer), 0103
   (the vault). It writes **ADR 0104**, "Detection, policies and refusal".
-- **Open points for the maintainer: ten, in §13**, each with a recommendation. The design below is written with the
-  recommendations applied, except where a point is marked "changes an accepted decision": there the accepted
-  decision is what the design does.
+- **Open points** (§13): O-1 to O-7, O-9 and O-10 were decided on 2026-12-24 as recommended, under the maintainer's
+  delegation, and are looked at again at the end of the epic. **O-8 changes an accepted decision: it waits for the
+  maintainer and is not applied.**
+- The design was reviewed by a reviewer who looked for what is wrong with it. What it found, what was checked and
+  what changed is in §13.1.
 
 ## 1. Outcome
 
@@ -108,23 +110,23 @@ The meaning is in [the requirements](../../../../docs/requirements/README.md).
 
 ## 4. What exists, counted on the code
 
-Sprint 16.2 is not closed. The references below are to its code **as it is on 2026-12-24**: the pure packages,
-the store, the lifecycle and the migration on this branch (`721c729`); `detect` and `psadmin` on the branch of the
-sprint (`sprint/pseudoanonimization-s2`, `4a06eeb`), where `psadmin` still had changes not committed. Plan part A1
-reads every line again on the closed sprint and reports what moved before anything is built.
+Sprint 16.2 is not closed. The references below are to its code **as it is on 2026-12-24** on the branch of the
+sprint (`sprint/pseudoanonimization-s2`, `0b9da12`, a clean tree). The lines of `psadmin` moved once already while
+this design was written. Plan part A1 reads every line again on the closed sprint and reports what moved before
+anything is built.
 
 **Where a policy enters the code that exists: 13 files to change, 29 points** (two more are read and left as they are).
 
 | File | Points | What is there | What changes |
 |---|---|---|---|
-| `detect/pipeline.go` | 6 | `Mode` `:22-26`; `Recognize` `:62`; `Find` `:91`, which takes token-shaped parts, known values and the recognizer's answer in that order `:96-113`; `pieces` `:176`; `signed` `:276` (ordinary words); `claimAll` `:332`, where only a recognized piece can contain a known value `:345-353` | `Find` takes the rules of a policy; two stages between `:99` and `:100`; `claimAll` orders five kinds of findings and lets any of them contain another; `signed` obeys `ordinary_words`; `pieces` drops the kinds the policy does not protect |
+| `detect/pipeline.go` | 6 | `Mode` `:22-26`; `Recognize` `:62`; `Find` `:91`, which takes token-shaped parts, known values and the recognizer's answer in that order `:96-113`; `pieces` `:176`; `signed` `:276` (ordinary words; the recognizer's spans are one of its signs, `:285`, `:300`); `claimAll` `:332`, where only a recognized piece can contain a known value `:345-353` | a new `Scan`, beside `Recognize`, finds once what depends on the text and the policy alone; `Find` takes what `Scan` found; `claimAll` orders five kinds of findings and lets any of them contain another; `signed` obeys `ordinary_words`; `pieces` drops the kinds the policy does not protect |
 | `detect/known.go` | 2 | `folding` `:17-26`; `spelled` `:133`, the search of written values on word boundaries | reused as they are for terms and for the allow list: one new caller each |
-| `psadmin/protect.go` | 4 | `ProtectTexts` `:81`; the one call of `Recognize` `:109`; `protect` `:155`, the one caller of `Find` `:164`; `protectAnswer` `:203` | the policy of the caller is read before `:99`; `detect: known` is refused under a policy; the answer gains `policy` and `allowed` |
+| `psadmin/protect.go` | 4 | `ProtectTexts` `:81`; the one call of `Recognize` `:110`; a call is computed at `:124` and **again inside `Store.Write` `:134`, under the lock of the scope** (`psstore/write.go:148`); `protect` `:160`, the one caller of `Find` `:170`; `protectAnswer` `:209` | the policy of the caller is read before `:99`; `Scan` is called once beside `:110`; `detect: known` is refused under a policy; the answer gains `policy` and `allowed` |
 | `canon/canon.go` | 0 | the kinds `:17-28`; `Key` `:56`; `Candidates` `:165` with `phones` `:193` and `groups` `:262` | used by `pattern` as they are. `Candidates` gives nothing for an e-mail (`:165-183`): `pattern` finds those itself |
 | `token/token.go` | 2 | the reserved labels of both languages `:50-71`; `Label` `:81`, English only | `Label` takes the language; a function gives the language's label of a person |
 | `scope/protect.go`, `scope/scope.go` | 3 | the two calls of `token.Label` `protect.go:97`, `:219`; `Options` of a state | the language of the call's labels is an option of the state, never stored |
 | `perm/perm.go` | 1 | three permissions, ranks 1240 to 1260 `:23-27`; the role `pseudonymization-user`, order 150 `:30` | three more, 1270 to 1290; no new role, so no kernel migration |
-| `module.go` | 3 | `Tables()` `:35-38`, six; `Sections()` `:40`, nil; `Register` `:47` | eight tables; the section; the handlers get the store of policies |
+| `module.go` | 3 | `Tables()` `:45-48`, six; `Sections()` `:50`, nil; `Register` `:58` | eight tables; the section; the handlers get the store of policies |
 | `lifecycle.go` | 2 | `movedTables`, orders 71 to 76 `:13-56`; `movedColumns` `:60-67`; `CheckSecrets` `:72` | two tables, orders 77 and 78; the check opens the content of a policy |
 | `psstore/lifecycle.go` | 1 | `EraseTenant` and its eight statements in order `:25-31` | two statements first |
 | `psstore/movecheck.go` | 1 | opens each entry of a bundle | opens each policy's content |
@@ -149,8 +151,11 @@ lists the pure packages and gains two; `docs/architecture/ownership.yaml` gains 
 | A second permission checked inside a handler | `authz.Decide` on the principal of the request | `internal/kernel/admin/audit_read.go:62`; `admin.go:450-467` |
 | A refusal for a change that the caller may not make though the operation is allowed | the code `escalation_refused` | `api/openapi/admin.v1.yaml`, `ProblemCode` |
 | A document never holds a secret; what is sealed is written apart | a connection's credential | `cbdeclare/sections.go:1-4` |
-| Values typed by a caller sealed in the module's key domain, opened through the `Unsealer` | the vault's entries | `psstore/write.go:483`, `psstore/values.go:115` |
-| A gate until the upgrade is complete | `gateSchema = 40` | `psadmin/psadmin.go:26-28`, `:72` |
+| Values typed by a caller sealed in the module's key domain with `SealMany`, opened through the `Unsealer` | the vault's entries | `psstore/write.go:487`, `psstore/values.go:119` |
+| A gate until the upgrade is complete | `gateSchema = 40`, asked by every operation | `psadmin/psadmin.go:30`, `:86`, `:109` |
+| A value longer than its kind allows refuses the whole call | 512 bytes; 256 for a labelled value | `scope/scope.go:27`, `scope/protect.go:67` |
+| A model is named as `provider/name`; the catalogue is the platform's | `ModelRef`; `catalog:write`, scope platform | `api/openapi/admin.v1.yaml`; `llmgateway/perm/perm.go` |
+| A service account of a tenant is disabled, never deleted by itself | six operations, none deletes | `internal/kernel/admin/service_accounts.go:32-297` |
 | Commands whose values come from a file or standard input, never a flag | the commands of 16.2 | 16.2 §5.11 |
 
 **Free identifiers, checked on every local branch and on `origin/main`** (`git grep`): tests from T-1976 and T-R183
@@ -174,7 +179,7 @@ internal/modules/pseudonymization/
   queries/sql/policy.sql  + generated
   detect/testdata/structured-measure.jsonl.gz         the corpus of §10, as the tests read it
 api/openapi/admin.v1.yaml                 nine operations, four codes, two members
-internal/cli/pseudonymization.go          `policy` and `account` commands
+internal/cli/pseudonymization.go          `policy` and `account` commands (the file is there since 16.2)
 internal/telemetry/pseudonymization.go    M99
 experiments/pseudonymization/structured_corpus.py, corpus/structured-*.jsonl, README.md
 test/probe/sql/0041_probe.sql             -> 0042_probe.sql
@@ -197,14 +202,14 @@ A policy is a row of the tenant with a name. Its members:
 | `name` | the product's `Name` (`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`) | | the natural key; never changes |
 | `description` | at most 500 characters | empty | for people; it must hold no personal data |
 | `default` | boolean | false | the policy of every account that has no binding |
-| `kinds` | a set of `email`, `phone`, `tax_code`, `iban`, `card`, `vat`, `name`, `address` | all eight | what is looked for **beyond what the scope knows** (§6.6) |
-| `patterns` | at most 20 of `{label, expression}` | none | §6.8 |
+| `kinds` | a set of `email`, `phone`, `tax_code`, `iban`, `card`, `vat`, `name`, `address`; **`address` needs `name`** (§6.6) | all eight | what is looked for **beyond what the scope knows** (§6.6) |
+| `patterns` | at most 20 of `{label, expression}`, and 400 compiled instructions together | none | §6.8 |
 | `terms` | lists of `{label, values[]}`, at most 2,000 values in all | none | §6.9 |
 | `allow` | at most 200 values | none | §6.11 |
 | `ordinary_words` | `second_sign`, `always` | `second_sign` | §6.12 |
 | `labels` | `en`, `it` | `en` | §6.13 |
 | `unreadable` | `refuse`, `allow` | `refuse` | what a call to a model does with an image, a file, text kept at the provider (S-8). Stored, validated and audited here; read by 16.4 |
-| `exempt_models` | at most 50 public model names | none | calls to these models are not protected (S-2). Read by 16.4 |
+| `exempt_models` | at most 50 models, each named as the catalogue names it, `provider/name` | none | calls to these models are not protected (S-2). Read by 16.4 (§6.4) |
 
 The kinds `text` and `other` of the vault are not kinds of a policy: the first is how token-shaped input is kept
 (16.2 §5.4), the second is where the tenant's labelled values, patterns and terms go.
@@ -233,7 +238,7 @@ part C1.
 | a trigger: `id` and `name` never change; `version` only grows | an audit row and a binding name the same policy for ever |
 | the binding's primary key is `(tenant_id, service_account_id)` | one answer for an account |
 | `(policy_id IS NULL) = exempt` | bound or exempted, never both, never neither |
-| the binding's key to `service_account (tenant_id, id)` is `ON DELETE CASCADE` | an account that is deleted leaves no binding (as `0028_connections.sql:65`). What follows is always the default, never less than what the tenant set for everybody |
+| the binding's key to `service_account (tenant_id, id)` is `ON DELETE CASCADE` | as `0028_connections.sql:65`. **No operation deletes one account of a tenant** (an account is disabled; §13.1, I-8): the cascade serves the deletion of a whole tenant and the source of a move, where the tenant's audit log goes too. T-R188 fails the day an operation that deletes an account is added, and says that it must write the binding's audit row |
 | the binding's key to `pseudonymization_policy (tenant_id, id)` has **no action** | a policy in use cannot be deleted: the handler answers `409 policy_in_use`. Nothing ever moves an account to another policy by itself |
 
 Both keys of a binding carry the tenant, so a binding cannot name an account or a policy of another tenant.
@@ -262,9 +267,12 @@ the three are treated as the values of the vault are, not as configuration:
 
 - **Sealed at rest, as one value for each policy.** The plaintext is the byte `0x10` and a JSON document with
   `patterns`, `terms` and `allow` in the order the tenant gave. It is sealed in the module's domain
-  (`pseudonymization`, `token-vault`) with `Sealer.Seal`, bound by the kernel's associated data to the tenant, the
-  policy's `id` and the key version. The first byte differs from those of an entry (`0x01`, `0x02`), so the content
-  of a policy never opens as a value of a scope, nor the reverse.
+  (`pseudonymization`, `token-vault`) with `Sealer.SealMany` and one value, as the entries are
+  (`psstore/write.go:487`), bound by the kernel's associated data to the tenant, the policy's `id` and the key
+  version. The value has no index, so no fingerprint is computed; `Seal` would compute a fingerprint and a hint of
+  the content, and **neither is ever kept**: the row has `sealed` and `key_version`, nothing else of the content. The
+  first byte differs from those of an entry (`0x01`, `0x02`), so the content of a policy never opens as a value of a
+  scope, nor the reverse.
 - **One value, not a row for each term**: a policy is read whole and replaced whole; one row, one opening, no
   fingerprints. 2,000 values opened as entries cost 0.4 ms (16.2 §12); one value of 60 KB costs less.
 - **In no output but the answer to who may edit the policy.** `getPolicy` and `listPolicies` give the counts;
@@ -298,7 +306,11 @@ A principal that is not a service account of the tenant (a user with a session) 
   change.
 - **A call uses the policy it read**, whole, for all its texts. A policy changed meanwhile acts on the next call.
 - **Models.** `exempt_models` is a member of the policy that applies. The direct API names no model, so it never
-  reads it. 16.4 asks the store for the policy and then `Exempts(model)`.
+  reads it. 16.4 asks the store for the policy and then `Exempts(provider, model)`, with the provider and the
+  model **to which the gateway resolved the call**, not the words the caller wrote. An entry is `provider/name`,
+  the catalogue's own name of a model (`ModelRef`), and neither half of it can be changed on a model: so an
+  exemption written for a model on a private endpoint does not pass to a model of the same name at another
+  provider. What it does not bind is in §7.
 - **The caller cannot choose.** No member of a request names a policy, weakens one or switches it off (S-2).
 
 ### 6.5 Weakening
@@ -316,21 +328,38 @@ It returns fixed words; an empty answer means "protects no less".
 | `ordinary_words` | `old` says `always` and `new` `second_sign` |
 | `unreadable` | `old` says `refuse` and `new` `allow` |
 | `exempt_models` | `new` exempts a model that `old` does not |
+| `content_unknown` | `old` or `new` is a policy whose content is lost or cannot be opened: what it protects cannot be compared |
 
 `labels`, `description` and the order of the members are not protection. 16.4 adds two rows with its two members.
+
+**None is not nothing.** With no policy the direct API still finds names and addresses (O-1). So where one side is
+none (no policy, or an exemption) `Weaker` reads it as the policy `{kinds: [name, address]}` with every other
+member empty: a `new` that lacks `name` or `address` says `kinds`, and a `new` with an allow list says `allow`.
+Without this rule a holder of `write` alone could give a tenant that has no policy the default `kinds: [email]`,
+or bind an exempt account to it, and the names would stop being found with nobody asked. `unreadable` and
+`exempt_models` are never said against none: no call to a model is protected without a policy. A policy that is
+replaced by none is `removed`, whatever it held. So the first default policy of a tenant, when it lists no names,
+is written by who may weaken and audited with `weakened: kinds`: for the direct API it is one, and the row says
+which accounts had no policy before (`from: none`).
+
+**A content that cannot be read.** A policy whose content was lost with a key, or does not open, can be replaced:
+`putPolicy` does not need the content of before. Since nobody can say what the policy protected, replacing it is
+`content_unknown` and needs `weaken`; so does giving the default to such a policy or taking it away, and a binding
+to or from it.
 
 **The three places that ask it**, each inside the transaction of its change, on the rows it locked:
 
 | Change | `old` and `new` |
 |---|---|
 | A policy is replaced | the policy before and after. When the same call also moves the default: see the third row |
-| A binding is set or cleared | the policy that applied to the account before, and the one that applies after. Exempting is `removed`; so is clearing a binding where the tenant has no default |
+| A binding is set or cleared | the policy that applied to the account before, and the one that applies after. Exempting is `removed`; so is clearing a binding where the tenant has no default. Binding an exempt account is compared with none, as above |
 | The default is given to another policy, taken away, or the default policy is deleted | the default before and after. It changes the protection of every account that follows the default |
 
 A change that weakens needs `pseudonymization_policy:weaken` besides the permission of its operation. Without it the
 answer is `403 weakening_refused`, with the words in the field errors, and nothing is written. With it the audit row
 has `weakened` with the words. **A change that weakens nothing never needs it**: adding a kind, a term, a pattern,
-binding an exempt account, making a stricter policy the default.
+making a stricter policy the default, binding an exempt account to a policy that has `name`, `address` and no allow
+list.
 
 Deleting a policy that is neither the default nor bound weakens nothing: it protects nobody.
 
@@ -345,7 +374,7 @@ For each text, after the JSON escapes are decoded (16.2 §5.7), and on each leaf
 | 2a | **Checked patterns** (§6.7) | `email`, `phone`, `tax_code`, `iban`, `card`, `vat` | the kinds listed |
 | 2b | **Custom patterns** (§6.8) | values with the tenant's label | `patterns` |
 | 3 | **Terms** (§6.9) | values with the tenant's label | `terms` |
-| 4 | **The recognizer**, corrected by `rules` (16.1) | `name`, `address` | asked only if the policy lists one of the two; findings of the other are dropped |
+| 4 | **The recognizer**, corrected by `rules` (16.1) | `name`, `address` | asked only if the policy lists `name`; without `address`, what the rules label an address is dropped |
 | 5 | Overlaps (§6.10) | | no |
 | 6 | **The allow list** (§6.11), last | what is left in clear | `allow` |
 
@@ -354,8 +383,28 @@ Then 16.2's steps: assign in the scope, write the text.
 - **A known value is replaced whatever the policy's kinds** (decided, O-7). `kinds` says what is *looked for*; what
   a scope already holds was declared by the caller or tokenized by an earlier call, and a history that held its
   token must not show the value in clear because a policy changed. So stage 1 has no switch but the allow list.
-- **Whole words.** Every finding of stages 2 to 4 is extended to the ends of the words it touches, with the rule
-  that 16.2 uses for a known value (`canon.Joined`).
+- **Whole words, within the limit.** Every finding of stages 2 to 4 is extended to the ends of the words it
+  touches, with the rule that 16.2 uses for a known value (`canon.Joined`). A value has a largest size, 512 bytes
+  and 256 for a labelled one, and a finding over it refuses the whole call (`scope/scope.go:27`,
+  `scope/protect.go:67`). So **stages 2 and 3 never give a finding over the limit, and no finding is ever cut**: a
+  shape longer than its kind allows is not that kind (§6.7); and when the extension to whole words would pass the
+  limit, the finding stays as the pattern or the term gave it, not extended (§6.8, §6.9). A long run without
+  spaces (a base64 blob, a signed token, a very long address) is answered, not refused (T-2014).
+- **A token-shaped part is never inside a finding** (S-6: "a token already present in the text is not analysed
+  again"). The containment of §6.10 does not hold for stage 0: a match of a pattern or a term that covers a
+  token-shaped part loses it, and what is left of the match on each side is replaced as a part.
+- **What depends on the text and the policy alone is found once a call.** Stages 2a, 2b and 3 and the occurrences
+  of the allow values do not read the scope. `Scan` finds them once, before the scope is read, as `Recognize`
+  asks the recognizer once. The computation that 16.2 runs a second time under the lock of the scope
+  (`psadmin/protect.go:134`, `psstore/write.go:148`) repeats stages 0, 1, 5 and 6 on those findings: no
+  expression runs while a lock is held.
+- **`address` needs `name`.** The rules of 16.1 decide the kind of a finding themselves: a sure span is an address
+  only when it starts with a word for a street, and a name otherwise (`rules/rules.go:115-133`). On the recorded
+  answers of 16.1, 917 of 5,689 found words of an address are labelled a name (one in six; in 672 of 999
+  addresses, mostly the town), and 0 of 1,948 found words of a person are labelled an address (5 of 2,204 on the
+  tuning part). So a policy with `address` and without `name` would leave one word in six of its addresses in
+  clear: it is refused when written. A policy with `name` alone is sound; it still replaces, as names, the towns
+  that the rules label so, and the guide says it.
 - **Without a policy** (rule 4 of §6.4, or an exempt account) the direct API does what 16.2 does: stages 0, 1, 4,
   with names and addresses, and nothing of 2, 3 and 6 (O-1).
 - **PSN-16.** Stages 2 and 3 work leaf by leaf and never across two leaves; a number that is a value is replaced
@@ -369,7 +418,7 @@ and digits), so that a value is found in the writings in which it is recognised 
 
 | Kind | Shape | Accepted when |
 |---|---|---|
-| `email` | a run without spaces around one `@`: a local part of letters, digits and `. _ % + -`; a domain of labels with a last label of 2 to 24 letters. Punctuation, brackets and quotes at the ends are dropped; `mailto:` before is not part of it | the shape holds: there is no checksum |
+| `email` | a run without spaces around one `@`: a local part of letters, digits and `. _ % + -`, at most 64 characters; a domain of labels with a last label of 2 to 24 letters, at most 253 characters. Punctuation, brackets and quotes at the ends are dropped; `mailto:` before is not part of it. A longer run is no e-mail, so a finding is at most 318 bytes | the shape holds: there is no checksum |
 | `phone` | 6 to 15 digits with single separators, an optional `+` (`canon.phones`) | after `+39` or `0039` is dropped: 9 or 10 digits that start with `3`; or 6 to 11 that start with `0`; or 6 to 10 that start with `8`. With another prefix after `+` or `00`: 8 to 15 digits. **Or** any candidate after a word that announces a phone ("tel", "cell", "telefono", "cellulare", "fax", "numero", "whatsapp", "chiamare al", and their forms with a full stop or a colon) |
 | `tax_code` | 16 letters and digits in the order of the Italian code, with the letters that stand for digits in a code issued twice; spaces between its four groups are accepted | the check character is right |
 | `iban` | two letters, two digits, 11 to 30 letters and digits, in groups or not | the remainder modulo 97 is 1 **and** the length is the country's, for the countries of the registry table in `pattern`; for another country code, the remainder alone |
@@ -377,8 +426,9 @@ and digits), so that a value is found in the writings in which it is recognised 
 | `vat` | 11 digits, with or without `IT` before | the check digit of the Italian number is right **and** digits 8 to 10 are an office code (001 to 100, 120, 121, 888, 999); or the check digit is right after a word that announces it ("p.iva", "partita iva", "p. iva", "vat", "c.f.") |
 
 - **The checksum decides** (S-6: "with the checksum where it exists"). A tax code or an IBAN with a wrong check is
-  not a finding of this stage. O-8 proposes to change it for the two kinds whose shape is distinctive; the design
-  follows the accepted decision.
+  not a finding of this stage. O-8 proposes to change it for the two kinds whose shape is distinctive; it waits
+  for the maintainer and the design follows the accepted decision. `pattern` keeps one table with a row for each
+  kind and a column that says whether the check decides, so that O-8 is two cells and two test rows.
 - **Two kinds on one span**: the longest wins; then the order `iban`, `tax_code`, `card`, `vat`, `phone`, `email`.
   An IBAN holds runs of digits that look like a phone: the longest wins, so it stays one IBAN.
 - **False positives** cost a spoiled answer, not a leak (§5.1 of the proposal). They are measured and reported
@@ -395,22 +445,37 @@ So the cost is bounded by bounding those two, when the policy is written:
 |---|---|---|
 | The expression | at most 256 bytes | "is longer than 256 bytes" |
 | Its syntax | Go's `regexp/syntax`, Perl flags | "is not a valid expression" |
-| The compiled program | at most 500 instructions | "is too large when compiled" |
-| The longest match | at most 128 characters, computed from the syntax tree: **a repetition without an upper bound (`*`, `+`, `{n,}`) is refused** | "can match a text of any length: give every repetition an upper bound" |
-| The shortest match | at least 3 characters | "can match fewer than 3 characters" |
+| The compiled program | at most **200 instructions** | "is too large when compiled" |
+| The compiled programs of a policy, together | at most **400 instructions** | field `patterns`: "are too large together when compiled" |
+| The longest match | at most **64 characters**, computed from the syntax tree: **a repetition without an upper bound (`*`, `+`, `{n,}`) is refused** | "can match a text of any length: give every repetition an upper bound" |
+| The shortest match, and the shortest text of the group `value` | at least 3 characters | "can match fewer than 3 characters" |
+| The group `value` | at most one; **not optional, not repeated, not inside an alternative**, so that it takes part in every match | "the group value must be in every match, once" |
 | Patterns of a policy | 20 | field `patterns`: "has more than 20 items" |
 
 No error repeats the expression: it may hold a literal (§6.3).
 
-- **Measured while designing** (§17): 20 expressions on 60,000 bytes, the largest call, take 50 to 63 ms on a busy
-  4-core machine; one expression of 484 instructions on a text written to be slow takes 25 ms, so the bound is about
-  half a second for the worst policy on the largest call, and about 0.2 ms for a chat message. T-2011 measures it on
-  the product and the guide has the figure.
+- **The limits come from a measurement** (§17). The search steps once for each character of the text and, at
+  each step, does work for at most every instruction of the program. On 48 expressions written to be slow, of 14
+  to 246 instructions, over four texts of 60,000 characters, the worst cost was **14 ns for one instruction and
+  one character**, the least of three runs on a busy 4-core machine. So the worst policy that validation accepts
+  costs 400 × 60,000 × 14 ns = **0.34 s** on the largest call, under the half second of §11, and it is paid
+  once a call (§6.6), never under a lock. The first design allowed 500 instructions for each of 20 expressions:
+  the review found one of 363 that takes 0.3 s, and twenty of them 6 s (§13.1, B-2). The expressions that people
+  write are far from the limit: the six of the guide have 11 to 36 instructions, and the one for dates of birth
+  166.
+- **The bound is asserted, not hoped.** That no accepted policy passes 200 and 400 instructions is a property of
+  validation, asserted on every run (T-1981, T-2011); the time is measured on the product and asserted when
+  `PANDOKOS_TEST_BUDGET=enforce`. A later Go release that compiles an expression to more instructions makes the
+  policy unusable (R-9), not slow.
 - **Compiled once a call**, from the content the call opened. 20 expressions compile in well under a millisecond;
   a cache of compiled policies comes with the cache of 16.4, if it is wanted.
-- **What is replaced.** The whole match, extended to whole words. If the expression has a group named `value`,
-  only that group: `(?i)pratica n\. ?(?P<value>[0-9]{4,10})` keeps "pratica n." in clear. No other group has a
-  meaning.
+- **What is replaced.** The whole match, extended to whole words; or, when the match so extended is over 256
+  bytes, the match as the expression gives it, which is at most 64 characters and so within the limit. If the
+  expression has a group named `value`, only that group: `(?i)pratica n\. ?(?P<value>[0-9]{4,10})` keeps
+  "pratica n." in clear. The rules of the table make the group present in every match: Go accepts
+  `(?P<value>x)?abc` and `abc|(?P<value>[0-9]{4})`, where a match has no such group, and two groups of one name;
+  validation refuses the three. No other group has a meaning.
+- **A token is never inside a match** (§6.6).
 - **The token.** The value is of kind `other` with the pattern's label, exactly as a value that a caller declares
   in `others` (16.2 §5.5): series `other:<LABEL>`, token `<PRACTICE_1>`, key the characters as written. The label
   follows 16.2's rule: 2 to 16 capital letters, not reserved. Once found, a value is known to its scope and stage 1
@@ -426,7 +491,9 @@ A list of terms is a label and values. A value is 2 to 128 bytes, holds a letter
 
 - **Found** as an address the scope knows is found (`detect/known.go`, the folding for addresses): capitals do not
   count, a run of spaces and of `, . ;` is one space, and the value must start and end on the boundary of a word or
-  a number. Accents count. "aurora" is found in "Progetto AURORA," and not in "aurorale".
+  a number. Accents count. "aurora" is found in "Progetto AURORA," and not in "aurorale". Since a run of spaces
+  is one space, the words of a term can be written far apart: an occurrence that takes more than 256 bytes of the
+  text is not an occurrence.
 - **The token** is of kind `other` with the list's label. In a scope that restores `normalized`, what is stored is
   **the term as the policy writes it**, so "AURORA" and "aurora" are one entry and come back as "Aurora"; in a scope
   that restores `exact`, each writing is its own entry and comes back as it was (16.2 §5.5).
@@ -439,7 +506,8 @@ A list of terms is a label and values. A value is 2 to 128 bytes, holds a letter
 two stages:
 
 - **A finding that contains another takes it whole**, whichever stage found either. An e-mail address that holds a
-  known surname (`mario.rossi@…`) is one e-mail address; an address that holds a known town is one address.
+  known surname (`mario.rossi@…`) is one e-mail address; an address that holds a known town is one address. The
+  one exception is a token-shaped part, which nothing contains (§6.6).
 - **When two overlap and neither contains the other, the earlier stage keeps its span**, and what is left of the
   later one is replaced in this text and never looked for again (an entry marked `part`).
 - **Inside one stage**: the longest; then, in stage 2, a checked pattern before a custom one and the order of §6.7;
@@ -457,9 +525,16 @@ A value of the allow list is 2 to 256 bytes. It is applied **last**, to what the
   whole run of name words, one space apart (16.2 §5.6): the run "Rossi" inside "Studio Legale Rossi" is left when
   that is an allow value.
 - **An allow value never uncovers a part of a value.** A finding that only overlaps an occurrence, or contains it,
-  is replaced whole: with "Rossi" in the allow list, "Mario Rossi" is still two tokens.
-- **A structured value is also left by its identity.** A finding of a kind that has a key (`canon.Key`) is left when
-  its key is the key of an allow value read as that kind: a phone in the allow list is left in every writing.
+  is replaced whole: with "Rossi" in the allow list, "Mario Rossi" is still two tokens. That is so in a scope of
+  either restore mode: in `exact` too the value of a name is the run, not each of its words.
+- **What is already a part is never left.** A finding marked `part` (what an overlap left of a value, a value cut
+  at the edge of a leaf) is replaced whatever the allow list says: leaving it would show a piece of a value.
+- **A structured value is also left by its identity**, for six kinds and no other: `email`, `phone`, `tax_code`,
+  `iban`, `card`, `vat`. A finding of one of them is left when its key is the key of an allow value read as that
+  kind, and the key is always that of `canon.Key` in the mode `normalized`, whatever the scope restores: a phone
+  in the allow list is left in every writing. **A name, an address and a labelled value are never compared by
+  key**: for them only the place in the text counts, so a surname in the list cannot match one word of a longer
+  name.
 - It applies to **every stage, known values included**: otherwise the practice's own name, tokenized once before the
   list was written, would be replaced for ever.
 - A value left this way creates nothing in the scope and is counted in the answer (`allowed`).
@@ -472,6 +547,13 @@ O-9 says how this reads S-6, "on exact whole values".
 a name, and counts those left (`ordinary_left`). `ordinary_words: always` replaces them with no sign; the count is
 then zero. The setting touches stage 1 alone: the rules of the recognizer keep their own second sign for a word that
 no scope knows (16.1), and a term is replaced always (§6.9).
+
+**A policy without `name` loses one of the signs.** A span of the recognizer over the word is one of the five signs
+(`detect/pipeline.go:285`, `:300`), and under a policy that does not list `name` the recognizer is not asked. A
+known surname that is an ordinary word then stays in clear wherever it has no capital inside a sentence, no name
+beside it and no title before: "ho parlato con costa" is left. It is counted in `ordinary_left`. A tenant that
+registers people and protects no names sets `ordinary_words: always`, and the guide says so beside `kinds`. This
+is one more reason why a policy without `name`, given to accounts that had none, is a weakening (§6.5).
 
 ### 6.13 The language of the labels
 
@@ -493,22 +575,23 @@ tenant's own under one of them.
 | The caller's policy (§6.4) | `detect` absent or `all` | `detect: known` |
 |---|---|---|
 | **none** | as 16.2: stages 0, 1, and 4 with names and addresses | as 16.2: stages 0 and 1 |
-| **a policy** | stages 0 to 6 as the policy says. The recognizer is asked only if the policy lists `name` or `address` | **refused**: `400 invalid_request`, field `detect`, "cannot be known: a policy applies to this account" (O-2) |
+| **a policy** | stages 0 to 6 as the policy says. The recognizer is asked only if the policy lists `name` | **refused**: `400 invalid_request`, field `detect`, "cannot be known: a policy applies to this account" (O-2) |
 
 - **Refusal** (S-3, PSN-13). A call under a policy returns its texts only if every stage that the policy asks for
   ran. What stops it, and the code:
 
   | Cause | Answer |
   |---|---|
-  | the policy lists `name` or `address` and the recognizer is not configured, does not answer, is late, refuses the size | the four `recognizer_*` codes of 16.2 §5.6 |
-  | the content of the policy cannot be opened, was lost with a key, or holds an expression that this binary does not accept | `409 policy_unusable`; the log line `pseudonymization policy unusable` has the cause as a fixed word |
+  | the policy lists `name` and the recognizer is not configured, does not answer, is late, refuses the size | the four `recognizer_*` codes of 16.2 §5.6 |
+  | the content of the policy cannot be opened, was lost with a key, or holds an expression that this binary does not accept | `409 policy_unusable`; the log line `pseudonymization policy unusable` has the cause as a fixed word. The policy can be written again by who may weaken (§6.5) |
+  | a value longer than its kind allows | `400 invalid_request`, field `texts`, as 16.2 (`scope/protect.go:67`). Only a piece of the recognizer can be one: the patterns and the terms never give it (§6.6) |
   | the database does not answer | `503 unavailable` |
   | every refusal of 16.2 (`scope_busy`, `scope_retired`, the limits, `json_not_preserved`) | unchanged |
 
   No text is returned, with or without tokens, and nothing is written. There is no setting that continues with
   fewer stages.
 - **Writing a policy that needs the recognizer where none is configured is refused** (S-3): `putPolicy` with `name`
-  or `address` in a process without a recognizer answers `409 recognizer_not_configured`. "Configured" is the
+  in a process without a recognizer answers `409 recognizer_not_configured`. "Configured" is the
   process's own setting (`pseudonymization.recognizer.address`), read at start; it is not a probe.
 - **The answer of `protectTexts`** gains `policy` (the name of the policy applied; absent with none) and `allowed`
   (how many values the allow list left). `counts` already tells the kinds; a value of a pattern or a term counts as
@@ -530,7 +613,7 @@ in a path or a query**, as before. The bodies that hold a content are marked `x-
 | `listPolicies` | `GET /policies` | `pseudonymization_policy:read` | by name; `limit`, `cursor`; no content |
 | `getPolicy` | `GET /policies/{policy}` | `…:read` | the members of §6.1 with the three counts, `content_lost`, `version`, `bound_accounts`; no content |
 | `getPolicyContent` | `GET /policies/{policy}/content` | `pseudonymization_policy:write` | `patterns`, `terms`, `allow` |
-| `putPolicy` | `PUT /policies/{policy}` | `…:write`, and `…:weaken` when §6.5 says so | the whole policy with its content. Creates it or replaces it. A repeat changes nothing and writes no audit row. `default: true` takes the default from the policy that had it, in the same transaction |
+| `putPolicy` | `PUT /policies/{policy}` | `…:write`, and `…:weaken` when §6.5 says so | the whole policy with its content. Creates it or replaces it. A repeat changes nothing and writes no audit row. `default: true` takes the default from the policy that had it, in the same transaction. It never opens the content of before: a policy that became unusable is replaced this way |
 | `deletePolicy` | `DELETE /policies/{policy}` | `…:write`, and `…:weaken` for the default | `409 policy_in_use` while an account is bound to it |
 | `listPolicyBindings` | `GET /bindings` | `…:read` | the accounts that have a binding, by ID, with their names |
 | `getAccountPolicy` | `GET /accounts/{service_account}` | `…:read` | `binding` (`policy`, `exempt`, `none`), the bound policy, and `applies`: the policy that applies and why (`binding`, `default`, `exempt`, `none`) |
@@ -544,8 +627,11 @@ in a path or a query**, as before. The bodies that hold a content are marked `x-
   declarative document write a policy from a file.
 - **A policy that does not exist**: `404 not_found`, the same as another tenant's. An account that is not a service
   account of the tenant: `404`.
-- **The gate.** The nine operations answer `409 upgrade_pending` until an upgrade to schema 41 or later was declared
-  complete: a worker of the previous release does not delete these tables.
+- **The gate, on writes alone.** The four operations that write (`putPolicy`, `deletePolicy`, `setAccountPolicy`,
+  `clearAccountPolicy`) answer `409 upgrade_pending` until an upgrade to schema 41 or later was declared complete:
+  a worker of the previous release does not delete these tables, so nothing may be put in them. The five that
+  read are not gated: the tables are there from the migration, and empty. A read that were refused would break
+  `plan`, `apply` and `export` of every tenant's document during an upgrade (§6.17).
 - No operation takes an `Idempotency-Key` (16.2 §6): the kernel would keep the body, which holds the content.
 - **Commands**: `pandokos pseudonymization policy list|get|content|apply|delete` and `… account list|get|bind|
   exempt|clear`. `policy apply` reads the policy from `--file` or standard input, in YAML or JSON; no flag takes an
@@ -570,10 +656,10 @@ custom role with `write`. No built-in role is added, so no kernel migration rese
 | What | Limit | Answer over it |
 |---|---|---|
 | Policies of a tenant | 50 | `409 policy_limit_reached` |
-| Patterns of a policy; an expression | 20; §6.8 | `400 invalid_request` |
+| Patterns of a policy; their compiled size together; an expression | 20; 400 instructions; §6.8 | `400 invalid_request` |
 | Term values of a policy, in all its lists; lists; a value | 2,000; 20; 2 to 128 bytes | `400 invalid_request` |
 | Allow values of a policy; a value | 200; 2 to 256 bytes | `400 invalid_request` |
-| Exempt models of a policy | 50 | `400 invalid_request` |
+| Exempt models of a policy; an entry | 50; `provider/name` (`ModelRef`) | `400 invalid_request` |
 | A label | 2 to 16 capital letters, not reserved | `400 invalid_request` |
 | The body of `putPolicy` | 1,048,576 bytes (the kernel's) | `413 request_too_large` |
 
@@ -602,13 +688,33 @@ pseudonymization:
 ```
 
 - **Natural keys**: a policy by its name, a binding by the name of its account.
-- **The plan** follows the rules of every member (`declare`): a policy that is absent is created; one that differs
-  is replaced; a policy or a binding that exists and is not in the document is **reported and left alone**, never
-  deleted. The line of a change that the client can see to weaken says so ("replace policy standard (weakens:
-  kinds)"); the server decides, and refuses with `weakening_refused` a caller that may not.
-- **Order inside the step**: policies first, the default last among them; then bindings.
-- **Comparing** needs the content: the read uses `getPolicyContent`. A caller without `write` can plan nothing
-  here, and the export leaves the content out and says so.
+- **The plan, for policies**, follows the rules of every member (`declare`): a policy that is absent is created;
+  one that differs is replaced; a policy that exists and is not in the document is **reported and left alone**,
+  never deleted.
+- **The plan, for bindings: the member says all of them.** When the document has the member, an account that is
+  bound or exempt in the system and is neither under a policy's `service_accounts` nor in
+  `exempt_service_accounts` is **cleared**: it follows the default again. Otherwise a file could list an account
+  under a strict policy, or leave out an exemption that somebody made by hand, and the tenant would read
+  "protected" where the system does not protect. The clearing is the operation `clearAccountPolicy`, so it goes
+  through §6.5 as a change made by hand does: clearing an exemption mostly strengthens and needs `write`; clearing
+  a binding to a stricter policy weakens and needs `weaken`. A document **without** the member changes nothing
+  here. The access list of a
+  connection is replaced whole by its member in the same way.
+- **What a line of the plan shows**: the action, the name of the policy or of the account, the names of the
+  members that differ, the counts of patterns, terms and allow values before and after, the labels, and
+  `weakens:` with the words when the client can see it ("replace policy standard (kinds, terms 12 → 14; weakens:
+  kinds)"). **Never a term, an allow value or an expression**: a plan is printed on terminals and kept in the
+  logs of a pipeline. The server decides what weakens, and refuses with `weakening_refused` a caller that may
+  not.
+- **Order inside the step**: policies first, the default last among them; then bindings; then clearings.
+- **Comparing** needs the content: the read uses `getPolicyContent`.
+- **The read never breaks the documents that do not use it.** The read of every member runs for every tenant
+  document, with or without the member (`declare/plan.go:79-85`, `state.go:233-239`). So this one **keeps** a
+  refusal for lack of permission (`403`) and a pending upgrade (`409`) instead of returning it: with the member
+  absent, the plan has no line of it and the export leaves the member out and names it in what it left out; with
+  the member present, the plan fails there with the cause ("pseudonymization: the caller may not read the
+  content of policies"). A caller without `write` can plan nothing of this member, and everything else of its
+  document.
 - An unknown service account is an error of the document, with its place.
 
 ### 6.18 Audit, metrics, logs
@@ -618,11 +724,13 @@ labels and counts**; never a term, an allow value or an expression.
 
 | Action | Resource | Detail |
 |---|---|---|
-| `pseudonymization_policy.create`, `.update` | `pseudonymization_policy`, its `id` | `policy`; each clear member that changed, old and new; `patterns`, `terms`, `allow`: the counts old and new, and `content_changed`; the labels added and removed; `weakened` (the words of §6.5), when not empty |
+| `pseudonymization_policy.create`, `.update` | `pseudonymization_policy`, its `id` | `policy`; each clear member that changed, old and new, **but the description, of which only `description_changed` is said**: it is free text; `patterns`, `terms`, `allow`: the counts old and new, and `content_changed`; the labels added and removed; `weakened` (the words of §6.5), when not empty |
 | `pseudonymization_policy.delete` | the same | `policy`, `default`, `weakened` |
 | `pseudonymization_binding.set`, `.clear` | `service_account`, its ID | `from` and `to` (`policy:<name>`, `exempt`, `default:<name>`, `none`); `weakened` |
 
-A `putPolicy` that also moves the default writes one row for each policy that changed.
+A `putPolicy` that also moves the default writes one row for each policy that changed. Every way in which a
+binding ends through the API writes `pseudonymization_binding.clear`; the cascade of §6.2 runs only where the
+tenant's log itself is deleted or moved.
 
 | Instrument | ID | Kind | Attributes |
 |---|---|---|---|
@@ -645,15 +753,19 @@ No instrument and no line has a tenant, a policy, an account, a label or a value
 - **A lost key.** `recover-lost-kek.sql` cannot open a content sealed under a lost data key. It does **not** delete
   the policy, which would leave its accounts unprotected without a word: it sets `sealed` and `key_version` to null
   and `content_lost` to true, keeps the counts, and prints how many policies it marked. A call under such a policy
-  is refused with `policy_unusable` until the policy is written again, which clears the mark.
+  is refused with `policy_unusable` until the policy is written again, which clears the mark and needs `weaken`
+  (§6.5).
 - **Rolling.** The migration is additive and declares `compatible-from 38`, as 0040.
 - **No retention.** A policy lives until it is deleted.
 
 ### 6.20 What sprint 16.4 gets
 
 - `psstore.(*Store).AppliedPolicy(ctx, tenant, accountID)`: the policy of an account, how it was reached, its
-  `id` and `version`; and `(*policy.Policy).Exempts(model)`.
-- `policy.Compile` and `detect.Pipeline.Find` with the compiled rules: the same stages for a request to a model.
+  `id` and `version`; and `(*policy.Policy).Exempts(provider, model)`, to be asked with what the call resolved to.
+- `policy.Compile`, `detect.Pipeline.Scan` and `Find`: the same stages for a request to a model, with the
+  expressions run once and outside any lock.
+- **A cap on what one call may add to a scope** is left to 16.4, which knows the size of a request to a model
+  (R-11).
 - The refusal words of §6.14.
 - **To add there**: `SELECT` on the two tables for the gateway role, with its isolation test; the columns `analyse`
   (`all`, `marked`) and `scope_required`, each with its row in `Weaker`; the read of `unreadable`; a cache of
@@ -686,8 +798,17 @@ expression that does not compile, a database that goes away) and searches again.
 account of another tenant answers `404`. The isolation harness has both tables (T-2007).
 
 **Who may weaken.** §6.5 and §6.16. An organization's or a platform's principal holds none of the three
-permissions, and no support action may carry them: the operator of the installation cannot lower a tenant's
-protection through the API. The rule against escalation of the kernel applies to roles that hold `weaken`.
+permissions, and no support action may carry them: the operator of the installation cannot change a tenant's
+policy through the API. The rule against escalation of the kernel applies to roles that hold `weaken`.
+
+**Who else can lower a protection: the operator of the catalogue, for an exempt model.** An exemption names a
+model as `provider/name`, and neither half can be changed on a model. But the catalogue is the platform's
+(`catalog:write`): an operator can change the address of a provider's endpoint, or delete a model and create
+another under the same name, and the calls that a tenant exempted because the model was on a private endpoint
+then go elsewhere in clear. Nothing in this module can bind an exemption to an address. So: the change is in the
+platform's audit log, not the tenant's; the guide says that an exemption trusts the operator of the catalogue for
+that model; and 16.4, which resolves the call, is asked to write the provider and the model of an exempted call in
+the usage record, so that a tenant can see where its exempted calls went (R-12).
 
 **The caller of a model cannot weaken** (S-2): nothing in a request chooses a policy. The direct API has `detect:
 known`, which a policy refuses (§6.14).
@@ -705,12 +826,14 @@ clear in every text of every account under the policy.
 | The content of a policy does not open (authentication, a wrong first byte) | `409 policy_unusable`; error line | nothing; the policy stays as it is |
 | The content was lost with a key (`content_lost`) | `409 policy_unusable` until the policy is written again | bindings kept |
 | An expression that was accepted no longer compiles (a later Go release) | `409 policy_unusable`, cause `expression` | the policy stays; writing it again says which expression |
-| The recognizer, under a policy with names or addresses | the `recognizer_*` code; no text | nothing |
-| The recognizer, under a policy without them | **nothing**: it is not asked | |
+| The recognizer, under a policy with names | the `recognizer_*` code; no text | nothing |
+| The recognizer, under a policy without names | **nothing**: it is not asked | |
 | Two `putPolicy` set two defaults at once | one wins; the other is run again on what it finds; the unique index is the last defence | one default |
 | A policy is deleted while a call under it runs | the call ends with the policy it read | |
 | A policy is deleted while an account is being bound to it | one of the two is refused (`policy_in_use` or `404`) by the foreign key | no binding to nothing |
-| An account is deleted | its binding goes with it | |
+| An account is disabled | its binding stays, and applies again when the account is enabled | |
+| A tenant is deleted, or leaves the cell in a move | its bindings go with its accounts and its audit log | |
+| A text holds a run of thousands of characters without a space, an `@` in it or not | answered: no pattern gives a value over the limit and none is cut (§6.6) | |
 | The data key of the tenant is being created by two writes | as 16.2: one creates it, in its transaction | |
 | A panic in a custom expression | cannot happen by construction; a recovered panic is `internal`, its line has the type and not the value | |
 | The process stops in the middle of `putPolicy` | the transaction is rolled back | the policy as before |
@@ -718,8 +841,9 @@ clear in every text of every account under the policy.
 ## 9. Upgrade
 
 - **From v0.6.** Migrations 0039, 0040 and 0041 apply together; all three are additive and `compatible-from 38`.
-  Until the upgrade is declared complete the module's operations answer `409 upgrade_pending` (16.2 for the twelve,
-  §6.15 for the nine). A tenant has no policy: nothing is replaced and nothing refused.
+  Until the upgrade is declared complete the module's operations answer `409 upgrade_pending`: the twelve of 16.2,
+  and of the nine of this sprint the four that write (§6.15). A tenant has no policy: nothing is replaced and
+  nothing refused.
 - **From a build of 16.2** (schema 40, never released): 0041 applies. Every scope, entry and setting stays. With no
   policy the direct API answers exactly as before; the 16.2 tests run unchanged, which T-1985 and T-2001 assert.
 - **No label is reserved that 16.2 did not reserve**, so no scope can hold a value under a label that becomes a
@@ -730,27 +854,40 @@ clear in every text of every account under the policy.
 
 ## 10. The measurement of the structured kinds
 
-**Fixed here, before any pattern of §6.7 is written. Nothing below changes after the first run.**
+**Fixed here, before any pattern of §6.7 is written. Nothing below changes after the first run.** The first text of
+this section was corrected after the review of the design and before anything was generated or measured (§13.1,
+B-3).
 
-**What is measured.** For each of the six kinds, the share of values of the corpus that `pattern.Find`, with all six
-kinds asked, covers whole: one finding whose span holds the whole value. A value covered by a finding of another
-kind counts as covered and is reported apart. A value covered in two pieces is a miss.
+**What is measured, for each of the six kinds on its own.** `pattern.Find` is asked for **that kind alone**. A
+value of the corpus is **covered** when one finding of that kind holds the whole value **and goes no further than
+the ends of the words the value touches**, which is the extension of §6.6. A value found in two pieces is a miss. A
+finding that runs past the value's words is a miss. Since one kind is asked, no rule of another kind can cover a
+value: the first text counted a value "covered by a finding of another kind", and with it every VAT number that
+starts with `0` passed as a phone before a rule for VAT numbers existed.
 
 **The corpus** is generated by `experiments/pseudonymization/structured_corpus.py`, Python with the standard library,
 always the same for the same seed, and committed. Everything is invented, with the shapes that the experiments
 already use so that a value can belong to nobody: tax codes of the town `A000`, IBANs of the bank `99999`, e-mail
-addresses on the reserved `example` domains, mobile prefixes not in use; for cards the ranges that the networks
-publish for tests, for VAT numbers the first seven digits below `0001000`. The README of the experiments states
-each.
+addresses on the reserved `example` domains, mobile prefixes not in use, for cards the ranges that the networks
+publish for tests. The README of the experiments states each.
 
-| Part | Seed | Values | Used for |
+**VAT numbers have no such range, and the README says so.** The seven digits of the number are drawn from the whole
+range, so that about nine in ten do not start with `0`; then an office code of §6.7 and the right check digit. A
+number drawn so can be the number of a real firm: some millions are in use among about a billion that pass the
+rule, so about one draw in a hundred by a rough count that was not verified. What guards it: the VAT number of a
+firm is in public registers; the generator never writes the name of a firm or of a person in the text of a VAT
+number; and the sentences name nobody. The first text drew them all below `0001000`, which is why they all looked
+like phones.
+
+| Part | Seed | Holds | Used for |
 |---|---|---|---|
-| `structured-tuning.jsonl` | 1631 | 1,000 of each kind | writing the patterns |
-| `structured-measure.jsonl` | 1632 | **2,000 of each kind**, 12,000 | the measure. Its sentences and its key names are a second set, written before the patterns and sharing none with the first |
-| `structured-negative.jsonl` | 1633 | 3,000 texts with no value | false positives |
-| `structured-mistyped.jsonl` | 1634 | 300 of each kind that has a checksum, one character wrong | reported apart |
+| `structured-tuning.jsonl` | 1631 | 1,000 values of each kind | writing the patterns |
+| `structured-negative-tuning.jsonl` | 1637 | 1,500 texts with no value, 150 of each category below | writing the patterns |
+| `structured-measure.jsonl` | 1632 | **2,000 values of each kind**, 12,000 | the coverage. Its sentences and its key names are a second set, written before the patterns and sharing none with the first |
+| `structured-negative.jsonl` | 1633 | **3,000 texts with no value, 300 of each category**, in sentences of a second set | the ceiling of false positives |
+| `structured-mistyped.jsonl` | 1634 | 300 values of each kind that has a checksum, one character wrong | **counted on its own**, with no threshold (O-8) |
 
-**The writings**, with fixed shares for each kind, the same in both parts:
+**The writings of the tuning part**, with fixed shares for each kind:
 
 | Share | Writing |
 |---|---|
@@ -759,28 +896,57 @@ each.
 | 20% | with the kind's own variation: an IBAN in groups of four or with hyphens; a phone in each form of `generate.py` (`+39`, `0039`, spaces, dots, a slash, brackets); a card in groups with spaces or hyphens; a tax code in its four groups; a VAT number with `IT`; an e-mail with dots, `+` and a subdomain |
 | 10% | in the other case: a tax code and an IBAN in lower case, an e-mail in capitals |
 | 10% | followed or surrounded by punctuation: a full stop, a comma, brackets, quotes, angle brackets |
-| 10% | as a value of a JSON document, a string or (phone, card, VAT) a number, with escapes |
+| 10% | as a value of a JSON document, with escapes: a string; or a number, **only where the value is a JSON number that keeps every digit**: a card, and a phone or a VAT number that has no `+` and does not start with `0`. A JSON number has no `+` and no leading zero, so the others are strings |
 | 10% | after a label with a colon and no space ("CF:…", "tel:…", "mailto:…", "IBAN:…") |
 
-The negative texts hold what resembles a value and is none: order and invoice numbers of 6 to 15 digits, dates,
-times, amounts, postcodes, codes of 16 letters and digits, numbers of 11 and of 16 digits with a wrong check,
-handles with `@`, version numbers.
+**The measure part has writings that the tuning part does not have.** 85% of its values follow the table above, in
+its own sentences. **15% (300 of each kind) are in writings that are in no row of the table**, at least three for
+each kind. Part A0 chooses them, before any pattern exists, under these rules: each is a writing in which a person
+reads the value without doubt; each differs from every row above in a separator (a non-breaking space, a narrow
+space, a tab, a line break inside a value written in groups), in what stands right before or after the value (a
+display name and angle brackets, a slash, an equals sign, a bullet, a table bar), or in the announcing word. They
+are written in the generator in a function of their own and listed in the README. **The agent that writes the
+patterns does not open that function, the README's list or the measure part** (plan, rule 10): as the measure part
+itself, this is kept by a rule and by the order of the commits, not by a lock, and §18 says who read what.
 
-**The criterion.** For each kind, with `n = 2,000` and `k` values covered, the lower end of the 95% Wilson interval
-of `k / n` is **at least 0.99**. That is at most **11 misses** in 2,000 (a perfect result has its lower end at
-0.998). All six must pass. It is the test T-1979, asserted in CI: the corpus and the code are both fixed.
+**The negative texts** hold what resembles a value and is none, in ten categories of equal size: (1) order and
+invoice numbers of 6 to 15 digits, the first digit any; (2) dates; (3) times and durations; (4) amounts with
+separators of thousands and decimals; (5) postcodes beside the name of a town; (6) codes of 16 letters and digits
+in the order of a tax code, with a wrong check character; (7) 11 digits with a wrong VAT check; (8) 13 to 19
+digits with a wrong Luhn digit; (9) strings of the shape of an IBAN with a wrong remainder; (10) handles with `@`
+and no domain, version numbers, timestamps, identifiers with hyphens.
 
-**Reported, with no threshold**: the false positives on the negative texts, by kind, and on the 8,310 messages of
-the corpus of names; the coverage of the mistyped values; the misses, as positions and writings, never as values.
+**The criterion has two halves, and each kind must pass both.** It is the test T-1979, asserted in CI: the corpus
+and the code are both fixed.
 
-**If a kind fails.** The patterns are corrected on the tuning part alone, and the measure is repeated on a new
-draw of the measure part, seed 1635 and then 1636, because the first was seen. After two repeats the maintainer
-decides: a stated lower figure, or a narrower promise. Every run is in §18, the failed ones too.
+1. **Coverage.** With `n = 2,000` and `k` values covered, the lower end of the 95% Wilson interval of `k / n` is
+   **at least 0.99**: at most **11 misses** in 2,000 (a perfect result has its lower end at 0.998).
+2. **A ceiling of false positives**, so that a rule cannot buy coverage by taking everything. With the kind asked
+   alone on the 3,000 negative texts, the texts with at least one finding are **at most 6 (0.2%) for `email`,
+   `tax_code`, `iban`, `card` and `vat`**, and **at most 90 (3%) for `phone`**. The phone has a higher ceiling for
+   a stated reason: categories 1 and 7 hold on purpose numbers that nobody can tell from a phone, and by the
+   shares of the generator about 70 of the 3,000 texts hold a number that the numbering rules of §6.7 accept
+   (about 13 in 100 of the order numbers, 10 in 100 of the eleven digits). The ceiling lets the rule take those and
+   at most twenty others; a rule that takes every run of digits fails it by hundreds.
+
+**Reported, with no threshold**: the false positives by category; those on the 8,310 messages of the corpus of
+names; the coverage of the 300 writings that only the measure part has, apart from the rest; the coverage of the
+mistyped values; the misses, as positions and writings, never as values.
+
+**If a kind fails either half.** The patterns are corrected on the two tuning parts alone, and both halves are
+measured again on a new draw of the two measure parts, seeds 1635 and 1638, then 1636 and 1639, because the first
+was seen. After two repeats the maintainer decides: a stated lower figure, a narrower promise, or a higher ceiling
+with its reason. Every run is in §18, the failed ones too.
+
+**If O-8 is accepted later.** The texts of categories 6 and 9 that are an Italian tax code or IBAN with one wrong
+character become values to find. They are then drawn in the mistyped part and no longer in the negative one, with a
+new seed, and the mistyped part gets a threshold of its own. Until then it is counted and reported.
 
 **What the figure will not say** (as §5.2 of the proposal says of names). The same hands write the generator and the
 patterns, and no second person checks the corpus (O-10). The shares are chosen to be difficult, not to resemble real
-traffic. So the figure shows that the patterns find well-formed values in the writings listed; it does not predict
-the coverage of an installation. Values with a wrong check are not in it.
+traffic. So the figure shows that the patterns find well-formed values in the writings listed, and in some that
+their writer had not seen; it does not predict the coverage of an installation. Values with a wrong check are not
+in it.
 
 **A rough trial while designing** is in §17.
 
@@ -792,10 +958,12 @@ of 16.2 §7, without the recognizer:
 | Call | Policy of six kinds | with 20 patterns and 2,000 terms |
 |---|---|---|
 | a chat message (200 characters) | 1 ms | 3 ms |
-| the largest call (60,000 characters) | 30 ms | 600 ms |
+| the largest call (60,000 characters) | 30 ms | 500 ms, with the slowest patterns that validation accepts (§6.8) |
 
-The read of the policy is one statement and one opening. T-2011 measures the table and writes it to the report; it
-asserts only with `PANDOKOS_TEST_BUDGET=enforce`, as T-1961.
+The read of the policy is one statement and one opening. The patterns and the terms run once a call and before
+the scope is locked (§6.6), so the second column is added to the call and never to the wait of another call for
+the same scope. T-2011 measures the table and writes it to the report; the times are asserted only with
+`PANDOKOS_TEST_BUDGET=enforce`, as T-1961, and the bound of the instructions on every run.
 
 ## 12. Decisions
 
@@ -811,7 +979,7 @@ asserts only with `PANDOKOS_TEST_BUDGET=enforce`, as T-1961.
 | D-8 | `kinds` says what is looked for; what a scope knows is always replaced | §6.6; a history must not come back in clear |
 | D-9 | Checked patterns start from the candidates of `canon` | A value is found in the writings in which it is known |
 | D-10 | The checksum decides, with the shape, the network or the office code where a checksum alone is weak | S-6; one in ten random numbers passes a Luhn digit |
-| D-11 | A custom expression is RE2 with every repetition bounded, at most 500 instructions and 128 characters of match | The cost of a call is bounded when the policy is written, and a value has a largest size |
+| D-11 | A custom expression is RE2 with every repetition bounded, at most 200 instructions, 400 for a policy, and 64 characters of match | The cost of a call is bounded when the policy is written, from a measured cost of an instruction and a character; a match is within the largest size of a labelled value |
 | D-12 | A pattern's or a term's value is of kind `other` with the tenant's label | The vault of 16.2 already holds labelled values: no new kind, no migration of the vault |
 | D-13 | Terms are found without regard to capitals and spacing, and stored as the policy writes them | One token for one term |
 | D-14 | Containment holds between any two stages | An e-mail address with a known surname in it is one value |
@@ -820,26 +988,60 @@ asserts only with `PANDOKOS_TEST_BUDGET=enforce`, as T-1961.
 | D-17 | A policy whose content was lost refuses its calls; the recovery never deletes a policy | Fail closed (S-3) |
 | D-18 | A policy that needs the recognizer is refused when written where none is configured, and its calls are refused when it does not answer | S-3 |
 | D-19 | No gateway grant, no `analyse`, no `scope_required` | 16.4 adds what 16.4 reads |
-| D-20 | The corpus and the criterion of the measurement are fixed in §10, and the measure part is not read while the patterns are written | A figure measured on what the rules were written for says nothing |
+| D-20 | The corpus and the criterion of the measurement are fixed in §10, and the measure part is not read while the patterns are written. Each kind is measured with its own rule alone, on writings partly unseen, with a ceiling of false positives | A figure measured on what the rules were written for says nothing; nor does a coverage that another kind's rule or a rule that takes everything can give |
 | D-21 | No new built-in role; three permissions | Editing policies is given knowingly, with a custom role |
 | D-22 | Limits are constants | As 16.2 D-16 |
+| D-23 | Against no policy, `Weaker` compares with `{name, address}`; a content that cannot be read is `content_unknown` | With no policy the direct API finds names and addresses: a first policy can take them away. What cannot be compared is not "no less" |
+| D-24 | What depends on the text and the policy alone is found once a call, before the scope is read | 16.2 computes a call twice, the second time under the lock of the scope |
+| D-25 | No finding is cut, and no pattern or term gives one over the limit of its kind; a match is not extended to whole words when that would pass the limit | A value over the limit refuses the whole call: a blob in a text must not |
+| D-26 | `address` needs `name`; `name` alone is allowed | Measured: one word in six of an address is labelled a name, none of a name an address |
+| D-27 | An exempt model is named `provider/name`, and compared with what the call resolved to | A name alone would follow a model to another provider |
+| D-28 | The declarative member says every binding and exemption; policies not in it are left | A file must not say "protected" where the system does not protect; a policy is never deleted by an omission |
+| D-29 | Only the writes wait for the upgrade; the member's read keeps a refusal instead of returning it | A read that fails breaks the documents of every tenant |
 
 ## 13. Open points
 
-Each has a recommendation, and the design above applies it unless the point changes an accepted decision.
+Nine of the ten were **decided on 2026-12-24 as recommended**, under the delegation that the maintainer gave for
+this epic; they are looked at again with him at the end of the epic. The design applies them. **O-8 changes an
+accepted decision: it waits for the maintainer, and the design does not apply it.**
 
-| # | Point | Recommendation |
-|---|---|---|
-| O-1 | **What the direct API finds when no policy applies.** As 16.2 (known values, names and addresses), or all eight kinds? | **As 16.2.** PSN-02 says that without a policy nothing more is replaced; every test of 16.2 stays true; a tenant that wants more writes a policy of one line. The other answer finds more by default and makes a phone-like order number a token for tenants that asked for nothing |
-| O-2 | **`detect: known` under a policy.** Refused, or allowed because the caller of the direct API chooses its texts anyway? | **Refused.** S-2: no member of a request weakens a policy. A program that needs only known values is given an account that is exempt, which is visible and audited |
-| O-3 | **Terms, allow values and expressions are sealed**, shown only with `write`, and in clear in the tenant's own declarative file | **As designed** (§6.3). In clear in the row they would be personal data in backups, in a log of PostgreSQL that records parameters, and in what `read-only` reads. The price is one sealing a write and one opening a call |
-| O-4 | **Dates of birth.** The pattern after "nato il" is cheap (one expression) and, on what could be tried, precise (no match in 8,310 messages, 37 of them with a date). It finds only an announced date, and a token in place of a date stops a model from computing an age (S-13) | **They stay in clear; no kind.** The guide gives the expression as a custom pattern with the label the tenant chooses, and part A0 measures it on an invented set so that the guide has figures. A kind named "birth date" would promise what a pattern after two words cannot give, would need a label reserved after 16.2 (§9), and PSN-11 states the limit already. To be looked at again when the first integrator has tried sending the age |
-| O-5 | **`unreadable` is stored now** though only 16.4 reads it; `analyse` and "a scope is required" wait for 16.4 | **As designed.** The epic puts "what to do with content that cannot be read" in this sprint's policy, and from the first day the setting is audited and cannot be lowered without `weaken`. The other two are S-14 and S-4, which the epic gives to 16.4 |
-| O-6 | **Exempt models are a member of the policy**, not a list of the tenant | **As designed.** One place says what protects an account. A tenant-wide list is one more table and one more answer to "why was this call not protected?" |
-| O-7 | **A known value is replaced whatever the policy's kinds** | **As designed** (§6.6). The other reading lets a narrower policy show in clear a name that a scope holds and a history tokenized |
-| O-8 | **Changes an accepted decision (S-6, "with the checksum where it exists").** A tax code or an Italian IBAN with one wrong character has a shape that nothing else has, and still names its holder: fifteen characters of sixteen are right. As accepted, it leaves in clear | **Replace it all the same, for `tax_code` and for an IBAN that starts with `IT`**: the checksum would accept a weak shape (card, VAT number) and never reject a strong one. Not applied: the design follows S-6. If accepted it is two rows of a table in `pattern`, and the mistyped part of the corpus shows the gain |
-| O-9 | **Makes S-6 precise; read strictly, it changes an accepted decision ("the allow list is applied … on exact whole values").** If a value is left only when it *equals* an allow value, "Studio Legale Rossi" in the allow list leaves nothing: the recognizer finds "Rossi", which is not equal | **As designed** (§6.11): a value wholly inside an allowed occurrence is left; an allow value never uncovers a part of a value, which is what S-6 guards against. One line is added to S-6, as 16.2 did for its own points. If the strict reading is wanted, D-15 changes and U-3 is not met for names |
-| O-10 | **No second person checks the corpus of §10**, and the same hands write generator and patterns | **Accepted with the caveat stated**, as the maintainer decided for 16.1. The measure part is drawn with its own seed and sentences and is not read while the patterns are written |
+| # | Point | Recommendation | State |
+|---|---|---|---|
+| O-1 | **What the direct API finds when no policy applies.** As 16.2 (known values, names and addresses), or all eight kinds? | **As 16.2.** PSN-02 says that without a policy nothing more is replaced; every test of 16.2 stays true; a tenant that wants more writes a policy of one line. The other answer finds more by default and makes a phone-like order number a token for tenants that asked for nothing | Decided as recommended, 2026-12-24 |
+| O-2 | **`detect: known` under a policy.** Refused, or allowed because the caller of the direct API chooses its texts anyway? | **Refused.** S-2: no member of a request weakens a policy. A program that needs only known values is given an account that is exempt, which is visible and audited | Decided as recommended, 2026-12-24 |
+| O-3 | **Terms, allow values and expressions are sealed**, shown only with `write`, and in clear in the tenant's own declarative file | **As designed** (§6.3). In clear in the row they would be personal data in backups, in a log of PostgreSQL that records parameters, and in what `read-only` reads. The price is one sealing a write and one opening a call | Decided as recommended, 2026-12-24 |
+| O-4 | **Dates of birth.** The pattern after "nato il" is cheap (one expression) and, on what could be tried, precise (no match in 8,310 messages, 37 of them with a date). It finds only an announced date, and a token in place of a date stops a model from computing an age (S-13) | **They stay in clear; no kind.** The guide gives the expression as a custom pattern with the label the tenant chooses, and part A0 measures it on an invented set so that the guide has figures. A kind named "birth date" would promise what a pattern after two words cannot give, would need a label reserved after 16.2 (§9), and PSN-11 states the limit already. To be looked at again when the first integrator has tried sending the age | Decided as recommended, 2026-12-24 |
+| O-5 | **`unreadable` is stored now** though only 16.4 reads it; `analyse` and "a scope is required" wait for 16.4 | **As designed.** The epic puts "what to do with content that cannot be read" in this sprint's policy, and from the first day the setting is audited and cannot be lowered without `weaken`. The other two are S-14 and S-4, which the epic gives to 16.4 | Decided as recommended, 2026-12-24 |
+| O-6 | **Exempt models are a member of the policy**, not a list of the tenant | **As designed.** One place says what protects an account. A tenant-wide list is one more table and one more answer to "why was this call not protected?" | Decided as recommended, 2026-12-24 |
+| O-7 | **A known value is replaced whatever the policy's kinds** | **As designed** (§6.6). The other reading lets a narrower policy show in clear a name that a scope holds and a history tokenized | Decided as recommended, 2026-12-24 |
+| O-8 | **Changes an accepted decision (S-6, "with the checksum where it exists").** A tax code or an Italian IBAN with one wrong character has a shape that nothing else has, and still names its holder: fifteen characters of sixteen are right. As accepted, it leaves in clear | **Replace it all the same, for `tax_code` and for an IBAN that starts with `IT`**: the checksum would accept a weak shape (card, VAT number) and never reject a strong one. Not applied: the design follows S-6. If accepted it is two rows of a table in `pattern`, and the mistyped part of the corpus shows the gain | **Waiting for the maintainer. Not applied**: the design follows S-6. Ready to add: one cell for each of the two kinds in the table of `pattern` (§6.7), two rows in T-1976, and the mistyped part of the corpus, which is counted on its own from the first run (§10) |
+| O-9 | **Makes S-6 precise; read strictly, it changes an accepted decision ("the allow list is applied … on exact whole values").** If a value is left only when it *equals* an allow value, "Studio Legale Rossi" in the allow list leaves nothing: the recognizer finds "Rossi", which is not equal | **As designed** (§6.11): a value wholly inside an allowed occurrence is left; an allow value never uncovers a part of a value, which is what S-6 guards against. One line is added to S-6, as 16.2 did for its own points. If the strict reading is wanted, D-15 changes and U-3 is not met for names | Decided as recommended, 2026-12-24 |
+| O-10 | **No second person checks the corpus of §10**, and the same hands write generator and patterns | **Accepted with the caveat stated**, as the maintainer decided for 16.1. The measure part is drawn with its own seed and sentences and is not read while the patterns are written | Decided as recommended, 2026-12-24 |
+
+### 13.1 The review of the design (2026-12-24)
+
+A reviewer who had not written the design looked for what is wrong with it, with trials of its own. Each finding has
+here what was asked, what was checked on the code of 16.2 (`0b9da12`), and why the answer holds. None of the
+corrections changes a decision of the accepted proposal.
+
+| # | What was asked | What was checked | The answer, and where |
+|---|---|---|---|
+| B-1 | A policy made from nothing, or bound to an exempt account, can take names and addresses away with `write` alone: `kinds: [email]` as a default | True. With no policy the direct API asks the recognizer (`psadmin/protect.go:110`), and `Weaker(none, new)` said nothing | Against none, `Weaker` compares with `{name, address}` and says `kinds`, and `allow` for an allow list (§6.5, D-23; T-1982, T-1997). §6.12 was wrong to say that the setting touches nothing else: without the recognizer's spans a known surname that is an ordinary word loses a sign (`detect/pipeline.go:285`, `:300`); said there |
+| B-2 | The bound on custom patterns was wrong: `(a\|\pL){120}=` has 363 instructions and takes 0.3 s on 60,000 bytes; twenty take 6 s; and the search ran twice, once under the lock of the scope | Run again: 294 ms, and 6.4 s for twenty. `Find` is called by the computation at `psadmin/protect.go:124` and again inside `Store.Write` (`:134`, `psstore/write.go:148`). Measured anew on 48 slow expressions: at most 14 ns for an instruction and a character | 200 instructions an expression, 400 a policy: 0.34 s at worst (§6.8, D-11). `Scan` runs the patterns and the terms once, before the scope is read (§6.6, D-24; T-2015). The bound of the instructions is asserted on every run (T-1981, T-2011) |
+| B-3 | The measurement passed by construction for VAT numbers, and nothing weighed against a rule that takes everything | True: every invented VAT number started with `000`, eleven digits that start with `0` are a phone for §6.7, and a value covered by another kind counted | §10 written again before anything was generated: each kind alone; a finding may not pass the value's words; a ceiling of false positives fixed now; 15% of the measure part in writings that the tuning part lacks; VAT numbers over the whole range, with what guards them said (D-20) |
+| I-1 | A value over the limit refuses the whole call; a pattern on a blob would refuse texts that 16.2 answers | True: `scope/scope.go:27` (512 bytes, 256 for a labelled value), `scope/protect.go:67`. A term's words can also be far apart, since a run of spaces folds to one (`detect/known.go`) | No finding is cut and none of stages 2 and 3 is over the limit: a match is at most 64 characters; an e-mail at most 64 + 1 + 253; a term's occurrence at most 256 bytes; no extension past the limit (§6.6 to §6.9, D-25; T-2014). A piece of the recognizer over the limit refuses as in 16.2: not changed here |
+| I-2 | The group `value` can be absent from a match | True: Go compiles `(?P<value>x)?abc`, `abc\|(?P<value>…)` and two groups of one name; in the first two a match has no group | Validation refuses a group that is optional, repeated, in an alternative, twice, or that can be shorter than 3 characters (§6.8; T-1981) |
+| I-3 | A policy whose content is lost or does not open: can it be replaced, and by whom | `putPolicy` never needs the old content. Nothing said who may | It can; since it cannot be compared, replacing it, moving the default to or from it and binding to or from it are `content_unknown` and need `weaken` (§6.5, §6.19; T-2006) |
+| I-4 | A declarative file could say "protected" while a binding or an exemption made by hand says otherwise | True as designed: a binding not in the document was left alone | With the member present, a binding or an exemption that is not in it is cleared, through §6.5 (§6.17, D-28; T-2008). Policies not in the document are still left: nothing deletes a policy by omission |
+| I-5 | The gate and a missing permission would break `plan`, `apply` and `export` of documents without the member | True: the read of every member runs for every document (`declare/plan.go:79-85`, `state.go:233-239`) and an error stops it | Only the four writes are gated; the member's read keeps a `403` and a `409` and raises them only where the document has the member (§6.15, §6.17, D-29; T-1993, T-2008) |
+| I-6 | A scope can be filled with invented e-mail addresses in two calls | True: 60,000 characters hold about 6,600 short addresses, and a scope holds 10,000 entries (`scope/scope.go:19`). The caller must hold `pseudonymization:protect` and can only fill scopes of its own tenant | Stated as R-11 with the way out (`retireScope`, `eraseValues`); the cap on what one call adds is left to 16.4 (§6.20) |
+| I-7 | The audit row held the old and the new description, which is free text | True as designed | `description_changed` alone (§6.18; T-2003) |
+| I-8 | Deleting an account that has a binding should write the binding's audit row | **No operation deletes one account of a tenant**: `service_accounts.go` has list, get, create, update, disable, enable. An account goes only with its tenant or in a move, and the tenant's log goes with it | Nothing to write today. T-R188 fails when an operation that deletes an account appears, and says what it owes (§6.2, §6.18) |
+| a | Can an operator point an exempt model somewhere else? | A model is `provider/name` and neither half changes (`ModelUpdate` has no such member). The catalogue is the platform's: an endpoint's address can change, and a model can be deleted and made again | An exemption is `provider/name`, compared with what the call resolved to (§6.4, D-27). What it cannot bind, and who can therefore lower a protection, is said in §7 and R-12 |
+| b | With `kinds: [name]`, what of a name that the recognizer labels an address? | The rules, not the recognizer, give the kind (`rules/rules.go:115-133`). On the recorded answers of 16.1: 0 of 1,948 found words of a person are labelled an address (5 of 2,204 on the tuning part); 917 of 5,689 found words of an address are labelled a name | `name` alone is sound. `address` without `name` would leak one word in six: refused when written (§6.6, D-26; T-1980). Simpler than taking both labels and renaming one, and it says the truth to who writes the policy |
+| c | Can a custom match swallow a token that is already in the text? | Stage 0 claims first (`detect/pipeline.go:98`), but the rule "a finding that contains another takes it whole" would have let it | A token-shaped part is never inside a finding; what is left on each side is a part (§6.6, §6.10; T-1984) |
+| d | Does the printed plan of changes show terms, allow values or expressions? | A line of a plan has a free detail (`declare/plan.go:46`) | Names, members, counts, labels and the words of a weakening, never a value (§6.17; T-2008) |
+| minor | T-2012 with callers that share no scope; a `part` and the allow list; which kinds are compared by key; `SealMany`; JSON numbers; the lines of `psadmin/protect.go` | `Seal` computes a fingerprint and a hint (`vault/sealer.go:151-153`); `canon.Key` depends on the mode (`canon/canon.go:56`); the lines moved by one to six | T-2012; §6.11; §6.3; §10; §4 |
 
 ## 14. Tests
 
@@ -852,46 +1054,48 @@ IDs continue from T-1975 and T-R182.
 | T-1976 | `pattern`: each kind as a table of accepted writings and of look-alikes that are refused; each checksum on right and wrong values (the tax code's letters for digits; IBAN lengths by country; Luhn with the networks; the VAT office code) |
 | T-1977 | `pattern`: phones: the numbering rules of §6.7 one by one; announced numbers; dates, amounts, postcodes and years are no phone |
 | T-1978 | `FuzzFind`: never panics; findings sorted, inside the part asked, on character boundaries, not overlapping |
-| T-1979 | **The measurement of §10**: coverage of each kind on the measure part, its Wilson interval, the criterion asserted; false positives and mistyped values printed |
-| T-1980 | `policy`: validation as a table: every member, every limit of §6.16, with its field and fixed sentence; no error holds an expression, a term or an allow value |
-| T-1981 | `policy`: expressions: each bound of §6.8 with its sentence; the group `value`; what RE2 refuses |
-| T-1982 | `policy`: `Weaker`: the table of §6.5 row by row; none against none; on 2,000 random pairs: a policy is never weaker than itself, adding never weakens, and "no less" is transitive |
+| T-1979 | **The measurement of §10**, each kind asked alone: its coverage on the measure part with the Wilson interval, and the texts of the negative part with a finding; **both halves of the criterion asserted**; the unseen writings, the categories of false positives and the mistyped values printed apart |
+| T-1980 | `policy`: validation as a table: every member, every limit of §6.16, with its field and fixed sentence; `address` without `name` refused; an exempt model that is not `provider/name` refused; no error holds an expression, a term or an allow value |
+| T-1981 | `policy`: expressions: each bound of §6.8 with its sentence: 200 instructions, 400 for the policy, 64 characters; the group `value` optional, repeated, in an alternative, twice, shorter than 3: each refused; what RE2 refuses. **On every run**: the slow shapes of §17 at the largest size that validation accepts are within 200 instructions each and 400 together |
+| T-1982 | `policy`: `Weaker`: the table of §6.5 row by row; **against none: `kinds: [email]` says `kinds`, a policy with `name`, `address` and an allow list says `allow`, one with the two and no allow list says nothing; `content_unknown` on either side**; none against none; on 2,000 random pairs: a policy is never weaker than itself, adding never weakens, and "no less" is transitive |
 | T-1983 | `policy`: the content: written then read is the same, order kept; another first byte is refused; an entry's sealed format is not a content |
-| T-1984 | `detect`: the order of the stages; containment between each pair of stages (an e-mail with a known surname; a term inside an address); a partial overlap leaves a `part`; whole words |
-| T-1985 | `detect`: kinds: without `name` and `address` the fake recognizer counts no request; with `name` alone addresses are dropped; **with no policy the findings are those of 16.2** on its own test texts |
+| T-1984 | `detect`: the order of the stages; containment between each pair of stages (an e-mail with a known surname; a term inside an address); a partial overlap leaves a `part`; whole words; **a token already in the text is never inside a custom match or a term**: the token stays, what is left on each side is a part |
+| T-1985 | `detect`: kinds: without `name` the fake recognizer counts no request; with `name` alone what the rules label an address is dropped; **with no policy the findings are those of 16.2** on its own test texts |
 | T-1986 | `detect`: terms: capitals and spacing, word boundaries, accents; the policy's writing under `normalized`, the text's under `exact`; an ordinary word as a term |
-| T-1987 | `detect`: the allow list: inside an occurrence, at every stage, known values included; a run of name words that contains an allowed word is replaced whole; a phone left in another writing; `allowed` counted; nothing created |
-| T-1988 | `detect`: `ordinary_words`: `always` replaces with no sign and counts none left; the default is 16.2's |
+| T-1987 | `detect`: the allow list: inside an occurrence, at every stage, known values included; a run of name words that contains an allowed word is replaced whole, **in a scope of each restore mode**; a `part` is never left; each of the six kinds left by its key in another writing, and a name, an address and a labelled value never by key; `allowed` counted; nothing created |
+| T-1988 | `detect`: `ordinary_words`: `always` replaces with no sign and counts none left; the default is 16.2's; under a policy without `name` a known surname that is an ordinary word, in lower case and alone, is left and counted, and replaced with `always` |
 | T-1989 | `detect`: custom patterns: the label; the group `value`; whole words; two patterns on one span; leaves of a document and a number |
 | T-1990 | `token`, `scope`: Italian labels for every kind and for a person; a text with labels of both languages restores; a state never stores the language |
-| T-1991 | `FuzzExpression`: an expression that validation accepts compiles, never matches the empty text, and no match on a random text is longer than 128 characters |
+| T-1991 | `FuzzExpression`: an expression that validation accepts compiles to at most 200 instructions, never matches the empty text, has its group `value` in every match, and no match on a random text is longer than 64 characters |
 
 ### Database and API (`_db_test.go`)
 
 | ID | Test |
 |---|---|
 | T-1992 | Migration 0041: each constraint of §6.2 with the write it refuses; forced row-level security; **the grants column by column, as each role** (the worker cannot read `sealed`; the gateway nothing); the cascade from an account and none from a policy; `compatible-from 38` |
-| T-1993 | Upgrade from the previous release and from schema 40 with a vault: it rolls; the nine operations are `409 upgrade_pending` until complete; the vault is as it was |
+| T-1993 | Upgrade from the previous release and from schema 40 with a vault: it rolls; until complete the four operations that write are `409 upgrade_pending` and the five that read answer; the vault is as it was |
 | T-1994 | Policies: put creates and replaces; a repeat writes nothing and audits nothing; get without content; the content only with `write`; list with its cursor; delete; `policy_in_use`; `policy_limit_reached`; a member left out takes its default |
 | T-1995 | The default: at most one; a put moves it in one transaction; two puts at once, 200 rounds: one default, no error but a refusal |
 | T-1996 | Bindings: set, exempt, clear; `applies` in each of the four cases of §6.4; an unknown account and another tenant's are `404`; a deleted account leaves no binding; the list |
-| T-1997 | **Weakening**: each row of §6.5, through a policy, a binding and the default: with `write` alone `403 weakening_refused` with the words and nothing written; with `weaken` done and audited; every change that weakens nothing passes with `write` alone |
+| T-1997 | **Weakening**: each row of §6.5, through a policy, a binding and the default: with `write` alone `403 weakening_refused` with the words and nothing written; with `weaken` done and audited; every change that weakens nothing passes with `write` alone. **From nothing**: in a tenant with no policy, `kinds: [email]` as the default, and an exempt account bound to it, are refused with `write` alone |
 | T-1998 | Permissions: the role matrix; `read-only` and `auditor` read no content; an organization's and a platform's key get nothing; a support action cannot carry the three; the rule against escalation |
 | T-1999 | The content at rest: no column of any table holds a term, an allow value or an expression as text; a content put under another policy's `id` does not open: `policy_unusable`, the line without a value |
 | T-2000 | The recognizer: a policy with names where none is configured is refused when written; under such a policy each failure of the client refuses the call and returns no text; a policy of patterns alone protects with no recognizer |
 | T-2001 | The direct API: each cell of the table of §6.14; `policy` and `allowed` in the answer; a user's call takes the default; an exempt account's call is 16.2's |
 | T-2002 | U-1 to U-3 end to end: a policy with kinds, an expression, terms and an allow list; protect, then restore; a JSON document stays valid and comes back equal (PSN-16) |
-| T-2003 | Audit: the rows of §6.18 with their details; one row a policy when the default moves; no value in any |
+| T-2003 | Audit: the rows of §6.18 with their details; one row a policy when the default moves; a changed description is `description_changed` and neither text; no value in any |
 | T-2004 | **Canary**, §7, and under failure |
 | T-2005 | Lifecycle: the eraser deletes bindings and policies in batches; the move has both tables, orders 77 and 78, and `CheckSecrets` fails on a swapped content; T-979 and T-1593 have them |
-| T-2006 | `recover-lost-kek.sql`: a policy sealed under a lost key is marked, keeps its bindings and its counts, refuses its calls, and works again once written |
+| T-2006 | `recover-lost-kek.sql`: a policy sealed under a lost key is marked, keeps its bindings and its counts, refuses its calls, and works again once written. **A content that cannot be read** (lost, or a row whose `sealed` was spoiled): replacing the policy, moving the default to or from it, binding to or from it are `content_unknown`: refused with `write` alone, done with `weaken` |
 | T-2007 | The isolation harness: fixtures and grants of the two tables; the lint rules without a finding |
-| T-2008 | The declarative member: the shape and its errors; the plan (create, replace, not in the document, the weakening said); the order after the accounts; applied twice changes nothing; the export, with and without the content; an unknown account |
+| T-2008 | The declarative member: the shape and its errors; the plan (create, replace, a policy not in the document left, the weakening said); **a binding and an exemption made by hand and not in the member are cleared, and refused as a weakening to who may not; a document without the member clears nothing**; the order after the accounts; applied twice changes nothing; the export, with and without the content; an unknown account. **No line of a plan holds a term, an allow value or an expression** (canary values). **A caller without the permissions, and a pending upgrade: `plan`, `apply` and `export` of a document without the member work; with the member the error names the cause** |
 | T-2009 | The commands: one for each operation; the content from a file and from standard input; no flag takes a value |
 | T-2010 | M99 and the two lines are in the references with their closed values |
-| T-2011 | The budget of §11, and the worst case of §6.8 |
-| T-2012 | A policy replaced and deleted while eight callers protect: every answer is that of one version of the policy, whole |
+| T-2011 | The budget of §11. The slowest policy that validation accepts (the shapes of §17, 400 instructions) on 60,000 characters: its instructions asserted on every run, its time measured and asserted with `PANDOKOS_TEST_BUDGET=enforce` |
+| T-2012 | A policy replaced and deleted while eight callers protect, **each in a scope of its own, so that no lock of a scope puts them in line**: every answer is that of one version of the policy, whole |
 | T-2013 | The module: eight tables, six permissions, one role, two migrations, one section (replaces T-1963) |
+| T-2014 | **Long values are answered.** Under a policy with the six kinds, a pattern and a term: a base64 blob of 8,000 characters, with and without an `@`; a signed token of three parts; an e-mail whose local part has 300 characters; a term whose words are 300 spaces apart; a custom match glued to a word of 400 characters. Each call is `200`; no finding is over the limit of its kind; none ends inside a word unless it is the match as the pattern gave it |
+| T-2015 | **The patterns run once a call.** A handler with a pipeline that counts: a call whose scope changes between the read and the lock is computed twice and `Scan` is counted once; the answer is that of the second computation. `Find` has no parameter through which an expression could reach it |
 
 ### Repository
 
@@ -902,6 +1106,7 @@ IDs continue from T-1975 and T-R182.
 | T-R185 | ADR 0104 exists, is in the index and is linked from ADR 0102 and 0103; the guide has every limit and code of §6.16, the table of §6.5 and the figures of §10 |
 | T-R186 | The corpus as the tests read it: `detect/testdata` has the measure, negative and mistyped parts, with the SHA-256 that the test states. That they are the files and the digests of the experiments is checked by hand at the end, since no Go file may name `experiments/` (T-R176) |
 | T-R187 | `pattern` and `policy` are in the list of pure packages; no file of the three packages names a label of the design |
+| T-R188 | No operation of the API deletes a service account of a tenant. The message of the failure says what such an operation owes: the audit row of the binding it removes |
 
 ### Changed tests of earlier sprints
 
@@ -915,8 +1120,8 @@ of 16.2 passes unchanged.
 
 | Requirement | Tests |
 |---|---|
-| PSN-02 | T-1980, T-1982, T-1994 to T-1998, T-2003, T-2008, T-2009 |
-| PSN-03 | T-1976, T-1977, T-1981, T-1986, T-1989, T-2002 |
+| PSN-02 | T-1980, T-1982, T-1994 to T-1998, T-2003, T-2008, T-2009, T-R188 |
+| PSN-03 | T-1976, T-1977, T-1981, T-1986, T-1989, T-2002, T-2014, T-2015 |
 | PSN-12 | T-1979, T-1985 |
 | PSN-13 | T-2000, T-2001, T-2006 |
 | PSN-09 | T-1999, T-2003, T-2004, T-R184 |
@@ -938,7 +1143,8 @@ of 16.2 passes unchanged.
 
 ## 16. Consequences for later sprints
 
-- **16.4**: §6.20.
+- **16.4**: §6.20. Besides: the cap on what one call may add to a scope (R-11), and the provider and the model of
+  an exempted call in its usage record (R-12).
 - **16.5.** The export kind of the policies and their content; the proof of the move; the measured figures of §10
   and the limits of §6.7 in the documentation of the release.
 - **Epic 10.** The content of a policy in the threat model; the two fuzz targets.
@@ -949,7 +1155,7 @@ of 16.2 passes unchanged.
 
 | Fact | How |
 |---|---|
-| Where a policy enters `detect` and `psadmin`: one caller of `Find`, one of `Recognize`; containment only for a recognized piece | `detect/pipeline.go:62`, `:91-113`, `:332-369`; `psadmin/protect.go:109`, `:164` at `4a06eeb` |
+| Where a policy enters `detect` and `psadmin`: one caller of `Find`, one of `Recognize`; containment only for a recognized piece | `detect/pipeline.go:62`, `:91-113`, `:332-369`; `psadmin/protect.go:110`, `:170` at `0b9da12` |
 | `canon` cuts candidates for phones and for groups of letters and digits, and none for an e-mail | `canon/canon.go:165-183`, `:193`, `:262` |
 | The labels of both languages are reserved; `Label` writes English | `token/token.go:50-71`, `:81`; its callers `scope/protect.go:97`, `:219` |
 | The members and steps of a tenant's document in use are 10 to 110; a section exports with a list of what it left out | `kernel_sections.go:31-35`, `:52-56`; `gwdeclare/sections.go:23-26`, `:46-50`; `cbdeclare/sections.go:20-23`; `declare/sections.go:35-36` |
@@ -960,14 +1166,23 @@ of 16.2 passes unchanged.
 | The corpus has about 250 values of each of four structured kinds a part, and no card or VAT number: at most 0.985 at the lower end with every value found, so a new corpus is needed | counted on `corpus/*.jsonl`; Wilson |
 | With 2,000 values the criterion allows 11 misses; with 1,000, 3; with 500, none | a script outside the repository |
 | **A rough trial of the patterns**: e-mail, phone, tax code and IBAN written as regular expressions with their checks in Python find 1,000 of 1,000 on the tuning part of the existing corpus, with no finding in a message outside a labelled value (2,773 messages, with addresses and postcodes) | a script outside the repository; easy writings only |
-| **The cost of custom expressions**: Go 1.27, 4 cores at 2.1 GHz, the machine busy with other work: 20 expressions on 60,000 bytes of prose in 50 ms, on a text written to be slow in 63 ms; one expression of 484 instructions on that text in 25 ms. The parser itself refuses nested repetitions over 1,000. The shortest and the longest match are computed from the syntax tree in 50 lines | a Go program outside the repository |
+| **The cost of custom expressions, measured twice.** The first trial (20 ordinary expressions on 60,000 bytes in 50 to 63 ms) did not look for the worst case and was wrong about it: the review's `(a\|\pL){120}=`, 363 instructions, takes 294 ms on 60,000 letters, and twenty such 6.4 s. The second trial, after the review: Go 1.27, 4 cores, the machine busy; 48 expressions of eight slow shapes (alternatives of overlapping classes, nested optional groups, counted repetitions of classes of letters), 14 to 246 instructions, on four texts of 60,000 characters, the least of three runs: **7.4 to 14.1 ns for one instruction and one character**, growing with neither. Six expressions of the kind people write (11 to 36 instructions; 166 for dates of birth) take 1.3 to 4.3 ms. The parser itself refuses nested repetitions over 1,000. The shortest and the longest match are computed from the syntax tree in 50 lines | two Go programs outside the repository |
+| A call is computed twice, the second time under the lock of its scope | `psadmin/protect.go:124`, `:134`; `psstore/write.go:148` |
+| A value over the limit of its kind refuses the whole call | `scope/scope.go:27`; `scope/protect.go:67` |
+| Go compiles a group `value` that a match may lack, and two groups of one name | the review's program, run again |
+| The rules give the kind of a finding; how often it differs from the corpus | `rules/rules.go:115-133`; counted on `rules/testdata/parity/holdout.golden.jsonl.gz` and `tuning.golden.jsonl.gz` against the labels of the corpus (§6.6) |
+| The read of every member runs for every document; a line of a plan has a free detail | `declare/plan.go:46`, `:79-85`; `state.go:233-239` |
+| No operation deletes one service account of a tenant; a model is `provider/name` and neither changes | `internal/kernel/admin/service_accounts.go`; `ModelRef`, `ModelUpdate` in `admin.v1.yaml` |
 | **Dates of birth**: one expression after the announcing words matches none of 8,310 messages, 37 of which hold a date, and each of eight invented sentences written for it; five sentences with another date are not matched | a script outside the repository |
 | Free identifiers (§4) | `git grep` on every local branch and `origin/main` |
 
 **Not verified**: anything on PostgreSQL (the partial unique index under two writers, the cascade, the times of
-§11); the patterns on cards and VAT numbers, and on the difficult writings of §10; the size of a sealed value of
-786,432 bytes through the kernel's `Seal`, which was read and has no limit of its own but was not run; the
-declarative member against the real planner; the lines of `psadmin`, which were moving; the recovery script.
+§11); the patterns on cards and VAT numbers, and on the difficult writings of §10; **that the two ceilings of §10
+can be met**: the 90 for the phone comes from the shares of the generator, not from a run; how many invented VAT
+numbers are a real firm's; the cost of an instruction on the reference server, which is not the machine of the
+trial, and the cost of 2,000 terms on the largest call; the size of a sealed value of 786,432 bytes through
+`SealMany`, which was read and has no limit of its own but was not run; the declarative member against the real
+planner; the recovery script.
 
 ### Risks
 
@@ -989,6 +1204,18 @@ declarative member against the real planner; the lines of `psadmin`, which were 
   with a pattern missing.
 - **R-10. The sprint is large**: two tables, nine operations, two pure packages, a declarative member. The plan has
   nine parts of implementation; four run side by side.
+- **R-11. A caller can fill a scope.** The patterns make an entry of every invented e-mail address: 60,000
+  characters hold about 6,600 of them, and a scope holds 10,000, so two calls close a scope to new values
+  (`scope_limit_reached`). 16.2 had the same door only through declared values. The caller must hold
+  `pseudonymization:protect` and can harm only scopes of its own tenant; the way out is `retireScope`, or
+  `eraseValues` for what was added. A cap on what one call may add is left to 16.4, where a request to a model has
+  a known size and the caller is not the tenant's own program.
+- **R-12. An exemption of a model trusts the operator of the catalogue** (§7). The module cannot see where a
+  provider's endpoint points.
+- **R-13. An invented VAT number can be a real firm's** (§10). Guarded by what is around it, not by its range.
+- **R-14. A ceiling of §10 proves too tight or too loose.** It was fixed before any run, from the shares of the
+  generator. If the phone fails it, the rule is narrowed on the tuning parts; raising a ceiling is the
+  maintainer's decision, written in §18.
 
 ## 18. As built
 
