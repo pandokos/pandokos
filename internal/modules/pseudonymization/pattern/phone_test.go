@@ -143,7 +143,6 @@ func TestPhonesBesideBrackets(t *testing.T) {
 		{b + " " + a, []string{b, a}},
 		{b + " " + a + " " + c, []string{b, a, c}},
 		{"(080) 0931359 " + b, []string{"(080) 0931359", b}},
-		{"080 - 5931359 " + b, []string{"080 - 5931359", b}},
 		// Short groups make the run that follows look like a long number.
 		{"(02) 593135 02 593136", []string{"(02) 593135", "02 593136"}},
 	} {

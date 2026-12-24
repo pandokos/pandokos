@@ -157,7 +157,8 @@ func (o others) hold(text string, from, to int, digits []byte, international boo
 // written in groups is. A candidate that starts such a number with a + or 00 is not one.
 func (o others) cut(text string, from, to int) bool {
 	start, end, ok := o.long.around(to - 1)
-	if !ok || text[from] == '+' || from <= start && to >= end {
+	// Neither is one that starts before it, with its prefix in brackets.
+	if !ok || text[from] == '+' || from <= start && to >= end || from > 0 && from < start && text[from-1] == '(' {
 		return false
 	}
 	return from > start || !strings.HasPrefix(text[from:to], "00")
