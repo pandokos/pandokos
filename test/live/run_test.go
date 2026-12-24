@@ -299,10 +299,11 @@ type store struct {
 	path    string
 	answers map[string]kept
 	dropped map[string]bool // changed by an earlier program: to be asked again
+	changed map[string]kept // those, as they were stored; they stay here when a later line answers their call again
 }
 
 func openStore(path string) (*store, error) {
-	s := &store{path: path, answers: map[string]kept{}, dropped: map[string]bool{}}
+	s := &store{path: path, answers: map[string]kept{}, dropped: map[string]bool{}, changed: map[string]kept{}}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
@@ -323,6 +324,7 @@ func openStore(path string) (*store, error) {
 		if !k.Exact && strings.Contains(k.Body, hidden) {
 			delete(s.answers, k.Key)
 			s.dropped[k.Key] = true
+			s.changed[k.Key] = k
 			continue
 		}
 		delete(s.dropped, k.Key)
@@ -454,6 +456,8 @@ type run struct {
 	commit  string
 	content map[string]int // cases refused for their content by provider
 	earlier map[string]int // answers of an earlier run by the commit that received them
+	// The stored answers that an earlier program had changed: how many could be judged, and how many are altered.
+	changedJudged, changedAltered int
 
 	mu        sync.Mutex
 	stopped   map[string]string // provider to why no further call starts
@@ -782,19 +786,66 @@ func (r *run) answersOf(j job, scope string) ([]Reply, error) {
 		if len(a.calls) == 0 || turn == j.c.MostCalls()-1 || !then && made >= len(j.c.Right.Calls) {
 			break
 		}
-		results := make([]toolCall, len(a.calls))
-		for i, c := range a.calls {
-			results[i] = toolCall{id: c.id, arguments: "fatto"}
-			if then {
-				results[i].arguments = j.c.Result
-			}
-		}
-		entries = append(entries, entry{raw: a.raw}, entry{results: results})
+		entries = j.followed(entries, a)
 		if then {
 			out, current = append(out, current), Reply{}
 		}
 	}
 	return append(out, current), nil
+}
+
+// followed is the history of the turn after an answer: that answer, and a result for each tool it calls.
+func (j job) followed(entries []entry, a reply) []entry {
+	results := make([]toolCall, len(a.calls))
+	for i, c := range a.calls {
+		results[i] = toolCall{id: c.id, arguments: "fatto"}
+		if j.c.Right.ThenText != nil || j.c.Right.ThenCalls != nil {
+			results[i].arguments = j.c.Result
+		}
+	}
+	return append(entries, entry{raw: a.raw}, entry{results: results})
+}
+
+// judgeChanged judges the stored answers that an earlier program had changed, so that their verdict is not lost when
+// their calls are made again. Nothing is called: each case is followed through what is stored, as it was stored.
+func (r *run) judgeChanged(jobs []job) {
+	r.changedJudged, r.changedAltered = 0, 0
+	seen := map[string]bool{}
+	for _, j := range jobs {
+		entries := j.history()
+		for range j.c.MostCalls() {
+			body, err := j.body(entries)
+			if err != nil {
+				break
+			}
+			key := j.key(body)
+			k, changed := r.answers.changed[key]
+			if !changed {
+				var have bool
+				if k, have = r.answers.get(key); !have {
+					break
+				}
+			}
+			a, err := j.read(k)
+			if err != nil || k.Code != "" {
+				break
+			}
+			if changed && !seen[key] {
+				seen[key] = true
+				var one Reply
+				gather(&one, a)
+				one.Cut = a.cut
+				r.changedJudged++
+				if Judge(one).Altered {
+					r.changedAltered++
+				}
+			}
+			if len(a.calls) == 0 {
+				break
+			}
+			entries = j.followed(entries, a)
+		}
+	}
 }
 
 func armKey(j job) string { return j.arm + " " + j.target.model }
@@ -811,6 +862,7 @@ func (r *run) execute(jobs []job, total map[string]int) []Arm {
 		answers  []Reply
 		complete bool
 	}
+	r.judgeChanged(jobs) // before any call adds an answer
 	results := make([]done, len(jobs))
 	var wg sync.WaitGroup
 	// Each provider has its own workers, so that the pause of one does not hold the other.
@@ -1146,7 +1198,8 @@ func (r *run) report(arms []Arm) (string, error) {
 	}
 	if r.replay {
 		fmt.Fprintf(&b, "Judged again from stored answers: no call was made. The judge and this report are of commit %s; "+
-			"the commits that received the answers are below.\n", r.commit)
+			"the commits that received the answers are below. A stored answer is what the caller got from the product of "+
+			"that commit: a replay does not show what this build would restore.\n", r.commit)
 	}
 	if r.cases > 0 {
 		fmt.Fprintf(&b, "A small run of the first %d cases of each arm: it decides nothing.\n", r.cases)
@@ -1175,6 +1228,10 @@ func (r *run) report(arms []Arm) (string, error) {
 		r.outcomes["replayed"], strings.TrimSuffix(": "+strings.Join(from, ", "), ": "), r.outcomes["cut"])
 	if n := len(r.answers.dropped); n > 0 {
 		fmt.Fprintf(&b, "%d stored answers that an earlier program had changed were left out; a run that calls asks them again.\n", n)
+	}
+	if n := len(r.answers.changed); n > 0 {
+		fmt.Fprintf(&b, "Stored answers that an earlier program had changed, judged as they were stored: %d of %d could be "+
+			"judged, and %d of those are altered. The table does not count them.\n", r.changedJudged, n, r.changedAltered)
 	}
 	if other {
 		fmt.Fprintf(&b, "WARNING: some answers are of code that is NOT THIS CODE (%s). To ask them again, at a cost, "+

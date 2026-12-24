@@ -137,8 +137,9 @@ the calls without naming a tenant.
 A token is left when the model changed it or invented it, or wrote one of several words that names nobody. A changed
 one is named also when it no longer has the shape of a token (`<name_5>`, `<NAME 5>`, `<NAME_2 PHONE_1>`), with what
 the model wrote between its brackets, when that is at most 120 bytes with the brackets; a longer one is not seen as a
-token. Both lists name each once, at most 16. The header leaves out, and still counts, one that holds anything but
-printable ASCII; the stream member names it. What is between the brackets is text of the model: it goes to you and is
+token. Both lists name each once, at most 16; past the first 256 distinct changed ones of a call, the count takes each
+writing of a new one. The header leaves out, and still counts, one that holds anything but
+printable ASCII or a comma; the stream member names it. What is between the brackets is text of the model: it goes to you and is
 not logged, measured or stored. In a stream
 the member is in `message_delta`, in `response.completed` (or `incomplete`, `failed`), and for `chat.completions` in an
 added chunk with `"choices": []` just before `[DONE]`. The official SDKs of Python, TypeScript and Go read such

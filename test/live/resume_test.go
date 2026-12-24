@@ -4,6 +4,7 @@ package live
 // and the judgement of stored answers without a call.
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -128,6 +129,43 @@ func TestAChangedAnswerIsAskedAgain(t *testing.T) {
 	}
 }
 
+// What an earlier program changed is judged before it is asked again, in the run that asks and in a later one.
+func TestAChangedAnswerIsJudgedBeforeItIsAskedAgain(t *testing.T) {
+	s := fakeSettings(t, nil)
+	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	g, _ := gatewayOf(t, twoTurns)
+	j := job{target: targets[1], arm: "prose", protocol: chatProtocol,
+		c: Case{ID: "x", Messages: []Message{{Role: "user", Text: "x"}}}}
+	body, err := j.body(j.history())
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := json.Marshal(kept{Key: j.key(body), Status: 200,
+		Body: `{"choices":[{"message":{"role":"assistant","content":"<NOME_1> <hidden>"},"finish_reason":"stop"}],` +
+			`"usage":{"prompt_tokens":1,"completion_tokens":1}}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, "answers.jsonl"), append(line, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, again := range []bool{false, true} {
+		r, err := newRun(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.inference, r.admin = g.URL, g.URL
+		r.execute([]job{j}, map[string]int{"prose": 1})
+		text, err := r.report(nil)
+		r.close()
+		if err != nil || !strings.Contains(text, "1 of 1 could be judged, and 1 of those are altered") {
+			t.Errorf("asked before %t: %v\n%s", again, err, text)
+		}
+	}
+}
+
 func TestARefusalOfTheContentOfACase(t *testing.T) {
 	refusal := `{"error":{"type":"invalid_request_error","code":"invalid_encrypted_content","message":"no"}}`
 	g, bodies := gatewayOf(t, func(int, string) (int, string) { return 400, refusal })
@@ -203,7 +241,7 @@ func TestStoredAnswersAreJudgedAgainWithoutACall(t *testing.T) {
 	if made != 2 || arms[0].Done != 1 || len(arms[0].Answers) != 2 {
 		t.Errorf("%d calls, %+v", made, arms)
 	}
-	for _, want := range []string{"no call was made", "commit " + r.commit, "2 at commit 1111aaa", "never asked"} {
+	for _, want := range []string{"no call was made", "commit " + r.commit, "does not show what this build would restore", "2 at commit 1111aaa", "never asked"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
 		}

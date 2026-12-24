@@ -226,7 +226,8 @@ altered) and `nested` (inside documents deeper than four levels). A list holds e
 **The forms that are read.** A token may have spaces next to its brackets (`< NAME_2 >`). Name words may also stand
 together without their person (`<NAME_2 SURNAME_3>`, `<NOME_2 COGNOME_3>`), up to eight of them: some models write a
 person's token so. It is restored when every word is one of the tokens that can be restored, and listed as `unknown`
-otherwise. Pandokos never writes this form. A pair of brackets that holds a name word with anything else
+otherwise. The words need not be of one person, and the label of a word is not checked against what was declared or
+found: the same is so of the tokens written apart. Pandokos never writes this form. A pair of brackets that holds a name word with anything else
 (`<NAME_2 PHONE_1>`) is no token: it stays as written and is listed as `near` (in a protected call, with the tokens
 left).
 
@@ -840,7 +841,8 @@ answers and passes with at most 2 altered; answers cut with no text are counted 
 
 An answer is kept in `local/live/answers.jsonl` as it came; a run stops if one holds a key of the run. A provider
 refusing what one case sends (400) is listed in the report and leaves its arm not complete; the third stops that
-provider. `LIVE_REPLAY=1` judges the stored answers again, with no call and no key, into `report-replay.md`.
+provider. `LIVE_REPLAY=1` judges the stored answers again, with no call and no key, into `report-replay.md`. A stored answer is
+what the caller got from the product of that commit: a replay does not show what this build would restore.
 `LIVE_CORPUS=2` measures a second corpus of the same size on other seeds, with the sentence of the
 [integration guide](pseudonymization-integration.md#2-tell-the-model-how-to-write-tokens), in `local/live2/`; the caps
 hold over what both runs spend, and it does not start without the ledger of the first in `local/live/`.
