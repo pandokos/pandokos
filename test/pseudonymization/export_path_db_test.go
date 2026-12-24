@@ -54,9 +54,13 @@ func newTextDestination(t *testing.T) *textDestination {
 			t.Error(err)
 			return
 		}
-		w.WriteHeader(http.StatusOK)
+		// The connection is taken before the answer: the server may otherwise read what the client sends after it.
 		from, _, err := w.(http.Hijacker).Hijack()
 		if err != nil {
+			t.Error(err)
+			return
+		}
+		if _, err := io.WriteString(from, "HTTP/1.1 200 OK\r\n\r\n"); err != nil {
 			t.Error(err)
 			return
 		}
