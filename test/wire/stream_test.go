@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -17,6 +18,8 @@ import (
 func utf16Of(s string) []uint16 { return utf16.Encode([]rune(s)) }
 
 var values = map[string]string{"NAME_1": "Ada", "SURNAME_2": "Verdi", "EMAIL_1": "ada@example.com"}
+
+var numbers = regexp.MustCompile(`"sequence_number":[0-9]+`)
 
 // TestRecordedStreams is T-2041.
 func TestRecordedStreams(t *testing.T) {
@@ -31,7 +34,11 @@ func TestRecordedStreams(t *testing.T) {
 				bytes.Contains(ev, []byte("finish_reason\":\"")) || bytes.Contains(ev, []byte("[DONE]")) {
 				continue
 			}
-			if !bytes.Contains(out, ev) {
+			written := out
+			if r.Protocol == "responses" {
+				ev, written = numbers.ReplaceAll(ev, nil), numbers.ReplaceAll(out, nil)
+			}
+			if !bytes.Contains(written, ev) {
 				t.Errorf("%s: event %d, with no text, was changed", r.Name, i)
 			}
 		}
@@ -268,7 +275,7 @@ func TestMemberOfTheStream(t *testing.T) {
 	text := []wire.Step{{Text: 0, Piece: "hi <NAME_7>"}}
 	run := func(protocol string, sc wire.Script, strip bool, left ...string) *wire.Read {
 		r := restorer(t, protocol, &families.Restorers{Values: values}, strip)
-		r.Report(len(left), left)
+		r.Report(func() []string { return left })
 		return read(t, protocol, append(r.Filter(wire.Build(protocol, sc)), r.Flush()...))
 	}
 	for _, c := range []struct {
