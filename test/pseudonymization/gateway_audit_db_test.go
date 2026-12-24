@@ -46,8 +46,11 @@ func TestGatewayAuditRows(t *testing.T) {
 		before := len(g.auditRows(t))
 		r := g.call(t, a, chatPath, bodyFor(chatPath, "nessun dato", false), scopeHeader, "audit-none")
 		g.served(t, "a call with no value", r)
-		if rows := g.auditRows(t)[before:]; len(rows) != 0 {
-			t.Errorf("%d rows written by a call with nothing restored", len(rows))
+		// The first call of the tenant without a limit writes a row of the limits, which is not of protection.
+		for _, row := range g.auditRows(t)[before:] {
+			if !strings.Contains(row, `"limit.unlimited_traffic"`) {
+				t.Error("a row is written by a call with nothing restored")
+			}
 		}
 	})
 
@@ -202,8 +205,9 @@ func TestGatewayUsageRecord(t *testing.T) {
 	}
 	text := "scrivi a " + address(1) + " e a " + address(2)
 
+	// Its values reach the provider as written: they are not those that the protected call is searched for.
 	plain := g.account(t)
-	if r := g.call(t, plain, chatPath, bodyFor(chatPath, text, false)); r.status != 200 || r.header.Get(protectionHeader) != "" {
+	if r := g.call(t, plain, chatPath, bodyFor(chatPath, "scrivi a "+address(7), false)); r.status != 200 || r.header.Get(protectionHeader) != "" {
 		t.Errorf("an account with no policy: %d, header %q", r.status, r.header.Get(protectionHeader))
 	}
 	check(t, plain, "none", 0, 0, 0)

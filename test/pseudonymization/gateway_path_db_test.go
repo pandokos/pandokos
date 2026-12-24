@@ -347,6 +347,7 @@ func TestGatewayReasoning(t *testing.T) {
 
 	t.Run("a scope followed to its successor refuses a reasoning block", func(t *testing.T) {
 		g.served(t, "the old scope", g.call(t, a, chatPath, bodyFor(chatPath, "Zelmira Quantobelli", false), scopeHeader, "old"), "Zelmira")
+		g.protected(t, "new", "Ortensio Vallombra") // a successor exists before a scope is retired into it
 		g.retire(t, "old", "new")
 		before := g.up.count()
 		r := g.call(t, a, msgPath, messages(signed("x"), "ciao"), scopeHeader, "old")
