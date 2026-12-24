@@ -64,6 +64,7 @@ type Options struct {
 	Limits                 Limits                    // optional: nil enforces no limit
 	Metrics                Metrics                   // optional: nil records nothing
 	DefaultOutputTokens    int64                     // output tokens reserved per choice when the caller sets no limit; positive
+	Pseudonymizer          Pseudonymizer             // required: never absent by accident
 	Now                    func() time.Time          // optional: the clock of the start of a request (default time.Now); a seam for tests
 }
 
@@ -89,6 +90,7 @@ type Handler struct {
 	metrics     Metrics
 	defaultOut  int64
 	now         func() time.Time // Options.Now
+	protector   Pseudonymizer    // Options.Pseudonymizer
 }
 
 // New validates the options and returns a Handler.
@@ -120,6 +122,8 @@ func New(o Options) (*Handler, error) {
 		return nil, errors.New("gateway: Tracer is required")
 	case o.DefaultOutputTokens <= 0:
 		return nil, errors.New("gateway: DefaultOutputTokens must be positive")
+	case o.Pseudonymizer == nil:
+		return nil, errors.New("gateway: Pseudonymizer is required")
 	}
 	families := make(map[string]family.Adapter, len(o.Families))
 	for name, a := range o.Families {
@@ -161,6 +165,7 @@ func New(o Options) (*Handler, error) {
 		limits:      o.Limits,
 		metrics:     o.Metrics,
 		defaultOut:  o.DefaultOutputTokens,
+		protector:   o.Pseudonymizer,
 	}
 	h.proxy = h.newProxy(&classTransport{public: o.Public, private: o.Private})
 	return h, nil

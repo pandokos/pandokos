@@ -107,6 +107,7 @@ func startBound(t *testing.T, up *fakeprovider.Server) *boundServer {
 		Catalogue:     testutil.StaticCatalogue(map[string]string{"openai": "openai", "anthropic": "anthropic"}, targets),
 		Credentials:   testutil.StaticCredentials(map[string]string{"openai": fixtures.CanaryProviderKey, "anthropic": fixtures.CanaryProviderKey}),
 		Egress:        testutil.TestGuard(t),
+		Pseudonymizer: testutil.NoPseudonymizer{},
 		Recorder:      &testutil.MemoryRecorder{},
 		Tracer:        tp,
 	})

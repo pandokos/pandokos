@@ -8,9 +8,29 @@ import (
 
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/egress"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
+
+// unconnectedPseudonymizer protects no call: every call is forwarded as it came. It stands in for the module
+// until the module's implementation of the port is connected here, which removes it.
+type unconnectedPseudonymizer struct{}
+
+// Begin implements gateway.Pseudonymizer.
+func (unconnectedPseudonymizer) Begin(context.Context, gateway.ProtectedCall) (gateway.Protection, error) {
+	return unprotected{}, nil
+}
+
+// unprotected is the outcome of a call that is not looked at.
+type unprotected struct{}
+
+func (unprotected) State() gateway.ProtectionState                    { return gateway.ProtectionNone }
+func (unprotected) Texts() []string                                   { return nil }
+func (unprotected) NewText(family.TextKind, bool) family.TextRestorer { return nil }
+func (unprotected) Report() gateway.ProtectionReport                  { return gateway.ProtectionReport{} }
+func (unprotected) End(context.Context, bool) error                   { return nil }
 
 // recognizerProbeEvery is the time between two probes of the recognizer.
 const recognizerProbeEvery = 30 * time.Second

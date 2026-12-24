@@ -31,9 +31,14 @@ var codeTable = []struct {
 	{CodeRateLimited, "rate_limited", 429, "Pandokos: a rate limit of Pandokos was reached; retry after the time given in Retry-After."},
 	{CodeQuotaExceeded, "quota_exceeded", 429, "Pandokos: a quota or budget of Pandokos was reached; it resets at the time given in Retry-After."},
 	{CodeNoPrice, "no_price", 409, "Pandokos: a budget applies to this call and the model has no price the budget can be measured with."},
+	{CodeScopeRequired, "scope_required", 400, "Pandokos: this call needs a scope, named in the header X-Pandokos-Scope."},
+	{CodeContentNotProtectable, "content_not_protectable", 422, "Pandokos: the request holds content that cannot be protected."},
+	{CodeProtectionLimit, "protection_limit", 413, "Pandokos: the request is over a limit of the protection of personal data."},
+	{CodeProtectionUnavailable, "protection_unavailable", 503, "Pandokos: the request cannot be protected right now; retry later."},
+	{CodeRestorationFailed, "restoration_failed", 502, "Pandokos: the answer of the provider cannot be restored."},
 }
 
-// TestErrorCodes is T-22: the sixteen codes, their statuses and their constant messages. The
+// TestErrorCodes is T-22: the codes, their statuses and their constant messages. The
 // sweep ranges over the constants of family.go and fails on a code the table does not know.
 func TestErrorCodes(t *testing.T) {
 	known := map[string]bool{}

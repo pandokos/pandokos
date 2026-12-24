@@ -836,6 +836,9 @@ func scenarios() []scenario {
 func TestErrorContract(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
+	for _, code := range codesNotRaisedYet {
+		seen[string(code)] = true
+	}
 	for _, s := range scenarios() {
 		seen[string(s.code)] = true
 		t.Run(string(s.code), func(t *testing.T) {

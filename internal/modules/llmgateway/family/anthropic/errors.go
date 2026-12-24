@@ -11,7 +11,8 @@ import (
 // (sprint 3.3 section 5.2).
 func ErrorType(code family.ErrorCode) string {
 	switch code {
-	case family.CodeInvalidRequest, family.CodeNoCredential, family.CodeNoPrice:
+	case family.CodeInvalidRequest, family.CodeNoCredential, family.CodeNoPrice, family.CodeScopeRequired,
+		family.CodeContentNotProtectable:
 		return "invalid_request_error"
 	case family.CodeUnauthenticated:
 		return "authentication_error"
@@ -21,7 +22,7 @@ func ErrorType(code family.ErrorCode) string {
 		return "not_found_error"
 	case family.CodeRequestTimeout, family.CodeUpstreamTimeout:
 		return "timeout_error"
-	case family.CodeRequestTooLarge:
+	case family.CodeRequestTooLarge, family.CodeProtectionLimit:
 		return "request_too_large"
 	case family.CodeRateLimited, family.CodeQuotaExceeded:
 		return "rate_limit_error"
@@ -50,6 +51,9 @@ func WriteError(w http.ResponseWriter, code family.ErrorCode) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set(family.HeaderError, string(code))
+	if after := code.RetryAfter(); after != "" {
+		w.Header().Set("Retry-After", after)
+	}
 	w.WriteHeader(code.Status())
 	_, _ = w.Write(body)
 }

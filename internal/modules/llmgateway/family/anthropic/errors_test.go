@@ -30,6 +30,12 @@ var errorTypes = map[family.ErrorCode]string{
 	family.CodeRateLimited:          "rate_limit_error",
 	family.CodeQuotaExceeded:        "rate_limit_error",
 	family.CodeNoPrice:              "invalid_request_error",
+
+	family.CodeScopeRequired:         "invalid_request_error",
+	family.CodeContentNotProtectable: "invalid_request_error",
+	family.CodeProtectionLimit:       "request_too_large",
+	family.CodeProtectionUnavailable: "api_error",
+	family.CodeRestorationFailed:     "api_error",
 }
 
 // TestWriteErrorEveryCode keeps the test's table complete against family.go.

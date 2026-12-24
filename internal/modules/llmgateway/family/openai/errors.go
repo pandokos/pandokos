@@ -29,6 +29,9 @@ func WriteError(w http.ResponseWriter, code family.ErrorCode) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set(family.HeaderError, string(code))
+	if after := code.RetryAfter(); after != "" {
+		w.Header().Set("Retry-After", after)
+	}
 	w.WriteHeader(code.Status())
 	_, _ = w.Write(body)
 }

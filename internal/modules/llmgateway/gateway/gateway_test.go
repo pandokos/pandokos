@@ -128,6 +128,7 @@ func build(t testing.TB, targets map[string]gateway.Target, guard *egress.Guard,
 	tp, spans := testutil.SpanRecorder(t)
 	o := gateway.Options{
 		DefaultOutputTokens:    4096,
+		Pseudonymizer:          testutil.NoPseudonymizer{},
 		Recorder:               rec,
 		Tracer:                 tp,
 		Logger:                 telemetry.NewLogger(logs, "debug"),
@@ -1031,6 +1032,7 @@ func TestNewValidatesOptions(t *testing.T) {
 	good := func() gateway.Options {
 		return gateway.Options{
 			DefaultOutputTokens: 4096,
+			Pseudonymizer:       testutil.NoPseudonymizer{},
 			Logger:              telemetry.NewLogger(logs, "info"), Authenticator: testAuth, Catalogue: cat, Credentials: creds,
 			Families: map[string]family.Adapter{"openai": openai.Adapter()}, DefaultFamily: "openai",
 			Public: http.DefaultTransport, Private: http.DefaultTransport,

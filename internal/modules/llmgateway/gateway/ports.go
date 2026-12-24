@@ -9,6 +9,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
@@ -203,6 +204,71 @@ var (
 	ErrNoCredential        = errors.New("gateway: no usable credential")
 	ErrCredentialDenied    = errors.New("gateway: the principal may not use a credential")
 )
+
+// ProtectionState says how a call is treated with respect to the personal data of its texts.
+type ProtectionState string
+
+// The states of a call that is not refused.
+const (
+	ProtectionNone          ProtectionState = "none"           // no policy applies: the call is not looked at
+	ProtectionProtected     ProtectionState = "protected"      // the texts are protected and the answer restored
+	ProtectionExemptAccount ProtectionState = "exempt_account" // the account is exempt: the call is not looked at
+	ProtectionExemptModel   ProtectionState = "exempt_model"   // the policy exempts the model: not looked at
+)
+
+// Pseudonymizer replaces the personal values of a call with tokens and puts them back into the answer. It is
+// declared here and implemented outside the gateway.
+type Pseudonymizer interface {
+	// Begin decides how a call is treated and, when it is protected, protects its texts. An error is a refusal:
+	// a *ProtectionRefusal, which never holds a text.
+	Begin(ctx context.Context, c ProtectedCall) (Protection, error)
+}
+
+// ProtectedCall is what is known of a call before it is forwarded.
+type ProtectedCall struct {
+	Principal       authz.Principal
+	RequestID       string
+	Provider, Model string // what the call resolved to in the catalogue, never what the caller wrote
+	Operation       string
+	Scope, Marker   string        // the two headers; "" when absent
+	Texts           []family.Text // the texts of the request, in the order of the body
+	Unreadable      int           // parts that cannot be read: images, audio, files
+	KeptAtProvider  bool          // the request points at text that the provider holds
+	Reasoning       bool          // the request holds a reasoning block of any kind
+	Searched        []string      // texts never changed but searched: readable reasoning, metadata headers
+	Stream          bool
+}
+
+// Protection is what Begin decided for one call.
+type Protection interface {
+	State() ProtectionState
+	// Texts are the texts of the request to send, in the number and order given; nil when not protected.
+	Texts() []string
+	// NewText restores one text of the answer; nil when not protected. echo marks a text of the request that
+	// the answer repeats: what is restored in it is neither counted nor audited.
+	NewText(kind family.TextKind, echo bool) family.TextRestorer
+	// Report is what the call has protected and restored so far.
+	Report() ProtectionReport
+	// End records what was restored and is called once. delivered says that the caller was sent the whole
+	// answer. An error means that the record of a restoration could not be written.
+	End(ctx context.Context, delivered bool) error
+}
+
+// ProtectionReport counts what protection did to one call. It holds tokens and never a value.
+type ProtectionReport struct {
+	ValuesProtected                   int // tokens written into the request
+	TokensRestored, TokensNotRestored int
+	NotRestored                       []string // at most 16 distinct tokens left, as the answer wrote them
+}
+
+// ProtectionRefusal is the error of Begin.
+type ProtectionRefusal struct {
+	Code   family.ErrorCode
+	Reason string // a word of a closed list, for the metrics and the log
+}
+
+// Error holds no text of the call.
+func (e *ProtectionRefusal) Error() string { return "gateway: protection refused: " + string(e.Code) }
 
 // Route is one route of the gateway and the permissions it requires.
 type Route struct {

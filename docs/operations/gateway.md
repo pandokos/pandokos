@@ -155,6 +155,11 @@ The provider's request ID (`X-Request-Id` for `openai`, `Request-Id` for `anthro
 | `rate_limited` | 429 | a limit of Pandokos was reached (requests or tokens per minute, or requests in flight); the answer carries `Retry-After` and the `X-Pandokos-Limit*` headers ([limits guide](limits.md)). The usage record has outcome `rejected_limit` |
 | `quota_exceeded` | 429 | a quota or budget of Pandokos was reached (requests, tokens or cost per day or month); the answer carries `Retry-After`, the `X-Pandokos-Limit*` headers, `X-Pandokos-Limit-Scope` and `X-Pandokos-Limit-Level`, and for a budget `X-Pandokos-Limit-Currency`. The usage record has outcome `rejected_limit` |
 | `no_price` | 409 | a budget applies to the call and the model has no price the budget can be measured with (`limits.on_unknown_price` is `refuse`); there is no `Retry-After`, waiting does not help. The usage record has outcome `rejected_limit` |
+| `scope_required` | 400 | the account's pseudonymization policy, or the operation, requires a scope and the header `X-Pandokos-Scope` is absent |
+| `content_not_protectable` | 422 | a call to be protected holds a part that cannot be read or text that the provider holds, or its marked parts are absent or half marked |
+| `protection_limit` | 413 | a call to be protected holds more text, adds more new values or needs a fuller scope than protection allows |
+| `protection_unavailable` | 503 | the call cannot be protected now: the policy, the vault, the key service or the recognizer does not answer, or the time is up (the answer carries `Retry-After: 5`) |
+| `restoration_failed` | 502 | the answer cannot be restored, or its restoration cannot be recorded |
 | `internal` | 500 | an unexpected failure |
 
 Anthropic error types. On an `anthropic` route the body is `{"type":"error","error":{"type":<type>,"message":"Pandokos: ..."}}`
@@ -162,13 +167,13 @@ and `type` is the provider's type for the status:
 
 | Code | Anthropic `error.type` |
 |---|---|
-| `invalid_request`, `no_credential`, `no_price` | `invalid_request_error` |
+| `invalid_request`, `no_credential`, `no_price`, `scope_required`, `content_not_protectable` | `invalid_request_error` |
 | `unauthenticated` | `authentication_error` |
 | `forbidden`, `tenant_suspended`, `model_not_allowed` | `permission_error` |
 | `endpoint_not_supported` | `not_found_error` |
 | `request_timeout`, `upstream_timeout` | `timeout_error` |
-| `request_too_large` | `request_too_large` |
-| `internal`, `upstream_unreachable`, `unavailable` | `api_error` |
+| `request_too_large`, `protection_limit` | `request_too_large` |
+| `internal`, `upstream_unreachable`, `unavailable`, `protection_unavailable`, `restoration_failed` | `api_error` |
 | `rate_limited`, `quota_exceeded` | `rate_limit_error` |
 
 Every Pandokos error carries the headers `X-Pandokos-Error` (the code) and `X-Pandokos-Request-Id`,

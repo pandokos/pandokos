@@ -281,17 +281,19 @@ func statusOf(code string) int {
 		return 404
 	case "no_credential", "no_price":
 		return 409
-	case "invalid_request":
+	case "invalid_request", "scope_required":
 		return 400
+	case "content_not_protectable":
+		return 422
 	case "request_timeout":
 		return 408
-	case "request_too_large":
+	case "request_too_large", "protection_limit":
 		return 413
-	case "upstream_unreachable":
+	case "upstream_unreachable", "restoration_failed":
 		return 502
 	case "upstream_timeout":
 		return 504
-	case "unavailable":
+	case "unavailable", "protection_unavailable":
 		return 503
 	case "internal":
 		return 500
@@ -468,6 +470,8 @@ func TestGatewayGuideFamilies(t *testing.T) {
 			"forbidden": "permission_error", "tenant_suspended": "permission_error", "model_not_allowed": "permission_error",
 			"endpoint_not_supported": "not_found_error", "request_timeout": "timeout_error", "upstream_timeout": "timeout_error",
 			"request_too_large": "request_too_large", "internal": "api_error", "upstream_unreachable": "api_error", "unavailable": "api_error", "rate_limited": "rate_limit_error", "quota_exceeded": "rate_limit_error",
+			"scope_required": "invalid_request_error", "content_not_protectable": "invalid_request_error", "protection_limit": "request_too_large",
+			"protection_unavailable": "api_error", "restoration_failed": "api_error",
 		}
 		lines := strings.Split(doc, "\n")
 		for _, code := range familycodes.All(t) {
