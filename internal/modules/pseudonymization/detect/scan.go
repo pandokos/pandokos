@@ -37,8 +37,10 @@ type Scanned struct {
 
 // scannedView is what one view holds, whatever the scope holds. Find changes none of it.
 type scannedView struct {
-	// read is what the decoded text holds, as offsets of the view.
+	// read is what the text holds with its escapes decoded, once or once more, as offsets of the view.
 	read hits
+	// written is what a text that is no document holds as it is written, as offsets of its source.
+	written hits
 }
 
 // hits are the findings of the stages of one view, and the places where an allow value stands.
@@ -51,8 +53,8 @@ type hits struct {
 func (h *hits) lists() []*[]piece { return []*[]piece{&h.patterns, &h.custom, &h.terms} }
 
 // Scan finds once what depends on the texts and the rules alone: the checked patterns, the custom patterns, the
-// terms and the occurrences of the allow values. rules is the policy of the call, compiled; policy.Baseline() when
-// no policy applies. It reads
+// terms and the occurrences of the allow values. A text with backslashes is searched in each of its readings, as
+// known values are. rules is the policy of the call, compiled; policy.Baseline() when no policy applies. It reads
 // no scope and is called before one is read.
 func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) Scanned {
 	s := Scanned{
@@ -84,9 +86,48 @@ func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) Scanned {
 		out := &s.views[i]
 		for _, r := range f.parts {
 			look(&out.read, f, r)
+			text := f.text[r.start:r.end]
+			if strings.IndexByte(text, '\\') < 0 {
+				continue
+			}
+			// The region once more decoded, with the text before it that may announce a number.
+			if again := jsontext.Reading(text); again.Text() != text {
+				before := f.text[f.window(r.start):r.start]
+				g := &finding{text: before + again.Text()}
+				var h hits
+				look(&h, g, region{start: len(before), end: len(g.text)})
+				out.read.take(h, f.text, g.text, func(start, end int) (int, int) {
+					from, to := again.Place(start-len(before), end-len(before))
+					return r.start + from, r.start + to
+				})
+			}
+		}
+		if v.Plain() && v.Text() != v.Source() {
+			g := newFinding(jsontext.Literal(v.Source()))
+			look(&out.written, g, g.parts[0])
 		}
 	}
 	return s
+}
+
+// take adds what was found in another reading, from, of the text into: place gives where a span of it stands.
+func (h *hits) take(found hits, into, from string, place func(start, end int) (int, int)) {
+	to := h.lists()
+	for n, list := range found.lists() {
+		for _, p := range *list {
+			start, end := place(p.start, p.end)
+			// A value that the text writes with escapes is stored as the text writes it.
+			if into[start:end] != from[p.start:p.end] {
+				p.written = ""
+			}
+			p.start, p.end = start, end
+			*to[n] = append(*to[n], p)
+		}
+	}
+	for _, a := range found.allowed {
+		start, end := place(a[0], a[1])
+		h.allowed = append(h.allowed, [2]int{start, end})
+	}
 }
 
 // clone is a copy that may be changed: what Scan gave is used again.

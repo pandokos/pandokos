@@ -396,6 +396,9 @@ Then 16.2's steps: assign in the scope, write the text.
 - **A token-shaped part is never inside a finding** (S-6: "a token already present in the text is not analysed
   again"). The containment of §6.10 does not hold for stage 0: a match of a pattern or a term that covers a
   token-shaped part loses it, and what is left of the match on each side is replaced as a part.
+- **Every reading of a text with backslashes** is searched (16.2 §8.2), by stages 2, 3 and 6 as by stage 1, and
+  stage 4 reads a plain text as written too where an escape stands before a letter (D-30, D-31). `Find` returns one
+  view for each text, which all offsets refer to.
 - **What depends on the text and the policy alone is found once a call.** Stages 2a, 2b and 3 and the occurrences
   of the allow values do not read the scope. `Scan` finds them once, before the scope is read, as `Recognize`
   asks the recognizer once. The computation that 16.2 runs a second time under the lock of the scope
@@ -1007,6 +1010,8 @@ the same scope. T-2011 measures the table and writes it to the report; the times
 | D-27 | An exempt model is named `provider/name`, and compared with what the call resolved to | A name alone would follow a model to another provider |
 | D-28 | The declarative member says every binding and exemption; policies not in it are left | A file must not say "protected" where the system does not protect; a policy is never deleted by an omission |
 | D-29 | Only the writes wait for the upgrade; the member's read keeps a refusal instead of returning it | A read that fails breaks the documents of every tenant |
+| D-30 | What a policy looks for (checked and custom patterns, terms, allow values) is searched in every reading in which a known value is: decoded, once more decoded where backslashes are left, and, in a text that is no document, as written. What either reading finds is replaced; a value found as written keeps its escapes as written | A backslash before a letter may be an escape or what it looks like, and only replacing both leaves nothing in clear. So in `riga\nmario@example.com` the address is taken with its `n`, as a value of its own |
+| D-31 | A plain text with an escape `\b`, `\f`, `\n`, `\r` or `\t` directly before a letter is given to the recognizer a second time, as written, in one more request with all such texts. A name found there that starts with the letter of the escape starts after it when the decoded reading has a name there, unless the lists know the word as written | `corp\nicola` and `c:\users\roberto` must be found whole, and `riga\nMario` must not give `nMario` |
 
 ## 13. Open points
 
@@ -1051,6 +1056,8 @@ corrections changes a decision of the accepted proposal.
 | c | Can a custom match swallow a token that is already in the text? | Stage 0 claims first (`detect/pipeline.go:98`), but the rule "a finding that contains another takes it whole" would have let it | A token-shaped part is never inside a finding; what is left on each side is a part (§6.6, §6.10; T-1984) |
 | d | Does the printed plan of changes show terms, allow values or expressions? | A line of a plan has a free detail (`declare/plan.go:46`) | Names, members, counts, labels and the words of a weakening, never a value (§6.17; T-2008) |
 | minor | T-2012 with callers that share no scope; a `part` and the allow list; which kinds are compared by key; `SealMany`; JSON numbers; the lines of `psadmin/protect.go` | `Seal` computes a fingerprint and a hint (`vault/sealer.go:151-153`); `canon.Key` depends on the mode (`canon/canon.go:56`); the lines moved by one to six | T-2012; §6.11; §6.3; §10; §4 |
+| J-1 | Joined with the corrected 16.2 (its §8.2): a plain text is read in more than one way, and `Scan` ran on the first reading alone. A value of a policy, or a name the scope does not know, could lose its first letter after a backslash | `jsontext.Decode` takes `\n` in `riga\nmario@example.com` and in `c:\nettuno` for an escape; `Find` returns the views it settled on, which keep as written the escapes that a value of the text as written touches, so offsets of `Scan` and of the recognizer on the first views are not those of the result | One view for all that is found: `Scan` and `Recognize` give offsets of the first views or of the source, and `Find` brings every span to the view it returns (§6.6, D-30, D-31) |
+| J-2 | "The word as written is taken only where the decoded reading finds no name right after the escape" leaves the `r` of `c:\users\roberto` in clear | The rules alone find `oberto`, a listed name, in the decoded text of that path | A word as written that the lists know as a name is taken whole all the same; `riga\nMario` still gives `Mario` (D-31; `TestEscapeAsWritten`) |
 
 ## 14. Tests
 
