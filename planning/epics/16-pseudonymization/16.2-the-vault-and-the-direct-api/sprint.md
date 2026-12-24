@@ -236,7 +236,10 @@ of 30 entries holds 3 million rows, about 1 GB. A scope row is about 170 bytes a
   transaction, where no `Unsealer` can read it yet; `Seal` returns a fingerprint for the same reason (`sealer.go:182`).
 - **Opening and fingerprints go through the `Unsealer`** (`unsealer.go:148`, `:168`), which keeps the derived keys of
   a tenant in its cache: a request that only reads does not call the key service once the cache is warm. A write
-  calls it once, in `SealMany`, as storing a credential does.
+  unwraps the data key in `SealMany`, as storing a credential does. A data key wrapped by the organization's key, which
+  the process holds in memory, needs no call of the key service either: **a write with warm caches calls it zero
+  times** (measured with the store). It is called when the organization's key is not in memory, and for a data key
+  still wrapped by the installation's key.
 - **The cache and the destruction of a key.** The unsealer's cache lives for `cache.data_key_ttl` (5 minutes by
   default, 15 at most; `internal/config/keys.go:217`). A process with the gateway role drops it at once when the
   tenant's data key changes or goes, through the notification listener (`cmd/pandokos/serve_gateway.go:86`); the
@@ -842,8 +845,8 @@ Budget on the reference server (2 vCPU, 4 GB, PostgreSQL beside), **without the 
 
 T-1961 measures them with 1 and 8 callers and writes the table to the report; it asserts them only with
 `PANDOKOS_TEST_BUDGET=enforce`, as T-1899. Protect reads the whole scope, so its time grows with the scope: that is
-why a scope is bounded. The cryptography is not what costs (§12); the key service is called once for a write and
-not at all for a read with a warm cache (T-1972).
+why a scope is bounded. The cryptography is not what costs (§12); the key service is not called by a read, nor by a
+write, when the caches are warm (§5.3, T-1972).
 
 ## 8. Decisions
 
@@ -855,7 +858,7 @@ not at all for a read with a warm cache (T-1972).
 | D-4 | Protect reads the whole scope and searches in memory | Finding a known value needs it in clear (ordinary words, phones in several forms, similar words). A scope is bounded |
 | D-5 | The lock is the scope's row, taken only to write, after reading again by `version`; a read without the lock checks `version` twice | The recognizer stays outside; readers are never blocked; nothing new to operate |
 | D-6 | Counters are rows with a trigger that only lets them grow, and a scope that issued a number outlives its erasure | "Never reused" is the database's, not a handler's |
-| D-7 | The kernel gains `SealMany` and nothing else; opening and fingerprints use the `Unsealer` and its cache | One unwrap for a write, none for a read; the format on disk is the kernel's |
+| D-7 | The kernel gains `SealMany` and nothing else; opening and fingerprints use the `Unsealer` and its cache | One unwrap of the data key for a write, none for a read; the format on disk is the kernel's |
 | D-8 | The token is bound inside the sealed value and compared | The proposal; the associated data stay the kernel's |
 | D-9 | The index holds the scope | Two scopes with the same name show nothing in common |
 | D-10 | Kinds are fixed words; labels are computed; the labels of English and Italian are reserved now | 16.3 changes the language of labels without a migration and without meeting a label a scope holds |
@@ -1059,7 +1062,7 @@ IDs continue from T-1903 and T-R177, free on `main` and on this branch.
 | T-1973 | **What a deleted entry takes with it**: a person with a phone not used and an e-mail used; the retention deletes the phone; the e-mail is still linked; erasing the person then deletes the e-mail. The same with `erase` by value. A declared name with one word deleted is no longer written as a person, and erasing the person then deletes its other word |
 | T-1974 | **The bound on `text` entries**: 501 different typed tokens in one call are `400`; with the scope at its bound, a call that uses 400 known ones and brings 100 new keeps all 500 and every token of its answer restores; those of today go last; the count never passes 1,000 |
 | T-1975 | **Locks in one order**: 200 rounds of two calls that create scopes while a third erases one whole and a fourth changes the settings; two calls that touch the same entries in opposite orders of their texts: no deadlock (the log of PostgreSQL has none) |
-| T-1972 | The key service: with a warm cache a restore, a check and a protect with nothing new call it zero times; a protect that writes calls it once; `Invalidate` of the tenant makes the next read call it; a write on a cold cache calls it before its lock is taken (a seam on the lock) |
+| T-1972 | The key service: with warm caches a restore, a check, a protect with nothing new and a protect that writes call it zero times; after `Invalidate` of the tenant the next read opens the data key again (seen with a key that no longer opens: it is no call of the service); a write on a cold cache calls it before its lock is taken (a seam on the lock) |
 
 ### Repository
 
