@@ -287,7 +287,7 @@ budget: ## The budgets of pseudonymization, five runs on a quiet machine, kept i
 	    go test -tags recognizer -count=1 -timeout 50m -v -run '^TestT1899Budget$$' ./test/recognizer/ >> $$out 2>&1 || ok=failed; \
 	  go test -count=1 -timeout 30m -v -run '^(TestCallBudget|TestPolicyBudget)$$' ./test/pseudonymization/ >> $$out 2>&1 || ok=failed; \
 	  go test -count=1 -timeout 30m -v -run '^$$' -bench '^BenchmarkAuditedRestoreLoad$$' -benchtime 1x ./test/pseudonymization/ >> $$out 2>&1 || ok=failed; \
-	  echo "budget: run $$run of 5 $$ok: $$out"; [ $$ok = passed ] || failed=1; \
+	  echo "budget: run $$run of 5 $$ok: $$out (the benchmark of the audited load asserts nothing)"; [ $$ok = passed ] || failed=1; \
 	done; \
 	exit $$failed
 

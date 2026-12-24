@@ -1,10 +1,9 @@
 package personal_test
 
 import (
-	"bytes"
-	"io/fs"
 	"os"
-	"path/filepath"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/pattern"
 	"github.com/pandokos/pandokos/test/personal"
-	"github.com/pandokos/pandokos/test/testutil"
 )
 
 // T-2086: the values are unique for each tenant and scope, hold the five characters that encodings change and are
@@ -63,45 +61,34 @@ func TestValuesAreTheirOwn(t *testing.T) {
 
 func plain(s string) string { return strings.ReplaceAll(s, " ", "") }
 
-// T-2086: no value is a literal of the repository.
+// T-2086: no value can be a literal of the repository, since another run of the same tests has other values.
 func TestValuesAreNoLiterals(t *testing.T) {
 	t.Parallel()
-	var values []personal.Value
-	set := personal.For("literal", "literal")
-	values = set.Values()
-	var needles [][]byte
-	for _, v := range values {
-		for _, n := range personal.Needles(v) {
-			needles = append(needles, []byte(n))
+	const child = "PANDOKOS_TEST_PRINT_VALUES"
+	texts := func() []string {
+		var out []string
+		for _, v := range personal.For("literal", "literal").Values() {
+			out = append(out, v.Text)
 		}
+		return out
 	}
-	root := testutil.RepoRoot(t)
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if n := d.Name(); path != root && (strings.HasPrefix(n, ".") || n == "local" || n == "node_modules" || n == "bin" || n == "dist") {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		b = bytes.ToLower(b)
-		for _, n := range needles {
-			if bytes.Contains(b, n) {
-				t.Errorf("a value is written in %s", path)
-			}
-		}
-		return nil
-	})
+	if os.Getenv(child) != "" {
+		_, _ = os.Stdout.WriteString(strings.Join(texts(), "\n") + "\n")
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestValuesAreNoLiterals$")
+	cmd.Env = append(os.Environ(), child+"=1")
+	out, err := cmd.Output()
 	if err != nil {
 		t.Fatal(err)
+	}
+	other := strings.Split(string(out), "\n")
+	for _, text := range texts() {
+		if slices.Contains(other, text) {
+			t.Error("a value is the same in two runs: it can be written in advance")
+		}
+	}
+	if len(other) < len(texts()) {
+		t.Fatalf("the other run printed %d lines", len(other))
 	}
 }

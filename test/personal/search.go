@@ -38,7 +38,7 @@ type decoder struct {
 var decoders = []decoder{
 	{"backslash", lines(`\`, unbackslash)},
 	{"percent", lines("%", func(l []byte) []byte { return unpercent(l, false) })},
-	{"form", lines("%", func(l []byte) []byte { return unpercent(l, true) })},
+	{"form", lines("+", func(l []byte) []byte { return unpercent(l, true) })},
 	{"html", lines("&", func(l []byte) []byte { return []byte(html.UnescapeString(string(l))) })},
 	// A quote doubled, as PostgreSQL writes a parameter in its log.
 	{"sql", lines("''", func(l []byte) []byte { return bytes.ReplaceAll(l, []byte("''"), []byte("'")) })},
@@ -121,7 +121,10 @@ func unbackslash(s []byte) []byte {
 			return 0, false
 		}
 		v, err := strconv.ParseUint(string(s[at:at+n]), 16, 32)
-		return rune(v), err == nil
+		if err != nil || v > unicode.MaxRune {
+			return 0, false
+		}
+		return rune(v), true
 	}
 	out := make([]byte, 0, len(s))
 	for i := 0; i < len(s); i++ {
@@ -136,8 +139,8 @@ func unbackslash(s []byte) []byte {
 		case 'b', 'f', 'n', 'r', 't':
 			out, i = append(out, ' '), i+1
 		case 'x':
-			if r, ok := number(i+2, 2); ok {
-				out, i = append(out, byte(r)), i+3
+			if b, err := hex.DecodeString(string(s[i+2 : min(i+4, len(s))])); err == nil && len(b) == 1 {
+				out, i = append(out, b[0]), i+3
 			} else {
 				out = append(out, '\\')
 			}
@@ -177,7 +180,7 @@ func unpercent(s []byte, form bool) []byte {
 			}
 		}
 		if form && s[i] == '+' {
-			out = append(out, ' ')
+			out, escaped = append(out, ' '), true
 			continue
 		}
 		out = append(out, s[i])
@@ -307,9 +310,26 @@ func Canonical(k Kind, s string) string {
 // shortestWord is the shortest word of a name that is searched alone.
 const shortestWord = 7
 
-// Needles are what is searched for the value: its canonical form and, for a name, each of its words.
+// Needles are what is searched for the value: its canonical form, which comes first; for a name, each of its words;
+// for a telephone number with the prefix of its country, the number without it; for an address, the form without its
+// punctuation, by which the product compares it.
 func Needles(v Value) []string {
 	out := []string{Canonical(v.Kind, v.Text)}
+	switch v.Kind {
+	case Phone:
+		written := strings.TrimLeft(v.Text, "( ")
+		if national, ok := strings.CutPrefix(strings.TrimPrefix(out[0], "00"), "39"); ok &&
+			(strings.HasPrefix(written, "+") || strings.HasPrefix(written, "00")) {
+			out = append(out, national)
+		}
+	case Address:
+		key := strings.Join(strings.FieldsFunc(out[0], func(r rune) bool {
+			return unicode.IsSpace(r) || r == ',' || r == '.' || r == ';'
+		}), " ")
+		if key != out[0] {
+			out = append(out, key)
+		}
+	}
 	if v.Kind == Name || v.Kind == Unknown {
 		for _, w := range strings.Fields(v.Text) {
 			if utf8.RuneCountInString(w) >= shortestWord {
@@ -348,6 +368,9 @@ func lettersAndDigits(b []byte) []byte {
 	return out
 }
 
+// shortestNeedle is the fewest bytes that a value is searched by: fewer are in every output.
+const shortestNeedle = 4
+
 // Hit is a value found in an output.
 type Hit struct {
 	Value int    // the index of the value in the list searched for
@@ -358,7 +381,6 @@ type Hit struct {
 type index struct {
 	bit     [1 << 16]bool
 	buckets map[uint16][]needle
-	short   []needle // needles of fewer than four bytes, which only a control can be
 }
 
 type needle struct {
@@ -369,9 +391,8 @@ type needle struct {
 func hash4(b []byte) uint16 { return uint16(binary.LittleEndian.Uint32(b) * 2654435761 >> 16) }
 
 func (x *index) add(text string, value int) {
-	if len(text) < 4 {
-		x.short = append(x.short, needle{[]byte(text), value})
-		return
+	if len(text) < shortestNeedle {
+		panic("personal: a needle of fewer than four bytes")
 	}
 	if x.buckets == nil {
 		x.buckets = map[uint16][]needle{}
@@ -382,11 +403,6 @@ func (x *index) add(text string, value int) {
 }
 
 func (x *index) find(b []byte, hit func(value int)) {
-	for _, n := range x.short {
-		if bytes.Contains(b, n.text) {
-			hit(n.value)
-		}
-	}
 	if x.buckets == nil {
 		return
 	}
@@ -452,7 +468,7 @@ func Search(output []byte, values []Value) []Hit {
 				}
 				folded := fold(r.Bytes)
 				whole.find(folded, note)
-				if compact.buckets != nil || compact.short != nil {
+				if compact.buckets != nil {
 					compact.find(lettersAndDigits(folded), note)
 				}
 				if len(seen) == len(values) {

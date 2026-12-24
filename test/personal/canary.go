@@ -154,10 +154,21 @@ func (c *Canary) Verify(rows ...Output) []string {
 			problems = append(problems, fmt.Sprintf("output %d: it has no planted leak", o))
 		}
 		var want []Value
-		for _, s := range r.controls {
-			want = append(want, Value{Kind: "control", Text: s})
+		var whats []string
+		judged := func(what string, v Value) {
+			// An empty one, or a few bytes, is in every output and proves nothing.
+			if len(Needles(v)[0]) < shortestNeedle {
+				problems = append(problems, fmt.Sprintf("output %d: %s is too short to prove anything", o, what))
+				return
+			}
+			want, whats = append(want, v), append(whats, what)
 		}
-		want = append(want, r.leaks...)
+		for i, s := range r.controls {
+			judged(fmt.Sprintf("control %d", i), Value{Kind: "control", Text: s})
+		}
+		for i, v := range r.leaks {
+			judged(fmt.Sprintf("planted leak %d", i), v)
+		}
 		values := append(slices.Clone(c.planted), want...)
 		got := map[int]bool{}
 		for _, p := range r.parts {
@@ -169,13 +180,9 @@ func (c *Canary) Verify(rows ...Output) []string {
 				}
 			}
 		}
-		for i := range want {
+		for i, what := range whats {
 			if !got[len(c.planted)+i] {
-				what := "control"
-				if i >= len(r.controls) {
-					what = "planted leak"
-				}
-				problems = append(problems, fmt.Sprintf("output %d: %s %d is not found", o, what, i))
+				problems = append(problems, fmt.Sprintf("output %d: %s is not found", o, what))
 			}
 		}
 	}

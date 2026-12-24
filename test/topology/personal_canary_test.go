@@ -108,6 +108,7 @@ func jsonLine(v personal.Value) []byte {
 // output shows a control that the product wrote there and a leak of the shape of a value, so that a search that does
 // not see fails. It is not parallel: it has a PostgreSQL of its own, which logs every statement.
 func TestPersonalCanary(t *testing.T) {
+	dbtest.Require(t) // before Docker: without a database this test is skipped, as the others are
 	url_, statementLog := loggedPostgres(t)
 	t.Setenv(dbtest.EnvDatabaseURL, url_)
 	db := dbtest.New(t)
@@ -265,6 +266,13 @@ func TestPersonalCanary(t *testing.T) {
 		}
 		return n > 0
 	})
+
+	// The controls taken from headers: an empty one is in every output.
+	for name, id := range map[string]string{"the change": updateID, "the call": callID, "an error": errorID} {
+		if id == "" {
+			t.Fatalf("the answer of %s names no request", name)
+		}
+	}
 
 	// 3, usage.
 	for _, args := range [][]string{
