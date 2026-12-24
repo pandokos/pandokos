@@ -8,6 +8,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
@@ -101,7 +102,7 @@ func BenchmarkFind(b *testing.B) {
 			b.SetBytes(int64(len(text)))
 			b.ReportAllocs()
 			for b.Loop() {
-				p.Find(vs, detect.Spans{}, known, near)
+				p.Find(vs, detect.Spans{}, p.Scan(vs, policy.Baseline()), known, near)
 			}
 		})
 	}

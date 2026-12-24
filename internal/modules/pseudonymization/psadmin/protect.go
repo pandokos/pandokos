@@ -14,6 +14,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
@@ -93,6 +94,7 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 			texts[i] = scope.Text{View: v, Protected: in.Body.Texts[i].Protected}
 		}
 		var spans detect.Spans
+		var scanned detect.Scanned
 		asked := false
 		var out protection
 		name := in.Body.Scope
@@ -112,13 +114,15 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 				if err != nil {
 					return err
 				}
+				// What the texts and the rules give alone is found once too, and under no lock of the scope.
+				scanned = pipeline.Scan(views, policy.Baseline())
 				asked = true
 			}
 			compute := func(state *scope.State, meta psstore.Meta) (scope.Plan, error) {
 				if err := meta.Retired(); err != nil {
 					return scope.Plan{}, err
 				}
-				out, err = s.protect(state, texts, views, spans)
+				out, err = s.protect(state, texts, views, spans, scanned)
 				return out.plan, err
 			}
 			p, err := compute(state, meta)
@@ -157,7 +161,8 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 }
 
 // protect computes one call on one state of its scope.
-func (s *Server) protect(state *scope.State, texts []scope.Text, views []jsontext.View, spans detect.Spans) (protection, error) {
+func (s *Server) protect(state *scope.State, texts []scope.Text, views []jsontext.View, spans detect.Spans,
+	scanned detect.Scanned) (protection, error) {
 	state.Lists = s.lists()
 	known := state.Known()
 	var labels []string
@@ -167,7 +172,7 @@ func (s *Server) protect(state *scope.State, texts []scope.Text, views []jsontex
 		}
 	}
 	pipeline := s.pipeline()
-	found, report := pipeline.Find(views, spans, known, nearOf(labels))
+	found, report := pipeline.Find(views, spans, scanned, known, nearOf(labels))
 	repl, plan, rep, err := state.Protect(texts, found)
 	if err != nil {
 		return protection{}, err

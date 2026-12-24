@@ -21,6 +21,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -152,6 +153,11 @@ func views(t testing.TB, texts ...string) (out []jsontext.View) {
 	return out
 }
 
+// find runs Scan and Find with no policy and no answer of the recognizer.
+func find(p *detect.Pipeline, vs []jsontext.View, known scope.Known) ([][]scope.Found, detect.Report) {
+	return p.Find(vs, detect.Spans{}, p.Scan(vs, policy.Baseline()), known, near)
+}
+
 // found runs the two steps over the texts and gives the findings of each, sorted.
 func found(t *testing.T, p *detect.Pipeline, mode string, v *vault, vs []jsontext.View) [][]scope.Found {
 	t.Helper()
@@ -159,7 +165,7 @@ func found(t *testing.T, p *detect.Pipeline, mode string, v *vault, vs []jsontex
 	if err != nil {
 		t.Fatalf("Recognize: %v", err)
 	}
-	out, _ := p.Find(vs, spans, v.state.Known(), near)
+	out, _ := p.Find(vs, spans, p.Scan(vs, policy.Baseline()), v.state.Known(), near)
 	if len(out) != len(vs) {
 		t.Fatalf("Find: %d lists for %d texts", len(out), len(vs))
 	}
@@ -353,7 +359,7 @@ func TestOrdinaryWords(t *testing.T) {
 		text string
 		left int
 	}{{"una maglia rosa e una borsa rosa", 2}, {"chiama Rosa domani", 0}, {"ciao mario", 0}} {
-		if _, report := p.Find(views(t, c.text), detect.Spans{}, v.state.Known(), near); report.OrdinaryLeft != c.left {
+		if _, report := find(p, views(t, c.text), v.state.Known()); report.OrdinaryLeft != c.left {
 			t.Errorf("case %d: %d ordinary words left, want %d", i, report.OrdinaryLeft, c.left)
 		}
 	}

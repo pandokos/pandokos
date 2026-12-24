@@ -48,6 +48,9 @@ func (e *Error) Error() string { return "detect: " + e.Code }
 // Report is what finding reports.
 type Report struct {
 	OrdinaryLeft int // known words that are ordinary words too and, with no second sign, were left
+	Allowed      int // values that the allow list left in clear, a run of name words as one
+	// Stages counts the findings of "known", "pattern", "custom", "term" and "recognizer".
+	Stages map[string]int
 }
 
 // Pipeline finds the values of texts.
@@ -87,8 +90,10 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 }
 
 // Find gives what is to be replaced in each view, sorted and not overlapping. spans are those Recognize gave for
-// the same views. near says which labels make a near miss of a token.
-func (p *Pipeline) Find(views []jsontext.View, spans Spans, known scope.Known, near func(string) bool) ([][]scope.Found, Report) {
+// the same views, and scanned is what Scan gave for them. It may be called again on another state of the scope: it
+// runs no expression and no checked pattern. near says which labels make a near miss of a token.
+func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, known scope.Known,
+	near func(string) bool) ([][]scope.Found, Report) {
 	wanted := newSearch(known)
 	out := make([][]scope.Found, len(views))
 	var report Report
