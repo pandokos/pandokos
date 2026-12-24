@@ -151,7 +151,7 @@ func TestReserved(t *testing.T) {
 		{"phone", false, "PHONE"}, {"tax_code", false, "TAXCODE"}, {"iban", false, "IBAN"}, {"card", false, "CARD"},
 		{"vat", false, "VAT"}, {"text", false, "TEXT"},
 	} {
-		if got := token.Label(c.kind, c.family); got != c.want {
+		if got := token.Label(c.kind, c.family, token.English); got != c.want {
 			t.Errorf("Label(%s, %v) = %q, want %q", c.kind, c.family, got, c.want)
 		}
 	}
@@ -215,5 +215,49 @@ func TestBare(t *testing.T) {
 	}
 	if s := token.Scan(text, near); len(s) != 0 {
 		t.Errorf("Scan found %d tokens without brackets", len(s))
+	}
+}
+
+// TestLanguages is T-1990: the Italian labels of every kind and of a person, written and read back; no language is
+// English; a token of a person is written with the word of its language.
+func TestLanguages(t *testing.T) {
+	for _, c := range []struct {
+		kind             string
+		family           bool
+		english, italian string
+	}{
+		{"name", false, "NAME", "NOME"}, {"name", true, "SURNAME", "COGNOME"}, {"address", false, "ADDRESS", "INDIRIZZO"},
+		{"email", false, "EMAIL", "EMAIL"}, {"phone", false, "PHONE", "TELEFONO"}, {"tax_code", false, "TAXCODE", "CODICEFISCALE"},
+		{"iban", false, "IBAN", "IBAN"}, {"card", false, "CARD", "CARTA"}, {"vat", false, "VAT", "PARTITAIVA"},
+		{"text", false, "TEXT", "TESTO"}, {"other", false, "", ""}, {"nothing", false, "", ""},
+	} {
+		for language, want := range map[token.Language]string{"": c.english, token.English: c.english, token.Italian: c.italian} {
+			got := token.Label(c.kind, c.family, language)
+			if got != want {
+				t.Errorf("Label(%s, %v, %q) = %q, want %q", c.kind, c.family, language, got, want)
+			}
+			if got == "" {
+				continue
+			}
+			if kind, ok := token.Reserved(got); !ok || kind != c.kind {
+				t.Errorf("%s is not the reserved label of %s", got, c.kind)
+			}
+		}
+	}
+	if token.English != "en" || token.Italian != "it" {
+		t.Error("the languages are not en and it")
+	}
+	for language, want := range map[token.Language]string{"": "PERSON", token.English: "PERSON", token.Italian: "PERSONA"} {
+		if got := token.Person(language); got != want {
+			t.Errorf("Person(%q) = %q, want %q", language, got, want)
+		}
+	}
+	italianToken := token.Token{Person: 3, Language: token.Italian, Words: []token.Word{word("NOME", 1), word("COGNOME", 2)}}
+	const written = "<PERSONA_3:NOME_1 COGNOME_2>"
+	if got := italianToken.String(); got != written {
+		t.Errorf("written %q, want %q", got, written)
+	}
+	if s, ok := whole(written); !ok || s.Token.Person != 3 || !reflect.DeepEqual(s.Token.Words, italianToken.Words) {
+		t.Errorf("%s does not scan back", written)
 	}
 }
