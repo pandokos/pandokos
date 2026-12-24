@@ -910,7 +910,7 @@ func TestCredentialNeverReachesCaller(t *testing.T) {
 			leaks = append(leaks, "127.0.0.1", "localhost")
 			if h.up != nil {
 				u, _ := url.Parse(h.up.URL())
-				leaks = append(leaks, u.Port())
+				leaks = append(leaks, ":"+u.Port()) // the figures alone can be in a request identifier by chance
 			}
 			testutil.AssertAbsent(t, string(s.code)+": the response", c.dump(), leaks...)
 			testutil.AssertAbsent(t, string(s.code)+": the logs", h.logs.String(), secrets...)
@@ -930,7 +930,7 @@ func TestCredentialNeverReachesCaller(t *testing.T) {
 		c := h.sendAuthed(t, route, chat("fake-basic", false))
 		assertContract(t, "transport error", c, family.CodeUpstreamUnreachable)
 		u, _ := url.Parse(up.URL())
-		leaks := append(append([]string{}, secrets...), u.Host, u.Hostname(), u.Port())
+		leaks := append(append([]string{}, secrets...), u.Host, u.Hostname(), ":"+u.Port())
 		testutil.AssertAbsent(t, "the response", c.dump(), leaks...)
 		testutil.AssertAbsent(t, "the logs", h.logs.String(), leaks...)
 	})
@@ -992,7 +992,7 @@ func TestEgressClassFollowsEndpoint(t *testing.T) {
 		c := h.sendAuthed(t, route, chat("fake-basic", false))
 		assertContract(t, reason, c, family.CodeUpstreamUnreachable)
 		u, _ := url.Parse(up.URL())
-		testutil.AssertAbsent(t, "the response", c.dump(), u.Host, u.Hostname(), u.Port(), "localhost", "::1")
+		testutil.AssertAbsent(t, "the response", c.dump(), u.Host, u.Hostname(), ":"+u.Port(), "localhost", "::1")
 		if n := up.Connections(); n != 0 {
 			t.Errorf("the listener accepted %d connections", n)
 		}
