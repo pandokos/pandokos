@@ -51,6 +51,11 @@ type Request interface {
 	// when the family needs it and p.StreamUsage allows it (strip reports that) and the model
 	// replaced by p.UpstreamModel when that is not empty and differs from Model().
 	Prepare(p Preparation) (body []byte, strip bool)
+	// Texts returns every string of the body that is not structure. An error wraps ErrNotProtectable.
+	Texts() (RequestTexts, error)
+	// WithTexts returns the body with each text of Texts replaced by the element of protected of the same place,
+	// every other byte kept.
+	WithTexts(protected []string) ([]byte, error)
 }
 
 // StreamReader reads usage from a response stream and says what to forward.

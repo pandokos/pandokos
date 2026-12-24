@@ -112,12 +112,13 @@ func PrepareRequest(body []byte) (out []byte, stream, strip bool) {
 
 // Request is a chat completions request body that was read.
 type Request struct {
-	body   []byte
-	model  string
-	stream bool
-	modelV family.Member // byte range of the value of the model member
-	usage  *edit
-	bound  family.OutputBound
+	operation string
+	body      []byte
+	model     string
+	stream    bool
+	modelV    family.Member // byte range of the value of the model member
+	usage     *edit
+	bound     family.OutputBound
 }
 
 // Parse reads a chat completions request body. Every error wraps family.ErrInvalidRequest and
@@ -152,7 +153,7 @@ func ParseOperation(operation string, body []byte) (*Request, error) {
 		}
 		_, stream = usageEdit(body, members, closeIdx)
 	}
-	return &Request{body: body, model: model, stream: stream, modelV: mm, usage: e, bound: outputBoundOf(operation, body, members)}, nil
+	return &Request{operation: operation, body: body, model: model, stream: stream, modelV: mm, usage: e, bound: outputBoundOf(operation, body, members)}, nil
 }
 
 // maxBoundDigits is the longest integer read as an output limit; maxChoices the largest n.
@@ -218,4 +219,14 @@ func (r *Request) Prepare(p family.Preparation) (out []byte, strip bool) {
 		out = family.Splice(out, e.start, e.end, e.ins)
 	}
 	return out, strip
+}
+
+// Texts returns every string of the body that is not structure.
+func (r *Request) Texts() (family.RequestTexts, error) {
+	return requestTables[r.operation].Read(r.body)
+}
+
+// WithTexts returns the body with its texts replaced.
+func (r *Request) WithTexts(protected []string) ([]byte, error) {
+	return requestTables[r.operation].Write(r.body, protected)
 }

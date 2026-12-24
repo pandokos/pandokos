@@ -17,6 +17,7 @@ var ReadMembers = []string{memberModel, memberMaxTokens, memberStream}
 
 // Request is a Messages API request body that was read.
 type Request struct {
+	table  family.Table
 	body   []byte
 	model  string
 	stream bool
@@ -52,7 +53,7 @@ func ParseOperation(operation string, body []byte) (*Request, error) {
 			stream = family.IsLiteral(body, sm, "true")
 		}
 	}
-	return &Request{body: body, model: model, stream: stream, modelV: mm, bound: bound}, nil
+	return &Request{table: requestTables[operation], body: body, model: model, stream: stream, modelV: mm, bound: bound}, nil
 }
 
 // Model returns the model as the caller wrote it, JSON-decoded.
@@ -72,4 +73,12 @@ func (r *Request) Prepare(p family.Preparation) (body []byte, strip bool) {
 		return r.body, false
 	}
 	return family.Splice(r.body, r.modelV.Start, r.modelV.End, family.EncodeString(p.UpstreamModel)), false
+}
+
+// Texts returns every string of the body that is not structure.
+func (r *Request) Texts() (family.RequestTexts, error) { return r.table.Read(r.body) }
+
+// WithTexts returns the body with its texts replaced.
+func (r *Request) WithTexts(protected []string) ([]byte, error) {
+	return r.table.Write(r.body, protected)
 }
