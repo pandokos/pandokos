@@ -374,7 +374,9 @@ func TestConcurrentCalls(t *testing.T) {
 				case kind < 19:
 					err = retire(b.ctx, s, tid, name, other)
 				default:
-					b.exec(`UPDATE pandokos.pseudonymization_entry SET last_used_on = CURRENT_DATE - 100 WHERE number % 3 = 0`)
+					// In the order of id, as the module locks its entries: without it this statement is what deadlocks.
+					b.exec(`WITH aged AS MATERIALIZED (SELECT id FROM pandokos.pseudonymization_entry WHERE number % 3 = 0 ORDER BY id FOR UPDATE)
+UPDATE pandokos.pseudonymization_entry e SET last_used_on = CURRENT_DATE - 100 FROM aged WHERE e.id = aged.id`)
 					var ids []string
 					if ids, err = worker.UnusedScopes(b.ctx, tid, 30); err == nil {
 						for _, id := range ids {
