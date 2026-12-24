@@ -577,9 +577,9 @@ func TestWhatADeletedEntryTakes(t *testing.T) {
 			if w.links(t, "name", true) != 0 || w.links(t, "name", false) != 1 {
 				t.Errorf("after one word: %d words in a declared name, %d as values", w.links(t, "name", true), w.links(t, "name", false))
 			}
-			got := w.protected(t, "contact-1", "Rossi scrive.")
+			got := w.protected(t, "contact-1", "Scrive Rossi.")
 			if strings.Contains(got, "PERSON") || strings.Contains(got, "Rossi") {
-				t.Error("the word that is left is in clear, or still written as a person")
+				t.Error("the word that is left is in clear, or still written as a person: " + got)
 			}
 			w.erase(t, "contact-1", obj{"people": []string{"person-1"}})
 			if n := w.count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_entry`); n != 0 {
