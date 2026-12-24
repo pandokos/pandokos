@@ -27,7 +27,7 @@ func sqlError(err error) (state, constraint string) {
 	return "", ""
 }
 
-// The privileges of the two roles that have any: S select, I insert, D delete on the table; the columns that UPDATE
+// The privileges of the three roles: S select, I insert, D delete on the table; the columns that UPDATE
 // covers; the columns that SELECT leaves out.
 var vaultGrants = map[string]map[string]struct {
 	table  string
@@ -35,28 +35,34 @@ var vaultGrants = map[string]map[string]struct {
 	hidden string
 }{
 	"pseudonymization_settings": {
-		"admin":  {table: "SI", update: "default_restore default_similar_words name_key_version scopes unused_retention_days updated_at"},
-		"worker": {table: "SD"},
+		"gateway": {table: "SI", update: "scopes updated_at"},
+		"admin":   {table: "SI", update: "default_restore default_similar_words name_key_version scopes unused_retention_days updated_at"},
+		"worker":  {table: "SD"},
 	},
 	"pseudonymization_scope": {
-		"admin":  {table: "SID", update: "entries erased_at name name_lookup people restore retired_into similar_words version"},
-		"worker": {table: "SD", update: "entries version"},
+		"gateway": {table: "SI", update: "entries name name_lookup people version"},
+		"admin":   {table: "SID", update: "entries erased_at name name_lookup people restore retired_into similar_words version"},
+		"worker":  {table: "SD", update: "entries version"},
 	},
 	"pseudonymization_counter": {
-		"admin":  {table: "SI", update: "last"},
-		"worker": {table: "SD"},
+		"gateway": {table: "SI", update: "last"},
+		"admin":   {table: "SI", update: "last"},
+		"worker":  {table: "SD"},
 	},
 	"pseudonymization_entry": {
-		"admin":  {table: "SID", update: "alias_of last_used_on role"},
-		"worker": {table: "SD", update: "last_used_on", hidden: "sealed"},
+		"gateway": {table: "SI", update: "alias_of last_used_on"},
+		"admin":   {table: "SID", update: "alias_of last_used_on role"},
+		"worker":  {table: "SD", update: "last_used_on", hidden: "sealed"},
 	},
 	"pseudonymization_person": {
-		"admin":  {table: "SID", update: "active"},
-		"worker": {table: "SD"},
+		"gateway": {table: "S"},
+		"admin":   {table: "SID", update: "active"},
+		"worker":  {table: "SD"},
 	},
 	"pseudonymization_person_entry": {
-		"admin":  {table: "SID", update: "form position"},
-		"worker": {table: "SD", update: "form position"},
+		"gateway": {table: "S"},
+		"admin":   {table: "SID", update: "form position"},
+		"worker":  {table: "SD", update: "form position"},
 	},
 }
 
@@ -254,8 +260,8 @@ func TestSchema(t *testing.T) {
 		}
 	}
 	for _, tbl := range vaultTables {
-		if state, _ := sqlError(as("gateway", `SELECT tenant_id FROM pandokos.`+tbl)); state != "42501" {
-			t.Errorf("the gateway reads %s: SQLSTATE %q", tbl, state)
+		if state, _ := sqlError(as("gateway", `DELETE FROM pandokos.`+tbl)); state != "42501" {
+			t.Errorf("the gateway deletes from %s: SQLSTATE %q", tbl, state)
 		}
 	}
 }
