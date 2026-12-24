@@ -136,7 +136,11 @@ func TestSentence(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"< ", " >", "&lt;", "&gt;", "_1>"} {
+		// An example with a number is a token, which the gateway replaces as a value that the caller typed.
+		if regexp.MustCompile(`_[0-9]`).MatchString(s) {
+			t.Errorf("%s: an example in the shape of a token: %q", language, s)
+		}
+		for _, want := range []string{"< ", " >", "&lt;", "&gt;", "_N>"} {
 			if !strings.Contains(s, want) {
 				t.Errorf("%s: no %q in %q", language, want, s)
 			}
