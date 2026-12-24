@@ -23,8 +23,13 @@ tokens, the text the provider saw can leave with less risk than the text the cal
   the export on. Changes are audited.
 - **Protected calls only.** A call of an exempt account or model, or of an account with no policy, exports nothing.
 - **What the provider saw.** The texts of the request as sent and of the answer before any value is put back, as two
-  events of a span that joins the caller's trace. Reasoning, images and files are left out. Text that the caller left
-  unmarked, under a policy that protects only what is marked, is there in clear, as the provider had it.
+  events of a span that joins the caller's trace. Reasoning (also under the names compatible providers use for it in a
+  history, such as `reasoning_content`), images, files and file names, and in the history all that belongs to a tool
+  server or to a tool the provider runs (their arguments, results, searches and citations) are left out; they are still
+  protected for the provider. So is a `shell` call, which a provider can run, a part of a type that is not known, and a
+  member of a request that the gateway does not know. A test names every place of the request tables where a text is
+  read, so that a new one is decided. Text that the caller left unmarked, under a policy that protects only what is
+  marked, is there in clear, as the provider had it.
 - **Never on the path of a call.** The gateway copies the texts into a queue in memory, bounded for the process
   (16 MiB) and for each tenant (2 MiB). One worker sends, a tenant at a time. What cannot be queued or sent is lost and
   counted (`pandokos.pseudonymization.export.dropped`).

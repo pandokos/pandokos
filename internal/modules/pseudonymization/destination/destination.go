@@ -4,16 +4,18 @@ package destination
 
 import (
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
 
+	"github.com/pandokos/pandokos/internal/kernel/egress"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 )
 
 // listed says whether the installation names the host as one that may be at a private address.
 func listed(host string, private []string) bool {
-	return slices.ContainsFunc(private, func(h string) bool { return strings.EqualFold(h, host) })
+	return slices.ContainsFunc(private, func(h string) bool { return strings.EqualFold(h, name(host)) })
 }
 
 // Allowed applies to a destination the rules of the other outgoing destinations: https to a public host, and http
@@ -27,8 +29,36 @@ func Allowed(raw string, private []string) bool {
 	if err != nil || u.RawQuery != "" || u.ForceQuery {
 		return false
 	}
-	host := strings.ToLower(u.Hostname())
+	// A client maps a host in other than ASCII to another one, which can be of this machine: none is taken.
+	if strings.ContainsFunc(u.Hostname(), func(r rune) bool { return r > 0x7f }) {
+		return false
+	}
+	host := name(u.Hostname())
+	if host == "" {
+		return false
+	}
+	// The check of the address above reads an address only in its full form, and a name with dots at its end not
+	// at all: both are decided here on the host without them.
+	if a, err := netip.ParseAddr(host); err == nil {
+		c := egress.Classify(a.Unmap().WithZone(""))
+		return c != egress.AddrForbidden && (c != egress.AddrPrivate || listed(host, private))
+	}
+	// A resolver reads a number, or a short or hexadecimal form, as an address: none of them is a name.
+	if numeric(host[strings.LastIndexByte(host, '.')+1:]) {
+		return false
+	}
 	return (host != "localhost" && !strings.HasSuffix(host, ".localhost")) || listed(host, private)
+}
+
+// name is the host in lower case, without the dots that may end it.
+func name(host string) string { return strings.ToLower(strings.TrimRight(host, ".")) }
+
+// numeric says whether the last label of a host is a number, decimal or hexadecimal.
+func numeric(label string) bool {
+	if hex, ok := strings.CutPrefix(label, "0x"); ok {
+		return strings.Trim(hex, "0123456789abcdef") == ""
+	}
+	return label != "" && strings.Trim(label, "0123456789") == ""
 }
 
 // Transport takes each request to the round tripper of the class of its host, of those of the egress guard, which

@@ -311,7 +311,7 @@ OTLP/HTTP. It is off until written on:
 
 `export_endpoint` is the base address of the collector (`/v1/traces` is appended, unless the path already ends with
 it): `https` on a public address, or a host of `events.webhook.private_hosts`, for which `http` is allowed too; with
-no user info, query or fragment. The headers are secrets: sealed
+no user info, query or fragment; a name that is not ASCII is written in its punycode form. The headers are secrets: sealed
 under the tenant's key, never returned (`export_headers_set` says whether some are stored), never in a log, an audit
 row or a declarative document. A stored header never follows to another address: give the headers again with the new
 address, or `{}` for none. An empty address removes the destination and its headers. An organization can set one

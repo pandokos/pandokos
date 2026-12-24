@@ -174,7 +174,10 @@ func (s *Store) ExportSettings(ctx context.Context, t tenant.ID) (enabled bool, 
 		if s.keys == nil {
 			return s.keysErr
 		}
-		plain, err := s.keys.OpenTenantOrganizationSecret(ctx, tx, organizationHeaders, row.OrganizationRecord.String())
+		// The record came with the address: read apart, a write between the two would send the headers of one
+		// destination to another.
+		plain, err := s.keys.OpenTenantOrganizationRecord(ctx, tx, organizationHeaders, row.OrganizationRecord.String(),
+			vault.OrganizationRecord{OrganizationID: row.RecordOrganization, KeyVersion: row.RecordKeyVersion, Sealed: row.RecordSealed})
 		if err != nil {
 			return err
 		}

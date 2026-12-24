@@ -29,8 +29,11 @@ CREATE TRIGGER pseudonymization_export_inserted AFTER INSERT ON pandokos.pseudon
     FOR EACH ROW WHEN (NEW.export_enabled)
     EXECUTE FUNCTION pandokos.pseudonymization_policy_changed();
 CREATE TRIGGER pseudonymization_export_updated AFTER UPDATE ON pandokos.pseudonymization_settings
-    FOR EACH ROW WHEN ((OLD.export_enabled, OLD.export_endpoint, OLD.export_headers)
-                       IS DISTINCT FROM (NEW.export_enabled, NEW.export_endpoint, NEW.export_headers))
+    -- Written as three conditions: PostgreSQL turns a comparison of two rows into nested ones, which a dump writes in
+    -- a form that reads back flat, and the dump of a restored database then differs from that of its source.
+    FOR EACH ROW WHEN (OLD.export_enabled IS DISTINCT FROM NEW.export_enabled
+                       OR OLD.export_endpoint IS DISTINCT FROM NEW.export_endpoint
+                       OR OLD.export_headers IS DISTINCT FROM NEW.export_headers)
     EXECUTE FUNCTION pandokos.pseudonymization_policy_changed();
 CREATE TRIGGER pseudonymization_export_deleted AFTER DELETE ON pandokos.pseudonymization_settings
     FOR EACH ROW WHEN (OLD.export_enabled)

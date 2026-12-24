@@ -44,12 +44,13 @@ func (h *Handler) exportRequest(st *reqState, read []family.Text, sent []string)
 	if h.exporter == nil || !h.exporter.Wants(st.principal.TenantID) {
 		return
 	}
-	texts := make([]family.Text, len(sent))
+	// sent holds a text for each of read, in the same order. One that read does not account for is not exported.
+	var texts []family.Text
 	for i, value := range sent {
-		texts[i].Value = strings.Clone(value)
-		if i < len(read) {
-			texts[i].Role = strings.Clone(read[i].Role)
+		if i >= len(read) || read[i].NotExported {
+			continue
 		}
+		texts = append(texts, family.Text{Value: strings.Clone(value), Role: strings.Clone(read[i].Role)})
 	}
 	st.export = &ExportedCall{Tenant: st.principal.TenantID, Request: texts}
 }

@@ -271,7 +271,17 @@ module ([how to set it](pseudonymization.md)).
   before any value is put back. `embeddings` has no answer text;
 - the attribute `pandokos.export.truncated` says that the answer was over 1 MiB and is cut.
 
-Reasoning, images and files are never sent. Tokens are not personal values, but the export is not free of them: what a
+Never sent:
+
+- reasoning, also as `reasoning`, `reasoning_content`, `reasoning_details` or `thinking_blocks` of an earlier answer;
+- images, files and file names, and the title of a `document` block;
+- in the history, what belongs to tool servers and to the provider's own tools: `mcp_*` blocks and items,
+  `server_tool_use` and the results of server tools, the search, file search, code interpreter, image generation, tool
+  search, program, video and `shell` items, `browser_state`, and citations and annotations;
+- a part of a type, and a member of a request, that the gateway does not know.
+
+The calls and results of the tools you run (`function`, `custom`, `tool_use` and `tool_result`, `computer`,
+`apply_patch`) are sent. Tokens are not personal values, but the export is not free of them: what a
 policy does not protect, and what you left unmarked, is there in clear, as the provider had it.
 
 **What you can rely on.** The export never delays or fails a call. It is best effort: there is no retry, and a text

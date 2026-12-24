@@ -45,11 +45,17 @@
 -- A policy of pseudonymization whose content was sealed under a lost data key is not deleted, which would leave its
 -- accounts unprotected without a word: its content is removed and it is marked as lost, with its counts and its
 -- bindings. Calls under it are refused until it is written again, which needs the permission to weaken.
+-- The headers of a tenant's text export are sealed under its data key. Where that key is lost they are removed and
+-- the export is turned off: the collector must not be sent text without them. The address stays; the tenant writes
+-- the headers again and turns the export on. The destination that an organization gives its tenants has its headers
+-- under the organization key: where that key is lost the destination and its record are removed, with or without
+-- headers, and an administrator of the organization sets it again. Its tenants export nothing until then.
 -- It ends by printing the number of credentials revoked, of destinations disabled, of previous
 -- secrets dropped, of connection credentials, connection tokens, started consents and queued revocations removed, of
 -- OAuth applications disabled, of organization webhooks disabled, of their previous secrets dropped, of organization
 -- sign-in providers disabled, of organization key versions destroyed, of data keys relabelled, of entries of
--- pseudonymization removed, of policies of pseudonymization that lost their content and of erased scopes of pseudonymization deleted. Run for a version
+-- pseudonymization removed, of policies of pseudonymization that lost their content and of erased scopes of pseudonymization deleted, of text exports turned
+-- off and of export destinations of organizations removed. Run for a version
 -- that does not exist, or run again, it changes nothing. It needs the schema of its release: run `pandokos migrate`
 -- first on an older backup.
 -- After it, no version may be active, and the next start of `serve` activates the new key.
@@ -186,6 +192,14 @@ WITH marked AS (
      WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key d WHERE d.tenant_id = p.tenant_id AND d.version = p.key_version)
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'pseudonymization policies without their content', count(*) FROM marked;
+-- The text exports whose headers were sealed under such a data key: the headers go and the export is off.
+WITH off AS (
+    UPDATE pandokos.pseudonymization_settings s
+       SET export_enabled = false, export_headers = NULL, export_headers_key_version = NULL, updated_at = now()
+     WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key d
+                    WHERE d.tenant_id = s.tenant_id AND d.version = s.export_headers_key_version)
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'pseudonymization exports turned off', count(*) FROM off;
 -- The data keys in the organization form that carry the lost label but whose organization key is wrapped by
 -- another version stay openable: they take the label of that version (the version row cannot be deleted while a
 -- row names it). The guards of the table check a wrap in flight, not a label that moves to where the key already is.
@@ -236,6 +250,15 @@ WITH disabled AS (
                     WHERE s.organization_id = a.organization_id AND s.id = a.id AND k.kek_version = :'kek_version')
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'OAuth applications disabled', count(*) FROM disabled;
+-- The export destinations of organizations whose record is sealed under an organization key that the lost version
+-- wraps: the record is removed, and the destination with it. Before the keys are retired.
+WITH removed AS (
+    DELETE FROM pandokos.organization_secret s
+     USING pandokos.organization_kek k, pandokos.pseudonymization_organization_export e
+     WHERE e.organization_id = s.organization_id AND e.id = s.id
+       AND k.organization_id = s.organization_id AND k.version = s.key_version AND k.kek_version = :'kek_version'
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'pseudonymization export destinations of organizations removed', count(*) FROM removed;
 -- The organization keys that the lost version wraps: retired (the guard of the table removes the wrapped key
 -- and the label); the version is not deleted, the audit and the usage counts keep naming it.
 WITH retired AS (

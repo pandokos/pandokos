@@ -42,7 +42,7 @@ func (s *Server) checkEndpoint(field, raw string) error {
 		return nil
 	}
 	return invalid(field, "must be an https address of a public host, or of a host that the installation lists as private, "+
-		"with no user information, query or fragment")
+		"with no user information, query or fragment; a name that is not ASCII is written in its punycode form")
 }
 
 func isTokenByte(c byte) bool {
