@@ -930,7 +930,8 @@ The maintainer delegated these and reads them at the end.
   left as written, so restoring gives those characters back. A string of a document, and a text once decoded, that still
   holds a backslash is read once more decoded (`"riga\\nMario"`). The recognizer and the rules read the decoded text
   alone: a value the scope does not know yet may lose its first letter there. The rule of the ordinary words holds in
-  both readings.
+  both readings. A value found in a reading with fewer escapes than the text is that reading's: it is known and shown by
+  it, so a declared value keeps its token however it is written, and restoring gives the decoded characters.
 - **A group holds at most 1,000 scopes.** `erase` and `retire` lock and change the whole group in one transaction,
   which has 30 s: with no bound a group could grow until it could not be erased. `retire` counts the group that results,
   under the locks. Measured on a shared 4 vCPU machine: erasing a person declared in each of 1,000 small scopes takes

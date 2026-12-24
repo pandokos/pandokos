@@ -110,16 +110,20 @@ func (s *search) in(f *finding) (out []piece) {
 		found := func(what piece, start, end int) {
 			what.start, what.end = r.start+start, r.start+end
 			if r.number {
-				what.start, what.end = r.start, r.end
+				what.start, what.end, what.value = r.start, r.end, ""
 			}
 			out = append(out, what)
 		}
-		s.read(text, found)
+		s.read(text, func(what piece, start, end int) {
+			what.value = text[start:end]
+			found(what, start, end)
+		})
 		if strings.IndexByte(text, '\\') < 0 {
 			continue
 		}
 		if again := jsontext.Reading(text); again.Text() != text {
 			s.read(again.Text(), func(what piece, start, end int) {
+				what.value = again.Text()[start:end]
 				from, to := again.Place(start, end)
 				found(what, from, to)
 			})

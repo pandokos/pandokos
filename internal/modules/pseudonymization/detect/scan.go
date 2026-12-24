@@ -80,6 +80,14 @@ func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) Scanned {
 		allow.in(text, func(_ piece, start, end int) {
 			out.allowed = append(out.allowed, [2]int{r.start + start, r.start + end})
 		})
+		// A value is what the reading that found it has, which the view that is returned may write with escapes.
+		for _, list := range out.lists() {
+			for n := range *list {
+				if x := &(*list)[n]; x.value == "" {
+					x.value = f.text[x.start:x.end]
+				}
+			}
+		}
 	}
 	for i, v := range views {
 		f := newFinding(v)
@@ -96,7 +104,7 @@ func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) Scanned {
 				g := &finding{text: before + again.Text()}
 				var h hits
 				look(&h, g, region{start: len(before), end: len(g.text)})
-				out.read.take(h, f.text, g.text, func(start, end int) (int, int) {
+				out.read.take(h, func(start, end int) (int, int) {
 					from, to := again.Place(start-len(before), end-len(before))
 					return r.start + from, r.start + to
 				})
@@ -110,16 +118,12 @@ func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) Scanned {
 	return s
 }
 
-// take adds what was found in another reading, from, of the text into: place gives where a span of it stands.
-func (h *hits) take(found hits, into, from string, place func(start, end int) (int, int)) {
+// take adds what was found in another reading of a text: place gives where a span of it stands.
+func (h *hits) take(found hits, place func(start, end int) (int, int)) {
 	to := h.lists()
 	for n, list := range found.lists() {
 		for _, p := range *list {
 			start, end := place(p.start, p.end)
-			// A value that the text writes with escapes is stored as the text writes it.
-			if into[start:end] != from[p.start:p.end] {
-				p.written = ""
-			}
 			p.start, p.end = start, end
 			*to[n] = append(*to[n], p)
 		}

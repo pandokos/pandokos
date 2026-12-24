@@ -64,7 +64,7 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 			return nil, &Error{Code: codeBroken}
 		}
 		at = f.End
-		if n := f.End - f.Start; n > maxValue || f.Kind == canon.Other && n > maxOtherValue {
+		if n := len(f.Written); n > maxValue || f.Kind == canon.Other && n > maxOtherValue {
 			return nil, &Error{Code: codeInvalid, Field: "texts"}
 		}
 	}
@@ -80,7 +80,7 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 		case canon.Text:
 			out, err = c.typed(view, f, text.Protected, out)
 		default:
-			out, err = c.value(view, f, out)
+			out, err = c.value(f, out)
 		}
 		if err != nil {
 			return nil, err
@@ -114,13 +114,13 @@ func (c *protecting) token(ref Ref) string {
 func (c *protecting) run(view string, run []Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
 	keys := make([]string, len(run))
 	for i, f := range run {
-		keys[i] = keyOf(canon.Name, canon.Normalized, view[f.Start:f.End])
+		keys[i] = keyOf(canon.Name, canon.Normalized, f.Written)
 	}
 	afterTitle := AfterTitle(view, run[0].Start)
 	refs := make([]Ref, len(run))
 	plain := true // every word has its own token, and one space parts it from the next
 	for i, f := range run {
-		ref, err := c.name(view[f.Start:f.End], keys, i, afterTitle)
+		ref, err := c.name(f.Written, keys, i, afterTitle)
 		if err != nil {
 			return nil, err
 		}
@@ -210,7 +210,7 @@ func signature(words []Ref) string {
 }
 
 // value gives a value that is no name word its token.
-func (c *protecting) value(view string, f Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
+func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
 	label := ""
 	if f.Kind == canon.Other {
 		if label = f.Label; !validLabel(label) {
@@ -219,11 +219,7 @@ func (c *protecting) value(view string, f Found, out []jsontext.Replacement) ([]
 	} else if token.Label(string(f.Kind), false, c.s.Options.Labels) == "" {
 		return nil, &Error{Code: codeBroken}
 	}
-	// A finding can say how its value is written: a term of a policy is stored as the policy writes it.
 	written := f.Written
-	if written == "" {
-		written = view[f.Start:f.End]
-	}
 	mode := c.s.Options.Restore
 	id := identity{kind: f.Kind, label: label, asNumber: f.AsNumber, part: f.Part, key: keyOf(f.Kind, mode, written)}
 	ref, ok := c.find(id)

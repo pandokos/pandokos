@@ -103,7 +103,7 @@ func (f *finding) permit(lists [][]piece, words []piece, allowed occurrences,
 			case p.kind == canon.Name:
 				return left[[2]int{p.start, p.end}]
 			case !allowed.inside(p.start, p.end):
-				key, ok := structuredKey(p.kind, f.text[p.start:p.end])
+				key, ok := structuredKey(p.kind, f.valueOf(p))
 				if !ok || !keys[p.kind][key] {
 					return false
 				}

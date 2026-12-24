@@ -147,7 +147,7 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 			var writtenMatches, writtenRecognized []piece
 			var writtenScored []recognizer.Span
 			wanted.read(source.text, func(what piece, start, end int) {
-				what.start, what.end = start, end
+				what.start, what.end, what.value = start, end, source.text[start:end]
 				writtenMatches = append(writtenMatches, what)
 			})
 			if spans.asked && spans.written[i] != nil {
@@ -195,7 +195,8 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 		found.allowed.index()
 		// Two readings find most values twice.
 		slices.SortFunc(matches, func(a, b piece) int {
-			return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end), cmp.Compare(a.rank, b.rank))
+			return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end), cmp.Compare(a.rank, b.rank),
+				cmp.Compare(a.value, b.value))
 		})
 		matches = slices.Compact(matches)
 		f.tokens(near)
@@ -226,7 +227,12 @@ func (p *Pipeline) recognized(f *finding, scored []recognizer.Span, address bool
 	if !address {
 		found = slices.DeleteFunc(found, func(x rules.Finding) bool { return x.Kind == rules.Address })
 	}
-	return f.pieces(found)
+	out := f.pieces(found)
+	// What is read here may be left as written by the view that is returned.
+	for n := range out {
+		out[n].value = f.text[out[n].start:out[n].end]
+	}
+	return out
 }
 
 // afterEscapes makes what was recognized in a text as written start after an escape where the decoded reading has a
@@ -302,7 +308,10 @@ type piece struct {
 	rank       int  // between two values of one span the lower one wins
 	part       bool // a part of a value: never looked for again
 	stage      string
-	written    string // how the value is stored, when not as the text writes it
+	written    string // how a term is stored, when not as the text writes it
+	// value is the piece as the reading that found it has it: with fewer escapes than the view when that reading
+	// decodes more. Empty for a piece that is what the view holds.
+	value string
 }
 
 // finding is the search of one view.
@@ -510,7 +519,7 @@ func union(spans []recognizer.Span) [][2]int {
 func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
 	keys map[canon.Kind]map[string]bool) int {
 	// Of two known values of one span, one stays.
-	slices.SortFunc(matches, func(a, b piece) int {
+	slices.SortStableFunc(matches, func(a, b piece) int {
 		return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(b.end, a.end), cmp.Compare(a.rank, b.rank))
 	})
 	whole := matches[:0]
@@ -595,7 +604,7 @@ func (f *finding) claim(p piece) {
 		if word := strings.TrimFunc(rest, func(r rune) bool { return !wordRune(r) }); word != "" {
 			start := i + strings.Index(rest, word)
 			left := p
-			left.start, left.end = start, start+len(word)
+			left.start, left.end, left.value = start, start+len(word), "" // what is left is read in the view
 			left.part = p.kind != canon.Name && p.kind != canon.Text
 			left.written = "" // what is left of a value is stored as the text writes it
 			f.add(left)
@@ -604,12 +613,20 @@ func (f *finding) claim(p piece) {
 	}
 }
 
+// valueOf is the value of a piece: what the reading that found it has, or what the view holds.
+func (f *finding) valueOf(p piece) string {
+	if p.value != "" {
+		return p.value
+	}
+	return f.text[p.start:p.end]
+}
+
 func (f *finding) add(p piece) {
 	for i := p.start; i < p.end; i++ {
 		f.taken[i] = true
 	}
 	number := len(f.view.Leaves()) > 0 && f.regionOf(p.start).number
-	written := f.text[p.start:p.end]
+	written := f.valueOf(p)
 	if p.written != "" && !f.exact {
 		written = p.written
 	}
