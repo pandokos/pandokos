@@ -113,6 +113,7 @@ packages:
     - internal/buildinfo
     - internal/cli
     - internal/composition
+    - internal/composition/protection
     - internal/config
     - internal/health
     - internal/permdoc

@@ -1,8 +1,8 @@
 package sdk
 
 // The gateway of these suites has the real protection of calls, the module's gateway part, over a store in memory
-// and a fake recognizer. One service account follows a policy; every other one has none. The adapter between the
-// gateway and the module is that of the binary (cmd/pandokos/serve_pseudonymization.go), which no test can import.
+// and a fake recognizer. One service account follows a policy; every other one has none. The port between the
+// gateway and the module is that of the binary (internal/composition/protection).
 
 import (
 	"context"
@@ -18,10 +18,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/pandokos/pandokos/internal/composition/protection"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
@@ -161,76 +161,6 @@ func fakeRecognizer(t *testing.T) *recognizer.Client {
 // newProtection is the port a gateway of these suites is given.
 func newProtection(t *testing.T) gateway.Pseudonymizer {
 	t.Helper()
-	return protection{psgateway.New(psgateway.Options{Store: &memStore{scopes: map[string]*scope.State{}}, Lists: names.Load(),
-		Recognizer: fakeRecognizer(t), MaxCharacters: maxProtected})}
-}
-
-type protection struct{ gw *psgateway.Gateway }
-
-func (a protection) Begin(ctx context.Context, c gateway.ProtectedCall) (gateway.Protection, error) {
-	call := psgateway.Call{
-		Tenant: c.Principal.TenantID, Account: accountOf(c.Principal), RequestID: c.RequestID, Provider: c.Provider,
-		Model: c.Model, Operation: c.Operation, Scope: c.Scope, Marker: c.Marker, Unreadable: c.Unreadable,
-		KeptAtProvider: c.KeptAtProvider, Reasoning: c.Reasoning, Searched: c.Searched, Metadata: c.Metadata,
-		Fallbacks: c.Fallbacks, Unprotectable: c.Unprotectable,
-		Texts: make([]psgateway.Input, len(c.Texts)), Identifiers: make([]psgateway.Identifier, len(c.Identifiers)),
-	}
-	for i, x := range c.Texts {
-		call.Texts[i] = psgateway.Input{Value: x.Value}
-	}
-	for i, id := range c.Identifiers {
-		call.Identifiers[i] = psgateway.Identifier{Member: id.Member, Value: id.Value}
-	}
-	s, err := a.gw.Begin(ctx, call)
-	if err != nil {
-		var refusal *psgateway.Refusal
-		if errors.As(err, &refusal) {
-			return nil, &gateway.ProtectionRefusal{Code: family.ErrorCode(refusal.Code), Reason: refusal.Reason, Member: refusal.Member}
-		}
-		return nil, err
-	}
-	return protectedSession{s}, nil
-}
-
-func (a protection) MayProtect(ctx context.Context, p authz.Principal) bool {
-	return a.gw.MayProtect(ctx, p.TenantID, accountOf(p))
-}
-
-func accountOf(p authz.Principal) string {
-	if p.Kind == authz.KindServiceAccount {
-		return p.ID
-	}
-	return ""
-}
-
-type protectedSession struct{ s *psgateway.Session }
-
-func (s protectedSession) State() gateway.ProtectionState {
-	return gateway.ProtectionState(s.s.State())
-}
-
-func (s protectedSession) Texts() []string {
-	if s.State() != gateway.ProtectionProtected {
-		return nil
-	}
-	return s.s.Texts()
-}
-
-func (s protectedSession) NewText(kind family.TextKind, echo bool) family.TextRestorer {
-	if s.State() != gateway.ProtectionProtected {
-		return nil
-	}
-	return s.s.NewText(kind == family.Document, echo)
-}
-
-func (s protectedSession) Report() gateway.ProtectionReport {
-	r := s.s.Report()
-	return gateway.ProtectionReport{
-		ValuesProtected: r.ValuesProtected, TokensRestored: r.Restored + r.Bare,
-		TokensNotRestored: r.Unknown + r.Incomplete, NotRestored: r.NotRestored, Held: r.Held,
-	}
-}
-
-func (s protectedSession) End(ctx context.Context, delivered bool) error {
-	return s.s.End(ctx, delivered)
+	return protection.New(psgateway.New(psgateway.Options{Store: &memStore{scopes: map[string]*scope.State{}}, Lists: names.Load(),
+		Recognizer: fakeRecognizer(t), MaxCharacters: maxProtected}))
 }
