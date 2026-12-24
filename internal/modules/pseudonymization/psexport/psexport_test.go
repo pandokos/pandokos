@@ -35,9 +35,23 @@ type settings struct {
 	of    map[tenant.ID]setting
 	err   error
 	reads int
+	hang  tenant.ID // its setting is not read until the caller gives up
 }
 
-func (s *settings) ExportSettings(_ context.Context, t tenant.ID) (bool, string, map[string]string, error) {
+func (s *settings) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reads
+}
+
+func (s *settings) ExportSettings(ctx context.Context, t tenant.ID) (bool, string, map[string]string, error) {
+	if t == s.hang && t != (tenant.ID{}) {
+		s.mu.Lock()
+		s.reads++
+		s.mu.Unlock()
+		<-ctx.Done()
+		return false, "", nil, ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reads++
@@ -370,6 +384,87 @@ func TestRefusedByTheGuard(t *testing.T) {
 		if len(d.requests()) != 0 || strings.Contains(r.logs.String(), "canary") {
 			t.Fatal(i, r.logs.String())
 		}
+	}
+}
+
+// TestOneTenantDoesNotTakeTheExport: a destination that hangs costs the others one send, and no room.
+func TestOneTenantDoesNotTakeTheExport(t *testing.T) {
+	a, b := newDestination(t), newDestination(t)
+	a.hold = make(chan struct{})
+	t.Cleanup(func() { close(a.hold) })
+	const limit = 300 * time.Millisecond
+	r := newRig(t, a.Client().Transport, func(o *psexport.Options) { o.Timeout = limit })
+	r.settings.set(one, setting{true, a.URL, nil})
+	r.settings.set(two, setting{true, b.URL, nil})
+	r.Export(call(one, "a"))
+	until(t, "taken", func() bool { return len(a.requests()) == 1 })
+	// A fills its own room and no more: 16 MiB would hold these many times over.
+	big := strings.Repeat("x", 450<<10)
+	for range 40 {
+		r.Export(call(one, big))
+	}
+	if r.counts.get("full") < 36 {
+		t.Fatal("one tenant holds more than its share", r.counts.get("full"))
+	}
+	full := r.counts.get("full")
+	start := time.Now()
+	for range 2 {
+		r.Export(call(two, big))
+	}
+	if r.counts.get("full") != full {
+		t.Fatal("no room for the other tenant")
+	}
+	until(t, "the other tenant's text", func() bool { return r.counts.get("sent") == 2 })
+	if waited := time.Since(start); waited > limit+2*time.Second {
+		t.Fatal("waited", waited)
+	}
+	// While it rests, what it queues takes no time of the worker.
+	until(t, "lost", func() bool { return r.counts.get("destination")+r.counts.get("full") == 41 })
+	for i := range 5 {
+		r.Export(call(one, "a"))
+		r.Export(call(two, "b"))
+		until(t, "sent", func() bool { return r.counts.get("sent") == 3+i })
+	}
+	if n := len(a.requests()); n != 1 {
+		t.Fatal("requests to the destination that hangs", n)
+	}
+}
+
+// TestTenantsInTurn: the one with most to send does not go first again while another waits.
+func TestTenantsInTurn(t *testing.T) {
+	d := newDestination(t)
+	d.hold = make(chan struct{})
+	r := newRig(t, d.Client().Transport, nil)
+	three := tenant.ID{3}
+	for name, id := range map[string]tenant.ID{"one": one, "two": two, "three": three} {
+		r.settings.set(id, setting{true, d.URL, map[string]string{"X-Key": name}})
+	}
+	r.Export(call(one, "a"))
+	until(t, "taken", func() bool { return len(d.requests()) == 1 })
+	for _, id := range []tenant.ID{one, one, two, one, three, two} {
+		r.Export(call(id, "a"))
+	}
+	close(d.hold)
+	until(t, "sent", func() bool { return r.counts.get("sent") == 7 })
+	var order []string
+	for _, req := range d.requests() {
+		order = append(order, req.header.Get("X-Key"))
+	}
+	if got := strings.Join(order, " "); got != "one one two three" {
+		t.Fatal(got)
+	}
+}
+
+// TestASettingReadThatHangs is a failure like the others.
+func TestASettingReadThatHangs(t *testing.T) {
+	r := newRig(t, http.DefaultTransport, func(o *psexport.Options) { o.Timeout = 100 * time.Millisecond })
+	r.settings.hang = one
+	r.Export(call(one, "a"))
+	until(t, "lost", func() bool { return r.counts.get("settings") == 1 })
+	r.Export(call(one, "a"))
+	until(t, "lost", func() bool { return r.counts.get("settings") == 2 })
+	if n := r.settings.count(); n != 1 {
+		t.Fatal("reads while it rests", n)
 	}
 }
 

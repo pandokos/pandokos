@@ -1029,7 +1029,7 @@ One line for each request of the inference listener, after it ended, with its ou
 Level: warn
 Fields: `reason`, `status`
 
-The text of protected calls of one tenant could not be exported and is lost (M110): `setting` (it could not be read), `address`, `encoding`, `blocked_<reason>` (the egress guard refused the address), `unreachable`, or `status` with the HTTP status of the destination. Nothing of the tenant, of the address or of the answer is written. After a failed destination nothing is sent for that tenant for 30 seconds.
+The text of protected calls of one tenant could not be exported and is lost (M110): `setting` (it could not be read), `address`, `encoding`, `blocked_<reason>` (the egress guard refused the address), `unreachable`, or `status` with the HTTP status of the destination. Nothing of the tenant, of the address or of the answer is written. After a failure, the 10 seconds of one try passed included, nothing is tried for that tenant for 30 seconds, so that it does not hold the others back.
 
 ### `export of the text of calls panicked`
 

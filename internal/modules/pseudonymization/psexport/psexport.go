@@ -30,7 +30,7 @@ const (
 
 const (
 	defaultTimeout = 10 * time.Second // of one export, the read of the setting included
-	restFailed     = 30 * time.Second // nothing is sent for a tenant whose destination just failed
+	restFailed     = 30 * time.Second // nothing is tried for a tenant whose export just failed
 	restOff        = 30 * time.Second // no copy is made for a tenant whose export is off
 	maxAnswerRead  = 64 << 10
 )
@@ -78,6 +78,12 @@ type queued struct {
 	size int
 }
 
+// resting is a tenant for which nothing is tried until a time, and what its texts are lost as meanwhile.
+type resting struct {
+	until time.Time
+	lost  string
+}
+
 // Exporter is one for a process.
 type Exporter struct {
 	settings Settings
@@ -97,8 +103,8 @@ type Exporter struct {
 	bytes   int
 	tenants map[tenant.ID]int       // bytes held for each
 	off     map[tenant.ID]time.Time // until when no copy is wanted
-	rest    map[tenant.ID]time.Time // until when nothing is sent
-	changes uint64                  // of the settings, as told
+	rest    map[tenant.ID]resting
+	changes uint64 // of the settings, as told
 	closed  bool
 }
 
@@ -119,7 +125,7 @@ func New(o Options) *Exporter {
 			// A redirect is an answer that is not a success: the text goes where the tenant said and nowhere else.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		wake: make(chan struct{}, 1), done: make(chan struct{}),
-		tenants: map[tenant.ID]int{}, off: map[tenant.ID]time.Time{}, rest: map[tenant.ID]time.Time{},
+		tenants: map[tenant.ID]int{}, off: map[tenant.ID]time.Time{}, rest: map[tenant.ID]resting{},
 	}
 	e.ctx, e.cancel = context.WithCancel(context.Background())
 	go e.run()
@@ -233,7 +239,8 @@ func (e *Exporter) run() {
 	}
 }
 
-// take removes from the queue every copy of the tenant of the oldest one.
+// take removes from the queue every copy of the tenant of the oldest one. So the tenants take turns: all that
+// wait when a tenant is taken are served before what it queues from then on.
 func (e *Exporter) take() (batch []Call, size int, closed bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -277,10 +284,10 @@ func (e *Exporter) send(batch []Call) {
 		return
 	}
 	e.mu.Lock()
-	resting, changes := e.now().Before(e.rest[id]), e.changes
+	rest, changes := e.rest[id], e.changes
 	e.mu.Unlock()
-	if resting {
-		e.counted(lostDestination, n)
+	if e.now().Before(rest.until) {
+		e.counted(rest.lost, n)
 		return
 	}
 	ctx, cancel := context.WithTimeout(e.ctx, e.timeout)
@@ -289,7 +296,7 @@ func (e *Exporter) send(batch []Call) {
 	enabled, endpoint, headers, err := e.settings.ExportSettings(ctx, id)
 	switch {
 	case err != nil:
-		e.lose(lostSettings, n, "setting", 0)
+		e.fail(id, changes, lostSettings, n, "setting", 0)
 		return
 	case !enabled:
 		e.mu.Lock()
@@ -304,20 +311,22 @@ func (e *Exporter) send(batch []Call) {
 		e.counted("", n)
 		return
 	}
+	e.fail(id, changes, lostDestination, n, reason, status)
+}
+
+// fail counts calls whose text is gone, says why without saying whose or where to, and lets their tenant rest so
+// that it takes the worker from the others no more often than that. changes is what the settings were at when the
+// try began: a setting changed since is tried at once.
+func (e *Exporter) fail(id tenant.ID, changes uint64, lost string, calls int, reason string, status int) {
 	if e.ctx.Err() != nil {
-		e.counted(lostStopped, n)
+		e.counted(lostStopped, calls)
 		return
 	}
 	e.mu.Lock()
 	if e.changes == changes {
-		e.rest[id] = e.now().Add(restFailed)
+		e.rest[id] = resting{e.now().Add(restFailed), lost}
 	}
 	e.mu.Unlock()
-	e.lose(lostDestination, n, reason, status)
-}
-
-// lose counts calls whose text is gone and says why, without saying whose or where to.
-func (e *Exporter) lose(lost string, calls int, reason string, status int) {
 	e.counted(lost, calls)
 	e.logger.Warn("export of the text of calls failed", "reason", reason, "status", status)
 }
