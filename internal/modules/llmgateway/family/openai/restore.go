@@ -270,7 +270,7 @@ func (p responsesStream) Event(s *family.AnswerStream, e family.StreamEvent) {
 		}
 		// The response an event carries repeats members of the request: all of it but its output.
 		edits = s.Whole(e, e.Root, false, true)
-		if name == "response.completed" {
+		if name == "response.completed" || name == "response.incomplete" || name == "response.failed" {
 			if member := s.Member(); member != "" {
 				edits = append(edits, family.AddMember(e.Root, member))
 			}

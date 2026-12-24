@@ -28,7 +28,7 @@ design: accepted 2026-12-24
   and SQL without tests; one pull request with the export would be too large to review.
 - **X-5 passed** (§10): the stream rewriter was tried before this design, on the recorded streams of both
   families, and the design of §6.8 to §6.11 is the one that was tried.
-- **Open points** (§13): O-2 to O-24 are decided. **O-1 waits for the maintainer and is not applied**: whether a
+- **Open points** (§13): O-2 to O-32 are decided. **O-1 waits for the maintainer and is not applied**: whether a
   reasoning block that can be read is treated as text.
 - The design was reviewed by a reviewer who looked for what is wrong with it. What it asked, what was checked on
   the code and what changed is in §13.1: four blocking points, seven important, eight minor.
@@ -644,7 +644,7 @@ and an event with no text is not touched.
 
 ### 6.11 Errors after the first byte
 
-Three things can fail once bytes were written: held text over its bound; an event over 1 MiB; a panic of the
+Three things can fail once bytes were written: held text over its bound; an event over 16 MiB; a panic of the
 restorer. The gateway cannot forward the rest as it came, because text is held. It writes one error event in the
 form of the family (`Adapter.StreamError`, new) and closes:
 
@@ -672,7 +672,7 @@ have a reader.
 design): the member is added to one event that every client reads, **only when there is something to say**.
 
 - `messages`: in `message_delta`.
-- `responses`: in `response.completed`, at the top of the event.
+- `responses`: in `response.completed`, `response.incomplete` or `response.failed`, at the top of the event.
 - `chat.completions`: in **one added chunk with `"choices": []`, written just before `[DONE]`**. Not in the
   chunk that carries the usage: when the caller did not ask for the usage, the gateway asked for it and removes
   that chunk (`family/openai/stream.go:54`-`:61`, the mode `strip`). Not in a chunk with a `finish_reason`:
@@ -1005,6 +1005,9 @@ Decided:
 | O-27 | A single number, and a lowercase member name, that the tables do not hold | forwarded as written: accepted limits (§6.4) |
 | O-28 | `models` and `fallbacks` of the OpenAI family; a `thread` of another type than `new` and `continue` | they set `Fallbacks`; unreadable |
 | O-29 | The name of a participant | searched, never replaced, and the refusal names the member (§6.4). Members that accept any string are replaced |
+| O-30 | How a stream restorer is told the tokens left, and how the gateway numbers the error event | `Report` takes a function, asked when the event is written (a count given before a chunk misses what the chunk restores); `Sequence()` on `StreamRestorer` |
+| O-31 | A `responses` stream that ends with `response.incomplete` or `response.failed` | carries the member of §6.12 as `response.completed` does |
+| O-32 | The bound of an event of a restored stream (§6.10 and §6.11 differed) | 16 MiB |
 
 The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
