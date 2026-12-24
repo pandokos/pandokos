@@ -83,7 +83,7 @@ recognizer, a change that protects less must be deliberate, and where protection
 | O-5 | `unreadable` is stored and audited now, and read by the gateway later |
 | O-6 | Exempt models are a member of the policy |
 | O-7 | A known value is replaced whatever the policy's kinds |
-| O-8 | **Waiting for the maintainer, not applied.** A tax code or an IBAN with one wrong character has a shape that nothing else has; S-6 says the checksum decides, so it stays in clear. The proposal is to replace it for the tax code and for an Italian IBAN |
+| O-8 | Decided by the maintainer: a tax code or an Italian IBAN with one wrong character is protected. See the amendment |
 | O-9 | A value wholly inside an allowed occurrence is left; an allow value never uncovers a part of a value |
 | O-10 | No second person checks the corpus; stated as a limit of the figures |
 
@@ -122,3 +122,18 @@ are not in the coverage.
 - **A kind for dates of birth.** It would promise what an expression after two words cannot give.
 - **A checksum that accepts a weak shape or none.** One random number in ten passes a Luhn digit.
 - **Deleting a lost policy at the recovery.** Its accounts would be left unprotected without a word.
+
+## Amendment (2026-12-24, O-8)
+
+The maintainer decided O-8. It changes S-6 ("with the checksum where it exists") for two shapes that nothing else has:
+
+- **Protected**: the sixteen characters of an Italian tax code in their order, and an Italian IBAN (`IT`, two digits, a
+  letter, ten digits, twelve letters or digits), whether the check is right or not. The token has the kind of the
+  value, which is restored as written; a mistyped value and the right one are two values.
+- **Not protected**: a missing or an added character, or one of the wrong sort in its place; an IBAN of another
+  country, a card or a VAT number with a wrong check. For cards and VAT numbers the check is what tells them from any
+  other number.
+
+Measured on parts drawn again after the rule was written (section 10 of the design): 2,000 of 2,000 mistyped values
+covered for each of the two kinds; on 2,400 texts with no value, an IBAN found in 1 and a tax code in none. The
+corpus holds no foreign IBAN with a wrong check.

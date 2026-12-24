@@ -449,10 +449,9 @@ and digits), so that a value is found in the writings in which it is recognised 
   they glued to the address what stood beside it. A known or an allowed address keeps its own token, or stays,
   inside a longer finding when what is outside it is such a piece or what runs on from its last label after a
   digit (`e'nicola@example.com`, `nicola@example.com1`); else the longer finding is replaced.
-- **The checksum decides** (S-6: "with the checksum where it exists"). A tax code or an IBAN with a wrong check is
-  not a finding of this stage. O-8 proposes to change it for the two kinds whose shape is distinctive; it waits
-  for the maintainer and the design follows the accepted decision. `pattern` keeps one table with a row for each
-  kind and a column that says whether the check decides, so that O-8 is two cells and two test rows.
+- **The checksum decides** (S-6: "with the checksum where it exists"), but for the two shapes of O-8, decided on
+  2026-12-24: an Italian tax code and an Italian IBAN with a wrong check are findings (§13). `pattern` keeps one table
+  with a row for each kind and, where the check does not decide, what tells the shape.
 - **A date, an amount and a time are not phones, by their shape**, unless a word announces a phone just before: a date is
   day, month and year (or the year first) with one same separator among `/ . -`, day 1 to 31, month 1 to 12, a year of
   two or four digits (four between 1900 and 2099); an amount has groups of three after a dot or a space and may end

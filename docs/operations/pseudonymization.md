@@ -563,16 +563,18 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 |---|---|
 | `email` | a local part, `@`, a domain whose last label has 2 to 24 letters; text glued after the domain stays, and a last label that runs into a digit is taken whole. The local part has letters, digits and `. _ % + -`, and an apostrophe after `d`, `dell`, `dall`, `l`, `m`, `n`, `o`, `sant`, `de`, `degl` or `dagl` (`d'angelo`). A known or allowed address after such a piece, or before digits glued to its domain, keeps its own token or stays. No checksum |
 | `phone` | 6 to 15 digits, an optional `+`, with the Italian numbering rules (with `+39` or `0039`: 9 or 10 digits that start with `3`, 6 to 11 that start with `0`, 6 to 10 that start with `8`; another prefix: 8 to 15 digits); or any such number after "tel", "cell", "telefono", "cellulare", "fax", "numero", "whatsapp" or "chiamare al" (at most five characters of space or punctuation between). Dates, times and amounts are not phones by their shape |
-| `tax_code` | the 16 characters of the Italian code, also in its four groups, with a right check character |
-| `iban` | country, check and account, in groups or not, with a right remainder and, for the countries listed, the right length |
+| `tax_code` | the 16 characters of the Italian code, also in its four groups; the check character need not be right |
+| `iban` | country, check and account, in groups or not, with a right remainder and, for the countries listed, the right length. An Italian one (`IT`, two digits, a letter, ten digits, twelve letters or digits) is found also with a wrong remainder |
 | `card` | 13 to 19 digits with a right Luhn digit and the first digits and length of a card network |
 | `vat` | 11 digits, with or without `IT`, with a right check digit and a tax office code; or a right check digit after "p.iva", "partita iva", "p. iva", "vat" or "c.f." |
 | `name`, `address` | by the recognizer. `address needs name`: a policy with `address` and without `name` is refused, because the recognizer labels about one word in six of an address as a name. With `name` alone, towns that the rules take for names are still replaced, and so is a name that stands in an address (see below) |
 
 On a corpus of invented texts, asked alone, each of the six structured kinds covered 2000 of 2000 values (95% interval
-0.99808 to 1.00000), and 300 of 300 in writings the patterns had not seen. Of 3000 texts with no value, a phone was
-found in 78 of 3000, mostly order numbers and numbers with a wrong VAT check, and no other kind found anything. The
-figures show that well-formed values in those writings are found, not what an installation will see
+0.99808 to 1.00000), and 300 of 300 in writings the patterns had not seen. A tax code and an Italian IBAN with one
+wrong character were covered 2000 of 2000 times each; a card or VAT number with one, 0 of 300. The texts with no value
+were first 3000, with a phone found in 78 of 3000. Since a mistyped tax code or Italian IBAN is a value, they are 2400:
+a phone was found in 66, mostly order numbers and numbers with a wrong VAT check, an IBAN in 1, and no other kind found
+anything. The figures show that values in those writings are found, not what an installation will see
 ([ADR 0104](../adr/0104-detection-policies-and-refusal.md)).
 
 Two values glued by a sign, such as an IBAN and an e-mail address with a dot between them, may become **one token**.
@@ -580,8 +582,11 @@ A declared address glued to an IBAN has then no token of its own.
 
 What is not found, in plain words:
 
-- a value with a **wrong check**: a tax code or an IBAN with one mistyped character stays in clear (open point O-8,
-  waiting for the maintainer);
+- a **card or VAT number with a wrong check**, and an **IBAN of another country** with a wrong check: they stay in
+  clear. A tax code or an Italian IBAN with one mistyped character is protected (O-8): it gets a token of its kind,
+  is restored as it was written, and is not the same value as the right one;
+- a tax code or an Italian IBAN with a **missing or an added character**, or with a character of the wrong sort in its
+  place, such as a letter among the digits of an IBAN's bank code;
 - a tax code whose **seven** digit places all hold letters, which happens to a code issued again many times;
 - tax identifiers, phones and postcodes of **other countries** (IBANs of every country are found; use an expression);
 - **the first letter of a name after a backslash can stay in clear**. In `corp\nqzx`, `\n` can be read as an escape or
