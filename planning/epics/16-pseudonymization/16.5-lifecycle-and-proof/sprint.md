@@ -214,7 +214,10 @@ pandokos tenant-export --tenant 8a1f0c2e-… --out ./export --with vault
   in clear. The files are `0600` in a directory `0700`, from their creation. It asks for the values with no limit
   of time on the answer as a whole: the client of the other commands gives up after 30 seconds.
 - **What it costs**: one row of audit for each scope, and one more for each further 200 tokens of it. The server
-  ends a stream after 15 minutes, as every stream: a vault that takes longer is exported with `scopes`, by the API.
+  ends a stream after 15 minutes, as every stream, so the command asks for the scopes of one page of `listScopes`,
+  at most 100, with each request, and gives up when it receives nothing for two minutes. A piece that finds the head
+  of the audit log busy is tried again, five times in all. A revoked key is refused at the next request. (Changed
+  after the review, 2026-12-24.)
 - **No new instrument**: the request is counted by M93 and M94 with the operation `export`.
 - The settings of 16.4b hold the address and the sealed headers of the text export: the file of the settings is
   the answer of `getPseudonymizationSettings`, which whoever merges 16.4b reads again (part G): no sealed header
