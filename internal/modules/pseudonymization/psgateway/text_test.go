@@ -30,6 +30,12 @@ func direct(t *testing.T, text string) (string, bool) {
 	return out, err == nil
 }
 
+func saidAll() *Session {
+	s := newSession(issuedHere)
+	s.texts = []string{"NAME_1 NAME_2 CLIENT_1 PHONE_1"}
+	return s
+}
+
 func inPieces(t *testing.T, x *Text, text string, random *rand.Rand) string {
 	t.Helper()
 	var out strings.Builder
@@ -45,7 +51,8 @@ func inPieces(t *testing.T, x *Text, text string, random *rand.Rand) string {
 	return out.String() + x.End()
 }
 
-// TestAsTheDirectAPI: random texts of prose and of documents, cut anywhere, give what a whole text gives.
+// TestAsTheDirectAPI: random texts of prose and of documents, cut anywhere, give what a whole text gives. The direct API
+// takes no token without its brackets, so the request is one that holds each of them.
 func TestAsTheDirectAPI(t *testing.T) {
 	parts := []string{"<NAME_1>", "<NAME_2>", "<CLIENT_1>", "<PHONE_1>", "<NAME_9>", "<PERSON_1:NAME_1 NAME_2>", "<PERSON_1>",
 		`\u003cNAME_1\u003e`, `\u003CNAME\u005f2>`, `<\u004eAME_1>`, `\\u003cNAME_1>`, `\uD800`, `\ud83d\ude00`, `\u12`, `\`, `\n`, `\"`,
@@ -77,7 +84,7 @@ func TestAsTheDirectAPI(t *testing.T) {
 		if !kept {
 			continue
 		}
-		if got := inPieces(t, newSession(issuedHere).NewText(false, false), in, random); got != want {
+		if got := inPieces(t, saidAll().NewText(false), in, random); got != want {
 			t.Fatalf("text %d %q: %q, the direct API gives %q", i, in, got, want)
 		}
 	}
@@ -113,13 +120,13 @@ func TestPrefixOfADocument(t *testing.T) {
 func TestCounts(t *testing.T) {
 	s := newSession(issuedHere)
 	for range 4 {
-		x := s.NewText(true, false)
+		x := s.NewText(false)
 		if _, err := x.Feed(`{"a":"<NAME_1> CLIENT_1 <NAME_7> <PERSON_3>"}`); err != nil {
 			t.Fatal(err)
 		}
 		x.End()
 	}
-	echo := s.NewText(false, true)
+	echo := s.NewText(true)
 	got, _ := echo.Feed("<NAME_2> <NAME_8> ")
 	if got != `O"Brien \ Co <NAME_8> ` {
 		t.Errorf("an echo is restored: %q", got)
@@ -133,7 +140,7 @@ func TestCounts(t *testing.T) {
 // TestOverTheBound: a text over the bound gives nothing more, and frees what it held.
 func TestOverTheBound(t *testing.T) {
 	s := newSession(issuedHere)
-	x := s.NewText(true, false)
+	x := s.NewText(false)
 	if _, err := x.Feed(`{"a":"<NAME_1>`); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +154,7 @@ func TestOverTheBound(t *testing.T) {
 
 func deltas(b *testing.B, document bool, piece, first string) {
 	s := newSession(issuedHere)
-	x := s.NewText(document, false)
+	x := s.NewText(false)
 	_, _ = x.Feed(first)
 	b.ReportAllocs()
 	n := 0
@@ -158,7 +165,7 @@ func deltas(b *testing.B, document bool, piece, first string) {
 		if n++; document && n*len(piece) > 1<<19 {
 			b.StopTimer()
 			x.End()
-			x = s.NewText(true, false)
+			x = s.NewText(false)
 			_, _ = x.Feed(first)
 			n = 0
 			b.StartTimer()
@@ -175,7 +182,7 @@ func BenchmarkDocumentDelta(b *testing.B) { deltas(b, true, `"some words",`, `{"
 func BenchmarkOneByteAtATime(b *testing.B) {
 	text := strings.Repeat("<    <NAME_1><<NAME_", 1000)
 	for b.Loop() {
-		x := newSession(issuedHere).NewText(false, false)
+		x := newSession(issuedHere).NewText(false)
 		for i := range len(text) {
 			_, _ = x.Feed(text[i : i+1])
 		}
@@ -188,7 +195,7 @@ func BenchmarkOneByteAtATime(b *testing.B) {
 func TestWholeOverTheBound(t *testing.T) {
 	s := newSession(issuedHere)
 	long := strings.Repeat("a", maxHeld)
-	got := s.NewText(true, false).Whole(` {"a":"<NAME_1>","b":"` + long + `"}`)
+	got := s.NewText(false).Whole(` {"a":"<NAME_1>","b":"` + long + `"}`)
 	if len(got) <= maxHeld || strings.Contains(got, "NAME_1") || s.Report().Restored != 1 || s.held != 0 {
 		t.Errorf("%d bytes, %d held", len(got), s.held)
 	}

@@ -252,13 +252,13 @@ func TestErasedScope(t *testing.T) {
 		return nil
 	}
 	s := begin(t, g, call("s", "Zanzibar"))
-	_, out := feed(t, s.NewText(false, false), s.Texts()[0])
+	_, out := feed(t, s.NewText(false), s.Texts()[0])
 	if out != "Zanzibar" {
 		t.Error("the call is not restored")
 	}
 	v.at = nil
 	later := begin(t, g, call("s", "nothing"))
-	if _, out := feed(t, later.NewText(false, false), old); out != old {
+	if _, out := feed(t, later.NewText(false), old); out != old {
 		t.Error("an erased value is restored by a later call")
 	}
 }
@@ -268,8 +268,8 @@ func TestSessionsDoNotShare(t *testing.T) {
 	g := over(vault(nil), nil)
 	a := begin(t, g, call("", "Quokka"))
 	b := begin(t, g, call("", "Zanzibar"))
-	_, fromA := feed(t, a.NewText(false, false), a.Texts()[0]+" <CLIENT_2>")
-	_, fromB := feed(t, b.NewText(false, false), b.Texts()[0]+" <CLIENT_2>")
+	_, fromA := feed(t, a.NewText(false), a.Texts()[0]+" <CLIENT_2>")
+	_, fromB := feed(t, b.NewText(false), b.Texts()[0]+" <CLIENT_2>")
 	if fromA != "Quokka <CLIENT_2>" || fromB != "Zanzibar <CLIENT_2>" {
 		t.Errorf("%q %q", fromA, fromB)
 	}
@@ -364,8 +364,8 @@ func TestEnd(t *testing.T) {
 	}
 	s = begin(t, g, call("", "Zanzibar", "Quokka"))
 	first, second := s.Texts()[0], s.Texts()[1]
-	feed(t, s.NewText(true, false), `{"a":"`+first+" "+strings.Trim(first, "<>")+" "+strings.Trim(second, "<>")+`"}`)
-	feed(t, s.NewText(false, true), second) // an echo is not audited
+	feed(t, s.NewText(false), `{"a":"`+first+" "+strings.Trim(first, "<>")+" "+strings.Trim(second, "<>")+`"}`)
+	feed(t, s.NewText(true), second) // an echo is not audited
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()
 	for range 2 {
@@ -387,7 +387,7 @@ func TestEnd(t *testing.T) {
 			return nil
 		}
 		s = begin(t, g, call("", "Zanzibar"))
-		feed(t, s.NewText(false, false), s.Texts()[0])
+		feed(t, s.NewText(false), s.Texts()[0])
 		if s.End(context.Background(), true) == nil {
 			t.Errorf("a row that %s gives no error", how)
 		}
@@ -399,7 +399,7 @@ func TestNotProtectedSession(t *testing.T) {
 	v := vault(nil)
 	v.applied = psstore.Applied{Source: psstore.SourceNone}
 	s := begin0(t, over(v, nil), call("", "x"))
-	if _, out := feed(t, s.NewText(false, false), "<NAME_1> CLIENT_2"); out != "<NAME_1> CLIENT_2" {
+	if _, out := feed(t, s.NewText(false), "<NAME_1> CLIENT_2"); out != "<NAME_1> CLIENT_2" {
 		t.Error(out)
 	}
 	if err := s.End(context.Background(), true); err != nil || len(v.restored) != 0 {

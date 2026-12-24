@@ -73,11 +73,11 @@ func (s protectedSession) Texts() []string {
 	return s.s.Texts()
 }
 
-func (s protectedSession) NewText(kind family.TextKind, echo bool) family.TextRestorer {
+func (s protectedSession) NewText(_ family.TextKind, echo bool) family.TextRestorer {
 	if s.State() != gateway.ProtectionProtected {
 		return nil
 	}
-	return s.s.NewText(kind == family.Document, echo)
+	return s.s.NewText(echo)
 }
 
 func (s protectedSession) Report() gateway.ProtectionReport {

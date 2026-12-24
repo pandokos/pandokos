@@ -175,7 +175,7 @@ func TestRetiredScope(t *testing.T) {
 	if !slices.Equal(s.written, []string{"new"}) {
 		t.Errorf("written: %d scopes, want the successor", len(s.written))
 	}
-	if _, out := feed(t, got.NewText(false, false), got.Texts()[0]); out != "Zanzibar" {
+	if _, out := feed(t, got.NewText(false), got.Texts()[0]); out != "Zanzibar" {
 		t.Error("the answer is not restored")
 	}
 	c := call("old", "Zanzibar")

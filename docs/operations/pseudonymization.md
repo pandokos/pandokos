@@ -847,8 +847,9 @@ refusing what one case sends (400) is listed in the report and leaves its arm no
 provider. `LIVE_REPLAY=1` judges the stored answers again, with no call and no key, into `report-replay.md`. A stored answer is
 what the caller got from the product of that commit: a replay does not show what this build would restore.
 `LIVE_CORPUS=2` measures a second corpus of the same size on other seeds, with the sentence of the
-[integration guide](pseudonymization-integration.md#2-tell-the-model-how-to-write-tokens), in `local/live2/`; the caps
-hold over what both runs spend, and it does not start without the ledger of the first in `local/live/`.
+[integration guide](pseudonymization-integration.md#2-tell-the-model-how-to-write-tokens), in `local/live2/`, and
+`LIVE_CORPUS=3` a third, in `local/live3/`. The caps hold over what all the runs spend, and one does not start without
+the ledgers of those before it.
 
 **Rate limits.** The run keeps each provider under a pace, and spreads its calls over each minute, so that no few
 seconds take more than their part. Anthropic: four calls at a time at most, 1,000 requests, 500,000 tokens of input

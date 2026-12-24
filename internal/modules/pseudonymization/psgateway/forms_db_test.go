@@ -53,9 +53,9 @@ func forms() []string {
 
 // waysBack are the ways a form can come back: prose whole and a byte at a time, and the arguments of a tool.
 var waysBack = map[string]func(s *Session, form string){
-	"prose": func(s *Session, form string) { s.NewText(false, false).Whole("see " + form + " there") },
+	"prose": func(s *Session, form string) { s.NewText(false).Whole("see " + form + " there") },
 	"stream": func(s *Session, form string) {
-		x := s.NewText(false, false)
+		x := s.NewText(false)
 		for _, b := range []byte("see " + form + " there") {
 			_, _ = x.Feed(string([]byte{b}))
 		}
@@ -63,7 +63,7 @@ var waysBack = map[string]func(s *Session, form string){
 	},
 	"arguments": func(s *Session, form string) {
 		escaped := strings.NewReplacer("\t", `\t`, "\n", `\n`).Replace(form)
-		s.NewText(true, false).Whole(`{"a":"` + escaped + `"}`)
+		s.NewText(false).Whole(`{"a":"` + escaped + `"}`)
 	},
 }
 
@@ -103,9 +103,9 @@ func TestEveryRestoredFormIsAudited(t *testing.T) {
 // The audit is given the token written anew from what was read, and two ways of writing one token count once.
 func TestCanonicalForms(t *testing.T) {
 	s := newSession(issuedForForms())
-	x := s.NewText(true, false)
+	x := s.NewText(false)
 	x.Whole(`{"a":"< NAME_1 > <NAME_1> NAME_1 <SURNAME_1> <NOME_1  >","b":"<PERSONA_1:NOME_1> < PERSON_1:NAME_1 >"}`)
-	s.NewText(false, false).Whole("<  NAME_1> <NAME_20> < NAME_20 >")
+	s.NewText(false).Whole("<  NAME_1> <NAME_20> < NAME_20 >")
 	if r := s.Report(); r.Restored != 2 || r.Bare != 0 || r.Unknown != 1 {
 		t.Errorf("%d restored, %d bare, %d unknown", r.Restored, r.Bare, r.Unknown)
 	}
@@ -119,8 +119,8 @@ func TestCanonicalForms(t *testing.T) {
 // A token left in one text, because the document would not stay as it is, is still audited where it is restored.
 func TestLeftThenRestored(t *testing.T) {
 	s := newSession(map[scope.Ref]scope.Shown{scope.RefOf(token.Word{Label: "NAME", Number: 1}): {Text: "k"}})
-	s.NewText(true, false).Whole(`{"<NAME_1>":1,"k":2}`)
-	s.NewText(false, false).Whole("<NAME_1>")
+	s.NewText(false).Whole(`{"<NAME_1>":1,"k":2}`)
+	s.NewText(false).Whole("<NAME_1>")
 	if r := s.Report(); r.Restored != 1 || !slices.Equal(s.written, []string{"<NAME_1>"}) {
 		t.Errorf("%d restored, audited %q", r.Restored, s.written)
 	}

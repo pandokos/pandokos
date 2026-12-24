@@ -59,6 +59,10 @@ Only the tokens that the gateway wrote into a request are restored in its answer
 value, so the answer needs no second read of the vault. A token the caller wrote itself comes back as written.
 Reasoning is never changed, in either direction.
 
+Models drop the brackets of a token now and then. A word such as `COGNOME_3` alone is restored too, when it was issued
+for the call and no text of the request holds it in that form: there it is the caller's own, a placeholder or a name in
+a program, and the answer may be repeating it.
+
 In a stream, state is per text. Prose is held for one token at most, 120 characters. A document, such as the
 arguments of a tool, is held until it is complete and then restored as JSON, up to 1 MiB for a call: arguments are
 never delivered half restored, because a caller would execute them.
