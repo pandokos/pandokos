@@ -251,6 +251,8 @@ removes in the reverse.
 | `pseudonymization_entry` | `record` | sealed under the data keys, which cross unchanged, so the blind indexes still match; `rewrap` opens each one and compares its token |
 | `pseudonymization_person` | `record` | copied as it is |
 | `pseudonymization_person_entry` | `record` | copied as it is |
+| `pseudonymization_policy` | `record` | the policies of pseudonymization, their content sealed under the data keys; `rewrap` opens each content |
+| `pseudonymization_binding` | `record` | which service accounts follow which policy, or none |
 | `trusted_issuer` | `record` | copied as it is, with its flag and authorities |
 | `platform_issuer_tenant` | `record` | copied as it is |
 | `subject_mapping` | `record` | copied as it is |

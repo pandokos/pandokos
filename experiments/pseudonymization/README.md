@@ -19,6 +19,9 @@ real messages**, not even with the names replaced.
 | `corpus/test.jsonl` | 2,770 messages, **only** to measure: a rule written after looking at it makes it useless |
 | `corpus/holdout.jsonl` | 2,767 messages, made before the rules to measure them; the names and sentences are in `holdout.py` |
 | `corpus/dialogues.jsonl` | 480 short lists of mentions with the true person, for joining the forms of a name |
+| `structured_corpus.py`, `structured_holdout.py` | the corpus of the structured kinds and its second set of sentences (below) |
+| `corpus/structured-*.jsonl` | five files: two to write the patterns, three **only** to measure |
+| `birthdates.py` | the trial of a custom expression for dates of birth (below) |
 | `score.py` | coverage of a recognizer on the test half |
 | `rules.py` | rules and lists of names around a recognizer |
 | `knowledge.py` | downloads the lists of names from open data; the data stay out of the repository |
@@ -50,6 +53,203 @@ python3 tolerance.py foreign
 python3 models.py --check      # then: OPENAI_API_KEY=... (or ANTHROPIC_API_KEY=...) python3 models.py MODEL --effort medium
 python3 link.py /some/folder/lists.json   # with nameparser 1.1.3 it also measures the approach of the first integrator's service
 ```
+
+## Structured kinds
+
+The corpus on which the checked patterns of e-mail, phone, tax code, IBAN, card and VAT number are measured, and the
+criterion they must meet. It was written and committed before any pattern. The design is section 10 of
+[sprint 16.3](../../planning/epics/16-pseudonymization/16.3-detection-and-policies/sprint.md); the "§" of the text
+quoted below are those of that document.
+
+```
+python3 structured_corpus.py            # writes the five files and the product's copies of the three measure parts
+python3 structured_corpus.py --check    # writes nothing: fails unless the files hold exactly these bytes
+python3 birthdates.py
+```
+
+The copies, compressed, are in `internal/modules/pseudonymization/detect/testdata`. Each line is
+`{"id", "text", "writing", "entities": [{"start", "end", "label"}]}`, positions in characters; a line of a negative
+part has a `category` and no entity.
+
+| File in `corpus/` | Lines | Holds | Used for |
+|---|---|---|---|
+| `structured-tuning.jsonl` | 6,000 | 1,000 values of each kind | writing the patterns |
+| `structured-negative-tuning.jsonl` | 1,500 | 150 texts of each category, none with a value | writing the patterns |
+| `structured-measure.jsonl` | 12,000 | 2,000 values of each kind: 1,700 in the writings of the tuning part, 300 in writings it does not have | the coverage |
+| `structured-negative.jsonl` | 3,000 | 300 texts of each category | the ceiling of false positives |
+| `structured-mistyped.jsonl` | 1,200 | 300 values of each kind that has a checksum, one character wrong | counted on its own, no threshold |
+
+**Whoever writes the patterns** opens the two tuning parts and nothing else of this corpus: not the other three
+files, their copies, `structured_holdout.py`, the function `measure_only` of the generator, or the list of its
+writings at the end of this section.
+
+### Two draws
+
+| Draw | Seeds of the measure and negative parts | |
+|---|---|---|
+| 1 | 1632, 1633 | run once; not in the folder any more, it is in the history of the repository |
+| 2 | 1635, 1638 | the files of `corpus/`, on which the patterns are measured |
+
+**Why there is a second.** On the first draw the patterns did not meet the criterion: they missed values written with
+a line break, a tab, a no-break space or a narrow no-break space inside them, writings that only its measure part had.
+As the design says for that case (below, "If a kind fails either half"), the patterns are corrected on the tuning
+parts alone and measured on a new draw, because the first was seen. The criterion and the ceilings are unchanged.
+
+In the second draw:
+
+- the four writings are part of the tuning part and no longer count as unseen: the variation row of phone, tax code,
+  IBAN and card takes them in turn with the separators it had, in the tuning part and in the measure part. The counts
+  and the shares of the table are the same;
+- the measure part has new writings of its own, at least three for each kind, chosen without looking at the code of
+  the patterns, beside those of the first draw that were not missed (the list at the end);
+- the mistyped part (seed 1634) and the two tuning seeds are the same as before.
+
+### The criterion
+
+**What is measured, for each of the six kinds on its own.** `pattern.Find` is asked for **that kind alone**. A
+value of the corpus is **covered** when one finding of that kind holds the whole value **and goes no further than
+the ends of the words the value touches**, which is the extension of §6.6. A value found in two pieces is a miss. A
+finding that runs past the value's words is a miss. Since one kind is asked, no rule of another kind can cover a
+value: the first text counted a value "covered by a finding of another kind", and with it every VAT number that
+starts with `0` passed as a phone before a rule for VAT numbers existed.
+
+**The criterion has two halves, and each kind must pass both.** It is the test T-1979, asserted in CI: the corpus
+and the code are both fixed.
+
+1. **Coverage.** With `n = 2,000` and `k` values covered, the lower end of the 95% Wilson interval of `k / n` is
+   **at least 0.99**: at most **11 misses** in 2,000 (a perfect result has its lower end at 0.998).
+2. **A ceiling of false positives**, so that a rule cannot buy coverage by taking everything. With the kind asked
+   alone on the 3,000 negative texts, the texts with at least one finding are **at most 6 (0.2%) for `email`,
+   `tax_code`, `iban`, `card` and `vat`**, and **at most 90 (3%) for `phone`**. The phone has a higher ceiling for
+   a stated reason: categories 1 and 7 hold on purpose numbers that nobody can tell from a phone, and by the
+   shares of the generator about 70 of the 3,000 texts hold a number that the numbering rules of §6.7 accept
+   (about 13 in 100 of the order numbers, 10 in 100 of the eleven digits). The ceiling lets the rule take those and
+   at most twenty others; a rule that takes every run of digits fails it by hundreds.
+
+**Reported, with no threshold**: the false positives by category; those on the 8,310 messages of the corpus of
+names; the coverage of the 300 writings that only the measure part has, apart from the rest; the coverage of the
+mistyped values; the misses, as positions and writings, never as values.
+
+**If a kind fails either half.** The patterns are corrected on the two tuning parts alone, and both halves are
+measured again on a new draw of the two measure parts, seeds 1635 and 1638, then 1636 and 1639, because the first
+was seen. After two repeats the maintainer decides: a stated lower figure, a narrower promise, or a higher ceiling
+with its reason. Every run is in §18, the failed ones too.
+
+**If O-8 is accepted later.** The texts of categories 6 and 9 that are an Italian tax code or IBAN with one wrong
+character become values to find. They are then drawn in the mistyped part and no longer in the negative one, with a
+new seed, and the mistyped part gets a threshold of its own. Until then it is counted and reported.
+
+### The tuning part after the first draw
+
+The patterns, run on the first draw, missed values written with a line break, a tab, a no-break space or a narrow
+no-break space inside them. These four writings, until then in the measure part alone, are since part of the tuning
+part: the variation row of phone, tax code, IBAN and card takes them in turn with the separators it had. The counts
+and the shares of the table do not change, and neither does the criterion.
+
+### Where every invented shape comes from
+
+| Kind | Why it belongs to nobody |
+|---|---|
+| e-mail | the reserved domains `example.com`, `example.org`, `example.net` and their subdomains |
+| phone | mobile numbers with the prefixes 395 and 398, not in use as far as we know (as `generate.py`) |
+| tax code | the town code `A000`, which does not exist (as `generate.py`); the check character is right |
+| IBAN | Italian, on the bank `99999`, which does not exist (as `generate.py`); the check digits are right |
+| card | the first six digits of a test card number published by [Stripe](https://docs.stripe.com/testing) (read on 2026-12-24): 424242 and 400005 (Visa), 555555, 222300 and 510510 (Mastercard), 378282 and 371449 (American Express), 362272 (Diners), 601111 (Discover), 356600 (JCB), 620000 (UnionPay). The other digits are drawn, the last is the Luhn digit, and the length, 13 to 19, is one that the network uses. A prefix for tests is not a promise that no card carries a number drawn so |
+| VAT number | the first digit from 2 to 7, then six digits, an office code (001 to 100, 120, 121, 888, 999) and the check digit |
+
+**What guards the VAT numbers.** As far as is known, the numbers in use begin with 0 or 1, and the eleven-digit tax
+codes of bodies without a VAT number with 8 or 9, so a number from 2 to 7 is of nobody. This is an observation and
+not a rule of the tax office. The rule of the patterns must not look at the first digit. As a second guard, the text
+of a VAT number never holds the name of a firm or of a person.
+
+The "other case" of phone, card and VAT number, which have none, is a sentence with the words around the value in
+capitals. A mistyped value keeps its invented prefix, town or bank.
+
+### The ceiling of the phone, counted
+
+On `structured-negative.jsonl` the generator counts the texts that hold a number that the numbering rules of §6.7
+accept. The design expected about 70 written as a bare run of digits, which nobody can tell from a phone; the ceiling
+is 90.
+
+| | Draw 1 | Draw 2 |
+|---|---|---|
+| **a bare run of digits** | 88: 54 order numbers, 34 of eleven digits with a wrong VAT check | **77**: 45 order numbers, 32 of eleven digits |
+| only with separators | 93: 47 dates, 26 amounts, 17 times, 3 others | 79: 32 dates, 28 amounts, 17 times, 2 others |
+
+The numbering rules alone would take those with separators too; a rule has to refuse them by their shape (§6.7).
+
+### Digests (SHA-256)
+
+The files of `corpus/`:
+
+```
+01459f93d0526e6acc1a5487657d361f2e43312327eb68080ad5c62b94475181  structured-tuning.jsonl
+3e4779dcdb01913571db148d38a033e6773de255e410a90887d1f78b5c048d0f  structured-negative-tuning.jsonl
+33afbaa909517facc58f7d20b1f5b1af0e44a6997b642095e39f82cf0b41e46d  structured-measure.jsonl
+911fbecb627cfd72222fd97d732e196f85eb83e26138c008edd5e6a46c8cdade  structured-negative.jsonl
+024331f62d52150286629d0f3e1e974eb75e2ac4dc5757aff8e4f1da2082fbc9  structured-mistyped.jsonl
+```
+
+The two parts of the first draw, and the tuning part it was run with:
+
+```
+2316e1da16615d78008c0cd011bd40ef978e9935dbeab19758117b2cbec1ce27  structured-tuning.jsonl
+2abbdf110684048ebb09700582497e75675054d6713a808652d79fb62b296189  structured-measure.jsonl
+b3cb67c5d94002fe0eea35d0c18c9807ccfcc2d20fa73a8a3b193e31bef13110  structured-negative.jsonl
+```
+
+### Results
+
+Measured with each kind asked alone (the test `T-1979`; every run is in section 18 of the sprint design).
+
+| Run | Kind | Covered of 2,000 | Unseen of 300 | Passes |
+|---|---|---|---|---|
+| draw 1 | e-mail, VAT number | 2,000 | 300 | yes |
+| draw 1 | phone, tax code, IBAN, card | 1,820, 1,880, 1,800, 1,760 | 120, 180, 100, 60 | no |
+| draw 2 | the six kinds | 2,000 each (95% interval 0.99808 to 1.00000) | 300 each (0.98736 to 1.00000) | yes |
+
+On the 3,000 negative texts of draw 2 a phone is found in 78 (ceiling 90) and no other kind finds anything (ceiling 6);
+no mistyped value is covered. After draw 2 one change for phones in long runs of digits was made, and the same files
+gave the same tables: a regression, not a third measure.
+
+### Dates of birth
+
+Dates of birth are no kind: they stay in clear. `birthdates.py` tries one custom expression (171 instructions of
+Go's `regexp`, 193 bytes) on 1,000 invented sentences with a date of birth, half announced by its words or keys, and
+1,000 with another date, of which one in ten holds "nato il" or "nata a … il" about a club or a firm:
+
+```
+(?i)\b(?:nat[oa](?: a [a-zàèéìòù' ]{2,30}?)? il|data di nascita|data_nascita|birth_date|dob)[ :="']{0,4}(?P<value>\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d\d-\d\d|\d{1,2} [a-z]{4,9} \d{4})
+```
+
+| | Share | 95% Wilson interval |
+|---|---|---|
+| announced dates of birth found | 500 of 500, 100% | 99.2% to 100% |
+| all dates of birth found | 500 of 1,000, 50% | 46.9% to 53.1% |
+| other dates taken | 100 of 1,000, 10% | 8.3% to 12.0% |
+
+The figures say what the words can do and no more: every sentence is one of the few written in the script, the share
+of dates found is the share that is announced, and the share of other dates taken is the share of the two sentences
+that hold the words.
+
+### The writings that only the measure part has
+
+Not to be read while writing the patterns. 300 values of each kind, in numbers that differ by one at most between the
+writings of a kind. Each has the value of `writing` `unseen-` and its name. **New** are those of the second draw; the
+others were in the first and were not missed.
+
+| Kind | From the first draw | **New in the second** |
+|---|---|---|
+| e-mail | `display-name` (and angle brackets), `equals`, `table-bar`, `bullet` | `chat-emphasis`, `csv-field`, `html-link`, `signature-line` |
+| phone | `equals`, `table-bar` | `chat-emphasis`, `csv-field`, `emoji`, `hyphens`, `field-name` |
+| tax code | `equals`, `bullet`, `table-bar` | `chat-emphasis`, `csv-field`, `html-cell`, `field-name` |
+| IBAN | `equals`, `table-bar` | `chat-emphasis`, `csv-field`, `html-cell`, `field-name` |
+| card | `table-bar` | `chat-emphasis`, `csv-field`, `html-cell`, `field-name` |
+| VAT number | `table-bar`, `equals`, `bullet`, `slash`, `announced` (another announcing word) | `chat-emphasis`, `csv-field`, `html-cell` |
+
+`chat-emphasis` is between asterisks; `csv-field` between semicolons; `html-cell` in a cell of a table; `html-link` in
+the address of a `mailto` link; `signature-line` on a line of a signature; `emoji` after the sign of a telephone;
+`hyphens` with a hyphen between all groups; `field-name` after the name of the field with no colon.
 
 ## Foreign names
 

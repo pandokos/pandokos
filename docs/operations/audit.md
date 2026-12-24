@@ -59,6 +59,10 @@ There are three logs: each tenant's, each organization's, and the platform's.
   outcome `failure`. A detail holds numbers and counts, never a value, a name of a scope or an identifier of yours, and
   no row has a reason. Protecting is counted and not audited, apart from a similar word; a restoration of a scope that
   does not exist writes no row.
+- **Policies of pseudonymization** ([guide](pseudonymization.md#14-policies)) write `pseudonymization_policy.create`,
+  `.update` and `.delete` (resource type `pseudonymization_policy`), and `pseudonymization_binding.set` and `.clear`
+  (resource type `service_account`). A detail holds names of policies, fixed words, labels and counts; `weakened` says
+  in what a change protects less. Never a term, an allow value or an expression.
 - Reading is not audited.
 
 ## 2. Reading and filtering

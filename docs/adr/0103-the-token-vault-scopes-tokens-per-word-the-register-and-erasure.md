@@ -98,7 +98,7 @@ a text that still holds their old tokens must not be restored under such a name 
   them.
 - A caller that merges contacts must change the name it sends.
 - Scope rows are kept after an erasure, and count towards the limit of scopes of the tenant.
-- Sprint 16.3 adds patterns, terms and policies; 16.4 puts the module inside the gateway, with its own grants; 16.5 the
+- Sprint 16.3 adds patterns, terms and policies ([ADR 0104](0104-detection-policies-and-refusal.md)); 16.4 puts the module inside the gateway, with its own grants; 16.5 the
   export and the proof of the move.
 
 ## Alternatives considered

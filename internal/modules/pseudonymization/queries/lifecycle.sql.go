@@ -15,7 +15,9 @@ SELECT ((SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_person_en
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_person LIMIT $1::integer) c)
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_counter LIMIT $1::integer) d)
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_scope LIMIT $1::integer) e)
-      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_settings LIMIT $1::integer) f))::bigint AS left_rows
+      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_settings LIMIT $1::integer) f)
+      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_binding LIMIT $1::integer) g)
+      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_policy LIMIT $1::integer) h))::bigint AS left_rows
 `
 
 // The rows left, counted no further than the batch in each table.
@@ -34,6 +36,23 @@ DELETE FROM pandokos.pseudonymization_entry
 
 func (q *Queries) EraseAliases(ctx context.Context, batch int32) (int64, error) {
 	result, err := q.db.Exec(ctx, eraseAliases, batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseBindings = `-- name: EraseBindings :execrows
+
+DELETE FROM pandokos.pseudonymization_binding
+ WHERE (tenant_id, service_account_id) IN (SELECT b.tenant_id, b.service_account_id
+       FROM pandokos.pseudonymization_binding b LIMIT $1::integer)
+`
+
+// Statements of the deletion of a tenant, in the order in which no key of the module is left pointing at nothing.
+// Each deletes at most a batch of the rows of the session's tenant.
+func (q *Queries) EraseBindings(ctx context.Context, batch int32) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseBindings, batch)
 	if err != nil {
 		return 0, err
 	}
@@ -69,14 +88,11 @@ func (q *Queries) EraseEntries(ctx context.Context, batch int32) (int64, error) 
 }
 
 const eraseLinks = `-- name: EraseLinks :execrows
-
 DELETE FROM pandokos.pseudonymization_person_entry
  WHERE (tenant_id, person_id, form, position) IN (SELECT l.tenant_id, l.person_id, l.form, l.position
        FROM pandokos.pseudonymization_person_entry l LIMIT $1::integer)
 `
 
-// Statements of the deletion of a tenant, in the order in which no key of the module is left pointing at nothing.
-// Each deletes at most a batch of the rows of the session's tenant.
 func (q *Queries) EraseLinks(ctx context.Context, batch int32) (int64, error) {
 	result, err := q.db.Exec(ctx, eraseLinks, batch)
 	if err != nil {
@@ -93,6 +109,20 @@ DELETE FROM pandokos.pseudonymization_person
 
 func (q *Queries) ErasePeople(ctx context.Context, batch int32) (int64, error) {
 	result, err := q.db.Exec(ctx, erasePeople, batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const erasePolicies = `-- name: ErasePolicies :execrows
+DELETE FROM pandokos.pseudonymization_policy
+ WHERE (tenant_id, id) IN (SELECT p.tenant_id, p.id FROM pandokos.pseudonymization_policy p
+       LIMIT $1::integer)
+`
+
+func (q *Queries) ErasePolicies(ctx context.Context, batch int32) (int64, error) {
+	result, err := q.db.Exec(ctx, erasePolicies, batch)
 	if err != nil {
 		return 0, err
 	}

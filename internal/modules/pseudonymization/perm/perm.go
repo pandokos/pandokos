@@ -14,6 +14,14 @@ const (
 	Manage  = "pseudonymization:manage"
 )
 
+// The permissions of the policies. Writing is not enough for a change that lowers a protection, which needs
+// PolicyWeaken too; alone, PolicyWeaken allows nothing.
+const (
+	PolicyRead   = "pseudonymization_policy:read"
+	PolicyWrite  = "pseudonymization_policy:write"
+	PolicyWeaken = "pseudonymization_policy:weaken"
+)
+
 // Owner is the name of the module that declares the permissions.
 const Owner = "pseudonymization"
 
@@ -24,6 +32,9 @@ var all = []authz.Permission{
 	{Name: Protect, Description: "Protecting texts, checking the tokens in them, registering and removing people", Scope: authz.ScopeTenant, Rank: 1240, Roles: []string{RoleUser}},
 	{Name: Restore, Description: "Restoring the personal values behind the tokens in texts", Scope: authz.ScopeTenant, Rank: 1250},
 	{Name: Manage, Description: "Erasing values and people, retiring, reading and configuring scopes, and the settings of pseudonymization", Scope: authz.ScopeTenant, Rank: 1260},
+	{Name: PolicyRead, Description: "Reading the policies of pseudonymization, without their content, and which account follows which", Scope: authz.ScopeTenant, Rank: 1270, Roles: []string{authz.RoleAuditor}},
+	{Name: PolicyWrite, Description: "Writing and deleting policies of pseudonymization and their bindings where nothing is weakened, and reading a content", Scope: authz.ScopeTenant, Rank: 1280},
+	{Name: PolicyWeaken, Description: "With the permission to write, changes that lower or remove a protection of pseudonymization", Scope: authz.ScopeTenant, Rank: 1290},
 }
 
 func init() {

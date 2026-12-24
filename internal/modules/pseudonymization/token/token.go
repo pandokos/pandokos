@@ -18,6 +18,8 @@ type Word struct {
 type Token struct {
 	Person int
 	Words  []Word
+	// Language is that of the word written for a person; a scan does not set it, and empty is English.
+	Language Language
 }
 
 // Span is a token or a near miss in a text, as byte offsets. A near miss has an empty Token.
@@ -39,10 +41,18 @@ const (
 	maxNearTail        = 100 // characters of a near miss between its first digit and the closing bracket
 )
 
+// Language is that of the labels written in tokens; empty is English. Reading takes the labels of both.
+type Language string
+
 // The languages of the reserved labels.
 const (
-	english = "en"
-	italian = "it"
+	English Language = "en"
+	Italian Language = "it"
+)
+
+const (
+	english = string(English)
+	italian = string(Italian)
 	both    = english + " " + italian
 )
 
@@ -76,27 +86,42 @@ func Reserved(label string) (kind string, ok bool) {
 	return r.kind, ok
 }
 
-// Label is the English label written for a kind; family says that a name word is a surname. A kind "other" has the
-// label of its value, so none here.
-func Label(kind string, family bool) string {
-	if kind == "name" && family {
-		return "SURNAME"
-	}
-	switch kind {
-	case "person", "name", "address", "email", "phone", "iban", "card", "vat", "text":
-		return strings.ToUpper(kind)
-	case "tax_code":
-		return "TAXCODE"
-	}
-	return ""
+// written is the reserved label that is written for a kind in a language.
+type written struct {
+	kind     string
+	family   bool // a surname, among the name words
+	language Language
 }
+
+var labels = func() map[written]string {
+	out := map[written]string{}
+	for label, r := range reserved {
+		for _, l := range strings.Fields(r.language) {
+			out[written{kind: r.kind, family: label == "SURNAME" || label == "COGNOME", language: Language(l)}] = label
+		}
+	}
+	return out
+}()
+
+// Label is the label written for a kind in a language; family says that a name word is a surname. A kind "other"
+// has the label of its value, so none here.
+func Label(kind string, family bool, l Language) string {
+	if l == "" {
+		l = English
+	}
+	return labels[written{kind: kind, family: family && kind == "name", language: l}]
+}
+
+// Person is the word written for a person in a language.
+func Person(l Language) string { return Label("person", false, l) }
 
 // String writes the token.
 func (t Token) String() string {
 	var b strings.Builder
 	b.WriteByte('<')
 	if t.Person > 0 {
-		b.WriteString("PERSON_")
+		b.WriteString(Person(t.Language))
+		b.WriteByte('_')
 		b.WriteString(strconv.Itoa(t.Person))
 		if len(t.Words) > 0 {
 			b.WriteByte(':')

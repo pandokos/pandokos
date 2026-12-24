@@ -157,7 +157,7 @@ func equalWords(a, b []string) bool {
 func subcommands(group string) []string {
 	var out []string
 	for _, c := range append(slices.Clone(commands), composites...) {
-		if len(c.words) == 2 && c.words[0] == group {
+		if len(c.words) > 1 && c.words[0] == group && !slices.Contains(out, c.words[1]) {
 			out = append(out, c.words[1])
 		}
 	}

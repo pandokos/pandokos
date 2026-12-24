@@ -275,6 +275,7 @@ type instruments struct {
 	recognizerDur                                    metric.Float64Histogram
 	pseudonymizationRequests, pseudonymizationValues metric.Int64Counter
 	pseudonymizationTokens, pseudonymizationRetained metric.Int64Counter
+	pseudonymizationFindings                         metric.Int64Counter
 	pseudonymizationDur, pseudonymizationLockWait    metric.Float64Histogram
 
 	mu   sync.RWMutex
@@ -329,6 +330,7 @@ func newInstruments(k *maker) *instruments {
 	in.pseudonymizationTokens = k.int64Counter(namePseudonymizationTokens)
 	in.pseudonymizationLockWait = k.float64Histogram(namePseudonymizationLockWait)
 	in.pseudonymizationRetained = k.int64Counter(namePseudonymizationRetained)
+	in.pseudonymizationFindings = k.int64Counter(namePseudonymizationFindings)
 	return in
 }
 

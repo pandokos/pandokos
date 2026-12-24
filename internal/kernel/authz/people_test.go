@@ -229,7 +229,7 @@ func TestPermissionsReferenceListsPeople(t *testing.T) {
 			t.Errorf("permissions.md has no row that starts %q", row)
 		}
 	}
-	if len(authz.Catalogue()) != 123 {
-		t.Errorf("the catalogue holds %d permissions, want 123 (the 49 of sprint 4.2, the eight of sprint 4.3, metrics:read of sprint 6.1, the two audit permissions of sprint 6.2, the two of sprint 6.3 the five of sprint 6.4 the thirteen that sprint 13.1 adds, less two and plus nineteen of sprint 13.2 and plus nine of sprint 13.3 and plus two of sprint 13.4, twelve of the credential broker and three of pseudonymization)", len(authz.Catalogue()))
+	if len(authz.Catalogue()) != 126 {
+		t.Errorf("the catalogue holds %d permissions, want 126 (the 49 of sprint 4.2, the eight of sprint 4.3, metrics:read of sprint 6.1, the two audit permissions of sprint 6.2, the two of sprint 6.3 the five of sprint 6.4 the thirteen that sprint 13.1 adds, less two and plus nineteen of sprint 13.2 and plus nine of sprint 13.3 and plus two of sprint 13.4, twelve of the credential broker three of pseudonymization and three of its policies)", len(authz.Catalogue()))
 	}
 }

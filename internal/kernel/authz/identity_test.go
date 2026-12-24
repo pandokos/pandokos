@@ -85,7 +85,9 @@ func TestIdentityPermissions(t *testing.T) {
 		}
 		used[op.Permission] = true
 	}
-	notOfTheAPI := map[string]bool{"metrics:read": true, "model:invoke": true, "credential:use": true, "connection:use": true}
+	notOfTheAPI := map[string]bool{"metrics:read": true, "model:invoke": true, "credential:use": true, "connection:use": true,
+		// Asked by the handlers beside pseudonymization_policy:write, when a change protects less.
+		"pseudonymization_policy:weaken": true}
 	for _, p := range authz.Catalogue() {
 		if p.Scope != authz.ScopeSelf && !notOfTheAPI[p.Name] && !used[p.Name] {
 			t.Errorf("%s is used by no operation", p.Name)

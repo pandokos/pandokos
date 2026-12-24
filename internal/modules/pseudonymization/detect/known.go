@@ -39,10 +39,12 @@ type search struct {
 	cut map[canon.Kind]map[string]piece
 	// spelled are the values found by their characters, sorted by key in each folding.
 	spelled [foldings][]wanted
+	// addresses are the known e-mail addresses by key.
+	addresses map[string]piece
 }
 
 func newSearch(known scope.Known) *search {
-	s := &search{mode: known.Mode, cut: map[canon.Kind]map[string]piece{}}
+	s := &search{mode: known.Mode, cut: map[canon.Kind]map[string]piece{}, addresses: map[string]piece{}}
 	exact := known.Mode == canon.Exact
 	spell := func(how folding, key string, what piece) {
 		if key = fold(how, key).s; key != "" {
@@ -51,6 +53,9 @@ func newSearch(known scope.Known) *search {
 	}
 	for i, v := range known.Values {
 		what := piece{kind: v.Ref.Kind, label: v.Ref.Label, rank: i + 1}
+		if v.Ref.Kind == canon.Email {
+			s.addresses[v.Key] = what
+		}
 		switch v.Ref.Kind {
 		case canon.Text:
 			// It has the shape of a token, and those are taken first.

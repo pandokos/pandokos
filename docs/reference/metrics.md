@@ -112,6 +112,7 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.pseudonymization.tokens` | M96 | C | `{token}` | `pandokos.pseudonymization.token` | `pandokos_pseudonymization_tokens_total` | For each restore: the tokens put back, each occurrence counted, and the different ones of each list of the answer (unknown, incomplete, near, nested). A refused strict restoration counts those lists and nothing restored. |
 | `pandokos.pseudonymization.lock.wait` | M97 | H | `s` | none | `pandokos_pseudonymization_lock_wait_seconds` | Each wait of a request for the lock of a scope, or of the scopes of a group, a wait that failed included. |
 | `pandokos.pseudonymization.retention.entries` | M98 | C | `{entry}` | none | `pandokos_pseudonymization_retention_entries_total` | Entries of the vault of pseudonymization removed by their retention: no call had used them for the configured days. |
+| `pandokos.pseudonymization.findings` | M99 | C | `{finding}` | `pandokos.pseudonymization.stage` | `pandokos_pseudonymization_findings_total` | For each successful protect, the findings of its answer by stage: values the scope knew, checked patterns, custom patterns, terms and the recognizer; the values an allow list left in clear; the known words left because they are ordinary words. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 
@@ -193,6 +194,7 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.pseudonymization.kind` | `name`, `address`, `email`, `phone`, `tax_code`, `iban`, `card`, `vat`, `text`, `other` |
 | `pandokos.pseudonymization.value` | `known`, `new` |
 | `pandokos.pseudonymization.token` | `restored`, `unknown`, `incomplete`, `near`, `nested` |
+| `pandokos.pseudonymization.stage` | `known`, `pattern`, `custom`, `term`, `recognizer`, `allowed`, `ordinary_left` |
 | `pandokos.listener` | `inference`, `admin` |
 | `pandokos.authn.kind` | `key`, `token`, `unknown` |
 | `pandokos.authn.result` | `ok`, `failed`, `unavailable` |

@@ -18,8 +18,8 @@ import (
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// TestModule is T-1963: the module's name, six tables, three permissions, one role and its migration; no event
-// type, section or export kind; it is in the ownership map; neither of it and another module imports the other.
+// TestModule is T-2013: the module's name, eight tables, six permissions, one role and two migrations, one section;
+// no event type or export kind; it is in the ownership map; neither of it and another module imports the other.
 func TestModule(t *testing.T) {
 	var m module.Module
 	for _, x := range composition.Declared() {
@@ -35,13 +35,14 @@ func TestModule(t *testing.T) {
 	}
 	tables := slices.Clone(m.Tables())
 	slices.Sort(tables)
-	want := []string{"pseudonymization_counter", "pseudonymization_entry", "pseudonymization_person", "pseudonymization_person_entry",
-		"pseudonymization_scope", "pseudonymization_settings"}
+	want := []string{"pseudonymization_binding", "pseudonymization_counter", "pseudonymization_entry", "pseudonymization_person",
+		"pseudonymization_person_entry", "pseudonymization_policy", "pseudonymization_scope", "pseudonymization_settings"}
 	if !slices.Equal(tables, want) {
 		t.Errorf("tables %v", tables)
 	}
 
-	ranks := map[string]int{"pseudonymization:protect": 1240, "pseudonymization:restore": 1250, "pseudonymization:manage": 1260}
+	ranks := map[string]int{"pseudonymization:protect": 1240, "pseudonymization:restore": 1250, "pseudonymization:manage": 1260,
+		"pseudonymization_policy:read": 1270, "pseudonymization_policy:write": 1280, "pseudonymization_policy:weaken": 1290}
 	perms := m.Permissions()
 	if len(perms) != len(ranks) {
 		t.Errorf("%d permissions, want %d", len(perms), len(ranks))
@@ -62,13 +63,16 @@ func TestModule(t *testing.T) {
 		t.Errorf("role %s: scope %s, members %v, owner %q, permissions %v", r.Name, r.Scope, r.Members, r.Owner, r.Permissions)
 	}
 
-	if len(m.EventTypes()) != 0 || len(m.Sections()) != 0 || len(m.ExportKinds()) != 0 {
-		t.Error("the module declares an event type, a section or an export kind")
+	if len(m.EventTypes()) != 0 || len(m.ExportKinds()) != 0 {
+		t.Error("the module declares an event type or an export kind")
+	}
+	if s := m.Sections(); len(s) != 1 || s[0].Key != "pseudonymization" || s[0].Order != 120 {
+		t.Errorf("%d sections, want the member pseudonymization", len(s))
 	}
 	f := m.Migrations()
 	if f == nil {
 		t.Error("the module has no migrations")
-	} else if names, err := fs.Glob(f, "*.sql"); err != nil || !slices.Equal(names, []string{"0040_pseudonymization.sql"}) {
+	} else if names, err := fs.Glob(f, "*.sql"); err != nil || !slices.Equal(names, []string{"0040_pseudonymization.sql", "0041_pseudonymization_policies.sql"}) {
 		t.Errorf("migrations %v %v", names, err)
 	}
 

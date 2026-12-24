@@ -994,7 +994,7 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		byOp[s.op] = true
 	}
 	for _, op := range adminapi.Operations {
-		if op.Method != "GET" && !byOp[op.ID] && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !identityMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] && !vaultMutations[op.ID] {
+		if op.Method != "GET" && !byOp[op.ID] && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !identityMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] && !policyMutations[op.ID] && !vaultMutations[op.ID] {
 			t.Errorf("the mutating operation %s has no audit step: add it (the catalogue operations are in TestCatalogAudit, the token issuer operations in TestIssuerAudit)", op.ID)
 		}
 	}
@@ -1144,7 +1144,9 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		// The tenant of the fixture is active: it has no deletion (404), and no log kept for a deleted tenant (409).
 		// The webhook and the sign-in provider of the steps are deleted by them (404).
 		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404, "getOrganizationSigninProvider": 404, "getOrganizationOAuthApplication": 404,
-			"listOrganizationOAuthApplicationConnections": 404}[op.ID]
+			"listOrganizationOAuthApplicationConnections": 404,
+			// The fixture has no policy of pseudonymization.
+			"getPolicy": 404, "getPolicyContent": 404}[op.ID]
 		if want == 0 {
 			want = 200
 		}
@@ -1470,7 +1472,7 @@ func TestAuditIsAtomic(t *testing.T) {
 		},
 	}
 	for _, op := range adminapi.Operations {
-		if op.Method != "GET" && calls[op.ID] == nil && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !identityMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] && !vaultWithoutAuditRow[op.ID] {
+		if op.Method != "GET" && calls[op.ID] == nil && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !identityMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] && !policyMutations[op.ID] && !vaultWithoutAuditRow[op.ID] {
 			t.Errorf("the mutating operation %s has no call here: add it (the catalogue operations are in TestCatalogAudit, the token issuer operations in TestIssuerAudit)", op.ID)
 		}
 	}

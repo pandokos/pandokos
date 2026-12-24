@@ -7,6 +7,9 @@ import (
 	"cmp"
 	"slices"
 	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Reading reads s with its escapes decoded once, whatever it holds: it is not looked at as a document.
@@ -14,6 +17,20 @@ func Reading(s string) View { return View{source: s, text: unescaped(layer{s: s}
 
 // Literal reads s as it is written.
 func Literal(s string) View { return View{source: s, text: layer{s: s}} }
+
+// LetterEscapes are the places of s, in order, of the backslash of each escape \b, \f, \n, \r and \t that stands
+// directly before a letter: decoded, such an escape takes what may be the first letter of a word.
+func LetterEscapes(s string) (out []int) {
+	escapes(s, false, func(i, n int, _ string) {
+		if n != 2 || strings.IndexByte("bfnrt", s[i+1]) < 0 {
+			return
+		}
+		if r, _ := utf8.DecodeRuneInString(s[i+n:]); unicode.IsLetter(r) {
+			out = append(out, i)
+		}
+	})
+	return out
+}
 
 // Source is the text as it arrived.
 func (v View) Source() string { return v.source }

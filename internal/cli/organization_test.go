@@ -44,3 +44,34 @@ func TestOrganizationCommands(t *testing.T) {
 		t.Errorf("kek rotate has no -organization: %s", out)
 	}
 }
+
+// The help of a group names every word that follows it, the first word of a longer command too, and each once.
+func TestGroupHelpNamesEverySubcommand(t *testing.T) {
+	want := map[string]map[string]bool{}
+	for _, table := range [][]command{composites, commands} {
+		for _, c := range table {
+			if len(c.words) > 1 {
+				if want[c.words[0]] == nil {
+					want[c.words[0]] = map[string]bool{}
+				}
+				want[c.words[0]][c.words[1]] = true
+			}
+		}
+	}
+	for _, word := range []string{"scope", "settings", "policy", "account"} {
+		if !want["pseudonymization"][word] {
+			t.Errorf("no pseudonymization %s command", word)
+		}
+	}
+	for group, words := range want {
+		got := map[string]int{}
+		for _, word := range subcommands(group) {
+			got[word]++
+		}
+		for word := range words {
+			if got[word] != 1 {
+				t.Errorf("the help of %s names %s %d times, want once", group, word, got[word])
+			}
+		}
+	}
+}

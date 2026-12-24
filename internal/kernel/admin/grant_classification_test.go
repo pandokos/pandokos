@@ -310,5 +310,10 @@ func grantClassification() map[string]kind {
 		"updateRole":                           grantConfers,
 		"updateServiceAccount":                 grantConfers,
 		"updateUser":                           grantConfers,
+		// The policies of pseudonymization and their bindings give nobody a permission; a change that lowers a
+		// protection needs one more permission of the caller itself.
+		"listPolicies": grantNone, "getPolicy": grantNone, "getPolicyContent": grantNone, "putPolicy": grantNone,
+		"deletePolicy": grantNone, "listPolicyBindings": grantNone, "getAccountPolicy": grantNone,
+		"setAccountPolicy": grantNone, "clearAccountPolicy": grantNone,
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -152,6 +153,23 @@ func views(t testing.TB, texts ...string) (out []jsontext.View) {
 	return out
 }
 
+// scan runs Scan, which does not refuse the texts of these tests.
+func scan(t testing.TB, p *detect.Pipeline, vs []jsontext.View, r *policy.Compiled) detect.Scanned {
+	t.Helper()
+	scanned, err := p.Scan(vs, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scanned
+}
+
+// find runs Scan and Find with no policy and no answer of the recognizer.
+func find(t testing.TB, p *detect.Pipeline, vs []jsontext.View, known scope.Known) ([][]scope.Found, detect.Report) {
+	t.Helper()
+	out, _, report := p.Find(vs, detect.Spans{}, scan(t, p, vs, policy.Baseline()), known, near)
+	return out, report
+}
+
 // found runs the two steps over the texts and gives the findings of each, sorted.
 func found(t *testing.T, p *detect.Pipeline, mode string, v *vault, vs []jsontext.View) [][]scope.Found {
 	t.Helper()
@@ -159,7 +177,7 @@ func found(t *testing.T, p *detect.Pipeline, mode string, v *vault, vs []jsontex
 	if err != nil {
 		t.Fatalf("Recognize: %v", err)
 	}
-	out, _, _ := p.Find(vs, spans, v.state.Known(), near)
+	out, _, _ := p.Find(vs, spans, scan(t, p, vs, policy.Baseline()), v.state.Known(), near)
 	if len(out) != len(vs) {
 		t.Fatalf("Find: %d lists for %d texts", len(out), len(vs))
 	}
@@ -283,7 +301,8 @@ func TestOrder(t *testing.T) {
 	// The recognizer is asked once for all the texts, and each finding is in its own.
 	f := marking(t, person("Mario"), person("Luca"))
 	p := &detect.Pipeline{Recognizer: client(t, f.URL, nil), Lists: names.Load()}
-	vs := views(t, "sono Mario", `ciao\nLuca`)
+	// A second request is made for escapes directly before a letter alone (TestEscapeAsWritten).
+	vs := views(t, "sono Mario", `ciao\n Luca`)
 	got := found(t, p, "all", newVault(), vs)
 	check(t, "first of two texts", vs[0], got[0], name("Mario"))
 	check(t, "second of two texts", vs[1], got[1], name("Luca"))
@@ -353,7 +372,7 @@ func TestOrdinaryWords(t *testing.T) {
 		text string
 		left int
 	}{{"una maglia rosa e una borsa rosa", 2}, {"chiama Rosa domani", 0}, {"ciao mario", 0}} {
-		if _, _, report := p.Find(views(t, c.text), detect.Spans{}, v.state.Known(), near); report.OrdinaryLeft != c.left {
+		if _, report := find(t, p, views(t, c.text), v.state.Known()); report.OrdinaryLeft != c.left {
 			t.Errorf("case %d: %d ordinary words left, want %d", i, report.OrdinaryLeft, c.left)
 		}
 	}

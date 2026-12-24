@@ -3,3 +3,31 @@
 //   sqlc v1.31.1
 
 package queries
+
+import (
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type PandokosPseudonymizationPolicy struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	Name          string
+	Description   string
+	IsDefault     bool
+	Kinds         []string
+	OrdinaryWords string
+	Labels        string
+	Unreadable    string
+	ExemptModels  []string
+	Patterns      int32
+	Terms         int32
+	Allowed       int32
+	KeyVersion    *int32
+	Sealed        []byte
+	ContentLost   bool
+	Version       int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}

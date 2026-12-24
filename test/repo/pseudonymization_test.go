@@ -1,9 +1,13 @@
 package repo
 
 import (
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,9 +18,11 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// TestPseudonymizationDocument is T-R178: the tag and its owner, twelve operations, 305 in all; every request body
-// of the tag is marked as carrying values; none takes an Idempotency-Key; the only path parameter is the tenant and
-// the only query parameters are limit and cursor, so that no value of a person is ever in an address.
+// TestPseudonymizationDocument is T-R178 and T-R183: the tag and its owner, twelve operations of the vault and nine
+// of the policies, 314 in all. Of the twelve, every request body is marked as carrying values and the only path
+// parameter is the tenant. Of the nine, the body with a content is marked, and a path has no parameter but the tenant,
+// a policy and a service account. No operation takes an Idempotency-Key and the only query parameters are limit and
+// cursor, so that no value of a person, and no name of a scope, is ever in an address.
 func TestPseudonymizationDocument(t *testing.T) {
 	var doc struct {
 		Tags []struct {
@@ -49,6 +55,12 @@ func TestPseudonymizationDocument(t *testing.T) {
 		"registerPeople": "post /people/register", "removePeople": "post /people/remove", "eraseValues": "post /erase",
 		"retireScope": "post /scopes/retire", "configureScope": "post /scopes/configure", "describeScope": "post /scopes/describe",
 		"listScopes": "get /scopes", "getPseudonymizationSettings": "get /settings", "updatePseudonymizationSettings": "patch /settings",
+	}
+	policies := map[string]string{
+		"listPolicies": "get /policies", "getPolicy": "get /policies/{policy}", "putPolicy": "put /policies/{policy}",
+		"deletePolicy": "delete /policies/{policy}", "getPolicyContent": "get /policies/{policy}/content",
+		"listPolicyBindings": "get /bindings", "getAccountPolicy": "get /accounts/{service_account}",
+		"setAccountPolicy": "put /accounts/{service_account}", "clearAccountPolicy": "delete /accounts/{service_account}",
 	}
 	type parameter struct {
 		Ref  string `yaml:"$ref"`
@@ -97,7 +109,7 @@ func TestPseudonymizationDocument(t *testing.T) {
 				switch {
 				case strings.EqualFold(p.Name, "Idempotency-Key"):
 					t.Errorf("%s takes an Idempotency-Key", op.ID)
-				case p.In == "path" && p.Name != "tenant", p.In == "query" && p.Name != "limit" && p.Name != "cursor", p.In != "path" && p.In != "query":
+				case p.In == "path" && p.Name != "tenant" && (policies[op.ID] == "" || p.Name != "policy" && p.Name != "service_account"), p.In == "query" && p.Name != "limit" && p.Name != "cursor", p.In != "path" && p.In != "query":
 					t.Errorf("%s has the parameter %s in %s", op.ID, p.Name, p.In)
 				}
 			}
@@ -118,11 +130,15 @@ func TestPseudonymizationDocument(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if !s.Values {
+				// Of the policies, the body that writes a content is the one that carries values.
+				if !s.Values && (policies[op.ID] == "" || op.ID == "putPolicy") {
 					t.Errorf("the body of %s is not marked x-pandokos-values", op.ID)
 				}
 			}
 		}
+	}
+	for id, at := range policies {
+		want[id] = at
 	}
 	for id, at := range want {
 		if got[id] != at {
@@ -132,15 +148,17 @@ func TestPseudonymizationDocument(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("the tag has %d operations, want %d", len(got), len(want))
 	}
-	if total != 305 {
-		t.Errorf("the document has %d operations, want 305", total)
+	if total != 314 {
+		t.Errorf("the document has %d operations, want 314", total)
 	}
 }
 
-// TestPseudonymizationStatements is T-R179: no statement of the module takes a parameter that can hold a value in
-// clear. The text parameters of the generated statements are the listed ones.
+// TestPseudonymizationStatements is T-R179 and T-R184: no statement of the module takes a parameter that can hold a
+// value in clear, an expression, a term or an allow value. The text parameters of the generated statements are the
+// listed ones: those of the vault, and of a policy its name, description, kinds, settings and model names.
 func TestPseudonymizationStatements(t *testing.T) {
-	allowed := []string{"Name", "ExternalID", "Kind", "Label", "Role", "Series", "Restore", "DefaultRestore"}
+	allowed := []string{"Name", "ExternalID", "Kind", "Label", "Role", "Series", "Restore", "DefaultRestore",
+		"Description", "OrdinaryWords", "Unreadable", "ExemptModels"}
 	files, err := filepath.Glob(filepath.Join(root(t), "internal", "modules", "pseudonymization", "queries", "*.sql.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -308,5 +326,139 @@ func TestPseudonymizationRulesHaveNoSwitch(t *testing.T) {
 	}
 	if seen == 0 {
 		t.Error("the package scope has no file")
+	}
+}
+
+// TestPseudonymizationPolicyRulesArePure is T-R187: the patterns and the policy are pure packages for the linter, and
+// no file of them or of the declarative member names a label of the design.
+func TestPseudonymizationPolicyRulesArePure(t *testing.T) {
+	lint := read(t, ".golangci.yml")
+	_, rule, found := strings.Cut(lint, "pseudonymization-pure-packages:")
+	rule, _, _ = strings.Cut(rule, "deny:")
+	for _, p := range []string{"pattern", "policy"} {
+		if !found || !strings.Contains(rule, "**/internal/modules/pseudonymization/"+p+"/**") {
+			t.Errorf("%s is not among the pure packages", p)
+		}
+	}
+	label := regexp.MustCompile(`§|\bsprint\b|\b[DSOBIR]-[0-9]+\b|\bT-R?[0-9]+\b|\bPSN-[0-9]+\b`)
+	for _, p := range []string{"pattern", "policy", "psdeclare"} {
+		files, err := filepath.Glob(filepath.Join(root(t), "internal", "modules", "pseudonymization", p, "*.go"))
+		if err != nil || len(files) == 0 {
+			t.Errorf("%s has no file: %v", p, err)
+		}
+		for _, path := range files {
+			if strings.HasSuffix(path, "_test.go") {
+				continue
+			}
+			if found := label.FindString(read(t, relPath(t, path))); found != "" {
+				t.Errorf("%s/%s names %q", p, filepath.Base(path), found)
+			}
+		}
+	}
+}
+
+// TestNoOperationDeletesAnAccount is T-R188. The binding of a service account goes with its row in the database,
+// with no audit row: an operation that deletes one account of a tenant must write the row of the binding it removes.
+func TestNoOperationDeletesAnAccount(t *testing.T) {
+	var doc struct {
+		Paths map[string]map[string]yaml.Node `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal([]byte(read(t, "api/openapi/admin.v1.yaml")), &doc); err != nil {
+		t.Fatal(err)
+	}
+	account := regexp.MustCompile(`^/v1/tenants/\{tenant\}/service-accounts(/\{[a-z_]+\}(/delete)?)?$`)
+	deletes := regexp.MustCompile(`(?i)^(delete|remove|purge)ServiceAccounts?$`)
+	seen := 0
+	for path, item := range doc.Paths {
+		for method, node := range item {
+			if method == "parameters" {
+				continue
+			}
+			var op struct {
+				ID string `yaml:"operationId"`
+			}
+			if err := node.Decode(&op); err != nil {
+				t.Fatal(err)
+			}
+			if account.MatchString(path) {
+				seen++
+			}
+			if account.MatchString(path) && (method == "delete" || strings.HasSuffix(path, "/delete")) || deletes.MatchString(op.ID) {
+				t.Errorf("%s deletes a service account of a tenant: it must write the audit row "+
+					"pseudonymization_binding.clear for the binding that goes with the account", op.ID)
+			}
+		}
+	}
+	if seen == 0 {
+		t.Error("no operation on a service account of a tenant was found: the paths moved")
+	}
+}
+
+// TestPseudonymizationPolicyDocumentsAreWritten is T-R185: ADR 0104, its place in the index and its links, and in the
+// guide every limit and code of the policies, what weakens and the measured figures.
+func TestPseudonymizationPolicyDocumentsAreWritten(t *testing.T) {
+	adr := func(number string) string {
+		t.Helper()
+		found, err := filepath.Glob(filepath.Join(root(t), "docs", "adr", number+"-*.md"))
+		if err != nil || len(found) != 1 {
+			t.Errorf("docs/adr has %d records %s", len(found), number)
+			return ""
+		}
+		return filepath.Base(found[0])
+	}
+	if record := adr("0104"); record != "" {
+		if !strings.Contains(read(t, "docs/adr/README.md"), record) {
+			t.Error("the index has no ADR 0104")
+		}
+		for _, from := range []string{"0102", "0103"} {
+			if name := adr(from); name != "" && !strings.Contains(read(t, "docs/adr/"+name), record) {
+				t.Errorf("ADR %s does not link ADR 0104", from)
+			}
+		}
+		mentionsAll(t, "ADR 0104", read(t, "docs/adr/"+record), "Status: proposed", "O-8")
+	}
+	const where = "docs/operations/pseudonymization.md"
+	guide := strings.ReplaceAll(read(t, where), ",", "")
+	mentionsAll(t, where, guide,
+		// The limits and the codes of section 6.16.
+		"50 policies", "20 patterns", "400 instructions", "200 instructions", "64 characters", "2000 term values", "20 lists",
+		"200 allow values", "50 exempt models", "2 to 16 capital letters", "1048576", "policy_limit_reached", "invalid_request",
+		"request_too_large", "weakening_refused", "policy_in_use", "policy_unusable",
+		// The words of section 6.5.
+		"`removed`", "`kinds`", "`patterns`", "`terms`", "`allow`", "`ordinary_words`", "`unreadable`", "`exempt_models`",
+		"`content_unknown`",
+		// The permissions.
+		"pseudonymization_policy:read", "pseudonymization_policy:write", "pseudonymization_policy:weaken",
+		// The figures of section 10.
+		"2000 of 2000", "0.99808", "78 of 3000", "300 of 300",
+		// What section 7 and the open points leave to the reader.
+		"address needs name", "seven", "O-8", "keys of", "birth")
+}
+
+// TestPseudonymizationCorpusOfTheTests is T-R186: the parts of the corpus that the tests measure against are in the
+// product's test data, and their content is what this digest states.
+func TestPseudonymizationCorpusOfTheTests(t *testing.T) {
+	for name, want := range map[string]string{
+		"structured-measure":  "33afbaa909517facc58f7d20b1f5b1af0e44a6997b642095e39f82cf0b41e46d",
+		"structured-negative": "911fbecb627cfd72222fd97d732e196f85eb83e26138c008edd5e6a46c8cdade",
+		"structured-mistyped": "024331f62d52150286629d0f3e1e974eb75e2ac4dc5757aff8e4f1da2082fbc9",
+	} {
+		f, err := os.Open(filepath.Join(root(t), "internal", "modules", "pseudonymization", "detect", "testdata", name+".jsonl.gz"))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		z, err := gzip.NewReader(f)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		h := sha256.New()
+		if _, err := io.Copy(h, z); err != nil { //nolint:gosec // a file of the repository
+			t.Fatalf("%s: %v", name, err)
+		}
+		_ = f.Close()
+		if got := hex.EncodeToString(h.Sum(nil)); got != want {
+			t.Errorf("%s: SHA-256 %s", name, got)
+		}
 	}
 }

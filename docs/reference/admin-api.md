@@ -503,8 +503,9 @@ answer `404` for an organization or a tenant that is not `active` or `suspended`
 
 The token vault is under `/v1/tenants/{tenant}/pseudonymization`. The name of a scope is a member of the body,
 never of the address or of a query, and every request body is marked `x-pandokos-values`. No operation takes an
-`Idempotency-Key`. Every operation answers `409 upgrade_pending` until an upgrade to schema 40 is declared
-complete.
+`Idempotency-Key`. The twelve operations of the vault answer `409 upgrade_pending` until an upgrade to schema 40 is
+declared complete; of the nine of policies and bindings, the four that write wait for schema 41 and the five that read
+do not.
 
 | Operation | Method and path | Permission |
 |---|---|---|
@@ -520,9 +521,22 @@ complete.
 | `listScopes` | `GET .../pseudonymization/scopes` | `pseudonymization:manage` |
 | `getPseudonymizationSettings` | `GET .../pseudonymization/settings` | `pseudonymization:manage` |
 | `updatePseudonymizationSettings` | `PATCH .../pseudonymization/settings` | `pseudonymization:manage` |
+| `listPolicies` | `GET .../pseudonymization/policies` | `pseudonymization_policy:read` |
+| `getPolicy` | `GET .../pseudonymization/policies/{policy}` | `pseudonymization_policy:read` |
+| `getPolicyContent` | `GET .../pseudonymization/policies/{policy}/content` | `pseudonymization_policy:write` |
+| `putPolicy` | `PUT .../pseudonymization/policies/{policy}` | `pseudonymization_policy:write` |
+| `deletePolicy` | `DELETE .../pseudonymization/policies/{policy}` | `pseudonymization_policy:write` |
+| `listPolicyBindings` | `GET .../pseudonymization/bindings` | `pseudonymization_policy:read` |
+| `getAccountPolicy` | `GET .../pseudonymization/accounts/{service_account}` | `pseudonymization_policy:read` |
+| `setAccountPolicy` | `PUT .../pseudonymization/accounts/{service_account}` | `pseudonymization_policy:write` |
+| `clearAccountPolicy` | `DELETE .../pseudonymization/accounts/{service_account}` | `pseudonymization_policy:write` |
 
-`listScopes` takes `limit` and `cursor`; the cursor is the `next_cursor` of the page before, and is left out for
-the first page.
+`listScopes`, `listPolicies` and `listPolicyBindings` take `limit` and `cursor`; the cursor is the `next_cursor`
+of the page before, and is left out for the first page.
+
+A change of a policy or of a binding that protects less than what it replaces needs
+`pseudonymization_policy:weaken` too, and is otherwise refused with `weakening_refused`. Only the content of a
+policy holds its patterns, terms and allow values.
 
 ## The accepted subset of OpenAPI 3.1
 

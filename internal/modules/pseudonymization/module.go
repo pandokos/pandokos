@@ -13,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/migrations"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/perm"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psdeclare"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/telemetry"
@@ -43,11 +44,11 @@ func (*pseudonymization) Permissions() []authz.Permission { return perm.All() }
 func (*pseudonymization) Roles() []authz.Role             { return authz.RolesOf(Name) }
 func (*pseudonymization) Migrations() fs.FS               { return migrations.FS() }
 func (*pseudonymization) Tables() []string {
-	return []string{"pseudonymization_counter", "pseudonymization_entry", "pseudonymization_person",
-		"pseudonymization_person_entry", "pseudonymization_scope", "pseudonymization_settings"}
+	return []string{"pseudonymization_binding", "pseudonymization_counter", "pseudonymization_entry", "pseudonymization_person",
+		"pseudonymization_person_entry", "pseudonymization_policy", "pseudonymization_scope", "pseudonymization_settings"}
 }
 func (*pseudonymization) EventTypes() []outbox.EventType   { return nil }
-func (*pseudonymization) Sections() []declare.Section      { return nil }
+func (*pseudonymization) Sections() []declare.Section      { return psdeclare.Sections() }
 func (*pseudonymization) ExportKinds() []tenantexport.Kind { return nil }
 func (*pseudonymization) Lifecycle() module.Lifecycle {
 	return module.Lifecycle{Erase: psstore.EraseTenant, Move: movePart()}

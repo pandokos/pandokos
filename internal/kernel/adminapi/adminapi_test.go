@@ -2625,8 +2625,44 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.UpdatePseudonymizationSettingsInput{Tenant: tid, Body: adminapi.PseudonymizationSettingsUpdate{UnusedRetentionDays: adminapi.Null[int]()}}
 			add("updatePseudonymizationSettings", in, func() error { _, err := c.UpdatePseudonymizationSettings(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 305 {
-			t.Fatalf("%d operations, want 305 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4 and the twelve of pseudonymization)", len(adminapi.Operations))
+		{
+			in := adminapi.ListPoliciesInput{Tenant: tid, Limit: 3}
+			add("listPolicies", in, func() error { _, err := c.ListPolicies(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetPolicyInput{Tenant: tid, Policy: "p"}
+			add("getPolicy", in, func() error { _, err := c.GetPolicy(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetPolicyContentInput{Tenant: tid, Policy: "p"}
+			add("getPolicyContent", in, func() error { _, err := c.GetPolicyContent(ctx, in); return err })
+		}
+		{
+			in := adminapi.PutPolicyInput{Tenant: tid, Policy: "p", Body: adminapi.PseudonymizationPolicyRequest{Default: true}}
+			add("putPolicy", in, func() error { _, err := c.PutPolicy(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeletePolicyInput{Tenant: tid, Policy: "p"}
+			add("deletePolicy", in, func() error { _, err := c.DeletePolicy(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPolicyBindingsInput{Tenant: tid, Limit: 3}
+			add("listPolicyBindings", in, func() error { _, err := c.ListPolicyBindings(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetAccountPolicyInput{Tenant: tid, ServiceAccount: tid}
+			add("getAccountPolicy", in, func() error { _, err := c.GetAccountPolicy(ctx, in); return err })
+		}
+		{
+			in := adminapi.SetAccountPolicyInput{Tenant: tid, ServiceAccount: tid, Body: adminapi.AccountPolicyRequest{Exempt: true}}
+			add("setAccountPolicy", in, func() error { _, err := c.SetAccountPolicy(ctx, in); return err })
+		}
+		{
+			in := adminapi.ClearAccountPolicyInput{Tenant: tid, ServiceAccount: tid}
+			add("clearAccountPolicy", in, func() error { _, err := c.ClearAccountPolicy(ctx, in); return err })
+		}
+		if len(adminapi.Operations) != 314 {
+			t.Fatalf("%d operations, want 314 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4 and the twelve of pseudonymization and the nine of its policies)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

@@ -1,6 +1,16 @@
 -- Statements of the deletion of a tenant, in the order in which no key of the module is left pointing at nothing.
 -- Each deletes at most a batch of the rows of the session's tenant.
 
+-- name: EraseBindings :execrows
+DELETE FROM pandokos.pseudonymization_binding
+ WHERE (tenant_id, service_account_id) IN (SELECT b.tenant_id, b.service_account_id
+       FROM pandokos.pseudonymization_binding b LIMIT sqlc.arg(batch)::integer);
+
+-- name: ErasePolicies :execrows
+DELETE FROM pandokos.pseudonymization_policy
+ WHERE (tenant_id, id) IN (SELECT p.tenant_id, p.id FROM pandokos.pseudonymization_policy p
+       LIMIT sqlc.arg(batch)::integer);
+
 -- name: EraseLinks :execrows
 DELETE FROM pandokos.pseudonymization_person_entry
  WHERE (tenant_id, person_id, form, position) IN (SELECT l.tenant_id, l.person_id, l.form, l.position
@@ -46,4 +56,6 @@ SELECT ((SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_person_en
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_person LIMIT sqlc.arg(batch)::integer) c)
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_counter LIMIT sqlc.arg(batch)::integer) d)
       + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_scope LIMIT sqlc.arg(batch)::integer) e)
-      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_settings LIMIT sqlc.arg(batch)::integer) f))::bigint AS left_rows;
+      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_settings LIMIT sqlc.arg(batch)::integer) f)
+      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_binding LIMIT sqlc.arg(batch)::integer) g)
+      + (SELECT count(*) FROM (SELECT 1 FROM pandokos.pseudonymization_policy LIMIT sqlc.arg(batch)::integer) h))::bigint AS left_rows;

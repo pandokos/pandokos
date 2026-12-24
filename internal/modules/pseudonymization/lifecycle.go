@@ -7,7 +7,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 )
 
-// movedTables are the six tables of the vault, in the order of their import: after the data key, under which every
+// movedTables are the six tables of the vault and the two of the policies, in the order of their import: after the data key, under which every
 // sealed value and blind index was made, and each after the tables its rows name. The rows travel as they are. The
 // columns are named: with movedColumns, a destination whose tables differ is refused and nothing is left behind.
 var movedTables = []move.Table{
@@ -53,10 +53,24 @@ var movedTables = []move.Table{
 		Delete: "DELETE FROM pandokos.pseudonymization_person_entry WHERE " + move.ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.pseudonymization_person_entry WHERE " + move.ByTenant,
 		Order:  76},
+	{Name: "pseudonymization_policy", Class: move.ClassRecord,
+		Export: "COPY (SELECT tenant_id, id, name, description, is_default, kinds, ordinary_words, labels, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed, content_lost, version, created_at, updated_at" +
+			" FROM pandokos.pseudonymization_policy WHERE " + move.ByTenant + " ORDER BY tenant_id, id) TO STDOUT",
+		Import: "COPY pandokos.pseudonymization_policy (tenant_id, id, name, description, is_default, kinds, ordinary_words, labels, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed, content_lost, version, created_at, updated_at) FROM STDIN",
+		Delete: "DELETE FROM pandokos.pseudonymization_policy WHERE " + move.ByTenant,
+		Count:  "SELECT count(*) FROM pandokos.pseudonymization_policy WHERE " + move.ByTenant,
+		Order:  77},
+	{Name: "pseudonymization_binding", Class: move.ClassRecord,
+		Export: "COPY (SELECT tenant_id, service_account_id, policy_id, exempt, updated_at" +
+			" FROM pandokos.pseudonymization_binding WHERE " + move.ByTenant + " ORDER BY tenant_id, service_account_id) TO STDOUT",
+		Import: "COPY pandokos.pseudonymization_binding (tenant_id, service_account_id, policy_id, exempt, updated_at) FROM STDIN",
+		Delete: "DELETE FROM pandokos.pseudonymization_binding WHERE " + move.ByTenant,
+		Count:  "SELECT count(*) FROM pandokos.pseudonymization_binding WHERE " + move.ByTenant,
+		Order:  78},
 }
 
 // movedColumns are the columns of the tables, as the statements above name them. The check of the sealed values
-// reads the fields of an entry by their positions.
+// reads the fields of an entry and of a policy by their positions.
 var movedColumns = map[string][]string{
 	"pseudonymization_settings":     {"tenant_id", "default_restore", "default_similar_words", "unused_retention_days", "scopes", "name_key_version", "updated_at"},
 	"pseudonymization_scope":        {"tenant_id", "id", "name", "name_lookup", "restore", "similar_words", "retired_into", "version", "entries", "people", "created_at", "erased_at"},
@@ -64,6 +78,8 @@ var movedColumns = map[string][]string{
 	"pseudonymization_entry":        psstore.EntryColumns,
 	"pseudonymization_person":       {"tenant_id", "id", "scope_id", "external_id", "number", "active", "created_at"},
 	"pseudonymization_person_entry": {"tenant_id", "person_id", "form", "position", "entry_id"},
+	"pseudonymization_policy":       psstore.PolicyColumns,
+	"pseudonymization_binding":      {"tenant_id", "service_account_id", "policy_id", "exempt", "updated_at"},
 }
 
 // movePart is the module's part of the move of an organization between cells.

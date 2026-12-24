@@ -1,17 +1,24 @@
 package pseudonymization_test
 
-// No value in any output (design 6): T-1951 and T-1952.
+// No value in any output (design 6): T-1951, T-1952 and, with the policies, T-2004.
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/testutil"
+	"github.com/pandokos/pandokos/test/vaulttest"
 )
 
 // canaries are values built at run time, one for each way a value enters.
@@ -189,6 +196,174 @@ func TestCanaryUnderFailure(t *testing.T) {
 	w.d.SetAcceptingConnections(t, true)
 
 	c.absent(t, w, bodies)
+}
+
+// planted are the values that a policy holds, and one that its custom pattern finds, each built at run time.
+type planted struct {
+	term, allowed, literal, matched, description, member string
+}
+
+func newPlanted() planted {
+	return planted{term: invented("Zq"), allowed: invented("Qv"), literal: invented("Xk"), matched: invented("Vy"),
+		description: invented("Wj"), member: invented("Zm")}
+}
+
+// sealed are the values that no output may hold at all, the answers of the content and of the direct API to their own
+// caller apart.
+func (c planted) sealed() []string {
+	return []string{c.term, c.allowed, c.literal, c.matched, c.member}
+}
+
+func (c planted) policy() obj {
+	return obj{"description": c.description, "default": true, "kinds": []string{"email", "name", "address"},
+		"terms": terms("PROJECT", c.term), "allow": []string{c.allowed},
+		"patterns": []obj{{"label": "PRACTICE", "expression": c.literal + "-[0-9]{6}"}, {"label": "CASEFILE", "expression": "Vy[a-z]{9}"}}}
+}
+
+// plantPolicies makes every call about a policy, the refused ones included, and returns the bodies of the answers that
+// may hold none.
+func (c planted) plantPolicies(t *testing.T, w *world) (bodies []string) {
+	t.Helper()
+	note := func(r *apitest.Response) { bodies = append(bodies, string(r.Body)) }
+	w.putPolicy(t, "standard", c.policy())
+	account := w.newAccount(t, "planted")
+	w.bind(t, account, obj{"policy": "standard"})
+	_, writer := w.caller(t, permWrite)
+	text := "di " + c.term + " per " + c.allowed + ", pratica " + c.literal + "-123456 e " + c.matched
+	out := w.protect(t, "planted", text)
+	for _, v := range []string{c.term, c.literal, c.matched} {
+		if strings.Contains(out.Texts[0], v) {
+			t.Fatal("a planted value is left in clear")
+		}
+	}
+	if w.restored(t, "planted", out.Texts[0]) != text {
+		t.Fatal("the planted values do not come back")
+	}
+	if r := w.send(t, "GET", "/policies/standard/content", nil); !strings.Contains(string(r.Body), c.term) {
+		t.Fatalf("the content: %d %q", r.Status, r.Problem())
+	}
+	for _, sub := range []string{"/policies", "/policies/standard", "/bindings", "/accounts/" + account} {
+		r := w.send(t, "GET", sub, nil)
+		// The description is shown to who reads the policy.
+		bodies = append(bodies, strings.ReplaceAll(string(r.Body), c.description, ""))
+	}
+	weaker := obj{"description": c.description, "default": true, "kinds": []string{"email"}, "allow": []string{c.allowed, c.term}}
+	note(w.as(t, writer, "PUT", "/policies/standard", weaker))
+	note(w.send(t, "DELETE", "/policies/standard", nil))
+	note(w.post(t, "/protect", obj{"scope": "planted", "texts": []obj{{"text": text}}, "detect": "known"}))
+	with := func(member string, value any) obj { return full0(c.policy(), member, value) }
+	for _, bad := range []any{
+		with(c.member, c.term),
+		with("kinds", []string{c.term}),
+		with("labels", c.term),
+		with("exempt_models", []string{c.term}),
+		with("default", c.term),
+		with("terms", c.term),
+		with("terms", []obj{{"label": c.term, "values": []string{c.allowed}}}),
+		with("terms", []obj{{"label": "PROJECT", "values": []string{c.term + "\x01"}}}),
+		with("terms", []obj{{"label": "PROJECT", "values": []string{c.term}, c.member: c.allowed}}),
+		with("patterns", []obj{{"label": "PRACTICE", "expression": c.literal + "("}}),
+		with("patterns", []obj{{"label": "PRACTICE", "expression": c.literal + ".*"}}),
+		with("patterns", []obj{{"expression": c.literal}}),
+		with("allow", []string{c.allowed + "\x01"}),
+		with("allow", []any{c.allowed, 7}),
+		with("description", c.description+"\n"+c.term),
+		`{"terms":[{"label":"PROJECT","values":["` + c.term + `"]}]`,
+	} {
+		r := w.send(t, "PUT", "/policies/standard", bad)
+		if r.Status != 400 {
+			t.Errorf("an invalid policy: %d %q", r.Status, r.Problem())
+		}
+		note(r)
+	}
+	note(w.send(t, "PUT", "/accounts/"+account, obj{"policy": "standard", "extra": c.term}))
+	return bodies
+}
+
+func (c planted) absent(t *testing.T, w *world, bodies []string) {
+	t.Helper()
+	scrape := httptest.NewRecorder()
+	w.metrics.Handler().ServeHTTP(scrape, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	var spans strings.Builder
+	for _, s := range w.spans.Ended() {
+		fmt.Fprintln(&spans, s.Name(), s.Status().Description, s.Attributes())
+		for _, e := range s.Events() {
+			fmt.Fprintln(&spans, e.Name, e.Attributes)
+		}
+	}
+	all := map[string]string{"the log": w.api.Logs.String(), "the answers": strings.Join(bodies, "\n"), "the metrics": scrape.Body.String(), "the spans": spans.String()}
+	for where, text := range all {
+		for i, v := range append(c.sealed(), c.description) {
+			for _, form := range testutil.SecretForms(v) {
+				if strings.Contains(strings.ToLower(text), strings.ToLower(form)) {
+					t.Errorf("canary %d is in %s", i, where)
+					break
+				}
+			}
+		}
+	}
+	// Every column of every table: the audit logs, the events and the idempotency records among them.
+	for i, v := range c.sealed() {
+		if got := found(t, w.d, v); len(got) != 0 {
+			t.Errorf("canary %d is in %v", i, got)
+		}
+	}
+}
+
+// T-2004: the canary of the policies, in the normal working and under failure.
+func TestCanaryOfThePolicies(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	c := newPlanted()
+	bodies := c.plantPolicies(t, w)
+	c.absent(t, w, bodies)
+	if got := found(t, w.d, c.description); !slices.Equal(got, []string{"pseudonymization_policy.description"}) {
+		t.Errorf("the description is in %v", got)
+	}
+	fail := func(what string, status int, code string) {
+		t.Helper()
+		r := w.post(t, "/protect", obj{"scope": "planted", "texts": []obj{{"text": "di " + c.term}}})
+		if r.Status != status || code != "" && r.Problem() != code {
+			t.Errorf("%s: %d %q", what, r.Status, r.Problem())
+		}
+		bodies = append(bodies, string(r.Body))
+	}
+	// An expression that this binary does not accept, sealed as the store seals it.
+	storeExpression(t, w, "standard", c.literal+".*")
+	fail("an expression that does not compile", 409, "policy_unusable")
+	if !strings.Contains(w.api.Logs.String(), `"cause":"expression"`) {
+		t.Error("no line with the cause")
+	}
+	w.d.SuperExecReplica(t, "spoil", `UPDATE pandokos.pseudonymization_policy SET sealed = decode(repeat('00', 61), 'hex')`)
+	fail("a content that does not open", 409, "policy_unusable")
+	bodies = append(bodies, string(w.send(t, "GET", "/policies/standard/content", nil).Body))
+	w.d.SetAcceptingConnections(t, false)
+	r := w.post(t, "/protect", obj{"scope": "planted", "texts": []obj{{"text": "di " + c.term}}})
+	if r.Status < 500 {
+		t.Errorf("a database that goes away: %d %q", r.Status, r.Problem())
+	}
+	bodies = append(bodies, string(r.Body), string(w.send(t, "PUT", "/policies/standard", c.policy()).Body))
+	w.d.SetAcceptingConnections(t, true)
+	c.absent(t, w, bodies)
+}
+
+// storeExpression replaces the content of a policy with one that holds an expression the API would refuse.
+func storeExpression(t *testing.T, w *world, name, expression string) {
+	t.Helper()
+	db := w.d.Open(t, store.RoleAdmin)
+	ring, err := vault.NewKeyring(vault.KeyringOptions{Provider: vaulttest.ProviderFor(t, w.d), DB: db})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := psstore.New(psstore.Options{DB: db, Keys: ring, Logger: slog.New(slog.DiscardHandler)})
+	tid, err := tenant.ParseID(w.tid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := policy.Policy{Name: name, Default: true, Content: policy.Content{Patterns: []policy.Pattern{{Label: "PRACTICE", Expression: expression}}}}
+	if _, err := s.PutPolicy(asPlatform(t), tid, p, true, nil); err != nil {
+		t.Fatalf("store the expression: %v", err)
+	}
 }
 
 // panicking is a transport that panics, as a defect in the middle of a call would.

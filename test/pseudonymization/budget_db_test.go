@@ -4,7 +4,9 @@ package pseudonymization_test
 // they are asserted only with PANDOKOS_TEST_BUDGET=enforce, on a machine that runs nothing else.
 
 import (
+	"maps"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strconv"
@@ -102,5 +104,101 @@ func TestCallBudget(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestPolicyBudget is the table of T-2011 (section 11 of the design): what a policy adds to protectTexts, without the
+// recognizer. It logs the figures; it asserts them only with PANDOKOS_TEST_BUDGET=enforce.
+func TestPolicyBudget(t *testing.T) {
+	if testing.Short() {
+		t.Skip("measures times")
+	}
+	w := newWorld(t)
+	six := []string{"email", "phone", "tax_code", "iban", "card", "vat"}
+	message := "Il resto del messaggio non ha nulla da proteggere. "
+	sizes := []struct {
+		name        string
+		text        string
+		plain, full time.Duration
+	}{
+		{"a chat message", strings.Repeat(message, 4)[:200], time.Millisecond, 3 * time.Millisecond},
+		{"the largest call", strings.Repeat(message, 1200)[:20000], 30 * time.Millisecond, 500 * time.Millisecond},
+	}
+	// The slowest patterns that validation accepts: two of the largest shape and eighteen small ones.
+	patterns := []obj{{"label": "CASE", "expression": `(a|\pL){60}=`}}
+	for i := range 19 {
+		patterns = append(patterns, obj{"label": "FILE", "expression": `F` + strconv.Itoa(i) + `-[0-9]{4}`})
+	}
+	values := make([]string, 2000)
+	for i := range values {
+		values[i] = "term number " + strconv.Itoa(i)
+	}
+	enforce := os.Getenv("PANDOKOS_TEST_BUDGET") == "enforce"
+	measure := func(body obj) time.Duration {
+		var times []time.Duration
+		for range 40 {
+			start := time.Now()
+			r := w.post(t, "/protect", body)
+			times = append(times, time.Since(start))
+			if r.Status != http.StatusOK {
+				t.Fatalf("protect: %d %q", r.Status, r.Problem())
+			}
+		}
+		slices.Sort(times)
+		return times[len(times)*95/100]
+	}
+	for _, size := range sizes {
+		texts := []obj{{"text": size.text}}
+		if size.name == "the largest call" {
+			texts = []obj{{"text": size.text}, {"text": size.text}, {"text": size.text}}
+		}
+		body := obj{"scope": "budget", "texts": texts, "detect": "known"}
+		base := measure(body)
+		delete(body, "detect")
+		for _, p := range []struct {
+			name   string
+			policy obj
+			limit  time.Duration
+		}{
+			{"six kinds", obj{"default": true, "kinds": six}, size.plain},
+			{"with 20 patterns and 2,000 terms", obj{"default": true, "kinds": six, "patterns": patterns, "terms": terms("PROJECT", values...)}, size.full},
+		} {
+			w.putPolicy(t, "budget", p.policy)
+			added := measure(body) - base
+			t.Logf("%s, %s: p95 adds %s (budget %s)", size.name, p.name, added.Round(100*time.Microsecond), p.limit)
+			if enforce && added > p.limit {
+				t.Errorf("%s, %s: over its budget", size.name, p.name)
+			}
+		}
+		// Back to no policy, so that the next size is measured against it.
+		if r := w.send(t, http.MethodDelete, "/policies/budget", nil); r.Status != http.StatusNoContent {
+			t.Fatalf("delete: %d %q", r.Status, r.Problem())
+		}
+	}
+}
+
+// T-2010, the counter: the findings of a call are counted by stage, with no other attribute.
+func TestFindingsAreCounted(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.putPolicy(t, "standard", obj{"default": true, "kinds": []string{"email"}, "terms": terms("PROJECT", "Aurora"),
+		"patterns": []obj{{"label": "PRACTICE", "expression": "PR-[0-9]{6}"}}, "allow": []string{"info@example.test"}})
+	w.must(t, "/protect", obj{"scope": "counted", "texts": []obj{{"text": "Aurora, PR-123456, anna@example.test, info@example.test"}}}, nil)
+	scrape := httptest.NewRecorder()
+	w.metrics.Handler().ServeHTTP(scrape, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	got := map[string]string{}
+	for _, line := range strings.Split(scrape.Body.String(), "\n") {
+		if !strings.HasPrefix(line, "pandokos_pseudonymization_findings_total{") {
+			continue
+		}
+		_, rest, found := strings.Cut(line, `pandokos_pseudonymization_stage="`)
+		stage, _, _ := strings.Cut(rest, `"`)
+		if found {
+			got[stage] = line[strings.LastIndex(line, " ")+1:]
+		}
+	}
+	want := map[string]string{"pattern": "1", "custom": "1", "term": "1", "allowed": "1"}
+	if !maps.Equal(got, want) {
+		t.Errorf("the findings by stage are %v, want %v", got, want)
 	}
 }

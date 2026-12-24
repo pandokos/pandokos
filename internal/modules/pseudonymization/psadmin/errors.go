@@ -28,6 +28,10 @@ func busy() *adminapi.RequestError {
 	return refusal(http.StatusServiceUnavailable, adminapi.ProblemCodeScopeBusy)
 }
 
+func unusable() *adminapi.RequestError {
+	return refusal(http.StatusConflict, adminapi.ProblemCodePolicyUnusable)
+}
+
 func unavailable() *adminapi.RequestError {
 	return refusal(http.StatusServiceUnavailable, adminapi.ProblemCodeUnavailable)
 }
@@ -53,7 +57,24 @@ func problemOf(err error) error {
 	var de *detect.Error
 	var se *scope.Error
 	var re *psstore.RetiredError
+	var we *psstore.WeakeningError
 	switch {
+	case errors.As(err, &we):
+		fields := make([]adminapi.FieldError, len(we.Words))
+		for i, w := range we.Words {
+			fields[i] = adminapi.FieldError{Field: w, Message: "would protect less"}
+		}
+		return refusal(http.StatusForbidden, adminapi.ProblemCodeWeakeningRefused, fields...)
+	case errors.Is(err, psstore.ErrPolicyInUse):
+		return refusal(http.StatusConflict, adminapi.ProblemCodePolicyInUse)
+	case errors.Is(err, psstore.ErrPolicyLimit):
+		return refusal(http.StatusConflict, adminapi.ProblemCodePolicyLimitReached)
+	case errors.Is(err, psstore.ErrPolicyUnusable):
+		return unusable()
+	case errors.Is(err, psstore.ErrContentTooLarge):
+		return invalid("terms", "make the content larger than a policy can hold")
+	case errors.Is(err, detect.ErrTooMuch):
+		return invalid("texts", "are too long for the expressions of the policy, each of their readings counted")
 	case errors.As(err, &de):
 		return refusal(detectStatus[adminapi.ProblemCode(de.Code)], adminapi.ProblemCode(de.Code))
 	case errors.As(err, &se) && se.Code == string(adminapi.ProblemCodeInvalidRequest):

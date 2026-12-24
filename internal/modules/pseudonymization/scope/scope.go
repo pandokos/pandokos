@@ -11,6 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/role"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 // The limits of a scope and of a call.
@@ -53,6 +54,9 @@ type Shown struct {
 type Options struct {
 	Restore      canon.Mode
 	SimilarWords bool
+	// Labels is the language of the labels written by one call; empty is English. It is set by the caller of each
+	// call and is in no stored row.
+	Labels token.Language
 }
 
 // State is what a scope holds. The zero State with its Lists is an empty scope. It is filled and changed by Apply
@@ -106,7 +110,8 @@ type Text struct {
 }
 
 // Found is a part of a view to be replaced. Written is the value it is, by which it is known and shown: the part of
-// the view, or what that part reads as with its escapes decoded once more. NameRun numbers the runs of name words of a text from 1, and is 0 for
+// the view, what that part reads as with its escapes decoded once more, or a term as a policy writes it. NameRun
+// numbers the runs of name words of a text from 1, and is 0 for
 // what is no name word; a token-shaped part has the kind "text".
 type Found struct {
 	Start, End int
