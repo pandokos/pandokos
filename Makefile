@@ -22,7 +22,7 @@ DBENV = set -a; if [ -z "$$PANDOKOS_TEST_DATABASE_URL" ] && [ -f local/testdb/en
 # Loads local/testvalkey/env (written by make valkey-up) unless the variable is already set.
 VKENV = set -a; if [ -z "$$PANDOKOS_TEST_VALKEY_ADDR" ] && [ -f local/testvalkey/env ]; then . ./local/testvalkey/env; fi; set +a;
 
-.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names budget
+.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names budget live
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -53,8 +53,8 @@ test-sdk-ts: ## TypeScript SDK suite (needs node 22: npm ci runs first)
 	cd test/sdk && PANDOKOS_SDK_NODE=$$(command -v node) GOTOOLCHAIN=go$(RELEASE_GO) \
 		go test -tags sdkexternal -count=1 -run '^TestTypeScriptSDK$$' ./...
 
-test-compose: ## The Compose quick-start against a built image (not the replicas reference or the recognizer's override, which CI runs on their own): make image first
-	PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags compose -count=1 -timeout 25m -skip '^TestReplicas|^TestRecognizerOverride$$' ./test/compose/
+test-compose: ## The Compose quick-start against a built image (not the replicas reference or the tests of the recognizer, which CI runs on their own): make image first
+	PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags compose -count=1 -timeout 25m -skip '^TestReplicas|^TestRecognizer' ./test/compose/
 
 test-container: ## Tests against a built image: make image and make db-up first
 	@$(DBENV) PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags container -count=1 ./test/container/
@@ -266,12 +266,15 @@ recognizer-image: ## Run the recognizer's unit tests and build its image (RECOGN
 	docker buildx build -f recognizer/Dockerfile --target test $(RECOGNIZER_BUILD_ARGS) .
 	docker buildx build -f recognizer/Dockerfile $(RECOGNIZER_BUILD_ARGS) --load -t $(RECOGNIZER_IMAGE) .
 
-test-recognizer: ## Tests against the built recognizer image, the Compose override included: make image and make recognizer-image first
+test-recognizer: ## Tests against the built recognizer image, the Compose tests included: make image and make recognizer-image first
 	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 50m ./test/recognizer/
-	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags compose -count=1 -timeout 15m -run '^TestRecognizerOverride$$' ./test/compose/
+	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags compose -count=1 -timeout 15m -run '^TestRecognizer' ./test/compose/
 
 recognizer-measure: ## Coverage, memory and times of the built recognizer image, reported in local/recognizer
 	PANDOKOS_TEST_BUDGET=report PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 60m -v -run 'T189[5-9]|T1903' ./test/recognizer/
+
+live: ## Altered tokens with real models: SPENDS MONEY; needs make db-up, both API keys, PRICE_ANTHROPIC="IN OUT" PRICE_OPENAI="IN OUT" CAP_ANTHROPIC=5 CAP_OPENAI=3 (LIVE_CASES=8 for a small run; LIVE_CORPUS=2 for the second corpus; LIVE_REPLAY=1 judges the stored answers again and needs no key; PANDOKOS_LIVE_PROVIDER=fake spends nothing; about 75 min at the default pace; RPM_ ITPM_ OTPM_ TPM_ PARALLEL_ for a higher tier)
+	@$(DBENV) go test -tags live -count=1 -timeout 8h -v -run '^TestLive$$' ./test/live/
 
 budget: ## The budgets of pseudonymization, five runs on a quiet machine, kept in local/budget/ (needs make db-up, image and recognizer-image; BUDGET_FORCE=1 runs on a busy one)
 	@load=$$(cut -d' ' -f1 /proc/loadavg) || exit 1; \

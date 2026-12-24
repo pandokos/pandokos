@@ -44,6 +44,7 @@ var suiteModels = []string{
 	fakeprovider.ModelError529, fakeprovider.ModelStreamError, fakeprovider.ModelDetails, fakeprovider.ModelGatedStream,
 	fakeprovider.ModelNoUsage, fakeprovider.ModelUsageOnLastChunk, fakeprovider.ModelCompatUsageLastChunk,
 	fakeprovider.ModelCompatExtraUsage, fakeprovider.ModelCompatIgnoresOption, fakeprovider.ModelCompatRefusesOption,
+	fakeprovider.ModelTokens,
 }
 
 // external is what a suite talks to.
@@ -89,7 +90,7 @@ func startExternal(t *testing.T) *external {
 		targets["compat/"+m] = compat
 	}
 	principal := testutil.InferencePrincipal()
-	principals := map[string]authz.Principal{testKey: principal}
+	principals := map[string]authz.Principal{testKey: principal, protectedKey: protectedPrincipal()}
 	limitedKeys := map[string]string{}
 	var rules []limits.Rule
 	for i, spec := range limitedKeySpecs {
@@ -166,7 +167,8 @@ func (e *external) control() http.Handler {
 		_ = json.Unmarshal(last.Body, &body)
 		_ = json.Unmarshal(last.Body, &members)
 		_, has := members["stream_options"]
-		writeJSON(w, map[string]any{"path": last.Path, "header_names": names, "body_has_stream_options": has, "model": body.Model})
+		writeJSON(w, map[string]any{"path": last.Path, "header_names": names, "body_has_stream_options": has, "model": body.Model,
+			"body_has_protected_values": bytes.Contains(last.Body, []byte(protectedName)) || bytes.Contains(last.Body, []byte(protectedEmail))})
 	})
 	mux.HandleFunc("GET /upstream/cancelled", func(w http.ResponseWriter, r *http.Request) {
 		d, err := time.ParseDuration(r.URL.Query().Get("wait"))
@@ -187,6 +189,7 @@ func (e *external) suiteEnv() []string {
 		switch strings.ToUpper(name) {
 		case "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "PANDOKOS_BASE_URL", "PANDOKOS_KEY", "PANDOKOS_CONTROL_URL",
 			"PANDOKOS_KEY_RATE_OPENAI", "PANDOKOS_KEY_RATE_ANTHROPIC", "PANDOKOS_KEY_QUOTA_OPENAI", "PANDOKOS_KEY_QUOTA_ANTHROPIC",
+			"PANDOKOS_PROTECTED_KEY", "PANDOKOS_PROTECTED_NAME", "PANDOKOS_PROTECTED_EMAIL",
 			"PANDOKOS_BOUND_BASE_URL", "PANDOKOS_BOUND_CA_FILE", "PANDOKOS_BOUND_CERT_FILE", "PANDOKOS_BOUND_KEY_FILE", "PANDOKOS_BOUND_TOKEN":
 			continue
 		}
@@ -198,6 +201,8 @@ func (e *external) suiteEnv() []string {
 	env = append(env,
 		"PANDOKOS_BOUND_BASE_URL="+e.bound.baseURL, "PANDOKOS_BOUND_CA_FILE="+e.bound.caFile,
 		"PANDOKOS_BOUND_CERT_FILE="+e.bound.certFile, "PANDOKOS_BOUND_KEY_FILE="+e.bound.keyFile, "PANDOKOS_BOUND_TOKEN="+e.bound.token)
+	env = append(env, "PANDOKOS_PROTECTED_KEY="+protectedKey, "PANDOKOS_PROTECTED_NAME="+protectedName,
+		"PANDOKOS_PROTECTED_EMAIL="+protectedEmail)
 	return append(env,
 		"PANDOKOS_BASE_URL="+e.baseURL,
 		"PANDOKOS_KEY="+testKey,

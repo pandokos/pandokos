@@ -292,6 +292,13 @@ func (w *World) Kill(p *instance.Process) {
 	w.forget(p)
 }
 
+// Quit sends SIGQUIT to the process: it dumps its goroutines and exits.
+func (w *World) Quit(p *instance.Process) {
+	w.tb.Helper()
+	p.Quit(w.tb)
+	w.forget(p)
+}
+
 // CLI runs a command of the line against the administration listener of the admin process with the key file
 // and fails on a non-zero exit.
 func (w *World) CLI(keyFile string, args ...string) string {

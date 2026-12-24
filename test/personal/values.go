@@ -95,8 +95,10 @@ func For(tenant, scope string) Set {
 	}
 	// Parts with an accent, and the apostrophe, joined at run time.
 	title := func(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+	// Each word is searched alone, and one run makes hundreds of names: a word that two of them share would make one
+	// that is hidden look like the other, which a place leaves in clear.
 	name := func() string {
-		return "Zo" + "è" + letters(5) + " " + "D" + "'" + "Ànv" + letters(4)
+		return "Zo" + "è" + letters(10) + " " + "D" + "'" + "Ànv" + letters(10)
 	}
 	s := Set{Tenant: tenant, Scope: scope, Literal: "Vx" + letters(8)}
 	add := func(k Kind, text string) { s.values = append(s.values, Value{Kind: k, Text: text}) }

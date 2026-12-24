@@ -8,6 +8,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/pandokos/pandokos/internal/composition/protection"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
@@ -181,7 +182,7 @@ func (p *process) gatewayOptions(o *server.Options, m *telemetry.Metrics, tracer
 	o.Authenticator = gatewayAuth{g.auth}
 	o.Catalogue = resolver.NewCatalogue(g.catalog, p.logger)
 	o.Credentials = resolver.NewCredentials(g.opener)
-	o.Pseudonymizer = protection{p.setupProtection(m)}
+	o.Pseudonymizer = protection.New(p.setupProtection(m))
 	o.Exporter = textExport{p.protection.out}
 	o.Failures = resolver.NewFailureAuditor(p.gatewayDB, p.logger, nil)
 	o.Egress = p.guard

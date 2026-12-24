@@ -13,24 +13,28 @@ type Place struct {
 const (
 	token   = "token"
 	refused = "refused"
+
+	markedIdentifier = "token (mode marked: inside a marker only, else clear: P-5)"
+	aKeyOutcome      = "a key of metadata: clear: C-6; a key of a document: token (mode marked: inside a marker only, else clear)"
 )
 
 // Places are the places of a request.
 var Places = []Place{
 	{"Q-1", "text: messages, system text, instructions, input and output of a tool, queries and results", token, token},
-	{"Q-2", "user, metadata.user_id, safety_identifier, prompt_cache_key, the values of metadata in the body", token, token},
+	{"Q-2", "user, metadata.user_id, safety_identifier, prompt_cache_key, the values of metadata in the body", markedIdentifier, markedIdentifier},
 	{"Q-3", "the name of a participant", refused, "clear: C-1"},
-	{"Q-4", "a reasoning block that can be read", refused, "clear: C-2"},
+	{"Q-4", "a reasoning block that can be read", "refused (mode marked: clear: C-2)", "clear: C-2"},
 	{"Q-5", "a reasoning block with a signature or encrypted", "clear: C-3", "clear: C-3"},
 	{"Q-6", "the definition of a tool and its schema, tool_choice, response_format, text.format", "clear: C-4", "clear: C-4"},
 	{"Q-7", "mcp_servers and the connectors of a tool", "clear: C-5", "clear: C-5"},
-	{"Q-8", "a key of a JSON document or of metadata, of the form a key may have", "clear: C-6", "clear: C-6"},
-	{"Q-9", "a member name of another form", refused, refused},
+	{"Q-8", "a key of metadata, of any form; a key of a JSON document that a tool is given", aKeyOutcome, aKeyOutcome},
+	{"Q-9", "a member name of another form that no table chooses, of the body or of a turn (not a key of metadata or of a document)", refused, refused},
 	{"Q-10", "a metadata header", refused, "clear: C-7"},
 	{"Q-11", "mode marked: inside a marker", token, token},
 	{"Q-12", "mode marked: outside every marker", "clear: P-5", "clear: P-5"},
 	{"Q-13", "any place, from an exempt account or for an exempt model", "clear: P-4", "clear: P-4"},
 	{"Q-14", "a part that cannot be read", "no value is planted", "no value is planted"},
+	{"Q-15", "an identifier, or the name of a tool, a function or a server of a conversation", "clear: C-8", "clear: C-8"},
 }
 
 // Elsewhere are the other places where a value may be; everywhere else it is a defect.
@@ -50,7 +54,7 @@ type Left struct{ ID, InClear, FoundIn, DecidedBy string }
 
 // Residual are the places where a value of a protected account leaves in clear by design.
 var Residual = []Left{
-	{"C-1", "a participant's name that no list and no known value holds", "at the provider", "sprint 16.4, 6.4"},
+	{"C-1", "a participant's name that no list, rule or known value finds", "at the provider", "sprint 16.4, 6.4"},
 	{"C-2", "in a readable reasoning block, a name the scope does not know yet", "at the provider", "sprint 16.4, 6.4"},
 	{"C-3", "anything in a signed or encrypted reasoning block", "at the provider", "S-8"},
 	{"C-4", "anything in the definition of a tool or a schema", "at the provider", "S-8"},
@@ -58,6 +62,8 @@ var Residual = []Left{
 	{"C-6", "a value used as a key", "at the provider; in tokens-only outputs the key is unchanged", "S-13"},
 	{"C-7", "in a metadata header, a name only the recognizer knows",
 		"the usage record, the usage export, the reports, the usage events", "sprint 16.4"},
+	{"C-8", "a value written where the request holds an identifier or a name of a tool, a function or a server",
+		"at the provider", "sprint 16.4, 6.4"},
 }
 
 // The two ways a leak reaches an output.
@@ -87,17 +93,18 @@ var Outputs = []OutputRow{
 	{OutTenantExport, "OutTenantExport", "the tenant export", "the identifier of the tenant", LeakSent, split, ""},
 	{OutDeclarative, "OutDeclarative", "a declarative export by a caller that may not read a content, the output of apply and of a plan",
 		"the name of a service account", LeakSent, split, ""},
-	{OutTextExport, "OutTextExport", "the text export, in mode all and in mode marked", "a token", LeakSent, "", "H2"},
-	{OutProvider, "OutProvider", "what the provider receives from a protected account, in both modes", "a token", LeakSent, "", "H2"},
+	{OutTextExport, "OutTextExport", "the export of the text, at a collector of the tenant, in mode all and in mode marked",
+		"a token", LeakSent, split, ""},
+	{OutProvider, "OutProvider", "what the provider receives from a protected account, in both modes", "a token", LeakSent, split, ""},
 	{OutErrors, "OutErrors", "error answers of every listener", "a request identifier", LeakWritten, split, ""},
 	{OutColumns, "OutColumns", "every column of every table, as text and as bytes", "a request identifier", LeakSent, split, ""},
 	{OutDumps, "OutDumps", "the logical dump, the physical backup and the write-ahead log", "a table of the module", LeakSent, "test/drill", ""},
 	{OutStatements, "OutStatements", "the statement log of PostgreSQL and pg_stat_statements", "a statement of the module", LeakSent, split, ""},
-	{OutRecognizer, "OutRecognizer", "the recognizer: its log, /metrics, /v1/info", "a line of its log", LeakWritten, "", "H4"},
+	{OutRecognizer, "OutRecognizer", "the recognizer: its log, /v1/info, the health routes and the 404", "a line of its log", LeakWritten, "test/compose", ""},
 	{OutMove, "OutMove", "the bundle of a move and the outputs of the five commands", "the identifier of a tenant", LeakSent, "test/cells", ""},
 	{OutHealth, "OutHealth", "/healthz and /readyz", "the word of the answer", LeakWritten, split, ""},
 	{OutKeyService, "OutKeyService", "what the key service receives", "the path of the key", LeakWritten, split, ""},
-	{OutGoroutines, "OutGoroutines", "the goroutine dump of a process that gets SIGQUIT", "a goroutine of the server", LeakWritten, "", "H2"},
+	{OutGoroutines, "OutGoroutines", "the goroutine dump of a process that gets SIGQUIT", "a goroutine of the server", LeakWritten, split, ""},
 	{OutVaultExport, "OutVaultExport", "an export with the vault but for its files of values and of scopes: the other files and " +
 		"both outputs of the command; a refusal of exportVaultValues", "the identifier of the tenant", LeakSent, split, ""},
 }

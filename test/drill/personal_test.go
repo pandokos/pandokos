@@ -14,6 +14,9 @@ import (
 	"github.com/pandokos/pandokos/test/personal"
 )
 
+// tenantSurvivor is the tenant of TestRestoreWithAVault whose key version is not the one destroyed.
+const tenantSurvivor = "e"
+
 // TestRestoreWithAVault is T-2085: what a restore gives back of a vault. After a restore the vault serves as before
 // (the ninth point of assertRestored, which every restore of the drill asserts). A person erased after the backup is
 // restored with it: the database does not even say that there was an erasure. The values of a tenant deleted after
@@ -40,7 +43,20 @@ func TestRestoreWithAVault(t *testing.T) {
 	if got := erasures(Source); got != before+1 {
 		t.Errorf("%d erasures in the audit log, want %d", got, before+1)
 	}
-	w.Rotate()
+	// A tenant made after the key version changes, and before the worker re-wraps the keys of the others: a backup of
+	// this moment holds keys of both versions.
+	old := w.activeVersion(w.proc)
+	w.service.rotate()
+	w.roles = "admin"
+	w.restartSource(w.conf)
+	w.refreshVersions()
+	w.addTenant(tenantSurvivor)
+	w.addVault(tenantSurvivor)
+	survivor := w.vaults[tenantSurvivor]
+	b2 := w.dump(B2)
+	w.roles = ""
+	w.restartSource(w.conf)
+	w.waitRotation(old)
 	w.DeleteTenant(TenantC)
 	w.Disaster()
 
@@ -76,6 +92,33 @@ func TestRestoreWithAVault(t *testing.T) {
 	}
 	if len(personal.Search([]byte(out+errs+r.Proc.Stdout.String()), c.planted())) > 0 {
 		t.Error("the values of a deleted tenant open from the backup after the key version of its time is destroyed")
+	}
+
+	// The backup that holds keys of both versions: the recovery removes the entries under the lost one, those of the
+	// deleted tenant among them, and a tenant whose key version survives still restores.
+	r = w.Restore(RestoreSpec{Backup: b2, Keys: S3})
+	if r.Proc != nil || !strings.Contains(r.ServeLog, b1.KEKVersion) {
+		t.Fatalf("serve starts on the backup that holds keys of the destroyed version: exit %d", r.ServeCode)
+	}
+	entries := func(tenant string) int64 {
+		return w.count(r.service, w.db, fmt.Sprintf(`SELECT count(*) FROM pandokos.pseudonymization_entry WHERE tenant_id = '%s'::uuid`, tenant))
+	}
+	lost, kept := entries(c.TenantID), entries(survivor.TenantID)
+	if lost == 0 || kept == 0 {
+		t.Fatalf("the restored database holds %d entries of the deleted tenant and %d of the one that survives: nothing would be shown", lost, kept)
+	}
+	w.Step(Step63s, func() { r.RecoverLostKey(b1.KEKVersion) })
+	if got := entries(c.TenantID); got != 0 {
+		t.Errorf("%d entries of the deleted tenant are left of %d after the recovery of the lost key", got, lost)
+	}
+	if got := entries(survivor.TenantID); got != kept {
+		t.Errorf("%d entries of the tenant whose key version survives are left of %d", got, kept)
+	}
+	if r.Proc == nil {
+		t.Fatal("serve does not start after the recovery")
+	}
+	if got := r.vaultOf(t, tenantSurvivor).Restore(survivor.text.Scope, survivor.text.Protected); got != survivor.text.Plain {
+		t.Error("the tokens of the tenant whose key version survives do not restore to their values")
 	}
 	w.Finish("V1")
 }

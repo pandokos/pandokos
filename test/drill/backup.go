@@ -149,6 +149,12 @@ func (w *World) BackupLogical(p Point) *Backup {
 	defer w.phase("BackupLogical " + string(p))()
 	w.pending()
 	defer w.Receiver.Hold(false)
+	return w.dump(p)
+}
+
+// dump is BackupLogical without the work that is left pending first, which needs a gateway and a worker.
+func (w *World) dump(p Point) *Backup {
+	w.T.Helper()
 	b := w.newBackup(p)
 	w.Step(Step1a, func() {
 		w.run(Source, "mkdir -p /backup/dumps\n"+withDatabase(Cmd1a, w.db)+"\nmv /backup/pandokos.dump /backup/dumps/"+string(p)+".dump")

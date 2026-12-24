@@ -399,7 +399,11 @@ func (w *World) restartSource(conf keyConf) {
 // process exits (a refusal), which it returns as a nil process with the exit code and what it printed.
 func (w *World) startServe(env []string) (*instance.Process, int, string) {
 	w.T.Helper()
-	p := w.Bin.Serve(w.T, env)
+	var args []string
+	if w.roles != "" {
+		args = []string{"--role", w.roles}
+	}
+	p := w.Bin.Serve(w.T, env, args...)
 	deadline := time.Now().Add(2 * time.Minute)
 	for time.Now().Before(deadline) {
 		select {
@@ -427,11 +431,14 @@ func (w *World) listening(p *instance.Process) bool {
 			p.Admin = addr
 		}
 	}
-	return p.Inference != "" && p.Admin != ""
+	return (p.Inference != "" || w.roles == "admin") && p.Admin != ""
 }
 
 func (w *World) ready(p *instance.Process) bool {
 	for _, addr := range []string{p.Inference, p.Admin} {
+		if addr == "" {
+			continue // a role that is not served
+		}
 		resp, err := p.Client.Get(p.Scheme + "://" + addr + "/readyz")
 		if err != nil {
 			return false

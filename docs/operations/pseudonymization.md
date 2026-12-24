@@ -3,11 +3,12 @@
 The `pseudonymization` module replaces personal values in texts with tokens, such as `<NAME_1>` or `<PHONE_1>`, and puts
 the values back later, for a caller that may see them. A program sends its texts to the administration API, gets them
 back with tokens, sends those wherever it needs, and restores the answer. The gateway does the same by itself for the
-model calls of an account with a [policy](#14-policies): see [protected model calls](protected-calls.md). From release v0.7
+model calls of an account with a [policy](#14-policies): see [protected model calls](protected-calls.md). Who writes an
+application starts from the [integration guide](pseudonymization-integration.md). From release v0.7
 ([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)).
 
-**Pseudonymized data is still personal data** (GDPR, article 4(5)). The module lowers the risk. It does not remove any
-obligation.
+**Pseudonymized data is still personal data** (GDPR, article 4(5)). The module lowers the risk. It does not guarantee
+that no personal data is sent, and it does not remove any obligation.
 
 ## 1. What it does, and what it does not protect from
 
@@ -54,7 +55,7 @@ an empty one: every token is unknown. `describe`, `remove`, `erase` and `retire`
 
 ## 3. Setting it up
 
-- **The administration role does the work of the direct API.** The twenty-one operations are part of the administration
+- **The administration role does the work of the direct API.** The twenty-two operations are part of the administration
   API, under `/v1/tenants/{tenant}/pseudonymization`. The gateway role reads and writes the vault only to protect model
   calls.
 - **For protected model calls** the gateway process needs the recognizer too, when a policy lists `name` or `address`.
@@ -106,6 +107,7 @@ What to change:
 | `pseudonymization:protect` | protect, check, register, remove | `pseudonymization-user`, `owner`, `tenant-admin` |
 | `pseudonymization:restore` | restore | `owner`, `tenant-admin` |
 | `pseudonymization:manage` | erase, retire, scopes, settings | `owner`, `tenant-admin` |
+| `pseudonymization:export` | export every value of the vault | `owner`, `tenant-admin` |
 
 The permissions of [policies](#14-policies) are apart.
 
@@ -128,6 +130,12 @@ Give a program `pseudonymization-user` to protect texts. To let it restore or er
 | List scopes | `GET /scopes` | `scope list` |
 | Read the settings | `GET /settings` | `settings get` |
 | Change the settings | `PATCH /settings` | `settings update` |
+| Export the values | `POST /values/export` | none: `pandokos tenant-export --with vault` |
+
+- `exportVaultValues` (`POST .../pseudonymization/values/export`, permission `pseudonymization:export`, `owner` and
+  `tenant-admin` only) returns every token of the chosen scopes, or of all, with its value in clear, for the export of
+  a tenant ([export guide](tenant-export.md#the-vault-on-request)). It is audited before the values leave
+  (`pseudonymization.export`, tokens and counts), is not a use of an entry, and has no command of its own.
 
 The nine operations of policies and bindings are in [policies](#permissions-and-operations-of-policies).
 
@@ -214,6 +222,14 @@ altered) and `nested` (inside documents deeper than four levels). A list holds e
 `"strict": true`, anything not restored refuses the call with `409 tokens_not_restored` and nothing is restored.
 
 **Restore a text once.** A value can itself look like a token, if a user typed it.
+
+**The forms that are read.** A token may have spaces next to its brackets (`< NAME_2 >`). Name words may also stand
+together without their person (`<NAME_2 SURNAME_3>`, `<NOME_2 COGNOME_3>`), up to eight of them: some models write a
+person's token so. It is restored when every word is one of the tokens that can be restored, and listed as `unknown`
+otherwise. The words need not be of one person, and the label of a word is not checked against what was declared or
+found: the same is so of the tokens written apart. Pandokos never writes this form. A pair of brackets that holds a name word with anything else
+(`<NAME_2 PHONE_1>`) is no token: it stays as written and is listed as `near` (in a protected call, with the tokens
+left).
 
 ### Check
 
@@ -449,6 +465,15 @@ be used on its own.
   `cache.data_key_ttl`, 5 minutes by default and 15 at most.
 - The name of a scope and the identifier of a person are never sealed: they are in clear until the scope is erased
   whole or the person is erased, and in backups until those expire.
+- **The vault is in the tenant export only on request.** Without `--with vault`, texts that hold tokens can be read
+  only while the tenant exists: restore them with `restoreTexts` before a deletion, or take the export with the vault
+  ([export guide](tenant-export.md#the-vault-on-request)). An export with the vault is a copy in clear that no erasure
+  reaches.
+- **A restored backup undoes the erasures made after it.** Erase again, from the list that your application keeps of
+  the erasures it asked for: the audit rows say when and in which scope, not who or what
+  ([backup and restore guide](backup-and-restore.md#5-after-a-restore)).
+- The key-encryption key version protects the values as it protects the credentials: a backup opens no value of the
+  vault once the version that wrapped its data key is destroyed.
 - After the loss of a key-encryption key, the recovery script also deletes the scopes erased whole, with their
   counters ([vault guide](vault.md#5-what-its-loss-means)).
 - A **policy** whose terms, allow values or expressions were sealed under the lost key is not deleted: its content is
@@ -529,7 +554,7 @@ The database growth is in the [database guide](database.md#33-migrations-0039-an
 ## 14. Policies
 
 A **policy** says what is personal data for your tenant: the kinds to look for, your own expressions and terms, the
-values never to replace, and three settings. It applies to calls of `protect`, and later to calls to models.
+values never to replace, and three settings. It applies to calls of `protect` and to calls to models.
 
 The policy of a call is, in this order: the policy the calling service account is **bound** to; none, if the account is
 **exempt**; the tenant's **default** policy; none. A user with a session has no binding. Nothing in a request chooses a
@@ -774,3 +799,193 @@ make the expressions smaller.
 **A caller can fill a scope.** The patterns make an entry of every invented e-mail address, and a scope holds 10,000
 entries, so a caller that may protect can close a scope of its own tenant to new values (`scope_limit_reached`). The way
 out is to retire the scope, or to erase the values that were added ([erasure](#9-erasure)).
+
+## 15. What is measured
+
+Detection is not perfect. These are the figures that exist; each was measured on invented texts, so none says what an
+installation will see.
+
+| What | Figure | Where |
+|---|---|---|
+| Names of people (model `rizzo-pii-0.3b-it-q8`, digest `sha256:e011d4690b2ac18b8eb6165eced478f41e335bcb3a1610c58dbdc876b065ca14`) | 1,032 of 1,090 (94.7%), at least 93.2% at the lower end of the 95% interval: **under the target of 95%** | [recognizer](recognizer.md#coverage-and-resources) |
+| Addresses (same model) | 1,065 of 1,100 (96.8%), at least 95.6% | [recognizer](recognizer.md#coverage-and-resources) |
+| Names in other alphabets | 56 of 200 (28%) | [recognizer](recognizer.md#coverage-and-resources) |
+| E-mail, phone, tax code, IBAN, card, VAT number | 2000 of 2000 each | [the kinds](#the-kinds) |
+| Another person's word taken for a slip (similar words) | at most 0.06% | [similar words](#7-similar-words) |
+
+**Not measured on the product.** How often a real model alters a token is **not measured on the product with real
+models**. The time and memory budgets are **not measured on a quiet machine**. Both are open: see
+[for whoever runs the installation](#for-whoever-runs-the-installation).
+
+### For whoever runs the installation
+
+Two commands are ready. No result of them is claimed here.
+
+```sh
+read -rs ANTHROPIC_API_KEY && read -rs OPENAI_API_KEY && export ANTHROPIC_API_KEY OPENAI_API_KEY
+make live PRICE_ANTHROPIC="IN OUT" PRICE_OPENAI="IN OUT" CAP_ANTHROPIC=5 CAP_OPENAI=3
+```
+
+Do not write a key on the command line: the shell keeps its history. Type each key at `read -rs`, or load them from a
+file outside the tree with mode 600.
+
+`make live` counts altered tokens with `claude-haiku-5-5` and `gpt-6-luna`, through the product. **It spends money.**
+It needs `make db-up`. `PRICE_…` are the prices in dollars for a million tokens, in and out. The caps are 5 dollars for
+Anthropic (`CAP_ANTHROPIC`) and 3 for OpenAI (`CAP_OPENAI`), and cannot be raised. The worst case of the full run is
+2.81 dollars for each provider at 0.10 in and 0.50 out. At 0.10 in, the full run starts with output at up to 0.93
+dollars a million for Anthropic and 0.53 for OpenAI: a run whose worst case is over a cap is refused before it starts,
+and the refusal prints that price. Beyond it, make a small run, which decides nothing, or ask the maintainer. A run
+that starts can still stop half way at a cap, since a call that is made again is reserved again. Each arm has 600
+answers and passes with at most 2 altered; answers cut with no text are counted apart, and reasoning is not judged.
+`LIVE_CASES=8` makes a small run, and `PANDOKOS_LIVE_PROVIDER=fake` spends nothing.
+
+An answer is kept in `local/live/answers.jsonl` as it came; a run stops if one holds a key of the run. A provider
+refusing what one case sends (400) is listed in the report and leaves its arm not complete; the third stops that
+provider. `LIVE_REPLAY=1` judges the stored answers again, with no call and no key, into `report-replay.md`. A stored answer is
+what the caller got from the product of that commit: a replay does not show what this build would restore.
+`LIVE_CORPUS=2` measures a second corpus of the same size on other seeds, with the sentence of the
+[integration guide](pseudonymization-integration.md#2-tell-the-model-how-to-write-tokens), in `local/live2/`; the caps
+hold over what both runs spend, and it does not start without the ledger of the first in `local/live/`.
+
+**Rate limits.** The run keeps each provider under a pace, and spreads its calls over each minute, so that no few
+seconds take more than their part. Anthropic: four calls at a time at most, 1,000 requests, 500,000 tokens of input
+and 100,000 of output a minute, a quarter of each limit of `claude-haiku-5-5` on "the limits page of the maintainer's
+account, 2026-12-24", since other programs may use the same account. OpenAI, whose tier is not known: two calls at a
+time, 60 requests and 100,000 tokens a minute. A call counts what is reserved for it before it starts, and then what
+the answer says it used. The run keeps to a quarter of a limit that the provider's headers give, and waits when they
+say that little is left. After an answer 429 or 529 the whole provider waits as long as it asks; each 429 halves the
+pace, and after four in a row, or ten in one run, the provider stops and the run says why (those that answer calls
+under way at one moment count as one), and the same command goes on later. The first lines print the pace and how long
+it takes: about 1 hour 15 minutes for the full run, OpenAI being the slower one (not measured). The report counts the
+429 seen. To go faster, give the variables `PARALLEL_…`, `RPM_…`, `ITPM_…`, `OTPM_…` (Anthropic) and `TPM_…` (OpenAI),
+for example `RPM_ANTHROPIC=2000 ITPM_ANTHROPIC=1000000 OTPM_ANTHROPIC=200000 PARALLEL_OPENAI=8 RPM_OPENAI=1000
+TPM_OPENAI=800000`, after reading the limits of the account.
+
+```sh
+make db-up && make image && make recognizer-image && make budget
+```
+
+`make budget` runs the budgets five times on a quiet machine and keeps the output in `local/budget/`. It stops when the
+load of the last minute is over 0.3 (`BUDGET_FORCE=1` runs anyway, and the figures count for nothing). A budget passes
+when at least four of the five runs are within it. The time that protection adds to the start of a model call and to a
+restored stream is **not measured by a program**.
+
+## 16. What the provider sees
+
+For a protected account, the provider sees the text with tokens in place of the values that Pandokos finds.
+
+| | With a scope | Without a scope |
+|---|---|---|
+| Where tokens live | in the vault, until erased | in memory, until the answer is restored |
+| Same value in the next call | the same token | the same token only while the history only grows: numbers follow the order of appearance |
+| What the provider can link | the calls about one scope | nothing that is stored |
+| Erase one person | yes | nothing is stored |
+
+The provider also sees how many different values a text has, from the numbers of the tokens, the kind of each, and the
+length of the rest of the text. It can link the calls of one scope by their tokens. An
+[exempt account or model](protected-calls.md#9-exempt-accounts-and-models) sends everything in clear, and so does what
+an application does not [mark](protected-calls.md#8-protecting-only-what-you-mark) under `analyse: marked`.
+
+**The collector of the tenant also sees the text, if the tenant turns the export of the text on.** It is off until then
+([protected calls, section 10](protected-calls.md#10-the-export-of-the-text)). The collector gets, for each protected
+call that reached the provider, the texts as the provider had them and as the model answered, with tokens. So **what
+you did not mark under `analyse: marked` goes to the collector in clear too**, as does any value that was not found.
+None of the places C-1 to C-8 below is in the export: names of participants, reasoning, definitions of tools,
+`mcp_servers`, keys of `metadata`, metadata headers, identifiers and names of tools are not among its texts.
+
+**These leave in clear by design**, even for a protected account:
+
+| | What leaves in clear | Where it is then found |
+|---|---|---|
+| C-1 | a participant's name that no list, rule or known value finds | at the provider |
+| C-2 | in a readable reasoning block, a name the scope does not know yet | at the provider |
+| C-3 | anything in a signed or encrypted reasoning block | at the provider |
+| C-4 | anything in the definition of a tool or a schema | at the provider |
+| C-5 | anything in mcp_servers and connectors | at the provider |
+| C-6 | a value used as a key | at the provider; in tokens-only outputs the key is unchanged |
+| C-7 | in a metadata header, a name only the recognizer knows | the usage record, the usage export, the reports, the usage events |
+| C-8 | a value written where the request holds an identifier or a name of a tool, a function or a server | at the provider |
+
+To read the rows:
+
+- **C-1.** A name that no list, rule or known value finds. A rule can find a name that no list holds: a surname with an
+  elided article written with two capitals, such as `D'Xyz`, is found, and the call is refused.
+- **C-2.** In the mode of the marked parts reasoning is not searched at all, so a known value leaves in clear too.
+- **C-6.** A key of `metadata` is sent as written whatever its form, so a name or an e-mail address there is in clear.
+  A key of a JSON document that a tool is given is different: it is searched like a value and gets a token (in the
+  marked mode, only inside a marker).
+- **C-8.** Identifiers such as `tool_call_id`, `call_id` or the `id` of a block, and the names of tools, functions and
+  servers, are never changed. Put no personal value there.
+- In the mode of the marked parts, `user`, identifiers of users and `metadata` values are clear outside a marker too.
+
+## 17. Audit, core files and swap
+
+- **A process that is killed in the middle of a stream has given restored values and written no audit row.** The row of
+  a stream is written when it ends. A process that stops normally writes it.
+- **Core files and swap are not proved.** A value that a process holds in memory can be in them. Turn core files off and
+  encrypt swap.
+
+## 18. How no leak is tested
+
+The test suite plants invented values in every row of the table below, then searches everything the product wrote,
+decoding it (JSON, percent, base64, gzip and others). Each output has a check that it was collected and a planted leak
+that the search must find. The tables below are kept equal to `test/personal/tables.go` by a test.
+
+**Places of a request** (K is a value that the scope or the policy knows, N a name that only the recognizer finds):
+
+| # | Place | K | N |
+|---|---|---|---|
+| Q-1 | text: messages, system text, instructions, input and output of a tool, queries and results | token | token |
+| Q-2 | user, metadata.user_id, safety_identifier, prompt_cache_key, the values of metadata in the body | token (mode marked: inside a marker only, else clear: P-5) | token (mode marked: inside a marker only, else clear: P-5) |
+| Q-3 | the name of a participant | refused | clear: C-1 |
+| Q-4 | a reasoning block that can be read | refused (mode marked: clear: C-2) | clear: C-2 |
+| Q-5 | a reasoning block with a signature or encrypted | clear: C-3 | clear: C-3 |
+| Q-6 | the definition of a tool and its schema, tool_choice, response_format, text.format | clear: C-4 | clear: C-4 |
+| Q-7 | mcp_servers and the connectors of a tool | clear: C-5 | clear: C-5 |
+| Q-8 | a key of metadata, of any form; a key of a JSON document that a tool is given | a key of metadata: clear: C-6; a key of a document: token (mode marked: inside a marker only, else clear) | a key of metadata: clear: C-6; a key of a document: token (mode marked: inside a marker only, else clear) |
+| Q-9 | a member name of another form that no table chooses, of the body or of a turn (not a key of metadata or of a document) | refused | refused |
+| Q-10 | a metadata header | refused | clear: C-7 |
+| Q-11 | mode marked: inside a marker | token | token |
+| Q-12 | mode marked: outside every marker | clear: P-5 | clear: P-5 |
+| Q-13 | any place, from an exempt account or for an exempt model | clear: P-4 | clear: P-4 |
+| Q-14 | a part that cannot be read | no value is planted | no value is planted |
+| Q-15 | an identifier, or the name of a tool, a function or a server of a conversation | clear: C-8 | clear: C-8 |
+
+**Other places where a value may be.** Everywhere else it is a defect.
+
+| # | Place |
+|---|---|
+| P-1 | what a caller gets back for its own request, when the answer is a success, and the output of the commands that print it |
+| P-2 | what exportVaultValues answers, and the file of values of an export made with the vault |
+| P-3 | the request Pandokos sends to the recognizer |
+| P-4 | what the provider receives from an exempt account or for an exempt model |
+| P-5 | in mode marked, a value outside a marker: at the provider and in the text export |
+| P-6 | a term, an allowed value or an expression of a policy: in getPolicyContent and in a declarative document |
+| P-7 | the name of a scope and the identifier of a person: in their two columns, so in a dump, a backup, the write-ahead log and the statement log, and in the answers of describeScope and listScopes |
+
+(P-2 is the file of values of an export with the vault.)
+
+**The outputs searched**, how the search is checked, and the directory of the test:
+
+| # | Output | Control | Leak | Test |
+|---|---|---|---|---|
+| 1 | standard output and error of every process and command | a request identifier | written | `test/topology` |
+| 2 | spans and metrics over OTLP, and /metrics of every process | a metric of the module | written | `test/topology` |
+| 3 | usage records: the ledger, the usage export, the reports, the usage events | a request identifier | sent | `test/topology` |
+| 4 | audit rows of the tenant, the organization and the platform, and the audit export | a request identifier | sent | `test/topology` |
+| 5 | events: the log, a delivery to a webhook, the event export | the type of an event | written | `test/topology` |
+| 6 | the counter store: every key and value | the identifier of a tenant | written | `test/topology` |
+| 7 | the tenant export | the identifier of the tenant | sent | `test/topology` |
+| 8 | a declarative export by a caller that may not read a content, the output of apply and of a plan | the name of a service account | sent | `test/topology` |
+| 9 | the export of the text, at a collector of the tenant, in mode all and in mode marked | a token | sent | `test/topology` |
+| 10 | what the provider receives from a protected account, in both modes | a token | sent | `test/topology` |
+| 11 | error answers of every listener | a request identifier | written | `test/topology` |
+| 12 | every column of every table, as text and as bytes | a request identifier | sent | `test/topology` |
+| 13 | the logical dump, the physical backup and the write-ahead log | a table of the module | sent | `test/drill` |
+| 14 | the statement log of PostgreSQL and pg_stat_statements | a statement of the module | sent | `test/topology` |
+| 15 | the recognizer: its log, /v1/info, the health routes and the 404 | a line of its log | written | `test/compose` |
+| 16 | the bundle of a move and the outputs of the five commands | the identifier of a tenant | sent | `test/cells` |
+| 17 | /healthz and /readyz | the word of the answer | written | `test/topology` |
+| 18 | what the key service receives | the path of the key | written | `test/topology` |
+| 19 | the goroutine dump of a process that gets SIGQUIT | a goroutine of the server | written | `test/topology` |
+| 20 | an export with the vault but for its files of values and of scopes: the other files and both outputs of the command; a refusal of exportVaultValues | the identifier of the tenant | sent | `test/topology` |

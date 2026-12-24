@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode"
@@ -55,6 +56,20 @@ func TestValuesAreTheirOwn(t *testing.T) {
 			if !c.valid(set.Value(c.kind).Text) {
 				t.Errorf("the %s of %v has a wrong check character", c.kind, p)
 			}
+		}
+	}
+}
+
+// No word that is searched alone is of two values, among as many as a run makes.
+func TestNamesShareNoWord(t *testing.T) {
+	t.Parallel()
+	seen := map[string]bool{}
+	for i := range 20000 {
+		for _, needle := range personal.Needles(personal.For("words", strconv.Itoa(i)).Value(personal.Name)) {
+			if seen[needle] {
+				t.Fatal("two names share a word: a hidden one can be taken for one that leaves in clear")
+			}
+			seen[needle] = true
 		}
 	}
 }

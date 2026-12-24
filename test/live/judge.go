@@ -3,6 +3,7 @@ package live
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -42,6 +43,8 @@ type Reply struct {
 	NotRestored int
 	// Refused says that the product refused the call.
 	Refused bool
+	// Cut says that an answer of the model was stopped before its end.
+	Cut bool
 }
 
 // Verdict is the judgement of one answer.
@@ -50,6 +53,8 @@ type Verdict struct {
 	// product refused.
 	Altered, Refused bool
 	NotRestored      int
+	// Empty is true for an answer cut with no text and no arguments: there is nothing to judge.
+	Empty bool
 	// Found is what the judge found, not what the product reports.
 	Found []string
 }
@@ -70,7 +75,13 @@ func Judge(r Reply) Verdict {
 		walk(decoded, find)
 	}
 	v.Altered = r.Refused || r.NotRestored > 0 || len(v.Found) > 0
+	v.Empty = r.Cut && !v.Altered && !v.Refused && blank(r.Texts) && blank(r.Arguments)
 	return v
+}
+
+// blank says that no string holds anything to judge.
+func blank(list []string) bool {
+	return !slices.ContainsFunc(list, func(s string) bool { return strings.TrimSpace(s) != "" })
 }
 
 // tokens gives what a text holds of tokens. A label that starts inside a longer word, as in "username1", is none.

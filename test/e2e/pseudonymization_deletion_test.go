@@ -1,9 +1,12 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -14,7 +17,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/personal"
+	"github.com/pandokos/pandokos/test/testutil"
 	"github.com/pandokos/pandokos/test/vaultseed"
 	"github.com/pandokos/pandokos/test/vaulttest"
 )
@@ -26,7 +31,8 @@ import (
 func TestDeletionOfATenantWithAVault(t *testing.T) {
 	t.Parallel()
 	rec := vaultseed.NewRecognizer(t)
-	p := startBinary(t, opts{level: "debug", gracePeriod: "0s", deletionInterval: "10s", env: []string{rec.Env()}})
+	up := fakeprovider.New(t)
+	p := startBinary(t, opts{level: "debug", gracePeriod: "0s", deletionInterval: "10s", up: up, env: []string{rec.Env()}})
 	p.db.CompleteUpgrade(t)
 	boot := p.bootstrap(t)
 	doomedID, doomedAdmin := p.newTenant(t, boot, "doomed")
@@ -40,9 +46,55 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 	run := func(keyFile string, args ...string) string { return p.mustCLI(t, keyFile, args...) }
 	doomed := vaultseed.Build(t, run, rec, doomedID, doomedAdmin)
 	kept := vaultseed.Build(t, run, rec, found[1], otherAdmin)
-	for _, v := range []*vaultseed.Vault{doomed, kept} {
-		p.db.SeedExemptDay(t, v.TenantID, v.Exempt)
+	p.db.SeedExemptDay(t, kept.TenantID, kept.Exempt)
+	// What calls of the gateway leave: the tenant that is deleted gets its row of a day of exempt traffic from a call.
+	p.prepareTenant(t, doomedAdmin)
+	call := func(account, scope, content, protection string) {
+		t.Helper()
+		keyFile := filepath.Join(t.TempDir(), "account.key")
+		run(doomedAdmin, "key", "create", "--tenant", doomed.TenantID, "--service-account", account, "--key-out", keyFile)
+		body, err := json.Marshal(map[string]any{"model": fakeprovider.ModelBasic,
+			"messages": []any{map[string]any{"role": "user", "content": content}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, p.scheme+"://"+p.addr+"/openai/v1/chat/completions", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := os.ReadFile(keyFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(key)))
+		req.Header.Set("Content-Type", "application/json")
+		if scope != "" {
+			req.Header.Set("X-Pandokos-Scope", scope)
+		}
+		resp, err := p.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("X-Pandokos-Protection") != protection {
+			t.Fatalf("the call that wants %q: status %d, protection %q", protection, resp.StatusCode, resp.Header.Get("X-Pandokos-Protection"))
+		}
 	}
+	call(doomed.Bound, doomed.Live, doomed.Texts[0].Plain, "protected")
+	if sent := up.Requests(); len(personal.Search(sent[len(sent)-1].Body, doomed.Values)) > 0 {
+		t.Error("the protected call reached the provider with a value")
+	}
+	// Only a model that a policy exempts leaves a row for the day; an exempt account leaves none.
+	policy := testutil.WriteSecret(t, "exempting-policy", `{"name":"exempting","exempt_models":["openai/`+fakeprovider.ModelBasic+`"]}`)
+	run(doomedAdmin, "pseudonymization", "policy", "apply", "--tenant", doomed.TenantID, "--file", policy)
+	made := run(doomedAdmin, "service-account", "create", "--tenant", doomed.TenantID, "--role", "inference", "-o", "json", "exempting")
+	var lenient struct{ ID string }
+	if err := json.Unmarshal([]byte(made), &lenient); err != nil || lenient.ID == "" {
+		t.Fatalf("no service account: %v", err)
+	}
+	p.track(lenient.ID)
+	run(doomedAdmin, "pseudonymization", "account", "bind", "--tenant", doomed.TenantID, "--policy", "exempting", lenient.ID)
+	call(lenient.ID, "", "a call for an exempt model", "exempt-model")
 
 	vaultseed.SetOrganizationExport(t, run, orgKey, org)
 	tables := vaultseed.TenantTables(t)
@@ -57,22 +109,41 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 		keptRows[table] = rows(table, kept.TenantID)
 	}
 
-	// Copies of a sealed value and of a sealed content, as somebody who read the database would hold them. They
+	// The setting of the export of the text: the tenant that is deleted sends it on, with a sealed header.
+	if n := p.db.Count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_settings
+		WHERE tenant_id = $1::uuid AND export_enabled AND export_endpoint IS NOT NULL AND export_headers IS NOT NULL`, doomed.TenantID); n != 1 {
+		t.Fatalf("%d settings of the export with a sealed header before the deletion", n)
+	}
+
+	// Copies of a sealed value, of a sealed content and of the sealed header, as somebody who read the database would hold them. They
 	// open now, and must not once the tenant's data key is gone.
 	type sealedCopy struct {
 		record  string
 		version int
 		sealed  []byte
+		domain  vault.Domain
+		holds   []personal.Value
 	}
 	var copies []sealedCopy
 	for _, table := range []string{"pseudonymization_entry", "pseudonymization_policy"} {
-		var c sealedCopy
+		c := sealedCopy{domain: vaultseed.Domain(t), holds: doomed.Values}
 		if err := p.db.Super(t).QueryRow(t.Context(), `SELECT id::text, key_version, sealed FROM pandokos.`+table+`
 			WHERE tenant_id = $1::uuid AND sealed IS NOT NULL ORDER BY id LIMIT 1`, doomed.TenantID).Scan(&c.record, &c.version, &c.sealed); err != nil {
 			t.Fatal(err)
 		}
 		copies = append(copies, c)
 	}
+	headers, err := vault.NewDomain("pseudonymization", "export-headers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := []personal.Value{{Kind: personal.Labeled, Text: doomed.Header}}
+	sealedHeader := sealedCopy{record: doomed.TenantID, domain: headers, holds: header}
+	if err := p.db.Super(t).QueryRow(t.Context(), `SELECT export_headers_key_version, export_headers
+		FROM pandokos.pseudonymization_settings WHERE tenant_id = $1::uuid`, doomed.TenantID).Scan(&sealedHeader.version, &sealedHeader.sealed); err != nil {
+		t.Fatal(err)
+	}
+	copies = append(copies, sealedHeader)
 	tid, err := tenant.ParseID(doomed.TenantID)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +156,7 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 			t.Fatal(err)
 		}
 		u, err := vault.NewUnsealer(vault.UnsealerOptions{DB: db, Keyring: keys, Logger: slog.New(slog.DiscardHandler),
-			DataKeyTTL: time.Minute, Domain: vaultseed.Domain(t)})
+			DataKeyTTL: time.Minute, Domain: c.domain})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,8 +167,8 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 		return v.Reveal(), nil
 	}
 	for i, c := range copies {
-		if plain, err := unseal(c); err != nil || len(personal.Search([]byte(plain), doomed.Values)) == 0 {
-			t.Fatalf("copy %d before the deletion does not open to a planted value: %v", i, err)
+		if plain, err := unseal(c); err != nil || len(personal.Search([]byte(plain), c.holds)) == 0 {
+			t.Fatalf("copy %d before the deletion does not open to what it holds: %v", i, err)
 		}
 	}
 
@@ -170,6 +241,9 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 		"the outputs of the stages": stages.String(), "the audit records": audit} {
 		if len(personal.Search([]byte(text), append(slices.Clone(doomed.Values), kept.Values...))) > 0 {
 			t.Errorf("a planted value is in %s", where)
+		}
+		if len(personal.Search([]byte(text), header)) > 0 {
+			t.Errorf("the sealed header is in %s", where)
 		}
 	}
 }

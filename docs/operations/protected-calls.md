@@ -1,7 +1,8 @@
 # Protected model calls
 
 This page is for whoever writes a program that calls a model through the gateway with an account that has a
-pseudonymization policy. From release v0.7.
+pseudonymization policy. From release v0.7. The order of the work is in the
+[integration guide](pseudonymization-integration.md).
 
 The gateway replaces personal values in the request with tokens such as `<NAME_1>`, sends that to the provider, and
 puts the values back in the answer, streams included. Your program keeps calling the same URL with the same body. The
@@ -133,11 +134,20 @@ The tenant's usage records say the same of each call: `protection` (`none`, `pro
 `restoration_audited` ([usage guide](usage.md)). The operator's [metrics](../reference/metrics.md) M100 to M108 count
 the calls without naming a tenant.
 
-A token is left when the model changed it or invented it, or wrote one of several words that names nobody. In a stream
+A token is left when the model changed it or invented it, or wrote one of several words that names nobody. A changed
+one is named also when it no longer has the shape of a token (`<name_5>`, `<NAME 5>`, `<NAME_2 PHONE_1>`), with what
+the model wrote between its brackets, when that is at most 120 bytes with the brackets; a longer one is not seen as a
+token. Both lists name each once, at most 16; past the first 256 distinct changed ones of a call, the count takes each
+writing of a new one. The header leaves out, and still counts, one that holds anything but
+printable ASCII or a comma; the stream member names it. What is between the brackets is text of the model: it goes to you and is
+not logged, measured or stored. In a stream
 the member is in `message_delta`, in `response.completed` (or `incomplete`, `failed`), and for `chat.completions` in an
 added chunk with `"choices": []` just before `[DONE]`. The official SDKs of Python, TypeScript and Go read such
 streams; the Python helper `responses.stream()` does not show the member (read the events). The Anthropic Go SDK was
 not tried.
+
+Name words that a model writes in one pair of brackets without their person (`<NAME_2 SURNAME_3>`) are restored too,
+when the call issued every one of them ([the forms that are read](pseudonymization.md#restore)).
 
 **Not restored, by design:**
 
@@ -220,9 +230,9 @@ With a policy that refuses what it cannot read (`unreadable: refuse`, the defaul
 | batches, files, audio, images, moderation, fine-tuning, assistants | not routed for anyone: 404 |
 
 **Sent in clear, so write nothing personal there:** the definitions of tools and their schemas; `mcp_servers` and the
-settings of connectors; keys of JSON objects; the names of the tools and functions that the history says were called;
+settings of connectors; the keys of `metadata` and of the definitions; the names of the tools and functions that the history says were called;
 identifiers (`tool_call_id`, `call_id`, `id`); the `name` of a message of a tool or a function; the readable summary
-of a reasoning item that also carries `encrypted_content`; a participant's name that no list or known value holds; and
+of a reasoning item that also carries `encrypted_content`; a participant's name that no list, rule or known value finds; and
 a name not known yet inside a readable reasoning block.
 
 **In the operator's traces:** a `tracestate` header that you send is exported with the spans of the call as you wrote
@@ -245,7 +255,7 @@ X-Pandokos-Marker: k7f3q9
 ```
 
 The markers are removed before the provider sees the text. **What you do not mark leaves in clear**, images and files
-included. No marked part, no header, or a marker without its other one is refused (422).
+included, and its texts go in clear to the [export of the text](#10-the-export-of-the-text) too, when it is on. No marked part, no header, or a marker without its other one is refused (422).
 A value that you marked in one place and not in another leaves in clear where it is not marked. Metadata headers and
 names of participants are searched all the same, reasoning is neither searched nor refused, and it still needs a scope. A marker with another code is
 ordinary text, so a user cannot write one into your prompt.

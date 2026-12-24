@@ -493,6 +493,12 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	includeUsage := req.StreamOptions != nil && req.StreamOptions.IncludeUsage
 
 	switch req.Model {
+	case ModelTokens:
+		if op == pathEmbeddings {
+			s.answer(w, r, op, false, false, false)
+			return
+		}
+		s.tokens(w, r, op, body)
 	case ModelBasic, ModelCache:
 		s.answer(w, r, op, req.Stream, includeUsage, false)
 	case ModelCompatUsageLastChunk, ModelCompatExtraUsage, ModelCompatIgnoresOption, ModelCompatRefusesOption:

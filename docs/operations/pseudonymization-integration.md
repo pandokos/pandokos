@@ -1,0 +1,86 @@
+# Protected model calls: a guide for integrators
+
+For whoever writes a program whose model calls hold personal data. It goes in the order of the work. The full rules are
+in [protected model calls](protected-calls.md) and [pseudonymization](pseudonymization.md). Pseudonymized data is still
+personal data, and not everything is found: read [what the provider sees](pseudonymization.md#16-what-the-provider-sees)
+first. All data here is invented.
+
+## 1. Choose a scope
+
+A scope keeps the same token for the same value from call to call. Use one for each conversation, contact or case, and
+send it in the header `X-Pandokos-Scope` with every call:
+
+```text
+X-Pandokos-Scope: contact-2041
+```
+
+It is 1 to 128 letters, digits, `.`, `_`, `:` and `-`, starting with a letter or a digit. **Put no personal data in
+it**: no name, phone or e-mail address. It is kept in clear. The same holds for the identifier of a declared person.
+Declare the people you know with [`register`](pseudonymization.md#6-declared-people): a declared value is found without
+the recognizer.
+
+## 2. Tell the model how to write tokens
+
+The model sees tokens such as `<NAME_1>`, and sometimes writes them differently. Add one of these sentences to your
+system prompt or instructions, in the language of your texts:
+
+> Alcuni dati del testo sono sostituiti da riferimenti fra i segni < e >, della forma <NOME_N> o <TELEFONO_N>, dove al posto di N c'è un numero. Il nome completo di una persona ha la forma <PERSONA_N:NOME_N COGNOME_N>: copialo tutto intero. Se ti serve solo una parte, scrivi <NOME_N> o <COGNOME_N>, sempre con i segni < e >. Quando nomini una persona o scrivi un suo dato usa i riferimenti, copiati esattamente, anche negli argomenti degli strumenti. I segni < e > fanno parte del riferimento: scrivili sempre, anche negli argomenti degli strumenti, e mai come &lt; e &gt;.
+
+> Some data in the text is replaced by references between the signs < and >, of the form <NAME_N> or <PHONE_N>, with a number in the place of N. The full name of a person has the form <PERSON_N:NAME_N SURNAME_N>: copy it whole. If you need only a part, write <NAME_N> or <SURNAME_N>, always with the signs < and >. When you name a person or write their data, use the references, copied exactly, in the arguments of tools too. The signs < and > are part of a reference: always write them, in the arguments of tools too, and never as &lt; and &gt;.
+
+How often a real model alters a token with these sentences is not measured on the product yet: the figures of a first run
+are of a shorter one, which did not show the form of a full name.
+
+## 3. Mark a text, if your policy looks at marked parts only
+
+With `analyse: marked`, only marked parts are protected. Make a code at random for each call, send it in
+`X-Pandokos-Marker` and write it around the parts:
+
+```text
+X-Pandokos-Marker: k7f3q9
+"content": "Riassumi: <<pandokos:k7f3q9:protect>>Anna, anna@example.com<<pandokos:k7f3q9:end>>"
+```
+
+**What you forget to mark leaves in clear**, to the provider and to the tenant's collector when the
+[export of the text](protected-calls.md#10-the-export-of-the-text) is on, and a value marked in one place is clear
+where it is not marked. A call
+with no marked part, no header, or a marker without its other one is refused (422)
+([details](protected-calls.md#8-protecting-only-what-you-mark)).
+
+## 4. Read what was not restored
+
+The answer comes back with the values. A token that the model changed or invented is left as it is, and reported:
+
+- in a whole answer, the header `X-Pandokos-Tokens-Not-Restored: <NAME_7>, <PERSON_2>` (at most 16);
+- in a stream, the member `"pandokos": {"tokens_not_restored": [...]}`, only when some were left.
+
+Do not send a person a text that still holds a token. Reasoning is never restored, and neither are the positions of
+citations and annotations.
+
+## 5. Handle the refusals
+
+| Code | Status | What to do |
+|---|---|---|
+| `scope_required` | 400 | send the scope |
+| `content_not_protectable` | 422 | change the request; retrying does not help |
+| `protection_limit` | 413 | send less text; retrying does not help |
+| `protection_unavailable` | 503 | retry after `Retry-After` |
+| `restoration_failed` | 502 | retry; the provider was called |
+
+`invalid_request` (400) is a wrong scope name or a header given twice. An Anthropic error has no code in its body: read
+the header `X-Pandokos-Error`.
+
+## 6. What is slow
+
+The time goes into finding names and addresses in text that the gateway has not seen before: about 1,300 characters a
+second of prose and 1,000 of JSON on two CPUs of the recognizer, for all callers together. A long first document can
+end in `503`; the retry goes on from where it was, so raise `max_retries` of the SDK
+([figures](protected-calls.md#6-long-texts-the-time-limit-and-retries)).
+
+## 7. What is never restored or protected
+
+- The definitions of tools, `mcp_servers`, the keys of `metadata`, identifiers and names of tools and functions go to
+  the provider as written ([what leaves in clear](pseudonymization.md#16-what-the-provider-sees)).
+- A participant's `name` that holds something Pandokos finds refuses the call: put no person's name there.
+- Images, audio, files and conversations kept at the provider are refused, unless the policy allows the unreadable
+  ([what does not work](protected-calls.md#7-what-does-not-work)).

@@ -92,10 +92,11 @@ func (h *Handler) restoreAnswer(st *reqState, resp *http.Response) error {
 	if err := h.endProtection(st, true); err != nil {
 		return errRestoration
 	}
-	// A token is written by the model: only what a header can hold is named in one.
+	// A token is written by the model: only what a header can hold is named in one, and nothing with the comma that
+	// parts the items of the list.
 	var named []string
 	for _, token := range left {
-		if printableASCII(token) {
+		if printableASCII(token) && !strings.Contains(token, ",") {
 			named = append(named, token)
 		}
 	}

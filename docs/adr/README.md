@@ -112,6 +112,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0104](0104-detection-policies-and-refusal.md) | Detection policies, the checked patterns and refusal | proposed |
 | [0105](0105-protection-inside-the-gateway-and-the-restoring-of-answers.md) | Protection inside the gateway and the restoring of answers | proposed |
 | [0106](0106-the-text-of-protected-calls-over-otlp.md) | The text of protected calls over OTLP | proposed |
+| [0107](0107-the-canary-of-personal-values-and-the-vault-in-the-export.md) | The canary of personal values, and the vault in the export | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 

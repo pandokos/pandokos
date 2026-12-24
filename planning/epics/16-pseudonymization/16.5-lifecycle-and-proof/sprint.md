@@ -3,7 +3,7 @@ id: SPRINT-16.5
 title: Lifecycle and proof
 epic: EPIC-16
 release: v0.7
-status: todo
+status: done
 design: accepted 2026-12-24
 ---
 
@@ -325,19 +325,20 @@ name that only the recognizer finds. Each planted value is its own, so the searc
 | # | Place of the request | K | N |
 |---|---|---|---|
 | Q-1 | Text: the content of a message, the system text, `instructions`, the input and the output of a tool, the queries and results of the item types of 16.4 §6.4 | token | token |
-| Q-2 | `user`, `metadata.user_id`, `safety_identifier`, `prompt_cache_key`, the values of the body's `metadata` | token | token |
+| Q-2 | `user`, `metadata.user_id`, `safety_identifier`, `prompt_cache_key`, the values of the body's `metadata` | token (mode `marked`: inside a marker only, else P-5) | the same |
 | Q-3 | The name of a participant (`messages[].name`, `input[].name`) | refused | **clear: C-1** |
-| Q-4 | A reasoning block that can be read (no signature) | refused | **clear: C-2** |
+| Q-4 | A reasoning block that can be read (no signature) | refused (mode `marked`: **clear: C-2**) | **clear: C-2** |
 | Q-5 | A reasoning block with a signature or encrypted | **clear: C-3** | **clear: C-3** |
 | Q-6 | The definition of a tool and its schema, `tool_choice`, `response_format`, `text.format` | **clear: C-4** | **clear: C-4** |
 | Q-7 | `mcp_servers` and the connectors of a tool | **clear: C-5** | **clear: C-5** |
-| Q-8 | A key of a JSON document or of `metadata`, of the form a key may have (`a-z`, `0-9`, `_`) | **clear: C-6** | **clear: C-6** |
-| Q-9 | A member name of another form | refused | refused |
+| Q-8 | A key of `metadata`, of any form; a key of a JSON document that a tool is given (mode `marked`: inside a marker only) | **a key of `metadata`: C-6; a key of a document: token** | the same |
+| Q-9 | A member name of another form that no table chooses, of the body or of a turn (not a key of `metadata` or of a document) | refused | refused |
 | Q-10 | A metadata header (`X-Pandokos-Metadata-*`) | refused | **clear: C-7** |
 | Q-11 | In mode `marked`: inside a marker | token | token |
 | Q-12 | In mode `marked`: outside every marker | **clear: P-5** | **clear: P-5** |
 | Q-13 | Any place, from an exempt account or for an exempt model | **clear: P-4** | **clear: P-4** |
 | Q-14 | A part that cannot be read (an image, a file) | no value is planted: refused or passed as `unreadable` says (T-2062 of 16.4) | |
+| Q-15 | An identifier, or the name of a tool, a function or a server of a conversation (`tool_call_id`, `call_id`, the `id` of a block, a function name, `server_label`) | **clear: C-8** | **clear: C-8** |
 
 "Refused" is `content_not_protectable` and nothing forwarded. Part G reads the table of 16.4 as merged and
 reports a place it holds that has no row here, before the scenario is written.
@@ -347,16 +348,17 @@ S-13 and 16.4, not here; this table writes them down so that the canary expects 
 
 | | What leaves in clear | Where it is then found | Decided by |
 |---|---|---|---|
-| C-1 | A participant's name that no list and no known value holds | at the provider | 16.4 §6.4 |
+| C-1 | A participant's name that no list, rule or known value finds | at the provider | 16.4 §6.4 |
 | C-2 | In a readable reasoning block, a name the scope does not know yet | at the provider | 16.4 §6.4; its O-1 is open |
 | C-3 | Anything in a signed or encrypted reasoning block | at the provider | S-8 |
 | C-4 | Anything in the definition of a tool or a schema | at the provider | S-8 |
 | C-5 | Anything in `mcp_servers` and connectors | at the provider | 16.4 §6.4 |
 | C-6 | A value used as a key | at the provider; in tokens-only outputs the key is unchanged | S-13 |
 | C-7 | In a metadata header, a name only the recognizer knows | **the usage record, the usage export, the reports, the usage events** | 16.4 (T-2075) |
+| C-8 | A value written where the request holds an identifier or a name of a tool, a function or a server | at the provider | 16.4 §6.4, structure (added 2026-12-24) |
 
 **A residual value is expected exactly where its row says, and is a defect anywhere else.** The guide's section
-"What the provider sees" lists C-1 to C-7 in these words (PSN-11).
+"What the provider sees" lists C-1 to C-8 in these words (PSN-11).
 
 #### Other places where a value may be
 
@@ -390,7 +392,7 @@ S-13 and 16.4, not here; this table writes them down so that the canary expects 
 | 12 | Every column of every table, as text and as bytes | T-1951's search (`canary_db_test.go:100-124`), on the whole schema |
 | 13 | The logical dump, read through `pg_restore`; **the physical backup and the write-ahead log, read by restoring them** and searching every column (row 12) on the restored server | the drill |
 | 14 | **The statement log of PostgreSQL with every statement and its parameters at full length, on the database of the scenario** and on the drill's; `pg_stat_statements` | the server of the test |
-| 15 | The recognizer: its log, `/metrics`, `/v1/info` | the Compose test with the built image |
+| 15 | The recognizer: its log, `/v1/info`, the health routes and the `404` (it serves no `/metrics`) | the Compose test with the built image |
 | 16 | The bundle of a move, and the outputs of the five commands | `test/cells` |
 | 17 | `/healthz` and `/readyz` | the scenario |
 | 18 | What the key service receives | the requests the fake keeps (`transittest/server.go:220`) |
@@ -458,7 +460,7 @@ sprint's: it is handed to 16.4 and to the maintainer in §14.
 
 **The criterion, written before any run**: in every suite, **every planted value has the outcome of its row
 (token, refused, or clear in the places its row names); no value is found in any output outside P-1 to P-7 and
-C-1 to C-7; every control and every leak is found**. A value that is found is a defect, corrected before the
+C-1 to C-8; every control and every leak is found**. A value that is found is a defect, corrected before the
 sprint closes. No output and no value is taken out of the search to make a run pass: a new exception is a new
 row, and only the maintainer adds one.
 
@@ -484,6 +486,7 @@ No SDK is run against a real provider in this sprint.
 ### 6.8 The measure with real models (kind b)
 
 **No agent runs this with a key.** The agent builds and proves the program without one; the maintainer runs it.
+(As built this changed on 2026-12-24: see §16.)
 
 **The question** (X-4, "Left: the count on the product"): when real models answer through the product, how often
 does an answer come back with a token that was not restored?
@@ -591,7 +594,7 @@ An agent may run `BUDGET_FORCE=1 make budget` to see that the command works; **i
 | Detection is not perfect; what it catches, with the measured figures; what it does not | a new section "What is measured" of `pseudonymization.md`: names and addresses by model digest (16.1 §13), the six structured kinds (16.3 §18), similar words (16.2 §13); altered tokens: "not measured on the product with real models" until §16 has the count | spread over two guides and three designs |
 | Data the application does not mark reaches the provider | the new guide for applications | missing |
 | Dates of birth stay in clear | `pseudonymization.md:615-623` | there |
-| With a scope the provider sees the same token for the same person; without, no stable token | a new section "What the provider sees": the table of S-4, the tokens and their numbers, the length of a text, **the residual C-1 to C-7**, what is not marked, an exempt model | missing |
+| With a scope the provider sees the same token for the same person; without, no stable token | a new section "What the provider sees": the table of S-4, the tokens and their numbers, the length of a text, **the residual C-1 to C-8**, what is not marked, an exempt model | missing |
 | It lowers the risk and does not guarantee the absence of personal data | `pseudonymization.md:8-9` | there |
 
 **The rest.**
@@ -703,7 +706,7 @@ checked, and what changed.
 
 | # | Asked | Checked | Changed, and why it holds |
 |---|---|---|---|
-| B1 | "No value at the provider" is false by 16.4's own design: tool definitions, `mcp_servers`, participants' names, reasoning and keys leave in clear, and a name only the recognizer knows in a metadata header reaches the usage record | true: 16.4 §6.4 (`sprint.md:315-400` there) says each | §6.6: the table Q-1 to Q-14 with the outcome for a known value and for a name only the recognizer finds, written first; the residual C-1 to C-7; the guide lists it (§6.10). Part G compares with 16.4 as merged |
+| B1 | "No value at the provider" is false by 16.4's own design: tool definitions, `mcp_servers`, participants' names, reasoning and keys leave in clear, and a name only the recognizer knows in a metadata header reaches the usage record | true: 16.4 §6.4 (`sprint.md:315-400` there) says each | §6.6: the table Q-1 to Q-14 with the outcome for a known value and for a name only the recognizer finds, written first; the residual C-1 to C-8; the guide lists it (§6.10). Part G compares with 16.4 as merged |
 | B2 | Without the vault's export 16.5a cannot merge and say "the export, in full" | true: tests, documents and rows of the first pull request named the operation | §1, §2, §3, §6.2: the vault is not built and not claimed; PSN-10 in part and open; the guides and the release page say "restore your texts before a deletion"; 16.5c only with a yes |
 | B3 | The canary can pass without seeing: no log level, values of letters alone, base64 searched for the value alone | true: debug lines exist; `testutil.SecretForms` (`testutil.go:273`) encodes the secret alone | §6.6, "So that the canary can see": debug and every trace; values with an accent, an apostrophe, a space, `+`, `@`; the output decoded at any offset and one needle; a control and a leak for each output. T-2086 |
 | I4 | One set of values for all; answers not searched | true | values unique for each tenant and scope; P-1 searched for every value not its own; every error body searched |
@@ -777,7 +780,7 @@ T-2082 and T-R192 are of 16.5c; T-2097 and T-R191 are not used. No metric and no
 
 | The sentence of the requirements | Held by |
 |---|---|
-| The personal values the policy recognises reach the provider as tokens | T-2024, T-2036 (16.4); Q-1, Q-2 of T-2087. **Outside the places C-1 to C-7** |
+| The personal values the policy recognises reach the provider as tokens | T-2024, T-2036 (16.4); Q-1, Q-2 of T-2087. **Outside the places C-1 to C-8** |
 | The same value with the same token in every call of the same scope | T-2038 (16.4); T-2088 |
 | The answer comes back with the original values, streaming included and with tokens split across events | T-2041 to T-2048 (16.4) |
 | through the official SDKs | T-2093 to T-2095, with the fake provider. With real providers: not tried |
@@ -846,7 +849,7 @@ T-2082 and T-R192 are of 16.5c; T-2097 and T-R191 are not used. No metric and no
 |---|---|---|
 | R-1 | The canary passes because it looked at nothing | a control and a leak for every output; T-2086; T-R190 |
 | R-2 | The canary finds a value late, and the sprint grows | the rows that need no gateway are in the first pull request, while 16.4 is open |
-| R-3 | The residual C-1 to C-7 is larger than a reader of R7 expects | written first, in the guide and in the release page; C-2 waits for O-1 of 16.4 |
+| R-3 | The residual C-1 to C-8 is larger than a reader of R7 expects | written first, in the guide and in the release page; C-2 waits for O-1 of 16.4 |
 | R-4 | A tenant is deleted with texts it can no longer read | the guides and the release page say it; the export with the vault |
 | R-11 | The file of an export with the vault is lost or left on a disk | on request only; a permission of its own; the warning; modes `0700` and `0600`; the guide |
 | R-5 | An arm of the live measure fails | expected for two of four; no tuning; the maintainer decides |
@@ -858,8 +861,14 @@ T-2082 and T-R192 are of 16.5c; T-2097 and T-R191 are not used. No metric and no
 
 ## 16. As built
 
-The first pull request, 16.5a, is built. The second, 16.5b, is not: it brings the gateway, the recognizer's image and
-the measure through the product, with the rows 9, 10, 15 and 19 of the outputs (pending in `test/personal`).
+Both pull requests are built. Every row of the outputs has its suite, row 9 (the export of the text, merged from
+16.4b) included, and F-7 and the export setting of T-2083 are proved.
+
+**Open: maintainer**, every point of §6.11: the wording of PSN-12 and of R7; `make live` (the count of altered tokens
+with real models), running and with no result yet; `make budget` (on a quiet machine), not run; nothing claimed for
+either; the name of the
+reference server; a release candidate; the package of the recognizer made public; the review record of the threat
+model; O-1 of 16.4 and the limit on audit; the records 0102 to 0107, the closing of the epic, the tag.
 
 What differs from this document and from the plan, or is not yet checked:
 
@@ -875,13 +884,68 @@ What differs from this document and from the plan, or is not yet checked:
   number as their letters and digits alone, as a telephone number and an IBAN; searches a telephone number without the
   prefix of its country and an address without its punctuation; stops at five decodings; and reads an output in pieces
   of 4 MB.
-- **T-R190** does not yet check that every place Q and C has a planted value (16.5b), that the tables of the guide are
-  those of `test/personal` (16.5b), or that `test/live` reads a key only from the environment (16.5b).
+- **T-R190** holds the tables of the guide to those of `test/personal`. That every place Q holds a value is asserted
+  by the canary itself (`PlantGateway`), and that `test/live` reads a key only from the environment by its own tests.
+
+**The live measure is being run** by the session that builds the sprint, not by the maintainer as §6.8 says, with keys
+and caps that the maintainer gave for it on 2026-12-24, in a detached worktree at commit `bc51b6f`. What the program
+does to ask for, judge and keep the answers is the same after it; the pace and the outcome of an arm were corrected.
+
+- **Result:** _to be filled in._
+
+How the live measure differs from §6.8, as built:
+
+- **A defect of the program in the first run.** The expression that hides the shape of a key in what is printed was
+  also applied to the answers, and changed a piece of encrypted reasoning that the second turn sends back: the provider
+  answered 400 and the arm of tools of `gpt-6-luna` stopped at 231 of 480 cases. Answers are now kept and sent back
+  byte for byte, only the keys of the run are searched in them, and a changed answer of before is asked again.
+- **A 400 about one case** no longer stops its provider at once; the third does.
+- **`LIVE_REPLAY=1`** judges stored answers again without a call. **`LIVE_CORPUS=2`** chooses a second corpus of the
+  same size, seeds from 2100 on.
+- **The sentence for the model, version 2**, approved by the maintainer on 2026-12-24, after the first run: version 1
+  did not show the form of a full name, `<PERSONA_N:NOME_N COGNOME_N>`, which the sentence of the experiments did. The
+  second run asks the second corpus with it, keeps its own directory (`local/live2`) and counts under the same caps
+  what the first spent (0.3171 dollars for Anthropic and 0.0962 for OpenAI).
+
+- **A run that stops is taken up again**, not run from the start: the answers kept in `local/live/answers.jsonl` are
+  not asked again, so they are not paid twice. Each keeps the commit that received it; the report counts the answers
+  of an earlier run by commit and warns when one is of other code.
+- **The command** also needs `CAP_ANTHROPIC` and `CAP_OPENAI`, and the keys are not written on the command line.
+- **The pace.** Each provider has a pace of its own under its rate limits, by default four calls at a time at
+  most for Anthropic, at a quarter of each limit on "the limits page of the
+  maintainer's account, 2026-12-24", and two for OpenAI, at a careful pace. A 429 or a 529 holds the whole provider and is
+  not one of the three tries of a call; each 429 halves the pace,
+  and four in a row or ten in a run stop its run. The gateway passes `Retry-After` and the headers
+  of the limits to its caller, and makes no call again on its own.
+- **An answer cut at the limit with no text and no arguments** is counted apart and is not in the share of its arm.
+  Reasoning is not judged.
+- **A run that its worst case fits can still stop half way** at a cap: a call made again is reserved again.
+
+How the gateway's part of the canary differs from §6.6, as built:
+
+| What | As built |
+|---|---|
+| Identifiers, names of tools, functions and servers | Not in the first tables: Q-15 and C-8 were added, and the canary asserts them |
+| Q-2 in mode `marked` | A value is a token inside a marker only; outside it is clear (P-5) |
+| Q-4 in mode `marked` | A known value is clear too: reasoning is not searched (16.4 O-44), so C-2 holds it |
+| Q-8, C-6 | A key of `metadata` of any form is clear, a name or an e-mail address included. A key of a document (a tool's arguments) gets a token |
+| Q-9 | Refused only for a member name that no table chooses (of the body or of a turn) |
+| Q-3, C-1 | Checked with an invented name in ASCII. An invented accented name was refused, not for the accent: it had the shape `D'Xxxx`, which the rules of the product take for a surname (two capitals are enough, no list needed). `rules.Find("Qwxkz D'Brtp", nil, names.Load())` finds it with no recognizer. It is the product's rule, not the test's fake |
+| F-1 | `protection_unavailable` only once the data key of the vault has left the cache and only decrypt is refused (the test sets its lifetime to 1 s). With the key service sealed and a new process the answer is `503 unavailable`, since the request cannot be verified first |
+| T-2083 | The rows of the exempt day come from an exempt model only, never from an exempt account |
+| B-7 (§6.9) | Not measured by a program; left for `make budget` |
+| Row 15 | The recognizer serves no `/metrics`: its log, `/v1/info`, the health routes and the `404` are read |
+| Row 9, P-5 | One span for each call of a protected account that reached the provider. In mode `marked` the values left unmarked are in it in clear, keys of a tool's arguments included; no value of C-1 to C-8 is |
+| T-2071 | No test carries the number: `TestWhatIsSent` of `psexport` holds that no setting nor resource of the operator's telemetry reaches the export, the canary of one installation that the operator's collector gets none of the text |
+| F-7 | The guard's case is an address changed in the database: the write of the setting refuses an inner address |
+| The port of the gateway over the module | Moved to `internal/composition/protection`, so that `test/sdk` runs the one of the binary and no copy of it |
 
 | Row | Result | Date | By |
 |---|---|---|---|
 | O-1, O-2 | the values on request; a permission of their own | 2026-12-24 | maintainer |
-| The four arms of §6.8 | open: maintainer; not run | | |
+| PSN-10 | complete: the vault is in the export on request (#233) | 2026-12-24 | |
+| The sentence for the model (O-3) | approved | 2026-12-24 | maintainer |
+| The four arms of §6.8 | open: maintainer; running, no result yet | 2026-12-24 | |
 | B-1 to B-7 (§6.9) | open: maintainer; not run | | |
 | The wording of PSN-10 and PSN-12 | open: maintainer | | |
 

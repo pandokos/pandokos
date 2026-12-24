@@ -310,3 +310,12 @@ func TestControlAndLeakTooShort(t *testing.T) {
 		}
 	}
 }
+
+// T-2086: a value too short to be searched is a failure that says so, and no panic.
+func TestShortValue(t *testing.T) {
+	t.Parallel()
+	hits := personal.Search([]byte("nothing"), []personal.Value{{Kind: personal.Name, Text: "ab"}})
+	if len(hits) != 1 || !strings.Contains(hits[0].Path, "too short") {
+		t.Errorf("hits %v", hits)
+	}
+}

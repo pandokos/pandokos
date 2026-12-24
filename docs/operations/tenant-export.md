@@ -88,7 +88,7 @@ with mode 0600, in a directory of mode 0700.
 
 | File | Content | Read with | Needs |
 |---|---|---|---|
-| `pseudonymization_settings.json` | the settings of pseudonymization, one object | `getPseudonymizationSettings` | `pseudonymization:manage` |
+| `pseudonymization_settings.json` | the settings of pseudonymization, one object; of the export of the text its address and whether headers are stored, never the headers | `getPseudonymizationSettings` | `pseudonymization:manage` |
 | `pseudonymization_scopes.ndjson` | every scope, retired and erased ones included | `listScopes` | `pseudonymization:manage` |
 | `pseudonymization_values.ndjson` | one token of one scope with its value | `exportVaultValues` | `pseudonymization:export` |
 
