@@ -11,6 +11,14 @@ type statusWriter struct {
 	http.ResponseWriter
 	requestID string
 	code      int
+	// protection is the value of the header of protection, "" for a call that no policy applies to.
+	protection string
+}
+
+// protect sets the header of protection, also against the clearing that an informational response does.
+func (w *statusWriter) protect(value string) {
+	w.protection = value
+	w.ResponseWriter.Header().Set(headerProtection, value)
 }
 
 // WriteHeader drops informational (1xx) responses: a provider must not get headers to the
@@ -23,6 +31,9 @@ func (w *statusWriter) WriteHeader(code int) {
 	if w.code == 0 {
 		w.code = code
 		w.ResponseWriter.Header().Set(family.HeaderRequestID, w.requestID)
+		if w.protection != "" {
+			w.ResponseWriter.Header().Set(headerProtection, w.protection)
+		}
 	}
 	w.ResponseWriter.WriteHeader(code)
 }

@@ -2,6 +2,7 @@ package detect
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -68,86 +69,133 @@ func (h *hits) lists() []*[]piece { return []*[]piece{&h.patterns, &h.custom, &h
 // no scope and is called before one is read. A call over MaxWork is refused with ErrTooMuch before anything is
 // searched.
 func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) (Scanned, error) {
-	s := Scanned{
-		views: make([]scannedView, len(views)), allowKeys: allowKeys(rules.Allow),
-		address: rules.Address, always: rules.OrdinaryAlways,
-	}
-	kinds := pattern.Of(rules.Kinds...)
-	values := make([]string, len(rules.Terms))
-	for i, t := range rules.Terms {
-		values[i] = t.Written
-	}
-	terms := listed(values, func(i int, value string) piece {
-		return piece{kind: canon.Other, label: rules.Terms[i].Label, written: value, rank: i, stage: stageTerm}
-	})
-	allow := listed(rules.Allow, func(int, string) piece { return piece{} })
-	look := func(out *hits, f *finding, r region) {
-		out.patterns = f.checked(out.patterns, r, kinds)
-		out.custom = f.custom(out.custom, r, rules.Patterns)
-		text := f.text[r.start:r.end]
-		terms.in(text, func(what piece, start, end int) {
-			out.terms = f.term(out.terms, r, what, r.start+start, r.start+end)
-		})
-		allow.in(text, func(_ piece, start, end int) {
-			out.allowed = append(out.allowed, [2]int{r.start + start, r.start + end})
-		})
-		// A value is what the reading that found it has, which the view that is returned may write with escapes.
-		for _, list := range out.lists() {
-			for n := range *list {
-				if x := &(*list)[n]; x.value == "" {
-					x.value = f.text[x.start:x.end]
-				}
-			}
-		}
-	}
+	s, sc := newScanner(len(views), rules)
 	// The readings are made first: what they cost together is known before any of them is searched.
-	found := make([]*finding, len(views))
-	again := make([][]*jsontext.View, len(views)) // of each region, nil where it reads no other way
+	all := make([]readings, len(views))
 	characters := 0
 	for i, v := range views {
-		f := newFinding(v)
-		found[i], again[i] = f, make([]*jsontext.View, len(f.parts))
-		characters += utf8.RuneCountInString(f.text)
-		for n, r := range f.parts {
-			text := f.text[r.start:r.end]
-			if strings.IndexByte(text, '\\') < 0 {
-				continue
-			}
-			if x := jsontext.Reading(text); x.Text() != text {
-				again[i][n] = &x
-				characters += utf8.RuneCountInString(x.Text())
-			}
-		}
-		if v.Plain() && v.Text() != v.Source() {
-			characters += utf8.RuneCountInString(v.Source())
-		}
+		all[i] = readingsOf(v)
+		characters += all[i].characters
 	}
 	if rules.Instructions*characters > MaxWork {
 		return Scanned{}, ErrTooMuch
 	}
 	for i, v := range views {
-		f := found[i]
-		out := &s.views[i]
-		for n, r := range f.parts {
-			look(&out.read, f, r)
-			// The region once more decoded, with the text before it that may announce a number.
-			if again := again[i][n]; again != nil {
-				before := f.text[f.window(r.start):r.start]
-				g := &finding{text: before + again.Text()}
-				var h hits
-				look(&h, g, region{start: len(before), end: len(g.text)})
-				out.read.take(h, func(start, end int) (int, int) {
-					from, to := again.Place(start-len(before), end-len(before))
-					return r.start + from, r.start + to
-				})
-			}
-		}
-		if v.Plain() && v.Text() != v.Source() {
-			g := newFinding(jsontext.Literal(v.Source()))
-			look(&out.written, g, g.parts[0])
-		}
+		s.views[i] = sc.scan(v, all[i])
 	}
 	return s, nil
+}
+
+// ScanEach is Scan with MaxWork as a bound of each view on its own, never of their sum, for a call whose texts are
+// a history that grows: a text that passed once passes each time. It ends with the error of ctx, which it reads
+// before each view.
+func (p *Pipeline) ScanEach(ctx context.Context, views []jsontext.View, rules *policy.Compiled) (Scanned, error) {
+	s, sc := newScanner(len(views), rules)
+	for i, v := range views {
+		if err := ctx.Err(); err != nil {
+			return Scanned{}, err
+		}
+		r := readingsOf(v)
+		if rules.Instructions*r.characters > MaxWork {
+			return Scanned{}, ErrTooMuch
+		}
+		s.views[i] = sc.scan(v, r)
+	}
+	return s, nil
+}
+
+// scanner searches views under the rules of one call: its lists are made once.
+type scanner struct {
+	rules        *policy.Compiled
+	kinds        pattern.Kinds
+	terms, allow valueList
+}
+
+func newScanner(views int, rules *policy.Compiled) (Scanned, *scanner) {
+	s := Scanned{
+		views: make([]scannedView, views), allowKeys: allowKeys(rules.Allow),
+		address: rules.Address, always: rules.OrdinaryAlways,
+	}
+	values := make([]string, len(rules.Terms))
+	for i, t := range rules.Terms {
+		values[i] = t.Written
+	}
+	return s, &scanner{
+		rules: rules, kinds: pattern.Of(rules.Kinds...),
+		terms: listed(values, func(i int, value string) piece {
+			return piece{kind: canon.Other, label: rules.Terms[i].Label, written: value, rank: i, stage: stageTerm}
+		}),
+		allow: listed(rules.Allow, func(int, string) piece { return piece{} }),
+	}
+}
+
+// readings are the ways in which one view is read, and what they cost.
+type readings struct {
+	f          *finding
+	again      []*jsontext.View // of each region, nil where it reads no other way
+	characters int
+}
+
+func readingsOf(v jsontext.View) readings {
+	f := newFinding(v)
+	r := readings{f: f, again: make([]*jsontext.View, len(f.parts)), characters: utf8.RuneCountInString(f.text)}
+	for n, part := range f.parts {
+		text := f.text[part.start:part.end]
+		if strings.IndexByte(text, '\\') < 0 {
+			continue
+		}
+		if x := jsontext.Reading(text); x.Text() != text {
+			r.again[n] = &x
+			r.characters += utf8.RuneCountInString(x.Text())
+		}
+	}
+	if v.Plain() && v.Text() != v.Source() {
+		r.characters += utf8.RuneCountInString(v.Source())
+	}
+	return r
+}
+
+func (sc *scanner) look(out *hits, f *finding, r region) {
+	out.patterns = f.checked(out.patterns, r, sc.kinds)
+	out.custom = f.custom(out.custom, r, sc.rules.Patterns)
+	text := f.text[r.start:r.end]
+	sc.terms.in(text, func(what piece, start, end int) {
+		out.terms = f.term(out.terms, r, what, r.start+start, r.start+end)
+	})
+	sc.allow.in(text, func(_ piece, start, end int) {
+		out.allowed = append(out.allowed, [2]int{r.start + start, r.start + end})
+	})
+	// A value is what the reading that found it has, which the view that is returned may write with escapes.
+	for _, list := range out.lists() {
+		for n := range *list {
+			if x := &(*list)[n]; x.value == "" {
+				x.value = f.text[x.start:x.end]
+			}
+		}
+	}
+}
+
+func (sc *scanner) scan(v jsontext.View, all readings) (out scannedView) {
+	f := all.f
+	for n, r := range f.parts {
+		sc.look(&out.read, f, r)
+		// The region once more decoded, with the text before it that may announce a number.
+		if again := all.again[n]; again != nil {
+			before := f.text[f.window(r.start):r.start]
+			g := &finding{text: before + again.Text()}
+			var h hits
+			sc.look(&h, g, region{start: len(before), end: len(g.text)})
+			out.read.take(h, func(start, end int) (int, int) {
+				from, to := again.Place(start-len(before), end-len(before))
+				return r.start + from, r.start + to
+			})
+		}
+	}
+	if v.Plain() && v.Text() != v.Source() {
+		g := newFinding(jsontext.Literal(v.Source()))
+		sc.look(&out.written, g, g.parts[0])
+	}
+	return out
 }
 
 // take adds what was found in another reading of a text: place gives where a span of it stands.

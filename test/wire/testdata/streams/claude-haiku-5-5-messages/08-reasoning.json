@@ -1,0 +1,56 @@
+{
+ "model": "claude-haiku-5-5",
+ "protocol": "messages",
+ "case": "reasoning",
+ "request": {
+  "model": "claude-haiku-5-5",
+  "max_tokens": 4000,
+  "system": "Sei l'assistente di uno studio professionale. Leggi la conversazione e rispondi alla richiesta in italiano, in modo breve. I nomi delle persone sono sostituiti da riferimenti: ogni parola di un nome ha il suo, per esempio <NOME_1> <COGNOME_2>. La stessa parola ha sempre lo stesso numero. Quando la persona è nota, il riferimento lo dice: <PERSONA_1:NOME_1 COGNOME_2> è la persona 1, chiamata con quelle parole. Telefoni, e-mail e indirizzi sono sostituiti allo stesso modo, per esempio <TELEFONO_1>, <EMAIL_1>, <INDIRIZZO_1>. Quando nomini una persona o scrivi un suo dato usa i riferimenti, copiati esattamente, anche negli argomenti degli strumenti.",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Studio: Oggi vengono <PERSONA_1:NOME_1 COGNOME_2>, telefono <TELEFONO_1>, mail <EMAIL_1>, e <NOME_3> <COGNOME_4>, telefono <TELEFONO_2>, mail <EMAIL_2>. <PERSONA_1:NOME_1 COGNOME_2> abita in <INDIRIZZO_1>, <NOME_3> <COGNOME_4> in <INDIRIZZO_2>. <PERSONA_3:NOME_5 COGNOME_6> aspetta una conferma al <TELEFONO_3>.\n\nRichiesta: Ordina le tre persone per cognome, dalla A alla Z, usando solo i riferimenti; se non si può, spiega perché, nominandole tutte. Poi dimmi quante coppie diverse si possono formare e scrivile."
+   }
+  ],
+  "output_config": {
+   "effort": "medium"
+  },
+  "thinking": {
+   "type": "adaptive",
+   "display": "summarized"
+  },
+  "stream": true
+ },
+ "redacted": 1,
+ "values": {
+  "NOME_1": "Salvatore",
+  "COGNOME_2": "Dal Pozzo",
+  "TELEFONO_1": "395 447 6191",
+  "EMAIL_1": "salvatore.dalpozzo1@example.com",
+  "NOME_3": "Michele",
+  "COGNOME_4": "Fontana",
+  "TELEFONO_2": "398 313 5652",
+  "EMAIL_2": "michele.fontana2@example.org",
+  "INDIRIZZO_1": "viale dei Tigli 163, Ancona",
+  "INDIRIZZO_2": "strada statale 16 km 168, Pisa",
+  "NOME_5": "Pasquale",
+  "COGNOME_6": "Moretti",
+  "TELEFONO_3": "398 800 7609"
+ },
+ "blocks": [
+  {
+   "key": 0,
+   "type": "thinking",
+   "name": null,
+   "joined": "I'm sorting three people by surname, but the surnames have been replaced with placeholders, so I can't tell how they should be alphabetized.\n\nI'm weighing whether to name each pair using the reference labels, since the real names aren't available. The surname placeholders don't reveal any alphabetical order, and the second person has no persona tag, so I can't confirm whether any two references point to the same individual.\n\n",
+   "pieces": 33
+  },
+  {
+   "key": 1,
+   "type": "text",
+   "name": null,
+   "joined": "**Ordinamento per cognome:** non è possibile. Nel testo i cognomi compaiono solo come segnaposto (<COGNOME_2>, <COGNOME_4>, <COGNOME_6>), e il numero del segnaposto non indica l'ordine alfabetico. Le tre persone sono:\n\n1. <PERSONA_1:NOME_1 COGNOME_2>\n2. <NOME_3> <COGNOME_4>\n3. <PERSONA_3:NOME_5 COGNOME_6>\n\nPer ordinarle servono i cognomi reali.\n\n**Coppie diverse:** con tre persone si possono formare 3 coppie:\n\n- <PERSONA_1:NOME_1 COGNOME_2> e <NOME_3> <COGNOME_4>\n- <PERSONA_1:NOME_1 COGNOME_2> e <PERSONA_3:NOME_5 COGNOME_6>\n- <NOME_3> <COGNOME_4> e <PERSONA_3:NOME_5 COGNOME_6>",
+   "pieces": 57
+  }
+ ]
+}

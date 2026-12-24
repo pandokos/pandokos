@@ -28,7 +28,7 @@ design: accepted 2026-12-24
   and SQL without tests; one pull request with the export would be too large to review.
 - **X-5 passed** (§10): the stream rewriter was tried before this design, on the recorded streams of both
   families, and the design of §6.8 to §6.11 is the one that was tried.
-- **Open points** (§13): O-2 to O-8 are decided. **O-1 waits for the maintainer and is not applied**: whether a
+- **Open points** (§13): O-2 to O-38 are decided. **O-1 waits for the maintainer and is not applied**: whether a
   reasoning block that can be read is treated as text.
 - The design was reviewed by a reviewer who looked for what is wrong with it. What it asked, what was checked on
   the code and what changed is in §13.1: four blocking points, seven important, eight minor.
@@ -270,7 +270,7 @@ matches wins.
 |---|---|---|
 | 1 | the account has no policy and the tenant no default | `none`: the call is as today |
 | 2 | the account is exempt | `exempt_account`: as today, recorded (§6.14) |
-| 3 | the policy exempts the model: `policy.Exempts(Provider, Model)` on **what the catalogue resolved** | `exempt_model`: as today, recorded and audited (§6.14) |
+| 3 | the policy exempts the model: `policy.Exempts(Provider, Model)` on **what the catalogue resolved**, and the request names no `fallbacks` | `exempt_model`: as today, recorded and audited (§6.14) |
 | 4 | the operation has no row in the table of §6.3 | refused, `content_not_protectable` |
 | 5 | `KeptAtProvider` | refused, `content_not_protectable` |
 | 6 | `Unreadable > 0` and the policy says `unreadable: refuse` | refused, `content_not_protectable` |
@@ -318,7 +318,7 @@ S-8 decides: **every string of the body is text unless it is known to be structu
 `family/text.go` visits the whole JSON value. What is structure is a **closed table for each operation, by
 path** from the root (`messages[].role`, `messages[].content[].type`, `tools`, …), never a member name at any
 depth: `name` is structure in `messages[].name` and text in the input of a tool
-(`messages[].content[].input.name`). A path the table does not hold is text when its value is a string, and the
+(`messages[].content[].input.name`); what the name of a participant is, see "Identifiers" below. A path the table does not hold is text when its value is a string, and the
 strings below it are text.
 
 **Structure**, for the operation and at the path the table gives:
@@ -351,6 +351,36 @@ and its output (the input of a custom tool is text), `web_search_call`, `file_se
 documents; identifiers and status are structure. Part A1 lists them against the providers' references of the
 day and reports a type without a row.
 
+**Participants' names: searched, never replaced.** A provider takes no token (`<`, `>`, spaces) in the name of a
+participant, which can be a person's name:
+
+| Member | Where |
+|---|---|
+| `messages[].name` (`chat.completions`, `messages`), `input[].name` of a message (`responses`) | the name of a participant. In a message of the role `tool` or `function` it names a tool: structure, as the name of a tool or function everywhere |
+
+`user`, `metadata.user_id`, `safety_identifier` and `prompt_cache_key` accept any string: they are text and are
+replaced. A participant's name is sent as written and searched with the rules of the
+policy, the known values and the lists of names, without the recognizer: found, the call is refused,
+`content_not_protectable`, and the message says which member. **How the member is known:** the family gives these
+apart from `Searched`, as `RequestTexts.Identifiers`, each a `Value` and a `Member`; `Member` is written by the
+table (`messages[].name`, `input[].name`), never by the caller, so
+C5b searches them one at a time and can put it in the reason and, after the fixed message of §6.15, in the
+refusal. Limit: a name that no list and no known value holds leaves in clear there.
+
+**What the tables refuse or leave** (decided with part C3):
+
+- A member given twice, a body that is not UTF-8, and a member name the table does not choose that is not of
+  `a-z`, `0-9` and `_` (at most 64): the body cannot be protected. Keys of `metadata`, of documents and of
+  definitions are keys as S-13 has them. A name of that form that the table does not hold is forwarded as
+  written, also when it is a value used as a key: accepted limit.
+- Such a body is told to `Begin` (`ProtectedCall.Unprotectable`) and never refused before it, so that an account
+  without a policy is served as before. `Begin` refuses it, `content_not_protectable`, after the exempt rows,
+  whatever `unreadable` says.
+- `embeddings` with anything unreadable is refused whatever `unreadable` says: tokens already counted never pass.
+- A single number in a member without a row passes; an array of numbers there is unreadable.
+- `ProtectedCall.Fallbacks` also follows `models` and `fallbacks` of the OpenAI family. A `thread` of type `new`
+  is read as the request is; of any other type than `new` and `continue` it is unreadable.
+
 **Cannot be read**, counted in `Unreadable`: `image_url`, `input_image`, `image`, `input_audio`, `audio`, `file`,
 `input_file`, `document` with a source that is not text, `item_reference` (the text is at the provider:
 `KeptAtProvider`, as `previous_response_id`), and **a part or an item of a type the table does not hold**.
@@ -368,13 +398,13 @@ these blocks are treated as text is O-1.
 **The metadata headers** (`X-Pandokos-Metadata-*`, `gateway/handler.go:533`) reach the usage record. Under a
 policy their values are searched in the same way; a known value or a checked pattern refuses the call.
 
-#### Types found by A1 without a row (O-9: proposed, not yet accepted)
+#### Types found by A1 without a row (O-9: accepted)
 
 Read on 2026-12-24 in the public references of the providers (OpenAI: create a response, a chat completion,
-embeddings; Anthropic: create a message, stable and beta). No provider was called. Until a row is accepted, the
-rule above holds: **unreadable**, so refused under `unreadable: refuse`.
+embeddings; Anthropic: create a message, stable and beta). No provider was called. A type that neither table holds is
+**unreadable**, so refused under `unreadable: refuse`.
 
-| Where | Type or member | Proposed treatment |
+| Where | Type or member | Treatment |
 |---|---|---|
 | `responses` input | an item with no `type` and a `role` (the easy form of a message, the common one) | a message. **Without this row an ordinary call is refused** |
 | | an item with no `type` or a null one and an `id` alone | as `item_reference`: `KeptAtProvider` |
@@ -446,7 +476,8 @@ The header `X-Pandokos-Scope` names the scope (16.2: 1 to 128 characters of the 
 - **With a scope**: one read of the vault (`psstore.Read`), detection, then one write if there are new values
   (`psstore.Write`, with the lock of 16.2). A scope that was retired is followed to its successor by the gateway
   itself, as 16.2 allows it to (`psstore.Meta.Successor`, `psstore.RetiredError`): the direct API does not, it
-  answers `scope_retired`. See O-11 for a request that holds a reasoning block.
+  answers `scope_retired`. A request whose scope was followed to a successor and that holds any reasoning block is
+  refused, `content_not_protectable` (O-11).
 - **Without**: a state in memory, empty at the start of the call and dropped at its end (16.2 §11). No vault
   query (PSN-06). Numbers follow the order of appearance.
 
@@ -475,22 +506,23 @@ available.
 
 ### 6.7 How long, how much
 
-**The time of a call is the time of its new text.** The recognizer reads 1,500 to 3,000 characters of prose a
-second and less of JSON and of text full of codes (16.1 §13: 500 to 700). **That is the throughput of new text of
-a recognizer, for all the tenants it serves together**: a pod with one recognizer protects about 2,000 new
-characters a second, whoever sends them. A chat message costs 72 to 134 ms at the 95th percentile; a new document
-of 30,000 characters about 15 s once; a cold conversation of 200,000 characters more than a minute. The design
-and the guide say this figure in these words, and A0 replaces it with what it measures on cold prompts of 50,000
-and 200,000 characters, of prose and of JSON.
+**The time of a call is the time of its new text.** Measured by A0 (§18) on cold prompts, with the recognizer of
+16.1 limited to 2 CPUs: **prose 1,300 to 1,450 new characters a second, JSON of tool results about 1,000**, and as
+low as 600 to 700 on a machine busy with other work. **That is the throughput of new text of a recognizer, for all
+the tenants it serves together**: a pod with one recognizer protects about 1,300 new characters a second, whoever
+sends them. A cold prompt of 50,000 characters takes 35 s of prose and 48 s of JSON; one of 200,000 about
+155 s and 205 s. A chat message alone costs 30 ms at the median and 46 ms at the 95th percentile. The design
+and the guide say this figure in these words.
 
 **How the recognizer is asked.** It takes at most 256 texts, 20,000 characters a text and 60,000 a request
 (`recognizer.Limits`, `recognizer/client.go:60`), and `detect.Pipeline.Recognize` asks once
 (`detect/pipeline.go:66`). A call of the gateway does not fit. So `psgateway`:
 
-- **cuts a text over 20,000 characters** at white space into parts that overlap by 400 characters, and keeps of
+- **cuts a text over 3,000 characters** at white space into parts that overlap by 400 characters, and keeps of
   each part the spans that do not touch a cut unless the next part holds them whole: no name of up to 400
   characters is lost at a cut (T-2064);
-- **asks in batches** within the three limits, one after the other;
+- **asks in batches** within the three limits, one after the other (**a batch holds at most 3,000 characters, O-33**: A0 found
+  that a batch of 60,000 characters takes 35 to 75 s, over `request_timeout` and over the bound of a call);
 - **keeps each answer in memory by text** (64 MiB, `pseudonymization.gateway.recognizer_cache`): key, a keyed
   hash of the text with the digest of the recognizer's model and its parameters, made with a key drawn at start;
   value, the positions and labels, never a character. **The policy is not in the key**: what the recognizer finds
@@ -533,7 +565,9 @@ second time under the lock of the scope when there are new values. §11 is measu
 **One limit for the process towards the recognizer, with a fair share for each tenant.** At most
 `pseudonymization.gateway.recognizer_concurrency` batches are at the recognizer at once (default 2, the cores
 16.1 measured it on). The batches that wait are taken tenant by tenant in turn, so a tenant with a cold document
-of 200,000 characters delays a chat message of another tenant by one batch at most (T-2066).
+of 200,000 characters delays a chat message of another tenant by one batch at most (T-2066). A batch is long:
+with both places held by two cold calls a chat message waited 67 to 81 s with batches of 60,000 characters, and 7
+to 12 s with batches of 6,000 (A0, O-33).
 
 **The bounds of a call.** Each is a refusal, never a call in clear.
 
@@ -613,7 +647,7 @@ and an event with no text is not touched.
 
 ### 6.11 Errors after the first byte
 
-Three things can fail once bytes were written: held text over its bound; an event over 1 MiB; a panic of the
+Three things can fail once bytes were written: held text over its bound; an event over 16 MiB; a panic of the
 restorer. The gateway cannot forward the rest as it came, because text is held. It writes one error event in the
 form of the family (`Adapter.StreamError`, new) and closes:
 
@@ -641,7 +675,7 @@ have a reader.
 design): the member is added to one event that every client reads, **only when there is something to say**.
 
 - `messages`: in `message_delta`.
-- `responses`: in `response.completed`, at the top of the event.
+- `responses`: in `response.completed`, `response.incomplete` or `response.failed`, at the top of the event.
 - `chat.completions`: in **one added chunk with `"choices": []`, written just before `[DONE]`**. Not in the
   chunk that carries the usage: when the caller did not ask for the usage, the gateway asked for it and removes
   that chunk (`family/openai/stream.go:54`-`:61`, the mode `strip`). Not in a chunk with a `finish_reason`:
@@ -911,8 +945,8 @@ provider's stream that is not valid SSE.
 | What | Budget | Measured where |
 |---|---|---|
 | a call of an account without a policy | one query for each account in each `cache.principal_ttl`, none between | T-2028, T-2063 |
-| `Begin`, one chat message, scope known | 150 ms at the 95th percentile (recognizer 72 to 134 ms, vault read and write) | A0, F |
-| `Begin`, history in the cache, one new message | the history costs a hash at the recognizer, and the patterns, terms and known values over all of it (§6.7) | A0, F |
+| `Begin`, one chat message, scope known | 150 ms at the 95th percentile (recognizer 46 ms alone in A0; vault read and write) | A0, F |
+| `Begin`, history in the cache, one new message | the history costs a hash at the recognizer, and the patterns, terms and known values over all of it (§6.7); but **the answer of the turn before comes back restored and is new text**: a turn of 300 characters and an answer of 800 cost 620 to 750 ms at the median in A0 (§18) | A0, F |
 | restoring a stream | under 5% more time to the last byte; X-5: a megabyte of plain text in 0.17 s at the worst piece size | C, F |
 | the audit row | §6.13 | A0 |
 
@@ -941,23 +975,11 @@ provider's stream that is not valid SSE.
 
 ## 13. Open points
 
-**One point waits for the maintainer and is not applied; those raised by part A1 follow it.**
+**One point waits for the maintainer and is not applied. Those raised by parts A1 and B1 are decided.**
 
 | # | Point | State |
 |---|---|---|
 | O-1 | **A reasoning block that can be read.** S-8 says reasoning is never changed. §6.4 keeps that and searches such a block for what is already known, refusing the call when something is found. What remains: a name not known yet leaves in clear inside it. Treating such a block as text would close that, and changes S-8 | **open.** Recommendation: treat a reasoning block with no signature and no encrypted content as text |
-
-Raised by part A1, waiting for an answer before the part that builds it:
-
-| # | Point | Recommendation | Before |
-|---|---|---|---|
-| O-9 | Item and part types of the providers with no row (§6.4) | accept the table; the row of a message with no `type` is needed in any case | B1 |
-| O-10 | The refusals of the module that §6.15 does not map: a policy that cannot be opened or compiled (`policy_unusable`), a busy scope, a stored value that does not open, a tenant at its number of scopes, a value of the recognizer longer than its kind allows, a document that cannot be kept (`json_not_preserved`) | `protection_unavailable` for the first three; `protection_limit`, reason `scope_full`, for the fourth; `content_not_protectable` for the last two | B2 |
-| O-11 | A retired scope followed to its successor renumbers: a reasoning block of the history keeps tokens of the old scope, and `<NAME_2>` may be another person in the successor (the case of D-16) | refuse a request with a reasoning block whose scope was retired (`content_not_protectable`) | B2 |
-| O-12 | `messages` beta: `fallbacks` names other models that the provider may answer with; the gateway never resolved them, so an exempt model can hand a clear request to one that is not exempt | under a policy, a request with `fallbacks` is never `exempt_model`: it is protected | B1 |
-| O-13 | The bound of D-34 applied to each text (§6.7): one very large text is refused under a large policy | accept; the alternative is no bound of work in the gateway, `max_characters` and `protect_timeout` alone | B1 |
-| O-14 | What a readable reasoning block and a metadata header are searched with (§6.4 says known values and checked patterns) | the rules of the policy as they are: its kinds, custom patterns and terms, its allow list | B1 |
-| O-15 | The messages of the five codes (§6.15) | as written | B1 |
 
 Decided:
 
@@ -970,6 +992,48 @@ Decided:
 | O-6 | A caller that writes tokens itself in a request | they are text and come back as written (§6.6) |
 | O-7 | A cache of the recognizer's answers shared by the replicas | not in 16.4: in process only. With r replicas a conversation pays its history once on each. A0 measures it with two |
 | O-8 | `Retry-After` of `protection_unavailable` | 5 s |
+| O-9 | Item and part types of the providers with no row | the table of §6.4 is accepted; opaque members and enumerated words are structure; an unknown type is unreadable |
+| O-10 | Refusals of the module that §6.15 does not map | `protection_unavailable` for a policy that cannot be used, a busy scope, a stored value that does not open; `protection_limit`, reason `scope_full`, for a tenant at its number of scopes; `content_not_protectable` for a value too long and a document that cannot be kept |
+| O-11 | A retired scope followed to its successor, with reasoning blocks | a request whose scope was followed to a successor and that holds any reasoning block is `content_not_protectable`; the guide of the gateway says so |
+| O-12 | `fallbacks` of `messages` beta | a request with `fallbacks` is never exempt for its model. That such a request reaches models the catalogue did not resolve is outside this sprint: recorded for the maintainer |
+| O-13 | The bound of D-34 for each text | accepted, and stated (§6.7) |
+| O-14 | What readable reasoning and metadata headers are searched with | the rules of the policy, without the recognizer |
+| O-15 | The messages of the five codes | as written |
+| O-16 | The names inside `psgateway` | those of the tests of B1: `Store`, `Options`, `New`, `Call` with its `Input`, `Session`, `Text`, `Report`, `Refusal`; `Session.NewText(document, echo)` |
+| O-17 | How a stream restorer tells that a text restorer refused to hold more | a method `Err() error` on `StreamRestorer` |
+| O-18 | How the port is told that other models may answer | a member `Fallbacks` in `family.RequestTexts` and in `ProtectedCall` |
+| O-19 | A request with `fallbacks` of an exempt account | the account stays `exempt_account` |
+| O-20 | Where the tests read the recorded streams from (T-R176 keeps Go code out of `experiments`) | copies in `test/wire/testdata/streams`, as long as the secret scan stays clean |
+| O-21 | T-2036 and `reqState` | part C6 gives the test a way to search it |
+| O-22 | Restoring would not keep a document (two keys become one) | it is written with its tokens, counted as unknown |
+| O-23 | Tokens without brackets in arguments that are cut or broken | read only when the arguments end as a JSON document |
+| O-24 | What the counts of a report count | distinct tokens (§6.13), never one for each place that says them |
+| O-25 | A body that cannot be read for protection (§6.4) | told to `Begin`, refused after the exempt rows, whatever `unreadable` says |
+| O-26 | `embeddings` with anything unreadable | refused, whatever `unreadable` says |
+| O-27 | A single number, and a lowercase member name, that the tables do not hold | forwarded as written: accepted limits (§6.4) |
+| O-28 | `models` and `fallbacks` of the OpenAI family; a `thread` of another type than `new` and `continue` | they set `Fallbacks`; unreadable |
+| O-29 | The name of a participant | searched, never replaced, and the refusal names the member (§6.4). Members that accept any string are replaced |
+| O-30 | How a stream restorer is told the tokens left, and how the gateway numbers the error event | `Report` takes a function, asked when the event is written (a count given before a chunk misses what the chunk restores); `Sequence()` on `StreamRestorer` |
+| O-31 | A `responses` stream that ends with `response.incomplete` or `response.failed` | carries the member of §6.12 as `response.completed` does |
+| O-32 | The bound of an event of a restored stream (§6.10 and §6.11 differed) | 16 MiB |
+| O-33 | The size of a batch towards the recognizer (§6.7), after A0 | at most 3,000 characters, which also cut a longer text: at 60,000 no batch of a long prompt ended within the bound of a call, so no retry went on |
+| O-34 | The metadata of a call that protection refuses | the usage record of a refused call keeps no metadata |
+| O-35 | How the message of a refusal names a member (§6.4) | the fixed message of §6.15 followed by `The member is messages[].name.` |
+| O-36 | The outcome of the usage record for the five codes | `scope_required`, `content_not_protectable` and `protection_limit` are `rejected_policy`; `protection_unavailable` and `restoration_failed` are `internal_error` |
+| O-37 | The figures of a protected call's answer in the usage record | `response_bytes` is what the caller got; an estimate of usage reads the bytes of the provider |
+| O-38 | A scope or marker header given twice | the values are joined with a comma: a doubled scope is then a bad name, `invalid_request` |
+| O-39 | The size at which a text is cut | the size of a batch, 3,000 characters with 200 shared, not the 20,000 of §6.7 |
+| O-40 | How long an answer of the recognizer is remembered | 1 hour at most; the guide says it |
+| O-41 | The order of the turns at the recognizer | the waiting tenant served longest ago, one never served first |
+| O-42 | What the key of a remembered answer holds | tenant, model digest and text: other settings of the same model answer from memory until the age of O-40 |
+| O-43 | `…recognizer.max_request_bytes` under what a batch needs | its minimum is raised to what a batch needs (part C7) |
+| O-44 | `marked` and reasoning | reasoning is neither searched nor refused; metadata and identifiers are still searched, and reasoning still needs a scope |
+| O-45 | Identifiers with signs between names | read also with the signs as spaces: a name written so is refused |
+| O-46 | A value found at one place of a request | replaced in every text of the call, and known to the texts that are searched |
+| O-47 | Restoring without a scope | `normalized`, similar words off: the vault is not read (§6.6) |
+| O-48 | The bound on new values without a scope | none: a long history without a scope is not refused |
+
+The gate of §9 in part C1, the port of §6.1 as built and the analyser below `detect.Pipeline` (§6.7) are confirmed.
 
 ### 13.1 The review of the design (2026-12-24)
 
@@ -1178,6 +1242,63 @@ Against the criterion (stop under 200 rows a second for one tenant, or over 100 
 callers): **not hit** in any run. The lowest for one tenant was 230 rows a second; the highest p95 with 8 callers
 48 ms. §6.13 stands; its figures are these. **Not measured**: a run on the test database (`fsync` off) was
 started and stopped, its figures say less than these.
+
+### A0.2 Cold prompts at the recognizer (2026-12-24): figures; the batches of §6.7 do not work
+
+`experiments/pseudonymization/a0/cold.py` against the image built by 16.1 (its `app` is that of this branch),
+`--cpus 2 --memory 600m`, hardened, on the 4 cores that other agents were using. Every text is made from the
+invented corpus. Texts over 20,000 characters cut at white space with 400 of overlap, batches sent one after the
+other, two places towards the recognizer given to the tenants in turn; a second tenant sends one chat message a
+second meanwhile. `timeout_ms` 120,000, the most of the contract: **with the default `request_timeout` of 10 s
+every batch of these prompts would have timed out**. Three runs; median with lowest and highest; the load before
+each run of the case. The recognizer was never killed.
+
+**A chat message with nothing else:** 30 ms median, 46 ms at the 95th percentile (100 messages, load 2.5).
+
+**Batches of 60,000 characters (§6.7 as designed):**
+
+| Prompt | Time, s | Chars/s | Batches, s each | Retries at 20 s | Chat meanwhile, p95 ms | Load |
+|---|---|---|---|---|---|---|
+| prose 50,000 | 34.6 (34.4–37.1) | 1,444 (1,349–1,453) | 1, 34–37 | **never ends** | 245 (238–317) | 2.3, 2.3, 4.3 |
+| JSON 50,000 | 47.8 (47.8–53.4) | 1,046 (936–1,046) | 1, 48–53 | **never ends** | 323 (319–371) | 2.3, 2.3, 4.7 |
+| prose 200,000 | 155 (140–159) | 1,288 (1,257–1,429) | 4, 35–43 | **never ends** | 305 (260–308) | 2.3, 2.2, 4.8 |
+| JSON 200,000 | 206 (195–280) | 970 (714–1,026) | 4, 29–76 | **never ends** | 360 (352–702) | 2.5, 2.9, 6.4 |
+
+The retries are not run: they follow from the times of the batches (each attempt keeps the batches that ended and
+asks the one in flight again). A batch longer than the bound is asked for ever.
+
+**Batches of 6,000 characters** (not the design: measured to see what a smaller batch gives):
+
+| Prompt | Time, s | Chars/s | Batches, s each | Retries at 20 s | Chat meanwhile, p95 ms | Load |
+|---|---|---|---|---|---|---|
+| prose 50,000 | 52.9 (50.8–53.1) | 945 (942–984) | 10, 2–9 | 2 (2–3) | 467 (414–515) | 2.5, 6.1, 9.0 |
+| JSON 50,000 | 82.4 (47.3–85.1) | 607 (588–1,057) | 12, 2–13 | 4 (2–5) | 543 (315–660) | 3.9, 7.7, 7.8 |
+| prose 200,000 | 213 (151–226) | 941 (884–1,322) | 40, 2–10 | 11 (8–13) | 485 (277–512) | 3.3, 10.9, 7.8 |
+| JSON 200,000 | 300 (210–325) | 668 (615–953) | 50, 2–18 | 17 (12–21) | 764 (376–801) | 5.4, 8.5, 14.7 |
+
+The times are higher than in the first table because the machine was busier (the first run of each case, at loads
+of 2.5 to 5, gives the figures of the first table). Under load a batch of 6,000 characters of JSON still passed
+10 s (18 s at most).
+
+**Two cold calls of one tenant holding both places** (50,000 of prose each), what a chat message of another tenant
+waits: with batches of 60,000 characters 67 to 81 s (one message in each of three runs, load 2.3 to 2.4); with
+batches of 6,000 a p95 of 8.9 to 11.7 s (ten messages a run, load 0.4 to 2.4). With one cold call the second place
+is free and the recognizer itself takes the parts in turn, hence the few hundred ms above.
+
+**A conversation of 30 turns** (a system prompt of 4,000 characters; each turn 300 of the user and 800 of the
+answer, both sent again with the history; loads 2.2 to 2.5):
+
+| | 30 turns, s | Turn, median ms | Turn, p95 ms | Turn 30, ms | Characters asked |
+|---|---|---|---|---|---|
+| one process, cache | 21.3 (20.7–24.4) | 647 (620–744) | 747 (743–1,082) | 650 (601–964) | 36,200 |
+| two in turn, cache | 40.9 (40.8–50.0) | 1,281 (1,247–1,562) | 2,542 (2,413–2,709) | 1,323 (1,240–1,710) | 71,300 |
+| no cache | 394 (376–397) | 14,698 (13,846–15,383) | 23,085 (20,449–23,089) | 23,581 (20,595–23,581) | 607,500 |
+
+So (O-7): without the cache turn 30 is already over the bound of 20 s; with two replicas taken in turn each pays
+the history, twice the characters and twice the time of a turn.
+
+**Not measured**: the vault and the rest of `Begin`; the cache of the product (here a set of hashes); two
+recognizers; batches of other sizes than 60,000 and 6,000.
 
 ### A0.3 The SDKs on modified streams (2026-12-24): pass
 

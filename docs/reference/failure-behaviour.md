@@ -160,8 +160,10 @@ line, and nothing of this page changes. With it ([recognizer guide](../operation
 
 | Part | The caller gets | Kept or lost | Log line | Instrument | Recovers | Test |
 |---|---|---|---|---|---|---|
-| Recognizer: down, unreachable or of another model or contract | Nothing: no call uses it in this release, and it is no part of `/readyz`. Pandokos starts and serves | Nothing | `recognizer unavailable` | `pandokos.recognizer.up` | The next probe, within 30 s: `recognizer available` | `TestRecognizerProbe` |
+| Recognizer: down, unreachable or of another model or contract | A call that needs it is refused (`protection_unavailable` at the gateway, `recognizer_unavailable` at the direct API); the others are served. No part of `/readyz` | What it answered before stays in the memory of the process | `recognizer unavailable` | `pandokos.recognizer.up` | The next probe, within 30 s: `recognizer available` | `TestRecognizerProbe` |
 | Recognizer sidecar of the chart: killed | The pod is not ready while the container is stopped, so it leaves the Service until the restart; the other pods serve | Nothing | `recognizer unavailable` | `pandokos.recognizer.up` | Kubernetes restarts the container; its liveness probe is `/healthz` on 8091, and it has no readiness probe | none: the cluster suite does not run the sidecar |
+| Protected model call: the policy, the vault or the key service does not answer, or 20 s are over | `503 protection_unavailable`, `Retry-After: 5`; nothing is forwarded. An account without a policy is served | What the recognizer answered stays in memory | the request line, with the error code | none | The retry | `TestProtectionThatFails` |
+| Protected model call: the answer cannot be restored or its audit row written | A whole answer: `502 restoration_failed`. A stream: an error event, then the end | A stream: what was delivered stays | `restoration failed`, `restoration not audited` | none | The retry | `TestProtectionThatFails` |
 
 ## 6. The jobs of the worker
 

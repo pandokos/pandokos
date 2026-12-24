@@ -3,6 +3,7 @@ package scope
 // What an answer and its audit row say of a state and of the tokens of texts, beside what the changes report.
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
@@ -84,4 +85,22 @@ func Bare(views []jsontext.View, near func(string) bool) (out []string) {
 		}
 	}
 	return out
+}
+
+// Shown gives what the token of a stored entry is replaced with.
+func (s *State) Shown(ref Ref) (Shown, bool) {
+	e := s.entries[ref]
+	if e == nil {
+		return Shown{}, false
+	}
+	return Shown{Text: e.shown, AsNumber: e.asNumber}, true
+}
+
+// With gives what is looked for by k and by more: what a call learns beside what its scope holds.
+func (k Known) With(more Known) Known {
+	k.Values = append(slices.Clip(k.Values), more.Values...)
+	k.Names = append(slices.Clip(k.Names), more.Names...)
+	slices.Sort(k.Names)
+	k.Names = slices.Compact(k.Names)
+	return k
 }

@@ -1,0 +1,45 @@
+{
+ "model": "claude-haiku-5-5",
+ "protocol": "messages",
+ "case": "json in prose",
+ "request": {
+  "model": "claude-haiku-5-5",
+  "max_tokens": 4000,
+  "system": "Sei l'assistente di uno studio professionale. Leggi la conversazione e rispondi alla richiesta in italiano, in modo breve. I nomi delle persone sono sostituiti da riferimenti: ogni parola di un nome ha il suo, per esempio <NOME_1> <COGNOME_2>. La stessa parola ha sempre lo stesso numero. Quando la persona è nota, il riferimento lo dice: <PERSONA_1:NOME_1 COGNOME_2> è la persona 1, chiamata con quelle parole. Telefoni, e-mail e indirizzi sono sostituiti allo stesso modo, per esempio <TELEFONO_1>, <EMAIL_1>, <INDIRIZZO_1>. Quando nomini una persona o scrivi un suo dato usa i riferimenti, copiati esattamente, anche negli argomenti degli strumenti.",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Studio: Oggi vengono <PERSONA_1:NOME_1 COGNOME_2>, telefono <TELEFONO_1>, mail <EMAIL_1>, e <NOME_3> <COGNOME_4>, telefono <TELEFONO_2>, mail <EMAIL_2>. <PERSONA_1:NOME_1 COGNOME_2> abita in <INDIRIZZO_1>, <NOME_3> <COGNOME_4> in <INDIRIZZO_2>. <PERSONA_3:NOME_5 COGNOME_6> aspetta una conferma al <TELEFONO_3>.\n\nRichiesta: Scrivi una frase di introduzione e poi un blocco JSON con un elenco di oggetti con i campi nome_completo, telefono e mail."
+   }
+  ],
+  "output_config": {
+   "effort": "medium"
+  },
+  "stream": true
+ },
+ "redacted": 1,
+ "values": {
+  "NOME_1": "Salvatore",
+  "COGNOME_2": "Dal Pozzo",
+  "TELEFONO_1": "395 447 6191",
+  "EMAIL_1": "salvatore.dalpozzo1@example.com",
+  "NOME_3": "Michele",
+  "COGNOME_4": "Fontana",
+  "TELEFONO_2": "398 313 5652",
+  "EMAIL_2": "michele.fontana2@example.org",
+  "INDIRIZZO_1": "viale dei Tigli 163, Ancona",
+  "INDIRIZZO_2": "strada statale 16 km 168, Pisa",
+  "NOME_5": "Pasquale",
+  "COGNOME_6": "Moretti",
+  "TELEFONO_3": "398 800 7609"
+ },
+ "blocks": [
+  {
+   "key": 1,
+   "type": "text",
+   "name": null,
+   "joined": "Oggi sono attesi due clienti, e un terzo aspetta conferma telefonica.\n\n```json\n[\n  {\n    \"nome_completo\": \"<PERSONA_1:NOME_1 COGNOME_2>\",\n    \"telefono\": \"<TELEFONO_1>\",\n    \"mail\": \"<EMAIL_1>\"\n  },\n  {\n    \"nome_completo\": \"<NOME_3> <COGNOME_4>\",\n    \"telefono\": \"<TELEFONO_2>\",\n    \"mail\": \"<EMAIL_2>\"\n  },\n  {\n    \"nome_completo\": \"<PERSONA_3:NOME_5 COGNOME_6>\",\n    \"telefono\": \"<TELEFONO_3>\",\n    \"mail\": null\n  }\n]\n```",
+   "pieces": 36
+  }
+ ]
+}
