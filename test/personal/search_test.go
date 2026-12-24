@@ -239,3 +239,27 @@ func TestLargeOutput(t *testing.T) {
 		}
 	}
 }
+
+// T-2086: a value that may be in the outputs a row names is a defect in every other, and a harness that scans as the
+// outputs come does not report it.
+func TestRestrictedValue(t *testing.T) {
+	t.Parallel()
+	name := personal.Value{Kind: "scope name", Text: "s-" + strings.ToLower(personal.For("t", "restricted").Literal)}
+	leak := personal.For("t", "restricted-leak").Value(personal.Email)
+	c := personal.NewCanary()
+	c.Restrict(name, personal.OutColumns)
+	for _, row := range []personal.Output{personal.OutColumns, personal.OutLogs} {
+		c.Collect(row, "bytes", []byte("r-1 "+name.Text+" "+leak.Text))
+		c.Control(row, "r-1")
+		c.Leak(row, leak)
+	}
+	if p := c.Verify(personal.OutColumns); len(p) != 0 {
+		t.Errorf("in its own row: %v", p)
+	}
+	if p := c.Verify(personal.OutLogs); len(p) != 1 {
+		t.Errorf("in another row: %v", p)
+	}
+	if found := c.Find([]byte(name.Text)); len(found) != 0 {
+		t.Errorf("a harness reports %v", found)
+	}
+}

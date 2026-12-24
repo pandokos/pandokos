@@ -37,8 +37,7 @@ var Models = []string{fakeprovider.ModelBasic, fakeprovider.ModelGatedStream, fa
 
 // CommonEnv is what every replica of a test gets after the installation's environment.
 func CommonEnv(extra ...string) []string {
-	return append([]string{
-		"PANDOKOS_LOG_LEVEL=info",
+	return append(append(instance.VerboseEnv(),
 		"PANDOKOS_TOKENS_PRIVATE_HOSTS=localhost",
 		"PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT=10s",
 		"PANDOKOS_TELEMETRY_METRICS_PROMETHEUS=true",
@@ -48,7 +47,7 @@ func CommonEnv(extra ...string) []string {
 		// fail the tests that are not about the store; the tests that are set their own wait after this.
 		"PANDOKOS_LIMITS_STORE_VALKEY_TIMEOUT=1s",
 		"PANDOKOS_EVENTS_WEBHOOK_PRIVATE_HOSTS=localhost",
-	}, extra...)
+	), extra...)
 }
 
 // Boot starts replicas 0, 1 and 2 with the same environment (CommonEnv(extra...)) and makes the catalogue:

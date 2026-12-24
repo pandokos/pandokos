@@ -154,7 +154,8 @@ func (in *installation) serve(extra ...string) *server {
 		}
 	}
 	s := &server{t: t, stdout: &syncBuffer{}, stderr: &syncBuffer{}, exited: make(chan struct{}), inference: freePort(t), admin: freePort(t)}
-	env = append(env, "PANDOKOS_LISTENERS_INFERENCE_ADDRESS="+s.inference, "PANDOKOS_LISTENERS_ADMIN_ADDRESS="+s.admin, "PANDOKOS_LOG_LEVEL=debug")
+	env = append(env, "PANDOKOS_LISTENERS_INFERENCE_ADDRESS="+s.inference, "PANDOKOS_LISTENERS_ADMIN_ADDRESS="+s.admin, "PANDOKOS_LOG_LEVEL=debug",
+		"PANDOKOS_TELEMETRY_TRACES_SAMPLE_RATIO=1")
 	s.env = append(env, extra...)
 	s.cmd = exec.Command(in.bin, "serve")
 	s.cmd.Env = s.env

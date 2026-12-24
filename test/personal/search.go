@@ -358,6 +358,7 @@ type Hit struct {
 type index struct {
 	bit     [1 << 16]bool
 	buckets map[uint16][]needle
+	short   []needle // needles of fewer than four bytes, which only a control can be
 }
 
 type needle struct {
@@ -369,7 +370,8 @@ func hash4(b []byte) uint16 { return uint16(binary.LittleEndian.Uint32(b) * 2654
 
 func (x *index) add(text string, value int) {
 	if len(text) < 4 {
-		panic("personal: a needle of fewer than four bytes")
+		x.short = append(x.short, needle{[]byte(text), value})
+		return
 	}
 	if x.buckets == nil {
 		x.buckets = map[uint16][]needle{}
@@ -380,6 +382,11 @@ func (x *index) add(text string, value int) {
 }
 
 func (x *index) find(b []byte, hit func(value int)) {
+	for _, n := range x.short {
+		if bytes.Contains(b, n.text) {
+			hit(n.value)
+		}
+	}
 	if x.buckets == nil {
 		return
 	}
@@ -445,7 +452,7 @@ func Search(output []byte, values []Value) []Hit {
 				}
 				folded := fold(r.Bytes)
 				whole.find(folded, note)
-				if compact.buckets != nil {
+				if compact.buckets != nil || compact.short != nil {
 					compact.find(lettersAndDigits(folded), note)
 				}
 				if len(seen) == len(values) {
