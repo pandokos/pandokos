@@ -15,21 +15,21 @@ import (
 	"github.com/pandokos/pandokos/test/probe"
 )
 
-// T-1655: the merged list of the binary ends at 43 without a gap and with the probe at 44; 0028 declares
+// T-1655: the merged list of the binary ends at 44 without a gap and with the probe at 45; 0028 declares
 // compatible-from 27; the lint of rolling migrations has no finding; migrations.sum is current.
 func TestMigration0028(t *testing.T) {
 	all, err := module.Migrations(composition.Declared())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 43 || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
+	if len(all) != 44 || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
 		all[30].Name != "event_types" || all[31].Name != "renewing_credentials" ||
 		all[32].Name != "organization_secrets" || all[33].Name != "oauth_applications" || all[34].Name != "connection_lifecycle" ||
 		all[35].Name != "organization_tenants" || all[36].Name != "application_connections" ||
 		all[37].Name != "connection_call_methods" || all[38].Name != "role_names" || all[39].Name != "usage_protection" || all[40].Name != "pseudonymization" ||
-		all[41].Name != "pseudonymization_policies" || all[42].Name != "pseudonymization_gateway" {
+		all[41].Name != "pseudonymization_policies" || all[42].Name != "pseudonymization_gateway" || all[43].Name != "pseudonymization_export" {
 		last := all[len(all)-1]
-		t.Fatalf("%d migrations, the last is %s; want 43, ending with 0041_pseudonymization, 0042_pseudonymization_policies and 0043_pseudonymization_gateway", len(all), last.ID())
+		t.Fatalf("%d migrations, the last is %s; want 44, ending with pseudonymization 0041 to 0044", len(all), last.ID())
 	}
 	for i, m := range all {
 		if m.Version != i+1 {
@@ -52,8 +52,8 @@ func TestMigration0028(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(withProbe) != 44 || withProbe[43].Name != "probe" {
-		t.Errorf("with the probe the list has %d migrations, want 44 ending with the probe", len(withProbe))
+	if len(withProbe) != 45 || withProbe[44].Name != "probe" {
+		t.Errorf("with the probe the list has %d migrations, want 45 ending with the probe", len(withProbe))
 	}
 
 	sum, err := os.ReadFile("migrations.sum")

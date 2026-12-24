@@ -92,7 +92,7 @@ func TestSchema(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(files, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql"}) {
+	if !slices.Equal(files, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql", "0044_pseudonymization_export.sql"}) {
 		t.Fatalf("the module's migrations are %v", files)
 	}
 	d := newDB(t)
