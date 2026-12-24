@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
+	psperm "github.com/pandokos/pandokos/internal/modules/pseudonymization/perm"
 )
 
 // TestTenantExportWithTheVault is T-2082: the binary writes the vault only when asked, in files of their owner
@@ -116,22 +118,14 @@ func TestTenantExportWithTheVault(t *testing.T) {
 	}
 
 	// Without the permission of the values: everything else that the export reads, and no export.
-	var me struct {
-		Items []struct {
-			Name        string   `json:"name"`
-			Permissions []string `json:"permissions"`
-		} `json:"items"`
-	}
-	if err := json.Unmarshal([]byte(p.mustCLI(t, adminFile, "role", "list", "--tenant", tid, "--limit", "100", "-o", "json")), &me); err != nil {
-		t.Fatal(err)
-	}
 	args := []string{"role", "create", "--tenant", tid}
-	for _, r := range me.Items {
-		if r.Name != "tenant-admin" {
+	for _, r := range authz.Roles() {
+		if r.Name != authz.RoleTenantAdmin {
 			continue
 		}
 		for _, perm := range r.Permissions {
-			if perm != "pseudonymization:export" {
+			// A custom role cannot hold identity:read, which every principal of a tenant has.
+			if perm != psperm.Export && perm != authz.IdentityRead {
 				args = append(args, "--permission", perm)
 			}
 		}

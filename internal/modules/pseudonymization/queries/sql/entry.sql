@@ -12,6 +12,17 @@ SELECT e.id, e.kind, e.label, e.number, e.as_number, e.part, e.alias_of
   FROM pandokos.pseudonymization_entry e
  WHERE e.scope_id = sqlc.arg(scope_id);
 
+-- name: ListEntriesAfter :many
+-- A piece of a scope for the export of the vault: the entries after one, in the order of their numbers by kind,
+-- sealed, with what the export says of each.
+SELECT e.id, e.kind, e.label, e.number, e.role, e.as_number, e.part, e.key_version, e.sealed, e.created_at,
+       e.last_used_on
+  FROM pandokos.pseudonymization_entry e
+ WHERE e.scope_id = sqlc.arg(scope_id)
+   AND (e.kind, e.label, e.number) > (sqlc.arg(kind)::text, sqlc.arg(label)::text, sqlc.arg(number)::integer)
+ ORDER BY e.kind, e.label, e.number
+ LIMIT sqlc.arg(page_size)::integer;
+
 -- name: FindTokens :many
 -- The one statement of restore and check: the scope and its entries with the numbers asked for, sealed. A scope with
 -- no such entry answers with one row without an entry. labels are those of the scope's values of the kind "other":

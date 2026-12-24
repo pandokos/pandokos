@@ -115,16 +115,16 @@ func (w *world) many(t testing.TB, scope string, n int) {
 func TestExportVaultValues(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	first, last, other, mail := invented("Zq"), invented("Qv"), invented("Zk"), strings.ToLower(invented("Zm"))+"@example.com"
+	first, last, other, second := invented("Zq"), invented("Qv"), invented("Zk"), invented("Zm")
 	phone := "39" + digits(10)
-	w.rec.people(first+" "+last, other)
+	w.rec.people(first+" "+last, other, second)
 
 	w.must(t, "/scopes/configure", obj{"scope": "kept", "restore": "exact"}, nil)
 	w.register(t, "plain", obj{"id": "person-1", "names": []obj{{"text": first + " " + last}}, "phones": []string{phone}})
-	w.protect(t, "plain", strings.ToUpper(other)+" scrive da "+mail)
-	w.protect(t, "kept", strings.ToUpper(other)+" e "+mail)
+	w.protect(t, "plain", strings.ToUpper(other)+" scrive a "+second)
+	w.protect(t, "kept", strings.ToUpper(other)+" e "+second)
 	w.protect(t, "old", other)
-	w.protect(t, "new", mail)
+	w.protect(t, "new", second)
 	w.retire(t, "old", "new")
 	w.protect(t, "gone", other)
 	w.erase(t, "gone", obj{"all": true})
@@ -194,7 +194,7 @@ func TestExportVaultValues(t *testing.T) {
 	if after := len(w.exportRows(t)); after != before {
 		t.Errorf("a refused export wrote %d rows", after-before)
 	}
-	for _, v := range []string{first, last, mail, phone} {
+	for _, v := range []string{first, last, second, phone} {
 		if strings.Contains(string(r.Body), v) || strings.Contains(w.api.Logs.String(), v) {
 			t.Error("a value is in a refusal or in the log")
 		}

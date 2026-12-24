@@ -18,7 +18,7 @@ import (
 
 var vaultFiles = []string{"pseudonymization_settings.json", "pseudonymization_scopes.ndjson", "pseudonymization_values.ndjson"}
 
-func exportWith(t *testing.T, f *fakeAPI, c *adminapi.Client, dir string, with ...string) (tenantexport.Manifest, error) {
+func exportWith(t *testing.T, _ *fakeAPI, c *adminapi.Client, dir string, with ...string) (tenantexport.Manifest, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

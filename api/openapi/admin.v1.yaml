@@ -6605,6 +6605,34 @@ paths:
         "409": {$ref: '#/components/responses/PseudonymizationConflict'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
+  /v1/tenants/{tenant}/pseudonymization/values/export:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: exportVaultValues
+      tags: [pseudonymization]
+      summary: Read the values of the vault, a line for each token of each scope
+      description: >-
+        The values are in clear. Scope by scope in the order of creation, in pieces of at most 200 tokens: for each
+        piece a row of the audit log names the tokens, and it is committed before a value of the piece is written.
+        No day of use is written. A stream that breaks is not a whole export.
+      x-pandokos-permission: pseudonymization:export
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VaultValuesRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/VaultValuesStream'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/PseudonymizationConflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/PseudonymizationUnavailable'}
   /v1/tenants/{tenant}/pseudonymization/settings:
     parameters:
       - {$ref: '#/components/parameters/Tenant'}
@@ -7886,6 +7914,7 @@ components:
     EventDeadLetterList: {description: One page of dead letters., content: {application/json: {schema: {$ref: '#/components/schemas/EventDeadLetterList'}}}}
     EventDeadLetterReplayed: {description: How many dead letters will be delivered again., content: {application/json: {schema: {$ref: '#/components/schemas/EventDeadLetterReplayed'}}}}
     EventExport: {description: 'The events, oldest first, one CloudEvents document per line.', content: {application/x-ndjson: {schema: {$ref: '#/components/schemas/CloudEvent'}}}}
+    VaultValuesStream: {description: 'The values of the vault, one JSON object per line.', content: {application/x-ndjson: {schema: {$ref: '#/components/schemas/VaultValue'}}}}
     ProtectResponse:
       description: 'The protected texts.'
       content:
@@ -11314,6 +11343,33 @@ components:
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/PseudonymizationPolicy'}}
         next_cursor: {type: string}
+    VaultValuesRequest:
+      type: object
+      additionalProperties: false
+      x-pandokos-values: true
+      properties:
+        scopes: {type: array, minItems: 1, maxItems: 100, items: {$ref: '#/components/schemas/PseudonymizationName'}, description: Only these scopes. Left out means every scope of the tenant.}
+    VaultValue:
+      type: object
+      additionalProperties: false
+      required: [scope_id, scope, token, kind, value]
+      properties:
+        scope_id: {$ref: '#/components/schemas/ID'}
+        scope: {type: string, description: The name of the scope.}
+        token: {type: string, maxLength: 120, description: 'With its brackets. A label is written in English; a token in Italian names the same value. A token of a person holds several words, each a line.'}
+        kind: {type: string}
+        value: {type: string, description: What restore gives for this token alone.}
+        people: {type: array, items: {$ref: '#/components/schemas/VaultValuePerson'}, description: The declared people that hold the value.}
+        created_at: {type: string, format: date-time}
+        last_used_on: {type: string, description: 'The day of the last use, as 2026-01-31.'}
+    VaultValuePerson:
+      type: object
+      additionalProperties: false
+      required: [id, number, active]
+      properties:
+        id: {type: string, description: The identifier the caller gave when it declared the person.}
+        number: {type: integer, description: 'The number of the person in its tokens.'}
+        active: {type: boolean}
     PseudonymizationBinding:
       type: object
       additionalProperties: false

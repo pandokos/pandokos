@@ -935,13 +935,33 @@ type StreamBody struct {
 
 // doStream calls a GET whose success is streamed. A non-200 answer is decoded as a problem.
 func (c *Client) doStream(ctx context.Context, path string, q url.Values, accept string) (*StreamBody, error) {
+	return c.stream(ctx, http.MethodGet, path, q, accept, nil)
+}
+
+// doPostStream is doStream for a POST with a JSON body.
+func (c *Client) doPostStream(ctx context.Context, path string, q url.Values, accept string, body any) (*StreamBody, error) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("adminapi: %w", err)
+	}
+	return c.stream(ctx, http.MethodPost, path, q, accept, raw)
+}
+
+func (c *Client) stream(ctx context.Context, method, path string, q url.Values, accept string, body []byte) (*StreamBody, error) {
 	u := strings.TrimSuffix(c.BaseURL, "/") + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	var send io.Reader
+	if body != nil {
+		send = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, send)
 	if err != nil {
 		return nil, fmt.Errorf("adminapi: %w", err)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", accept)
 	if c.UserAgent != "" {

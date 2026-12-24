@@ -23,6 +23,9 @@ func TestEveryOperationHasACommand(t *testing.T) {
 			exempt[op.ID] = true
 		}
 	}
+	// The values of a vault have no command of their own: tenant-export --with vault reads them into a file that only
+	// its owner reads, and no command prints them.
+	exempt["exportVaultValues"] = true
 	covered := map[string]bool{}
 	words := map[string]bool{}
 	// Sprint 16.3 (section 6.15): binding an account to a policy and exempting it are one operation and two

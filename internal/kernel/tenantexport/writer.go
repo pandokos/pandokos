@@ -133,6 +133,9 @@ func Write(ctx context.Context, c *adminapi.Client, tenant, dir string, opts Opt
 	kinds := slices.Clone(opts.Kinds)
 	slices.SortStableFunc(kinds, func(a, b Kind) int { return a.Order - b.Order })
 	for _, k := range kinds {
+		if k.Option != "" && !slices.Contains(opts.With, k.Option) {
+			continue
+		}
 		f, err := os.OpenFile(filepath.Join(partial, k.File), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the name is a constant of a kind
 		if err != nil {
 			return Manifest{}, fmt.Errorf("tenantexport: %w", err)
