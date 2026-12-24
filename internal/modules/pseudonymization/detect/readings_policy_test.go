@@ -224,11 +224,12 @@ func TestEscapeAsWritten(t *testing.T) {
 	if _, err := p.Recognize(context.Background(), "all", vs); err != nil {
 		t.Fatal(err)
 	}
-	if got := requests(); len(got) != 2 || len(got[0]) != len(vs) || len(got[1]) != 1 || got[1][0] != `due\ntre` {
+	if got := requests(); len(got) != 3 || len(got[0]) != len(vs) || len(got[1]) != 1 || got[1][0] != `due\ntre` ||
+		len(got[2]) != 1 || got[2][0] != "sei\nsette" {
 		t.Errorf("requests: %q", got)
 	}
 	p, requests = recorded(t, false)
-	if _, err := p.Recognize(context.Background(), "all", views(t, "uno", `sei\\nsette`, `quattro\n cinque`)); err != nil {
+	if _, err := p.Recognize(context.Background(), "all", views(t, "uno", `sei\\ sette`, `quattro\n cinque`)); err != nil {
 		t.Fatal(err)
 	}
 	if got := requests(); len(got) != 1 {
@@ -261,7 +262,8 @@ func TestPolicyReadingsInAnyText(t *testing.T) {
 			b.WriteString(pieces[rnd.IntN(len(pieces))])
 		}
 		text := b.String()
-		v := declared(t, canon.Exact)
+		mode := []canon.Mode{canon.Exact, canon.Normalized}[i%2]
+		v := declared(t, mode)
 		vs := views(t, text)
 		found, vs, _ := p.Find(vs, detect.Spans{}, scan(t, p, vs, r), v.state.Known(), near)
 		covered := make([]bool, len(text))
@@ -300,8 +302,19 @@ func TestPolicyReadingsInAnyText(t *testing.T) {
 				}
 			}
 		}
+		// A declared value gets no new entry, however the text writes it.
+		_, plan, _, err := v.state.Protect([]scope.Text{{View: vs[0]}}, found)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range plan.Entries {
+			if slices.ContainsFunc(declaredValues, func(d string) bool { return strings.EqualFold(d, e.Shown) }) {
+				t.Fatalf("text %d %q: a new entry for a declared value", i, text)
+			}
+		}
 		out, back := protectUnder(t, p, r, v, text)
-		if back != text && (!holds || jsontext.Unescape(back) != jsontext.Unescape(text)) {
+		// A scope that restores normalized gives a value as its entry has it.
+		if mode == canon.Exact && back != text && (!holds || jsontext.Unescape(back) != jsontext.Unescape(text)) {
 			t.Fatalf("text %d %q: protected %q restores as %q", i, text, out, back)
 		}
 	}
@@ -325,5 +338,128 @@ func TestBackslashesCostUnderAPolicy(t *testing.T) {
 	}
 	if back != text {
 		t.Error("the text does not restore")
+	}
+}
+
+// holdingPerson is a scope where one person was registered.
+func holdingPerson(t *testing.T, mode canon.Mode, person scope.Person) *vault {
+	t.Helper()
+	v := newVault()
+	v.state.Options.Restore = mode
+	plan, _, err := v.state.Register([]scope.Person{person})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.apply(plan)
+	return v
+}
+
+// TestKnownWinsAfterAnEscape: where the decoded reading has a value that the scope holds right after the letter of
+// an escape, and what the text as written has is that letter and the value, the value keeps its token.
+func TestKnownWinsAfterAnEscape(t *testing.T) {
+	r := ruled(t, append(append([]canon.Kind{}, sixKinds...), named...), custom("CODE", "nx-[0-9]{4}"))
+	held := scope.Person{ID: "one", Names: []scope.Name{{Text: "Mario Rossi"}}, Emails: []string{"mario@example.com"},
+		Others: []scope.Value{{Label: "REF", Text: "x-1234"}}}
+	for _, c := range []struct {
+		what, text, want string
+		marks            []marked
+	}{
+		{"an address", `riga\nmario@example.com`, `riga\n<EMAIL_1>`, nil},
+		{"an address of a document", `{"log":"riga\\nmario@example.com"}`, `riga\\n<EMAIL_1>`, nil},
+		{"a custom pattern", `u\nx-1234`, `u\n<REF_1>`, nil},
+		{"a custom pattern of a document", `{"m":"u\\nx-1234"}`, `u\\n<REF_1>`, nil},
+		{"the recognizer", `riga\nMario, 4`, `riga\n<NAME_`, []marked{person("nMario")}},
+		{"the recognizer in a document", `{"m":"riga\\nMario, 4"}`, `riga\\n<NAME_`, []marked{person("nMario")}},
+	} {
+		for _, mode := range []canon.Mode{canon.Exact, canon.Normalized} {
+			p, _ := recorded(t, false, c.marks...)
+			v := holdingPerson(t, mode, held)
+			out, back := protectUnder(t, p, r, v, c.text)
+			if !strings.Contains(out, c.want) {
+				t.Errorf("%s, mode %d: protected as %s", c.what, mode, out)
+			}
+			if back != c.text {
+				t.Errorf("%s, mode %d: restored %q", c.what, mode, back)
+			}
+		}
+	}
+	// What the scope does not hold is taken with the letter, as either reading may be right.
+	p := &detect.Pipeline{Lists: names.Load()}
+	out, _ := protectUnder(t, p, r, holdingPerson(t, canon.Exact, held), `riga\nada@example.com`)
+	if !strings.HasPrefix(out, `riga\<EMAIL_`) {
+		t.Errorf("an unknown address: %s", out)
+	}
+}
+
+// TestEscapeInDocuments: a string that once decoded still has an escape directly before a letter is read by the
+// recognizer once more decoded too.
+func TestEscapeInDocuments(t *testing.T) {
+	r := ruled(t, named)
+	for _, c := range []struct {
+		what, text, again, kept string
+		clear                   []string
+		marks                   []marked
+	}{
+		{"a new line", `{"m":"riga\\nMario Rossi"}`, "{\"m\":\"riga\nMario Rossi\"}", `riga\\n<`,
+			[]string{"Mario", "Rossi"}, []marked{person("nMario Rossi"), person("Mario Rossi")}},
+		{"a path", `{"p":"c:\\users\\roberto"}`, "{\"p\":\"c:\\users\roberto\"}", `c:\\users\\<`, []string{"oberto"}, nil},
+		{"an account", `{"u":"corp\\nicola"}`, "{\"u\":\"corp\nicola\"}", `corp\\<`, []string{"icola"},
+			[]marked{person("nicola")}},
+		{"escaped twice", `log={\"m\":\"riga\\nMario, 4\"}`, "log={\"m\":\"riga\nMario, 4\"}", `riga\\n<`,
+			[]string{"Mario"}, []marked{person("nMario"), person("Mario")}},
+		{"only the other reading", `{"m":"a\\tZzyzx, 4"}`, "{\"m\":\"a\tZzyzx, 4\"}", `a\\t<`, []string{"Zzyzx"},
+			[]marked{person("Zzyzx")}},
+	} {
+		for _, mode := range []canon.Mode{canon.Exact, canon.Normalized} {
+			p, requests := recorded(t, false, c.marks...)
+			v := newVault()
+			v.state.Options.Restore = mode
+			out, _ := protectUnder(t, p, r, v, c.text)
+			for _, s := range c.clear {
+				if strings.Contains(out, s) {
+					t.Errorf("%s: a value is left in clear: %s", c.what, out)
+				}
+			}
+			if !strings.Contains(out, c.kept) {
+				t.Errorf("%s: %q is not in %s", c.what, c.kept, out)
+			}
+			got := requests()
+			if last := got[len(got)-1]; len(got) < 2 || len(last) != 1 || last[0] != c.again {
+				t.Errorf("%s: requests %q", c.what, got)
+			}
+		}
+	}
+}
+
+// TestScanWorkBound: the expressions of a policy run over at most MaxWork instructions times characters, those of
+// every reading counted; a call over it is refused.
+func TestScanWorkBound(t *testing.T) {
+	if detect.MaxWork != policy.MaxPolicyInstructions*90000 {
+		t.Fatalf("MaxWork is %d", detect.MaxWork)
+	}
+	p := &detect.Pipeline{Lists: names.Load()}
+	r := slowest(t)
+	// Three readings: as written, decoded and once more decoded.
+	three := func(n int) string { return strings.Repeat("a", n) + `\\n` }
+	for _, c := range []struct {
+		what    string
+		text    string
+		refused bool
+	}{
+		{"one reading, the most characters of a call", strings.Repeat("a", 60000), false},
+		{"three readings within the bound", three(detect.MaxWork/r.Instructions/3 - 10), false},
+		{"three readings over it", three(detect.MaxWork/r.Instructions/3 + 10), true},
+		{"a string of a document, twice over", `{"m":"` + strings.Repeat("a", 50000) + `\\n"}`, true},
+	} {
+		_, err := p.Scan(views(t, c.text), r)
+		if c.refused != errors.Is(err, detect.ErrTooMuch) || !c.refused && err != nil {
+			t.Errorf("%s: %v", c.what, err)
+		}
+	}
+	// With no expression there is nothing to bound, and a small policy is never refused.
+	for _, r := range []*policy.Compiled{ruled(t, sixKinds), ruled(t, sixKinds, custom("CODE", "nx-[0-9]{4}"))} {
+		if _, err := p.Scan(views(t, three(59000)), r); err != nil {
+			t.Errorf("%d instructions: %v", r.Instructions, err)
+		}
 	}
 }

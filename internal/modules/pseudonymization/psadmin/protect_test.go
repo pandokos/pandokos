@@ -3,7 +3,9 @@ package psadmin
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -136,5 +138,15 @@ func TestAnExpressionThatDoesNotCompile(t *testing.T) {
 	if !strings.Contains(logs.String(), `"cause":"expression"`) || !strings.Contains(logs.String(), "pseudonymization policy unusable") ||
 		strings.Contains(logs.String()+err.Error(), "zanzibar") || f.writes != 0 {
 		t.Errorf("the log: %s", logs.String())
+	}
+}
+
+// A call that the expressions of its policy would take too long over is refused as one with texts too long.
+func TestTooMuchToScan(t *testing.T) {
+	t.Parallel()
+	var refused *adminapi.RequestError
+	if err := problemOf(detect.ErrTooMuch); !errors.As(err, &refused) || refused.Status != http.StatusBadRequest ||
+		refused.Code != adminapi.ProblemCodeInvalidRequest || len(refused.Fields) != 1 || refused.Fields[0].Field != "texts" {
+		t.Errorf("%v", err)
 	}
 }
