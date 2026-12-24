@@ -25,6 +25,10 @@ func TestEveryOperationHasACommand(t *testing.T) {
 	}
 	covered := map[string]bool{}
 	words := map[string]bool{}
+	// Sprint 16.3 (section 6.15): binding an account to a policy and exempting it are one operation and two
+	// commands, so that "exempt" is never a flag of a bind.
+	second := map[string]string{"pseudonymization account exempt": "setAccountPolicy"}
+	seconds := 0
 	for _, c := range commands {
 		if c.operation == "" || len(c.words) == 0 || c.run == nil {
 			t.Errorf("incomplete command %+v", c)
@@ -33,7 +37,9 @@ func TestEveryOperationHasACommand(t *testing.T) {
 		if !ops[c.operation] {
 			t.Errorf("the command %q names %q, which is not an operation", strings.Join(c.words, " "), c.operation)
 		}
-		if covered[c.operation] {
+		if second[strings.Join(c.words, " ")] == c.operation {
+			seconds++
+		} else if covered[c.operation] {
 			t.Errorf("operation %s has two commands", c.operation)
 		}
 		covered[c.operation] = true
@@ -59,7 +65,7 @@ func TestEveryOperationHasACommand(t *testing.T) {
 	if len(missing) > 0 {
 		t.Errorf("operations without a command: %v", missing)
 	}
-	if len(commands)+len(alsoServes) != len(adminapi.Operations)-len(exempt) {
+	if len(commands)-seconds+len(alsoServes) != len(adminapi.Operations)-len(exempt) {
 		t.Errorf("%d commands for %d operations, %d of them exempt", len(commands), len(adminapi.Operations), len(exempt))
 	}
 }

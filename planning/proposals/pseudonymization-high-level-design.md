@@ -453,6 +453,8 @@ value and can uncover more than intended. A token already present in the text is
 
 Made precise by the design of sprint 16.2 (2026-12-23): a finding that contains a known value takes it whole (an address found around a known word is one address), and the reverse; only when two overlap and neither contains the other does the earlier stage win, and what remains of the later one is replaced in that text and never searched for in later texts.
 
+Made precise by the design of sprint 16.3 (2026-12-24): containment holds between any two stages; and "exact whole values" of the allow list means that a value wholly inside an allowed occurrence is left in clear, and that an allow value never uncovers a part of a value.
+
 The size of stage 1 is bounded because it works inside a scope. Stages 1 to 3 are Go code in the binary and
 work without the recognizer: an installation with one container and PostgreSQL stays complete.
 

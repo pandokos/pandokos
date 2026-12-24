@@ -356,6 +356,22 @@ func TestOptionalMembersGenerated(t *testing.T) {
 	}
 }
 
+// TestEmptyArraySent: an optional array whose empty value says something else than its absence keeps that value in a
+// client's body, which leaves out a nil slice alone.
+func TestEmptyArraySent(t *testing.T) {
+	schemas := strings.Replace(thingSchemas, "rates:\n          type: array\n", "rates:\n          type: array\n          x-pandokos-empty-sent: true\n", 1)
+	if schemas == thingSchemas {
+		t.Fatal("the schemas have no array of rates")
+	}
+	src, err := generate(writeSpec(t, withSchemas(t, schemas)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile("Rates +\\[\\]Rate +`json:\"rates,omitzero\"`").Match(src) {
+		t.Error("the array is left out of a body when it is empty")
+	}
+}
+
 // TestUpdateSchemaRefusals is part of T-384: a null-able member stays Nullable, and a schema used
 // as a PATCH body and elsewhere is refused (the cases of T-211 name the other refusals).
 func TestUpdateSchemaRefusals(t *testing.T) {

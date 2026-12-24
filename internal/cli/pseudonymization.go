@@ -17,24 +17,33 @@ func init() { commands = append(commands, pseudonymizationCommands...) }
 // maxRequestDocument is the largest body that the administration API reads.
 const maxRequestDocument = 1 << 20
 
-// requestDocument reads the body of a request from a file, or from standard input with "-". What is refused is
-// never quoted: the document holds personal values, and so may the names of its members.
-func requestDocument(path string, body any) error {
+// readLimited reads a document of a request from a file, or from standard input with "-".
+func readLimited(path string) ([]byte, error) {
 	var r io.Reader = os.Stdin
 	if path != "-" {
 		f, err := os.Open(path) //nolint:gosec // the path is a flag of the operator
 		if err != nil {
-			return fmt.Errorf("cannot read the document: %w", err)
+			return nil, fmt.Errorf("cannot read the document: %w", err)
 		}
 		defer f.Close()
 		r = f
 	}
 	data, err := io.ReadAll(io.LimitReader(r, maxRequestDocument+1))
 	if err != nil {
-		return fmt.Errorf("cannot read the document: %w", err)
+		return nil, fmt.Errorf("cannot read the document: %w", err)
 	}
 	if len(data) > maxRequestDocument {
-		return usagef("the document is larger than %d bytes", maxRequestDocument)
+		return nil, usagef("the document is larger than %d bytes", maxRequestDocument)
+	}
+	return data, nil
+}
+
+// requestDocument reads the JSON body of a request. What is refused is never quoted: the document holds personal
+// values, and so may the names of its members.
+func requestDocument(path string, body any) error {
+	data, err := readLimited(path)
+	if err != nil {
+		return err
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()

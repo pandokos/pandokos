@@ -1,9 +1,13 @@
 package repo
 
 import (
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -387,5 +391,74 @@ func TestNoOperationDeletesAnAccount(t *testing.T) {
 	}
 	if seen == 0 {
 		t.Error("no operation on a service account of a tenant was found: the paths moved")
+	}
+}
+
+// TestPseudonymizationPolicyDocumentsAreWritten is T-R185: ADR 0104, its place in the index and its links, and in the
+// guide every limit and code of the policies, what weakens and the measured figures.
+func TestPseudonymizationPolicyDocumentsAreWritten(t *testing.T) {
+	adr := func(number string) string {
+		t.Helper()
+		found, err := filepath.Glob(filepath.Join(root(t), "docs", "adr", number+"-*.md"))
+		if err != nil || len(found) != 1 {
+			t.Errorf("docs/adr has %d records %s", len(found), number)
+			return ""
+		}
+		return filepath.Base(found[0])
+	}
+	if record := adr("0104"); record != "" {
+		if !strings.Contains(read(t, "docs/adr/README.md"), record) {
+			t.Error("the index has no ADR 0104")
+		}
+		for _, from := range []string{"0102", "0103"} {
+			if name := adr(from); name != "" && !strings.Contains(read(t, "docs/adr/"+name), record) {
+				t.Errorf("ADR %s does not link ADR 0104", from)
+			}
+		}
+		mentionsAll(t, "ADR 0104", read(t, "docs/adr/"+record), "Status: proposed", "O-8")
+	}
+	const where = "docs/operations/pseudonymization.md"
+	guide := strings.ReplaceAll(read(t, where), ",", "")
+	mentionsAll(t, where, guide,
+		// The limits and the codes of section 6.16.
+		"50 policies", "20 patterns", "400 instructions", "200 instructions", "64 characters", "2000 term values", "20 lists",
+		"200 allow values", "50 exempt models", "2 to 16 capital letters", "1048576", "policy_limit_reached", "invalid_request",
+		"request_too_large", "weakening_refused", "policy_in_use", "policy_unusable",
+		// The words of section 6.5.
+		"`removed`", "`kinds`", "`patterns`", "`terms`", "`allow`", "`ordinary_words`", "`unreadable`", "`exempt_models`",
+		"`content_unknown`",
+		// The permissions.
+		"pseudonymization_policy:read", "pseudonymization_policy:write", "pseudonymization_policy:weaken",
+		// The figures of section 10.
+		"2000 of 2000", "0.99808", "78 of 3000", "300 of 300",
+		// What section 7 and the open points leave to the reader.
+		"address needs name", "seven", "O-8", "keys of", "birth")
+}
+
+// TestPseudonymizationCorpusOfTheTests is T-R186: the parts of the corpus that the tests measure against are in the
+// product's test data, and their content is what this digest states.
+func TestPseudonymizationCorpusOfTheTests(t *testing.T) {
+	for name, want := range map[string]string{
+		"structured-measure":  "33afbaa909517facc58f7d20b1f5b1af0e44a6997b642095e39f82cf0b41e46d",
+		"structured-negative": "911fbecb627cfd72222fd97d732e196f85eb83e26138c008edd5e6a46c8cdade",
+		"structured-mistyped": "024331f62d52150286629d0f3e1e974eb75e2ac4dc5757aff8e4f1da2082fbc9",
+	} {
+		f, err := os.Open(filepath.Join(root(t), "internal", "modules", "pseudonymization", "detect", "testdata", name+".jsonl.gz"))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		z, err := gzip.NewReader(f)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		h := sha256.New()
+		if _, err := io.Copy(h, z); err != nil { //nolint:gosec // a file of the repository
+			t.Fatalf("%s: %v", name, err)
+		}
+		_ = f.Close()
+		if got := hex.EncodeToString(h.Sum(nil)); got != want {
+			t.Errorf("%s: SHA-256 %s", name, got)
+		}
 	}
 }

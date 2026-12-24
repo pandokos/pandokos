@@ -15,8 +15,9 @@ is built, and nothing of it was tested.
   stays in clear.
 - **Only the direct API uses it.** Pandokos asks the recognizer for its description (`GET /v1/info`) at start and
   every 30 s, and sends it the texts of `protect` calls of the [pseudonymization guide](pseudonymization.md). No text
-  of a model call is sent to it. Policies and the gateway's part come with later sprints of the module
-  `pseudonymization`.
+  of a model call is sent to it. Under a [policy](pseudonymization.md#14-policies) it is asked only if
+  the policy protects names; a policy without names does not need it. The gateway's part comes with a later sprint of
+  the module `pseudonymization`.
 - Without `pseudonymization.recognizer.address` there is no client, no probe, no metric and no log line, and the
   installation is as it was.
 - It is **not part of readiness**: a recognizer that is down does not stop Pandokos or take it out of service.

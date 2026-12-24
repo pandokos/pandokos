@@ -65,6 +65,7 @@ const (
 	namePseudonymizationTokens   = "pandokos.pseudonymization.tokens" //nolint:gosec // the name of an instrument
 	namePseudonymizationLockWait = "pandokos.pseudonymization.lock.wait"
 	namePseudonymizationRetained = "pandokos.pseudonymization.retention.entries"
+	namePseudonymizationFindings = "pandokos.pseudonymization.findings"
 )
 
 // Attribute lists shared by several instruments.
@@ -203,6 +204,7 @@ var catalogue = []InstrumentSpec{
 	spec(namePseudonymizationTokens, "C", "{token}", "Tokens of the texts given to restore, by what was found of them.", AttrPseudonymizationToken),
 	spec(namePseudonymizationLockWait, "H", "s", "The wait of a transaction for the lock of a scope of pseudonymization."),
 	spec(namePseudonymizationRetained, "C", "{entry}", "Entries of the vault of pseudonymization removed because no call used them."),
+	spec(namePseudonymizationFindings, "C", "{finding}", "What the stages of protect found in the calls that succeeded, what an allow list left and the ordinary words left, by stage.", AttrPseudonymizationStage),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.

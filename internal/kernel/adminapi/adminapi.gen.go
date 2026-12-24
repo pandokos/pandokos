@@ -8407,7 +8407,7 @@ type PseudonymizationPolicyRequest struct {
 	Description string `json:"description,omitempty"`
 	Default     bool   `json:"default,omitempty"`
 	// Left out means all of them; an empty list means none. address needs name.
-	Kinds         []PseudonymizationPolicyKind  `json:"kinds,omitempty"`
+	Kinds         []PseudonymizationPolicyKind  `json:"kinds,omitzero"`
 	OrdinaryWords PseudonymizationOrdinaryWords `json:"ordinary_words,omitempty"`
 	Labels        PseudonymizationLabels        `json:"labels,omitempty"`
 	Unreadable    PseudonymizationUnreadable    `json:"unreadable,omitempty"`

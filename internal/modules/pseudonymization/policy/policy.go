@@ -135,3 +135,17 @@ func (p *Policy) Exempts(provider, model string) bool {
 	// The name of a model may hold a slash, that of a provider none.
 	return !strings.Contains(provider, "/") && slices.Contains(p.ExemptModels, provider+"/"+model)
 }
+
+// SetWritten gives a policy its kinds and the language of its labels as a request or a document writes them. Kinds
+// left out, a nil slice, stay nil: all of them; an empty one stays empty: none.
+func (p *Policy) SetWritten(kinds []string, labels string) {
+	p.Labels = token.Language(labels)
+	p.Kinds = nil
+	if kinds == nil {
+		return
+	}
+	p.Kinds = make([]canon.Kind, len(kinds))
+	for i, k := range kinds {
+		p.Kinds[i] = canon.Kind(k)
+	}
+}

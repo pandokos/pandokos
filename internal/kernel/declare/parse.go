@@ -176,6 +176,26 @@ func (d *Declarer) Parse(data []byte) (*Document, error) {
 	return doc, nil
 }
 
+// DecodeOne decodes the one YAML document of data, of which JSON is a form, into v: known members only, without
+// anchors or aliases. It is for a command that reads one resource in the shape in which a document writes it. The
+// error may quote the document: a caller whose document holds values does not pass it on.
+func DecodeOne(data []byte, v any) error {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	var root, extra yaml.Node
+	if err := dec.Decode(&root); err != nil {
+		return err
+	}
+	if err := checkNode(&root); err != nil {
+		return err
+	}
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return Invalidf("a file holds one document")
+	}
+	dec = yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	return dec.Decode(v)
+}
+
 // errLine is the line a message of the decoder starts with ("line 4: ..."), 0 when it has none.
 func errLine(msg string) int {
 	var n int
