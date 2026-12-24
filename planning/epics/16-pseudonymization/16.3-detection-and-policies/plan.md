@@ -75,7 +75,7 @@ the corpus.
    that exist; a negative line has `"category"` and no entity. One function for each kind, reusing `tax_code`,
    `iban` and `phone` of `generate.py:26-51`. New: `email`, on the reserved domains `example.com`, `example.org`
    and `example.net` only; `card`, a Luhn digit computed on a prefix that the README names as published for
-   tests, lengths 13 to 19; `vat`, seven digits from the whole range, an office code of §6.7 and the check digit,
+   tests, lengths 13 to 19; `vat`, seven digits of which the first is from 2 to 7, an office code of §6.7 and the check digit,
    **never beside the name of a firm or a person**. The seeds, the shares and the two sets of sentences and key
    names are those of §10; the second set is written in the same commit as the first and used only by the measure
    parts. A value is written as a JSON number only where §10 allows it. The ten categories of negative texts,
@@ -291,7 +291,7 @@ func Find(text string, start, end int, kinds Kinds) []Match
 func TaxCodeChecked(key string) bool
 func IBANChecked(key string) bool
 func CardChecked(key string) bool
-func VATChecked(key string) bool
+func VATChecked(key string) bool // does not look at the first digit (sprint.md §10): a unit test gives it all ten
 ```
 
 - **One table `checks`**, a row for each kind: its shape, its check, and `decides bool`, which says that a value

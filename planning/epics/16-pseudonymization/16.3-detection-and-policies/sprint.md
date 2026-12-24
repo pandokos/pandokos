@@ -871,13 +871,12 @@ already use so that a value can belong to nobody: tax codes of the town `A000`, 
 addresses on the reserved `example` domains, mobile prefixes not in use, for cards the ranges that the networks
 publish for tests. The README of the experiments states each.
 
-**VAT numbers have no such range, and the README says so.** The seven digits of the number are drawn from the whole
-range, so that about nine in ten do not start with `0`; then an office code of §6.7 and the right check digit. A
-number drawn so can be the number of a real firm: some millions are in use among about a billion that pass the
-rule, so about one draw in a hundred by a rough count that was not verified. What guards it: the VAT number of a
-firm is in public registers; the generator never writes the name of a firm or of a person in the text of a VAT
-number; and the sentences name nobody. The first text drew them all below `0001000`, which is why they all looked
-like phones.
+**VAT numbers are drawn with a first digit from 2 to 7.** As far as is known, the numbers in use begin with 0 or 1, and
+the eleven-digit tax codes of bodies without a VAT number with 8 or 9, so a number from 2 to 7 is of nobody; the README
+says that this is an observation and not a rule of the tax office. The rule of `pattern` must not look at the first digit,
+or the measure would say nothing of real numbers: a unit test takes one body of digits, gives it each first digit from 0 to
+9 with the right check digit, and wants the same answer. As a second guard, the generator never writes the name of a firm
+or of a person in the text of a VAT number.
 
 | Part | Seed | Holds | Used for |
 |---|---|---|---|
