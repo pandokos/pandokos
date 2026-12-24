@@ -126,11 +126,17 @@ func TestNoBurstOfSomeSeconds(t *testing.T) {
 	}
 }
 
+// limited is an answer of a limit to a call that starts now, after every hold.
+func limited(p *Pacer, status int, h http.Header) error {
+	s := p.Acquire(1, 1)
+	p.Done(s, 0, 0)
+	return p.Limited(s, status, h)
+}
+
 func TestALimitHoldsTheWholeProvider(t *testing.T) {
 	clock := &VirtualClock{now: epoch}
 	p := NewPacer(Limits{Requests: 600}, clock, noJitter)
-	p.Done(p.Acquire(1, 1), 1, 1)
-	if err := p.Limited(429, header("Retry-After", "30")); err != nil {
+	if err := limited(p, 429, header("Retry-After", "30")); err != nil {
 		t.Fatal(err)
 	}
 	before := clock.Now()
@@ -143,12 +149,13 @@ func TestALimitHoldsTheWholeProvider(t *testing.T) {
 		var waits []time.Duration
 		c := &VirtualClock{now: epoch}
 		q := NewPacer(Limits{Requests: 600000}, c, func() float64 { return jitter })
+		s := q.Acquire(1, 1)
 		for range 3 {
-			if err := q.Limited(529, http.Header{}); err != nil {
+			if err := q.Limited(s, 529, http.Header{}); err != nil {
 				t.Fatal(err)
 			}
 			at := c.Now()
-			q.Done(q.Acquire(1, 1), 0, 0)
+			s = q.Acquire(1, 1)
 			waits = append(waits, c.Now().Sub(at).Round(time.Second))
 		}
 		want := map[string][]time.Duration{"none": {5 * time.Second, 10 * time.Second, 20 * time.Second},
@@ -159,26 +166,85 @@ func TestALimitHoldsTheWholeProvider(t *testing.T) {
 				break
 			}
 		}
-		if err := q.Limited(429, http.Header{}); !errors.Is(err, errTooManyLimits) {
+		if err := q.Limited(s, 429, http.Header{}); !errors.Is(err, errTooManyLimits) {
 			t.Errorf("the fourth in a row: %v", err)
 		}
 		if limited, overloaded := q.Seen(); limited != 1 || overloaded != 3 {
 			t.Errorf("%d limited, %d overloaded", limited, overloaded)
 		}
 	}
-	// An answer in between starts the count again.
-	q := NewPacer(Limits{}, &VirtualClock{now: epoch}, noJitter)
-	for range 10 {
-		if err := q.Limited(429, header("Retry-After", "1")); err != nil {
+	// A wait of an hour and "do not retry" stop at once.
+	for name, h := range map[string]http.Header{"long": header("Retry-After", "3600"), "told not to": header("X-Should-Retry", "false")} {
+		if err := limited(NewPacer(Limits{}, &VirtualClock{now: epoch}, noJitter), 429, h); err == nil {
+			t.Errorf("%s: goes on", name)
+		}
+	}
+}
+
+// A limit, an answer, a limit, an answer does not go on for ever: each halves the pace, and the tenth of a run
+// stops the provider.
+func TestTheLimitsOfARunHaveABound(t *testing.T) {
+	p := NewPacer(Limits{Requests: 1000, Input: 500000, Output: 100000}, &VirtualClock{now: epoch}, noJitter)
+	for i := range 9 {
+		if err := limited(p, 429, header("Retry-After", "1")); err != nil {
+			t.Fatalf("limit %d: %v", i+1, err)
+		}
+		if i == 0 && p.Limits() != (Limits{Requests: 500, Input: 250000, Output: 50000}) {
+			t.Errorf("after one limit: %+v", p.Limits())
+		}
+		p.Served()
+	}
+	if err := limited(p, 429, header("Retry-After", "1")); !errors.Is(err, errTooManyLimits) {
+		t.Errorf("the tenth: %v", err)
+	}
+	// The pace stays one that lets a call through: a request a minute and the room of one call.
+	if got := p.Limits(); got != (Limits{Requests: 1, Input: 10000, Output: outputLimit}) {
+		t.Errorf("after ten limits: %+v", got)
+	}
+	// An overload says nothing of the pace.
+	q := NewPacer(Limits{Requests: 1000}, &VirtualClock{now: epoch}, noJitter)
+	for range 20 {
+		if err := limited(q, 529, header("Retry-After", "1")); err != nil {
 			t.Fatal(err)
 		}
 		q.Served()
 	}
-	// A wait of an hour and "do not retry" stop at once.
-	for name, h := range map[string]http.Header{"long": header("Retry-After", "3600"), "told not to": header("X-Should-Retry", "false")} {
-		if err := NewPacer(Limits{}, &VirtualClock{now: epoch}, noJitter).Limited(429, h); err == nil {
-			t.Errorf("%s: goes on", name)
+	if q.Limits().Requests != 1000 {
+		t.Errorf("after overloads: %+v", q.Limits())
+	}
+}
+
+// The limits that answer the calls under way at one moment are one: they neither stop the run nor halve the pace
+// more than once.
+func TestLimitsOfOneMomentCountOnce(t *testing.T) {
+	clock := &VirtualClock{now: epoch}
+	p := NewPacer(Limits{Requests: 1000, Input: 500000, Output: 100000}, clock, noJitter)
+	var under []*Slot
+	for range 4 {
+		under = append(under, p.Acquire(1000, 4000))
+	}
+	for i, s := range under {
+		clock.Sleep(10 * time.Millisecond)
+		p.Done(s, 0, 0)
+		if err := p.Limited(s, 429, header("Retry-After", "20")); err != nil {
+			t.Fatalf("answer %d: %v", i+1, err)
 		}
+	}
+	last := clock.Now()
+	if got := p.Limits(); got != (Limits{Requests: 500, Input: 250000, Output: 50000}) {
+		t.Errorf("halved more than once: %+v", got)
+	}
+	// Each of them is still seen and obeyed: the wait is the one of the last answer.
+	if limited, _ := p.Seen(); limited != 4 {
+		t.Errorf("%d seen", limited)
+	}
+	s := p.Acquire(1, 1)
+	if waited := clock.Now().Sub(last); waited < 20*time.Second {
+		t.Errorf("the next call waited %v", waited)
+	}
+	// A call that started after the hold is a new one.
+	if err := p.Limited(s, 429, header("Retry-After", "20")); err != nil || p.Limits().Requests != 250 {
+		t.Errorf("%v %+v", err, p.Limits())
 	}
 }
 
@@ -202,11 +268,11 @@ func TestThePaceSlowsBeforeTheLimit(t *testing.T) {
 			t.Errorf("%s: %d limited", name, limited)
 		}
 	}
-	// A provider that allows less than the pace lowers it, to four fifths of what it says; more does not raise it.
+	// A provider that allows less than the pace lowers it, to a quarter of what it says; more does not raise it.
 	p := NewPacer(Limits{Requests: 50, Input: 50000, Output: 20000}, &VirtualClock{now: epoch}, noJitter)
 	p.Observe(header("Anthropic-Ratelimit-Requests-Limit", "10", "Anthropic-Ratelimit-Input-Tokens-Limit", "30000",
 		"Anthropic-Ratelimit-Output-Tokens-Limit", "900000"))
-	if got := p.Limits(); got != (Limits{Requests: 8, Input: 24000, Output: 20000}) {
+	if got := p.Limits(); got != (Limits{Requests: 2, Input: 7500, Output: 20000}) {
 		t.Errorf("%+v", got)
 	}
 }

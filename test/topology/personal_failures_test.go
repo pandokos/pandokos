@@ -20,6 +20,9 @@ import (
 	"testing"
 	"time"
 
+	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
+	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
+
 	"github.com/pandokos/pandokos/internal/kernel/vault/transittest"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -597,6 +600,7 @@ func TestPersonalFailures(t *testing.T) {
 	}
 	logged := func() string { return gw.Stdout.String() + gw.Stderr.String() }
 	logsBefore, spansBefore := len(logged()), len(collector.Requests())
+	since := uint64(time.Now().UnixNano())
 	exportTo := func(endpoint string) {
 		t.Helper()
 		body, _ := json.Marshal(map[string]any{"export_enabled": true, "export_endpoint": endpoint})
@@ -638,6 +642,14 @@ func TestPersonalFailures(t *testing.T) {
 	if token.MatchString(logged()[logsBefore:]) {
 		t.Error("F-7: a token of the text is in the log")
 	}
+	// A control of the search below: the operator's collector has a span of a model call made since.
+	testutil.Eventually(t, 30*time.Second, "F-7: a span of the calls at the operator's collector", func() bool {
+		return slices.ContainsFunc(collector.Spans(), func(s *tracepb.Span) bool {
+			return s.StartTimeUnixNano >= since && slices.ContainsFunc(s.Attributes, func(a *commonpb.KeyValue) bool {
+				return a.Key == "gen_ai.operation.name"
+			})
+		})
+	})
 	for _, r := range collector.Requests()[spansBefore:] {
 		if token.Match(r.Body) || bytes.Contains(r.Body, []byte("gen_ai.input.messages")) {
 			t.Error("F-7: the text is in the telemetry of the operator")

@@ -66,7 +66,7 @@ func (a Arm) Outcome() string {
 	switch {
 	case altered > MaxAltered:
 		return "fails"
-	case a.Cases == 0 || a.Done < a.Cases || judged == 0:
+	case a.Cases == 0 || a.Done < a.Cases || judged < a.Cases:
 		return "not complete"
 	}
 	return "passes"

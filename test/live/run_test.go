@@ -74,8 +74,8 @@ type settings struct {
 	alter    string // fake provider only: the case whose answers it alters
 }
 
-// The pace without a variable. Anthropic: a quarter of each limit that its tier "Start" publishes for the model,
-// since other programs may use the same account. OpenAI: far under its lowest paid tier, "Build", since the tier
+// The pace without a variable. Anthropic: a quarter of each limit of the model that "the limits page of the
+// maintainer's account, 2026-12-24" gives, since other programs may use the same account. OpenAI: far under its lowest paid tier, "Build", since the tier
 // of the account is not known.
 var providers = []struct {
 	name, variable string
@@ -519,7 +519,7 @@ func (r *run) ask(j job, scope, control string, entries []entry) (reply, error) 
 		// A limit or an overload of the provider holds every call of it, and is not one of the tries of this one.
 		if err == nil && k.Code == "" && (k.Status == http.StatusTooManyRequests || k.Status == 529) {
 			_ = ledger.Release(held) // not served, so not billed
-			why := pacer.Limited(k.Status, header)
+			why := pacer.Limited(slot, k.Status, header)
 			if slices.ContainsFunc(spent, func(code string) bool { return strings.Contains(k.Body, code) }) {
 				why = errors.New("the account has no quota or credit left")
 			}

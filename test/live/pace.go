@@ -44,8 +44,10 @@ type Limits struct{ Requests, Input, Output, Total int }
 
 const (
 	minute = time.Minute
-	// A few answers of a limit one after the other stop the run, and so does a wait longer than longestWait.
+	// A few answers of a limit one after the other stop the run, so do some more over the whole run, and so does a
+	// wait longer than longestWait. Those that answer calls under way at one moment count as one.
 	mostInRow   = 4
+	mostInAll   = 10
 	longestWait = 5 * time.Minute
 	// firstWait is the wait after a limit that does not say how long; it doubles each time.
 	firstWait = 5 * time.Second
@@ -69,6 +71,8 @@ type Pacer struct {
 	slots      []*Slot
 	next, held time.Time // the earliest start by the spread and by what the provider asked
 	inRow      int
+	limitedAt  time.Time // when the last limit that counted came back
+	counted    int       // the limits (429) that counted, over the whole run
 	limited    int
 	overloaded int
 }
@@ -192,17 +196,27 @@ func retryAfter(h http.Header, now time.Time) time.Duration {
 var errTooManyLimits = errors.New("too many answers of a limit in a row")
 
 // Limited records an answer of a limit (429) or of an overload (529) and holds the whole provider: for what the
-// provider asks, or else for a wait that grows, with some chance in it. An error means that the run stops.
-func (p *Pacer) Limited(status int, h http.Header) error {
+// provider asks, or else for a wait that grows, with some chance in it. A call that started before the last limit
+// came back was under way with the one that brought it: it is obeyed and not counted again. A limit that counts
+// halves the pace. An error means that the run stops.
+func (p *Pacer) Limited(s *Slot, status int, h http.Header) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.inRow++
 	if status == http.StatusTooManyRequests {
 		p.limited++
 	} else {
 		p.overloaded++
 	}
 	now := p.clock.Now()
+	counts := s.start.After(p.limitedAt)
+	if counts {
+		p.limitedAt = now
+		p.inRow++
+		if status == http.StatusTooManyRequests {
+			p.counted++
+			p.halve()
+		}
+	}
 	wait := retryAfter(h, now)
 	switch {
 	case h.Get("X-Should-Retry") == "false":
@@ -211,11 +225,22 @@ func (p *Pacer) Limited(status int, h http.Header) error {
 		return fmt.Errorf("the provider asks to wait %v", wait)
 	case p.inRow >= mostInRow:
 		return fmt.Errorf("%w: %d", errTooManyLimits, p.inRow)
+	case p.counted >= mostInAll:
+		return fmt.Errorf("%w or in one run: %d in all", errTooManyLimits, p.counted)
+	case wait == 0 && !counts:
+		return nil // the hold of the one that counted stands
 	case wait == 0:
 		wait = time.Duration(float64(firstWait<<(p.inRow-1)) * (1 + p.jitter()))
 	}
 	p.held = later(p.held, now.Add(wait))
 	return nil
+}
+
+// halve takes the pace to half, but not under one request a minute and the room of one call.
+func (p *Pacer) halve() {
+	half := func(limit, least int) int { return max(limit/2, min(limit, least)) } // no limit stays none
+	p.limits = Limits{Requests: half(p.limits.Requests, 1), Input: half(p.limits.Input, 10000),
+		Output: half(p.limits.Output, outputLimit), Total: half(p.limits.Total, 10000)}
 }
 
 // Served records an answer that was not of a limit: the count of limits in a row starts again.
@@ -226,8 +251,8 @@ func (p *Pacer) Served() {
 }
 
 // Observe reads the headers of a limit that the provider sends with an answer, before any limit is reached: a
-// provider that allows less than the pace lowers it to four fifths of what it says, and one with less than a
-// fifth left holds the calls until it has refilled, a minute at most.
+// provider that allows less than four times the pace lowers it to a quarter of what it says, and one with less than
+// a fifth left holds the calls until it has refilled, a minute at most.
 func (p *Pacer) Observe(h http.Header) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -237,7 +262,7 @@ func (p *Pacer) Observe(h http.Header) {
 		if err != nil || most <= 0 {
 			return
 		}
-		if lower := max(1, most*4/5); *limit == 0 || lower < *limit {
+		if lower := max(1, most/4); *limit == 0 || lower < *limit {
 			*limit = lower
 		}
 		left, err := strconv.Atoi(h.Get(leftName))

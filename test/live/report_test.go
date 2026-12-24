@@ -104,3 +104,15 @@ func TestAnAnswerCutWithNoTextIsCountedApart(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// An arm of which fewer answers are judged than it has cases has not passed.
+func TestAnArmWithFewerJudgedAnswersThanCasesIsNotComplete(t *testing.T) {
+	arm := Arm{Cases: 3, Done: 3, Answers: []Judged{{Case: "a"}, {Case: "b"}, {Case: "c", Verdict: Verdict{Empty: true}}}}
+	if got := arm.Outcome(); got != "not complete" {
+		t.Errorf("2 judged of 3 cases: %s", got)
+	}
+	arm.Answers = append(arm.Answers, Judged{Case: "c"})
+	if got := arm.Outcome(); got != "passes" {
+		t.Errorf("3 judged of 3 cases: %s", got)
+	}
+}

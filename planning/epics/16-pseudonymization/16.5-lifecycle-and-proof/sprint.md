@@ -486,6 +486,7 @@ No SDK is run against a real provider in this sprint.
 ### 6.8 The measure with real models (kind b)
 
 **No agent runs this with a key.** The agent builds and proves the program without one; the maintainer runs it.
+(As built this changed on 2026-12-24: see §16.)
 
 **The question** (X-4, "Left: the count on the product"): when real models answer through the product, how often
 does an answer come back with a token that was not restored?
@@ -864,7 +865,8 @@ Both pull requests are built. Every row of the outputs has its suite, row 9 (the
 16.4b) included, and F-7 and the export setting of T-2083 are proved.
 
 **Open: maintainer**, every point of §6.11: the wording of PSN-12 and of R7; `make live` (the count of altered tokens
-with real models) and `make budget` (on a quiet machine), neither run and nothing claimed for them; the name of the
+with real models), running and with no result yet; `make budget` (on a quiet machine), not run; nothing claimed for
+either; the name of the
 reference server; a release candidate; the package of the recognizer made public; the review record of the threat
 model; O-1 of 16.4 and the limit on audit; the records 0102 to 0107, the closing of the epic, the tag.
 
@@ -885,6 +887,12 @@ What differs from this document and from the plan, or is not yet checked:
 - **T-R190** holds the tables of the guide to those of `test/personal`. That every place Q holds a value is asserted
   by the canary itself (`PlantGateway`), and that `test/live` reads a key only from the environment by its own tests.
 
+**The live measure is being run** by the session that builds the sprint, not by the maintainer as §6.8 says, with keys
+and caps that the maintainer gave for it on 2026-12-24, in a detached worktree at commit `bc51b6f`. What the program
+does to ask for, judge and keep the answers is the same after it; the pace and the outcome of an arm were corrected.
+
+- **Result:** _to be filled in._
+
 How the live measure differs from §6.8, as built:
 
 - **A run that stops is taken up again**, not run from the start: the answers kept in `local/live/answers.jsonl` are
@@ -892,8 +900,10 @@ How the live measure differs from §6.8, as built:
   of an earlier run by commit and warns when one is of other code.
 - **The command** also needs `CAP_ANTHROPIC` and `CAP_OPENAI`, and the keys are not written on the command line.
 - **The pace.** Each provider has a pace of its own under its rate limits, by default four calls at a time at
-  most for Anthropic, at a quarter of the limits of its tier "Start", and two for OpenAI, at a careful pace. A 429 or a 529 holds the whole provider and is
-  not one of the three tries of a call; four in a row stop its run. The gateway passes `Retry-After` and the headers
+  most for Anthropic, at a quarter of each limit on "the limits page of the
+  maintainer's account, 2026-12-24", and two for OpenAI, at a careful pace. A 429 or a 529 holds the whole provider and is
+  not one of the three tries of a call; each 429 halves the pace,
+  and four in a row or ten in a run stop its run. The gateway passes `Retry-After` and the headers
   of the limits to its caller, and makes no call again on its own.
 - **An answer cut at the limit with no text and no arguments** is counted apart and is not in the share of its arm.
   Reasoning is not judged.
@@ -923,7 +933,7 @@ How the gateway's part of the canary differs from §6.6, as built:
 | O-1, O-2 | the values on request; a permission of their own | 2026-12-24 | maintainer |
 | PSN-10 | complete: the vault is in the export on request (#233) | 2026-12-24 | |
 | The sentence for the model (O-3) | approved | 2026-12-24 | maintainer |
-| The four arms of §6.8 | open: maintainer; not run | | |
+| The four arms of §6.8 | open: maintainer; running, no result yet | 2026-12-24 | |
 | B-1 to B-7 (§6.9) | open: maintainer; not run | | |
 | The wording of PSN-10 and PSN-12 | open: maintainer | | |
 
