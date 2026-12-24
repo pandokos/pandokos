@@ -13,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psexport"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
@@ -116,6 +117,7 @@ func (p *process) setupProtection(m *telemetry.Metrics) *psgateway.Gateway {
 		o.Recognizer = p.recognizer.client
 	}
 	g.gw = psgateway.New(o)
+	g.out = p.newExport(g.store, m)
 	p.protection = g
 	return g.gw
 }
@@ -124,6 +126,7 @@ func (p *process) setupProtection(m *telemetry.Metrics) *psgateway.Gateway {
 type gatewayProtection struct {
 	gw    *psgateway.Gateway
 	store *psstore.Store
+	out   *psexport.Exporter // of the text of protected calls
 }
 
 // recognizerProbeEvery is the time between two probes of the recognizer.

@@ -97,6 +97,7 @@ packages:
     - internal/modules/pseudonymization/policy
     - internal/modules/pseudonymization/psadmin
     - internal/modules/pseudonymization/psdeclare
+    - internal/modules/pseudonymization/psexport
     - internal/modules/pseudonymization/psgateway
     - internal/modules/pseudonymization/psstore
     - internal/modules/pseudonymization/queries

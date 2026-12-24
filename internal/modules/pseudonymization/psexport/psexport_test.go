@@ -211,6 +211,19 @@ func TestWhatIsSent(t *testing.T) {
 	}
 }
 
+func TestAnEndpointThatNamesThePath(t *testing.T) {
+	d := newDestination(t)
+	r := newRig(t, d.Client().Transport, nil)
+	for i, path := range []string{"/v1/traces", "/", ""} {
+		r.settings.set(one, setting{true, d.URL + path, nil})
+		r.Export(call(one, "a"))
+		until(t, "sent", func() bool { return r.counts.get("sent") == i+1 })
+		if got := d.requests()[i].path; got != "/v1/traces" {
+			t.Fatalf("%q: %s", path, got)
+		}
+	}
+}
+
 func TestEachTenantToItsOwn(t *testing.T) {
 	a, b := newDestination(t), newDestination(t)
 	transport := a.Client().Transport // the two servers hold the same certificate

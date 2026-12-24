@@ -64,7 +64,7 @@ func (a *AnswerTexts) add(key, piece string) {
 			a.byKey[key] = p
 		}
 	}
-	p.WriteString(piece)
+	_, _ = p.WriteString(piece)
 }
 
 // str adds the string that v is, when it is one.

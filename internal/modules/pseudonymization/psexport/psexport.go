@@ -332,7 +332,7 @@ func (e *Exporter) post(ctx context.Context, endpoint string, headers map[string
 	if err != nil {
 		return "encoding", 0
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.JoinPath("v1/traces").String(), bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tracesURL(u).String(), bytes.NewReader(body))
 	if err != nil {
 		return "address", 0
 	}
@@ -356,6 +356,15 @@ func (e *Exporter) post(ctx context.Context, endpoint string, headers map[string
 		return "status", resp.StatusCode
 	}
 	return "", resp.StatusCode
+}
+
+// tracesURL is where traces go on the destination: the endpoint is a base address, as that of any OTLP exporter,
+// and one that already names the path of traces is taken as it is.
+func tracesURL(u *url.URL) *url.URL {
+	if strings.HasSuffix(strings.TrimSuffix(u.Path, "/"), "/v1/traces") {
+		return u
+	}
+	return u.JoinPath("v1/traces")
 }
 
 // encode writes each call as a span with an event for what was sent and one for what was answered.
