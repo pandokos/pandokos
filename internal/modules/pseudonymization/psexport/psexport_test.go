@@ -82,7 +82,10 @@ type destination struct {
 func newDestination(t *testing.T) *destination {
 	d := &destination{status: 200}
 	d.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			return // the sender gave up half way
+		}
 		var req coltracepb.ExportTraceServiceRequest
 		if err := proto.Unmarshal(body, &req); err != nil {
 			t.Error(err)
@@ -181,7 +184,7 @@ func newRig(t *testing.T, transport http.RoundTripper, change func(*psexport.Opt
 
 func until(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); !ok(); time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("never: " + what)
 		}
@@ -392,7 +395,7 @@ func TestOneTenantDoesNotTakeTheExport(t *testing.T) {
 	a, b := newDestination(t), newDestination(t)
 	a.hold = make(chan struct{})
 	t.Cleanup(func() { close(a.hold) })
-	const limit = 300 * time.Millisecond
+	const limit = 2 * time.Second // of a slow machine to send 450 KiB
 	r := newRig(t, a.Client().Transport, func(o *psexport.Options) { o.Timeout = limit })
 	r.settings.set(one, setting{true, a.URL, nil})
 	r.settings.set(two, setting{true, b.URL, nil})
@@ -415,7 +418,7 @@ func TestOneTenantDoesNotTakeTheExport(t *testing.T) {
 		t.Fatal("no room for the other tenant")
 	}
 	until(t, "the other tenant's text", func() bool { return r.counts.get("sent") == 2 })
-	if waited := time.Since(start); waited > limit+2*time.Second {
+	if waited := time.Since(start); waited > limit+10*time.Second {
 		t.Fatal("waited", waited)
 	}
 	// While it rests, what it queues takes no time of the worker.

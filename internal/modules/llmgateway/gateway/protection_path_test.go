@@ -377,6 +377,9 @@ func TestProtectionHeaders(t *testing.T) {
 			{gateway.ProtectionExemptModel, nil, "exempt-model", ""},
 			{gateway.ProtectionProtected, nil, "protected", ""},
 			{gateway.ProtectionProtected, []string{"<NAME_7>", "<PERSON_2>"}, "protected", "<NAME_7>, <PERSON_2>"},
+			// One with the comma that parts the items would read as two, one that is not ASCII is no header.
+			{gateway.ProtectionProtected, []string{"<NAME_7>", "<name 5, x>", "<nome 5 \u00ec>", "<PERSON_2>"}, "protected",
+				"<NAME_7>, <PERSON_2>"},
 		} {
 			p, port := &provider{answer: []byte(r.answer("hi " + plantedToken))}, protecting()
 			port.state, port.left = c.state, c.left
@@ -390,6 +393,21 @@ func TestProtectionHeaders(t *testing.T) {
 			if bytes.Contains(got.body, []byte(plantedValue)) != restored {
 				t.Errorf("%s %s: restored is not %t", r.protocol, c.state, restored)
 			}
+		}
+	}
+}
+
+// What the header leaves out, the member of a stream names: it is a list of JSON.
+func TestAStreamNamesWhatAHeaderCannot(t *testing.T) {
+	for _, r := range wireRoutes {
+		answer := wire.Build(r.protocol, wire.Script{Specs: []wire.Spec{{}}, Steps: []wire.Step{{Piece: "hi"}}, Closed: true})
+		p, port := &provider{answer: answer, stream: true}, protecting()
+		port.state, port.left = gateway.ProtectionProtected, []string{"<name 5, x>"}
+		h := over(t, p, port, nil)
+		got := h.send(t, http.MethodPost, r.path, []byte(r.body("m-1", "x", true)), r.header())
+		if !bytes.Contains(got.body, []byte(`"tokens_not_restored":["<name 5, x>"]`)) &&
+			!bytes.Contains(got.body, []byte(`"tokens_not_restored":["\u003cname 5, x\u003e"]`)) {
+			t.Errorf("%s: the stream does not name it", r.protocol)
 		}
 	}
 }

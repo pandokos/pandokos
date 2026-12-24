@@ -21,13 +21,17 @@ import (
 //	chars    a stream has one character an event
 //	spaces   each token has a space next to each of its brackets
 //	bare     the tokens of the arguments have no brackets
-//	unknown  the answer also holds a token never issued and the first one with its last number raised by 1000
+//	unknown  the answer also holds a token never issued, the first one with its last number raised by 1000, and a
+//	         token altered in its shape
 //
 // A request with no token is answered with a text and no token.
 const ModelTokens = "fake-tokens"
 
 // The token that no scope issued in a test.
 const neverIssued = "<PROJECT_7>"
+
+// A token as a model may alter it: it has the label of one and not the shape.
+const alteredToken = "<name 5>"
 
 var (
 	tokenShape = regexp.MustCompile(`<(?:PERSON_[1-9][0-9]*(?::[A-Z]+_[1-9][0-9]*(?: [A-Z]+_[1-9][0-9]*)*)?|[A-Z]{2,16}_[1-9][0-9]*)>`)
@@ -104,7 +108,7 @@ func planTokens(body []byte, control string) tokensPlan {
 			n, _ := strconv.Atoi(strings.TrimSuffix(s, ">"))
 			return strconv.Itoa(n+1000) + ">"
 		})
-		tokens = append(tokens, neverIssued, changed)
+		tokens = append(tokens, neverIssued, changed, alteredToken)
 	}
 	for _, t := range tokens {
 		if spaces {

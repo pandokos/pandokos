@@ -20,8 +20,8 @@ EMAIL = os.environ["PANDOKOS_PROTECTED_EMAIL"]
 MODEL = "fake-tokens"
 QUESTION = f"Sono {NAME}. Scrivetemi a {EMAIL}."
 RESTORED = f"Seen: {NAME} and {EMAIL} end."
-LEFT = ["<PROJECT_7>", "<NAME_1001>"]
-RESTORED_WITH_LEFT = f"Seen: {NAME} and {EMAIL} and {LEFT[0]} and {LEFT[1]} end."
+LEFT = ["<PROJECT_7>", "<NAME_1001>", "<name 5>"]
+RESTORED_WITH_LEFT = f"Seen: {NAME} and {EMAIL} and {LEFT[0]} and {LEFT[1]} and {LEFT[2]} end."
 # The cut is at every position of the address's token; its shorter neighbour is cut with it.
 CONTROLS = ["", "chars", "spaces", "bare"] + [f"cut={n}" for n in range(1, len("<EMAIL_1>"))]
 
