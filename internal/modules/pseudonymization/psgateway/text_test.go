@@ -183,3 +183,13 @@ func BenchmarkOneByteAtATime(b *testing.B) {
 	}
 	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*len(text)), "ns/byte")
 }
+
+// TestWholeOverTheBound: what is there whole is not held, so it may be larger than what may be held.
+func TestWholeOverTheBound(t *testing.T) {
+	s := newSession(issuedHere)
+	long := strings.Repeat("a", maxHeld)
+	got := s.NewText(true, false).Whole(` {"a":"<NAME_1>","b":"` + long + `"}`)
+	if len(got) <= maxHeld || strings.Contains(got, "NAME_1") || s.Report().Restored != 1 || s.held != 0 {
+		t.Errorf("%d bytes, %d held", len(got), s.held)
+	}
+}
