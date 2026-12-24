@@ -118,6 +118,13 @@ with its reason. Every run is in §18, the failed ones too.
 character become values to find. They are then drawn in the mistyped part and no longer in the negative one, with a
 new seed, and the mistyped part gets a threshold of its own. Until then it is counted and reported.
 
+### The tuning part after the first draw
+
+The patterns, run on the first draw, missed values written with a line break, a tab, a no-break space or a narrow
+no-break space inside them. These four writings, until then in the measure part alone, are since part of the tuning
+part: the variation row of phone, tax code, IBAN and card takes them in turn with the separators it had. The counts
+and the shares of the table do not change, and neither does the criterion.
+
 ### Where every invented shape comes from
 
 | Kind | Why it belongs to nobody |
@@ -150,7 +157,7 @@ accept:
 ### Digests (SHA-256)
 
 ```
-2316e1da16615d78008c0cd011bd40ef978e9935dbeab19758117b2cbec1ce27  structured-tuning.jsonl
+01459f93d0526e6acc1a5487657d361f2e43312327eb68080ad5c62b94475181  structured-tuning.jsonl
 3e4779dcdb01913571db148d38a033e6773de255e410a90887d1f78b5c048d0f  structured-negative-tuning.jsonl
 2abbdf110684048ebb09700582497e75675054d6713a808652d79fb62b296189  structured-measure.jsonl
 b3cb67c5d94002fe0eea35d0c18c9807ccfcc2d20fa73a8a3b193e31bef13110  structured-negative.jsonl

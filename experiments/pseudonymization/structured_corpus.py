@@ -180,15 +180,29 @@ def groups(kind, value):
 PHONE_FORMS = ["+39{p}{n}", "+39 {p} {a} {b}", "{p} {a} {b}", "{p}/{n}", "{p}-{n}", "0039{p}{n}", "{p}.{a}.{b}", "+39 ({p}) {a} {b}"]
 
 
-def variation(kind, value, i):
+# A space that does not break, a narrow one, a tab, and a line break inside a value written in groups. The first
+# draw had them in the measure part alone; the patterns missed them there, so the tuning part now holds them too.
+MORE_PHONE_FORMS = ["{p}\u00a0{a}\u00a0{b}", "{p}\u202f{a}\u202f{b}", "{p}\t{a}\t{b}", "{p} {a}\n{b}"]
+MORE_SEPARATORS = ["\u00a0", "\u202f", "\t", "\n"]
+
+
+def variation(kind, value, i, more):
+    """The kind's own variation; with more, the four separators above take their turn among the usual ones."""
     if kind == "phone":
         n = value[3:]
-        return PHONE_FORMS[i % len(PHONE_FORMS)].format(p=value[:3], n=n, a=n[:3], b=n[3:])
-    if kind == "tax_code":
-        return " ".join(groups(kind, value))
+        forms = PHONE_FORMS + MORE_PHONE_FORMS if more else PHONE_FORMS
+        return forms[i % len(forms)].format(p=value[:3], n=n, a=n[:3], b=n[3:])
     if kind == "vat":
         return "IT" + value
-    return (" " if i % 2 == 0 else "-").join(groups(kind, value))
+    parts = groups(kind, value)
+    separators = [" "] if kind == "tax_code" else [" ", "-"]
+    if more:
+        separators = separators + MORE_SEPARATORS
+    separator = separators[i % len(separators)]
+    if separator != "\n":
+        return separator.join(parts)
+    cut = 1 + i // len(separators) % (len(parts) - 1)
+    return " ".join(parts[:cut]) + "\n" + " ".join(parts[cut:])
 
 
 def around(sentence, value):
@@ -208,12 +222,12 @@ def as_json(kind, value, keys, notes, note_key):
     return text, len(head) + (0 if number else 1)
 
 
-def write(kind, row, i, value, held):
+def write(kind, row, i, value, held, more):
     """One value in one row of the table: the text, where the value starts, and the value as it is written."""
     sentences = (h.SENTENCES if held else SENTENCES)[kind]
     sentence = sentences[i % len(sentences)]
     if row == "variation":
-        value = email_variation() if kind == "email" else variation(kind, value, i)
+        value = email_variation() if kind == "email" else variation(kind, value, i, more)
     if row == "alone":
         return value, 0, value
     if row in ("sentence", "variation"):
@@ -249,13 +263,13 @@ def line(text, writing, kind, start, value):
     return {"text": text, "writing": writing, "entities": [entity(kind, start, value)]}
 
 
-def table(kind, count, held, make):
+def table(kind, count, held, make, more=False):
     """count lines of the kind, in the shares of the table of the writings."""
     out = []
     for row, share in ROWS:
         assert count * share % 100 == 0
         for i in range(count * share // 100):
-            text, start, value = write(kind, row, i, make(), held)
+            text, start, value = write(kind, row, i, make(), held, more)
             out.append(line(text, row, kind, start, value))
     return out
 
@@ -337,7 +351,8 @@ def check_apart(tuning, unseen):
         kind, writing = r["entities"][0]["label"], r["writing"].removeprefix("unseen-")
         assert (kind, r["writing"]) not in seen and writing not in dict(ROWS)
         assert has(writing, r), (kind, writing, r["id"])
-    for writing in {x for names in UNSEEN.values() for x in names}:
+    # The separators moved to the tuning part are no longer unseen.
+    for writing in {x for names in UNSEEN.values() for x in names} - {*SEPARATORS, "line-break"}:
         found = [r["id"] for r in tuning if has(writing, r)]
         assert not found, f"the writing {writing} is in the tuning part: {found[:3]}"
     for first, second in ((SENTENCES, h.SENTENCES), (LABELS, h.LABELS), (KEYS, h.KEYS), (NEGATIVES, h.NEGATIVES)):
@@ -449,7 +464,7 @@ def finish(name, rows):
 def build():
     parts = {}
     seed(1631)
-    parts["structured-tuning"] = finish("structured-tuning", [r for k in KINDS for r in table(k, 1000, False, MAKE[k])])
+    parts["structured-tuning"] = finish("structured-tuning", [r for k in KINDS for r in table(k, 1000, False, MAKE[k], more=True)])
     seed(1637)
     parts["structured-negative-tuning"] = finish("structured-negative-tuning", negatives(150, NEGATIVES, TOWNS))
     seed(1632)
