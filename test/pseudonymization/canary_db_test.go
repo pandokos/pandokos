@@ -169,15 +169,17 @@ func TestCanaryUnderFailure(t *testing.T) {
 	}
 	bodies = append(bodies, string(r.Body)+cold.api.Logs.String())
 
-	// A panic while a value is in hand.
-	w.keys.mu.Lock()
-	w.keys.seen = func() { panic("a failure of the key service") }
-	w.keys.mu.Unlock()
-	w.rec.people(c.erase)
-	fail("a panic", obj{"scope": c.scope, "texts": []obj{{"text": c.erase}}})
-	w.keys.mu.Lock()
-	w.keys.seen = nil
-	w.keys.mu.Unlock()
+	// A panic while a value is in hand: in the call of the recognizer, on the goroutine of the request. A warm key
+	// cache asks the key service for nothing, and the unsealer asks on a goroutine of its own, where a panic ends
+	// the process.
+	broken := newRecognizer(t)
+	broken.transport = panicking{}
+	panics := w.with(newServer(t, w.d, broken))
+	r = panics.post(t, "/protect", obj{"scope": c.scope, "texts": []obj{{"text": c.erase}}})
+	if r.Status < 500 {
+		t.Errorf("a panic: %d %q", r.Status, r.Problem())
+	}
+	bodies = append(bodies, string(r.Body)+panics.api.Logs.String())
 
 	w.exec(t, `ALTER TABLE pandokos.pseudonymization_entry RENAME TO test_gone`)
 	fail("a table that goes away", body)
@@ -188,3 +190,8 @@ func TestCanaryUnderFailure(t *testing.T) {
 
 	c.absent(t, w, bodies)
 }
+
+// panicking is a transport that panics, as a defect in the middle of a call would.
+type panicking struct{}
+
+func (panicking) RoundTrip(*http.Request) (*http.Response, error) { panic("a failure in the call") }

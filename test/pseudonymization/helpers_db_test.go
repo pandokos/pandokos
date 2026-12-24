@@ -73,6 +73,8 @@ type fakeRecognizer struct {
 	before func()
 	status int // not zero: every request is answered with it, echoing the body
 	texts  []string
+	// transport is that of the client; the default one when nil.
+	transport http.RoundTripper
 }
 
 const fakeDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -154,7 +156,11 @@ func (f *fakeRecognizer) client(t testing.TB) *recognizer.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return recognizer.New(recognizer.Options{Transport: http.DefaultTransport, Address: u, RequestTimeout: 3 * time.Second, MaxRequestBytes: 1 << 20})
+	transport := f.transport
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	return recognizer.New(recognizer.Options{Transport: transport, Address: u, RequestTimeout: 3 * time.Second, MaxRequestBytes: 1 << 20})
 }
 
 // countingKeys counts the calls of the key service and can look at what holds while one is made.
@@ -596,8 +602,13 @@ func digits(n int) string {
 // the characters of its bytes.
 func found(t testing.TB, d *dbtest.Database, text string) (out []string) {
 	t.Helper()
-	ctx := ctxFor(t)
-	super := d.SharedSuper(t)
+	// A connection of its own: a test that takes the database away ends the ones that were open.
+	d.WithSuper(t, func(ctx context.Context, super *dbtest.SuperConn) { out = foundOn(ctx, t, super, text) })
+	return out
+}
+
+func foundOn(ctx context.Context, t testing.TB, super *dbtest.SuperConn, text string) (out []string) {
+	t.Helper()
 	r, err := super.Query(ctx, `SELECT c.table_name, c.column_name, c.data_type FROM information_schema.columns c
 		JOIN information_schema.tables t USING (table_schema, table_name)
 		WHERE c.table_schema = 'pandokos' AND t.table_type = 'BASE TABLE' ORDER BY 1, 2`)
