@@ -121,7 +121,7 @@ The behaviour that the schemas cannot say, and the settings behind it, are in th
 ## Roles and support actions (sprint 4.3)
 
 Sixteen operations are added. `listPermissions` (`GET /v1/permissions`) and `listBuiltinRoles`
-(`GET /v1/roles`) return the catalogue and the fourteen built-in roles to any authenticated caller
+(`GET /v1/roles`) return the catalogue and the fifteen built-in roles to any authenticated caller
 (`identity:read`). A tenant's custom roles are `listRoles`, `getRole` (`role:read`), `createRole`,
 `updateRole`, `deactivateRole`, `activateRole` (`role:write`) and `deleteRole` (`role:delete`), under
 `/v1/tenants/{tenant}/roles`, a role addressed by its name. `deleteRole` answers `204` and

@@ -1,7 +1,7 @@
 # Roles, custom roles and support actions
 
 Pandokos decides every request by permissions, and a role is a list of permissions. This page is for
-the operator and for a tenant's administrator: the fourteen built-in roles, the first owner, custom roles
+the operator and for a tenant's administrator: the fifteen built-in roles, the first owner, custom roles
 that a tenant writes itself, the rule that stops anybody from handing out a permission they do not
 hold, what `GET /v1/me` tells a client, the support actions through which the platform acts inside a
 tenant, how to recover a tenant that lost its administrators, the nine operations that need a reason,
@@ -13,9 +13,9 @@ The tables of permissions and roles are generated from the code and are in the
 [administration API reference](../reference/admin-api.md); the settings are in the
 [configuration reference](configuration.md).
 
-## 1. The fourteen roles
+## 1. The fifteen roles
 
-Nine roles are for a tenant, two for the platform and three for an organization. The organization roles are held by
+Ten roles are for a tenant, two for the platform and three for an organization. The organization roles are held by
 keys and accounts of an organization: `organization-admin` (every permission of the scope: its tenants, keys and audit
 log), `organization-auditor` (every read of it) and `organization-billing` (usage totals, ceilings and the read of
 grants); see the [organizations guide](organizations.md). The
@@ -108,7 +108,7 @@ permission or an unknown name is refused (`400 invalid_request` on `permissions`
 | Rule | Value |
 |---|---|
 | Name | `^[a-z][a-z0-9-]{0,62}$`, unique in the tenant, immutable |
-| Reserved | the fourteen built-in names and anything starting with `platform-` or `pandokos-` |
+| Reserved | the fifteen built-in names and anything starting with `platform-` or `pandokos-` |
 | Permissions | 1 to 64 tenant permissions, stored sorted and without duplicates |
 | Number | at most 100 per tenant (`409 conflict` beyond) |
 
@@ -250,7 +250,7 @@ reports and what it enforces cannot differ. A suspended tenant is listed with it
 permissions the member would have: the state is what blocks, and the client sees both. For a platform
 principal `support_actions` lists its open support actions (tenant, permissions, expiry); `permissions`
 at the top level is what the caller holds outside any tenant. `GET /v1/permissions` (`listPermissions`)
-and `GET /v1/roles` (`listBuiltinRoles`) return the catalogue and the fourteen roles to any authenticated
+and `GET /v1/roles` (`listBuiltinRoles`) return the catalogue and the fifteen roles to any authenticated
 caller, which is what a client needs to draw a role editor.
 
 A client uses `permissions` to decide what to show: a button for creating a role appears when

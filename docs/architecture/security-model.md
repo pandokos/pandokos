@@ -30,7 +30,7 @@
 | A tenant's usage records, limit events and price lists | They describe what a tenant consumes and what it pays. Through the product only the tenant reads them: row-level security on their tables, tenant-scoped permissions that no platform role holds, no platform operation or definer function that returns them, and a request log and traces that hold no tenant data: no tenant or caller identifier, model, usage, cost or limit rule ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md), [ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md)). The platform sees operational indicators of the installation, with no tenant and no cost. The metrics are aggregates per installation, model and currency with no tenant, caller, key or request attribute; the one identifier is the provider credential ID on the counter of the provider's 429 answers, which leads to a tenant only through the audited `tenant_credential:read`; and where a single tenant uses a model or a currency, the total for it is that tenant's, a residual the operator accepts ([ADR 0062](../adr/0062-metrics-instruments-attributes-cardinality-and-scrape.md)) |
 | Webhook destinations and their signing secrets | A destination is a way out for a tenant's usage data, and its secret lets a sender be believed. A secret that leaks lets a third party forge events to the tenant's receiver; a destination that is redirected sends a tenant's events elsewhere |
 | Personal values of the pseudonymization vault, and the texts sent to protect or restore | They are personal data of the tenant's own people |
-| Content in transit | Prompts and completions pass through memory and must leave no trace |
+| Content in transit | Prompts and completions pass through memory and must leave no trace, but for what a tenant turns on: the values that pseudonymization keeps sealed in its vault, and the export of the text of protected calls |
 | Availability and spend | A caller must not exhaust the service or a budget that is not theirs |
 
 ## Trust boundaries
@@ -768,6 +768,11 @@ reasoning block that the scope does not know yet. The definitions of tools, the 
 documents are not analysed. A caller that may mark chooses, under `analyse: marked`, what is protected. A stream whose
 audit row cannot be written was already delivered. The text of the history that the gateway remembers is kept as a keyed
 hash with positions, never characters.
+
+**The export of the text** ([ADR 0106](../adr/0106-the-text-of-protected-calls-over-otlp.md)). Off by default. A
+tenant that turns it on has the gateway send the texts of its protected calls, with tokens and with whatever was not
+replaced, to an address it chose: another way out, checked by the egress guard, to which `events.webhook.private_hosts`
+also opens its hosts. The headers of the destination are sealed. It is best effort and never changes a call.
 
 ## Credentials issued by Pandokos
 

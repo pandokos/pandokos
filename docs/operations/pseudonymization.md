@@ -813,13 +813,16 @@ installation will see.
 | E-mail, phone, tax code, IBAN, card, VAT number | 2000 of 2000 each | [the kinds](#the-kinds) |
 | Another person's word taken for a slip (similar words) | at most 0.06% | [similar words](#7-similar-words) |
 
-**Not measured on the product.** How often a real model alters a token is **not measured on the product with real
-models**. The time and memory budgets are **not measured on a quiet machine**. Both are open: see
+**Tokens altered by a real model**, through the product with the Italian sentence of the
+[integration guide](pseudonymization-integration.md#2-tell-the-model-how-to-write-tokens): 1 of 1,202 answers with
+`claude-haiku-5-5`, a token that the model did not finish, and none of 1,202 with `gpt-6-luna`.
+
+**Not measured.** The time and memory budgets are **not measured on a quiet machine**: see
 [for whoever runs the installation](#for-whoever-runs-the-installation).
 
 ### For whoever runs the installation
 
-Two commands are ready. No result of them is claimed here.
+Two commands are ready. `make budget` has no result yet; that of `make live` is above.
 
 ```sh
 read -rs ANTHROPIC_API_KEY && read -rs OPENAI_API_KEY && export ANTHROPIC_API_KEY OPENAI_API_KEY
