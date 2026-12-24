@@ -794,7 +794,7 @@ T-2082 and T-R192 are of 16.5c; T-2097 and T-R191 are not used. No metric and no
 | The text of a call is exported only for a protected account, with tokens, and only when enabled | T-2070 to T-2074 (16.4b); output 9 |
 | The documentation states what detection does not catch | §6.10, read by the closing run |
 | (PSN-10) the export | Policies and bindings: T-2076, T-2077. The vault on request: T-2078 to T-2082 |
-| (X-4) altered tokens on the product | **Open: maintainer** (§6.8) |
+| (X-4) altered tokens on the product | Measured (§16): three arms of four pass. **Open: maintainer** for prose with `gpt-6-luna`, 5 of 602 |
 
 ## 13. Definition of done for this sprint
 
@@ -864,10 +864,8 @@ T-2082 and T-R192 are of 16.5c; T-2097 and T-R191 are not used. No metric and no
 Both pull requests are built. Every row of the outputs has its suite, row 9 (the export of the text, merged from
 16.4b) included, and F-7 and the export setting of T-2083 are proved.
 
-**Open: maintainer**, every point of §6.11: the wording of PSN-12 and of R7; `make live` (the count of altered tokens
-with real models), running and with no result yet; `make budget` (on a quiet machine), not run; nothing claimed for
-either; the name of the
-reference server; a release candidate; the package of the recognizer made public; the review record of the threat
+**Open: maintainer**, every point of §6.11: the wording of PSN-12 and of R7; the arm of
+the live measure that fails (below); `make budget` (on a quiet machine), not run; the name of the reference server; a release candidate; the package of the recognizer made public; the review record of the threat
 model; O-1 of 16.4 and the limit on audit; the records 0102 to 0107, the closing of the epic, the tag.
 
 What differs from this document and from the plan, or is not yet checked:
@@ -887,11 +885,31 @@ What differs from this document and from the plan, or is not yet checked:
 - **T-R190** holds the tables of the guide to those of `test/personal`. That every place Q holds a value is asserted
   by the canary itself (`PlantGateway`), and that `test/live` reads a key only from the environment by its own tests.
 
-**The live measure is being run** by the session that builds the sprint, not by the maintainer as §6.8 says, with keys
+**The live measure was run twice** by the session that builds the sprint, not by the maintainer as §6.8 says, with keys
 and caps that the maintainer gave for it on 2026-12-24, in a detached worktree at commit `bc51b6f`. What the program
 does to ask for, judge and keep the answers is the same after it; the pace and the outcome of an arm were corrected.
 
-- **Result:** _to be filled in._
+**Result: three arms of four pass; prose with `gpt-6-luna` fails, with 5 altered answers where 2 are allowed.** The
+bounds are those of the 95% interval.
+
+| Arm | Model | Run 1: sentence 1, corpus 1 | Run 2: sentence 2, corpus 2 | At most 2 |
+|---|---|---|---|---|
+| prose | `claude-haiku-5-5` | 5 of 602 (0.83%) | 0 of 602 (at most 0.63%) | passes |
+| prose | `gpt-6-luna` | 31 of 602 (5.15%) | 5 of 602 (0.83%; 0.36% to 1.93%) | **fails** |
+| tools | `claude-haiku-5-5` | 49 of 600 (8.17%) | 0 of 600 (at most 0.64%) | passes |
+| tools | `gpt-6-luna` | 1 of 289, not complete | 0 of 600 (at most 0.64%) | passes |
+
+- Between the two runs three things changed: the sentence, the cases, and the reader of the product, which now reads the
+  name words of a full name written without its person (`<NOME_5 COGNOME_6>`, 16.4 O-56). The runs do not say how much
+  each did.
+- The five altered answers of run 2 are one form, a surname without its signs after a nickname the model made
+  (`Lollo COGNOME_3`), where the case asks for a short form of a name. The caller receives the token as it is: no value is
+  shown. **Nothing tells the caller**: in prose a token without its signs is neither restored nor listed among those
+  not restored; it is restored only inside a JSON document.
+- Run 2 is at commit `8cb4f22`, with no answer of a limit. Both runs spent 0.60 dollars for Anthropic and 0.20 for
+  OpenAI, under the caps of 5 and 3. By §6.8 nothing was tuned on its answers.
+- **Open: maintainer:** accept the arm that fails; or restore, or at least list, a token of the scope written without its
+  signs in prose; or change the sentence again. The last two need a third corpus.
 
 How the live measure differs from §6.8, as built:
 
@@ -945,7 +963,7 @@ How the gateway's part of the canary differs from §6.6, as built:
 | O-1, O-2 | the values on request; a permission of their own | 2026-12-24 | maintainer |
 | PSN-10 | complete: the vault is in the export on request (#233) | 2026-12-24 | |
 | The sentence for the model (O-3) | approved | 2026-12-24 | maintainer |
-| The four arms of §6.8 | open: maintainer; running, no result yet | 2026-12-24 | |
+| The four arms of §6.8 | three pass; prose with `gpt-6-luna` fails (5 of 602): open: maintainer | 2026-12-24 | |
 | B-1 to B-7 (§6.9) | open: maintainer; not run | | |
 | The wording of PSN-10 and PSN-12 | open: maintainer | | |
 
