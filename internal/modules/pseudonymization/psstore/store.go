@@ -116,7 +116,8 @@ func New(o Options) *Store {
 func (s *Store) Invalidate(payload string) {
 	switch {
 	case s.unsealer == nil, payload == "platform", payload == "issuers", strings.HasPrefix(payload, "probe:"),
-		payload == "catalog", strings.HasPrefix(payload, "catalog:"), payload == "limits", strings.HasPrefix(payload, "limits:"):
+		payload == "catalog", strings.HasPrefix(payload, "catalog:"), payload == "limits", strings.HasPrefix(payload, "limits:"),
+		strings.HasPrefix(payload, "pseudonymization:"): // a policy or a binding changed: no key did
 		return
 	case strings.HasPrefix(payload, "vault:"), strings.HasPrefix(payload, "tenant:"):
 		_, id, _ := strings.Cut(payload, ":")

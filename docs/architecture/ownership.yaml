@@ -221,6 +221,7 @@ tables:
     - pseudonymization_binding
     - pseudonymization_counter
     - pseudonymization_entry
+    - pseudonymization_exempt_day
     - pseudonymization_person
     - pseudonymization_person_entry
     - pseudonymization_policy

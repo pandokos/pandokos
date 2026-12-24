@@ -1200,3 +1200,20 @@ tables with forced row-level security, one for policies and one for the bindings
 [guide](pseudonymization.md#14-policies)). `pandokos_gateway` has no privilege on either. `pandokos_worker` reads and
 deletes them, for the deletion of a tenant, and cannot select the sealed content of a policy. A policy without content
 is about 300 bytes; a content of 2,000 terms about 60 KB; a tenant has at most 50 policies.
+
+## 35. Migrations 0042 and 0043: pseudonymization inside the gateway
+
+`0042_pseudonymization_gateway` (`pseudonymization`) and `0043_usage_protection` (`llmgateway`) declare
+`compatible-from 38`; the schema is 43. They only add:
+
+- two columns of `pseudonymization_policy` with defaults (`analyse`, `scope_required`), and triggers on policies and
+  bindings that notify `pandokos_cache`;
+- the table `pseudonymization_exempt_day`, with forced row-level security;
+- grants to `pandokos_gateway` on the policies, the bindings and the vault, with no `DELETE`;
+- two functions with the rights of their owner, executed by `pandokos_gateway` only, that write one row of the audit
+  chain of the tenant of the session;
+- five nullable columns of `usage_record`, which `pandokos_gateway` may insert
+  ([data model](../architecture/data-model.md#pseudonymization-inside-the-gateway-sprint-164)).
+
+Writes of policies and bindings, and the import of an organization that carries any, wait for the declared upgrade to
+schema 43.

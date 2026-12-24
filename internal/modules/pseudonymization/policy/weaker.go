@@ -36,6 +36,8 @@ func Weaker(prev, next *Policy) []string {
 	word(both && was.OrdinaryWords == always && is.OrdinaryWords != always, "ordinary_words")
 	word(both && was.Unreadable != allow && is.Unreadable == allow, "unreadable")
 	word(both && missing(is.ExemptModels, was.ExemptModels), "exempt_models")
+	word(both && was.Analyse != marked && is.Analyse == marked, "analyse")
+	word(both && was.ScopeRequired && !is.ScopeRequired, "scope_required")
 	word(unknown, "content_unknown")
 	return out
 }

@@ -674,7 +674,11 @@ PSN-09: a restoration is audited with the tokens, never the values.
 A row holds the request identifier, the account, the scope's identifier (none for tokens of one call), the
 operation, and the tokens restored: the distinct tokens of what the model wrote (§6.10). It is written by
 `Protection.End` through a function of the module with the rights of its owner
-(`pseudonymization_record_gateway_restoration`, migration 0042), as the failures of authentication are. `End`
+(`pseudonymization_record_gateway_restoration`, migration 0042), as the failures of authentication are. Its action
+is `pseudonymization.restore_gateway`, its resource type `pseudonymization_scope`, its actor the service account.
+The function checks that the tenant given is that of the session and nothing else about the tenant. The store
+starts a further row when the tokens of one pass 6,000 bytes, so that the detail stays within the 8,192 of the
+log: a call with long tokens can write more rows than `ceil(n / 200)`. `End`
 runs with a context that the end of the request does not cancel, and its own bound of 5 s: a caller that goes
 away does not take the row with it.
 
@@ -711,7 +715,8 @@ The usage record gets five columns (migration 0043), none with content:
 **An exempt model** (16.3 R-12). Every such call has `protection: exempt_model` in its usage record, next to the
 provider and the model it resolved to, which the record already holds. And the audit chain gets one row for each
 tenant, account and model in a day, the first time (`pseudonymization_record_exempt_traffic`, in the manner of
-`record_unlimited_traffic`): "this account sent unprotected text to this model today". One row a day and not one a
+`record_unlimited_traffic`; action `pseudonymization.exempt_traffic`, resource type `service_account`): "this
+account sent unprotected text to this model today". One row a day and not one a
 call, for the cost of §6.13. Once written, the process remembers it for the day and asks the database no more.
 **If the row cannot be written the call is refused** (`protection_unavailable`): text does not leave in clear
 without its record.

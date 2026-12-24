@@ -543,6 +543,8 @@ a term or an allow value. A write replaces the whole policy: a member left out t
 | `labels` | `en`, `it` | `en` |
 | `unreadable` | `refuse`, `allow`: what a call to a model does with an image or a file; used by the gateway later | `refuse` |
 | `exempt_models` | models as `provider/name` | none |
+| `analyse` | `all`, `marked`: whether a call to a model is analysed whole or only where the caller marked text; used by the gateway later | `all` |
+| `scope_required` | `true`, `false`: whether a call to a model must name a scope; used by the gateway later | `false` |
 
 ### The kinds
 
@@ -662,6 +664,8 @@ it answers `403 weakening_refused`, with the words below, and nothing is written
 | `ordinary_words` | `always` becomes `second_sign` |
 | `unreadable` | `refuse` becomes `allow` |
 | `exempt_models` | a new model is exempt |
+| `analyse` | `all` becomes `marked` |
+| `scope_required` | `true` becomes `false` |
 | `content_unknown` | a content was lost or cannot be opened, so nothing can be compared |
 
 Where one side is no policy (none, or an exemption), it counts as a policy of names and addresses. So a **first**

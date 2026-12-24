@@ -32,9 +32,9 @@ const Owner = "pseudonymization"
 // earlier release does not erase the module's rows with a tenant.
 const gateSchema = 40
 
-// policyGateSchema is the schema whose upgrade must be declared complete before a policy or a binding is written: a
-// process of an earlier release does not apply them.
-const policyGateSchema = 41
+// PolicyGateSchema is the schema whose upgrade must be declared complete before a policy or a binding is written, or
+// arrives with the move of an organization: a process of an earlier release does not apply them.
+const PolicyGateSchema = 43
 
 // operationTimeout bounds one operation as a whole.
 const operationTimeout = 30 * time.Second
@@ -142,7 +142,7 @@ func runPolicy[T any](ctx context.Context, s *Server, operation, tenantText stri
 		if !write {
 			return nil
 		}
-		return s.gate(ctx, policyGateSchema, &s.policiesComplete)
+		return s.gate(ctx, PolicyGateSchema, &s.policiesComplete)
 	}, fn)
 }
 

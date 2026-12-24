@@ -133,8 +133,11 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"record_auth_failure":                "void",
 				"record_token_auth_failure":          "void",
 				"record_unlimited_traffic":           "boolean",
-				"virtual_key_directory_add":          "trigger",
-				"virtual_key_lookup":                 "uuid",
+				// Sprint 16.4: the two rows of the audit log that the gateway writes for pseudonymization.
+				"pseudonymization_record_gateway_restoration": "void",
+				"pseudonymization_record_exempt_traffic":      "boolean",
+				"virtual_key_directory_add":                   "trigger",
+				"virtual_key_lookup":                          "uuid",
 				// Sprint 6.2: the two seals of the audit chain and the two retention functions.
 				"audit_seal_tenant":   "trigger",
 				"audit_seal_platform": "trigger",

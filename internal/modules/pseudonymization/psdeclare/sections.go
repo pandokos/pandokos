@@ -35,6 +35,8 @@ type Policy struct {
 	Labels          string    `yaml:"labels,omitempty"`
 	Unreadable      string    `yaml:"unreadable,omitempty"`
 	ExemptModels    []string  `yaml:"exempt_models,omitempty"`
+	Analyse         string    `yaml:"analyse,omitempty"`
+	ScopeRequired   bool      `yaml:"scope_required,omitempty"`
 	Patterns        []Pattern `yaml:"patterns,omitempty"`
 	Terms           []Terms   `yaml:"terms,omitempty"`
 	Allow           []string  `yaml:"allow,omitempty"`
@@ -63,7 +65,8 @@ func Sections() []declare.Section {
 // policy is the entry as the rules see it, normalized: defaults filled and values trimmed.
 func (w Policy) policy() policy.Policy {
 	p := policy.Policy{Name: w.Name, Description: w.Description, Default: w.Default, OrdinaryWords: w.OrdinaryWords,
-		Unreadable: w.Unreadable, ExemptModels: w.ExemptModels, Content: policy.Content{Allow: w.Allow}}
+		Unreadable: w.Unreadable, ExemptModels: w.ExemptModels, Analyse: w.Analyse, ScopeRequired: w.ScopeRequired,
+		Content: policy.Content{Allow: w.Allow}}
 	p.SetWritten(w.Kinds, w.Labels)
 	for _, x := range w.Patterns {
 		p.Content.Patterns = append(p.Content.Patterns, policy.Pattern{Label: x.Label, Expression: x.Expression})

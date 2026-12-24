@@ -8098,6 +8098,24 @@ func (v *ProviderUpdate) Validate() []FieldError {
 	return errs
 }
 
+// PseudonymizationAnalyse: The whole of each text of a call through the gateway, or only its marked parts.
+type PseudonymizationAnalyse string
+
+// Values of PseudonymizationAnalyse.
+const (
+	PseudonymizationAnalyseAll    PseudonymizationAnalyse = "all"
+	PseudonymizationAnalyseMarked PseudonymizationAnalyse = "marked"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v PseudonymizationAnalyse) Valid() bool {
+	switch v {
+	case PseudonymizationAnalyseAll, PseudonymizationAnalyseMarked:
+		return true
+	}
+	return false
+}
+
 // PseudonymizationAppliedPolicy is a schema of the administration API.
 type PseudonymizationAppliedPolicy struct {
 	Source PseudonymizationPolicySource `json:"source"`
@@ -8289,9 +8307,12 @@ type PseudonymizationPolicy struct {
 	Labels        PseudonymizationLabels        `json:"labels"`
 	Unreadable    PseudonymizationUnreadable    `json:"unreadable"`
 	ExemptModels  []string                      `json:"exempt_models"`
-	PatternCount  int                           `json:"pattern_count"`
-	TermCount     int                           `json:"term_count"`
-	AllowCount    int                           `json:"allow_count"`
+	Analyse       PseudonymizationAnalyse       `json:"analyse"`
+	// A call through the gateway must name a scope.
+	ScopeRequired bool `json:"scope_required"`
+	PatternCount  int  `json:"pattern_count"`
+	TermCount     int  `json:"term_count"`
+	AllowCount    int  `json:"allow_count"`
 	// The content was lost with a key: the policy refuses its calls until it is written again.
 	ContentLost   bool      `json:"content_lost"`
 	Version       int       `json:"version"`
@@ -8300,7 +8321,7 @@ type PseudonymizationPolicy struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-var requiredPseudonymizationPolicy = []string{"name", "description", "default", "kinds", "ordinary_words", "labels", "unreadable", "exempt_models", "pattern_count", "term_count", "allow_count", "content_lost", "version", "bound_accounts", "created_at", "updated_at"}
+var requiredPseudonymizationPolicy = []string{"name", "description", "default", "kinds", "ordinary_words", "labels", "unreadable", "exempt_models", "analyse", "scope_required", "pattern_count", "term_count", "allow_count", "content_lost", "version", "bound_accounts", "created_at", "updated_at"}
 
 var nestedPseudonymizationPolicy []nestedSpec
 
@@ -8325,6 +8346,9 @@ func (v *PseudonymizationPolicy) Validate() []FieldError {
 		if !re19.MatchString(item) {
 			errs = append(errs, FieldError{Field: "exempt_models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
+	}
+	if !v.Analyse.Valid() {
+		errs = append(errs, FieldError{Field: "analyse", Message: "must be one of all, marked"})
 	}
 	return errs
 }
@@ -8412,9 +8436,12 @@ type PseudonymizationPolicyRequest struct {
 	Labels        PseudonymizationLabels        `json:"labels,omitempty"`
 	Unreadable    PseudonymizationUnreadable    `json:"unreadable,omitempty"`
 	ExemptModels  []string                      `json:"exempt_models,omitempty"`
-	Patterns      []PseudonymizationPattern     `json:"patterns,omitempty"`
-	Terms         []PseudonymizationTerms       `json:"terms,omitempty"`
-	Allow         []string                      `json:"allow,omitempty"`
+	Analyse       PseudonymizationAnalyse       `json:"analyse,omitempty"`
+	// A call through the gateway must name a scope.
+	ScopeRequired bool                      `json:"scope_required,omitempty"`
+	Patterns      []PseudonymizationPattern `json:"patterns,omitempty"`
+	Terms         []PseudonymizationTerms   `json:"terms,omitempty"`
+	Allow         []string                  `json:"allow,omitempty"`
 }
 
 var requiredPseudonymizationPolicyRequest = []string{}
@@ -8445,6 +8472,9 @@ func (v *PseudonymizationPolicyRequest) Validate() []FieldError {
 		if !re19.MatchString(item) {
 			errs = append(errs, FieldError{Field: "exempt_models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
+	}
+	if v.Analyse != "" && !v.Analyse.Valid() {
+		errs = append(errs, FieldError{Field: "analyse", Message: "must be one of all, marked"})
 	}
 	for i := range v.Patterns {
 		for _, e := range v.Patterns[i].Validate() {

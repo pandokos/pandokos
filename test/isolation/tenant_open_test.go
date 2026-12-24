@@ -264,6 +264,10 @@ var definerCalls = map[string]definerCall{
 	"record_auth_failure":       {sql: `SELECT pandokos.record_auth_failure('tabcdefghijklmnop', 'bad_secret', '0123456789abcdef0123456789abcdef'), $1::uuid, $2::uuid, $3, $4`, refused: true},
 	"record_token_auth_failure": {sql: `SELECT pandokos.record_token_auth_failure('tenant', '0192f0f0-5555-7000-8000-000000000001'::uuid, 'bad_token', 'subject', '0123456789abcdef0123456789abcdef'), $1::uuid, $2::uuid, $3, $4`, refused: true},
 	"record_unlimited_traffic":  {sql: `SELECT pandokos.record_unlimited_traffic(current_date, 'UTC', 'openai', 'gpt-4o', 'fedcba9876543210fedcba9876543210'), $1::uuid, $2::uuid, $3, $4`, refused: true},
+	// Sprint 16.4: each checks that the tenant given is that of the session, here the deleting one ($1): in a closed
+	// tenant's session it writes a row of the tenant, or refuses another's.
+	"pseudonymization_record_gateway_restoration": {sql: `SELECT pandokos.pseudonymization_record_gateway_restoration(pandokos.current_tenant_id(), 'request-1', 'account-1', NULL, 'messages', ARRAY['<EMAIL_1>']), $1::uuid, $2::uuid, $3, $4`, refused: true},
+	"pseudonymization_record_exempt_traffic":      {sql: `SELECT pandokos.pseudonymization_record_exempt_traffic(pandokos.current_tenant_id(), 'account-1', 'openai', 'gpt-4o', current_date), $1::uuid, $2::uuid, $3, $4`, refused: true},
 	// With an audit retention the function makes sure the tenant's chain exists: an insert.
 	"tenant_retention":              {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_retention(120, 1200) r`, refused: true},
 	"deleted_tenant_retention":      {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.deleted_tenant_retention(120, 1200) r`},

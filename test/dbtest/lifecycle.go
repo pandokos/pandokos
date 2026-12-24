@@ -117,6 +117,10 @@ func (d *Database) populatePolicies(tb testing.TB, tid tenant.ID, sfx, bound str
 		VALUES ($1::uuid, 'pop-second-' || $2, '{email}') RETURNING id::text`, id, sfx)
 	d.superExec(tb, "populate: binding", `INSERT INTO pandokos.pseudonymization_binding (tenant_id, service_account_id, policy_id)
 		VALUES ($1::uuid, $2::uuid, $3::uuid)`, id, bound, second)
+	if d.seedScalar(tb, "populate: has exempt days", `SELECT (to_regclass('pandokos.pseudonymization_exempt_day') IS NOT NULL)::text`) == "true" {
+		d.superExec(tb, "populate: exempt day", `INSERT INTO pandokos.pseudonymization_exempt_day (tenant_id, account, provider, model, day)
+			VALUES ($1::uuid, $2, 'openai', 'gpt-4o', CURRENT_DATE)`, id, bound)
+	}
 	d.superExec(tb, "populate: exemption", `INSERT INTO pandokos.pseudonymization_binding (tenant_id, service_account_id, exempt)
 		VALUES ($1::uuid, $2::uuid, true)`, id, d.SeedServiceAccount(tb, tid, "exempt-"+sfx))
 }

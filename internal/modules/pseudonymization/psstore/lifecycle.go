@@ -27,7 +27,7 @@ func EraseTenant(ctx context.Context, tx store.Tx, batch int) (int64, error) {
 	left := int64(min(max(batch, 0), math.MaxInt32))
 	// A step runs only when the one before has nothing left: it deleted fewer rows than it could.
 	for _, step := range []func(context.Context, int32) (int64, error){
-		q.EraseBindings, q.ErasePolicies, q.EraseLinks, q.EraseAliases, q.EraseEntries, q.ErasePeople, q.EraseCounters, q.EraseRetiredScopes, q.EraseScopes,
+		q.EraseBindings, q.ErasePolicies, q.EraseExemptDays, q.EraseLinks, q.EraseAliases, q.EraseEntries, q.ErasePeople, q.EraseCounters, q.EraseRetiredScopes, q.EraseScopes,
 		func(ctx context.Context, _ int32) (int64, error) { return q.EraseSettings(ctx) },
 	} {
 		if left <= 0 {
