@@ -6,7 +6,7 @@
 services:
   source:
     profiles: [source]
-    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     command:
       - postgres
       - -c
@@ -34,7 +34,7 @@ services:
 
   target:
     profiles: [target]
-    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     # With PANDOKOS_DRILL_HOLD_TARGET set the server does not start until the suite has written
     # /backup/target.go: the physical case unpacks a base backup into the data directory first.
     entrypoint:
@@ -106,7 +106,7 @@ services:
 
   openbao:
     profiles: [openbao]
-    image: openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+    image: openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
     command: ["server", "-config=/config/openbao.hcl"]
     volumes:
       - ./openbao.hcl:/config/openbao.hcl:ro
@@ -118,7 +118,7 @@ services:
 
   openbao-target:
     profiles: [openbao-target]
-    image: openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+    image: openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
     command: ["server", "-config=/config/openbao.hcl"]
     volumes:
       - ./openbao.hcl:/config/openbao.hcl:ro

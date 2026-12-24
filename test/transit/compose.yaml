@@ -5,7 +5,7 @@ name: pandokos-testtransit
 services:
   openbao:
     profiles: [openbao]
-    image: openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+    image: openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
     command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
     environment:
       BAO_DEV_ROOT_TOKEN_ID: ${PANDOKOS_TEST_TRANSIT_ROOT_TOKEN:?run test/transit/up.sh}

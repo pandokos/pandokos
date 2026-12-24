@@ -78,7 +78,7 @@ docker compose -f compose.yaml -f compose.traefik.yaml up -d --wait     # the ot
 
 | | HAProxy | Traefik |
 |---|---|---|
-| Image | `haproxy:3.5.1-alpine`, pinned by digest | `traefik:v3.8.0`, pinned by digest |
+| Image | `haproxy:3.5.1-alpine`, pinned by digest | `traefik:v3.8.3`, pinned by digest |
 | Files | `haproxy/haproxy.cfg` | `traefik/traefik.yaml` (static), `traefik/dynamic.yaml` |
 | Balancing | `balance leastconn` | `strategy: p2c` |
 | Providers of configuration | the file | the file provider only; no Docker socket, no dashboard, no API |
