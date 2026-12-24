@@ -131,7 +131,9 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 					return err
 				}
 				// What the texts and the rules give alone is found once too, and under no lock of the scope.
-				scanned = pipeline.Scan(views, rules)
+				if scanned, err = pipeline.Scan(views, rules); err != nil {
+					return err
+				}
 				asked = true
 			}
 			compute := func(state *scope.State, meta psstore.Meta) (scope.Plan, error) {

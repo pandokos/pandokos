@@ -42,7 +42,7 @@ func TestSlowestPolicy(t *testing.T) {
 	p := &detect.Pipeline{Lists: names.Load()}
 	vs := views(t, strings.Repeat("a", 60000))
 	start := time.Now()
-	p.Scan(vs, r)
+	scan(t, p, vs, r)
 	took := time.Since(start)
 	t.Logf("Scan of 60,000 characters under %d instructions and 2,000 terms: %s", r.Instructions, took)
 	if os.Getenv("PANDOKOS_TEST_BUDGET") == "enforce" && took > 500*time.Millisecond {

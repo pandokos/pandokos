@@ -50,7 +50,7 @@ type counting struct {
 	scans, finds *int
 }
 
-func (c *counting) Scan(views []jsontext.View, rules *policy.Compiled) detect.Scanned {
+func (c *counting) Scan(views []jsontext.View, rules *policy.Compiled) (detect.Scanned, error) {
 	*c.scans++
 	return c.Pipeline.Scan(views, rules)
 }

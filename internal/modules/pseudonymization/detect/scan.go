@@ -56,7 +56,7 @@ func (h *hits) lists() []*[]piece { return []*[]piece{&h.patterns, &h.custom, &h
 // terms and the occurrences of the allow values. A text with backslashes is searched in each of its readings, as
 // known values are. rules is the policy of the call, compiled; policy.Baseline() when no policy applies. It reads
 // no scope and is called before one is read.
-func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) Scanned {
+func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) (Scanned, error) {
 	s := Scanned{
 		views: make([]scannedView, len(views)), allowKeys: allowKeys(rules.Allow),
 		address: rules.Address, always: rules.OrdinaryAlways,
@@ -115,7 +115,7 @@ func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) Scanned {
 			look(&out.written, g, g.parts[0])
 		}
 	}
-	return s
+	return s, nil
 }
 
 // take adds what was found in another reading of a text: place gives where a span of it stands.

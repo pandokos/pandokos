@@ -38,7 +38,7 @@ func protectUnder(t *testing.T, p *detect.Pipeline, r *policy.Compiled, v *vault
 	if err != nil {
 		t.Fatal(err)
 	}
-	found, vs, _ := p.Find(vs, spans, p.Scan(vs, r), v.state.Known(), near)
+	found, vs, _ := p.Find(vs, spans, scan(t, p, vs, r), v.state.Known(), near)
 	repl, plan, _, err := v.state.Protect([]scope.Text{{View: vs[0]}}, found)
 	if err != nil {
 		t.Fatal(err)
@@ -263,7 +263,7 @@ func TestPolicyReadingsInAnyText(t *testing.T) {
 		text := b.String()
 		v := declared(t, canon.Exact)
 		vs := views(t, text)
-		found, vs, _ := p.Find(vs, detect.Spans{}, p.Scan(vs, r), v.state.Known(), near)
+		found, vs, _ := p.Find(vs, detect.Spans{}, scan(t, p, vs, r), v.state.Known(), near)
 		covered := make([]bool, len(text))
 		holds := false // a value holds an escape, which is then given back decoded
 		for _, f := range found[0] {

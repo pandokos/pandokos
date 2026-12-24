@@ -102,7 +102,7 @@ func BenchmarkFind(b *testing.B) {
 			b.SetBytes(int64(len(text)))
 			b.ReportAllocs()
 			for b.Loop() {
-				p.Find(vs, detect.Spans{}, p.Scan(vs, policy.Baseline()), known, near)
+				p.Find(vs, detect.Spans{}, scan(b, p, vs, policy.Baseline()), known, near)
 			}
 		})
 	}

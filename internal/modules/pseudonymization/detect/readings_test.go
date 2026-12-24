@@ -37,7 +37,7 @@ func protect(t *testing.T, v *vault, text string) (string, map[scope.Ref]scope.S
 	t.Helper()
 	p := &detect.Pipeline{Lists: names.Load()}
 	vs := views(t, text)
-	found, vs, _ := p.Find(vs, detect.Spans{}, p.Scan(vs, policy.Baseline()), v.state.Known(), near)
+	found, vs, _ := p.Find(vs, detect.Spans{}, scan(t, p, vs, policy.Baseline()), v.state.Known(), near)
 	repl, plan, _, err := v.state.Protect([]scope.Text{{View: vs[0]}}, found)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestBothReadingsInAnyText(t *testing.T) {
 		}
 		text := b.String()
 		vs := views(t, text)
-		found, vs, _ := p.Find(vs, detect.Spans{}, p.Scan(vs, policy.Baseline()), v.state.Known(), near)
+		found, vs, _ := p.Find(vs, detect.Spans{}, scan(t, p, vs, policy.Baseline()), v.state.Known(), near)
 		covered := make([]bool, len(text))
 		for _, f := range found[0] {
 			from, to := vs[0].Place(f.Start, f.End)
@@ -201,7 +201,7 @@ func TestDeclaredThroughAnEscape(t *testing.T) {
 			}
 			v.apply(plan)
 			vs := views(t, c.text)
-			found, vs, _ := p.Find(vs, detect.Spans{}, p.Scan(vs, policy.Baseline()), v.state.Known(), near)
+			found, vs, _ := p.Find(vs, detect.Spans{}, scan(t, p, vs, policy.Baseline()), v.state.Known(), near)
 			repl, made, _, err := v.state.Protect([]scope.Text{{View: vs[0]}}, found)
 			if err != nil {
 				t.Fatal(err)
@@ -236,7 +236,7 @@ func TestRecognizedOverAnEscape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found, _, _ := p.Find(vs, spans, p.Scan(vs, policy.Baseline()), v.state.Known(), near)
+	found, _, _ := p.Find(vs, spans, scan(t, p, vs, policy.Baseline()), v.state.Known(), near)
 	if len(found[0]) != 1 || found[0][0].Kind != canon.Address || found[0][0].Written != "Via Nicol\u00f2 5" {
 		t.Errorf("%d findings, not the address as it was read", len(found[0]))
 	}

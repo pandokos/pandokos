@@ -153,9 +153,20 @@ func views(t testing.TB, texts ...string) (out []jsontext.View) {
 	return out
 }
 
+// scan runs Scan, which does not refuse the texts of these tests.
+func scan(t testing.TB, p *detect.Pipeline, vs []jsontext.View, r *policy.Compiled) detect.Scanned {
+	t.Helper()
+	scanned, err := p.Scan(vs, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scanned
+}
+
 // find runs Scan and Find with no policy and no answer of the recognizer.
-func find(p *detect.Pipeline, vs []jsontext.View, known scope.Known) ([][]scope.Found, detect.Report) {
-	out, _, report := p.Find(vs, detect.Spans{}, p.Scan(vs, policy.Baseline()), known, near)
+func find(t testing.TB, p *detect.Pipeline, vs []jsontext.View, known scope.Known) ([][]scope.Found, detect.Report) {
+	t.Helper()
+	out, _, report := p.Find(vs, detect.Spans{}, scan(t, p, vs, policy.Baseline()), known, near)
 	return out, report
 }
 
@@ -166,7 +177,7 @@ func found(t *testing.T, p *detect.Pipeline, mode string, v *vault, vs []jsontex
 	if err != nil {
 		t.Fatalf("Recognize: %v", err)
 	}
-	out, _, _ := p.Find(vs, spans, p.Scan(vs, policy.Baseline()), v.state.Known(), near)
+	out, _, _ := p.Find(vs, spans, scan(t, p, vs, policy.Baseline()), v.state.Known(), near)
 	if len(out) != len(vs) {
 		t.Fatalf("Find: %d lists for %d texts", len(out), len(vs))
 	}
@@ -361,7 +372,7 @@ func TestOrdinaryWords(t *testing.T) {
 		text string
 		left int
 	}{{"una maglia rosa e una borsa rosa", 2}, {"chiama Rosa domani", 0}, {"ciao mario", 0}} {
-		if _, report := find(p, views(t, c.text), v.state.Known()); report.OrdinaryLeft != c.left {
+		if _, report := find(t, p, views(t, c.text), v.state.Known()); report.OrdinaryLeft != c.left {
 			t.Errorf("case %d: %d ordinary words left, want %d", i, report.OrdinaryLeft, c.left)
 		}
 	}

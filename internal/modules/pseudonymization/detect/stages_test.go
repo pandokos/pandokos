@@ -85,7 +85,7 @@ func under(t testing.TB, r *policy.Compiled, v *vault, text string, marks []mark
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, _, report := p.Find(vs, spans, p.Scan(vs, r), v.state.Known(), near)
+	out, _, report := p.Find(vs, spans, scan(t, p, vs, r), v.state.Known(), near)
 	at := 0
 	for _, f := range out[0] {
 		if f.Start < at || f.End <= f.Start || f.End > len(vs[0].Text()) {
@@ -266,7 +266,7 @@ func TestStagesKinds(t *testing.T) {
 	if err != nil || f.count.Load() != 0 {
 		t.Fatalf("without names: %v, %d requests", err, f.count.Load())
 	}
-	got, _, _ := p.Find(vs, spans, p.Scan(vs, ruled(t, sixKinds)), newVault().state.Known(), near)
+	got, _, _ := p.Find(vs, spans, scan(t, p, vs, ruled(t, sixKinds)), newVault().state.Known(), near)
 	expect(t, "without names nothing of the rules", vs[0], got[0])
 
 	marks := []marked{person("Verdi"), street("via Roma 12")}
@@ -313,7 +313,7 @@ func TestScannedOnce(t *testing.T) {
 	r := ruled(t, sixKinds, custom("PRACTICE", "PR-[0-9]{6}"), terms("PROJECT", "zefiro"), allowed("PR-000000"))
 	p := &detect.Pipeline{Lists: names.Load()}
 	vs := views(t, "Zefiro PR-123456 PR-000000 "+phone)
-	scanned := p.Scan(vs, r)
+	scanned := scan(t, p, vs, r)
 	first, _, _ := p.Find(vs, detect.Spans{}, scanned, newVault().state.Known(), near)
 	second, _, _ := p.Find(vs, detect.Spans{}, scanned, holding(other("CODE", "Zefiro PR-123456")).state.Known(), near)
 	third, _, _ := p.Find(vs, detect.Spans{}, scanned, newVault().state.Known(), near)
