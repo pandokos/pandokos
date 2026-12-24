@@ -102,13 +102,13 @@ func (s spans) around(i int) (from, to int, ok bool) {
 // one after another and those phones.
 type others struct{ dates, amounts, long, split, phones spans }
 
-func shapes(text string, work *int) others {
+func shapes(text string, announced func(int) bool, work *int) others {
 	out := others{
 		dates:   matching(text, inDates, func(s string) bool { return isDate(s) || clock.MatchString(s) }),
 		amounts: matching(text, inAmounts, amount.MatchString),
 		long:    matching(text, inNumbers, longInShortGroups),
 	}
-	out.splitRuns(text, work)
+	out.splitRuns(text, announced, work)
 	return out
 }
 

@@ -94,7 +94,24 @@ func TestPhonesInARow(t *testing.T) {
 		{"099 900 0000 099 900 0001", []string{"099 900 0000", "099 900 0001"}},
 		{"4111 1111 1111 1112", nil},
 		{"3000 0000 0000 0004", nil}, // a card number of a network
-		{a + " " + b + " 12", nil},
+		{a + " " + b + " 12", []string{a, b}},
+		{"chiama " + a + " " + b + " 2 volte", []string{a, b}},
+		{a + " " + b + " 2volte", []string{a, b}},
+		{"2 " + a + " " + b, []string{a, b}},
+		{a + " 12 " + b, []string{a, b}},
+		{"02 1234567 " + a + " 3", []string{"02 1234567", a}},
+		{x + " " + y + " 2 volte", []string{x, y}},
+		{"1 " + x + " 12 " + z + " 7", []string{x, z}},
+		{a + " " + b + " 03/06/2022", []string{a, b}},
+		{a + " " + b + " 08.08.2024 alle 08.30.00", []string{a, b}},
+		{x + " " + y + " 1.250,00 euro", []string{x, y}},
+		{a + " " + b + " 8.000.000 euro", []string{a, b}},
+		{"tel 4951234567 " + a, []string{"4951234567", a}},
+		{a + " 999999", []string{a}},
+		{"4111 1111 1111 1112 " + a, nil}, // beside what is written as a card number
+		{a + " 3782 822463 10006", nil},
+		{"6200 0041 5099 6143 072", nil},
+		{"IT00 E999 9967 1683 0414 5061 724", nil},
 		{"IT18 X999 9900 0000 0000 0000 123", nil},
 	} {
 		var want []string

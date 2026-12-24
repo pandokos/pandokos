@@ -11,8 +11,8 @@ import (
 // by, taken when the numbering rules accept them or a word announces them.
 func phoneNumbers(f flat, start int, work *int, add func(from, to int)) {
 	part, lines := f.groups[start:], f.lines[start:]
-	others := shapes(lines, work)
-	// The phones written one after another are taken as they were split, and no other part of their run is.
+	others := shapes(lines, func(at int) bool { return phoneAnnounced(f.groups[:start+at]) }, work)
+	// The phones found in a long run are taken, and no other part of their run is.
 	for _, s := range others.phones {
 		add(s[0], s[1])
 	}
