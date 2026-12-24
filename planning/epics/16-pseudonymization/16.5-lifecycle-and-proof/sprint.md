@@ -241,8 +241,8 @@ all written before the first backup. `assertRestored` (`assert_test.go:24-33`) g
    ("it is not cryptographic erasure", `pseudonymization.md:417-423`); the test holds the sentence to the
    product. **The operator must erase again, and the restored database cannot say what**: the audit rows of
    those erasures are restored away with everything else, and the module sends no event. The guide names the
-   two sources there are: the list the application keeps of the erasures it asked for, and the audit exports
-   kept outside the backup.
+   one source there is: the list the application keeps of the erasures it asked for. An audit export kept
+   outside the backup tells that an erasure happened, in which scope and how many entries, never of whom.
 3. **Deletion and a backup.** A restored backup holds the tenant's wrapped data key. So a value of a deleted
    tenant stops opening **only after the version of the key-encryption key of that time is destroyed** (VLT-11);
    before that the backup opens it, and the guide says so. T-2085 proves both halves if the drill can destroy a
@@ -568,7 +568,7 @@ An agent may run `BUDGET_FORCE=1 make budget` to see that the command works; **i
   policy is not either and leaves with the declarative export, which needs the permission to write policies;
   the command of v0.7 against a server of v0.6 fails (§9).
 - **The deletion of a tenant**: restore your texts before; after the grace period no token can be read.
-- **Retention, erasure and backups**: section 9 of the guide gains what §6.5 proves, with the two sources for
+- **Retention, erasure and backups**: section 9 of the guide gains what §6.5 proves, with the source for
   "erase again" and the sentence on the key version; the guide of backups gains its paragraph.
 - **Audit**: the limit of §6.6 (a process killed in the middle of a stream).
 - **The installation with and without the recognizer**: one table in the guide of the recognizer.

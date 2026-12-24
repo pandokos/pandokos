@@ -166,7 +166,7 @@ own. Part H5 adds the tests of 16.4 for B-7 if part G found that they assert.
 ## Part E — Documents of the first pull request
 
 The guide of the export (in C1). The guide of the deletion of a tenant: restore your texts before. The guide of
-backups: the vault, the key version, the two sources for "erase again". The draft of the release page: the two
+backups: the vault, the key version, the source for "erase again". The draft of the release page: the two
 files, the permission a custom export role needs, the vault not in the export. The edits of
 `pseudonymization.md` go to part K if 16.4a is not merged.
 
