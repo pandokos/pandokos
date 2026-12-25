@@ -445,7 +445,7 @@ answer `404` for an organization or a tenant that is not `active` or `suspended`
   (the detail names the host of the issuer, the client ID, the count of rules, `enabled` and whether the secret changed, never the secret),
   `organization_signin_provider.reseal` (both logs), `auth.sign_in` with `method: oidc` and `user.create` with `source: idp` in the organization's log,
   `identity.federated_adopt` (both logs); in the platform's log `organization.export_for_move`, `organization.move_in`, `organization.move_out`,
-  `organization_kek.transit_create` and `organization_kek.transit_destroy`; in the organization's log `organization.move_in` and in each tenant's
+  `organization_kek.transit_create`, `organization_kek.transit_adopt` and `organization_kek.transit_destroy`; in the organization's log `organization.move_in` and in each tenant's
   `tenant.move_in`. `startOidcSignIn` takes the query parameter `organization` (the provider of that organization; absent, the platform's);
   `getAuthMethods?organization=` also answers `oidc` with the provider's display name and `start_path` when the organization has an enabled provider;
   `OrganizationUser` gains `sign_in` (`local` or `oidc`) and its `username` is optional. No new problem code. The CLI commands are
