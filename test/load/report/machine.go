@@ -25,7 +25,10 @@ type Machine struct {
 // ReadMachine reads the machine from /proc; what cannot be read is left empty.
 func ReadMachine() Machine {
 	m := parseCPUInfo(readFile("/proc/cpuinfo"))
-	m.CPUs = runtime.NumCPU()
+	// The CPUs of the machine, not those this process may use: a pinned driver must not report a machine of two.
+	if m.CPUs == 0 {
+		m.CPUs = runtime.NumCPU()
+	}
 	if n, ok := field(readFile("/proc/meminfo"), "MemTotal:"); ok {
 		m.MemoryBytes = n * 1024
 	}
@@ -46,6 +49,8 @@ func parseCPUInfo(text string) Machine {
 	for line := range strings.Lines(text) {
 		name, value, _ := strings.Cut(line, ":")
 		switch strings.TrimSpace(name) {
+		case "processor":
+			m.CPUs++
 		case "model name":
 			m.CPUModel = strings.TrimSpace(value)
 		case "flags":

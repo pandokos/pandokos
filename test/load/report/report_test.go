@@ -92,7 +92,7 @@ func TestProcParsers(t *testing.T) {
 	if n := allowedCPUs("0-1,4\n"); n != 3 {
 		t.Error(n)
 	}
-	if m := parseCPUInfo("model name\t: X CPU\nflags\t\t: fpu hypervisor sse\n"); m.CPUModel != "X CPU" || !m.Virtualised {
+	if m := parseCPUInfo("processor\t: 0\nmodel name\t: X CPU\nflags\t\t: fpu hypervisor sse\nprocessor\t: 1\n"); m.CPUModel != "X CPU" || !m.Virtualised || m.CPUs != 2 {
 		t.Error(m)
 	}
 }
