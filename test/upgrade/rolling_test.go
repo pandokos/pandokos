@@ -101,7 +101,7 @@ func TestRollingUpgradeWithTraffic(t *testing.T) {
 				t.Fatal(err)
 			}
 			env := append([]string{"PANDOKOS_SHUTDOWN_READINESS_DELAY=3s", "PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT=25s", "PANDOKOS_LIMITS_TIME_ZONE=" + zone}, jobEnv...)
-			w := topology.NewWith(t, p.old(t))
+			w := topology.NewMigratedBy(t, p.old(t))
 			w.Zone = loc
 			oldAdmin := w.Start("admin", env...)
 			w.Catalogue()

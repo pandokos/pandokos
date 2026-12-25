@@ -70,7 +70,7 @@ func chat(t *testing.T, gw *instance.Process, tn *topology.Tenant, content strin
 // a rolling upgrade.
 func TestPersonalCanaryAcrossVersions(t *testing.T) {
 	old, newer := instance.Previous(t), instance.Build(t)
-	w := topology.NewWith(t, old)
+	w := topology.NewMigratedBy(t, old)
 	recognizer := personal.NewRecognizer(t)
 	c, before := personal.NewCanary(), personal.NewCanary()
 	w.Inst.Canaries.AddSearch(c)

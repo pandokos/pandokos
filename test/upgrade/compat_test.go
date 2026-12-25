@@ -192,7 +192,7 @@ func (r *readiness) finish() (checked int, notOK []string) {
 func TestOldBinaryOnNewSchema(t *testing.T) {
 	for _, p := range pairs(t) {
 		t.Run(p.name, func(t *testing.T) {
-			w := topology.NewWith(t, p.old(t))
+			w := topology.NewMigratedBy(t, p.old(t))
 			w.Start("admin", jobEnv...)
 			w.Catalogue()
 			w.Start("worker", jobEnv...)
