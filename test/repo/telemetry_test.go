@@ -292,7 +292,7 @@ func logReference(t *testing.T) (rows map[string]struct{ fields, identities map[
 }
 
 // TestLogReference is T-R66: every message literal of a log call in cmd/ and internal/ is a row of
-// docs/reference/logs.md; every key literal passed to a log call, or placed in an attrs slice that is
+// docs/reference/logs.md, and every row of it is such a literal; every key literal passed to a log call, or placed in an attrs slice that is
 // passed to one, is in the glossary; the keys that name a tenant or its usage appear only in the rows
 // the reference marks as platform identities; and no slog handler is built outside internal/telemetry
 // but the discard handler.
@@ -319,6 +319,17 @@ func TestLogReference(t *testing.T) {
 	for _, k := range []string{"roles", "waited_seconds", "workers", "reason", "role", "schema_version", "binary_schema_version", "compatible_from", "migration"} {
 		if !glossary[k] {
 			t.Errorf("the glossary of docs/reference/logs.md has no field %q (sprint 8.2)", k)
+		}
+	}
+
+	// The other direction: a row of the reference is a line that some code writes. The message is a literal of a log
+	// call, or a literal that the code passes to the call; the lines of the libraries are listed here.
+	literals := stringLiterals(t, "cmd", "internal")
+	libraries := map[string]bool{"http: *": true, "MeterProvider created": true, "Meter created": true,
+		"TracerProvider created": true, "Tracer created": true}
+	for msg := range rows {
+		if !logged[msg] && literals[msg] == nil && !libraries[msg] {
+			t.Errorf("docs/reference/logs.md has a row for %q and no code logs it", msg)
 		}
 	}
 
