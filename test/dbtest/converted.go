@@ -52,7 +52,7 @@ func (d *Database) SeedConvertedWorld(tb testing.TB) ConvertedWorld {
 	mapping := d.SeedTenantIdentityMapping(tb, w.OrgA, w.Issuer.ID, w.A1, w.ServiceAccount, w.Subject)
 	d.SeedLimitRule(tb, w.A1, "key", mapping, "requests_per_day", 100)
 
-	w.PlatformIssuerID = d.SeedPlatformIssuer(tb, "platform-"+s) // no tenant listed: an issuer of the platform's own accounts
+	w.PlatformIssuerID = d.seedPlatformIssuerAt44(tb, "platform-"+s) // an issuer of the platform's own accounts
 	d.SuperQueryRow(tb, `SELECT issuer FROM pandokos.platform_issuer WHERE id = $1::uuid`, &w.PlatformIssuer, w.PlatformIssuerID)
 	d.SuperQueryRow(tb, `SELECT audience FROM pandokos.platform_issuer WHERE id = $1::uuid`, &w.PlatformAudience, w.PlatformIssuerID)
 	w.PlatformAccount = d.SeedPlatformServiceAccount(tb, "platform-"+s, "platform-auditor")
@@ -73,7 +73,7 @@ func (d *Database) SeedConvertedWorld(tb testing.TB) ConvertedWorld {
 	w.VirtualKeyID, _ = d.SeedVirtualKey(tb, w.A1, w.ServiceAccount)
 
 	d.CompleteUpgrade(tb)
-	d.ConvertGovernance(tb)
+	d.convertGovernanceAt44(tb)
 	provider := "converted-" + s
 	d.SeedProvider(tb, provider)
 	d.GrantModelToTenant(tb, d.SeedSelectedModel(tb, provider, "selected"), w.A1.String())

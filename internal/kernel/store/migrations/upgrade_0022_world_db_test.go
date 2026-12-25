@@ -16,11 +16,11 @@ import (
 func TestUpgrade0022World(t *testing.T) {
 	d := dbtest.New(t)
 	d.MigrateTo(t, 21)
-	w := d.SeedLegacyWorld(t)
+	w := seedLegacyWorld(t, d)
 	d.SuperExecReplica(t, "a platform key", `INSERT INTO pandokos.platform_key (key_id, description, role, secret_hash)
 		VALUES ('pworldupgradeaaaa', 'v0.4 operator', 'platform-auditor', sha256('x'))`)
 	d.SuperExecReplica(t, "an organization key of 13.1", `INSERT INTO pandokos.organization_key (organization_id, key_id, description, roles, secret_hash)
-		VALUES ($1::uuid, 'oworldupgradeaaaa', '13.1 auditor', ARRAY['organization-auditor'], sha256('x'))`, w.OrgA.String())
+		VALUES ($1::uuid, 'oworldupgradeaaaa', '13.1 auditor', ARRAY['organization-auditor'], sha256('x'))`, w.orgA.String())
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -40,8 +40,8 @@ func TestUpgrade0022World(t *testing.T) {
 			(SELECT count(*) FROM pandokos.local_account), (SELECT count(*) FROM pandokos.membership), (SELECT count(*) FROM pandokos.membership_role))`)
 	}
 	dirBefore, countsBefore := text(directory), counts()
-	tenantIssuerBefore := text(`SELECT id::text FROM pandokos.trusted_issuer WHERE tenant_id = $1::uuid`, w.A1.String())
-	mappingBefore := text(`SELECT id::text FROM pandokos.subject_mapping WHERE trusted_issuer_id = $1::uuid`, w.TenantIssuer.ID)
+	tenantIssuerBefore := text(`SELECT id::text FROM pandokos.trusted_issuer WHERE tenant_id = $1::uuid`, w.a1.String())
+	mappingBefore := text(`SELECT id::text FROM pandokos.subject_mapping WHERE trusted_issuer_id = $1::uuid`, w.tenantIssuer)
 	orgKeyBefore := text(`SELECT id::text FROM pandokos.organization_key WHERE key_id = 'oworldupgradeaaaa'`)
 
 	d.Migrate(t)
@@ -60,10 +60,10 @@ func TestUpgrade0022World(t *testing.T) {
 		}
 	})
 	t.Run("the tenant issuer and its mappings are mirrored with the same identifiers", func(t *testing.T) {
-		if got := text(`SELECT organization_id::text || ':' || legacy_source || ':' || legacy_tenant_id::text FROM pandokos.organization_issuer WHERE id = $1::uuid`, tenantIssuerBefore); got != fmt.Sprintf("%s:tenant:%s", w.OrgA, w.A1) {
+		if got := text(`SELECT organization_id::text || ':' || legacy_source || ':' || legacy_tenant_id::text FROM pandokos.organization_issuer WHERE id = $1::uuid`, tenantIssuerBefore); got != fmt.Sprintf("%s:tenant:%s", w.orgA, w.a1) {
 			t.Errorf("the mirrored issuer: %q", got)
 		}
-		if got := text(`SELECT subject || ':' || legacy::text || ':' || tenant_id::text FROM pandokos.identity_mapping WHERE id = $1::uuid`, mappingBefore); got != fmt.Sprintf("tenant-subject:true:%s", w.A1) {
+		if got := text(`SELECT subject || ':' || legacy::text || ':' || tenant_id::text FROM pandokos.identity_mapping WHERE id = $1::uuid`, mappingBefore); got != fmt.Sprintf("tenant-subject:true:%s", w.a1) {
 			t.Errorf("the mirrored mapping: %q", got)
 		}
 		if got := text(`SELECT count(*)::text FROM pandokos.organization_issuer`) + "/" + text(`SELECT count(*)::text FROM pandokos.identity_mapping`); got != "1/1" {

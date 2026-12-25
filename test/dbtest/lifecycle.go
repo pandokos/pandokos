@@ -188,9 +188,8 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 	keyID, keyRow := d.SeedVirtualKey(tb, tid, sa)
 	_ = keyRow
 	d.superExec(tb, "populate: role assignment", `INSERT INTO pandokos.role_assignment (tenant_id, service_account_id, role) VALUES ($1::uuid, $2::uuid, 'inference')`, id, sa)
-	ti := d.SeedTrustedIssuer(tb, tid, "ti-"+sfx)
-	sm := d.SeedSubjectMapping(tb, tid, ti, false, sa, "sub-"+sfx)
-	d.SeedPlatformIssuer(tb, "pi-"+sfx, tid)
+	org := d.OrganizationOf(tb, tid)
+	sm := d.SeedTenantIdentityMapping(tb, org, d.SeedOrganizationIssuer(tb, org).ID, tid, sa, "sub-"+sfx)
 	d.SeedLimitRule(tb, tid, "tenant", "", "requests_per_minute", 100)
 	d.SeedLimitRule(tb, tid, "key", keyID, "requests_per_minute", 10)
 	d.SeedLimitRule(tb, tid, "key", sm, "requests_per_minute", 11)
@@ -238,7 +237,6 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 	d.populatePolicies(tb, tid, sfx, sa, withSecrets)
 
 	// Configuration (group C).
-	d.SeedPlatformLimit(tb, &tid, "requests_per_minute", 500)
 	d.superExec(tb, "populate: model grant", `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) SELECT m.id, $1::uuid FROM pandokos.model m WHERE m.name = 'pop-model'`, id)
 	d.superExec(tb, "populate: model restriction", `INSERT INTO pandokos.tenant_model_restriction (tenant_id, models) VALUES ($1::uuid, ARRAY['pop-provider/pop-model'])`, id)
 	d.superExec(tb, "populate: metadata policy", `INSERT INTO pandokos.metadata_key_policy (tenant_id, keys) VALUES ($1::uuid, ARRAY['team'])`, id)

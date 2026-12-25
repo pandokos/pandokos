@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -80,24 +79,6 @@ func TestOrganizationImportDependencies(t *testing.T) {
 		dst.w.DB.SuperExecReplica(t, "rename", `UPDATE pandokos.model SET name = name || '-x', upstream_id = upstream_id || '-x'`)
 		_, err := dst.importOrganization(t, dir, tenant.Pin{})
 		_ = refusal(t, err)
-		if holds(t, dst, tn) != 0 {
-			t.Error("rows were written")
-		}
-	})
-	t.Run("a platform registration that differs is refused", func(t *testing.T) {
-		dst := newCell(t)
-		dst.w.DB.CompleteUpgrade(t)
-		dir := copyDir(t, pristine)
-		dst.rewrapTo(t, src, dir)
-		copySuper(t, src, dst, "platform_issuer")
-		dashes := strings.Repeat("-", 5)
-		dst.w.DB.SuperExecReplica(t, "flag", `UPDATE pandokos.platform_issuer SET require_certificate_binding = true,
-			client_certificate_authorities = $1`, dashes+"BEGIN CERTIFICATE"+dashes+"\nAAAA\n"+dashes+"END CERTIFICATE"+dashes+"\n")
-		_, err := dst.importOrganization(t, dir, tenant.Pin{})
-		r := refusal(t, err)
-		if !strings.Contains(joined(r), "platform_issuer") {
-			t.Errorf("the refusal %q does not name the registration", joined(r))
-		}
 		if holds(t, dst, tn) != 0 {
 			t.Error("rows were written")
 		}

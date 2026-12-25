@@ -31,8 +31,8 @@ func TestUpgrade0022(t *testing.T) {
 
 	tn := d.SeedTenantBare(t, "up22-tenant")
 	sa := d.SeedServiceAccount(t, tn, "up22-sa")
-	issuer := d.SeedTrustedIssuer(t, tn, "up22-issuer")
-	d.SeedSubjectMapping(t, tn, issuer, false, sa, "up22-subject")
+	issuer := seedTrustedIssuer(t, d, tn, "up22-issuer")
+	seedSubjectMapping(t, d, tn, issuer, false, sa, "up22-subject")
 	d.SuperExecReplica(t, "a platform key", `INSERT INTO pandokos.platform_key (key_id, description, role, secret_hash)
 		VALUES ('pupgradetwentytwo', 'v0.4', 'platform-admin', sha256('x'))`)
 

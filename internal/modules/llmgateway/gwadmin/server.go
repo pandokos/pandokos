@@ -19,7 +19,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway/governance"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
@@ -84,9 +83,7 @@ type server struct {
 	validator       credentials.Validator
 	snapshot        []byte
 	refresh         RefreshOptions
-	// gate holds the writes of grants and ceilings until the conversion of governance is complete.
-	gate   *governance.Gate
-	limits struct {
+	limits          struct {
 		OnUnknownPrice string
 		Zones          *limits.Zones
 		Ledger         limits.Ledger
@@ -117,8 +114,7 @@ func New(o Options) (*Handlers, error) {
 		return nil, errors.New("gwadmin: OrganizationLedger is required")
 	}
 	s := &server{Base: o.Base, log: o.Base.Logger(), db: o.Base.DB(), now: o.Base.Now, defaultCurrency: o.Base.DefaultCurrency(),
-		sealer: o.Sealer, validator: o.Validator, snapshot: o.Snapshot, refresh: o.Refresh,
-		gate: governance.NewGate(o.Base.DB())}
+		sealer: o.Sealer, validator: o.Validator, snapshot: o.Snapshot, refresh: o.Refresh}
 	s.limits.OnUnknownPrice, s.limits.Zones, s.limits.Ledger, s.limits.OrganizationLedger = o.OnUnknownPrice, o.Zones, o.Ledger, o.OrganizationLedger
 	return &Handlers{s: s}, nil
 }
@@ -200,8 +196,6 @@ func (s *server) subjectRemoved(ctx context.Context, tx store.Tx, r admin.Subjec
 		subj.keyID = r.CauseID
 	case admin.CauseMappingDeleted:
 		subj.mappingID = r.CauseID
-	case admin.CauseTokenIssuerDeleted:
-		subj.issuerID = r.CauseID
 	default:
 		return nil, fmt.Errorf("gwadmin: the removal of a subject has the unknown cause %q", r.Cause)
 	}

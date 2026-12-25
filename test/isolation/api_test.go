@@ -46,11 +46,11 @@ type side struct {
 	// tenant key in these tests; the identifiers only have to exist).
 	provider, endpoint, model, priceVersion, priceImport string
 
-	// The token issuers of sprint 4.1, seeded as superuser: a tenant-bound issuer of the side with
-	// one mapping, and a platform-level issuer (the same for both sides) that lists the side.
+	// The issuers, seeded as superuser: an issuer of the side's organization with one mapping of the side, and an
+	// issuer of the platform, the same for both sides.
 	tokenIssuer, mapping, platformIssuer string
 
-	// The limit rules of sprint 5.2, seeded as superuser: a rule of the side and a platform rule for it.
+	// The limit rules, seeded as superuser: a rule of the side and the platform's ceiling on its organization.
 	limitRule, platformLimit string
 
 	// The price of sprint 5.4: a scheduled version of the side's own price list, seeded as superuser.
@@ -105,7 +105,7 @@ func newSide(t *testing.T, api *apitest.API, name string) side {
 	s.tokenIssuer = api.SeedIssuerOfTenant(t, s.tenant.ID)
 	s.mapping = api.SeedTenantMapping(t, s.tenant.ID, s.tokenIssuer, s.sa.ID)
 	s.limitRule = api.SeedLimitRule(t, s.tenant.ID)
-	s.platformLimit = api.SeedPlatformLimit(t, s.tenant.ID)
+	s.platformLimit = api.SeedPlatformOrganizationLimit(t, s.org.ID)
 	s.destination = api.SeedEventDestination(t, s.tenant.ID)
 	return s
 }
@@ -143,7 +143,6 @@ func newAPIWorld(t *testing.T) *apiWorld {
 	}
 	platformIssuer := w.api.SeedPlatformIssuer(t)
 	for _, s := range []*side{&w.a, &w.b} {
-		w.api.SeedPlatformIssuerTenant(t, platformIssuer, s.tenant.ID)
 		s.tenantPrice = w.seedTenantPrice(t, *s)
 		s.platformIssuer = platformIssuer
 		s.provider, s.endpoint, s.model, s.priceVersion, s.priceImport = w.cat.Provider.Name, w.cat.Endpoint.Name, w.cat.All.ID, pv.ID, imp.ID
@@ -286,7 +285,6 @@ func (w *apiWorld) fresh(t *testing.T, s side, op adminapi.Operation) apitest.Pa
 	}
 	if strings.HasPrefix(op.Path, "/v1/platform-issuers") && strings.Contains(op.Path, "{issuer}") {
 		p.PlatformIssuer = w.api.SeedPlatformIssuer(t)
-		w.api.SeedPlatformIssuerTenant(t, p.PlatformIssuer, s.tenant.ID)
 	}
 	// The operations of sprint 5.4 that name a price version get a scheduled one of their own (a
 	// delete removes it).

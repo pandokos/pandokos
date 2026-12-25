@@ -51,7 +51,7 @@ func TestParseNewSections(t *testing.T) {
 		d, err := validate(tenantHead+`limits:
   - subject:
       mapping:
-        scope: platform
+        scope: tenant
         issuer: shared-idp
         subject: svc-reports
     metric: requests_per_day
@@ -64,7 +64,7 @@ func TestParseNewSections(t *testing.T) {
 		if err != nil {
 			t.Fatalf("a rule on a subject mapping is refused: %v", err)
 		}
-		if len(d.Limits) != 2 || d.Limits[0].Mapping == nil || *d.Limits[0].Mapping != (declare.MappingSubject{Scope: "platform", Issuer: "shared-idp", Subject: "svc-reports"}) || d.Limits[0].Subject != "" {
+		if len(d.Limits) != 2 || d.Limits[0].Mapping == nil || *d.Limits[0].Mapping != (declare.MappingSubject{Scope: "tenant", Issuer: "shared-idp", Subject: "svc-reports"}) || d.Limits[0].Subject != "" {
 			t.Errorf("the mapping form is decoded into %+v", d.Limits[0])
 		}
 		if d.Limits[1].Mapping != nil || d.Limits[1].Subject != "tenant" {

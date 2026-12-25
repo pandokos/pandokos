@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
@@ -139,16 +138,6 @@ func movedStatements(c context.Context, t *testing.T, d *dbtest.Database, admin 
 		}
 		return nil
 	}))
-	must("platform issuer rules", admin.Platform(c, func(c context.Context, tx store.Tx) error {
-		mark("DeletePlatformIssuerLimitRules")
-		n, err := queries.New(tx).DeletePlatformIssuerLimitRules(c, queries.DeletePlatformIssuerLimitRulesParams{
-			IssuerID: "0192f0f0-0000-7000-8000-0000000000ff", ActorID: "a", ActorName: "a", KeyID: "k", RequestID: strings.Repeat("0", 32)})
-		if err != nil || n != 0 {
-			t.Errorf("DeletePlatformIssuerLimitRules: %d %v", n, err)
-		}
-		return nil
-	}))
-
 	// The audit reads: three rows of the tenant's log, written as the owner (sealed by the trigger).
 	const firstPage = int64(1<<63 - 1) // before_seq is exclusive: the first page asks for everything below the largest number
 	audited := d.SeedTenant(t, "audit-reads")

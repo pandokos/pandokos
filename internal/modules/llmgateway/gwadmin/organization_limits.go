@@ -122,9 +122,6 @@ func (s *server) ListOrganizationLimits(ctx context.Context, in adminapi.ListOrg
 
 // CreateOrganizationLimit: Create a ceiling for every tenant of the organization or for one
 func (s *server) CreateOrganizationLimit(ctx context.Context, in adminapi.CreateOrganizationLimitInput) (*adminapi.OrganizationLimit, error) {
-	if err := s.requireConverted(ctx); err != nil {
-		return nil, err
-	}
 	b := in.Body
 	var errs []adminapi.FieldError
 	if b.Model != "" && b.Provider == "" {
@@ -218,9 +215,6 @@ func (s *server) GetOrganizationLimit(ctx context.Context, in adminapi.GetOrgani
 
 // UpdateOrganizationLimit: Change the value, the enforcement or the thresholds of a ceiling of the organization
 func (s *server) UpdateOrganizationLimit(ctx context.Context, in adminapi.UpdateOrganizationLimitInput) (*adminapi.OrganizationLimit, error) {
-	if err := s.requireConverted(ctx); err != nil {
-		return nil, err
-	}
 	ch := changeOf(in.Body)
 	if ch.empty() {
 		return nil, admin.Invalid("body", "must set at least one of limit, amount, enforce, thresholds")
@@ -267,9 +261,6 @@ func (s *server) UpdateOrganizationLimit(ctx context.Context, in adminapi.Update
 
 // DeleteOrganizationLimit: Delete a ceiling of the organization
 func (s *server) DeleteOrganizationLimit(ctx context.Context, in adminapi.DeleteOrganizationLimitInput) (*adminapi.OrganizationLimit, error) {
-	if err := s.requireConverted(ctx); err != nil {
-		return nil, err
-	}
 	if err := ruleID(in.Rule); err != nil {
 		return nil, err
 	}

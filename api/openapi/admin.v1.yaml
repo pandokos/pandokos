@@ -9913,7 +9913,7 @@ components:
       type: object
       additionalProperties: false
       required: [id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
-                 required_claims, tenant_count, enabled, require_certificate_binding, client_certificate_authorities,
+                 required_claims, enabled, require_certificate_binding, client_certificate_authorities,
                  client_certificate_authority_info, created_at, updated_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
@@ -9943,7 +9943,6 @@ components:
           maxProperties: 16
           description: Claim name to the string the claim must equal, or contain when it is an array of strings.
           additionalProperties: {type: string, minLength: 1, maxLength: 255}
-        tenant_count: {type: integer, minimum: 0, description: 'Always 0: a platform issuer lists no tenants.'}
         enabled: {type: boolean}
         require_certificate_binding:
           type: boolean

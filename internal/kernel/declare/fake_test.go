@@ -341,7 +341,7 @@ func platformStateFull() map[string]any {
 		adminapi.Tenant{ID: tidAcme, Name: "acme", ExternalReference: "crm-4711", State: adminapi.TenantStateActive, CreatedAt: t0, UpdatedAt: t0, StateChangedAt: t0},
 		adminapi.Tenant{ID: tidGlobex, Name: "globex", State: adminapi.TenantStateActive, CreatedAt: t0, UpdatedAt: t0, StateChangedAt: t0})
 	st["/v1/platform-issuers"] = items(adminapi.PlatformIssuer{ID: issuerPlatformID, Name: "shared-idp", Description: "One IdP for the platform", Issuer: "https://shared.example.test", Audience: "pandokos",
-		JwksUri: "https://shared.example.test/keys", Algorithms: []string{"RS256"}, SubjectClaim: "sub", RequiredClaims: map[string]string{"azp": "pandokos"}, TenantCount: 2, Enabled: true, CreatedAt: t0, UpdatedAt: t0})
+		JwksUri: "https://shared.example.test/keys", Algorithms: []string{"RS256"}, SubjectClaim: "sub", RequiredClaims: map[string]string{"azp": "pandokos"}, Enabled: true, CreatedAt: t0, UpdatedAt: t0})
 	return st
 }
 

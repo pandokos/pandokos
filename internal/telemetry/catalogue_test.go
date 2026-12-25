@@ -49,8 +49,6 @@ func exercise(t *testing.T, r *rig) {
 	// M78 and M79: the upgrade to organizations (sprint 13.1).
 	r.m.UpgradePending(true)
 	r.m.InstallationDataKeys(3)
-	// M80: what stays legacy in identity by level (sprint 13.2).
-	r.m.IdentityLegacy("identity", 1)
 	// M82: the events of an organization (sprint 13.3).
 	r.m.OrganizationEvent("delivered")
 	// M83: the organization keys not in the configured form (sprint 13.4).

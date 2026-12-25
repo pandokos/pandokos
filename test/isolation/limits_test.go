@@ -784,8 +784,9 @@ func TestLimitRuleIntegrity(t *testing.T) {
 		_, vkA := d.SeedVirtualKey(t, a, saA)
 		_, vkB := d.SeedVirtualKey(t, b, saB)
 		_, vkRevoked := d.SeedVirtualKey(t, a, saA, dbtest.KeyRevoked())
-		issuerA := d.SeedTrustedIssuer(t, a, "issuer-a")
-		smA := d.SeedSubjectMapping(t, a, issuerA, false, saA, "subject-a")
+		orgA := d.OrganizationOf(t, a)
+		issuerA := d.SeedOrganizationIssuer(t, orgA).ID
+		smA := d.SeedTenantIdentityMapping(t, orgA, issuerA, a, saA, "subject-a")
 		d.SeedModel(t, "openai", "integrity-model")
 		openai, anthropic := d.ProviderID(t, "openai"), d.ProviderID(t, "anthropic")
 		modelOpenAI := d.ModelID(t, "openai", "integrity-model")
@@ -1010,16 +1011,9 @@ func TestLimitRuleIntegrity(t *testing.T) {
 					t.Errorf("%s: %v, want SQLSTATE %s or %s on %s", what, err, foreignKey, restrictViolation, constraint)
 				}
 			}
-			refused("delete the mapping", "limit_rule_subject_mapping_fkey", errOf(execIn(t, ad, sessA, `DELETE FROM pandokos.subject_mapping WHERE id = $1::uuid`, smA)))
-			refused("delete the trusted issuer (cascades to the mapping)", "limit_rule_subject_mapping_fkey", errOf(execIn(t, ad, sessA, `DELETE FROM pandokos.trusted_issuer WHERE id = $1::uuid`, issuerA)))
-
-			pi := d.SeedPlatformIssuer(t, "integrity-platform", a)
-			smP := d.SeedSubjectMapping(t, a, pi, true, saA, "subject-platform")
-			if err := rule("key", nil, nil, smP, nil, nil, "tokens_per_day"); err != nil {
-				t.Fatal(err)
-			}
-			refused("delete the platform issuer from the platform scope, which cannot see the rule", "limit_rule_subject_mapping_fkey",
-				errOf(execIn(t, ad, platform, `DELETE FROM pandokos.platform_issuer WHERE id = $1::uuid`, pi)))
+			refused("delete the mapping", "limit_rule_subject_mapping_fkey", errOf(execIn(t, ad, sessA, `DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid`, smA)))
+			_, _, err := attempt(t, ad, orgSession(orgA), `DELETE FROM pandokos.organization_issuer WHERE id = $1::uuid`, issuerA)
+			refused("delete the issuer (cascades to the mapping)", "limit_rule_subject_mapping_fkey", err)
 			refused("delete the model, from the platform scope", "limit_rule_model_fkey",
 				errOf(execIn(t, ad, platform, `DELETE FROM pandokos.model WHERE id = $1::uuid`, modelOpenAI)))
 

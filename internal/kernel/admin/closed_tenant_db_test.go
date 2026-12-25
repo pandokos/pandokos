@@ -139,8 +139,6 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 
 	rowCount := func(id string) int {
 		return api.DB.Count(t, `SELECT (SELECT count(*) FROM pandokos.model_tenant_grant WHERE tenant_id = $1::uuid)
-			+ (SELECT count(*) FROM pandokos.platform_issuer_tenant WHERE tenant_id = $1::uuid)
-			+ (SELECT count(*) FROM pandokos.platform_limit_rule WHERE tenant_id = $1::uuid)
 			+ (SELECT count(*) FROM pandokos.support_action WHERE tenant_id = $1::uuid)`, id)
 	}
 	for name, tn := range map[string]string{"deleting": deleting.ID, "deleted": deleted.ID} {

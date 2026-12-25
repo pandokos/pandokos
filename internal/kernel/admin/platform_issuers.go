@@ -143,8 +143,7 @@ func (s *server) DeletePlatformIssuer(ctx context.Context, in adminapi.DeletePla
 		if _, err := q.LockPlatformIssuer(ctx, in.Issuer); err != nil {
 			return err
 		}
-		// The mappings go with the registration: they are counted first. They are the platform's, so no tenant
-		// holds a limit rule on one of them.
+		// The mappings go with the registration: they are counted first.
 		mappings, err := q.ListPlatformSubjectMappings(ctx, queries.ListPlatformSubjectMappingsParams{
 			IssuerID: in.Issuer, Sort: "created_at", AfterID: AfterID(false, ""), PageSize: math.MaxInt32,
 		})
@@ -157,7 +156,7 @@ func (s *server) DeletePlatformIssuer(ctx context.Context, in adminapi.DeletePla
 		}
 		out = piRow(row).out()
 		return audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_issuer.delete", "platform_issuer", row.ID,
-			map[string]any{"name": row.Name, "mappings_deleted": len(mappings), "limit_rules_deleted": 0}))
+			map[string]any{"name": row.Name, "mappings_deleted": len(mappings)}))
 	})
 	if IsNoRowsErr(err) {
 		return nil, ErrNotFound

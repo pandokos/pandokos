@@ -38,7 +38,7 @@ func platformAccountKeyWith(t *testing.T, d *dbtest.Database, state, expires str
 }
 
 // T-1493 is authentication by key with the account behind it: a disabled account, a revoked, an expired key, a wrong
-// secret, a key with no account (issued by v0.4) that keeps the role of its row, and a platform auditor account that
+// secret, a key with no account, which is refused, and a platform auditor account that
 // holds the auditor's permissions only; the same for an organization account.
 func TestAuthenticateKeyOfAccount(t *testing.T) {
 	t.Parallel()
@@ -72,11 +72,14 @@ func TestAuthenticateKeyOfAccount(t *testing.T) {
 		t.Errorf("a wrong secret: %v", err)
 	}
 
-	// A key that v0.4 issued and nothing adopted keeps the role of its row.
-	legacy, legacyID := platformKey(t, d, false, "")
-	exec(t, d, `UPDATE pandokos.platform_key SET role = 'platform-auditor' WHERE key_id = $1`, legacyID)
-	if p, err := auth.Authenticate(ctx(t), legacy); err != nil || len(p.Roles) != 1 || p.Roles[0] != authz.RolePlatformAuditor {
-		t.Errorf("a key with no account: %+v %v", p, err)
+	// A key with no account behind it is not a key.
+	bare, bareID, bareHash, err := authn.Generate(authn.KindPlatform)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, `INSERT INTO pandokos.platform_key (key_id, description, secret_hash) VALUES ($1, 'ci', $2)`, bareID, bareHash[:])
+	if _, err := auth.Authenticate(ctx(t), bare.Reveal()); failure(t, err).Reason != authn.ReasonUnknownKey {
+		t.Errorf("a key with no account: %v", err)
 	}
 
 	// The account of an auditor holds the auditor's permissions.

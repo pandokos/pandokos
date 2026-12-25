@@ -195,7 +195,7 @@ func audited(t *testing.T, d *dbtest.Database, fl *authn.Failure) []dbtest.Audit
 	id = strings.Repeat("0", 32-len(id)) + id
 	var rows []dbtest.AuditRow
 	if det.IssuerScope == "platform" {
-		if det.TenantID != "" || !authz.FailureAuditable(det.TenantID, det.IssuerID, det.IssuerScope, det.Subject, det.Reason) {
+		if det.TenantID != "" || !authz.FailureAuditable(det.TenantID, det.IssuerID, det.IssuerScope, det.Subject) {
 			t.Fatalf("a refusal of a platform issuer names a tenant or is not audited: %+v", det)
 		}
 		written := false

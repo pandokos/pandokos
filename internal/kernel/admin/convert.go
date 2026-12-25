@@ -111,7 +111,7 @@ func (r piRow) out() adminapi.PlatformIssuer {
 	return adminapi.PlatformIssuer{
 		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksUri: r.JwksUri,
 		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims),
-		TenantCount: int(r.TenantCount), Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding,
+		Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding,
 		ClientCertificateAuthorities: r.ClientCertificateAuthorities, ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}

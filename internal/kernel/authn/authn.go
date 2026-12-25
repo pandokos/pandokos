@@ -258,8 +258,8 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 	}, nil
 }
 
-// platform verifies a platform key, then the account behind it. A key that v0.4 issued and nothing adopted yet has no
-// account: it keeps the role of its row and no service account.
+// platform verifies a platform key, then the account behind it. The roles are the account's: a key without an account
+// is refused, as one that is not known.
 func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {
 	var (
 		row     queries.GetPlatformKeyRow
@@ -293,11 +293,10 @@ func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byt
 		return authz.Principal{}, &Failure{Reason: ReasonRevoked, KeyID: keyID}
 	case row.ExpiresAt != nil && !row.ExpiresAt.After(now):
 		return authz.Principal{}, &Failure{Reason: ReasonExpired, KeyID: keyID}
-	case hasAcct && acct.ServiceAccountState != "active":
+	case !hasAcct:
+		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+	case acct.ServiceAccountState != "active":
 		return authz.Principal{}, &Failure{Reason: ReasonServiceAccountDisabled, KeyID: keyID}
-	}
-	if !hasAcct {
-		return authz.Principal{Kind: authz.KindPlatform, ID: keyID, Name: row.Description, KeyID: keyID, Bootstrap: row.Bootstrap, Roles: []string{row.Role}}, nil
 	}
 	return authz.Principal{
 		Kind: authz.KindPlatform, ID: acct.ServiceAccountID, ServiceAccountID: acct.ServiceAccountID, Name: acct.ServiceAccountName,

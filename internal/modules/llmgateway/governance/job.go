@@ -1,3 +1,5 @@
+// Package governance holds the job of the worker that keeps the gateway's governance of organizations: it removes
+// the grants, ceilings and settings of organizations that are deleted (sprint 13.3, ADR 0092).
 package governance
 
 import (
@@ -7,13 +9,11 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	kernelqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
-// Job is the job "governance" of the worker role: every pass it gives the tenants that have no organization one
-// (a tenant without one keeps the conversion open), converts until the conversion is complete, and then purges
-// the grants, ceilings and settings of organizations that are deleted. Every statement is safe on several workers.
+// Job is the job "governance" of the worker role: every pass it purges the grants, ceilings and settings of
+// organizations that are deleted. The statement is safe on several workers.
 type Job struct {
 	DB       *store.DB // the worker pool
 	Interval time.Duration
@@ -64,29 +64,6 @@ func (j *Job) Pass(ctx context.Context) error {
 }
 
 func (j *Job) pass(ctx context.Context) error {
-	done, err := Converted(ctx, j.DB)
-	if err != nil {
-		return err
-	}
-	if !done {
-		var c Conversion
-		if err := j.DB.Platform(ctx, func(c2 context.Context, tx store.Tx) error {
-			if _, err := kernelqueries.New(tx).AdoptTenants(c2); err != nil {
-				return err
-			}
-			var err error
-			c, err = Convert(c2, tx)
-			return err
-		}); err != nil {
-			return err
-		}
-		if c.Grants+c.Limits+c.TimeZones > 0 || c.Complete {
-			j.logger().Info("governance converted", "complete", c.Complete, "grants", c.Grants, "limits", c.Limits, "time_zones", c.TimeZones)
-		}
-		if !c.Complete {
-			return nil
-		}
-	}
 	return j.DB.Platform(ctx, func(c context.Context, tx store.Tx) error {
 		_, err := queries.New(tx).PurgeGovernance(c)
 		return err

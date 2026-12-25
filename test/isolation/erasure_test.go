@@ -104,6 +104,8 @@ func TestTenantErasureSteps(t *testing.T) {
 	}
 
 	victim, bystander := d.PopulatedTenant(t), d.PopulatedTenant(t)
+	d.SeedPathOfV04At44(t, victim)
+	d.SeedPathOfV04At44(t, bystander)
 	for g, tables := range erasureGroups {
 		if g == "kept" {
 			continue

@@ -216,18 +216,8 @@ func (s *server) UpdatePlatformServiceAccount(ctx context.Context, in adminapi.U
 	return &out, nil
 }
 
-// setPlatformAccountState disables or enables an account. Disabling waits for the completion of the upgrade: an instance of
-// v0.4 reads no account, so the keys of a disabled one would still work there.
+// setPlatformAccountState disables or enables an account.
 func (s *server) setPlatformAccountState(ctx context.Context, ref, reason, to, action string) (*adminapi.PlatformServiceAccount, error) {
-	if to == "disabled" {
-		complete, err := s.db.IdentityComplete(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if !complete {
-			return nil, errUpgradePending
-		}
-	}
 	var out adminapi.PlatformServiceAccount
 	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		cur, err := platformAccountByRef(ctx, q, ref)

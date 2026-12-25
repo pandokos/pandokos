@@ -26,6 +26,9 @@ func TestRemovedMembersOfADocument(t *testing.T) {
 		{"a mapping of a platform issuer in a tenant document", tenantHead +
 			"  - issuer: {scope: platform, name: corp}\n    subject: build-agent\n    service_account: bot\n", []string{
 			"subject mapping build-agent: a tenant maps identities of an issuer of its organization"}},
+		{"a limit on a mapping of a platform issuer in a tenant document", "pandokos: v1\nkind: tenant\nlimits:\n" +
+			"  - subject: {mapping: {scope: platform, issuer: corp, subject: build-agent}}\n    metric: requests_per_day\n    limit: 1\n", []string{
+			"limit subject build-agent: a tenant maps identities of an issuer of its organization"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

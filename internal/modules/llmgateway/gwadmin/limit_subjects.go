@@ -14,7 +14,6 @@ import (
 type subjectOfRules struct {
 	keyID     string // key ID of a virtual key
 	mappingID string
-	issuerID  string // a trusted issuer of the tenant
 }
 
 // deleteSubjectRules deletes the limit rules of a subject that is going away and writes one
@@ -25,7 +24,7 @@ type subjectOfRules struct {
 // trigger of migration 0011 refuse a path that does not. Nothing else deletes a rule here.
 func deleteSubjectRules(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID, subj subjectOfRules, cause, causeID, reason string) (int, error) {
 	rows, err := q.DeleteLimitRulesOfSubject(ctx, queries.DeleteLimitRulesOfSubjectParams{
-		KeyID: subj.keyID, SubjectMappingID: admin.NilIfEmpty(subj.mappingID), TrustedIssuerID: admin.NilIfEmpty(subj.issuerID),
+		KeyID: subj.keyID, SubjectMappingID: admin.NilIfEmpty(subj.mappingID),
 	})
 	if err != nil {
 		return 0, err

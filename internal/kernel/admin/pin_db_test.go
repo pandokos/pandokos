@@ -121,7 +121,7 @@ func TestPinnedCellAdministration(t *testing.T) {
 		if r.Status != 409 || r.Problem() != "cell_pinned" {
 			t.Fatalf("createOrganization: %d %s, want 409 cell_pinned", r.Status, r.Body)
 		}
-		if p := problem(t, r); !strings.Contains(p.Detail, "this cell serves one tenant") {
+		if p := problem(t, r); !strings.Contains(p.Detail, "this cell serves one organization only") {
 			t.Errorf("detail %q", p.Detail)
 		}
 		var n int

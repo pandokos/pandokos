@@ -32,26 +32,6 @@ type PandokosOrganization struct {
 	StateChangedAt  time.Time
 }
 
-type PandokosOrganizationIssuer struct {
-	OrganizationID               string
-	ID                           string
-	Name                         string
-	Description                  string
-	Issuer                       string
-	Audience                     string
-	JwksUri                      string
-	Algorithms                   []string
-	SubjectClaim                 string
-	RequiredClaims               string
-	Enabled                      bool
-	RequireCertificateBinding    bool
-	ClientCertificateAuthorities string
-	LegacySource                 *string
-	LegacyTenantID               *string
-	CreatedAt                    time.Time
-	UpdatedAt                    time.Time
-}
-
 type PandokosOrganizationKek struct {
 	OrganizationID string
 	Version        int32

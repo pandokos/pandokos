@@ -668,7 +668,7 @@ func (s *server) recordFailure(ctx context.Context, st *reqState, f *authn.Failu
 	}
 	if f.IssuerID != "" {
 		// The rule of the gateway: a token of a platform issuer is audited for a verified subject only.
-		if !authz.FailureAuditable(d.TenantID, d.IssuerID, d.IssuerScope, d.Subject, d.Reason) {
+		if !authz.FailureAuditable(d.TenantID, d.IssuerID, d.IssuerScope, d.Subject) {
 			return errNoAuditLog
 		}
 		// A refused token names the registration; the subject only when its signature was verified.

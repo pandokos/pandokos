@@ -11,20 +11,20 @@ SELECT count(*)::integer AS usable,
  WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
 
 -- name: CreatePlatformKey :one
-INSERT INTO pandokos.platform_key (key_id, description, role, secret_hash, bootstrap, expires_at)
-VALUES (sqlc.arg(key_id)::text, sqlc.arg(description)::text, sqlc.arg(role)::text, sqlc.arg(secret_hash)::bytea,
+INSERT INTO pandokos.platform_key (key_id, description, secret_hash, bootstrap, expires_at)
+VALUES (sqlc.arg(key_id)::text, sqlc.arg(description)::text, sqlc.arg(secret_hash)::bytea,
         sqlc.arg(bootstrap)::boolean, sqlc.narg(expires_at)::timestamptz)
-RETURNING id, key_id, description, role, bootstrap, expires_at, revoked_at, created_at,
+RETURNING id, key_id, description, bootstrap, expires_at, revoked_at, created_at,
           (CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state;
 
 -- name: GetPlatformKey :one
-SELECT k.id, k.key_id, k.description, k.role, k.secret_hash, k.bootstrap, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.key_id, k.description, k.secret_hash, k.bootstrap, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.platform_key k
  WHERE k.key_id = sqlc.arg(key_id)::text;
 
 -- name: ListPlatformKeys :many
-SELECT k.id, k.key_id, k.description, k.role, k.bootstrap, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.key_id, k.description, k.bootstrap, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.platform_key k
  WHERE (sqlc.arg(state)::text = ''

@@ -543,6 +543,14 @@ custom roles with the name of a built-in role. The eight lines about identity an
 Metrics M80 `pandokos.identity.legacy` and M81 `pandokos.authn.legacy_tokens` go from the catalogue and from
 `docs/operations/telemetry.md`. M78 `pandokos.upgrade.pending` stays.
 
+**Added during implementation** (the table above is unchanged):
+
+| Also changes | Why |
+|---|---|
+| member `tenant_count` of the platform issuer goes | it could only be 0; 1.0 does not freeze an empty member |
+| member `limit_rules_deleted` leaves the audit detail of `platform_issuer.delete` | it could only be 0 |
+| a tenant document whose limit names a mapping subject of an issuer of scope `platform` is refused by `Validate`: `limit subject SUBJECT: a tenant maps identities of an issuer of its organization` | the same rule as for a subject mapping (§6.6) |
+
 ### 6.5 Configuration: a removed key says what to use (question 4)
 
 Today an unknown key of the file is `file: line N: unknown key K` (`load.go:169`) and an unknown variable is a

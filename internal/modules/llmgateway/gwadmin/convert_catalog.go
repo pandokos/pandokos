@@ -203,9 +203,9 @@ func mapCatalogError(err error) error {
 		}
 	case "foreign_key", "restrict":
 		switch name {
-		case "limit_rule_provider_fkey", "platform_limit_rule_provider_fkey", "platform_organization_limit_provider_fkey", "organization_limit_rule_provider_fkey":
+		case "limit_rule_provider_fkey", "platform_organization_limit_provider_fkey", "organization_limit_rule_provider_fkey":
 			return admin.InvalidState("limit_rules", "limit rules reference this provider; disable the provider instead")
-		case "limit_rule_model_fkey", "platform_limit_rule_model_fkey", "platform_organization_limit_model_fkey", "organization_limit_rule_model_fkey":
+		case "limit_rule_model_fkey", "platform_organization_limit_model_fkey", "organization_limit_rule_model_fkey":
 			return admin.InvalidState("limit_rules", "limit rules reference this model; retire the model or remove its grants instead")
 		case "tenant_price_version_model_fkey":
 			return admin.InvalidState("tenant_prices", "tenant price lists reference this model; retire the model instead")

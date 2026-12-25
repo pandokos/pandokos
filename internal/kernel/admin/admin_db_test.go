@@ -165,7 +165,6 @@ func (w *world) fill(t *testing.T, name string) {
 	w.tokenIssuer = w.api.SeedIssuerOfTenant(t, w.tenant.ID)
 	w.mapping = w.api.SeedTenantMapping(t, w.tenant.ID, w.tokenIssuer, w.sa.ID)
 	w.platformIssuer = w.api.SeedPlatformIssuer(t)
-	w.api.SeedPlatformIssuerTenant(t, w.platformIssuer, w.tenant.ID)
 	w.limitRule = w.api.SeedLimitRule(t, w.tenant.ID)
 	w.platformLimit = w.api.SeedPlatformOrganizationLimit(t, w.org.ID)
 	w.organizationLimit = w.api.SeedOrganizationLimit(t, w.org.ID)

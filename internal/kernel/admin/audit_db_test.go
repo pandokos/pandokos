@@ -142,7 +142,6 @@ func newFixtures(t *testing.T, opts ...func(*admin.Options)) *fixt {
 	t.Helper()
 	w := &world{api: apitest.New(t, opts...)}
 	w.api.DB.CompleteUpgrade(t) // the organizations of the steps hold a key
-	w.api.DB.ConvertGovernance(t)
 	w.fill(t, "audited")
 	f := &fixt{w: w}
 	f.platID, f.platName, f.platKey = w.api.PlatformActor(t)

@@ -168,20 +168,15 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 			return nil, err
 		}
 		// The directories of the tenant, from the rows just imported.
-		for _, s := range []string{sqlRebuildVirtualKeys, sqlRebuildIssuers, sqlRebuildMemberships, sqlRebuildDestinations} {
+		for _, s := range []string{sqlRebuildVirtualKeys, sqlRebuildMemberships, sqlRebuildDestinations} {
 			if _, err := tx.Exec(ctx, s); err != nil {
 				return nil, fmt.Errorf("cannot rebuild a directory: %w", err)
 			}
 		}
 	}
-	// The directory of the issuers of the organization, and of the platform issuers inserted with the dependencies.
+	// The directory of the issuers of the organization.
 	if _, err := tx.Exec(ctx, sqlRebuildOrganizationIssuers); err != nil {
 		return nil, fmt.Errorf("cannot rebuild a directory: %w", err)
-	}
-	for _, issuer := range plan.issuerIDs {
-		if _, err := tx.Exec(ctx, sqlRebuildPlatformIssuer, issuer); err != nil {
-			return nil, fmt.Errorf("cannot rebuild a directory: %w", err)
-		}
 	}
 
 	// What the parts write after the rows are copied, before the proof: the comparison covers it.
@@ -217,13 +212,6 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 			return nil, err
 		}
 	}
-	for _, t := range m.Tenants {
-		if err := checkThereAt(ctx, tx, o.BundleDir, TenantTablePath(t.TenantID, "platform_issuer"), "platform_issuer", sqlIssuerThere,
-			[]string{"id", "name", "require_certificate_binding", "client_certificate_authorities"}); err != nil {
-			return nil, err
-		}
-	}
-
 	// The triggers back on: the move is a link of every chain (section 5.3).
 	if _, err := tx.Exec(ctx, sqlSetOrigin); err != nil {
 		return nil, fmt.Errorf("cannot turn the triggers back on: %w", err)
@@ -351,7 +339,7 @@ func importPreflight(ctx context.Context, conn *pgx.Conn, o ImportOptions, m *Ma
 			return nil, nil, err
 		}
 	}
-	for _, step := range []func() error{p.platformIssuers, p.organizationRows, p.tenantRows} {
+	for _, step := range []func() error{p.organizationRows, p.tenantRows} {
 		if err := step(); err != nil {
 			return nil, nil, err
 		}
@@ -460,60 +448,6 @@ func (p *Preflight) count(sql string, args ...any) (int, error) {
 	return n, nil
 }
 
-// platformIssuers checks the platform issuers of the bundle, which each tenant's file lists as a dependency and a
-// tenant may share with another: a registration of the cell is the bundle's only when its identifier, its name and what
-// decides how a token is bound to a client certificate agree: an import that left the cell with a registration that
-// binds tokens differently from the source's would change who is let in. The rows of the other dependency files are
-// the parts'.
-func (p *Preflight) platformIssuers() error {
-	var lines [][]byte
-	var rs []BundleRow
-	seen := map[string]bool{}
-	for _, t := range p.m.Tenants {
-		ls, rows, err := p.tenantTable(t.TenantID, "platform_issuer")
-		if err != nil {
-			return err
-		}
-		for i, r := range rows {
-			if !seen[r["id"]] {
-				seen[r["id"]] = true
-				lines, rs = append(lines, ls[i]), append(rs, r)
-			}
-		}
-	}
-	return p.checkRows(Dependency{
-		Table: "platform_issuer", Clash: sqlIssuerClash,
-		Args: func(r BundleRow) []any { return []any{r["id"], r["name"]} },
-		Equal: func(g []string, r BundleRow) bool {
-			return g[0] == r["id"] && g[1] == r["name"] && g[2] == r["require_certificate_binding"] && g[3] == r["client_certificate_authorities"]
-		},
-		Label: func(r BundleRow) string { return r["name"] },
-		Each: func(p *Preflight, r BundleRow) error {
-			p.plan.issuerIDs = append(p.plan.issuerIDs, r["id"])
-			var dir []string
-			dr, err := p.tx.Query(p.ctx, sqlDirectoryClash, r["issuer"], r["audience"])
-			if err != nil {
-				return fmt.Errorf("cannot read the cell: %w", err)
-			}
-			for dr.Next() {
-				var a, b string
-				if err := dr.Scan(&a, &b); err != nil {
-					dr.Close()
-					return err
-				}
-				dir = append(dir, a)
-			}
-			dr.Close()
-			for _, d := range dir {
-				if d != r["id"] {
-					p.refuse("platform_issuer %s: its issuer and audience are already in this cell's issuer directory", r["name"])
-				}
-			}
-			return nil
-		},
-	}, lines, rs)
-}
-
 // organizationRows refuses what of the organization's own rows the cell already holds: an issuer and audience pair, a key
 // identifier, a service account identifier and a user identifier. A username that exists is no clash: the names of
 // the people of an organization are its own.
@@ -577,9 +511,8 @@ func (p *Preflight) organizationRows() error {
 	return nil
 }
 
-// tenantRows refuses, for each tenant, a user whose identifier, user name or identity exists in the cell, an
-// (issuer, audience) of the tenant that is already in the cell's directory, a claim value of a platform issuer that
-// another tenant holds, and a virtual key or an event destination whose identifier exists in the cell.
+// tenantRows refuses, for each tenant, a user whose identifier, user name or identity exists in the cell, and a
+// virtual key or an event destination whose identifier exists in the cell.
 func (p *Preflight) tenantRows() error {
 	for _, t := range p.m.Tenants {
 		for _, c := range []struct {
@@ -590,8 +523,6 @@ func (p *Preflight) tenantRows() error {
 			{"app_user", sqlUserByID, "a user with this identifier exists here", func(r BundleRow) []any { return []any{r["id"]} }, func(r BundleRow) string { return "user " + r["id"] }},
 			{"local_account", sqlUserByName, "a user with this name exists here", func(r BundleRow) []any { return []any{r["username"]} }, func(r BundleRow) string { return "user " + r["username"] }},
 			{"user_identity", sqlIdentityClash, "an identity of this user exists here", func(r BundleRow) []any { return []any{r["issuer"], r["subject"]} }, func(r BundleRow) string { return "user " + r["user_id"] }},
-			{"trusted_issuer", sqlDirectoryCount, "this issuer and audience are already in the cell's issuer directory", func(r BundleRow) []any { return []any{r["issuer"], r["audience"]} }, func(r BundleRow) string { return "token issuer " + r["issuer"] }},
-			{"platform_issuer_tenant", sqlIssuerClaimClash, "another tenant of this cell holds the claim value", func(r BundleRow) []any { return []any{r["issuer_id"], r["claim_value"], t.TenantID} }, func(r BundleRow) string { return "platform issuer " + r["issuer_id"] }},
 			{"virtual_key", sqlKeyIDClash, "a key with this public identifier exists here", func(r BundleRow) []any { return []any{r["key_id"]} }, func(r BundleRow) string { return "virtual key " + r["key_id"] }},
 			{"event_destination", sqlDestinationID, "a destination with this identifier exists here", func(r BundleRow) []any { return []any{r["id"]} }, func(r BundleRow) string { return "event destination " + r["id"] }},
 		} {

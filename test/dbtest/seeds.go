@@ -101,37 +101,12 @@ func seedSuffix(tb testing.TB) string {
 	return fmt.Sprintf("%x%d", b, seedCounter.Add(1))
 }
 
-// SeedTrustedIssuer inserts a trusted issuer of the tenant and returns its ID.
-func (d *Database) SeedTrustedIssuer(tb testing.TB, id tenant.ID, name string) string {
+// SeedPlatformIssuer inserts an issuer of the platform and returns its ID.
+func (d *Database) SeedPlatformIssuer(tb testing.TB, name string) string {
 	tb.Helper()
 	s := seedSuffix(tb)
-	return d.seedScalar(tb, "seed trusted issuer", `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience)
-		VALUES ($1::uuid, $2, $3, $4) RETURNING id::text`, id.String(), name, "https://idp-"+s+".example.test", "aud-"+s)
-}
-
-// SeedPlatformIssuer inserts a platform-level issuer, lists the tenants for it and returns its ID.
-func (d *Database) SeedPlatformIssuer(tb testing.TB, name string, tenants ...tenant.ID) string {
-	tb.Helper()
-	s := seedSuffix(tb)
-	pid := d.seedScalar(tb, "seed platform issuer", `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim)
-		VALUES ($1, $2, $3, 'org') RETURNING id::text`, name, "https://platform-idp-"+s+".example.test", "aud-"+s)
-	for _, t := range tenants {
-		d.seedExec(tb, "seed platform issuer tenant", `INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value)
-			VALUES ($1::uuid, $2::uuid, $2)`, pid, t.String())
-	}
-	return pid
-}
-
-// SeedSubjectMapping inserts a mapping of a subject of a trusted issuer of the tenant (or, when
-// platform is true, of a platform issuer) to a service account, and returns its ID.
-func (d *Database) SeedSubjectMapping(tb testing.TB, id tenant.ID, issuerID string, platform bool, serviceAccountID, subject string) string {
-	tb.Helper()
-	col := "trusted_issuer_id"
-	if platform {
-		col = "platform_issuer_id"
-	}
-	return d.seedScalar(tb, "seed subject mapping", `INSERT INTO pandokos.subject_mapping (tenant_id, `+col+`, subject, service_account_id)
-		VALUES ($1::uuid, $2::uuid, $3, $4::uuid) RETURNING id::text`, id.String(), issuerID, subject, serviceAccountID)
+	return d.seedScalar(tb, "seed platform issuer", `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim)
+		VALUES ($1, $2, $3, '-') RETURNING id::text`, name, "https://platform-idp-"+s+".example.test", "aud-"+s)
 }
 
 // SeedProvider inserts an enabled provider of the OpenAI family and returns its ID.

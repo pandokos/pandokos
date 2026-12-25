@@ -89,7 +89,7 @@ func Bootstrap(ctx context.Context, db *store.DB, o BootstrapOptions) (Bootstrap
 			return err
 		}
 		row, err := q.CreatePlatformKey(ctx, queries.CreatePlatformKeyParams{
-			KeyID: keyID, Description: o.Description, Role: authz.RolePlatformAdmin, SecretHash: hash[:], Bootstrap: true, ExpiresAt: &expires,
+			KeyID: keyID, Description: o.Description, SecretHash: hash[:], Bootstrap: true, ExpiresAt: &expires,
 		})
 		if err != nil {
 			return err

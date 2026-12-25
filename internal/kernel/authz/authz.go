@@ -322,7 +322,7 @@ const (
 // Principal is who a request acts as. Every authentication mechanism produces one (ADR 0005).
 type Principal struct {
 	Kind Kind
-	ID   string // the service account ID; for a platform or organization key of v0.4 with no account, the key ID
+	ID   string // the service account ID
 	Name string // service account name, or the description of the key
 	// ServiceAccountID is the account behind the credential of a program of the platform or of an organization (D-5),
 	// equal for its key and its token; empty for a platform key that has no account yet and for any other principal.
@@ -567,7 +567,7 @@ var (
 // tenant, or an issuer of an organization or of the platform whose identity is not a tenant's. A platform issuer
 // is audited only for a verified subject, whatever a stranger forges (ADR 0055). A key names no issuer and is
 // audited by its tenant only.
-func FailureAuditable(tenantID, issuerID, issuerScope, subject, _ string) bool {
+func FailureAuditable(tenantID, issuerID, issuerScope, subject string) bool {
 	if tenantID != "" {
 		return true
 	}

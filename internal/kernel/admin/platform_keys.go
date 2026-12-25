@@ -25,12 +25,6 @@ func platformKeyOut(ctx context.Context, q *queries.Queries, r pkRow) (adminapi.
 	return out, nil
 }
 
-// platformKeyRole is the value for the mandatory role column of a new platform key row, which nothing reads: the
-// trigger platform_key_account_sync sets it from the account's roles, of which there is at least one.
-func platformKeyRole(roles []string) string {
-	return roles[0]
-}
-
 // ListPlatformKeys lists platform keys.
 func (s *server) ListPlatformKeys(ctx context.Context, in adminapi.ListPlatformKeysInput) (*adminapi.PlatformKeyList, error) {
 	sortBy := string(in.Sort)
@@ -127,7 +121,7 @@ func (s *server) CreatePlatformKey(ctx context.Context, in adminapi.CreatePlatfo
 				created = true
 			}
 			row, err := q.CreatePlatformKey(ctx, queries.CreatePlatformKeyParams{
-				KeyID: keyID, Description: b.Description, Role: platformKeyRole(acct.Roles), SecretHash: hash[:], ExpiresAt: UTCPtr(b.ExpiresAt),
+				KeyID: keyID, Description: b.Description, SecretHash: hash[:], ExpiresAt: UTCPtr(b.ExpiresAt),
 			})
 			if err != nil {
 				return err

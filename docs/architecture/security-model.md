@@ -275,7 +275,7 @@ permission warning, which is expected there. The reference is for a first trial,
 | ID | Statement | Controls | Code | Proof |
 |---|---|---|---|---|
 | TS-1 | The capability check opens no credential and audits nothing | It reads catalogue state and credential metadata only | `internal/modules/llmgateway/gwadmin/capability.go` | `gwadmin.TestCapability`, `gwadmin.TestCapabilityIsolation`, `e2e.TestCapabilityAgreesWithGateway` |
-| TS-2 | The two functions that cross the tenant boundary read no rule across tenants | Definer functions that work tenant by tenant, with every argument checked; foreign keys that refuse a deletion without a function that reads rules | `internal/kernel/store/migrations` | `isolation.TestDeletePlatformIssuerLimitRules`, `isolation.TestRecordUnlimitedTraffic`, `isolation.TestRuleForeignKeys` |
+| TS-2 | The two functions that cross the tenant boundary read no rule across tenants | Definer functions that work tenant by tenant, with every argument checked; foreign keys that refuse a deletion without a function that reads rules | `internal/kernel/store/migrations` | `isolation.TestRecordUnlimitedTraffic`, `isolation.TestRuleForeignKeys` |
 | TS-3 | The trust choices of the Compose reference | Loopback ports, an isolated database network with a verified certificate, read-only containers, secrets as files. Residual: the Pandokos image follows a moving minor tag (accepted, F-18) | `deploy/compose/compose.yaml` | `repo.TestComposeReference`, `compose.TestQuickStart` |
 
 ## What Pandokos does not protect against

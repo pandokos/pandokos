@@ -50,8 +50,8 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 	adminapi.ProblemCodeSupportDisabled:   {403, "Support actions disabled", "Support actions are switched off."},
 	adminapi.ProblemCodeRoleInUse:         {409, "Role in use", "The role is still assigned."},
 
-	// Sprint 8.3, section 5.1: a cell pinned to one tenant creates no other.
-	adminapi.ProblemCodeCellPinned: {409, "Cell pinned", "Refused: this cell serves one tenant or one organization only; it creates no organization."},
+	// Sprint 8.3, section 5.1: a pinned cell creates no other organization.
+	adminapi.ProblemCodeCellPinned: {409, "Cell pinned", "Refused: this cell serves one organization only; it creates no organization."},
 
 	// Sprint 13.1, section 5.5: organizations.
 	adminapi.ProblemCodeOrganizationSuspended:  {403, "Organization not active", "The organization is not active."},

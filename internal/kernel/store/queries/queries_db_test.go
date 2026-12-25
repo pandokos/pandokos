@@ -355,11 +355,11 @@ func TestEveryStatement(t *testing.T) {
 				t.Errorf("CountUsablePlatformKeys on an empty table: %+v %v", n, err)
 			}
 			mark("CreatePlatformKey")
-			created, err := q.CreatePlatformKey(c, queries.CreatePlatformKeyParams{KeyID: platformKey, Description: "boot", Role: "platform-admin", SecretHash: hash, Bootstrap: true, ExpiresAt: &pexpires})
+			created, err := q.CreatePlatformKey(c, queries.CreatePlatformKeyParams{KeyID: platformKey, Description: "boot", SecretHash: hash, Bootstrap: true, ExpiresAt: &pexpires})
 			if err != nil || created.State != "active" || !created.Bootstrap {
 				t.Errorf("CreatePlatformKey: %+v %v", created, err)
 			}
-			if _, err := q.CreatePlatformKey(c, queries.CreatePlatformKeyParams{KeyID: "pabcdefghijklmnoq", Role: "platform-admin", SecretHash: hash}); err != nil {
+			if _, err := q.CreatePlatformKey(c, queries.CreatePlatformKeyParams{KeyID: "pabcdefghijklmnoq", SecretHash: hash}); err != nil {
 				return err
 			}
 			if n, err := q.CountUsablePlatformKeys(c); err != nil || n.Usable != 2 || n.Bootstrap != 1 {
@@ -367,7 +367,7 @@ func TestEveryStatement(t *testing.T) {
 			}
 			mark("GetPlatformKey")
 			got, err := q.GetPlatformKey(c, platformKey)
-			if err != nil || string(got.SecretHash) != string(hash) || got.Role != "platform-admin" || got.Description != "boot" {
+			if err != nil || string(got.SecretHash) != string(hash) || got.Description != "boot" {
 				t.Errorf("GetPlatformKey: %+v %v", got, err)
 			}
 			equalTime(t, "platform key expires_at", got.ExpiresAt, &pexpires)
@@ -434,7 +434,7 @@ func TestEveryStatement(t *testing.T) {
 		movedStatements(c, t, d, admin, tid, ten.ID, sa.ID, hash, called)
 
 		// Sprint 4.1: the registrations of trusted issuers, the mappings and the authentication statements.
-		issuerStatements(c, t, admin, gateway, tid, ten.ID, sa.ID, called)
+		issuerStatements(c, t, admin, gateway, tid, called)
 
 		// Sprint 4.2: users, accounts, memberships, sessions, throttling, OIDC transactions, idempotency keys.
 		peopleStatements(c, t, admin, tid, ten.ID, called)
@@ -476,8 +476,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 351 {
-			t.Errorf("the generated package has %d statements, want 351: %v", len(names), names)
+		if len(names) != 322 {
+			t.Errorf("the generated package has %d statements, want 322: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {

@@ -84,26 +84,6 @@ func (d *Database) CompleteUpgrade(tb testing.TB) string {
 	return out
 }
 
-// MirrorLegacyIdentity adopts the tenants and runs one pass of the conversion in platform scope, as the worker does: the issuers of tenants
-// and the mappings that a v0.4 instance wrote become the organization's mirrors under the same identifiers, which is
-// what a v0.5 instance authenticates with before the upgrade is complete.
-func (d *Database) MirrorLegacyIdentity(tb testing.TB) {
-	tb.Helper()
-	d.AdoptTenants(tb)
-	ctx, cancel := ctx30()
-	defer cancel()
-	err := pgx.BeginFunc(ctx, d.Super(tb), func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_catalog.set_config('app.scope', 'platform', true)`); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `SELECT * FROM pandokos.identity_convert()`)
-		return err
-	})
-	if err != nil {
-		tb.Fatalf("mirror the identity of v0.4: %v", err)
-	}
-}
-
 // InOrganization runs fn in an organization transaction of the role, as the product does (store.DB.WithOrganization).
 func (d *Database) InOrganization(tb testing.TB, role store.Role, org organization.ID, fn func(ctx context.Context, tx store.Tx) error) error {
 	tb.Helper()
@@ -205,24 +185,6 @@ func (d *Database) SuperQueryRow(tb testing.TB, sql string, dest any, args ...an
 func (d *Database) QueryRow(tb testing.TB, sql string, dest any, args ...any) {
 	tb.Helper()
 	d.SuperQueryRow(tb, sql, dest, args...)
-}
-
-// AdoptTenants gives every tenant that has no organization one, as the admin role in platform scope (the call
-// the admin listener makes at start); it returns the number of organizations created.
-func (d *Database) AdoptTenants(tb testing.TB) int {
-	tb.Helper()
-	ctx, cancel := ctx30()
-	defer cancel()
-	var n int32
-	err := d.admin(tb).Platform(ctx, func(c context.Context, tx store.Tx) error {
-		var err error
-		n, err = queries.New(tx).AdoptTenants(c)
-		return err
-	})
-	if err != nil {
-		tb.Fatalf("adopt the tenants: %v", err)
-	}
-	return int(n)
 }
 
 // RequestOrganizationDeletion moves an organization that has no tenant that is still alive to deleting, as the

@@ -9,7 +9,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 )
 
-// Rule is one row of limit_rule or platform_limit_rule.
+// Rule is one row of limit_rule, or a ceiling of the levels above.
 type Rule struct {
 	ID                  string
 	SubjectKind         SubjectKind

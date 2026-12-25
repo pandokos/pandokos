@@ -54,7 +54,6 @@ func TestMigratePrintsARefusal(t *testing.T) {
 	})
 
 	t.Run("upgrade status", func(t *testing.T) {
-		t.Skip("part C5")
 		t.Parallel()
 		tree := instance.Build(t)
 		d := dbtest.NewMigrated(t)

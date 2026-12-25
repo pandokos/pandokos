@@ -59,11 +59,8 @@ func resolveSubject(c context.Context, tx store.Tx, kind, subjectID string) (sa,
 		if err = tx.QueryRow(c, `SELECT id::text FROM pandokos.virtual_key WHERE key_id = $1`, subjectID).Scan(&v); err == nil {
 			return nil, v, nil, nil
 		}
-		if err = tx.QueryRow(c, `SELECT id::text FROM pandokos.identity_mapping WHERE id::text = $1`, subjectID).Scan(&v); err == nil {
-			return nil, nil, v, nil
-		}
-		if err = tx.QueryRow(c, `SELECT id::text FROM pandokos.subject_mapping WHERE id::text = $1`, subjectID).Scan(&v); err != nil {
-			return nil, nil, nil, fmt.Errorf("limit subject: no virtual key or subject mapping %q: %w", subjectID, err)
+		if err = tx.QueryRow(c, `SELECT id::text FROM pandokos.identity_mapping WHERE id::text = $1`, subjectID).Scan(&v); err != nil {
+			return nil, nil, nil, fmt.Errorf("limit subject: no virtual key or identity %q: %w", subjectID, err)
 		}
 		return nil, nil, v, nil
 	}
@@ -164,41 +161,6 @@ func (d *Database) DeleteLimitRule(tb testing.TB, id tenant.ID, subjectKind, sub
 	})
 	if err != nil {
 		tb.Fatalf("delete limit rule: %v", err)
-	}
-}
-
-// SeedPlatformLimit sets the platform ceiling of a metric: for one tenant, or, when id is nil, the
-// default of every tenant. A ceiling of the same scope and metric that exists is changed. The
-// optional LimitOptions give the scope, the currency, the enforcement and the thresholds.
-func (d *Database) SeedPlatformLimit(tb testing.TB, id *tenant.ID, metric string, value int64, opts ...LimitOptions) {
-	tb.Helper()
-	o := firstOptions(opts)
-	adm := d.Open(tb, store.RoleAdmin)
-	ctx, cancel := ctx30()
-	defer cancel()
-	err := adm.Platform(ctx, func(c context.Context, tx store.Tx) error {
-		var arg any
-		if id != nil {
-			arg = id.String()
-		}
-		prov, mod, err := resolveScope(c, tx, o.Provider, o.Model)
-		if err != nil {
-			return err
-		}
-		tag, err := tx.Exec(c, `UPDATE pandokos.platform_limit_rule SET limit_value = $3, enforce = $7, thresholds = $8::smallint[]
-			WHERE tenant_id IS NOT DISTINCT FROM $1::uuid AND metric = $2 AND provider_id IS NOT DISTINCT FROM $4::uuid
-			  AND model_id IS NOT DISTINCT FROM $5::uuid AND currency = $6`,
-			arg, metric, value, prov, mod, o.Currency, !o.NoEnforce, o.thresholds())
-		if err != nil || tag.RowsAffected() > 0 {
-			return err
-		}
-		_, err = tx.Exec(c, `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value, provider_id, model_id, currency, enforce, thresholds)
-			VALUES ($1::uuid, $2, $3, $4::uuid, $5::uuid, $6, $7, $8::smallint[])`,
-			arg, metric, value, prov, mod, o.Currency, !o.NoEnforce, o.thresholds())
-		return err
-	})
-	if err != nil {
-		tb.Fatalf("seed platform limit: %v", err)
 	}
 }
 

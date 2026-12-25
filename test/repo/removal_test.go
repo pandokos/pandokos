@@ -29,6 +29,8 @@ var keptRefusals = map[string][]string{
 // of history, the release pages and the planning tree are not.
 func readsAsProduct(f string) bool {
 	switch {
+	case f == "test/dbtest/upgrade.go": // support of the tests of old migrations
+		return false
 	case strings.HasPrefix(f, "docs/history/"), strings.HasPrefix(f, "docs/adr/"), strings.HasPrefix(f, "docs/releases/"),
 		strings.HasPrefix(f, "planning/"):
 		return false

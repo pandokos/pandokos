@@ -27,7 +27,7 @@ import (
 // column: the keys wrapped by the cell (organization_kek, tenant_data_key) and the chains that the move continues
 // are not among them.
 var sameAfterMove = []string{"organization", "organization_tenant", "tenant", "service_account", "virtual_key", "limit_rule",
-	"role_assignment", "tenant_role", "trusted_issuer", "subject_mapping", "usage_record", "provider_credential", "event_destination",
+	"role_assignment", "tenant_role", "usage_record", "provider_credential", "event_destination",
 	"organization_key", "organization_service_account", "organization_issuer", "identity_mapping", "app_user",
 	"organization_user", "organization_local_account", "organization_user_identity", "model_organization_grant",
 	"organization_limit_setting", "organization_limit_rule", "platform_organization_limit"}
@@ -257,7 +257,7 @@ func TestOrganizationImportIsAtomic(t *testing.T) {
 	}
 	deps := func() []int {
 		var out []int
-		for _, tb := range []string{"provider", "provider_endpoint", "model", "platform_issuer"} {
+		for _, tb := range []string{"provider", "provider_endpoint", "model"} {
 			out = append(out, dst.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.`+tb))
 		}
 		return out

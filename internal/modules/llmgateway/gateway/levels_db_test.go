@@ -74,7 +74,7 @@ func newLevelsEnv(t *testing.T, d *dbtest.Database) *levelsEnv {
 
 	// The subjects exist: a rule names them by foreign key (migration 0011).
 	sa1, sa2 := d.SeedServiceAccount(t, tn, "sa-1"), d.SeedServiceAccount(t, tn, "sa-2")
-	issuer := d.SeedTrustedIssuer(t, tn, "issuer-1")
+	issuer := d.SeedOrganizationIssuer(t, org).ID
 	principals := map[string]authz.Principal{}
 	hdrs := map[string]http.Header{}
 	keyOf := map[string]string{}
@@ -93,7 +93,7 @@ func newLevelsEnv(t *testing.T, d *dbtest.Database) *levelsEnv {
 	add("key-1", sa1, key(sa1), "")
 	add("key-2", sa1, key(sa1), "")
 	add("other-sa", sa2, key(sa2), "")
-	add("token", sa1, d.SeedSubjectMapping(t, tn, issuer, false, sa1, "user-token"), issuer)
+	add("token", sa1, d.SeedTenantIdentityMapping(t, org, issuer, tn, sa1, "user-token"), issuer)
 
 	h := newHarness(t, func(o *gateway.Options) {
 		o.Authenticator = testutil.StaticAuthenticator(principals)

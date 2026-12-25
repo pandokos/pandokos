@@ -521,8 +521,8 @@ func (p *proc) bootstrap(t *testing.T) string {
 	return file
 }
 
-// writesGovernance reports whether a command writes grants or ceilings by level: until the operator has declared the upgrade complete
-// and the conversion is done, those writes answer upgrade_pending.
+// writesGovernance reports whether a command writes grants or ceilings by level: the test declares the upgrade
+// complete before them.
 func writesGovernance(args []string) bool {
 	if len(args) < 2 {
 		return false
@@ -544,7 +544,6 @@ func (p *proc) openGovernance(t *testing.T) {
 	t.Helper()
 	p.governance.Do(func() {
 		p.db.CompleteUpgrade(t)
-		p.db.ConvertGovernance(t)
 	})
 }
 

@@ -360,8 +360,6 @@ func mapIssuerError(err error) error {
 	switch store.ErrorConstraint(err) {
 	case "identity_mapping_tenant_organization", "organization_user_unknown":
 		return store.ErrNoRows
-	case "upgrade_pending":
-		return errUpgradePending
 	case "identity_mapping_identity_key", "platform_subject_mapping_subject_key":
 		return ErrIdentityMapped
 	}

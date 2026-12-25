@@ -90,9 +90,6 @@ const (
 	ByOrganizationID      = "id = (SELECT pandokos.current_organization_id())"
 	tenantsOfOrganization = "(SELECT l.tenant_id FROM pandokos.organization_tenant l WHERE l." + ByOrganization + ")"
 	usersOfOrganization   = "(SELECT ou.user_id FROM pandokos.organization_user ou WHERE ou." + ByOrganization + ")"
-
-	issuersOfTenant = "SELECT i.id FROM pandokos.platform_issuer i WHERE i.id IN (SELECT t.issuer_id FROM pandokos.platform_issuer_tenant t WHERE t." + ByTenant + ")" +
-		" OR i.id IN (SELECT s.platform_issuer_id FROM pandokos.subject_mapping s WHERE s.platform_issuer_id IS NOT NULL AND s." + ByTenant + ")"
 )
 
 // Inventory lists the tables of a tenant in import order: the kernel's and those of the parts, sorted by Order.
@@ -281,24 +278,6 @@ var kernelTables = []Table{
 		Delete: "DELETE FROM pandokos.virtual_key WHERE " + ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.virtual_key WHERE " + ByTenant,
 		Order:  70},
-	{Name: "trusted_issuer", Class: ClassRecord,
-		Export: "COPY (SELECT * FROM pandokos.trusted_issuer WHERE " + ByTenant + " ORDER BY tenant_id, id) TO STDOUT",
-		Import: "COPY pandokos.trusted_issuer FROM STDIN",
-		Delete: "DELETE FROM pandokos.trusted_issuer WHERE " + ByTenant,
-		Count:  "SELECT count(*) FROM pandokos.trusted_issuer WHERE " + ByTenant,
-		Order:  80},
-	{Name: "platform_issuer_tenant", Class: ClassRecord,
-		Export: "COPY (SELECT * FROM pandokos.platform_issuer_tenant WHERE " + ByTenant + " ORDER BY issuer_id, tenant_id) TO STDOUT",
-		Import: "COPY pandokos.platform_issuer_tenant FROM STDIN",
-		Delete: "DELETE FROM pandokos.platform_issuer_tenant WHERE " + ByTenant,
-		Count:  "SELECT count(*) FROM pandokos.platform_issuer_tenant WHERE " + ByTenant,
-		Order:  90},
-	{Name: "subject_mapping", Class: ClassRecord,
-		Export: "COPY (SELECT * FROM pandokos.subject_mapping WHERE " + ByTenant + " ORDER BY tenant_id, id) TO STDOUT",
-		Import: "COPY pandokos.subject_mapping FROM STDIN",
-		Delete: "DELETE FROM pandokos.subject_mapping WHERE " + ByTenant,
-		Count:  "SELECT count(*) FROM pandokos.subject_mapping WHERE " + ByTenant,
-		Order:  100},
 	{Name: "app_user", Class: ClassRecord,
 		Export: "COPY (SELECT * FROM pandokos.app_user WHERE " + ByTenant + " ORDER BY id) TO STDOUT",
 		Import: "COPY pandokos.app_user FROM STDIN",
@@ -375,13 +354,6 @@ var kernelTables = []Table{
 		Delete: "DELETE FROM pandokos.outbox_dead_letter WHERE " + ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.outbox_dead_letter WHERE " + ByTenant,
 		Order:  310},
-	// Dependencies: platform rows the tenant's rows point at. Inserted when absent, left alone when equal,
-	// a conflict stops the import. Never deleted.
-	{Name: "platform_issuer", Class: ClassDependency,
-		Export: "COPY (SELECT * FROM pandokos.platform_issuer WHERE id IN (" + issuersOfTenant + ") ORDER BY id) TO STDOUT",
-		Import: "COPY pandokos.platform_issuer FROM STDIN",
-		Order:  370},
-
 	// Rebuilt: derived, not in the bundle. The destination builds them from the rows it imported; release
 	// deletes the tenant's.
 	{Name: "virtual_key_directory", Class: ClassRebuilt,
@@ -503,37 +475,23 @@ const (
 	sqlOrgIssuerClash     = "SELECT count(*) FROM pandokos.organization_issuer WHERE id = $1::uuid OR (issuer = $2 AND audience = $3)"
 	sqlOrgKeyClash        = "SELECT count(*) FROM pandokos.organization_key WHERE key_id = $1"
 	sqlOrgServiceAccount  = "SELECT count(*) FROM pandokos.organization_service_account WHERE id = $1::uuid"
-	sqlIssuerClash        = "SELECT id::text, name, CASE WHEN require_certificate_binding THEN 't' ELSE 'f' END, client_certificate_authorities" +
-		" FROM pandokos.platform_issuer WHERE id = $1::uuid OR name = $2"
-	sqlDirectoryClash   = "SELECT issuer_id::text, scope FROM pandokos.issuer_directory WHERE issuer = $1 AND audience = $2"
-	sqlDirectoryCount   = "SELECT count(*) FROM pandokos.issuer_directory WHERE issuer = $1 AND audience = $2"
-	sqlIssuerClaimClash = "SELECT count(*) FROM pandokos.platform_issuer_tenant WHERE issuer_id = $1::uuid AND claim_value = $2 AND tenant_id <> $3::uuid"
-	sqlKeyIDClash       = "SELECT count(*) FROM pandokos.virtual_key_directory WHERE key_id = $1"
-	sqlUserByID         = "SELECT count(*) FROM pandokos.app_user WHERE id = $1::uuid"
-	sqlUserByName       = "SELECT count(*) FROM pandokos.local_account WHERE username = $1"
-	sqlIdentityClash    = "SELECT count(*) FROM pandokos.user_identity WHERE issuer = $1 AND subject = $2"
-	sqlDestinationID    = "SELECT count(*) FROM pandokos.event_destination_directory WHERE destination_id = $1::uuid"
-
-	// After a dependency was inserted: it is there, by identifier.
-	sqlIssuerThere = "SELECT count(*) FROM pandokos.platform_issuer WHERE id = $1::uuid AND name = $2" +
-		" AND require_certificate_binding = ($3 = 't') AND client_certificate_authorities = $4"
+	sqlDirectoryCount     = "SELECT count(*) FROM pandokos.issuer_directory WHERE issuer = $1 AND audience = $2"
+	sqlKeyIDClash         = "SELECT count(*) FROM pandokos.virtual_key_directory WHERE key_id = $1"
+	sqlUserByID           = "SELECT count(*) FROM pandokos.app_user WHERE id = $1::uuid"
+	sqlUserByName         = "SELECT count(*) FROM pandokos.local_account WHERE username = $1"
+	sqlIdentityClash      = "SELECT count(*) FROM pandokos.user_identity WHERE issuer = $1 AND subject = $2"
+	sqlDestinationID      = "SELECT count(*) FROM pandokos.event_destination_directory WHERE destination_id = $1::uuid"
 
 	// The directories are rebuilt from the rows imported, in the meaning of the triggers that keep them: those of a
-	// tenant, the issuers of the organization (the mirrors of v0.4 have no row), and the row of a platform issuer that
-	// was inserted with the dependencies.
+	// tenant, and the issuers of the organization.
 	sqlRebuildVirtualKeys = "INSERT INTO pandokos.virtual_key_directory (key_id, tenant_id)" +
 		" SELECT key_id, tenant_id FROM pandokos.virtual_key WHERE " + ByTenant
-	sqlRebuildIssuers = "INSERT INTO pandokos.issuer_directory (issuer, audience, scope, tenant_id, issuer_id)" +
-		" SELECT issuer, audience, 'tenant', tenant_id, id FROM pandokos.trusted_issuer WHERE " + ByTenant
 	sqlRebuildMemberships = "INSERT INTO pandokos.membership_directory (user_id, tenant_id)" +
 		" SELECT user_id, tenant_id FROM pandokos.membership WHERE " + ByTenant
 	sqlRebuildDestinations = "INSERT INTO pandokos.event_destination_directory (destination_id, tenant_id)" +
 		" SELECT id, tenant_id FROM pandokos.event_destination WHERE " + ByTenant
 	sqlRebuildOrganizationIssuers = "INSERT INTO pandokos.issuer_directory (issuer, audience, scope, tenant_id, issuer_id)" +
-		" SELECT issuer, audience, 'organization', NULL, id FROM pandokos.organization_issuer WHERE " + ByOrganization + " AND legacy_source IS NULL"
-	sqlRebuildPlatformIssuer = "INSERT INTO pandokos.issuer_directory (issuer, audience, scope, tenant_id, issuer_id)" +
-		" SELECT i.issuer, i.audience, 'platform', NULL, i.id FROM pandokos.platform_issuer i" +
-		" WHERE i.id = $1::uuid AND NOT EXISTS (SELECT 1 FROM pandokos.issuer_directory d WHERE d.issuer_id = i.id)"
+		" SELECT issuer, audience, 'organization', NULL, id FROM pandokos.organization_issuer WHERE " + ByOrganization
 
 	// The rows of the organization's and the tenants' audit logs the move writes, with the triggers on: the seal gives
 	// each its place in the chain.
@@ -552,8 +510,8 @@ const (
 		" ORDER BY e.seq DESC LIMIT 1"
 	sqlNotifyTenant       = "SELECT pg_notify('pandokos_cache', 'tenant:' || $1::text)"
 	sqlNotifyOrganization = "SELECT pg_notify('pandokos_cache', 'organization:' || $1::text)"
-	// The cached scopes of the token issuers and of the platform issuers: the issuers arrive with an import and go
-	// with a release, and the notice of the organization alone does not drop them.
+	// The cached scopes of the token issuers: the issuers arrive with an import and go with a release, and the notice
+	// of the organization alone does not drop them.
 	sqlNotifyIssuers = "SELECT pg_notify('pandokos_cache', 'issuers')"
 
 	// textCannotReplicaRole is the refusal for a user that may not turn the triggers off for a transaction; it

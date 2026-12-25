@@ -18,6 +18,8 @@ func TestErasureAfter0020(t *testing.T) {
 	dbtest.Need0020(t)
 	d := dbtest.NewMigrated(t)
 	gone, kept := d.PopulatedTenant(t), d.PopulatedTenant(t)
+	d.SeedPathOfV04At44(t, gone)
+	d.SeedPathOfV04At44(t, kept)
 	ca, err := testcert.NewCA(24 * time.Hour)
 	if err != nil {
 		t.Fatal(err)

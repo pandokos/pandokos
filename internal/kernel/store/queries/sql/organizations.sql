@@ -76,10 +76,6 @@ SELECT pandokos.organization_set_state(sqlc.arg(organization)::uuid, sqlc.arg(to
 -- Platform scope, worker role. Returns 'pending' or 'erased'.
 SELECT pandokos.organization_erase(sqlc.arg(organization)::uuid)::text AS result;
 
--- name: AdoptTenants :one
--- Platform scope, admin and worker roles. Returns the number of organizations created.
-SELECT pandokos.organization_adopt_tenants()::integer AS adopted;
-
 -- name: OrganizationOwnsTenant :one
 -- Organization scope: the database's answer, before the tenant of the transaction is set.
 SELECT pandokos.organization_owns_tenant(sqlc.arg(tenant)::uuid)::boolean AS owns;

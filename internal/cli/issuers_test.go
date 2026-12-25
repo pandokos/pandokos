@@ -56,7 +56,7 @@ var (
 	tokenIssuer = adminapi.TokenIssuer{ID: issuerID, Name: "idp", Description: "d", Issuer: "https://idp.example.com", Audience: "pandokos-acme",
 		SubjectClaim: "sub", Enabled: true}
 	platformIssuer = adminapi.PlatformIssuer{ID: issuerID, Name: "shared", Issuer: "https://idp.example.com", Audience: "pandokos", Algorithms: []string{"RS256", "ES256"},
-		SubjectClaim: "sub", RequiredClaims: map[string]string{}, Enabled: true, TenantCount: 1, CreatedAt: t0, UpdatedAt: t0}
+		SubjectClaim: "sub", RequiredClaims: map[string]string{}, Enabled: true, CreatedAt: t0, UpdatedAt: t0}
 	mapping = adminapi.SubjectMapping{ID: mappingID, Issuer: adminapi.NamedRef{ID: issuerID, Name: "idp"},
 		Subject: "spiffe://acme/ns/ci", ServiceAccount: adminapi.NamedRef{ID: sid, Name: "bot"}, Description: "ci", CreatedAt: t0, UpdatedAt: t0}
 )

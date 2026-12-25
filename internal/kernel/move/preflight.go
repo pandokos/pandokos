@@ -12,8 +12,7 @@ import (
 // importPlan is what the preflight learned that the transaction needs: for each dependency table, the rows
 // of the bundle's file the cell lacks (the others are equal and are left alone).
 type importPlan struct {
-	missing   map[string][]byte // table -> COPY text of the rows to insert
-	issuerIDs []string          // the platform issuers of the bundle, for their directory rows
+	missing map[string][]byte // table -> COPY text of the rows to insert
 }
 
 // Preflight accumulates the refusals of an import. A part's Preflight reads the bundle and the cell through it

@@ -6361,9 +6361,7 @@ type PlatformIssuer struct {
 	SubjectClaim string   `json:"subject_claim"`
 	// Claim name to the string the claim must equal, or contain when it is an array of strings.
 	RequiredClaims map[string]string `json:"required_claims"`
-	// Always 0: a platform issuer lists no tenants.
-	TenantCount int  `json:"tenant_count"`
-	Enabled     bool `json:"enabled"`
+	Enabled        bool              `json:"enabled"`
 	// A token of this registration without a certificate binding (cnf.x5t#S256) is refused.
 	RequireCertificateBinding    bool   `json:"require_certificate_binding"`
 	ClientCertificateAuthorities string `json:"client_certificate_authorities"`
@@ -6373,7 +6371,7 @@ type PlatformIssuer struct {
 	UpdatedAt                      time.Time                        `json:"updated_at"`
 }
 
-var requiredPlatformIssuer = []string{"id", "name", "description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "required_claims", "tenant_count", "enabled", "require_certificate_binding", "client_certificate_authorities", "client_certificate_authority_info", "created_at", "updated_at"}
+var requiredPlatformIssuer = []string{"id", "name", "description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "required_claims", "enabled", "require_certificate_binding", "client_certificate_authorities", "client_certificate_authority_info", "created_at", "updated_at"}
 
 var nestedPlatformIssuer = []nestedSpec{{Name: "client_certificate_authority_info", Many: true, Required: requiredClientCertificateAuthorityInfo, Nested: nestedClientCertificateAuthorityInfo}}
 
@@ -6431,9 +6429,6 @@ func (v *PlatformIssuer) Validate() []FieldError {
 		if runeCount(item) > 255 {
 			errs = append(errs, FieldError{Field: "required_claims", Message: "length must be at most 255"})
 		}
-	}
-	if v.TenantCount < 0 {
-		errs = append(errs, FieldError{Field: "tenant_count", Message: "must be at least 0"})
 	}
 	if len(v.ClientCertificateAuthorityInfo) > 8 {
 		errs = append(errs, FieldError{Field: "client_certificate_authority_info", Message: "must have at most 8 items"})

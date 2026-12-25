@@ -18,13 +18,14 @@ func TestCatalogPermissions(t *testing.T) {
 	w := newWorld(t, "catperm")
 	api := w.api
 
-	// A platform key with a role that grants nothing (the database allows any role name; the
-	// product knows one): it holds no catalogue permission.
+	// A platform key whose account has a role that grants nothing (the database allows any role name; the
+	// product knows few): it holds no catalogue permission.
 	key, keyID, hash, err := authn.Generate(authn.KindPlatform)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := api.Super(t).Exec(ctx(t), `INSERT INTO pandokos.platform_key (key_id, description, role, secret_hash) VALUES ($1, 'no permission', 'nobody', $2)`, keyID, hash[:]); err != nil {
+	if _, err := api.Super(t).Exec(ctx(t), `WITH k AS (INSERT INTO pandokos.platform_key (key_id, description, secret_hash) VALUES ($1, 'no permission', $2) RETURNING id)
+		INSERT INTO pandokos.platform_key_account (key_id, service_account_id) SELECT k.id, $3::uuid FROM k`, keyID, hash[:], api.DB.SeedPlatformServiceAccount(t, "no-permission", "nobody")); err != nil {
 		t.Fatal(err)
 	}
 	nobody := key.Reveal()

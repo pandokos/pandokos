@@ -294,7 +294,7 @@ func (h *Handler) authenticate(r *http.Request, st *state) (authz.Principal, boo
 	}
 	// The line says why, never who (ADR 0055).
 	attrs := []any{"listener", "inference", "request_id", st.id, "reason", detail.Reason}
-	if h.failures != nil && authz.FailureAuditable(detail.TenantID, detail.IssuerID, detail.IssuerScope, detail.Subject, detail.Reason) {
+	if h.failures != nil && authz.FailureAuditable(detail.TenantID, detail.IssuerID, detail.IssuerScope, detail.Subject) {
 		audited := h.failures.Record(r.Context(), AuthFailure{RequestID: st.id, Reason: detail.Reason, KeyID: detail.KeyID,
 			TenantID: detail.TenantID, IssuerID: detail.IssuerID, IssuerScope: detail.IssuerScope, Subject: detail.Subject})
 		attrs = append(attrs, "audited", audited)

@@ -450,20 +450,14 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 		return nil
 	}))
 
-	// Adoption, and the end of an organization that has no tenant.
-	var stranger string
-	must("a tenant without organization", super.QueryRow(c, `INSERT INTO pandokos.tenant (name) VALUES ('adoptee-1301') RETURNING id::text`).Scan(&stranger))
-	must("adoption and erasure", worker.Platform(c, func(c context.Context, tx store.Tx) error {
+	// The organization of a tenant, and the end of an organization that has no tenant.
+	var member string
+	must("a tenant of A", super.QueryRow(c, `SELECT tenant_id::text FROM pandokos.organization_tenant WHERE organization_id = $1::uuid LIMIT 1`, orgA.ID).Scan(&member))
+	must("erasure in progress", worker.Platform(c, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		mark("AdoptTenants")
-		if n, err := q.AdoptTenants(c); err != nil || n < 1 { // the tenants that the earlier statements made have none either
-			t.Errorf("AdoptTenants: %d %v", n, err)
-		}
-		if n, err := q.AdoptTenants(c); err != nil || n != 0 {
-			t.Errorf("AdoptTenants again: %d %v", n, err)
-		}
-		if got, err := q.OrganizationOfTenant(c, stranger); err != nil || got == "" || got == orgA.ID {
-			t.Errorf("the adoptee's organization: %q %v", got, err)
+		mark("OrganizationOfTenant")
+		if got, err := q.OrganizationOfTenant(c, member); err != nil || got != orgA.ID {
+			t.Errorf("OrganizationOfTenant: %q %v", got, err)
 		}
 		mark("EraseOrganization")
 		if got, err := q.EraseOrganization(c, orgB.ID); err != nil || got != "active" {

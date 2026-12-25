@@ -11,8 +11,7 @@ import (
 const accounts = "/v1/platform-service-accounts"
 
 // T-1500 is the platform service accounts: create, list, get, update the roles, disable and enable; an auditor changes
-// none; no escalation; the audit rows of the platform; disabling before the completion of the upgrade is
-// 409 upgrade_pending.
+// none; no escalation; the audit rows of the platform.
 func TestPlatformServiceAccounts(t *testing.T) {
 	apitest.Need(t, "C4", "createPlatformServiceAccount", "listPlatformServiceAccounts", "getPlatformServiceAccount",
 		"updatePlatformServiceAccount", "disablePlatformServiceAccount", "enablePlatformServiceAccount")
@@ -46,9 +45,6 @@ func TestPlatformServiceAccounts(t *testing.T) {
 	status(t, "auditor disables", auditor.Do(t, http.MethodPost, accounts+"/"+id+"/disable", map[string]any{}, nil), http.StatusForbidden)
 	status(t, "a role that does not exist", admin.Do(t, http.MethodPost, accounts, map[string]any{"name": apitest.UniqueName("pa"), "roles": []string{"nobody"}}, newIdem()), http.StatusBadRequest, "invalid_request")
 
-	// Before the completion a v0.4 instance would not follow a disabled account.
-	status(t, "disable before the completion", admin.Do(t, http.MethodPost, accounts+"/"+id+"/disable", map[string]any{}, nil), http.StatusConflict, "upgrade_pending")
-	api.DB.CompleteUpgrade(t)
 	object(t, "disable", admin.Do(t, http.MethodPost, accounts+"/"+id+"/disable", map[string]any{}, nil), http.StatusOK)
 	if got := object(t, "get", admin.Do(t, http.MethodGet, accounts+"/"+id, nil, nil), http.StatusOK); text(got, "state") != "disabled" {
 		t.Errorf("state after disable: %v", got)

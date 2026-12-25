@@ -27,7 +27,7 @@ func TestPlatformIssuers(t *testing.T) {
 		body := uniqueIssuer(nil)
 		p := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "POST", base, body), 201)
 		if p.Name != body["name"] || p.Issuer != body["issuer"] || p.Audience != body["audience"] || p.Description != "" || p.JwksUri != "" ||
-			!reflect.DeepEqual(p.Algorithms, defaultAlgorithms) || p.SubjectClaim != "sub" || p.RequiredClaims == nil || len(p.RequiredClaims) != 0 || !p.Enabled || p.TenantCount != 0 ||
+			!reflect.DeepEqual(p.Algorithms, defaultAlgorithms) || p.SubjectClaim != "sub" || p.RequiredClaims == nil || len(p.RequiredClaims) != 0 || !p.Enabled ||
 			len(p.ID) != 36 || p.CreatedAt.IsZero() {
 			t.Errorf("created: %+v", p)
 		}
@@ -61,17 +61,17 @@ func TestPlatformIssuers(t *testing.T) {
 		expect(t, byName, 409, adminapi.ProblemCodeConflict)
 		expect(t, byPair, 409, adminapi.ProblemCodeConflict)
 		sameProblem(t, "a taken pair and a taken name", byName, byPair)
-		// A tenant-bound registration of v0.4 holds a pair: the platform cannot take it.
-		held := w.api.SeedTokenIssuer(t, w.a.ID)
+		// A registration of an organization holds a pair: the platform cannot take it.
+		held := w.api.SeedIssuerOfTenant(t, w.a.ID)
 		var heldIssuer, heldAudience string
-		if err := w.api.Super(t).QueryRow(t.Context(), `SELECT issuer, audience FROM pandokos.trusted_issuer WHERE id = $1::uuid`, held).Scan(&heldIssuer, &heldAudience); err != nil {
+		if err := w.api.Super(t).QueryRow(t.Context(), `SELECT issuer, audience FROM pandokos.organization_issuer WHERE id = $1::uuid`, held).Scan(&heldIssuer, &heldAudience); err != nil {
 			t.Fatal(err)
 		}
 		cross := w.do(t, w.plat, "POST", base, uniqueIssuer(map[string]any{"issuer": heldIssuer, "audience": heldAudience}))
 		expect(t, cross, 409, adminapi.ProblemCodeConflict)
-		sameProblem(t, "a pair held by a tenant", byName, cross)
+		sameProblem(t, "a pair held by an organization", byName, cross)
 		if strings.Contains(string(cross.Body), w.a.ID) || strings.Contains(string(cross.Body), held) {
-			t.Errorf("the conflict tells which tenant holds the pair: %s", cross.Body)
+			t.Errorf("the conflict tells which organization holds the pair: %s", cross.Body)
 		}
 	})
 

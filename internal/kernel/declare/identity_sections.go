@@ -364,8 +364,7 @@ func exportOrganizationIssuers(st *State) (any, []string) {
 	return out, nil
 }
 
-// planOrganizationIssuers plans the token issuers of the organization. An issuer that mirrors one of v0.4 cannot be
-// changed until the upgrade is complete: a difference is a conflict. Nothing is deleted.
+// planOrganizationIssuers plans the token issuers of the organization. Nothing is deleted.
 func planOrganizationIssuers(p *Planner, st *State, v any) error {
 	org := st.Organization()
 	have := map[string]adminapi.OrganizationIssuer{}

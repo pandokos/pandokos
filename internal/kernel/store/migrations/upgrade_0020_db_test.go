@@ -59,9 +59,9 @@ func TestUpgrade0020(t *testing.T) {
 	a := d.SeedTenantBare(t, "up20-a")
 	sa := d.SeedServiceAccount(t, a, "up20-sa")
 	d.SeedVirtualKey(t, a, sa)
-	ti := d.SeedTrustedIssuer(t, a, "up20-ti")
-	d.SeedSubjectMapping(t, a, ti, false, sa, "up20-subject")
-	pi := d.SeedPlatformIssuer(t, "up20-pi", a)
+	ti := seedTrustedIssuer(t, d, a, "up20-ti")
+	seedSubjectMapping(t, d, a, ti, false, sa, "up20-subject")
+	pi := seedListingIssuer(t, d, "up20-pi", a)
 	b := d.SeedTenantBare(t, "up20-b")
 	var scope string
 	if err := super.QueryRow(ctx, `INSERT INTO pandokos.certificate_scope (tenant_id, kind, pattern) VALUES ($1::uuid, 'uri', 'spiffe://up20.test/') RETURNING id::text`, a.String()).Scan(&scope); err != nil {
@@ -340,8 +340,8 @@ func TestUpgrade0020From17(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	a := d.SeedTenantBare(t, "up20-from17")
-	ti := d.SeedTrustedIssuer(t, a, "up20-from17-ti")
-	pi := d.SeedPlatformIssuer(t, "up20-from17-pi", a)
+	ti := seedTrustedIssuer(t, d, a, "up20-from17-ti")
+	pi := seedListingIssuer(t, d, "up20-from17-pi", a)
 	d.MigrateTo(t, 20)
 	super := d.Super(t)
 	rows, err := super.Query(ctx, `SELECT version, name, coalesce(compatible_from, 0) FROM pandokos.schema_migration WHERE version >= 17 ORDER BY version`)

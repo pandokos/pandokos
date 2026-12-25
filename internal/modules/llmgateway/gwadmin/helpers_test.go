@@ -391,10 +391,9 @@ func (w *world) fill(t *testing.T, name string) {
 		VALUES (now(), 'file', 'genai-prices-v2', 'success', 'host') RETURNING id::text`).Scan(&w.imp); err != nil {
 		t.Fatal(err)
 	}
-	w.tokenIssuer = w.api.SeedTokenIssuer(t, w.tenant.ID)
-	w.mapping = w.api.SeedSubjectMapping(t, w.tenant.ID, w.tokenIssuer, w.sa.ID)
+	w.tokenIssuer = w.api.SeedIssuerOfTenant(t, w.tenant.ID)
+	w.mapping = w.api.SeedTenantMapping(t, w.tenant.ID, w.tokenIssuer, w.sa.ID)
 	w.platformIssuer = w.api.SeedPlatformIssuer(t)
-	w.api.SeedPlatformIssuerTenant(t, w.platformIssuer, w.tenant.ID)
 	w.limitRule = w.api.SeedLimitRule(t, w.tenant.ID)
 	w.platformLimit = w.api.SeedPlatformOrganizationLimit(t, w.api.TenantsOrganization(t).ID)
 	w.organizationLimit = w.api.SeedOrganizationLimit(t, w.api.TenantsOrganization(t).ID)
@@ -418,7 +417,6 @@ func (w *world) params() apitest.Params {
 func converted(t testing.TB, api *apitest.API) {
 	t.Helper()
 	api.DB.CompleteUpgrade(t)
-	api.DB.ConvertGovernance(t)
 }
 
 // grantToTenant makes a selected model reach a tenant: the platform grants it to the organization of the tenants and the

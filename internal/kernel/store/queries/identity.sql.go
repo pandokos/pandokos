@@ -10,61 +10,6 @@ import (
 	"time"
 )
 
-const adoptPlatformKeys = `-- name: AdoptPlatformKeys :one
-SELECT pandokos.platform_keys_adopt()::integer AS adopted
-`
-
-// Platform scope: every platform key without an account gets one; the number of keys adopted.
-func (q *Queries) AdoptPlatformKeys(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, adoptPlatformKeys)
-	var adopted int32
-	err := row.Scan(&adopted)
-	return adopted, err
-}
-
-const convertIdentity = `-- name: ConvertIdentity :one
-
-SELECT c.complete::boolean AS complete, c.tenant_issuers::integer AS tenant_issuers,
-       c.platform_issuers::integer AS platform_issuers, c.users::integer AS users,
-       c.failed_tenants::integer AS failed_tenants
-  FROM jsonb_to_record(pandokos.identity_convert()) AS c(complete boolean, tenant_issuers integer, platform_issuers integer, users integer, failed_tenants integer)
-`
-
-type ConvertIdentityRow struct {
-	Complete        bool
-	TenantIssuers   int32
-	PlatformIssuers int32
-	Users           int32
-	FailedTenants   int32
-}
-
-// The conversion of what v0.4 holds. Platform scope.
-// Idempotent. complete is false before the upgrade is declared complete: then only the mirror is kept.
-func (q *Queries) ConvertIdentity(ctx context.Context) (ConvertIdentityRow, error) {
-	row := q.db.QueryRow(ctx, convertIdentity)
-	var i ConvertIdentityRow
-	err := row.Scan(
-		&i.Complete,
-		&i.TenantIssuers,
-		&i.PlatformIssuers,
-		&i.Users,
-		&i.FailedTenants,
-	)
-	return i, err
-}
-
-const convertPlatformIssuer = `-- name: ConvertPlatformIssuer :one
-SELECT pandokos.platform_issuer_convert($1::uuid)::text AS result
-`
-
-// The platform issuer becomes the issuer of its organization, or the answer says why it stays.
-func (q *Queries) ConvertPlatformIssuer(ctx context.Context, issuerID string) (string, error) {
-	row := q.db.QueryRow(ctx, convertPlatformIssuer, issuerID)
-	var result string
-	err := row.Scan(&result)
-	return result, err
-}
-
 const countIdentityMappingsOfIssuer = `-- name: CountIdentityMappingsOfIssuer :one
 SELECT pandokos.organization_issuer_mapping_count($1::uuid)::bigint AS mappings
 `
@@ -130,11 +75,11 @@ WITH m AS (
     INSERT INTO pandokos.identity_mapping (organization_id, issuer_id, subject, organization_service_account_id, description)
     VALUES ($1::uuid, $2::uuid, $3::text,
             $4::uuid, $5::text)
-    RETURNING organization_id, id, issuer_id, subject, organization_service_account_id, description, legacy, created_at
+    RETURNING organization_id, id, issuer_id, subject, organization_service_account_id, description, created_at
 )
 SELECT m.organization_id, m.id, m.issuer_id, i.name AS issuer_name, m.subject,
        m.organization_service_account_id AS service_account_id, a.name AS service_account_name,
-       m.description, m.legacy, m.created_at
+       m.description, m.created_at
   FROM m
   JOIN pandokos.organization_issuer i ON i.organization_id = m.organization_id AND i.id = m.issuer_id
   JOIN pandokos.organization_service_account a ON a.organization_id = m.organization_id AND a.id = m.organization_service_account_id
@@ -157,7 +102,6 @@ type CreateOrganizationIdentityMappingRow struct {
 	ServiceAccountID   *string
 	ServiceAccountName string
 	Description        string
-	Legacy             bool
 	CreatedAt          time.Time
 }
 
@@ -180,7 +124,6 @@ func (q *Queries) CreateOrganizationIdentityMapping(ctx context.Context, arg Cre
 		&i.ServiceAccountID,
 		&i.ServiceAccountName,
 		&i.Description,
-		&i.Legacy,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -196,7 +139,7 @@ VALUES ($1::uuid, $2::text, $3::text, $4::text,
         $8::text, $9::jsonb, $10::boolean,
         $11::boolean, $12::text)
 RETURNING organization_id, id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, require_certificate_binding, client_certificate_authorities, legacy_source, legacy_tenant_id,
+          enabled, require_certificate_binding, client_certificate_authorities,
           created_at, updated_at
 `
 
@@ -215,8 +158,26 @@ type CreateOrganizationIssuerParams struct {
 	ClientCertificateAuthorities string
 }
 
+type CreateOrganizationIssuerRow struct {
+	OrganizationID               string
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+}
+
 // Organization issuers. Organization session.
-func (q *Queries) CreateOrganizationIssuer(ctx context.Context, arg CreateOrganizationIssuerParams) (PandokosOrganizationIssuer, error) {
+func (q *Queries) CreateOrganizationIssuer(ctx context.Context, arg CreateOrganizationIssuerParams) (CreateOrganizationIssuerRow, error) {
 	row := q.db.QueryRow(ctx, createOrganizationIssuer,
 		arg.OrganizationID,
 		arg.Name,
@@ -231,7 +192,7 @@ func (q *Queries) CreateOrganizationIssuer(ctx context.Context, arg CreateOrgani
 		arg.RequireCertificateBinding,
 		arg.ClientCertificateAuthorities,
 	)
-	var i PandokosOrganizationIssuer
+	var i CreateOrganizationIssuerRow
 	err := row.Scan(
 		&i.OrganizationID,
 		&i.ID,
@@ -246,8 +207,6 @@ func (q *Queries) CreateOrganizationIssuer(ctx context.Context, arg CreateOrgani
 		&i.Enabled,
 		&i.RequireCertificateBinding,
 		&i.ClientCertificateAuthorities,
-		&i.LegacySource,
-		&i.LegacyTenantID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -321,7 +280,7 @@ type CreatePlatformServiceAccountParams struct {
 }
 
 // Identity by level (sprint 13.2): service accounts of the platform and of an organization, organization
-// issuers, the mapping of one identity onto one account, and the conversion of what v0.4 holds.
+// issuers and the mapping of one identity onto one account.
 //
 // Where each statement runs. ResolveIssuers, GetOrganizationIssuerRegistration, LookupIdentity and
 // RecordOrganizationTokenFailure run without a scope (db.Unscoped): nothing is known of the token yet.
@@ -408,10 +367,10 @@ WITH m AS (
     SELECT l.organization_id, $1::uuid, $2::text, $3::uuid,
            $4::uuid, $5::text
       FROM pandokos.organization_tenant l WHERE l.tenant_id = $3::uuid
-    RETURNING id, tenant_id, issuer_id, subject, service_account_id, description, legacy, created_at
+    RETURNING id, tenant_id, issuer_id, subject, service_account_id, description, created_at
 )
 SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant_organization_issuers() i WHERE i.id::uuid = m.issuer_id)::text AS issuer_name, m.subject, m.service_account_id,
-       s.name AS service_account_name, m.description, m.legacy, m.created_at
+       s.name AS service_account_name, m.description, m.created_at
   FROM m
   JOIN pandokos.service_account s ON s.tenant_id = m.tenant_id AND s.id = m.service_account_id
 `
@@ -433,7 +392,6 @@ type CreateTenantIdentityMappingRow struct {
 	ServiceAccountID   *string
 	ServiceAccountName string
 	Description        string
-	Legacy             bool
 	CreatedAt          time.Time
 }
 
@@ -457,7 +415,6 @@ func (q *Queries) CreateTenantIdentityMapping(ctx context.Context, arg CreateTen
 		&i.ServiceAccountID,
 		&i.ServiceAccountName,
 		&i.Description,
-		&i.Legacy,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -479,13 +436,31 @@ const deleteOrganizationIssuer = `-- name: DeleteOrganizationIssuer :one
 DELETE FROM pandokos.organization_issuer
  WHERE id = $1::uuid
 RETURNING organization_id, id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, require_certificate_binding, client_certificate_authorities, legacy_source, legacy_tenant_id,
+          enabled, require_certificate_binding, client_certificate_authorities,
           created_at, updated_at
 `
 
-func (q *Queries) DeleteOrganizationIssuer(ctx context.Context, id string) (PandokosOrganizationIssuer, error) {
+type DeleteOrganizationIssuerRow struct {
+	OrganizationID               string
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+}
+
+func (q *Queries) DeleteOrganizationIssuer(ctx context.Context, id string) (DeleteOrganizationIssuerRow, error) {
 	row := q.db.QueryRow(ctx, deleteOrganizationIssuer, id)
-	var i PandokosOrganizationIssuer
+	var i DeleteOrganizationIssuerRow
 	err := row.Scan(
 		&i.OrganizationID,
 		&i.ID,
@@ -500,8 +475,6 @@ func (q *Queries) DeleteOrganizationIssuer(ctx context.Context, id string) (Pand
 		&i.Enabled,
 		&i.RequireCertificateBinding,
 		&i.ClientCertificateAuthorities,
-		&i.LegacySource,
-		&i.LegacyTenantID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -556,13 +529,6 @@ SELECT m.id AS mapping_id,
  WHERE m.issuer_id = $1::uuid
    AND m.subject = $2::text
    AND EXISTS (SELECT 1 FROM pandokos.organization_issuer_registration(m.issuer_id) i WHERE i.enabled::boolean)
-   -- A row that mirrors a mapping of v0.4 holds while the mapping and an enabled issuer of v0.4 exist, so that
-   -- deleting or disabling them takes effect at once, not at the next pass of the conversion.
-   AND (NOT m.legacy
-        OR (EXISTS (SELECT 1 FROM pandokos.subject_mapping sm
-                     WHERE sm.id = m.id AND sm.tenant_id = m.tenant_id AND sm.trusted_issuer_id = m.issuer_id)
-            AND EXISTS (SELECT 1 FROM pandokos.trusted_issuer ti
-                         WHERE ti.id = m.issuer_id AND ti.tenant_id = m.tenant_id AND ti.enabled)))
 `
 
 type GetIdentityPrincipalParams struct {
@@ -584,7 +550,7 @@ type GetIdentityPrincipalRow struct {
 	Granted             []string
 }
 
-// Tenant session, as GetTokenPrincipal: the account of the tenant an identity of an organization issuer is.
+// Tenant session: the account of the tenant an identity of an organization issuer is.
 func (q *Queries) GetIdentityPrincipal(ctx context.Context, arg GetIdentityPrincipalParams) (GetIdentityPrincipalRow, error) {
 	row := q.db.QueryRow(ctx, getIdentityPrincipal, arg.IssuerID, arg.Subject)
 	var i GetIdentityPrincipalRow
@@ -633,7 +599,7 @@ func (q *Queries) GetOrganizationAccountPrincipal(ctx context.Context, serviceAc
 const getOrganizationIdentityMapping = `-- name: GetOrganizationIdentityMapping :one
 SELECT m.organization_id, m.id, m.issuer_id, i.name AS issuer_name, m.subject,
        m.organization_service_account_id AS service_account_id, a.name AS service_account_name,
-       m.description, m.legacy, m.created_at
+       m.description, m.created_at
   FROM pandokos.identity_mapping m
   JOIN pandokos.organization_issuer i ON i.organization_id = m.organization_id AND i.id = m.issuer_id
   JOIN pandokos.organization_service_account a ON a.organization_id = m.organization_id AND a.id = m.organization_service_account_id
@@ -649,7 +615,6 @@ type GetOrganizationIdentityMappingRow struct {
 	ServiceAccountID   *string
 	ServiceAccountName string
 	Description        string
-	Legacy             bool
 	CreatedAt          time.Time
 }
 
@@ -665,7 +630,6 @@ func (q *Queries) GetOrganizationIdentityMapping(ctx context.Context, id string)
 		&i.ServiceAccountID,
 		&i.ServiceAccountName,
 		&i.Description,
-		&i.Legacy,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -674,14 +638,32 @@ func (q *Queries) GetOrganizationIdentityMapping(ctx context.Context, id string)
 const getOrganizationIssuer = `-- name: GetOrganizationIssuer :one
 SELECT i.organization_id, i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
-       i.legacy_source, i.legacy_tenant_id, i.created_at, i.updated_at
+       i.created_at, i.updated_at
   FROM pandokos.organization_issuer i
  WHERE i.id = $1::uuid
 `
 
-func (q *Queries) GetOrganizationIssuer(ctx context.Context, id string) (PandokosOrganizationIssuer, error) {
+type GetOrganizationIssuerRow struct {
+	OrganizationID               string
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+}
+
+func (q *Queries) GetOrganizationIssuer(ctx context.Context, id string) (GetOrganizationIssuerRow, error) {
 	row := q.db.QueryRow(ctx, getOrganizationIssuer, id)
-	var i PandokosOrganizationIssuer
+	var i GetOrganizationIssuerRow
 	err := row.Scan(
 		&i.OrganizationID,
 		&i.ID,
@@ -696,8 +678,6 @@ func (q *Queries) GetOrganizationIssuer(ctx context.Context, id string) (Pandoko
 		&i.Enabled,
 		&i.RequireCertificateBinding,
 		&i.ClientCertificateAuthorities,
-		&i.LegacySource,
-		&i.LegacyTenantID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -707,14 +687,32 @@ func (q *Queries) GetOrganizationIssuer(ctx context.Context, id string) (Pandoko
 const getOrganizationIssuerByName = `-- name: GetOrganizationIssuerByName :one
 SELECT i.organization_id, i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
-       i.legacy_source, i.legacy_tenant_id, i.created_at, i.updated_at
+       i.created_at, i.updated_at
   FROM pandokos.organization_issuer i
  WHERE i.name = $1::text
 `
 
-func (q *Queries) GetOrganizationIssuerByName(ctx context.Context, name string) (PandokosOrganizationIssuer, error) {
+type GetOrganizationIssuerByNameRow struct {
+	OrganizationID               string
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+}
+
+func (q *Queries) GetOrganizationIssuerByName(ctx context.Context, name string) (GetOrganizationIssuerByNameRow, error) {
 	row := q.db.QueryRow(ctx, getOrganizationIssuerByName, name)
-	var i PandokosOrganizationIssuer
+	var i GetOrganizationIssuerByNameRow
 	err := row.Scan(
 		&i.OrganizationID,
 		&i.ID,
@@ -729,8 +727,6 @@ func (q *Queries) GetOrganizationIssuerByName(ctx context.Context, name string) 
 		&i.Enabled,
 		&i.RequireCertificateBinding,
 		&i.ClientCertificateAuthorities,
-		&i.LegacySource,
-		&i.LegacyTenantID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -972,7 +968,7 @@ func (q *Queries) GetPlatformSubjectMapping(ctx context.Context, id string) (Get
 
 const getTenantIdentityMapping = `-- name: GetTenantIdentityMapping :one
 SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant_organization_issuers() i WHERE i.id::uuid = m.issuer_id)::text AS issuer_name, m.subject, m.service_account_id,
-       s.name AS service_account_name, m.description, m.legacy, m.created_at
+       s.name AS service_account_name, m.description, m.created_at
   FROM pandokos.identity_mapping m
   JOIN pandokos.service_account s ON s.tenant_id = m.tenant_id AND s.id = m.service_account_id
  WHERE m.id = $1::uuid AND m.tenant_id = $2::uuid
@@ -992,7 +988,6 @@ type GetTenantIdentityMappingRow struct {
 	ServiceAccountID   *string
 	ServiceAccountName string
 	Description        string
-	Legacy             bool
 	CreatedAt          time.Time
 }
 
@@ -1008,73 +1003,15 @@ func (q *Queries) GetTenantIdentityMapping(ctx context.Context, arg GetTenantIde
 		&i.ServiceAccountID,
 		&i.ServiceAccountName,
 		&i.Description,
-		&i.Legacy,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
-const identityComplete = `-- name: IdentityComplete :one
-SELECT EXISTS (SELECT 1 FROM pandokos.upgrade_completed c WHERE c.schema_version >= 22)::boolean AS complete
-`
-
-func (q *Queries) IdentityComplete(ctx context.Context) (bool, error) {
-	row := q.db.QueryRow(ctx, identityComplete)
-	var complete bool
-	err := row.Scan(&complete)
-	return complete, err
-}
-
-const listLegacyIdentities = `-- name: ListLegacyIdentities :many
-SELECT l.kind::text AS kind, COALESCE(l.issuer_id::text, '')::text AS issuer_id, l.issuer_name::text AS issuer_name,
-       l.subject::text AS subject, COALESCE(l.tenants, 0)::bigint AS tenants, COALESCE(l.organizations, 0)::bigint AS organizations,
-       l.reason::text AS reason
-  FROM pandokos.identity_legacy() l
-`
-
-type ListLegacyIdentitiesRow struct {
-	Kind          string
-	IssuerID      string
-	IssuerName    string
-	Subject       string
-	Tenants       int64
-	Organizations int64
-	Reason        string
-}
-
-// What stays of the model of v0.4, for the operator.
-func (q *Queries) ListLegacyIdentities(ctx context.Context) ([]ListLegacyIdentitiesRow, error) {
-	rows, err := q.db.Query(ctx, listLegacyIdentities)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListLegacyIdentitiesRow{}
-	for rows.Next() {
-		var i ListLegacyIdentitiesRow
-		if err := rows.Scan(
-			&i.Kind,
-			&i.IssuerID,
-			&i.IssuerName,
-			&i.Subject,
-			&i.Tenants,
-			&i.Organizations,
-			&i.Reason,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listOrganizationIdentityMappings = `-- name: ListOrganizationIdentityMappings :many
 SELECT m.organization_id, m.id, m.issuer_id, i.name AS issuer_name, m.subject,
        m.organization_service_account_id AS service_account_id, a.name AS service_account_name,
-       m.description, m.legacy, m.created_at
+       m.description, m.created_at
   FROM pandokos.identity_mapping m
   JOIN pandokos.organization_issuer i ON i.organization_id = m.organization_id AND i.id = m.issuer_id
   JOIN pandokos.organization_service_account a ON a.organization_id = m.organization_id AND a.id = m.organization_service_account_id
@@ -1109,7 +1046,6 @@ type ListOrganizationIdentityMappingsRow struct {
 	ServiceAccountID   *string
 	ServiceAccountName string
 	Description        string
-	Legacy             bool
 	CreatedAt          time.Time
 }
 
@@ -1139,7 +1075,6 @@ func (q *Queries) ListOrganizationIdentityMappings(ctx context.Context, arg List
 			&i.ServiceAccountID,
 			&i.ServiceAccountName,
 			&i.Description,
-			&i.Legacy,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -1155,7 +1090,7 @@ func (q *Queries) ListOrganizationIdentityMappings(ctx context.Context, arg List
 const listOrganizationIssuers = `-- name: ListOrganizationIssuers :many
 SELECT i.organization_id, i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
-       i.legacy_source, i.legacy_tenant_id, i.created_at, i.updated_at
+       i.created_at, i.updated_at
   FROM pandokos.organization_issuer i
  WHERE ($1::text = '' OR i.name = $1::text)
    AND ($2::text = '' OR i.enabled = ($2::text = 'true'))
@@ -1184,7 +1119,25 @@ type ListOrganizationIssuersParams struct {
 	PageSize  int32
 }
 
-func (q *Queries) ListOrganizationIssuers(ctx context.Context, arg ListOrganizationIssuersParams) ([]PandokosOrganizationIssuer, error) {
+type ListOrganizationIssuersRow struct {
+	OrganizationID               string
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+}
+
+func (q *Queries) ListOrganizationIssuers(ctx context.Context, arg ListOrganizationIssuersParams) ([]ListOrganizationIssuersRow, error) {
 	rows, err := q.db.Query(ctx, listOrganizationIssuers,
 		arg.Name,
 		arg.Enabled,
@@ -1198,9 +1151,9 @@ func (q *Queries) ListOrganizationIssuers(ctx context.Context, arg ListOrganizat
 		return nil, err
 	}
 	defer rows.Close()
-	items := []PandokosOrganizationIssuer{}
+	items := []ListOrganizationIssuersRow{}
 	for rows.Next() {
-		var i PandokosOrganizationIssuer
+		var i ListOrganizationIssuersRow
 		if err := rows.Scan(
 			&i.OrganizationID,
 			&i.ID,
@@ -1215,8 +1168,6 @@ func (q *Queries) ListOrganizationIssuers(ctx context.Context, arg ListOrganizat
 			&i.Enabled,
 			&i.RequireCertificateBinding,
 			&i.ClientCertificateAuthorities,
-			&i.LegacySource,
-			&i.LegacyTenantID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -1441,7 +1392,7 @@ func (q *Queries) ListPlatformSubjectMappings(ctx context.Context, arg ListPlatf
 
 const listTenantIdentityMappings = `-- name: ListTenantIdentityMappings :many
 SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant_organization_issuers() i WHERE i.id::uuid = m.issuer_id)::text AS issuer_name, m.subject, m.service_account_id,
-       s.name AS service_account_name, m.description, m.legacy, m.created_at
+       s.name AS service_account_name, m.description, m.created_at
   FROM pandokos.identity_mapping m
   JOIN pandokos.service_account s ON s.tenant_id = m.tenant_id AND s.id = m.service_account_id
  WHERE ($1::text = '' OR m.issuer_id = $1::text::uuid)
@@ -1475,7 +1426,6 @@ type ListTenantIdentityMappingsRow struct {
 	ServiceAccountID   *string
 	ServiceAccountName string
 	Description        string
-	Legacy             bool
 	CreatedAt          time.Time
 }
 
@@ -1505,7 +1455,6 @@ func (q *Queries) ListTenantIdentityMappings(ctx context.Context, arg ListTenant
 			&i.ServiceAccountID,
 			&i.ServiceAccountName,
 			&i.Description,
-			&i.Legacy,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -1572,22 +1521,17 @@ func (q *Queries) ListTenantOrganizationIssuers(ctx context.Context) ([]ListTena
 }
 
 const lockOrganizationIssuer = `-- name: LockOrganizationIssuer :one
-SELECT i.id, i.legacy_source
+SELECT i.id
   FROM pandokos.organization_issuer i
  WHERE i.id = $1::uuid
    FOR UPDATE
 `
 
-type LockOrganizationIssuerRow struct {
-	ID           string
-	LegacySource *string
-}
-
-func (q *Queries) LockOrganizationIssuer(ctx context.Context, id string) (LockOrganizationIssuerRow, error) {
+func (q *Queries) LockOrganizationIssuer(ctx context.Context, id string) (string, error) {
 	row := q.db.QueryRow(ctx, lockOrganizationIssuer, id)
-	var i LockOrganizationIssuerRow
-	err := row.Scan(&i.ID, &i.LegacySource)
-	return i, err
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const lockOrganizationServiceAccount = `-- name: LockOrganizationServiceAccount :one
@@ -1819,7 +1763,7 @@ UPDATE pandokos.organization_issuer
        client_certificate_authorities = COALESCE($11::text, client_certificate_authorities)
  WHERE id = $12::uuid
 RETURNING organization_id, id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, require_certificate_binding, client_certificate_authorities, legacy_source, legacy_tenant_id,
+          enabled, require_certificate_binding, client_certificate_authorities,
           created_at, updated_at
 `
 
@@ -1838,7 +1782,25 @@ type UpdateOrganizationIssuerParams struct {
 	ID                           string
 }
 
-func (q *Queries) UpdateOrganizationIssuer(ctx context.Context, arg UpdateOrganizationIssuerParams) (PandokosOrganizationIssuer, error) {
+type UpdateOrganizationIssuerRow struct {
+	OrganizationID               string
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+}
+
+func (q *Queries) UpdateOrganizationIssuer(ctx context.Context, arg UpdateOrganizationIssuerParams) (UpdateOrganizationIssuerRow, error) {
 	row := q.db.QueryRow(ctx, updateOrganizationIssuer,
 		arg.Name,
 		arg.Description,
@@ -1853,7 +1815,7 @@ func (q *Queries) UpdateOrganizationIssuer(ctx context.Context, arg UpdateOrgani
 		arg.ClientCertificateAuthorities,
 		arg.ID,
 	)
-	var i PandokosOrganizationIssuer
+	var i UpdateOrganizationIssuerRow
 	err := row.Scan(
 		&i.OrganizationID,
 		&i.ID,
@@ -1868,8 +1830,6 @@ func (q *Queries) UpdateOrganizationIssuer(ctx context.Context, arg UpdateOrgani
 		&i.Enabled,
 		&i.RequireCertificateBinding,
 		&i.ClientCertificateAuthorities,
-		&i.LegacySource,
-		&i.LegacyTenantID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

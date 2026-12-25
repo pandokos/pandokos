@@ -756,8 +756,7 @@ func TestIdentityMappingRules(t *testing.T) {
 }
 
 // TestIdentityIssuerPairs is T-1477: the pair (issuer, audience) is unique in the installation across organization
-// issuers, platform issuers and the trusted issuers of v0.4, whichever is registered first, and a mirrored issuer
-// takes no second row of the directory.
+// issuers, platform issuers and the trusted issuers of v0.4, whichever is registered first.
 func TestIdentityIssuerPairs(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
@@ -795,61 +794,19 @@ func TestIdentityIssuerPairs(t *testing.T) {
 			}
 		}
 	}
-	t.Run("a mirrored issuer does not take a second directory row", func(t *testing.T) {
-		li := d.SeedLegacyIssuer(t, dbtest.LegacyTenantIssuer, tn)
-		count := func() int {
-			return d.Count(t, `SELECT count(*)::int FROM pandokos.issuer_directory WHERE issuer = $1 AND audience = $2`, li.Issuer, li.Audience)
-		}
-		if n := count(); n != 1 {
-			t.Fatalf("%d directory rows for a tenant issuer, want 1", n)
-		}
-		inPlatformAdminCommit(t, d, `SELECT pandokos.identity_convert()`)
-		if n := d.Count(t, `SELECT count(*)::int FROM pandokos.organization_issuer WHERE id = $1::uuid AND legacy_source = 'tenant'`, li.ID); n != 1 {
-			t.Fatalf("the issuer is not mirrored: %d", n)
-		}
-		if n := count(); n != 1 {
-			t.Errorf("%d directory rows once mirrored, want the tenant issuer's one", n)
-		}
-		if err := insert("organization", li.Issuer, li.Audience); sqlstate(err) != uniqueViolation {
-			t.Errorf("an organization issuer with the pair of a mirrored one: %v", err)
-		}
-	})
 }
 
-// inPlatformAdminCommit runs one statement as the admin role in the platform scope and commits it.
-func inPlatformAdminCommit(t *testing.T, d *dbtest.Database, sql string) {
-	t.Helper()
-	conn := d.Connect(t, "admin")
-	c := ctx(t)
-	tx, err := conn.Begin(c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(c) }()
-	if _, err := tx.Exec(c, `SELECT pg_catalog.set_config('app.scope', 'platform', true)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(c, sql); err != nil {
-		t.Fatalf("%s: %v", sql, err)
-	}
-	if err := tx.Commit(c); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// TestIdentityIssuerResolution is T-1478: issuer_lookup, which v0.4 instances call, never returns the scope
-// organization; issuer_resolve returns the organization issuer for a mirrored pair, and legacy for a platform issuer
-// that lists tenants.
+// TestIdentityIssuerResolution is T-1478: issuer_resolve returns the organization issuer or the platform issuer of
+// a pair, and nothing for a pair that nobody registered.
 func TestIdentityIssuerResolution(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
 	org := dbtest.NewOrganization(t, d)
-	tn := d.SeedOrganizationTenant(t, org, "resolution")
 	own := d.SeedOrganizationIssuer(t, org)
-	mirrored := d.SeedLegacyIssuer(t, dbtest.LegacyTenantIssuer, tn)
-	listed := d.SeedLegacyIssuer(t, dbtest.LegacyPlatformIssuer, tn)
-	unlisted := d.SeedLegacyIssuer(t, dbtest.LegacyPlatformIssuer)
-	inPlatformAdminCommit(t, d, `SELECT pandokos.identity_convert()`)
+	platform := d.SeedPlatformIssuer(t, "resolution")
+	var platformIssuer, platformAudience string
+	d.SuperQueryRow(t, `SELECT issuer FROM pandokos.platform_issuer WHERE id = $1::uuid`, &platformIssuer, platform)
+	d.SuperQueryRow(t, `SELECT audience FROM pandokos.platform_issuer WHERE id = $1::uuid`, &platformAudience, platform)
 
 	type resolved struct {
 		scope, organization, id string
@@ -878,38 +835,15 @@ func TestIdentityIssuerResolution(t *testing.T) {
 		}
 		return out
 	}
-	lookup := func(issuer, audience string) []string {
-		t.Helper()
-		rows, _, err := attempt(t, d.Connect(t, "gateway"), nil, `SELECT scope FROM pandokos.issuer_lookup($1, ARRAY[$2]::text[])`, issuer, audience)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return rows
-	}
 	for _, role := range []string{"gateway", "admin"} {
 		if got := resolve(role, own.Issuer, own.Audience); len(got) != 1 || got[0] != (resolved{"organization", org.String(), own.ID, false}) {
 			t.Errorf("%s resolves the organization issuer as %+v", role, got)
 		}
-		if got := resolve(role, mirrored.Issuer, mirrored.Audience); len(got) != 1 || got[0] != (resolved{"organization", org.String(), mirrored.ID, false}) {
-			t.Errorf("%s resolves the mirrored pair as %+v, want the organization issuer with the identifier of the tenant's", role, got)
-		}
-		if got := resolve(role, listed.Issuer, listed.Audience); len(got) != 1 || got[0] != (resolved{"platform", "", listed.ID, true}) {
-			t.Errorf("%s resolves the platform issuer that lists a tenant as %+v, want legacy", role, got)
-		}
-		if got := resolve(role, unlisted.Issuer, unlisted.Audience); len(got) != 1 || got[0] != (resolved{"platform", "", unlisted.ID, false}) {
-			t.Errorf("%s resolves the platform issuer with no tenant as %+v, want not legacy", role, got)
+		if got := resolve(role, platformIssuer, platformAudience); len(got) != 1 || got[0] != (resolved{"platform", "", platform, false}) {
+			t.Errorf("%s resolves the platform issuer as %+v", role, got)
 		}
 		if got := resolve(role, "https://nobody.example", "x"); len(got) != 0 {
 			t.Errorf("%s resolves an unknown pair as %+v", role, got)
 		}
-	}
-	if got := lookup(own.Issuer, own.Audience); len(got) != 0 {
-		t.Errorf("issuer_lookup returns %v for an organization issuer: a v0.4 instance must not be told of the third scope", got)
-	}
-	if got := lookup(mirrored.Issuer, mirrored.Audience); !slices.Equal(got, []string{"tenant"}) {
-		t.Errorf("issuer_lookup returns %v for a mirrored pair, want the tenant issuer of v0.4", got)
-	}
-	if got := lookup(listed.Issuer, listed.Audience); !slices.Equal(got, []string{"platform"}) {
-		t.Errorf("issuer_lookup returns %v for a platform issuer", got)
 	}
 }

@@ -330,7 +330,6 @@ func TestReasonRequired(t *testing.T) {
 			t.Errorf("updateLimit without a reason: %d", r.Status)
 		}
 		w.api.DB.CompleteUpgrade(t)
-		w.api.DB.ConvertGovernance(t) // the ceilings of the platform are written once the governance is converted
 		pReason := apitest.Reason("platform limit create")
 		pRule := decode[adminapi.PlatformLimit](t, w.key.Do(t, "POST", "/v1/platform-limits", map[string]any{"metric": "requests_per_day", "limit": 50000, "reason": pReason}, nil), 201)
 		pUpdate := apitest.Reason("platform limit update")
