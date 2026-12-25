@@ -147,7 +147,8 @@ func (w *world) ledger() (ledgerSample, error) {
 // drained waits until the ledger holds no record, so that a run does not start on what the one before left.
 func (w *world) drained(t *testing.T) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Minute)
+	// A writer that is slow behind a delay takes minutes for a full buffer.
+	deadline := time.Now().Add(15 * time.Minute)
 	for {
 		s, err := w.ledger()
 		if err == nil && s.limits == 0 {
@@ -157,7 +158,7 @@ func (w *world) drained(t *testing.T) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the ledger did not empty within 5 minutes: %.0f slots in use, %v", s.inUse, err)
+			t.Fatalf("the ledger did not empty within 15 minutes: %.0f slots in use, %v", s.inUse, err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
