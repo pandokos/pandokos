@@ -54,21 +54,21 @@ erDiagram
     TENANT ||--o{ LIMIT_RULE : constrained
     TENANT ||--o{ USAGE_RECORD : produces
     TENANT ||--o{ AUDIT_EVENT : records
-    TENANT ||--o{ TRUSTED_ISSUER : registers
-    TRUSTED_ISSUER ||--o{ SUBJECT_MAPPING : maps
-    SERVICE_ACCOUNT ||--o{ SUBJECT_MAPPING : acts_as
+    ORGANIZATION ||--o{ ORGANIZATION_ISSUER : registers
+    ORGANIZATION_ISSUER ||--o{ IDENTITY_MAPPING : maps
+    SERVICE_ACCOUNT ||--o{ IDENTITY_MAPPING : acts_as
 ```
 
 | Group | Tables | Scope |
 |---|---|---|
-| Platform | `tenant`, `platform_key`, `virtual_key_directory` (no grant to any runtime role), `platform_role_assignment`, `provider`, `provider_endpoint`, `model`, `model_tenant_grant`, `price_version`, `price_rate`, `price_import`, `platform_issuer`, `platform_issuer_tenant` (a tenant's session sees its own rows), `platform_limit_rule` (a tenant's session sees the defaults and its own rows), `issuer_directory` (no grant to any runtime role), `kek_version` | global |
+| Platform | `tenant`, `platform_key`, `virtual_key_directory` (no grant to any runtime role), `platform_role_assignment`, `provider`, `provider_endpoint`, `model`, `model_tenant_grant`, `price_version`, `price_rate`, `price_import`, `platform_issuer`, `issuer_directory` (no grant to any runtime role), `kek_version` | global |
 | Organizations | `organization` (global, explicit policies; never deleted), `organization_tenant` (the link, one row per tenant, immutable), `organization_key`, `organization_audit_event`, `organization_audit_chain`, `idempotency_key.organization_id` | organization (see below) |
 | Identity by level | `platform_service_account` (name unique, roles), `platform_key_account` (the link of a key to its account), `platform_subject_mapping` (issuer, subject unique) | global |
 | | `organization_service_account`, `organization_issuer`, `identity_mapping` (rows of a tenant's account and of an organization account), `organization_user`, `organization_local_account` | organization (see below) |
 | Organization keys | `organization_kek` (no organization policy: read and written in platform scope by the administration and worker roles; a tenant's session reads its own organization's row through `tenant_organization_kek`), `upgrade_completed` (read-only to runtime roles) | global |
 | Cells and keys (migration `0026`) | `organization_transit_key` (the name of an organization's key in the key service and when it was destroyed: one row per organization that was given one, never deleted, platform scope only; the key itself is never in the database) | global |
 | Sign-in provider (migration `0027`) | `organization_signin_provider` (one row per organization: issuer, client, claims, group rules, the client secret sealed under the organization's key with its key version, enabled), `organization_user_identity` (the identity of a federated user, unique by organization, issuer and subject); `oidc_login` gains the nullable `organization_id` of a sign-in that started at an organization's provider | organization (see below) |
-| Identity | `service_account`, `virtual_key`, `trusted_issuer` and `subject_mapping` (of v0.4; mirrored and, at completion, deleted), `identity_mapping` (the tenant's rows), `tenant_role` (custom roles), `role_assignment` (service accounts), `membership`, `membership_role` | tenant |
+| Identity | `service_account`, `virtual_key`, `identity_mapping` (the tenant's rows), `tenant_role` (custom roles), `role_assignment` (service accounts), `membership`, `membership_role` | tenant |
 | Support | `support_action` (global, three policies, a grant to the admin role only) | platform scope and the tenant of the row |
 | People | `app_user`, `local_account`, `user_identity`, `user_session`, `signin_throttle`, `oidc_login`, `idempotency_key` (global, with explicit policies and a grant to the admin role only), `membership_directory` (global, no grant to any runtime role) | global; the gateway and worker roles hold nothing on them |
 | Vault | `tenant_data_key`, `provider_credential` | tenant |
@@ -86,8 +86,8 @@ The topology is platform, organization, tenant ([ADR 0089](../adr/0089-organizat
 
 - **The link, not a column.** A tenant's organization is a row of `organization_tenant` (primary key `tenant_id`),
   never updated or deleted by a runtime role; the table `tenant` is unchanged, so migration 0021 rolls (ADR 0082).
-  "Every tenant has one" is held by functions and by adoption (`organization_adopt_tenants()`), not by a constraint, until a later
-  non-rolling migration. The one place a link goes is the release of a moved tenant (the row of the tenant is deleted).
+  "Every tenant has one" is held by the database: a deferred constraint trigger (`tenant_has_organization`, migration
+  `0045`) refuses at commit a tenant without a link (constraint `tenant_organization`). The one place a link goes is the release of a moved tenant (the row of the tenant is deleted).
 - **Three scopes.** A transaction has `app.scope` equal to `platform`, `organization` (with `app.organization_id`) or none
   (a tenant's session, with `app.tenant_id`). The scope is one setting, so a transaction is never platform and
   organization at once. An organization transaction may also set `app.tenant_id`, only after `organization_owns_tenant`
@@ -112,35 +112,33 @@ migration `0022_identity.sql`, rolling, compatible from 20).
 
 - **Service accounts.** `platform_service_account` and `organization_service_account` (name unique in its level) hold the
   roles of their level; a tenant's `service_account` is unchanged. A platform key reaches its account through
-  `platform_key_account` (`platform_key` is a table of v0.4 and gains nothing); a trigger keeps `platform_key.role` equal
-  to what a v0.4 instance reads. `organization_key` gains `service_account_id` and loses `roles`. Accounts are disabled,
-  never deleted.
-- **Issuers.** `organization_issuer` has the columns of a tenant issuer, binding included; `issuer_directory` gains the
-  scope `organization`, so the pair (issuer, audience) stays unique in the installation. `legacy_source` and
-  `legacy_tenant_id` mark a row that **mirrors** a tenant issuer of v0.4 until completion; the mirror keeps the identifier.
+  `platform_key_account` and has that account's roles only. `organization_key` has `service_account_id` and no roles.
+  Accounts are disabled, never deleted.
+- **Issuers.** `organization_issuer` is the issuer of an organization, binding included; `issuer_directory` has the scopes
+  `platform` and `organization`, so the pair (issuer, audience) is unique in the installation.
 - **One identity, one account.** `identity_mapping` holds every mapping of an organization issuer, with
   `UNIQUE (issuer_id, subject)`: `tenant_id` and `service_account_id` together (an account of a tenant of the organization,
-  checked by trigger) or `organization_service_account_id` alone. `legacy` marks a mirror. Its policies: a tenant's session
+  checked by trigger) or `organization_service_account_id` alone. Its policies: a tenant's session
   sees the rows of its accounts (the tenant-isolation expression on `tenant_id`), an organization's session the rows with
   `tenant_id IS NULL` only (L-25, L-26), the gateway reads the one row of the token it serves. `platform_subject_mapping`
   holds the platform's own, a global table. A foreign key of the gateway's `limit_rule` to the mapping is replaced by
-  constraint triggers of the same name on `subject_mapping` and `identity_mapping` ([ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md), amended).
+  constraint triggers of the same name on `identity_mapping` ([ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md), amended).
 - **People.** An organization user is an `app_user` row (`tenant_id` null) placed by `organization_user`
-  (`organization_id`, roles, `split_from` for a user that was split); its local account is
+  (`organization_id`, roles, `split_from` for a user that an upgrade split); its local account is
   `organization_local_account`, unique by `(organization_id, username)`. No policy of `app_user` names the organization
   scope (L-26): the organization reads and writes through definer functions (`organization_user_create`, `_update`,
   `_release`, `organization_users`, `organization_user_tenants`) that return metadata, never a hash.
-  `membership_guard` keeps a membership of such a user inside the organization.
-- **Definer functions** (L-22): `issuer_resolve`, `organization_issuer_registration`, `identity_lookup`,
-  `tenant_organization_issuers`, `record_organization_token_failure` (the gateway and the administration role),
-  `platform_keys_adopt`, `identity_convert`, `identity_legacy`, `platform_issuer_move`, `organization_support_open`
-  and the user functions. `issuer_lookup` is replaced with the same signature and never returns a row of scope `organization`.
-- **Owner policies.** 0022 adds policies for `pandokos_owner` on `platform_key`, `platform_issuer`, `app_user`,
-  `platform_role_assignment`, `user_session`, `signin_throttle`, `support_action` and `platform_audit_event`: they serve its
-  definer functions only, and no runtime role gains anything. The gateway role gains `SELECT` on `identity_mapping` under
-  the tenant policy and `EXECUTE` on four functions.
-- **The conversion** is `identity_convert()`, one idempotent function called by the migration, every worker pass, the
-  administration process at start and `pandokos upgrade complete`; `identity_legacy()` lists what it leaves.
+  `membership_guard` keeps a membership of such a user inside the organization, and a member of a tenant is a user of
+  the tenant or of its organization (constraint `membership_user_of_the_organization`).
+- **Definer functions** (L-22): `issuer_resolve` (returns the scope, organization and issuer of a pair),
+  `organization_issuer_registration`, `identity_lookup`, `tenant_organization_issuers`,
+  `record_organization_token_failure` (the gateway and the administration role), `organization_support_open`
+  and the user functions.
+- **Owner policies.** 0022 adds policies for `pandokos_owner` that serve its definer functions only, on `app_user`,
+  `platform_role_assignment`, `user_session`, `signin_throttle`, `support_action` and `platform_audit_event`; no runtime
+  role gains anything. Migration `0045` leaves the owner no read of a platform key and no write of a platform issuer
+  outside functions, and narrows its insert into the platform's log to authentication failures. The gateway role has
+  `SELECT` on `identity_mapping` under the tenant policy.
 - **Erasure.** An erased organization loses its mappings, issuers, keys, accounts and local accounts; the `app_user` rows
   of its users stay, disabled and emptied, as audit actors. A tenant's identities cascade with its accounts.
 
@@ -156,11 +154,10 @@ Migrations 0023 (kernel) and 0025 (gateway); [ADR 0092](../adr/0092-ceilings-by-
 | `platform_organization_limit` | llm-gateway | organization | the platform's ceilings on an organization, or the default for every organization (level `platform`) |
 | `organization_limit_rule` | llm-gateway | organization | the organization's ceilings on a tenant, or the default for its tenants (level `organization`) |
 | `organization_limit_setting` | llm-gateway | organization | the time zone of the organization's counters |
-| `governance_state` | llm-gateway | global | whether the conversion of the upgrade is final |
 | `organization_outbox_event`, `organization_outbox_stream` | kernel | organization | the organization's event log (`seq` assigned after commit) and its sequencer |
 | `organization_event_webhook` | kernel | organization | the one webhook: address, sealed secret (form `0x04`), cursor, back-off, lease, outcome |
 
-`platform_limit_rule` and `model_tenant_grant` stay and are mirrored until the upgrade is complete. The counters of an organization are
+Migration `0046` removed the old table of platform ceilings and the state of the conversion of the upgrade. The counters of an organization are
 not tables: they are in the counter store, owned by the organization's identifier, and loaded from the sum of its tenants' ledgers
 (`organization_usage_for_limits`). Totals are read from `usage_rollup` by `organization_usage_report` and `platform_usage_report`.
 
@@ -342,44 +339,30 @@ platform's, in the same transaction as the action's row.
 
 ## Trusted issuers, the directory and subject mappings (sprint 4.1)
 
-*Since sprint 13.2 an issuer is the organization's or the platform's and a token names no tenant: read [Identity by level](#identity-by-level-sprint-132) first. This section describes the model of v0.4 that the mirror, the legacy path and the conversion still use.*
+A registration of a token issuer is a row of `organization_issuer` (of an organization, for all its tenants) or of
+`platform_issuer` (global, for the platform's own accounts). A **subject mapping** names one registration, one subject
+and one service account: `identity_mapping` for the accounts of a tenant or of an organization,
+`platform_subject_mapping` for the platform's; it never changes and is deleted with its registration (cascade). See
+[Identity by level](#identity-by-level-sprint-132) and [ADR 0045](../adr/0045-trusted-token-issuers.md).
 
-A registration of a token issuer is a row of `trusted_issuer` (tenant-scoped, canonical policy) or of
-`platform_issuer` (global, with a list of tenants in `platform_issuer_tenant`). A **subject mapping**
-(`subject_mapping`, tenant-scoped) names one registration of either kind, one subject and one service
-account of the tenant; it never changes and is deleted with its registration (cascade).
-[ADR 0045](../adr/0045-trusted-token-issuers.md) gives the reasons.
-
-- **Why two tables.** A tenant's registration is tenant data; a platform-level one describes tenants and
-  belongs to no one. Keeping them apart lets forced row-level security hold for the first without an
-  exception, and keeps the second writable in platform scope only. `platform_issuer_tenant` maps the
-  claim value that designates a tenant to that tenant; the value defaults to the tenant's ID and is
-  unique in the registration; there is no wildcard row.
 - **The directory.** `issuer_directory` has one row per registration, kept by triggers, with the
   primary key (`issuer`, `audience`): the pair is unique in the whole installation, over both kinds, and
   a token selects its registration by that pair. No runtime role can read or write it; the gateway
-  reaches it only through `issuer_lookup`, a definer function that takes an issuer and up to 16 exact
-  audiences and returns the matching rows. This is the one path from a token to a tenant-bound
-  registration that crosses the tenant policy, and it returns only what the pair names.
-- **After the lookup** every read of a tenant's registration, mapping and service account happens in
-  that tenant's session. The tenant of a platform-level token is found with
-  `platform_issuer_tenant_lookup`, which takes one registration and one claim value and returns one
-  tenant ID or nothing.
+  reaches it only through `issuer_resolve`, a definer function that takes an issuer and up to 16 exact
+  audiences and returns the matching rows: scope, organization and issuer.
+- **After the lookup** the registration is read through its definer function and the mapping of the identity
+  is found with `identity_lookup`; a mapping of a tenant's account is then read in that tenant's session.
 - **The usage ledger** accepts `principal_kind` `token`: `principal_id` is the service account and
   `key_id` the mapping.
-- **Mappings count of a platform-level deletion.** The platform session cannot see mappings, so the
-  admin role executes the definer function `platform_issuer_mapping_count`, which returns only the
-  number of mappings of the registration across the tenants named by the caller; the audit row of
-  the deletion records it as `mappings_deleted`.
 
 ## Limit rules (sprint 5.1)
 
 Two tables hold the rules that the gateway enforces ([limits guide](../operations/limits.md),
 [ADR 0049](../adr/0049-limit-rules.md)). `limit_rule` is tenant-scoped: a rule names a subject (the
 tenant, a service account, or a key: a virtual key by its key ID, a caller with a token by its subject
-mapping), a metric and a value. `platform_limit_rule` is global: a row without a tenant is the
-default ceiling of every tenant, a row with a tenant replaces it for that tenant, and only the
-platform scope writes it. The gateway role only reads them; both tables notify `pandokos_cache`.
+mapping), a metric and a value. The ceilings of the platform and of an organization are
+`platform_organization_limit` and `organization_limit_rule` ([Governance](#governance-sprint-133)). The gateway role
+only reads the rules; the tables notify `pandokos_cache`.
 *Sprint 5.3 replaced the subject by typed identifiers with foreign keys: see "Integrity of limit rules".*
 
 ## Quotas, budgets and limit events (sprint 5.2)
@@ -666,7 +649,7 @@ headers among the organization's secrets.
 A registration of a token issuer, in either table, carries two members of certificate-bound tokens (migration `0020`):
 `require_certificate_binding` (boolean) and `client_certificate_authorities` (the PEM bundle of the authorities its
 tokens' client certificates must chain to, empty by default; a registration that requires binding has at least one).
-They are columns of `trusted_issuer` and `platform_issuer`, so the tables keep their policies and no table is added.
+They are columns of `organization_issuer` and `platform_issuer`, so the tables keep their policies and no table is added.
 `usage_record.certificate_bound` is a nullable boolean: whether the token that authenticated the request was bound.
 Client certificates are not stored anywhere ([ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)).
 A pinned cell asks the database for `cell_organization_holds` (whether a tenant is of the pinned organization, a positive answer
@@ -711,7 +694,7 @@ Migration 0011 ([database guide](../operations/database.md), section 16;
 - **A rule references its subject and scope.** `limit_rule` holds `service_account_id`, `virtual_key_id`
   and `subject_mapping_id` (a `key` rule has exactly one of the last two; `subject_kind` is unchanged)
   with composite foreign keys `(tenant_id, id)`, so a subject of another tenant cannot be named, and
-  `provider_id` and `model_id`; `platform_limit_rule` holds the last two. Every key is `ON DELETE
+  `provider_id` and `model_id`; the platform's ceilings hold the last two. Every key is `ON DELETE
   RESTRICT`: the deletions are audited by the application, so nothing cascades, and a subject, provider
   or model that a rule names cannot be deleted by any role. A revoked key has no rule (two triggers,
   since keys are never deleted). Subject, scope, metric and currency never change. `limit_event` keeps
@@ -724,8 +707,7 @@ Migration 0011 ([database guide](../operations/database.md), section 16;
   trigger leaves it the three columns.
 - **`usage_record.limit_state`** (`limited`, `unlimited`, `unverified`, `not_evaluated`; NULL before this
   sprint), added without rewriting a partition; the check is `NOT VALID`.
-- **Two functions cross the tenant boundary** (see the security model): one for the rules of a
-  platform-level issuer's mappings, one for the audit row of unlimited traffic. Two partial unique indexes
+- **One function crosses the tenant boundary** (see the security model), for the audit row of unlimited traffic. Two partial unique indexes
   on the audit logs make that row once per tenant and day.
 
 ## Tenant price lists and the active currency (sprint 5.4)
@@ -747,8 +729,7 @@ Migration 0012 ([database guide](../operations/database.md), section 17;
   the default of the installation, `pricing.default_currency`); the currency in force changes only through
   a pending change that takes effect at the start of the next month in the tenant's zone, and only from
   the tenant's own session (guard trigger).
-- **One rule per subject, scope, metric and currency**: the unique keys of `limit_rule` and
-  `platform_limit_rule` gain `currency`.
+- **One rule per subject, scope, metric and currency**: the unique keys of the rule tables gain `currency`.
 - **`usage_record.price_source`** names the table `price_version_id` refers to; there is still no
   foreign key from the ledger.
 - No function is added and none crosses the tenant boundary: a tenant's usage, limit events and prices

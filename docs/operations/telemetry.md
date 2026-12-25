@@ -174,7 +174,7 @@ When the collector is away the export fails after `telemetry.otlp.timeout`; the 
 text) and counted by `pandokos.telemetry.export_failures`. Requests are not delayed and nothing is
 queued beyond the next export. At shutdown the metrics are flushed under the deadline of the ledger.
 
-Two gauges concern the upgrade to organizations ([upgrade guide](upgrade.md#the-upgrade-to-v05-organizations)):
+Two gauges concern upgrades ([upgrade guide](upgrade.md#the-upgrade-to-v100)):
 `pandokos_upgrade_pending` (M78) is 1 while the schema is newer than the upgrade the operator declared complete, and
 `pandokos_vault_installation_data_keys` (M79) counts the data keys not yet wrapped by an organization key; it reaches 0
 once the upgrade is complete and the worker has finished. Neither carries an attribute, so no organization or tenant is
@@ -199,14 +199,16 @@ served on the inference listener, and it is not part of the OpenAPI document. `H
 (or, when `tokens.admin_listener` is on, a token of a platform-level issuer), and the principal must
 hold the platform permission `metrics:read`, which `platform-admin` and `platform-auditor` hold. A
 tenant principal of any role and a session cookie are refused (401 `unauthenticated`, 403
-`forbidden`; 503 `unavailable` when the credential cannot be verified). Platform keys carry no scopes,
-so the scraper gets a key of the narrower role:
+`forbidden`; 503 `unavailable` when the credential cannot be verified). A platform key has the roles of its service
+account, so the scraper gets a key of an account with the narrower role:
 
 ```sh
-pandokos platform-key create --role platform-auditor --description "prometheus" --key-out ./scraper.key
+pandokos platform-service-account create prometheus --role platform-auditor
+pandokos platform-key create --service-account prometheus --description "prometheus" --key-out ./scraper.key
 ```
 
-A key without `--role` has `platform-admin`, which is more than a scraper needs. The auditor role is
+A key made without `--service-account` gets an account of its own with `platform-admin`, which is more than a scraper
+needs. The auditor role is
 narrower, not narrow: because platform keys carry no scopes, the scraper key can also read tenants,
 users, platform keys, token issuers and support actions through the administration API. Protect it as
 an auditor credential (a file the Prometheus user alone can read, no copy elsewhere, revoked and

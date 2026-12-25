@@ -99,35 +99,33 @@ flowchart LR
    [ADR 0074](../adr/0074-threat-model-review-and-continuous-fuzzing.md)).
 5. **Gateway to provider.** Outbound only, to hosts in the catalogue, with certificate
    verification.
-6. **Identity provider.** Trusted to assert identities, and, for platform-level issuers, tenants.
-   A compromised identity provider can impersonate what it is trusted to assert, which is why
-   issuers are scoped (IAM-07). A tenant-bound issuer is trusted for one tenant only. A platform-level
-   issuer is trusted for the tenants of its explicit list, by the claim value listed for each, and for
-   nothing else; only a platform administrator edits the list, and every edit is audited. A token is
-   verified offline with keys that the gateway fetches from an address an administrator registered:
-   `https` only, through the egress guard, public addresses unless the operator lists the host in
-   `tokens.private_hosts`, with size, time and rate limits, and nothing of the answer returned or
-   logged. The two things a registration cannot protect are named here. First, a shared issuer is
-   separated between tenants by the audience alone: the pair (issuer, audience) is unique in the
-   installation, so a tenant cannot register a pair another tenant uses, but if the workloads of
-   tenant A present an audience that A has not registered or no longer registers, another tenant can
-   register that pair and its mapping would then receive those calls (the residual case of the
-   [tokens guide](../operations/tokens.md), section 5; the guide requires an audience naming the
-   installation and the tenant). Second, a token cannot be revoked before it expires. Changing what a
-   tenant's issuer trusts (issuer, audience, key set, algorithms, subject or required claims) or enabling
-   it again is a grant: the caller must hold what the mapped service accounts can do (`403
+6. **Identity provider.** Trusted to assert identities. A compromised identity provider can impersonate what it is
+   trusted to assert, which is why issuers are scoped (IAM-07). An organization's issuer is trusted for the identities
+   that the organization and its tenants map onto their own service accounts; a platform-level issuer is trusted for the
+   identities mapped onto service accounts of the platform, and for no tenant. A token carries no tenant claim: the
+   mapping of its identity names the account. A token is verified offline with keys that the gateway fetches from an
+   address an administrator registered: `https` only, through the egress guard, public addresses unless the operator
+   lists the host in `tokens.private_hosts`, with size, time and rate limits, and nothing of the answer returned or
+   logged. The two things a registration cannot protect are named here. First, a shared issuer is separated between
+   organizations by the audience alone: the pair (issuer, audience) is unique in the installation, so an organization
+   cannot register a pair another one uses, but if the workloads of organization A present an audience that A has not
+   registered or no longer registers, another organization can register that pair and its mapping would then receive
+   those calls (the residual case of the [tokens guide](../operations/tokens.md), section 5; the guide requires an
+   audience naming the installation and who registers it). Second, a token cannot be revoked before it expires.
+   Changing what an organization's issuer trusts (issuer, audience, key set, algorithms, subject or required claims) or
+   enabling it again is a grant: the caller must hold what the mapped service accounts can do (`403
    escalation_refused` otherwise, [ADR 0060](../adr/0060-built-in-roles-custom-roles-and-the-rule-against-escalation.md)).
-   A platform-level issuer is not guarded this way: a platform administrator can repoint one that
-   tenants map subjects to and act as those service accounts. This is an accepted residual exposure,
-   since the platform runs the installation and already holds its database and keys
-   ([ADR 0061](../adr/0061-support-actions-and-reasons-how-the-platform-acts-inside-a-tenant.md)); every
-   change is in the platform's audit log. Accepted by the maintainer on 2026-11-23.
+   A platform-level issuer is not guarded this way: a platform administrator can repoint one and act as the platform
+   accounts mapped under it. This is an accepted residual exposure, since the platform runs the installation and
+   already holds its database and keys
+   ([ADR 0061](../adr/0061-support-actions-and-reasons-how-the-platform-acts-inside-a-tenant.md)); every change is in
+   the platform's audit log. Accepted by the maintainer on 2026-11-23.
 
    **The identity provider for people** is a second use of this boundary. The operator configures one
    provider (`auth.oidc.*`); Pandokos is its confidential client with PKCE, state and nonce, and trusts it
    to assert who a person is and, through explicit group rules in the configuration, which role the person
    holds. A compromised provider can sign in as any person it knows, and the rules give each group no more
-   than the operator wrote: `platform-admin` and `tenant-admin` only, in tenants that exist. The
+   than the operator wrote: platform roles only. The
    administration role fetches the provider's documents through the egress guard, of the one configured
    issuer only; the ID token is validated, its subject read and every provider token dropped at once
    ([ADR 0058](../adr/0058-openid-connect-relying-party.md)).
@@ -250,12 +248,9 @@ runs in the administration plane and reads only catalogue state and credential m
 (`provider_credential_metadata`); it never opens a credential, holds no vault or key material and
 audits nothing.
 
-**The two functions that cross the tenant boundary** (sprint 5.3, [database guide](../operations/database.md),
-section 16) are the only places where a database role acts across tenants for limit rules, and neither
-reads a rule across tenants. `delete_platform_issuer_limit_rules`, executable by the admin role, is what the
-platform session needs to delete a platform-level issuer: it refuses a session outside the platform scope,
-works tenant by tenant as that tenant's session, can delete nothing but rules of mappings of the issuer
-it is given, and writes the audit row of each in the tenant's log. `record_unlimited_traffic`, executable
+**The function that crosses the tenant boundary** (sprint 5.3, [database guide](../operations/database.md),
+section 16) is the only place where a database role acts across tenants for limit rules, and it
+reads no rule across tenants. `record_unlimited_traffic`, executable
 by the gateway role, which has no privilege on either audit log, writes one fixed kind of row
 (`limit.unlimited_traffic`) for the tenant of its session, with every argument checked. A tenant's
 session may also update its own tenant row (policy `tenant_self_update`), and a trigger leaves it the time
@@ -321,9 +316,9 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | TM-02 | A bug omits a tenant filter | Forced row-level security under non-owner roles (TEN-04, TEN-05). The isolation suite (TEN-07) | `internal/kernel/store/migrations`, `internal/kernel/store` | `isolation.TestSchemaLint`, `isolation.TestCrossTenantNegative`, `isolation.TestOwnerIsSubjectToPolicies` |
 | TM-03 | A stolen virtual key | Keys are scoped, can expire, carry limits, are revocable within a bound, and have a detectable format so scanners find leaks (IAM-03 to 05) | `internal/kernel/authn` | `authn.TestAuthenticate`, `authn.TestRevocationBoundWithoutNotifications`, `authn.TestRevocationByNotification`, `authn.TestParseRejects`, `repo.TestSecretScanning` |
 | TM-04 | A stolen bearer token | The token is accepted only if it verifies against the registration's keys with an allowed asymmetric algorithm, its exact issuer and audience, a lifetime of at most `tokens.max_lifetime` (24 h by default) and a mapped subject; `exp` is required and the signature is checked on every request. It can be replayed until `exp`, and one token cannot be revoked: delete the mapping. A token bound to the client certificate (IAM-16, RFC 8705) is the sender-constrained path: it is accepted only on a connection that proves possession of the certificate it names, so a copy of it is worth nothing without the private key; an unbound token is a bearer token, and a registration can require binding | `internal/kernel/authn/token.go` | `authn.TestTokenClaims`, `authn.TestSignatureOnEveryRequest`, `e2e.TestTokenRevocation` |
-| TM-05 | A tenant registers the issuer another tenant uses | The pair (issuer, audience) is unique in the installation; a token selects its registration by that pair, so another tenant's registration with another audience never receives it. The tenant is never chosen among candidates: a token that matches two registrations is refused. The guide requires an audience that names the installation and the tenant whenever an issuer is shared, and to stop workloads before deleting a registration; the residual case is in boundary 6 | `internal/kernel/authn/tokens.go` | `authn.TestIssuerSelection`, `store.TestIssuerSchema`, `isolation.TestIssuerTables` |
+| TM-05 | An organization registers the issuer another organization uses | The pair (issuer, audience) is unique in the installation; a token selects its registration by that pair, so another registration with another audience never receives it. Whoever is served is never chosen among candidates: a token that matches two registrations is refused. The guide requires an audience that names the installation and who registers it whenever an issuer is shared, and to stop workloads before deleting a registration; the residual case is in boundary 6 | `internal/kernel/authn/tokens.go` | `authn.TestIssuerSelection`, `store.TestIssuerSchema`, `isolation.TestIssuerTables` |
 | TM-06 | A token of another relying party, or a forged algorithm or key (`none`, HMAC keyed with the public key, `jwk`, `jku`, a `kid` of another source) | The audience is mandatory and compared exactly; the algorithm is on an allow-list of ten asymmetric algorithms before any key is looked up, and the library is given exactly that one; keys come only from the registration's source, and a key is used only if its type and size fit the algorithm | `internal/kernel/authn/token.go`, `internal/kernel/jwks/keys.go` | `authn.TestTokenAlgorithmAttacks`, `jwks.TestKeySelection`, `repo.TestJOSEImports` |
-| TM-07 | A tenant administrator makes the gateway fetch an internal address through `issuer` or `jwks_uri` | `https` only through the egress guard; internal addresses unreachable unless the operator lists the host; a fixed method, no redirect, 5 s, 64 KiB and 256 KiB limits, at most one fetch per source per 10 s; nothing of the answer observable except whether tokens verify | `internal/kernel/jwks/fetch.go` | `e2e.TestTokenSSRF`, `jwks.TestLimits`, `jwks.TestTransportClass`, `jwks.TestRefreshAndRefetch` |
+| TM-07 | An organization administrator makes the gateway fetch an internal address through `issuer` or `jwks_uri` | `https` only through the egress guard; internal addresses unreachable unless the operator lists the host; a fixed method, no redirect, 5 s, 64 KiB and 256 KiB limits, at most one fetch per source per 10 s; nothing of the answer observable except whether tokens verify | `internal/kernel/jwks/fetch.go` | `e2e.TestTokenSSRF`, `jwks.TestLimits`, `jwks.TestTransportClass`, `jwks.TestRefreshAndRefetch` |
 | TM-08 | Forged tokens flood the log, the audit log or the identity provider | Failures before the registration is known are logged only; audited failures are bounded (one row per registration, reason and subject in ten minutes, 60 a minute per instance); one fetch per source per 10 s | `internal/modules/llmgateway/resolver` | `gateway.TestTokenFailureAudit`, `resolver.TestTokenFailureAuditor`, `jwks.TestRefreshAndRefetch` |
 | TM-09 | Password guessing against local accounts | Ten failures lock an account for 15 minutes and fifty lock a source (a delay from the third failure), by digests of what was typed, so an unknown username behaves exactly like a real one; one hash computation always runs and the four refusals (unknown, wrong password, disabled, expired generated password) are one byte-identical `401`; failures and locks are audited, without the typed username (IAM-20). Argon2id with stored parameters, 16-byte salt, 64 MiB, at most four computations at once (IAM-19). No default credentials; a generated password is 120 bits, expires in 72 hours and must be changed (IAM-14). Local accounts can be switched off (IAM-18). Accepted: a known username can be locked out for the lock duration (the host commands and the identity provider are the way round) | `internal/kernel/account`, `internal/kernel/password` | `account.TestThrottle`, `account.TestSourceThrottle`, `account.TestSignInUniform`, `password.TestConcurrency`, `e2e.TestLockExit`, `e2e.TestNoDefaultCredentials` |
 | TM-10 | A stolen or forged session | Random 256-bit tokens `pds_...` stored as SHA-256 only; cookie `__Host-` with `Secure; HttpOnly; SameSite=Strict`, no `Domain`; idle (30 minutes) and absolute (12 hours) lifetimes; at most ten sessions per user; a new token at sign-in and at password change; sign-out, revocation and the end of a session on disabling a user (IAM-21). The session and its user are read at every request, so the bound of IAM-11 is the request in flight | `internal/kernel/session/session.go` | `session.TestStoreStoresOnlyTheHash`, `session.TestCookie`, `session.TestMaxPerUser`, `admin.TestSessionLifetimes`, `admin.TestDisableEndsSessions` |
@@ -410,7 +405,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | TM-91 | A sign-in at one organization's provider is completed as another organization | The organization of a sign-in is stored with the transaction when it starts and never read from the callback; a code of another provider, a replayed state and a state of a plain sign-in are refused | `internal/kernel/admin/organization_signin.go`, `internal/kernel/admin/auth.go` | `signin.TestOrganizationFromTransaction` |
 | TM-92 | An organization's administrator makes the gateway request an internal address through the provider's issuer, or learns whether one is reachable | The issuer, its metadata, key set and token endpoint go through the egress guard and resolve to public addresses unless the host is listed in `auth.organization_oidc.private_hosts`; a literal private address is refused at registration; registration contacts nothing; every start failure gives the one outage redirect | `internal/kernel/admin/organization_signin_provider.go`, `internal/kernel/oidc/oidc.go` | `signin.TestEgress`, `signin.TestPutSigninProvider`, `signin.TestOrganizationRefusals` |
 | TM-93 | A principal of one organization reads or administers another organization, or reads a tenant's rows through the organization scope | One scope per transaction; a tenant is bound inside an organization's transaction only after the database answered that it belongs to it; no policy of a tenant table names the organization scope, and what an organization reads across its tenants comes from definer functions that return metadata; every operation under `/v1/organizations/{organization}` answers the principal of another organization as an unknown resource; every organization table is in the matrix of the isolation suite | `internal/kernel/store/tx.go`, `internal/kernel/store/migrations/sql/0021_organizations.sql` | `admin.TestOrganizationOperationsAreIsolated`, `governance.TestGovernanceRoutesAreIsolated`, `isolation.TestOrganizationSessionSeesNoTenantRow`, `isolation.TestOrganizationTableMatrix`, `isolation.TestOrganizationDefinerFunctions` |
-| TM-94 | A mistake or a forgery at an organization's identity provider makes one identity act as two accounts, or cross a tenant | One identity of an issuer is mapped onto at most one account of the organization, by a unique constraint that holds against concurrent writers of different tenants; no tenant claim is read on an organization's issuer; a second mapping is refused with `identity_already_mapped`, which reveals that the identity is mapped somewhere in the organization and nothing else. Residual: legacy platform issuers read the claim until v1.0.0 | `internal/kernel/store/migrations/sql/0022_identity.sql`, `internal/kernel/authn/tokens.go` | `admin.TestIdentityIsMappedOnce`, `isolation.TestIdentityMappingRules` |
+| TM-94 | A mistake or a forgery at an organization's identity provider makes one identity act as two accounts, or cross a tenant | One identity of an issuer is mapped onto at most one account of the organization, by a unique constraint that holds against concurrent writers of different tenants; no tenant claim is read on an organization's issuer; a second mapping is refused with `identity_already_mapped`, which reveals that the identity is mapped somewhere in the organization and nothing else. | `internal/kernel/store/migrations/sql/0022_identity.sql`, `internal/kernel/authn/tokens.go` | `admin.TestIdentityIsMappedOnce`, `isolation.TestIdentityMappingRules` |
 | TM-95 | A credential of an account that administers (the platform's or an organization's) calls a model, or a bearer token administers where the operator did not allow tokens | The inference listener refuses such an account with `401 account_not_for_inference`; the administration listener accepts a token only with `tokens.admin_listener`, only for a subject mapped onto an enabled account, with that account's roles and nothing from the token. Residual: a stolen token acts until it expires, bounded by its lifetime, the certificate binding and the removal of the mapping | `internal/kernel/authn/authn.go`, `internal/kernel/authn/tokens.go` | `gateway.TestAccountsNotForInference`, `authn.TestTokenOnAdminListenerOfAccounts` |
 | TM-96 | An organization's administrator makes the worker request an internal address through the organization's webhook, or the signing secret of the webhook leaks | The address is checked at the write (HTTPS, no credentials, no loopback, private or metadata literal, `localhost` unless the operator lists it) and every delivery goes through the deliverer of the tenants' destinations (the egress guard at the connection, no redirect followed); the secret is generated by the server, shown once, sealed under the organization's key, and is in no later response, log line, problem, audit row or export, nor in clear in the database | `internal/kernel/admin/organization_events.go`, `internal/kernel/outbox/organization.go`, `internal/kernel/outbox/deliver.go` | `governance.TestOrganizationWebhookAPI`, `governance.TestOrganizationWebhookCanary`, `outbox.TestDeliver`, `outbox.TestOrganizationDelivery` |
 | TM-97 | A level reads more than the totals of the level below it (the platform a tenant, an organization a principal, a key or a record), or a tenant learns the usage of its siblings from a refusal | Totals are sums of the hourly roll-ups through definer functions; the platform's rows name no tenant; an organization has no route to a usage record, a principal, a key, caller metadata, a tenant's limit events or its prices; a refusal by the platform's ceiling on the organization names its level and carries no limit, remaining amount or currency | `internal/modules/llmgateway/migrations/sql/0025_governance.sql`, `internal/modules/llmgateway/gateway/limits.go` | `governance.TestPlatformUsageReport`, `governance.TestOrganizationReadsNoDetail`, `gateway.TestRefusalOfEachLevel` |
@@ -552,7 +547,8 @@ one unmet row of the ASVS 4.0.3 chapters V2 and V3 table of the sprint design, w
 against the code). Concurrent attempts that passed the throttle together are all verified. What a group
 gave lasts until the next sign-in. A membership or role gained while a platform-issued password
 (`resetUserPassword` or `createUser`) is still pending, until it is changed or expires, is not checked
-against the caller that obtained the password: a known gap, to be closed in sprint 10.2, for example by
+against the caller that obtained the password (a platform user is a member of no tenant, so this is about roles of the
+platform): a known gap, to be closed in sprint 10.2, for example by
 refusing or invalidating a pending platform-issued password when a membership or role is added. The
 maintainer accepted it until then on 2026-11-23.
 
@@ -578,8 +574,8 @@ An organization is the third scope of isolation ([ADR 0089](../adr/0089-organiza
   as any unknown key and the failure is audited in the platform's log. Since sprint 13.2 a key belongs to a service account of
   the organization and holds its roles; a token mapped onto the same account does the same things.
 - **Residuals.** Tenant names are unique in the installation, so a `409` on a name can reveal that another organization has
-  it (decided for 13.1, O-6). Until the non-rolling migration "every tenant has an organization" is held by functions and
-  adoption. The organization key is wrapped by the installation's key even with the transit provider: the isolation between
+  it (decided for 13.1, O-6, and unchanged in v1.0.0). Every tenant has an organization, and the database holds it: a
+  transaction that creates a tenant without one is refused at commit, and a link is never deleted or changed. The organization key is wrapped by the installation's key even with the transit provider: the isolation between
   organizations is cryptographic in the database but the same key service opens both organizations' keys, unless the installation
   gives each organization a key of its own in the service (sprint 13.4, below).
 
@@ -592,7 +588,12 @@ boundaries (TM-94, TM-95); the review of the threat model is in [the record of r
   organization (a unique constraint, so it holds against concurrent writers of different tenants). A token carries no
   tenant claim and none is read on an organization issuer: a mistake or a forgery of the identity provider cannot make
   a token cross a tenant. The refusal of a second mapping reveals that the identity is mapped somewhere in the organization
-  and nothing else. Legacy platform issuers still read the claim (v0.4 path) until v1.0.0, counted by M81.
+  and nothing else.
+- **One way in.** A token is accepted through an issuer of an organization or of the platform, a member of a tenant is
+  a user of the tenant or of its organization, and a key of the platform has the roles of its service account only (one
+  without an account is refused). The owner role of the database reads no platform key and writes no platform issuer
+  outside its functions, and adds to the platform's log only the events of authentication failures
+  ([ADR 0108](../adr/0108-the-removal-of-what-v0-5-deprecated.md)).
 - **Accounts that administer never call a model.** A token of a platform or organization account on the inference
   listener is `401 account_not_for_inference`; an organization acts in a tenant only through a support action named by
   a header, in the organization's transaction with the tenant bound, audited in the tenant's log.

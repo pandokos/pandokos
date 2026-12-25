@@ -371,7 +371,8 @@ kubectl -n pandokos scale deployment --selector app.kubernetes.io/instance=pando
 helm upgrade pandokos ./deploy/helm/pandokos -n pandokos -f values.yaml --set migration.rollingOnly=false --wait
 ```
 
-The upgrade from v0.3 to v0.4 is this one. The cluster suite does not run this path (it runs the refusal and the
+The upgrades from v0.3 to v0.4 and from v0.7 to v1.0.0 are this one (for v1.0.0 do the
+[steps before it](upgrade.md#before-v100) first). The cluster suite does not run this path (it runs the refusal and the
 rolling upgrade): afterwards check `kubectl get deployment` and scale each Deployment to its `replicas` value if Helm
 left it at zero.
 
@@ -430,10 +431,9 @@ for a change of minor; `TestSupportedKubernetes` and `TestKindInfra` fail until 
 A [cell](cells.md) is one release of the chart with its own PostgreSQL database, its own counter-store prefix and its
 own key-encryption key. A **silo** is a release whose values set `config.tenancy.pinned_organization` to the organization's ID
 (and, if you wish, `config.tenancy.cell_name`); the keys pass through like any other `config` key, and the value
-schema refuses a pin that is not an ID and any unknown key of `tenancy` (`pinned_tenant` is the deprecated key of v0.4:
-the [list](upgrade.md#deprecated-in-v05)). `ci/silo.yaml` is the example, with the deprecated key; the
+schema refuses a pin that is not an ID and any unknown key of `tenancy`. `ci/silo.yaml` is the example: the
 database `pandokos_acme`, `limits.store.valkey.key_prefix: pandokos-acme`, the key-encryption key Secret
-`pandokos-kek-acme`, and a placeholder tenant ID that you replace. A pool is the release without the pin.
+`pandokos-kek-acme`, and a placeholder organization ID that you replace. A pool is the release without the pin.
 
 Install each cell in its own namespace, with its own Secrets, and give each release its own hosts (the
 [bridge](cells.md#5-the-bridge) routes them). The chart renders nothing else for a silo: the same Deployments, Services

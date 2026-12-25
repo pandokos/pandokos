@@ -432,17 +432,18 @@ has no partition (it is expected to stay empty).
 
 ## 13. Grants of migration 0008
 
-Migration `0008_trusted_issuers` adds the registrations of trusted token issuers
-([tokens guide](tokens.md)): `trusted_issuer` and `subject_mapping` (tenant-scoped, canonical tenant
-policy), `platform_issuer` and `platform_issuer_tenant` (global, explicit policies), and
-`issuer_directory`. It also widens the check constraint on `usage_record.principal_kind` to accept
+Migration `0008` adds the registrations of trusted token issuers
+([tokens guide](tokens.md)): the registrations and subject mappings of a tenant (canonical tenant
+policy), `platform_issuer` with the list of the tenants of each platform issuer (global, explicit policies), and
+`issuer_directory`. Migration 0045 removed the tenants' tables and the list, with their functions and triggers
+(section 37); what follows describes migration 0008 as it was. It also widens the check constraint on `usage_record.principal_kind` to accept
 `token`.
 
 - The gateway role reads the four registration tables and writes none of them. The admin role reads
   them and holds column-level `INSERT`, `UPDATE` (not on `subject_mapping`: a mapping is deleted and
   created again) and `DELETE`. The worker role holds nothing on them.
 - `platform_issuer` is readable by the gateway and admin roles; writes need the platform scope.
-  `platform_issuer_tenant` shows a tenant's session its own rows only; the platform scope sees and
+  The list of tenants shows a tenant's session its own rows only; the platform scope sees and
   changes all of them. A mapping belongs to a tenant, so the platform session sees none: deleting a
   platform-level registration deletes the tenants' mappings by cascade, and the audit row's
   `mappings_deleted` counts them through the definer function `platform_issuer_mapping_count` (below).
@@ -451,7 +452,7 @@ policy), `platform_issuer` and `platform_issuer_tenant` (global, explicit polici
   runtime role has any privilege on it.**
 - The gateway role executes three `SECURITY DEFINER` functions, each taking single values and unable
   to list: `issuer_lookup(issuer, audiences)` (the registrations that an issuer and up to 16 audiences
-  select, exact matches only), `platform_issuer_tenant_lookup(issuer_id, claim_value)` (one tenant ID or
+  select, exact matches only), a lookup of the tenant of a platform issuer by claim value (one tenant ID or
   NULL) and `record_token_auth_failure(...)` (writes one `auth.failure` row in the session's tenant;
   the gateway role still holds nothing on the audit tables). A fourth function, `issuer_directory_sync`,
   is the trigger that maintains the directory and is not executable by any runtime role. One more
@@ -461,8 +462,8 @@ policy), `platform_issuer` and `platform_issuer_tenant` (global, explicit polici
   function's owner too and no tenant policy names the owner, so the function counts tenant by
   tenant, as that tenant's session, and restores the caller's tenant setting; the caller passes all
   tenants, which its platform session lists.
-- Notifications: a change to `trusted_issuer` or `subject_mapping` sends `tenant:<id>`; a change to
-  `platform_issuer` or `platform_issuer_tenant` sends `issuers`. The gateway empties its registration
+- Notifications: a change to a tenant's registration or mapping sends `tenant:<id>`; a change to
+  `platform_issuer` or to its list of tenants sends `issuers`. The gateway empties its registration
   and token-principal caches on them; the vault and catalogue caches ignore `issuers`.
 - `required_claims` is limited to 4096 bytes of stored size by a check constraint.
 
@@ -478,7 +479,7 @@ Migration `0009_limit_rules` adds the two tables of the limit rules ([limits gui
   1,000,000,000,000. The combination of tenant, subject and metric is unique. Migration 0009 had no
   foreign key to the subject; migration 0011 replaced the names by identifiers with foreign keys
   (section 16).
-- `platform_limit_rule` is global: a row without a tenant is the default ceiling of every tenant,
+- The table of the platform's ceilings (replaced by the ceilings by level of migration 0025 and removed by migration 0046) was global: a row without a tenant is the default ceiling of every tenant,
   a row with a tenant replaces the default of that metric for it (unique per tenant and metric, nulls
   not distinct). A tenant's session sees the defaults and its own rows; writes need the platform scope.
 - Who reads and writes. **The gateway role reads both and writes neither**; it reads a tenant's rules
@@ -486,8 +487,7 @@ Migration `0009_limit_rules` adds the two tables of the limit rules ([limits gui
   `INSERT` and `DELETE`, and `UPDATE` on `limit_value` only (a rule changes its value, never its
   subject or metric). The worker role holds nothing. Rules are written through the administration API
   and the CLI (migration 0010 and [limits guide](limits.md)); nothing is seeded.
-- Notifications on `pandokos_cache`: a change to `limit_rule`, or to a row of `platform_limit_rule`
-  that has a tenant, sends `limits:<tenant id>`; a change to a platform default (a row without a
+- Notifications on `pandokos_cache`: a change to `limit_rule`, or to a platform ceiling row that has a tenant, sends `limits:<tenant id>`; a change to a platform default (a row without a
   tenant) sends `limits`. The gateway's rule cache drops that tenant on `limits:<id>` and on
   `tenant:<id>`, and every tenant on `limits`; the other caches ignore both payloads. The cache
   lifetime is `cache.limits_ttl`, the bound on how long a change takes when no notification arrives.
@@ -498,7 +498,7 @@ Migration `0010_quotas_budgets` adds quotas and budgets to the limit rules ([lim
 [ADR 0050](../adr/0050-quotas-and-budgets-periods-attribution-currencies.md),
 [ADR 0052](../adr/0052-administration-of-limits.md)). It runs in one transaction as the owner role.
 
-- `limit_rule` and `platform_limit_rule` gain `provider`, `model`, `currency`, `enforce` and
+- `limit_rule` and the table of platform ceilings gain `provider`, `model`, `currency`, `enforce` and
   `thresholds`, all with defaults (empty, empty, empty, true, no thresholds), and the unique key,
   the metric check and the value range are replaced by ones that know the nine metrics and the scope.
   The admin role gets `INSERT` on the new columns and `UPDATE` on `enforce` and `thresholds` besides
@@ -529,7 +529,7 @@ cross the tenant boundary ([limits guide](limits.md),
 
 - `limit_rule` loses `subject_id`, `provider` and `model` and gains `service_account_id`,
   `virtual_key_id`, `subject_mapping_id`, `provider_id` and `model_id` (all `uuid`, nullable);
-  `platform_limit_rule` gains `provider_id` and `model_id`. Composite foreign keys
+  the table of platform ceilings gains `provider_id` and `model_id`. Composite foreign keys
   `(tenant_id, x_id)` reference the service account, the virtual key and the subject mapping of the
   rule's own tenant; `provider_id` references `provider`, and `(provider_id, model_id)` references
   `model`, which gains the unique key `model_provider_id_key`. All are `ON DELETE RESTRICT`: nothing
@@ -566,7 +566,7 @@ cross the tenant boundary ([limits guide](limits.md),
 `search_path`, `REVOKE`d from `PUBLIC` and executable by one role.
 
 - `delete_platform_issuer_limit_rules(issuer, tenants, actor ID, actor name, key ID, request ID)`,
-  executable by the admin role. Deleting a platform-level issuer cascades to the subject mappings of
+  executable by the admin role (dropped by migration 0045, section 37). Deleting a platform-level issuer cascaded to the subject mappings of
   its tenants, and a mapping that a rule names cannot go. The platform session sees neither the
   tenants' rules nor their audit logs, so the function refuses a session outside the platform scope,
   goes tenant by tenant in a fixed order as that tenant's session, skips a tenant that has no mapping
@@ -648,7 +648,7 @@ changes no existing row and lifts no row-level security.
   default of the installation, `pricing.default_currency`. `tenant_active_currency_notify` sends
   `catalog:<tenant id>` and `limits:<tenant id>`. The admin role holds `UPDATE` on the three columns
   (the policy `tenant_self_update` of migration 0011 limits it to the tenant's own row).
-- `limit_rule` and `platform_limit_rule`: the unique key gains `currency` (`''` for count metrics, so
+- `limit_rule` and the table of platform ceilings: the unique key gains `currency` (`''` for count metrics, so
   nothing changes for them): one rule per subject, scope, metric and currency. The indexes are rebuilt.
 - `usage_record` gains the nullable `price_source` (`catalogue` or `tenant`) and the check
   `usage_record_price_source_valid`, created `NOT VALID`: new rows are checked, existing rows hold
@@ -714,8 +714,8 @@ table or function of this migration**, in any session (IAM-22 as a property of t
   `platform_user_lookup` (one platform-managed user for a tenant's session, by ID or username, never a
   list) and three trigger functions that keep the managing rule, the directory and the role rules
   (`membership_guard`, `membership_directory_sync`, `platform_role_assignment_guard`).
-- The admin role may `EXECUTE` `issuer_lookup` and `platform_issuer_tenant_lookup` (migration 0010), for
-  tokens on the administration listener.
+- The admin role may `EXECUTE` `issuer_lookup` and the tenant lookup of a platform issuer (both dropped by
+  migration 0045) for tokens on the administration listener.
 - The check constraint of the audit tables accepts the actor type `host`.
 
 **Locks and duration.** New tables and constraints only; the audit constraint is the one statement that
@@ -880,8 +880,7 @@ migration.
 - **A closed tenant takes no row.** `tenant_closed` (global, forced row-level security; identifiers
   only) holds the tenants whose deletion started. The 21 tenant-scoped tables and `idempotency_key` carry
   a statement trigger `<table>_tenant_open`, and the five global tables that name a tenant in a row
-  written in platform scope (`app_user`, `model_tenant_grant`, `platform_issuer_tenant`,
-  `platform_limit_rule`, `support_action`) a row trigger of the same name. A row passes only when the
+  written in platform scope (`app_user`, `model_tenant_grant`, `support_action`, and two tables that 0045 and 0046 removed) a row trigger of the same name. A row passes only when the
   statement runs as the owner under `pandokos.erasure = on`, that is, inside a function of this
   migration; the refusal is `restrict_violation` with the constraint name `tenant_open`. The cost on the
   ledger's insert path is one primary-key lookup per statement, one per batch of the writer.
@@ -951,7 +950,7 @@ installation that never ran a development build. It:
 - **Drops** the two tables of client certificates used as a credential and the five functions around them, and replaces
   the two functions of the erasure of a tenant (`tenant_residue`, `tenant_erasure_access`) with the bodies they had
   before, so that the erasure no longer names the tables.
-- **Adds to `trusted_issuer` and to `platform_issuer`** the two members of certificate-bound tokens:
+- **Adds to the registrations of tenants' issuers (removed by 0045) and to `platform_issuer`** the two members of certificate-bound tokens:
   `require_certificate_binding` (boolean, default false) and `client_certificate_authorities` (text, the PEM bundle of
   the certificate authorities whose client certificates a token's certificate must chain to, empty by default). Table
   constraints hold that the bundle is at most 65536 bytes and made of certificate blocks only, and that a registration
@@ -1016,12 +1015,12 @@ migration of sprint 13.2 is `0024_limit_identity` (it was `0023` before the rele
 
 **`0025_governance` (gateway).**
 
-- Tables: `governance_state` (one row; `converted_at` set when the conversion is final), `model_organization_grant`,
+- Tables: the state of the conversion (one row, removed by 0046), `model_organization_grant`,
   `platform_organization_limit`, `organization_limit_setting` (the time zone of the organization's counters) and `organization_limit_rule`.
   Each organization-scoped table has `organization_isolation`; no policy of a tenant-scoped or global table names the organization
-  scope, and the tenant reads the ceilings that apply to it through `tenant_organization_id()`. `platform_limit_rule` and
-  `model_tenant_grant` stay: a v0.4.1 binary reads and writes them, and `model_tenant_grant` remains the table the gateway reads for a tenant's grants.
-- The conversion: `governance_wanted`, `governance_convert()` (the mirror before completion, the last mirror at completion; idempotent) and
+  scope, and the tenant reads the ceilings that apply to it through `tenant_organization_id()`. `model_tenant_grant` remains the table the gateway reads for a tenant's grants; the
+  old table of platform ceilings stayed for v0.4.1 binaries until migration 0046.
+- The conversion (dropped by 0046): `governance_wanted`, `governance_convert()` (the mirror before completion, the last mirror at completion; idempotent) and
   `governance_purge()` (the rows of deleted organizations), with triggers that keep the invariant "a tenant grant implies an
   organization grant".
 - Writes of an organization on its tenants and of the platform on organizations go through definer functions that start by turning the
@@ -1227,3 +1226,32 @@ headers are a secret of the organization), and triggers that notify `pandokos_ca
 right to select the sealed headers of a tenant, and so does `pandokos_worker`, which selects only the defaults and the
 retention of the settings; `pandokos_gateway` reads them. The writes wait for the declared
 upgrade to schema 44.
+
+## 37. Migrations 0045 and 0046: the removal of what v0.5 deprecated
+
+v1.0.0 adds migration `0045` (kernel, `0045_removal_of_v04_identity`) and migration `0046` (llm-gateway), and the
+schema goes from 44 to 46 ([ADR 0108](../adr/0108-the-removal-of-what-v0-5-deprecated.md),
+[upgrade guide](upgrade.md#the-upgrade-to-v100)). Each declares its own version, so the upgrade **does not roll**:
+`migrate --rolling-only` exits 3.
+
+**The check.** `0045` first locks the tables it reads against writes (it gives up after 10 s), runs the conversions that
+only add (adoption of tenants without an organization and, when the completion of v0.7 is recorded or the installation
+is empty, the identity conversion), and then collects what is left. If anything is left it raises the error
+`this installation is not ready for v1.0.0: N item(s) of v0.4 are left` (SQLSTATE `55000`, constraint name
+`removal_preflight`), with one line for each item as the detail, and the whole transaction rolls back, the conversions
+included. `migrate` prints the detail lines and the hint, and exits 1 ([the lines](upgrade.md#before-v100)).
+
+**What `0045` removes.** The tables of the tenants' issuers and subject mappings and the list of tenants of a platform
+issuer; the columns for the tenant claim of a platform issuer, the role of a platform key and the marks of the mirrors
+of v0.4; the functions of the identity conversion, of the adoption and of the old lookups, the one that deleted the limit
+rules of a platform issuer among them; and the policies of the schema owner that only they used. The owner reads no
+platform key and writes no platform issuer outside its functions, and adds to the platform's log only authentication
+failures. Every tenant has an organization, held by a deferred constraint trigger (`tenant_organization`) and by the
+membership guard. The directory of issuers holds the platform and organization scopes only.
+
+**What `0046` removes.** The old table of platform ceilings and the state of the conversion, after running the
+conversion when it never ran. It refuses nothing. Both migrations re-create the erasure functions
+(`tenant_erasure_access`, `tenant_erasure_configuration`) without the removed tables.
+
+**Failures.** A failure of `0045` leaves the schema at 44. A failure of `0046` leaves it at 45, where no binary starts:
+run `migrate` again. There is no down migration; to go back, restore a backup taken before.

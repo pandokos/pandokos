@@ -4,8 +4,7 @@ A workload that already holds a signed token from its identity provider can call
 Pandokos with that token as its "API key". This page says when to prefer that to a virtual key, how to
 register an identity provider, how a token becomes a service account, what is checked and in which
 order, how to choose the audience, what happens when the identity provider is down, how to read a
-refusal, what the risk of a bearer token is on an account that administers (section 14) and how to leave the
-model of v0.4 (section 15). It applies from sprint 4.1 ([ADR 0045](../adr/0045-trusted-token-issuers.md),
+refusal and what the risk of a bearer token is on an account that administers (section 14). It applies from sprint 4.1 ([ADR 0045](../adr/0045-trusted-token-issuers.md),
 [ADR 0046](../adr/0046-issuer-key-retrieval-and-caching.md)); since sprint 13.2 an issuer is the **organization's**
 or the platform's and a token names no tenant ([ADR 0091](../adr/0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)).
 Tokens are accepted on the inference listener; since sprint 4.2 they are accepted on the administration listener too, but only when
@@ -37,28 +36,27 @@ credential per caller. Both can be used in one tenant, for the same service acco
 A subject mapping can be the subject of a limit rule, so that one workload identity is limited apart
 from the others that map to the same service account; the rule names the mapping ID, which is what a
 token's principal carries as its key ID ([limits guide](limits.md)). Limits of the service account
-apply to its tokens too. Deleting a mapping, or a legacy platform issuer, deletes
-the limit rules of the mappings it removes, in the same transaction, and each deleted rule leaves a
-`limit.delete` audit row in the tenant's log with `cause` `subject_mapping_deleted` or
-`platform_issuer_deleted`; an organization issuer is not deleted while a tenant's rule names one of its identities
+apply to its tokens too. Deleting a mapping deletes
+the limit rules of that mapping, in the same transaction, and each deleted rule leaves a
+`limit.delete` audit row in the tenant's log with `cause` `subject_mapping_deleted`; an organization issuer is not deleted while a tenant's rule names one of its identities
 (`issuer_in_use`, section 13).
 
 ## 2. Who registers an issuer, and what a token is mapped onto
 
 Since sprint 13.2 a **tenant registers no issuer**. An issuer belongs to a level:
 
-| | Organization issuer | Platform issuer | Legacy platform issuer (v0.4) |
-|---|---|---|---|
-| Created by | an organization administrator (`organization_issuer:write`) | a platform administrator (`platform_issuer:write`) | v0.4; no new one can be made |
-| Available to | every tenant of the organization | the platform's own programs only | the tenants of its list |
-| A token is mapped onto | a service account of a **tenant** of the organization, or of the organization itself | a service account of the **platform** | a service account of a tenant, chosen by the claim named by `tenant_claim` |
-| Where it works | tenant accounts: the inference listener (and the administration listener behind `tokens.admin_listener`); accounts of the organization: the administration listener only | the administration listener only, behind `tokens.admin_listener` | the inference listener, and the administration listener for one with platform mappings |
+| | Organization issuer | Platform issuer |
+|---|---|---|
+| Created by | an organization administrator (`organization_issuer:write`) | a platform administrator (`platform_issuer:write`) |
+| Available to | every tenant of the organization | the platform's own programs only |
+| A token is mapped onto | a service account of a **tenant** of the organization, or of the organization itself | a service account of the **platform** |
+| Where it works | tenant accounts: the inference listener (and the administration listener behind `tokens.admin_listener`); accounts of the organization: the administration listener only | the administration listener only, behind `tokens.admin_listener` |
 
-A token carries **no tenant claim**. The tenant is the one that holds the mapping of the token's identity, and an
-**identity (an issuer and a subject) is mapped onto at most one service account in the whole organization**, so one
-tenant of an organization cannot take the identity of another. A second mapping of the same identity anywhere in the
-organization is refused with `409 identity_already_mapped`, which says no more than that. The claim, where the provider
-has one, is ignored on an organization issuer; it is read only on a legacy platform issuer (section 15).
+A token carries **no tenant claim**, and one that the provider puts in it is ignored. The tenant is the one that holds
+the mapping of the token's identity, and an **identity (an issuer and a subject) is mapped onto at most one service
+account in the whole organization**, so one tenant of an organization cannot take the identity of another. A second
+mapping of the same identity anywhere in the organization is refused with `409 identity_already_mapped`, which says no
+more than that.
 
 An account of the platform or of an organization **never calls a model**: its token on the inference listener is refused
 (`account_not_for_inference`), as an organization key is. Such an account acts on the administration listener, with its
@@ -77,11 +75,10 @@ A registration has these members:
 | `required_claims` | up to 16 claims, name to string: the token's claim must be that string, or an array of strings that contains it; the stored size is at most 4096 bytes | none |
 | `enabled` | a disabled registration refuses every token | `true` |
 | `description` | at most 200 characters | empty |
-| `tenant_claim` | platform issuers only, optional and **deprecated**: the claim that designates the tenant on a legacy issuer | none |
 
 A claim name is a top-level member of the token's payload, 1 to 64 characters of letters, digits and
 `_ . : / -`, matched exactly. There is no path into a nested object. A name that Pandokos itself
-checks (`iss`, `aud`, `exp`, `nbf`, `iat`) cannot be a subject, tenant or required claim.
+checks (`iss`, `aud`, `exp`, `nbf`, `iat`) cannot be a subject or required claim.
 
 A **subject mapping** says that one subject of one issuer acts as one service account: a tenant maps onto its own
 accounts (`subject-mapping create`), an organization onto the accounts of the organization
@@ -98,9 +95,8 @@ or enabling it again is a grant to every account mapped under it, guarded the sa
 describing and disabling it are not. There are no scopes per mapping; to give a token less than an account's administrator role, map it to a
 dedicated service account that holds a custom role with only what the workload needs.
 
-An organization registers an issuer once, for all its tenants, and tenants only map. Until `pandokos upgrade complete`
-the issuers that tenants registered in v0.4 are **mirrored** into the organization and cannot be changed through v0.5
-(`409 upgrade_pending`); see the [upgrade guide](upgrade.md#identity-in-the-upgrade-to-v05).
+An organization registers an issuer once, for all its tenants, and tenants only map. A mapping whose issuer is the
+platform's cannot be written for a tenant.
 
 ### Worked example: an organization issuer
 
@@ -162,18 +158,15 @@ creates a platform service account and maps the identity onto it:
 ```
 pandokos platform-issuer create --name ops-sso \
   --issuer https://sso.example.com/realms/ops \
-  --audience pandokos.example.com/platform --tenant-claim unused
+  --audience pandokos.example.com/platform
 
-pandokos platform-service-account create --name ops-automation --role platform-admin
+pandokos platform-service-account create ops-automation --role platform-admin
 pandokos platform-subject-mapping create --issuer <issuer-id> --subject ops-client \
   --service-account ops-automation
 ```
 
-(`platform-issuer create` still asks for `--tenant-claim`; the API makes it optional and the value is not read on an
-issuer that lists no tenant.) The token is used on the administration listener, with `tokens.admin_listener: true`;
-it is refused on the inference listener. Use a dedicated audience for the platform issuer and bind its tokens to a
-client certificate (section 14). A platform issuer that **lists tenants** is a legacy registration of v0.4
-(section 15) and takes no platform mapping.
+The token is used on the administration listener, with `tokens.admin_listener: true`; it is refused on the inference
+listener. Use a dedicated audience for the platform issuer and bind its tokens to a client certificate (section 14).
 
 ### Worked example: Authentik
 
@@ -201,7 +194,7 @@ curl https://auth.example.com/application/o/token/ \
 ```
 
 With the provider's subject mode set to the user name, `sub` is `batch`. A token needs no claim to name its tenant:
-the mapping does. (A legacy platform issuer of v0.4 reads one; section 15.) The setup that is tested
+the mapping does. The setup that is tested
 is in `test/idp/authentik-blueprint.yaml`.
 
 ## 3. Finding the subject of a workload
@@ -249,10 +242,9 @@ the identity or the issuer is known, in the audit log of the tenant, the organiz
 | 9 | The lifetime, `exp` minus `iat` (without `iat`: `exp` minus now), is at most `tokens.max_lifetime` | `lifetime_too_long` |
 | 10 | Every member of `required_claims` | `required_claim_missing` |
 | 11 | The subject claim is a string of 1 to 255 characters without control characters | `subject_missing` |
-| 12 | **Legacy platform issuer only** (section 15): the tenant claim is a non-empty string of at most 255 characters without control characters, and designates a listed tenant. An organization issuer reads no tenant claim | `tenant_claim_missing`, `tenant_not_listed` |
-| 13 | The identity (issuer and subject) is mapped onto an account: of a tenant of the organization, of the organization (administration listener), of the platform (platform issuer, administration listener) or, for a legacy issuer, of the listed tenant. An account of the platform or of an organization on the inference listener is refused here | `unknown_issuer`, `tenant_not_listed`, `subject_not_mapped`, `account_not_for_inference` |
-| 14 | The service account is active and within its validity dates (an account of the platform or of an organization: enabled) | `service_account_disabled`, `service_account_not_valid` |
-| 15 | Certificate binding, last, so that every failure names the tenant and the subject. The `cnf` claim: absent, or an object without `x5t#S256`, is an unbound token, accepted unless the registration requires binding; an object whose `x5t#S256` is not 43 characters of unpadded base64url that decode to 32 bytes, or a `cnf` that is not an object, is refused. A bound token needs a client certificate on the connection, whose SHA-256 thumbprint equals `x5t#S256`, which is valid now, and which chains to one of the registration's certificate authorities for client authentication | `certificate_binding_required`, `certificate_missing`, `certificate_mismatch`, `certificate_expired`, `certificate_untrusted`; `malformed` for a `cnf` that cannot be read |
+| 12 | The identity (issuer and subject) is mapped onto an account: of a tenant of the organization, of the organization (administration listener) or of the platform (platform issuer, administration listener). An account of the platform or of an organization on the inference listener is refused here | `unknown_issuer`, `subject_not_mapped`, `account_not_for_inference` |
+| 13 | The service account is active and within its validity dates (an account of the platform or of an organization: enabled) | `service_account_disabled`, `service_account_not_valid` |
+| 14 | Certificate binding, last, so that every failure names the tenant and the subject. The `cnf` claim: absent, or an object without `x5t#S256`, is an unbound token, accepted unless the registration requires binding; an object whose `x5t#S256` is not 43 characters of unpadded base64url that decode to 32 bytes, or a `cnf` that is not an object, is refused. A bound token needs a client certificate on the connection, whose SHA-256 thumbprint equals `x5t#S256`, which is valid now, and which chains to one of the registration's certificate authorities for client authentication | `certificate_binding_required`, `certificate_missing`, `certificate_mismatch`, `certificate_expired`, `certificate_untrusted`; `malformed` for a `cnf` that cannot be read |
 
 The signature is checked on every request; no token, and no digest of one, is stored. Nothing read from
 a token is logged, audited or cached before the signature has been verified, except that `iss` and
@@ -363,7 +355,7 @@ See also the [revocation table](keys.md#how-fast-a-revocation-takes-effect).
 
 | Change | Inference listener |
 |---|---|
-| A mapping is deleted; a registration is disabled, changed or deleted; a tenant leaves the list of a legacy platform issuer; a service account (of a tenant, of an organization or of the platform) is disabled or loses a role | at once where notifications arrive, at most `cache.principal_ttl` otherwise |
+| A mapping is deleted; a registration is disabled, changed or deleted; a service account (of a tenant, of an organization or of the platform) is disabled or loses a role | at once where notifications arrive, at most `cache.principal_ttl` otherwise |
 | A token expires | at `exp` plus `tokens.clock_skew` |
 | The provider withdraws a signing key | at most `tokens.jwks.refresh_interval`; at most `tokens.jwks.max_stale` while it cannot be reached |
 | One token is to be revoked before `exp` | not possible: there is no revocation list. Delete the mapping, or wait |
@@ -386,16 +378,15 @@ is not built.
   unmapped subject, an account of the organization, an account refused on the inference listener), and in the
   **platform's** log for a platform issuer on the administration listener. It is bounded: at most one row per
   registration, reason and subject in ten minutes, 60 a minute per instance. Failures at checks 1 to 3
-  name no registration and are logged only. A platform issuer is audited only for a verified subject, and a failure of
-  a legacy issuer before its tenant is known (check 12) is logged with `issuer_id` and not audited.
+  name no registration and are logged only. A platform issuer is audited only for a verified subject.
 - Changes are audited: `organization_issuer.create|update|delete` and `organization_subject_mapping.create|delete` in
-  the organization's log, `subject_mapping.create|delete` in the tenant's, `platform_issuer.create|update|delete|tenant_remove|convert`
-  and `platform_subject_mapping.create|delete` in the platform log. The deletion of a mapping, or of a legacy platform
-  issuer, also writes one `limit.delete` row per limit rule that named the mapping (section 13).
+  the organization's log, `subject_mapping.create|delete` in the tenant's, `platform_issuer.create|update|delete`
+  and `platform_subject_mapping.create|delete` in the platform log. The deletion of a mapping also writes one
+  `limit.delete` row per limit rule that named the mapping (section 13).
 - A successful call is recorded with `principal_kind` `token`, `principal_id` the service account and
   `key_id` the ID of the mapping ([usage guide](usage.md)), and `certificate_bound` (`true` or `false`); the `request`
   log line carries `issuer_id`.
-- A failure of step 15 is audited like the others, with the registration and the subject; no thumbprint, name or
+- A failure of step 14 is audited like the others, with the registration and the subject; no thumbprint, name or
   authority of a certificate is in the log, the audit row, a metric or a trace. The metric
   `pandokos.authn.attempts` carries `pandokos.authn.binding` (`certificate` or `none`) on accepted tokens, so that the
   share of unbound tokens can be seen before a registration is made to require binding.
@@ -434,8 +425,6 @@ Find the `reason` in the log line `authentication failed` (or in the audit log o
 | `lifetime_too_long` | the provider issues tokens that live longer than `tokens.max_lifetime`: shorten them there |
 | `required_claim_missing` | a claim of `required_claims` is absent or different |
 | `subject_missing` | the subject claim is absent, not a string, empty, longer than 255 characters or holds control characters. Check `subject_claim` |
-| `tenant_claim_missing` | a legacy platform issuer (section 15): the tenant claim is absent, not a string, empty or holds control characters |
-| `tenant_not_listed` | the claim value designates no tenant of the list. Use the listed `claim_value`, not the tenant name |
 | `subject_not_mapped` | the identity (issuer and subject) is mapped nowhere. A tenant maps it onto its own account (`subject-mapping create`); another tenant of the organization may hold it already: an identity is mapped once per organization |
 | `account_not_for_inference` | the identity is an account of the platform or of an organization, which never calls a model; use a virtual key or a token mapped onto a service account of a tenant |
 | `tenant_not_pinned` | the cell is pinned to one organization (see the cells guide) and the token is of a tenant of another: send it to the cell of its organization |
@@ -456,13 +445,13 @@ not silently delete another scope's rules. Ask the tenants to delete those rules
 --subject key`), or delete the mapping in the tenant, then retry.
 
 **Limit rules go with a tenant's own mapping.** A limit rule that names a mapping cannot outlive it. Deleting a
-mapping (`DELETE .../subject-mappings/{id}`) or a legacy platform issuer deletes the
-rules of every mapping it removes, in the same transaction and under the tenant's rule lock, so no rule
+mapping (`DELETE .../subject-mappings/{id}`) deletes the
+rules that name it, in the same transaction and under the tenant's rule lock, so no rule
 can be created for a mapping that is going away. Each rule leaves one `limit.delete` row in the audit
 log of its tenant, with the actor that deleted the mapping, the
 request ID, the `reason` when one was given, every field of the rule, and in `detail` the `cause`
-(`subject_mapping_deleted` or `platform_issuer_deleted`) and the `cause_id` (the
-mapping or the registration). The audit row of the deletion itself gains `limit_rules_deleted`, the
+(`subject_mapping_deleted`) and the `cause_id` (the
+mapping). The audit row of the deletion itself gains `limit_rules_deleted`, the
 number of rules. The responses do not change. Disabling a registration or a service account deletes no
 rule: the rules wait. To keep a rule, do not delete the mapping; list the rules first with
 `pandokos limit list --tenant T --subject key` and read `subject_id`.
@@ -485,24 +474,4 @@ identity onto one.
   that requires binding is refused too.
 - Use a dedicated issuer or audience, a dedicated service account with only the roles the automation needs (give the roles the account needs and no more), and keep the mapping count small.
 - Keep the administration listener on a private network. To remove one identity at once, **delete its mapping or
-  disable the account**: a key of the account stops with it. Before `pandokos upgrade complete`, v0.5 refuses to
-  disable a platform service account (`upgrade_pending`): revoke its keys and delete its mappings instead.
-
-## 15. The model of v0.4, and how to leave it
-
-In v0.4 a **platform** issuer served several tenants and named the tenant by a claim of the token. Since sprint 13.2 that
-is a *legacy* registration: it still works as it did, on the path of v0.4, until you convert it, and it is **refused from
-v1.0.0**. `pandokos upgrade complete` converts the platform issuers that list the tenants of one organization; a
-legacy issuer that remains lists tenants of several organizations, maps one identity in several tenants, or holds
-platform mappings (the reasons are in the [upgrade guide](upgrade.md#identity-in-the-upgrade-to-v05)).
-
-- **See what remains**: `pandokos upgrade status`, `pandokos platform-issuer legacy` (`GET /v1/identity/legacy`), the gauge
-  M80 `pandokos_identity_legacy{kind}`, and the log line `legacy identity remains`. The counter M81
-  `pandokos_authn_legacy_tokens_total` counts the tokens a legacy path served, so you know whether anything still uses it.
-- **Leave it**: for each legacy issuer, remove tenants from its list (`pandokos platform-issuer remove-tenant ISSUER
-  TENANT`) until one organization's remain, then `pandokos platform-issuer convert ISSUER`; or have each organization register an
-  issuer with its own audience and map its identities (`organization-issuer create`, `subject-mapping create`), then delete the
-  platform issuer. No tenant can be added to a platform issuer's list, and a platform mapping cannot be created on an issuer
-  that still lists tenants (`409 issuer_legacy`).
-- The tenant claim of a platform issuer (`tenant_claim`) is optional and deprecated; it is not read on any other issuer.
-- `GET /v1/tenants/{tenant}/platform-issuers` (`token-issuer platform`) is deprecated with the legacy model and is removed in v1.0.0.
+  disable the account**: a key of the account stops with it.

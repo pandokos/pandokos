@@ -25,18 +25,14 @@ creates them there like anywhere else.
 | Key | Variable | Meaning |
 |---|---|---|
 | `tenancy.pinned_organization` | `PANDOKOS_TENANCY_PINNED_ORGANIZATION` | The **ID** of the one organization this cell serves (the ID, not the name: a name can be changed and an ID cannot, and a moved organization keeps its ID). Empty: a pool cell. Every process of the cell, of any role, reads it, and so do `config check` and `organization-move` |
-| `tenancy.pinned_tenant` | `PANDOKOS_TENANCY_PINNED_TENANT` | **Deprecated** (v0.5.0; refused from v1.0.0, [the list](upgrade.md#deprecated-in-v05)). The ID of the one tenant the cell serves, read as "the organization of this tenant": every start and `config check` warn, with the organization's ID when the database knows it. Setting both keys is a configuration error |
 | `tenancy.cell_name` | `PANDOKOS_TENANCY_CELL_NAME` | A name for the cell: 1 to 63 lower-case letters, digits and hyphens. It is written in the start line, in the manifest of a move and in the audit rows of a move, so that two cells' logs can be matched. It is in no metric and no span |
 
 Every process of a cell must have the same value; the keys are part of the settings that the instances
 compare among themselves, so an instance that disagrees is reported like any other installation setting.
 
-A process reads the pin once, before a listener opens, and never widens or changes it while it runs. A configured tenant
-is resolved to its organization with one lookup at start; a tenant that is not in the database yet (the cell is empty
-and waits for it) keeps the pin of v0.4, for one tenant, until the next start. A silo of v0.4.1 that keeps
-`tenancy.pinned_tenant` upgrades without a change: v0.5 resolves the organization that the migration made for the
-tenant, and the two versions serve the same set while they run together. Set `tenancy.pinned_organization` after the
-roll-out, at any restart.
+A process reads the pin once, before a listener opens, and never widens or changes it while it runs. The pin names an
+organization only: the pin to a tenant of v0.4 was removed in v1.0.0, and a configuration that still has that key does
+not start ([upgrade guide](upgrade.md#removed-in-v100)).
 
 ## 2. What the pin refuses
 
@@ -57,8 +53,8 @@ caller, and remembers a positive answer for the life of the process, because a t
 negative answer is never remembered, so a tenant the organization has just created is served at once); the pinned
 organization, decided without the database; `createOrganizationTenant` by the pinned organization. Platform
 principals, platform-scope routes and the lookup of a key are not tenants and pass: a platform administrator of a silo
-lists the silo's one organization and nothing else. A token of a platform-level issuer that asserts a tenant of another
-organization is refused at `authn`. A database that cannot answer the question is an error of the store, never a pass.
+lists the silo's one organization and nothing else. A database that cannot answer the question is an error of the store,
+never a pass.
 
 Each refusal increments the counter `pandokos.cell.refusals` with the attribute `pandokos.cell.guard` (`store`,
 `authn`, `admin` or `create`) and writes the line `tenant refused by the cell pin` at warn level, at most one a
@@ -102,9 +98,6 @@ organization does. A silo's organization arrives in one of two ways.
 2. **An organization created in the silo.** Start the cell **without** the pin, create the organization
    (`pandokos organization create`) and its tenants, set `tenancy.pinned_organization` to the ID that the creation
    returned and restart the cell. Nothing but that organization may be created in between: the next start counts.
-
-A cell pinned to a tenant of v0.4 (`tenancy.pinned_tenant`) reaches only that tenant's organization and creates no
-organization; the tenant of such a silo has an organization of its own in that cell's database, made by the migration.
 
 The silo needs its own database (the one other tenants' rows are not in), its own counter store or key prefix
 (`limits.store.valkey.key_prefix`), and its own key-encryption key, because a key-encryption key that wrapped the

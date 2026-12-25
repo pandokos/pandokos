@@ -57,19 +57,16 @@ A user belongs to one level, and that never changes: the platform, one organizat
 is the **managing rule**:
 
 - A platform administrator creates **platform-managed** users (`platform-user create`, `createUser`) and gives them
-  platform roles. A federated user always is platform-managed, because the identity provider is the platform's. A
-  platform user is a member of no tenant: a platform-managed **local** user cannot be made a member (`400
-  invalid_request` on `createMember`, once the upgrade is complete), and the group rule `tenant:<name>:<role>` of the
-  platform provider no longer adds one. Federated platform users that already have memberships keep them through the
-  platform provider, with a warning at start, until the sign-in provider of an organization exists; see
-  [section 3b](#3b-people-of-an-organization).
+  platform roles. A federated user of the platform's provider is always platform-managed, because the provider is the
+  platform's. A platform user is a member of no tenant: `createMember` refuses one (`409 conflict`), and the group
+  rules of the platform's provider give platform roles only.
 - A tenant administrator creates **tenant-managed** local accounts for the people of its tenant
-  (`member add --new --username NAME --role ROLE`, `createMember` with `account: new`), or makes an
-  existing platform-managed user a member (`--user-id ID` or `--username NAME`). A user that a tenant
-  manages is a member of that tenant only and holds no platform role.
+  (`member add --new --username NAME --role ROLE`, `createMember` with `account: new`). A user that a tenant manages is
+  a member of that tenant only and holds no platform role. A tenant takes no existing account as a member: a platform
+  user is refused with `409 conflict`, a user of the tenant's organization with `400 invalid_request` (the organization
+  sets its memberships, [section 3b](#3b-people-of-an-organization)), and any other account with `404 not_found`.
 - Only the administrators of the managing side reset the password of an account, disable it, unlock it
-  or end its sessions. For a platform-managed member a tenant administrator gets `409 invalid_state`;
-  platform administrators act on a tenant's users only under a **support action** with `member:write`
+  or end its sessions. Platform administrators act on a tenant's users only under a **support action** with `member:write`
   (and `member:read`): they open one with a reason, and every reset, unlock or disable is written to the
   tenant's log with the action's ID ([roles guide](roles.md#6-support-actions)); the host commands work
   on any account. The reset of a password needs a reason (`resetUserPassword`, `resetMemberPassword`)
@@ -93,7 +90,7 @@ and does not conflict with any of these. Usernames are lower case.
 
 An organization has users of its own: local accounts that **sign in by naming the organization**, with the organization
 roles (`organization-admin`, `organization-auditor`, `organization-billing`) and memberships in the organization's
-tenants. The organization's administrators manage them with `organization-user` (`organization_user:read|write`; `409 upgrade_pending` to create one before `pandokos upgrade complete`):
+tenants. The organization's administrators manage them with `organization-user` (`organization_user:read|write`):
 
 ```sh
 pandokos organization-user create ana@acme.example --organization acme-org \
@@ -124,15 +121,14 @@ pandokos organization-user set-membership ana@acme.example --organization acme-o
 - **No deletion.** A user is disabled; an erased organization keeps its users' rows, disabled and emptied, as audit
   actors.
 
-**The split of platform-managed users.** A platform-managed local user with memberships in tenants is, at
-`pandokos upgrade complete` and in every worker pass after, **split by organization**: one organization user per
-organization, with the same username, the same password hash (copied inside the database, never shown) and the
-memberships and roles it had there. The original loses those memberships and is disabled in the pass that removes
-the last one, unless it holds a platform role; the audit row `identity.split_disable` records it, and
-`organization_user.split` is written in each organization. A person who worked in tenants of two organizations then
-has two accounts to sign in with, each naming its organization: tell them. A username that an organization already
-holds is not split there; `pandokos upgrade status` and `GET /v1/identity/legacy` list it as `username_taken`.
-Federated users with memberships are not split.
+**Users split at an upgrade.** v0.5 to v0.7, and `pandokos migrate` of v1.0.0, **split by organization** a
+platform-managed local user with memberships in tenants: one organization user for each organization, with the same
+username, the same password hash (copied inside the database, never shown) and the memberships and roles it had there.
+The original loses those memberships and is disabled with the last one, unless it holds a platform role; the audit row
+`identity.split_disable` records it, and `organization_user.split` is written in each organization. A person who worked in
+tenants of two organizations then has two accounts to sign in with, each naming its organization: tell them. A username
+that an organization already holds is not split there, and `migrate` refuses until it is resolved
+([upgrade guide](upgrade.md#before-v100)).
 
 ## 3c. The sign-in provider of an organization
 
@@ -306,24 +302,18 @@ is refused (`unmapped_subject`, audited):
    `auth.oidc.group_mappings` is refused; without both, every person must be linked by hand (a warning
    at start).
 
-**Group rules.** `auth.oidc.group_mappings` is a list of `<target>=<group>`; the target is
-`platform:<role>` or `tenant:<tenant name>:<role>`, the group is everything after the first `=` and is
-compared exactly. A user can hold `platform-admin` and `tenant-admin` through rules. In the environment
-the rules are separated by commas. At each sign-in the rules are **reconciled**: rows that a rule gave
+**Group rules.** `auth.oidc.group_mappings` is a list of `<target>=<group>`; the target is `platform:<role>`, the group
+is everything after the first `=` and is compared exactly. The rules of the platform's provider give **platform roles
+only** (`platform-admin`, `platform-auditor`): a `tenant:` target stops the start, because an organization gives roles
+to its own people, with its own provider ([section 9b](#9b-the-provider-of-an-organization)). In the
+environment the rules are separated by commas. At each sign-in the rules are **reconciled**: rows that a rule gave
 (`source: idp`) and the groups no longer justify are removed, missing ones are added, each with its audit
-row; rows an administrator made are never touched. A rule may name any built-in role a user can hold in the scope of its target (`platform-auditor` on the
-platform, any tenant role but `inference` in a tenant) and, for a tenant, a custom role of that tenant;
-a custom role that is missing (at start or at sign-in) or inactive (at sign-in) is skipped with one log
-line that names the rule's position only ([roles guide](roles.md#9-group-rules-with-roles)). A rule that names a role a user cannot hold is refused
-at start, and so is one that names a tenant that does not exist once tenants exist. While no tenant
-exists yet, such a rule is accepted; at a sign-in a rule whose tenant is not there (not yet created, or
-deleted since) is **skipped** with a warning that gives its position in the list and nothing else, and
-the other rules apply. A groups claim that is there with a shape that gives no group (an object, a
-number, an array with other values than strings) is logged as a warning that names the shape only and
+row; rows an administrator made are never touched. A groups claim that is there with a shape that gives no group (an
+object, a number, an array with other values than strings) is logged as a warning that names the shape only and
 never the claim; the user then has no group, and reconciliation removes the roles that rules gave.
 
 Keycloak, with the group membership mapper (claim name `groups`, full path off, in the ID token) and the
-groups `pandokos-admins` and `tenant-a-admins`:
+groups `pandokos-admins` and `pandokos-auditors`:
 
 ```yaml
 auth:
@@ -336,7 +326,7 @@ auth:
     auto_provision: true
     group_mappings:
       - platform:platform-admin=pandokos-admins
-      - tenant:tenant-a:tenant-admin=tenant-a-admins
+      - platform:platform-auditor=pandokos-auditors
 ```
 
 A provider with a nested claim, such as the realm roles of a default Keycloak client scope or the
@@ -348,7 +338,6 @@ auth:
     groups_claim: realm_access.roles
     group_mappings:
       - platform:platform-admin=pandokos-operators
-      - tenant:payments:tenant-admin=payments-leads
 ```
 
 **When the provider removes a person.** Removing or disabling the person at the provider stops new
@@ -373,8 +362,7 @@ unchanged and stays the way platform administrators and tenant-managed users sig
 [ADR 0096](../adr/0096-the-sign-in-provider-of-an-organization.md); a provider is not a token issuer (an organization's
 [issuers](tokens.md) authenticate workloads and are another object with other permissions).
 
-**What the installation decides.** Providers of organizations need the completed upgrade (`409 upgrade_pending` before
-`pandokos upgrade complete`: the client secret needs the organization's key) and `auth.public_origin`.
+**What the installation decides.** Providers of organizations need `auth.public_origin`.
 `auth.organization_oidc.enabled` (default `true`) allows registration and sign-in through them; `false` answers
 `409 conflict` to a registration and the one outage redirect to a sign-in. `auth.organization_oidc.private_hosts` lists the
 hosts whose issuer, metadata, key set and token endpoint may resolve to private addresses, in the format of
@@ -444,17 +432,10 @@ of a federated user while rules exist, and a password reset is refused for it. R
 new sign-ins at once; a session already open lasts until its lifetime, as in section 9: disable the user in Pandokos to
 cut it. The session is the session of an organization user ([section 3b](#3b-people-of-an-organization)).
 
-**Federated platform users of v0.4.** A federated platform user whose memberships are all in tenants of one organization,
-and who holds no platform role, becomes a user of that organization when it registers a provider whose issuer is the
-platform provider's: same account and memberships, identity moved, sessions ended, audit row `identity.federated_adopt`
-in both logs. Anyone else stays a legacy platform user, listed by `pandokos upgrade status` until v1.0.0
-([the list](upgrade.md#deprecated-in-v05)), and the `tenant:` rules of `auth.oidc.group_mappings` warn at start.
-
 **Troubleshooting.**
 
 | Symptom | Likely cause |
 |---|---|
-| `409 upgrade_pending` registering | run `pandokos upgrade complete` |
 | `409 conflict` registering | `auth.organization_oidc.enabled` is false, or `auth.public_origin` is not set |
 | `400 invalid_request` with a private host | the issuer is a private or local address: list the host in `auth.organization_oidc.private_hosts` |
 | `403 escalation_refused` | the caller does not hold every permission of a role a rule gives |
