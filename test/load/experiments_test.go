@@ -24,6 +24,7 @@ var experiments = []struct {
 	{"brokered-call", brokeredCall},
 	{"protected-call", protectedCall},
 	{"many-tenants", manyTenants},
+	{"three-instances", threeInstances},
 }
 
 var reportsMu sync.Mutex

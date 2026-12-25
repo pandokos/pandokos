@@ -1,0 +1,266 @@
+//go:build load
+
+package load_test
+
+// Three processes of Pandokos that share one Valkey and reach PostgreSQL through PgBouncer, with a driver that goes
+// round them: whether a limit holds exactly across them, what 1,000 calls a second take of each, and what the counters
+// of an active tenant weigh in Valkey.
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pandokos/pandokos/internal/valkey"
+	"github.com/pandokos/pandokos/test/dbtest"
+	"github.com/pandokos/pandokos/test/load/drive"
+	"github.com/pandokos/pandokos/test/load/report"
+	"github.com/pandokos/pandokos/test/valkeytest"
+)
+
+const (
+	// The rule of the tenants whose admitted calls are counted: more calls than this are sent.
+	exactLimit = 200
+	// The rule of thumb of docs/operations/replicas.md for the bytes of one active tenant: 500, and 130 a rate window,
+	// 800 a period counter and 660 a reservation in flight.
+	baseBytes, windowBytes, periodBytes = 500, 130, 800
+)
+
+// nineCounters are a limit on the requests in flight, two rate windows and six period counters.
+func nineCounters() (rules []ruleSpec, windows, periods int) {
+	const many = 1_000_000_000
+	rules = []ruleSpec{{"tenant", "concurrent_requests", manyInFlight}, {"tenant", "requests_per_minute", many}, {"tenant", "tokens_per_minute", manyTokens},
+		{"tenant", "requests_per_day", many}, {"tenant", "requests_per_month", many}, {"tenant", "tokens_per_day", manyTokens},
+		{"tenant", "tokens_per_month", manyTokens}, {"key", "requests_per_day", many}, {"key", "requests_per_month", many}}
+	return rules, 2, 6
+}
+
+// ruleSpec is one limit rule to give to every tenant: on the tenant, its service account or its key.
+type ruleSpec struct {
+	subject, metric string
+	value           int64
+}
+
+// seedRules writes the rules with the triggers off: they are read at the first call of a tenant, so the processes must
+// not have served the tenants before.
+func (w *world) seedRules(t *testing.T, tenants []seededTenant, rules ...ruleSpec) {
+	t.Helper()
+	ctx := context.Background()
+	tids, accounts, keys := make([]string, len(tenants)), make([]string, len(tenants)), make([]string, len(tenants))
+	for i, s := range tenants {
+		tids[i], accounts[i], keys[i] = s.id.String(), s.sa, s.keyRow
+	}
+	tx, err := w.db.Super(t).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rules {
+		if _, err := tx.Exec(ctx, `INSERT INTO pandokos.limit_rule (tenant_id, subject_kind, service_account_id, virtual_key_id, metric, limit_value)
+			SELECT u.t, $4::text, CASE WHEN $4::text = 'service_account' THEN u.a END, CASE WHEN $4::text = 'key' THEN u.k END, $5::text, $6::bigint
+			  FROM unnest($1::uuid[], $2::uuid[], $3::uuid[]) AS u(t, a, k)`, tids, accounts, keys, r.subject, r.metric, r.value); err != nil {
+			t.Fatalf("rule %s of the %s: %v", r.metric, r.subject, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func threeInstances(t *testing.T, x *experiment) {
+	small, large := 1000, 10000
+	if x.short {
+		small, large = 100, 200
+	}
+	store := valkeytest.New(t)
+	w := x.world(t, worldOptions{env: store.Env(store.Addr())})
+	exactDay, exactMinute := 3, 3
+	if x.short {
+		exactDay, exactMinute = 1, 1
+	}
+	tenants := w.seed(t, exactDay+exactMinute+1+large, w.localKeys(t))
+	exact, warm, active := tenants[:exactDay+exactMinute], tenants[exactDay+exactMinute], tenants[exactDay+exactMinute+1:]
+	rules, windows, periods := nineCounters()
+	w.seedRules(t, active, rules...)
+	w.seedRules(t, exact[:exactDay], ruleSpec{"tenant", "requests_per_day", exactLimit})
+	w.seedRules(t, exact[exactDay:], ruleSpec{"tenant", "requests_per_minute", exactLimit})
+
+	pooler := os.Getenv(dbtest.EnvPoolerAddr)
+	if pooler == "" {
+		t.Fatal("no PgBouncer: make load-up")
+	}
+	// Behind a pooler in transaction mode the listener of notifications needs the server itself.
+	w.inst.Env = append(w.inst.Env, "PANDOKOS_DATABASE_ADDRESS="+pooler,
+		"PANDOKOS_DATABASE_DIRECT_ADDRESS="+net.JoinHostPort(w.db.Host, strconv.Itoa(w.db.Port)))
+	w.restart(t)
+	processes := []string{w.through()}
+	for range 2 {
+		p := w.inst.Serve(t)
+		p.Ready(t)
+		w.more = append(w.more, p)
+		processes = append(processes, p.Scheme+"://"+p.Inference+"/openai/v1/chat/completions")
+	}
+	body := chat(text2KB, false)
+	for _, address := range processes {
+		w.awaitStatus(t, address, warm.key)
+	}
+	config := map[string]string{"limits.store.kind": "valkey", "instances": "3", "pooler": "PgBouncer, transactions, default_pool_size 4"}
+
+	// The calls that a rule admits, over the three processes. The rate is over a sliding minute, and the run is shorter.
+	sh := calls(100, 5*time.Second)
+	sh.warmup = 0
+	sh = w.scaled(sh)
+	for i, tn := range exact {
+		metric := "requests_per_day"
+		if i >= exactDay {
+			metric = "requests_per_minute"
+		}
+		var c []drive.Caller
+		for _, address := range processes {
+			c = append(c, caller(address, tn.key, body))
+		}
+		w.run(t, sh, setup{variant: fmt.Sprintf("a rule of %d %s", exactLimit, metric), config: config, expect: []string{"status 429"},
+			callers: same(c), after: func(_ int, reports []string) { exactness(t, x, metric, reports) }}, i)
+	}
+
+	info := func(section, field string) float64 { return valkeyInfo(t, store, section, field) }
+	memory := info("memory", "used_memory")
+	dataset := info("memory", "used_memory_dataset")
+	header := []string{"Active tenants", "Run", "Calls a second, in total", "Failed", "CPU of Valkey (s of CPU a second)",
+		"used_memory without active tenants", "used_memory", "Bytes of used_memory for each active tenant", "of used_memory_dataset",
+		"Bytes of its keys for each active tenant", "Formula (w, p, r)", "used_memory over formula", "Keys over formula"}
+	// With no call in flight there is no reservation.
+	formula := baseBytes + windowBytes*windows + periodBytes*periods
+	for _, size := range []int{small, large} {
+		// Each tenant at each process in turn: three times the tenants, as their number is not a multiple of three.
+		c := make([]drive.Caller, 3*size)
+		for i := range c {
+			c[i] = caller(processes[i%3], active[i%size].key, body)
+		}
+		if r := burst(t, nil, c[:size], 32); r.failed() > 0 {
+			t.Errorf("the first call of each of %d tenants: %v", size, r.failures)
+		}
+		setups := []setup{{variant: fmt.Sprintf("through three instances, %d active tenants", size), config: config}}
+		if size == small {
+			direct := seededCallers(body, active[:size], w.direct())
+			setups = append([]setup{{variant: "direct", callers: same(direct)}}, setups...)
+		}
+		load := calls(1000, 30*time.Second)
+		var cpu float64
+		var at time.Time
+		s := &setups[len(setups)-1]
+		s.callers = same(c)
+		s.before = func() {
+			cpu, at = info("cpu", "used_cpu_sys")+info("cpu", "used_cpu_user"), time.Now()
+		}
+		duration := w.scaled(load).duration
+		s.after = func(run int, reports []string) {
+			used, data := info("memory", "used_memory"), info("memory", "used_memory_dataset")
+			busy := (info("cpu", "used_cpu_sys") + info("cpu", "used_cpu_user") - cpu) / time.Since(at).Seconds()
+			if len(reports) != 1 {
+				return
+			}
+			r, err := report.Read(reports[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			each := (used - memory) / float64(size)
+			// What only the keys of this installation weigh: nothing of the connections or of other users of the server.
+			keys := float64(valkeyKeyBytes(t, store)) / float64(size)
+			x.table(t, "memory", header, []string{strconv.Itoa(size), strconv.Itoa(run + 1),
+				fmt.Sprintf("%.0f", float64(r.Calls.Measured-r.Calls.Failed)/duration.Seconds()), strconv.FormatInt(r.Calls.Failed, 10),
+				fmt.Sprintf("%.3f", busy), fmt.Sprintf("%.0f", memory), fmt.Sprintf("%.0f", used), fmt.Sprintf("%.0f", each),
+				fmt.Sprintf("%.0f", (data-dataset)/float64(size)), fmt.Sprintf("%.0f", keys), fmt.Sprintf("%d (%d, %d, 0)", formula, windows, periods),
+				fmt.Sprintf("%.2f", each/float64(formula)), fmt.Sprintf("%.2f", keys/float64(formula))})
+		}
+		w.measure(t, load, setups...)
+	}
+}
+
+// exactness holds the calls that were admitted against the rule. A call admitted over the limit fails the experiment.
+func exactness(t *testing.T, x *experiment, metric string, reports []string) {
+	t.Helper()
+	if len(reports) != 1 {
+		return
+	}
+	r, err := report.Read(reports[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refused, other int64
+	for kind, n := range r.Failures {
+		if strings.HasPrefix(kind, "status 429") {
+			refused += n
+		} else {
+			other += n
+		}
+	}
+	admitted := r.Calls.Sent - refused - other
+	x.table(t, "limits", []string{"Metric", "Rule", "Sent", "Admitted", "Refused (429)", "Other failures"},
+		[]string{metric, strconv.Itoa(exactLimit), strconv.FormatInt(r.Calls.Sent, 10), strconv.FormatInt(admitted, 10),
+			strconv.FormatInt(refused, 10), strconv.FormatInt(other, 10)})
+	switch {
+	case admitted > exactLimit:
+		t.Errorf("A LIMIT WAS PASSED: %d calls admitted over three processes under a rule of %d %s", admitted, exactLimit, metric)
+	case other == 0 && r.Calls.Sent > exactLimit && admitted != exactLimit:
+		t.Errorf("%d calls admitted under a rule of %d %s: the sum is not the rule", admitted, exactLimit, metric)
+	}
+}
+
+// valkeyInfo is one numeric field of INFO of the server, which holds the keys of every user of it.
+func valkeyInfo(t *testing.T, store *valkeytest.Server, section, field string) float64 {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	r, err := store.Admin(t).Do(ctx, "INFO", section)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(r.Str) {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), field+":"); ok {
+			n, err := strconv.ParseFloat(v, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+	}
+	t.Fatalf("INFO %s has no %s", section, field)
+	return 0
+}
+
+// valkeyKeyBytes adds MEMORY USAGE of every key of the installation.
+func valkeyKeyBytes(t *testing.T, store *valkeytest.Server) (bytes int64) {
+	t.Helper()
+	c := store.Admin(t)
+	do := func(args ...string) valkey.Reply {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		r, err := c.Do(ctx, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	for cursor := "0"; ; {
+		r := do("SCAN", cursor, "MATCH", store.Prefix()+":*", "COUNT", "1000")
+		if len(r.Array) != 2 {
+			t.Fatal("unexpected answer of SCAN")
+		}
+		for _, k := range r.Array[1].Array {
+			// A key that has expired since the scan answers nothing and counts 0.
+			bytes += do("MEMORY", "USAGE", k.Str, "SAMPLES", "0").Int
+		}
+		if cursor = r.Array[0].Str; cursor == "0" {
+			return bytes
+		}
+	}
+}
