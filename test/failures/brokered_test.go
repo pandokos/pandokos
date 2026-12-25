@@ -152,6 +152,19 @@ func TestBrokeredCallFails(t *testing.T) {
 	}
 
 	t.Run("the share of a tenant", func(t *testing.T) {
+		// A process of its own, whose calls hang for long enough that the two are still there however slow the
+		// machine is.
+		const hangTimeout = 10 * time.Second
+		p := w.start(t, "PANDOKOS_CREDENTIAL_BROKER_CALL_TIMEOUT="+hangTimeout.String(),
+			"PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_CONCURRENT_PER_TENANT=2")
+		defer p.Stop(t)
+		one := func(key, path string) answer { return send(client, p, "adapter", key, brokeredPath+path, "") }
+		served := func(t *testing.T, what, key string) {
+			t.Helper()
+			a := one(key, "items")
+			expect(t, what, a, http.StatusOK, "", "", hangTimeout)
+			recorded(t, what, a)
+		}
 		hung := make(chan answer, 2)
 		before := api.hanging.Load()
 		for range 2 {
@@ -160,14 +173,18 @@ func TestBrokeredCallFails(t *testing.T) {
 		testutil.Eventually(t, 10*time.Second, "two calls at the API", func() bool { return api.hanging.Load() == before+2 })
 		received := api.received.Load()
 		third := one(first, "items")
-		expect(t, "a third call of the tenant", third, http.StatusServiceUnavailable, "unavailable", "1", time.Second)
+		expect(t, "a third call of the tenant", third, http.StatusServiceUnavailable, "unavailable", "1", hangTimeout)
+		// The two have not ended: the third did not wait for one of them.
+		if n := len(hung); n != 0 {
+			t.Errorf("%d of the two calls ended before the third was answered", n)
+		}
 		if n := api.received.Load() - received; n != 0 {
 			t.Errorf("the refused call reached the API")
 		}
 		served(t, "another tenant meanwhile", second)
 		for range 2 {
 			a := <-hung
-			expect(t, "a call that hangs", a, http.StatusGatewayTimeout, "upstream_timeout", "", externalTimeout+2*time.Second)
+			expect(t, "a call that hangs", a, http.StatusGatewayTimeout, "upstream_timeout", "", hangTimeout+2*time.Second)
 			recorded(t, "a call that hangs", a)
 		}
 		served(t, "the share is free again", first)

@@ -178,8 +178,8 @@ func refusedAll(t *testing.T, p *instance.Process, accounts map[string]string, b
 	wg.Wait()
 }
 
-// TestDatabaseSlow: every packet of the database is 200 ms late. What the caches hold is served as fast as
-// before; what has to be read is served, later.
+// TestDatabaseSlow: every packet of the database is 200 ms late. What the caches hold is served without waiting
+// for the database; what has to be read is served, later.
 func TestDatabaseSlow(t *testing.T) {
 	const late = 200 * time.Millisecond
 	w := newWorld(t)
@@ -204,11 +204,21 @@ func TestDatabaseSlow(t *testing.T) {
 	if a := make1("plain", w.first.Key); a.status != http.StatusOK {
 		t.Fatalf("before the failure: %d %q", a.status, a.code)
 	}
-	w.postgres.Set(valkeytest.Delay(late))
 	defer w.postgres.Set(valkeytest.Pass)
+	// A call served from the caches waits for no read. The proof is not a time: while nothing passes between the
+	// product and the database, no read can be answered, and a call that needed one would be refused at the end of
+	// lookup.Timeout.
+	w.postgres.Set(valkeytest.Stall)
 	for range 10 {
-		if a := make1("plain", w.first.Key); a.status != http.StatusOK || a.took > late {
-			t.Errorf("a call served from the caches: status %d after %v", a.status, a.took)
+		if a := make1("plain", w.first.Key); a.status != http.StatusOK || a.took >= lookup.Timeout {
+			t.Fatalf("a call served from the caches, the database silent: status %d %q after %v", a.status, a.code, a.took)
+		}
+	}
+	w.postgres.Set(valkeytest.Delay(late))
+	began := time.Now()
+	for range 10 {
+		if a := make1("plain", w.first.Key); a.status != http.StatusOK {
+			t.Errorf("a call served from the caches, the database slow: status %d %q after %v", a.status, a.code, a.took)
 		}
 	}
 	// A caller of which nothing is cached. A call that reads for longer than a stage lasts is refused; what the
@@ -219,14 +229,17 @@ func TestDatabaseSlow(t *testing.T) {
 		for range 4 {
 			a := make1(name, key)
 			took = append(took, a.took.Round(time.Millisecond))
-			if a.took > 2*lookup.Timeout+2*time.Second {
+			// The reads before the admission, the rows of the credential and the shared load of the data key have
+			// lookup.Timeout each.
+			if a.took > 3*lookup.Timeout+2*time.Second {
 				t.Errorf("a call of %q took %v", name, a.took)
 			}
 			if ok = a.status == http.StatusOK; ok {
 				break
 			}
 		}
-		t.Logf("%q: served %v after calls of %v", name, ok, took)
+		t.Logf("%q: served %v at try %d, %v after the database became slow; the tries took %v",
+			name, ok, len(took), time.Since(began).Round(time.Millisecond), took)
 		if !ok {
 			t.Errorf("a call of %q was never served by the slow database", name)
 		}
