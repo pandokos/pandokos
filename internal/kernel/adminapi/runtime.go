@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -689,11 +690,40 @@ type Client struct {
 	Key        func() string        // returns the key for the Authorization header
 	OnResponse func(*http.Response) // optional: sees every response before its body is read
 	UserAgent  string
+	// Timeout bounds the whole of a call that is not streamed, the read of the answer included. Zero is no
+	// bound.
+	Timeout time.Duration
+	// StreamIdle bounds the longest wait for bytes of a streamed call, the status line included, and not its
+	// length. Zero is no bound.
+	StreamIdle time.Duration
 }
+
+// ErrStreamStalled is what a streamed call fails with when the server sent nothing for Client.StreamIdle.
+var ErrStreamStalled = errors.New("the stream stalled")
+
+// ErrStreamCut is what the read of a stream fails with when the transfer ends without its end.
+var ErrStreamCut = errors.New("the server closed the stream before its end")
+
+// BrokenStreamError is the failure of a read of a stream that the server had accepted: what was read is a part.
+type BrokenStreamError struct{ Err error }
+
+func (e *BrokenStreamError) Error() string { return e.Err.Error() }
+
+func (e *BrokenStreamError) Unwrap() error { return e.Err }
 
 const maxResponseBytes = 8 << 20
 
+// bounded is ctx with the bound of a call that is not streamed.
+func (c *Client) bounded(ctx context.Context) (context.Context, context.CancelFunc) {
+	if c.Timeout <= 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, c.Timeout)
+}
+
 func (c *Client) do(ctx context.Context, method, path string, q url.Values, body any, want int, out any, extra map[string]string) error {
+	ctx, cancel := c.bounded(ctx)
+	defer cancel()
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -772,6 +802,8 @@ func (c *Client) GetRaw(ctx context.Context, path string, q url.Values) (json.Ra
 
 // doRedirect calls a public GET that answers 303 and returns its Location; it does not follow it.
 func (c *Client) doRedirect(ctx context.Context, method, path string, q url.Values) (string, error) {
+	ctx, cancel := c.bounded(ctx)
+	defer cancel()
 	u := strings.TrimSuffix(c.BaseURL, "/") + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
@@ -974,7 +1006,10 @@ func (c *Client) stream(ctx context.Context, method, path string, q url.Values, 
 	if hc == nil {
 		hc = http.DefaultClient
 	}
-	resp, err := hc.Do(req)
+	resp, err := c.doWatched(hc, req)
+	if errors.Is(err, ErrStreamStalled) {
+		return nil, fmt.Errorf("adminapi: %w", err)
+	}
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {
@@ -999,3 +1034,69 @@ func (c *Client) stream(ctx context.Context, method, path string, q url.Values, 
 	}
 	return &StreamBody{ContentType: resp.Header.Get("Content-Type"), Body: resp.Body}, nil
 }
+
+// doWatched sends the request of a streamed call. With a bound on silence, one timer covers the wait for the
+// status line and then each read of the body.
+func (c *Client) doWatched(hc *http.Client, req *http.Request) (*http.Response, error) {
+	if c.StreamIdle <= 0 {
+		return hc.Do(req)
+	}
+	ctx, cancel := context.WithCancel(req.Context())
+	b := &watchedBody{idle: c.StreamIdle, cancel: cancel}
+	b.timer = time.AfterFunc(b.idle, func() {
+		b.stalled.Store(true)
+		cancel()
+	})
+	resp, err := hc.Do(req.WithContext(ctx))
+	b.timer.Stop()
+	if err != nil {
+		cancel()
+		if b.stalled.Load() {
+			return nil, stalledError{b.idle}
+		}
+		return nil, err
+	}
+	b.body, resp.Body = resp.Body, b
+	return resp, nil
+}
+
+// watchedBody runs the timer while a read waits, and only then: a caller that takes long over what it read, a
+// slow disk or a full pipe, is not a silent server.
+type watchedBody struct {
+	body    io.ReadCloser
+	idle    time.Duration
+	timer   *time.Timer
+	cancel  context.CancelFunc
+	stalled atomic.Bool
+}
+
+func (b *watchedBody) Read(p []byte) (int, error) {
+	b.timer.Reset(b.idle)
+	n, err := b.body.Read(p)
+	b.timer.Stop()
+	switch {
+	case err == nil || err == io.EOF: //nolint:errorlint // the end of a body is io.EOF itself
+		return n, err
+	case b.stalled.Load():
+		return n, &BrokenStreamError{stalledError{b.idle}}
+	// HTTP/1.1 says that a transfer lacks its end with the first, HTTP/2 with a reset of the stream, whose
+	// error has a type that is not exported.
+	case errors.Is(err, io.ErrUnexpectedEOF) || strings.HasPrefix(err.Error(), "stream error: "):
+		return n, &BrokenStreamError{ErrStreamCut}
+	}
+	return n, &BrokenStreamError{err}
+}
+
+func (b *watchedBody) Close() error {
+	b.timer.Stop()
+	err := b.body.Close()
+	b.cancel()
+	return err
+}
+
+// stalledError says for how long the server sent nothing.
+type stalledError struct{ idle time.Duration }
+
+func (e stalledError) Error() string { return "the server sent nothing for " + e.idle.String() }
+
+func (e stalledError) Is(target error) bool { return target == ErrStreamStalled }
