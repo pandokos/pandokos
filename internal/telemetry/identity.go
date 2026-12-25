@@ -23,11 +23,3 @@ func (m *Metrics) IdentityLegacy(kind string, n int64) {
 	}
 	m.inst.identityLegacy.Record(context.Background(), n, metric.WithAttributes(attribute.String(AttrIdentityKind, valueOf(IdentityKinds, kind))))
 }
-
-// LegacyToken records M81: one token served by the path of v0.4, with the tenant claim.
-func (m *Metrics) LegacyToken() {
-	if m == nil || m.inst == nil {
-		return
-	}
-	m.inst.legacyTokens.Add(context.Background(), 1)
-}

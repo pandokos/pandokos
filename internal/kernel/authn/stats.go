@@ -17,8 +17,6 @@ type Attempt struct{ Kind, Result, Reason, Binding string }
 // Stats is a snapshot of the counters of an Authenticator.
 type Stats struct {
 	Attempts map[Attempt]int64
-	// LegacyTokens counts the tokens served by the path of v0.4, with the tenant claim (M81).
-	LegacyTokens int64
 }
 
 func (a *Authenticator) count(kind string, p authz.Principal, err error) {
@@ -55,10 +53,9 @@ func (a *Authenticator) Stats() Stats {
 	if a.attempts == nil {
 		return Stats{Attempts: m}
 	}
-	legacy := a.legacyTokens.Load()
 	a.attempts.Range(func(k, v any) bool {
 		m[k.(Attempt)] = v.(*atomic.Int64).Load()
 		return true
 	})
-	return Stats{Attempts: m, LegacyTokens: legacy}
+	return Stats{Attempts: m}
 }

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
@@ -64,8 +63,6 @@ type Options struct {
 	Pin tenant.Pin
 	// OnPinRefusal, when set, is called with the guard ("authn") each time the pin refuses a principal.
 	OnPinRefusal func(guard string)
-	// OnLegacyToken, when set, is called each time a token is served by the path of v0.4, with the tenant claim.
-	OnLegacyToken func()
 }
 
 // Authenticator turns a presented key into a principal.
@@ -81,10 +78,8 @@ type Authenticator struct {
 
 	pin          tenant.Pin
 	onPinRefusal func(guard string)
-	onLegacy     func()
 
-	attempts     *sync.Map // Attempt -> *atomic.Int64; a pointer, the Authenticator is copied by some callers
-	legacyTokens *atomic.Int64
+	attempts *sync.Map // Attempt -> *atomic.Int64; a pointer, the Authenticator is copied by some callers
 }
 
 // New validates o.
@@ -97,7 +92,7 @@ func New(o Options) (*Authenticator, error) {
 	case len(o.Kinds) == 0:
 		return nil, errors.New("authn: at least one kind is required")
 	}
-	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), legacyTokens: new(atomic.Int64), pin: o.Pin, onPinRefusal: o.OnPinRefusal, onLegacy: o.OnLegacyToken}
+	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), pin: o.Pin, onPinRefusal: o.OnPinRefusal}
 	if a.now == nil {
 		a.now = time.Now
 	}

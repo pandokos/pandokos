@@ -58,9 +58,9 @@ func TestTokenOnAdminListenerOfAccounts(t *testing.T) {
 		t.Errorf("an unmapped subject: %v", err)
 	}
 
-	pissuer := newPlatformIssuer(t, d, idp, "aud-platform", "org", nil)
+	pissuer := newPlatformIssuer(t, d, idp, "aud-platform")
 	pa := d.SeedPlatformServiceAccount(t, "platform-ops", "platform-auditor")
-	exec(t, d, `INSERT INTO pandokos.platform_subject_mapping (issuer_id, subject, service_account_id) VALUES ($1::uuid, 'platform-subject', $2::uuid)`, pissuer, pa)
+	mapPlatformSubject(t, d, pissuer, "platform-subject", pa)
 	p, err = auth.Authenticate(ctx(t), tok("platform-subject", "aud-platform"))
 	if err != nil {
 		t.Fatalf("a platform account: %v", err)
@@ -152,6 +152,34 @@ func TestIdentityCachesFollowNotifications(t *testing.T) {
 
 	exec(t, d, `UPDATE pandokos.organization_issuer SET enabled = false WHERE id = $1::uuid`, issuerID)
 	eventually("an issuer that is disabled", authn.ReasonIssuerDisabled, "s2")
+
+	// The same for an issuer of the platform and its mappings.
+	pissuer := newPlatformIssuer(t, d, idp, "aud-cache-platform")
+	platformAccount := d.SeedPlatformServiceAccount(t, "cache-platform-ops", "platform-auditor")
+	preason := func() string {
+		_, err := second.Authenticate(ctx(t), idp.Sign("ES256", idp.StandardAt(clk.now(), "p1", "aud-cache-platform", 10*time.Minute)))
+		var f *authn.Failure
+		if errors.As(err, &f) {
+			return f.Reason
+		}
+		if err != nil {
+			return err.Error()
+		}
+		return ""
+	}
+	peventually := func(what, want string) {
+		t.Helper()
+		testutil.Eventually(t, 2*time.Second, what, func() bool { return preason() == want })
+	}
+	peventually("a platform subject with no mapping", authn.ReasonSubjectNotMapped)
+	pmapping := mapPlatformSubject(t, d, pissuer, "p1", platformAccount)
+	peventually("a platform mapping that is created", "")
+	exec(t, d, `DELETE FROM pandokos.platform_subject_mapping WHERE id = $1::uuid`, pmapping)
+	peventually("a platform mapping that is deleted", authn.ReasonSubjectNotMapped)
+	mapPlatformSubject(t, d, pissuer, "p1", platformAccount)
+	peventually("a platform mapping that is created again", "")
+	exec(t, d, `UPDATE pandokos.platform_issuer SET enabled = false WHERE id = $1::uuid`, pissuer)
+	peventually("a platform issuer that is disabled", authn.ReasonIssuerDisabled)
 }
 
 // T-1498 (the database half) is a bound token on the administration listener: with the certificate of its binding it is
@@ -197,7 +225,7 @@ func newOrganizationIssuer(t *testing.T, d *dbtest.Database, org organization.ID
 	t.Helper()
 	var id string
 	if err := d.Super(t).QueryRow(ctx(t), `INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience) VALUES ($1::uuid, $2, $3, $4) RETURNING id::text`,
-		org.String(), "org-"+strings.ToLower(audience), srv.Issuer(), audience).Scan(&id); err != nil {
+		org.String(), "idp-"+testutil.RandomUUID()[24:], srv.Issuer(), audience).Scan(&id); err != nil {
 		t.Fatalf("organization issuer: %v", err)
 	}
 	return id

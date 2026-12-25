@@ -96,13 +96,6 @@ func (c *cellPin) refused(guard string) {
 	}
 }
 
-// legacyToken is the OnLegacyToken of the authenticators: it counts a token served by the path of v0.4 (M81).
-func (p *process) legacyToken() {
-	if m := p.cell.metrics.Load(); m != nil {
-		m.LegacyToken()
-	}
-}
-
 // start says the tier and, in a pinned cell, counts what is outside the pin: more than zero is the line
 // "pinned cell holds other tenants" and false. A pin of a tenant is the deprecated one: the line says so, and
 // names the organization the tenant resolved to, or that there is none. It runs after the schema check and the

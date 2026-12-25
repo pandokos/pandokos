@@ -93,8 +93,8 @@ func TestStats(t *testing.T) {
 
 	t.Run("tokens", func(t *testing.T) {
 		const aud = "pandokos-stats"
-		issuerID := newTrustedIssuer(t, d, f.tenant, r.idp, aud)
-		mapSubject(t, d, f.tenant, issuerID, false, "workload-1", f.sa)
+		issuerID := newTenantIssuer(t, d, f.tenant, r.idp, aud)
+		mapSubject(t, d, f.tenant, issuerID, "workload-1", f.sa)
 		if _, err := gw.Authenticate(ctx(t), r.token(t, "ES256", "workload-1", aud)); err != nil {
 			t.Fatal(err)
 		}

@@ -102,7 +102,6 @@ var wantCatalogue = []want{
 	{"M79", "pandokos.vault.installation_data_keys", "G", "{key}", nil, "pandokos_vault_installation_data_keys"},
 	// Sprint 13.2: what stays legacy in identity by level.
 	{"M80", "pandokos.identity.legacy", "G", "{entry}", []string{"kind"}, "pandokos_identity_legacy"},
-	{"M81", "pandokos.authn.legacy_tokens", "C", "{token}", nil, "pandokos_authn_legacy_tokens_total"},
 	// Sprint 13.3: the delivery of the events of an organization.
 	{"M82", "pandokos.organization.events", "C", "{event}", []string{"outcome"}, "pandokos_organization_events_total"},
 	// Sprint 13.4: the organization keys not in the configured form.

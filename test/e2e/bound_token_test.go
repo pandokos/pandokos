@@ -145,7 +145,7 @@ func startBoundRig(t *testing.T, o opts, keyOn, requireFlag bool, withAuthority 
 
 func (r *boundRig) mappingFor(t *testing.T, subject string) string {
 	t.Helper()
-	return r.tokenProc.mapping(t, r.tn, r.issuer, subject, false)
+	return r.tokenProc.mapping(t, r.tn, r.issuer, subject)
 }
 
 // token is a token of the registration bound to the thumbprint ("" for none).

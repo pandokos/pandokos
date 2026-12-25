@@ -96,7 +96,6 @@ func (f fixture) exec(t *testing.T, sql string, args ...any) {
 	if _, err := f.d.Super(t).Exec(ctx(t), sql, args...); err != nil {
 		t.Fatalf("%s: %v", sql, err)
 	}
-	mirrorIfLegacy(t, f.d, sql)
 }
 
 func platformKey(t *testing.T, d *dbtest.Database, bootstrap bool, expires string) (string, string) {

@@ -4,12 +4,10 @@ import (
 	"crypto/sha256"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
@@ -114,48 +112,5 @@ func TestAuthenticateKeyOfAccount(t *testing.T) {
 	exec(t, d, `UPDATE pandokos.organization_service_account SET state = 'disabled' WHERE id = (SELECT service_account_id FROM pandokos.organization_key WHERE key_id = $1)`, oKeyID)
 	if _, err := auth.Authenticate(ctx(t), oKey); failure(t, err).Reason != authn.ReasonServiceAccountDisabled {
 		t.Errorf("a disabled organization account: %v", err)
-	}
-}
-
-// T-1495 is the legacy platform issuer: it is served as v0.4, with the tenant claim, and once it is converted into an
-// issuer of the organization the same token authenticates without the claim being read.
-func TestLegacyPlatformIssuer(t *testing.T) {
-	t.Parallel()
-	d := dbtest.NewMigrated(t)
-	r := newTokenRig(t, d, 0)
-	org := d.NewOrganizationNamed(t, "legacy-org", 5)
-	tid := d.SeedOrganizationTenant(t, org, "legacy-tenant")
-	sa := newServiceAccount(t, d, tid, "legacy-bot", "inference")
-	const aud = "pandokos-legacy"
-	issuer := newPlatformIssuer(t, d, r.idp, aud, "pandokos_org", map[tenant.ID]string{tid: "legacy-tenant"})
-	mapSubject(t, d, tid, issuer, true, "workload", sa)
-
-	claims := func(withClaim bool) string {
-		c := r.idp.StandardAt(r.clk.now(), "workload", aud, 10*time.Minute)
-		if withClaim {
-			c["pandokos_org"] = "legacy-tenant"
-		}
-		return r.idp.Sign("ES256", c)
-	}
-	p, err := r.auth.Authenticate(ctx(t), claims(true))
-	if err != nil || p.TenantID != tid || p.ID != sa {
-		t.Fatalf("the legacy issuer with the claim: %+v %v", p, err)
-	}
-	if _, err := r.auth.Authenticate(ctx(t), claims(false)); failure(t, err).Reason != authn.ReasonTenantClaimMissing {
-		t.Errorf("the legacy issuer without the claim: %v", err)
-	}
-
-	d.CompleteUpgrade(t)
-	n, err := d.Open(t, store.RoleAdmin).ConvertIdentity(ctx(t))
-	if err != nil || n.PlatformIssuers != 1 {
-		t.Fatalf("conversion: %+v %v", n, err)
-	}
-	r.auth.Flush()
-	p, err = r.auth.Authenticate(ctx(t), claims(false))
-	if err != nil || p.TenantID != tid || p.ID != sa || p.Kind != authz.KindServiceAccount {
-		t.Errorf("after the conversion, with no claim: %+v %v", p, err)
-	}
-	if p, err = r.auth.Authenticate(ctx(t), claims(true)); err != nil || p.ID != sa {
-		t.Errorf("after the conversion, a token with a claim that is not read: %+v %v", p, err)
 	}
 }

@@ -244,7 +244,7 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 	platformIssuer := one.run(t, one.boot, "platform-issuer", "create", "--name", "shared", "--issuer", idp.Issuer(), "--audience", "pandokos-roundtrip-shared")
 	platformAccount := reID.FindStringSubmatch(one.run(t, one.boot, "platform-service-account", "create", "--role", "platform-auditor", "reader"))[1]
 	one.run(t, one.boot, "platform-subject-mapping", "create", "--issuer", reID.FindStringSubmatch(platformIssuer)[1], "--subject", "svc", "--service-account", platformAccount)
-	mapCI := one.mapping(t, a, tenantIssuer, "ci", false)
+	mapCI := one.mapping(t, a, tenantIssuer, "ci")
 	one.run(t, a.admin, "limit", "create", "--tenant", a.id, "--subject", "key", "--key", mapCI, "--metric", "requests_per_day", "--limit", "100")
 	newDestination(t, one.proc, a.admin, a.id, "hooks", recv.url("/hook"))
 

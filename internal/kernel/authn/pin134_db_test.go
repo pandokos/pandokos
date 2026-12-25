@@ -69,11 +69,11 @@ func TestOrganizationPinRefusesOtherOrganization(t *testing.T) {
 		}
 	})
 
-	t.Run("tokens of a tenant issuer", func(t *testing.T) {
-		issA := newTrustedIssuer(t, d, a.tenant, idp, "aud-opin-a")
-		issB := newTrustedIssuer(t, d, b.tenant, idp, "aud-opin-b")
-		mapSubject(t, d, a.tenant, issA, false, "w", a.sa)
-		mapSubject(t, d, b.tenant, issB, false, "w", b.sa)
+	t.Run("tokens of an issuer of the organization", func(t *testing.T) {
+		issA := newTenantIssuer(t, d, a.tenant, idp, "aud-opin-a")
+		issB := newTenantIssuer(t, d, b.tenant, idp, "aud-opin-b")
+		mapSubject(t, d, a.tenant, issA, "w", a.sa)
+		mapSubject(t, d, b.tenant, issB, "w", b.sa)
 		if p, err := auth.Authenticate(ctx(t), idp.Sign("ES256", idp.StandardAt(clk.now(), "w", "aud-opin-a", 10*time.Minute))); err != nil || p.TenantID != a.tenant {
 			t.Fatalf("the pinned organization's tenant's token: %+v, %v", p, err)
 		}

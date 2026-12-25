@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto"
 	"log/slog"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -76,6 +75,7 @@ type tokenRig struct {
 	idp  *fakeidp.Server
 	keys *idpKeys
 	clk  *stepClock
+	ttl  time.Duration
 	auth *authn.Authenticator
 	logs *testutil.LogBuffer
 }
@@ -83,7 +83,7 @@ type tokenRig struct {
 // newTokenRig builds the authenticator with the given principal cache lifetime (0: none).
 func newTokenRig(t *testing.T, d *dbtest.Database, ttl time.Duration, more ...*fakeidp.Server) *tokenRig {
 	t.Helper()
-	r := &tokenRig{d: d, idp: fakeidp.Start(t, fakeidp.Options{}), clk: newStepClock(), logs: &testutil.LogBuffer{}}
+	r := &tokenRig{d: d, idp: fakeidp.Start(t, fakeidp.Options{}), clk: newStepClock(), ttl: ttl, logs: &testutil.LogBuffer{}}
 	r.keys = newIDPKeys(append([]*fakeidp.Server{r.idp}, more...)...)
 	var err error
 	r.auth, err = authn.New(authn.Options{
@@ -106,54 +106,46 @@ func (r *tokenRig) token(t *testing.T, alg, sub string, aud any) string {
 // The helpers of the plan: they write as the owner of the database (the handlers of the
 // administration API are not needed to build a world), which fires the same triggers.
 
-// newTrustedIssuer registers the fake issuer for the tenant with the audience and returns the
-// ID of the registration.
-func newTrustedIssuer(t *testing.T, d *dbtest.Database, tid tenant.ID, srv *fakeidp.Server, audience string) string {
+// newTenantIssuer registers the fake issuer, with the audience, as an issuer of the organization of the tenant and
+// returns the ID of the registration.
+func newTenantIssuer(t *testing.T, d *dbtest.Database, tid tenant.ID, srv *fakeidp.Server, audience string) string {
 	t.Helper()
-	var id string
-	err := d.Super(t).QueryRow(ctx(t), `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience) VALUES ($1::uuid, $2, $3, $4) RETURNING id::text`,
-		tid.String(), "idp-"+testutil.RandomUUID()[:8], srv.Issuer(), audience).Scan(&id)
-	if err != nil {
-		t.Fatalf("trusted issuer: %v", err)
-	}
-	d.MirrorLegacyIdentity(t)
-	return id
+	return newOrganizationIssuer(t, d, d.OrganizationOf(t, tid), srv, audience)
 }
 
-// newPlatformIssuer registers the fake issuer at platform level with the tenant claim and the
-// list: tenant ID to the claim value that designates it.
-func newPlatformIssuer(t *testing.T, d *dbtest.Database, srv *fakeidp.Server, audience, claim string, list map[tenant.ID]string) string {
+// noTenantClaim is what the column tenant_claim of a platform issuer holds when it names no claim; the column is not
+// read and goes with a later migration.
+const noTenantClaim = "-"
+
+// newPlatformIssuer registers the fake issuer at platform level with the audience.
+func newPlatformIssuer(t *testing.T, d *dbtest.Database, srv *fakeidp.Server, audience string) string {
 	t.Helper()
 	var id string
 	err := d.Super(t).QueryRow(ctx(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ($1, $2, $3, $4) RETURNING id::text`,
-		"shared-"+testutil.RandomUUID()[:8], srv.Issuer(), audience, claim).Scan(&id)
+		"shared-"+testutil.RandomUUID()[24:], srv.Issuer(), audience, noTenantClaim).Scan(&id)
 	if err != nil {
 		t.Fatalf("platform issuer: %v", err)
-	}
-	for tid, value := range list {
-		if _, err := d.Super(t).Exec(ctx(t), `INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value) VALUES ($1::uuid, $2::uuid, $3)`, id, tid.String(), value); err != nil {
-			t.Fatalf("platform issuer tenant: %v", err)
-		}
 	}
 	return id
 }
 
-// mapSubject maps the subject of the registration to the service account and returns the ID of
+// mapPlatformSubject maps the subject of the platform issuer onto the account of the platform and returns the ID of
 // the mapping.
-func mapSubject(t *testing.T, d *dbtest.Database, tid tenant.ID, issuerID string, platform bool, subject, serviceAccountID string) string {
+func mapPlatformSubject(t *testing.T, d *dbtest.Database, issuerID, subject, accountID string) string {
 	t.Helper()
-	col := "trusted_issuer_id"
-	if platform {
-		col = "platform_issuer_id"
-	}
 	var id string
-	err := d.Super(t).QueryRow(ctx(t), `INSERT INTO pandokos.subject_mapping (tenant_id, `+col+`, subject, service_account_id) VALUES ($1::uuid, $2::uuid, $3, $4::uuid) RETURNING id::text`,
-		tid.String(), issuerID, subject, serviceAccountID).Scan(&id)
-	if err != nil {
-		t.Fatalf("subject mapping: %v", err)
+	if err := d.Super(t).QueryRow(ctx(t), `INSERT INTO pandokos.platform_subject_mapping (issuer_id, subject, service_account_id) VALUES ($1::uuid, $2, $3::uuid) RETURNING id::text`,
+		issuerID, subject, accountID).Scan(&id); err != nil {
+		t.Fatalf("platform subject mapping: %v", err)
 	}
-	d.MirrorLegacyIdentity(t)
 	return id
+}
+
+// mapSubject maps the subject of an issuer of the tenant's organization onto the service account of the tenant and
+// returns the ID of the mapping.
+func mapSubject(t *testing.T, d *dbtest.Database, tid tenant.ID, issuerID, subject, serviceAccountID string) string {
+	t.Helper()
+	return d.SeedTenantIdentityMapping(t, d.OrganizationOf(t, tid), issuerID, tid, serviceAccountID, subject)
 }
 
 // newServiceAccount creates a service account with the roles and returns its ID.
@@ -175,15 +167,6 @@ func exec(t *testing.T, d *dbtest.Database, sql string, args ...any) {
 	t.Helper()
 	if _, err := d.Super(t).Exec(ctx(t), sql, args...); err != nil {
 		t.Fatalf("%s: %v", sql, err)
-	}
-	mirrorIfLegacy(t, d, sql)
-}
-
-// mirrorIfLegacy carries a change of the rows of v0.4 over to their mirrors, as the next pass of the worker does.
-func mirrorIfLegacy(t *testing.T, d *dbtest.Database, sql string) {
-	t.Helper()
-	if strings.Contains(sql, "pandokos.trusted_issuer") || strings.Contains(sql, "pandokos.subject_mapping") {
-		d.MirrorLegacyIdentity(t)
 	}
 }
 

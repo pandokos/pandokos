@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"strings"
 	"testing"
 	"time"
 )
@@ -55,6 +54,8 @@ func (g *gw) organizationIssuer(org, name, issuer, audience string, extra ...str
 // T-1529 is Keycloak with an organization issuer: a client-credentials token with no custom claim authenticates a
 // tenant account; a second mapping of the same client is refused; the token of a mapped client of an organization
 // account reads on the administration listener.
+// It also carries T-602: a Keycloak token calls a model and the usage row is the tenant's, and a token with another
+// audience is refused, now behind an organization issuer.
 func TestKeycloakOrganizationIssuer(t *testing.T) {
 	g := start(t, nil, nil, "PANDOKOS_TOKENS_ADMIN_LISTENER=true")
 	org, tn := g.organization("kc-identity")
@@ -81,6 +82,10 @@ func TestKeycloakOrganizationIssuer(t *testing.T) {
 	}
 	if s := g.call(keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_B", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_B")); s != 401 {
 		t.Errorf("an unmapped client: %d, want 401", s)
+	}
+	// Another client with another audience: the audience is not registered.
+	if s := g.call(keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_OTHER", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_OTHER")); s != 401 {
+		t.Errorf("another audience: %d, want 401", s)
 	}
 
 	// An organization account with a role on the organization reads on the administration listener.
@@ -131,9 +136,7 @@ func TestAuthentikAndHydraOrganizationIssuer(t *testing.T) {
 	}
 }
 
-// T-1531 is Keycloak with a platform issuer and a platform service account on the administration listener, and one
-// legacy scenario: the platform issuer of v0.4, with the tenant claim pandokos_org, listing a tenant, keeps working
-// until it is converted.
+// T-1531 is Keycloak with a platform issuer and a platform service account on the administration listener.
 func TestKeycloakPlatformServiceAccount(t *testing.T) {
 	g := start(t, nil, nil, "PANDOKOS_TOKENS_ADMIN_LISTENER=true")
 	boot := g.bootstrap()
@@ -151,17 +154,6 @@ func TestKeycloakPlatformServiceAccount(t *testing.T) {
 	}
 	if s := g.adminCall(keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_B", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_B"), "/v1/tenants"); s != 401 {
 		t.Errorf("an unmapped client on the administration listener: %d, want 401", s)
-	}
-
-	// The legacy scenario: the registration of v0.4 (tenant claim pandokos_org, a listed tenant, a mapping) still
-	// authenticates, and is reported by `platform-issuer legacy`.
-	g2 := start(t, nil, nil)
-	legacyKeycloak(g2)
-	if s := g2.call(keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_A", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_A")); s != 200 {
-		t.Errorf("the legacy platform issuer: %d", s)
-	}
-	if out := g2.cli(g2.bootstrap(), "platform-issuer", "legacy"); !strings.Contains(out, "keycloak") {
-		t.Errorf("the legacy platform issuer is not listed:\n%s", out)
 	}
 }
 

@@ -61,8 +61,8 @@ func TestCustomRolePrincipal(t *testing.T) {
 	otherAccount := newServiceAccount(t, d, other, "other-account", "reader")
 	key, ghostKey, otherKey := keyOf(t, d, tid, keyAccount), keyOf(t, d, tid, ghostAccount), keyOf(t, d, other, otherAccount)
 	const aud = "custom-roles-aud"
-	issuer := newTrustedIssuer(t, d, tid, r.idp, aud)
-	mapSubject(t, d, tid, issuer, false, "workload", tokenAccount)
+	issuer := newTenantIssuer(t, d, tid, r.idp, aud)
+	mapSubject(t, d, tid, issuer, "workload", tokenAccount)
 
 	authKey := func(t *testing.T, k string) authz.Principal {
 		t.Helper()

@@ -38,8 +38,8 @@ func TestTokenOnAdminPool(t *testing.T) {
 
 	f := newFixture(t, d, "adminbound")
 	const aud = "pandokos-adminbound"
-	issuerID := newTrustedIssuer(t, d, f.tenant, idp, aud)
-	mappingID := mapSubject(t, d, f.tenant, issuerID, false, "workload-1", f.sa)
+	issuerID := newTenantIssuer(t, d, f.tenant, idp, aud)
+	mappingID := mapSubject(t, d, f.tenant, issuerID, "workload-1", f.sa)
 	tok := idp.Sign("ES256", idp.StandardAt(clk.now(), "workload-1", aud, 10*time.Minute))
 	p, err := auth.Authenticate(ctx(t), tok)
 	if err != nil {

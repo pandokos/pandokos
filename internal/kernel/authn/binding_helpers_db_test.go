@@ -1,6 +1,7 @@
 package authn_test
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -11,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
@@ -19,6 +22,7 @@ import (
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testcert"
+	"github.com/pandokos/pandokos/test/testutil"
 )
 
 // newAuthority makes a certificate authority of the test.
@@ -92,25 +96,33 @@ func bundleOf(cas ...*testcert.CA) string {
 func setBinding(t *testing.T, d *dbtest.Database, platform bool, id string, require bool, authorities string) {
 	t.Helper()
 	dbtest.Need0020(t)
-	table := "trusted_issuer"
+	table := "organization_issuer"
 	if platform {
 		table = "platform_issuer"
 	}
 	if _, err := d.Super(t).Exec(ctx(t), `UPDATE pandokos.`+table+` SET require_certificate_binding = $2, client_certificate_authorities = $3 WHERE id = $1::uuid`, id, require, authorities); err != nil {
 		t.Fatalf("binding of %s %s: %v", table, id, err)
 	}
-	if !platform {
-		d.MirrorLegacyIdentity(t)
-	}
 }
 
-// boundWorld creates registrations of one kind (tenant-bound or platform-level) for one tenant, each with the
-// mapping "workload-1" to the tenant's service account, and mints tokens for them.
+// boundWorld creates registrations of one kind, each with the mapping "workload-1", and mints tokens for them: of an
+// issuer of a tenant's organization onto the tenant's service account, served on the inference listener; of an issuer
+// of the platform onto a platform service account, served on the administration listener.
 type boundWorld struct {
 	r        *tokenRig
 	d        *dbtest.Database
 	f        fixture
 	platform bool
+	auth     *authn.Authenticator // of the listener that serves the tokens of this kind
+	account  string               // the account that "workload-1" is
+}
+
+// tenantID is the tenant that a principal and a failure of the world's tokens name: none for the platform's.
+func (w *boundWorld) tenantID() tenant.ID {
+	if w.platform {
+		return tenant.ID{}
+	}
+	return w.f.tenant
 }
 
 // bindSeq numbers the audiences of every world of the process: an issuer and audience pair is unique in the
@@ -124,30 +136,48 @@ func newBoundWorld(t *testing.T, r *tokenRig, d *dbtest.Database, platform bool)
 	if platform {
 		name = "bind-platform"
 	}
-	return &boundWorld{r: r, d: d, f: newFixture(t, d, name), platform: platform}
+	w := &boundWorld{r: r, d: d, f: newFixture(t, d, name+"-"+strconv.FormatInt(bindSeq.Add(1), 10)), platform: platform, auth: r.auth}
+	w.account = w.f.sa
+	if platform {
+		var err error
+		w.auth, err = authn.New(authn.Options{
+			DB: d.Open(t, store.RoleAdmin), Logger: newLogger(&testutil.LogBuffer{}), Kinds: []authn.Kind{authn.KindTenant, authn.KindToken},
+			CacheTTL: r.ttl, Now: r.clk.now,
+			Tokens: authn.TokenOptions{Keys: r.keys, MaxBytes: 8192, ClockSkew: 60 * time.Second, MaxLifetime: 24 * time.Hour, Listener: authn.ListenerAdmin},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.account = d.SeedPlatformServiceAccount(t, "bind-ops-"+strconv.FormatInt(bindSeq.Add(1), 10), "platform-auditor")
+	}
+	return w
 }
 
 // reg registers the fake issuer with a fresh audience and the binding members, and maps the subject.
 func (w *boundWorld) reg(t *testing.T, require bool, authorities string) (aud, issuerID string) {
 	t.Helper()
 	aud = "pandokos-bind-" + strconv.FormatInt(bindSeq.Add(1), 10)
+	return aud, w.regAt(t, aud, require, authorities)
+}
+
+// regAt is reg for the audience aud.
+func (w *boundWorld) regAt(t *testing.T, aud string, require bool, authorities string) (issuerID string) {
+	t.Helper()
 	if w.platform {
-		issuerID = newPlatformIssuer(t, w.d, w.r.idp, aud, "org", map[tenant.ID]string{w.f.tenant: "org-" + aud})
+		issuerID = newPlatformIssuer(t, w.d, w.r.idp, aud)
+		mapPlatformSubject(t, w.d, issuerID, "workload-1", w.account)
 	} else {
-		issuerID = newTrustedIssuer(t, w.d, w.f.tenant, w.r.idp, aud)
+		issuerID = newTenantIssuer(t, w.d, w.f.tenant, w.r.idp, aud)
+		mapSubject(t, w.d, w.f.tenant, issuerID, "workload-1", w.account)
 	}
-	mapSubject(t, w.d, w.f.tenant, issuerID, w.platform, "workload-1", w.f.sa)
 	setBinding(t, w.d, w.platform, issuerID, require, authorities)
-	return aud, issuerID
+	return issuerID
 }
 
 // token signs a token for the registration at the clock of the rig; bound is the certificate the token is bound
 // to (nil: an unbound token).
 func (w *boundWorld) token(aud, subject string, bound *clientCert) string {
 	c := w.r.idp.StandardAt(w.r.clk.now(), subject, aud, 10*time.Minute)
-	if w.platform {
-		c = c.With("org", "org-"+aud)
-	}
 	if bound != nil {
 		c = c.WithConfirmation(bound.thumbprint)
 	}
@@ -156,21 +186,39 @@ func (w *boundWorld) token(aud, subject string, bound *clientCert) string {
 
 var requestSeq atomic.Int64
 
-// audited records a refusal the way the gateway does and returns the rows of the tenant's log for it.
+// audited records a refusal the way the listener does and returns the rows of the log for it: the tenant's, or the
+// platform's for a token of a platform issuer.
 func audited(t *testing.T, d *dbtest.Database, fl *authn.Failure) []dbtest.AuditRow {
 	t.Helper()
-	au := resolver.NewFailureAuditor(d.Open(t, store.RoleGateway), telemetry.NewLogger(&discard{}, "debug"), nil)
 	det := fl.Detail()
 	id := strconv.FormatInt(requestSeq.Add(1), 16)
 	id = strings.Repeat("0", 32-len(id)) + id
-	if det.TenantID == "" {
-		t.Fatalf("a refusal of the binding names no tenant: %+v", det)
-	}
-	if !au.Record(ctx(t), gateway.AuthFailure{RequestID: id, Reason: det.Reason, TenantID: det.TenantID, IssuerID: det.IssuerID, IssuerScope: det.IssuerScope, Subject: det.Subject}) {
-		t.Fatalf("the refusal was not written to the audit log: %+v", det)
+	var rows []dbtest.AuditRow
+	if det.IssuerScope == "platform" {
+		if det.TenantID != "" || !authz.FailureAuditable(det.TenantID, det.IssuerID, det.IssuerScope, det.Subject, det.Reason) {
+			t.Fatalf("a refusal of a platform issuer names a tenant or is not audited: %+v", det)
+		}
+		written := false
+		if err := d.Open(t, store.RoleAdmin).Unscoped(ctx(t), func(ctx context.Context, tx store.Tx) error {
+			var err error
+			written, err = audit.RecordIssuerTokenFailure(ctx, tx, det.IssuerID, det.Reason, det.Subject, "admin", id)
+			return err
+		}); err != nil || !written {
+			t.Fatalf("the refusal was not written to the audit log: %+v %v", det, err)
+		}
+		rows = d.FailureRows(t, tenant.ID{})
+	} else {
+		au := resolver.NewFailureAuditor(d.Open(t, store.RoleGateway), telemetry.NewLogger(&discard{}, "debug"), nil)
+		if det.TenantID == "" {
+			t.Fatalf("a refusal of the binding names no tenant: %+v", det)
+		}
+		if !au.Record(ctx(t), gateway.AuthFailure{RequestID: id, Reason: det.Reason, TenantID: det.TenantID, IssuerID: det.IssuerID, IssuerScope: det.IssuerScope, Subject: det.Subject}) {
+			t.Fatalf("the refusal was not written to the audit log: %+v", det)
+		}
+		rows = d.FailureRows(t, tenantOf(t, det.TenantID))
 	}
 	var out []dbtest.AuditRow
-	for _, r := range d.FailureRows(t, tenantOf(t, det.TenantID)) {
+	for _, r := range rows {
 		if r.RequestID == id {
 			out = append(out, r)
 		}

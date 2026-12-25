@@ -194,7 +194,7 @@ func TestScrapeEndpoint(t *testing.T) {
 		w := startTokenProc(t, idp, opts{level: "info", metricsPrometheus: true, env: []string{"PANDOKOS_TOKENS_ADMIN_LISTENER=true"}})
 		tn := w.tenant(t, "scrape-token")
 		iss := w.registration(t, tn, "idp", "pandokos-scrape")
-		w.mapping(t, tn, iss, "workload-scrape", false)
+		w.mapping(t, tn, iss, "workload-scrape")
 		token := w.sign("ES256", "workload-scrape", "pandokos-scrape")
 		// The token is valid: the same token calls the inference listener.
 		if status, text := w.openai(t, token, false); status != 200 {
