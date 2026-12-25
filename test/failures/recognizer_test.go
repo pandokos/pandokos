@@ -23,9 +23,19 @@ import (
 	"github.com/pandokos/pandokos/test/valkeytest"
 )
 
-// newRecognizer starts a recognizer of the contract that finds nothing, behind a proxy.
-func newRecognizer(t *testing.T) *valkeytest.Proxy {
+// recognizer is a recognizer of the contract that finds nothing, behind a proxy.
+type recognizer struct {
+	proxy *valkeytest.Proxy
+	// received counts the requests for the spans of texts.
+	received atomic.Int64
+	// late, in nanoseconds, is how late the answer to such a request is; below zero, there is none.
+	late atomic.Int64
+}
+
+func newRecognizer(t *testing.T) *recognizer {
 	t.Helper()
+	rec := &recognizer{}
+	release := make(chan struct{})
 	model := map[string]any{"name": "test-model", "digest": "sha256:" + strings.Repeat("a", 64)}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -40,6 +50,20 @@ func newRecognizer(t *testing.T) *valkeytest.Proxy {
 		var in struct{ Texts []string }
 		body, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(body, &in)
+		rec.received.Add(1)
+		if late := time.Duration(rec.late.Load()); late != 0 {
+			var answerAt <-chan time.Time
+			if late > 0 {
+				answerAt = time.After(late)
+			}
+			select {
+			case <-answerAt:
+			case <-release:
+				return
+			case <-r.Context().Done():
+				return
+			}
+		}
 		results := make([]any, len(in.Texts))
 		for i := range results {
 			results[i] = map[string]any{"spans": []any{}}
@@ -47,7 +71,9 @@ func newRecognizer(t *testing.T) *valkeytest.Proxy {
 		_ = json.NewEncoder(w).Encode(map[string]any{"model": model, "results": results})
 	}))
 	t.Cleanup(srv.Close)
-	return valkeytest.NewProxy(t, hostOf(t, srv.URL))
+	t.Cleanup(func() { close(release) })
+	rec.proxy = valkeytest.NewProxy(t, hostOf(t, srv.URL))
+	return rec
 }
 
 // namedAccount adds an account of the first tenant whose policy needs the recognizer, and returns its key.
@@ -68,6 +94,7 @@ func (w *world) namedAccount() string {
 // recognizerCase is a world whose calls under a policy with names go to a recognizer behind a proxy.
 type recognizerCase struct {
 	w      *world
+	fake   *recognizer
 	proxy  *valkeytest.Proxy
 	p      *instance.Process
 	named  string
@@ -79,9 +106,9 @@ type recognizerCase struct {
 
 func newRecognizerCase(t *testing.T) *recognizerCase {
 	t.Helper()
-	proxy := newRecognizer(t)
-	w := newWorld(t, "PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS=http://"+proxy.Addr())
-	c := &recognizerCase{w: w, proxy: proxy, named: w.namedAccount()}
+	fake := newRecognizer(t)
+	w := newWorld(t, "PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS=http://"+fake.proxy.Addr())
+	c := &recognizerCase{w: w, fake: fake, proxy: fake.proxy, named: w.namedAccount()}
 	c.p = w.serve()
 	c.before = len(w.provider.Requests())
 	return c
@@ -165,17 +192,19 @@ func TestRecognizerSlowAndSilent(t *testing.T) {
 	defer c.p.Stop(t)
 	c.ok(t, "before the failure", "named", c.named, 5*time.Second)
 	// The time of one request to the recognizer is 10 s by default.
-	for name, mode := range map[string]valkeytest.Mode{"slow": valkeytest.Delay(12 * time.Second), "silent": valkeytest.Stall} {
-		c.proxy.Set(mode)
+	// The recognizer itself is slow or silent, so that it says when a request has reached it.
+	for name, late := range map[string]time.Duration{"slow": 12 * time.Second, "silent": -1} {
+		c.fake.late.Store(int64(late))
+		received := c.fake.received.Load()
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
 			c.refused(t, name, 6)
 		}()
-		time.Sleep(time.Second) // the refused calls are under way
+		testutil.Eventually(t, 20*time.Second, "a refused call at the recognizer", func() bool { return c.fake.received.Load() > received })
 		c.others(t, name)
 		<-done
-		c.proxy.Set(valkeytest.Pass)
+		c.fake.late.Store(0)
 		var wg sync.WaitGroup
 		for range 6 {
 			wg.Add(1)
