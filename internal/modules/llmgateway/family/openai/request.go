@@ -2,6 +2,7 @@ package openai
 
 import (
 	"bytes"
+	"slices"
 
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
@@ -251,4 +252,14 @@ func (r *Request) Texts() (family.RequestTexts, error) {
 // WithTexts returns the body with its texts replaced.
 func (r *Request) WithTexts(protected []string) ([]byte, error) {
 	return requestTables[r.operation].Write(r.body, protected)
+}
+
+// OtherModelRows returns the paths that the text tables of the family mark as letting other models answer.
+func OtherModelRows() []string {
+	var out []string
+	for _, table := range requestTables {
+		out = append(out, table.OtherModelRows()...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

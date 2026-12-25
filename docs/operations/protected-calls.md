@@ -276,8 +276,9 @@ ordinary text, so a user cannot write one into your prompt.
 ## 9. Exempt accounts and models
 
 An administrator can exempt an account, or a model of a policy (`provider/name`, such as a model on your own server).
-The call passes as without a policy and says `exempt-account` or `exempt-model`. A request that names `fallbacks` or
-`models` to fall back to is not exempt by its model.
+The call passes as without a policy and says `exempt-account` or `exempt-model`. A request that names another
+model (`fallbacks`, `models`, a tool with a `model`) is refused for everybody, with or without a policy
+([gateway guide](gateway.md#3-what-pandokos-changes-in-a-request)).
 
 ## 10. The export of the text
 
