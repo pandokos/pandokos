@@ -141,8 +141,9 @@ func TestUnsealReadsAreBounded(t *testing.T) {
 			_, err := u.Unseal(ctx, a, ukCred(1), 1, []byte("sealed"))
 			return err
 		})
-		if !errors.Is(err, ErrUnavailable) {
-			t.Errorf("%v, want ErrUnavailable", err)
+		var ue *UnsealError
+		if !errors.Is(err, ErrUnavailable) || errors.As(err, &ue) {
+			t.Errorf("%v, want ErrUnavailable and no fault of the key material", err)
 		}
 	})
 }

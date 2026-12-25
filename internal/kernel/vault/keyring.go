@@ -277,6 +277,10 @@ func (k *Keyring) UnwrapDataKey(ctx context.Context, tx store.Tx, t tenant.ID, v
 	return k.openWith(ctx, row, t, version, wrapped)
 }
 
+// errOrganizationKeyNotRead marks a read of the organization key that the database could not answer: the fault
+// is not in the key material.
+var errOrganizationKeyNotRead = errors.New("vault: cannot read the organization key of a tenant")
+
 // unwrapOutsideTx is UnwrapDataKey for a caller that holds no transaction: the organization key is read in a
 // short session of the tenant, and the provider is asked after it ended. It is what the Unsealer uses.
 func (k *Keyring) unwrapOutsideTx(ctx context.Context, t tenant.ID, version int32, kekVersion string, wrapped []byte) ([]byte, error) {
@@ -300,7 +304,7 @@ func (k *Keyring) unwrapOutsideTx(ctx context.Context, t tenant.ID, version int3
 	})
 	done()
 	if err != nil {
-		return nil, fmt.Errorf("vault: cannot read the organization key of a tenant: %w", err)
+		return nil, fmt.Errorf("%w: %w", errOrganizationKeyNotRead, err)
 	}
 	if !found {
 		return nil, fmt.Errorf("%w: the organization key version does not exist", ErrKeyVersionUnknown)

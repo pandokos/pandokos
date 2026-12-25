@@ -261,6 +261,8 @@ func (u *Unsealer) readDataKey(ctx context.Context, tid tenant.ID, version int32
 	}
 	raw, err := u.kr.unwrapOutsideTx(ctx, tid, row.Version, row.KEKVersion, row.Wrapped)
 	switch {
+	case errors.Is(err, errOrganizationKeyNotRead): // the database, as for the row of the data key
+		return nil, "", "", fmt.Errorf("%w: %w", ErrUnavailable, err)
 	case errors.Is(err, ErrUnwrap):
 		return nil, row.KEKVersion, "data_key_unwrap", fmt.Errorf("%w: the data key does not unwrap", ErrUndecryptable)
 	case errors.Is(err, ErrProviderUnavailable): // a key service out of reach or refusing
