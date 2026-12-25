@@ -61,7 +61,8 @@ func linesOf(t *testing.T, d *dbtest.Database, sql string) []string {
 	return lines
 }
 
-// catalogObjects names every table, column, policy, function, trigger and constraint of the schema.
+// catalogObjects names every table, column, policy, function, trigger and constraint of the schema. A NOT NULL belongs
+// to its column and is left out: PostgreSQL 18 keeps it as a constraint too, older versions do not.
 const catalogObjects = `
 	SELECT 'table ' || c.relname FROM pg_catalog.pg_class c WHERE c.relnamespace = 'pandokos'::regnamespace AND c.relkind IN ('r', 'p')
 	UNION ALL SELECT 'column ' || c.relname || '.' || a.attname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
@@ -72,7 +73,7 @@ const catalogObjects = `
 	UNION ALL SELECT 'trigger ' || c.relname || '.' || g.tgname FROM pg_catalog.pg_trigger g JOIN pg_catalog.pg_class c ON c.oid = g.tgrelid
 		WHERE c.relnamespace = 'pandokos'::regnamespace AND NOT g.tgisinternal
 	UNION ALL SELECT 'constraint ' || c.relname || '.' || k.conname FROM pg_catalog.pg_constraint k JOIN pg_catalog.pg_class c ON c.oid = k.conrelid
-		WHERE c.relnamespace = 'pandokos'::regnamespace`
+		WHERE c.relnamespace = 'pandokos'::regnamespace AND k.contype <> 'n'`
 
 // without returns the elements of a that are not in b, sorted.
 func without(a, b []string) []string {
