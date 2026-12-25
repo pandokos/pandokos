@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -70,9 +72,15 @@ func (a *app) tenantExport(args []string) error {
 	if from != nil {
 		opts.UsageFrom = *from
 	}
+	// A directory that is there already is refused: what it holds is not a part of this export.
+	partial := filepath.Clean(*out) + ".partial"
+	_, statErr := os.Lstat(partial)
 	m, err := tenantexport.Write(a.ctx, a.client, *tenant, *out, opts)
 	if err != nil {
-		return incomplete(err, filepath.Clean(*out)+".partial holds a part of it and has no manifest")
+		if errors.Is(statErr, os.ErrNotExist) && holdsData(partial) {
+			err = partialExport{err}
+		}
+		return incomplete(err, partial+" holds a part of it and has no manifest")
 	}
 	if a.output == "json" {
 		return a.printJSON(m)
@@ -83,4 +91,16 @@ func (a *app) tenantExport(args []string) error {
 	}
 	fmt.Fprintf(a.stdout, "export of %s written to %s: %d files, %d records, audit head seq %d\n", m.TenantID, *out, len(m.Files), records, m.AuditHead.Seq)
 	return nil
+}
+
+// holdsData reports whether a file of the directory of an export holds anything.
+func holdsData(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(entries, func(e os.DirEntry) bool {
+		info, err := e.Info()
+		return err == nil && info.Size() > 0
+	})
 }

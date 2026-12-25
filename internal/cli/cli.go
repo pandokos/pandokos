@@ -217,12 +217,14 @@ func isLoopback(host string) bool {
 
 // The bounds of the client. Both are above the 60 seconds that the server gives itself to answer a plain call
 // (internal/server/server.go) and to send the next bytes of a stream (adminapi.streamWriteExtend).
-const connectTimeout = 10 * time.Second
-
 var (
+	connectTimeout = 10 * time.Second
 	requestTimeout = 70 * time.Second
 	streamIdle     = 90 * time.Second
 )
+
+// newDialer opens the connections of the client.
+func newDialer() *net.Dialer { return &net.Dialer{Timeout: connectTimeout} }
 
 // connect builds the client from the connection flags.
 func (a *app) connect() error {
@@ -264,7 +266,7 @@ func (a *app) connect() error {
 	// No limit of the whole exchange here: it would count the body of a stream, which the server may send for
 	// 15 minutes. The bounds are those of the API client; these two are of a connection.
 	transport := &http.Transport{Proxy: nil, TLSClientConfig: tlsCfg,
-		DialContext: (&net.Dialer{Timeout: connectTimeout}).DialContext, TLSHandshakeTimeout: connectTimeout}
+		DialContext: newDialer().DialContext, TLSHandshakeTimeout: connectTimeout}
 	a.client = &adminapi.Client{
 		BaseURL:    strings.TrimSuffix(u.String(), "/"),
 		HTTP:       &http.Client{Transport: transport},

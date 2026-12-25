@@ -428,7 +428,8 @@ permission `usage:read`) streams the tenant's records of a window, oldest first 
   at the client. They give up when the server sends nothing for 90 seconds, and exit 1 with `error: the export is
   incomplete: CAUSE; FILE was not written` (`FILE.partial` is removed) or `…; standard output holds a part of it`.
   `CAUSE` is `the server sent nothing for 1m30s`, `the server closed the stream before its end`, or what the
-  connection reported. A window that the server cannot send in 15 minutes is taken in narrower ones (`--from`,
+  connection reported. When `usage export` has already written a part and a later window of the split is refused or
+  cannot be asked for, it says the same, with that failure as `CAUSE`. A window that the server cannot send in 15 minutes is taken in narrower ones (`--from`,
   `--to`).
 
 ## 13. Rollup
