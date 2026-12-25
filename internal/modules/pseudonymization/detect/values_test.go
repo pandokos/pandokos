@@ -107,3 +107,44 @@ func BenchmarkFind(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkScanFind is what a call pays for its texts under a policy with six kinds, without and with expressions
+// and terms of the tenant.
+func BenchmarkScanFind(b *testing.B) {
+	kinds := []canon.Kind{canon.Email, canon.Phone, canon.TaxCode, canon.IBAN, canon.Card, canon.VAT}
+	plain := policy.Policy{Kinds: kinds}
+	full := policy.Policy{Kinds: kinds}
+	for i := range 20 {
+		full.Content.Patterns = append(full.Content.Patterns,
+			policy.Pattern{Label: "CODE", Expression: fmt.Sprintf(`PR%02d-[0-9]{4}`, i)})
+	}
+	terms := policy.Terms{Label: "CLIENT"}
+	for i := range 2000 {
+		terms.Values = append(terms.Values, fmt.Sprintf("Cliente %c%c%c Società", 'a'+i%26, 'a'+i/26%26, 'a'+i/676))
+	}
+	full.Content.Terms = []policy.Terms{terms}
+
+	v := holding(key("name", "mario"), key("phone", "3330000012"), key("email", "mario@example.com"))
+	known := v.state.Known()
+	p := &detect.Pipeline{Lists: names.Load()}
+	const line = "Il sig. Mario Rossi scrive a mario@example.com, tel 333 0000012, però la pratica PR07-1234 è aperta. "
+	for _, c := range []struct {
+		name string
+		p    policy.Policy
+	}{{"six-kinds", plain}, {"expressions-terms", full}} {
+		rules, err := policy.Compile(&c.p)
+		if err != nil {
+			b.Fatal(err)
+		}
+		for _, characters := range []int{200, 20000} {
+			text := string([]rune(strings.Repeat(line, characters/100+1))[:characters])
+			vs := views(b, text)
+			b.Run(fmt.Sprintf("%s/characters=%d", c.name, characters), func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					p.Find(vs, detect.Spans{}, scan(b, p, vs, rules), known, near)
+				}
+			})
+		}
+	}
+}

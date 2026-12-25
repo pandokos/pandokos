@@ -372,6 +372,22 @@ var alphabets = []*unicode.RangeTable{unicode.Latin, unicode.Cyrillic, unicode.G
 
 // alphabet numbers the alphabet of a letter: 0 for any other, -1 for a writing with no spaces.
 func alphabet(r rune) int {
+	if uint32(r) < utf8.RuneSelf { //nolint:gosec // a negative rune becomes a large number
+		return asciiAlphabets[r]
+	}
+	return alphabetByTables(r)
+}
+
+// asciiAlphabets is what alphabetByTables gives for each ASCII character, so that most of a text does not read the
+// tables of Unicode.
+var asciiAlphabets = func() (t [utf8.RuneSelf]int) {
+	for r := range rune(utf8.RuneSelf) {
+		t[r] = alphabetByTables(r)
+	}
+	return t
+}()
+
+func alphabetByTables(r rune) int {
 	for _, t := range unspaced {
 		if unicode.Is(t, r) {
 			return -1
