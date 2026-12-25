@@ -335,7 +335,7 @@ Row = the row of the [failure reference](../../../../docs/reference/failure-beha
 | FM-2 | PostgreSQL cut while calls run | as FM-1; the calls in flight end; no record twice | §1 inference | new, T-2310 |
 | FM-3 | PostgreSQL **silent, with traffic** | as FM-1, but the refusal within 5 s and at most 6 | §1 inference, **corrected**: "silent" and its bound | new, T-2311; fails before F-1 |
 | FM-4 | PostgreSQL refused: administration, of a tenant and of an organization | `503`; after it, no half of a change and an audit chain that verifies | §1 administration | new, T-2312 |
-| FM-5 | PostgreSQL slow, 200 ms for each packet | cached calls unaffected; others slower and served | **new row** | new, T-2310 |
+| FM-5 | PostgreSQL slow, 200 ms for each packet | cached calls unaffected; others slower and served, or `503` and served at a later try (A-10) | **new row** | new, T-2310 |
 | FM-6 | Notification connection cut alone | revocation takes at most the lifetime of the cache | §1 notification | exists: `TestRevocationBoundWithoutNotifications` |
 | FM-7 | Counters cannot be loaded | `503` or admitted, by `limits.on_store_failure` | §1 limit counters | exists: `TestStoreFailure`, `TestLimiterFailures` |
 | FM-8 | Valkey refused, cut | `503` for a call with limits, others served; or degraded with `allow` | §1a, all | exists: `TestStoreOutageAcrossReplicas` |
@@ -475,6 +475,8 @@ Part A read the code as sprint 10.4 left it. Where this section and the text abo
 | A-7 | Compiled policies **are** kept in memory, for each account, for `cache.principal_ttl` (`psgateway/policycache.go`). What repeats at each call is the folding of the terms | The proposal of §9 becomes "keep the folded terms beside the compiled policy", still an issue and not a correction. X-7 shows what spends the 1 ms budget; O-5 is written from that figure |
 | A-8 | Rows that "exist" in the matrix and do not hold what they say: FM-12 (the test is `TestTransitOutage`), FM-19 (nothing shows that no call waits), FM-23 (no database in the test), FM-24 (no ceiling of an organization); in part: FM-11, FM-13, FM-14, FM-20 | New cases, from T-2327 on. FM-11 sealed and FM-13 (virtual keys unaffected) in part D; FM-19 a silent receiver, every call answered at the first try; FM-24 with the ceiling of the platform and of the organization, no worker; FM-20 checks the other accounts and `/readyz` |
 | A-9 | Nothing depends on event numbers without gaps, but a stream without a row would still lose events for a puller | F-4 also makes the missing rows. The sentence of `data-model.md` about a gap after a rollback is corrected |
+| A-10 | On a database that is slow by 200 ms for each packet, a caller of whom nothing is cached makes enough round trips to pass the 5 s | **FM-5 and T-2310**: cached calls are unaffected; a caller of whom nothing is cached is served, or refused with `503` and `Retry-After` and served within four tries, because each try leaves something cached. Waiting without a bound is what F-1 removes, and a round trip of 200 ms is not a database that a call can depend on. The guide says so |
+| A-11 | The gateway may not import the store | The constant and the helper are in a package of their own, `internal/kernel/lookup`. The 5 s count the reads alone: the body of the request, read between two of them, is not charged. The question asked at the end of a call, whether its metadata may be protected, has a bound of its own |
 
 ## 14. Tests
 
