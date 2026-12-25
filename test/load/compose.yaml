@@ -1,0 +1,123 @@
+# The services of the installation that is measured: a PostgreSQL that commits durably, PgBouncer and Valkey.
+# Started by test/load/up.sh and removed, data included, by down.sh. Not for any other use. Ports and project name
+# are not those of test/db and test/valkey, so both can run on one host (but no measure beside a test).
+name: pandokos-load
+
+services:
+  postgres:
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    cpuset: "${LOAD_CPUSET:-2,3}"
+    shm_size: 2gb
+    command:
+      - postgres
+      - -c
+      - max_connections=500
+      - -c
+      - fsync=on
+      - -c
+      - synchronous_commit=on
+      - -c
+      - full_page_writes=on
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - max_wal_size=8GB
+      # So that an experiment can count the lookups that a burst makes.
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      # On the disk, never in memory: a commit must cost what it costs.
+      - data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:55532:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.2-p0@sha256:001ba8507c02529935f25116d7ca678b95a1112c7b1d8b682f6d986b8c76f28c
+    cpuset: "${LOAD_CPUSET:-2,3}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ../db/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ../../local/load/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - "127.0.0.1:56532:6432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "6432"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  valkey:
+    image: valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+    cpuset: "${LOAD_CPUSET:-2,3}"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -eu
+        mkdir -p /run/pandokos-tls
+        install -o valkey -g valkey -m 0644 /tls/server.pem /run/pandokos-tls/server.pem
+        install -o valkey -g valkey -m 0644 /tls/ca.pem /run/pandokos-tls/ca.pem
+        install -o valkey -g valkey -m 0600 /tls/server.key /run/pandokos-tls/server.key
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      - valkey-server
+      - --tls-port
+      - "6379"
+      - --port
+      - "0"
+      - --tls-cert-file
+      - /run/pandokos-tls/server.pem
+      - --tls-key-file
+      - /run/pandokos-tls/server.key
+      - --tls-ca-cert-file
+      - /run/pandokos-tls/ca.pem
+      - --tls-auth-clients
+      - "no"
+      - --aclfile
+      - /etc/valkey/users.acl
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - ../../local/load/tls:/tls:ro
+      - ../../local/load/users.acl:/etc/valkey/users.acl:ro
+    secrets:
+      - valkey_admin_password
+    tmpfs:
+      - /data
+    ports:
+      - "127.0.0.1:56479:6379"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          REDISCLI_AUTH="$$(cat /run/secrets/valkey_admin_password)"
+          valkey-cli --tls --cacert /tls/ca.pem -h 127.0.0.1 --user test-admin --no-auth-warning ping
+          | grep -q PONG
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+secrets:
+  postgres_password:
+    file: ../../local/load/postgres_password
+  valkey_admin_password:
+    file: ../../local/load/valkey_admin_password
+
+volumes:
+  data:
