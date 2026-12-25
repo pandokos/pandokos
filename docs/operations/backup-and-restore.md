@@ -115,6 +115,11 @@ psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE <database> OWNER pandoko
 pg_restore -U postgres -d <database> --exit-on-error /backup/pandokos.dump
 ```
 
+**`pg_restore` must end with exit status 0.** If it ends with an error, for example on an archive that was cut in a
+copy, drop the database and restore again from a whole archive: do not go on. The later checks may not see it.
+`pandokos migrate status` can answer that every migration is applied on a database that has no grants, no
+row-level security, no indexes and no policies, because those come after the data.
+
 For a **base backup**: as the user the server runs as (`postgres`), unpack it into the empty data directory before
 the server starts, give recovery its settings and the signal file, then start the server:
 

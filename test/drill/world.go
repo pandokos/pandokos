@@ -147,6 +147,10 @@ type RestoreSpec struct {
 	// CounterStep, when set, runs step 4.4a of the guide: after the keys (4.4) and the checks of the database,
 	// before the instance starts (4.5).
 	CounterStep func()
+	// Sequences runs the script for the event sequences of step 5.f before the instance starts.
+	Sequences bool
+	// HoldServe ends the restore before step 4.5: the case starts serve itself.
+	HoldServe bool
 }
 
 // World is the world of one case: the Compose project, the installation on the source server, four
