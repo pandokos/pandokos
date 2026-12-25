@@ -960,3 +960,100 @@ each, `SET LOCAL ROLE pandokos_owner`, `lock_timeout` 10 s):
   46 move. *Mitigation:* T-1129 derives the pin's schema; part A checks `main` before anything else.
 - **R-5. The two shared functions drift.** A copy of a long body minus lines is easy to get wrong.
   *Mitigation:* T-R193 compares table sets; T-2101 runs the erasure to an empty residue.
+
+## 16. As built (2026-12-25)
+
+Verified on commit `0602a65`, by an agent that wrote none of the parts.
+
+### 16.1 What differs from the design, and why
+
+**The schema.**
+
+- `0045` drops five functions more than §6.2, which nothing calls any more: `cell_other_tenants` and
+  `cell_organization_of` (a cell pins an organization), `platform_user_lookup` and `platform_key_role`.
+  `organization_time_zones` goes in `0046`, a module migration, because `governance_convert` still runs there.
+  So 200 functions remain, not 205. The cases of the cell tests that still hold count for a pinned organization.
+- **§9 is wrong in one sentence.** `0045` and `0046` are not the first migrations whose header is their own
+  version: `0018` and `0020` declare their own too. Among the migrations above the pinned release they are the
+  only ones (T-2112).
+
+**The API, the CLI and authentication**, decided in review ([decisions.md](../decisions.md)):
+
+- `tenant_count` of a platform issuer (always 0) leaves the API, and `limit_rules_deleted` (always 0) leaves the
+  audit detail of `platform_issuer.delete`.
+- `createMember` loses the mode that adds an existing account (`account: existing`, `user_id`, the CLI flags): it
+  could only fail, since a user of the platform is a member of no tenant and an organization sets the memberships
+  of its users.
+- A platform key without a service account is refused with `unknown_key`. The first key of an installation gets
+  an account of its own, and `platform_key.bootstrap` records it.
+- A limit subject that names a mapping of a platform issuer in a tenant document is refused, like the mapping of
+  §6.6.
+- The import of an organization refuses a bundle with a tenant that is not linked to the organization, or with a
+  membership of a user of another directory: no trigger runs during an import.
+- The parameter `reason` of `FailureAuditable`, the queries left without a caller and the query that wrote a
+  tenant alone are removed.
+
+**Configuration and chart.** The chart schema lets `config.tenancy.pinned_tenant` through and `_config.tpl`
+refuses it: the schema is checked before the templates, and its refusal could not say what to use. An empty value
+is refused too.
+
+**Tests.**
+
+- T-R194 allows, beyond the list of §12: `test/dbtest/upgrade.go` (support of the tests of old migrations), the
+  refusal in the chart's `_config.tpl`, the planning tree, and test files in general.
+- T-2090 and T-1929 changed with the procedure that does not roll: the previous release serves alone and is
+  stopped before `migrate`. Two assertions that v0.7 cannot produce went. The previous release creates its own
+  schema in these tests.
+- `dbtest.SeedTenantBare` is left to tests of migrations below 45. Older upgrade tests stop at schema 44.
+- 36 test functions of the base are gone or renamed (`TestKeycloakPlatformIssuer` to the organization issuer,
+  `TestCellOtherTenants` to `TestCellOutsideEveryState`); each tested something this sprint removes. What still
+  holds in them moved: the 409 of a platform user added as member, the tier line of the pin, the table matrix of
+  T-585.
+- The check of an organization's pin asks the database, so T-1286 no longer proves that another tenant is refused
+  before a connection is taken.
+
+### 16.2 What the run by hand showed
+
+Two binaries (v0.7.0 and this tree), two databases, the upgrade guide followed step by step.
+
+- A v0.7 installation (an organization, two tenants, an issuer, a mapping, a key, a ceiling) migrated to schema
+  46. The same key and the same token were served; the audit chains verified with the heads kept before.
+- A platform issuer listing tenants of two organizations: `migrate` exited 1 with three items, and `migrate status`
+  of v0.7 still said 44.
+- The guide and the program differ in two places, neither changed here:
+  - the message is printed as `error: migration 0045_removal_of_v04_identity: ERROR: this installation is not
+    ready for v1.0.0: N item(s) of v0.4 are left (SQLSTATE 55000)`; the guide shows only the middle part;
+  - a platform issuer that lists one tenant and has no platform mapping is not refused: `upgrade status` counts it
+    as `1 legacy platform issuers`, and `migrate` converts it and succeeds (D-4). The guide says to resolve what
+    is not 0 first, and does not say that `migrate` converts this one itself.
+
+### 16.3 What was not run, and where it runs
+
+Run here: build, vet (every build tag), lint, format, `tidy`, `generate-check`, `vuln`, `secrets`, the whole suite
+with `-race` on PostgreSQL 16 (`limits` on its own), `test/sdk`, `make test-upgrade`, `test/chart` with Helm 4 and
+Helm 3.
+
+Not run: the cluster suite (`test-kind`, with the kind half of T-2113), the container tests (T-1134, the released
+image of v0.7.0 through the upgrade), Compose, browser, identity providers, key service, Sentinel, restore drill,
+recognizer, the Python and TypeScript SDK suites, fuzzing, `docker build`, and the suite on the other PostgreSQL
+majors. They belong to the workflows in `.github/workflows`; none of them has run on this commit.
+
+### 16.4 O-1
+
+Closed. `test/upgrade/PREVIOUS` pins v0.7.0 (commit `62ecc12`) with the digest of its image, read from the
+registry on 2026-12-25.
+
+### 16.5 Expected values, final
+
+| What | Value |
+|---|---|
+| Schema version | 46 (`0045` kernel, `0046` llm-gateway) |
+| Probe | `test/probe/sql/0047_probe.sql` |
+| Tables, policies, functions of the schema | 104, 231, 200 |
+| Operations of the administration API; `info.version` | 313; 1.0.0 |
+| Shared functions | 7 |
+| Instruments | 108 (M80 and M81 gone) |
+| Removed configuration keys | 1 (`tenancy.pinned_tenant`) |
+| Tests | to T-2113 and T-R195 |
+| ADR | 0108 |
+| `test/upgrade/PREVIOUS` | v0.7.0 |
