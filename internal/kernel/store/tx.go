@@ -179,6 +179,14 @@ func (db *DB) Platform(ctx context.Context, fn func(ctx context.Context, tx Tx) 
 // a cell pinned to an organization only that organization is served, in a cell pinned to a tenant only the
 // organization of that tenant; any other is ErrTenantNotPinned.
 func (db *DB) WithOrganization(ctx context.Context, org organization.ID, fn func(ctx context.Context, tx Tx) error) error {
+	if err := db.checkOrganization(org); err != nil {
+		return err
+	}
+	return db.inTx(ctx, []setting{{settingScope, scopeOrganization}, {settingOrganization, org.String()}}, fn)
+}
+
+// checkOrganization is what an organization transaction checks before any statement.
+func (db *DB) checkOrganization(org organization.ID) error {
 	if org.IsZero() {
 		return ErrNoOrganization
 	}
@@ -189,7 +197,7 @@ func (db *DB) WithOrganization(ctx context.Context, org organization.ID, fn func
 		db.refuse()
 		return ErrTenantNotPinned
 	}
-	return db.inTx(ctx, []setting{{settingScope, scopeOrganization}, {settingOrganization, org.String()}}, fn)
+	return nil
 }
 
 // BindOrganizationTenant sets the tenant of t, a transaction in the organization scope, after the database

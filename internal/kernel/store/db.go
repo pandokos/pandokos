@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/pandokos/pandokos/internal/kernel/organization"
@@ -60,11 +61,15 @@ type Options struct {
 }
 
 // DB is the database as seen by one process role. It does not expose its pool: WithTenant,
-// Platform and the checks are the only way to run SQL (ADR 0004).
+// Platform, their twins for one statement (TenantStatement) and the checks are the only way to run SQL (ADR 0004).
 type DB struct {
 	pool       *pgxpool.Pool
 	role       Role
 	migrations []migrate.Migration
+	// oneSync says that the driver sends the statements of a batch as they are, in one write with one Sync at its end:
+	// what a transaction of one statement stands on. The other modes of the driver prepare the statements first, each
+	// group with a Sync of its own.
+	oneSync bool
 
 	// ahead is the schema versions the database has beyond the binary's, as the last check or readiness
 	// probe saw them (sprint 8.2, section 5.9); readyMu guards the memory of Ready.
@@ -132,11 +137,16 @@ func Open(o Options) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	return openPool(o, pc)
+}
+
+func openPool(o Options, pc *pgxpool.Config) (*DB, error) {
+	oneSync := pc.ConnConfig.DefaultQueryExecMode == pgx.QueryExecModeExec
 	pool, err := pgxpool.NewWithConfig(context.Background(), pc)
 	if err != nil {
 		return nil, errors.New("store: cannot create the pool")
 	}
-	return &DB{pool: pool, role: o.Role, migrations: o.Migrations, onAhead: o.OnSchemaAhead, pin: o.Pin, onPinRefusal: o.OnPinRefusal}, nil
+	return &DB{pool: pool, role: o.Role, migrations: o.Migrations, oneSync: oneSync, onAhead: o.OnSchemaAhead, pin: o.Pin, onPinRefusal: o.OnPinRefusal}, nil
 }
 
 // Pin returns the pin of the pool, the one it was opened with.
@@ -168,7 +178,7 @@ func (db *DB) pinAllowsOn(ctx context.Context, pin tenant.Pin, id tenant.ID, t T
 	if _, ok := db.allowed.Load(key); ok {
 		return true, nil
 	}
-	ask := func(ctx context.Context, q Tx) (bool, error) {
+	ask := func(ctx context.Context, q Statement) (bool, error) {
 		return queries.New(q).CellOrganizationHolds(ctx, queries.CellOrganizationHoldsParams{Organization: pin.Organization().String(), Tenant: id.String()})
 	}
 	var holds bool
@@ -176,9 +186,9 @@ func (db *DB) pinAllowsOn(ctx context.Context, pin tenant.Pin, id tenant.ID, t T
 	if t != nil {
 		holds, err = ask(ctx, t)
 	} else {
-		err = db.Unscoped(ctx, func(ctx context.Context, tx Tx) error {
+		err = db.UnscopedStatement(ctx, func(ctx context.Context, q Statement) error {
 			var err error
-			holds, err = ask(ctx, tx)
+			holds, err = ask(ctx, q)
 			return err
 		})
 		if err == nil && holds {
