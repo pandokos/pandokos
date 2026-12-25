@@ -506,6 +506,11 @@ Sprint 10.4 takes the numbers before **T-2300** and **T-R230**. This sprint hold
 | T-2324 | unit | F-3: `alphabet` and `fold` equal to the old ones on every character below U+3000 and on random texts; the fuzz seeds of the package pass |
 | T-2325 | db | F-4: after the script, a new event of a tenant, of an organization and of the platform has a number never issued; a destination receives what it lacked, then the new ones; `event export --after` an old cursor past the head gives the new events; a second run is harmless; `-v advance=0` and a negative number are refused |
 | T-2326 | drill | R2 and R3 (§8.3); F-4 inside case S2 of the drill |
+| T-2327 | failures | FM-11, sealed |
+| T-2328 | failures | FM-13: virtual keys are served while the identity provider is silent |
+| T-2329 | failures | FM-19: a silent receiver; every call answered at the first try; the events arrive after |
+| T-2330 | failures | FM-24: the ceiling of the platform and of the organization with no worker |
+| T-2331 | failures | FM-20: the other accounts and `/readyz` |
 | T-R230 | repo | `performance.md`: every target of GW-17 with a verdict, the machine, the date, the commit; every figure's experiment exists; the commands it names are targets of the Makefile |
 | T-R231 | repo | The failure reference has a row for each dependency, the external API and the recognizer included, and each cites a test; every FM of a new test is cited by it (extends T-R80) |
 | T-R232 | repo | The files of the tag `profile` are built only with it; `go list -deps ./cmd/pandokos` does not hold `net/http/pprof`, and no file of the product without the tag imports `runtime/pprof` (a dependency links that one already) |
