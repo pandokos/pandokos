@@ -145,6 +145,13 @@ per line, at most `limit` (1 to 10000, default 1000). Keep the `sequence` of the
 nothing is missed and, unlike a webhook, each event is seen once. An `after` older than what retention kept starts
 at the oldest event. `GET /v1/platform-events/export` (`platform_event:read`) is the same over the platform's log.
 
+The export commands of the CLI (`event export`, `platform-event export`, `organization events export`) have no total
+time at the client, and give up when the server sends nothing for 90 seconds (the server's own limit is 15 minutes).
+An export that stalls or is cut exits 1 with `error: the export is incomplete: CAUSE; FILE was not written`
+(`FILE.partial` is removed) or, to standard output, `…; standard output holds a part of it`: discard that part and
+ask again from the same `--after`. `CAUSE` is `the server sent nothing for 1m30s`, `the server closed the stream
+before its end`, or what the connection reported.
+
 ## 5. The request and how to verify it
 
 ```

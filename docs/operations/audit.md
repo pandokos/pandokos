@@ -112,6 +112,20 @@ chain get consecutive numbers in commit order, and a row that is not inserted le
   order of their time and ID. A chain therefore starts at the upgrade as far as proof goes: it shows
   nothing about whether those rows were intact before.
 
+**How long an export may take.** The CLI sets no total time on an export, nor on the export that `audit verify`
+reads: the server's limit of 15 minutes is the bound, and you can interrupt the command. It gives up when the server
+sends nothing for 90 seconds (there is no flag; connecting and the TLS handshake have 10 seconds each). An export
+that stalls or is cut ends with exit 1 and one of these messages:
+
+| The export goes to | Standard error | What is left |
+|---|---|---|
+| `--out FILE` | `error: the export is incomplete: CAUSE; FILE was not written` | nothing: `FILE.partial` is removed, and a file cannot be resumed |
+| standard output | `error: the export is incomplete: CAUSE; standard output holds a part of it` | the part already written: discard it |
+
+`CAUSE` is `the server sent nothing for 1m30s`, `the server closed the stream before its end` (its 15 minutes are
+over, for example), or what the connection reported. An export that the server cannot finish in 15 minutes is taken
+in ranges, with `--from-seq` and `--to-seq`. The same holds for `pandokos organization audit export`.
+
 ## 4. `audit verify`
 
 ```sh
@@ -147,7 +161,11 @@ Output: `verified <n> rows, seq <a>..<b>, head <hash>` and exit 0; or one line p
 | `head_mismatch` | the log ends before the head, or goes past it with rows that do not continue it |
 | `expected_head_mismatch` | the last row is not the head given with `--expect-head` |
 
-A malformed or truncated input is exit 1 with `invalid export: <what>`; a usage error is exit 2.
+A malformed or truncated input is exit 1 with `invalid export: <what>`; a usage error is exit 2. When the export
+read from the server stalls or is cut (section 3), the command prints the breaks found in the rows that arrived, then
+`error: the export is incomplete: CAUSE`, and exits 1: the end of the log was not reached, so it says nothing of the
+head and never says `verified`. A chain that the server cannot send in 15 minutes is verified in ranges: take each
+with `audit export --from-seq N --to-seq M --out FILE` and check it with `audit verify --file FILE`.
 
 ## 5. Withheld details
 
