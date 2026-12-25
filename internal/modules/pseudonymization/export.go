@@ -49,9 +49,10 @@ const (
 )
 
 // writeValues copies the values of the scopes that listScopes gives, a page of them for each request: the server
-// ends a request after a time, so no request is for a whole vault. A large one takes longer than the time that a
-// client gives one request, which counts the reading of the answer: the values are read with a client that has none,
-// and a limit on silence.
+// ends a request after a time, so no request is for a whole vault. A large one may take longer than a limit that
+// the HTTP client sets on one request, which counts the reading of the answer: the values are read with a client
+// that has none, and a limit on silence. A client with a limit on silence of its own keeps it, and the shorter of
+// the two ends the request.
 func writeValues(ctx context.Context, c *adminapi.Client, tenant string, w *tenantexport.File, _ *tenantexport.Manifest, _ tenantexport.Window) error {
 	patient := *c
 	if c.HTTP != nil {

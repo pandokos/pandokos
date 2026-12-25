@@ -211,6 +211,9 @@ func CopyLines(body *adminapi.StreamBody, w *File, opID string) error {
 	r := bufio.NewReaderSize(body.Body, 64<<10)
 	for {
 		line, err := r.ReadBytes('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return fmt.Errorf("tenantexport: %s: the transfer was cut: %w", opID, err)
+		}
 		if len(bytes.TrimSpace(line)) > 0 {
 			if err == io.EOF {
 				return fmt.Errorf("tenantexport: %s: the transfer ended in the middle of a line", opID)
@@ -219,11 +222,8 @@ func CopyLines(body *adminapi.StreamBody, w *File, opID string) error {
 				return fmt.Errorf("tenantexport: %s: %w", opID, werr)
 			}
 		}
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
 		if err != nil {
-			return fmt.Errorf("tenantexport: %s: the transfer was cut: %w", opID, err)
+			return nil
 		}
 	}
 }

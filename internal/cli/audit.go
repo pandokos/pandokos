@@ -396,8 +396,18 @@ func (a *app) verifyStream(r io.Reader, scope string, head *auditchain.Head, exp
 		res.Breaks = append(res.Breaks, pastBreaks(head, extra)...)
 	}
 	if readErr != nil && !errors.Is(readErr, errStop) {
+		var broken *adminapi.BrokenStreamError
+		if errors.As(readErr, &broken) {
+			// The end of the log was not reached: what is said of its head is not a break.
+			res.Breaks = slices.DeleteFunc(res.Breaks, func(b auditchain.Break) bool {
+				return b.Reason == auditchain.ReasonHeadMismatch || b.Reason == auditchain.ReasonExpectedHeadMismatch
+			})
+		}
 		for _, b := range res.Breaks {
 			fmt.Fprintf(a.stdout, "break at seq %d: %s\n", b.Seq, b.Reason)
+		}
+		if broken != nil {
+			return incomplete(readErr, "")
 		}
 		return fmt.Errorf("invalid export: %w", readErr)
 	}

@@ -215,6 +215,15 @@ func isLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// The bounds of the client. Both are above the 60 seconds that the server gives itself to answer a plain call
+// (internal/server/server.go) and to send the next bytes of a stream (adminapi.streamWriteExtend).
+const connectTimeout = 10 * time.Second
+
+var (
+	requestTimeout = 70 * time.Second
+	streamIdle     = 90 * time.Second
+)
+
 // connect builds the client from the connection flags.
 func (a *app) connect() error {
 	if a.output != "text" && a.output != "json" {
@@ -252,11 +261,17 @@ func (a *app) connect() error {
 	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
 		fmt.Fprintln(a.stderr, "warning: the key is sent without TLS")
 	}
+	// No limit of the whole exchange here: it would count the body of a stream, which the server may send for
+	// 15 minutes. The bounds are those of the API client; these two are of a connection.
+	transport := &http.Transport{Proxy: nil, TLSClientConfig: tlsCfg,
+		DialContext: (&net.Dialer{Timeout: connectTimeout}).DialContext, TLSHandshakeTimeout: connectTimeout}
 	a.client = &adminapi.Client{
-		BaseURL:   strings.TrimSuffix(u.String(), "/"),
-		HTTP:      &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{Proxy: nil, TLSClientConfig: tlsCfg}},
-		Key:       key.Reveal, // the one place where the key leaves its type: the Authorization header
-		UserAgent: "pandokos-cli/" + buildinfo.Version,
+		BaseURL:    strings.TrimSuffix(u.String(), "/"),
+		HTTP:       &http.Client{Transport: transport},
+		Timeout:    requestTimeout,
+		StreamIdle: streamIdle,
+		Key:        key.Reveal, // the one place where the key leaves its type: the Authorization header
+		UserAgent:  "pandokos-cli/" + buildinfo.Version,
 		OnResponse: func(r *http.Response) {
 			if strings.Contains(r.Header.Get("X-Pandokos-Warning"), "bootstrap-key-active") && !a.warnedBootstrap {
 				a.warnedBootstrap = true
