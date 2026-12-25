@@ -425,7 +425,7 @@ func tail(p *instance.Process) string {
 	if p == nil {
 		return ""
 	}
-	s := p.Stderr.String()
+	s := p.Stderr.String() + p.Stdout.String()
 	return s[max(0, len(s)-4000):]
 }
 
