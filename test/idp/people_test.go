@@ -196,9 +196,9 @@ func TestKeycloakSignIn(t *testing.T) {
 	if m.PrincipalType != "user" || m.Session == nil || m.Session.Method != "oidc" || m.Name == "" {
 		t.Errorf("getMe: %+v", m)
 	}
-	// The user was provisioned with the role of the group rule, not by hand.
-	if strings.Join(m.Roles, ",") != "platform-admin" {
-		t.Errorf("roles %v, want platform-admin by the group rule", m.Roles)
+	// The user is in both groups and was provisioned with the role of each group rule, not by hand.
+	if strings.Join(m.Roles, ",") != "platform-admin,platform-auditor" {
+		t.Errorf("roles %v, want platform-admin and platform-auditor by the group rules", m.Roles)
 	}
 	// The ID token was checked with PKCE: a start whose verifier the provider does not know fails.
 	start := b.Navigate(t, "/v1/auth/oidc/start")
