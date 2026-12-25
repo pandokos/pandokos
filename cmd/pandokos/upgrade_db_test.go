@@ -118,10 +118,18 @@ func TestUpgradeCommandsGovernanceLines(t *testing.T) {
 	}
 }
 
-// T-1692: a custom role that has the name of the new built-in role connection-user. The migration does not fail
-// on the row; upgrade status names the tenant and the role; upgrade complete fails, records nothing and names them;
+// T-1692: a custom role that has the name of a built-in role added after it, connection-user or
+// pseudonymization-user. The migration does not fail on the row; upgrade status names the tenant and the role; upgrade complete fails, records nothing and names them;
 // the row cannot be updated and can be deleted; after that the upgrade completes.
 func TestUpgradeCommandsCollidingRole(t *testing.T) {
+	t.Parallel()
+	for _, role := range []string{"connection-user", "pseudonymization-user"} {
+		t.Run(role, func(t *testing.T) { testCollidingRole(t, role) })
+	}
+}
+
+func testCollidingRole(t *testing.T, role string) {
+	t.Helper()
 	t.Parallel()
 	tree := instance.Build(t)
 	ms, err := loadMigrations()
@@ -137,7 +145,7 @@ func TestUpgradeCommandsCollidingRole(t *testing.T) {
 	defer cancel()
 	super := d.Super(t)
 	insert := `INSERT INTO pandokos.tenant_role (tenant_id, name, description, permissions) VALUES ($1::uuid, $2, '', '{model:invoke}')`
-	for tid, name := range map[string]string{collide.String(): "connection-user", other.String(): "connection-users"} {
+	for tid, name := range map[string]string{collide.String(): role, other.String(): role + "s"} {
 		if _, err := super.Exec(ctx, insert, tid, name); err != nil {
 			t.Fatal(err)
 		}
@@ -148,7 +156,7 @@ func TestUpgradeCommandsCollidingRole(t *testing.T) {
 		code, out, errs := tree.Run(t, d.Env(t), args...)
 		return code, out + errs
 	}
-	const listed = "  tenant collide: connection-user\n"
+	listed := "  tenant collide: " + role + "\n"
 	code, out := run("upgrade", "status")
 	if code != 0 || !strings.Contains(out, "custom roles with the name of a built-in role: 1\n") || !strings.Contains(out, listed) || strings.Contains(out, "harmless") {
 		t.Errorf("status: %d\n%s", code, out)
@@ -160,11 +168,11 @@ func TestUpgradeCommandsCollidingRole(t *testing.T) {
 	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.upgrade_completed`); n != 0 {
 		t.Errorf("a refused completion recorded %d rows", n)
 	}
-	_, err = super.Exec(ctx, `UPDATE pandokos.tenant_role SET description = 'x' WHERE name = 'connection-user'`)
+	_, err = super.Exec(ctx, `UPDATE pandokos.tenant_role SET description = 'x' WHERE name = $1`, role)
 	if err == nil || !strings.Contains(err.Error(), "tenant_role_name_not_builtin") {
 		t.Errorf("an update of the colliding role: %v", err)
 	}
-	if _, err := super.Exec(ctx, `DELETE FROM pandokos.tenant_role WHERE name = 'connection-user'`); err != nil {
+	if _, err := super.Exec(ctx, `DELETE FROM pandokos.tenant_role WHERE name = $1`, role); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 	code, out = run("upgrade", "complete")
