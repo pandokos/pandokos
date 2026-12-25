@@ -57,10 +57,6 @@ SELECT count(*)::integer AS live FROM pandokos.oidc_login WHERE expires_at > now
 -- name: PurgeOidcLogins :execrows
 DELETE FROM pandokos.oidc_login WHERE expires_at <= now();
 
--- name: TenantIDsByName :many
--- Platform scope: the group rules of the identity provider name tenants.
-SELECT t.name, t.id FROM pandokos.tenant t WHERE t.name = ANY (sqlc.arg(names)::text[]);
-
 -- name: CreateUser :one
 INSERT INTO pandokos.app_user (sign_in, tenant_id, display_name, email)
 VALUES (sqlc.arg(sign_in)::text, sqlc.narg(tenant_id)::uuid, sqlc.arg(display_name)::text, sqlc.arg(email)::text)

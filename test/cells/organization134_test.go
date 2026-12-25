@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixture"
 	"github.com/pandokos/pandokos/test/topology"
@@ -182,7 +182,7 @@ func TestOrganizationMovesBetweenCells(t *testing.T) {
 	p.accept(alpha, beta, gamma)
 	orgID := organizationOf(t, p.Pool, alpha)
 	pin := topology.OrganizationPinEnv(orgID, "silo")
-	p.StartSilo(tenant.ID{}, append(jobEnv, pin...)...)
+	p.StartSilo(organization.ID{}, append(jobEnv, pin...)...)
 	p.SetRoute("old.test", p.Pool)
 	for _, tn := range []*topology.Tenant{alpha, beta} {
 		if code, body := chat(t, p, PoolHost, tn.Key); code != http.StatusOK {

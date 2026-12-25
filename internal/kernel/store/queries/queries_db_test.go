@@ -301,22 +301,6 @@ func TestEveryStatement(t *testing.T) {
 		if looked != ten.ID || missing != "" {
 			t.Errorf("lookup: %q and %q, want %q and an empty string", looked, missing, ten.ID)
 		}
-		// Sprint 8.3: the count of the tenants besides the pinned one, with no tenant and no scope.
-		mark("CellOtherTenants")
-		must("other tenants", gateway.Unscoped(c, func(c context.Context, tx store.Tx) error {
-			own, err := queries.New(tx).CellOtherTenants(c, ten.ID)
-			if err != nil {
-				return err
-			}
-			other, err := queries.New(tx).CellOtherTenants(c, "0194d3c6-9a52-7c3e-8f4b-2d9a5c1e7b60")
-			if err != nil {
-				return err
-			}
-			if other != own+1 {
-				t.Errorf("CellOtherTenants: %d besides the tenant of the fixture and %d besides an ID that is none of them, want one more", own, other)
-			}
-			return nil
-		}))
 		mark("GetKeyPrincipal")
 		must("principal", gateway.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
 			p, err := queries.New(tx).GetKeyPrincipal(c, keyScoped)
@@ -492,8 +476,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 354 {
-			t.Errorf("the generated package has %d statements, want 354: %v", len(names), names)
+		if len(names) != 351 {
+			t.Errorf("the generated package has %d statements, want 351: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {

@@ -204,10 +204,10 @@ func TestAuth(t *testing.T) {
 		accepted("auth.oidc.post_sign_in_path", "PANDOKOS_AUTH_OIDC_POST_SIGN_IN_PATH", on, "/", "/console", "/a/b?c=d")
 		refused("auth.oidc.post_sign_in_path", "PANDOKOS_AUTH_OIDC_POST_SIGN_IN_PATH", on, "console", "//evil.example.test", "/a//b", `/a\b`, "https://evil.example.test/", "/a\nb", "/a\tb")
 		accepted("auth.oidc.group_mappings", "PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS", on,
-			"platform:platform-admin=admins", "platform:platform-admin=cn=admins,ou=x", "tenant:acme:tenant-admin=eng=ops:team")
+			"platform:platform-admin=admins", "platform:platform-admin=cn=admins,ou=x", "platform:platform-admin=eng=ops:team")
 		refused("auth.oidc.group_mappings", "PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS", on,
 			"admins", "platform:platform-admin", "platform:platform-admin=", "platform:inference=x", "platform:tenant-admin=x", "platform:ghost=x",
-			"tenant:acme:platform-admin=x", "tenant:acme:inference=x", "tenant:acme=x", "other:platform-admin=x", "tenant::tenant-admin=x")
+			"tenant:acme:platform-admin=x", "tenant:acme:tenant-admin=x", "tenant:acme=x", "other:platform-admin=x", "platform::x=x")
 		if _, _, err := load(with("PANDOKOS_AUTH_OIDC_AUTO_PROVISION=true")...); !problem(err, "auth.oidc.auto_provision") {
 			t.Errorf("auto_provision without mappings: %v", err)
 		}
@@ -254,11 +254,6 @@ func TestAuth(t *testing.T) {
 		_, ws, err = load(append(oidc, "PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS=platform:platform-admin=admins")...)
 		if err != nil || ws["auth.oidc.group_mappings"] != "" {
 			t.Errorf("the provider with group mappings warned: %v %v", err, ws)
-		}
-		// T-1520: a tenant: target of a group rule is deprecated (it gives roles to federated users only).
-		_, ws, err = load(append(oidc, "PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS=platform:platform-admin=admins,tenant:acme:tenant-admin=acme-admins")...)
-		if err != nil || !strings.Contains(ws["auth.oidc.group_mappings"], "tenant: targets are deprecated") {
-			t.Errorf("a tenant: target of a group rule did not warn: %v %v", err, ws)
 		}
 	})
 

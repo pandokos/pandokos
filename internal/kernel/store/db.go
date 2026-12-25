@@ -139,38 +139,11 @@ func Open(o Options) (*DB, error) {
 	return &DB{pool: pool, role: o.Role, migrations: o.Migrations, onAhead: o.OnSchemaAhead, pin: o.Pin, onPinRefusal: o.OnPinRefusal}, nil
 }
 
-// Pin returns the pin of the pool: the one it was opened with, or the one ResolvePin made of it.
+// Pin returns the pin of the pool, the one it was opened with.
 func (db *DB) Pin() tenant.Pin { return db.pin }
 
-// ResolvePin turns the pin of v0.4 into the pin of the organization of its tenant when the database knows one; any
-// other pin, and a tenant that has no organization here, is left as it is. It runs once, before the pool serves
-// anything: it is not safe beside requests.
-func (db *DB) ResolvePin(ctx context.Context) error {
-	if db.pin.Kind() != tenant.PinTenant {
-		return nil
-	}
-	var text string
-	err := db.Unscoped(ctx, func(ctx context.Context, tx Tx) error {
-		var err error
-		text, err = queries.New(tx).CellOrganizationOf(ctx, db.pin.ID().String())
-		return err
-	})
-	if err != nil {
-		return fmt.Errorf("store: resolve the pin: %w", err)
-	}
-	if text == "" {
-		return nil
-	}
-	id, err := organization.ParseID(text)
-	if err != nil {
-		return errors.New("store: resolve the pin: the database answered with an invalid organization")
-	}
-	db.pin = tenant.PinToOrganization(id)
-	return nil
-}
-
-// PinAllowsTenant reports whether the pin of the pool lets the tenant id through. A pool cell and a tenant pin
-// answer from the pin; an organization pin asks the database once for each tenant and remembers the answers
+// PinAllowsTenant reports whether the pin of the pool lets the tenant id through. A pool cell answers from the
+// pin; an organization pin asks the database once for each tenant and remembers the answers
 // yes. An error is a question that could not be answered, never a refusal.
 func (db *DB) PinAllowsTenant(ctx context.Context, id tenant.ID) (bool, error) {
 	return db.PinAllowsTenantFor(ctx, db.pin, id)

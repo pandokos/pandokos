@@ -23,8 +23,8 @@ func openPinned(t *testing.T, d *dbtest.Database, role store.Role, pin tenant.Pi
 }
 
 // TestPinnedTransactions is T-1286: on a pinned cell WithTenant, ActInTenant, Provision's bind and InTenant
-// return ErrTenantNotPinned for another tenant before a connection is taken or a statement is sent, and pass
-// for the pinned one; Platform and Unscoped are not tenants and pass.
+// return ErrTenantNotPinned for another tenant before the caller's function runs, and pass for a tenant of the
+// pinned organization; Platform and Unscoped are not tenants and pass.
 func TestPinnedTransactions(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
@@ -34,10 +34,9 @@ func TestPinnedTransactions(t *testing.T) {
 	refused := func(g string) { mu.Lock(); guards = append(guards, g); mu.Unlock() }
 	refusals := func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), guards...) }
 	reset := func() { mu.Lock(); guards = nil; mu.Unlock() }
-	pin := tenant.PinTo(a)
+	pin := tenant.PinToOrganization(d.OrganizationOf(t, a))
 
-	// A context that is already cancelled: a transaction that takes a connection or sends a statement fails
-	// with the context's error. A refusal by the pin comes first, so it is what the caller gets.
+	// A context that is already cancelled: nothing runs, whatever the pin says of the tenant.
 	dead, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -54,8 +53,8 @@ func TestPinnedTransactions(t *testing.T) {
 			if g := refusals(); len(g) != 1 || g[0] != "store" {
 				t.Errorf("OnPinRefusal calls: %v, want one with guard store", g)
 			}
-			if err := db.WithTenant(dead, b, func(context.Context, store.Tx) error { return nil }); !errors.Is(err, store.ErrTenantNotPinned) {
-				t.Errorf("with a dead context the pin must answer first, got %v (a connection was taken or a statement sent)", err)
+			if err := db.WithTenant(dead, b, func(context.Context, store.Tx) error { called = true; return nil }); err == nil || called {
+				t.Errorf("another tenant with a dead context: %v, called %v", err, called)
 			}
 			if err := db.WithTenant(dead, a, func(context.Context, store.Tx) error { return nil }); errors.Is(err, store.ErrTenantNotPinned) || err == nil {
 				t.Errorf("the pinned tenant with a dead context: %v, want the context's error", err)
@@ -92,8 +91,8 @@ func TestPinnedTransactions(t *testing.T) {
 		if g := refusals(); len(g) != 1 || g[0] != "store" {
 			t.Errorf("OnPinRefusal calls: %v", g)
 		}
-		if err := db.ActInTenant(dead, b, func(context.Context, store.Tx) error { return nil }); !errors.Is(err, store.ErrTenantNotPinned) {
-			t.Errorf("dead context: %v", err)
+		if err := db.ActInTenant(dead, b, func(context.Context, store.Tx) error { called = true; return nil }); err == nil || called {
+			t.Errorf("dead context: %v, called %v", err, called)
 		}
 		if err := db.ActInTenant(ctx(t), a, func(c context.Context, tx store.Tx) error {
 			if n := scalarInt(c, t, tx, "SELECT count(*) FROM pandokos.service_account"); n != 2 {

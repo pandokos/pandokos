@@ -60,15 +60,15 @@ func stringLiterals(t *testing.T, dirs ...string) map[string][]string {
 	return out
 }
 
-// TestCellsGuide is T-R117 (sprint 8.3): the cells guide names the two keys and their environment variables, the four
+// TestCellsGuide is T-R117 (sprint 8.3): the cells guide names the key of the cell name and its environment variable, the four
 // places of the pin and what a caller sees at each, the three log lines, the two metrics and the job, and each of
 // those is a string the code has: a guide that names a line, a metric or a reason the code does not have is wrong.
 func TestCellsGuide(t *testing.T) {
 	guide := read(t, cellsGuide)
 	literals := stringLiterals(t, "internal", "cmd")
 	for _, c := range []struct{ what, name string }{
-		{"key", "tenancy.pinned_tenant"}, {"key", "tenancy.cell_name"},
-		{"environment variable", "PANDOKOS_TENANCY_PINNED_TENANT"}, {"environment variable", "PANDOKOS_TENANCY_CELL_NAME"},
+		{"key", "tenancy.cell_name"},
+		{"environment variable", "PANDOKOS_TENANCY_CELL_NAME"},
 		{"log line", "cell tier"}, {"log line", "pinned cell holds other tenants"}, {"log line", "tenant refused by the cell pin"},
 		{"metric", "pandokos.cell.refusals"}, {"metric", "pandokos.cell.other_tenants"},
 		{"job", "cell-pin-check"}, {"reason", "tenant_not_pinned"}, {"error code", "cell_pinned"},
@@ -88,7 +88,7 @@ func TestCellsGuide(t *testing.T) {
 			// The variable is the key in capitals, with underscores, under the prefix.
 			key := strings.ToLower(strings.TrimPrefix(c.name, "PANDOKOS_"))
 			found := false
-			for _, k := range []string{"tenancy.pinned_tenant", "tenancy.cell_name"} {
+			for _, k := range []string{"tenancy.cell_name"} {
 				found = found || "pandokos_"+strings.ReplaceAll(k, ".", "_") == "pandokos_"+key
 			}
 			if !found {

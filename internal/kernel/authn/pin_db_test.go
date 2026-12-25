@@ -15,7 +15,7 @@ import (
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// TestPinRefusesOtherTenant is T-1288: on a cell pinned to A, a key, a token (of an issuer of
+// TestPinRefusesOtherTenant is T-1288: on a cell pinned to the organization of A, a key, a token (of an issuer of
 // its organization) of tenant B are refused as tenant_not_pinned with no tenant, so that
 // nothing is written in B's audit log; the store's own guard is never reached (it would be a 500); the
 // refusal is counted (M76, guard authn). A's own credentials, and a platform key, pass.
@@ -26,7 +26,7 @@ func TestPinRefusesOtherTenant(t *testing.T) {
 
 	var mu sync.Mutex
 	var authnRefusals, storeRefusals []string
-	pin := tenant.PinTo(a.tenant)
+	pin := tenant.PinToOrganization(d.OrganizationOf(t, a.tenant))
 	var err error
 	db := d.OpenPinned(t, store.RoleGateway, pin, func(g string) { mu.Lock(); storeRefusals = append(storeRefusals, g); mu.Unlock() })
 

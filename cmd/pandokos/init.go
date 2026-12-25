@@ -115,10 +115,6 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer, envir
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
-	if err := db.ResolvePin(sigCtx); err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
-		return 1
-	}
 
 	opts := admin.BootstrapOptions{TTL: *ttl, Description: *description, Recover: *recoverKey}
 	if adminGiven {

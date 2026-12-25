@@ -167,7 +167,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `target` | string | What a purge round was purging. |
 | `tenant_issuers` | integer | Issuers of tenants: mirrored or converted by a pass, or left in the model of v0.4. |
 | `tenants` | integer | Tenants whose conversion of identity raised and was rolled back in a pass; for `pseudonymization retention applied`, tenants a pass removed entries of. |
-| `tier` | string | The tier of the cell: `silo` when it is pinned to one organization (or, through `tenancy.pinned_tenant`, to the organization of one tenant), `pool` otherwise. |
+| `tier` | string | The tier of the cell: `silo` when it is pinned to one organization, `pool` otherwise. |
 | `time` | string | The time of the line, UTC, RFC 3339. |
 | `time_zone` | string | The time zone of the limits. |
 | `tls` | boolean | Whether the listener serves TLS, or the connection to the counter store uses it. |
@@ -291,9 +291,9 @@ The authorization refused a request to give a role or permission that the caller
 ### `group rule skipped`
 
 Level: warn
-Fields: `rule`
+Fields: `request_id`, `rule`
 
-A group-to-role rule of a token issuer or of the identity provider did not apply and was skipped; `rule` is its position in the list. Fix the rule in the configuration of the issuer.
+A group-to-role rule of an organization's sign-in provider did not apply at a sign-in and was skipped; `rule` is its position in the list. Fix the rules of the provider.
 
 ### `idempotency response not stored`
 
@@ -429,7 +429,7 @@ One run of the job `cell-pin-check` could not count the tenants of the database 
 Level: info
 Fields: `tier`, `cell`, `organization`
 
-Written once at start by every process, after the schema check: `silo` when `tenancy.pinned_organization` or `tenancy.pinned_tenant` is set, `pool` when neither is; `cell` is `tenancy.cell_name`, empty when none is set; `organization` is the organization the cell is pinned to, and is absent for a pool cell and for a tenant that has no organization. Needs no action; it lets an operator see which tier a process thinks it is.
+Written once at start by every process, after the schema check: `silo` when `tenancy.pinned_organization` is set, `pool` when it is not; `cell` is `tenancy.cell_name`, empty when none is set; `organization` is the organization the cell is pinned to, and is absent for a pool cell. Needs no action; it lets an operator see which tier a process thinks it is.
 
 ### `client certificates requested`
 
@@ -443,20 +443,7 @@ Written once at start by a process with the gateway role when `listeners.inferen
 Level: error
 Fields: `other_tenants`
 
-A cell pinned to one organization, or to one tenant, found in its database tenants or organizations outside the pin, in any state (the kept records of a deleted tenant included): `other_tenants` is how many. At start the process exits with code 1 before it listens; while it runs the line is written at each run of the job `cell-pin-check` (every 60 seconds) and `/readyz` answers 503 until the count is zero again. The tenant is refused anyway by the pin; the line says that the cell is not a silo any more. Find out how another tenant reached this database (a restored backup of a pool, an import into the wrong cell) and remove it or unpin the cell; the line never names the tenant.
-
-### `pinned tenant has no organization in this database`
-
-Level: warn
-
-Written once at start, after the line about `tenancy.pinned_tenant`, when the tenant the cell is pinned to belongs to no organization in the database. The pin stays the pin of v0.4: that tenant and no other. Put the tenant in an organization and pin the cell to the organization with `tenancy.pinned_organization`.
-
-### `tenancy.pinned_tenant is deprecated: set tenancy.pinned_organization`
-
-Level: warn
-Fields: `organization`
-
-Written once at start by every process of a cell configured with `tenancy.pinned_tenant`; `config check` prints the same line. `organization` is the organization the tenant belongs to, which is the one the cell now serves; it is absent when the tenant has none. Set `tenancy.pinned_organization` to it and remove `tenancy.pinned_tenant`; setting both is refused.
+A cell pinned to one organization found in its database tenants or organizations outside the pin, in any state (the kept records of a deleted tenant included): `other_tenants` is how many. At start the process exits with code 1 before it listens; while it runs the line is written at each run of the job `cell-pin-check` (every 60 seconds) and `/readyz` answers 503 until the count is zero again. The tenant is refused anyway by the pin; the line says that the cell is not a silo any more. Find out how another tenant reached this database (a restored backup of a pool, an import into the wrong cell) and remove it or unpin the cell; the line never names the tenant.
 
 ### `tenant refused by the cell pin`
 

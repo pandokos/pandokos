@@ -114,7 +114,7 @@ var (
 	errSupportDisabled = errors.New("admin: support actions are disabled")
 	errRoleInUse       = errors.New("admin: the role is in use")
 
-	// errCellPinned is the creation, on a pinned cell, of an organization, or of a tenant on a cell pinned to a tenant (sprint 8.3, 13.4).
+	// errCellPinned is the creation of an organization on a pinned cell (sprint 8.3, 13.4).
 	errCellPinned = errors.New("admin: this cell is pinned")
 
 	// The errors of the hook for sessions (sprint 4.2, sections 5.3 and 5.7).

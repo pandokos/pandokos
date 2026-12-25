@@ -342,17 +342,7 @@ func TestOidcExit(t *testing.T) {
 	if code, out, errs := runBinary(t, env, "init", "--key-out", boot); code != 0 {
 		t.Fatalf("init: %d %s %s", code, out, errs)
 	}
-	// The tenant that the rule names exists before the process starts.
-	tenantID := ""
-	{
-		tmp := startBinary(t, opts{level: "info", db: d, noMigrate: true})
-		out := tmp.createTenant(t, boot, "acme")
-		tenantID = reID.FindStringSubmatch(out)[1]
-		if code := tmp.stop(t); code != 0 {
-			t.Fatalf("exit %d", code)
-		}
-	}
-	p := startOIDC(t, d, idp, opts{}, "PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS=tenant:acme:tenant-admin=eng", "PANDOKOS_AUTH_OIDC_AUTO_PROVISION=true")
+	p := startOIDC(t, d, idp, opts{}, "PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS=platform:platform-admin=eng", "PANDOKOS_AUTH_OIDC_AUTO_PROVISION=true")
 
 	idp.SignInAs("ada")
 	b := p.browser()
@@ -361,12 +351,12 @@ func TestOidcExit(t *testing.T) {
 		t.Fatalf("the sign-in ended with %d %q", end.Status, end.Location)
 	}
 	me := get[adminapi.Me](t, b.Do(t, "GET", "/v1/me", nil, nil), 200)
-	if len(me.Memberships) != 1 || me.Memberships[0].Tenant.ID != tenantID || strings.Join(me.Memberships[0].Roles, ",") != "tenant-admin" {
-		t.Fatalf("the member of the group rule: %+v", me)
+	if strings.Join(me.Roles, ",") != "platform-admin" || len(me.Memberships) != 0 {
+		t.Fatalf("the user of the group rule: %+v", me)
 	}
-	// The member administers its tenant.
-	if r := b.Do(t, "POST", "/v1/tenants/"+tenantID+"/service-accounts", map[string]any{"name": "by-ada", "roles": []string{"inference"}}, nil); r.Status != 201 {
-		t.Errorf("the member administers its tenant: %d %s", r.Status, r.Body)
+	// The user acts with the platform role.
+	if r := b.Do(t, "POST", "/v1/organizations", map[string]any{"name": "by-ada", "max_tenants": 1}, nil); r.Status != 201 {
+		t.Errorf("the platform administrator creates an organization: %d %s", r.Status, r.Body)
 	}
 	// A person with no mapped group is not made a user.
 	idp.SignInAs("grace")

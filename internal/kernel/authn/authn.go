@@ -215,7 +215,7 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 		acct queries.GetOrganizationAccountPrincipalRow
 		org  queries.PandokosOrganization
 	)
-	if allowed, decided := a.pin.AllowsOrganization(oid); decided && !allowed {
+	if !a.pin.AllowsOrganization(oid) {
 		return authz.Principal{}, a.notPinned()
 	}
 	err = a.db.WithOrganization(ctx, oid, func(ctx context.Context, tx store.Tx) error {

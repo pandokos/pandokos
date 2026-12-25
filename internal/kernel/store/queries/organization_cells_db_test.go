@@ -27,13 +27,6 @@ func organizationCellStatements(c context.Context, t *testing.T, d *dbtest.Datab
 
 	if err := gateway.Unscoped(c, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		mark("CellOrganizationOf")
-		if got, err := q.CellOrganizationOf(c, linked.String()); err != nil || got != org.String() {
-			t.Errorf("CellOrganizationOf: %q %v, want %s", got, err, org)
-		}
-		if got, err := q.CellOrganizationOf(c, loose.String()); err != nil || got != "" {
-			t.Errorf("CellOrganizationOf of a tenant without organization: %q %v, want an empty string", got, err)
-		}
 		mark("CellOrganizationHolds")
 		if got, err := q.CellOrganizationHolds(c, queries.CellOrganizationHoldsParams{Organization: org.String(), Tenant: linked.String()}); err != nil || !got {
 			t.Errorf("CellOrganizationHolds: %v %v, want true", got, err)

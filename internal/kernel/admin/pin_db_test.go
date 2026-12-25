@@ -13,7 +13,7 @@ import (
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
-// TestPinnedCellAdministration is T-1289: on a cell pinned to A, the routes of another tenant are 404 for
+// TestPinnedCellAdministration is T-1289: on a cell pinned to the organization of A, the routes of another tenant are 404 for
 // a platform key, a tenant key and a support action, exactly as for a tenant that does not exist;
 // createOrganization is 409 cell_pinned; the pinned tenant's routes work.
 func TestPinnedCellAdministration(t *testing.T) {
@@ -22,7 +22,9 @@ func TestPinnedCellAdministration(t *testing.T) {
 	base := apitest.New(t)
 	plat := base.PlatformKey()
 	a, ka := base.Tenant(t, "pin-a")
-	b, kb := base.Tenant(t, "pin-b")
+	elsewhere := base.Organization(t, "pin-elsewhere", 5)
+	bID, kb := elsewhere.Tenant(t, "pin-b")
+	b := struct{ ID string }{bID}
 	actionB := apitest.OpenSupport(t, base.PlatformCaller(), b.ID, authz.MemberRead, authz.RoleRead)
 	if actionB == "" {
 		t.Fatal("no support action")
@@ -30,12 +32,12 @@ func TestPinnedCellAdministration(t *testing.T) {
 
 	var mu sync.Mutex
 	var guards []string
-	id, err := tenant.ParseID(a.ID)
+	aID, err := tenant.ParseID(a.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	api := apitest.NewOn(t, base.DB, apitest.WithBase(func(o *admin.BaseOptions) {
-		o.Pin = tenant.PinTo(id)
+		o.Pin = tenant.PinToOrganization(base.DB.OrganizationOf(t, aID))
 		o.OnPinRefusal = func(g string) { mu.Lock(); guards = append(guards, g); mu.Unlock() }
 	}))
 	missing := "0192f0f0-0000-7000-8000-0000000000ff"

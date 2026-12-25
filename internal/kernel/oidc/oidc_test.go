@@ -16,7 +16,6 @@ import (
 	"net/url"
 	"os"
 	"reflect"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -681,49 +680,44 @@ func FuzzGroups(f *testing.F) {
 func TestRules(t *testing.T) {
 	rules, err := oidc.ParseRules([]string{
 		"platform:platform-admin=cn=admins,ou=x",
-		"tenant:acme:tenant-admin=eng=ops:team",
-		"tenant:acme:tenant-admin=other",
-		"tenant:globex:tenant-admin=eng=ops:team",
+		"platform:platform-auditor=eng=ops:team",
+		"platform:platform-auditor=other",
+		"platform:platform-admin=eng=ops:team",
 	})
 	if err != nil {
 		t.Fatalf("ParseRules: %v", err)
 	}
 	want := []oidc.Rule{
-		{Platform: true, Role: "platform-admin", Group: "cn=admins,ou=x"},
-		{Tenant: "acme", Role: "tenant-admin", Group: "eng=ops:team"},
-		{Tenant: "acme", Role: "tenant-admin", Group: "other"},
-		{Tenant: "globex", Role: "tenant-admin", Group: "eng=ops:team"},
+		{Role: "platform-admin", Group: "cn=admins,ou=x"},
+		{Role: "platform-auditor", Group: "eng=ops:team"},
+		{Role: "platform-auditor", Group: "other"},
+		{Role: "platform-admin", Group: "eng=ops:team"},
 	}
 	if !reflect.DeepEqual(rules, want) {
 		t.Errorf("rules %+v", rules)
 	}
 	for _, bad := range []string{
 		"", "platform-admin", "platform:platform-admin", "platform:platform-admin=", "platform:=x", "platform:a:b=x",
-		"tenant:acme=x", "tenant:acme:=x", "tenant::tenant-admin=x", "tenant:acme:a:b=x", "other:platform-admin=x", "=x", ":=x",
+		"tenant:acme:tenant-admin=x", "tenant:acme=x", "other:platform-admin=x", "=x", ":=x",
 	} {
 		if _, err := oidc.ParseRules([]string{bad}); err == nil {
 			t.Errorf("ParseRules(%q): accepted", bad)
 		}
 	}
 
-	platform, tenants := oidc.Grants(rules, []string{"cn=admins,ou=x", "eng=ops:team", "unrelated"})
-	if !reflect.DeepEqual(platform, []string{"platform-admin"}) {
+	platform := oidc.Grants(rules, []string{"cn=admins,ou=x", "eng=ops:team", "unrelated"})
+	if !reflect.DeepEqual(platform, []string{"platform-admin", "platform-auditor"}) {
 		t.Errorf("platform roles %v", platform)
 	}
-	wantTenants := map[string][]string{"acme": {"tenant-admin"}, "globex": {"tenant-admin"}}
-	if !reflect.DeepEqual(tenants, wantTenants) {
-		t.Errorf("tenant roles %v", tenants)
-	}
 	// A role given twice by two groups is given once; the groups are compared exactly.
-	platform, tenants = oidc.Grants(rules, []string{"eng=ops:team", "other", "ENG=OPS:TEAM", "eng=ops:team "})
-	sort.Strings(platform)
-	if len(platform) != 0 || !reflect.DeepEqual(tenants["acme"], []string{"tenant-admin"}) || len(tenants["globex"]) != 1 {
-		t.Errorf("platform %v tenants %v", platform, tenants)
+	platform = oidc.Grants(rules, []string{"eng=ops:team", "other", "ENG=OPS:TEAM", "eng=ops:team "})
+	if !reflect.DeepEqual(platform, []string{"platform-auditor", "platform-admin"}) {
+		t.Errorf("platform roles %v", platform)
 	}
-	if p, tn := oidc.Grants(rules, nil); len(p) != 0 || len(tn) != 0 {
-		t.Errorf("no groups: %v %v", p, tn)
+	if p := oidc.Grants(rules, nil); len(p) != 0 {
+		t.Errorf("no groups: %v", p)
 	}
-	if p, tn := oidc.Grants(nil, []string{"a"}); len(p) != 0 || len(tn) != 0 {
-		t.Errorf("no rules: %v %v", p, tn)
+	if p := oidc.Grants(nil, []string{"a"}); len(p) != 0 {
+		t.Errorf("no rules: %v", p)
 	}
 }

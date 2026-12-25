@@ -770,31 +770,25 @@ func TestBindOrganizationTenantForeign(t *testing.T) {
 	}
 }
 
-// TestOrganizationOnPinnedCell is the store's half of T-1459: on a cell pinned to a tenant WithOrganization serves
-// the organization of that tenant and refuses any other with ErrTenantNotPinned, before a statement is sent; an
-// organization of a tenant that is not linked is refused too (a pinned tenant without organization has none to serve).
+// TestOrganizationOnPinnedCell is the store's half of T-1459: on a cell pinned to an organization WithOrganization
+// serves it and refuses any other with ErrTenantNotPinned, before a transaction opens.
 func TestOrganizationOnPinnedCell(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
 	mine, other := dbtest.NewOrganization(t, d), dbtest.NewOrganization(t, d)
-	pinned := d.SeedOrganizationTenant(t, mine, "pin-mine")
 	var refusals []string
-	db := openPinned(t, d, store.RoleAdmin, tenant.PinTo(pinned), func(g string) { refusals = append(refusals, g) })
+	db := openPinned(t, d, store.RoleAdmin, tenant.PinToOrganization(mine), func(g string) { refusals = append(refusals, g) })
 	run := func(org organization.ID) (called bool, err error) {
 		err = db.WithOrganization(ctx(t), org, func(context.Context, store.Tx) error { called = true; return nil })
 		return called, err
 	}
 	if called, err := run(mine); err != nil || !called {
-		t.Errorf("the organization of the pinned tenant: called %v, %v", called, err)
+		t.Errorf("the pinned organization: called %v, %v", called, err)
 	}
 	if called, err := run(other); !errors.Is(err, store.ErrTenantNotPinned) || called {
 		t.Errorf("another organization: called %v, %v", called, err)
 	}
 	if len(refusals) != 1 || refusals[0] != "store" {
 		t.Errorf("OnPinRefusal calls: %v, want one with the guard store", refusals)
-	}
-	loose := openPinned(t, d, store.RoleAdmin, tenant.PinTo(d.SeedTenantBare(t, "pin-unlinked")), nil)
-	if err := loose.WithOrganization(ctx(t), mine, func(context.Context, store.Tx) error { return nil }); !errors.Is(err, store.ErrTenantNotPinned) {
-		t.Errorf("a pinned tenant without organization: %v", err)
 	}
 }

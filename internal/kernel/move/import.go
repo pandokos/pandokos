@@ -398,20 +398,10 @@ func (p *Preflight) cell() error {
 	return nil
 }
 
-// pin refuses a cell pinned to another organization, or to a tenant that is not one of the bundle's.
+// pin refuses a cell pinned to another organization.
 func (p *Preflight) pin(pin tenant.Pin) {
-	switch pin.Kind() {
-	case tenant.PinOrganization:
-		if pin.Organization() != p.org {
-			p.refuse("the cell is pinned to another organization")
-		}
-	case tenant.PinTenant:
-		for _, t := range p.m.Tenants {
-			if t.TenantID == pin.ID().String() {
-				return
-			}
-		}
-		p.refuse("the cell is pinned to a tenant that is not one of the organization's")
+	if pin.Kind() == tenant.PinOrganization && pin.Organization() != p.org {
+		p.refuse("the cell is pinned to another organization")
 	}
 }
 

@@ -187,15 +187,6 @@ func peopleStatements(c context.Context, t *testing.T, admin *store.DB, tid tena
 			t.Errorf("GetUser with a role: %+v %v", g, err)
 		}
 
-		// The tenants by name, for the group rules.
-		mark("TenantIDsByName")
-		if ts, err := q.TenantIDsByName(c, []string{"no-such-tenant"}); err != nil || len(ts) != 0 {
-			t.Errorf("TenantIDsByName of a missing name: %+v %v", ts, err)
-		}
-		if ts, err := q.TenantIDsByName(c, []string{}); err != nil || len(ts) != 0 {
-			t.Errorf("TenantIDsByName of no name: %+v %v", ts, err)
-		}
-
 		// Sign-in throttling.
 		k1, k2 := hash("account:"+username), hash("source:192.0.2.0/24")
 		mark("CountFailure")
@@ -446,9 +437,6 @@ func peopleStatements(c context.Context, t *testing.T, admin *store.DB, tid tena
 		}
 		if ts, err := q.UserTenants(c, federatedUser); err != nil || len(ts) != 0 {
 			t.Errorf("UserTenants of a user without membership: %v %v", ts, err)
-		}
-		if ts, err := q.TenantIDsByName(c, []string{"x"}); err != nil || len(ts) > 1 {
-			t.Errorf("TenantIDsByName: %+v %v", ts, err)
 		}
 		return nil
 	}))

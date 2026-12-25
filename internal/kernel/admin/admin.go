@@ -437,7 +437,7 @@ func (s *server) pinnedAway(ctx context.Context, params map[string]string) (bool
 		away = !ok
 	}
 	if id, err := organization.ParseID(params["organization"]); err == nil {
-		if ok, decided := s.pin.AllowsOrganization(id); decided && !ok {
+		if !s.pin.AllowsOrganization(id) {
 			away = true
 		}
 	}
@@ -466,9 +466,9 @@ func (s *server) decide(ctx context.Context, p authz.Principal, op *adminapi.Ope
 	}
 	switch authz.Decide(p, op.Permission, target) {
 	case authz.Allow:
-		if s.pin.Pinned() && (op.ID == "createOrganization" || op.ID == "createOrganizationTenant" && s.pin.Kind() != tenant.PinOrganization) {
-			// The pin comes before the validation of the body: a silo creates no organization, and a cell pinned
-			// to a tenant no tenant, whatever is asked.
+		if s.pin.Pinned() && op.ID == "createOrganization" {
+			// The pin comes before the validation of the body: a silo creates no organization, whatever is
+			// asked.
 			if s.onPinRefusal != nil {
 				s.onPinRefusal("create")
 			}
@@ -858,31 +858,13 @@ func retryAfter(d time.Duration) int {
 // roleNameFormat is the format of a role name (the RoleName schema of the API).
 var roleNameFormat = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
-// ruleRole says what a group rule's role is: a built-in role that a person can hold in the scope of
-// the rule (ok, not custom), a name that only a tenant's database can vouch for (ok, custom) or
-// neither. A custom role is known to the database, not to the configuration, so for a tenant target
-// only the format is checked here.
-func ruleRole(r oidc.Rule) (ok, custom bool) {
-	scope := authz.ScopeTenant
-	if r.Platform {
-		scope = authz.ScopePlatform
+// ruleRole says whether a group rule that names a tenant may give the role: a built-in role that a person can hold in
+// a tenant, or a name that only the tenant's database can vouch for.
+func ruleRole(role string) bool {
+	if def, found := authz.RoleByName(role); found {
+		return def.Scope == authz.ScopeTenant && def.Members
 	}
-	if def, found := authz.RoleByName(r.Role); found {
-		return def.Scope == scope && def.Members, false
-	}
-	return !r.Platform && roleNameFormat.MatchString(r.Role), true
-}
-
-// customRolesOf reads the state of the custom roles of the tenant that have one of the names, by
-// name, in the tenant's session.
-func customRolesOf(ctx context.Context, db *store.DB, tid tenant.ID, names []string) (map[string]string, error) {
-	var out map[string]string
-	err := db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
-		var err error
-		out, err = lockCustomRoles(ctx, queries.New(tx), names)
-		return err
-	})
-	return out, err
+	return roleNameFormat.MatchString(role)
 }
 
 // lockCustomRoles reads, FOR SHARE, the state of the custom roles of the session's tenant that have
@@ -902,75 +884,12 @@ func lockCustomRoles(ctx context.Context, q *queries.Queries, names []string) (m
 	return out, nil
 }
 
-// checkGroupRules refuses at start a group rule that names a role that a user cannot hold in its scope
-// or a tenant that does not exist (section 5.9). An installation without any tenant cannot name one
-// yet, so nothing is refused there; a tenant created later is found at each sign-in. A rule that names
-// a custom role that its tenant does not have is not refused: a tenant that deletes a role would stop
-// the installation. It is skipped, as at sign-in, with a warning that gives its position only.
+// checkGroupRules refuses at start a group rule that names a role that a user cannot hold: a group rule gives
+// platform roles only.
 func checkGroupRules(o Options) error {
-	var names []string
 	for i, r := range o.Auth.GroupRules {
-		if ok, _ := ruleRole(r); !ok {
+		if def, found := authz.RoleByName(r.Role); !found || def.Scope != authz.ScopePlatform || !def.Members {
 			return fmt.Errorf("admin: group rule %d names a role that a user cannot hold in that scope", i+1)
-		}
-		if !r.Platform {
-			names = append(names, r.Tenant)
-		}
-	}
-	if len(names) == 0 {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	var rows []queries.TenantIDsByNameRow
-	var existing []queries.PandokosTenant
-	err := o.Base.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-		var err error
-		if rows, err = queries.New(tx).TenantIDsByName(ctx, names); err != nil {
-			return err
-		}
-		existing, err = queries.New(tx).ListTenants(ctx, queries.ListTenantsParams{Sort: "created_at", AfterID: "00000000-0000-0000-0000-000000000000", PageSize: 1})
-		return err
-	})
-	if err != nil {
-		return fmt.Errorf("admin: group rules: tenants cannot be read: %w", err)
-	}
-	if len(existing) == 0 {
-		return nil // a new installation: its tenants are made through this very API, and the rules are skipped until they exist
-	}
-	found := map[string]string{}
-	for _, r := range rows {
-		found[r.Name] = r.ID
-	}
-	customOf := map[string][]string{}
-	for i, r := range o.Auth.GroupRules {
-		if r.Platform {
-			continue
-		}
-		if _, ok := found[r.Tenant]; !ok {
-			return fmt.Errorf("admin: group rule %d names a tenant that does not exist", i+1)
-		}
-		if _, custom := ruleRole(r); custom {
-			customOf[r.Tenant] = append(customOf[r.Tenant], r.Role)
-		}
-	}
-	for i, r := range o.Auth.GroupRules {
-		if r.Platform {
-			continue
-		}
-		if _, custom := ruleRole(r); !custom {
-			continue
-		}
-		tid, err := tenant.ParseID(found[r.Tenant])
-		if err != nil {
-			return fmt.Errorf("admin: group rules: %w", err)
-		}
-		have, err := customRolesOf(ctx, o.Base.db, tid, customOf[r.Tenant])
-		if err != nil {
-			return fmt.Errorf("admin: group rules: custom roles cannot be read: %w", err)
-		}
-		if _, ok := have[r.Role]; !ok {
-			ruleSkipped(o.Base.log, i+1, "")
 		}
 	}
 	return nil

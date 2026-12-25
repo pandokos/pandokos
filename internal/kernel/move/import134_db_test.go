@@ -155,7 +155,6 @@ func TestOrganizationImportPreflight(t *testing.T) {
 			dst.w.DB.SuperExecReplica(t, "the user", `INSERT INTO pandokos.app_user (id, sign_in) VALUES ($1::uuid, 'local')`, org.User.ID)
 		}},
 		{name: "a pin on another organization", want: "pinned", rewrap: true, complete: true, pin: tenant.PinToOrganization(organization.ID{9, 9, 9})},
-		{name: "a pin on a tenant that is not one of the bundle's", want: "pinned", rewrap: true, complete: true, pin: tenant.PinTo(tenant.ID{9, 9, 9})},
 		{name: "another ledger", want: "schema differs", rewrap: true, complete: true, setup: func(t *testing.T, _ *cell, dir string) {
 			m, _, err := move.ReadManifest(dir)
 			if err != nil {
