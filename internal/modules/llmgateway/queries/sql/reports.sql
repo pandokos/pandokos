@@ -73,6 +73,15 @@ WITH w0 AS (
      WHERE date_bin('1 hour', b, '2000-01-01 00:00:00+00') <> b
        AND date_bin('1 hour', b, '2000-01-01 00:00:00+00') >= w.lo
        AND date_bin('1 hour', b, '2000-01-01 00:00:00+00') < w.hi
+), stretch AS MATERIALIZED (
+    -- What is read from the ledger by the time of start: the time before the first whole hour, the
+    -- time after the last one and, for what was recorded before the watermark, each whole hour that
+    -- a boundary cuts, which the rollup cannot split. Materialized, so that the end of an hour is a
+    -- value in the search: under row-level security a sum in the condition is not used with the
+    -- index.
+    SELECT w.f AS first, w.lo AS after, false AS cut_hour FROM w
+    UNION ALL SELECT w.hi, w.t, false FROM w
+    UNION ALL SELECT hour, hour + interval '1 hour', true FROM d, unnest(d.dirty) AS hour
 ), parts AS (
     SELECT r.hour AS at, r.provider, r.model, r.model_id, r.principal_kind, r.principal_id, r.key_id, r.currency,
            r.price_source, r.outcome, r.requests, r.input_tokens, r.output_tokens, r.cache_read_tokens,
@@ -88,11 +97,28 @@ WITH w0 AS (
            COALESCE(u.cache_write_tokens, 0), COALESCE(u.reasoning_tokens, 0), COALESCE(u.estimated_input_tokens, 0),
            COALESCE(u.estimated_output_tokens, 0), COALESCE(u.cost, 0), (u.cost IS NOT NULL)::integer,
            (u.cost_status = 'unknown')::integer
-      FROM pandokos.usage_record u, w, d
-     WHERE (u.started_at >= w.f AND u.started_at < w.lo)
-        OR (u.started_at >= w.hi AND u.started_at < w.t)
-        OR (u.started_at >= w.lo AND u.started_at < w.hi
-            AND (u.recorded_at >= w.wm OR date_bin('1 hour', u.started_at, '2000-01-01 00:00:00+00') = ANY (d.dirty)))
+      FROM (
+            -- Two parts of the ledger that share no record, each with plain conditions of its own,
+            -- so that only the partitions and the index entries it needs are read: one condition
+            -- that joins them with OR reads every record of the tenant. First the stretches, each
+            -- searched by the time of start; OFFSET 0 keeps the watermark out of the choice of the
+            -- index.
+            SELECT s.* FROM w CROSS JOIN stretch CROSS JOIN LATERAL (
+                SELECT o.* FROM pandokos.usage_record o
+                 WHERE o.started_at >= stretch.first AND o.started_at < stretch.after
+                OFFSET 0) s
+             WHERE NOT stretch.cut_hour OR s.recorded_at < w.wm
+            UNION ALL
+            -- The whole hours, what the rollup does not hold yet, by the index of the time of
+            -- recording. OFFSET 0 and the upper bound, which no record passes, are for the planner:
+            -- with both ends of the start next to the watermark it reads the whole period by the
+            -- primary key and filters. So the later partitions are searched too, and find nothing.
+            SELECT c.* FROM w CROSS JOIN LATERAL (
+                SELECT n.* FROM pandokos.usage_record n
+                 WHERE n.recorded_at >= w.wm AND n.recorded_at <= 'infinity' AND n.started_at >= w.lo
+                OFFSET 0) c
+             WHERE c.started_at < w.hi
+           ) u
 )
 SELECT width_bucket(p.at, w.bounds)::integer AS period,
        (CASE WHEN sqlc.arg(by_provider)::boolean THEN p.provider ELSE '' END)::text AS provider,

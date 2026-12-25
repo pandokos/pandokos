@@ -357,6 +357,15 @@ WITH w0 AS (
      WHERE date_bin('1 hour', b, '2000-01-01 00:00:00+00') <> b
        AND date_bin('1 hour', b, '2000-01-01 00:00:00+00') >= w.lo
        AND date_bin('1 hour', b, '2000-01-01 00:00:00+00') < w.hi
+), stretch AS MATERIALIZED (
+    -- What is read from the ledger by the time of start: the time before the first whole hour, the
+    -- time after the last one and, for what was recorded before the watermark, each whole hour that
+    -- a boundary cuts, which the rollup cannot split. Materialized, so that the end of an hour is a
+    -- value in the search: under row-level security a sum in the condition is not used with the
+    -- index.
+    SELECT w.f AS first, w.lo AS after, false AS cut_hour FROM w
+    UNION ALL SELECT w.hi, w.t, false FROM w
+    UNION ALL SELECT hour, hour + interval '1 hour', true FROM d, unnest(d.dirty) AS hour
 ), parts AS (
     SELECT r.hour AS at, r.provider, r.model, r.model_id, r.principal_kind, r.principal_id, r.key_id, r.currency,
            r.price_source, r.outcome, r.requests, r.input_tokens, r.output_tokens, r.cache_read_tokens,
@@ -372,11 +381,28 @@ WITH w0 AS (
            COALESCE(u.cache_write_tokens, 0), COALESCE(u.reasoning_tokens, 0), COALESCE(u.estimated_input_tokens, 0),
            COALESCE(u.estimated_output_tokens, 0), COALESCE(u.cost, 0), (u.cost IS NOT NULL)::integer,
            (u.cost_status = 'unknown')::integer
-      FROM pandokos.usage_record u, w, d
-     WHERE (u.started_at >= w.f AND u.started_at < w.lo)
-        OR (u.started_at >= w.hi AND u.started_at < w.t)
-        OR (u.started_at >= w.lo AND u.started_at < w.hi
-            AND (u.recorded_at >= w.wm OR date_bin('1 hour', u.started_at, '2000-01-01 00:00:00+00') = ANY (d.dirty)))
+      FROM (
+            -- Two parts of the ledger that share no record, each with plain conditions of its own,
+            -- so that only the partitions and the index entries it needs are read: one condition
+            -- that joins them with OR reads every record of the tenant. First the stretches, each
+            -- searched by the time of start; OFFSET 0 keeps the watermark out of the choice of the
+            -- index.
+            SELECT s.tenant_id, s.id, s.started_at, s.recorded_at, s.request_id, s.trace_id, s.principal_kind, s.principal_id, s.key_id, s.credential_id, s.provider, s.api_family, s.operation, s.endpoint, s.model, s.model_id, s.upstream_model, s.stream, s.outcome, s.error_code, s.upstream_status, s.ttfb_ms, s.duration_ms, s.request_bytes, s.response_bytes, s.input_source, s.output_source, s.input_tokens, s.output_tokens, s.cache_read_tokens, s.cache_write_tokens, s.reasoning_tokens, s.other_units, s.provider_usage, s.estimated_input_tokens, s.estimated_output_tokens, s.cost_status, s.cost_reason, s.cost, s.currency, s.price_version_id, s.cost_fallbacks, s.metadata, s.metadata_dropped, s.limit_state, s.price_source, s.certificate_bound, s.protection, s.values_protected, s.tokens_restored, s.tokens_not_restored, s.restoration_audited FROM w CROSS JOIN stretch CROSS JOIN LATERAL (
+                SELECT o.tenant_id, o.id, o.started_at, o.recorded_at, o.request_id, o.trace_id, o.principal_kind, o.principal_id, o.key_id, o.credential_id, o.provider, o.api_family, o.operation, o.endpoint, o.model, o.model_id, o.upstream_model, o.stream, o.outcome, o.error_code, o.upstream_status, o.ttfb_ms, o.duration_ms, o.request_bytes, o.response_bytes, o.input_source, o.output_source, o.input_tokens, o.output_tokens, o.cache_read_tokens, o.cache_write_tokens, o.reasoning_tokens, o.other_units, o.provider_usage, o.estimated_input_tokens, o.estimated_output_tokens, o.cost_status, o.cost_reason, o.cost, o.currency, o.price_version_id, o.cost_fallbacks, o.metadata, o.metadata_dropped, o.limit_state, o.price_source, o.certificate_bound, o.protection, o.values_protected, o.tokens_restored, o.tokens_not_restored, o.restoration_audited FROM pandokos.usage_record o
+                 WHERE o.started_at >= stretch.first AND o.started_at < stretch.after
+                OFFSET 0) s
+             WHERE NOT stretch.cut_hour OR s.recorded_at < w.wm
+            UNION ALL
+            -- The whole hours, what the rollup does not hold yet, by the index of the time of
+            -- recording. OFFSET 0 and the upper bound, which no record passes, are for the planner:
+            -- with both ends of the start next to the watermark it reads the whole period by the
+            -- primary key and filters. So the later partitions are searched too, and find nothing.
+            SELECT c.tenant_id, c.id, c.started_at, c.recorded_at, c.request_id, c.trace_id, c.principal_kind, c.principal_id, c.key_id, c.credential_id, c.provider, c.api_family, c.operation, c.endpoint, c.model, c.model_id, c.upstream_model, c.stream, c.outcome, c.error_code, c.upstream_status, c.ttfb_ms, c.duration_ms, c.request_bytes, c.response_bytes, c.input_source, c.output_source, c.input_tokens, c.output_tokens, c.cache_read_tokens, c.cache_write_tokens, c.reasoning_tokens, c.other_units, c.provider_usage, c.estimated_input_tokens, c.estimated_output_tokens, c.cost_status, c.cost_reason, c.cost, c.currency, c.price_version_id, c.cost_fallbacks, c.metadata, c.metadata_dropped, c.limit_state, c.price_source, c.certificate_bound, c.protection, c.values_protected, c.tokens_restored, c.tokens_not_restored, c.restoration_audited FROM w CROSS JOIN LATERAL (
+                SELECT n.tenant_id, n.id, n.started_at, n.recorded_at, n.request_id, n.trace_id, n.principal_kind, n.principal_id, n.key_id, n.credential_id, n.provider, n.api_family, n.operation, n.endpoint, n.model, n.model_id, n.upstream_model, n.stream, n.outcome, n.error_code, n.upstream_status, n.ttfb_ms, n.duration_ms, n.request_bytes, n.response_bytes, n.input_source, n.output_source, n.input_tokens, n.output_tokens, n.cache_read_tokens, n.cache_write_tokens, n.reasoning_tokens, n.other_units, n.provider_usage, n.estimated_input_tokens, n.estimated_output_tokens, n.cost_status, n.cost_reason, n.cost, n.currency, n.price_version_id, n.cost_fallbacks, n.metadata, n.metadata_dropped, n.limit_state, n.price_source, n.certificate_bound, n.protection, n.values_protected, n.tokens_restored, n.tokens_not_restored, n.restoration_audited FROM pandokos.usage_record n
+                 WHERE n.recorded_at >= w.wm AND n.recorded_at <= 'infinity' AND n.started_at >= w.lo
+                OFFSET 0) c
+             WHERE c.started_at < w.hi
+           ) u
 )
 SELECT width_bucket(p.at, w.bounds)::integer AS period,
        (CASE WHEN $1::boolean THEN p.provider ELSE '' END)::text AS provider,
