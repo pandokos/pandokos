@@ -556,6 +556,13 @@ func (d *Database) CreateLogin(tb testing.TB, suffix, attributes string, memberO
 // SeedTenant inserts a tenant through Super and makes it active.
 func (d *Database) SeedTenant(tb testing.TB, name string) tenant.ID {
 	tb.Helper()
+	return d.SeedTenantBare(tb, name)
+}
+
+// SeedTenantBare inserts an active tenant and nothing else through Super: no organization and no link. It is for
+// the tests of a schema that has no organizations yet.
+func (d *Database) SeedTenantBare(tb testing.TB, name string) tenant.ID {
+	tb.Helper()
 	conn := d.Super(tb)
 	ctx, cancel := ctx30()
 	defer cancel()

@@ -42,7 +42,7 @@ func firstOptions(opts []LimitOptions) LimitOptions {
 }
 
 // resolveSubject returns the identifier columns of the subject a rule names, as the session sees
-// them: the service account by ID, a virtual key by its key ID or else a subject mapping by ID.
+// them: the service account by ID, a virtual key by its key ID or else a mapping of an identity by ID.
 // A subject that does not exist is an error: the foreign keys would refuse the rule anyway.
 func resolveSubject(c context.Context, tx store.Tx, kind, subjectID string) (sa, vk, sm any, err error) {
 	switch kind {
@@ -58,6 +58,9 @@ func resolveSubject(c context.Context, tx store.Tx, kind, subjectID string) (sa,
 		var v string
 		if err = tx.QueryRow(c, `SELECT id::text FROM pandokos.virtual_key WHERE key_id = $1`, subjectID).Scan(&v); err == nil {
 			return nil, v, nil, nil
+		}
+		if err = tx.QueryRow(c, `SELECT id::text FROM pandokos.identity_mapping WHERE id::text = $1`, subjectID).Scan(&v); err == nil {
+			return nil, nil, v, nil
 		}
 		if err = tx.QueryRow(c, `SELECT id::text FROM pandokos.subject_mapping WHERE id::text = $1`, subjectID).Scan(&v); err != nil {
 			return nil, nil, nil, fmt.Errorf("limit subject: no virtual key or subject mapping %q: %w", subjectID, err)
