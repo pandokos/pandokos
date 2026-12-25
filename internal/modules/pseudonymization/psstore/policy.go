@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -225,7 +226,9 @@ func (s *Store) applied(ctx context.Context, t tenant.ID, account string) (row q
 			return row, "", ErrNotFound // never the default for an account that was not looked up
 		}
 	}
-	err = s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) (err error) {
+	lctx, done := lookup.Bound(ctx) // a call of the gateway waits for this before it is admitted
+	defer done()
+	err = s.db.WithTenant(lctx, t, func(ctx context.Context, tx store.Tx) (err error) {
 		row, err = queries.New(tx).AppliedPolicy(ctx, id)
 		return err
 	})

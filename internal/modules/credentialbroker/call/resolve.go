@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -164,7 +165,9 @@ func (r *Resolver) Resolve(ctx context.Context, p authz.Principal, requestID, na
 	start := r.now()
 	var row queries.GetConnectionForCallRow
 	var accounts []string
-	err := r.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) (err error) {
+	lctx, done := lookup.Bound(lookup.Start(ctx)) // the connection is what opens the credential of the call
+	defer done()
+	err := r.db.WithTenant(lctx, tid, func(ctx context.Context, tx store.Tx) (err error) {
 		q := queries.New(tx)
 		if row, err = q.GetConnectionForCall(ctx, name); err != nil || row.UseAll {
 			return err
@@ -172,6 +175,7 @@ func (r *Resolver) Resolve(ctx context.Context, p authz.Principal, requestID, na
 		accounts, err = q.ListConnectionAccountsForCall(ctx, row.ID)
 		return err
 	})
+	done()
 	switch {
 	case errors.Is(err, store.ErrNoRows):
 		return Resolved{}, ErrNotFound

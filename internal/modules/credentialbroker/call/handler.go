@@ -28,6 +28,7 @@ import (
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/perm"
 	"github.com/pandokos/pandokos/internal/requestid"
@@ -193,6 +194,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(HeaderRequestID, st.id)
 	defer func() { h.finish(st, recover()) }()
 
+	// The reads of the authentication share one bound; the context carries no deadline (lookup.Bound).
+	r = r.WithContext(lookup.Start(r.Context()))
 	p, ok := h.authenticate(r, st)
 	if !ok {
 		return

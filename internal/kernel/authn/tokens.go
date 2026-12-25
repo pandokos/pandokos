@@ -112,7 +112,7 @@ func (a *Authenticator) selectRegistration(ctx context.Context, iss string, aud 
 	}
 	start := a.now() // the lifetime of what is cached counts from here, before the reads
 	var rows []queries.ResolveIssuersRow
-	err := a.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+	err := a.unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
 		var err error
 		rows, err = queries.New(tx).ResolveIssuers(ctx, queries.ResolveIssuersParams{Issuer: iss, Audiences: auds})
 		return err
@@ -148,7 +148,7 @@ func (a *Authenticator) loadRegistration(ctx context.Context, d queries.ResolveI
 			return registration{}, unavailable(err)
 		}
 		var row queries.GetOrganizationIssuerRegistrationRow
-		err = a.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+		err = a.unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
 			var err error
 			row, err = queries.New(tx).GetOrganizationIssuerRegistration(ctx, d.IssuerID)
 			return err
@@ -165,7 +165,7 @@ func (a *Authenticator) loadRegistration(ctx context.Context, d queries.ResolveI
 		claims = row.RequiredClaims
 	case "platform":
 		var row queries.GetPlatformIssuerForAuthRow
-		err := a.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+		err := a.unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
 			var err error
 			row, err = queries.New(tx).GetPlatformIssuerForAuth(ctx, d.IssuerID)
 			return err
@@ -245,7 +245,7 @@ func (a *Authenticator) loadPrincipal(ctx context.Context, r registration, subje
 			return e, tid, ReasonAccountNotForInference, nil
 		}
 		var row queries.GetPlatformAccountPrincipalRow
-		err = a.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		err = a.platformScope(ctx, func(ctx context.Context, tx store.Tx) error {
 			var err error
 			row, err = queries.New(tx).GetPlatformAccountPrincipal(ctx, queries.GetPlatformAccountPrincipalParams{IssuerID: r.ID, Subject: subject})
 			return err
@@ -260,7 +260,7 @@ func (a *Authenticator) loadPrincipal(ctx context.Context, r registration, subje
 		return e, tid, "", nil
 	}
 	var id queries.LookupIdentityRow
-	err = a.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+	err = a.unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
 		var err error
 		id, err = queries.New(tx).LookupIdentity(ctx, queries.LookupIdentityParams{IssuerID: r.ID, Subject: subject})
 		return err
@@ -288,7 +288,7 @@ func (a *Authenticator) loadPrincipal(ctx context.Context, r registration, subje
 		return e, tid, "", err
 	}
 	var row queries.GetIdentityPrincipalRow
-	err = a.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
+	err = a.withTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		var err error
 		row, err = queries.New(tx).GetIdentityPrincipal(ctx, queries.GetIdentityPrincipalParams{IssuerID: r.ID, Subject: subject})
 		return err
@@ -310,7 +310,7 @@ func (a *Authenticator) loadOrganizationAccount(ctx context.Context, r registrat
 		acct queries.GetOrganizationAccountPrincipalRow
 		org  queries.PandokosOrganization
 	)
-	err = a.db.WithOrganization(ctx, r.OrganizationID, func(ctx context.Context, tx store.Tx) error {
+	err = a.withOrganization(ctx, r.OrganizationID, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		var err error
 		if m, err = q.GetOrganizationIdentityMapping(ctx, mapping); err != nil {

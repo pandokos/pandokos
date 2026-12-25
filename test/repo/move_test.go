@@ -472,7 +472,7 @@ func TestVaultSplit(t *testing.T) {
 
 	cfiles, ctexts := parseDir(t, creds)
 	wantImports := []string{
-		"internal/kernel/authz", "internal/kernel/secret", "internal/kernel/store",
+		"internal/kernel/authz", "internal/kernel/lookup", "internal/kernel/secret", "internal/kernel/store",
 		"internal/kernel/tenant", "internal/kernel/vault", "internal/modules/llmgateway/perm", "internal/modules/llmgateway/queries",
 	}
 	product := map[string]bool{}

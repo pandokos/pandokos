@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
@@ -133,7 +134,9 @@ func (a *Authenticator) notPinned() error {
 // allows reports whether the pin lets the tenant id through; a refusal is the error to return, and a pin that
 // cannot be checked is the database being unavailable.
 func (a *Authenticator) allows(ctx context.Context, id tenant.ID) error {
-	ok, err := a.db.PinAllowsTenantFor(ctx, a.pin, id)
+	lctx, done := lookup.Bound(ctx)
+	defer done()
+	ok, err := a.db.PinAllowsTenantFor(lctx, a.pin, id)
 	if err != nil {
 		return unavailable(err)
 	}
@@ -141,6 +144,33 @@ func (a *Authenticator) allows(ctx context.Context, id tenant.ID) error {
 		return a.notPinned()
 	}
 	return nil
+}
+
+// The reads of an authentication, each in the stage of the call that asks (lookup.Bound): on the request path they
+// share lookup.Timeout with what else is read before the call is admitted, and the end of it is a database
+// that cannot answer. The administration has no stage.
+func (a *Authenticator) unscoped(ctx context.Context, fn func(context.Context, store.Tx) error) error {
+	ctx, done := lookup.Bound(ctx)
+	defer done()
+	return a.db.Unscoped(ctx, fn)
+}
+
+func (a *Authenticator) platformScope(ctx context.Context, fn func(context.Context, store.Tx) error) error {
+	ctx, done := lookup.Bound(ctx)
+	defer done()
+	return a.db.Platform(ctx, fn)
+}
+
+func (a *Authenticator) withTenant(ctx context.Context, id tenant.ID, fn func(context.Context, store.Tx) error) error {
+	ctx, done := lookup.Bound(ctx)
+	defer done()
+	return a.db.WithTenant(ctx, id, fn)
+}
+
+func (a *Authenticator) withOrganization(ctx context.Context, id organization.ID, fn func(context.Context, store.Tx) error) error {
+	ctx, done := lookup.Bound(ctx)
+	defer done()
+	return a.db.WithOrganization(ctx, id, fn)
 }
 
 func unavailable(err error) error {
@@ -198,7 +228,7 @@ func (a *Authenticator) authenticate(ctx context.Context, presented string, peer
 // unknown as the key.
 func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {
 	var text string
-	err := a.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+	err := a.unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
 		var err error
 		text, err = queries.New(tx).LookupOrganizationKey(ctx, keyID)
 		return err
@@ -218,7 +248,7 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 	if !a.pin.AllowsOrganization(oid) {
 		return authz.Principal{}, a.notPinned()
 	}
-	err = a.db.WithOrganization(ctx, oid, func(ctx context.Context, tx store.Tx) error {
+	err = a.withOrganization(ctx, oid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		var err error
 		if key, err = q.GetOrganizationKeyByKeyID(ctx, keyID); err != nil {
@@ -266,7 +296,7 @@ func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byt
 		acct    queries.GetPlatformKeyAccountRow
 		hasAcct bool
 	)
-	err := a.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+	err := a.platformScope(ctx, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		var err error
 		if row, err = q.GetPlatformKey(ctx, keyID); err != nil {
@@ -315,7 +345,7 @@ func (a *Authenticator) virtual(ctx context.Context, keyID string, hash [32]byte
 	if e == nil {
 		start := a.now() // the lifetime of what is cached counts from here, before the reads
 		var tenantText string
-		err := a.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+		err := a.unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
 			var err error
 			tenantText, err = queries.New(tx).LookupVirtualKeyTenant(ctx, keyID)
 			return err
@@ -334,7 +364,7 @@ func (a *Authenticator) virtual(ctx context.Context, keyID string, hash [32]byte
 			return authz.Principal{}, err
 		}
 		var row queries.GetKeyPrincipalRow
-		err = a.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
+		err = a.withTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 			var err error
 			row, err = queries.New(tx).GetKeyPrincipal(ctx, keyID)
 			return err

@@ -29,6 +29,7 @@ packages:
     - internal/kernel/internal/certbundle
     - internal/kernel/jwks
     - internal/kernel/lifecycle
+    - internal/kernel/lookup
     - internal/kernel/module
     - internal/kernel/move
     - internal/kernel/oidc
