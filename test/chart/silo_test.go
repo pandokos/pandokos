@@ -3,13 +3,14 @@
 package chart
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // TestSiloValues is T-1336 (sprint 8.3, section 5.13): ci/silo.yaml renders, passes helm lint --strict and the
-// value schema, and makes the release a cell that serves one tenant: tenancy.pinned_tenant is a tenant ID,
+// value schema, and makes the release a cell that serves one organization: tenancy.pinned_organization is an ID,
 // tenancy.cell_name a name, and the release has a database, a store prefix and a key-encryption key of its
 // own, none of which is the one of the pool's values file. The pin reaches the configuration of the pods, and
 // the release is otherwise the chart as it is (no new object kind).
@@ -19,14 +20,14 @@ func TestSiloValues(t *testing.T) {
 	cfg, poolCfg := configOf(t, silo), configOf(t, pool)
 
 	t.Run("the pin", func(t *testing.T) {
-		id := str(cfg, "tenancy", "pinned_tenant")
+		id := str(cfg, "tenancy", "pinned_organization")
 		if _, err := tenant.ParseID(id); err != nil {
-			t.Errorf("tenancy.pinned_tenant is %q: %v", id, err)
+			t.Errorf("tenancy.pinned_organization is %q: %v", id, err)
 		}
 		if name := str(cfg, "tenancy", "cell_name"); name == "" {
 			t.Error("tenancy.cell_name is empty")
 		}
-		if got := at(poolCfg, "tenancy", "pinned_tenant"); got != nil && got != "" {
+		if got := at(poolCfg, "tenancy", "pinned_organization"); got != nil && got != "" {
 			t.Errorf("the pool's values file pins %v", got)
 		}
 	})
@@ -65,11 +66,25 @@ func TestSiloValues(t *testing.T) {
 			}
 		}
 		for name, set := range map[string]string{
-			"a pin that is not a tenant ID": "config.tenancy.pinned_tenant=acme",
-			"an unknown tenancy key":        "config.tenancy.nonsense=1",
+			"a pin that is not an ID": "config.tenancy.pinned_organization=acme",
+			"an unknown tenancy key":  "config.tenancy.nonsense=1",
 		} {
 			if err := RenderErr(t, "silo.yaml", set); err == nil {
 				t.Errorf("%s: the render succeeded", name)
+			}
+		}
+	})
+
+	// T-2113: a values file of an earlier version that pins a tenant does not render, and the message names
+	// the key that replaces it, also when the value is empty.
+	t.Run("the removed pin of a tenant", func(t *testing.T) {
+		const want = "removed in v1.0.0: set tenancy.pinned_organization to the organization of the tenant"
+		for _, set := range []string{"config.tenancy.pinned_tenant=11111111-2222-4333-8444-555555555555", "config.tenancy.pinned_tenant="} {
+			for _, helm := range []string{"helm", "helm3"} {
+				_, err := template(t, Options{Values: "silo.yaml", Set: []string{set}, Helm: helm})
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("%s template --set %s: %v, want %q", helm, set, err, want)
+				}
 			}
 		}
 	})

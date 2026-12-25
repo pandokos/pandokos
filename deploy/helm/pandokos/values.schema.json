@@ -326,14 +326,13 @@
               "type": "string",
               "pattern": "^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$"
             },
-            "pinned_tenant": {
-              "type": "string",
-              "pattern": "^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$"
-            },
             "cell_name": {
               "type": "string",
               "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)?$"
             }
+          },
+          "patternProperties": {
+            "^pinned_t": {"$comment": "removed keys pass the schema, so that the template refuses them and names the replacement"}
           },
           "additionalProperties": false
         }
