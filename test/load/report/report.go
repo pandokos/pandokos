@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +36,18 @@ type Counts struct {
 	PeakOpen   int64 `json:"peak_open_streams"`
 }
 
+// Figure is a number that is not a histogram: rows a second, a size, an age.
+type Figure struct {
+	Name  string  `json:"name"`
+	Value float64 `json:"value"`
+	Unit  string  `json:"unit"`
+	// MoreThan is set when the run was stopped at its limit of time: the value is that limit, not a measure.
+	MoreThan bool `json:"more_than,omitempty"`
+}
+
+// ModeData is the mode of a run over a data set: its figures are not calls at a rate.
+const ModeData = "data"
+
 // Report is the report of one run.
 type Report struct {
 	Experiment string `json:"experiment"`
@@ -50,9 +64,10 @@ type Report struct {
 	Versions map[string]string `json:"versions"`
 	Config   map[string]string `json:"configuration"` // what is not the default
 
-	Mode    string             `json:"mode"` // calls or streams
+	Mode    string             `json:"mode"` // calls, streams or data
 	Rate    float64            `json:"rate"`
 	Streams int                `json:"streams"`
+	Size    string             `json:"size,omitempty"` // of the data set (data)
 	Seconds map[string]float64 `json:"durations_seconds"`
 
 	Calls      Counts                `json:"calls"`
@@ -60,6 +75,8 @@ type Report struct {
 	Failures   map[string]int64      `json:"failures"`
 	Expected   []string              `json:"expected_failures"` // prefixes of the kinds the experiment expects
 	Processes  []Process             `json:"processes"`
+	Figures    []Figure              `json:"figures,omitempty"`
+	Notes      []string              `json:"notes,omitempty"` // for example the file that holds a query plan
 }
 
 // Unexpected is the failures of kinds the experiment does not expect.
@@ -135,11 +152,14 @@ func groups(reports []*Report) []group {
 	by := map[string]*group{}
 	var order []string
 	for _, r := range reports {
-		key := fmt.Sprint(r.Experiment, "|", r.Variant, "|", r.Mode, "|", r.Rate, "|", r.Streams, "|", r.Config)
+		key := fmt.Sprint(r.Experiment, "|", r.Variant, "|", r.Mode, "|", r.Rate, "|", r.Streams, "|", r.Size, "|", r.Config)
 		if by[key] == nil {
 			load := fmt.Sprintf("%g calls/s", r.Rate)
-			if r.Mode == "streams" {
+			switch r.Mode {
+			case "streams":
 				load = fmt.Sprintf("%d streams", r.Streams)
+			case ModeData:
+				load = r.Size
 			}
 			by[key] = &group{name: fmt.Sprintf("%s | %s | %s", r.Experiment, r.Variant, load)}
 			order = append(order, key)
@@ -190,9 +210,11 @@ func Print(w io.Writer, reports []*Report) (Errors, error) {
 			b.WriteString(line + "\n")
 		}
 	}
-	b.WriteString("\n| Experiment | Variant | Load | Measure (ms) | Runs | Count | p50 | p90 | p99 | p99.9 | Max | p99 of each run | Highest load | Stolen % |\n")
-	b.WriteString("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	all := groups(reports)
+	if slices.ContainsFunc(reports, func(r *Report) bool { return len(r.Histograms) > 0 }) {
+		b.WriteString("\n| Experiment | Variant | Load | Measure (ms) | Runs | Count | p50 | p90 | p99 | p99.9 | Max | p99 of each run | Highest load | Stolen % |\n")
+		b.WriteString("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	}
 	for _, g := range all {
 		var names []string
 		for _, r := range g.runs {
@@ -229,8 +251,13 @@ func Print(w io.Writer, reports []*Report) (Errors, error) {
 				spread, load, stolen)
 		}
 	}
-	b.WriteString("\n| Experiment | Variant | Load | Sent | Measured | Failed | Late starts | Events | Peak open |\n|---|---|---|---|---|---|---|---|---|\n")
+	if slices.ContainsFunc(reports, func(r *Report) bool { return r.Mode != ModeData }) {
+		b.WriteString("\n| Experiment | Variant | Load | Sent | Measured | Failed | Late starts | Events | Peak open |\n|---|---|---|---|---|---|---|---|---|\n")
+	}
 	for _, g := range all {
+		if g.runs[0].Mode == ModeData {
+			continue // a data set has no calls to count
+		}
 		var c Counts
 		for _, r := range g.runs {
 			c.Sent, c.Measured, c.Failed = c.Sent+r.Calls.Sent, c.Measured+r.Calls.Measured, c.Failed+r.Calls.Failed
@@ -264,16 +291,16 @@ func Print(w io.Writer, reports []*Report) (Errors, error) {
 		}
 		for _, name := range names {
 			u := sum[name]
-			per := 0.0
+			per := "-"
 			if sent > 0 {
-				per = 1000 * u.cpu / float64(sent)
+				per = fmt.Sprintf("%.3f", 1000*u.cpu/float64(sent))
 			}
 			// The growth of one run over the streams it held: the runs of a setup open the same number.
 			perStream := "-"
 			if n := g.runs[0].Streams; n > 0 {
 				perStream = fmt.Sprintf("%.1f", float64(u.growth)/(1<<10)/float64(n))
 			}
-			fmt.Fprintf(&b, "| %s | %s | %.2f | %.3f | %.1f | %.1f | %s | %.1f | %d |\n", g.name, name, u.cpu, per,
+			fmt.Fprintf(&b, "| %s | %s | %.2f | %s | %.1f | %.1f | %s | %.1f | %d |\n", g.name, name, u.cpu, per,
 				float64(u.peak)/(1<<20), float64(u.growth)/(1<<20), perStream, float64(u.high)/(1<<20), u.sockets)
 		}
 	}
@@ -291,8 +318,59 @@ func Print(w io.Writer, reports []*Report) (Errors, error) {
 			}
 		}
 	}
+	printFigures(&b, all)
 	_, err := io.WriteString(w, b.String())
 	return e, err
+}
+
+// printFigures writes the figures of the runs, the values of the runs of one setup side by side, and then the notes.
+func printFigures(b *strings.Builder, all []group) {
+	header := false
+	for _, g := range all {
+		var names []string
+		values := map[string][]string{}
+		units := map[string]string{}
+		for _, r := range g.runs {
+			for _, f := range r.Figures {
+				if _, ok := values[f.Name]; !ok {
+					names = append(names, f.Name)
+					units[f.Name] = f.Unit
+				}
+				v := number(f.Value)
+				if f.MoreThan {
+					v = "more than " + v
+				}
+				values[f.Name] = append(values[f.Name], v)
+			}
+		}
+		for _, name := range names {
+			if !header {
+				b.WriteString("\n| Experiment | Variant | Load | Figure | Value | Unit |\n|---|---|---|---|---|---|\n")
+				header = true
+			}
+			fmt.Fprintf(b, "| %s | %s | %s | %s |\n", g.name, name, strings.Join(values[name], ", "), units[name])
+		}
+	}
+	first := true
+	for _, g := range all {
+		for _, r := range g.runs {
+			for _, n := range r.Notes {
+				if first {
+					b.WriteString("\n")
+					first = false
+				}
+				fmt.Fprintf(b, "- %s: %s\n", g.name, n)
+			}
+		}
+	}
+}
+
+// number writes a whole number without decimals, any other with three.
+func number(v float64) string {
+	if v == math.Trunc(v) {
+		return strconv.FormatFloat(v, 'f', 0, 64)
+	}
+	return strconv.FormatFloat(v, 'f', 3, 64)
 }
 
 func pick(c bool, yes, no string) string {
