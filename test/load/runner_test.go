@@ -131,7 +131,7 @@ func held(streams int, ramp, plateau time.Duration) shape {
 // scaled is the shape as it is run: the short form proves that an experiment runs and is not a figure.
 func (s *suite) scaled(sh shape) shape {
 	if s.short {
-		sh.duration, sh.warmup = 5*time.Second, time.Second
+		sh.duration, sh.warmup = 5*time.Second, min(sh.warmup, time.Second)
 		sh.streams = min(sh.streams, 200)
 		sh.ramp, sh.plateau = min(sh.ramp, 2*time.Second), min(sh.plateau, 5*time.Second)
 	}
@@ -157,12 +157,15 @@ type world struct {
 	proc    *instance.Process
 	tenants *fixture.Tenants
 	files   *[]string // the reports of the experiment
+	// more are the processes of the installation beside proc.
+	more []*instance.Process
 }
 
 type worldOptions struct {
 	mock      []string // flags of the mock
 	env       []string // environment of Pandokos beside that of the installation
 	noProduct bool     // the mock alone
+	noKeyFile bool     // the installation is given no local key file: its keys are wrapped by a key service
 }
 
 // experiment is one experiment while it runs: its name and the reports it has written.
@@ -189,6 +192,9 @@ func (e *experiment) world(t *testing.T, o worldOptions) *world {
 	})
 	w.versions["postgres"], _, _ = strings.Cut(version, " ")
 	env := append(w.db.Env(t), "GOMAXPROCS=2")
+	if o.noKeyFile {
+		env = slices.DeleteFunc(env, func(v string) bool { return strings.HasPrefix(v, "PANDOKOS_VAULT_KEK_LOCAL_KEY_FILE=") })
+	}
 	if w.profile {
 		env = append(env, "LOAD_PROFILE_DIR="+filepath.Join(w.out, "profiles"))
 	}
@@ -256,7 +262,7 @@ func (w *world) cli(t *testing.T, keyFile string, args ...string) string {
 // The addresses of the chat operation: of the mock without Pandokos, and through it. Through changes with a restart.
 func (w *world) direct() string { return w.mockURL + "/v1/chat/completions" }
 func (w *world) through() string {
-	return "http://" + w.proc.Inference + "/openai/v1/chat/completions"
+	return w.proc.Scheme + "://" + w.proc.Inference + "/openai/v1/chat/completions"
 }
 
 // chat is a body of the chat operation with this text.
@@ -328,6 +334,12 @@ type setup struct {
 	config  map[string]string // of the configuration, what is not the default
 	// beside are calls at their own rate that are made and measured at the same time (with calls only).
 	beside *beside
+	// expect is the kinds of failure that the setup expects, by their start: they do not fail the experiment.
+	expect []string
+	// driver is more flags of "load drive".
+	driver []string
+	// after is given the reports of the run when it has ended.
+	after func(run int, reports []string)
 }
 
 type beside struct {
@@ -361,6 +373,7 @@ func (w *world) measure(t *testing.T, sh shape, setups ...setup) {
 func (w *world) run(t *testing.T, sh shape, s setup, run int) {
 	t.Helper()
 	busy := w.quiet(t)
+	had := len(*w.files)
 	variant := s.variant
 	profiled := w.profile && w.proc != nil && !strings.HasPrefix(s.variant, "direct")
 	if w.profile {
@@ -368,7 +381,7 @@ func (w *world) run(t *testing.T, sh shape, s setup, run int) {
 	}
 	done := make(chan struct{})
 	start := func(variant string, sh shape, c []drive.Caller) {
-		file := w.drive(t, variant, sh, c, s.config, run, busy)
+		file := w.drive(t, variant, sh, c, s, run, busy)
 		go func() {
 			defer func() { done <- struct{}{} }()
 			w.finish(t, file)
@@ -400,6 +413,9 @@ func (w *world) run(t *testing.T, sh shape, s setup, run int) {
 	if profiled {
 		time.Sleep(time.Until(signalled.Add(22 * time.Second))) // the profile of 20 s, and the heap after it
 	}
+	if s.after != nil {
+		s.after(run, (*w.files)[had:])
+	}
 	if t.Failed() {
 		t.Logf("the standard error of Pandokos:\n%s", tail(w.proc))
 	}
@@ -421,7 +437,7 @@ type driver struct {
 }
 
 // drive starts the driver on the callers. Their file holds keys: it is in a directory of the test.
-func (w *world) drive(t *testing.T, variant string, sh shape, c []drive.Caller, config map[string]string, run int, busy float64) driver {
+func (w *world) drive(t *testing.T, variant string, sh shape, c []drive.Caller, s setup, run int, busy float64) driver {
 	t.Helper()
 	b, err := json.Marshal(c)
 	if err != nil {
@@ -449,6 +465,14 @@ func (w *world) drive(t *testing.T, variant string, sh shape, c []drive.Caller, 
 	if w.proc != nil {
 		args = append(args, "-pid", "pandokos="+strconv.Itoa(w.proc.Pid()))
 	}
+	for i, p := range w.more {
+		args = append(args, "-pid", fmt.Sprintf("pandokos-%d=%d", i+2, p.Pid()))
+	}
+	for _, kind := range s.expect {
+		args = append(args, "-expect", kind)
+	}
+	args = append(args, s.driver...)
+	config := s.config
 	if w.short {
 		args = append(args, "-short")
 	}
