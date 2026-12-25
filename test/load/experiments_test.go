@@ -25,6 +25,8 @@ var experiments = []struct {
 	{"protected-call", protectedCall},
 	{"many-tenants", manyTenants},
 	{"three-instances", threeInstances},
+	{"far-key-service", farKeyService},
+	{"cold-start", coldStart},
 }
 
 var reportsMu sync.Mutex
