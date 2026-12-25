@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -142,6 +143,12 @@ func (c *counts) get(k string) int {
 	return c.of[k]
 }
 
+func (c *counts) String() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return fmt.Sprint(c.of)
+}
+
 type rig struct {
 	*psexport.Exporter
 	settings *settings
@@ -178,6 +185,9 @@ func newRig(t *testing.T, transport http.RoundTripper, change func(*psexport.Opt
 		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 		defer cancel()
 		r.Close(ctx)
+		if t.Failed() {
+			t.Log("lost and sent:", r.counts.String(), "\n"+r.logs.String()) // why a text was lost
+		}
 	})
 	return r
 }
@@ -392,10 +402,11 @@ func TestRefusedByTheGuard(t *testing.T) {
 
 // TestOneTenantDoesNotTakeTheExport: a destination that hangs costs the others one send, and no room.
 func TestOneTenantDoesNotTakeTheExport(t *testing.T) {
+	t.Parallel() // it waits for the whole of a timeout
 	a, b := newDestination(t), newDestination(t)
 	a.hold = make(chan struct{})
 	t.Cleanup(func() { close(a.hold) })
-	const limit = 2 * time.Second // of a slow machine to send 450 KiB
+	const limit = 10 * time.Second // as in the product; it is also what a busy machine has to send the 1.8 MB of the other
 	r := newRig(t, a.Client().Transport, func(o *psexport.Options) { o.Timeout = limit })
 	r.settings.set(one, setting{true, a.URL, nil})
 	r.settings.set(two, setting{true, b.URL, nil})
