@@ -67,6 +67,31 @@ func TestAFailureThatIsNotExpected(t *testing.T) {
 	}
 }
 
+func TestFiguresOfADataSet(t *testing.T) {
+	var reports []*Report
+	for _, v := range []float64{1500, 2500.5} {
+		reports = append(reports, &Report{Experiment: "writers", Variant: "4 sessions", Mode: ModeData, Size: "1000 records",
+			Figures: []Figure{{Name: "rows a second", Value: v, Unit: "rows/s"}}, Processes: []Process{{Name: "runner", CPUSeconds: 1}}})
+	}
+	reports = append(reports, &Report{Experiment: "writers", Variant: "stopped", Mode: ModeData, Size: "1000 records",
+		Figures: []Figure{{Name: "time", Value: 5, Unit: "min", MoreThan: true}}, Notes: []string{"the plan is in plan.txt"}})
+	var out strings.Builder
+	if e, err := Print(&out, reports); err != nil || e != (Errors{}) {
+		t.Fatalf("%+v %v", e, err)
+	}
+	s := out.String()
+	for _, want := range []string{"| writers | 4 sessions | 1000 records | rows a second | 1500, 2500.500 | rows/s |",
+		"| time | more than 5 | min |", "- writers | stopped | 1000 records: the plan is in plan.txt",
+		"| runner | 2.00 | - |"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %q in\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "| writers | 4 sessions | 1000 records | 0 | 0 |") {
+		t.Errorf("a data set is counted as calls:\n%s", s)
+	}
+}
+
 func TestAMachineAtWorkIsRefused(t *testing.T) {
 	if err := CheckQuiet(1.2, false); err == nil || !strings.Contains(err.Error(), "FORCE=1") {
 		t.Errorf("refused: %v", err)
