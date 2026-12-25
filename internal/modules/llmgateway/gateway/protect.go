@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
 
@@ -168,7 +169,8 @@ func (h *Handler) withholdMetadata(st *reqState) {
 func (h *Handler) mayProtect(st *reqState) (may bool) {
 	may = true
 	defer func() { _ = recover() }() // the value may hold anything: it is dropped, and one may apply
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(st.callerCx), mayProtectTimeout)
+	// Its read does not belong to the admission of the call: what that stage has left says nothing about it.
+	ctx, cancel := context.WithTimeout(lookup.Start(context.WithoutCancel(st.callerCx)), mayProtectTimeout)
 	defer cancel()
 	return h.protector.MayProtect(ctx, *st.principal)
 }
