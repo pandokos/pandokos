@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -216,4 +217,14 @@ func pairs(names, values []string) []string {
 		out[i] = names[i] + " " + v
 	}
 	return out
+}
+
+// kindsText is the failures by kind, in a fixed order.
+func kindsText(failures map[string]int64) string {
+	var kinds []string
+	for k, v := range failures {
+		kinds = append(kinds, k+": "+strconv.FormatInt(v, 10))
+	}
+	slices.Sort(kinds)
+	return strings.Join(kinds, "; ")
 }

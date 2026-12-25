@@ -7,7 +7,6 @@ package load_test
 
 import (
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -60,13 +59,9 @@ func farKeyService(t *testing.T, x *experiment) {
 		phase := func(name string, callers []drive.Caller, parallel int) {
 			before := service.Count(transittest.OpUnwrap)
 			r := burst(t, nil, callers, parallel)
-			var kinds []string
-			for k, v := range r.failures {
-				kinds = append(kinds, k+": "+strconv.FormatInt(v, 10))
-			}
 			x.table(t, "calls", append([]string{"Phase"}, header...), []string{name, ms, strconv.Itoa(len(callers)), strconv.FormatInt(r.failed(), 10),
 				msText(r.times.Quantile(0.5)), msText(r.times.Quantile(0.99)), msText(r.times.Max()),
-				strconv.Itoa(service.Count(transittest.OpUnwrap) - before), strings.Join(kinds, "; ")})
+				strconv.Itoa(service.Count(transittest.OpUnwrap) - before), kindsText(r.failures)})
 		}
 		cold()
 		phase("first call of each tenant, one at a time", c[:one], 1)
