@@ -368,6 +368,9 @@ func rolesOf(args []string) roleSet {
 // Exited is closed when the process has exited.
 func (p *Process) Exited() <-chan struct{} { return p.exited }
 
+// Pid is the process ID, for a suite that reads what the process uses.
+func (p *Process) Pid() int { return p.cmd.Process.Pid }
+
 // Code is the exit code; valid after Exited is closed.
 func (p *Process) Code() int { return p.code }
 
