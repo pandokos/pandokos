@@ -347,6 +347,10 @@ DROP FUNCTION pandokos.organization_adopt_tenants();
 DROP TRIGGER platform_key_account_sync ON pandokos.platform_key_account;
 DROP TRIGGER platform_service_account_sync ON pandokos.platform_service_account;
 DROP FUNCTION pandokos.platform_key_account_sync();
+-- Added in review: left without a caller by this sprint. 0046 drops organization_time_zones for the same reason,
+-- after the last run of the conversion that calls it. The schema then has 200 functions, not 205.
+DROP FUNCTION pandokos.platform_key_role(text[]);
+DROP FUNCTION pandokos.platform_user_lookup(uuid, text);
 
 -- 5. Tables and columns. One DROP TABLE per statement (test/ownership reads them so).
 DROP TABLE pandokos.subject_mapping;

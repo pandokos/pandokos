@@ -710,9 +710,8 @@ table or function of this migration**, in any session (IAM-22 as a property of t
 - Two tenant-scoped tables, `membership` and `membership_role`, with the one policy `tenant_isolation`;
   the admin role reads, inserts and deletes them (and updates the `source` of a membership); nothing
   else touches them.
-- Five definer functions: `user_tenants` (the tenants of one user, platform scope only),
-  `platform_user_lookup` (one platform-managed user for a tenant's session, by ID or username, never a
-  list; nothing calls it since v1.0.0) and three trigger functions that keep the managing rule, the directory and the role rules
+- Four definer functions: `user_tenants` (the tenants of one user, platform scope only) and three trigger
+  functions that keep the managing rule, the directory and the role rules
   (`membership_guard`, `membership_directory_sync`, `platform_role_assignment_guard`).
 - The admin role may `EXECUTE` `issuer_lookup` and the tenant lookup of a platform issuer (both dropped by
   migration 0045) for tokens on the administration listener.
@@ -1006,7 +1005,7 @@ migration of sprint 13.2 is `0024_limit_identity` (it was `0023` before the rele
 - The sequencer `organization_outbox_sequence()`, the retention `organization_outbox_retention(before)` and `organization_webhooks_due(n)`
   (platform scope; returns organization identifiers only).
 - **The functions a module may call** instead of naming a table of the kernel: `organization_of_tenant`, `organization_tenant_links`,
-  `organization_state`, `organization_time_zones`, `upgrade_is_complete`, `tenant_is_closed`, `tenant_organization_id` (invoker, over
+  `organization_state`, `upgrade_is_complete`, `tenant_is_closed`, `tenant_organization_id` (invoker, over
   the policy `organization_tenant_self`), `tenant_organization()` (definer: the tenant reads its organization's id, names and billing
   currency, and nothing else), `organization_known` and `organization_session_kek`. `organization_erase` and `organization_kek_retire` are
   replaced: the erasure deletes the webhook and the log before the keys, and a key version that still seals a webhook secret is not retired.

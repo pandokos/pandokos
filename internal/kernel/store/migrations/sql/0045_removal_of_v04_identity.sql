@@ -102,6 +102,9 @@ DROP FUNCTION pandokos.organization_adopt_tenants();
 DROP TRIGGER platform_key_account_sync ON pandokos.platform_key_account;
 DROP TRIGGER platform_service_account_sync ON pandokos.platform_service_account;
 DROP FUNCTION pandokos.platform_key_account_sync();
+-- Without a caller since the statements above and since createMember takes no existing account.
+DROP FUNCTION pandokos.platform_key_role(text[]);
+DROP FUNCTION pandokos.platform_user_lookup(uuid, text);
 
 -- 5. Tables and columns. One DROP TABLE per statement (test/ownership reads them so).
 DROP TABLE pandokos.subject_mapping;

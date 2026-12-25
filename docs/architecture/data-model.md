@@ -286,10 +286,8 @@ stays the table of service accounts, which the gateway reads; keeping people out
 never sees a role row about a person, and the isolation harness, which allows one policy per tenant table,
 needs no policy that hides a column. `membership_directory` (user, tenant), kept by a trigger, is read
 only through `user_tenants`, a definer function that answers in the platform scope: the one path from a
-user to its tenants across the tenant policy. `platform_user_lookup` is its counterpart: it finds one
-platform-managed user by ID or username for a tenant's session (nothing calls it since v1.0.0, when a platform
-user stopped being a member of any tenant). The roles themselves are read in each
-tenant's session, under the ordinary policy.
+user to its tenants across the tenant policy. The roles themselves are read in each tenant's session, under the
+ordinary policy.
 
 **Sessions and sign-in state.** `user_session` has one row per open session: the SHA-256 of the token, the
 user, the method, the times (creation, last use, absolute expiry); the token exists only in the browser's

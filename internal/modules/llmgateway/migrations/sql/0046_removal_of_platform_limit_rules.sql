@@ -8,6 +8,8 @@ SELECT pg_catalog.set_config('app.scope', '', true);
 
 DROP FUNCTION pandokos.governance_convert();
 DROP FUNCTION pandokos.governance_wanted();
+-- The conversion above was the only caller of this function of the kernel.
+DROP FUNCTION pandokos.organization_time_zones();
 DROP TABLE pandokos.platform_limit_rule;
 DROP TABLE pandokos.governance_state;
 

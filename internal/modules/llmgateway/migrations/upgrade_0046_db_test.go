@@ -74,6 +74,10 @@ func TestUpgrade0046(t *testing.T) {
 			if err != nil || len(res.Applied) != 2 {
 				t.Fatalf("the upgrade: %+v %v", res, err)
 			}
+			// The conversion was the only caller of the function of the time zones of organizations.
+			if got := scalar(`SELECT count(*)::text FROM pg_catalog.pg_proc WHERE pronamespace = 'pandokos'::regnamespace AND proname = 'organization_time_zones'`); got != "0" {
+				t.Errorf("organization_time_zones is still there")
+			}
 			value := "5000000"
 			if converted {
 				value = "9000000"

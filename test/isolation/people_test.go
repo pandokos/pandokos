@@ -187,12 +187,9 @@ func TestPeopleTablesAreAdminOnly(t *testing.T) {
 					}
 				}
 			}
-			// The two functions that people call: refused for want of the privilege to execute them.
-			for _, sql := range []string{`SELECT pandokos.user_tenants('0192f0f0-0000-7000-8000-000000000001')`, `SELECT pandokos.platform_user_lookup('0192f0f0-0000-7000-8000-000000000001', NULL)`,
-				`SELECT pandokos.platform_user_lookup(NULL, 'someone')`} {
-				if _, err := affected(t, conn, sess, sql); sqlstate(err) != insufficientPrivilege {
-					t.Errorf("%s/%s %s: %v, want SQLSTATE %s", role, sess.name, sql, err, insufficientPrivilege)
-				}
+			// The function that people call: refused for want of the privilege to execute it.
+			if _, err := affected(t, conn, sess, `SELECT pandokos.user_tenants('0192f0f0-0000-7000-8000-000000000001')`); sqlstate(err) != insufficientPrivilege {
+				t.Errorf("%s/%s user_tenants: %v, want SQLSTATE %s", role, sess.name, err, insufficientPrivilege)
 			}
 			// The three trigger functions cannot be used as functions by anyone: refused, with the
 			// privilege error or with the error that a trigger function cannot be called.
@@ -345,57 +342,5 @@ func TestPeopleFunctions(t *testing.T) {
 		if got, err := userTenants(s, p.plat); sqlstate(err) != insufficientPrivilege || len(got) != 0 {
 			t.Errorf("user_tenants outside the platform scope (%s): %v %v, want SQLSTATE %s", s.name, got, err, insufficientPrivilege)
 		}
-	}
-
-	lookup := func(s session, id, username any) any {
-		t.Helper()
-		var out *string
-		err := inSession(t, conn, s, func(c context.Context, tx pgx.Tx) error {
-			return tx.QueryRow(c, `SELECT pandokos.platform_user_lookup($1::uuid, $2::text)::text`, id, username).Scan(&out)
-		})
-		if err != nil {
-			t.Fatalf("platform_user_lookup: %v", err)
-		}
-		if out == nil {
-			return nil
-		}
-		return *out
-	}
-	sa := tenantSession(p.a)
-	for name, c := range map[string]struct {
-		id, username any
-		want         any
-	}{
-		"a platform-managed user by ID":        {p.plat, nil, p.plat},
-		"a platform-managed user by username":  {nil, "plat.person", p.plat},
-		"a federated user by ID":               {p.fed, nil, p.fed},
-		"a user a tenant manages, by ID":       {p.ua, nil, nil},
-		"a user a tenant manages, by username": {nil, "a.person", nil},
-		"a user another tenant manages":        {p.ub, nil, nil},
-		"an ID that does not exist":            {"0192f0f0-0000-7000-8000-0000000000ff", nil, nil},
-		"a username that does not exist":       {nil, "nobody", nil},
-		"both an ID and a username":            {p.plat, "plat.person", nil},
-		"neither":                              {nil, nil, nil},
-		"a pattern in place of a username":     {nil, "%", nil},
-		"a username that is the empty string":  {nil, "", nil},
-	} {
-		if got := lookup(sa, c.id, c.username); got != c.want {
-			t.Errorf("platform_user_lookup, %s: %v, want %v", name, got, c.want)
-		}
-	}
-	// It answers in a tenant's session only.
-	for _, s := range []session{platformSession, {"none", "", ""}, {"empty", "app.tenant_id", ""}} {
-		if got := lookup(s, p.plat, nil); got != nil {
-			t.Errorf("platform_user_lookup in the session %s: %v, want nothing", s.name, got)
-		}
-	}
-	// It takes one ID or one username and returns one ID: it cannot list.
-	var setOf bool
-	if err := d.Super(t).QueryRow(ctx(t), `SELECT proretset FROM pg_catalog.pg_proc WHERE proname = 'platform_user_lookup' AND pronamespace = 'pandokos'::regnamespace`).Scan(&setOf); err != nil || setOf {
-		t.Errorf("platform_user_lookup returns a set (%v, %v)", setOf, err)
-	}
-	var n int
-	if err := d.Super(t).QueryRow(ctx(t), `SELECT pronargs FROM pg_catalog.pg_proc WHERE proname = 'platform_user_lookup' AND pronamespace = 'pandokos'::regnamespace`).Scan(&n); err != nil || n != 2 {
-		t.Errorf("platform_user_lookup takes %d arguments (%v), want 2", n, err)
 	}
 }

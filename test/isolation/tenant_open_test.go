@@ -274,7 +274,6 @@ var definerCalls = map[string]definerCall{
 	"tenant_erasure_step":      {sql: `SELECT pandokos.tenant_erasure_step(100), $1::uuid, $2::uuid, $3, $4`},
 	"virtual_key_lookup":       {sql: `SELECT pandokos.virtual_key_lookup('tabcdefghijklmnop'), $1::uuid, $2::uuid, $3, $4`},
 	"user_tenants":             {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.user_tenants('0192f0f0-5555-7000-8000-000000000003'::uuid) r`, platform: true},
-	"platform_user_lookup":     {sql: `SELECT pandokos.platform_user_lookup('0192f0f0-5555-7000-8000-000000000003'::uuid, 'someone'), $1::uuid, $2::uuid, $3, $4`, platform: true},
 	"ensure_usage_partitions":  {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.ensure_usage_partitions(1) r`, platform: true},
 	"platform_retention":       {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.platform_retention(120, 1200) r`, platform: true},
 	"kek_activate":             {sql: `SELECT pandokos.kek_activate($3, $4), $1::uuid, $2::uuid`, platform: true},
