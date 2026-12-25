@@ -64,7 +64,7 @@ func TestFiguresAndReport(t *testing.T) {
 	w.Finish("F1")
 
 	// In a whole run the other cases are awaited; with -run only the ones that ran are checked.
-	want := []string{"L1", "P1", "P2", "K1", "K2", "K3", "K4", "S1", "S2", "S3", "S4a", "S4b", "S4c", "N1", "CB", "F1"}
+	want := []string{"L1", "P1", "P2", "K1", "K2", "K3", "K4", "S1", "S2", "S3", "S4a", "S4b", "S4c", "N1", "CB", "F1", "R"}
 	if f := flag.Lookup("test.run"); f == nil || f.Value.String() == "" {
 		deadline := time.Now().Add(25 * time.Minute)
 		for time.Now().Before(deadline) && !hasCases(Collected(), want) {
