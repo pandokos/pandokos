@@ -442,6 +442,13 @@ leaves its organization") and every change of its two columns.
 one scan is the new `CHECK` on `identity_mapping`, a table of configuration (one row per mapped identity). No
 statement touches the ledger, the audit tables or the outbox.
 
+**Added in review: who can still give a user of the platform a membership.** `createMember` makes a new account that
+the tenant manages; the memberships of an organization (the API, the CLI through it, the sign-in of an organization)
+take users of that organization only; no declarative document holds a membership; `membership_guard` refuses the insert
+for every role, and `user_id` of a membership and `tenant_id` of a user never change. Two things stay outside: the rows
+that a tenant under deletion held before `0045`, and `organization-move import`, which turns the triggers off, so that a
+bundle altered by hand could write one. `guardMemberships` and the filter of memberships of the import therefore stay.
+
 ### 6.3 Migration `0046_removal_of_platform_limit_rules.sql` (llm-gateway)
 
 ```sql
