@@ -23,6 +23,45 @@ report for each run in `local/load/`, without an address, a name of a tenant or 
 A machine whose load is over 0.5 is refused. `FORCE=1` runs anyway, and the report says so. A figure of a busy machine
 is not a figure.
 
+## The measured experiments
+
+They run on one host of four CPUs or more, which does nothing else: no test, no build, no lint, and the test databases
+idle. Docker is needed.
+
+```
+make load-up                            # PostgreSQL that commits durably, PgBouncer, Valkey, on their own ports
+make load                               # every experiment, one after the other: more than two hours
+make load X=added-latency               # one of them
+make load X=limits,organization         # some
+make load SHORT=1                       # each for a few seconds, one run: proves that it works, and is not a figure
+make load PROFILE=1 X=streams           # the profile build, one run of each setup; not a figure
+make load-down                          # stops the services and discards their data
+make load-down load-up                  # an empty database again
+```
+
+Pandokos is the binary of `make build`, on CPUs 0 and 1 with `GOMAXPROCS=2`; the mock, the driver, the runner and the
+containers are on CPUs 2 and 3. Without `taskset` or four CPUs nothing is pinned, and the reports say so. Each
+experiment makes its own database and installation. Every setup is run three times, one after the other with the direct
+run, and the histograms of the three are merged.
+
+`make load` refuses a load of the last minute over 0.5. Between two runs the load of a minute still holds the run
+before, so the runner measures how many CPUs are at work for one second and waits until it is half of one at most, three
+minutes at most. `FORCE=1` skips both, and the reports say so.
+
+The reports and the tables are in `local/load/<time of the run>/`: one JSON file for each run, and one `.md` for each
+experiment, which is what `load report` prints. With `PROFILE=1` the directory `profiles/` holds a CPU profile of 20 s
+and then the heap for each run through Pandokos (`go tool pprof bin/pandokos <file>` reads them; build with
+`-tags profile` first). The released binary has no profile code.
+
+### Adding an experiment
+
+1. Write `func name(t *testing.T, x *experiment)` in a file of its group with the build tag `load`.
+2. `x.world(t, worldOptions{env: ..., mock: ...})` gives an installation and a mock; `w.tenants.Add` a tenant with a key.
+3. `w.measure(t, calls(rate, duration), setup{...}, setup{...})`, or `held(streams, ramp, plateau)` for streams. A setup
+   has a variant (its name in the tables), its callers, what of the configuration is not the default, and, if needed,
+   something to do before each run.
+4. Add it to `experiments` in `experiments_test.go`, and a row to the table below.
+
 ## Names
 
 The experiments have names in words. This table says what each one is.
@@ -30,3 +69,10 @@ The experiments have names in words. This table says what each one is.
 | Name | What |
 |---|---|
 | `smoke` | `make load-smoke`: a few calls and streams through the built binary and direct. It checks that the counts of the driver, the mock and the usage ledger agree and that the reports are complete. It asserts no time |
+| `harness` | X-1. What the harness costs: direct calls only, 100 to 4,000 a second |
+| `added-latency` | X-2. A plain call, 2 KB, one tenant, no limit: 100, 500, 1,000 and 2,000 a second, direct and through |
+| `limits` | X-3. 500 a second over 20 tenants: rates in memory, the nine limits of the [limits guide](../../docs/operations/limits.md) in memory, and in Valkey |
+| `streams` | X-4. 1,000, 2,500 and 5,000 streams at 5 events a second, 1,000 and 5,000 at 20; Pandokos is started again before each run through it |
+| `organization` | X-5. 500 a second over 100 tenants of 10 organizations, with limits of the three levels, in Valkey, and calls of the organizations' administration beside |
+| `brokered-call` | X-6. Calls through a connection with a bearer credential, 100 and 300 a second |
+| `protected-call` | X-7. 20 a second, whole and streamed, prompts of 200 and 6,000 characters: no policy, six kinds, six kinds with 20 expressions and 2,000 terms, names with a recognizer that answers in 40 ms |

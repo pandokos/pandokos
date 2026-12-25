@@ -99,6 +99,7 @@ type protection struct {
 	policy  map[string]any // nil: the account follows no policy
 	key     string
 	scope   string
+	batch   *int // of the runs made so far: no two have a text in common
 }
 
 // protections are no policy, six kinds, six kinds with 20 expressions and 2,000 terms, and names.
@@ -172,17 +173,38 @@ func (p *protection) account(t *testing.T, w *world, tn *fixture.Tenant, n int) 
 	}
 }
 
-// calls are n callers with messages of the size, unlike one another and those of other runs.
-func (p *protection) calls(url string, size, n, run int, stream bool) []drive.Caller {
+// calls are n callers with messages of the size, unlike one another and those of every other run, so that the
+// recognizer's cache answers none of them.
+func (p *protection) calls(url string, size, n int, stream bool) []drive.Caller {
+	*p.batch++
 	out := make([]drive.Caller, n)
 	for i := range out {
-		c := caller(url, p.key, chat(message(size, letters(run)+" "+letters(i)), stream))
+		c := caller(url, p.key, chat(message(size, letters(*p.batch)+" "+letters(i)), stream))
 		if p.scope != "" {
 			c.Headers["X-Pandokos-Scope"] = p.scope
 		}
 		out[i] = c
 	}
 	return out
+}
+
+// mustProtect fails the test unless the gateway says that it protected a call of the account: an experiment must not
+// measure an unprotected call under the name of a protected one.
+func (w *world) mustProtect(t *testing.T, p *protection) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, w.through(), strings.NewReader(chat(message(200, "check"), false)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header = http.Header{"Authorization": {"Bearer " + p.key}, "Content-Type": {"application/json"}, "X-Pandokos-Scope": {p.scope}}
+	resp, err := w.proc.Client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close() //nolint:errcheck // only the header is read
+	if got := resp.Header.Get("X-Pandokos-Protection"); resp.StatusCode != http.StatusOK || got != "protected" {
+		t.Fatalf("%s: status %d, protection %q", p.variant, resp.StatusCode, got)
+	}
 }
 
 // protectedCall: 20 calls a second, whole and streamed, with prompts of 200 and of 6,000 characters.
@@ -195,9 +217,16 @@ func protectedCall(t *testing.T, x *experiment) {
 	})
 	tn := w.tenants.Add("protected")
 	all := protections()
+	batch := 0
 	for i, p := range all {
+		p.batch = &batch
 		p.account(t, w, tn, i)
-		w.ready(t, p.key)
+		if p.scope == "" {
+			w.ready(t, p.key)
+			continue
+		}
+		w.awaitStatus(t, w.through(), p.key, "X-Pandokos-Scope", p.scope)
+		w.mustProtect(t, p)
 	}
 	config := map[string]string{"pseudonymization.recognizer": "stand-in of 40 ms"}
 	for _, stream := range []bool{false, true} {
@@ -207,14 +236,10 @@ func protectedCall(t *testing.T, x *experiment) {
 				sh, how, n = streamed, "streamed", streamed.streams
 			}
 			label := func(v string) string { return fmt.Sprintf("%s, %s, %d characters", v, how, size) }
-			setups := []setup{{variant: label("direct"), callers: func(run int) []drive.Caller {
-				return all[0].calls(w.direct(), size, n, run, stream)
-			}}}
-			for i, p := range all {
-				setups = append(setups, setup{variant: label(p.variant), config: config, callers: func(run int) []drive.Caller {
-					// Each protection has texts of its own: none is answered from the recognizer's cache.
-					return p.calls(w.through(), size, n, run*len(all)+i+1+size, stream)
-				}})
+			setups := []setup{{variant: label("direct"), callers: func(int) []drive.Caller { return all[0].calls(w.direct(), size, n, stream) }}}
+			for _, p := range all {
+				setups = append(setups, setup{variant: label(p.variant), config: config,
+					callers: func(int) []drive.Caller { return p.calls(w.through(), size, n, stream) }})
 			}
 			w.measure(t, sh, setups...)
 		}

@@ -179,7 +179,8 @@ func (e *experiment) world(t *testing.T, o worldOptions) *world {
 	if o.noProduct {
 		return w
 	}
-	w.db = dbtest.NewMigrated(t)
+	// An empty database that "pandokos migrate" fills, as for a new installation.
+	w.db = dbtest.New(t)
 	var version string
 	w.db.WithSuper(t, func(ctx context.Context, c *dbtest.SuperConn) {
 		if err := c.QueryRow(ctx, "SHOW server_version").Scan(&version); err != nil {
@@ -194,6 +195,9 @@ func (e *experiment) world(t *testing.T, o worldOptions) *world {
 	w.inst = instance.NewInstallation(w.product, append(env, o.env...))
 	// The logs of a measured process are large and are not searched for secrets: other suites do that.
 	w.inst.Bin.Canaries, w.inst.Canaries = nil, nil
+	if code, out, errs := w.inst.Run(t, nil, "migrate"); code != 0 {
+		t.Fatalf("migrate: exit %d\n%s%s", code, out, errs)
+	}
 	w.inst.Init(t)
 	w.serve(t)
 	w.cli(t, w.inst.PlatformKey, "endpoint", "update", "--base-url", w.mockURL, "--private", "openai", "default")
@@ -285,8 +289,9 @@ func callers(url string, body string, keys ...string) []drive.Caller {
 	return out
 }
 
-// awaitStatus waits until a POST with the key to the address is answered with 200.
-func (w *world) awaitStatus(t *testing.T, url, key string) {
+// awaitStatus waits until a POST with the key to the address is answered with 200. headers are pairs of a name and a
+// value.
+func (w *world) awaitStatus(t *testing.T, url, key string, headers ...string) {
 	t.Helper()
 	testutil.Eventually(t, 30*time.Second, "a call to be served", func() bool {
 		req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(chat("ready", false)))
@@ -294,6 +299,9 @@ func (w *world) awaitStatus(t *testing.T, url, key string) {
 			t.Fatal(err)
 		}
 		req.Header = http.Header{"Authorization": {"Bearer " + key}, "Content-Type": {"application/json"}}
+		for i := 0; i+1 < len(headers); i += 2 {
+			req.Header.Set(headers[i], headers[i+1])
+		}
 		resp, err := w.proc.Client.Do(req)
 		if err != nil {
 			return false
