@@ -22,7 +22,7 @@ DBENV = set -a; if [ -z "$$PANDOKOS_TEST_DATABASE_URL" ] && [ -f local/testdb/en
 # Loads local/testvalkey/env (written by make valkey-up) unless the variable is already set.
 VKENV = set -a; if [ -z "$$PANDOKOS_TEST_VALKEY_ADDR" ] && [ -f local/testvalkey/env ]; then . ./local/testvalkey/env; fi; set +a;
 
-.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb test-failures previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image load-smoke migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names budget live
+.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb test-failures previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image load-smoke load-up load-down load migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names budget live
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -149,6 +149,20 @@ test-drill: ## The restore drill: starts and destroys its own PostgreSQL and key
 
 load-smoke: ## Smoke test of the load harness: a few calls and streams through the built binary and direct, counts only, no time (needs make db-up)
 	@$(DBENV) go test -tags loadsmoke -count=1 -timeout 5m ./test/load/
+
+load-up: ## Start the services of the installation that is measured (PostgreSQL that commits durably, PgBouncer, Valkey)
+	sh test/load/up.sh
+
+load-down: ## Stop them and discard their data (the reports in local/load stay)
+	sh test/load/down.sh
+
+load: ## The measured experiments, alone on the machine (needs make load-up). X=name,name picks some; SHORT=1: a short form, not a figure; PROFILE=1: the profile build; FORCE=1: on a machine at work, not a figure
+	@load=$$(cut -d' ' -f1 /proc/loadavg) || exit 1; \
+	if [ "$(FORCE)" != 1 ] && awk -v load="$$load" 'BEGIN { exit !(load > 0.5) }'; then \
+	  echo "load: the load of the last minute is $$load, over 0.5: nothing was run (FORCE=1 runs anyway and the reports say so)" >&2; exit 1; fi; \
+	if [ ! -f local/load/env ]; then echo "load: run make load-up first" >&2; exit 1; fi; \
+	set -a; . ./local/load/env; set +a; \
+	X="$(X)" SHORT="$(SHORT)" FORCE="$(FORCE)" PROFILE="$(PROFILE)" go test -tags load -count=1 -timeout 0 -v -run '^TestLoad$$' ./test/load/
 
 migrations-sum: ## Rewrite the checksum file of each directory of migrations that holds SQL (the kernel's and each module's)
 	@for d in internal/kernel/store/migrations/sql internal/modules/*/migrations/sql; do \
