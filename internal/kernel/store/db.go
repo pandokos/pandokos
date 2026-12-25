@@ -227,6 +227,9 @@ func (db *DB) refuse() {
 	}
 }
 
+// MaxConns returns the size of the pool: how many connections it holds at most.
+func (db *DB) MaxConns() int { return int(db.pool.Stat().MaxConns()) }
+
 // Role returns the process role of the pool.
 func (db *DB) Role() Role { return db.role }
 

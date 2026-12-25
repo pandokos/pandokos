@@ -29,10 +29,13 @@ const (
 	failingLogEvery = time.Minute     // how often `ledger write failing` repeats while the state lasts
 )
 
-// groupsAtOnce is how many groups of a batch are written at the same time. Each write holds one
-// connection of the pool of the role gateway, which has 10 by default and serves the requests
-// under way too: four leaves them more than half.
-const groupsAtOnce = 4
+// maxGroupsAtOnce is how many groups of a batch are written at the same time at most.
+const maxGroupsAtOnce = 4
+
+// groupsAtOnceOf is how many groups are written at the same time on a pool of conns connections.
+// Each write holds one, and the pool serves the requests under way too: the writer takes no more
+// than half of it. A pool of one connection has nothing to leave, and writes one group at a time.
+func groupsAtOnceOf(conns int) int { return min(maxGroupsAtOnce, max(1, conns/2)) }
 
 // Options configure a Writer.
 type Options struct {
@@ -85,6 +88,7 @@ type Writer struct {
 	sink                       sink
 	log                        *slog.Logger
 	bufferSize, batchSize      int
+	groupsAtOnce               int // groups of a batch written at the same time
 	flushInterval              time.Duration
 	backoffInitial, backoffMax time.Duration
 
@@ -116,7 +120,12 @@ func New(o Options) (*Writer, error) {
 	if o.DB == nil {
 		return nil, errors.New("ledger: no database")
 	}
-	return newWriter(o, newDBSink(o.DB))
+	w, err := newWriter(o, newDBSink(o.DB))
+	if err != nil {
+		return nil, err
+	}
+	w.groupsAtOnce = groupsAtOnceOf(o.DB.MaxConns())
+	return w, nil
 }
 
 func newWriter(o Options, s sink) (*Writer, error) {
@@ -135,6 +144,7 @@ func newWriter(o Options, s sink) (*Writer, error) {
 	return &Writer{
 		sink: s, log: o.Logger,
 		bufferSize: o.BufferSize, batchSize: o.BatchSize, flushInterval: o.FlushInterval,
+		groupsAtOnce:   maxGroupsAtOnce,
 		backoffInitial: backoffInitial, backoffMax: backoffMax,
 		wake: make(chan struct{}, 1), closeCh: make(chan struct{}), drained: make(chan struct{}),
 		stop: make(chan struct{}), closeDone: make(chan struct{}), runDone: make(chan struct{}),
@@ -501,7 +511,7 @@ func (w *Writer) writeGroups(ctx context.Context, batch []usage.Record, groups [
 		return results
 	}
 	var wg sync.WaitGroup
-	for range min(groupsAtOnce, len(groups)) {
+	for range min(w.groupsAtOnce, len(groups)) {
 		wg.Go(work)
 	}
 	wg.Wait()

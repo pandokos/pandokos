@@ -179,7 +179,7 @@ cold calls a second = free connections / (22 x round trip to the database)
 ```
 
 where the free connections are `database.gateway.max_connections` less those that write the ledger
-(up to four). It is an upper limit: the time that the database works on each statement comes on
+(up to four, and no more than half of the pool). It is an upper limit: the time that the database works on each statement comes on
 top. With the default of 10, six are free: with a round trip of 2 ms that is 6 / (22 x 0.002), about
 136 cold calls a second. Calls above that rate wait for a connection. A call whose reads take more
 than 5 seconds, the wait included, gets a `503` and can be tried again: each try leaves something in

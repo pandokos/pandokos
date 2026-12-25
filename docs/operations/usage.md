@@ -214,11 +214,13 @@ One goroutine batches records and writes them to the database with the gateway r
 
 - **Batching.** A record waits at most `ledger.flush_interval` (default 50 ms) for company, or until
   `ledger.batch_size` (500) records wait. Records are grouped by tenant and each group is inserted
-  in one transaction of that tenant, in one round trip. The insert ignores conflicts: a batch that is sent twice (a
+  in one transaction of that tenant, in one round trip (two on a connection that was idle for more
+  than a second, which is checked before it is used). The insert ignores conflicts: a batch that is sent twice (a
   commit whose answer was lost) stores each row once.
-- **Tenants at once.** The groups of a batch are written by up to four at the same time, so the
-  writer holds up to four connections of the gateway pool
-  (`database.gateway.max_connections`, default 10). A batch ends before the next begins. When one
+- **Tenants at once.** The groups of a batch are written by up to four at the same time, and by no
+  more than half of the gateway pool (`database.gateway.max_connections`, default 10), so that calls
+  find a connection while the writer waits: two at a time with a pool of 4, one with a pool of 2 or
+  3. A pool of 1 leaves nothing: calls and writer take turns. A batch ends before the next begins. When one
   group cannot reach the database no other group of the batch is started; those under way end,
   and what they committed is not sent again.
 - **The buffer.** `ledger.buffer_size` (default 10 000) counts slots. A slot is taken at admission
