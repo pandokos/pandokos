@@ -38,12 +38,12 @@ func TestUpgrade0016(t *testing.T) {
 	if err := super.QueryRow(ctx, `INSERT INTO pandokos.tenant (name) VALUES ('up16-new') RETURNING id::text`).Scan(&provisioningID); err != nil {
 		t.Fatal(err)
 	}
-	active := d.SeedTenant(t, "up16-active")
-	suspended := d.SeedTenant(t, "up16-suspended")
+	active := d.SeedTenantBare(t, "up16-active")
+	suspended := d.SeedTenantBare(t, "up16-suspended")
 	exec(`UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid`, suspended.String())
-	deleting := d.SeedTenant(t, "up16-deleting")
+	deleting := d.SeedTenantBare(t, "up16-deleting")
 	exec(`UPDATE pandokos.tenant SET state = 'deleting' WHERE id = $1::uuid`, deleting.String())
-	deleted := d.SeedTenant(t, "up16-deleted")
+	deleted := d.SeedTenantBare(t, "up16-deleted")
 	exec(`UPDATE pandokos.tenant SET state = 'deleting' WHERE id = $1::uuid`, deleted.String())
 	exec(`UPDATE pandokos.tenant SET state = 'deleted' WHERE id = $1::uuid`, deleted.String())
 

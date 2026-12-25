@@ -548,7 +548,7 @@ func TestUpgradeWithPeople(t *testing.T) {
 	idp := fakeidp.Start(t, fakeidp.Options{})
 	d := dbtest.New(t)
 	d.MigrateTo(t, 12)
-	tn := d.SeedTenant(t, "upgrade-people")
+	tn := d.SeedTenantBare(t, "upgrade-people")
 	sa := d.SeedServiceAccount(t, tn, "workload")
 	super := d.Super(t)
 	ctx := context.Background()

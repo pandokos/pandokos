@@ -29,7 +29,7 @@ func TestUpgrade0022(t *testing.T) {
 		return s
 	}
 
-	tn := d.SeedTenant(t, "up22-tenant")
+	tn := d.SeedTenantBare(t, "up22-tenant")
 	sa := d.SeedServiceAccount(t, tn, "up22-sa")
 	issuer := d.SeedTrustedIssuer(t, tn, "up22-issuer")
 	d.SeedSubjectMapping(t, tn, issuer, false, sa, "up22-subject")

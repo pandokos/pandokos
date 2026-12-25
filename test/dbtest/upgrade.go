@@ -37,7 +37,7 @@ type Upgrade0010 struct {
 // rule must become. d must be migrated to 10 and no further.
 func (d *Database) SeedRulesAt0010(tb testing.TB) Upgrade0010 {
 	tb.Helper()
-	a, b := d.SeedTenant(tb, "upgrade-a"), d.SeedTenant(tb, "upgrade-b")
+	a, b := d.SeedTenantBare(tb, "upgrade-a"), d.SeedTenantBare(tb, "upgrade-b")
 	up := Upgrade0010{A: a, B: b}
 
 	// The catalogue: a model that exists (of a provider that exists) and names that do not.

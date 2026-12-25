@@ -232,7 +232,7 @@ func TestLimitIntegrityUpgrade(t *testing.T) {
 	t.Run("a database without rules migrates", func(t *testing.T) {
 		e := dbtest.New(t)
 		e.MigrateTo(t, 10)
-		e.SeedTenant(t, "empty-upgrade")
+		e.SeedTenantBare(t, "empty-upgrade")
 		e.Migrate(t)
 		var n int
 		if err := e.Super(t).QueryRow(ctx, `SELECT count(*) FROM pandokos.audit_event WHERE actor_name = 'migration 0011'`).Scan(&n); err != nil || n != 0 {

@@ -56,13 +56,13 @@ func TestUpgrade0020(t *testing.T) {
 	}
 
 	// A world at 19: the schema is at 19 and this binary's is 20, so everything is seeded by the superuser.
-	a := d.SeedTenant(t, "up20-a")
+	a := d.SeedTenantBare(t, "up20-a")
 	sa := d.SeedServiceAccount(t, a, "up20-sa")
 	d.SeedVirtualKey(t, a, sa)
 	ti := d.SeedTrustedIssuer(t, a, "up20-ti")
 	d.SeedSubjectMapping(t, a, ti, false, sa, "up20-subject")
 	pi := d.SeedPlatformIssuer(t, "up20-pi", a)
-	b := d.SeedTenant(t, "up20-b")
+	b := d.SeedTenantBare(t, "up20-b")
 	var scope string
 	if err := super.QueryRow(ctx, `INSERT INTO pandokos.certificate_scope (tenant_id, kind, pattern) VALUES ($1::uuid, 'uri', 'spiffe://up20.test/') RETURNING id::text`, a.String()).Scan(&scope); err != nil {
 		t.Fatal(err)
@@ -339,7 +339,7 @@ func TestUpgrade0020From17(t *testing.T) {
 	d.MigrateTo(t, 17)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
-	a := d.SeedTenant(t, "up20-from17")
+	a := d.SeedTenantBare(t, "up20-from17")
 	ti := d.SeedTrustedIssuer(t, a, "up20-from17-ti")
 	pi := d.SeedPlatformIssuer(t, "up20-from17-pi", a)
 	d.MigrateTo(t, 20)

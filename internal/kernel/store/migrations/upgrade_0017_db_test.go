@@ -29,10 +29,10 @@ func TestUpgrade0017(t *testing.T) {
 		}
 	}
 
-	a := d.SeedTenant(t, "up17-a")
-	b := d.SeedTenant(t, "up17-b")
-	scheduled := d.SeedTenant(t, "up17-scheduled")
-	completed := d.SeedTenant(t, "up17-completed")
+	a := d.SeedTenantBare(t, "up17-a")
+	b := d.SeedTenantBare(t, "up17-b")
+	scheduled := d.SeedTenantBare(t, "up17-scheduled")
+	completed := d.SeedTenantBare(t, "up17-completed")
 	for _, id := range []string{a.String(), b.String()} {
 		exec(`INSERT INTO pandokos.usage_record (tenant_id, id, started_at, request_id, principal_kind, principal_id, provider, api_family, operation,
 				outcome, duration_ms, input_source, output_source, cost_status)

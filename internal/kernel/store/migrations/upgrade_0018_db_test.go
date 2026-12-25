@@ -20,7 +20,7 @@ func TestUpgrade0018(t *testing.T) {
 	super := d.Super(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	a := d.SeedTenant(t, "up18-a")
+	a := d.SeedTenantBare(t, "up18-a")
 
 	scalar := func(q string, args ...any) string {
 		t.Helper()

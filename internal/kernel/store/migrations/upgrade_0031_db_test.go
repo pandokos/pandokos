@@ -38,7 +38,7 @@ func TestUpgrade0031(t *testing.T) {
 	d := dbtest.NewMigrated(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
-	tid := d.SeedTenant(t, "up31-tenant")
+	tid := d.SeedTenantBare(t, "up31-tenant")
 	destination, _ := d.SeedEventDestinationNamed(t, tid, "one", "https://hooks.example.test", "io.pandokos.usage.recorded.v1")
 	set := func(types []any) error {
 		_, err := d.Super(t).Exec(ctx, `UPDATE pandokos.event_destination SET event_types = $2::text[] WHERE id = $1::uuid`, destination, types)

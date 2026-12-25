@@ -226,7 +226,7 @@ func TestUpgradeWithRoles(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
 	d.MigrateTo(t, 13)
-	tn := d.SeedTenant(t, "upgrade-roles")
+	tn := d.SeedTenantBare(t, "upgrade-roles")
 	first := d.SeedServiceAccount(t, tn, "first-admin")
 	worker := d.SeedServiceAccount(t, tn, "workload")
 	scopedSA := d.SeedServiceAccount(t, tn, "limits-only")

@@ -24,7 +24,7 @@ func TestUpgradeWithRules(t *testing.T) {
 	if _, err := d.Super(t).Exec(context.Background(), `INSERT INTO pandokos.kek_version (id, provider) VALUES ($1, 'local')`, d.KEKVersion(t)); err != nil {
 		t.Fatal(err)
 	}
-	tn := d.SeedTenant(t, "upgrade")
+	tn := d.SeedTenantBare(t, "upgrade")
 	sa := d.SeedServiceAccount(t, tn, "workload")
 	key, keyID, hash, err := authn.Generate(authn.KindTenant)
 	if err != nil {
