@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -71,7 +72,7 @@ func (a *app) tenantExport(args []string) error {
 	}
 	m, err := tenantexport.Write(a.ctx, a.client, *tenant, *out, opts)
 	if err != nil {
-		return err
+		return incomplete(err, filepath.Clean(*out)+".partial holds a part of it and has no manifest")
 	}
 	if a.output == "json" {
 		return a.printJSON(m)

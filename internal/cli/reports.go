@@ -253,7 +253,7 @@ func parseAny(fs *flag.FlagSet, args []string) ([]string, error) {
 // after the last byte; a failure removes the partial file.
 func (a *app) writeExport(out string, write func(w io.Writer) error) error {
 	if out == "" {
-		return write(a.stdout)
+		return incomplete(write(a.stdout), "standard output holds a part of it")
 	}
 	tmp := out + ".partial"
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // the path is a flag of the operator
@@ -266,7 +266,7 @@ func (a *app) writeExport(out string, write func(w io.Writer) error) error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
-		return err
+		return incomplete(err, out+" was not written")
 	}
 	if err := os.Rename(tmp, filepath.Clean(out)); err != nil {
 		_ = os.Remove(tmp)
@@ -275,24 +275,34 @@ func (a *app) writeExport(out string, write func(w io.Writer) error) error {
 	return nil
 }
 
+// incomplete says of a stream that broke that the export is incomplete and, with left, what stayed of it. Any
+// other error is returned as it is.
+func incomplete(err error, left string) error {
+	var broken *adminapi.BrokenStreamError
+	if !errors.As(err, &broken) {
+		return err
+	}
+	if left != "" {
+		left = "; " + left
+	}
+	return fmt.Errorf("the export is incomplete: %w%s", broken, left)
+}
+
 // readLines calls each with the lines of r, without their newline; a last line without one is a
 // truncated export.
 func readLines(r io.Reader, each func(line []byte) error) error {
 	br := bufio.NewReaderSize(r, 64<<10)
 	for {
 		line, err := br.ReadBytes('\n')
-		if len(line) > 0 && (err != nil || line[len(line)-1] != '\n') {
+		switch {
+		case errors.Is(err, io.EOF) && len(line) > 0:
 			return errTruncated
+		case errors.Is(err, io.EOF):
+			return nil
+		case err != nil:
+			return err // the read failed: the part of a line that came with it says nothing
 		}
-		if len(line) > 0 {
-			if err := each(bytes.TrimRight(line, "\r\n")); err != nil {
-				return err
-			}
-		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
+		if err := each(bytes.TrimRight(line, "\r\n")); err != nil {
 			return err
 		}
 	}
