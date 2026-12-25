@@ -30,6 +30,11 @@ protection although it is global; and what "works behind a pooler" requires of t
 5. Pandokos keeps no session state on database connections: transaction-local settings, no
    prepared statements (`QueryExecModeExec`), transaction-level locks, one start-up parameter.
    The behaviour is the same with and without a pooler; there is no switch.
+   A transaction of one statement is one round trip: the settings and the statement are sent
+   together, up to one `Sync`, without `BEGIN`. The isolation then stands on two documented rules
+   of the protocol: after an error the server skips what follows up to the `Sync`, and the implicit
+   transaction, with its settings, ends at the `Sync`. Tests hold both rules, directly and through
+   PgBouncer. A transaction still has one tenant.
 6. Functions in the schema are not executable by `PUBLIC`; `SECURITY DEFINER` functions and views
    are allow-listed in the schema lint.
 
@@ -64,3 +69,4 @@ direct connection.
 - 2026-11-22: sprint 4.3 adds `store.InTenant`, the same pair of settings on a platform transaction that is already open, for reads of a tenant that must stay on the connection and under the locks the transaction holds (the guard of `resetUserPassword`); the tenant setting it had is restored afterwards.
 - 2026-11-23: sprint 6.3 adds the guard of closed tenants (the trigger `tenant_open`, the table `tenant_closed`), policies for the owner under `pandokos.erasure` on global tables, and five definer functions executable by the worker or admin role only ([ADR 0067](0067-tenant-deletion-stages-closed-tenants-and-kept-records.md), [ADR 0068](0068-key-encryption-key-versions-rotation-and-erasure-in-backups.md)).
 - 2026-12-02: a process holds the database user of its roles only: with `serve --role` a gateway holds the gateway user, an administration process the administration user and a worker the worker user, and none holds the owner's ([ADR 0081](0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md), sprint 8.2).
+- 2026-12-25: sprint 10.1 adds the transaction of one statement in one round trip (`store.TenantStatement` and its twins for the other scopes), used by the single reads of the request path and by the writer of the ledger. What needs two statements, or must undo a write after it, keeps `WithTenant`.

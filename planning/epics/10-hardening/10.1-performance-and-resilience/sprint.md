@@ -478,6 +478,7 @@ Part A read the code as sprint 10.4 left it. Where this section and the text abo
 | A-10 | On a database that is slow by 200 ms for each packet, a caller of whom nothing is cached makes enough round trips to pass the 5 s | **FM-5 and T-2310**: cached calls are unaffected; a caller of whom nothing is cached is served, or refused with `503` and `Retry-After` and served within four tries, because each try leaves something cached. Waiting without a bound is what F-1 removes, and a round trip of 200 ms is not a database that a call can depend on. The guide says so |
 | A-11 | The gateway may not import the store | The constant and the helper are in a package of their own, `internal/kernel/lookup`. The 5 s count the reads alone: the body of the request, read between two of them, is not charged. The question asked at the end of a call, whether its metadata may be protected, has a bound of its own |
 | A-12 | The relay sends the events of a destination up to four at a time, and the guide of the events promises no order | **FM-19**: every event arrives at least once after the recovery, none four or more places late. "In order" was more than the product says |
+| A-13 | The measurement with many tenants showed that round trips to the database, and not the processor, are what limits an installation whose calls come from many tenants. The writer of the ledger made four round trips for the record of each tenant, so with a database that is not near it fell behind, its buffer filled and calls were refused. A tenant of whom nothing is cached made seven reads one after the other, three to eight round trips each, so a burst of new tenants waited for the pool of the gateway and a part of it passed the 5 s | The proposal of §9 about one round trip less is done, with the review of its own that it asked for: a transaction of **one** statement sends the setting of the tenant and the statement together, with no `BEGIN`. The writer of the ledger, the reads that authenticate, the applied policy, the credential and the data key use it. Tenant access and the rules of limits are five statements each and stay as they are. A transaction still has one tenant. The database guide says what a burst of new callers can take, and which key moves it. T-2332 to T-2339 and T-R234 hold it |
 
 ## 14. Tests
 
@@ -512,10 +513,19 @@ Sprint 10.4 takes the numbers before **T-2300** and **T-R230**. This sprint hold
 | T-2329 | failures | FM-19: a silent receiver; every call answered at the first try; the events arrive after |
 | T-2330 | failures | FM-24: the ceiling of the platform and of the organization with no worker |
 | T-2331 | failures | FM-20: the other accounts and `/readyz` |
+| T-2332 | db | The two facts under a transaction of one statement, with the driver alone, direct and through PgBouncer: a setting that fails skips the statement; the implicit transaction and the setting end at the `Sync` |
+| T-2333 | db | Each scope reads what its transaction reads and nothing of another tenant; many statements of two tenants on few connections never see an empty or foreign setting; a statement whose setting fails does not run |
+| T-2334 | db | The traffic stops at each end of a message, at random bytes, and before and inside the answer, and the call is cancelled there: an error for the caller, no row or a row in the right tenant, and the next statements of other tenants see only theirs. An answer that is lost is "unavailable", with the row written |
+| T-2335 | db | A failed statement, a failure at the commit, a second statement, a connection in a transaction, rows not read, a panic: the right error, and a connection that is idle with no setting or closed |
+| T-2336 | db | Random sequences of statements give the same rows, errors and tables through the transaction and through the transaction of one statement |
+| T-2337 | db | One round trip in each scope, also when the statement fails; the checks of the pin, the role and the support action come first |
+| T-2338 | db | The ledger: when the answers of committed records are lost, each record and each event is there once after the retry |
+| T-2339 | failures | The round trips of the first call of a tenant, counted between the gateway and the database |
 | T-R230 | repo | `performance.md`: every target of GW-17 with a verdict, the machine, the date, the commit; every figure's experiment exists; the commands it names are targets of the Makefile |
 | T-R231 | repo | The failure reference has a row for each dependency, the external API and the recognizer included, and each cites a test; every FM of a new test is cited by it (extends T-R80) |
 | T-R232 | repo | The files of the tag `profile` are built only with it; `go list -deps ./cmd/pandokos` does not hold `net/http/pprof`, and no file of the product without the tag imports `runtime/pprof` (a dependency links that one already) |
 | T-R233 | repo | `ci.yml` runs `load-smoke` and `test-failures` once each, in one job |
+| T-R234 | repo | The function given to a transaction of one statement, and each helper that takes one, uses it exactly once and not in a loop |
 
 Figures have no test: a table of `performance.md` cites its experiment and the report it came from.
 

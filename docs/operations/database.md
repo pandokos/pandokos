@@ -170,6 +170,26 @@ administration pools 30 each. Size `max_connections` of PostgreSQL (or of the po
 three pools, plus what `migrate` and the command line use ([replicas guide](replicas.md)). The reads of the ledger
 for period counters use the worker pool of whichever instance loads the tenant.
 
+**A burst of callers of whom nothing is cached** is bounded by the gateway pool. The first call of a
+tenant reads its key, its access, its limits, its policy and its credential: about 22 round trips to
+the database, one after the other. A connection is held for each of them. So an instance can take
+
+```
+cold calls a second = free connections / (22 x round trip to the database)
+```
+
+where the free connections are `database.gateway.max_connections` less those that write the ledger
+(up to four). It is an upper limit: the time that the database works on each statement comes on
+top. With the default of 10, six are free: with a round trip of 2 ms that is 6 / (22 x 0.002), about
+136 cold calls a second. Calls above that rate wait for a connection. A call whose reads take more
+than 5 seconds, the wait included, gets a `503` and can be tried again: each try leaves something in
+the cache. A call of a caller already in the cache does not read the database before it is
+forwarded.
+
+To take a larger burst, raise `database.gateway.max_connections`, with the room for it in PostgreSQL
+or in the pooler (whose own pool is then the limit), or put the database nearer: the limit moves in
+proportion to both.
+
 TLS towards the database is on by default and verified: the certificate chain and the host name
 (`verify-full`). `database.tls.ca_file` names the authorities to trust, else the system roots are
 used. There is no mode that encrypts without verifying. `disable` is for a database on the same
@@ -268,6 +288,7 @@ without a transaction-mode pooler such as PgBouncer. There is no configuration s
 |---|---|
 | Tenant and scope settings | Set inside the transaction and gone at commit or rollback; never at session level |
 | Prepared statements | None: parameters travel in the extended protocol with the unnamed statement, in one round trip |
+| A transaction of one statement | The gateway sends the setting of the tenant and the statement in one write that ends with one `Sync` message, with no `BEGIN` and no `COMMIT`. PostgreSQL runs them as one transaction and commits it at the `Sync`; when the setting fails, it skips the statement |
 | Role switching and lock timeout in `migrate` | `SET LOCAL`, inside the migration's transaction |
 | Advisory locks | Transaction-level only |
 | `search_path` | Not used: every name is schema-qualified |
@@ -283,6 +304,9 @@ What you must provide when a pooler is in front of PostgreSQL:
 2. **Each of the three users authenticates as itself.** A shared server user would collapse the
    roles. With PgBouncer, `auth_query` (or a user list) with `auth_type = scram-sha-256` does it.
 3. **TLS** between Pandokos and the pooler follows `database.tls.*`.
+4. **A pooler that keeps one server connection until the `Sync`** of a group of messages, and closes
+   it when the client goes away in the middle. PgBouncer does. It is the only pooler that the tests
+   run, in transaction mode; the isolation of tenants behind another one is not tested.
 
 A minimal PgBouncer excerpt:
 
