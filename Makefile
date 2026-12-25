@@ -22,7 +22,7 @@ DBENV = set -a; if [ -z "$$PANDOKOS_TEST_DATABASE_URL" ] && [ -f local/testdb/en
 # Loads local/testvalkey/env (written by make valkey-up) unless the variable is already set.
 VKENV = set -a; if [ -z "$$PANDOKOS_TEST_VALKEY_ADDR" ] && [ -f local/testvalkey/env ]; then . ./local/testvalkey/env; fi; set +a;
 
-.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb test-failures previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image load-smoke load-up load-down load migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names budget live
+.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb test-failures previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image load-smoke load-up load-down load load-data migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names budget live
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -163,6 +163,14 @@ load: ## The measured experiments, alone on the machine (needs make load-up). X=
 	if [ ! -f local/load/env ]; then echo "load: run make load-up first" >&2; exit 1; fi; \
 	set -a; . ./local/load/env; set +a; \
 	X="$(X)" SHORT="$(SHORT)" FORCE="$(FORCE)" PROFILE="$(PROFILE)" go test -tags load -count=1 -timeout 0 -v -run '^TestLoad$$' ./test/load/
+
+load-data: ## The experiments on large data sets, alone on the machine (needs make load-up). X=name,name; ROWS=n; SHORT=1: 100,000 rows at most, not a figure; FORCE=1
+	@load=$$(cut -d' ' -f1 /proc/loadavg) || exit 1; \
+	if [ "$(FORCE)" != 1 ] && awk -v load="$$load" 'BEGIN { exit !(load > 0.5) }'; then \
+	  echo "load-data: the load of the last minute is $$load, over 0.5: nothing was run (FORCE=1 runs anyway and the reports say so)" >&2; exit 1; fi; \
+	if [ ! -f local/load/env ]; then echo "load-data: run make load-up first" >&2; exit 1; fi; \
+	set -a; . ./local/load/env; set +a; \
+	X="$(X)" ROWS="$(ROWS)" SHORT="$(SHORT)" FORCE="$(FORCE)" go test -tags load -count=1 -timeout 0 -v -run '^TestLoadData$$' ./test/load/
 
 migrations-sum: ## Rewrite the checksum file of each directory of migrations that holds SQL (the kernel's and each module's)
 	@for d in internal/kernel/store/migrations/sql internal/modules/*/migrations/sql; do \

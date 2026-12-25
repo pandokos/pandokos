@@ -82,3 +82,31 @@ The experiments have names in words. This table says what each one is.
 | `cold-start` | X-12. After a start, 500 tenants calling at once; and 200 calls at once on one key that no cache holds. `cold-start-calls.md` has the times and the lookups made for one key, `cold-start-statements.md` how often each query ran. Waits for a connection of a pool are not exposed by the product and are not printed |
 | `certificate-binding` | X-10. 200 calls a second with a token bound to the client certificate (RFC 8705) and with a token that is not, over TLS, on kept connections and on a new connection for every call. There is no direct run: the mock serves no TLS |
 | `counter-load` | X-13. 500 tenants with a monthly budget and 200 records each in the month (100,000 in all): the first call, whose counter is loaded from the ledger, in one process of every role and with a gateway and a worker apart, where the gateway asks the worker through a list in Valkey. `counter-load-calls.md`. A tenant over its budget must be refused at its first call. It waits a minute for the rollup |
+
+## The experiments on large data
+
+They use the services of `make load-up` and run alone on the machine too. Docker is needed.
+
+```
+make load-data                                # every one, one after the other
+make load-data X=year-of-usage                # one of them
+make load-data X=year-of-usage ROWS=1000000   # with a smaller data set
+make load-data SHORT=1                        # 100,000 rows at most: proves that it works, and is not a figure
+```
+
+`ROWS` is the number of rows of the data set, in place of the default of each experiment below. The data are made in SQL
+(`seed/`), with the triggers off where the events of the rows are not what is measured, or by the code of the product.
+Each experiment has a limit of time: over it, it stops, its figure says "more than", and the next one runs. Each makes
+its own database and its end drops it. The figures (rows a second, sizes, ages, times) are in the same JSON reports and
+tables as the histograms; a query plan is in a file beside them.
+
+The harness reads the CPU time and memory of Pandokos and of the runner, not those of the database. The jobs of the
+worker (rollup, deletion, relay) run as they do in an installation, at the intervals named in the reports: the time of a
+step of a deletion holds the wait for the next pass of the job.
+
+| Name | What |
+|---|---|
+| `one-tenant-writers` | X-15. The ledger writer of the product, 1, 4 and 8 at once on one tenant, batches of 500, with and without an event destination: records a second and the writers that wait for the lock of the event stream. 600,000 records in all (`ROWS`). Limit 5 min |
+| `event-relay` | X-16. The claim of the relay over 10,000 destinations (one for each of as many tenants), all due and none due; 50 tenants with 20 events a second each for 3 minutes, with every receiver fast and then with one that takes 5 s: the age of the oldest event not delivered of the fast ones; the retention of half of 1,000,000 events (`ROWS`) by the janitor of the product. The short form takes 1,000 destinations and 20 s of events. Limit 15 min |
+| `audit-chain` | X-17. Administration calls that each write one audit row, 1, 8 and 32 at once, on one tenant and on 32, for 30 s each; then the deletion of a tenant with 100,000 audit rows (`ROWS`), whose step "audit" seals the whole chain again in one transaction, beside calls on another tenant. Limit 8 min |
+| `year-of-usage` | X-14. A tenant with 10,000,000 records (`ROWS`) over twelve months: the rollup by the worker from nothing, 20 reports of a month and of a year by model and by service account, the counters of the month, and the deletion beside 100 calls a second of another tenant. It needs the disk of the database to have three times the size of the records free (18 GB for the default), and refuses before making anything otherwise. Limit 20 min, and 20 for the deletion |
