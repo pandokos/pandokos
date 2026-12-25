@@ -270,6 +270,34 @@ func (q *Queries) DeleteThrottle(ctx context.Context, key []byte) (int64, error)
 	return result.RowsAffected(), nil
 }
 
+const expirePendingPasswords = `-- name: ExpirePendingPasswords :many
+UPDATE pandokos.local_account SET password_expires_at = now()
+ WHERE user_id = ANY($1::uuid[]) AND must_change
+   AND (password_expires_at IS NULL OR password_expires_at > now())
+RETURNING user_id
+`
+
+// Makes the generated passwords that still work, and that nobody changed, stop working now.
+func (q *Queries) ExpirePendingPasswords(ctx context.Context, userIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, expirePendingPasswords, userIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getAccountForSignIn = `-- name: GetAccountForSignIn :one
 
 SELECT u.id::text, u.state, COALESCE(u.tenant_id::text, '')::text AS managing_tenant_id, u.display_name,
@@ -747,15 +775,16 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 }
 
 const lockLocalAccount = `-- name: LockLocalAccount :one
-SELECT u.state, a.password_hash
+SELECT u.state, a.password_hash, a.password_expires_at
   FROM pandokos.app_user u JOIN pandokos.local_account a ON a.user_id = u.id
  WHERE u.id = $1::uuid
    FOR UPDATE OF u, a
 `
 
 type LockLocalAccountRow struct {
-	State        string
-	PasswordHash string
+	State             string
+	PasswordHash      string
+	PasswordExpiresAt *time.Time
 }
 
 // Locks the user and its local account, in this order, and returns the state and the hash as they
@@ -763,7 +792,7 @@ type LockLocalAccountRow struct {
 func (q *Queries) LockLocalAccount(ctx context.Context, id string) (LockLocalAccountRow, error) {
 	row := q.db.QueryRow(ctx, lockLocalAccount, id)
 	var i LockLocalAccountRow
-	err := row.Scan(&i.State, &i.PasswordHash)
+	err := row.Scan(&i.State, &i.PasswordHash, &i.PasswordExpiresAt)
 	return i, err
 }
 

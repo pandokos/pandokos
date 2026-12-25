@@ -319,6 +319,35 @@ func (q *Queries) LockTenantRole(ctx context.Context, name string) (LockTenantRo
 	return i, err
 }
 
+const lockTenantRoleHolders = `-- name: LockTenantRoleHolders :many
+SELECT u.id FROM pandokos.app_user u
+ WHERE u.tenant_id IS NOT NULL
+   AND u.id IN (SELECT r.user_id FROM pandokos.membership_role r WHERE r.role = $1::text)
+ ORDER BY u.id FOR UPDATE OF u
+`
+
+// A tenant's session, after LockTenantRole: the accounts of the tenant that hold the role, locked in the order of their
+// identifiers, so that the issue of a password to one of them and a gain of the role wait for each other.
+func (q *Queries) LockTenantRoleHolders(ctx context.Context, role string) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockTenantRoleHolders, role)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockTenantRolesForAssignment = `-- name: LockTenantRolesForAssignment :many
 SELECT name, permissions, state
   FROM pandokos.tenant_role
