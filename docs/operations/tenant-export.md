@@ -38,10 +38,11 @@ pseudonymization to the export ([below](#the-vault-on-request)). On success it p
 
 **Time.** The command has no total time. A file that the server streams (the audit log, the usage ledger, the values
 of the vault) may take as long as the server sends it, up to the server's 15 minutes for one request; the command gives
-up when it receives nothing for 90 seconds. A request that is not streamed has 70 seconds. A stream that stalls or is
-cut ends the command with exit 1 and `error: the export is incomplete: CAUSE; DIR.partial holds a part of it and has
-no manifest`, where `CAUSE` is `the server sent nothing for 1m30s`, `the server closed the stream before its end`, or
-what the connection reported.
+up when it receives nothing for 90 seconds, two minutes for the values of the vault. A request that is not streamed has
+70 seconds. Once a file holds something, a failure of any kind (a stream that stalls or is cut, a request refused or
+not answered) ends the command with exit 1 and `error: the export is incomplete: CAUSE; DIR.partial holds a part of it
+and has no manifest`. `CAUSE` is what failed: for a stream, `the server sent nothing for 1m30s`, `the server closed the
+stream before its end`, or what the connection reported.
 
 ## 2. The files
 
@@ -129,7 +130,7 @@ running ends first, so what still leaves is at most the values of its 100 scopes
 
 **When it stops.** A request that fails is cut, the command fails and leaves `DIR.partial` without a manifest: that is
 what says that the export is not complete. `DIR.partial` then holds values in clear: remove it. The command also gives
-up when it receives nothing for 90 seconds (section 1). A tenant that is suspended or being deleted is refused, and one that stops
+up when it receives nothing for two minutes. A tenant that is suspended or being deleted is refused, and one that stops
 being active while a request runs ends it with an error. A busy audit log is tried again a few times before the export
 is ended.
 
