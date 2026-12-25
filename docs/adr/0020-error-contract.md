@@ -87,3 +87,4 @@ transparency principle.
 - 2026-12-22: sprint 15.2 adds `connection_not_found`, `connection_disabled` and `destination_not_allowed`, and says the shape of the errors of a brokered call ([ADR 0099](0099-the-brokered-call.md)).
 - 2026-12-22: sprint 15.3 adds the code `renewal_failed` (`502`) of a brokered call ([ADR 0100](0100-credentials-that-renew-themselves.md)).
 - 2026-12-23: sprint 15.3 adds the code `consent_required` (`409`) of a brokered call ([ADR 0100](0100-credentials-that-renew-themselves.md)).
+- 2026-12: invalid_request also covers a request that names another model than `model`, and its message says so.

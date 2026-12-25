@@ -118,8 +118,26 @@ to case would read the member the gateway did not look at. Case is ignored in th
 (Unicode simple folding, upper casing and lower casing), so letters such as the dotless `ı`, the
 dotted `İ`, the long `ſ` and the Kelvin sign `K` count as the ASCII letter they stand for. The refusal is the same `invalid_request`; the
 operator's log has `invalid_reason: member_case` and never the name or the value (section 10). The body
-is not rewritten to repair it: the caller removes the extra member. Members the gateway does not read are
-not looked at.
+is not rewritten to repair it: the caller removes the extra member.
+
+**A request cannot name another model.** The model of `model` is the one that is checked against the tenant's
+and the key's access, limited, budgeted and priced, so a body that lets another model answer is refused with
+`invalid_request`, before the model check, the limits and the credential. The members, by family:
+
+| Family | Operations | Member | Named in the refusal |
+|---|---|---|---|
+| `anthropic` | messages and token counting | top-level `fallbacks` | `fallbacks` |
+| `anthropic` | messages and token counting | a tool of `tools` with a member `model` (such as the advisor tool) | `tools[].model` |
+| `anthropic` | messages and token counting, when a value of `Anthropic-Beta` starts with `inline-tools-` | a tool with a `model` defined inside `messages`, in a block's `tool.definition` or in an entry of its `tool_changes` | `messages[].content[].tool.definition.model` |
+| `openai` | all three | top-level `models`, `fallbacks` | `models`, `fallbacks` |
+
+A member whose value is `null` means "not set" and is forwarded. Every occurrence of a member is checked, and
+case is ignored as above. Nothing else is looked at: a member `model` in the schema of a tool, in the input of
+a tool call or in a `fallback` block of `messages` is content. The message ends with the member, for example
+`The member is fallbacks.`; the log has `invalid_reason: other_model`. No setting turns the refusal off: send
+the request without the member, and, to fall back to another model, send a second call that names it.
+
+Other members the gateway does not read are not looked at.
 
 The provider sees the tenant's credential, the allow-listed headers and the body. It never sees the
 virtual key, the caller's other headers, the caller metadata, the caller's address or the tenant's
@@ -175,6 +193,32 @@ bound without one), 10,000 entries in a scope; the first three are the `pseudony
 second of prose and 1,000 of JSON**; a cold prompt of 50,000 characters takes 35 to 50 s and passes after retries. See
 [long texts](protected-calls.md#6-long-texts-the-time-limit-and-retries).
 
+## 3b. What the provider does on the caller's word
+
+Pandokos checks, limits and prices the model of `model`, and refuses the members that name another one
+(section 3). Nothing else of the body is checked. The following is forwarded as sent, and is the scope of this
+release.
+
+| What | Members | What it means for you |
+|---|---|---|
+| **Another model**: refused | `fallbacks`, `tools[].model`, `messages[].content[].tool.definition.model` (`anthropic`); `models`, `fallbacks` (`openai`) | section 3 |
+| **Another price for the same model**: forwarded | `speed`, `service_tier`, `inference_geo` (`anthropic`); `service_tier` (`openai`) | the call is priced, and counted by a budget, at the standard rate ([catalogue guide](catalogue.md#9-limits)) |
+| **Tools that the provider runs**: forwarded | `anthropic`: web search and fetch, code execution and `container`, computer and browser tools, memory, `mcp_servers` and MCP toolsets. `openai`: web search, file search, code interpreter, image generation (with its own image model, named or not), shell, MCP, computer use | they reach the network from the provider, not through Pandokos. What the provider charges for them (searches, containers, images, tool servers) is in no cost and no budget of Pandokos; `web_search_requests` is kept in `other_units`, unpriced |
+| **State that the provider holds**: forwarded | `previous_response_id`, `conversation`, `thread`, a container or a file by identifier | the state belongs to the provider credential: tenants that share a credential share it |
+
+`moderation.model` of the `openai` family names a model that scores and does not answer; it is forwarded.
+
+The control for what is forwarded is at the provider (the settings and the spend limit of the workspace or
+project) and in who owns the credential.
+
+The members were read on 2026-12-25 in the request references and guides of the providers:
+[Messages API](https://platform.claude.com/docs/en/api/beta/messages/create),
+[server-side fallback](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/requests),
+[advisor tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool),
+[Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create),
+[Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
+[model fallbacks of a router](https://openrouter.ai/docs/guides/routing/model-fallbacks).
+
 ## 4. Errors
 
 | Code | Status | Raised when |
@@ -185,7 +229,7 @@ second of prose and 1,000 of JSON**; a cold prompt of 50,000 characters takes 35
 | `model_not_allowed` | 403 | the model is not available to this tenant |
 | `endpoint_not_supported` | 404 | the provider or operation is not served |
 | `no_credential` | 409 | the tenant has no usable credential for the provider |
-| `invalid_request` | 400 | the body is not one JSON object with one string member `model`, a `responses` request asks for background processing, or the scope name of a protected call is not allowed |
+| `invalid_request` | 400 | the body is not one JSON object with one string member `model`, a `responses` request asks for background processing, the body names another model (section 3), or the scope name of a protected call is not allowed |
 | `request_timeout` | 408 | the body was not received within `limits.request_body_read_timeout` |
 | `request_too_large` | 413 | the body is over `limits.max_request_body_bytes` |
 | `upstream_unreachable` | 502 | the provider could not be reached, the egress guard refused the connection, or the provider answered with a redirect |
@@ -223,7 +267,12 @@ and a body in the family's shape:
 ```
 
 A response with `X-Pandokos-Error` comes from Pandokos. A provider's error passes unchanged and never
-carries that header. Messages are constants; none holds a model name, a provider name, an address or
+carries that header. The message of `invalid_request` is:
+
+> Pandokos: the request body is not accepted: it must be a JSON object with one string member "model", and must not ask for background processing or let another model answer.
+
+A refusal of a member that names another model adds `The member is <member>.`, with the member as section 3
+writes it. Messages are constants; none holds a model name, a provider name, an address or
 the text of an underlying error.
 
 A request that reaches no family (an unknown, disabled or malformed provider, or a refusal while the
@@ -401,7 +450,7 @@ The `request` line of the [container guide](container.md) also has these fields:
 | `trace_id` | the request has a trace | 32 hexadecimal characters |
 | `limit_state` | always | whether the limits were evaluated, and their result |
 | `limits_unverified` | the request was admitted although its counters could not be verified (`limits.on_store_failure` `allow`) | `true` |
-| `invalid_reason` | the body was refused as invalid | the reason: `not_object`, `model_missing`, `model_duplicate`, `model_not_string`, `member_case` (a member that differs only in case from one the gateway reads), `background_not_supported` |
+| `invalid_reason` | the body was refused as invalid | the reason: `not_object`, `model_missing`, `model_duplicate`, `model_not_string`, `member_case` (a member that differs only in case from one the gateway reads), `background_not_supported`, `other_model` (the body names another model) |
 | `upstream_error`, `egress_reason` | the provider could not be reached, or the egress guard refused it | the class of the failure |
 | `usage_reader` | the reader gave up | `failed` |
 | `ledger` | step 3a refused the request | `full` (written `ledger: full` in this guide) |

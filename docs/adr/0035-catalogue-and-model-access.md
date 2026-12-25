@@ -53,3 +53,5 @@ second invalidation path).
 - 2026-11-18: sprint 5.2: models gain `default_output_tokens`, the output reserved for a request that sets no limit ([ADR 0050](0050-quotas-and-budgets-periods-attribution-currencies.md)).
 - 2026-11-18: recorded as accepted by the maintainer.
 - 2026-11-18: sprint 5.4: the per-tenant entry of the catalogue cache also holds the tenant's active currency and price versions
+- 2026-12: model access covers one model for each call: a request that names another one is refused
+  ([gateway guide](../operations/gateway.md#3b-what-the-provider-does-on-the-callers-word)).

@@ -44,6 +44,9 @@ pandokos endpoint create ollama default --base-url http://ollama.internal:11434 
   add a price override to cost it.
 - The callers use the SDK of OpenAI with the base URL `https://<host>/<provider>/v1`.
 
+Some members of a request are refused and others change what the provider does or charges: see
+[What the provider does on the caller's word](gateway.md#3b-what-the-provider-does-on-the-callers-word).
+
 ## 3. The stream usage option
 
 For a chat stream whose caller did not ask for usage, Pandokos adds `stream_options.include_usage` so
