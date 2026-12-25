@@ -222,9 +222,19 @@ func FuzzAnthropicParseRequest(f *testing.F) {
 	f.Add([]byte(`{"model":"m","Stream":true}`), uint8(0))
 	f.Add([]byte(`{"model":"m","Max_Tokens":1,"max_tokens":2}`), uint8(1))
 	f.Add([]byte("{\"model\":\"m\",\"\u017ftream\":true}"), uint8(0))
+	for _, s := range []string{
+		`{"model":"m","fallbacks":null,"tools":[{"name":"t","model":null}]}`,
+		`{"model":"m","fallbacks":"default"}`,
+		`{"model":"m","Tools":[{"mod\u0065l":"n"}]}`,
+		`{"model":"m","messages":[{"content":[{"tool":{"definition":{"model":"n"}}}]}]}`,
+		`{"model":"m","messages":[{"content":[{"tool_changes":[{"tool":{"definition":{"Model":null}}}]}]}]}`,
+	} {
+		f.Add([]byte(s), uint8(0))
+	}
 	f.Fuzz(func(t *testing.T, in []byte, which uint8) {
 		op := operations[int(which)%len(operations)]
 		orig := append([]byte(nil), in...)
+		checkInline(t, op, in)
 		r, err := anthropic.ParseOperation(op, in)
 		if !bytes.Equal(in, orig) {
 			t.Fatal("input was modified")
@@ -268,6 +278,7 @@ func FuzzAnthropicParseRequest(f *testing.F) {
 			t.Fatalf("the output has %d members, the input %d", len(got), len(members))
 		}
 		checkMemberCase(t, in)
+		checkOtherModels(t, in, false)
 	})
 }
 

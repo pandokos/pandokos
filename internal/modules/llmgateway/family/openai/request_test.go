@@ -322,6 +322,9 @@ func FuzzParseRequest(f *testing.F) {
 	f.Add([]byte(`{"model":"m","stream":true,"stream_options":{"INCLUDE_USAGE":false}}`), uint8(0))
 	f.Add([]byte(`{"model":"m","Max_Completion_Tokens":5,"N":2}`), uint8(0))
 	f.Add([]byte("{\"model\":\"m\",\"\u017ftream\":true}"), uint8(0))
+	f.Add([]byte(`{"model":"m","models":null,"fallbacks":null}`), uint8(0))
+	f.Add([]byte(`{"model":"m","Models":["n"]}`), uint8(1))
+	f.Add([]byte(`{"model":"m","fall\u0062acks":["n"]}`), uint8(2))
 	f.Fuzz(func(t *testing.T, in []byte, which uint8) {
 		op := []string{OperationChatCompletions, OperationResponses, OperationEmbeddings}[int(which)%3]
 		orig := append([]byte(nil), in...)
@@ -365,7 +368,21 @@ func FuzzParseRequest(f *testing.F) {
 			t.Fatalf("the output has %d members, the input %d", len(got), len(members))
 		}
 		checkMemberCase(t, in)
+		checkOtherModels(t, members)
 	})
+}
+
+// checkOtherModels is the invariant of an accepted body, read the slow way: no member whose name is one of
+// OtherModelMembers, case ignored, holds a value other than null.
+func checkOtherModels(t *testing.T, members map[string]json.RawMessage) {
+	t.Helper()
+	for k, v := range members {
+		for _, name := range OtherModelMembers {
+			if sameIgnoringCase(k, name) && string(bytes.TrimSpace(v)) != "null" {
+				t.Fatalf("accepted with %q: %s", k, v)
+			}
+		}
+	}
 }
 
 // sameIgnoringCase is the comparison of the invariant: simple folding, upper casing or lower
