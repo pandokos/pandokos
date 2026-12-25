@@ -489,6 +489,12 @@ const (
 	sqlRebuildOrganizationIssuers = "INSERT INTO pandokos.issuer_directory (issuer, audience, scope, issuer_id)" +
 		" SELECT issuer, audience, 'organization', id FROM pandokos.organization_issuer WHERE " + ByOrganization
 
+	// The imported tenants that the organization is not linked to. The import runs with the triggers off, so the
+	// database does not check the link itself.
+	sqlUnlinkedTenants = "SELECT i.id::text FROM pg_catalog.unnest($1::uuid[]) AS i (id) WHERE NOT EXISTS" +
+		" (SELECT 1 FROM pandokos.organization_tenant l WHERE l.tenant_id = i.id AND l.organization_id = $2::uuid)" +
+		" ORDER BY i.id"
+
 	// The rows of the organization's and the tenants' audit logs the move writes, with the triggers on: the seal gives
 	// each its place in the chain.
 	sqlOrganizationAudit = "INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, actor_id, actor_name, key_id, action," +

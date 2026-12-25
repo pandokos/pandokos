@@ -174,6 +174,9 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 			}
 		}
 	}
+	if err := checkLinks(ctx, tx, m, org); err != nil {
+		return nil, err
+	}
 	// The directory of the issuers of the organization.
 	if _, err := tx.Exec(ctx, sqlRebuildOrganizationIssuers); err != nil {
 		return nil, fmt.Errorf("cannot rebuild a directory: %w", err)
@@ -279,6 +282,30 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 		return rep, fmt.Errorf("the organization was imported, but the receipt was not written (run organization-move verify with this bundle before the organization is resumed: it writes the receipt again): %w", err)
 	}
 	return rep, nil
+}
+
+// checkLinks refuses the import of a tenant that the bundle does not link to its organization.
+func checkLinks(ctx context.Context, tx pgx.Tx, m *Manifest, org organization.ID) error {
+	ids, names := make([]string, len(m.Tenants)), map[string]string{}
+	for i, t := range m.Tenants {
+		ids[i], names[t.TenantID] = t.TenantID, t.TenantName
+	}
+	rs, err := tx.Query(ctx, sqlUnlinkedTenants, ids, org.String())
+	if err != nil {
+		return fmt.Errorf("cannot read the links of the tenants: %w", err)
+	}
+	unlinked, err := pgx.CollectRows(rs, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("cannot read the links of the tenants: %w", err)
+	}
+	var reasons []string
+	for _, id := range unlinked {
+		reasons = append(reasons, fmt.Sprintf("tenant %s (%s) has no link to the organization in the bundle: nothing was imported", names[id], id))
+	}
+	if len(reasons) > 0 {
+		return &Refusal{Reasons: reasons}
+	}
+	return nil
 }
 
 // tableCounts counts the rows copied, by table, over the organization and its tenants, in the order the tables were

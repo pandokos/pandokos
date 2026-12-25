@@ -146,7 +146,8 @@ elsewhere).
    are wrapped by a key this cell does not hold, the bundle holds a vault of pseudonymization and the destination has no
    completed upgrade to schema 41, or policies or bindings and none to schema 43) and exits 3 with one reason per line before anything is written.
    Then, in one transaction with the triggers off for it alone, the missing dependencies are inserted, every file is
-   copied, the directories are rebuilt, and the cell's rows are exported again and compared with the manifest: **a
+   copied, the directories are rebuilt, the link of every tenant to the organization is checked (a bundle that lacks one is
+   refused with exit 3), and the cell's rows are exported again and compared with the manifest: **a
    difference rolls the whole transaction back**. With the triggers on again, `organization.move_in` and one
    `tenant.move_in` per tenant continue the moved audit chains, and `organization.move_in` is written in the
    platform's log as well; `receipt.json` is written in the bundle. The organization and its tenants are still

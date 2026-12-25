@@ -126,6 +126,7 @@ func serveWith(t *testing.T, d *dbtest.Database, env []string) string {
 // TestTenantExportReadsWithSchema is T-1003, an exit test of the sprint: the binary exports the
 // data of a tenant that has a row of every kind, and what it writes is read with the schema that the
 // binary prints, by a validator that is not ours.
+// It is also the validation of T-2110: a tenant export has no platform_issuers.ndjson and validates against the schema.
 func TestTenantExportReadsWithSchema(t *testing.T) {
 	d := dbtest.NewMigrated(t)
 	tid := d.PopulatedTenant(t)
@@ -208,6 +209,10 @@ func TestTenantExportReadsWithSchema(t *testing.T) {
 	}
 	if m.TenantID != id || len(m.Files) != len(exportKinds()) {
 		t.Fatalf("the manifest: %+v", m)
+	}
+
+	if _, err := os.Stat(filepath.Join(out, "platform_issuers.ndjson")); err == nil {
+		t.Error("platform_issuers.ndjson is written")
 	}
 
 	var validated int
