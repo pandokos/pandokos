@@ -2,12 +2,16 @@ package drive
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -182,5 +186,34 @@ func TestACallTheMockDoesNotAnswerIsTimedWhole(t *testing.T) {
 	}
 	if p50 := r.Waiting.Quantile(0.5); p50 < 20*time.Millisecond {
 		t.Errorf("p50 %v", p50)
+	}
+}
+
+func TestNewConnectionsGivesEveryCallItsOwnConnection(t *testing.T) {
+	var mu sync.Mutex
+	peers := map[string]bool{}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		peers[r.RemoteAddr] = true
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"text":"kept=0 "}`))
+	}))
+	defer srv.Close()
+	pool := x509.NewCertPool()
+	pool.AddCert(srv.Certificate())
+	for _, newConnections := range []bool{false, true} {
+		clear(peers)
+		client := NewTLSClient(1, &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}, newConnections)
+		for range 3 {
+			resp, err := client.Get(srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+		}
+		if want := map[bool]int{false: 1, true: 3}[newConnections]; len(peers) != want {
+			t.Errorf("new connections %v: %d connections for 3 calls, want %d", newConnections, len(peers), want)
+		}
 	}
 }

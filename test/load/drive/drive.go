@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -110,6 +111,15 @@ func NewClient(peak int) *http.Client {
 	protocols.SetHTTP1(true)
 	return &http.Client{Transport: &http.Transport{Protocols: protocols, DisableCompression: true,
 		MaxIdleConns: 0, MaxIdleConnsPerHost: max(peak, 100), IdleConnTimeout: 90 * time.Second}}
+}
+
+// NewTLSClient is NewClient that trusts config and presents its certificate. With newConnections, every call has its
+// own connection and so its own handshake.
+func NewTLSClient(peak int, config *tls.Config, newConnections bool) *http.Client {
+	c := NewClient(peak)
+	t, _ := c.Transport.(*http.Transport)
+	t.TLSClientConfig, t.DisableKeepAlives = config, newConnections
+	return c
 }
 
 // FileLimit is an error that names the limit of open files the process needs when it has less than need.
