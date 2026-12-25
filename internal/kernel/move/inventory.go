@@ -495,6 +495,15 @@ const (
 		" (SELECT 1 FROM pandokos.organization_tenant l WHERE l.tenant_id = i.id AND l.organization_id = $2::uuid)" +
 		" ORDER BY i.id"
 
+	// The imported memberships, and roles of memberships, whose user is neither one that the tenant manages nor one of
+	// the organization. With the triggers off the database takes any user.
+	sqlStrangerMembers = "SELECT m.tenant_id::text, m.user_id::text FROM" +
+		" (SELECT tenant_id, user_id FROM pandokos.membership WHERE tenant_id = ANY($1::uuid[])" +
+		" UNION SELECT tenant_id, user_id FROM pandokos.membership_role WHERE tenant_id = ANY($1::uuid[])) AS m" +
+		" WHERE NOT EXISTS (SELECT 1 FROM pandokos.app_user u WHERE u.id = m.user_id AND u.tenant_id = m.tenant_id)" +
+		" AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user o WHERE o.user_id = m.user_id AND o.organization_id = $2::uuid)" +
+		" ORDER BY 1, 2"
+
 	// The rows of the organization's and the tenants' audit logs the move writes, with the triggers on: the seal gives
 	// each its place in the chain.
 	sqlOrganizationAudit = "INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, actor_id, actor_name, key_id, action," +

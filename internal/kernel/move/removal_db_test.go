@@ -30,15 +30,27 @@ func (c *cell) linked(t *testing.T, org *orgSet) int {
 // that only what the file says is wrong.
 func editFile(t *testing.T, dir, table string, edit func([]byte) []byte) {
 	t.Helper()
+	editFileOf(t, dir, "", table, edit)
+}
+
+// editFileOf is editFile for a file of the tenant, or of the organization when tenantID is empty.
+func editFileOf(t *testing.T, dir, tenantID, table string, edit func([]byte) []byte) {
+	t.Helper()
 	m, _, err := move.ReadManifest(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := slices.IndexFunc(m.Organization.Files, func(f move.File) bool { return f.Table == table })
+	files := m.Organization.Files
+	for _, tn := range m.Tenants {
+		if tn.TenantID == tenantID {
+			files = tn.Files
+		}
+	}
+	i := slices.IndexFunc(files, func(f move.File) bool { return f.Table == table })
 	if i < 0 {
 		t.Fatalf("the manifest names no file of %s", table)
 	}
-	path := filepath.Join(dir, filepath.FromSlash(m.Organization.Files[i].File))
+	path := filepath.Join(dir, filepath.FromSlash(files[i].File))
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +60,7 @@ func editFile(t *testing.T, dir, table string, edit func([]byte) []byte) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(b)
-	m.Organization.Files[i].Rows, m.Organization.Files[i].SHA256 = int64(bytes.Count(b, []byte("\n"))), hex.EncodeToString(sum[:])
+	files[i].Rows, files[i].SHA256 = int64(bytes.Count(b, []byte("\n"))), hex.EncodeToString(sum[:])
 	if _, err := move.WriteManifest(dir, m); err != nil {
 		t.Fatal(err)
 	}
@@ -137,6 +149,53 @@ func TestOrganizationMoveAfterTheRemoval(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(dir, "receipt.json")); err == nil {
 			t.Error("a refused import wrote a receipt")
+		}
+	})
+	// The memberships of the first tenant name another user than the one that travels.
+	renamed := func(t *testing.T, dir, user string) {
+		t.Helper()
+		tn := org.Tenants[0]
+		var member string
+		src.w.DB.QueryRow(t, `SELECT user_id::text FROM pandokos.membership WHERE tenant_id = $1::uuid LIMIT 1`, &member, tn.ID)
+		for _, table := range []string{"membership", "membership_role"} {
+			editFileOf(t, dir, tn.ID, table, func(b []byte) []byte {
+				if !bytes.Contains(b, []byte(member)) {
+					t.Fatalf("the file of %s does not name the member", table)
+				}
+				return bytes.ReplaceAll(b, []byte(member), []byte(user))
+			})
+		}
+	}
+	t.Run("a membership of a user of the platform", func(t *testing.T) {
+		dst, dir := bundle(t)
+		stranger := dst.w.DB.PlatformUser(t, "stranger.here", nil)
+		renamed(t, dir, stranger.ID)
+		_, err := dst.importOrganization(t, dir, tenant.Pin{})
+		r := refusal(t, err)
+		for _, want := range []string{org.Tenants[0].ID, stranger.ID, "neither a user of the tenant nor of its organization"} {
+			if !strings.Contains(joined(r), want) {
+				t.Errorf("the refusal %q does not say %q", joined(r), want)
+			}
+		}
+		if strings.Contains(joined(r), stranger.Username) {
+			t.Errorf("the refusal names the user: %q", joined(r))
+		}
+		if n := dst.rowsOf(t, org); n != 0 {
+			t.Errorf("a refused import left %d rows", n)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "receipt.json")); err == nil {
+			t.Error("a refused import wrote a receipt")
+		}
+	})
+	t.Run("a membership of a user that nobody holds is dropped", func(t *testing.T) {
+		dst, dir := bundle(t)
+		renamed(t, dir, "0192f0f0-7777-7000-8000-000000000001")
+		rep, err := dst.importOrganization(t, dir, tenant.Pin{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Dropped["memberships"] != 1 || rep.Dropped["membership_roles"] == 0 {
+			t.Errorf("dropped %+v", rep.Dropped)
 		}
 	})
 }

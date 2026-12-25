@@ -174,7 +174,7 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 			}
 		}
 	}
-	if err := checkLinks(ctx, tx, m, org); err != nil {
+	if err := checkRows(ctx, tx, m, org); err != nil {
 		return nil, err
 	}
 	// The directory of the issuers of the organization.
@@ -284,8 +284,9 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 	return rep, nil
 }
 
-// checkLinks refuses the import of a tenant that the bundle does not link to its organization.
-func checkLinks(ctx context.Context, tx pgx.Tx, m *Manifest, org organization.ID) error {
+// checkRows refuses what the database would refuse if the triggers were on: a tenant that the bundle does not link to
+// its organization, and a membership of a user who is neither one of the tenant nor one of the organization.
+func checkRows(ctx context.Context, tx pgx.Tx, m *Manifest, org organization.ID) error {
 	ids, names := make([]string, len(m.Tenants)), map[string]string{}
 	for i, t := range m.Tenants {
 		ids[i], names[t.TenantID] = t.TenantID, t.TenantName
@@ -301,6 +302,18 @@ func checkLinks(ctx context.Context, tx pgx.Tx, m *Manifest, org organization.ID
 	var reasons []string
 	for _, id := range unlinked {
 		reasons = append(reasons, fmt.Sprintf("tenant %s (%s) has no link to the organization in the bundle: nothing was imported", names[id], id))
+	}
+	rs, err = tx.Query(ctx, sqlStrangerMembers, ids, org.String())
+	if err != nil {
+		return fmt.Errorf("cannot read the members of the tenants: %w", err)
+	}
+	var tenantID, userID string
+	if _, err := pgx.ForEachRow(rs, []any{&tenantID, &userID}, func() error {
+		reasons = append(reasons, fmt.Sprintf("tenant %s (%s): a membership names the user %s, which is neither a user of the tenant nor of its organization: nothing was imported",
+			names[tenantID], tenantID, userID))
+		return nil
+	}); err != nil {
+		return fmt.Errorf("cannot read the members of the tenants: %w", err)
 	}
 	if len(reasons) > 0 {
 		return &Refusal{Reasons: reasons}
