@@ -29,7 +29,7 @@ const tenantID = "0192f0f0-1111-7000-8000-000000000001"
 var listKinds = map[string]string{
 	"service_account": "listServiceAccounts", "connection": "listConnections", "connection_call": "listConnectionCalls",
 	"virtual_key": "listVirtualKeys", "credential": "listCredentials", "token_issuer": "listTokenIssuers",
-	"subject_mapping": "listSubjectMappings", "platform_issuer": "listTenantPlatformIssuers", "limit": "listLimits", "platform_limit": "listTenantOrganizationLimits",
+	"subject_mapping": "listSubjectMappings", "limit": "listLimits", "platform_limit": "listTenantOrganizationLimits",
 	"limit_event": "listLimitEvents", "price_list_version": "listPriceListVersions", "member": "listMembers", "role": "listRoles", "support_action": "listSupportActions",
 	"pseudonymization_policy": "listPolicies", "pseudonymization_binding": "listPolicyBindings",
 	"pseudonymization_scope": "listScopes",

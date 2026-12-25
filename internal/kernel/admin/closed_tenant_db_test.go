@@ -109,7 +109,7 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 	// it, or only change one that exists: they are covered by their own tests. Any other one must be
 	// classified here.
 	changes := map[string]bool{"suspendTenant": true, "reactivateTenant": true, "requestTenantDeletion": true, "cancelTenantDeletion": true,
-		"disableTenantCredential": true, "revokeTenantCredential": true, "closeSupportAction": true, "deletePlatformIssuerTenant": true,
+		"disableTenantCredential": true, "revokeTenantCredential": true, "closeSupportAction": true,
 		"disableTenantConnection": true, "revokeTenantConnection": true}
 	inBody := bodyNamesTenant(t)
 	if !inBody["createOrganizationLimit"] {

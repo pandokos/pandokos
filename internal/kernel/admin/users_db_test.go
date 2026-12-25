@@ -350,18 +350,15 @@ func TestMembers(t *testing.T) {
 	})
 
 	t.Run("add an existing account", func(t *testing.T) {
-		out := decode[adminapi.MemberCreated](t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "existing", "user_id": shared.ID, "roles": []string{"tenant-admin"}}), 201)
-		m := out.Member
-		if out.InitialPassword != "" || m.ManagedBy != "platform" || m.UserID != shared.ID || m.Username != shared.Username || m.MustChangePassword {
-			t.Errorf("member %+v password %q", m, out.InitialPassword)
-		}
-		if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "existing", "username": shared.Username, "roles": []string{"tenant-admin"}}), 409); c != "conflict" {
-			t.Errorf("a user that is a member already: %s", c)
-		}
-		again := d.PlatformUser(t, "by.name", nil)
-		out = decode[adminapi.MemberCreated](t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "existing", "username": "by.name", "roles": []string{"tenant-admin"}}), 201)
-		if out.Member.UserID != again.ID {
-			t.Errorf("member %+v", out.Member)
+		// A user of the platform is a member of no tenant.
+		for _, by := range []map[string]any{{"user_id": shared.ID}, {"username": shared.Username}} {
+			body := map[string]any{"account": "existing", "roles": []string{"tenant-admin"}}
+			for k, v := range by {
+				body[k] = v
+			}
+			if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), body), 409); c != "conflict" {
+				t.Errorf("a user of the platform: %s", c)
+			}
 		}
 		for name, body := range map[string]map[string]any{
 			"an ID that does not exist":      {"account": "existing", "user_id": apitest.NoUser, "roles": []string{"tenant-admin"}},

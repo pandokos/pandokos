@@ -118,20 +118,27 @@ func (a *API) MemberID(tb testing.TB, b *Browser) string {
 	return me.ID
 }
 
+// PlatformActor is who the platform key of the API is in the audit logs: its service account and the key.
+func (a *API) PlatformActor(tb testing.TB) (id, name, keyID string) {
+	tb.Helper()
+	keyID = a.platformKey[4:21]
+	var me struct {
+		ID string `json:"id"`
+	}
+	created(tb, a.Do(tb, http.MethodGet, "/v1/me", a.platformKey, nil, nil), 200, &me)
+	return me.ID, "key-" + keyID, keyID
+}
+
 // PlatformAs makes a platform key and a platform user that hold the platform role, and returns the
 // caller of the key and the browser of the user (signed in). The key is issued with the bootstrap
 // key; the user is seeded.
 func (a *API) PlatformAs(tb testing.TB, role string) (*Caller, *Browser) {
 	tb.Helper()
-	var key struct {
-		Secret string `json:"secret"`
-	}
-	created(tb, a.Do(tb, http.MethodPost, "/v1/platform-keys", a.platformKey, map[string]any{"description": UniqueName("as-" + role), "role": role}, nil), 201, &key)
-	a.track(key.Secret)
+	_, caller := a.NewPlatformServiceAccount(tb, role)
 	p := a.DB.PlatformUser(tb, UniqueName("platform-user"), []string{role})
 	b := a.NewBrowser()
 	b.MustSignIn(tb, p.Username, p.Password)
-	return &Caller{API: a, Key: key.Secret, Name: role}, b
+	return caller, b
 }
 
 // CustomRole creates a custom role of the tenant with the permissions, through the API as the

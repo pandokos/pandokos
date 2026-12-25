@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"math"
-	"slices"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
@@ -16,9 +14,7 @@ import (
 )
 
 // The subject mappings of a tenant (sprint 13.2, section 5.4): an identity of an issuer of the tenant's organization
-// acts as a service account of the tenant. They are rows of identity_mapping, read in the tenant's session. The
-// mappings of the platform-level issuers of v0.4, which still list the tenant, are rows of the old table: they are
-// listed with legacy: true and can be deleted, not created.
+// acts as a service account of the tenant. They are rows of identity_mapping, read in the tenant's session.
 
 func tenantMappingOut(r queries.GetTenantIdentityMappingRow) adminapi.SubjectMapping {
 	var account string
@@ -27,7 +23,7 @@ func tenantMappingOut(r queries.GetTenantIdentityMappingRow) adminapi.SubjectMap
 	}
 	return adminapi.SubjectMapping{
 		ID: r.ID, Issuer: adminapi.NamedRef{ID: r.IssuerID, Name: r.IssuerName}, Subject: r.Subject,
-		ServiceAccount: adminapi.NamedRef{ID: account, Name: r.ServiceAccountName}, Description: r.Description, Legacy: r.Legacy,
+		ServiceAccount: adminapi.NamedRef{ID: account, Name: r.ServiceAccountName}, Description: r.Description,
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.CreatedAt.UTC(),
 	}
 }
@@ -35,35 +31,8 @@ func tenantMappingOut(r queries.GetTenantIdentityMappingRow) adminapi.SubjectMap
 // tenantMappingDetail is what an audit row holds of a mapping: identifiers, names and the subject, which is a public
 // identifier of a workload, never a credential.
 func tenantMappingDetail(m adminapi.SubjectMapping) map[string]any {
-	d := map[string]any{"issuer_id": m.Issuer.ID, "issuer_name": m.Issuer.Name, "subject": m.Subject, "service_account_id": m.ServiceAccount.ID,
+	return map[string]any{"issuer_id": m.Issuer.ID, "issuer_name": m.Issuer.Name, "subject": m.Subject, "service_account_id": m.ServiceAccount.ID,
 		"service_account_name": m.ServiceAccount.Name, "description": m.Description}
-	if m.Legacy {
-		d["legacy"] = true
-		d["issuer_scope"] = "platform"
-	}
-	return d
-}
-
-// legacyPlatformMappings reads the mappings of the old table that name a platform-level issuer, as many as the page
-// needs: the statement reads the mappings of both kinds, so it is read on until enough of this kind are found.
-func legacyPlatformMappings(ctx context.Context, q *queries.Queries, par queries.ListSubjectMappingsParams) ([]queries.ListSubjectMappingsRow, error) {
-	var out []queries.ListSubjectMappingsRow
-	for len(out) < int(par.PageSize) {
-		rows, err := q.ListSubjectMappings(ctx, par)
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range rows {
-			if r.IssuerScope == "platform" {
-				out = append(out, r)
-			}
-		}
-		if len(rows) < int(par.PageSize) {
-			break
-		}
-		par.After, par.AfterID = true, rows[len(rows)-1].ID
-	}
-	return out, nil
 }
 
 // tenantAccountID resolves a service account of the tenant named by ID or by name; a name may look like an ID.
@@ -98,28 +67,19 @@ func (s *server) ListSubjectMappings(ctx context.Context, in adminapi.ListSubjec
 		return nil, err
 	}
 	limit, ask := LimitOf(in.Limit)
-	var items []adminapi.SubjectMapping
+	out := &adminapi.SubjectMappingList{Items: []adminapi.SubjectMapping{}}
 	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
-		// The issuer filter names an issuer of the organization or a legacy platform issuer of the tenant: each half of
-		// the page is read with the ID of its own kind. A half the name does not match is empty.
-		orgIssuer, legacyIssuer, orgHalf, legacyHalf := in.Issuer, in.Issuer, true, true
-		if in.Issuer != "" && !isUUID(in.Issuer) {
-			orgHalf, legacyHalf = false, false
-			if issuer, err := tenantIssuerOf(ctx, q, in.Issuer); err == nil {
-				orgIssuer, orgHalf = issuer.ID, true
-			} else if !errors.Is(err, ErrNotFound) {
-				return err
+		// The issuer filter names an issuer of the organization, by ID or by name; a name of none lists nothing.
+		issuerID := in.Issuer
+		if issuerID != "" && !isUUID(issuerID) {
+			issuer, err := tenantIssuerOf(ctx, q, issuerID)
+			if errors.Is(err, ErrNotFound) {
+				return nil
 			}
-			platform, err := q.ListTenantPlatformIssuers(ctx, queries.ListTenantPlatformIssuersParams{Sort: "created_at", AfterID: AfterID(false, ""), PageSize: math.MaxInt32})
 			if err != nil {
 				return err
 			}
-			for _, pi := range platform {
-				if pi.Name == in.Issuer {
-					legacyIssuer, legacyHalf = pi.ID, true
-					break
-				}
-			}
+			issuerID = issuer.ID
 		}
 		accountID := in.ServiceAccount
 		if accountID != "" {
@@ -130,49 +90,23 @@ func (s *server) ListSubjectMappings(ctx context.Context, in adminapi.ListSubjec
 				return err
 			}
 		}
-		var rows []queries.ListTenantIdentityMappingsRow
-		if orgHalf {
-			var err error
-			rows, err = q.ListTenantIdentityMappings(ctx, queries.ListTenantIdentityMappingsParams{
-				IssuerID: orgIssuer, ServiceAccountID: accountID, Subject: in.Subject, After: after, Sort: sortBy, AfterID: AfterID(after, id), PageSize: ask,
-			})
-			if err != nil {
-				return err
-			}
-		}
-		for _, r := range rows {
-			items = append(items, tenantMappingOut(queries.GetTenantIdentityMappingRow(r)))
-		}
-		if !legacyHalf {
-			return nil
-		}
-		legacy, err := legacyPlatformMappings(ctx, q, queries.ListSubjectMappingsParams{
-			IssuerID: legacyIssuer, ServiceAccountID: accountID, Subject: in.Subject, After: after, Sort: sortBy, AfterID: AfterID(after, id), PageSize: ask,
+		rows, err := q.ListTenantIdentityMappings(ctx, queries.ListTenantIdentityMappingsParams{
+			IssuerID: issuerID, ServiceAccountID: accountID, Subject: in.Subject, After: after, Sort: sortBy, AfterID: AfterID(after, id), PageSize: ask,
 		})
 		if err != nil {
 			return err
 		}
-		for _, r := range legacy {
-			items = append(items, mappingRow(queries.GetSubjectMappingRow(r)).out())
+		for i, r := range rows {
+			if i == limit {
+				out.NextCursor = EncodeCursor(sortBy, "", rows[limit-1].ID)
+				break
+			}
+			out.Items = append(out.Items, tenantMappingOut(queries.GetTenantIdentityMappingRow(r)))
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
-	}
-	slices.SortFunc(items, func(a, b adminapi.SubjectMapping) int {
-		if sortBy == "-created_at" {
-			return -compareIDs(a.ID, b.ID)
-		}
-		return compareIDs(a.ID, b.ID)
-	})
-	out := &adminapi.SubjectMappingList{Items: []adminapi.SubjectMapping{}}
-	for i, m := range items {
-		if i == limit {
-			out.NextCursor = EncodeCursor(sortBy, "", items[limit-1].ID)
-			break
-		}
-		out.Items = append(out.Items, m)
 	}
 	return out, nil
 }
@@ -183,16 +117,6 @@ func deleted(n int64, err error) error {
 		return ErrNotFound
 	}
 	return err
-}
-
-func compareIDs(a, b string) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
 }
 
 // errMappingIssuer and errMappingServiceAccount are what a mapping that names something the
@@ -260,20 +184,10 @@ func (s *server) GetSubjectMapping(ctx context.Context, in adminapi.GetSubjectMa
 	var out adminapi.SubjectMapping
 	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, tid tenant.ID) error {
 		row, err := q.GetTenantIdentityMapping(ctx, queries.GetTenantIdentityMappingParams{ID: in.Mapping, TenantID: tid.String()})
-		if err == nil {
-			out = tenantMappingOut(row)
-			return nil
-		}
-		if !IsNoRowsErr(err) {
-			return err
-		}
-		legacy, err := q.GetSubjectMapping(ctx, in.Mapping)
 		if err != nil {
 			return err
 		}
-		out = mappingRow(legacy).out()
-		// A mapping of a tenant issuer of v0.4 that the upgrade has not mirrored is still the old model's.
-		out.Legacy = true
+		out = tenantMappingOut(row)
 		return nil
 	})
 	if IsNoRowsErr(err) {
@@ -286,48 +200,24 @@ func (s *server) GetSubjectMapping(ctx context.Context, in adminapi.GetSubjectMa
 }
 
 // DeleteSubjectMapping: Delete a subject mapping. The hooks of the modules run first, in the transaction: the limit
-// rules of the mapping go with it. A mapping that mirrors one of v0.4 is not deleted until the upgrade is complete.
+// rules of the mapping go with it.
 func (s *server) DeleteSubjectMapping(ctx context.Context, in adminapi.DeleteSubjectMappingInput) (*adminapi.SubjectMapping, error) {
 	var out adminapi.SubjectMapping
 	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
 		if err := s.subjectRemoving(ctx, tx); err != nil {
 			return err
 		}
-		var remove func() error
 		row, err := q.GetTenantIdentityMapping(ctx, queries.GetTenantIdentityMappingParams{ID: in.Mapping, TenantID: tid.String()})
-		switch {
-		case err == nil:
-			if row.Legacy {
-				return errUpgradePending
-			}
-			out = tenantMappingOut(row)
-			remove = func() error {
-				return deleted(q.DeleteTenantIdentityMapping(ctx, queries.DeleteTenantIdentityMappingParams{ID: row.ID, TenantID: tid.String()}))
-			}
-		case IsNoRowsErr(err):
-			legacy, err := q.GetSubjectMapping(ctx, in.Mapping)
-			if err != nil {
-				return err
-			}
-			// Only a mapping of a platform issuer that still lists the tenant is deleted here; one of a tenant issuer
-			// of v0.4 without its twin in the new model waits for the upgrade.
-			if legacy.IssuerScope != "platform" {
-				return errUpgradePending
-			}
-			out = mappingRow(legacy).out()
-			remove = func() error {
-				_, err := q.DeleteSubjectMapping(ctx, legacy.ID)
-				return err
-			}
-		default:
+		if err != nil {
 			return err
 		}
+		out = tenantMappingOut(row)
 		detail := tenantMappingDetail(out)
 		hooked, err := s.subjectRemoved(ctx, tx, SubjectRemoval{Cause: CauseMappingDeleted, CauseID: in.Mapping, TenantID: tid})
 		if err != nil {
 			return err
 		}
-		if err := remove(); err != nil {
+		if err := deleted(q.DeleteTenantIdentityMapping(ctx, queries.DeleteTenantIdentityMappingParams{ID: row.ID, TenantID: tid.String()})); err != nil {
 			return err
 		}
 		maps.Copy(detail, hooked)

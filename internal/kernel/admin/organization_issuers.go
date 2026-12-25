@@ -27,7 +27,7 @@ func organizationIssuerOut(r queries.PandokosOrganizationIssuer, mappings int64)
 		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksUri: r.JwksUri,
 		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
 		RequireCertificateBinding: r.RequireCertificateBinding, ClientCertificateAuthorities: r.ClientCertificateAuthorities,
-		ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities), Legacy: r.LegacySource != nil, Mappings: int(mappings),
+		ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities), Mappings: int(mappings),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
 }
@@ -170,12 +170,8 @@ func (s *server) UpdateOrganizationIssuer(ctx context.Context, in adminapi.Updat
 		if err != nil {
 			return err
 		}
-		lock, err := q.LockOrganizationIssuer(ctx, found.ID)
-		if err != nil {
+		if _, err := q.LockOrganizationIssuer(ctx, found.ID); err != nil {
 			return err
-		}
-		if lock.LegacySource != nil {
-			return errUpgradePending
 		}
 		cur, err := q.GetOrganizationIssuer(ctx, found.ID)
 		if err != nil {
@@ -225,12 +221,8 @@ func (s *server) DeleteOrganizationIssuer(ctx context.Context, in adminapi.Delet
 		if err != nil {
 			return err
 		}
-		lock, err := q.LockOrganizationIssuer(ctx, found.ID)
-		if err != nil {
+		if _, err := q.LockOrganizationIssuer(ctx, found.ID); err != nil {
 			return err
-		}
-		if lock.LegacySource != nil {
-			return errUpgradePending
 		}
 		n, err := q.CountIdentityMappingsOfIssuer(ctx, found.ID)
 		if err != nil {

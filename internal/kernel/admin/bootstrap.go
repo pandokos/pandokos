@@ -8,6 +8,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/account"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/password"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
@@ -80,15 +81,26 @@ func Bootstrap(ctx context.Context, db *store.DB, o BootstrapOptions) (Bootstrap
 			return err
 		}
 		expires := now().Add(o.TTL).UTC().Truncate(time.Second)
-		if _, err := q.CreatePlatformKey(ctx, queries.CreatePlatformKeyParams{
-			KeyID: keyID, Description: o.Description, Role: "platform-admin", SecretHash: hash[:], Bootstrap: true, ExpiresAt: &expires,
-		}); err != nil {
+		// The key belongs to a platform service account of its own, which holds its role.
+		acct, err := q.CreatePlatformServiceAccount(ctx, queries.CreatePlatformServiceAccountParams{
+			Name: "key-" + keyID, Description: o.Description, Roles: []string{authz.RolePlatformAdmin},
+		})
+		if err != nil {
+			return err
+		}
+		row, err := q.CreatePlatformKey(ctx, queries.CreatePlatformKeyParams{
+			KeyID: keyID, Description: o.Description, Role: authz.RolePlatformAdmin, SecretHash: hash[:], Bootstrap: true, ExpiresAt: &expires,
+		})
+		if err != nil {
+			return err
+		}
+		if err := q.CreatePlatformKeyAccount(ctx, queries.CreatePlatformKeyAccountParams{KeyID: row.ID, ServiceAccountID: acct.ID}); err != nil {
 			return err
 		}
 		if err := audit.RecordPlatform(ctx, tx, audit.Event{
 			Actor:  audit.Actor{Type: audit.ActorHost, Name: "pandokos init"},
 			Action: "platform_key.bootstrap", ResourceType: "platform_key", ResourceID: keyID, Outcome: "success",
-			Detail: map[string]any{"expires_at": expires.Format(time.RFC3339), "recover": o.Recover},
+			Detail: map[string]any{"expires_at": expires.Format(time.RFC3339), "recover": o.Recover, "service_account": acct.ID},
 		}); err != nil {
 			return err
 		}

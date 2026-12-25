@@ -597,7 +597,6 @@ func TestPlanIssuers(t *testing.T) {
 		{"jwks_uri", func(i *declare.PlatformIssuer) { i.JWKSURI = ptr("https://shared.example.test/other-keys") }},
 		{"algorithms", func(i *declare.PlatformIssuer) { i.Algorithms = []string{"ES256"} }},
 		{"subject_claim", func(i *declare.PlatformIssuer) { i.SubjectClaim = "email" }},
-		{"tenant_claim", func(i *declare.PlatformIssuer) { i.TenantClaim = "tid" }},
 		{"required_claims", func(i *declare.PlatformIssuer) { i.RequiredClaims = ptr(map[string]string{"azp": "other"}) }},
 		{"enabled", func(i *declare.PlatformIssuer) { i.Enabled = ptr(false) }},
 	} {
@@ -637,19 +636,6 @@ func TestPlanIssuers(t *testing.T) {
 			t.Errorf("writes: %v", paths)
 		}
 		noDeletes(t, f)
-	})
-
-	t.Run("an issuer that mirrors one of v0.4 cannot be changed", func(t *testing.T) {
-		f := newFake(t, organizationStateFull())
-		doc := wantOrganizationFull()
-		doc.TokenIssuers[1].Audience = "other"
-		p := diff(t, f, org, doc)
-		if got := actions(p); len(got) != 1 || !strings.HasPrefix(got[0], "conflict token_issuer old-idp") {
-			t.Fatalf("the plan: %v, want one conflict on old-idp", got)
-		}
-		if res, err := p.Apply(ctx(t), f.client()); err != nil || res.Conflicts != 1 || len(f.writeCalls()) != 0 {
-			t.Errorf("Apply: %+v %v with %d writes", res, err, len(f.writeCalls()))
-		}
 	})
 
 	t.Run("a platform issuer that lists tenants is refused with the pointer to the organization document", func(t *testing.T) {
@@ -744,20 +730,6 @@ func TestPlanSubjectMappings(t *testing.T) {
 		}
 	})
 
-	t.Run("a new mapping on a platform issuer of v0.4 is a conflict", func(t *testing.T) {
-		f := newFake(t, tenantStateFull())
-		doc := wantTenantFull()
-		doc.SubjectMappings = append(doc.SubjectMappings,
-			declare.SubjectMapping{Issuer: declare.MappingIssuer{Scope: "platform", Name: "shared-idp"}, Subject: "other-subject", ServiceAccount: "reports"})
-		p := diff(t, f, tenant, doc)
-		if got := actions(p); len(got) != 1 || !strings.HasPrefix(got[0], "conflict subject_mapping platform shared-idp other-subject") {
-			t.Fatalf("the plan: %v, want one conflict: a platform issuer takes no new mapping", got)
-		}
-		if _, err := p.Apply(ctx(t), f.client()); err != nil || len(f.writeCalls()) != 0 {
-			t.Errorf("Apply: %v with %d writes", err, len(f.writeCalls()))
-		}
-	})
-
 	for _, c := range []struct {
 		name   string
 		change func(m *declare.SubjectMapping)
@@ -768,7 +740,7 @@ func TestPlanSubjectMappings(t *testing.T) {
 		t.Run(c.name+" is a conflict", func(t *testing.T) {
 			f := newFake(t, tenantStateFull())
 			doc := wantTenantFull()
-			c.change(&doc.SubjectMappings[1])
+			c.change(&doc.SubjectMappings[0])
 			p := diff(t, f, tenant, doc)
 			if got := actions(p); len(got) != 1 || !strings.HasPrefix(got[0], "conflict subject_mapping") {
 				t.Fatalf("the plan: %v, want one conflict on the mapping (it has no update)", got)
@@ -784,16 +756,13 @@ func TestPlanSubjectMappings(t *testing.T) {
 		change func(m *declare.SubjectMapping)
 	}{
 		{"an issuer that does not exist", func(m *declare.SubjectMapping) { m.Issuer.Name = "ghost-idp" }},
-		{"an issuer of the platform that does not list the tenant", func(m *declare.SubjectMapping) {
-			m.Issuer = declare.MappingIssuer{Scope: "platform", Name: "other-idp"}
-		}},
 		{"a service account that does not exist", func(m *declare.SubjectMapping) { m.ServiceAccount = "ghost" }},
 	} {
 		t.Run(c.name+" is a conflict", func(t *testing.T) {
 			f := newFake(t, tenantStateFull())
 			doc := wantTenantFull()
 			doc.SubjectMappings = append(doc.SubjectMappings, declare.SubjectMapping{Issuer: declare.MappingIssuer{Scope: "tenant", Name: "corp-idp"}, Subject: "another", ServiceAccount: "billing"})
-			c.change(&doc.SubjectMappings[2])
+			c.change(&doc.SubjectMappings[1])
 			p := diff(t, f, tenant, doc)
 			if got := actions(p); len(got) != 1 || !strings.HasPrefix(got[0], "conflict subject_mapping") {
 				t.Fatalf("the plan: %v, want one conflict", got)
@@ -806,14 +775,13 @@ func TestPlanSubjectMappings(t *testing.T) {
 
 	t.Run("the order: service accounts, mappings, limits, destinations", func(t *testing.T) {
 		// A tenant with nothing in it but the issuers its organization registers (a tenant document has none of its own
-		// since sprint 13.2) and a platform issuer that lists it: the rest of the document is created.
+		// since sprint 13.2): the rest of the document is created.
 		tf := tenantStateFull()
-		st := map[string]any{"/v1/tenants/" + tidAcme + "/platform-issuers": tf["/v1/tenants/"+tidAcme+"/platform-issuers"], "/v1/tenants/" + tidAcme + "/token-issuers": tf["/v1/tenants/"+tidAcme+"/token-issuers"]}
+		st := map[string]any{"/v1/tenants/" + tidAcme + "/token-issuers": tf["/v1/tenants/"+tidAcme+"/token-issuers"]}
 		f := newFake(t, st)
 		doc := wantTenantFull()
 		doc.PriceLists = nil
 		doc.Limits = []gwdeclare.Limit{doc.Limits[1], doc.Limits[3]} // the rule on the mapping, and the rule on the tenant
-		doc.SubjectMappings = doc.SubjectMappings[1:]                // the tenant issuer's mapping only: the platform one is in the state's list
 		p := diff(t, f, tenant, doc, declare.Options{SecretSink: func(string, []byte) error { return nil }})
 		if _, err := p.Apply(ctx(t), f.client()); err != nil {
 			t.Fatalf("Apply: %v", err)
@@ -1133,7 +1101,7 @@ func TestAbsentMembersOfIssuersAndDestinations(t *testing.T) {
 	t.Run("omitted on create means disabled and empty", func(t *testing.T) {
 		f := newFake(t, platformStateFull())
 		doc := wantPlatformFull()
-		doc.PlatformIssuers = append(doc.PlatformIssuers, declare.PlatformIssuer{Name: "bare-platform-idp", Issuer: "https://bare-p.example.test", Audience: "x", TenantClaim: "org"})
+		doc.PlatformIssuers = append(doc.PlatformIssuers, declare.PlatformIssuer{Name: "bare-platform-idp", Issuer: "https://bare-p.example.test", Audience: "x"})
 		if _, err := diff(t, f, platform, doc).Apply(ctx(t), f.client()); err != nil {
 			t.Fatal(err)
 		}

@@ -81,7 +81,7 @@ func TestParseNewSections(t *testing.T) {
 	}{
 		{"an unknown member of a token issuer", tenantHead + "token_issuers:\n  - name: a\n    issuer: https://i.example.test\n    audience: x\n    enabled: true\n    frobnicate: " + canaryMember + "\n",
 			declare.Target{Tenant: tidAcme}, "frobnicate"},
-		{"an unknown member of a platform issuer", platformHead + "platform_issuers:\n  - name: a\n    issuer: https://i.example.test\n    audience: x\n    tenant_claim: org\n    enabled: true\n    nonsense: " + canaryMember + "\n",
+		{"an unknown member of a platform issuer", platformHead + "platform_issuers:\n  - name: a\n    issuer: https://i.example.test\n    audience: x\n    enabled: true\n    nonsense: " + canaryMember + "\n",
 			declare.Target{Platform: true}, "nonsense"},
 		{"an unknown member of a destination", tenantHead + "event_destinations:\n  - name: a\n    url: https://h.example.test\n    enabled: true\n    cursor: " + canaryMember + "\n",
 			declare.Target{Tenant: tidAcme}, "cursor"},
@@ -92,7 +92,7 @@ func TestParseNewSections(t *testing.T) {
 			declare.Target{Tenant: tidAcme}, "signing_secret"},
 		{"an id in a token issuer", tenantHead + "token_issuers:\n  - name: a\n    id: " + canaryMember + "\n    issuer: https://i.example.test\n    audience: x\n    enabled: true\n",
 			declare.Target{Tenant: tidAcme}, "id"},
-		{"an id in a platform issuer", platformHead + "platform_issuers:\n  - id: " + canaryMember + "\n    name: a\n    issuer: https://i.example.test\n    audience: x\n    tenant_claim: org\n    enabled: true\n",
+		{"an id in a platform issuer", platformHead + "platform_issuers:\n  - id: " + canaryMember + "\n    name: a\n    issuer: https://i.example.test\n    audience: x\n    enabled: true\n",
 			declare.Target{Platform: true}, "id"},
 		{"a scope that is neither tenant nor platform", tenantHead + "subject_mappings:\n  - issuer:\n      scope: " + canaryMember + "\n      name: corp-idp\n    subject: ci\n    service_account: billing\n",
 			declare.Target{Tenant: tidAcme}, "scope"},
@@ -104,11 +104,11 @@ func TestParseNewSections(t *testing.T) {
 			declare.Target{Tenant: tidAcme}, "subject"},
 		{"a token issuer that occurs twice", tenantHead + "token_issuers:\n  - name: a\n    issuer: https://i.example.test\n    audience: x\n    description: " + canaryMember + "\n    enabled: true\n  - name: a\n    issuer: https://j.example.test\n    audience: y\n    enabled: true\n",
 			declare.Target{Tenant: tidAcme}, "twice"},
-		{"a platform issuer that occurs twice", platformHead + "platform_issuers:\n  - name: a\n    issuer: https://i.example.test\n    audience: x\n    tenant_claim: org\n    description: " + canaryMember + "\n    enabled: true\n  - name: a\n    issuer: https://j.example.test\n    audience: y\n    tenant_claim: org\n    enabled: true\n",
+		{"a platform issuer that occurs twice", platformHead + "platform_issuers:\n  - name: a\n    issuer: https://i.example.test\n    audience: x\n    description: " + canaryMember + "\n    enabled: true\n  - name: a\n    issuer: https://j.example.test\n    audience: y\n    enabled: true\n",
 			declare.Target{Platform: true}, "twice"},
 		// A platform issuer lists no tenants since sprint 13.2: a list, whatever it holds, is refused with the pointer to
 		// the organization document (the duplicate tenant of sprint 12.3 is no longer reached).
-		{"a tenant on a platform issuer", platformHead + "platform_issuers:\n  - name: a\n    issuer: https://i.example.test\n    audience: x\n    tenant_claim: org\n    enabled: true\n    tenants:\n      - tenant: acme\n        claim_value: " + canaryMember + "\n      - tenant: acme\n",
+		{"a tenant on a platform issuer", platformHead + "platform_issuers:\n  - name: a\n    issuer: https://i.example.test\n    audience: x\n    enabled: true\n    tenants:\n      - tenant: acme\n        claim_value: " + canaryMember + "\n      - tenant: acme\n",
 			declare.Target{Platform: true}, "kind organization"},
 		{"a token issuer of the organization that occurs twice", orgHead + "token_issuers:\n  - name: a\n    issuer: https://i.example.test\n    audience: x\n    description: " + canaryMember + "\n  - name: a\n    issuer: https://j.example.test\n    audience: y\n",
 			declare.Target{Organization: orgA}, "twice"},

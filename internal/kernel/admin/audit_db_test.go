@@ -113,8 +113,9 @@ type step struct {
 // fixt is what the steps act on.
 type fixt struct {
 	w          *world
-	platID     string // key ID of the platform key that acts
+	platID     string // service account of the platform key that acts
 	platName   string
+	platKey    string // key ID of that key
 	admin      adminapi.Me
 	closing    apitest.Organization // an organization without tenants, for the request of its deletion
 	dormantOrg apitest.Organization // a suspended one
@@ -143,7 +144,8 @@ func newFixtures(t *testing.T, opts ...func(*admin.Options)) *fixt {
 	w.api.DB.CompleteUpgrade(t) // the organizations of the steps hold a key
 	w.api.DB.ConvertGovernance(t)
 	w.fill(t, "audited")
-	f := &fixt{w: w, platID: w.api.PlatformKey()[4:21], platName: "apitest"}
+	f := &fixt{w: w}
+	f.platID, f.platName, f.platKey = w.api.PlatformActor(t)
 	f.admin = *me(t, w.api, w.adminKey)
 	frozen, _ := w.api.Tenant(t, "frozen")
 	if _, err := w.api.SuspendTenant(t, w.platform, frozen.ID); err != nil {
@@ -182,7 +184,7 @@ func kekVersion(t testing.TB, api *apitest.API) string {
 }
 
 func (f *fixt) platActor(r auditRow) auditRow {
-	r.Log, r.ActorType, r.ActorID, r.ActorName, r.KeyID, r.Outcome = "platform", "platform", f.platID, f.platName, f.platID, "success"
+	r.Log, r.ActorType, r.ActorID, r.ActorName, r.KeyID, r.Outcome = "platform", "platform", f.platID, f.platName, f.platKey, "success"
 	return r
 }
 

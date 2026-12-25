@@ -44,13 +44,15 @@ WITH i AS (
                                           require_certificate_binding, client_certificate_authorities)
     VALUES ($1::text, $2::text, $3::text, $4::text,
             $5::text, $6::text[], $7::text,
-            $8::text, $9::jsonb, $10::boolean,
-            $11::boolean, $12::text)
-    RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, tenant_claim,
+            -- The column is mandatory and has no default; "-" means none. The migration that drops the column
+            -- removes this value and the column name above.
+            '-', $8::jsonb, $9::boolean,
+            $10::boolean, $11::text)
+    RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
               required_claims, enabled, require_certificate_binding, client_certificate_authorities,
               created_at, updated_at
 )
-SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
+SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
        i.created_at, i.updated_at,
        0::integer AS tenant_count
@@ -65,7 +67,6 @@ type CreatePlatformIssuerParams struct {
 	JwksUri                      string
 	Algorithms                   []string
 	SubjectClaim                 string
-	TenantClaim                  string
 	RequiredClaims               string
 	Enabled                      bool
 	RequireCertificateBinding    bool
@@ -81,7 +82,6 @@ type CreatePlatformIssuerRow struct {
 	JwksUri                      string
 	Algorithms                   []string
 	SubjectClaim                 string
-	TenantClaim                  string
 	RequiredClaims               string
 	Enabled                      bool
 	RequireCertificateBinding    bool
@@ -101,7 +101,6 @@ func (q *Queries) CreatePlatformIssuer(ctx context.Context, arg CreatePlatformIs
 		arg.JwksUri,
 		arg.Algorithms,
 		arg.SubjectClaim,
-		arg.TenantClaim,
 		arg.RequiredClaims,
 		arg.Enabled,
 		arg.RequireCertificateBinding,
@@ -117,7 +116,6 @@ func (q *Queries) CreatePlatformIssuer(ctx context.Context, arg CreatePlatformIs
 		&i.JwksUri,
 		&i.Algorithms,
 		&i.SubjectClaim,
-		&i.TenantClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
 		&i.RequireCertificateBinding,
@@ -285,11 +283,11 @@ const deletePlatformIssuer = `-- name: DeletePlatformIssuer :one
 WITH i AS (
     DELETE FROM pandokos.platform_issuer
      WHERE id = $1::uuid
-    RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, tenant_claim,
+    RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
               required_claims, enabled, require_certificate_binding, client_certificate_authorities,
               created_at, updated_at
 )
-SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
+SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
        i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
@@ -305,7 +303,6 @@ type DeletePlatformIssuerRow struct {
 	JwksUri                      string
 	Algorithms                   []string
 	SubjectClaim                 string
-	TenantClaim                  string
 	RequiredClaims               string
 	Enabled                      bool
 	RequireCertificateBinding    bool
@@ -327,7 +324,6 @@ func (q *Queries) DeletePlatformIssuer(ctx context.Context, id string) (DeletePl
 		&i.JwksUri,
 		&i.Algorithms,
 		&i.SubjectClaim,
-		&i.TenantClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
 		&i.RequireCertificateBinding,
@@ -505,7 +501,7 @@ func (q *Queries) DeleteTrustedIssuer(ctx context.Context, id string) (DeleteTru
 }
 
 const getPlatformIssuer = `-- name: GetPlatformIssuer :one
-SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
+SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
        i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
@@ -522,7 +518,6 @@ type GetPlatformIssuerRow struct {
 	JwksUri                      string
 	Algorithms                   []string
 	SubjectClaim                 string
-	TenantClaim                  string
 	RequiredClaims               string
 	Enabled                      bool
 	RequireCertificateBinding    bool
@@ -544,7 +539,6 @@ func (q *Queries) GetPlatformIssuer(ctx context.Context, id string) (GetPlatform
 		&i.JwksUri,
 		&i.Algorithms,
 		&i.SubjectClaim,
-		&i.TenantClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
 		&i.RequireCertificateBinding,
@@ -958,7 +952,7 @@ func (q *Queries) ListPlatformIssuerTenants(ctx context.Context, arg ListPlatfor
 }
 
 const listPlatformIssuers = `-- name: ListPlatformIssuers :many
-SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
+SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
        i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
@@ -999,7 +993,6 @@ type ListPlatformIssuersRow struct {
 	JwksUri                      string
 	Algorithms                   []string
 	SubjectClaim                 string
-	TenantClaim                  string
 	RequiredClaims               string
 	Enabled                      bool
 	RequireCertificateBinding    bool
@@ -1035,7 +1028,6 @@ func (q *Queries) ListPlatformIssuers(ctx context.Context, arg ListPlatformIssue
 			&i.JwksUri,
 			&i.Algorithms,
 			&i.SubjectClaim,
-			&i.TenantClaim,
 			&i.RequiredClaims,
 			&i.Enabled,
 			&i.RequireCertificateBinding,
@@ -1482,17 +1474,16 @@ WITH i AS (
            jwks_uri        = COALESCE($5::text, jwks_uri),
            algorithms      = COALESCE($6::text[], algorithms),
            subject_claim   = COALESCE($7::text, subject_claim),
-           tenant_claim    = COALESCE($8::text, tenant_claim),
-           required_claims = COALESCE($9::text::jsonb, required_claims),
-           enabled         = COALESCE($10::boolean, enabled),
-           require_certificate_binding    = COALESCE($11::boolean, require_certificate_binding),
-           client_certificate_authorities = COALESCE($12::text, client_certificate_authorities)
-     WHERE id = $13::uuid
-    RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, tenant_claim,
+           required_claims = COALESCE($8::text::jsonb, required_claims),
+           enabled         = COALESCE($9::boolean, enabled),
+           require_certificate_binding    = COALESCE($10::boolean, require_certificate_binding),
+           client_certificate_authorities = COALESCE($11::text, client_certificate_authorities)
+     WHERE id = $12::uuid
+    RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
               required_claims, enabled, require_certificate_binding, client_certificate_authorities,
               created_at, updated_at
 )
-SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
+SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
        i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
@@ -1507,7 +1498,6 @@ type UpdatePlatformIssuerParams struct {
 	JwksUri                      *string
 	Algorithms                   []string
 	SubjectClaim                 *string
-	TenantClaim                  *string
 	RequiredClaims               *string
 	Enabled                      *bool
 	RequireCertificateBinding    *bool
@@ -1524,7 +1514,6 @@ type UpdatePlatformIssuerRow struct {
 	JwksUri                      string
 	Algorithms                   []string
 	SubjectClaim                 string
-	TenantClaim                  string
 	RequiredClaims               string
 	Enabled                      bool
 	RequireCertificateBinding    bool
@@ -1543,7 +1532,6 @@ func (q *Queries) UpdatePlatformIssuer(ctx context.Context, arg UpdatePlatformIs
 		arg.JwksUri,
 		arg.Algorithms,
 		arg.SubjectClaim,
-		arg.TenantClaim,
 		arg.RequiredClaims,
 		arg.Enabled,
 		arg.RequireCertificateBinding,
@@ -1560,7 +1548,6 @@ func (q *Queries) UpdatePlatformIssuer(ctx context.Context, arg UpdatePlatformIs
 		&i.JwksUri,
 		&i.Algorithms,
 		&i.SubjectClaim,
-		&i.TenantClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
 		&i.RequireCertificateBinding,

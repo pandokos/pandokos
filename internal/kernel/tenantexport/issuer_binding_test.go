@@ -12,8 +12,7 @@ import (
 )
 
 // TestIssuerBindingMembers is T-1355: the members of sprint 8.4 are in the export: the two members of the
-// token issuer in token_issuers.ndjson, the flag (and only the flag) of the tenant's view of a platform-level
-// registration in platform_issuers.ndjson, certificate_bound in usage_records.ndjson. The schema holds them and
+// token issuer in token_issuers.ndjson, certificate_bound in usage_records.ndjson. The schema holds them and
 // no member of a certificate credential; the files of the kinds of sprint 8.3 are no longer written; the version
 // of the format stays 1.
 func TestIssuerBindingMembers(t *testing.T) {
@@ -31,10 +30,6 @@ func TestIssuerBindingMembers(t *testing.T) {
 		f.items["listTokenIssuers"] = []string{
 			`{"id":"ti-1","name":"a","require_certificate_binding":true,"client_certificate_authorities":"` + authorities + `","client_certificate_authority_info":[{"subject":"CN=ca","sha256":"` + strings.Repeat("ab", 32) + `"}]}`,
 			`{"id":"ti-2","name":"b","require_certificate_binding":false,"client_certificate_authorities":"","client_certificate_authority_info":[]}`,
-		}
-		f.items["listTenantPlatformIssuers"] = []string{
-			`{"id":"pi-1","name":"shared","require_certificate_binding":true}`,
-			`{"id":"pi-2","name":"other","require_certificate_binding":false}`,
 		}
 		dir := filepath.Join(t.TempDir(), "export")
 		m, err := export(t, f, dir, fixedNow.AddDate(0, 0, -1))
@@ -74,15 +69,6 @@ func TestIssuerBindingMembers(t *testing.T) {
 		if info, _ := ti[0]["client_certificate_authority_info"].([]any); len(info) != 1 {
 			t.Errorf("the description of the bundle is not in the export: %v", ti[0])
 		}
-		pi := decode("platform_issuers.ndjson")
-		if len(pi) != 2 || pi[0]["require_certificate_binding"] != true || pi[1]["require_certificate_binding"] != false {
-			t.Errorf("platform_issuers.ndjson: %v", pi)
-		}
-		for _, r := range pi {
-			if _, has := r["client_certificate_authorities"]; has {
-				t.Errorf("the tenant's view of a platform registration exports the authorities: %v", r)
-			}
-		}
 	})
 
 	t.Run("the schema", func(t *testing.T) {
@@ -104,9 +90,8 @@ func TestIssuerBindingMembers(t *testing.T) {
 			return p
 		}
 		for name, members := range map[string][]string{
-			"TokenIssuer":          {"require_certificate_binding"}, // the tenant sees the metadata of its organization's issuer (sprint 13.2)
-			"TenantPlatformIssuer": {"require_certificate_binding"},
-			"UsageRecord":          {"certificate_bound"},
+			"TokenIssuer": {"require_certificate_binding"}, // the tenant sees the metadata of its organization's issuer (sprint 13.2)
+			"UsageRecord": {"certificate_bound"},
 		} {
 			p := props(name)
 			for _, m := range members {
@@ -117,9 +102,6 @@ func TestIssuerBindingMembers(t *testing.T) {
 		}
 		if p := props("TokenIssuer"); p["client_certificate_authorities"] != nil {
 			t.Error("the tenant's view of an issuer of its organization has the authorities in the schema")
-		}
-		if p := props("TenantPlatformIssuer"); p["client_certificate_authorities"] != nil {
-			t.Error("the tenant's view of a platform registration has the authorities in the schema")
 		}
 		for name := range defs {
 			if strings.HasPrefix(name, "Certificate") && name != "CertificateAuthorityInfo" {

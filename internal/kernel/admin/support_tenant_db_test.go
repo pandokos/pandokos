@@ -28,9 +28,9 @@ func TestSupportGrants(t *testing.T) {
 			t.Errorf("%s: the member created under the action has the roles %v, want [owner]", name, created.Member.Roles)
 		}
 	}
-	// A key may add an existing platform user; the user it adds is not itself.
-	if r := w.key.Do(t, "POST", w.tp("/members"), map[string]any{"account": "existing", "user_id": person.ID, "roles": []string{"tenant-admin"}}, nil); r.Status != 201 {
-		t.Errorf("a key adding another platform user: %d %s", r.Status, r.Body)
+	// A user of the platform is a member of no tenant, under an action too.
+	if r := w.key.Do(t, "POST", w.tp("/members"), map[string]any{"account": "existing", "user_id": person.ID, "roles": []string{"tenant-admin"}}, nil); r.Status != 409 || r.Problem() != "conflict" {
+		t.Errorf("a key adding a platform user: %d %s", r.Status, r.Body)
 	}
 	// A user cannot add itself: by ID, and by username.
 	self := w.d.PlatformUser(t, apitest.UniqueName("self"), []string{authz.RolePlatformAdmin})
@@ -42,8 +42,8 @@ func TestSupportGrants(t *testing.T) {
 		"its own username": {"account": "existing", "username": self.Username, "roles": []string{"owner"}},
 	} {
 		r := b.Do(t, "POST", w.tp("/members"), body, nil)
-		if r.Status != 409 || r.Problem() != "invalid_state" {
-			t.Errorf("adding %s under its own action: %d %s, want 409 invalid_state", what, r.Status, r.Body)
+		if r.Status != 409 || r.Problem() != "conflict" {
+			t.Errorf("adding %s under its own action: %d %s, want 409 conflict", what, r.Status, r.Body)
 		}
 	}
 	var n int

@@ -207,11 +207,11 @@ func issuerStatements(c context.Context, t *testing.T, admin, gateway *store.DB,
 		mark("CreatePlatformIssuer")
 		var err error
 		platform, err = q.CreatePlatformIssuer(c, queries.CreatePlatformIssuerParams{Name: "shared-uni", Description: "d", Issuer: "https://shared-4-1.example.test", Audience: "shared-aud",
-			Algorithms: []string{"PS256", "ES256"}, SubjectClaim: "sub", TenantClaim: "org", RequiredClaims: required, Enabled: true})
+			Algorithms: []string{"PS256", "ES256"}, SubjectClaim: "sub", RequiredClaims: required, Enabled: true})
 		if err != nil {
 			return err
 		}
-		if platform.Name != "shared-uni" || platform.TenantClaim != "org" || platform.TenantCount != 0 || !reflect.DeepEqual(platform.Algorithms, []string{"PS256", "ES256"}) || len(platform.ID) != 36 {
+		if platform.Name != "shared-uni" || platform.TenantCount != 0 || !reflect.DeepEqual(platform.Algorithms, []string{"PS256", "ES256"}) || len(platform.ID) != 36 {
 			t.Errorf("CreatePlatformIssuer: %+v", platform)
 		}
 		sameJSON("CreatePlatformIssuer", platform.RequiredClaims, required)
@@ -230,7 +230,7 @@ func issuerStatements(c context.Context, t *testing.T, admin, gateway *store.DB,
 		}
 		mark("GetPlatformIssuer")
 		got, err := q.GetPlatformIssuer(c, platform.ID)
-		if err != nil || got.ID != platform.ID || got.TenantCount != 1 || got.TenantClaim != "org" {
+		if err != nil || got.ID != platform.ID || got.TenantCount != 1 {
 			t.Errorf("GetPlatformIssuer: %+v %v", got, err)
 		}
 		mark("ListPlatformIssuerTenants")
@@ -251,9 +251,9 @@ func issuerStatements(c context.Context, t *testing.T, admin, gateway *store.DB,
 			t.Errorf("ListPlatformIssuers with filters: %+v %v", pl, err)
 		}
 		mark("UpdatePlatformIssuer")
-		claim, enabled := "org_id", false
-		upd, err := q.UpdatePlatformIssuer(c, queries.UpdatePlatformIssuerParams{ID: platform.ID, TenantClaim: &claim, Enabled: &enabled})
-		if err != nil || upd.TenantClaim != "org_id" || upd.Enabled || upd.Name != "shared-uni" || upd.TenantCount != 1 || !reflect.DeepEqual(upd.Algorithms, []string{"PS256", "ES256"}) {
+		enabled := false
+		upd, err := q.UpdatePlatformIssuer(c, queries.UpdatePlatformIssuerParams{ID: platform.ID, Enabled: &enabled})
+		if err != nil || upd.Enabled || upd.Name != "shared-uni" || upd.TenantCount != 1 || !reflect.DeepEqual(upd.Algorithms, []string{"PS256", "ES256"}) {
 			t.Errorf("UpdatePlatformIssuer: %+v %v", upd, err)
 		}
 		on := true
@@ -281,7 +281,7 @@ func issuerStatements(c context.Context, t *testing.T, admin, gateway *store.DB,
 		q := queries.New(tx)
 		mark("ListTenantPlatformIssuers")
 		l, err := q.ListTenantPlatformIssuers(c, queries.ListTenantPlatformIssuersParams{Sort: "created_at", AfterID: zeroID, PageSize: 10})
-		if err != nil || len(l) != 1 || l[0].ID != platform.ID || l[0].ClaimValue != "org-ünï-2" || l[0].TenantClaim != "org_id" || l[0].Name != "shared-uni" {
+		if err != nil || len(l) != 1 || l[0].ID != platform.ID || l[0].ClaimValue != "org-ünï-2" || l[0].TenantClaim != "-" || l[0].Name != "shared-uni" {
 			t.Errorf("ListTenantPlatformIssuers: %+v %v", l, err)
 		}
 		if l, err := q.ListTenantPlatformIssuers(c, queries.ListTenantPlatformIssuersParams{Sort: "-created_at", After: true, AfterID: platform.ID, PageSize: 10}); err != nil || len(l) != 0 {
@@ -318,7 +318,7 @@ func issuerStatements(c context.Context, t *testing.T, admin, gateway *store.DB,
 		}
 		mark("GetPlatformIssuerForAuth")
 		pa, err := q.GetPlatformIssuerForAuth(c, platform.ID)
-		if err != nil || pa.ID != platform.ID || pa.TenantClaim != "org_id" || !pa.Enabled || pa.SubjectClaim != "sub" || !reflect.DeepEqual(pa.Algorithms, []string{"PS256", "ES256"}) {
+		if err != nil || pa.ID != platform.ID || pa.TenantClaim != "-" || !pa.Enabled || pa.SubjectClaim != "sub" || !reflect.DeepEqual(pa.Algorithms, []string{"PS256", "ES256"}) {
 			t.Errorf("GetPlatformIssuerForAuth: %+v %v", pa, err)
 		}
 		mark("LookupPlatformIssuerTenant")

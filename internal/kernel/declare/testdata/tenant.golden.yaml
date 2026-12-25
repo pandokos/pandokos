@@ -76,11 +76,6 @@ price_lists:
             rate: "11.00"
 subject_mappings:
   - issuer:
-      scope: platform
-      name: shared-idp
-    subject: svc-reports
-    service_account: reports
-  - issuer:
       scope: tenant
       name: corp-idp
     subject: ci-runner

@@ -106,16 +106,16 @@ type issuerHeld struct {
 }
 
 // issuerPatch is the update of an issuer: the members of the update body of a platform issuer, which the update of an
-// organization issuer shares but for the tenant claim.
+// organization issuer shares.
 type issuerPatch struct {
-	Description, Issuer, Audience, JwksUri, SubjectClaim, TenantClaim, ClientCertificateAuthorities adminapi.Optional[string]
-	Algorithms                                                                                      adminapi.Optional[[]string]
-	RequiredClaims                                                                                  adminapi.Optional[map[string]string]
-	Enabled, RequireCertificateBinding                                                              adminapi.Optional[bool]
+	Description, Issuer, Audience, JwksUri, SubjectClaim, ClientCertificateAuthorities adminapi.Optional[string]
+	Algorithms                                                                         adminapi.Optional[[]string]
+	RequiredClaims                                                                     adminapi.Optional[map[string]string]
+	Enabled, RequireCertificateBinding                                                 adminapi.Optional[bool]
 }
 
 // issuerMembers is the order the members of an issuer are listed in the detail of an update line.
-var issuerMembers = []string{"description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "tenant_claim", "required_claims", "enabled",
+var issuerMembers = []string{"description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "required_claims", "enabled",
 	"require_certificate_binding", "client_certificate_authorities"}
 
 func sortIssuerChanges(changed []string) []string {
@@ -397,10 +397,6 @@ func planOrganizationIssuers(p *Planner, st *State, v any) error {
 		}
 		patch, changed := diffIssuer(d, heldOrganizationIssuer(cur))
 		if len(changed) == 0 {
-			continue
-		}
-		if cur.Legacy {
-			p.Conflict(res, "the issuer mirrors an issuer of v0.4: it cannot be changed until the upgrade is complete")
 			continue
 		}
 		id := cur.ID

@@ -227,13 +227,13 @@ func TestNoEscalationAssignments(t *testing.T) {
 			if r := plat(map[string]any{"sign_in": "local", "username": apitest.UniqueName("p"), "platform_roles": []string{role}}); r.Status != 201 {
 				t.Errorf("createUser with %s as platform-admin: %d %s", role, r.Status, r.Body)
 			}
-			if r := admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "k", "role": role}, nil); r.Status != 201 {
+			acct := decodeInto[adminapi.PlatformServiceAccount](t, admin.Do(t, "POST", "/v1/platform-service-accounts", map[string]any{"name": apitest.UniqueName("k"), "roles": []string{role}}, nil), 201)
+			if r := admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "k", "service_account": acct.ID}, nil); r.Status != 201 {
 				t.Errorf("createPlatformKey with %s as platform-admin: %d %s", role, r.Status, r.Body)
 			}
 		}
 		invalidOn(t, "a tenant role for a platform user", plat(map[string]any{"sign_in": "local", "username": apitest.UniqueName("p"), "platform_roles": []string{"owner"}}), "platform_roles")
 		invalidOn(t, "an unknown platform role", plat(map[string]any{"sign_in": "local", "username": apitest.UniqueName("p"), "platform_roles": []string{"ghost"}}), "platform_roles")
-		invalidOn(t, "a tenant role for a platform key", admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "k", "role": "owner"}, nil), "role")
 		auditorKey, _ := w.api.PlatformAs(t, authz.RolePlatformAuditor)
 		for what, r := range map[string]*apitest.Response{
 			"createUser as a platform auditor":        auditorKey.Do(t, "POST", "/v1/users", map[string]any{"sign_in": "local", "username": apitest.UniqueName("p")}, nil),

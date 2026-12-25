@@ -200,7 +200,7 @@ func TestIdentityAudit(t *testing.T) {
 		}
 	}
 	for op := range identityMutations {
-		if !covered[op] && op != "convertPlatformIssuer" {
+		if !covered[op] {
 			t.Errorf("the operation %s is listed in identityMutations and has no step", op)
 		}
 	}

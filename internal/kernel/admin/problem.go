@@ -66,8 +66,6 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 
 	// The codes of identity by level (sprint 13.2).
 	adminapi.ProblemCodeIdentityAlreadyMapped: {409, "Identity already mapped", "The issuer and subject are already mapped onto an account."},
-	adminapi.ProblemCodeIssuerLegacy:          {409, "Issuer legacy", "The issuer belongs to the model of v0.4, which no longer allows this change."},
-	adminapi.ProblemCodeIssuerNotConvertible:  {409, "Issuer not convertible", "The issuer cannot become the issuer of an organization."},
 	adminapi.ProblemCodeIssuerInUse:           {409, "Issuer in use", "Tenants hold limit rules on identities of this issuer."},
 
 	// The codes of the token vault.

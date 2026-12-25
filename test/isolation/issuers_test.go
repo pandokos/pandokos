@@ -672,15 +672,14 @@ func TestPlatformIssuerVisibility(t *testing.T) {
 
 // TestIssuerAPI is T-588: each operation of sprint 4.1 with the key of another tenant, with a key
 // that lacks the permission, and with a tenant key on a platform operation; what a mapping may name;
-// and what a tenant sees of platform-level registrations.
+// and what a tenant sees in its own lists.
 func TestIssuerAPI(t *testing.T) {
 	t.Parallel()
 	w := newAPIWorld(t)
 	apiA, apiB := w.a, w.b
 	tenantOps := map[string]bool{"listTokenIssuers": true, "getTokenIssuer": true,
-		"listTenantPlatformIssuers": true, "listSubjectMappings": true, "createSubjectMapping": true, "getSubjectMapping": true, "deleteSubjectMapping": true}
-	platformOps := map[string]bool{"listPlatformIssuers": true, "createPlatformIssuer": true, "getPlatformIssuer": true, "updatePlatformIssuer": true, "deletePlatformIssuer": true,
-		"listPlatformIssuerTenants": true, "deletePlatformIssuerTenant": true}
+		"listSubjectMappings": true, "createSubjectMapping": true, "getSubjectMapping": true, "deleteSubjectMapping": true}
+	platformOps := map[string]bool{"listPlatformIssuers": true, "createPlatformIssuer": true, "getPlatformIssuer": true, "updatePlatformIssuer": true, "deletePlatformIssuer": true}
 	seen := 0
 	for _, op := range apiOperations() {
 		if !tenantOps[op.ID] && !platformOps[op.ID] {
@@ -700,9 +699,9 @@ func TestIssuerAPI(t *testing.T) {
 		}
 	}
 	// Sprint 13.2 removed createTokenIssuer, updateTokenIssuer, deleteTokenIssuer (an organization registers issuers)
-	// and putPlatformIssuerTenant.
-	if seen != 14 {
-		t.Fatalf("%d of the 14 operations of sprint 4.1 that remain are in the API", seen)
+	// and putPlatformIssuerTenant; v1.0.0 removed the lists of the tenants of a platform issuer and its removal.
+	if seen != 11 {
+		t.Fatalf("%d of the 11 operations of sprint 4.1 that remain are in the API", seen)
 	}
 
 	// A key that holds no role of the tenant and one that holds the inference role.
@@ -847,61 +846,7 @@ func TestIssuerAPI(t *testing.T) {
 		}
 	})
 
-	t.Run("a tenant sees of platform-level registrations only those that list it, and only its own claim value", func(t *testing.T) {
-		both := w.api.SeedPlatformIssuer(t)
-		w.api.SeedPlatformIssuerTenant(t, both, apiA.tenant.ID)
-		w.api.SeedPlatformIssuerTenant(t, both, apiB.tenant.ID)
-		onlyB := w.api.SeedPlatformIssuer(t)
-		w.api.SeedPlatformIssuerTenant(t, onlyB, apiB.tenant.ID)
-		super := w.api.Super(t)
-		if _, err := super.Exec(ctx(t), `UPDATE pandokos.platform_issuer_tenant SET claim_value = CASE WHEN tenant_id = $2::uuid THEN 'org-of-a' ELSE 'org-of-b-secret' END WHERE issuer_id = $1::uuid`, both, apiA.tenant.ID); err != nil {
-			t.Fatal(err)
-		}
-		var onlyBName string
-		if err := super.QueryRow(ctx(t), `SELECT name FROM pandokos.platform_issuer WHERE id = $1::uuid`, onlyB).Scan(&onlyBName); err != nil {
-			t.Fatal(err)
-		}
-		r := w.api.Do(t, "GET", "/v1/tenants/"+apiA.tenant.ID+"/platform-issuers", apiA.adminKey, nil, nil)
-		if r.Status != 200 {
-			t.Fatalf("status %d\n%s", r.Status, r.Body)
-		}
-		var list struct {
-			Items []struct {
-				ID         string `json:"id"`
-				ClaimValue string `json:"claim_value"`
-			} `json:"items"`
-		}
-		if err := json.Unmarshal(r.Body, &list); err != nil {
-			t.Fatal(err)
-		}
-		found := map[string]string{}
-		for _, it := range list.Items {
-			found[it.ID] = it.ClaimValue
-		}
-		if found[both] != "org-of-a" {
-			t.Errorf("the registration that lists A and B shows %q for A, want org-of-a", found[both])
-		}
-		if _, ok := found[onlyB]; ok {
-			t.Error("a registration that lists B only is shown to A")
-		}
-		for _, secret := range []string{apiB.tenant.ID, apiB.tenant.Name, "org-of-b-secret", onlyB, onlyBName} {
-			if strings.Contains(string(r.Body), secret) {
-				t.Errorf("the list shown to A holds %q:\n%s", secret, r.Body)
-			}
-		}
-		// B's view is its own; and the platform's list of a registration still shows both tenants.
-		rb := w.api.Do(t, "GET", "/v1/tenants/"+apiB.tenant.ID+"/platform-issuers", apiB.adminKey, nil, nil)
-		if rb.Status != 200 || strings.Contains(string(rb.Body), apiA.tenant.ID) || strings.Contains(string(rb.Body), "org-of-a") || !strings.Contains(string(rb.Body), onlyB) {
-			t.Errorf("B's list: %d\n%s", rb.Status, rb.Body)
-		}
-		rp := w.api.Do(t, "GET", "/v1/platform-issuers/"+both+"/tenants", w.api.PlatformKey(), nil, nil)
-		if rp.Status != 200 || !strings.Contains(string(rp.Body), apiA.tenant.ID) || !strings.Contains(string(rp.Body), apiB.tenant.ID) {
-			t.Errorf("the platform's view of the list: %d\n%s", rp.Status, rp.Body)
-		}
-		// A tenant cannot read a platform-level registration directly, whatever it lists.
-		for _, id := range []string{both, onlyB} {
-			expect403Op(t, w.api.Do(t, "GET", "/v1/platform-issuers/"+id, apiA.adminKey, nil, nil))
-		}
+	t.Run("the lists of a tenant show its own registrations and mappings only", func(t *testing.T) {
 		// A's own registrations are not B's: the list of token issuers shows A's only.
 		rl := w.api.Do(t, "GET", "/v1/tenants/"+apiA.tenant.ID+"/token-issuers", apiA.adminKey, nil, nil)
 		if rl.Status != 200 || strings.Contains(string(rl.Body), apiB.tokenIssuer) || !strings.Contains(string(rl.Body), apiA.tokenIssuer) {
@@ -938,13 +883,6 @@ func TestIssuerAPI(t *testing.T) {
 			t.Errorf("DELETE a mapping of B in A's path: %d\n%s", r.Status, r.Body)
 		}
 	})
-}
-
-func expect403Op(t *testing.T, r *apitest.Response) {
-	t.Helper()
-	if r.Status != 403 || !strings.Contains(string(r.Body), `"code":"forbidden"`) {
-		t.Errorf("status %d, want 403 forbidden\n%s", r.Status, r.Body)
-	}
 }
 
 // TestDeletePlatformIssuerLimitRules is T-695: pandokos.delete_platform_issuer_limit_rules runs for

@@ -88,7 +88,7 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		check("AdoptPlatformKeys", err == nil && adopted >= 1, adopted)
 
 		iss, err := q.CreatePlatformIssuer(c, queries.CreatePlatformIssuerParams{Name: "platform-idp", Issuer: "https://platform-idp.example", Audience: "pandokos",
-			Algorithms: []string{"RS256"}, SubjectClaim: "sub", TenantClaim: "tenant", RequiredClaims: "{}", Enabled: true})
+			Algorithms: []string{"RS256"}, SubjectClaim: "sub", RequiredClaims: "{}", Enabled: true})
 		if err != nil {
 			return err
 		}

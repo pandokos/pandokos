@@ -261,7 +261,7 @@ func TestSignInAfterTheSplit(t *testing.T) {
 			for k, v := range by {
 				body[k] = v
 			}
-			status(t, "a tenant adds the platform-managed user "+u.Username, api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", body, newIdem()), http.StatusBadRequest, "invalid_request")
+			status(t, "a tenant adds the platform-managed user "+u.Username, api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", body, newIdem()), http.StatusConflict, "conflict")
 		}
 	}
 }

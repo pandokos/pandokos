@@ -77,56 +77,17 @@ func (a *API) NewPlatformServiceAccount(tb testing.TB, roles ...string) (Account
 	if len(roles) == 0 {
 		roles = []string{"platform-admin"}
 	}
-	if Has("createPlatformServiceAccount") { // C3 and C4: replace this body with the account and its key by the new routes
-		var acct struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		}
-		created(tb, a.Do(tb, http.MethodPost, "/v1/platform-service-accounts", a.platformKey, map[string]any{"name": UniqueName("pa"), "roles": roles}, nil), 201, &acct)
-		var key struct {
-			Secret string `json:"secret"`
-		}
-		created(tb, a.Do(tb, http.MethodPost, "/v1/platform-keys", a.platformKey, map[string]any{"service_account": acct.ID, "description": "helper"}, nil), 201, &key)
-		a.track(key.Secret)
-		return Account{ID: acct.ID, Name: acct.Name, Roles: roles}, &Caller{API: a, Key: key.Secret, Name: roles[0]}
+	var acct struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
 	}
+	created(tb, a.Do(tb, http.MethodPost, "/v1/platform-service-accounts", a.platformKey, map[string]any{"name": UniqueName("pa"), "roles": roles}, nil), 201, &acct)
 	var key struct {
-		Key struct {
-			ID string `json:"id"`
-		} `json:"key"`
 		Secret string `json:"secret"`
 	}
-	created(tb, a.Do(tb, http.MethodPost, "/v1/platform-keys", a.platformKey, map[string]any{"description": UniqueName("helper"), "role": roles[0]}, nil), 201, &key)
+	created(tb, a.Do(tb, http.MethodPost, "/v1/platform-keys", a.platformKey, map[string]any{"service_account": acct.ID, "description": "helper"}, nil), 201, &key)
 	a.track(key.Secret)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	conn := a.Super(tb)
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT pg_catalog.set_config('app.scope', 'platform', true)`); err != nil {
-		tb.Fatal(err)
-	}
-	if _, err := tx.Exec(ctx, `SELECT pandokos.platform_keys_adopt()`); err != nil {
-		tb.Fatalf("adopt the platform keys: %v", err)
-	}
-	acct := Account{Roles: roles}
-	if err := tx.QueryRow(ctx, `SELECT a.id::text, a.name FROM pandokos.platform_key k
-		JOIN pandokos.platform_key_account l ON l.key_id = k.id
-		JOIN pandokos.platform_service_account a ON a.id = l.service_account_id WHERE k.key_id = $1`, key.Key.ID).Scan(&acct.ID, &acct.Name); err != nil {
-		tb.Fatalf("the account of the platform key: %v", err)
-	}
-	if len(roles) > 1 {
-		if _, err := tx.Exec(ctx, `UPDATE pandokos.platform_service_account SET roles = $2::text[] WHERE id = $1::uuid`, acct.ID, roles); err != nil {
-			tb.Fatal(err)
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		tb.Fatal(err)
-	}
-	return acct, &Caller{API: a, Key: key.Secret, Name: roles[0]}
+	return Account{ID: acct.ID, Name: acct.Name, Roles: roles}, &Caller{API: a, Key: key.Secret, Name: roles[0]}
 }
 
 // NewOrganizationServiceAccount makes a service account of the organization that holds the roles

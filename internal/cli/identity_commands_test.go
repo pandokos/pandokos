@@ -23,7 +23,6 @@ func TestIdentityCommands(t *testing.T) {
 	}
 	add("platform-service-account", "list", "create", "get", "update", "disable", "enable")
 	add("platform-subject-mapping", "list", "create", "get", "delete")
-	add("platform-issuer", "convert", "legacy")
 	add("organization", "administrator")
 	add("organization-service-account", "list", "create", "get", "update", "disable", "enable")
 	add("organization-issuer", "list", "create", "get", "update", "delete")
@@ -36,7 +35,8 @@ func TestIdentityCommands(t *testing.T) {
 			t.Errorf("no command %q", w)
 		}
 	}
-	for _, gone := range []string{"platform-issuer add-tenant", "token-issuer create", "token-issuer update", "token-issuer delete", "organization administrator-key"} {
+	for _, gone := range []string{"platform-issuer add-tenant", "token-issuer create", "token-issuer update", "token-issuer delete", "organization administrator-key",
+		"platform-issuer convert", "platform-issuer legacy", "platform-issuer tenants", "platform-issuer remove-tenant", "token-issuer platform"} {
 		if have[gone] {
 			t.Errorf("the command %q is still there", gone)
 		}

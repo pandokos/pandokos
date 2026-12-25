@@ -308,21 +308,6 @@ func seenIDs(t testing.TB, api *apitest.API) map[string]bool {
 	return m
 }
 
-// uniqueIssuer returns a body for a tenant-bound or platform-level registration with an issuer and
-// an audience that are unique in the process.
-func uniqueIssuer(extra map[string]any) map[string]any {
-	n := apitest.UniqueName("idp")
-	body := map[string]any{"name": n, "issuer": "https://" + n + ".example.test", "audience": "aud-" + n}
-	for k, v := range extra {
-		if v == nil {
-			delete(body, k)
-		} else {
-			body[k] = v
-		}
-	}
-	return body
-}
-
 // detailValues returns every scalar value of a detail, to find a value without knowing its key.
 func detailValues(v any, out *[]string) {
 	switch x := v.(type) {

@@ -339,7 +339,7 @@ var (
 	orgTenant = adminapi.OrganizationTenant{ID: tid, Name: "acme", DisplayName: "Acme Inc", State: adminapi.TenantStateActive, CreatedAt: t0, UpdatedAt: t0, StateChangedAt: t0}
 	acct      = adminapi.ServiceAccount{ID: sid, TenantID: tid, Name: "bot", Description: "a bot", State: adminapi.ServiceAccountStateActive, Roles: []string{"inference"}, CreatedAt: t0, UpdatedAt: t0}
 	vkey      = adminapi.VirtualKey{ID: vk, TenantID: tid, ServiceAccountID: sid, Description: "ci", State: adminapi.KeyStateActive, CreatedAt: t0}
-	pkey      = adminapi.PlatformKey{ID: pk, Description: "ops", Role: "platform-admin", State: adminapi.KeyStateActive, CreatedAt: t0}
+	pkey      = adminapi.PlatformKey{ID: pk, Description: "ops", State: adminapi.KeyStateActive, CreatedAt: t0}
 	cred      = adminapi.Credential{ID: cid, TenantID: tid, Provider: "openai", Label: "main", Description: "the main one", Owner: adminapi.CredentialOwnerTenant,
 		State: adminapi.CredentialStateActive, IsDefault: true, Fingerprint: "0123456789abcdef0123456789abcdef", Hint: "wxyz",
 		StateChangedAt: t0, StateChangedBy: adminapi.CredentialActorTenant, CreatedAt: t0}

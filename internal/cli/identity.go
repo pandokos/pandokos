@@ -288,35 +288,6 @@ var identityCommands = []command{
 		return a.printNone()
 	}},
 
-	{[]string{"platform-issuer", "convert"}, "convertPlatformIssuer", func(a *app, args []string) error {
-		fs := a.flags("platform-issuer convert")
-		reason := fs.String("reason", "", "recorded in the audit logs")
-		pos, err := a.begin(fs, args, 1)
-		if err != nil {
-			return err
-		}
-		out, err := a.client.ConvertPlatformIssuer(a.ctx, adminapi.ConvertPlatformIssuerInput{Issuer: pos[0], Body: adminapi.Reason{Reason: *reason}})
-		if err != nil {
-			return err
-		}
-		return a.printResource(out)
-	}},
-
-	{[]string{"platform-issuer", "legacy"}, "listLegacyIdentities", func(a *app, args []string) error {
-		if _, err := a.begin(a.flags("platform-issuer legacy"), args, 0); err != nil {
-			return err
-		}
-		out, err := a.client.ListLegacyIdentities(a.ctx, adminapi.ListLegacyIdentitiesInput{})
-		if err != nil {
-			return err
-		}
-		if a.output == "json" {
-			return a.printJSON(out)
-		}
-		a.printTable(toAny(out.Items))
-		return nil
-	}},
-
 	{[]string{"organization-service-account", "list"}, "listOrganizationServiceAccounts", func(a *app, args []string) error {
 		fs := a.flags("organization-service-account list")
 		var l listFlags
@@ -442,7 +413,7 @@ var identityCommands = []command{
 		fs := a.flags("organization-issuer create")
 		orgFlag := fs.String("organization", "", orgFlagUsage)
 		var r registrationFlags
-		r.register(fs, false, true)
+		r.register(fs, true)
 		if _, err := parse(fs, args, 0); err != nil {
 			return err
 		}
@@ -493,12 +464,12 @@ var identityCommands = []command{
 		fs := a.flags("organization-issuer update")
 		orgFlag := fs.String("organization", "", orgFlagUsage)
 		var r registrationFlags
-		r.register(fs, false, false)
+		r.register(fs, false)
 		pos, err := parse(fs, args, 1)
 		if err != nil {
 			return err
 		}
-		body, _, err := r.updateBody(fs, false)
+		body, err := r.updateBody(fs)
 		if err != nil {
 			return err
 		}

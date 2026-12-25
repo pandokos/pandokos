@@ -244,9 +244,9 @@ func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput
 }
 
 // checkAddable refuses the existing account that a tenant may not add: a user of an organization, whose memberships
-// the organization sets, and, once the upgrade is complete, a local user that the platform manages (section 5.6).
-// A user of another organization than the tenant's is not found, as an unknown id is. Any other user, or no user at
-// all, is left to the lookup of the tenant's session.
+// the organization sets, and a user of the platform, who is a member of no tenant. A user of another organization than
+// the tenant's is not found, as an unknown id is. Any other user, or no user at all, is left to the lookup of the
+// tenant's session.
 func (s *server) checkAddable(ctx context.Context, tid tenant.ID, userID, username string) error {
 	field := "user_id"
 	if userID == "" {
@@ -255,7 +255,7 @@ func (s *server) checkAddable(ctx context.Context, tid tenant.ID, userID, userna
 		return nil
 	}
 	var directory string
-	adopted, same := false, false
+	same := false
 	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		id := userID
@@ -277,10 +277,7 @@ func (s *server) checkAddable(ctx context.Context, tid tenant.ID, userID, userna
 		if err != nil {
 			return err
 		}
-		switch directory {
-		case "platform_local":
-			adopted, err = q.IdentityComplete(ctx)
-		case "organization":
+		if directory == "organization" {
 			same, err = q.UserOfTenantOrganization(ctx, queries.UserOfTenantOrganizationParams{UserID: id, TenantID: tid.String()})
 		}
 		return err
@@ -293,8 +290,9 @@ func (s *server) checkAddable(ctx context.Context, tid tenant.ID, userID, userna
 		return ErrNotFound
 	case directory == "organization":
 		return Invalid(field, "names a user of an organization: the organization sets its memberships")
-	case directory == "platform_local" && adopted:
-		return Invalid(field, "names a local user of the platform, which a tenant no longer adds: the organization creates its own users")
+	case directory == "platform_local" || directory == "platform":
+		return &adminapi.RequestError{Code: adminapi.ProblemCodeConflict,
+			Fields: []adminapi.FieldError{{Field: field, Message: "a member of a tenant is a user of the tenant or of its organization"}}}
 	}
 	return nil
 }

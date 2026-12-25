@@ -46,10 +46,10 @@ func parseRequire(pairs []string) (map[string]string, error) {
 
 // registrationFlags are the members that registrations of both kinds are written with.
 type registrationFlags struct {
-	name, issuer, audience, jwksURI, subjectClaim, tenantClaim, description string
-	algorithms, require, authorityFiles                                     multi
-	noRequire, disabled, enable, disable                                    bool
-	requireBinding, noRequireBinding, noAuthorities                         bool
+	name, issuer, audience, jwksURI, subjectClaim, description string
+	algorithms, require, authorityFiles                        multi
+	noRequire, disabled, enable, disable                       bool
+	requireBinding, noRequireBinding, noAuthorities            bool
 }
 
 // authorities reads the files of --client-ca-file into one bundle; none given is "" and false.
@@ -70,16 +70,13 @@ func (r *registrationFlags) authorities() (string, bool, error) {
 }
 
 // register registers the flags of a creation (create) or of an update.
-func (r *registrationFlags) register(fs *flag.FlagSet, platform, create bool) {
+func (r *registrationFlags) register(fs *flag.FlagSet, create bool) {
 	fs.StringVar(&r.name, "name", "", "name of the registration (unique)")
 	fs.StringVar(&r.issuer, "issuer", "", "the iss claim: an https URL")
 	fs.StringVar(&r.audience, "audience", "", "the value that must be among the aud entries")
 	fs.StringVar(&r.jwksURI, "jwks-uri", "", "https URL of the key set (default: OpenID Connect discovery under the issuer)")
 	fs.Var(&r.algorithms, "algorithm", "accepted signature algorithm (repeatable; default RS256 and ES256)")
 	fs.StringVar(&r.subjectClaim, "subject-claim", "", "claim that identifies the caller (default sub)")
-	if platform {
-		fs.StringVar(&r.tenantClaim, "tenant-claim", "", "claim that designates the tenant (superseded: a platform issuer no longer lists tenants)")
-	}
 	fs.Var(&r.require, "require", "CLAIM=VALUE a token must carry (repeatable)")
 	fs.StringVar(&r.description, "description", "", "description")
 	fs.Var(&r.authorityFiles, "client-ca-file", "PEM file of client certificate authorities (repeatable; the files together are the bundle)")
@@ -104,10 +101,9 @@ func (r *registrationFlags) createValues() (map[string]string, error) {
 }
 
 // updateBody turns the flags that were given into the members of an update; none given is a
-// usage error. tenantClaim is for platform-level registrations only.
-func (r *registrationFlags) updateBody(fs *flag.FlagSet, platform bool) (adminapi.OrganizationIssuerUpdate, adminapi.Optional[string], error) {
+// usage error.
+func (r *registrationFlags) updateBody(fs *flag.FlagSet) (adminapi.OrganizationIssuerUpdate, error) {
 	var b adminapi.OrganizationIssuerUpdate
-	var tenantClaim adminapi.Optional[string]
 	str := func(flagName, value string, dst *adminapi.Optional[string]) {
 		if given(fs, flagName) {
 			*dst = adminapi.Some(value) // an empty value clears or is refused by the API
@@ -119,25 +115,22 @@ func (r *registrationFlags) updateBody(fs *flag.FlagSet, platform bool) (adminap
 	str("audience", r.audience, &b.Audience)
 	str("jwks-uri", r.jwksURI, &b.JwksUri)
 	str("subject-claim", r.subjectClaim, &b.SubjectClaim)
-	if platform {
-		str("tenant-claim", r.tenantClaim, &tenantClaim)
-	}
 	if len(r.algorithms) > 0 {
 		b.Algorithms = adminapi.Some([]string(r.algorithms))
 	}
 	if r.noRequire && len(r.require) > 0 {
-		return b, tenantClaim, usagef("--no-require and --require cannot be used together")
+		return b, usagef("--no-require and --require cannot be used together")
 	}
 	switch claims, err := parseRequire(r.require); {
 	case err != nil:
-		return b, tenantClaim, err
+		return b, err
 	case r.noRequire:
 		b.RequiredClaims = adminapi.Some(map[string]string{})
 	case claims != nil:
 		b.RequiredClaims = adminapi.Some(claims)
 	}
 	if r.enable && r.disable {
-		return b, tenantClaim, usagef("--enable and --disable cannot be used together")
+		return b, usagef("--enable and --disable cannot be used together")
 	}
 	switch {
 	case r.enable:
@@ -146,14 +139,14 @@ func (r *registrationFlags) updateBody(fs *flag.FlagSet, platform bool) (adminap
 		b.Enabled = adminapi.Some(false)
 	}
 	if r.noAuthorities && len(r.authorityFiles) > 0 {
-		return b, tenantClaim, usagef("--no-client-ca and --client-ca-file cannot be used together")
+		return b, usagef("--no-client-ca and --client-ca-file cannot be used together")
 	}
 	if r.requireBinding && r.noRequireBinding {
-		return b, tenantClaim, usagef("--require-certificate-binding and --no-require-certificate-binding cannot be used together")
+		return b, usagef("--require-certificate-binding and --no-require-certificate-binding cannot be used together")
 	}
 	switch bundle, given, err := r.authorities(); {
 	case err != nil:
-		return b, tenantClaim, err
+		return b, err
 	case given:
 		b.ClientCertificateAuthorities = adminapi.Some(bundle)
 	case r.noAuthorities:
@@ -167,11 +160,11 @@ func (r *registrationFlags) updateBody(fs *flag.FlagSet, platform bool) (adminap
 	}
 	empty := adminapi.OrganizationIssuerUpdate{}
 	if b.Name == empty.Name && b.Description == empty.Description && b.Issuer == empty.Issuer && b.Audience == empty.Audience && b.JwksUri == empty.JwksUri &&
-		b.SubjectClaim == empty.SubjectClaim && !b.Algorithms.Set && !b.RequiredClaims.Set && !b.Enabled.Set && !tenantClaim.Set &&
+		b.SubjectClaim == empty.SubjectClaim && !b.Algorithms.Set && !b.RequiredClaims.Set && !b.Enabled.Set &&
 		!b.RequireCertificateBinding.Set && !b.ClientCertificateAuthorities.Set {
-		return b, tenantClaim, usagef("an update needs at least one flag")
+		return b, usagef("an update needs at least one flag")
 	}
-	return b, tenantClaim, nil
+	return b, nil
 }
 
 var issuerCommands = []command{
@@ -218,27 +211,6 @@ var issuerCommands = []command{
 			return err
 		}
 		return a.printResource(out)
-	}},
-
-	{[]string{"token-issuer", "platform"}, "listTenantPlatformIssuers", func(a *app, args []string) error {
-		fs := a.flags("token-issuer platform")
-		var l listFlags
-		l.registerSorted(fs)
-		tenantFlag := fs.String("tenant", "", "tenant ID or name")
-		if _, err := a.begin(fs, args, 0); err != nil {
-			return err
-		}
-		tid, err := a.resolveTenant(*tenantFlag)
-		if err != nil {
-			return err
-		}
-		return a.paged(&l, func(cursor string) ([]any, string, error) {
-			out, err := a.client.ListTenantPlatformIssuers(a.ctx, adminapi.ListTenantPlatformIssuersInput{Tenant: tid, Sort: adminapi.Sort(l.sort), Limit: l.limit, Cursor: cursor})
-			if err != nil {
-				return nil, "", err
-			}
-			return toAny(out.Items), out.NextCursor, nil
-		}, itemsOf)
 	}},
 
 	{[]string{"subject-mapping", "list"}, "listSubjectMappings", func(a *app, args []string) error {
@@ -365,7 +337,7 @@ var issuerCommands = []command{
 	{[]string{"platform-issuer", "create"}, "createPlatformIssuer", func(a *app, args []string) error {
 		fs := a.flags("platform-issuer create")
 		var r registrationFlags
-		r.register(fs, true, true)
+		r.register(fs, true)
 		if _, err := parse(fs, args, 0); err != nil {
 			return err
 		}
@@ -382,7 +354,7 @@ var issuerCommands = []command{
 		}
 		out, err := a.client.CreatePlatformIssuer(a.ctx, adminapi.CreatePlatformIssuerInput{Body: adminapi.PlatformIssuerCreate{
 			Name: r.name, Description: r.description, Issuer: r.issuer, Audience: r.audience, JwksUri: r.jwksURI, Algorithms: r.algorithms,
-			SubjectClaim: r.subjectClaim, TenantClaim: r.tenantClaim, RequiredClaims: claims, Enabled: !r.disabled,
+			SubjectClaim: r.subjectClaim, RequiredClaims: claims, Enabled: !r.disabled,
 			RequireCertificateBinding: r.requireBinding, ClientCertificateAuthorities: bundle}})
 		if err != nil {
 			return err
@@ -405,22 +377,19 @@ var issuerCommands = []command{
 	{[]string{"platform-issuer", "update"}, "updatePlatformIssuer", func(a *app, args []string) error {
 		fs := a.flags("platform-issuer update")
 		var r registrationFlags
-		r.register(fs, true, false)
+		r.register(fs, false)
 		pos, err := parse(fs, args, 1)
 		if err != nil {
 			return err
 		}
-		b, tenantClaim, err := r.updateBody(fs, true)
+		b, err := r.updateBody(fs)
 		if err != nil {
 			return err
 		}
 		if err := a.connect(); err != nil {
 			return err
 		}
-		out, err := a.client.UpdatePlatformIssuer(a.ctx, adminapi.UpdatePlatformIssuerInput{Issuer: pos[0], Body: adminapi.PlatformIssuerUpdate{
-			Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksUri: b.JwksUri, Algorithms: b.Algorithms,
-			SubjectClaim: b.SubjectClaim, TenantClaim: tenantClaim, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
-			RequireCertificateBinding: b.RequireCertificateBinding, ClientCertificateAuthorities: b.ClientCertificateAuthorities}})
+		out, err := a.client.UpdatePlatformIssuer(a.ctx, adminapi.UpdatePlatformIssuerInput{Issuer: pos[0], Body: adminapi.PlatformIssuerUpdate(b)})
 		if err != nil {
 			return err
 		}
@@ -433,39 +402,6 @@ var issuerCommands = []command{
 			return err
 		}
 		out, err := a.client.DeletePlatformIssuer(a.ctx, adminapi.DeletePlatformIssuerInput{Issuer: pos[0]})
-		if err != nil {
-			return err
-		}
-		return a.printResource(out)
-	}},
-
-	{[]string{"platform-issuer", "tenants"}, "listPlatformIssuerTenants", func(a *app, args []string) error {
-		fs := a.flags("platform-issuer tenants")
-		var l listFlags
-		l.registerSorted(fs)
-		pos, err := a.begin(fs, args, 1)
-		if err != nil {
-			return err
-		}
-		return a.paged(&l, func(cursor string) ([]any, string, error) {
-			out, err := a.client.ListPlatformIssuerTenants(a.ctx, adminapi.ListPlatformIssuerTenantsInput{Issuer: pos[0], Sort: adminapi.Sort(l.sort), Limit: l.limit, Cursor: cursor})
-			if err != nil {
-				return nil, "", err
-			}
-			return toAny(out.Items), out.NextCursor, nil
-		}, itemsOf)
-	}},
-
-	{[]string{"platform-issuer", "remove-tenant"}, "deletePlatformIssuerTenant", func(a *app, args []string) error {
-		pos, err := a.begin(a.flags("platform-issuer remove-tenant"), args, 2)
-		if err != nil {
-			return err
-		}
-		tid, err := a.resolveTenant(pos[1])
-		if err != nil {
-			return err
-		}
-		out, err := a.client.DeletePlatformIssuerTenant(a.ctx, adminapi.DeletePlatformIssuerTenantInput{Issuer: pos[0], Tenant: tid})
 		if err != nil {
 			return err
 		}
