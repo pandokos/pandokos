@@ -26,7 +26,7 @@ import (
 // documents.
 
 // TestProcessReadsOnlyItsConfiguration is T-R98 (sprint.md 5.10 point 2): in cmd/ and internal/,
-// outside test files, no call reads the environment, the host name, or the home, configuration,
+// outside test files and the files of the profile build (T-R232), no call reads the environment, the host name, or the home, configuration,
 // cache or working directory, except in two places; and every PANDOKOS_… name in the code is a key of
 // the configuration table, PANDOKOS_CONFIG, a variable of the API commands (PANDOKOS_CLI_…) or the one
 // test hook.
@@ -50,7 +50,7 @@ func TestProcessReadsOnlyItsConfiguration(t *testing.T) {
 	// it reads: it is not held to the rule of the names.
 	prefixOnly := map[*ast.BasicLit]bool{}
 	fset := token.NewFileSet()
-	for _, file := range goFiles(t, "cmd", "internal") {
+	for _, file := range releasedGoFiles(t, "cmd", "internal") {
 		rel := relPath(t, file)
 		f := parseFile(t, fset, file)
 		var enclosing string
@@ -92,7 +92,7 @@ func TestProcessReadsOnlyItsConfiguration(t *testing.T) {
 		}
 	}
 	// Package-level initialisers are not inside a function: a call there is found by the same walk.
-	for _, file := range goFiles(t, "cmd", "internal") {
+	for _, file := range releasedGoFiles(t, "cmd", "internal") {
 		f := parseFile(t, fset, file)
 		for _, decl := range f.Decls {
 			if gd, ok := decl.(*ast.GenDecl); ok {
