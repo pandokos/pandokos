@@ -105,7 +105,20 @@ func TestNothingNamesWhatWasRemoved(t *testing.T) {
 var (
 	reUpgradeTest = regexp.MustCompile(`^upgrade_(\d{4})_db_test\.go$`)
 	reCallsBare   = regexp.MustCompile(`\.SeedTenantBare\(`)
+	reMigrateTo   = regexp.MustCompile(`\.MigrateTo\(\w+, (.*)\)`)
 )
+
+// migratesBelow45 says that the file stops the schema at a version, and that every version it names to MigrateTo is
+// a number below 45.
+func migratesBelow45(source string) bool {
+	calls := reMigrateTo.FindAllStringSubmatch(source, -1)
+	for _, c := range calls {
+		if v, err := strconv.Atoi(c[1]); err != nil || v >= 45 {
+			return false
+		}
+	}
+	return len(calls) > 0
+}
 
 // TestTheRemovalRecord is T-R195: only tests of migrations below 45 seed a tenant without an organization; the
 // upgrade guide says what to do before v1.0.0 and what was removed; ADR 0108 exists and ADR 0088 names it in its
@@ -126,9 +139,9 @@ func TestTheRemovalRecord(t *testing.T) {
 			if !reCallsBare.Match(b) {
 				continue
 			}
-			// A test of a migration below 45 is named after its version, or stops the schema at an older one.
+			// A test of a migration below 45 is named after its version, or stops the schema at older ones only.
 			g := reUpgradeTest.FindStringSubmatch(path.Base(f))
-			below := strings.HasSuffix(f, "_test.go") && strings.Contains(string(b), ".MigrateTo(")
+			below := strings.HasSuffix(f, "_test.go") && migratesBelow45(string(b))
 			if g != nil {
 				v, err := strconv.Atoi(g[1])
 				if err != nil {
