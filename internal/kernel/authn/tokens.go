@@ -136,9 +136,7 @@ func (a *Authenticator) selectRegistration(ctx context.Context, iss string, aud 
 }
 
 // loadRegistration reads the row the resolution pointed at: of an organization's issuer through the function that
-// gives its public metadata, of a platform issuer in its own table; neither needs a session. The resolution still
-// returns the column legacy of issuer_resolve; it is not read, and leaves with the migration that changes the
-// function.
+// gives its public metadata, of a platform issuer in its own table; neither needs a session.
 func (a *Authenticator) loadRegistration(ctx context.Context, d queries.ResolveIssuersRow) (registration, error) {
 	gone := &Failure{Reason: ReasonUnknownIssuer}
 	var r registration

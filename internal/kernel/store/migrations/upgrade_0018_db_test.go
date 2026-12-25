@@ -75,9 +75,9 @@ func TestUpgrade0018(t *testing.T) {
 
 	// A second run, by the migrator, applies nothing and changes nothing.
 	conn := d.Connect(t, "owner")
-	res, err := migrate.Apply(ctx, conn, embeddedMigrations(t), "v-test")
+	res, err := migrate.Apply(ctx, conn, embeddedMigrations(t)[:44], "v-test")
 	// Sprint 8.3 changes this: the database stands at 18 on purpose, so the migrator applies the migrations
-	// after 18 and no other one; a second run after that applies nothing.
+	// after 18 and no other one (up to 44: 0045 refuses a tenant of v0.4); a second run after that applies nothing.
 	if err != nil {
 		t.Fatalf("a second run: %+v %v", res, err)
 	}

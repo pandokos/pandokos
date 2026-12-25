@@ -14,13 +14,11 @@ const createPlatformIssuer = `-- name: CreatePlatformIssuer :one
 
 WITH i AS (
     INSERT INTO pandokos.platform_issuer (name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
-                                          tenant_claim, required_claims, enabled,
+                                          required_claims, enabled,
                                           require_certificate_binding, client_certificate_authorities)
     VALUES ($1::text, $2::text, $3::text, $4::text,
             $5::text, $6::text[], $7::text,
-            -- The column is mandatory and has no default; "-" means none. The migration that drops the column
-            -- removes this value and the column name above.
-            '-', $8::jsonb, $9::boolean,
+            $8::jsonb, $9::boolean,
             $10::boolean, $11::text)
     RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
               required_claims, enabled, require_certificate_binding, client_certificate_authorities,

@@ -64,7 +64,7 @@ func newTokenWorld(t *testing.T, tokens bool) *tokenWorld {
 		t.Fatal(err)
 	}
 	w.tenantIssuer = scan(`INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience) VALUES ($1::uuid, 'acme-idp', $2, $3) RETURNING id::text`, org.String(), w.idp.Issuer(), audTenant)
-	w.shared = scan(`INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ('shared-idp', $1, $2, '-') RETURNING id::text`, w.idp.Issuer(), audShared)
+	w.shared = scan(`INSERT INTO pandokos.platform_issuer (name, issuer, audience) VALUES ('shared-idp', $1, $2) RETURNING id::text`, w.idp.Issuer(), audShared)
 	api.DB.SeedTenantIdentityMapping(t, org, w.tenantIssuer, w.tid, w.sa, "workload-1")
 	w.platformSA = api.DB.SeedPlatformServiceAccount(t, "token-reader", "platform-auditor")
 	if _, err := super.Exec(ctx(t), `INSERT INTO pandokos.platform_subject_mapping (issuer_id, subject, service_account_id) VALUES ($1::uuid, 'workload-p', $2::uuid)`, w.shared, w.platformSA); err != nil {

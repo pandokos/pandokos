@@ -289,7 +289,7 @@ SELECT l.id::uuid AS id, l.name::text AS name, l.description::text AS descriptio
 -- name: ResolveIssuers :many
 -- No scope: the registrations that an issuer and the audiences of a token select (organization and platform).
 SELECT r.scope::text AS scope, COALESCE(r.organization_id::text, '')::text AS organization_id,
-       r.issuer_id::text AS issuer_id, r.legacy::boolean AS legacy
+       r.issuer_id::text AS issuer_id
   FROM pandokos.issuer_resolve(sqlc.arg(issuer)::text, sqlc.arg(audiences)::text[]) r;
 
 -- name: GetOrganizationIssuerRegistration :one

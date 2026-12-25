@@ -36,7 +36,7 @@ func TestIssuerBindingColumns(t *testing.T) {
 			t.Errorf("the function %s is still in the Spec's SECURITY DEFINER list", fn)
 		}
 	}
-	for _, tbl := range []string{"trusted_issuer", "platform_issuer"} {
+	for _, tbl := range []string{"organization_issuer", "platform_issuer"} {
 		admin, gateway := spec.Grants[tbl]["pandokos_admin"], spec.Grants[tbl]["pandokos_gateway"]
 		for _, verb := range []string{"INSERT(", "UPDATE("} {
 			found := false
@@ -52,8 +52,9 @@ func TestIssuerBindingColumns(t *testing.T) {
 				t.Errorf("%s: no column %s grant for the admin role", tbl, verb)
 			}
 		}
-		if len(gateway) != 1 || gateway[0] != "SELECT" {
-			t.Errorf("%s: the gateway's grants are %v, want SELECT only", tbl, gateway)
+		// The gateway reads a platform registration; an organization's it reads through a function only.
+		if want := map[string]string{"platform_issuer": "SELECT", "organization_issuer": ""}[tbl]; strings.Join(gateway, ",") != want {
+			t.Errorf("%s: the gateway's grants are %v, want %q", tbl, gateway, want)
 		}
 		if _, ok := spec.Grants[tbl]["pandokos_worker"]; ok {
 			t.Errorf("%s: the worker has grants in the Spec", tbl)
@@ -70,47 +71,28 @@ func TestIssuerBindingColumns(t *testing.T) {
 	}
 
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
-		a, b := d.SeedTenant(t, "tenant-a"), d.SeedTenant(t, "tenant-b")
+		a := d.SeedTenant(t, "tenant-a")
+		orgA, orgB := d.OrganizationOf(t, a), dbtest.NewOrganization(t, d)
 		super := d.Super(t)
-		fx := spec.Fixtures["trusted_issuer"]
-		keyA, keyB := insertRow(t, super, fx, a), insertRow(t, super, fx, b)
+		keyA, keyB := d.SeedOrganizationIssuer(t, orgA).ID, d.SeedOrganizationIssuer(t, orgB).ID
 		sessA, platform := sessions(a)[0], sessions(a)[3]
 		gw, ad, wk := d.Connect(t, "gateway"), d.Connect(t, "admin"), d.Connect(t, "worker")
-
-		// Give B's registration visible values: the flag stays false, so the constraint of the sprint holds with
-		// no authority; the test looks at whether A can change or read it.
-		before := snapshot(t, super, "trusted_issuer", b)
-
-		cols := `id::text AS id, require_certificate_binding, client_certificate_authorities`
-		// A reads its own row's members and none of B's, with the gateway and the admin role.
-		for _, c := range []struct {
-			role string
-			conn *pgx.Conn
-		}{{"gateway", gw}, {"admin", ad}} {
-			conn := c.conn
-			rows, err := query(t, conn, sessA, `SELECT `+cols+` FROM pandokos.trusted_issuer`)
-			if err != nil {
-				t.Fatalf("%s: reading the members in A's session: %v", c.role, err)
-			}
-			sawA := false
-			for _, r := range rows {
-				switch r["id"] {
-				case keyB:
-					t.Errorf("%s: A's session reads the members of B's registration", c.role)
-				case keyA:
-					sawA = true
-					if r["require_certificate_binding"] != false || r["client_certificate_authorities"] != "" {
-						t.Errorf("%s: the defaults of a registration are %v, %q", c.role, r["require_certificate_binding"], r["client_certificate_authorities"])
-					}
-				}
-			}
-			if !sawA {
-				t.Errorf("%s: A's session does not read the members of its own registration", c.role)
-			}
+		ofA := orgSession(orgA)
+		registrationB := func() string {
+			return scalar(t, super, `SELECT to_jsonb(i)::text FROM pandokos.organization_issuer i WHERE id = $1::uuid`, keyB)
 		}
-		// The worker has no privilege on the members.
-		if _, err := query(t, wk, sessA, `SELECT require_certificate_binding FROM pandokos.trusted_issuer`); sqlstate(err) != insufficientPrivilege {
-			t.Errorf("the worker's SELECT of the binding flag: %v, want %s", err, insufficientPrivilege)
+		before := registrationB()
+
+		// A reads its own row's members, with their defaults, and none of B's.
+		rows, _, err := attempt(t, ad, ofA, `SELECT id::text || ' ' || require_certificate_binding::text || ' ' || client_certificate_authorities FROM pandokos.organization_issuer`)
+		if err != nil || len(rows) != 1 || rows[0] != keyA+" false " {
+			t.Errorf("organization A reads %q (%v), want its own registration with the defaults", rows, err)
+		}
+		// The gateway and the worker have no privilege on the members of an organization's registration.
+		for role, conn := range map[string]*pgx.Conn{"gateway": gw, "worker": wk} {
+			if _, _, err := attempt(t, conn, ofA, `SELECT require_certificate_binding FROM pandokos.organization_issuer`); sqlstate(err) != insufficientPrivilege {
+				t.Errorf("the %s's SELECT of the binding flag: %v, want %s", role, err, insufficientPrivilege)
+			}
 		}
 		if _, err := query(t, wk, platform, `SELECT client_certificate_authorities FROM pandokos.platform_issuer`); sqlstate(err) != insufficientPrivilege {
 			t.Errorf("the worker's SELECT of the authorities of a platform registration: %v, want %s", err, insufficientPrivilege)
@@ -118,18 +100,18 @@ func TestIssuerBindingColumns(t *testing.T) {
 
 		// A changes nothing of B's registration, and the gateway changes nothing at all.
 		for _, set := range []string{"require_certificate_binding = false", "client_certificate_authorities = ''"} {
-			n, err := execIn(t, ad, sessA, `UPDATE pandokos.trusted_issuer SET `+set+` WHERE id = $1::uuid`, keyB)
+			_, n, err := attempt(t, ad, ofA, `UPDATE pandokos.organization_issuer SET `+set+` WHERE id = $1::uuid`, keyB)
 			if err == nil && n != 0 {
 				t.Errorf("the admin role changed %d rows of B's registration (%s) from A's session", n, set)
 			}
 			if err != nil && sqlstate(err) != insufficientPrivilege {
 				t.Errorf("UPDATE %s of B's registration: %v", set, err)
 			}
-			if n, err := execIn(t, ad, sessA, `UPDATE pandokos.trusted_issuer SET `+set+` WHERE id = $1::uuid`, keyA); err != nil || n != 1 {
+			if _, n, err := attempt(t, ad, ofA, `UPDATE pandokos.organization_issuer SET `+set+` WHERE id = $1::uuid`, keyA); err != nil || n != 1 {
 				t.Errorf("the admin role cannot write %s on A's own registration: %d rows, %v", set, n, err)
 			}
 			for _, s := range []session{sessA, platform} {
-				if _, err := execIn(t, gw, s, `UPDATE pandokos.trusted_issuer SET `+set); sqlstate(err) != insufficientPrivilege {
+				if _, err := execIn(t, gw, s, `UPDATE pandokos.organization_issuer SET `+set); sqlstate(err) != insufficientPrivilege {
 					t.Errorf("the gateway's UPDATE %s in session %s: %v, want %s", set, s.name, err, insufficientPrivilege)
 				}
 				if _, err := execIn(t, gw, s, `UPDATE pandokos.platform_issuer SET `+set); sqlstate(err) != insufficientPrivilege {
@@ -137,15 +119,15 @@ func TestIssuerBindingColumns(t *testing.T) {
 				}
 			}
 		}
-		if _, err := execIn(t, ad, sessA, `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience, require_certificate_binding) VALUES ($1::uuid, 'ins', 'https://ins.example.test', 'aud', false)`, b.String()); err == nil {
+		if _, _, err := attempt(t, ad, ofA, `INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience, require_certificate_binding) VALUES ($1::uuid, 'ins', 'https://ins.example.test', 'aud', false)`, orgB.String()); err == nil {
 			t.Error("the admin role made a registration for B in A's session")
 		}
-		if got := snapshot(t, super, "trusted_issuer", b); got != before {
-			t.Errorf("tenant B's registrations changed:\nbefore %s\nafter  %s", before, got)
+		if got := registrationB(); got != before {
+			t.Errorf("organization B's registration changed:\nbefore %s\nafter  %s", before, got)
 		}
 
 		// The platform's registration is not writable in a tenant's session, in any of the members.
-		pid := scalar(t, super, `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ('p-'||substr(md5(random()::text),1,10), 'https://' || substr(md5(random()::text),1,12) || '.example.test', 'aud', 'org') RETURNING id::text`)
+		pid := scalar(t, super, `INSERT INTO pandokos.platform_issuer (name, issuer, audience) VALUES ('p-'||substr(md5(random()::text),1,10), 'https://' || substr(md5(random()::text),1,12) || '.example.test', 'aud') RETURNING id::text`)
 		beforeP := scalar(t, super, `SELECT to_jsonb(p)::text FROM pandokos.platform_issuer p WHERE id = $1::uuid`, pid)
 		for _, set := range []string{"require_certificate_binding = false", "client_certificate_authorities = ''", "description = 'taken'"} {
 			for _, s := range []session{sessA, sessions(a)[1], sessions(a)[2]} {
@@ -161,7 +143,7 @@ func TestIssuerBindingColumns(t *testing.T) {
 				t.Errorf("the platform scope cannot write %s: %d rows, %v", set, n, err)
 			}
 		}
-		if _, err := execIn(t, ad, sessA, `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim, require_certificate_binding) VALUES ('x', 'https://x.example.test', 'aud', 'org', false)`); err == nil {
+		if _, err := execIn(t, ad, sessA, `INSERT INTO pandokos.platform_issuer (name, issuer, audience, require_certificate_binding) VALUES ('x', 'https://x.example.test', 'aud', false)`); err == nil {
 			t.Error("the admin role made a platform registration in a tenant's session")
 		}
 		afterP := scalar(t, super, `SELECT to_jsonb(p)::text FROM pandokos.platform_issuer p WHERE id = $1::uuid`, pid)

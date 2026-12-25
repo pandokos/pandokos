@@ -55,9 +55,9 @@ func TestUpgradeWithRules(t *testing.T) {
 	}
 
 	// The upgrade: stop, migrate, start.
-	code, out, errs := runBinary(t, d.Env(t), "migrate")
-	if code != 0 || !strings.Contains(out, "applied 0011_limit_integrity") || !strings.Contains(out, "applied 0012_tenant_price_lists") || !strings.Contains(out, "applied 0017_events") || !strings.Contains(out, "schema is at version 44") {
-		t.Fatalf("migrate: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	out := migrateThroughPreviousRelease(t, d)
+	if !strings.Contains(out, "applied 0011_limit_integrity") || !strings.Contains(out, "applied 0012_tenant_price_lists") || !strings.Contains(out, "applied 0017_events") || !strings.Contains(out, "schema is at version 46") {
+		t.Fatalf("migrate: %s", out)
 	}
 	var kept int
 	if err := super.QueryRow(ctx, `SELECT count(*) FROM pandokos.limit_rule WHERE tenant_id = $1::uuid AND subject_kind = 'tenant' AND metric = 'requests_per_day' AND limit_value = 3`, tn.String()).Scan(&kept); err != nil || kept != 1 {

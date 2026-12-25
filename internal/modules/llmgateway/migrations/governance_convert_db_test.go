@@ -38,7 +38,10 @@ func (w *world) convert(db *store.DB) conversion {
 // tenants; the final state after completion, when later changes are ignored; and the refusals of scope and role.
 func TestGovernanceConvert(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	before := dbtest.New(t)
+	before.MigrateTo(t, 45) // the last schema that has the conversion and the rules of v0.4 that it reads
+	before.ActivateKEK(t, before.KEKVersion(t))
+	w := newWorldOn(t, before)
 	d := w.d
 	d.SeedProvider(t, "t1538")
 	m1 := d.SeedSelectedModel(t, "t1538", "m1")

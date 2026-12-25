@@ -28,12 +28,12 @@ import (
 // erasureGroups is the table of section 5.3 of the design of sprint 6.3: every table that holds a
 // tenant's data, by the step that removes it. TestTenantErasureSteps compares it with the catalogue.
 var erasureGroups = map[string][]string{
-	"access": {"limit_rule", "subject_mapping", "identity_mapping", "trusted_issuer", "issuer_directory", "platform_issuer_tenant", "virtual_key",
+	"access": {"limit_rule", "identity_mapping", "virtual_key",
 		"virtual_key_directory", "role_assignment", "idempotency_key", "support_action", "membership_role", "membership",
 		"membership_directory", "user_session", "local_account", "user_identity", "app_user", "service_account", "tenant_role",
 		"outbox_dead_letter", "event_destination", "event_destination_directory"},
 	"secrets": {"tenant_data_key", "provider_credential"},
-	"configuration": {"platform_limit_rule", "model_tenant_grant", "tenant_model_restriction", "metadata_key_policy", "tenant_price_rate", "tenant_price_version", "limit_event", "usage_rollup", "usage_rollup_state",
+	"configuration": {"model_tenant_grant", "tenant_model_restriction", "metadata_key_policy", "tenant_price_rate", "tenant_price_version", "limit_event", "usage_rollup", "usage_rollup_state",
 		"outbox_event", "outbox_stream"},
 	"kept": {"usage_record", "audit_event", "audit_chain", "tenant", "tenant_deletion", "tenant_closed", "platform_outbox_event", "organization_tenant",
 		// the events of an organization about the tenant stay until the retention; the ceilings an organization set on the
@@ -104,17 +104,12 @@ func TestTenantErasureSteps(t *testing.T) {
 	}
 
 	victim, bystander := d.PopulatedTenant(t), d.PopulatedTenant(t)
-	d.SeedPathOfV04At44(t, victim)
-	d.SeedPathOfV04At44(t, bystander)
 	for g, tables := range erasureGroups {
 		if g == "kept" {
 			continue
 		}
 		for _, tbl := range tables {
 			if tbl == "user_identity" { // a federated user is the platform's, not the tenant's
-				continue
-			}
-			if tbl == "identity_mapping" { // an organization's issuer is needed; PopulatedTenant is outside organizations
 				continue
 			}
 			if rowsOf(t, d, tbl, victim) == 0 {
@@ -131,6 +126,9 @@ func TestTenantErasureSteps(t *testing.T) {
 	if federated != 2 {
 		t.Fatalf("%d federated users, want the two that PopulatedTenant made", federated)
 	}
+	// The members the tenants do not manage: users of their organizations.
+	const organizationUsers = `SELECT count(*) FROM pandokos.organization_user`
+	ofOrganizations := dbNumber(t, d, organizationUsers)
 	platformBefore := dbNumber(t, d, `SELECT count(*) FROM pandokos.platform_audit_event`)
 
 	// The answers of the steps, in order, and the tables each leaves empty.
@@ -232,7 +230,11 @@ func TestTenantErasureSteps(t *testing.T) {
 			t.Errorf("TableDigests has no digest of %s", tbl)
 		}
 	}
-	// The member the platform manages is still a user, without a membership.
+	// The federated users of the platform are still users, and the organization's member is still a user of its
+	// organization, without a membership.
+	if got := dbNumber(t, d, organizationUsers); got != ofOrganizations {
+		t.Errorf("%d users of organizations after the deletion, want %d", got, ofOrganizations)
+	}
 	if got := dbNumber(t, d, `SELECT count(*) FROM pandokos.app_user u JOIN pandokos.user_identity i ON i.user_id = u.id WHERE u.tenant_id IS NULL`); got != federated {
 		t.Errorf("%d federated users after the deletion, want %d: a user the platform manages is not deleted (D-22)", got, federated)
 	}
@@ -259,8 +261,8 @@ func TestTenantErasureSteps(t *testing.T) {
 	if err := json.Unmarshal(rec["removed"], &removed); err != nil {
 		t.Fatalf("removed: %v", err)
 	}
-	for _, tbl := range []string{"limit_rule", "subject_mapping", "trusted_issuer", "platform_issuer_tenant", "virtual_key", "role_assignment", "idempotency_key", "support_action",
-		"membership_role", "membership", "app_user", "service_account", "tenant_role", "tenant_data_key", "provider_credential", "platform_limit_rule", "model_tenant_grant",
+	for _, tbl := range []string{"limit_rule", "virtual_key", "role_assignment", "idempotency_key", "support_action",
+		"membership_role", "membership", "app_user", "service_account", "tenant_role", "tenant_data_key", "provider_credential", "model_tenant_grant",
 		"tenant_model_restriction", "metadata_key_policy", "tenant_price_version", "event_destination"} {
 		if removed[tbl] < 1 {
 			t.Errorf("the completion record counts %d rows removed from %s, want at least 1", removed[tbl], tbl)

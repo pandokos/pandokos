@@ -360,10 +360,6 @@ var kernelTables = []Table{
 		Delete: "DELETE FROM pandokos.virtual_key_directory WHERE " + ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.virtual_key_directory WHERE " + ByTenant,
 		Order:  380},
-	{Name: "issuer_directory", Class: ClassRebuilt,
-		Delete: "DELETE FROM pandokos.issuer_directory WHERE " + ByTenant,
-		Count:  "SELECT count(*) FROM pandokos.issuer_directory WHERE " + ByTenant,
-		Order:  390},
 	{Name: "membership_directory", Class: ClassRebuilt,
 		Delete: "DELETE FROM pandokos.membership_directory WHERE " + ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.membership_directory WHERE " + ByTenant,
@@ -490,8 +486,8 @@ const (
 		" SELECT user_id, tenant_id FROM pandokos.membership WHERE " + ByTenant
 	sqlRebuildDestinations = "INSERT INTO pandokos.event_destination_directory (destination_id, tenant_id)" +
 		" SELECT id, tenant_id FROM pandokos.event_destination WHERE " + ByTenant
-	sqlRebuildOrganizationIssuers = "INSERT INTO pandokos.issuer_directory (issuer, audience, scope, tenant_id, issuer_id)" +
-		" SELECT issuer, audience, 'organization', NULL, id FROM pandokos.organization_issuer WHERE " + ByOrganization
+	sqlRebuildOrganizationIssuers = "INSERT INTO pandokos.issuer_directory (issuer, audience, scope, issuer_id)" +
+		" SELECT issuer, audience, 'organization', id FROM pandokos.organization_issuer WHERE " + ByOrganization
 
 	// The rows of the organization's and the tenants' audit logs the move writes, with the triggers on: the seal gives
 	// each its place in the chain.

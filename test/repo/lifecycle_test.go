@@ -63,8 +63,10 @@ func TestErasureOnlyInTheDatabase(t *testing.T) {
 		// Sprint 15.3: migration 0033 names it too (the same function, with the secrets of the organization), and the broker's
 		// 0034 (the two functions that read the state of a tenant without a session).
 		// Migration 0036 names it too (two functions of 0021 and the erasure of an organization, with other locks).
-		if !strings.HasPrefix(base, "0015_") && !strings.HasPrefix(base, "0016_") && !strings.HasPrefix(base, "0017_") && !strings.HasPrefix(base, "0019_") && !strings.HasPrefix(base, "0021_") && !strings.HasPrefix(base, "0022_") && !strings.HasPrefix(base, "0023_") && !strings.HasPrefix(base, "0026_") && !strings.HasPrefix(base, "0027_") && !strings.HasPrefix(base, "0033_") && !strings.HasPrefix(base, "0034_") && !strings.HasPrefix(base, "0036_") {
-			t.Errorf("%s names a setting of the erasure: only migrations 0015, 0016, 0017, 0019, 0021, 0022, 0023, 0026, 0027, 0033, 0034 and 0036 do", rel)
+		// Migration 0045 names it too (its check reads the tenants and deletes the mirrors of closing ones) and 0046 (the
+		// erasure of a tenant's configuration, created again).
+		if !strings.HasPrefix(base, "0015_") && !strings.HasPrefix(base, "0016_") && !strings.HasPrefix(base, "0017_") && !strings.HasPrefix(base, "0019_") && !strings.HasPrefix(base, "0021_") && !strings.HasPrefix(base, "0022_") && !strings.HasPrefix(base, "0023_") && !strings.HasPrefix(base, "0026_") && !strings.HasPrefix(base, "0027_") && !strings.HasPrefix(base, "0033_") && !strings.HasPrefix(base, "0034_") && !strings.HasPrefix(base, "0036_") && !strings.HasPrefix(base, "0045_") && !strings.HasPrefix(base, "0046_") {
+			t.Errorf("%s names a setting of the erasure: only migrations 0015, 0016, 0017, 0019, 0021, 0022, 0023, 0026, 0027, 0033, 0034, 0036, 0045 and 0046 do", rel)
 		}
 		found[base[:4]] = true
 	}

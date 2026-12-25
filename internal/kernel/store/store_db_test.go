@@ -410,6 +410,7 @@ func TestPlatform(t *testing.T) {
 	t.Parallel()
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
 		seed(t, d)
+		d.AllowTenantWithoutOrganization(t)
 		adm := openSized(t, d, store.RoleAdmin, 1)
 		if err := adm.Platform(ctx(t), func(c context.Context, tx store.Tx) error {
 			if n := scalarInt(c, t, tx, "SELECT count(*) FROM pandokos.tenant"); n != 2 {
@@ -581,6 +582,7 @@ func TestNoSessionState(t *testing.T) {
 func TestUnscopedAndProvision(t *testing.T) {
 	t.Parallel()
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
+		d.AllowTenantWithoutOrganization(t)
 		a, _ := seed(t, d)
 		super := d.Super(t)
 		const keyID = "tabcdefghijklmnop"

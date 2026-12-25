@@ -787,7 +787,7 @@ func lintPartitions(ctx context.Context, conn *pgx.Conn, spec Spec, rels []relat
 
 // rowGuardTables are the global tables that carry a tenant column and are guarded by the row
 // trigger tenant_open_row (L-21).
-var rowGuardTables = []string{"app_user", "model_tenant_grant", "platform_issuer_tenant", "platform_limit_rule", "support_action"}
+var rowGuardTables = []string{"app_user", "model_tenant_grant", "support_action"}
 
 // lintTenantOpen is rule L-21 of sprint 6.3, section 6: every table that is not a partition and
 // has a policy named tenant_isolation, and idempotency_key, has an enabled BEFORE INSERT statement

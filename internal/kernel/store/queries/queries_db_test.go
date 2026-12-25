@@ -43,6 +43,7 @@ func equalTime(t *testing.T, what string, got *time.Time, want *time.Time) {
 // come back unchanged.
 func TestEveryStatement(t *testing.T) {
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
+		d.AllowTenantWithoutOrganization(t) // CreateTenant writes a tenant alone
 		called := map[string]bool{}
 		mark := func(name string) { called[name] = true }
 		admin := d.Open(t, store.RoleAdmin)
@@ -437,7 +438,7 @@ func TestEveryStatement(t *testing.T) {
 		issuerStatements(c, t, admin, gateway, tid, called)
 
 		// Sprint 4.2: users, accounts, memberships, sessions, throttling, OIDC transactions, idempotency keys.
-		peopleStatements(c, t, admin, tid, ten.ID, called)
+		peopleStatements(c, t, d, admin, tid, ten.ID, called)
 
 		// Sprint 4.3: custom roles and support actions.
 		roleStatements(c, t, d, admin, tid, ten.ID, sa.ID, called)

@@ -222,7 +222,7 @@ func TestTokenAuthentication(t *testing.T) {
 		exec(`INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience) VALUES ($1::uuid, 'second', $2, 'aud-second')`, org.String(), s.idp.Issuer())
 		exec(`INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience, enabled) VALUES ($1::uuid, 'off', $2, 'aud-off', false)`, org.String(), s.idp.Issuer())
 		exec(`INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience, required_claims) VALUES ($1::uuid, 'needs', $2, 'aud-needs', '{"tier":"gold"}')`, org.String(), s.idp.Issuer())
-		exec(`INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ('shared', $1, 'aud-shared', '-')`, s.idp.Issuer())
+		exec(`INSERT INTO pandokos.platform_issuer (name, issuer, audience) VALUES ('shared', $1, 'aud-shared')`, s.idp.Issuer())
 		var disabledSA string
 		if err := super.QueryRow(ctx5(t), `INSERT INTO pandokos.service_account (tenant_id, name, state) VALUES ($1::uuid, 'frozen', 'disabled') RETURNING id::text`, s.tid.String()).Scan(&disabledSA); err != nil {
 			t.Fatal(err)
@@ -428,7 +428,7 @@ func TestTokenFailureAudit(t *testing.T) {
 
 	// More registrations: one of the platform, and a disabled one of the organization.
 	var platform string
-	if err := super.QueryRow(ctx5(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ('shared', $1, 'aud-shared', '-') RETURNING id::text`, s.idp.Issuer()).Scan(&platform); err != nil {
+	if err := super.QueryRow(ctx5(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience) VALUES ('shared', $1, 'aud-shared') RETURNING id::text`, s.idp.Issuer()).Scan(&platform); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := super.Exec(ctx5(t), `INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience, enabled) VALUES ($1::uuid, 'off', $2, 'aud-off', false)`,

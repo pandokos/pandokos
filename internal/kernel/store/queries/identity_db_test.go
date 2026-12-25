@@ -111,7 +111,7 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 	}))
 
 	// The organization's accounts, issuers, mappings, users and support actions.
-	var issuer queries.CreateOrganizationIssuerRow
+	var issuer queries.PandokosOrganizationIssuer
 	var account queries.PandokosOrganizationServiceAccount
 	var action string
 	must("organization identity", admin.WithOrganization(c, org, func(c context.Context, tx store.Tx) error {

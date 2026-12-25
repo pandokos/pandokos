@@ -407,7 +407,7 @@ func (d *Database) Open(tb testing.TB, role store.Role) *store.DB {
 func (d *Database) OpenPinned(tb testing.TB, role store.Role, pin tenant.Pin, onRefusal func(guard string)) *store.DB {
 	tb.Helper()
 	db, err := store.Open(store.Options{
-		Conn: d.ConnOptions(string(role)), Role: role, MaxConns: 4, Migrations: d.embedded(tb), Pin: pin, OnPinRefusal: onRefusal,
+		Conn: d.ConnOptions(string(role)), Role: role, MaxConns: 4, Migrations: d.migrationsInPlace(tb), Pin: pin, OnPinRefusal: onRefusal,
 	})
 	if err != nil {
 		tb.Fatal(err)
@@ -421,11 +421,28 @@ func (d *Database) OpenPinned(tb testing.TB, role store.Role, pin tenant.Pin, on
 	return db
 }
 
+// migrationsInPlace returns the migrations that a store of this database is checked against: the embedded ones, or,
+// while the schema is older (MigrateTo, the upgrade tests), those it holds, so that a test can read and write as the
+// previous release did.
+func (d *Database) migrationsInPlace(tb testing.TB) []migrate.Migration {
+	tb.Helper()
+	ms := d.embedded(tb)
+	var version int
+	var err error
+	d.WithSuper(tb, func(ctx context.Context, c *SuperConn) {
+		err = c.QueryRow(ctx, `SELECT COALESCE(max(version), 0) FROM pandokos.schema_migration`).Scan(&version)
+	})
+	if err == nil && version > 0 && version < len(ms) {
+		return ms[:version]
+	}
+	return ms
+}
+
 // OpenSized is Open with a pool of at most maxConns connections.
 func (d *Database) OpenSized(tb testing.TB, role store.Role, maxConns int) *store.DB {
 	tb.Helper()
 	db, err := store.Open(store.Options{
-		Conn: d.ConnOptions(string(role)), Role: role, MaxConns: maxConns, Migrations: d.embedded(tb),
+		Conn: d.ConnOptions(string(role)), Role: role, MaxConns: maxConns, Migrations: d.migrationsInPlace(tb),
 	})
 	if err != nil {
 		tb.Fatal(err)

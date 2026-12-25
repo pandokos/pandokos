@@ -279,7 +279,6 @@ removes in the reverse.
 | `usage_rollup` | `state` | copied as it is |
 | `usage_rollup_state` | `state` | copied as it is |
 | `virtual_key_directory` | `rebuilt` | rebuilt from the copied keys |
-| `issuer_directory` | `rebuilt` | rebuilt from the copied issuers |
 | `membership_directory` | `rebuilt` | rebuilt from the copied memberships |
 | `event_destination_directory` | `rebuilt` | rebuilt from the copied destinations |
 | `idempotency_key` | `excluded` | sessions of work in flight do not move; removed at the source by `release` |

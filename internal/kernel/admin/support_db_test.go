@@ -408,26 +408,6 @@ func TestSupportPrincipal(t *testing.T) {
 			t.Errorf("%d open actions", len(k.Items))
 		}
 	})
-	t.Run("a platform principal is a member's equal only if it is one: the membership wins", func(t *testing.T) {
-		both := w.d.PlatformUser(t, apitest.UniqueName("both"), []string{authz.RolePlatformAdmin})
-		w.d.Member(t, w.tid, both.ID, []string{authz.RoleReadOnly})
-		b := w.api.NewBrowser()
-		b.MustSignIn(t, both.Username, both.Password)
-		w.open(t, b, apitest.Reason("member"), []string{authz.ServiceAccountWrite, authz.ServiceAccountRead}, nil)
-		if r := b.Do(t, "POST", w.tp("/service-accounts"), map[string]any{"name": apitest.UniqueName("sa"), "roles": []string{"read-only"}}, nil); !apitest.Refused(r) {
-			t.Errorf("a member that is also a platform user, with an action that lists service_account:write: %d %s, want 403: the member's roles win", r.Status, short(r))
-		}
-		if r := b.Do(t, "GET", w.tp("/members"), nil, nil); r.Status != 200 {
-			t.Errorf("the member's own read-only role: %d %s", r.Status, short(r))
-		}
-		if r := b.Do(t, "GET", w.tp("/roles"), nil, nil); r.Status != 200 {
-			t.Errorf("read-only reads roles: %d", r.Status)
-		}
-		// virtual_key:write is in neither the member's roles... and read-only reads keys but not writes.
-		if r := b.Do(t, "POST", w.tp("/virtual-keys"), map[string]any{"service_account_id": apitest.NoUser}, nil); !apitest.Refused(r) {
-			t.Errorf("read-only issuing a key: %d", r.Status)
-		}
-	})
 	t.Run("a suspended tenant is 403 tenant_suspended", func(t *testing.T) {
 		v := newSW(t)
 		vp := probeParams(t, v.api, v.tenant.ID)
@@ -574,16 +554,6 @@ func TestSupportNeverReadsUsage(t *testing.T) {
 		w.open(t, who, apitest.Reason("all eleven"), authz.SupportPermissions(), nil)
 		for _, op := range ops {
 			refused("with an action that holds all eleven permissions", apitest.Probe(t, who, op, p), op, false)
-		}
-	}
-	// No other path: a new password for a platform user that is a member of the tenant would be a
-	// session of the member, with its permissions; it is refused with or without an action.
-	member := w.d.PlatformUser(t, apitest.UniqueName("member"), nil)
-	w.d.Member(t, w.tid, member.ID, []string{"owner"})
-	for name, who := range map[string]apitest.Doer{"a platform key": w.key, "a platform user": w.user} {
-		r := who.Do(t, "POST", "/v1/users/"+member.ID+"/reset-password", map[string]any{"reason": apitest.Reason("reset")}, nil)
-		if r.Status != 403 || r.Problem() != "escalation_refused" {
-			t.Errorf("%s resetting the password of a member of the tenant: %d %s, want 403 escalation_refused", name, r.Status, short(r))
 		}
 	}
 	// Opening an action that names one of them is 400.

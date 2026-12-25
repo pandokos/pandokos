@@ -33,10 +33,8 @@ func TestTokenFailureAuditor(t *testing.T) {
 		return resolver.NewFailureAuditor(gw, telemetry.NewLogger(logs, "debug"), clock.now)
 	}
 	var issuerA, platformIssuer string
-	if err := super.QueryRow(ctx(t), `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience) VALUES ($1::uuid, 'idp', 'https://idp.example.test', 'aud') RETURNING id::text`, a.String()).Scan(&issuerA); err != nil {
-		t.Fatal(err)
-	}
-	if err := super.QueryRow(ctx(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ('shared', 'https://shared.example.test', 'aud', 'org') RETURNING id::text`).Scan(&platformIssuer); err != nil {
+	issuerA = d.SeedOrganizationIssuer(t, d.OrganizationOf(t, a)).ID
+	if err := super.QueryRow(ctx(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience) VALUES ('shared', 'https://shared.example.test', 'aud') RETURNING id::text`).Scan(&platformIssuer); err != nil {
 		t.Fatal(err)
 	}
 	type row struct {
@@ -71,7 +69,7 @@ func TestTokenFailureAuditor(t *testing.T) {
 
 	t.Run("a row in the tenant's log, written by the definer function", func(t *testing.T) {
 		au := newAuditor()
-		if !au.Record(ctx(t), tokenFailure(1, issuerA, "tenant", "bad_signature", "")) {
+		if !au.Record(ctx(t), tokenFailure(1, issuerA, "organization", "bad_signature", "")) {
 			t.Fatal("not recorded")
 		}
 		rs := rowsOf(a.String())
@@ -80,7 +78,7 @@ func TestTokenFailureAuditor(t *testing.T) {
 		}
 		r := rs[0]
 		if r.ResourceType != "token_issuer" || r.ResourceID != issuerA || r.Actor != "anonymous" || r.Outcome != "failure" || r.Request != requestIDFor(1) ||
-			r.Detail["reason"] != "bad_signature" || r.Detail["listener"] != "inference" || r.Detail["issuer_scope"] != "tenant" || len(r.Detail) != 3 {
+			r.Detail["reason"] != "bad_signature" || r.Detail["listener"] != "inference" || r.Detail["issuer_scope"] != "organization" || len(r.Detail) != 3 {
 			t.Errorf("row %+v", r)
 		}
 		var keyID string
@@ -111,16 +109,16 @@ func TestTokenFailureAuditor(t *testing.T) {
 		au := newAuditor()
 		clock.t = clock.t.Add(time.Hour)
 		before := n()
-		if !au.Record(ctx(t), tokenFailure(10, issuerA, "tenant", "subject_not_mapped", "one")) {
+		if !au.Record(ctx(t), tokenFailure(10, issuerA, "organization", "subject_not_mapped", "one")) {
 			t.Fatal("the first was not recorded")
 		}
-		if au.Record(ctx(t), tokenFailure(11, issuerA, "tenant", "subject_not_mapped", "one")) {
+		if au.Record(ctx(t), tokenFailure(11, issuerA, "organization", "subject_not_mapped", "one")) {
 			t.Error("a repeat within ten minutes was recorded")
 		}
-		if !au.Record(ctx(t), tokenFailure(12, issuerA, "tenant", "subject_not_mapped", "two")) {
+		if !au.Record(ctx(t), tokenFailure(12, issuerA, "organization", "subject_not_mapped", "two")) {
 			t.Error("another subject must be recorded: one unmapped subject cannot hide another")
 		}
-		if !au.Record(ctx(t), tokenFailure(13, issuerA, "tenant", "service_account_disabled", "one")) {
+		if !au.Record(ctx(t), tokenFailure(13, issuerA, "organization", "service_account_disabled", "one")) {
 			t.Error("another reason for the same subject must be recorded")
 		}
 		if !au.Record(ctx(t), tokenFailure(14, platformIssuer, "platform", "subject_not_mapped", "one")) {
@@ -130,11 +128,11 @@ func TestTokenFailureAuditor(t *testing.T) {
 			t.Errorf("%d rows written, want 4", n()-before)
 		}
 		clock.t = clock.t.Add(9 * time.Minute)
-		if au.Record(ctx(t), tokenFailure(15, issuerA, "tenant", "subject_not_mapped", "one")) {
+		if au.Record(ctx(t), tokenFailure(15, issuerA, "organization", "subject_not_mapped", "one")) {
 			t.Error("a repeat after nine minutes was recorded")
 		}
 		clock.t = clock.t.Add(2 * time.Minute)
-		if !au.Record(ctx(t), tokenFailure(16, issuerA, "tenant", "subject_not_mapped", "one")) {
+		if !au.Record(ctx(t), tokenFailure(16, issuerA, "organization", "subject_not_mapped", "one")) {
 			t.Error("a repeat after the window was not recorded")
 		}
 	})
@@ -145,7 +143,7 @@ func TestTokenFailureAuditor(t *testing.T) {
 		before := n()
 		wrote := 0
 		for i := 0; i < 100; i++ {
-			if au.Record(ctx(t), tokenFailure(100+i, issuerA, "tenant", "bad_signature", "")) { // a subject that was not verified is empty
+			if au.Record(ctx(t), tokenFailure(100+i, issuerA, "organization", "bad_signature", "")) { // a subject that was not verified is empty
 				wrote++
 			}
 		}
@@ -153,7 +151,7 @@ func TestTokenFailureAuditor(t *testing.T) {
 			t.Errorf("%d of 100 recorded, %d rows written, want 1", wrote, n()-before)
 		}
 		for _, reason := range []string{"expired", "wrong_audience", "required_claim_missing"} {
-			if !au.Record(ctx(t), tokenFailure(300, issuerA, "tenant", reason, "")) {
+			if !au.Record(ctx(t), tokenFailure(300, issuerA, "organization", reason, "")) {
 				t.Errorf("%s was not recorded", reason)
 			}
 		}
@@ -171,7 +169,7 @@ func TestTokenFailureAuditor(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				if au.Record(ctx(t), tokenFailure(500+i, issuerA, "tenant", "not_yet_valid", "")) {
+				if au.Record(ctx(t), tokenFailure(500+i, issuerA, "organization", "not_yet_valid", "")) {
 					wrote.Add(1)
 				}
 			}()
@@ -190,7 +188,7 @@ func TestTokenFailureAuditor(t *testing.T) {
 		// A key failure with the same reason is another failure than a token failure. (A key ID
 		// has the shape t + 16 base32 characters, so it can never be the string of a registration's ID.)
 		key := gateway.AuthFailure{RequestID: requestIDFor(600), Reason: "bad_signature", KeyID: "tabcdefghijklmnop", TenantID: a.String()}
-		if !au.Record(ctx(t), tokenFailure(601, issuerA, "tenant", "bad_signature", "")) || !au.Record(ctx(t), key) {
+		if !au.Record(ctx(t), tokenFailure(601, issuerA, "organization", "bad_signature", "")) || !au.Record(ctx(t), key) {
 			t.Error("a token failure and a key failure with equal strings must both be recorded")
 		}
 		if n() != before+2 {
@@ -201,7 +199,7 @@ func TestTokenFailureAuditor(t *testing.T) {
 		au = newAuditor()
 		before = n()
 		for i := 0; i < 60; i++ {
-			f := tokenFailure(700+i, issuerA, "tenant", "subject_not_mapped", fmt.Sprintf("s%d", i))
+			f := tokenFailure(700+i, issuerA, "organization", "subject_not_mapped", fmt.Sprintf("s%d", i))
 			if i%2 == 1 {
 				f = gateway.AuthFailure{RequestID: requestIDFor(700 + i), Reason: "wrong_secret", KeyID: keyIDFor(5000 + i), TenantID: a.String()}
 			}
@@ -209,30 +207,30 @@ func TestTokenFailureAuditor(t *testing.T) {
 				t.Fatalf("failure %d was refused before the bucket was empty", i)
 			}
 		}
-		if au.Record(ctx(t), tokenFailure(800, issuerA, "tenant", "subject_not_mapped", "one-more")) || n() != before+60 {
+		if au.Record(ctx(t), tokenFailure(800, issuerA, "organization", "subject_not_mapped", "one-more")) || n() != before+60 {
 			t.Error("the 61st failure within the same second was recorded")
 		}
 		clock.t = clock.t.Add(time.Second)
-		if !au.Record(ctx(t), tokenFailure(801, issuerA, "tenant", "subject_not_mapped", "one-more")) {
+		if !au.Record(ctx(t), tokenFailure(801, issuerA, "organization", "subject_not_mapped", "one-more")) {
 			t.Error("a token is back after a second")
 		}
 	})
 
-	t.Run("a failure that names no tenant, or that the function refuses, is not written and leaves no window", func(t *testing.T) {
+	t.Run("a failure that names no tenant and no registration, or that the function refuses, is not written and leaves no window", func(t *testing.T) {
 		au := newAuditor()
 		clock.t = clock.t.Add(time.Hour)
 		before := n()
-		none := tokenFailure(900, issuerA, "tenant", "unknown_issuer", "")
-		none.TenantID = ""
+		none := tokenFailure(900, issuerA, "organization", "unknown_issuer", "")
+		none.TenantID, none.IssuerID = "", "" // nor a registration, whose organization could take the record
 		if au.Record(ctx(t), none) {
-			t.Error("a failure without a tenant was recorded")
+			t.Error("a failure without a tenant and a registration was recorded")
 		}
 		for name, f := range map[string]gateway.AuthFailure{
-			"a reason in upper case":      tokenFailure(901, issuerA, "tenant", "Bad_Signature", ""),
+			"a reason in upper case":      tokenFailure(901, issuerA, "organization", "Bad_Signature", ""),
 			"a bad scope":                 tokenFailure(902, issuerA, "global", "bad_signature", ""),
 			"a bad request ID":            {RequestID: "not-hex", Reason: "bad_signature", TenantID: a.String(), IssuerID: issuerA, IssuerScope: "tenant"},
-			"a subject with a newline":    tokenFailure(903, issuerA, "tenant", "subject_not_mapped", "a\nb"),
-			"a subject of 256 characters": tokenFailure(904, issuerA, "tenant", "subject_not_mapped", strings.Repeat("s", 256)),
+			"a subject with a newline":    tokenFailure(903, issuerA, "organization", "subject_not_mapped", "a\nb"),
+			"a subject of 256 characters": tokenFailure(904, issuerA, "organization", "subject_not_mapped", strings.Repeat("s", 256)),
 			"an issuer that is not an ID": tokenFailure(905, "not-a-uuid", "tenant", "bad_signature", ""),
 		} {
 			if au.Record(ctx(t), f) {
@@ -243,7 +241,7 @@ func TestTokenFailureAuditor(t *testing.T) {
 			t.Errorf("%d rows written by failures that must not be", n()-before)
 		}
 		// The refused ones started no window: a good one with the same reason is recorded now.
-		if !au.Record(ctx(t), tokenFailure(906, issuerA, "tenant", "bad_signature", "")) {
+		if !au.Record(ctx(t), tokenFailure(906, issuerA, "organization", "bad_signature", "")) {
 			t.Error("a refused write started the suppression window")
 		}
 		// Nothing about a refused write is logged above debug, and no value is in the log.
@@ -263,7 +261,7 @@ func TestTokenFailureAuditor(t *testing.T) {
 		before := n()
 		cctx, cancel := context.WithCancel(ctx(t))
 		cancel()
-		if !au.Record(cctx, tokenFailure(950, issuerA, "tenant", "bad_signature", "")) || n() != before+1 {
+		if !au.Record(cctx, tokenFailure(950, issuerA, "organization", "bad_signature", "")) || n() != before+1 {
 			t.Error("a failure whose request was cancelled was not recorded")
 		}
 	})

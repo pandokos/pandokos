@@ -925,8 +925,8 @@ database that had none, `unchanged` on one whose last registered version it hold
 
 Migration `0019` (sprint 8.3) declares `compatible-from 18`. It adds:
 
-- **Functions.** `cell_other_tenants(pin)` (the count a pinned cell asks at start and every minute; executable by the
-  three runtime roles) and `ensure_usage_partitions_range` (the import of a moved tenant creates the monthly partitions
+- **Functions.** `cell_other_tenants(pin)` (the count a pinned cell asked at start and every minute before the pin to
+  an organization; dropped by migration 0045) and `ensure_usage_partitions_range` (the import of a moved tenant creates the monthly partitions
   its rows need).
 - Two tables and the functions around them for client certificates used as a credential. Sprint 8.4 removed that
   feature ([ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)) and migration
@@ -1235,8 +1235,8 @@ schema goes from 44 to 46 ([ADR 0108](../adr/0108-the-removal-of-what-v0-5-depre
 `migrate --rolling-only` exits 3.
 
 **The check.** `0045` first locks the tables it reads against writes (it gives up after 10 s), runs the conversions that
-only add (adoption of tenants without an organization and, when the completion of v0.7 is recorded or the installation
-is empty, the identity conversion), and then collects what is left. If anything is left it raises the error
+only add (an account for each platform key that has none and, when the completion of v0.7 is recorded or the
+installation is empty, the identity conversion), and then collects what is left. If anything is left it raises the error
 `this installation is not ready for v1.0.0: N item(s) of v0.4 are left` (SQLSTATE `55000`, constraint name
 `removal_preflight`), with one line for each item as the detail, and the whole transaction rolls back, the conversions
 included. `migrate` prints the detail lines and the hint, and exits 1 ([the lines](upgrade.md#before-v100)).
@@ -1244,7 +1244,8 @@ included. `migrate` prints the detail lines and the hint, and exits 1 ([the line
 **What `0045` removes.** The tables of the tenants' issuers and subject mappings and the list of tenants of a platform
 issuer; the columns for the tenant claim of a platform issuer, the role of a platform key and the marks of the mirrors
 of v0.4; the functions of the identity conversion, of the adoption and of the old lookups, the one that deleted the limit
-rules of a platform issuer among them; and the policies of the schema owner that only they used. The owner reads no
+rules of a platform issuer among them; the two functions of the pin to a tenant (`cell_other_tenants`,
+`cell_organization_of`); and the policies of the schema owner that only they used. The owner reads no
 platform key and writes no platform issuer outside its functions, and adds to the platform's log only authentication
 failures. Every tenant has an organization, held by a deferred constraint trigger (`tenant_organization`) and by the
 membership guard. The directory of issuers holds the platform and organization scopes only.

@@ -49,6 +49,7 @@ func equalTime(t *testing.T, what string, got *time.Time, want *time.Time) {
 // two keys, a data key) are made with the kernel's statements.
 func TestEveryStatement(t *testing.T) {
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
+		d.AllowTenantWithoutOrganization(t) // CreateTenant writes a tenant alone
 		called := map[string]bool{}
 		admin := d.Open(t, store.RoleAdmin)
 		gateway := d.Open(t, store.RoleGateway)

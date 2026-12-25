@@ -44,7 +44,7 @@ func TestUpgrade0022World(t *testing.T) {
 	mappingBefore := text(`SELECT id::text FROM pandokos.subject_mapping WHERE trusted_issuer_id = $1::uuid`, w.tenantIssuer)
 	orgKeyBefore := text(`SELECT id::text FROM pandokos.organization_key WHERE key_id = 'oworldupgradeaaaa'`)
 
-	d.Migrate(t)
+	d.MigrateTo(t, 44) // the last schema that holds the v0.4 rows of this test
 
 	t.Run("each key has an account with the key's role", func(t *testing.T) {
 		if got := text(`SELECT a.name || ':' || a.roles::text FROM pandokos.platform_key k JOIN pandokos.platform_key_account l ON l.key_id = k.id

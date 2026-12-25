@@ -53,6 +53,15 @@ func SQLState(err error) string {
 	return ""
 }
 
+// DetailAndHint returns the detail and the hint of a database error, each "" when the error has none.
+func DetailAndHint(err error) (detail, hint string) {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		return pe.Detail, pe.Hint
+	}
+	return "", ""
+}
+
 // IsUnavailable reports whether err is about the database being out of reach: a connection
 // failure, a timeout, a cancelled context, a shutdown.
 func IsUnavailable(err error) bool {

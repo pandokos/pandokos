@@ -19,7 +19,7 @@ func organizationKeyStatements(c context.Context, t *testing.T, d *dbtest.Databa
 	worker := d.Open(t, store.RoleWorker)
 	org := d.NewOrganization(t)
 	linked := d.SeedOrganizationTenant(t, org, "rewrap-linked")
-	loose := d.SeedTenantBare(t, "rewrap-loose")
+	loose := d.SeedTenant(t, "rewrap-loose")
 	d.SuperExecReplica(t, "the tenant has no link", `DELETE FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, loose.String())
 	for _, tid := range []string{linked.String(), loose.String()} {
 		d.SeedDataKey(t, tid)

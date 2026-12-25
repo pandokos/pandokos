@@ -360,10 +360,6 @@ func saveTails(ctx context.Context, tx pgx.Tx, o ReleaseOptions, m *Manifest, or
 	return nil
 }
 
-// leavingTables are tables that no move carries and that the schema still has until migrations 0045 and 0046 drop
-// them; this list goes with them.
-var leavingTables = map[string]bool{"trusted_issuer": true, "platform_issuer_tenant": true, "subject_mapping": true, "platform_limit_rule": true}
-
 // zeroCount counts, for the organization and for each tenant of the transaction, every table of the catalogue that
 // has an organization_id or a tenant_id column, and the rows of the organization and of the tenants themselves. A
 // table the catalogue has and no count of this version of the tool covers, or a table that still holds a row, fails:
@@ -410,7 +406,7 @@ func zeroCount(ctx context.Context, tx pgx.Tx, parts []Part, org organization.ID
 		}
 		// A table of both columns that the organization's inventory counts by its own holds the rows of the tenants
 		// of the organization: a row names the organization of its tenant.
-		if _, ok := byTenant[name]; hasTenant && !ok && (!hasOrg || byOrganization[name] == "") && !leavingTables[name] {
+		if _, ok := byTenant[name]; hasTenant && !ok && (!hasOrg || byOrganization[name] == "") {
 			unknown = append(unknown, name)
 		}
 	}

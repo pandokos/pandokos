@@ -15,13 +15,14 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/test/dbtest"
 )
 
 // peopleStatements covers the 52 statements of sprint 4.2: users, local accounts, identities,
 // platform roles, memberships, sessions, sign-in throttling, OIDC transactions and idempotency
 // keys. Each runs in the session it is written for (the platform scope, or a tenant's session)
 // and what goes in comes back unchanged.
-func peopleStatements(c context.Context, t *testing.T, admin *store.DB, tid tenant.ID, tenantID string, called map[string]bool) {
+func peopleStatements(c context.Context, t *testing.T, d *dbtest.Database, admin *store.DB, tid tenant.ID, tenantID string, called map[string]bool) {
 	t.Helper()
 	mark := func(name string) { called[name] = true }
 	must := func(what string, err error) {
@@ -338,6 +339,13 @@ func peopleStatements(c context.Context, t *testing.T, admin *store.DB, tid tena
 		return nil
 	}))
 
+	// A user of the tenant's organization: with the users the tenant manages, one who can be its member.
+	org := dbtest.NewOrganization(t, d)
+	if _, err := d.Super(t).Exec(c, `INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) VALUES ($1::uuid, $2::uuid)`, tid.String(), org.String()); err != nil {
+		t.Fatal(err)
+	}
+	organizationUser := d.SeedOrganizationUser(t, org, "member-"+tenantID[24:]).ID
+
 	// A tenant's session: the user it manages, its members and their roles.
 	must("tenant statements", admin.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
@@ -392,7 +400,7 @@ func peopleStatements(c context.Context, t *testing.T, admin *store.DB, tid tena
 			t.Errorf("RemoveMembershipRole: %d %v", n, err)
 		}
 
-		// A user that the platform manages, as a member: found by ID or by name, nothing else.
+		// A user that the platform manages is found by ID or by name, nothing else.
 		mark("LookupPlatformUser")
 		if id, err := q.LookupPlatformUser(c, queries.LookupPlatformUserParams{UserID: &platformUser}); err != nil || id != platformUser {
 			t.Errorf("LookupPlatformUser by ID: %q %v", id, err)
@@ -406,17 +414,17 @@ func peopleStatements(c context.Context, t *testing.T, admin *store.DB, tid tena
 		if id, err := q.LookupPlatformUser(c, queries.LookupPlatformUserParams{UserID: &u.ID}); err != nil || id != "" {
 			t.Errorf("LookupPlatformUser of a user that the tenant manages must find nothing: %q %v", id, err)
 		}
-		pm, err := q.CreateMembership(c, queries.CreateMembershipParams{TenantID: tenantID, UserID: platformUser, Source: "manual"})
+		pm, err := q.CreateMembership(c, queries.CreateMembershipParams{TenantID: tenantID, UserID: organizationUser, Source: "manual"})
 		if err != nil {
 			return err
 		}
 		memberUser = pm.UserID
 		mark("ListMembers")
 		page, err := q.ListMembers(c, queries.ListMembersParams{Sort: "created_at", PageSize: 10, AfterID: "00000000-0000-7000-8000-000000000000"})
-		if err != nil || len(page) != 2 || page[0].UserID != u.ID || page[1].UserID != platformUser || page[1].ManagingTenantID != nil || page[1].Username != username {
+		if err != nil || len(page) != 2 || page[0].UserID != u.ID || page[1].UserID != organizationUser || page[1].ManagingTenantID != nil || page[1].Username != "" {
 			t.Errorf("ListMembers: %+v %v", page, err)
 		}
-		if page, err := q.ListMembers(c, queries.ListMembersParams{Sort: "-created_at", PageSize: 1, Username: username, AfterID: "00000000-0000-7000-8000-000000000000"}); err != nil || len(page) != 1 {
+		if page, err := q.ListMembers(c, queries.ListMembersParams{Sort: "-created_at", PageSize: 1, Username: "managed-" + tenantID[:8], AfterID: "00000000-0000-7000-8000-000000000000"}); err != nil || len(page) != 1 {
 			t.Errorf("ListMembers by username: %+v %v", page, err)
 		}
 		if page, err := q.ListMembers(c, queries.ListMembersParams{Sort: "created_at", PageSize: 10, After: true, AfterID: pm.ID}); err != nil || len(page) != 0 {

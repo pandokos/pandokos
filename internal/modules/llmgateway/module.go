@@ -31,7 +31,6 @@ const Name = "llm-gateway"
 
 // tables are the tables of the module, sorted: the ones the ownership map gives to llm-gateway.
 var tables = []string{
-	"governance_state",
 	"limit_event",
 	"limit_rule",
 	"metadata_key_policy",
@@ -40,7 +39,6 @@ var tables = []string{
 	"model_tenant_grant",
 	"organization_limit_rule",
 	"organization_limit_setting",
-	"platform_limit_rule",
 	"platform_organization_limit",
 	"price_import",
 	"price_rate",

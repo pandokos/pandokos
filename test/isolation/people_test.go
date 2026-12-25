@@ -68,19 +68,20 @@ func TestMembershipTables(t *testing.T) {
 	})
 }
 
-// people is the world of the next tests: two tenants, a user each of them manages, a user the
-// platform manages and is a member of both, a federated user, a session each, throttle rows.
+// people is the world of the next tests: two tenants of one organization, a user each of them manages, a user of
+// the organization that is a member of both, a user of the platform, a federated user, sessions, throttle rows.
 type people struct {
 	d                     *dbtest.Database
 	a, b                  tenant.ID
-	plat, ua, ub          string
+	plat, member, ua, ub  string
 	fed                   string
 	platS, uaS, ubS, fedS string
 }
 
 func seedPeople(t *testing.T, d *dbtest.Database) *people {
 	t.Helper()
-	p := &people{d: d, a: d.SeedTenant(t, "tenant-a"), b: d.SeedTenant(t, "tenant-b")}
+	org := dbtest.NewOrganization(t, d)
+	p := &people{d: d, a: d.SeedOrganizationTenant(t, org, "tenant-a"), b: d.SeedOrganizationTenant(t, org, "tenant-b")}
 	super := d.Super(t)
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -108,12 +109,14 @@ func seedPeople(t *testing.T, d *dbtest.Database) *people {
 	p.ua = user("local", p.a.String(), "a.person")
 	p.ub = user("local", p.b.String(), "b.person")
 	p.fed = user("oidc", nil, "")
+	p.member = scan(`INSERT INTO pandokos.app_user (sign_in, display_name) VALUES ('local', 'org.person') RETURNING id::text`)
+	exec(`INSERT INTO pandokos.organization_user (organization_id, user_id, roles) VALUES ($1::uuid, $2::uuid, ARRAY['organization-auditor'])`, org.String(), p.member)
 	exec(`INSERT INTO pandokos.user_identity (user_id, issuer, subject) VALUES ($1::uuid, 'https://idp.example.test', 'fed-1')`, p.fed)
 	exec(`INSERT INTO pandokos.platform_role_assignment (user_id, role) VALUES ($1::uuid, 'platform-admin')`, p.plat)
 	for _, m := range []struct {
 		tid  tenant.ID
 		user string
-	}{{p.a, p.plat}, {p.b, p.plat}, {p.a, p.ua}, {p.b, p.ub}} {
+	}{{p.a, p.member}, {p.b, p.member}, {p.a, p.ua}, {p.b, p.ub}} {
 		exec(`INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, m.tid.String(), m.user)
 		exec(`INSERT INTO pandokos.membership_role (tenant_id, user_id, role) VALUES ($1::uuid, $2::uuid, 'tenant-admin')`, m.tid.String(), m.user)
 	}
@@ -223,9 +226,9 @@ func TestUserVisibility(t *testing.T) {
 		sess                                                                        session
 		users, accounts, sessions, identities, throttle, roles, memberships, logins int
 	}{
-		{platformSession, 4, 3, 4, 1, 2, 1, 0, 1},    // the platform scope sees no membership: those are the tenants'
-		{tenantSession(p.a), 2, 2, 1, 0, 0, 0, 2, 0}, // the user A manages and its platform-managed member
-		{tenantSession(p.b), 2, 2, 1, 0, 0, 0, 2, 0},
+		{platformSession, 5, 3, 4, 1, 2, 1, 0, 1},    // the platform scope sees no membership: those are the tenants'
+		{tenantSession(p.a), 2, 1, 1, 0, 0, 0, 2, 0}, // the user A manages and its member of the organization
+		{tenantSession(p.b), 2, 1, 1, 0, 0, 0, 2, 0},
 		{session{"none", "", ""}, 0, 0, 0, 0, 0, 0, 0, 0},
 		{session{"empty", "app.tenant_id", ""}, 0, 0, 0, 0, 0, 0, 0, 0},
 	}
@@ -238,11 +241,11 @@ func TestUserVisibility(t *testing.T) {
 			t.Errorf("%s sees users, accounts, sessions, identities, throttle rows, platform roles, memberships, sign-in transactions: %v, want %v", w.sess.name, got, exp)
 		}
 	}
-	// Which users: A's session sees ua and the platform user, not ub, not the federated user.
+	// Which users: A's session sees ua and the organization's member, not ub, not the federated user.
 	names := func(s session) string {
 		var out []string
 		err := inSession(t, conn, s, func(c context.Context, tx pgx.Tx) error {
-			rows, err := tx.Query(c, `SELECT COALESCE(a.username, 'federated') FROM pandokos.app_user u LEFT JOIN pandokos.local_account a ON a.user_id = u.id`)
+			rows, err := tx.Query(c, `SELECT COALESCE(a.username, NULLIF(u.display_name, ''), 'federated') FROM pandokos.app_user u LEFT JOIN pandokos.local_account a ON a.user_id = u.id`)
 			if err != nil {
 				return err
 			}
@@ -255,10 +258,10 @@ func TestUserVisibility(t *testing.T) {
 		sort.Strings(out)
 		return strings.Join(out, ",")
 	}
-	if got := names(tenantSession(p.a)); got != "a.person,plat.person" {
+	if got := names(tenantSession(p.a)); got != "a.person,org.person" {
 		t.Errorf("tenant A sees %s", got)
 	}
-	if got := names(tenantSession(p.b)); got != "b.person,plat.person" {
+	if got := names(tenantSession(p.b)); got != "b.person,org.person" {
 		t.Errorf("tenant B sees %s", got)
 	}
 
@@ -329,7 +332,7 @@ func TestPeopleFunctions(t *testing.T) {
 
 	want := []string{p.a.String(), p.b.String()}
 	sort.Strings(want)
-	if got, err := userTenants(platformSession, p.plat); err != nil || strings.Join(got, ",") != strings.Join(want, ",") {
+	if got, err := userTenants(platformSession, p.member); err != nil || strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("user_tenants in the platform scope: %v %v, want %v", got, err, want)
 	}
 	if got, err := userTenants(platformSession, p.ua); err != nil || len(got) != 1 || got[0] != p.a.String() {

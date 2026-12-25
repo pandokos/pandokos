@@ -33,9 +33,8 @@ func TestPeopleAudit(t *testing.T) {
 	secrets = append(secrets, plat.InitialPassword)
 	member := decode[adminapi.MemberCreated](t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "new", "username": "audited.member", "roles": []string{"tenant-admin"}}), 201)
 	secrets = append(secrets, member.InitialPassword)
-	shared := d.PlatformUser(t, "audited.shared", nil)
-	// A membership of a user of the platform that exists from before: no operation adds one any more.
-	d.Member(t, mustTenantID(t, p.tid.String()), shared.ID, []string{"tenant-admin"})
+	// A member that the tenant does not manage: a user of its organization.
+	shared := organizationMember(t, d, mustTenantID(t, p.tid.String()), "audited.shared", "tenant-admin")
 	pb := p.signIn(t, d.PlatformUser(t, "audit.actor", []string{"platform-admin"})) // a user acts: actor type user
 
 	steps := []auditStep{
@@ -94,7 +93,7 @@ func TestPeopleAudit(t *testing.T) {
 			return p.tenantKey(t, "PATCH", p.membersPath("/"+member.Member.UserID), map[string]any{"display_name": "Audited"})
 		}, nil, []string{"user.update"}, "service_account", member.Member.UserID},
 		{"updateMember roles", func() *apitest.Response {
-			return p.tenantKey(t, "PATCH", p.membersPath("/"+shared.ID), map[string]any{"roles": []string{"tenant-admin"}})
+			return p.tenantKey(t, "PATCH", p.membersPath("/"+member.Member.UserID), map[string]any{"roles": []string{"tenant-admin"}})
 		}, nil, []string{}, "service_account", ""},
 		{"disableMember", func() *apitest.Response {
 			return p.tenantKey(t, "POST", p.membersPath("/"+member.Member.UserID+"/disable"), map[string]any{})

@@ -158,26 +158,8 @@ type CreateOrganizationIssuerParams struct {
 	ClientCertificateAuthorities string
 }
 
-type CreateOrganizationIssuerRow struct {
-	OrganizationID               string
-	ID                           string
-	Name                         string
-	Description                  string
-	Issuer                       string
-	Audience                     string
-	JwksUri                      string
-	Algorithms                   []string
-	SubjectClaim                 string
-	RequiredClaims               string
-	Enabled                      bool
-	RequireCertificateBinding    bool
-	ClientCertificateAuthorities string
-	CreatedAt                    time.Time
-	UpdatedAt                    time.Time
-}
-
 // Organization issuers. Organization session.
-func (q *Queries) CreateOrganizationIssuer(ctx context.Context, arg CreateOrganizationIssuerParams) (CreateOrganizationIssuerRow, error) {
+func (q *Queries) CreateOrganizationIssuer(ctx context.Context, arg CreateOrganizationIssuerParams) (PandokosOrganizationIssuer, error) {
 	row := q.db.QueryRow(ctx, createOrganizationIssuer,
 		arg.OrganizationID,
 		arg.Name,
@@ -192,7 +174,7 @@ func (q *Queries) CreateOrganizationIssuer(ctx context.Context, arg CreateOrgani
 		arg.RequireCertificateBinding,
 		arg.ClientCertificateAuthorities,
 	)
-	var i CreateOrganizationIssuerRow
+	var i PandokosOrganizationIssuer
 	err := row.Scan(
 		&i.OrganizationID,
 		&i.ID,
@@ -440,27 +422,9 @@ RETURNING organization_id, id, name, description, issuer, audience, jwks_uri, al
           created_at, updated_at
 `
 
-type DeleteOrganizationIssuerRow struct {
-	OrganizationID               string
-	ID                           string
-	Name                         string
-	Description                  string
-	Issuer                       string
-	Audience                     string
-	JwksUri                      string
-	Algorithms                   []string
-	SubjectClaim                 string
-	RequiredClaims               string
-	Enabled                      bool
-	RequireCertificateBinding    bool
-	ClientCertificateAuthorities string
-	CreatedAt                    time.Time
-	UpdatedAt                    time.Time
-}
-
-func (q *Queries) DeleteOrganizationIssuer(ctx context.Context, id string) (DeleteOrganizationIssuerRow, error) {
+func (q *Queries) DeleteOrganizationIssuer(ctx context.Context, id string) (PandokosOrganizationIssuer, error) {
 	row := q.db.QueryRow(ctx, deleteOrganizationIssuer, id)
-	var i DeleteOrganizationIssuerRow
+	var i PandokosOrganizationIssuer
 	err := row.Scan(
 		&i.OrganizationID,
 		&i.ID,
@@ -643,27 +607,9 @@ SELECT i.organization_id, i.id, i.name, i.description, i.issuer, i.audience, i.j
  WHERE i.id = $1::uuid
 `
 
-type GetOrganizationIssuerRow struct {
-	OrganizationID               string
-	ID                           string
-	Name                         string
-	Description                  string
-	Issuer                       string
-	Audience                     string
-	JwksUri                      string
-	Algorithms                   []string
-	SubjectClaim                 string
-	RequiredClaims               string
-	Enabled                      bool
-	RequireCertificateBinding    bool
-	ClientCertificateAuthorities string
-	CreatedAt                    time.Time
-	UpdatedAt                    time.Time
-}
-
-func (q *Queries) GetOrganizationIssuer(ctx context.Context, id string) (GetOrganizationIssuerRow, error) {
+func (q *Queries) GetOrganizationIssuer(ctx context.Context, id string) (PandokosOrganizationIssuer, error) {
 	row := q.db.QueryRow(ctx, getOrganizationIssuer, id)
-	var i GetOrganizationIssuerRow
+	var i PandokosOrganizationIssuer
 	err := row.Scan(
 		&i.OrganizationID,
 		&i.ID,
@@ -692,27 +638,9 @@ SELECT i.organization_id, i.id, i.name, i.description, i.issuer, i.audience, i.j
  WHERE i.name = $1::text
 `
 
-type GetOrganizationIssuerByNameRow struct {
-	OrganizationID               string
-	ID                           string
-	Name                         string
-	Description                  string
-	Issuer                       string
-	Audience                     string
-	JwksUri                      string
-	Algorithms                   []string
-	SubjectClaim                 string
-	RequiredClaims               string
-	Enabled                      bool
-	RequireCertificateBinding    bool
-	ClientCertificateAuthorities string
-	CreatedAt                    time.Time
-	UpdatedAt                    time.Time
-}
-
-func (q *Queries) GetOrganizationIssuerByName(ctx context.Context, name string) (GetOrganizationIssuerByNameRow, error) {
+func (q *Queries) GetOrganizationIssuerByName(ctx context.Context, name string) (PandokosOrganizationIssuer, error) {
 	row := q.db.QueryRow(ctx, getOrganizationIssuerByName, name)
-	var i GetOrganizationIssuerByNameRow
+	var i PandokosOrganizationIssuer
 	err := row.Scan(
 		&i.OrganizationID,
 		&i.ID,
@@ -1119,25 +1047,7 @@ type ListOrganizationIssuersParams struct {
 	PageSize  int32
 }
 
-type ListOrganizationIssuersRow struct {
-	OrganizationID               string
-	ID                           string
-	Name                         string
-	Description                  string
-	Issuer                       string
-	Audience                     string
-	JwksUri                      string
-	Algorithms                   []string
-	SubjectClaim                 string
-	RequiredClaims               string
-	Enabled                      bool
-	RequireCertificateBinding    bool
-	ClientCertificateAuthorities string
-	CreatedAt                    time.Time
-	UpdatedAt                    time.Time
-}
-
-func (q *Queries) ListOrganizationIssuers(ctx context.Context, arg ListOrganizationIssuersParams) ([]ListOrganizationIssuersRow, error) {
+func (q *Queries) ListOrganizationIssuers(ctx context.Context, arg ListOrganizationIssuersParams) ([]PandokosOrganizationIssuer, error) {
 	rows, err := q.db.Query(ctx, listOrganizationIssuers,
 		arg.Name,
 		arg.Enabled,
@@ -1151,9 +1061,9 @@ func (q *Queries) ListOrganizationIssuers(ctx context.Context, arg ListOrganizat
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListOrganizationIssuersRow{}
+	items := []PandokosOrganizationIssuer{}
 	for rows.Next() {
-		var i ListOrganizationIssuersRow
+		var i PandokosOrganizationIssuer
 		if err := rows.Scan(
 			&i.OrganizationID,
 			&i.ID,
@@ -1667,7 +1577,7 @@ func (q *Queries) RecordOrganizationTokenFailure(ctx context.Context, arg Record
 const resolveIssuers = `-- name: ResolveIssuers :many
 
 SELECT r.scope::text AS scope, COALESCE(r.organization_id::text, '')::text AS organization_id,
-       r.issuer_id::text AS issuer_id, r.legacy::boolean AS legacy
+       r.issuer_id::text AS issuer_id
   FROM pandokos.issuer_resolve($1::text, $2::text[]) r
 `
 
@@ -1680,7 +1590,6 @@ type ResolveIssuersRow struct {
 	Scope          string
 	OrganizationID string
 	IssuerID       string
-	Legacy         bool
 }
 
 // Authentication: which registration a token is of, and which account its identity is.
@@ -1694,12 +1603,7 @@ func (q *Queries) ResolveIssuers(ctx context.Context, arg ResolveIssuersParams) 
 	items := []ResolveIssuersRow{}
 	for rows.Next() {
 		var i ResolveIssuersRow
-		if err := rows.Scan(
-			&i.Scope,
-			&i.OrganizationID,
-			&i.IssuerID,
-			&i.Legacy,
-		); err != nil {
+		if err := rows.Scan(&i.Scope, &i.OrganizationID, &i.IssuerID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1782,25 +1686,7 @@ type UpdateOrganizationIssuerParams struct {
 	ID                           string
 }
 
-type UpdateOrganizationIssuerRow struct {
-	OrganizationID               string
-	ID                           string
-	Name                         string
-	Description                  string
-	Issuer                       string
-	Audience                     string
-	JwksUri                      string
-	Algorithms                   []string
-	SubjectClaim                 string
-	RequiredClaims               string
-	Enabled                      bool
-	RequireCertificateBinding    bool
-	ClientCertificateAuthorities string
-	CreatedAt                    time.Time
-	UpdatedAt                    time.Time
-}
-
-func (q *Queries) UpdateOrganizationIssuer(ctx context.Context, arg UpdateOrganizationIssuerParams) (UpdateOrganizationIssuerRow, error) {
+func (q *Queries) UpdateOrganizationIssuer(ctx context.Context, arg UpdateOrganizationIssuerParams) (PandokosOrganizationIssuer, error) {
 	row := q.db.QueryRow(ctx, updateOrganizationIssuer,
 		arg.Name,
 		arg.Description,
@@ -1815,7 +1701,7 @@ func (q *Queries) UpdateOrganizationIssuer(ctx context.Context, arg UpdateOrgani
 		arg.ClientCertificateAuthorities,
 		arg.ID,
 	)
-	var i UpdateOrganizationIssuerRow
+	var i PandokosOrganizationIssuer
 	err := row.Scan(
 		&i.OrganizationID,
 		&i.ID,

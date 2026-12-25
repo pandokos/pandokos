@@ -29,10 +29,11 @@ func TestMembershipGuard(t *testing.T) {
 	if _, err := super.Exec(ctx(t), `INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, own.String(), u.ID); err != nil {
 		t.Errorf("a membership in its own organization: %v", err)
 	}
-	// A platform-managed user is not restricted, as before.
+	// A user of the platform is of no organization and of no tenant, so it is a member of none.
 	p := d.PlatformUser(t, "unrestricted", nil)
-	if _, err := super.Exec(ctx(t), `INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, other.String(), p.ID); err != nil {
-		t.Errorf("a platform user in a tenant: %v", err)
+	_, err := super.Exec(ctx(t), `INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, other.String(), p.ID)
+	if _, constraint, _ := store.ConstraintViolation(err); store.SQLState(err) != "23514" && constraint != "membership_user_of_the_organization" {
+		t.Errorf("a platform user in a tenant: %v, want a check violation", err)
 	}
 }
 

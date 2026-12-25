@@ -44,7 +44,7 @@ func TestTenantTablePolicies(t *testing.T) {
 		}
 
 		admin := d.Connect(t, "admin")
-		err := inSession(t, admin, platform, func(c context.Context, tx pgx.Tx) error {
+		err := inRolledBack(t, admin, platform, func(c context.Context, tx pgx.Tx) error {
 			var id, state string
 			if err := tx.QueryRow(c, `INSERT INTO pandokos.tenant (name, display_name) VALUES ('t3', 'T3') RETURNING id::text, state`).Scan(&id, &state); err != nil {
 				t.Errorf("admin cannot create a tenant: %v", err)
@@ -438,7 +438,7 @@ func TestTenantTimeZonePolicies(t *testing.T) {
 		})
 
 		t.Run("a tenant is created with a zone and without a pending change", func(t *testing.T) {
-			rows, err := query(t, ad, platform, `INSERT INTO pandokos.tenant (name, time_zone) VALUES ('zone-new', 'Europe/Rome') RETURNING time_zone, time_zone_previous, time_zone_effective_from::text AS at`)
+			rows, err := queryRolledBack(t, ad, platform, `INSERT INTO pandokos.tenant (name, time_zone) VALUES ('zone-new', 'Europe/Rome') RETURNING time_zone, time_zone_previous, time_zone_effective_from::text AS at`)
 			if err != nil || len(rows) != 1 || rows[0]["time_zone"] != "Europe/Rome" || rows[0]["time_zone_previous"] != "" || rows[0]["at"] != nil {
 				t.Errorf("created: %v %v", rows, err)
 			}
@@ -593,7 +593,7 @@ func TestActiveCurrencyPolicies(t *testing.T) {
 		})
 
 		t.Run("a tenant is created with the default", func(t *testing.T) {
-			rows, err := query(t, ad, platform, `INSERT INTO pandokos.tenant (name) VALUES ('cur-new') RETURNING active_currency, active_currency_previous, active_currency_effective_from::text AS at`)
+			rows, err := queryRolledBack(t, ad, platform, `INSERT INTO pandokos.tenant (name) VALUES ('cur-new') RETURNING active_currency, active_currency_previous, active_currency_effective_from::text AS at`)
 			if err != nil || len(rows) != 1 || rows[0]["active_currency"] != "" || rows[0]["active_currency_previous"] != "" || rows[0]["at"] != nil {
 				t.Errorf("created: %v %v", rows, err)
 			}

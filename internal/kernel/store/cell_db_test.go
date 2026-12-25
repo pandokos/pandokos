@@ -9,12 +9,11 @@ import (
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
-// TestCellOtherTenants is T-1287: the count of a pinned cell includes tenants in every state but those of the pin
-// (each with its organization), and each runtime role may ask; the function of migration 0019 counts the tenants
-// besides one, reads no row of the tenant table, and leaves the erasure setting as it was before.
-func TestCellOtherTenants(t *testing.T) {
+// TestCellOutsideEveryState is T-1287: the count of a pinned cell includes tenants in every state but those of the pin
+// (each with its organization), and each runtime role may ask; the function counts what is outside the organization,
+// reads no row of the tenant table, and leaves the erasure setting as it was before.
+func TestCellOutsideEveryState(t *testing.T) {
 	t.Parallel()
-	dbtest.Need0019(t)
 	d := dbtest.NewMigrated(t)
 	pinned := d.SeedTenant(t, "pinned")
 	count := func(t *testing.T, role store.Role, id tenant.ID) int64 {
@@ -67,7 +66,7 @@ func TestCellOtherTenants(t *testing.T) {
 				return err
 			}
 			var n int64
-			if err := tx.QueryRow(c, "SELECT pandokos.cell_other_tenants($1::uuid)", pinned.String()).Scan(&n); err != nil {
+			if err := tx.QueryRow(c, "SELECT pandokos.cell_outside_organization($1::uuid)", d.OrganizationOf(t, pinned).String()).Scan(&n); err != nil {
 				return err
 			}
 			if err := tx.QueryRow(c, "SELECT pg_catalog.current_setting('pandokos.erasure', true)").Scan(&after); err != nil {
@@ -84,7 +83,7 @@ func TestCellOtherTenants(t *testing.T) {
 			if n2 := scalarInt(c, t, tx, "SELECT count(*) FROM pandokos.tenant"); n2 != 0 {
 				t.Errorf("%s: after the call %d tenant rows are visible", role, n2)
 			}
-			if n != 5 {
+			if n != 10 {
 				t.Errorf("%s: raw call counted %d", role, n)
 			}
 			return nil
@@ -96,10 +95,10 @@ func TestCellOtherTenants(t *testing.T) {
 	// A null pin is refused by the function itself.
 	err := d.Open(t, store.RoleGateway).Unscoped(ctx(t), func(c context.Context, tx store.Tx) error {
 		var n int64
-		return tx.QueryRow(c, "SELECT pandokos.cell_other_tenants(NULL::uuid)").Scan(&n)
+		return tx.QueryRow(c, "SELECT pandokos.cell_outside_organization(NULL::uuid)").Scan(&n)
 	})
 	if err == nil {
-		t.Error("cell_other_tenants(NULL) was accepted")
+		t.Error("cell_outside_organization(NULL) was accepted")
 	}
 }
 

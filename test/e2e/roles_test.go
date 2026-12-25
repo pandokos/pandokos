@@ -258,8 +258,8 @@ func TestUpgradeWithRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if code, out, errs := runBinary(t, d.Env(t), "migrate"); code != 0 || !strings.Contains(out, "applied 0014_roles_support") {
-		t.Fatalf("migrate: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	if out := migrateThroughPreviousRelease(t, d); !strings.Contains(out, "applied 0014_roles_support") {
+		t.Fatalf("migrate: %s", out)
 	}
 	p := startBinary(t, opts{level: "info", db: d, noMigrate: true, up: fakeprovider.New(t)})
 

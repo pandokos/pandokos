@@ -105,8 +105,8 @@ func seedSuffix(tb testing.TB) string {
 func (d *Database) SeedPlatformIssuer(tb testing.TB, name string) string {
 	tb.Helper()
 	s := seedSuffix(tb)
-	return d.seedScalar(tb, "seed platform issuer", `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim)
-		VALUES ($1, $2, $3, '-') RETURNING id::text`, name, "https://platform-idp-"+s+".example.test", "aud-"+s)
+	return d.seedScalar(tb, "seed platform issuer", `INSERT INTO pandokos.platform_issuer (name, issuer, audience)
+		VALUES ($1, $2, $3) RETURNING id::text`, name, "https://platform-idp-"+s+".example.test", "aud-"+s)
 }
 
 // SeedProvider inserts an enabled provider of the OpenAI family and returns its ID.

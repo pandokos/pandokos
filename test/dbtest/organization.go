@@ -228,3 +228,11 @@ func (d *Database) SeedDataKey(tb testing.TB, tenantID string) {
 	d.seedExec(tb, "seed data key", `INSERT INTO pandokos.tenant_data_key (tenant_id, version, kek_version, wrapped_key)
 		SELECT $1::uuid, 1, v.id, decode(repeat('cd', 61), 'hex') FROM pandokos.kek_version v WHERE v.state = 'active'`, tenantID)
 }
+
+// AllowTenantWithoutOrganization turns off, in this database, the check that a tenant belongs to an organization when
+// its transaction commits. It is for the tests of a transaction or of a statement that writes a tenant alone, which
+// no operation of the product does.
+func (d *Database) AllowTenantWithoutOrganization(tb testing.TB) {
+	tb.Helper()
+	d.seedExec(tb, "turn off the organization check of tenants", `ALTER TABLE pandokos.tenant DISABLE TRIGGER tenant_organization`)
+}

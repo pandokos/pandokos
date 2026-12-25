@@ -166,20 +166,3 @@ func (d *Database) convertGovernanceAt44(tb testing.TB) {
 		tb.Fatalf("convert governance: %v", err)
 	}
 }
-
-// SeedPathOfV04At44 writes, for a tenant of PopulatedTenant, a row in each table of the v0.4 sign-in and platform
-// ceiling that the schema at version 44 still has: a trusted issuer, a mapping of it, a platform issuer that lists the
-// tenant and a ceiling of the platform. For the tests of the functions that erase them.
-func (d *Database) SeedPathOfV04At44(tb testing.TB, tid tenant.ID) {
-	tb.Helper()
-	s := seedSuffix(tb)
-	ti := d.seedScalar(tb, "seed trusted issuer", `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience)
-		VALUES ($1::uuid, $2, $3, $4) RETURNING id::text`, tid.String(), "ti-"+s, "https://idp-"+s+".example.test", "aud-"+s)
-	d.seedExec(tb, "seed subject mapping", `INSERT INTO pandokos.subject_mapping (tenant_id, trusted_issuer_id, subject, service_account_id)
-		SELECT $1::uuid, $2::uuid, $3, id FROM pandokos.service_account WHERE tenant_id = $1::uuid LIMIT 1`, tid.String(), ti, "sub-"+s)
-	pid := d.SeedPlatformIssuer(tb, "pi-"+s)
-	d.seedExec(tb, "seed platform issuer tenant", `INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value)
-		VALUES ($1::uuid, $2::uuid, $2)`, pid, tid.String())
-	d.seedExec(tb, "seed platform ceiling", `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value)
-		VALUES ($1::uuid, 'requests_per_minute', 500)`, tid.String())
-}

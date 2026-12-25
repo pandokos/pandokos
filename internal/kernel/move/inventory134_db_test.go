@@ -94,10 +94,7 @@ func unclassed(t *testing.T, d *dbtest.Database, parts []move.Part) []string {
 	for _, n := range leads {
 		_, a := ts[n]
 		_, b := os[n]
-		// The tables of v0.4 have no row in a move any more. They leave the schema with migrations 0045 and 0046, and
-		// this list with them.
-		leaving := n == "trusted_issuer" || n == "platform_issuer_tenant" || n == "subject_mapping" || n == "platform_limit_rule"
-		if !a && !b && !leaving {
+		if !a && !b {
 			out = append(out, n)
 		}
 	}

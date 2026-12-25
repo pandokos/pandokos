@@ -32,8 +32,8 @@ func platformAccountKeyWith(t *testing.T, d *dbtest.Database, state, expires str
 	if state != "active" {
 		exec(t, d, `UPDATE pandokos.platform_service_account SET state = $2 WHERE id = $1::uuid`, accountID, state)
 	}
-	exec(t, d, `WITH k AS (INSERT INTO pandokos.platform_key (key_id, description, secret_hash, role, expires_at) VALUES ($1, 'ci', $2, $3, `+orNull(expires)+`) RETURNING id)
-		INSERT INTO pandokos.platform_key_account (key_id, service_account_id) SELECT k.id, $4::uuid FROM k`, keyID, sum[:], roles[0], accountID)
+	exec(t, d, `WITH k AS (INSERT INTO pandokos.platform_key (key_id, description, secret_hash, expires_at) VALUES ($1, 'ci', $2, `+orNull(expires)+`) RETURNING id)
+		INSERT INTO pandokos.platform_key_account (key_id, service_account_id) SELECT k.id, $3::uuid FROM k`, keyID, sum[:], accountID)
 	return k.Reveal(), keyID, accountID
 }
 

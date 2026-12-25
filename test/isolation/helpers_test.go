@@ -80,6 +80,40 @@ func inSession(t *testing.T, conn *pgx.Conn, s session, fn func(ctx context.Cont
 	return nil
 }
 
+// errRolledBack ends a session of inRolledBack.
+var errRolledBack = errors.New("rolled back")
+
+// inRolledBack runs fn in a session and rolls the transaction back. It is for the writes of a tenant alone, which
+// the database refuses at commit: a tenant belongs to an organization.
+func inRolledBack(t *testing.T, conn *pgx.Conn, s session, fn func(ctx context.Context, tx pgx.Tx) error) error {
+	t.Helper()
+	err := inSession(t, conn, s, func(c context.Context, tx pgx.Tx) error {
+		if err := fn(c, tx); err != nil {
+			return err
+		}
+		return errRolledBack
+	})
+	if errors.Is(err, errRolledBack) {
+		return nil
+	}
+	return err
+}
+
+// queryRolledBack is query in a transaction that is rolled back.
+func queryRolledBack(t *testing.T, conn *pgx.Conn, s session, sql string, args ...any) ([]map[string]any, error) {
+	t.Helper()
+	var out []map[string]any
+	err := inRolledBack(t, conn, s, func(c context.Context, tx pgx.Tx) error {
+		rows, err := tx.Query(c, sql, args...)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, pgx.RowToMap)
+		return err
+	})
+	return out, err
+}
+
 func table(name string) string { return pgx.Identifier{"pandokos", name}.Sanitize() }
 
 // tenantScopedTables lists the tables of schema pandokos from the catalogue, minus the global ones.

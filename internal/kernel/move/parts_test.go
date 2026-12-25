@@ -41,7 +41,8 @@ func sinceV04(fixture string) string {
 		case "provider dependency", "provider_endpoint dependency", "model dependency":
 			continue
 		case "trusted_issuer record", "platform_issuer_tenant record", "subject_mapping record", "platform_issuer dependency",
-			"platform_limit_rule record": // the path of v0.4, removed in v1.0.0
+			"platform_limit_rule record", // the path of v0.4, removed in v1.0.0
+			"issuer_directory rebuilt":   // holds no row of a tenant since v1.0.0
 			continue
 		case "tenant_deletion excluded", "tenant_closed excluded":
 			l = strings.Replace(l, "excluded", "record", 1)
@@ -85,7 +86,7 @@ func TestInventoryOfParts(t *testing.T) {
 	// A table with a small Order goes between kernel tables, wherever its part stands in the list.
 	early := move.Part{Owner: "early", Tables: []move.Table{{Name: "early_item", Class: pr.Tables[0].Class, Order: 15}}}
 	lines := strings.Split(strings.TrimSpace(inventoryText([]move.Part{gw, early})), "\n")
-	if len(lines) != 50 || !strings.HasPrefix(lines[1], "early_item ") {
+	if len(lines) != 49 || !strings.HasPrefix(lines[1], "early_item ") {
 		t.Fatalf("a table with Order 15 is not second: %q", lines[:3])
 	}
 }

@@ -1892,8 +1892,13 @@ func TestExternalReference(t *testing.T) {
 	t.Run("set at insert and update in the platform scope", func(t *testing.T) {
 		name := "ref-" + dbtest.NewWebhookSecret(t)[6:12]
 		name = strings.ToLower(strings.NewReplacer("+", "p", "/", "s").Replace(name))
-		if _, err := execIn(t, ad, platformSession, `INSERT INTO pandokos.tenant (name, external_reference) VALUES ($1, 'cust-1')`, name); err != nil {
-			t.Fatalf("insert: %v", err)
+		// The admin role may set it at insert; a tenant alone is refused at commit, so the insert is rolled back.
+		if rows, err := queryRolledBack(t, ad, platformSession, `INSERT INTO pandokos.tenant (name, external_reference) VALUES ($1, 'cust-1') RETURNING external_reference`, name); err != nil || len(rows) != 1 || rows[0]["external_reference"] != "cust-1" {
+			t.Fatalf("insert: %v %v", rows, err)
+		}
+		d.SeedTenant(t, name)
+		if n, err := execIn(t, ad, platformSession, `UPDATE pandokos.tenant SET external_reference = 'cust-1' WHERE name = $1`, name); err != nil || n != 1 {
+			t.Fatalf("set the reference: %d, %v", n, err)
 		}
 		if got := dbText(t, d, `SELECT external_reference FROM pandokos.tenant WHERE name = $1`, name); got != "cust-1" {
 			t.Errorf("the reference is %q", got)

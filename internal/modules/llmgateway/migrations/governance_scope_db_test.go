@@ -72,9 +72,6 @@ func TestTenantSessionReadsItsCeilings(t *testing.T) {
 				same("ceilings of the platform", ids(tx, `SELECT id::text FROM pandokos.platform_organization_limit`), defaultCeiling, ownCeiling)
 				same("ceilings of the organization", ids(tx, `SELECT id::text FROM pandokos.organization_limit_rule`), orgDefault, onA)
 				same("time zone", ids(tx, `SELECT time_zone FROM pandokos.organization_limit_setting`), "Europe/Rome")
-				if n := count(t, tx, `SELECT count(*)::int FROM pandokos.governance_state WHERE id = 1`); n != 1 {
-					t.Errorf("governance_state is not readable: %d rows", n)
-				}
 				return nil
 			})
 			if err != nil {

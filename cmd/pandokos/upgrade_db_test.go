@@ -69,6 +69,10 @@ func TestUpgradeCommandsCollidingRole(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// 0045 asks that the previous release has recorded its own completion.
+	d.MigrateTo(t, 44)
+	d.ActivateKEK(t, d.KEKVersion(t))
+	d.CompleteUpgrade(t)
 	d.MigrateTo(t, len(ms))
 
 	run := func(args ...string) (int, string) {
@@ -84,7 +88,7 @@ func TestUpgradeCommandsCollidingRole(t *testing.T) {
 	if code != 1 || !strings.Contains(out, listed) || !strings.Contains(out, "error: replace these roles") {
 		t.Errorf("complete: %d\n%s", code, out)
 	}
-	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.upgrade_completed`); n != 0 {
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.upgrade_completed WHERE schema_version > 44`); n != 0 {
 		t.Errorf("a refused completion recorded %d rows", n)
 	}
 	_, err = super.Exec(ctx, `UPDATE pandokos.tenant_role SET description = 'x' WHERE name = 'connection-user'`)

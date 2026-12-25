@@ -16,13 +16,11 @@ SELECT pandokos.record_token_auth_failure(sqlc.arg(scope)::text, sqlc.arg(issuer
 -- name: CreatePlatformIssuer :one
 WITH i AS (
     INSERT INTO pandokos.platform_issuer (name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
-                                          tenant_claim, required_claims, enabled,
+                                          required_claims, enabled,
                                           require_certificate_binding, client_certificate_authorities)
     VALUES (sqlc.arg(name)::text, sqlc.arg(description)::text, sqlc.arg(issuer)::text, sqlc.arg(audience)::text,
             sqlc.arg(jwks_uri)::text, sqlc.arg(algorithms)::text[], sqlc.arg(subject_claim)::text,
-            -- The column is mandatory and has no default; "-" means none. The migration that drops the column
-            -- removes this value and the column name above.
-            '-', sqlc.arg(required_claims)::jsonb, sqlc.arg(enabled)::boolean,
+            sqlc.arg(required_claims)::jsonb, sqlc.arg(enabled)::boolean,
             sqlc.arg(require_certificate_binding)::boolean, sqlc.arg(client_certificate_authorities)::text)
     RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
               required_claims, enabled, require_certificate_binding, client_certificate_authorities,

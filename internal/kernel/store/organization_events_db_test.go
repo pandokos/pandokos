@@ -143,15 +143,6 @@ func TestOrganizationLifecycleEvents(t *testing.T) {
 		}
 	}
 
-	t.Run("a tenant without an organization writes no event", func(t *testing.T) {
-		before := d.Count(t, `SELECT count(*)::int FROM pandokos.organization_outbox_event`)
-		lone := d.SeedTenantBare(t, "no-organization")
-		mustExec(t, d, `UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid`, lone.String())
-		mustExec(t, d, `UPDATE pandokos.tenant SET state = 'active' WHERE id = $1::uuid`, lone.String())
-		if after := d.Count(t, `SELECT count(*)::int FROM pandokos.organization_outbox_event`); after != before {
-			t.Errorf("%d events written for a tenant without an organization", after-before)
-		}
-	})
 	t.Run("organization_tenant_event refuses a direct call", func(t *testing.T) {
 		for _, db := range []*store.DB{e.admin, e.worker} {
 			err := db.Platform(ctx(t), func(c context.Context, tx store.Tx) error {

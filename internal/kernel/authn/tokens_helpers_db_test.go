@@ -113,16 +113,12 @@ func newTenantIssuer(t *testing.T, d *dbtest.Database, tid tenant.ID, srv *fakei
 	return newOrganizationIssuer(t, d, d.OrganizationOf(t, tid), srv, audience)
 }
 
-// noTenantClaim is what the column tenant_claim of a platform issuer holds when it names no claim; the column is not
-// read and goes with a later migration.
-const noTenantClaim = "-"
-
 // newPlatformIssuer registers the fake issuer at platform level with the audience.
 func newPlatformIssuer(t *testing.T, d *dbtest.Database, srv *fakeidp.Server, audience string) string {
 	t.Helper()
 	var id string
-	err := d.Super(t).QueryRow(ctx(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ($1, $2, $3, $4) RETURNING id::text`,
-		"shared-"+testutil.RandomUUID()[24:], srv.Issuer(), audience, noTenantClaim).Scan(&id)
+	err := d.Super(t).QueryRow(ctx(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience) VALUES ($1, $2, $3) RETURNING id::text`,
+		"shared-"+testutil.RandomUUID()[24:], srv.Issuer(), audience).Scan(&id)
 	if err != nil {
 		t.Fatalf("platform issuer: %v", err)
 	}

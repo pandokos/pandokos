@@ -12,8 +12,8 @@ func (a *API) SeedPlatformIssuer(tb testing.TB) string {
 	tb.Helper()
 	n := unique.Add(1)
 	var id string
-	err := a.Super(tb).QueryRow(seedCtx(tb), `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim)
-		VALUES ($1, $2, $3, '-') RETURNING id::text`,
+	err := a.Super(tb).QueryRow(seedCtx(tb), `INSERT INTO pandokos.platform_issuer (name, issuer, audience)
+		VALUES ($1, $2, $3) RETURNING id::text`,
 		fmt.Sprintf("seed-platform-%d", n), fmt.Sprintf("https://platform-idp-%d.example.test", n), fmt.Sprintf("platform-aud-%d", n)).Scan(&id)
 	if err != nil {
 		tb.Fatalf("seed platform issuer: %v", err)

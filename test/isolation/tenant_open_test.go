@@ -29,7 +29,7 @@ func constraintOf(err error) string {
 // tenantOpenGlobals are the global tables that name a tenant in a row written in platform scope:
 // the guard on them is a row trigger (D-5).
 var tenantOpenGlobals = map[string]bool{
-	"app_user": true, "identity_mapping": true, "model_tenant_grant": true, "platform_issuer_tenant": true, "platform_limit_rule": true, "support_action": true,
+	"app_user": true, "identity_mapping": true, "model_tenant_grant": true, "support_action": true,
 	"organization_limit_rule": true,
 }
 
@@ -144,7 +144,7 @@ func TestTenantOpenGuard(t *testing.T) {
 	}
 	sort.Strings(names)
 	for _, must := range []string{"service_account", "virtual_key", "audit_event", "usage_record", "limit_event", "idempotency_key", "tenant_data_key",
-		"provider_credential", "app_user", "model_tenant_grant", "platform_issuer_tenant", "platform_limit_rule", "support_action"} {
+		"provider_credential", "app_user", "model_tenant_grant", "support_action"} {
 		if !tested[must] {
 			t.Errorf("the catalogue shows no runtime INSERT grant on %s; tested: %v", must, names)
 		}
@@ -269,21 +269,16 @@ var definerCalls = map[string]definerCall{
 	"pseudonymization_record_gateway_restoration": {sql: `SELECT pandokos.pseudonymization_record_gateway_restoration(pandokos.current_tenant_id(), 'request-1', 'account-1', NULL, 'messages', ARRAY['<EMAIL_1>']), $1::uuid, $2::uuid, $3, $4`, refused: true},
 	"pseudonymization_record_exempt_traffic":      {sql: `SELECT pandokos.pseudonymization_record_exempt_traffic(pandokos.current_tenant_id(), 'account-1', 'openai', 'gpt-4o', current_date), $1::uuid, $2::uuid, $3, $4`, refused: true},
 	// With an audit retention the function makes sure the tenant's chain exists: an insert.
-	"tenant_retention":              {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_retention(120, 1200) r`, refused: true},
-	"deleted_tenant_retention":      {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.deleted_tenant_retention(120, 1200) r`},
-	"tenant_erasure_step":           {sql: `SELECT pandokos.tenant_erasure_step(100), $1::uuid, $2::uuid, $3, $4`},
-	"virtual_key_lookup":            {sql: `SELECT pandokos.virtual_key_lookup('tabcdefghijklmnop'), $1::uuid, $2::uuid, $3, $4`},
-	"issuer_lookup":                 {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.issuer_lookup('https://idp.example.test', ARRAY['pandokos']) r`},
-	"platform_issuer_tenant_lookup": {sql: `SELECT pandokos.platform_issuer_tenant_lookup('0192f0f0-5555-7000-8000-000000000002'::uuid, 'claim'), $1::uuid, $2::uuid, $3, $4`},
-	"user_tenants":                  {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.user_tenants('0192f0f0-5555-7000-8000-000000000003'::uuid) r`, platform: true},
-	"platform_user_lookup":          {sql: `SELECT pandokos.platform_user_lookup('0192f0f0-5555-7000-8000-000000000003'::uuid, 'someone'), $1::uuid, $2::uuid, $3, $4`, platform: true},
-	"platform_issuer_mapping_count": {sql: `SELECT pandokos.platform_issuer_mapping_count('0192f0f0-5555-7000-8000-000000000002'::uuid, ARRAY[$1::uuid, $2::uuid]), $3, $4`, platform: true},
-	"delete_platform_issuer_limit_rules": {sql: `SELECT pandokos.delete_platform_issuer_limit_rules('0192f0f0-5555-7000-8000-000000000002'::uuid, ARRAY[$1::uuid, $2::uuid],
-		'pkeytest', 'test', 'pkeytest', '0123456789abcdef0123456789abcdef'), $3, $4`, platform: true},
-	"ensure_usage_partitions": {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.ensure_usage_partitions(1) r`, platform: true},
-	"platform_retention":      {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.platform_retention(120, 1200) r`, platform: true},
-	"kek_activate":            {sql: `SELECT pandokos.kek_activate($3, $4), $1::uuid, $2::uuid`, platform: true},
-	"kek_retire":              {sql: `SELECT pandokos.kek_retire(), $1::uuid, $2::uuid, $3, $4`, platform: true},
+	"tenant_retention":         {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_retention(120, 1200) r`, refused: true},
+	"deleted_tenant_retention": {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.deleted_tenant_retention(120, 1200) r`},
+	"tenant_erasure_step":      {sql: `SELECT pandokos.tenant_erasure_step(100), $1::uuid, $2::uuid, $3, $4`},
+	"virtual_key_lookup":       {sql: `SELECT pandokos.virtual_key_lookup('tabcdefghijklmnop'), $1::uuid, $2::uuid, $3, $4`},
+	"user_tenants":             {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.user_tenants('0192f0f0-5555-7000-8000-000000000003'::uuid) r`, platform: true},
+	"platform_user_lookup":     {sql: `SELECT pandokos.platform_user_lookup('0192f0f0-5555-7000-8000-000000000003'::uuid, 'someone'), $1::uuid, $2::uuid, $3, $4`, platform: true},
+	"ensure_usage_partitions":  {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.ensure_usage_partitions(1) r`, platform: true},
+	"platform_retention":       {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.platform_retention(120, 1200) r`, platform: true},
+	"kek_activate":             {sql: `SELECT pandokos.kek_activate($3, $4), $1::uuid, $2::uuid`, platform: true},
+	"kek_retire":               {sql: `SELECT pandokos.kek_retire(), $1::uuid, $2::uuid, $3, $4`, platform: true},
 	// Sprint 6.4: the claim of the relay and its state (platform scope; PopulatedTenant's destination is at
 	// the head of its log and has no work, so the claim changes no row) and the retention of events, which
 	// removes nothing that is not old and writes nothing.
@@ -292,9 +287,7 @@ var definerCalls = map[string]definerCall{
 	"tenant_outbox_retention": {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_outbox_retention(168, 0, 100) r`},
 	// Sprint 8.3: the count of other tenants a pinned cell asks for reads the tenant table under the erasure
 	// setting it sets itself and returns a number.
-	"cell_other_tenants": {sql: `SELECT pandokos.cell_other_tenants($1::uuid), $2::uuid, $3, $4`},
 	// Sprint 13.4: the three questions of a cell pinned to an organization.
-	"cell_organization_of":            {sql: `SELECT pandokos.cell_organization_of($1::uuid), $2::uuid, $3, $4`},
 	"cell_organization_holds":         {sql: `SELECT pandokos.cell_organization_holds('0192f0f0-5555-7000-8000-000000000005'::uuid, $1::uuid), $2::uuid, $3, $4`},
 	"organization_signin_user":        {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_signin_user('https://fixture.example', 'fx', NULL, NULL, NULL, false, false) r`},
 	"organization_signin_adopt_users": {sql: `SELECT pandokos.organization_signin_adopt_users('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
@@ -316,7 +309,6 @@ var definerCalls = map[string]definerCall{
 	"connection_hygiene":           {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.connection_hygiene() r`},
 	// Sprint 15.4: only an organization's session visits tenants, and a closed one is linked to no application.
 	"organization_oauth_application_connections": {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_oauth_application_connections('0192f0f0-5555-7000-8000-000000000006'::uuid, NULL, NULL, 10) r`},
-	"organization_adopt_tenants":                 {sql: `SELECT pandokos.organization_adopt_tenants(), $1::uuid, $2::uuid, $3, $4`},
 	"organization_kek_hold":                      {sql: `SELECT pandokos.organization_kek_hold($1::uuid, 1, $3), $2::uuid, $4`},
 	"organization_kek_open":                      {sql: `SELECT pandokos.organization_kek_open('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
 	"organization_kek_stale":                     {sql: `SELECT pandokos.organization_kek_stale('0192f0f0-5555-7000-8000-000000000005'::uuid, 1, 'x'), $1::uuid, $2::uuid, $3, $4`},
@@ -340,17 +332,12 @@ var definerCalls = map[string]definerCall{
 	"organization_issuer_mapping_count": {sql: `SELECT pandokos.organization_issuer_mapping_count('0192f0f0-5555-7000-8000-000000000006'::uuid), $1::uuid, $2::uuid, $3, $4`},
 	"organization_issuer_registration":  {sql: `SELECT r.* FROM pandokos.organization_issuer_registration('0192f0f0-5555-7000-8000-000000000006'::uuid) r, $1::uuid, $2::uuid, $3, $4`},
 	"record_organization_token_failure": {sql: `SELECT pandokos.record_organization_token_failure('0192f0f0-5555-7000-8000-000000000006'::uuid, 'bad_token', 'subject', 'main', '0123456789abcdef0123456789abcdef'), $1::uuid, $2::uuid, $3, $4`},
-	"identity_convert":                  {sql: `SELECT pandokos.identity_convert(), $1::uuid, $2::uuid, $3, $4`},
-	"identity_legacy":                   {sql: `SELECT r.* FROM pandokos.identity_legacy() r, $1::uuid, $2::uuid, $3, $4`},
-	"identity_split_pending":            {sql: `SELECT pandokos.identity_split_pending(), $1::uuid, $2::uuid, $3, $4`},
 	"organization_support_open":         {sql: `SELECT pandokos.organization_support_open($1::uuid, 'user', 'u', 'n', '', 'reason', ARRAY['support:read'], '0123456789abcdef0123456789abcdef', now() + interval '1 hour'), $1::uuid, $2::uuid, $3, $4`},
 	"organization_user_create":          {sql: `SELECT pandokos.organization_user_create('0192f0f0-5555-7000-8000-000000000005'::uuid, 'fixture', 'f@example.test', ARRAY['organization_admin']), $1::uuid, $2::uuid, $3, $4`},
 	"organization_user_update":          {sql: `SELECT pandokos.organization_user_update('0192f0f0-5555-7000-8000-000000000007'::uuid, 'fixture', 'f@example.test', 'active'), $1::uuid, $2::uuid, $3, $4`},
 	"organization_user_release":         {sql: `SELECT pandokos.organization_user_release('0192f0f0-5555-7000-8000-000000000007'::uuid, false, '\x00'::bytea), $1::uuid, $2::uuid, $3, $4`},
 	"organization_users":                {sql: `SELECT r.* FROM pandokos.organization_users('0192f0f0-5555-7000-8000-000000000007'::uuid, NULL::uuid, 10) r, $1::uuid, $2::uuid, $3, $4`},
 	"organization_user_tenants":         {sql: `SELECT pandokos.organization_user_tenants('0192f0f0-5555-7000-8000-000000000007'::uuid), $1::uuid, $2::uuid, $3, $4`},
-	"platform_issuer_convert":           {sql: `SELECT pandokos.platform_issuer_convert('0192f0f0-5555-7000-8000-000000000002'::uuid), $1::uuid, $2::uuid, $3, $4`},
-	"platform_keys_adopt":               {sql: `SELECT pandokos.platform_keys_adopt(), $1::uuid, $2::uuid, $3, $4`},
 	"tenant_organization_issuers":       {sql: `SELECT r.* FROM pandokos.tenant_organization_issuers() r, $1::uuid, $2::uuid, $3, $4`},
 	// Sprint 13.3: the grants, ceilings, totals and event log of organizations. In the session of a closed tenant none has the
 	// scope it needs, so each refuses and writes nothing; the answers of the lookups name no row of the tenant.
@@ -358,7 +345,6 @@ var definerCalls = map[string]definerCall{
 	"tenant_is_closed":              {sql: `SELECT pandokos.tenant_is_closed($1::uuid), $2::uuid, $3, $4`},
 	"organization_known":            {sql: `SELECT pandokos.organization_known('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
 	"organization_ceiling_event":    {sql: `SELECT pandokos.organization_ceiling_event('0192f0f0-5555-7000-8000-000000000005'::uuid, 'exhausted', '0192f0f0-5555-7000-8000-000000000008'::uuid, now() - interval '1 day', now(), 0::smallint, 0), $1::uuid, $2::uuid, $3, $4`},
-	"governance_convert":            {sql: `SELECT pandokos.governance_convert(), $1::uuid, $2::uuid, $3, $4`},
 	"governance_purge":              {sql: `SELECT pandokos.governance_purge(), $1::uuid, $2::uuid, $3, $4`},
 	"organization_grant_set":        {sql: `SELECT pandokos.organization_grant_set('0192f0f0-5555-7000-8000-000000000009'::uuid, $1::uuid, true), $2::uuid, $3, $4`},
 	"organization_outbox_sequence":  {sql: `SELECT pandokos.organization_outbox_sequence(), $1::uuid, $2::uuid, $3, $4`},

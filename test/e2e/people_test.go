@@ -563,8 +563,8 @@ func TestUpgradeWithPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if code, out, errs := runBinary(t, d.Env(t), "migrate"); code != 0 || !strings.Contains(out, "applied 0013_users_sessions") {
-		t.Fatalf("migrate: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	if out := migrateThroughPreviousRelease(t, d); !strings.Contains(out, "applied 0013_users_sessions") {
+		t.Fatalf("migrate: %s", out)
 	}
 	p := startBinary(t, opts{level: "info", db: d, noMigrate: true, up: fakeprovider.New(t), env: tokenEnv(idp)})
 	tok := idp.Sign("ES256", idp.Standard("workload", "pandokos-upgrade", 10*time.Minute))

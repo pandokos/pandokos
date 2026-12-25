@@ -17,12 +17,14 @@ func TestCSRF(t *testing.T) {
 	t.Parallel()
 	w := &world{api: apitest.NewPeople(t, apitest.PeopleConfig{})}
 	w.fill(t, "csrf")
-	tid, _ := tenant.ParseID(w.tenant.ID)
 	d := w.api.DB
 	u := d.PlatformUser(t, "csrf.person", []string{"platform-admin"})
-	d.Member(t, tid, u.ID, []string{"tenant-admin"})
 	b := w.api.NewBrowser()
 	b.MustSignIn(t, u.Username, u.Password)
+	// A member of the tenant, for the well-formed request on the tenant.
+	tid, _ := tenant.ParseID(w.tenant.ID)
+	member := organizationMember(t, d, tid, "csrf.member", "tenant-admin")
+	mb := signInOfOrganization(t, w.api, d.OrganizationOf(t, tid), member)
 
 	variants := []struct {
 		name  string
@@ -64,7 +66,7 @@ func TestCSRF(t *testing.T) {
 
 	// The same request with everything in order is not refused for that reason.
 	ok := w.api.NewBrowser()
-	ok.SetCookie("__Host-pandokos_session", b.Token())
+	ok.SetCookie("__Host-pandokos_session", mb.Token())
 	ok.SecFetchSite = "same-origin"
 	if r := ok.Do(t, "POST", "/v1/tenants/"+w.tenant.ID+"/service-accounts", map[string]any{"name": "csrf-sa", "roles": []string{"inference"}}, nil); r.Status != 201 {
 		t.Errorf("a well-formed request: %d %s", r.Status, r.Body)

@@ -74,19 +74,6 @@ func TestLimitNotifications(t *testing.T) {
 	exec(`DELETE FROM pandokos.limit_rule WHERE tenant_id = $1::uuid`, a.String())
 	check("a rule of A is deleted", "limits:"+a.String())
 
-	exec(`INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES (NULL, 'requests_per_minute', 100)`)
-	check("a default is inserted", "limits")
-	exec(`UPDATE pandokos.platform_limit_rule SET limit_value = 200 WHERE tenant_id IS NULL`)
-	check("a default is updated", "limits")
-	exec(`INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES ($1::uuid, 'requests_per_minute', 300)`, a.String())
-	check("a platform row of A is inserted", "limits:"+a.String())
-	exec(`UPDATE pandokos.platform_limit_rule SET limit_value = 400 WHERE tenant_id = $1::uuid`, a.String())
-	check("a platform row of A is updated", "limits:"+a.String())
-	exec(`DELETE FROM pandokos.platform_limit_rule WHERE tenant_id = $1::uuid`, a.String())
-	check("a platform row of A is deleted", "limits:"+a.String())
-	exec(`DELETE FROM pandokos.platform_limit_rule WHERE tenant_id IS NULL`)
-	check("a default is deleted", "limits")
-
 	// Nothing else: a statement that changes no row, and the rows of other tables, send nothing.
 	exec(`UPDATE pandokos.limit_rule SET limit_value = 1 WHERE false`)
 	exec(`INSERT INTO pandokos.service_account (tenant_id, name) VALUES ($1::uuid, 'bot')`, a.String())

@@ -24,9 +24,7 @@ func TestMustChangeGate(t *testing.T) {
 	t.Parallel()
 	w := &world{api: apitest.NewPeople(t, apitest.PeopleConfig{})}
 	w.fill(t, "gate")
-	tid, _ := tenant.ParseID(w.tenant.ID)
 	u := w.api.DB.PlatformUser(t, "gate.user", []string{"platform-admin"}, dbtest.MustChange(time.Now().Add(72*time.Hour)))
-	w.api.DB.Member(t, tid, u.ID, []string{"tenant-admin"}) // so that no operation fails earlier than the gate
 
 	b := w.api.NewBrowser()
 	in := decode[adminapi.Session](t, b.SignIn(t, u.Username, u.Password), 200)
@@ -60,7 +58,7 @@ func TestMustChangeGate(t *testing.T) {
 	if out.MustChangePassword {
 		t.Error("the new session still says that the password must be changed")
 	}
-	for _, path := range []string{"/v1/tenants", "/v1/tenants/" + w.tenant.ID + "/service-accounts", "/v1/users"} {
+	for _, path := range []string{"/v1/tenants", "/v1/tenants/" + w.tenant.ID, "/v1/users"} {
 		if r := b.Do(t, "GET", path, nil, nil); r.Status != 200 {
 			t.Errorf("GET %s after the change: %d %s", path, r.Status, r.Body)
 		}
@@ -78,8 +76,7 @@ func TestResetPassword(t *testing.T) {
 	// A person the platform manages, a member the tenant manages, a federated user.
 	plat := d.PlatformUser(t, "plat.person", nil)
 	member := d.TenantUser(t, p.tid, "tenant.person", []string{"tenant-admin"})
-	shared := d.PlatformUser(t, "shared.person", nil)
-	d.Member(t, p.tid, shared.ID, []string{"tenant-admin"})
+	shared := organizationMember(t, d, p.tid, "shared.person", "tenant-admin")
 	fed := d.FederatedUser(t, "https://idp.example.test", "subject-1", nil)
 	otherTenant, otherKey := p.api.Tenant(t, "globex")
 	_ = otherTenant
@@ -337,20 +334,23 @@ func TestSessionPrincipal(t *testing.T) {
 	t.Parallel()
 	p := newPeople(t, apitest.PeopleConfig{})
 	d := p.d
-	suspended, _ := p.api.Tenant(t, "frozen")
+	// A member of two tenants is a user of their organization.
+	organization := d.OrganizationOf(t, p.tid)
+	stid := d.SeedOrganizationTenant(t, organization, "frozen")
+	suspended := adminapi.Tenant{ID: stid.String()}
 	if r := p.platform(t, "POST", "/v1/tenants/"+suspended.ID+"/suspend", map[string]any{"reason": "test"}); r.Status != 200 {
 		t.Fatalf("suspend: %d", r.Status)
 	}
-	stid, _ := tenant.ParseID(suspended.ID)
 	other, _ := p.api.Tenant(t, "globex")
 
-	admin := d.PlatformUser(t, "both.person", []string{"platform-admin"})
-	d.Member(t, p.tid, admin.ID, []string{"tenant-admin"})
-	d.Member(t, stid, admin.ID, []string{"tenant-admin"})
+	admin := d.PlatformUser(t, "platform.person", []string{"platform-admin"})
+	both := organizationMember(t, d, p.tid, "both.person", "tenant-admin")
+	d.Member(t, stid, both.ID, []string{"tenant-admin"})
 	bare := d.PlatformUser(t, "bare.person", nil)
 	member := d.TenantUser(t, p.tid, "member.person", []string{"tenant-admin"})
 
 	ba, bb, bm := p.sessionOf(t, admin.ID), p.sessionOf(t, bare.ID), p.sessionOf(t, member.ID)
+	bt := p.sessionOf(t, both.ID)
 	status := func(b *apitest.Browser, path string) int { return b.Do(t, "GET", path, nil, nil).Status }
 	list := "/v1/tenants/" + p.tenant.ID + "/service-accounts"
 
@@ -375,20 +375,21 @@ func TestSessionPrincipal(t *testing.T) {
 	if c := code(t, bm.Do(t, "GET", "/v1/tenants/"+other.ID+"/service-accounts", nil, nil), 404); c != "not_found" {
 		t.Errorf("another tenant's operation: %s", c)
 	}
-	if c := code(t, ba.Do(t, "GET", "/v1/tenants/"+suspended.ID+"/service-accounts", nil, nil), 403); c != "tenant_suspended" {
+	if c := code(t, bt.Do(t, "GET", "/v1/tenants/"+suspended.ID+"/service-accounts", nil, nil), 403); c != "tenant_suspended" {
 		t.Errorf("a suspended tenant: %s", c)
 	}
 
-	// getMe for a user with two memberships.
+	// getMe for a user of the platform, and for a user with two memberships.
 	me := decode[adminapi.Me](t, ba.Do(t, "GET", "/v1/me", nil, nil), 200)
-	if me.PrincipalType != "user" || me.ID != admin.ID || me.Name != "both.person" || me.KeyID != "" || me.Bootstrap || me.Tenant != nil ||
+	if me.PrincipalType != "user" || me.ID != admin.ID || me.Name != "platform.person" || me.KeyID != "" || me.Bootstrap || me.Tenant != nil ||
 		strings.Join(me.Roles, ",") != "platform-admin" || me.Session == nil || me.Session.Method != "local" || !me.Session.Current {
 		t.Errorf("me: %+v", me)
 	}
-	if len(me.Memberships) != 2 {
-		t.Fatalf("memberships %+v, want two", me.Memberships)
+	two := decode[adminapi.Me](t, bt.Do(t, "GET", "/v1/me", nil, nil), 200)
+	if two.ID != both.ID || len(two.Memberships) != 2 {
+		t.Fatalf("memberships %+v, want two", two.Memberships)
 	}
-	for _, m := range me.Memberships {
+	for _, m := range two.Memberships {
 		if strings.Join(m.Roles, ",") != "tenant-admin" || (m.Tenant.ID != p.tenant.ID && m.Tenant.ID != suspended.ID) {
 			t.Errorf("membership %+v", m)
 		}
@@ -702,9 +703,8 @@ func TestRevokeSessions(t *testing.T) {
 			t.Errorf("%s: a second revocation ended %d", name, out.Revoked)
 		}
 	}
-	// A platform-managed member is not revoked by the tenant.
-	shared := d.PlatformUser(t, "shared.user", nil)
-	d.Member(t, p.tid, shared.ID, []string{"tenant-admin"})
+	// A member that the tenant does not manage is not revoked by the tenant.
+	shared := organizationMember(t, d, p.tid, "shared.user", "tenant-admin")
 	if c := code(t, p.tenantKey(t, "POST", p.membersPath("/"+shared.ID+"/revoke-sessions"), map[string]any{}), 409); c != "invalid_state" {
 		t.Errorf("code %s", c)
 	}

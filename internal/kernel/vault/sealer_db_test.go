@@ -76,6 +76,7 @@ func TestSealerDB(t *testing.T) {
 	version := activeVersion(t, w.prov)
 
 	t.Run("EnsureDataKey inside Provision", func(t *testing.T) {
+		w.d.AllowTenantWithoutOrganization(t) // CreateTenant writes a tenant alone
 		var tid tenant.ID
 		err := w.admin.Provision(ctx(t), func(c context.Context, tx store.Tx, bind func(context.Context, tenant.ID) error) error {
 			tn, err := kqueries.New(tx).CreateTenant(c, kqueries.CreateTenantParams{Name: "provisioned"})

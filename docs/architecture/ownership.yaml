@@ -170,7 +170,6 @@ tables:
     - platform_audit_chain
     - platform_audit_event
     - platform_issuer
-    - platform_issuer_tenant
     - platform_key
     - platform_key_account
     - platform_outbox_event
@@ -182,21 +181,18 @@ tables:
     - schema_migration
     - service_account
     - signin_throttle
-    - subject_mapping
     - support_action
     - tenant
     - tenant_closed
     - tenant_data_key
     - tenant_deletion
     - tenant_role
-    - trusted_issuer
     - upgrade_completed
     - user_identity
     - user_session
     - virtual_key
     - virtual_key_directory
   llm-gateway:
-    - governance_state
     - limit_event
     - limit_rule
     - metadata_key_policy
@@ -205,7 +201,6 @@ tables:
     - model_tenant_grant
     - organization_limit_rule
     - organization_limit_setting
-    - platform_limit_rule
     - platform_organization_limit
     - price_import
     - price_rate

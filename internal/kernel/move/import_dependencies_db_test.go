@@ -10,8 +10,8 @@ import (
 )
 
 // TestOrganizationImportDependencies: dependencies that the destination lacks are inserted with their IDs; equal rows
-// are left alone; a conflict is refused; a platform-managed user absent at the destination loses its membership, and
-// the report counts it.
+// are left alone; a conflict is refused; no membership is dropped: every member is a user of the tenant or of its
+// organization, and both travel in the bundle.
 func TestOrganizationImportDependencies(t *testing.T) {
 	src := newCell(t)
 	org := src.organization(t, "deps-a")
@@ -48,8 +48,8 @@ func TestOrganizationImportDependencies(t *testing.T) {
 		if got := ids(dst); !reflect.DeepEqual(got, want) {
 			t.Errorf("models at the destination %v, want %v", got, want)
 		}
-		if rep.Dropped["memberships"] == 0 {
-			t.Errorf("the platform-managed member of the fixture should be dropped (no such user at the destination): %+v", rep.Dropped)
+		if rep.Dropped["memberships"] != 0 {
+			t.Errorf("a member of a tenant was dropped, though its user travels: %+v", rep.Dropped)
 		}
 	})
 	t.Run("equal rows are left alone", func(t *testing.T) {

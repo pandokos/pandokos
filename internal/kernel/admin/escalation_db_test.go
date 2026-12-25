@@ -312,28 +312,6 @@ func TestNoEscalationCredentials(t *testing.T) {
 				t.Errorf("the platform administrator resetting the password of a %s: %d %s", role, r.Status, r.Body)
 			}
 		}
-		// A platform user that is a member of a tenant: the new password would give the caller the
-		// member's permissions in the tenant, which the platform does not hold (section 5.6).
-		for _, role := range []string{"owner", g.weakRole} {
-			p := w.d.PlatformUser(t, apitest.UniqueName("member"), nil)
-			w.d.Member(t, w.tid, p.ID, []string{role})
-			escalation(t, "the password of a platform user that is a "+role+" of a tenant", w.platform(t, "POST", "/v1/users/"+p.ID+"/reset-password", reason))
-			for _, r := range w.d.PlatformAuditRows(t) {
-				if r.ResourceID == p.ID && r.Action == "user.password_reset" {
-					t.Errorf("a refused reset wrote the row %s", r.Action)
-				}
-			}
-		}
-		// A membership whose only role is deactivated gives nothing but the self permissions.
-		w.role(t, "dormant", authz.RoleRead)
-		if r := w.owner.Do(t, "POST", w.tp("/roles/dormant/deactivate"), map[string]any{"reason": "test"}, nil); r.Status != 200 {
-			t.Fatalf("deactivate: %d", r.Status)
-		}
-		p := w.d.PlatformUser(t, apitest.UniqueName("dormant"), nil)
-		w.d.Member(t, w.tid, p.ID, []string{"dormant"})
-		if r := w.platform(t, "POST", "/v1/users/"+p.ID+"/reset-password", reason); r.Status != 200 {
-			t.Errorf("the password of a member that holds no permission of the tenant: %d %s", r.Status, r.Body)
-		}
 	})
 	// A tenant no longer changes an issuer (an organization registers them, and no weaker caller holds the permission
 	// of the organization scope that changes one: see updateOrganizationIssuer in TestGrantSurfaceIsClosed), so the
@@ -596,12 +574,7 @@ func TestResetPasswordOfAMemberOnOneConnection(t *testing.T) {
 	api := apitest.NewPeopleOn(t, d, apitest.PeopleConfig{Admin: apitest.WithBase(func(o *admin.BaseOptions) { o.DB = one })})
 	p := peopleOn(t, api)
 	w := &rw{people: p, owner: api.Owner(t, p.tenant.ID)}
-	w.role(t, "dormant", authz.RoleRead)
-	if r := w.owner.Do(t, "POST", w.tp("/roles/dormant/deactivate"), map[string]any{"reason": "test"}, nil); r.Status != 200 {
-		t.Fatalf("deactivate: %d %s", r.Status, r.Body)
-	}
 	member := d.PlatformUser(t, apitest.UniqueName("member"), nil)
-	d.Member(t, p.tid, member.ID, []string{"dormant"})
 
 	// The call is bounded by the 30-second timeout of the client: a second connection that never
 	// comes makes it fail, not hang.

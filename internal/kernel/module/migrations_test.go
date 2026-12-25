@@ -64,6 +64,9 @@ func TestMergedMigrations(t *testing.T) {
 		if n > 38 {
 			released = append(released, file(37, "g37"), file(38, "g38"))
 		}
+		if n > 44 {
+			released = append(released, file(40, "g40"), file(41, "g41"), file(42, "g42"), file(43, "g43"), file(44, "g44"))
+		}
 		return moduleWith("gateway", released...)
 	}
 
@@ -144,8 +147,8 @@ func TestMergedMigrations(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got) != max(n, 44) || got[27].Name != "connections" || n < 31 || got[29].Name != "connection_calls" || got[30].Name != "event_types" || got[31].Name != "renewing_credentials" || got[33].Name != "oauth_applications" || got[34].Name != "connection_lifecycle" || got[35].Name != "organization_tenants" || got[36].Name != "application_connections" || got[37].Name != "connection_call_methods" || got[38].Version != 39 || got[39].Name != "usage_protection" || got[40].Name != "pseudonymization" || got[41].Name != "pseudonymization_policies" || got[42].Name != "pseudonymization_gateway" || got[43].Name != "pseudonymization_export" || n < 36 || got[23].Version != 24 || got[23].Name != "limit_identity" || got[24].Version != 25 || got[24].Name != "governance" {
-			t.Fatalf("%d migrations, the kernel's last is %d; want the gateway's 0024_limit_identity and 0025_governance between the kernel's 0023 and its next, and the broker's 0028, 0030, 0032, 0034, 0035, 0037 and 0038, and the gateway's 0040, and pseudonymization's 0041 to 0044", len(got), n)
+		if len(got) != 46 || got[45].Name != "removal_of_platform_limit_rules" || got[27].Name != "connections" || n < 31 || got[29].Name != "connection_calls" || got[30].Name != "event_types" || got[31].Name != "renewing_credentials" || got[33].Name != "oauth_applications" || got[34].Name != "connection_lifecycle" || got[35].Name != "organization_tenants" || got[36].Name != "application_connections" || got[37].Name != "connection_call_methods" || got[38].Version != 39 || got[39].Name != "usage_protection" || got[40].Name != "pseudonymization" || got[41].Name != "pseudonymization_policies" || got[42].Name != "pseudonymization_gateway" || got[43].Name != "pseudonymization_export" || n < 36 || got[23].Version != 24 || got[23].Name != "limit_identity" || got[24].Version != 25 || got[24].Name != "governance" {
+			t.Fatalf("%d migrations, the kernel's last is %d; want the gateway's 0024_limit_identity and 0025_governance between the kernel's 0023 and its next, and the broker's 0028, 0030, 0032, 0034, 0035, 0037 and 0038, and the gateway's 0040, pseudonymization's 0041 to 0044 and the gateway's 0046", len(got), n)
 		}
 		for _, w := range kernel {
 			g := got[w.Version-1]
@@ -156,8 +159,8 @@ func TestMergedMigrations(t *testing.T) {
 	})
 }
 
-// TestModuleMigration is T-1396: a database migrated with the probe module has its migration as row 45 of
-// the ledger, above the binary's 0044, with its checksum; the check passes with the list that holds it; a
+// TestModuleMigration is T-1396: a database migrated with the probe module has its migration as row 47 of
+// the ledger, above the binary's 0046, with its checksum; the check passes with the list that holds it; a
 // binary's list without it sees a newer schema and follows the rule of sprint 8.2; a changed checksum is ErrChecksum; applying twice
 // applies nothing.
 func TestModuleMigration(t *testing.T) {
@@ -173,7 +176,7 @@ func TestModuleMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "probe", "sql", "0045_probe.sql"))
+	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "probe", "sql", "0047_probe.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,25 +186,25 @@ func TestModuleMigration(t *testing.T) {
 	d := dbtest.NewMigrated(t, dbtest.WithModules(list...))
 	conn := d.Super(t)
 
-	t.Run("the ledger has row 45", func(t *testing.T) {
+	t.Run("the ledger has row 47", func(t *testing.T) {
 		var v int
 		var name, checksum string
 		var from *int
-		if err := conn.QueryRow(ctx, `SELECT version, name, checksum, compatible_from FROM pandokos.schema_migration WHERE version > 44 ORDER BY version LIMIT 1`).Scan(&v, &name, &checksum, &from); err != nil {
+		if err := conn.QueryRow(ctx, `SELECT version, name, checksum, compatible_from FROM pandokos.schema_migration WHERE version > 46 ORDER BY version LIMIT 1`).Scan(&v, &name, &checksum, &from); err != nil {
 			t.Fatal(err)
 		}
-		if v != 45 || name != "probe" || checksum != wantSum || from == nil || *from != 20 {
-			t.Fatalf("row after 44 is %d %s %s %v; want 45 probe %s 20", v, name, checksum, from, wantSum)
+		if v != 47 || name != "probe" || checksum != wantSum || from == nil || *from != 20 {
+			t.Fatalf("row after 46 is %d %s %s %v; want 47 probe %s 20", v, name, checksum, from, wantSum)
 		}
 		var rows int
 		if err := conn.QueryRow(ctx, `SELECT count(*) FROM pandokos.schema_migration`).Scan(&rows); err != nil {
 			t.Fatal(err)
 		}
-		if rows != 45 {
-			t.Fatalf("the ledger has %d rows, want 45", rows)
+		if rows != 47 {
+			t.Fatalf("the ledger has %d rows, want 47", rows)
 		}
-		if all[44].Checksum != wantSum {
-			t.Fatalf("module.Migrations gives checksum %s for row 45, the file has %s", all[44].Checksum, wantSum)
+		if all[46].Checksum != wantSum {
+			t.Fatalf("module.Migrations gives checksum %s for row 47, the file has %s", all[46].Checksum, wantSum)
 		}
 	})
 	t.Run("the check passes with the list that holds it", func(t *testing.T) {
@@ -217,7 +220,7 @@ func TestModuleMigration(t *testing.T) {
 	t.Run("a header above the binary refuses", func(t *testing.T) {
 		d := dbtest.NewMigrated(t, dbtest.WithModules(list...))
 		c := d.Super(t)
-		if _, err := c.Exec(ctx, `UPDATE pandokos.schema_migration SET compatible_from = 45 WHERE version = 45`); err != nil {
+		if _, err := c.Exec(ctx, `UPDATE pandokos.schema_migration SET compatible_from = 47 WHERE version = 47`); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := migrate.Check(ctx, c, kernel); !errors.Is(err, migrate.ErrSchemaNewer) {
@@ -244,7 +247,7 @@ func TestModuleMigration(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Apply %d: %v", i+1, err)
 			}
-			if len(res.Applied) != 0 || res.Version != 45 {
+			if len(res.Applied) != 0 || res.Version != 47 {
 				t.Fatalf("Apply %d applied %d migrations, version %d", i+1, len(res.Applied), res.Version)
 			}
 		}

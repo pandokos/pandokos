@@ -279,12 +279,15 @@ func previousStatement(t *testing.T, file, name string) (string, []string) {
 	return strings.TrimSuffix(strings.TrimSpace(sql), ";"), names
 }
 
-// T-1548 is what a binary of v0.4.1 does on schema 25: the statements of v0.4.1 (read from its tag, not
+// T-1548 is what a binary of v0.4.1 does on schema 25 and on every later rolling one: the statements of v0.4.1 (read from its tag, not
 // from memory) create and suspend a tenant, write the platform's limits and the tenant's grants, and record a limit
 // event of level platform; every one succeeds, and the new tables follow what it wrote.
 func TestPreviousBinaryStatements(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	before := dbtest.New(t)
+	before.MigrateTo(t, 44) // the last schema that a binary of v0.4.1 runs on: 0045 does not roll
+	before.ActivateKEK(t, before.KEKVersion(t))
+	w := newWorldOn(t, before)
 	d := w.d
 	d.SeedProvider(t, "t1548")
 	model := d.SeedSelectedModel(t, "t1548", "m")

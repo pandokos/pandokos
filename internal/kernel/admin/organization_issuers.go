@@ -13,10 +13,7 @@ import (
 // accounts of the organization or of its tenants. A tenant reads them and maps identities onto its accounts; it
 // registers none.
 
-// organizationIssuerRow is an issuer as the statements return it; each returns the same columns.
-type organizationIssuerRow = queries.GetOrganizationIssuerRow
-
-func organizationIssuerValues(r organizationIssuerRow) issuerValues {
+func organizationIssuerValues(r queries.PandokosOrganizationIssuer) issuerValues {
 	return issuerValues{Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksURI: r.JwksUri,
 		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
 		RequireBinding: r.RequireCertificateBinding, Authorities: r.ClientCertificateAuthorities}
@@ -24,7 +21,7 @@ func organizationIssuerValues(r organizationIssuerRow) issuerValues {
 
 // organizationIssuerOut is the API form of an issuer; mappings is the number of mappings onto the organization's own
 // accounts, the tenants' are not its to count.
-func organizationIssuerOut(r organizationIssuerRow, mappings int64) adminapi.OrganizationIssuer {
+func organizationIssuerOut(r queries.PandokosOrganizationIssuer, mappings int64) adminapi.OrganizationIssuer {
 	return adminapi.OrganizationIssuer{
 		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksUri: r.JwksUri,
 		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
@@ -35,7 +32,7 @@ func organizationIssuerOut(r organizationIssuerRow, mappings int64) adminapi.Org
 }
 
 // organizationIssuersOut converts rows of one session, counting the mappings of each.
-func organizationIssuersOut(ctx context.Context, q *queries.Queries, rows []organizationIssuerRow) ([]adminapi.OrganizationIssuer, error) {
+func organizationIssuersOut(ctx context.Context, q *queries.Queries, rows []queries.PandokosOrganizationIssuer) ([]adminapi.OrganizationIssuer, error) {
 	out := make([]adminapi.OrganizationIssuer, len(rows))
 	if len(rows) == 0 {
 		return out, nil
@@ -59,7 +56,7 @@ func organizationIssuersOut(ctx context.Context, q *queries.Queries, rows []orga
 }
 
 // organizationIssuerByRef reads the issuer of the organization that a path or a body names, by ID or by name.
-func organizationIssuerByRef(ctx context.Context, q *queries.Queries, ref string) (organizationIssuerRow, error) {
+func organizationIssuerByRef(ctx context.Context, q *queries.Queries, ref string) (queries.PandokosOrganizationIssuer, error) {
 	if isUUID(ref) {
 		row, err := q.GetOrganizationIssuer(ctx, ref)
 		if err == nil || !IsNoRowsErr(err) {
@@ -68,9 +65,9 @@ func organizationIssuerByRef(ctx context.Context, q *queries.Queries, ref string
 	}
 	byName, err := q.GetOrganizationIssuerByName(ctx, ref)
 	if IsNoRowsErr(err) {
-		return organizationIssuerRow{}, ErrNotFound
+		return queries.PandokosOrganizationIssuer{}, ErrNotFound
 	}
-	return organizationIssuerRow(byName), err
+	return byName, err
 }
 
 // ListOrganizationIssuers lists the issuers of the organization of the caller.
@@ -97,11 +94,7 @@ func (s *server) ListOrganizationIssuers(ctx context.Context, in adminapi.ListOr
 			out.NextCursor = EncodeCursor(sortBy, rows[limit-1].Name, rows[limit-1].ID)
 			rows = rows[:limit]
 		}
-		items := make([]organizationIssuerRow, len(rows))
-		for i, r := range rows {
-			items[i] = organizationIssuerRow(r)
-		}
-		out.Items, err = organizationIssuersOut(ctx, q, items)
+		out.Items, err = organizationIssuersOut(ctx, q, rows)
 		return err
 	})
 	if err != nil {
@@ -130,7 +123,7 @@ func (s *server) CreateOrganizationIssuer(ctx context.Context, in adminapi.Creat
 		if err != nil {
 			return err
 		}
-		out = organizationIssuerOut(organizationIssuerRow(row), 0)
+		out = organizationIssuerOut(row, 0)
 		return audit.RecordOrganization(ctx, tx, p.OrganizationID, organizationEvent(ctx, "organization_issuer.create", "organization_issuer", row.ID, v.createDetail()))
 	})
 	if err != nil {
@@ -148,7 +141,7 @@ func (s *server) GetOrganizationIssuer(ctx context.Context, in adminapi.GetOrgan
 		if err != nil {
 			return err
 		}
-		rows, err := organizationIssuersOut(ctx, q, []organizationIssuerRow{row})
+		rows, err := organizationIssuersOut(ctx, q, []queries.PandokosOrganizationIssuer{row})
 		if err != nil {
 			return err
 		}
@@ -197,12 +190,12 @@ func (s *server) UpdateOrganizationIssuer(ctx context.Context, in adminapi.Updat
 			if err != nil {
 				return err
 			}
-			row = organizationIssuerRow(updated)
+			row = updated
 			if err := audit.RecordOrganization(ctx, tx, p.OrganizationID, organizationEvent(ctx, "organization_issuer.update", "organization_issuer", cur.ID, detail)); err != nil {
 				return err
 			}
 		}
-		rows, err := organizationIssuersOut(ctx, q, []organizationIssuerRow{row})
+		rows, err := organizationIssuersOut(ctx, q, []queries.PandokosOrganizationIssuer{row})
 		if err != nil {
 			return err
 		}

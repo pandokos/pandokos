@@ -44,7 +44,7 @@ func TestLimitIntegrityUpgrade(t *testing.T) {
 	}
 	time.Sleep(20 * time.Millisecond) // a migration that touched updated_at would show
 
-	d.Migrate(t)
+	d.MigrateTo(t, 44) // the last schema that holds the v0.4 rows of this test
 
 	t.Run("each surviving rule has its identifiers and its updated_at", func(t *testing.T) {
 		for _, r := range up.Rules {
@@ -215,7 +215,7 @@ func TestLimitIntegrityUpgrade(t *testing.T) {
 	})
 
 	t.Run("the migration applied twice is refused by the ledger", func(t *testing.T) {
-		res, err := store.Migrate(ctx, d.ConnOptions("owner"), embeddedMigrations(t), "test")
+		res, err := store.Migrate(ctx, d.ConnOptions("owner"), embeddedMigrations(t)[:44], "test")
 		if err != nil || len(res.Applied) != 0 {
 			t.Errorf("a second Migrate applied %d migrations (%v), want none", len(res.Applied), err)
 		}
@@ -233,7 +233,7 @@ func TestLimitIntegrityUpgrade(t *testing.T) {
 		e := dbtest.New(t)
 		e.MigrateTo(t, 10)
 		e.SeedTenantBare(t, "empty-upgrade")
-		e.Migrate(t)
+		e.MigrateTo(t, 44)
 		var n int
 		if err := e.Super(t).QueryRow(ctx, `SELECT count(*) FROM pandokos.audit_event WHERE actor_name = 'migration 0011'`).Scan(&n); err != nil || n != 0 {
 			t.Errorf("%d audit rows by the migration without rules (%v)", n, err)

@@ -22,14 +22,14 @@ func TestMigration0028(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 44 || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
+	if len(all) != 46 || all[45].Name != "removal_of_platform_limit_rules" || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
 		all[30].Name != "event_types" || all[31].Name != "renewing_credentials" ||
 		all[32].Name != "organization_secrets" || all[33].Name != "oauth_applications" || all[34].Name != "connection_lifecycle" ||
 		all[35].Name != "organization_tenants" || all[36].Name != "application_connections" ||
 		all[37].Name != "connection_call_methods" || all[38].Name != "role_names" || all[39].Name != "usage_protection" || all[40].Name != "pseudonymization" ||
-		all[41].Name != "pseudonymization_policies" || all[42].Name != "pseudonymization_gateway" || all[43].Name != "pseudonymization_export" {
+		all[41].Name != "pseudonymization_policies" || all[42].Name != "pseudonymization_gateway" || all[43].Name != "pseudonymization_export" || all[44].Name != "removal_of_v04_identity" {
 		last := all[len(all)-1]
-		t.Fatalf("%d migrations, the last is %s; want 44, ending with pseudonymization 0041 to 0044", len(all), last.ID())
+		t.Fatalf("%d migrations, the last is %s; want 46: pseudonymization 0041 to 0044, then the removals 0045 and 0046", len(all), last.ID())
 	}
 	for i, m := range all {
 		if m.Version != i+1 {
@@ -52,8 +52,8 @@ func TestMigration0028(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(withProbe) != 45 || withProbe[44].Name != "probe" {
-		t.Errorf("with the probe the list has %d migrations, want 45 ending with the probe", len(withProbe))
+	if len(withProbe) != 47 || withProbe[46].Name != "probe" {
+		t.Errorf("with the probe the list has %d migrations, want 47 ending with the probe", len(withProbe))
 	}
 
 	sum, err := os.ReadFile("migrations.sum")

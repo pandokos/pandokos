@@ -254,7 +254,7 @@ func TestLimitCanary(t *testing.T) {
 		t.Fatalf("exit code %d", code)
 	}
 	outputs := []response{{"stdout", p.stdout.String()}, {"stderr", p.stderr.String()}}
-	for _, table := range []string{"usage_record", "audit_event", "platform_audit_event", "limit_rule", "platform_limit_rule"} {
+	for _, table := range []string{"usage_record", "audit_event", "platform_audit_event", "limit_rule", "platform_organization_limit"} {
 		var dump string
 		if err := p.db.Super(t).QueryRow(t.Context(), "SELECT COALESCE(jsonb_agg(to_jsonb(t))::text, '') FROM pandokos."+table+" t").Scan(&dump); err != nil {
 			t.Fatal(err)
@@ -536,7 +536,7 @@ func TestQuotaCanary(t *testing.T) {
 		t.Error("the request log lines carry no limit_state")
 	}
 	outputs := []response{{"stdout", p.stdout.String()}, {"stderr", p.stderr.String()}}
-	for _, table := range []string{"usage_record", "audit_event", "platform_audit_event", "limit_rule", "platform_limit_rule", "limit_event"} {
+	for _, table := range []string{"usage_record", "audit_event", "platform_audit_event", "limit_rule", "platform_organization_limit", "limit_event"} {
 		var dump string
 		if err := p.db.Super(t).QueryRow(t.Context(), "SELECT COALESCE(jsonb_agg(to_jsonb(t))::text, '') FROM pandokos."+table+" t").Scan(&dump); err != nil {
 			t.Fatal(err)

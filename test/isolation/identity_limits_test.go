@@ -60,15 +60,12 @@ func TestLimitRulesNameIdentities(t *testing.T) {
 	}
 }
 
-// deferrableConstraints are the constraints of the schema that can be deferred, with their tables. The two kernel
-// functions that move rows between identity tables, platform_issuer_move and identity_convert (migration 0022), run
-// SET CONSTRAINTS ALL DEFERRED ... ALL IMMEDIATE: the pair acts on every deferrable constraint of the transaction
-// and leaves it in immediate mode, the kernel being unable to name the module's own. The three INITIALLY DEFERRED
-// ones below sit on tables that those functions do not write, and the delete side of limit_rule_subject_mapping_fkey
-// is the one the pair is meant for. Another deferrable constraint fails the test: revisit the two functions.
+// deferrableConstraints are the constraints of the schema that can be deferred, with their tables. SET CONSTRAINTS
+// ALL acts on every one of them, so a statement that uses it must be revisited when the list changes; no function of
+// the schema uses it now.
 var deferrableConstraints = []string{
 	"limit_rule_subject_mapping_fkey on pandokos.identity_mapping",
-	"limit_rule_subject_mapping_fkey on pandokos.subject_mapping",
+	"tenant_organization on pandokos.tenant",
 	"tenant_price_rate_shape on pandokos.tenant_price_rate",
 	"tenant_price_version_shape on pandokos.tenant_price_version",
 	"virtual_key_revoke_guard on pandokos.virtual_key",
@@ -104,8 +101,8 @@ SELECT g.tgname || ' on ' || g.tgrelid::regclass::text
 		t.Fatal(err)
 	}
 	if !slices.Equal(got, deferrableConstraints) {
-		t.Errorf("deferrable constraints %v, want %v: platform_issuer_move and identity_convert (migration 0022) use "+
-			"SET CONSTRAINTS ALL DEFERRED and ALL IMMEDIATE, which act on every deferrable constraint: revisit them",
+		t.Errorf("deferrable constraints %v, want %v: SET CONSTRAINTS ALL acts on every "+
+			"deferrable constraint: revisit the statements that use it",
 			got, deferrableConstraints)
 	}
 }
