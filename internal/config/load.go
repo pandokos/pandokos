@@ -101,6 +101,7 @@ func warnings(cfg *Config, env map[string]string, known map[string]bool, src Sou
 	ws := listenerAndURLWarnings(cfg)
 	ws = append(ws, authWarnings(cfg)...)
 	ws = append(ws, brokerWarnings(cfg)...)
+	ws = append(ws, forbiddenNetworkWarnings(cfg)...)
 	if src.Purpose == PurposeServe {
 		ws = append(ws, proxyEnvironmentWarnings(cfg, src.Environ)...)
 		ws = append(ws, otelEnvironmentWarnings(cfg, src.Environ)...)

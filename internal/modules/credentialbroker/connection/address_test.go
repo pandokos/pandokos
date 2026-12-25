@@ -50,6 +50,13 @@ func TestCheckAddress(t *testing.T) {
 		{"private, mapped in IPv6, inside", "https://[::ffff:10.1.2.3]", true, refused, ok},
 		{"private, mapped in IPv6, outside", "https://[::ffff:10.2.0.1]", true, refused, refused},
 		{"private, through NAT64, without the mark", "https://[64:ff9b::a01:203]", false, refused, refused},
+		// Link-local addresses and the platform address of Azure are forbidden, inside a listed network too.
+		{"link-local IPv4 private, inside", "https://169.254.1.1", true, refused, refused},
+		{"link-local IPv4 over http, private", "http://169.254.1.1", true, refused, refused},
+		{"link-local IPv6 private", "https://[fe80::1]", true, refused, refused},
+		{"link-local IPv6 with a zone, private", "https://[fe80::1%25eth0]", true, refused, refused},
+		{"link-local, through the local NAT64 prefix", "https://[64:ff9b:1::a9fe:101]", true, refused, refused},
+		{"the Azure platform address", "https://168.63.129.16", false, refused, refused},
 	}
 	for _, c := range cases {
 		for _, l := range []struct {

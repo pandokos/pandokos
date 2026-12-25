@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"io"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"reflect"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/egress"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
@@ -822,11 +824,39 @@ func validateUpstream(c *Config) []Problem {
 			ps = append(ps, Problem{key, "must not contain a fragment"})
 		case u.Path != "" && u.Path != "/":
 			ps = append(ps, Problem{key, "must not contain a path"})
+		case neverDialled(u.Hostname()):
+			ps = append(ps, Problem{key, "the address is one the egress guard never dials"})
 		default:
 			c.Upstream.Proxy.ParsedURL = u
 		}
 	}
 	return ps
+}
+
+// neverDialled says whether host is an address literal that the egress guard never dials. A name is
+// checked when it is resolved.
+func neverDialled(host string) bool {
+	a, err := netip.ParseAddr(host)
+	return err == nil && egress.Classify(a) == egress.AddrForbidden
+}
+
+// forbiddenNetworkWarnings names each listed network that reaches nothing, by its position in its list.
+func forbiddenNetworkWarnings(c *Config) []Warning {
+	var ws []Warning
+	for _, l := range []struct {
+		key      string
+		networks []netip.Prefix
+	}{
+		{"credential-broker.private_networks", c.CredentialBroker.PrivateNetworks},
+		{"pseudonymization.recognizer.local_networks", c.Pseudonymization.Recognizer.Networks},
+	} {
+		for i, p := range l.networks {
+			if egress.NeverDialled(p) {
+				ws = append(ws, Warning{Key: l.key, Message: "entry " + strconv.Itoa(i+1) + " is inside a range the egress guard never dials: it reaches nothing"})
+			}
+		}
+	}
+	return ws
 }
 
 // readCAFile reads at most maxCAFileBytes of a regular file.
