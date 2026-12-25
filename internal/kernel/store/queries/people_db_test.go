@@ -126,6 +126,13 @@ func peopleStatements(c context.Context, t *testing.T, d *dbtest.Database, admin
 		if acct, err := q.GetAccountForSignIn(c, username); err != nil || acct.PasswordHash != phc(3) {
 			t.Errorf("after the upgrade: %+v %v", acct, err)
 		}
+		mark("ExpirePendingPasswords")
+		if got, err := q.ExpirePendingPasswords(c, []string{u.ID, noRowsUser}); err != nil || !reflect.DeepEqual(got, []string{u.ID}) {
+			t.Errorf("ExpirePendingPasswords: %v %v", got, err)
+		}
+		if got, err := q.ExpirePendingPasswords(c, []string{u.ID}); err != nil || len(got) != 0 {
+			t.Errorf("ExpirePendingPasswords of a password that has expired: %v %v", got, err)
+		}
 		mark("ListUsers")
 		page, err := q.ListUsers(c, queries.ListUsersParams{Sort: "created_at", PageSize: 10, AfterID: "00000000-0000-7000-8000-000000000000"})
 		if err != nil || len(page) != 1 || page[0].ID != u.ID || page[0].Username != username {

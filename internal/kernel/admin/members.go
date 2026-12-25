@@ -213,6 +213,22 @@ func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput
 	return &adminapi.MemberCreated{Member: *m, InitialPassword: gen.Password.Reveal()}, nil
 }
 
+// expirePending expires the pending passwords of those of the users whose account gained something, with a row in the
+// tenant's log for each, in the transaction of the gain. The caller holds the locks of the users.
+func (s *server) expirePending(ctx context.Context, tx store.Tx, tid tenant.ID, cause string, userIDs ...string) error {
+	changed, err := s.accounts.InvalidatePending(ctx, tx, userIDs...)
+	if err != nil {
+		return err
+	}
+	p, st := PrincipalOf(ctx), stateOf(ctx)
+	for _, id := range changed {
+		if err := audit.RecordTenant(ctx, tx, tid, memberEvent(p, st.id, "user.password_invalidated", id, "", map[string]any{"cause": cause})); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // managerOf names who manages a user that the tenant does not.
 func managerOf(org bool) string {
 	if org {
@@ -265,6 +281,22 @@ func (s *server) UpdateMember(ctx context.Context, in adminapi.UpdateMemberInput
 			if err != nil {
 				return err
 			}
+			// The issue of a password locks the user and then reads what it holds: the change of the roles of a user
+			// that the tenant manages locks it too, and is checked against what it holds under the lock. The rows of
+			// the roles are locked before the user, as a change of a role locks the role and then its holders.
+			if cur.ManagingTenantID != nil {
+				if _, err := s.rolePermissions(ctx, q, cur.Roles); err != nil {
+					return err
+				}
+				if _, err := q.LockUser(ctx, cur.UserID); err != nil {
+					return err
+				}
+				if cur, err = q.GetMember(ctx, cur.UserID); IsNoRowsErr(err) {
+					return ErrNotFound
+				} else if err != nil {
+					return err
+				}
+			}
 			if err := s.guardAssignment(ctx, q, p, cur.Roles, b.Roles.Value, perms); err != nil {
 				return err
 			}
@@ -302,6 +334,11 @@ func (s *server) UpdateMember(ctx context.Context, in adminapi.UpdateMemberInput
 		want, have := sortedCopy(b.Roles.Value), sortedCopy(cur.Roles)
 		if SameStrings(want, have) {
 			return nil
+		}
+		if cur.ManagingTenantID != nil && len(difference(want, have)) > 0 {
+			if err := s.expirePending(ctx, tx, tid, "member.update", cur.UserID); err != nil {
+				return err
+			}
 		}
 		for _, r := range difference(want, have) {
 			if err := q.AddMembershipRole(ctx, queries.AddMembershipRoleParams{TenantID: tid.String(), UserID: cur.UserID, Role: r, Source: "manual"}); err != nil {

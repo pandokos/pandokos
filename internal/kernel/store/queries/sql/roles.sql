@@ -45,6 +45,14 @@ SELECT id, name, description, permissions, state
  WHERE name = sqlc.arg(name)::text
    FOR UPDATE;
 
+-- name: LockTenantRoleHolders :many
+-- A tenant's session, after LockTenantRole: the accounts of the tenant that hold the role, locked in the order of their
+-- identifiers, so that the issue of a password to one of them and a gain of the role wait for each other.
+SELECT u.id FROM pandokos.app_user u
+ WHERE u.tenant_id IS NOT NULL
+   AND u.id IN (SELECT r.user_id FROM pandokos.membership_role r WHERE r.role = sqlc.arg(role)::text)
+ ORDER BY u.id FOR UPDATE OF u;
+
 -- name: LockTenantRolesForAssignment :many
 SELECT name, permissions, state
   FROM pandokos.tenant_role

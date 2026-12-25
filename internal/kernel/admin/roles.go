@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // maxCustomRoles is the number of custom roles a tenant may define.
@@ -249,6 +250,11 @@ func (s *server) UpdateRole(ctx context.Context, in adminapi.UpdateRoleInput) (*
 			par.Permissions = perms
 			detail["permissions"] = map[string]any{"added": NonNil(difference(perms, cur.Permissions)), "removed": NonNil(difference(cur.Permissions, perms))}
 		}
+		if cur.State == "active" && b.Permissions.Set && len(difference(perms, cur.Permissions)) > 0 {
+			if err := s.expireHolders(ctx, tx, q, tid, cur.Name, "role.update"); err != nil {
+				return err
+			}
+		}
 		if len(detail) > 0 {
 			if _, err := q.UpdateTenantRole(ctx, par); err != nil {
 				return err
@@ -268,6 +274,16 @@ func (s *server) UpdateRole(ctx context.Context, in adminapi.UpdateRoleInput) (*
 		return nil, mapRoleConstraint(err)
 	}
 	return &out, nil
+}
+
+// expireHolders is expirePending for the accounts of the tenant that hold a custom role that is about to give more.
+// The caller holds the lock of the role, so that no holder is added meanwhile.
+func (s *server) expireHolders(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID, role, cause string) error {
+	holders, err := q.LockTenantRoleHolders(ctx, role)
+	if err != nil {
+		return err
+	}
+	return s.expirePending(ctx, tx, tid, cause, holders...)
 }
 
 // setRoleState sets the state of a custom role; a role in the state already is answered unchanged.
@@ -294,6 +310,11 @@ func (s *server) setRoleState(ctx context.Context, tenantText, name, reason, to,
 			return err
 		}
 		if cur.State != to {
+			if to == "active" {
+				if err := s.expireHolders(ctx, tx, q, tid, cur.Name, "role.activate"); err != nil {
+					return err
+				}
+			}
 			if _, err := q.SetTenantRoleState(ctx, queries.SetTenantRoleStateParams{ID: cur.ID, State: to}); err != nil {
 				return err
 			}
