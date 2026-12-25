@@ -28,6 +28,7 @@ var experiments = []struct {
 	{"far-key-service", farKeyService},
 	{"cold-start", coldStart},
 	{"certificate-binding", certificateBinding},
+	{"counter-load", counterLoad},
 }
 
 var reportsMu sync.Mutex
