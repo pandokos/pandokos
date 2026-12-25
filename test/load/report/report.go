@@ -19,6 +19,9 @@ type MachineLoad struct {
 	Start         float64 `json:"load_at_start"` // load of the last minute
 	Max           float64 `json:"load_highest"`
 	StolenPercent float64 `json:"stolen_cpu_percent"`
+	// BusyBefore is the number of CPUs at work just before the run, measured by whoever started it, for a run that
+	// follows others: the load of the last minute still holds what the runs before it did.
+	BusyBefore *float64 `json:"busy_cpus_before,omitempty"`
 }
 
 // Counts are the calls (or streams) of a run.
@@ -42,6 +45,7 @@ type Report struct {
 	Machine  Machine           `json:"machine"`
 	Pinned   bool              `json:"pinned"`
 	Forced   bool              `json:"forced"`
+	Short    bool              `json:"short"` // a short form that proves the experiment runs; not a figure
 	Load     MachineLoad       `json:"load"`
 	Versions map[string]string `json:"versions"`
 	Config   map[string]string `json:"configuration"` // what is not the default
@@ -175,6 +179,9 @@ func Print(w io.Writer, reports []*Report) (Errors, error) {
 		line := fmt.Sprintf("- %s, %d CPUs, %.1f GiB, kernel %s%s; %s; commit %s%s", r.Machine.CPUModel, r.Machine.CPUs,
 			float64(r.Machine.MemoryBytes)/(1<<30), r.Machine.Kernel, pick(r.Machine.Virtualised, ", virtualised", ""),
 			pick(r.Pinned, "CPUs pinned", "nothing was pinned"), r.Commit, pick(r.Clean, "", " (tree not clean)"))
+		if r.Short {
+			line += "; short: not a figure"
+		}
 		if r.Forced {
 			line += "; FORCED on a machine at work: these figures count for nothing"
 		}
@@ -231,14 +238,14 @@ func Print(w io.Writer, reports []*Report) (Errors, error) {
 		}
 		fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %d | %d |\n", g.name, c.Sent, c.Measured, c.Failed, c.LateStarts, c.Events, c.PeakOpen)
 	}
-	b.WriteString("\n| Experiment | Variant | Load | Process | CPU s | CPU s per 1000 sent | Peak RSS MiB | RSS growth MiB | Sockets |\n|---|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("\n| Experiment | Variant | Load | Process | CPU s | CPU s per 1000 sent | Peak RSS MiB | RSS growth MiB | RSS growth KiB per stream | High water RSS MiB | Sockets |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, g := range all {
 		var names []string
 		var sent int64
 		type used struct {
-			cpu          float64
-			peak, growth int64
-			sockets      int
+			cpu                float64
+			peak, growth, high int64
+			sockets            int
 		}
 		sum := map[string]*used{}
 		for _, r := range g.runs {
@@ -251,7 +258,7 @@ func Print(w io.Writer, reports []*Report) (Errors, error) {
 					names = append(names, p.Name)
 				}
 				u.cpu += p.CPUSeconds
-				u.peak, u.sockets = max(u.peak, p.PeakBytes), max(u.sockets, p.Sockets)
+				u.peak, u.high, u.sockets = max(u.peak, p.PeakBytes), max(u.high, p.HighBytes), max(u.sockets, p.Sockets)
 				u.growth = max(u.growth, p.PeakBytes-p.StartBytes)
 			}
 		}
@@ -261,8 +268,13 @@ func Print(w io.Writer, reports []*Report) (Errors, error) {
 			if sent > 0 {
 				per = 1000 * u.cpu / float64(sent)
 			}
-			fmt.Fprintf(&b, "| %s | %s | %.2f | %.3f | %.1f | %.1f | %d |\n", g.name, name, u.cpu, per,
-				float64(u.peak)/(1<<20), float64(u.growth)/(1<<20), u.sockets)
+			// The growth of one run over the streams it held: the runs of a setup open the same number.
+			perStream := "-"
+			if n := g.runs[0].Streams; n > 0 {
+				perStream = fmt.Sprintf("%.1f", float64(u.growth)/(1<<10)/float64(n))
+			}
+			fmt.Fprintf(&b, "| %s | %s | %.2f | %.3f | %.1f | %.1f | %s | %.1f | %d |\n", g.name, name, u.cpu, per,
+				float64(u.peak)/(1<<20), float64(u.growth)/(1<<20), perStream, float64(u.high)/(1<<20), u.sockets)
 		}
 	}
 	if e.Failed > 0 {

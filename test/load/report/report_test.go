@@ -110,3 +110,18 @@ func TestWatchThisProcess(t *testing.T) {
 		t.Errorf("%+v", m)
 	}
 }
+
+func TestAShortRunAndTheMemoryOfAStream(t *testing.T) {
+	r := run(time.Millisecond, nil)
+	r.Mode, r.Streams, r.Short = "streams", 100, true
+	var out strings.Builder
+	if _, err := Print(&out, []*Report{r}); err != nil {
+		t.Fatal(err)
+	}
+	// 2 MiB of growth over 100 streams.
+	for _, want := range []string{"short: not a figure", "RSS growth KiB per stream", "| 20.5 |"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in\n%s", want, out.String())
+		}
+	}
+}

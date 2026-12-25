@@ -76,7 +76,7 @@ const QuietLoad = 0.5
 // CheckQuiet refuses a machine at work, unless force is set (and then the report says so).
 func CheckQuiet(load float64, force bool) error {
 	if load > QuietLoad && !force {
-		return fmt.Errorf("the load of the last minute is %.2f, over %.1f: the machine is at work and nothing was run (FORCE=1 runs anyway and the report says so)", load, QuietLoad)
+		return fmt.Errorf("the load is %.2f, over %.1f: the machine is at work and nothing was run (FORCE=1 runs anyway and the report says so)", load, QuietLoad)
 	}
 	return nil
 }

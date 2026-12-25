@@ -118,6 +118,8 @@ func driveRun(ctx context.Context, args []string, out io.Writer) error {
 	variant := f.String("variant", "through", "direct, through, or a setup of the experiment")
 	dir := f.String("out", "local/load", "directory of the reports")
 	seed := f.Uint64("seed", 1, "seed of the arrivals")
+	short := f.Bool("short", false, "a short form that proves the run works: the report says that it is not a figure")
+	busy := f.Float64("busy-before", -1, "CPUs at work just before this run, measured by who started it: checked in place of the load of the last minute, which still holds the runs before")
 	rate := f.Float64("rate", 100, "calls a second (calls)")
 	duration := f.Duration("duration", 30*time.Second, "measured time (calls)")
 	warmup := f.Duration("warmup", 10*time.Second, "time before it at a tenth of the rate (calls)")
@@ -167,18 +169,25 @@ func driveRun(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := report.CheckQuiet(load, force); err != nil {
+	atWork := load
+	if *busy >= 0 {
+		atWork = *busy
+	}
+	if err := report.CheckQuiet(atWork, force); err != nil {
 		return err
 	}
 
 	r := &report.Report{Experiment: *experiment, Variant: *variant, Started: time.Now().UTC().Format(time.RFC3339),
-		Machine: report.ReadMachine(), Forced: force, Versions: versions, Config: config, Mode: mode, Expected: expected}
+		Machine: report.ReadMachine(), Forced: force, Short: *short, Versions: versions, Config: config, Mode: mode, Expected: expected}
 	r.Commit, r.Clean = commit(ctx)
 	stop := report.Watch(watched)
 	switch mode {
 	case "calls":
 		res, err := drive.Calls(ctx, drive.CallsOptions{Callers: callers, Rate: *rate, Duration: *duration, Warmup: *warmup, Seed: *seed, Timeout: *timeout})
 		r.Processes, r.Load = stop()
+		if *busy >= 0 {
+			r.Load.BusyBefore = busy
+		}
 		if err != nil {
 			return err
 		}
@@ -190,6 +199,9 @@ func driveRun(ctx context.Context, args []string, out io.Writer) error {
 	case "streams":
 		res, err := drive.Streams(ctx, drive.StreamsOptions{Callers: callers, Streams: *streams, Ramp: *ramp, Plateau: *plateau, Seed: *seed, Timeout: *timeout, SameHost: sameHost})
 		r.Processes, r.Load = stop()
+		if *busy >= 0 {
+			r.Load.BusyBefore = busy
+		}
 		if err != nil {
 			return err
 		}

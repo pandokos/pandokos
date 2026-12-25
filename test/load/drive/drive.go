@@ -6,6 +6,7 @@ package drive
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,8 +28,12 @@ import (
 // printed and never in a report.
 type Caller struct {
 	URL     string            `json:"url"`
+	Method  string            `json:"method,omitempty"` // POST when empty
 	Headers map[string]string `json:"headers"`
 	Body    string            `json:"body"`
+	// Untimed is a call that the mock does not answer, so its answer does not say how long it was kept: its waiting
+	// is the whole time (calls only).
+	Untimed bool `json:"untimed,omitempty"`
 }
 
 // ReadTargets reads the callers from a file: a JSON array of Caller. An error never quotes the content.
@@ -151,7 +156,7 @@ const (
 
 // send makes the call; the failure is "" for a 200.
 func send(ctx context.Context, client *http.Client, c Caller) (*http.Response, string) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL, strings.NewReader(c.Body))
+	req, err := http.NewRequestWithContext(ctx, cmp.Or(c.Method, http.MethodPost), c.URL, strings.NewReader(c.Body))
 	if err != nil {
 		return nil, failConnection
 	}
