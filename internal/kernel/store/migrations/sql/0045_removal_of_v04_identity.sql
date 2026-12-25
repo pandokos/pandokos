@@ -142,6 +142,8 @@ ALTER TABLE pandokos.issuer_directory ADD CONSTRAINT issuer_directory_scope_vali
 DROP POLICY platform_audit_event_identity_insert ON pandokos.platform_audit_event;
 CREATE POLICY platform_audit_event_identity_insert ON pandokos.platform_audit_event FOR INSERT TO pandokos_owner
     WITH CHECK (action = 'auth.failure');
+ALTER POLICY platform_audit_event_organization_insert ON pandokos.platform_audit_event
+    WITH CHECK (action IN ('organization.delete_complete', 'organization_kek.retire', 'upgrade.complete'));
 
 -- 7. The functions that named what went, created again. Each keeps its language, rights, search_path and grants.
 CREATE OR REPLACE FUNCTION pandokos.issuer_directory_sync() RETURNS trigger

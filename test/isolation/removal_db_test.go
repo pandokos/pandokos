@@ -72,6 +72,9 @@ func TestOwnerHasNoAccessToWhatWentAway(t *testing.T) {
 		if _, _, err := attempt(t, super, scope, audit, "identity.convert"); sqlstate(err) != insufficientPrivilege {
 			t.Errorf("the owner records identity.convert: %v, want SQLSTATE %s", err, insufficientPrivilege)
 		}
+		if _, _, err := attempt(t, super, scope, audit, "organization.adopt"); sqlstate(err) != insufficientPrivilege {
+			t.Errorf("the owner records organization.adopt: %v, want SQLSTATE %s", err, insufficientPrivilege)
+		}
 		if _, _, err := attempt(t, super, scope, audit, "auth.failure"); err != nil {
 			t.Errorf("the owner records auth.failure: %v", err)
 		}

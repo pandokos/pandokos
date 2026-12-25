@@ -3355,8 +3355,7 @@ paths:
       summary: Issue a platform key
       description: >-
         The key is returned once and is stored only as a hash. It acts with the roles of its service account. Without
-        service_account a service account named key-<key id> is created with the role platform-admin, or with
-        platform-auditor when role (deprecated) names it. Refused with escalation_refused when it would give or take a permission the caller does not hold.
+        service_account a service account named key-<key id> is created with the role platform-admin. Refused with escalation_refused when it would give or take a permission the caller does not hold.
       x-pandokos-permission: platform_key:write
       requestBody:
         required: true

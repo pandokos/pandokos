@@ -387,6 +387,9 @@ ALTER TABLE pandokos.issuer_directory ADD CONSTRAINT issuer_directory_scope_vali
 DROP POLICY platform_audit_event_identity_insert ON pandokos.platform_audit_event;
 CREATE POLICY platform_audit_event_identity_insert ON pandokos.platform_audit_event FOR INSERT TO pandokos_owner
     WITH CHECK (action = 'auth.failure');
+-- Added in review: no function writes organization.adopt any more.
+ALTER POLICY platform_audit_event_organization_insert ON pandokos.platform_audit_event
+    WITH CHECK (action IN ('organization.delete_complete', 'organization_kek.retire', 'upgrade.complete'));
 ```
 
 **Step 7, functions re-created** (each keeps its language, `SECURITY DEFINER` or not, `search_path`, owner and
@@ -685,6 +688,7 @@ Policies, before and after (catalog of schema 44 against the prototype):
 | `platform_key` | `platform_key_identity_select`, `_update` (owner, all rows) | **dropped**. Only `platform_key_account_sync` and `platform_keys_adopt` used them; both go |
 | `platform_issuer` | `platform_issuer_identity` (owner, `ALL`) | **replaced** by `platform_issuer_owner_read` (owner, `SELECT`): `record_organization_token_failure` reads the table to tell a platform issuer; nothing writes it as owner any more |
 | `platform_audit_event` | `platform_audit_event_identity_insert` | **narrowed** from five actions to `auth.failure` |
+| `platform_audit_event` | `platform_audit_event_organization_insert` | **narrowed**: without `organization.adopt` |
 | `organization_issuer` | `organization_isolation`, `organization_issuer_mirror` | the first loses `AND legacy_source IS NULL` in `WITH CHECK`; the restrictive one goes. The rows they protected (mirrors) no longer exist |
 | `identity_mapping` | `identity_mapping_tenant`, `identity_mapping_mirror` | the same for `legacy` |
 | `subject_mapping`, `trusted_issuer`, `platform_issuer_tenant`, `platform_limit_rule`, `governance_state` | all (18 policies) | gone with the tables |
