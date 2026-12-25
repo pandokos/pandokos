@@ -113,6 +113,9 @@ func oneCall(ctx context.Context, o CallsOptions, c Caller, due time.Time) (time
 	if err != nil {
 		return 0, transport(err, failCut)
 	}
+	if c.Untimed {
+		return ended.Sub(due), ""
+	}
 	kept, ok := number(body.Bytes(), "kept=")
 	if !ok {
 		return 0, failNoTiming

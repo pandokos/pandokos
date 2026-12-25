@@ -165,3 +165,22 @@ func TestTargets(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestACallTheMockDoesNotAnswerIsTimedWhole(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	r, err := Calls(t.Context(), CallsOptions{Callers: []Caller{{URL: srv.URL, Method: http.MethodGet, Untimed: true}}, Rate: 50, Duration: time.Second, Seed: 1})
+	if err != nil || r.Failed != 0 || r.Waiting.Count() == 0 {
+		t.Fatalf("%v %+v", err, r)
+	}
+	if p50 := r.Waiting.Quantile(0.5); p50 < 20*time.Millisecond {
+		t.Errorf("p50 %v", p50)
+	}
+}

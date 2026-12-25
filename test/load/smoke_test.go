@@ -198,7 +198,7 @@ func TestLoadSmoke(t *testing.T) {
 		}
 		for _, m := range []string{"experiment", "variant", "commit", "clean_tree", "started", "machine", "pinned", "forced", "load",
 			"versions", "configuration", "mode", "rate", "streams", "durations_seconds", "calls", "histograms", "failures",
-			"expected_failures", "processes"} {
+			"expected_failures", "processes", "short"} {
 			if _, ok := members[m]; !ok {
 				t.Errorf("%s: no member %s", filepath.Base(file), m)
 			}
