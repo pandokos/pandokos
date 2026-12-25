@@ -94,6 +94,7 @@ const (
 
 	Cmd5a = `pandokos tenant deletion list --state completed -o json`
 	Cmd5b = `pandokos platform-event export --type io.pandokos.tenant.deleted.v1`
+	Cmd5f = `psql -U postgres -d <database> -f deploy/postgres/advance-event-sequences.sql`
 
 	Cmd63  = `psql -U postgres -d <database> -v kek_version=<version> -f deploy/postgres/recover-lost-kek.sql`
 	Cmd63s = `psql -U postgres -d <database> -v kek_version=<transit-version> -f deploy/postgres/recover-lost-kek.sql`

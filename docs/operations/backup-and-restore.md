@@ -180,7 +180,8 @@ An answer of `0` means the generation did not exist (the store was empty or rest
 do.
 
 <a id="step-4-5"></a>
-**4.5 Start.**
+**4.5 Start.** First run the script for the event sequences, [step 5.f](#step-5-f): it belongs before the first
+`serve`.
 
 ```sh
 pandokos serve
@@ -272,15 +273,38 @@ revoked after the backup answers `200` again until you revoke it again.
 repeat.
 
 <a id="step-5-f"></a>
-**5.f The events after the backup are lost, and the log is reissued.** The restored log of a tenant is behind
-the log as it was when the installation was lost, and new events take sequence numbers that were already
-issued, with new identifiers. A destination's cursor is the backup's: the events between it and the backup are
-delivered again, with identifiers the receiver has already seen (delivery is at least once; the receiver keeps
-each identifier once, [events guide](events.md)). A system that pulls with `event export --after N` and kept a
-cursor past the restored head is answered with `200` and no events, not an error: **reset its cursor to the
-restored head**, or it misses the events that reuse the numbers it already passed. The ledger is the record, and
-the usage export reads it. Destinations are in the backup, with their sealed secrets: a restore needs the key
-of the version that sealed them, like any credential.
+**5.f The events after the backup are lost: move the sequences before `serve`.** The restored log of a tenant,
+of an organization and of the platform is behind the log as it was when the installation was lost, so new events
+would take sequence numbers that were already issued. Run this as a superuser in the Pandokos database, after
+steps 4.1 to 4.4a and **before** step 4.5:
+
+```sh
+psql -U postgres -d <database> -f deploy/postgres/advance-event-sequences.sql
+```
+
+In one transaction it adds 1,000,000,000 to the last sequence number of every stream, and makes the stream,
+starting there, of a tenant or organization that has none in the backup (not of a deleted one, nor of a tenant
+being deleted). Nothing has to be kept outside the database. Give another number with `-v advance=<n>` (at least
+1) if the installation may have recorded more events than that in one stream between the backup and its loss. It
+prints how many streams of each kind it advanced and made. A second run does no harm.
+
+What a consumer sees afterwards:
+
+- A system that pulls with `event export --after N` and kept a cursor past the restored head sees a jump in the
+  numbers, then the new events: it misses none of them and has nothing to reset.
+- A destination's cursor is the backup's and is not moved: the events between it and the backup are delivered
+  again, with identifiers the receiver has already seen (delivery is at least once; the receiver keeps each
+  identifier once, [events guide](events.md)). Then the new events arrive.
+- The events recorded after the backup are lost. The ledger is the record, and the usage export reads it.
+
+**If you do not run it**, new events take sequence numbers that were already issued, with new identifiers, and a
+system that pulls with a cursor past the restored head is answered with `200` and no events, not an error: **reset
+its cursor to the restored head**, or it misses the events that reuse the numbers it already passed. If `serve`
+has already started, run the script all the same, and reset those cursors to the restored head: the events
+recorded before the script have reused numbers.
+
+Destinations are in the backup, with their sealed secrets: a restore needs the key of the version that sealed
+them, like any credential.
 
 <a id="step-5-g"></a>
 **5.g The credentials of connections are those of the backup.** A credential replaced after the backup is the old one

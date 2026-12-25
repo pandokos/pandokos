@@ -340,11 +340,14 @@ pandokos organization events export --organization acme-corp --after 0 --limit 5
 ## After a restore, and after a lost key
 
 A restore ([backup and restore guide](backup-and-restore.md), step 5.f) takes a tenant's log back to the backup:
-the events recorded after it are gone, and new events take sequence numbers that were already issued, with new
-identifiers. A destination's cursor is the backup's, so the events between the cursor and the backup are
-delivered again with identifiers the receiver has already seen: keep each identifier once, as the example
-receiver does. A system that pulls with `event export --after N` and kept a cursor past the restored head is
-answered `200` with no events; reset its cursor to the restored head.
+the events recorded after it are gone. Before `serve` starts, run `deploy/postgres/advance-event-sequences.sql`:
+it adds a large number to the last sequence of every stream, so that new events have numbers that were never
+issued. A system that pulls with `event export --after N` and kept a cursor past the restored head then sees a
+jump in the numbers and the new events. A destination's cursor is the backup's and is not moved, so the events
+between the cursor and the backup are delivered again with identifiers the receiver has already seen: keep each
+identifier once, as the example receiver does. Without the script new events take sequence numbers that were
+already issued, with new identifiers, and such a puller is answered `200` with no events: reset its cursor to the
+restored head.
 
 When the key-encryption key is lost, the signing secrets sealed under it cannot be opened. The recovery script
 (`deploy/postgres/recover-lost-kek.sql`) **disables** such a destination, keeping its URL, types and cursor, and
