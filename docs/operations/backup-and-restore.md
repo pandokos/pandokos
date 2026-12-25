@@ -181,8 +181,10 @@ prefix is `limits.store.valkey.key_prefix` (`pandokos` by default), and the user
 valkey-cli --tls --cacert <CA file> -h <host> -p <port> --user <user> DEL <prefix>:1:gen
 ```
 
-An answer of `0` means the generation did not exist (the store was empty or restarted: nothing to do). With `limits.store.kind: memory` there is nothing to
-do.
+An answer of `0` means the generation did not exist: the store was empty or restarted, or no instance has run for
+15 s (the instances keep the generation alive, and it expires without them). There is nothing to do: without a
+generation the instances load their counters from the ledger again. With `limits.store.kind: memory` there is nothing
+to do.
 
 <a id="step-4-5"></a>
 **4.5 Start.** First run the script for the event sequences, [step 5.f](#step-5-f): it belongs before the first
