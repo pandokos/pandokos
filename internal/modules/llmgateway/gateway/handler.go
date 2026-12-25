@@ -380,8 +380,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrProviderUnavailable):
 		h.fail(st, family.CodeEndpointNotSupported)
 		return
-	case err != nil || target.BaseURL == nil:
+	case err != nil:
 		h.retryLater(st)
+		return
+	case target.BaseURL == nil: // a stored endpoint without a usable URL: waiting does not help
+		h.unavailable(st)
 		return
 	}
 	st.target, st.resolved = target, true
