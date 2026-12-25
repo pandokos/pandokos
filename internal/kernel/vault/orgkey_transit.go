@@ -14,6 +14,7 @@ import (
 // The actions of the platform's log for the transit key of an organization.
 const (
 	actionTransitCreate  = "organization_kek.transit_create"
+	actionTransitAdopt   = "organization_kek.transit_adopt" // the service had the key before this installation recorded it
 	actionTransitDestroy = "organization_kek.transit_destroy"
 )
 
@@ -49,7 +50,8 @@ func (r *Router) unwrapNamed(ctx context.Context, name string, wrapped, aad []by
 }
 
 // wrapOrganizationKey wraps an organization key as the setting says. With a service it makes the transit key of the
-// organization when the service has none (recording it, and auditing it, in tx), wraps with it and returns the
+// organization when the service has none, records the key and audits it in tx the first time (as created, or as
+// adopted when the service had it already), wraps with it and returns the
 // installation's active version as the label: kek_version keeps naming the generation the row was last wrapped in.
 // The key is made in the service before the row is committed: a row that fails to commit leaves a key that the next
 // call finds. tx is a platform transaction.
@@ -71,14 +73,22 @@ func (k *Keyring) wrapOrganizationKey(ctx context.Context, tx store.Tx, org orga
 	default:
 		return "", nil, err
 	}
-	if _, err := k.orgKeys.EnsureKey(ctx, name); err != nil {
+	unrecorded := errors.Is(err, store.ErrNoRows)
+	created, err := k.orgKeys.EnsureKey(ctx, name)
+	if err != nil {
 		return "", nil, err
 	}
-	if errors.Is(err, store.ErrNoRows) {
+	if unrecorded {
+		action := actionTransitCreate
+		if !created {
+			// The only trace that another installation may use the same key.
+			action = actionTransitAdopt
+			k.log.Warn("organization transit key adopted")
+		}
 		if err := q.CreateOrganizationTransitKey(ctx, queries.CreateOrganizationTransitKeyParams{Organization: org.String(), Name: name}); err != nil {
 			return "", nil, err
 		}
-		if err := recordTransitAudit(ctx, q, actionTransitCreate, org); err != nil {
+		if err := recordTransitAudit(ctx, q, action, org); err != nil {
 			return "", nil, err
 		}
 	}

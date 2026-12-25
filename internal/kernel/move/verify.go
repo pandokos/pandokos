@@ -451,7 +451,7 @@ func lostReceipt(ctx context.Context, tx pgx.Tx, o VerifyOptions, m *Manifest, o
 		r.AuditHead.AnchorSeq = *anchor
 	}
 	r.ImportedAt = r.ImportedAt.UTC().Truncate(time.Second)
-	r.Destination = ReceiptCell{CellName: cell, PandokosVersion: o.Version}
+	r.Destination = ReceiptCell{CellName: cell, PandokosVersion: o.Version, TransitKey: receiptTransitKey(o.Config, org)}
 	counts := &tableCounts{}
 	for _, t := range OrganizationInventory(o.Parts) {
 		if f, ok := fileOf(m.Organization.Files, t.Name); ok && (t.Class == ClassRecord || t.Class == ClassState) {

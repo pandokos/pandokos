@@ -91,9 +91,14 @@ func checkOrganizationPrefix(o TransitOptions) error {
 	return nil
 }
 
+// OrganizationKeyName is the name of the transit key of an organization under a prefix. It needs no service.
+func OrganizationKeyName(prefix string, org organization.ID) string {
+	return prefix + org.String()
+}
+
 // KeyName returns the prefix and the canonical ID.
 func (s orgKeys) KeyName(org organization.ID) string {
-	return s.p.opts.OrganizationKeyPrefix + org.String()
+	return OrganizationKeyName(s.p.opts.OrganizationKeyPrefix, org)
 }
 
 // namedPath is the path under /v1/ of an operation on a named key.

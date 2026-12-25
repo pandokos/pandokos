@@ -38,6 +38,9 @@ func TestReleaseDestroysTheTransitKey(t *testing.T) {
 	src.withOrganizationKeys(t, target)
 	dst := newTransitCell(t, target, false)
 	dst.w.DB.CompleteUpgrade(t)
+	// The destination names the organization's key otherwise: with the source's prefix the release with the flag is
+	// refused.
+	dst.env = append(dst.env, "PANDOKOS_VAULT_KEK_TRANSIT_ORGANIZATION_KEYS_PREFIX=other-org-")
 
 	for _, destroy := range []bool{false, true} {
 		name := "without the flag"
@@ -64,7 +67,7 @@ func TestReleaseDestroysTheTransitKey(t *testing.T) {
 			if _, err := move.Rewrap(ctx, move.RewrapOptions{Parts: parts, From: src.config(t), To: dst.config(t), FromCell: "source", ToCell: "destination", BundleDir: dir, ManifestSHA256: manifestDigest(t, dir)}); err != nil {
 				t.Fatalf("rewrap: %v", err)
 			}
-			if _, err := move.Import(ctx, move.ImportOptions{Parts: parts, Target: dstTarget, BundleDir: dir, ManifestSHA256: manifestDigest(t, dir), Version: "test"}); err != nil {
+			if _, err := move.Import(ctx, move.ImportOptions{Parts: parts, Target: dstTarget, BundleDir: dir, ManifestSHA256: manifestDigest(t, dir), Version: "test", Config: dst.config(t)}); err != nil {
 				t.Fatalf("import: %v", err)
 			}
 			rep, err := move.Release(ctx, move.ReleaseOptions{Parts: parts, Target: srcTarget, BundleDir: dir, Confirm: orgName, Config: src.config(t), DestroyTransitKey: destroy})

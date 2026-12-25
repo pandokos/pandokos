@@ -167,7 +167,7 @@ func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.W
 		case "export":
 			report, err = move.Export(ctx, move.ExportOptions{Parts: parts, Target: target, Organization: id, OutDir: f.out, Version: buildinfo.Version})
 		case "import":
-			opts := move.ImportOptions{Parts: parts, Target: target, BundleDir: f.bundle, ManifestSHA256: f.digest, Version: buildinfo.Version}
+			opts := move.ImportOptions{Parts: parts, Target: target, BundleDir: f.bundle, ManifestSHA256: f.digest, Version: buildinfo.Version, Config: cfg}
 			provider, closeProvider, perr := move.Providers(ctx, cfg)
 			if perr != nil {
 				fmt.Fprintf(stderr, "pandokos: organization-move import: %v\n", perr)
@@ -177,7 +177,7 @@ func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.W
 			opts.Provider = provider
 			report, err = move.Import(ctx, opts)
 		case "verify":
-			report, err = move.Verify(ctx, move.VerifyOptions{Parts: parts, Target: target, BundleDir: f.bundle, Version: buildinfo.Version})
+			report, err = move.Verify(ctx, move.VerifyOptions{Parts: parts, Target: target, BundleDir: f.bundle, Version: buildinfo.Version, Config: cfg})
 		case "release":
 			report, err = move.Release(ctx, move.ReleaseOptions{Parts: parts, Target: target, BundleDir: f.bundle, Confirm: f.confirm, DiscardPlatformEvents: f.discard,
 				DestroyTransitKey: f.destroyKey, Config: cfg})
