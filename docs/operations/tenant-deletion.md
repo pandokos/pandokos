@@ -166,6 +166,13 @@ pandokos tenant deletion verify acme
 deletion of 8a1f… verified: record at seq 412, 912 audit rows kept, head 5c0e…
 ```
 
+**Time.** `tenant deletion audit-export`, and `tenant deletion verify` when it reads the two logs, have no total
+time at the client; they give up when the server sends nothing for 90 seconds (the server's own limit is 15 minutes).
+A stream that stalls or is cut ends with exit 1: `audit-export` says `error: the export is incomplete: CAUSE; FILE was
+not written` (`FILE.partial` is removed) or `…; standard output holds a part of it`, and `verify` says
+`error: the export is incomplete: CAUSE` and nothing is verified. `CAUSE` is `the server sent nothing for 1m30s`,
+`the server closed the stream before its end`, or what the connection reported.
+
 It needs `tenant:read` and `platform_audit:read`. It reads the deletion (it must be `completed`), reads the
 platform's row and checks that its `seq` is `completion_seq` and that its detail equals the deletion's
 fields, verifies the platform's chain up to its head as `platform-audit verify` does, and verifies the kept
