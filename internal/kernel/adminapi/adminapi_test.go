@@ -563,10 +563,6 @@ func (f *fake) GetTokenIssuer(_ context.Context, in adminapi.GetTokenIssuerInput
 	f.rec("getTokenIssuer", in)
 	return &adminapi.TokenIssuer{}, nil
 }
-func (f *fake) ListTenantPlatformIssuers(_ context.Context, in adminapi.ListTenantPlatformIssuersInput) (*adminapi.TenantPlatformIssuerList, error) {
-	f.rec("listTenantPlatformIssuers", in)
-	return &adminapi.TenantPlatformIssuerList{}, nil
-}
 func (f *fake) ListSubjectMappings(_ context.Context, in adminapi.ListSubjectMappingsInput) (*adminapi.SubjectMappingList, error) {
 	f.rec("listSubjectMappings", in)
 	return &adminapi.SubjectMappingList{}, nil
@@ -602,14 +598,6 @@ func (f *fake) UpdatePlatformIssuer(_ context.Context, in adminapi.UpdatePlatfor
 func (f *fake) DeletePlatformIssuer(_ context.Context, in adminapi.DeletePlatformIssuerInput) (*adminapi.PlatformIssuer, error) {
 	f.rec("deletePlatformIssuer", in)
 	return &adminapi.PlatformIssuer{}, nil
-}
-func (f *fake) ListPlatformIssuerTenants(_ context.Context, in adminapi.ListPlatformIssuerTenantsInput) (*adminapi.PlatformIssuerTenantList, error) {
-	f.rec("listPlatformIssuerTenants", in)
-	return &adminapi.PlatformIssuerTenantList{}, nil
-}
-func (f *fake) DeletePlatformIssuerTenant(_ context.Context, in adminapi.DeletePlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
-	f.rec("deletePlatformIssuerTenant", in)
-	return &adminapi.PlatformIssuerTenant{}, nil
 }
 
 // The limit operations of sprint 5.2.
@@ -1096,16 +1084,6 @@ func (f *fake) GetPlatformSubjectMapping(_ context.Context, in adminapi.GetPlatf
 func (f *fake) DeletePlatformSubjectMapping(_ context.Context, in adminapi.DeletePlatformSubjectMappingInput) (*adminapi.NoContent, error) {
 	f.rec("deletePlatformSubjectMapping", in)
 	return &adminapi.NoContent{}, nil
-}
-
-func (f *fake) ConvertPlatformIssuer(_ context.Context, in adminapi.ConvertPlatformIssuerInput) (*adminapi.PlatformIssuerConversion, error) {
-	f.rec("convertPlatformIssuer", in)
-	return &adminapi.PlatformIssuerConversion{}, nil
-}
-
-func (f *fake) ListLegacyIdentities(_ context.Context, in adminapi.ListLegacyIdentitiesInput) (*adminapi.LegacyIdentityList, error) {
-	f.rec("listLegacyIdentities", in)
-	return &adminapi.LegacyIdentityList{}, nil
 }
 
 func (f *fake) CreateOrganizationAdministrator(_ context.Context, in adminapi.CreateOrganizationAdministratorInput) (*adminapi.OrganizationAdministratorCreated, error) {
@@ -1654,10 +1632,6 @@ func TestRouterAndClient(t *testing.T) {
 			add("getTokenIssuer", in, func() error { _, err := c.GetTokenIssuer(ctx, in); return err })
 		}
 		{
-			in := adminapi.ListTenantPlatformIssuersInput{Tenant: tid, Limit: 2, Sort: adminapi.SortMinusCreatedAt}
-			add("listTenantPlatformIssuers", in, func() error { _, err := c.ListTenantPlatformIssuers(ctx, in); return err })
-		}
-		{
 			in := adminapi.ListSubjectMappingsInput{Tenant: tid, Limit: 2, Sort: adminapi.SortCreatedAt, Issuer: cid, ServiceAccount: sid, Subject: "spiffe://x/y"}
 			add("listSubjectMappings", in, func() error { _, err := c.ListSubjectMappings(ctx, in); return err })
 		}
@@ -1678,7 +1652,7 @@ func TestRouterAndClient(t *testing.T) {
 			add("listPlatformIssuers", in, func() error { _, err := c.ListPlatformIssuers(ctx, in); return err })
 		}
 		{
-			in := adminapi.CreatePlatformIssuerInput{Body: adminapi.PlatformIssuerCreate{Name: "shared", Issuer: "https://idp.example.com", Audience: "pandokos", TenantClaim: "org", Algorithms: []string{"PS256"}, Enabled: true}}
+			in := adminapi.CreatePlatformIssuerInput{Body: adminapi.PlatformIssuerCreate{Name: "shared", Issuer: "https://idp.example.com", Audience: "pandokos", Algorithms: []string{"PS256"}, Enabled: true}}
 			add("createPlatformIssuer", in, func() error { _, err := c.CreatePlatformIssuer(ctx, in); return err })
 		}
 		{
@@ -1686,20 +1660,12 @@ func TestRouterAndClient(t *testing.T) {
 			add("getPlatformIssuer", in, func() error { _, err := c.GetPlatformIssuer(ctx, in); return err })
 		}
 		{
-			in := adminapi.UpdatePlatformIssuerInput{Issuer: cid, Body: adminapi.PlatformIssuerUpdate{TenantClaim: adminapi.Some("org_id"), Enabled: adminapi.Some(true)}}
+			in := adminapi.UpdatePlatformIssuerInput{Issuer: cid, Body: adminapi.PlatformIssuerUpdate{Enabled: adminapi.Some(true)}}
 			add("updatePlatformIssuer", in, func() error { _, err := c.UpdatePlatformIssuer(ctx, in); return err })
 		}
 		{
 			in := adminapi.DeletePlatformIssuerInput{Issuer: cid}
 			add("deletePlatformIssuer", in, func() error { _, err := c.DeletePlatformIssuer(ctx, in); return err })
-		}
-		{
-			in := adminapi.ListPlatformIssuerTenantsInput{Issuer: cid, Limit: 2, Sort: adminapi.SortCreatedAt}
-			add("listPlatformIssuerTenants", in, func() error { _, err := c.ListPlatformIssuerTenants(ctx, in); return err })
-		}
-		{
-			in := adminapi.DeletePlatformIssuerTenantInput{Issuer: cid, Tenant: tid}
-			add("deletePlatformIssuerTenant", in, func() error { _, err := c.DeletePlatformIssuerTenant(ctx, in); return err })
 		}
 		{
 			in := adminapi.ListLimitsInput{Tenant: tid, Limit: 2, Cursor: "abc", Sort: adminapi.SortCreatedAt, SubjectKind: adminapi.LimitSubjectKindKey, SubjectID: "k1",
@@ -2332,14 +2298,6 @@ func TestRouterAndClient(t *testing.T) {
 			add("deletePlatformSubjectMapping", in, func() error { _, err := c.DeletePlatformSubjectMapping(ctx, in); return err })
 		}
 		{
-			in := adminapi.ConvertPlatformIssuerInput{Issuer: sid, Body: adminapi.Reason{Reason: "why"}}
-			add("convertPlatformIssuer", in, func() error { _, err := c.ConvertPlatformIssuer(ctx, in); return err })
-		}
-		{
-			in := adminapi.ListLegacyIdentitiesInput{}
-			add("listLegacyIdentities", in, func() error { _, err := c.ListLegacyIdentities(ctx, in); return err })
-		}
-		{
 			in := adminapi.CreateOrganizationAdministratorInput{Organization: "acme-org", Body: adminapi.OrganizationAdministrator{Kind: adminapi.OrganizationAdministratorKindUser, Username: "boss", DisplayName: "The Boss", Email: "boss@example.test"}}
 			add("createOrganizationAdministrator", in, func() error { _, err := c.CreateOrganizationAdministrator(ctx, in); return err })
 		}
@@ -2677,8 +2635,8 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.DeleteOrganizationPseudonymizationExportInput{Organization: "acme-org"}
 			add("deleteOrganizationPseudonymizationExport", in, func() error { _, err := c.DeleteOrganizationPseudonymizationExport(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 318 {
-			t.Fatalf("%d operations, want 318 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4 and the thirteen of pseudonymization and the nine of its policies and the three of the text export)", len(adminapi.Operations))
+		if len(adminapi.Operations) != 313 {
+			t.Fatalf("%d operations, want 313 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1 and the seven of sprint 15.3 and the ten of sprint 15.4 and the thirteen of pseudonymization and the nine of its policies and the three of the text export, less the five that v1.0.0 removes)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

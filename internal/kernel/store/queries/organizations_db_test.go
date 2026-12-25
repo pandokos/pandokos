@@ -3,6 +3,7 @@ package queries_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -74,18 +75,25 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 			t.Errorf("GetOrganizationByName of an unknown name: %v", err)
 		}
 		mark("ListOrganizations")
+		// The tenants that the earlier statements seeded have organizations of their own, listed with these two.
 		for _, sortBy := range []string{"created_at", "-created_at", "name", "-name"} {
-			all, err := q.ListOrganizations(c, queries.ListOrganizationsParams{AfterID: zeroID, Sort: sortBy, PageSize: 10})
-			if err != nil || len(all) != 2 {
-				t.Errorf("ListOrganizations %s: %d rows, %v", sortBy, len(all), err)
+			all, err := q.ListOrganizations(c, queries.ListOrganizationsParams{AfterID: zeroID, Sort: sortBy, PageSize: 100})
+			var mine []string
+			for _, o := range all {
+				if o.ID == orgA.ID || o.ID == orgB.ID {
+					mine = append(mine, o.ID)
+				}
+			}
+			if err != nil || len(mine) != 2 || len(all) >= 100 {
+				t.Errorf("ListOrganizations %s: %d rows, %d of the two, %v", sortBy, len(all), len(mine), err)
 				return nil
 			}
 			wantFirst := map[string]string{"created_at": orgA.ID, "-created_at": orgB.ID, "name": orgB.ID, "-name": orgA.ID}[sortBy]
-			if all[0].ID != wantFirst {
-				t.Errorf("ListOrganizations %s: first is %s, want %s", sortBy, all[0].ID, wantFirst)
+			if mine[0] != wantFirst {
+				t.Errorf("ListOrganizations %s: first of the two is %s, want %s", sortBy, mine[0], wantFirst)
 			}
-			next, err := q.ListOrganizations(c, queries.ListOrganizationsParams{Sort: sortBy, PageSize: 10, After: true, AfterID: all[0].ID, AfterName: all[0].Name})
-			if err != nil || len(next) != 1 || next[0].ID != all[1].ID {
+			next, err := q.ListOrganizations(c, queries.ListOrganizationsParams{Sort: sortBy, PageSize: 100, After: true, AfterID: all[0].ID, AfterName: all[0].Name})
+			if err != nil || !slices.Equal(next, all[1:]) {
 				t.Errorf("ListOrganizations %s after the first: %+v %v", sortBy, next, err)
 			}
 		}
@@ -442,20 +450,14 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 		return nil
 	}))
 
-	// Adoption, and the end of an organization that has no tenant.
-	var stranger string
-	must("a tenant without organization", super.QueryRow(c, `INSERT INTO pandokos.tenant (name) VALUES ('adoptee-1301') RETURNING id::text`).Scan(&stranger))
-	must("adoption and erasure", worker.Platform(c, func(c context.Context, tx store.Tx) error {
+	// The organization of a tenant, and the end of an organization that has no tenant.
+	var member string
+	must("a tenant of A", super.QueryRow(c, `SELECT tenant_id::text FROM pandokos.organization_tenant WHERE organization_id = $1::uuid LIMIT 1`, orgA.ID).Scan(&member))
+	must("erasure in progress", worker.Platform(c, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		mark("AdoptTenants")
-		if n, err := q.AdoptTenants(c); err != nil || n < 1 { // the tenants that the earlier statements made have none either
-			t.Errorf("AdoptTenants: %d %v", n, err)
-		}
-		if n, err := q.AdoptTenants(c); err != nil || n != 0 {
-			t.Errorf("AdoptTenants again: %d %v", n, err)
-		}
-		if got, err := q.OrganizationOfTenant(c, stranger); err != nil || got == "" || got == orgA.ID {
-			t.Errorf("the adoptee's organization: %q %v", got, err)
+		mark("OrganizationOfTenant")
+		if got, err := q.OrganizationOfTenant(c, member); err != nil || got != orgA.ID {
+			t.Errorf("OrganizationOfTenant: %q %v", got, err)
 		}
 		mark("EraseOrganization")
 		if got, err := q.EraseOrganization(c, orgB.ID); err != nil || got != "active" {

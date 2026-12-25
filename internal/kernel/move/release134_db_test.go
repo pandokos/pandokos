@@ -199,8 +199,9 @@ func TestOrganizationRelease(t *testing.T) {
 			t.Errorf("%s still holds %d rows of the organization or of its tenants", table, n)
 		}
 	}
-	if n := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.issuer_directory WHERE tenant_id = ANY($1::uuid[])`, []string{org.Tenants[0].ID, org.Tenants[1].ID}); n != 0 {
-		t.Errorf("the issuer directory holds %d rows of the organization's tenants", n)
+	if n := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.issuer_directory d WHERE d.scope = 'organization'
+		AND NOT EXISTS (SELECT 1 FROM pandokos.organization_issuer i WHERE i.id = d.issuer_id)`); n != 0 {
+		t.Errorf("the issuer directory holds %d rows of issuers that are gone", n)
 	}
 	var out, outDetail int
 	src.w.DB.QueryRow(t, `SELECT count(*)::int FROM pandokos.platform_audit_event WHERE action = 'organization.move_out' AND resource_id = $1`, &out, org.ID.String())

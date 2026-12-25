@@ -46,10 +46,7 @@ func TestUpgrade0026(t *testing.T) {
 	org := dbtest.NewOrganization(t, d)
 	other := dbtest.NewOrganization(t, d)
 	tn := d.SeedOrganizationTenant(t, org, "up26-tenant")
-	loose := d.SeedTenant(t, "up26-loose")
-	if _, err := super.Exec(ctx, `DELETE FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, loose.String()); err != nil {
-		t.Fatal(err)
-	}
+	loose := d.SeedTenantBare(t, "up26-loose")
 
 	res, err := migrate.Apply(ctx, d.Connect(t, "owner"), embeddedMigrations(t)[:26], "v-test")
 	if err != nil || len(res.Applied) != 1 || res.Applied[0].Version != 26 {

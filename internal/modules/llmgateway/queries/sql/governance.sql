@@ -1,16 +1,8 @@
 -- Governance (sprint 13.3, ADR 0092 and 0093): the grants of models to organizations and by organizations to their
--- tenants, the ceilings of the platform on organizations and of an organization on its tenants, the totals of usage, the
--- ceiling events of an organization and the conversion of v0.4. The scope each statement runs in is in its header; none
+-- tenants, the ceilings of the platform on organizations and of an organization on its tenants, the totals of usage and the
+-- ceiling events of an organization. The scope each statement runs in is in its header; none
 -- names an organization or a tenant in a WHERE clause but by the policies, but for the platform scope, which names
 -- the organization it acts on.
-
--- The conversion of v0.4. Platform scope, admin or worker pool.
-
--- name: GovernanceConverted :one
-SELECT (s.converted_at IS NOT NULL)::boolean AS converted FROM pandokos.governance_state s WHERE s.id = 1;
-
--- name: ConvertGovernance :one
-SELECT pandokos.governance_convert()::jsonb AS result;
 
 -- Platform scope, worker pool: removes what belongs to organizations that are deleted.
 

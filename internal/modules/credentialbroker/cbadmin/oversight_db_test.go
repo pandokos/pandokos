@@ -325,15 +325,8 @@ func TestOversightIsNotAdministration(t *testing.T) {
 	levels := overseers(w)
 	platformKey := func(role string) string {
 		t.Helper()
-		r := w.api.Do(t, "POST", "/v1/platform-keys", w.api.PlatformKey(), obj{"description": "test", "role": role}, nil)
-		var k struct {
-			Secret string `json:"secret"`
-		}
-		if r.Status != 201 {
-			t.Fatalf("a platform key of %s: %d %s", role, r.Status, r.Body)
-		}
-		r.JSON(t, &k)
-		return k.Secret
+		_, caller := w.api.NewPlatformServiceAccount(t, role)
+		return caller.Key
 	}
 	type principal struct {
 		level        int

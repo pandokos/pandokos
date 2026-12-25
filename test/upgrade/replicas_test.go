@@ -54,6 +54,7 @@ func TestUpgradeToReplicas(t *testing.T) {
 	})
 
 	proc.Check(t)
+	proc.Prepare(t)
 	testutil.Eventually(t, 30*time.Second, "a call in flight at the provider", func() bool { return w.up.InFlight() > 0 })
 	proc.Stop(t, w.proc)
 	proc.Migrate(t)
@@ -69,6 +70,7 @@ func TestUpgradeToReplicas(t *testing.T) {
 		addrs = append(addrs, p.Inference)
 	}
 	mu.Unlock()
+	proc.Complete(t)
 
 	testutil.Eventually(t, 120*time.Second, "tenant a's quota to be reached on the replicas", func() bool {
 		for _, o := range tr.Outcomes() {

@@ -145,7 +145,7 @@ func TestBrokerStatements(t *testing.T) {
 			t.Errorf("no statement of the module names %s", tbl)
 		}
 	}
-	if want := []string{"identity_mapping", "subject_mapping", "tenant", "virtual_key"}; !slices.Equal(moduleMayRead, want) {
+	if want := []string{"identity_mapping", "tenant", "virtual_key"}; !slices.Equal(moduleMayRead, want) {
 		t.Errorf("the read list is %v, want %v", moduleMayRead, want)
 	}
 }

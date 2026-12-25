@@ -284,8 +284,12 @@ func validatePlatformIssuers(_ *Document, v any) error {
 		if err := checkBinding("platform issuer", i.Name, i.RequireCertificateBinding, i.ClientCertificateAuthorities); err != nil {
 			return err
 		}
+		if i.TenantClaim != "" {
+			return Invalidf("platform issuer %s: tenant_claim was removed in v1.0.0: a platform issuer authenticates service accounts of the platform; "+
+				"an organization registers the issuers of its tenants (token_issuers of a document of kind organization)", i.Name)
+		}
 		if len(i.Tenants) > 0 {
-			return Invalidf("platform issuer %s lists tenants: a platform issuer no longer lists tenants; declare the issuer in a document of kind organization", i.Name)
+			return Invalidf("platform issuer %s lists tenants: a platform issuer no longer lists tenants (removed in v1.0.0); declare the issuer in a document of kind organization", i.Name)
 		}
 	}
 	return nil
@@ -310,7 +314,7 @@ func exportPlatformIssuers(st *State) (any, []string) {
 	var out []PlatformIssuer
 	for _, i := range StateGet[[]adminapi.PlatformIssuer](st, keyPlatformIssuers) {
 		pi := PlatformIssuer{Name: i.Name, Description: i.Description, Issuer: i.Issuer, Audience: i.Audience, JWKSURI: Ptr(i.JwksUri), Algorithms: NonEmptyStrings(Sorted(i.Algorithms)),
-			SubjectClaim: i.SubjectClaim, TenantClaim: i.TenantClaim, RequiredClaims: Ptr(nonNilClaims(i.RequiredClaims)), Enabled: Ptr(i.Enabled),
+			SubjectClaim: i.SubjectClaim, RequiredClaims: Ptr(nonNilClaims(i.RequiredClaims)), Enabled: Ptr(i.Enabled),
 			RequireCertificateBinding: bindingFlag(i.RequireCertificateBinding, i.ClientCertificateAuthorities), ClientCertificateAuthorities: bindingBundle(i.RequireCertificateBinding, i.ClientCertificateAuthorities)}
 		out = append(out, pi)
 	}
@@ -338,7 +342,7 @@ func planPlatformIssuers(p *Planner, st *State, v any) error {
 			p.Ref("platformIssuer")[name] = "" // the plan creates it: a mapping may name it
 			p.Create(res, func(ctx context.Context, c *adminapi.Client) error {
 				made, err := c.CreatePlatformIssuer(ctx, adminapi.CreatePlatformIssuerInput{Body: adminapi.PlatformIssuerCreate{Name: d.Name, Description: d.Description, Issuer: d.Issuer,
-					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, TenantClaim: d.TenantClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled),
+					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled),
 					RequireCertificateBinding: deref(d.RequireCertificateBinding), ClientCertificateAuthorities: canonicalDeref(d.ClientCertificateAuthorities)}})
 				if err != nil {
 					return err
@@ -353,16 +357,12 @@ func planPlatformIssuers(p *Planner, st *State, v any) error {
 			ClientCertificateAuthorities: d.ClientCertificateAuthorities}, issuerHeld{Description: cur.Description, Issuer: cur.Issuer, Audience: cur.Audience, JwksURI: cur.JwksUri,
 			Algorithms: cur.Algorithms, SubjectClaim: cur.SubjectClaim, RequiredClaims: cur.RequiredClaims, Enabled: cur.Enabled, RequireCertificateBinding: cur.RequireCertificateBinding,
 			ClientCertificateAuthorities: cur.ClientCertificateAuthorities})
-		if d.TenantClaim != "" && d.TenantClaim != cur.TenantClaim {
-			patch.TenantClaim = adminapi.Some(d.TenantClaim)
-			changed = append(changed, "tenant_claim")
-		}
 		if len(changed) > 0 {
 			id := cur.ID
 			p.Update(res, Join(sortIssuerChanges(changed)), func(ctx context.Context, c *adminapi.Client) error {
 				_, err := c.UpdatePlatformIssuer(ctx, adminapi.UpdatePlatformIssuerInput{Issuer: id, Body: adminapi.PlatformIssuerUpdate{
 					Description: patch.Description, Issuer: patch.Issuer, Audience: patch.Audience, JwksUri: patch.JwksUri, Algorithms: patch.Algorithms, SubjectClaim: patch.SubjectClaim,
-					TenantClaim: patch.TenantClaim, RequiredClaims: patch.RequiredClaims, Enabled: patch.Enabled, RequireCertificateBinding: patch.RequireCertificateBinding,
+					RequiredClaims: patch.RequiredClaims, Enabled: patch.Enabled, RequireCertificateBinding: patch.RequireCertificateBinding,
 					ClientCertificateAuthorities: patch.ClientCertificateAuthorities}})
 				return err
 			})
@@ -647,6 +647,8 @@ func validateSubjectMappings(_ *Document, v any) error {
 			return Invalidf("the scope of the issuer of a subject mapping is tenant or platform")
 		case m.Issuer.Name == "" || m.Subject == "" || m.ServiceAccount == "":
 			return Invalidf("a subject mapping needs the scope and name of its issuer, a subject and a service account")
+		case m.Issuer.Scope == IssuerScopePlatform:
+			return Invalidf("subject mapping %s: a tenant maps identities of an issuer of its organization", m.Subject)
 		}
 		if err := once("subject mapping", scopeOf(m.Issuer)+"/"+m.Issuer.Name+"/"+m.Subject); err != nil {
 			return err
@@ -666,16 +668,6 @@ func scopeOf(i MappingIssuer) string {
 
 func readSubjectMappings(ctx context.Context, c *adminapi.Client, st *State) error {
 	id := st.target
-	pis, err := Drain(func(cur string) ([]adminapi.TenantPlatformIssuer, string, error) {
-		l, err := c.ListTenantPlatformIssuers(ctx, adminapi.ListTenantPlatformIssuersInput{Tenant: id, Cursor: cur})
-		if err != nil {
-			return nil, "", err
-		}
-		return l.Items, l.NextCursor, nil
-	})
-	if err != nil {
-		return err
-	}
 	ms, err := Drain(func(cur string) ([]adminapi.SubjectMapping, string, error) {
 		l, err := c.ListSubjectMappings(ctx, adminapi.ListSubjectMappingsInput{Tenant: id, Cursor: cur})
 		if err != nil {
@@ -686,7 +678,6 @@ func readSubjectMappings(ctx context.Context, c *adminapi.Client, st *State) err
 	if err != nil {
 		return err
 	}
-	st.Put(keyTenantPlatformIssuers, pis)
 	st.Put(keyMappings, ms)
 	return nil
 }
@@ -711,9 +702,8 @@ func exportSubjectMappings(st *State) (any, []string) {
 
 // planSubjectMappings plans the subject mappings of a tenant. A mapping has no update: a different
 // service account or description is a conflict, and so is an issuer or a service account that does
-// not exist. The issuer is one that the organization of the tenant registers (a mapping onto a platform issuer of
-// v0.4 exists until the upgrade converts it and is never created). The IDs of the mappings that exist are recorded for
-// the limits that name them.
+// not exist. The issuer is one that the organization of the tenant registers. The IDs of the mappings that exist are
+// recorded for the limits that name them.
 func planSubjectMappings(p *Planner, st *State, v any) error {
 	id := p.Target.Tenant
 	sas, err := Get[[]ServiceAccount](p.Doc, "service_accounts")
@@ -736,14 +726,6 @@ func planSubjectMappings(p *Planner, st *State, v any) error {
 		have[text] = held{m, sa, key}
 		p.Ref("mapping")[text] = m.ID
 	}
-	platformIssuer := func(name string) bool {
-		for _, i := range StateGet[[]adminapi.TenantPlatformIssuer](st, keyTenantPlatformIssuers) {
-			if i.Name == name {
-				return true
-			}
-		}
-		return false
-	}
 	docMappings := slices.Clone(v.([]SubjectMapping))
 	slices.SortFunc(docMappings, func(a, b SubjectMapping) int {
 		return cmp.Or(cmp.Compare(scopeOf(a.Issuer), scopeOf(b.Issuer)), cmp.Compare(a.Issuer.Name, b.Issuer.Name), cmp.Compare(a.Subject, b.Subject))
@@ -761,11 +743,7 @@ func planSubjectMappings(p *Planner, st *State, v any) error {
 			}
 			continue
 		}
-		switch {
-		case scope == IssuerScopePlatform && platformIssuer(d.Issuer.Name):
-			p.Conflict(res, "a platform issuer of v0.4 takes no new mapping: register the issuer in the organization")
-			continue
-		case scope == IssuerScopePlatform || p.Ref("tokenIssuer")[d.Issuer.Name] == "":
+		if p.Ref("tokenIssuer")[d.Issuer.Name] == "" {
 			p.Conflict(res, "the issuer does not exist")
 			continue
 		}

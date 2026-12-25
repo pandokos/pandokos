@@ -15,7 +15,6 @@ var issuerMutations = map[string]bool{
 	"createOrganizationIssuer": true, "updateOrganizationIssuer": true, "deleteOrganizationIssuer": true,
 	"createSubjectMapping": true, "deleteSubjectMapping": true,
 	"createPlatformIssuer": true, "updatePlatformIssuer": true, "deletePlatformIssuer": true,
-	"deletePlatformIssuerTenant": true,
 }
 
 // iw is two tenants, each with an administrator and a service account, and the platform key.
@@ -195,12 +194,11 @@ var peopleMutations = map[string]bool{
 	"createMember": true, "updateMember": true, "deleteMember": true, "disableMember": true, "enableMember": true, "unlockMember": true, "resetMemberPassword": true, "revokeMemberSessions": true,
 }
 
-// identityMutations are the mutating operations of sprint 13.2: TestIdentityAudit covers them (the conversion of a
-// platform issuer needs a legacy world and is covered by TestPlatformIssuersOfPrograms).
+// identityMutations are the mutating operations of sprint 13.2: TestIdentityAudit covers them.
 var identityMutations = map[string]bool{
 	"createOrganizationAdministrator": true,
 	"createPlatformServiceAccount":    true, "updatePlatformServiceAccount": true, "disablePlatformServiceAccount": true, "enablePlatformServiceAccount": true,
-	"createPlatformSubjectMapping": true, "deletePlatformSubjectMapping": true, "convertPlatformIssuer": true,
+	"createPlatformSubjectMapping": true, "deletePlatformSubjectMapping": true,
 	"createOrganizationServiceAccount": true, "updateOrganizationServiceAccount": true, "disableOrganizationServiceAccount": true, "enableOrganizationServiceAccount": true,
 	"createOrganizationSubjectMapping": true, "deleteOrganizationSubjectMapping": true,
 	"createOrganizationIssuer": true, "updateOrganizationIssuer": true, "deleteOrganizationIssuer": true,

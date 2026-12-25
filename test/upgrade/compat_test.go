@@ -62,7 +62,8 @@ func compatibleFrom(tb testing.TB, id string) int {
 // pairs selects the pairs the compatibility and rolling tests run on: always this tree against its next-schema
 // build, and the release pinned in PREVIOUS against this tree when the pinned binary needs schema 18 or later
 // (it has the mechanism) and every migration of the tree above its version declares a K it satisfies. With the
-// v0.3.0 pin the second pair is absent and the test says so.
+// v0.7 pin the second pair is absent, because the upgrade to v1.0.0 does not roll (TestRealPairDoesNotRoll),
+// and the test says so.
 func pairs(tb testing.TB) []pair {
 	tb.Helper()
 	ps := []pair{{name: "synthetic", old: func(tb testing.TB) instance.Binary { return instance.Build(tb) }, new: instance.Next}}
@@ -191,7 +192,7 @@ func (r *readiness) finish() (checked int, notOK []string) {
 func TestOldBinaryOnNewSchema(t *testing.T) {
 	for _, p := range pairs(t) {
 		t.Run(p.name, func(t *testing.T) {
-			w := topology.NewWith(t, p.old(t))
+			w := topology.NewMigratedBy(t, p.old(t))
 			w.Start("admin", jobEnv...)
 			w.Catalogue()
 			w.Start("worker", jobEnv...)

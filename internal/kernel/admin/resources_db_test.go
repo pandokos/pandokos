@@ -17,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/apitest"
+	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -149,7 +150,7 @@ func TestTenants(t *testing.T) {
 		// A tenant that is provisioning, deleting or deleted cannot be suspended or reactivated.
 		super := api.Super(t)
 		var provisioning string
-		if err := super.QueryRow(ctx(t), "INSERT INTO pandokos.tenant (name) VALUES ('stuck') RETURNING id::text").Scan(&provisioning); err != nil {
+		if err := super.QueryRow(ctx(t), dbtest.InsertLinkedTenant, "stuck").Scan(&provisioning); err != nil {
 			t.Fatal(err)
 		}
 		expect(t, api.Do(t, "POST", "/v1/tenants/"+provisioning+"/suspend", api.PlatformKey(), map[string]any{"reason": "test"}, nil), 409, adminapi.ProblemCodeInvalidState)
@@ -506,11 +507,14 @@ func TestPlatformKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	k := created.Key
-	if !strings.HasPrefix(created.Secret, "pdk_p") || k.Role != "platform-admin" || k.Bootstrap || k.State != adminapi.KeyStateActive || k.Description != "ops" || k.ExpiresAt == nil || !k.ExpiresAt.Equal(exp) {
+	if !strings.HasPrefix(created.Secret, "pdk_p") || k.Bootstrap || k.State != adminapi.KeyStateActive || k.Description != "ops" || k.ExpiresAt == nil || !k.ExpiresAt.Equal(exp) {
 		t.Errorf("created: %+v", k)
 	}
 	if r := api.Do(t, "GET", "/v1/me", created.Secret, nil, nil); r.Header.Get("X-Pandokos-Warning") != "" {
 		t.Errorf("a platform key that is not the bootstrap key carries the warning: %v", r.Header)
+	}
+	if m := me(t, api, created.Secret); strings.Join(m.Roles, ",") != "platform-admin" {
+		t.Errorf("the roles of the created key: %v", m.Roles)
 	}
 	list, err := c.ListPlatformKeys(ctx(t), adminapi.ListPlatformKeysInput{})
 	if err != nil || len(list.Items) != 2 {
@@ -597,8 +601,8 @@ func TestSuspensionBlocksAdministration(t *testing.T) {
 			}
 		}
 	}
-	if n != 129 {
-		t.Errorf("%d operations were exercised, want 129 (the thirteen of pseudonymization and the nine of its policies, and before them the list of the records of calls of sprint 15.4, the two of the consent and the tenant's list of OAuth applications of sprint 15.3, the seven of sprint 15.1 and the 99 below, less the three of a tenant's token issuers that sprint 13.2 removes: getMe, the twenty tenant operations of epic 2.1, the four of sprint 2.2, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten members and the four own-session operations of sprint 4.2, the twelve of sprint 4.3, the nine of sprint 6.2 and the eleven tenant operations of sprint 6.4)", n)
+	if n != 128 {
+		t.Errorf("%d operations were exercised, want 128 (less the tenant's list of platform issuers that v1.0.0 removes; the thirteen of pseudonymization and the nine of its policies, and before them the list of the records of calls of sprint 15.4, the two of the consent and the tenant's list of OAuth applications of sprint 15.3, the seven of sprint 15.1 and the 99 below, less the three of a tenant's token issuers that sprint 13.2 removes: getMe, the twenty tenant operations of epic 2.1, the four of sprint 2.2, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten members and the four own-session operations of sprint 4.2, the twelve of sprint 4.3, the nine of sprint 6.2 and the eleven tenant operations of sprint 6.4)", n)
 	}
 	if after := w.api.SnapshotTenant(t, w.tenant.ID); after != before {
 		t.Error("a row of the suspended tenant changed")

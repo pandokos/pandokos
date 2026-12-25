@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/session"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -41,6 +42,30 @@ func peopleOn(t *testing.T, api *apitest.API) *people {
 		t.Fatal(err)
 	}
 	return p
+}
+
+// organizationMember adds a user of the organization of tenant tid and makes it a member of the tenant: the member of a
+// tenant that the platform side manages.
+func organizationMember(t *testing.T, d *dbtest.Database, tid tenant.ID, username string, roles ...string) dbtest.Person {
+	t.Helper()
+	u := d.SeedOrganizationUser(t, d.OrganizationOf(t, tid), username)
+	d.Member(t, tid, u.ID, roles)
+	return u
+}
+
+// signInOfOrganization returns a browser signed in as a user of the organization.
+func signInOfOrganization(t *testing.T, api *apitest.API, org organization.ID, who dbtest.Person) *apitest.Browser {
+	t.Helper()
+	var name string
+	if err := api.DB.Super(t).QueryRow(context.Background(), "SELECT name FROM pandokos.organization WHERE id = $1::uuid", org.String()).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	b := api.NewBrowser()
+	body := map[string]any{"organization": name, "username": who.Username, "password": who.Password}
+	if r := b.Do(t, http.MethodPost, "/v1/auth/sign-in", body, nil); r.Status != http.StatusOK {
+		t.Fatalf("sign-in as a user of the organization: %d %s", r.Status, r.Body)
+	}
+	return b
 }
 
 // signIn returns a browser signed in as the person.

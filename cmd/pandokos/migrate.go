@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -108,6 +109,16 @@ func runMigrate(ctx context.Context, args []string, stdout, stderr io.Writer, en
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
+		// A refusal of a migration lists in its detail what stands in the way, one item per line.
+		detail, hint := store.DetailAndHint(err)
+		if detail != "" {
+			for _, line := range strings.Split(detail, "\n") {
+				fmt.Fprintf(stderr, "  %s\n", line)
+			}
+		}
+		if hint != "" {
+			fmt.Fprintf(stderr, "hint: %s\n", hint)
+		}
 		return 1
 	}
 	fmt.Fprintf(stdout, "schema is at version %d\n", res.Version)

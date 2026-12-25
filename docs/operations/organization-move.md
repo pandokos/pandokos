@@ -30,8 +30,9 @@ elsewhere).
 ## 2. What you need
 
 - **Two cells, at the same version and the same schema.** The manifest carries the migration ledger of the source
-  and the import refuses a ledger that differs in any row: upgrade the older cell first. Both cells have completed
-  the upgrade. The cells of a pair also share the catalogue's identifiers (providers, endpoints and models that the
+  and the import refuses a ledger that differs in any row (`schema differs: upgrade both cells to the same version`):
+  upgrade the older cell first. A bundle exported by v0.7 is therefore refused by v1.0.0: import it on v0.7, then
+  upgrade. Both cells have completed the upgrade. The cells of a pair also share the catalogue's identifiers (providers, endpoints and models that the
   organization uses have the same IDs in both).
 - **Direct access** to both databases: the address of PostgreSQL itself (`database.direct_address` when
   `database.address` is a pooler).
@@ -145,7 +146,8 @@ elsewhere).
    are wrapped by a key this cell does not hold, the bundle holds a vault of pseudonymization and the destination has no
    completed upgrade to schema 41, or policies or bindings and none to schema 43) and exits 3 with one reason per line before anything is written.
    Then, in one transaction with the triggers off for it alone, the missing dependencies are inserted, every file is
-   copied, the directories are rebuilt, and the cell's rows are exported again and compared with the manifest: **a
+   copied, the directories are rebuilt, the link of every tenant to the organization is checked, and every membership must be of
+   a user of the tenant or of the organization (a bundle that breaks either is refused with exit 3), and the cell's rows are exported again and compared with the manifest: **a
    difference rolls the whole transaction back**. With the triggers on again, `organization.move_in` and one
    `tenant.move_in` per tenant continue the moved audit chains, and `organization.move_in` is written in the
    platform's log as well; `receipt.json` is written in the bundle. The organization and its tenants are still
@@ -255,11 +257,7 @@ removes in the reverse.
 | `pseudonymization_policy` | `record` | the policies of pseudonymization, their content sealed under the data keys; `rewrap` opens each content |
 | `pseudonymization_binding` | `record` | which service accounts follow which policy, or none |
 | `pseudonymization_exempt_day` | `excluded` | the days of exempt traffic that the source's audit log was told; the destination writes its own, and `release` removes them |
-| `trusted_issuer` | `record` | copied as it is, with its flag and authorities |
-| `platform_issuer_tenant` | `record` | copied as it is |
-| `subject_mapping` | `record` | copied as it is |
 | `limit_rule` | `record` | copied as it is |
-| `platform_limit_rule` | `record` | copied as it is |
 | `model_tenant_grant` | `record` | copied as it is |
 | `tenant_model_restriction` | `record` | copied as it is |
 | `metadata_key_policy` | `record` | copied as it is |
@@ -268,7 +266,7 @@ removes in the reverse.
 | `app_user` | `record` | the users of the tenant (those of the organization are in its own files, below) |
 | `local_account` | `record` | copied as it is |
 | `user_identity` | `record` | copied as it is |
-| `membership` | `record` | copied as it is; a membership of a legacy platform user whose account does not exist at the destination is dropped, and the report counts it |
+| `membership` | `record` | copied as it is |
 | `membership_role` | `record` | dropped with its membership |
 | `support_action` | `record` | copied as it is |
 | `outbox_event` | `record` | copied as it is |
@@ -281,9 +279,7 @@ removes in the reverse.
 | `outbox_dead_letter` | `state` | sealed under the data keys, which cross unchanged |
 | `usage_rollup` | `state` | copied as it is |
 | `usage_rollup_state` | `state` | copied as it is |
-| `platform_issuer` | `dependency` | the platform issuers that list the tenant; one that exists at the destination must agree with the bundle, including its flag and authorities |
 | `virtual_key_directory` | `rebuilt` | rebuilt from the copied keys |
-| `issuer_directory` | `rebuilt` | rebuilt from the copied issuers |
 | `membership_directory` | `rebuilt` | rebuilt from the copied memberships |
 | `event_destination_directory` | `rebuilt` | rebuilt from the copied destinations |
 | `idempotency_key` | `excluded` | sessions of work in flight do not move; removed at the source by `release` |
@@ -316,9 +312,9 @@ The table above is the one of each tenant's files (`tenants/<id>/tables/`). The 
 |---|---|
 | `record` | `organization`, `organization_kek`, `organization_tenant`, `organization_service_account`, `organization_key`, `organization_issuer`, `identity_mapping`, `app_user` and `organization_user` (the organization's users), `organization_local_account`, `organization_user_identity`, `organization_signin_provider`, `organization_secret`, `organization_audit_event`, `organization_audit_chain`, `organization_outbox_event`; of the gateway, `model_organization_grant`, `platform_organization_limit`, `organization_limit_setting`, `organization_limit_rule`; of the credential broker, `organization_oauth_application` |
 | `state` | `organization_outbox_stream`, `organization_event_webhook` (its cursor and lease move after the export) |
-| `dependency` | `provider`, `provider_endpoint` and `model` (what the organization's grants and its tenants' rows point at), `platform_issuer` (legacy issuers that still list a tenant): inserted when absent, never changed |
+| `dependency` | `provider`, `provider_endpoint` and `model` (what the organization's grants and its tenants' rows point at): inserted when absent, never changed |
 | `rebuilt` | the directories, and `issuer_directory` for the organization's issuers |
-| `excluded` | `organization_transit_key` (the cell's), `idempotency_key`, `user_session`, `signin_throttle`, `oidc_login`, `upgrade_completed`, `governance_state`, the counters |
+| `excluded` | `organization_transit_key` (the cell's), `idempotency_key`, `user_session`, `signin_throttle`, `oidc_login`, `upgrade_completed`, the counters |
 
 The OAuth applications of the organization cross with it, each client secret a record of `organization_secret` that the
 bundle's check opens and wraps for the destination; they are imported before the connections that name them. A
@@ -338,8 +334,7 @@ consent there. Started consents and queued revocations stay behind and are delet
 A connection that the platform or the organization had stopped stays stopped.
 
 The sign-in provider of the organization, with its client secret sealed under the organization's key, crosses with the
-organization like the webhook's secret: the secret is never in clear in the bundle. Rows of the tables of v0.4 that
-are still legacy travel as they are and stay legacy at the destination.
+organization like the webhook's secret: the secret is never in clear in the bundle.
 
 ## 7. What the move means for the organization and its tenants
 
@@ -356,8 +351,7 @@ are still legacy travel as they are and stay legacy at the destination.
   tenant's own price lists move.
 - **People.** The organization's users and its tenants' users move with their password hashes and identities, and the
   organization's federated users with their identities at its [sign-in provider](sign-in.md#9b-the-provider-of-an-organization);
-  they sign in again (sessions and sign-in transactions do not move). A membership of a legacy platform user moves only
-  if a user with the same ID exists at the destination; otherwise it is dropped and listed in the import's report.
+  they sign in again (sessions and sign-in transactions do not move).
 - **Events.** The event log and each destination's cursor move, so delivery continues where it stopped. An event
   that the source delivered between the export and the cut-over is delivered again by the destination with the same
   event ID (delivery was already at-least-once).

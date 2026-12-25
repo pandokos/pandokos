@@ -341,7 +341,7 @@ func (s *server) organizationFederatedInput(ctx context.Context, org organizatio
 			skip[r.Tenant+":"+r.Role] = true
 			continue
 		}
-		if ok, _ := ruleRole(oidc.Rule{Tenant: r.Tenant, Role: r.Role}); !ok {
+		if !ruleRole(r.Role) {
 			ruleSkipped(s.log, i+1, requestID)
 			skip[r.Tenant+":"+r.Role] = true
 		}

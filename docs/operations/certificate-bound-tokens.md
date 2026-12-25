@@ -108,7 +108,7 @@ Loosening the binding (`require_certificate_binding` set to `false`) or adding a
 
 ## 4. What is checked on each request
 
-A token is validated as in [the tokens guide](tokens.md#4-what-is-checked-in-order), steps 1 to 14. Binding is step 15,
+A token is validated as in [the tokens guide](tokens.md#4-what-is-checked-in-order), steps 1 to 13. Binding is step 14,
 last, so that every failure names the tenant, the registration and the verified subject and is audited in the tenant's
 log. The listener's connection state gives the certificate the client sent (leaf first), unverified.
 

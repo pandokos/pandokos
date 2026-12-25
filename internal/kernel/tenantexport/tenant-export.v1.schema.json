@@ -1562,10 +1562,6 @@
         "issuer": {
           "$ref": "#/$defs/NamedRef"
         },
-        "legacy": {
-          "description": "True for a mapping of v0.4 that the upgrade has not converted: it can be deleted, not created or changed.",
-          "type": "boolean"
-        },
         "service_account": {
           "$ref": "#/$defs/NamedRef"
         },
@@ -1585,7 +1581,6 @@
         "subject",
         "service_account",
         "description",
-        "legacy",
         "created_at",
         "updated_at"
       ],
@@ -1695,57 +1690,6 @@
         "ended"
       ],
       "type": "string"
-    },
-    "TenantPlatformIssuer": {
-      "additionalProperties": false,
-      "description": "What a tenant sees of a platform-level registration that lists it.",
-      "properties": {
-        "audience": {
-          "type": "string"
-        },
-        "claim_value": {
-          "description": "The claim value that designates this tenant.",
-          "type": "string"
-        },
-        "description": {
-          "type": "string"
-        },
-        "enabled": {
-          "type": "boolean"
-        },
-        "id": {
-          "$ref": "#/$defs/ID"
-        },
-        "issuer": {
-          "$ref": "#/$defs/IssuerURL"
-        },
-        "name": {
-          "$ref": "#/$defs/Name"
-        },
-        "require_certificate_binding": {
-          "description": "Tokens of this registration without a certificate binding are refused.",
-          "type": "boolean"
-        },
-        "subject_claim": {
-          "$ref": "#/$defs/ClaimName"
-        },
-        "tenant_claim": {
-          "$ref": "#/$defs/ClaimName"
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "description",
-        "issuer",
-        "audience",
-        "subject_claim",
-        "tenant_claim",
-        "claim_value",
-        "enabled",
-        "require_certificate_binding"
-      ],
-      "type": "object"
     },
     "TenantPriceKind": {
       "description": "price carries rates; end carries none, and from its start the list does not price the model.",
@@ -2322,9 +2266,6 @@
     "member": {
       "$ref": "#/$defs/Member"
     },
-    "platform_issuer": {
-      "$ref": "#/$defs/TenantPlatformIssuer"
-    },
     "platform_limit": {
       "$ref": "#/$defs/AppliedCeiling"
     },
@@ -2434,7 +2375,6 @@
               "credential",
               "token_issuer",
               "subject_mapping",
-              "platform_issuer",
               "limit",
               "platform_limit",
               "limit_event",

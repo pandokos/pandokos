@@ -167,24 +167,6 @@ func (q *Queries) GetOrganizationUserIDByUsername(ctx context.Context, username 
 	return user_id, err
 }
 
-const getUserDirectory = `-- name: GetUserDirectory :one
-SELECT (CASE WHEN EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id) THEN 'organization'
-             WHEN u.tenant_id IS NOT NULL THEN 'tenant'
-             WHEN u.sign_in = 'local' THEN 'platform_local'
-             ELSE 'platform' END)::text AS directory
-  FROM pandokos.app_user u
- WHERE u.id = $1::uuid
-`
-
-// Platform scope: who manages a user, as a tenant that is asked to add it must know: organization, tenant,
-// platform_local, platform (a user of the identity provider). No row: no such user.
-func (q *Queries) GetUserDirectory(ctx context.Context, userID string) (string, error) {
-	row := q.db.QueryRow(ctx, getUserDirectory, userID)
-	var directory string
-	err := row.Scan(&directory)
-	return directory, err
-}
-
 const listOrganizationUserTenants = `-- name: ListOrganizationUserTenants :many
 SELECT t::uuid AS tenant_id FROM pandokos.organization_user_tenants($1::uuid) t
 `
@@ -435,23 +417,4 @@ func (q *Queries) UpgradeOrganizationPasswordHash(ctx context.Context, arg Upgra
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const userOfTenantOrganization = `-- name: UserOfTenantOrganization :one
-SELECT EXISTS (SELECT 1 FROM pandokos.organization_user ou
-                 JOIN pandokos.organization_tenant l ON l.organization_id = ou.organization_id
-                WHERE ou.user_id = $1::uuid AND l.tenant_id = $2::uuid) AS same
-`
-
-type UserOfTenantOrganizationParams struct {
-	UserID   string
-	TenantID string
-}
-
-// Platform scope: whether the user is one of the organization that the tenant is linked to.
-func (q *Queries) UserOfTenantOrganization(ctx context.Context, arg UserOfTenantOrganizationParams) (bool, error) {
-	row := q.db.QueryRow(ctx, userOfTenantOrganization, arg.UserID, arg.TenantID)
-	var same bool
-	err := row.Scan(&same)
-	return same, err
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/auditchain"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/test/apitest"
+	"github.com/pandokos/pandokos/test/dbtest"
 )
 
 // TestTenantDeletionRequest is T-996: the request, its refusals, the repeat, the hold on
@@ -78,7 +79,7 @@ func TestTenantDeletionRequest(t *testing.T) {
 
 	t.Run("a tenant that is provisioning, deleting or deleted answers 409", func(t *testing.T) {
 		provisioning, deleting, deleted := apitest.UniqueName("del-prov"), apitest.UniqueName("del-ing"), apitest.UniqueName("del-ed")
-		if _, err := api.DB.Super(t).Exec(ctx(t), `INSERT INTO pandokos.tenant (name) VALUES ($1)`, provisioning); err != nil {
+		if _, err := api.DB.Super(t).Exec(ctx(t), dbtest.InsertLinkedTenant, provisioning); err != nil {
 			t.Fatal(err)
 		}
 		var provisioningID string

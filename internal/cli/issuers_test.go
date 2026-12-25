@@ -19,9 +19,6 @@ func (f *fakeAPI) ListTokenIssuers(_ context.Context, in adminapi.ListTokenIssue
 func (f *fakeAPI) GetTokenIssuer(_ context.Context, in adminapi.GetTokenIssuerInput) (*adminapi.TokenIssuer, error) {
 	return pick[adminapi.TokenIssuer](f, "getTokenIssuer"), f.rec("getTokenIssuer", in)
 }
-func (f *fakeAPI) ListTenantPlatformIssuers(_ context.Context, in adminapi.ListTenantPlatformIssuersInput) (*adminapi.TenantPlatformIssuerList, error) {
-	return pick[adminapi.TenantPlatformIssuerList](f, "listTenantPlatformIssuers"), f.rec("listTenantPlatformIssuers", in)
-}
 func (f *fakeAPI) ListSubjectMappings(_ context.Context, in adminapi.ListSubjectMappingsInput) (*adminapi.SubjectMappingList, error) {
 	return pick[adminapi.SubjectMappingList](f, "listSubjectMappings"), f.rec("listSubjectMappings", in)
 }
@@ -49,12 +46,6 @@ func (f *fakeAPI) UpdatePlatformIssuer(_ context.Context, in adminapi.UpdatePlat
 func (f *fakeAPI) DeletePlatformIssuer(_ context.Context, in adminapi.DeletePlatformIssuerInput) (*adminapi.PlatformIssuer, error) {
 	return pick[adminapi.PlatformIssuer](f, "deletePlatformIssuer"), f.rec("deletePlatformIssuer", in)
 }
-func (f *fakeAPI) ListPlatformIssuerTenants(_ context.Context, in adminapi.ListPlatformIssuerTenantsInput) (*adminapi.PlatformIssuerTenantList, error) {
-	return pick[adminapi.PlatformIssuerTenantList](f, "listPlatformIssuerTenants"), f.rec("listPlatformIssuerTenants", in)
-}
-func (f *fakeAPI) DeletePlatformIssuerTenant(_ context.Context, in adminapi.DeletePlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
-	return pick[adminapi.PlatformIssuerTenant](f, "deletePlatformIssuerTenant"), f.rec("deletePlatformIssuerTenant", in)
-}
 
 const (
 	issuerID  = "0192f0f0-0000-7000-8000-000000000030"
@@ -65,7 +56,7 @@ var (
 	tokenIssuer = adminapi.TokenIssuer{ID: issuerID, Name: "idp", Description: "d", Issuer: "https://idp.example.com", Audience: "pandokos-acme",
 		SubjectClaim: "sub", Enabled: true}
 	platformIssuer = adminapi.PlatformIssuer{ID: issuerID, Name: "shared", Issuer: "https://idp.example.com", Audience: "pandokos", Algorithms: []string{"RS256", "ES256"},
-		SubjectClaim: "sub", TenantClaim: "org", RequiredClaims: map[string]string{}, Enabled: true, TenantCount: 1, CreatedAt: t0, UpdatedAt: t0}
+		SubjectClaim: "sub", RequiredClaims: map[string]string{}, Enabled: true, CreatedAt: t0, UpdatedAt: t0}
 	mapping = adminapi.SubjectMapping{ID: mappingID, Issuer: adminapi.NamedRef{ID: issuerID, Name: "idp"},
 		Subject: "spiffe://acme/ns/ci", ServiceAccount: adminapi.NamedRef{ID: sid, Name: "bot"}, Description: "ci", CreatedAt: t0, UpdatedAt: t0}
 )
@@ -91,8 +82,6 @@ func TestIssuerCommands(t *testing.T) {
 		check(t, "list", call(t, "listTokenIssuers", "token-issuer", "list", "--tenant", tid, "--limit", "5", "--sort", "-name", "--name", "idp", "--enabled", "false"),
 			adminapi.ListTokenIssuersInput{Tenant: tid, Limit: 5, Sort: adminapi.NamedSortMinusName, Name: "idp", Enabled: adminapi.EnabledFilterFalse})
 		check(t, "get", call(t, "getTokenIssuer", "token-issuer", "get", "--tenant", tid, issuerID), adminapi.GetTokenIssuerInput{Tenant: tid, Issuer: issuerID})
-		check(t, "platform", call(t, "listTenantPlatformIssuers", "token-issuer", "platform", "--tenant", tid, "--limit", "3", "--sort", "-created_at"),
-			adminapi.ListTenantPlatformIssuersInput{Tenant: tid, Limit: 3, Sort: adminapi.SortMinusCreatedAt})
 
 		// A tenant by name is resolved like everywhere else.
 		r := newRig(t)
@@ -107,6 +96,7 @@ func TestIssuerCommands(t *testing.T) {
 			"create does not exist": {"token-issuer", "create", "--tenant", tid},
 			"delete does not exist": {"token-issuer", "delete", "--tenant", tid, issuerID},
 			"an unknown subcommand": {"token-issuer", "frobnicate"},
+			"platform was removed":  {"token-issuer", "platform", "--tenant", tid},
 		} {
 			if code, out, errs := r.run(t, args...); code != 2 || out != "" || errs == "" {
 				t.Errorf("%s: exit %d, stdout %q, stderr %q, want 2", name, code, out, errs)
@@ -155,28 +145,28 @@ func TestIssuerCommands(t *testing.T) {
 		check(t, "list", call(t, "listPlatformIssuers", "platform-issuer", "list", "--limit", "4", "--sort", "name", "--name", "shared", "--enabled", "true"),
 			adminapi.ListPlatformIssuersInput{Limit: 4, Sort: adminapi.NamedSortName, Name: "shared", Enabled: adminapi.EnabledFilterTrue})
 		check(t, "create", call(t, "createPlatformIssuer", "platform-issuer", "create", "--name", "shared", "--issuer", "https://idp.example.com", "--audience", "pandokos",
-			"--tenant-claim", "org", "--algorithm", "PS256", "--subject-claim", "azp", "--require", "tier=gold", "--description", "d", "--jwks-uri", "https://idp.example.com/keys"),
-			adminapi.CreatePlatformIssuerInput{Body: adminapi.PlatformIssuerCreate{Name: "shared", Issuer: "https://idp.example.com", Audience: "pandokos", TenantClaim: "org",
+			"--algorithm", "PS256", "--subject-claim", "azp", "--require", "tier=gold", "--description", "d", "--jwks-uri", "https://idp.example.com/keys"),
+			adminapi.CreatePlatformIssuerInput{Body: adminapi.PlatformIssuerCreate{Name: "shared", Issuer: "https://idp.example.com", Audience: "pandokos",
 				Algorithms: []string{"PS256"}, SubjectClaim: "azp", RequiredClaims: map[string]string{"tier": "gold"}, Description: "d", JwksUri: "https://idp.example.com/keys", Enabled: true}})
 		r := newRig(t)
-		mustRun(t, r, "platform-issuer", "create", "--name", "off", "--issuer", "https://idp.example.com", "--audience", "a", "--tenant-claim", "org", "--disabled")
+		mustRun(t, r, "platform-issuer", "create", "--name", "off", "--issuer", "https://idp.example.com", "--audience", "a", "--disabled")
 		var wire map[string]any
 		if err := json.Unmarshal([]byte(r.f.postBody), &wire); err != nil || wire["enabled"] != false {
 			t.Errorf("--disabled sends %s, want enabled:false on the wire (%v)", r.f.postBody, err)
 		}
 		check(t, "get", call(t, "getPlatformIssuer", "platform-issuer", "get", issuerID), adminapi.GetPlatformIssuerInput{Issuer: issuerID})
 		check(t, "delete", call(t, "deletePlatformIssuer", "platform-issuer", "delete", issuerID), adminapi.DeletePlatformIssuerInput{Issuer: issuerID})
-		check(t, "update", call(t, "updatePlatformIssuer", "platform-issuer", "update", "--tenant-claim", "org_id", "--disable", issuerID),
-			adminapi.UpdatePlatformIssuerInput{Issuer: issuerID, Body: adminapi.PlatformIssuerUpdate{TenantClaim: adminapi.Some("org_id"), Enabled: adminapi.Some(false)}})
-		check(t, "tenants", call(t, "listPlatformIssuerTenants", "platform-issuer", "tenants", "--limit", "2", "--sort", "created_at", issuerID),
-			adminapi.ListPlatformIssuerTenantsInput{Issuer: issuerID, Limit: 2, Sort: adminapi.SortCreatedAt})
-		check(t, "remove-tenant", call(t, "deletePlatformIssuerTenant", "platform-issuer", "remove-tenant", issuerID, tid),
-			adminapi.DeletePlatformIssuerTenantInput{Issuer: issuerID, Tenant: tid})
+		check(t, "update", call(t, "updatePlatformIssuer", "platform-issuer", "update", "--disable", issuerID),
+			adminapi.UpdatePlatformIssuerInput{Issuer: issuerID, Body: adminapi.PlatformIssuerUpdate{Enabled: adminapi.Some(false)}})
 		r = newRig(t)
 		for name, args := range map[string][]string{
-			"remove-tenant with one ID":   {"platform-issuer", "remove-tenant", issuerID},
 			"update that changes nothing": {"platform-issuer", "update", issuerID},
-			"tenants without an issuer":   {"platform-issuer", "tenants"},
+			"tenants was removed":         {"platform-issuer", "tenants", issuerID},
+			"remove-tenant was removed":   {"platform-issuer", "remove-tenant", issuerID, tid},
+			"convert was removed":         {"platform-issuer", "convert", issuerID},
+			"legacy was removed":          {"platform-issuer", "legacy"},
+			"--tenant-claim was removed":  {"platform-issuer", "update", "--tenant-claim", "org", issuerID},
+			"create with a removed flag":  {"platform-issuer", "create", "--name", "n", "--issuer", "https://idp.example.com", "--audience", "a", "--tenant-claim", "org"},
 		} {
 			if code, out, errs := r.run(t, args...); code != 2 || out != "" || errs == "" {
 				t.Errorf("%s: exit %d, stdout %q, stderr %q, want 2", name, code, out, errs)

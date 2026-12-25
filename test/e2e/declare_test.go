@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +54,18 @@ func readFile(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// bootstrapAccount matches the entry of the platform service account of a bootstrap key in a platform document.
+var bootstrapAccount = regexp.MustCompile(`(?m)^ *- name: key-\S+\n +description: bootstrap\n +roles:\n +- platform-admin\n`)
+
+// dropBootstrapAccounts removes the accounts of the bootstrap keys from a platform document file: each installation has
+// its own, and the second one also holds what the first's document declared.
+func dropBootstrapAccounts(t *testing.T, file string) {
+	t.Helper()
+	if err := os.WriteFile(file, bootstrapAccount.ReplaceAll([]byte(readFile(t, file)), nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // dropOrganizations removes the member organizations from a platform document file.
@@ -244,7 +257,7 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 	platformIssuer := one.run(t, one.boot, "platform-issuer", "create", "--name", "shared", "--issuer", idp.Issuer(), "--audience", "pandokos-roundtrip-shared")
 	platformAccount := reID.FindStringSubmatch(one.run(t, one.boot, "platform-service-account", "create", "--role", "platform-auditor", "reader"))[1]
 	one.run(t, one.boot, "platform-subject-mapping", "create", "--issuer", reID.FindStringSubmatch(platformIssuer)[1], "--subject", "svc", "--service-account", platformAccount)
-	mapCI := one.mapping(t, a, tenantIssuer, "ci", false)
+	mapCI := one.mapping(t, a, tenantIssuer, "ci")
 	one.run(t, a.admin, "limit", "create", "--tenant", a.id, "--subject", "key", "--key", mapCI, "--metric", "requests_per_day", "--limit", "100")
 	newDestination(t, one.proc, a.admin, a.id, "hooks", recv.url("/hook"))
 
@@ -308,10 +321,14 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 		case "platform":
 			two.run(t, two.boot, "export", "--platform", "--out", second)
 			dropOrganizations(t, second)
+			dropBootstrapAccounts(t, second)
 		case "organization":
 			two.run(t, orgBKey, "export", "--organization", orgB, "--out", second)
 		default:
 			two.run(t, b.admin, "export", "--tenant", b.id, "--out", second)
+		}
+		if name == "platform" {
+			dropBootstrapAccounts(t, doc) // after it was applied
 		}
 		first, _ := os.ReadFile(doc)
 		if name == "platform" {

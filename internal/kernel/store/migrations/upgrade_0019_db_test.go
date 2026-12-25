@@ -24,12 +24,12 @@ func TestUpgrade0019(t *testing.T) {
 	defer cancel()
 	// PopulatedTenant reads through a store pool, which checks the schema against this binary's (19): a database
 	// that stands at 18 on purpose is filled by the superuser seeds that do not.
-	a := d.SeedTenant(t, "up19-a")
+	a := d.SeedTenantBare(t, "up19-a")
 	sa := d.SeedServiceAccount(t, a, "up19-sa")
 	d.SeedVirtualKey(t, a, sa)
-	ti := d.SeedTrustedIssuer(t, a, "up19-ti")
-	d.SeedSubjectMapping(t, a, ti, false, sa, "up19-subject")
-	b := d.SeedTenant(t, "up19-b")
+	ti := seedTrustedIssuer(t, d, a, "up19-ti")
+	seedSubjectMapping(t, d, a, ti, false, sa, "up19-subject")
+	b := d.SeedTenantBare(t, "up19-b")
 
 	scalar := func(q string, args ...any) string {
 		t.Helper()

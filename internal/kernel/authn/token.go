@@ -54,14 +54,11 @@ type KeySource interface {
 
 // registration is what validation needs of an issuer of an organization or of the platform.
 type registration struct {
-	Scope, ID      string          // Scope is "organization" or "platform"
-	OrganizationID organization.ID // zero for the platform
-	// Legacy is a platform issuer that lists tenants and has not been converted: its tokens take the path of v0.4,
-	// with the tenant claim.
-	Legacy                    bool
+	Scope, ID                 string          // Scope is "organization" or "platform"
+	OrganizationID            organization.ID // zero for the platform
 	Issuer, Audience, JWKSURI string
 	Algorithms                []string
-	SubjectClaim, TenantClaim string
+	SubjectClaim              string
 	RequiredClaims            map[string]string
 	Enabled                   bool
 	// RequireBinding refuses a token without cnf.x5t#S256; authorities is the pool of the registration's client
@@ -73,14 +70,14 @@ type registration struct {
 // verified is what a valid token yields. Bound says that the token carries cnf.x5t#S256, Thumbprint (its
 // 43 characters of unpadded base64url, as received: the token path keeps no member that holds bytes of a digest).
 type verified struct {
-	Subject, TenantClaimValue string
-	Thumbprint                string
-	Bound                     bool
+	Subject    string
+	Thumbprint string
+	Bound      bool
 }
 
 const (
 	maxAudiences  = 16  // entries of aud that are looked at
-	maxClaimChars = 255 // subject and tenant claim, in characters
+	maxClaimChars = 255 // subject, in characters
 	maxTimeValue  = 1e12
 )
 
@@ -353,7 +350,7 @@ func verifyJWT(ctx context.Context, keys KeySource, now time.Time, presented, al
 	return claims, nil
 }
 
-// validate runs checks 4 to 12 of section 5.4 against the registration, for a token that peek
+// validate runs checks 4 to 11 of section 5.4 against the registration, for a token that peek
 // accepted with the algorithm alg and key ID kid. A refusal is a *Failure; keys that cannot be
 // obtained are an error that wraps authz.ErrUnavailable.
 func (a *Authenticator) validate(ctx context.Context, presented, alg, kid string, r registration) (verified, error) {
@@ -393,14 +390,6 @@ func (a *Authenticator) validate(ctx context.Context, presented, alg, kid string
 	v := verified{Subject: subject, Bound: bound}
 	if bound {
 		v.Thumbprint = base64.RawURLEncoding.EncodeToString(thumbprint[:])
-	}
-	// 12: the tenant claim of a legacy registration; no other registration reads it.
-	if r.Legacy {
-		if v.TenantClaimValue, ok = claimString(claims, r.TenantClaim); !ok || strings.ContainsFunc(v.TenantClaimValue, unicode.IsControl) {
-			f := fail(ReasonTenantClaimMissing)
-			f.Subject = subject
-			return verified{}, f
-		}
 	}
 	return v, nil
 }

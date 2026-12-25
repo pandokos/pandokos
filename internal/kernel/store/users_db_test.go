@@ -48,8 +48,9 @@ func TestUserSchema(t *testing.T) {
 	user := func(signIn string, tenantID any) string {
 		return scan(`INSERT INTO pandokos.app_user (sign_in, tenant_id) VALUES ($1, $2::uuid) RETURNING id::text`, signIn, tenantID)
 	}
-	tenantID := scan(`INSERT INTO pandokos.tenant (name) VALUES ('schema-a') RETURNING id::text`)
-	other := scan(`INSERT INTO pandokos.tenant (name) VALUES ('schema-b') RETURNING id::text`)
+	org := dbtest.NewOrganization(t, d)
+	tenantID := d.SeedOrganizationTenant(t, org, "schema-a").String()
+	other := d.SeedOrganizationTenant(t, org, "schema-b").String()
 
 	t.Run("app_user", func(t *testing.T) {
 		wantOK(t, "a local user of the platform", exec(`INSERT INTO pandokos.app_user (sign_in) VALUES ('local')`))
@@ -145,7 +146,7 @@ func TestUserSchema(t *testing.T) {
 	})
 
 	t.Run("memberships", func(t *testing.T) {
-		u := user("local", nil) // managed by the platform: a member of two tenants
+		u := d.SeedOrganizationUser(t, org, "two.tenants").ID // a user of the organization: a member of two tenants
 		for _, tid := range []string{tenantID, other} {
 			wantOK(t, "a membership", exec(`INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, tid, u))
 		}
@@ -241,28 +242,35 @@ func TestManagingRule(t *testing.T) {
 		}
 		return s
 	}
-	a := scan(`INSERT INTO pandokos.tenant (name) VALUES ('rule-a') RETURNING id::text`)
-	b := scan(`INSERT INTO pandokos.tenant (name) VALUES ('rule-b') RETURNING id::text`)
+	org := dbtest.NewOrganization(t, d)
+	a := d.SeedOrganizationTenant(t, org, "rule-a").String()
+	b := d.SeedOrganizationTenant(t, org, "rule-b").String()
 	managed := scan(`INSERT INTO pandokos.app_user (sign_in, tenant_id) VALUES ('local', $1::uuid) RETURNING id::text`, a)
-	shared := scan(`INSERT INTO pandokos.app_user (sign_in) VALUES ('local') RETURNING id::text`)
-	federated := scan(`INSERT INTO pandokos.app_user (sign_in) VALUES ('oidc') RETURNING id::text`)
+	shared := d.SeedOrganizationUser(t, org, "rule.shared").ID
+	federated := scan(`WITH u AS (INSERT INTO pandokos.app_user (sign_in) VALUES ('oidc') RETURNING id)
+		INSERT INTO pandokos.organization_user (organization_id, user_id, roles) SELECT $1::uuid, u.id, '{organization-auditor}' FROM u
+		RETURNING user_id::text`, org.String())
+	platformLocal := scan(`INSERT INTO pandokos.app_user (sign_in) VALUES ('local') RETURNING id::text`)
+	platformFederated := scan(`INSERT INTO pandokos.app_user (sign_in) VALUES ('oidc') RETURNING id::text`)
 
 	// A tenant-managed user is a member of its tenant only.
 	wantOK(t, "a member of the managing tenant", exec(`INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, a, managed))
 	wantCode(t, "a member of another tenant", exec(`INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, b, managed), "23514")
 	// And holds no platform role.
 	wantCode(t, "a platform role", exec(`INSERT INTO pandokos.platform_role_assignment (user_id, role) VALUES ($1::uuid, 'platform-admin')`, managed), "23514")
-	// A platform-managed user can be a member of two tenants, and hold a platform role.
+	// A user of the organization can be a member of two of its tenants; a user of the platform holds a platform role
+	// and is a member of none.
 	wantOK(t, "a member of the first tenant", exec(`INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, a, shared))
 	wantOK(t, "a member of the second tenant", exec(`INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, b, shared))
-	wantOK(t, "a platform role", exec(`INSERT INTO pandokos.platform_role_assignment (user_id, role) VALUES ($1::uuid, 'platform-admin')`, shared))
-	// A federated user is always managed by the platform.
+	wantOK(t, "a platform role", exec(`INSERT INTO pandokos.platform_role_assignment (user_id, role) VALUES ($1::uuid, 'platform-admin')`, platformLocal))
+	wantCode(t, "a user of the platform as member", exec(`INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, a, platformLocal), "23514")
+	// A federated user is never managed by a tenant.
 	wantCode(t, "a federated user managed by a tenant", exec(`INSERT INTO pandokos.app_user (sign_in, tenant_id) VALUES ('oidc', $1::uuid)`, a), "23514")
-	wantOK(t, "a federated user is a member and holds a role", exec(`INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, b, federated))
-	wantOK(t, "a federated user's platform role", exec(`INSERT INTO pandokos.platform_role_assignment (user_id, role) VALUES ($1::uuid, 'platform-admin')`, federated))
+	wantOK(t, "a federated user of the organization is a member", exec(`INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, b, federated))
+	wantOK(t, "a federated user's platform role", exec(`INSERT INTO pandokos.platform_role_assignment (user_id, role) VALUES ($1::uuid, 'platform-admin')`, platformFederated))
 	// The managing tenant cannot be changed to make the rule void.
 	wantCode(t, "a change of the managing tenant", exec(`UPDATE pandokos.app_user SET tenant_id = $2::uuid WHERE id = $1::uuid`, managed, b), "23514")
-	wantCode(t, "a change of the managing tenant of a platform user", exec(`UPDATE pandokos.app_user SET tenant_id = $2::uuid WHERE id = $1::uuid`, shared, a), "23514")
+	wantCode(t, "a change of the managing tenant of a platform user", exec(`UPDATE pandokos.app_user SET tenant_id = $2::uuid WHERE id = $1::uuid`, platformLocal, a), "23514")
 }
 
 // TestPersonalDataIsMinimal is T-776: the six tables about people hold the columns of the data model

@@ -299,7 +299,6 @@ func TestOrganizationSessionSeesNoTenantRow(t *testing.T) {
 // newDefiners are the functions of migration 0021 and what each of them returns, in the form of the catalogue.
 var newDefiners = map[string]string{
 	"audit_seal_organization":              "trigger",
-	"organization_adopt_tenants":           "integer",
 	"organization_erase":                   "text",
 	"organization_kek_hold":                "void",
 	"organization_kek_retire":              "integer",
@@ -325,14 +324,12 @@ var newDefiners = map[string]string{
 var cellDefiners = map[string]string{
 	"organization_signin_user":        "TABLE(o_user_id uuid, o_state text, o_created boolean, o_previous_roles text[])",
 	"organization_signin_adopt_users": "integer",
-	"cell_organization_of":            "uuid",
 	"cell_organization_holds":         "boolean",
 	"cell_outside_organization":       "bigint",
 }
 
 // governanceDefiners are the definer functions of sprint 13.3 (migrations 0023 and 0025) with what each returns.
 var governanceDefiners = map[string]string{
-	"governance_convert":         "jsonb",
 	"governance_purge":           "bigint",
 	"organization_ceiling_event": "boolean",
 	"organization_grant_set":     "boolean",
@@ -347,7 +344,6 @@ var governanceDefiners = map[string]string{
 	"pseudonymization_organization_export_changed": "trigger",
 	"organization_tenant_grants":                   "TABLE(model_id uuid, tenant_id uuid, created_at timestamp with time zone)",
 	"organization_tenant_outbox":                   "trigger",
-	"organization_time_zones":                      "TABLE(organization_id uuid, time_zone text)",
 	"organization_usage_for_limits":                "TABLE(minute bigint, provider_id text, model_id text, currency text, requests bigint, tokens numeric, cost numeric)",
 	"organization_usage_report":                    "TABLE(tenant_id uuid, period_start timestamp with time zone, provider text, model text, currency text, requests bigint, input_tokens bigint, output_tokens bigint, cost numeric, unpriced_requests bigint, complete_until timestamp with time zone)",
 	"organization_webhooks_due":                    "SETOF uuid",
@@ -503,7 +499,6 @@ func TestOrganizationDefinerFunctions(t *testing.T) {
 		{"organization_retention in the platform scope", "worker", `SELECT pandokos.organization_retention(0)`, platform},
 		{"organization_set_state in an organization scope", "admin", `SELECT pandokos.organization_set_state($2::uuid, 'suspended')`, orgASession},
 		{"organization_erase in an organization scope", "worker", `SELECT pandokos.organization_erase($2::uuid)`, orgASession},
-		{"organization_adopt_tenants in an organization scope", "admin", `SELECT pandokos.organization_adopt_tenants()`, orgASession},
 		{"organization_kek_stale in an organization scope", "worker", `SELECT pandokos.organization_kek_stale($2::uuid, 1, 'x')`, orgASession},
 		{"organization_kek_usage in an organization scope", "admin", `SELECT * FROM pandokos.organization_kek_usage($2::uuid)`, orgASession},
 		{"organization_kek_retire in an organization scope", "worker", `SELECT pandokos.organization_kek_retire($2::uuid)`, orgASession},

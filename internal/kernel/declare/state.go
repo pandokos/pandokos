@@ -43,23 +43,22 @@ func StateGet[T any](s *State, key string) T {
 
 // The keys of what the kernel's sections read.
 const (
-	keyTenants               = "tenants"
-	keyOrganizations         = "organizations"
-	keyOrganizationTenants   = "organization_tenants"
-	keyPlatformIssuers       = "platform_issuers"
-	keyOrgServiceAccounts    = "organization_service_accounts"
-	keyOrgIssuers            = "organization_issuers"
-	keyOrgMappings           = "organization_subject_mappings"
-	keyPlatformAccounts      = "platform_service_accounts"
-	keyPlatformMappings      = "platform_subject_mappings"
-	keyRoles                 = "roles"
-	keyServiceAccounts       = "service_accounts"
-	keyTokenIssuers          = "token_issuers"
-	keyTenantPlatformIssuers = "tenant_platform_issuers"
-	keyMappings              = "subject_mappings"
-	keyDestinations          = "event_destinations"
-	keyEventWebhook          = "organization_event_webhook"
-	keySigninProvider        = "organization_signin_provider"
+	keyTenants             = "tenants"
+	keyOrganizations       = "organizations"
+	keyOrganizationTenants = "organization_tenants"
+	keyPlatformIssuers     = "platform_issuers"
+	keyOrgServiceAccounts  = "organization_service_accounts"
+	keyOrgIssuers          = "organization_issuers"
+	keyOrgMappings         = "organization_subject_mappings"
+	keyPlatformAccounts    = "platform_service_accounts"
+	keyPlatformMappings    = "platform_subject_mappings"
+	keyRoles               = "roles"
+	keyServiceAccounts     = "service_accounts"
+	keyTokenIssuers        = "token_issuers"
+	keyMappings            = "subject_mappings"
+	keyDestinations        = "event_destinations"
+	keyEventWebhook        = "organization_event_webhook"
+	keySigninProvider      = "organization_signin_provider"
 )
 
 // Tenants are the tenants of the installation (a platform document's state).
@@ -192,11 +191,7 @@ func (s *State) MappingKey(m adminapi.SubjectMapping) (MappingSubject, bool) {
 	if m.Issuer.Name == "" {
 		return MappingSubject{}, false
 	}
-	scope := IssuerScopeTenant
-	if m.Legacy {
-		scope = IssuerScopePlatform
-	}
-	return MappingSubject{Scope: scope, Issuer: m.Issuer.Name, Subject: m.Subject}, true
+	return MappingSubject{Scope: IssuerScopeTenant, Issuer: m.Issuer.Name, Subject: m.Subject}, true
 }
 
 func nonNilClaims(in map[string]string) map[string]string {

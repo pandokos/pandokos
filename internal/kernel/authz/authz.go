@@ -165,8 +165,8 @@ func init() {
 		Permission{Name: SubjectMappingRead, Description: "Reading and listing the mappings of identities onto the tenant's service accounts", Scope: ScopeTenant, Rank: 310, Roles: []string{RoleAuditor}},
 		Permission{Name: SubjectMappingWrite, Description: "Letting an identity of an issuer of the organization act as a service account of the tenant, with all its roles", Scope: ScopeTenant, Rank: 320},
 		Permission{Name: SubjectMappingDelete, Description: "Deleting the mapping of an identity onto a service account of the tenant", Scope: ScopeTenant, Rank: 330},
-		Permission{Name: PlatformIssuerRead, Description: "Reading and listing the token issuers of the platform's programs and the legacy ones that list tenants", Scope: ScopePlatform, Rank: 340, Roles: []string{RolePlatformAuditor}},
-		Permission{Name: PlatformIssuerWrite, Description: "Registering and changing a token issuer of the platform's programs; converting a legacy one", Scope: ScopePlatform, Rank: 350},
+		Permission{Name: PlatformIssuerRead, Description: "Reading and listing the token issuers of the platform's programs", Scope: ScopePlatform, Rank: 340, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: PlatformIssuerWrite, Description: "Registering and changing a token issuer of the platform's programs", Scope: ScopePlatform, Rank: 350},
 		Permission{Name: PlatformIssuerDelete, Description: "Deleting a token issuer of the platform's programs with its mappings", Scope: ScopePlatform, Rank: 360},
 		Permission{Name: UserRead, Description: "Reading and listing the users that the platform manages, with their platform roles", Scope: ScopePlatform, Rank: 460, Roles: []string{RolePlatformAuditor}},
 		Permission{Name: UserWrite, Description: "Creating and changing such users; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning platform roles", Scope: ScopePlatform, Rank: 470},
@@ -322,7 +322,7 @@ const (
 // Principal is who a request acts as. Every authentication mechanism produces one (ADR 0005).
 type Principal struct {
 	Kind Kind
-	ID   string // the service account ID; for a platform or organization key of v0.4 with no account, the key ID
+	ID   string // the service account ID
 	Name string // service account name, or the description of the key
 	// ServiceAccountID is the account behind the credential of a program of the platform or of an organization (D-5),
 	// equal for its key and its token; empty for a platform key that has no account yet and for any other principal.
@@ -565,10 +565,9 @@ var (
 
 // FailureAuditable tells whether the refusal of a token goes to an audit log, on either listener: it names a
 // tenant, or an issuer of an organization or of the platform whose identity is not a tenant's. A platform issuer
-// is audited only for a verified subject and once the tenant is known or not needed: a platform issuer that is
-// still asked for the tenant (v0.4) is not audited before the tenant is known, whatever a stranger forges
-// (ADR 0055). A key names no issuer and is audited by its tenant only.
-func FailureAuditable(tenantID, issuerID, issuerScope, subject, reason string) bool {
+// is audited only for a verified subject, whatever a stranger forges (ADR 0055). A key names no issuer and is
+// audited by its tenant only.
+func FailureAuditable(tenantID, issuerID, issuerScope, subject string) bool {
 	if tenantID != "" {
 		return true
 	}
@@ -576,7 +575,7 @@ func FailureAuditable(tenantID, issuerID, issuerScope, subject, reason string) b
 		return false
 	}
 	if issuerScope == "platform" {
-		return subject != "" && reason != "tenant_not_listed" && reason != "tenant_claim_missing"
+		return subject != ""
 	}
 	return true
 }

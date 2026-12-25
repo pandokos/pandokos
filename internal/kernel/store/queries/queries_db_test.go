@@ -43,6 +43,7 @@ func equalTime(t *testing.T, what string, got *time.Time, want *time.Time) {
 // come back unchanged.
 func TestEveryStatement(t *testing.T) {
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
+		org := d.NewOrganization(t)
 		called := map[string]bool{}
 		mark := func(name string) { called[name] = true }
 		admin := d.Open(t, store.RoleAdmin)
@@ -59,13 +60,15 @@ func TestEveryStatement(t *testing.T) {
 		}
 		must("tenant statements", admin.Platform(c, func(c context.Context, tx store.Tx) error {
 			q := queries.New(tx)
-			var err error
-			mark("CreateTenant")
-			if ten, err = q.CreateTenant(c, queries.CreateTenantParams{Name: "tenant-230", DisplayName: "Tenant ünï 230"}); err != nil {
+			id, err := dbtest.InsertTenant(c, tx, org, "tenant-230", "Tenant ünï 230")
+			if err != nil {
+				return err
+			}
+			if ten, err = q.GetTenant(c, id.String()); err != nil {
 				return err
 			}
 			if ten.State != "provisioning" || ten.Name != "tenant-230" || ten.DisplayName != "Tenant ünï 230" || len(ten.ID) != 36 || ten.CreatedAt.IsZero() {
-				t.Errorf("CreateTenant: %+v", ten)
+				t.Errorf("the new tenant: %+v", ten)
 			}
 			mark("GetTenant")
 			got, err := q.GetTenant(c, ten.ID)
@@ -93,7 +96,11 @@ func TestEveryStatement(t *testing.T) {
 			ten = act
 			// A second tenant, so that lists have something to order.
 			time.Sleep(3 * time.Millisecond) // the order of identifiers is the order of milliseconds (uuid_v7, 1.2 R-12)
-			second, err := q.CreateTenant(c, queries.CreateTenantParams{Name: "aaa-first", DisplayName: ""})
+			secondID, err := dbtest.InsertTenant(c, tx, org, "aaa-first", "")
+			if err != nil {
+				return err
+			}
+			second, err := q.GetTenant(c, secondID.String())
 			if err != nil {
 				return err
 			}
@@ -301,22 +308,6 @@ func TestEveryStatement(t *testing.T) {
 		if looked != ten.ID || missing != "" {
 			t.Errorf("lookup: %q and %q, want %q and an empty string", looked, missing, ten.ID)
 		}
-		// Sprint 8.3: the count of the tenants besides the pinned one, with no tenant and no scope.
-		mark("CellOtherTenants")
-		must("other tenants", gateway.Unscoped(c, func(c context.Context, tx store.Tx) error {
-			own, err := queries.New(tx).CellOtherTenants(c, ten.ID)
-			if err != nil {
-				return err
-			}
-			other, err := queries.New(tx).CellOtherTenants(c, "0194d3c6-9a52-7c3e-8f4b-2d9a5c1e7b60")
-			if err != nil {
-				return err
-			}
-			if other != own+1 {
-				t.Errorf("CellOtherTenants: %d besides the tenant of the fixture and %d besides an ID that is none of them, want one more", own, other)
-			}
-			return nil
-		}))
 		mark("GetKeyPrincipal")
 		must("principal", gateway.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
 			p, err := queries.New(tx).GetKeyPrincipal(c, keyScoped)
@@ -371,11 +362,11 @@ func TestEveryStatement(t *testing.T) {
 				t.Errorf("CountUsablePlatformKeys on an empty table: %+v %v", n, err)
 			}
 			mark("CreatePlatformKey")
-			created, err := q.CreatePlatformKey(c, queries.CreatePlatformKeyParams{KeyID: platformKey, Description: "boot", Role: "platform-admin", SecretHash: hash, Bootstrap: true, ExpiresAt: &pexpires})
+			created, err := q.CreatePlatformKey(c, queries.CreatePlatformKeyParams{KeyID: platformKey, Description: "boot", SecretHash: hash, Bootstrap: true, ExpiresAt: &pexpires})
 			if err != nil || created.State != "active" || !created.Bootstrap {
 				t.Errorf("CreatePlatformKey: %+v %v", created, err)
 			}
-			if _, err := q.CreatePlatformKey(c, queries.CreatePlatformKeyParams{KeyID: "pabcdefghijklmnoq", Role: "platform-admin", SecretHash: hash}); err != nil {
+			if _, err := q.CreatePlatformKey(c, queries.CreatePlatformKeyParams{KeyID: "pabcdefghijklmnoq", SecretHash: hash}); err != nil {
 				return err
 			}
 			if n, err := q.CountUsablePlatformKeys(c); err != nil || n.Usable != 2 || n.Bootstrap != 1 {
@@ -383,7 +374,7 @@ func TestEveryStatement(t *testing.T) {
 			}
 			mark("GetPlatformKey")
 			got, err := q.GetPlatformKey(c, platformKey)
-			if err != nil || string(got.SecretHash) != string(hash) || got.Role != "platform-admin" || got.Description != "boot" {
+			if err != nil || string(got.SecretHash) != string(hash) || got.Description != "boot" {
 				t.Errorf("GetPlatformKey: %+v %v", got, err)
 			}
 			equalTime(t, "platform key expires_at", got.ExpiresAt, &pexpires)
@@ -450,10 +441,10 @@ func TestEveryStatement(t *testing.T) {
 		movedStatements(c, t, d, admin, tid, ten.ID, sa.ID, hash, called)
 
 		// Sprint 4.1: the registrations of trusted issuers, the mappings and the authentication statements.
-		issuerStatements(c, t, admin, gateway, tid, ten.ID, sa.ID, called)
+		issuerStatements(c, t, admin, gateway, tid, called)
 
 		// Sprint 4.2: users, accounts, memberships, sessions, throttling, OIDC transactions, idempotency keys.
-		peopleStatements(c, t, admin, tid, ten.ID, called)
+		peopleStatements(c, t, d, admin, tid, ten.ID, called)
 
 		// Sprint 4.3: custom roles and support actions.
 		roleStatements(c, t, d, admin, tid, ten.ID, sa.ID, called)
@@ -492,8 +483,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 354 {
-			t.Errorf("the generated package has %d statements, want 354: %v", len(names), names)
+		if len(names) != 318 {
+			t.Errorf("the generated package has %d statements, want 318: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {

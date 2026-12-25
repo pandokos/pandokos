@@ -62,6 +62,7 @@ func Load(src Source) (*Config, []Warning, error) {
 		}
 	}
 
+	problems = append(problems, removedProblems(cfg, src.Environ)...)
 	problems = append(problems, validate(cfg, src.Purpose, src.Roles)...)
 	switch src.Purpose {
 	case PurposeMigrate, PurposeInit:
@@ -99,7 +100,6 @@ func limitsWarnings(c *Config) []Warning {
 func warnings(cfg *Config, env map[string]string, known map[string]bool, src Source) []Warning {
 	ws := listenerAndURLWarnings(cfg)
 	ws = append(ws, authWarnings(cfg)...)
-	ws = append(ws, tenancyWarnings(cfg)...)
 	ws = append(ws, brokerWarnings(cfg)...)
 	if src.Purpose == PurposeServe {
 		ws = append(ws, proxyEnvironmentWarnings(cfg, src.Environ)...)

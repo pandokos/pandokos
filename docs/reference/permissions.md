@@ -35,12 +35,12 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `model:read` | tenant | - | Listing the models available to the tenant, with the prices that apply to it; reading the tenant's model restriction | `getCapability`, `getModelRestriction`, `listTenantModels` | `owner`, `tenant-admin`, `credential-manager`, `usage-viewer`, `auditor`, `developer`, `read-only` |
 | `model:restrict` | tenant | - | Setting and clearing the tenant's model restriction | `clearModelRestriction`, `setModelRestriction` | `owner`, `tenant-admin` |
 | `usage:read` | tenant | - | Listing the tenant's usage records | `exportUsageRecords`, `getLimitUsage`, `getMetadataKeys`, `getUsageReport`, `listUsageRecords` | `owner`, `tenant-admin`, `usage-viewer`, `developer`, `read-only` |
-| `token_issuer:read` | tenant | - | Reading and listing the token issuers of the tenant's organization | `getTokenIssuer`, `listTenantPlatformIssuers`, `listTokenIssuers` | `owner`, `tenant-admin`, `auditor`, `read-only` |
+| `token_issuer:read` | tenant | - | Reading and listing the token issuers of the tenant's organization | `getTokenIssuer`, `listTokenIssuers` | `owner`, `tenant-admin`, `auditor`, `read-only` |
 | `subject_mapping:read` | tenant | - | Reading and listing the mappings of identities onto the tenant's service accounts | `getSubjectMapping`, `listSubjectMappings` | `owner`, `tenant-admin`, `auditor`, `read-only` |
 | `subject_mapping:write` | tenant | - | Letting an identity of an issuer of the organization act as a service account of the tenant, with all its roles | `createSubjectMapping` | `owner`, `tenant-admin` |
 | `subject_mapping:delete` | tenant | - | Deleting the mapping of an identity onto a service account of the tenant | `deleteSubjectMapping` | `owner`, `tenant-admin` |
-| `platform_issuer:read` | platform | - | Reading and listing the token issuers of the platform's programs and the legacy ones that list tenants | `getPlatformIssuer`, `listLegacyIdentities`, `listPlatformIssuerTenants`, `listPlatformIssuers` | `platform-admin`, `platform-auditor` |
-| `platform_issuer:write` | platform | - | Registering and changing a token issuer of the platform's programs; converting a legacy one | `convertPlatformIssuer`, `createPlatformIssuer`, `deletePlatformIssuerTenant`, `updatePlatformIssuer` | `platform-admin` |
+| `platform_issuer:read` | platform | - | Reading and listing the token issuers of the platform's programs | `getPlatformIssuer`, `listPlatformIssuers` | `platform-admin`, `platform-auditor` |
+| `platform_issuer:write` | platform | - | Registering and changing a token issuer of the platform's programs | `createPlatformIssuer`, `updatePlatformIssuer` | `platform-admin` |
 | `platform_issuer:delete` | platform | - | Deleting a token issuer of the platform's programs with its mappings | `deletePlatformIssuer` | `platform-admin` |
 | `limit:read` | tenant | - | Reading and listing the tenant's limit rules, the platform ceilings that apply to it, its limit events and the tenant's time zone | `getLimit`, `getTenantTimeZone`, `listLimitEvents`, `listLimits`, `listTenantOrganizationLimits` | `owner`, `tenant-admin`, `usage-viewer`, `auditor`, `developer`, `read-only` |
 | `limit:write` | tenant | - | Creating and changing a limit rule of the tenant | `createLimit`, `updateLimit` | `owner`, `tenant-admin` |
@@ -228,8 +228,8 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `catalog:read` | x | x | Reading providers, endpoints, models, model grants, price versions and price imports |
 | `catalog:write` | x | - | Creating, changing and deleting providers, endpoints and models; granting models to organizations and revoking grants |
 | `catalog:price` | x | - | Setting and removing price overrides; running a price import |
-| `platform_issuer:read` | x | x | Reading and listing the token issuers of the platform's programs and the legacy ones that list tenants |
-| `platform_issuer:write` | x | - | Registering and changing a token issuer of the platform's programs; converting a legacy one |
+| `platform_issuer:read` | x | x | Reading and listing the token issuers of the platform's programs |
+| `platform_issuer:write` | x | - | Registering and changing a token issuer of the platform's programs |
 | `platform_issuer:delete` | x | - | Deleting a token issuer of the platform's programs with its mappings |
 | `platform_limit:read` | x | x | Reading and listing the ceilings the platform sets for organizations |
 | `platform_limit:write` | x | - | Creating and changing the ceilings the platform sets for organizations |

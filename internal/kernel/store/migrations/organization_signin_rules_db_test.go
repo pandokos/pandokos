@@ -15,7 +15,8 @@ import (
 // the adoption of federated users (T-1623), the user of a sign-in (T-1621), the identities (T-1620), the count of a cell
 // outside its organization (T-1587), the erasure (T-1622) and the statements of v0.4.1 (T-1584).
 func TestOrganizationSigninRules(t *testing.T) {
-	d := dbtest.NewMigrated(t)
+	d := dbtest.New(t)
+	d.MigrateTo(t, 44) // the last schema that still has identity_legacy, which the adoption rules below read
 	super := d.Super(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -50,6 +51,7 @@ func TestOrganizationSigninRules(t *testing.T) {
 	const issuer = "https://signin.rules.example"
 	a, b := dbtest.NewOrganization(t, d), dbtest.NewOrganization(t, d)
 	ta, tb := d.SeedOrganizationTenant(t, a, "rules-a"), d.SeedOrganizationTenant(t, b, "rules-b")
+	d.ActivateKEK(t, d.KEKVersion(t))
 	d.SeedOrganizationKEK(t, a)
 	d.SeedOrganizationKEK(t, b)
 	d.CompleteUpgrade(t)

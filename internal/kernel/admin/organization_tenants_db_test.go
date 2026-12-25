@@ -523,20 +523,20 @@ func TestOrganizationIdempotency(t *testing.T) {
 	}
 }
 
-// T-1459 is the pinned cell: the organization of the pinned tenant reads its tenants; the creation of a tenant and
-// of an organization answer cell_pinned, before the body is looked at.
+// T-1459 is the pinned cell: the pinned organization reads and creates its tenants; the creation of an
+// organization answers cell_pinned, before the body is looked at.
 func TestOrganizationPinnedCell(t *testing.T) {
 	base, org := apitest.NewOrganization(t)
 	id, _ := org.Tenant(t, "pinned")
-	tid, err := tenant.ParseID(id)
+	oid, err := organization.ParseID(org.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := apitest.NewOn(t, base.DB, apitest.WithBase(func(o *admin.BaseOptions) { o.Pin = tenant.PinTo(tid) }))
+	api := apitest.NewOn(t, base.DB, apitest.WithBase(func(o *admin.BaseOptions) { o.Pin = tenant.PinToOrganization(oid) }))
 	if r := api.Do(t, "GET", org.Path("/tenants"), org.AdminKey, nil, nil); r.Status != http.StatusOK || !strings.Contains(string(r.Body), id) {
-		t.Errorf("the organization of the pinned tenant: %d %s", r.Status, r.Body)
+		t.Errorf("the pinned organization: %d %s", r.Status, r.Body)
 	}
-	if r := api.Do(t, "POST", org.Path("/tenants"), org.AdminKey, map[string]any{"name": ""}, orgIdem()); r.Status != http.StatusConflict || orgCode(t, r) != "cell_pinned" {
+	if r := api.Do(t, "POST", org.Path("/tenants"), org.AdminKey, map[string]any{"name": "second"}, orgIdem()); r.Status != http.StatusCreated {
 		t.Errorf("createOrganizationTenant: %d %s", r.Status, r.Body)
 	}
 	if r := api.Do(t, "POST", "/v1/organizations", base.PlatformKey(), map[string]any{"name": apitest.UniqueName("org"), "max_tenants": 1}, orgIdem()); r.Status != http.StatusConflict || orgCode(t, r) != "cell_pinned" {

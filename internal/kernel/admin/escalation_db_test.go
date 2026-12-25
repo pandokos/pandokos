@@ -227,13 +227,13 @@ func TestNoEscalationAssignments(t *testing.T) {
 			if r := plat(map[string]any{"sign_in": "local", "username": apitest.UniqueName("p"), "platform_roles": []string{role}}); r.Status != 201 {
 				t.Errorf("createUser with %s as platform-admin: %d %s", role, r.Status, r.Body)
 			}
-			if r := admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "k", "role": role}, nil); r.Status != 201 {
+			acct := decodeInto[adminapi.PlatformServiceAccount](t, admin.Do(t, "POST", "/v1/platform-service-accounts", map[string]any{"name": apitest.UniqueName("k"), "roles": []string{role}}, nil), 201)
+			if r := admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "k", "service_account": acct.ID}, nil); r.Status != 201 {
 				t.Errorf("createPlatformKey with %s as platform-admin: %d %s", role, r.Status, r.Body)
 			}
 		}
 		invalidOn(t, "a tenant role for a platform user", plat(map[string]any{"sign_in": "local", "username": apitest.UniqueName("p"), "platform_roles": []string{"owner"}}), "platform_roles")
 		invalidOn(t, "an unknown platform role", plat(map[string]any{"sign_in": "local", "username": apitest.UniqueName("p"), "platform_roles": []string{"ghost"}}), "platform_roles")
-		invalidOn(t, "a tenant role for a platform key", admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "k", "role": "owner"}, nil), "role")
 		auditorKey, _ := w.api.PlatformAs(t, authz.RolePlatformAuditor)
 		for what, r := range map[string]*apitest.Response{
 			"createUser as a platform auditor":        auditorKey.Do(t, "POST", "/v1/users", map[string]any{"sign_in": "local", "username": apitest.UniqueName("p")}, nil),
@@ -311,28 +311,6 @@ func TestNoEscalationCredentials(t *testing.T) {
 			if r := w.platform(t, "POST", "/v1/users/"+p.ID+"/reset-password", reason); r.Status != 200 {
 				t.Errorf("the platform administrator resetting the password of a %s: %d %s", role, r.Status, r.Body)
 			}
-		}
-		// A platform user that is a member of a tenant: the new password would give the caller the
-		// member's permissions in the tenant, which the platform does not hold (section 5.6).
-		for _, role := range []string{"owner", g.weakRole} {
-			p := w.d.PlatformUser(t, apitest.UniqueName("member"), nil)
-			w.d.Member(t, w.tid, p.ID, []string{role})
-			escalation(t, "the password of a platform user that is a "+role+" of a tenant", w.platform(t, "POST", "/v1/users/"+p.ID+"/reset-password", reason))
-			for _, r := range w.d.PlatformAuditRows(t) {
-				if r.ResourceID == p.ID && r.Action == "user.password_reset" {
-					t.Errorf("a refused reset wrote the row %s", r.Action)
-				}
-			}
-		}
-		// A membership whose only role is deactivated gives nothing but the self permissions.
-		w.role(t, "dormant", authz.RoleRead)
-		if r := w.owner.Do(t, "POST", w.tp("/roles/dormant/deactivate"), map[string]any{"reason": "test"}, nil); r.Status != 200 {
-			t.Fatalf("deactivate: %d", r.Status)
-		}
-		p := w.d.PlatformUser(t, apitest.UniqueName("dormant"), nil)
-		w.d.Member(t, w.tid, p.ID, []string{"dormant"})
-		if r := w.platform(t, "POST", "/v1/users/"+p.ID+"/reset-password", reason); r.Status != 200 {
-			t.Errorf("the password of a member that holds no permission of the tenant: %d %s", r.Status, r.Body)
 		}
 	})
 	// A tenant no longer changes an issuer (an organization registers them, and no weaker caller holds the permission
@@ -587,8 +565,10 @@ func mustRole(t *testing.T, name string) []string {
 }
 
 // TestResetPasswordOfAMemberOnOneConnection: the guard of resetUserPassword reads the grants of the
-// user's memberships on the transaction that holds the lock of the user, not on a second connection
-// of the pool, so it completes with database.admin.max_connections 1.
+// memberships on the transaction that holds the lock of the user, not on a second one, so that it works with one
+// connection. A user of the platform is a member of no tenant since schema 45, which refuses a new membership, but a
+// membership that a tenant under deletion held before is still there: the guard reads it, and refuses a caller that
+// does not hold what the member holds there.
 func TestResetPasswordOfAMemberOnOneConnection(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
@@ -596,18 +576,23 @@ func TestResetPasswordOfAMemberOnOneConnection(t *testing.T) {
 	api := apitest.NewPeopleOn(t, d, apitest.PeopleConfig{Admin: apitest.WithBase(func(o *admin.BaseOptions) { o.DB = one })})
 	p := peopleOn(t, api)
 	w := &rw{people: p, owner: api.Owner(t, p.tenant.ID)}
-	w.role(t, "dormant", authz.RoleRead)
-	if r := w.owner.Do(t, "POST", w.tp("/roles/dormant/deactivate"), map[string]any{"reason": "test"}, nil); r.Status != 200 {
-		t.Fatalf("deactivate: %d %s", r.Status, r.Body)
-	}
 	member := d.PlatformUser(t, apitest.UniqueName("member"), nil)
-	d.Member(t, p.tid, member.ID, []string{"dormant"})
+	// Written with the triggers off, as the rows of an installation of v0.7 are.
+	for _, stmt := range []string{
+		`INSERT INTO pandokos.membership (tenant_id, user_id, source) VALUES ($1::uuid, $2::uuid, 'manual')`,
+		`INSERT INTO pandokos.membership_role (tenant_id, user_id, role, source) VALUES ($1::uuid, $2::uuid, 'owner', 'manual')`,
+		`INSERT INTO pandokos.membership_directory (user_id, tenant_id) VALUES ($2::uuid, $1::uuid)`,
+		`INSERT INTO pandokos.tenant_closed (tenant_id) SELECT $1::uuid WHERE $2::uuid IS NOT NULL`,
+	} {
+		d.SuperExecReplica(t, "a membership in a tenant under deletion", stmt, p.tenant.ID, member.ID)
+	}
 
 	// The call is bounded by the 30-second timeout of the client: a second connection that never
 	// comes makes it fail, not hang.
 	start := time.Now()
-	if r := w.platform(t, "POST", "/v1/users/"+member.ID+"/reset-password", map[string]any{"reason": "locked out"}); r.Status != 200 {
-		t.Errorf("the reset of the password of a member with one connection: %d %s, want 200", r.Status, r.Body)
+	r := w.platform(t, "POST", "/v1/users/"+member.ID+"/reset-password", map[string]any{"reason": "locked out"})
+	if r.Status != 403 || problem(t, r).Code != "escalation_refused" {
+		t.Errorf("the reset of the password of a member with one connection: %d %s, want 403 escalation_refused", r.Status, r.Body)
 	}
 	if took := time.Since(start); took > 10*time.Second {
 		t.Errorf("the reset of the password of a member with one connection took %v", took)

@@ -14,8 +14,8 @@ import (
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
-// TestOrganizationPin is T-1588: a store pinned to an organization refuses a tenant of another organization, a tenant
-// with none and another organization before a transaction opens, on every entry point, and counts the refusal; a
+// TestOrganizationPin is T-1588: a store pinned to an organization refuses a tenant of another organization and
+// another organization before a transaction opens, on every entry point, and counts the refusal; a
 // tenant the organization creates after the start is allowed at once; a refusal that is not an answer (the database
 // failed to say) is an error and is not counted.
 func TestOrganizationPin(t *testing.T) {
@@ -24,7 +24,6 @@ func TestOrganizationPin(t *testing.T) {
 	orgA, orgB := d.NewOrganization(t), d.NewOrganization(t)
 	a := d.SeedOrganizationTenant(t, orgA, "pin-a")
 	b := d.SeedOrganizationTenant(t, orgB, "pin-b")
-	loose := d.SeedTenant(t, "pin-loose")
 
 	var mu sync.Mutex
 	var guards []string
@@ -52,11 +51,9 @@ func TestOrganizationPin(t *testing.T) {
 		t.Run(string(role)+"/WithTenant", func(t *testing.T) {
 			db := open(t, role, orgA)
 			reset()
-			for name, id := range map[string]tenant.ID{"a tenant of another organization": b, "a tenant with no organization": loose} {
-				called := false
-				err := db.WithTenant(ctx(t), id, func(context.Context, store.Tx) error { called = true; return nil })
-				wantRefused(t, name, err, called)
-			}
+			called := false
+			err := db.WithTenant(ctx(t), b, func(context.Context, store.Tx) error { called = true; return nil })
+			wantRefused(t, "a tenant of another organization", err, called)
 			if err := db.WithTenant(ctx(t), a, noop); err != nil {
 				t.Errorf("the organization's tenant: %v", err)
 			}
@@ -142,10 +139,10 @@ func TestOrganizationPin(t *testing.T) {
 	t.Run("a tenant created after the start is allowed at once, a refusal is not remembered", func(t *testing.T) {
 		db := open(t, store.RoleAdmin, orgA)
 		reset()
-		late := d.SeedTenant(t, "pin-late")
+		late := d.SeedOrganizationTenant(t, orgB, "pin-late")
 		err := db.WithTenant(ctx(t), late, noop)
-		wantRefused(t, "a tenant with no organization yet", err, false)
-		d.SuperExecReplica(t, "link the late tenant", `INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) VALUES ($1::uuid, $2::uuid)`, late.String(), orgA.String())
+		wantRefused(t, "a tenant of another organization", err, false)
+		d.SuperExecReplica(t, "link the late tenant", `UPDATE pandokos.organization_tenant SET organization_id = $2::uuid WHERE tenant_id = $1::uuid`, late.String(), orgA.String())
 		if err := db.WithTenant(ctx(t), late, noop); err != nil {
 			t.Errorf("the tenant once it belongs to the organization: %v (a refusal was remembered)", err)
 		}
@@ -226,51 +223,14 @@ func TestOrganizationPin(t *testing.T) {
 		}
 	})
 
-	t.Run("a pool cell and a tenant pin are unchanged", func(t *testing.T) {
+	t.Run("a pool cell is unchanged", func(t *testing.T) {
 		pool := openPinned(t, d, store.RoleAdmin, tenant.Pin{}, refused)
-		for _, id := range []tenant.ID{a, b, loose} {
+		for _, id := range []tenant.ID{a, b} {
 			if err := pool.WithTenant(ctx(t), id, noop); err != nil {
 				t.Errorf("a pool: %v", err)
 			}
 		}
 	})
-}
-
-// TestResolvePin is the store half of T-1592: a tenant pin resolves to the organization of the tenant once, before the pool
-// serves; a tenant with no organization stays a tenant pin and behaves as in v0.4.
-func TestResolvePin(t *testing.T) {
-	t.Parallel()
-	d := dbtest.NewMigrated(t)
-	org := d.NewOrganization(t)
-	a := d.SeedOrganizationTenant(t, org, "resolve-a")
-	sibling := d.SeedOrganizationTenant(t, org, "resolve-sibling")
-	loose := d.SeedTenant(t, "resolve-loose")
-	other := d.SeedOrganizationTenant(t, d.NewOrganization(t), "resolve-other")
-
-	db := openPinned(t, d, store.RoleAdmin, tenant.PinTo(a), nil)
-	if err := db.ResolvePin(ctx(t)); err != nil {
-		t.Fatalf("ResolvePin: %v", err)
-	}
-	if p := db.Pin(); p.Kind() != tenant.PinOrganization || p.Organization() != org {
-		t.Fatalf("the resolved pin: kind %v, organization %v; want the organization of the tenant", p.Kind(), p.Organization())
-	}
-	if err := db.WithTenant(ctx(t), sibling, func(context.Context, store.Tx) error { return nil }); err != nil {
-		t.Errorf("a second tenant of the organization after the resolution: %v", err)
-	}
-	if err := db.WithTenant(ctx(t), other, func(context.Context, store.Tx) error { return nil }); !errors.Is(err, store.ErrTenantNotPinned) {
-		t.Errorf("a tenant of another organization: %v", err)
-	}
-
-	unresolved := openPinned(t, d, store.RoleAdmin, tenant.PinTo(loose), nil)
-	if err := unresolved.ResolvePin(ctx(t)); err != nil {
-		t.Fatalf("ResolvePin of a tenant with no organization: %v", err)
-	}
-	if p := unresolved.Pin(); p.Kind() != tenant.PinTenant || p.ID() != loose {
-		t.Errorf("a tenant with no organization: kind %v; want the tenant pin of v0.4", p.Kind())
-	}
-	if err := unresolved.WithTenant(ctx(t), sibling, func(context.Context, store.Tx) error { return nil }); !errors.Is(err, store.ErrTenantNotPinned) {
-		t.Errorf("an unresolved pin serves nothing else: %v", err)
-	}
 }
 
 // TestCellOutside is T-1588's count and T-1587's use: CellOutside counts by the kind of the pin.
@@ -285,8 +245,8 @@ func TestCellOutside(t *testing.T) {
 	}
 	d.SeedTenant(t, "outside-stranger")
 	d.NewOrganization(t)
-	if n, err := pinned.CellOutside(ctx(t)); err != nil || n != 2 {
-		t.Errorf("a tenant with no organization and another organization: %d %v, want 2", n, err)
+	if n, err := pinned.CellOutside(ctx(t)); err != nil || n != 3 {
+		t.Errorf("a tenant of another organization, its organization and one more: %d %v, want 3", n, err)
 	}
 	pool := openPinned(t, d, store.RoleGateway, tenant.Pin{}, nil)
 	if n, err := pool.CellOutside(ctx(t)); err != nil || n != 0 {

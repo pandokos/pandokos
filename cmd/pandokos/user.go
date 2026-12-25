@@ -96,10 +96,6 @@ func runUser(ctx context.Context, args []string, stdout, stderr io.Writer, envir
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
-	if err := db.ResolvePin(sigCtx); err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
-		return 1
-	}
 	p, err := newPeople(cfg, db)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)

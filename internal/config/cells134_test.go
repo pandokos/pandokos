@@ -14,8 +14,8 @@ func valueOf(c *Config, key string) string {
 }
 
 // TestPinnedOrganization is T-1585: tenancy.pinned_organization accepts the canonical text of an organization ID
-// only, both keys set is refused on the key of the tenant, the tenant key alone loads with a warning, and no message
-// quotes a value.
+// only, both it and the removed key of the tenant set is refused on the key of the tenant, and no message quotes a
+// value.
 func TestPinnedOrganization(t *testing.T) {
 	const pinned = "tenancy.pinned_organization"
 	const legacy = "tenancy.pinned_tenant"
@@ -85,26 +85,6 @@ func TestPinnedOrganization(t *testing.T) {
 		}
 	})
 
-	t.Run("the tenant key alone loads with a deprecation warning and still pins the tenant", func(t *testing.T) {
-		src := validSource(t)
-		src.Environ = append(src.Environ, "PANDOKOS_TENANCY_PINNED_TENANT="+ten)
-		c, ws, err := Load(src)
-		if err != nil {
-			t.Fatalf("Load: %v", err)
-		}
-		var got string
-		for _, w := range ws {
-			if w.Key == legacy {
-				got = w.Message
-			}
-		}
-		if got == "" || !strings.Contains(got, "deprecated") || !strings.Contains(got, "tenancy.pinned_organization") || strings.Contains(got, ten) {
-			t.Errorf("warning on %s: %q, want one that says deprecated, names tenancy.pinned_organization and quotes no value", legacy, got)
-		}
-		if p := c.Pin(); p.Kind() != tenant.PinTenant || p.ID().String() != ten {
-			t.Errorf("Pin: kind %v, tenant %v; want the tenant pin of v0.4", p.Kind(), p.ID())
-		}
-	})
 }
 
 // TestOrganizationTransitKeys is T-1618 (the transit keys): vault.kek.transit.organization_keys.enabled needs the transit

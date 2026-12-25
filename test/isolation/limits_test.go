@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -19,107 +18,23 @@ import (
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
-// TestLimitRulePolicies is T-626: platform_limit_rule for each runtime role and session, who
-// writes, the checks and the columns that can change. limit_rule itself is covered by the
-// generic negative tests through its fixture.
+// TestLimitRulePolicies is T-626: limit_rule for each runtime role and session, who writes, the
+// checks and the columns that can change. It is also covered by the generic negative tests through
+// its fixture.
 func TestLimitRulePolicies(t *testing.T) {
 	t.Parallel()
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
 		super := d.Super(t)
 		a, b := d.SeedTenant(t, "limits-a"), d.SeedTenant(t, "limits-b")
-		sessA, sessB := sessions(a)[0], session{name: "tenant-b", setting: "app.tenant_id", value: b.String()}
+		sessA := sessions(a)[0]
 		platform := session{name: "platform", setting: "app.scope", value: "platform"}
-		empty := session{name: "empty", setting: "app.tenant_id", value: ""}
 
-		for _, sql := range []string{
-			`INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES (NULL, 'requests_per_minute', 1000)`,
-			`INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES (NULL, 'tokens_per_minute', 5000)`,
-		} {
-			if _, err := super.Exec(ctx(t), sql); err != nil {
-				t.Fatal(err)
-			}
-		}
 		for _, id := range []string{a.String(), b.String()} {
-			if _, err := super.Exec(ctx(t), `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES ($1::uuid, 'concurrent_requests', 7)`, id); err != nil {
-				t.Fatal(err)
-			}
 			if _, err := super.Exec(ctx(t), `INSERT INTO pandokos.limit_rule (tenant_id, subject_kind, metric, limit_value) VALUES ($1::uuid, 'tenant', 'requests_per_minute', 10)`, id); err != nil {
 				t.Fatal(err)
 			}
 		}
 
-		labels := func(rows []map[string]any) []string {
-			var out []string
-			for _, r := range rows {
-				who := "default"
-				if r["tenant_id"] != nil {
-					switch r["tenant_id"] {
-					case a.String():
-						who = "a"
-					case b.String():
-						who = "b"
-					default:
-						who = "other"
-					}
-				}
-				out = append(out, who+"/"+r["metric"].(string))
-			}
-			sort.Strings(out)
-			return out
-		}
-		const read = `SELECT tenant_id::text AS tenant_id, metric FROM pandokos.platform_limit_rule`
-		equal := func(got, want []string) bool {
-			if len(got) != len(want) {
-				return false
-			}
-			for i := range got {
-				if got[i] != want[i] {
-					return false
-				}
-			}
-			return true
-		}
-
-		for _, role := range []string{"gateway", "admin"} {
-			conn := d.Connect(t, role)
-			for _, c := range []struct {
-				sess session
-				want []string
-			}{
-				{sessA, []string{"a/concurrent_requests", "default/requests_per_minute", "default/tokens_per_minute"}},
-				{sessB, []string{"b/concurrent_requests", "default/requests_per_minute", "default/tokens_per_minute"}},
-				{noSession, []string{"default/requests_per_minute", "default/tokens_per_minute"}},
-				{empty, []string{"default/requests_per_minute", "default/tokens_per_minute"}},
-			} {
-				rows, err := query(t, conn, c.sess, read)
-				if err != nil {
-					t.Errorf("%s in session %s: %v", role, c.sess.name, err)
-					continue
-				}
-				if got := labels(rows); !equal(got, c.want) {
-					t.Errorf("%s in session %s sees %v, want %v", role, c.sess.name, got, c.want)
-				}
-			}
-		}
-		t.Run("the platform scope of the admin role sees every row", func(t *testing.T) {
-			rows, err := query(t, d.Connect(t, "admin"), platform, read)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := []string{"a/concurrent_requests", "b/concurrent_requests", "default/requests_per_minute", "default/tokens_per_minute"}
-			if got := labels(rows); !equal(got, want) {
-				t.Errorf("sees %v, want %v", got, want)
-			}
-		})
-		t.Run("the gateway role in the platform scope sees what a tenant-less session sees", func(t *testing.T) {
-			rows, err := query(t, d.Connect(t, "gateway"), platform, read)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := labels(rows); len(got) != 2 {
-				t.Errorf("sees %v, want the two defaults", got)
-			}
-		})
 		t.Run("limit_rule shows a tenant its own rows only", func(t *testing.T) {
 			for _, role := range []string{"gateway", "admin"} {
 				rows, err := query(t, d.Connect(t, role), sessA, `SELECT tenant_id::text AS tenant_id FROM pandokos.limit_rule`)
@@ -133,9 +48,9 @@ func TestLimitRulePolicies(t *testing.T) {
 			}
 		})
 
-		t.Run("the worker role reads nothing of either table", func(t *testing.T) {
+		t.Run("the worker role reads nothing of the table", func(t *testing.T) {
 			wk := d.Connect(t, "worker")
-			for _, tbl := range []string{"limit_rule", "platform_limit_rule"} {
+			for _, tbl := range []string{"limit_rule"} {
 				for _, sess := range []session{sessA, platform, noSession} {
 					if _, err := query(t, wk, sess, `SELECT count(*) FROM `+table(tbl)); sqlstate(err) != insufficientPrivilege {
 						t.Errorf("worker, session %s, SELECT %s: %v, want SQLSTATE %s", sess.name, tbl, err, insufficientPrivilege)
@@ -149,14 +64,10 @@ func TestLimitRulePolicies(t *testing.T) {
 				conn := d.Connect(t, role)
 				for _, sess := range []session{sessA, platform, noSession} {
 					for what, sql := range map[string]string{
-						"INSERT limit_rule":          `INSERT INTO pandokos.limit_rule (tenant_id, subject_kind, metric, limit_value) VALUES ('` + a.String() + `', 'tenant', 'tokens_per_minute', 5)`,
-						"UPDATE limit_rule":          `UPDATE pandokos.limit_rule SET limit_value = 1`,
-						"DELETE limit_rule":          `DELETE FROM pandokos.limit_rule`,
-						"TRUNCATE limit_rule":        `TRUNCATE pandokos.limit_rule`,
-						"INSERT platform_limit_rule": `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES (NULL, 'concurrent_requests', 5)`,
-						"UPDATE platform_limit_rule": `UPDATE pandokos.platform_limit_rule SET limit_value = 1`,
-						"DELETE platform_limit_rule": `DELETE FROM pandokos.platform_limit_rule`,
-						"TRUNCATE platform":          `TRUNCATE pandokos.platform_limit_rule`,
+						"INSERT limit_rule":   `INSERT INTO pandokos.limit_rule (tenant_id, subject_kind, metric, limit_value) VALUES ('` + a.String() + `', 'tenant', 'tokens_per_minute', 5)`,
+						"UPDATE limit_rule":   `UPDATE pandokos.limit_rule SET limit_value = 1`,
+						"DELETE limit_rule":   `DELETE FROM pandokos.limit_rule`,
+						"TRUNCATE limit_rule": `TRUNCATE pandokos.limit_rule`,
 					} {
 						if _, err := execIn(t, conn, sess, sql); sqlstate(err) != insufficientPrivilege {
 							t.Errorf("%s, session %s, %s: %v, want SQLSTATE %s", role, sess.name, what, err, insufficientPrivilege)
@@ -167,67 +78,10 @@ func TestLimitRulePolicies(t *testing.T) {
 		})
 
 		ad := d.Connect(t, "admin")
-		t.Run("the admin role writes platform_limit_rule in the platform scope only", func(t *testing.T) {
-			for _, sess := range []session{sessA, noSession, empty} {
-				if _, err := execIn(t, ad, sess, `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES (NULL, 'concurrent_requests', 3)`); sqlstate(err) != insufficientPrivilege {
-					t.Errorf("session %s: INSERT: %v, want SQLSTATE %s", sess.name, err, insufficientPrivilege)
-				}
-				for what, sql := range map[string]string{
-					"UPDATE": `UPDATE pandokos.platform_limit_rule SET limit_value = 1`,
-					"DELETE": `DELETE FROM pandokos.platform_limit_rule`,
-				} {
-					n, err := execIn(t, ad, sess, sql)
-					if (err != nil && sqlstate(err) != insufficientPrivilege) || (err == nil && n != 0) {
-						t.Errorf("session %s: %s changed %d rows (%v)", sess.name, what, n, err)
-					}
-				}
-			}
-			if n := scalar(t, super, `SELECT count(*)::text FROM pandokos.platform_limit_rule`); n != "4" {
-				t.Errorf("%s rows after the refused writes, want 4", n)
-			}
-			if _, err := execIn(t, ad, platform, `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES (NULL, 'concurrent_requests', 3)`); err != nil {
-				t.Errorf("platform scope INSERT: %v", err)
-			}
-			if n, err := execIn(t, ad, platform, `UPDATE pandokos.platform_limit_rule SET limit_value = 9 WHERE tenant_id IS NULL AND metric = 'concurrent_requests'`); err != nil || n != 1 {
-				t.Errorf("platform scope UPDATE: %d %v", n, err)
-			}
-			if n, err := execIn(t, ad, platform, `DELETE FROM pandokos.platform_limit_rule WHERE tenant_id IS NULL AND metric = 'concurrent_requests'`); err != nil || n != 1 {
-				t.Errorf("platform scope DELETE: %d %v", n, err)
-			}
-		})
-
 		t.Run("the checks", func(t *testing.T) {
 			ins := func(sess session, sql string, args ...any) error {
 				_, err := execIn(t, ad, sess, sql, args...)
 				return err
-			}
-			plat := func(tenantID any, metric string, value int64) error {
-				return ins(platform, `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES ($1::uuid, $2, $3)`, tenantID, metric, value)
-			}
-			if got := sqlstate(plat(nil, "requests_per_second", 5)); got != checkViolation {
-				t.Errorf("an unknown metric: SQLSTATE %q", got)
-			}
-			for _, v := range []int64{0, -1, 1_000_000_000_001} {
-				if got := sqlstate(plat(nil, "concurrent_requests", v)); got != checkViolation {
-					t.Errorf("value %d: SQLSTATE %q", v, got)
-				}
-			}
-			for _, v := range []int64{1, 1_000_000_000_000} {
-				if err := plat(b.String(), "tokens_per_minute", v); err != nil {
-					t.Errorf("value %d: %v", v, err)
-				}
-				if _, err := execIn(t, ad, platform, `DELETE FROM pandokos.platform_limit_rule WHERE tenant_id = $1::uuid AND metric = 'tokens_per_minute'`, b.String()); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if got := sqlstate(plat(nil, "requests_per_minute", 5)); got != uniqueViolation {
-				t.Errorf("a second default of a metric: SQLSTATE %q (nulls are not distinct)", got)
-			}
-			if got := sqlstate(plat(a.String(), "concurrent_requests", 5)); got != uniqueViolation {
-				t.Errorf("a second row of a tenant and metric: SQLSTATE %q", got)
-			}
-			if got := sqlstate(plat("00000000-0000-4000-8000-000000000000", "tokens_per_minute", 5)); got != foreignKey {
-				t.Errorf("a tenant that does not exist: SQLSTATE %q", got)
 			}
 
 			// A rule names its subject by identifier, in typed columns with foreign keys (migration 0011);
@@ -276,33 +130,21 @@ func TestLimitRulePolicies(t *testing.T) {
 
 		t.Run("only limit_value can be updated", func(t *testing.T) {
 			for what, sql := range map[string]string{
-				"limit_rule.metric":                  `UPDATE pandokos.limit_rule SET metric = 'tokens_per_minute'`,
-				"limit_rule.service_account_id":      `UPDATE pandokos.limit_rule SET service_account_id = gen_random_uuid()`,
-				"limit_rule.virtual_key_id":          `UPDATE pandokos.limit_rule SET virtual_key_id = NULL`,
-				"limit_rule.subject_mapping_id":      `UPDATE pandokos.limit_rule SET subject_mapping_id = NULL`,
-				"limit_rule.provider_id":             `UPDATE pandokos.limit_rule SET provider_id = NULL`,
-				"limit_rule.model_id":                `UPDATE pandokos.limit_rule SET model_id = NULL`,
-				"platform_limit_rule.provider_id":    `UPDATE pandokos.platform_limit_rule SET provider_id = NULL`,
-				"platform_limit_rule.model_id":       `UPDATE pandokos.platform_limit_rule SET model_id = NULL`,
-				"limit_rule.tenant_id":               `UPDATE pandokos.limit_rule SET tenant_id = '` + b.String() + `'`,
-				"limit_rule.updated_at":              `UPDATE pandokos.limit_rule SET updated_at = now()`,
-				"platform_limit_rule.metric":         `UPDATE pandokos.platform_limit_rule SET metric = 'tokens_per_minute'`,
-				"platform_limit_rule.tenant_id":      `UPDATE pandokos.platform_limit_rule SET tenant_id = NULL`,
-				"platform_limit_rule.limit_value+id": `UPDATE pandokos.platform_limit_rule SET limit_value = 1, id = gen_random_uuid()`,
+				"limit_rule.metric":             `UPDATE pandokos.limit_rule SET metric = 'tokens_per_minute'`,
+				"limit_rule.service_account_id": `UPDATE pandokos.limit_rule SET service_account_id = gen_random_uuid()`,
+				"limit_rule.virtual_key_id":     `UPDATE pandokos.limit_rule SET virtual_key_id = NULL`,
+				"limit_rule.subject_mapping_id": `UPDATE pandokos.limit_rule SET subject_mapping_id = NULL`,
+				"limit_rule.provider_id":        `UPDATE pandokos.limit_rule SET provider_id = NULL`,
+				"limit_rule.model_id":           `UPDATE pandokos.limit_rule SET model_id = NULL`,
+				"limit_rule.tenant_id":          `UPDATE pandokos.limit_rule SET tenant_id = '` + b.String() + `'`,
+				"limit_rule.updated_at":         `UPDATE pandokos.limit_rule SET updated_at = now()`,
 			} {
-				sess := sessA
-				if what[:8] == "platform" {
-					sess = platform
-				}
-				if _, err := execIn(t, ad, sess, sql); sqlstate(err) != insufficientPrivilege {
+				if _, err := execIn(t, ad, sessA, sql); sqlstate(err) != insufficientPrivilege {
 					t.Errorf("%s: %v, want SQLSTATE %s", what, err, insufficientPrivilege)
 				}
 			}
 			if n, err := execIn(t, ad, sessA, `UPDATE pandokos.limit_rule SET limit_value = 12 WHERE subject_kind = 'tenant'`); err != nil || n != 1 {
 				t.Errorf("limit_value of limit_rule: %d %v", n, err)
-			}
-			if n, err := execIn(t, ad, platform, `UPDATE pandokos.platform_limit_rule SET limit_value = 1234 WHERE tenant_id IS NULL AND metric = 'tokens_per_minute'`); err != nil || n != 1 {
-				t.Errorf("limit_value of platform_limit_rule: %d %v", n, err)
 			}
 		})
 	})
@@ -585,12 +427,10 @@ func TestLimitRuleChecks(t *testing.T) {
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
 		a := d.SeedTenant(t, "checks-a")
 		sessA := sessions(a)[0]
-		platform := session{name: "platform", setting: "app.scope", value: "platform"}
 		ad := d.Connect(t, "admin")
 		openai, anthropic, gpt4o := d.ProviderID(t, "openai"), d.ProviderID(t, "anthropic"), d.ModelID(t, "openai", "gpt-4o")
 
 		type row struct {
-			tenant     any
 			providerID any // nil: every provider
 			modelID    any
 			metric     string
@@ -611,12 +451,7 @@ func TestLimitRuleChecks(t *testing.T) {
 				VALUES ($1::uuid, 'tenant', $2::uuid, $3::uuid, $4, $5, $6, $7, $8::smallint[])`, a.String(), r.providerID, r.modelID, r.metric, r.value, r.currency, r.enforce, r.thresholds)
 			return err
 		}
-		platformRule := func(r row) error {
-			_, err := execIn(t, ad, platform, `INSERT INTO pandokos.platform_limit_rule (tenant_id, provider_id, model_id, metric, limit_value, currency, enforce, thresholds)
-				VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8::smallint[])`, r.tenant, r.providerID, r.modelID, r.metric, r.value, r.currency, r.enforce, r.thresholds)
-			return err
-		}
-		for table, insert := range map[string]func(row) error{"limit_rule": tenantRule, "platform_limit_rule": platformRule} {
+		for table, insert := range map[string]func(row) error{"limit_rule": tenantRule} {
 			t.Run(table, func(t *testing.T) {
 				bad := func(what string, o func(*row)) {
 					t.Helper()
@@ -662,10 +497,10 @@ func TestLimitRuleChecks(t *testing.T) {
 }
 
 // TestRuleForeignKeys is T-693, the schema test that replaces a job that looks for orphans: every
-// uuid column of the two rule tables other than id is the referencing column of a foreign key, the
+// uuid column of the rule table other than id is the referencing column of a foreign key, the
 // subject and scope keys are ON DELETE RESTRICT, and the subject keys are composite with tenant_id.
 // Since sprint 13.2 the key of subject_mapping_id is held by the constraint triggers of its name, on
-// limit_rule and on the two tables of an identity (subject_mapping, identity_mapping); T-1480 continued
+// limit_rule and on the table of an identity (identity_mapping); T-1480 continued
 // tests what they refuse.
 func TestRuleForeignKeys(t *testing.T) {
 	t.Parallel()
@@ -705,7 +540,7 @@ func TestRuleForeignKeys(t *testing.T) {
 		return uuidCols, fks
 	}
 
-	for _, tbl := range []string{"limit_rule", "platform_limit_rule"} {
+	for _, tbl := range []string{"limit_rule"} {
 		cols, fks := load(tbl)
 		referencing := map[string]bool{}
 		if tbl == "limit_rule" {
@@ -718,7 +553,7 @@ func TestRuleForeignKeys(t *testing.T) {
 			if on, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 				t.Fatal(err)
 			}
-			if want := []string{"pandokos.identity_mapping", "pandokos.limit_rule", "pandokos.subject_mapping"}; !reflect.DeepEqual(on, want) {
+			if want := []string{"pandokos.identity_mapping", "pandokos.limit_rule"}; !reflect.DeepEqual(on, want) {
 				t.Errorf("the constraint triggers limit_rule_subject_mapping_fkey are on %v, want %v", on, want)
 			} else {
 				referencing["subject_mapping_id"] = true
@@ -784,8 +619,9 @@ func TestLimitRuleIntegrity(t *testing.T) {
 		_, vkA := d.SeedVirtualKey(t, a, saA)
 		_, vkB := d.SeedVirtualKey(t, b, saB)
 		_, vkRevoked := d.SeedVirtualKey(t, a, saA, dbtest.KeyRevoked())
-		issuerA := d.SeedTrustedIssuer(t, a, "issuer-a")
-		smA := d.SeedSubjectMapping(t, a, issuerA, false, saA, "subject-a")
+		orgA := d.OrganizationOf(t, a)
+		issuerA := d.SeedOrganizationIssuer(t, orgA).ID
+		smA := d.SeedTenantIdentityMapping(t, orgA, issuerA, a, saA, "subject-a")
 		d.SeedModel(t, "openai", "integrity-model")
 		openai, anthropic := d.ProviderID(t, "openai"), d.ProviderID(t, "anthropic")
 		modelOpenAI := d.ModelID(t, "openai", "integrity-model")
@@ -833,23 +669,13 @@ func TestLimitRuleIntegrity(t *testing.T) {
 			expect("a second rule of a model scope", uniqueViolation, rule("tenant", nil, nil, nil, openai, modelOpenAI, "requests_per_day"))
 		})
 
-		t.Run("a subject of another tenant and a model of another provider are refused", func(t *testing.T) {
+		t.Run("a subject of another tenant and a model of another provider are refused", func(_ *testing.T) {
 			expect("a service account of another tenant", foreignKey, rule("service_account", saB, nil, nil, nil, nil, "tokens_per_day"))
 			expect("a key of another tenant", foreignKey, rule("key", nil, vkB, nil, nil, nil, "tokens_per_day"))
 			expect("a subject that does not exist", foreignKey, rule("service_account", "0192f0f0-0000-7000-8000-000000000001", nil, nil, nil, nil, "tokens_per_day"))
 			expect("a provider that does not exist", foreignKey, rule("tenant", nil, nil, nil, "0192f0f0-0000-7000-8000-000000000002", nil, "tokens_per_day"))
 			expect("a model of another provider", foreignKey, rule("tenant", nil, nil, nil, anthropic, modelOpenAI, "tokens_per_day"))
 			expect("a model that does not exist", foreignKey, rule("tenant", nil, nil, nil, openai, "0192f0f0-0000-7000-8000-000000000003", "tokens_per_day"))
-			// The same for a ceiling of the platform.
-			ceiling := func(prov, mod any) error {
-				_, err := execIn(t, ad, platform, `INSERT INTO pandokos.platform_limit_rule (tenant_id, provider_id, model_id, metric, limit_value)
-					VALUES (NULL, $1::uuid, $2::uuid, 'tokens_per_day', 10)`, prov, mod)
-				return err
-			}
-			expect("a ceiling with a model of another provider", foreignKey, ceiling(anthropic, modelOpenAI))
-			expect("a ceiling with a model and no provider", checkViolation, ceiling(nil, modelOpenAI))
-			expect("a ceiling of a model", "", ceiling(openai, modelOpenAI))
-			expect("a second ceiling of the model", uniqueViolation, ceiling(openai, modelOpenAI))
 		})
 
 		t.Run("a rule for a revoked key is refused", func(_ *testing.T) {
@@ -1010,20 +836,13 @@ func TestLimitRuleIntegrity(t *testing.T) {
 					t.Errorf("%s: %v, want SQLSTATE %s or %s on %s", what, err, foreignKey, restrictViolation, constraint)
 				}
 			}
-			refused("delete the mapping", "limit_rule_subject_mapping_fkey", errOf(execIn(t, ad, sessA, `DELETE FROM pandokos.subject_mapping WHERE id = $1::uuid`, smA)))
-			refused("delete the trusted issuer (cascades to the mapping)", "limit_rule_subject_mapping_fkey", errOf(execIn(t, ad, sessA, `DELETE FROM pandokos.trusted_issuer WHERE id = $1::uuid`, issuerA)))
-
-			pi := d.SeedPlatformIssuer(t, "integrity-platform", a)
-			smP := d.SeedSubjectMapping(t, a, pi, true, saA, "subject-platform")
-			if err := rule("key", nil, nil, smP, nil, nil, "tokens_per_day"); err != nil {
-				t.Fatal(err)
-			}
-			refused("delete the platform issuer from the platform scope, which cannot see the rule", "limit_rule_subject_mapping_fkey",
-				errOf(execIn(t, ad, platform, `DELETE FROM pandokos.platform_issuer WHERE id = $1::uuid`, pi)))
+			refused("delete the mapping", "limit_rule_subject_mapping_fkey", errOf(execIn(t, ad, sessA, `DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid`, smA)))
+			_, _, err := attempt(t, ad, orgSession(orgA), `DELETE FROM pandokos.organization_issuer WHERE id = $1::uuid`, issuerA)
+			refused("delete the issuer (cascades to the mapping)", "limit_rule_subject_mapping_fkey", err)
 			refused("delete the model, from the platform scope", "limit_rule_model_fkey",
 				errOf(execIn(t, ad, platform, `DELETE FROM pandokos.model WHERE id = $1::uuid`, modelOpenAI)))
 
-			// A provider with nothing but a rule of a tenant, then a ceiling of the platform.
+			// A provider with nothing but a rule of a tenant.
 			bare := d.SeedProvider(t, "integrity-bare")
 			if err := rule("tenant", nil, nil, nil, bare, nil, "tokens_per_month"); err != nil {
 				t.Fatal(err)
@@ -1033,26 +852,10 @@ func TestLimitRuleIntegrity(t *testing.T) {
 			if _, err := super.Exec(ctx(t), `DELETE FROM pandokos.limit_rule WHERE provider_id = $1::uuid`, bare); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := execIn(t, ad, platform, `INSERT INTO pandokos.platform_limit_rule (tenant_id, provider_id, metric, limit_value) VALUES (NULL, $1::uuid, 'tokens_per_month', 5)`, bare); err != nil {
-				t.Fatal(err)
-			}
-			refused("delete the provider while a ceiling names it", "platform_limit_rule_provider_fkey",
-				errOf(execIn(t, ad, platform, `DELETE FROM pandokos.provider WHERE id = $1::uuid`, bare)))
-			if _, err := super.Exec(ctx(t), `DELETE FROM pandokos.platform_limit_rule WHERE provider_id = $1::uuid`, bare); err != nil {
-				t.Fatal(err)
-			}
 			expect("delete the provider when nothing names it", "", errOf(execIn(t, ad, platform, `DELETE FROM pandokos.provider WHERE id = $1::uuid`, bare)))
 
-			// The model: refused while the platform's ceiling names it, free once nothing does.
+			// The model, free once no rule names it.
 			if _, err := super.Exec(ctx(t), `DELETE FROM pandokos.limit_rule WHERE model_id = $1::uuid`, modelOpenAI); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := execIn(t, ad, platform, `INSERT INTO pandokos.platform_limit_rule (tenant_id, provider_id, model_id, metric, limit_value) VALUES (NULL, $1::uuid, $2::uuid, 'tokens_per_month', 5)`, openai, modelOpenAI); err != nil {
-				t.Fatal(err)
-			}
-			refused("delete the model while a ceiling names it", "platform_limit_rule_model_fkey",
-				errOf(execIn(t, ad, platform, `DELETE FROM pandokos.model WHERE id = $1::uuid`, modelOpenAI)))
-			if _, err := super.Exec(ctx(t), `DELETE FROM pandokos.platform_limit_rule WHERE model_id = $1::uuid`, modelOpenAI); err != nil {
 				t.Fatal(err)
 			}
 			expect("delete the model when nothing names it", "", errOf(execIn(t, ad, platform, `DELETE FROM pandokos.model WHERE id = $1::uuid`, modelOpenAI)))
@@ -1074,7 +877,7 @@ func TestLimitRuleIntegrity(t *testing.T) {
 			if err != nil || rows[0]["n"] != int64(0) {
 				t.Errorf("tenant B's session reads A's rules: %v %v", rows, err)
 			}
-			for _, tbl := range []string{"limit_rule", "platform_limit_rule"} {
+			for _, tbl := range []string{"limit_rule"} {
 				if _, err := query(t, d.Connect(t, "worker"), sessA, `SELECT count(*) FROM pandokos.`+tbl); sqlstate(err) != insufficientPrivilege {
 					t.Errorf("the worker role reads %s: %v", tbl, err)
 				}
@@ -1085,7 +888,7 @@ func TestLimitRuleIntegrity(t *testing.T) {
 
 func errOf(_ int64, err error) error { return err }
 
-// TestRuleKeysByCurrency is T-744: in both rule tables two cost rules that differ only by currency
+// TestRuleKeysByCurrency is T-744: in the rule table two cost rules that differ only by currency
 // coexist; the same currency twice is refused; two count rules of one subject, scope and metric are
 // still refused. The scope of a rule (a provider, a model) is part of the key as before: the same
 // metric in another scope is another rule.
@@ -1100,12 +903,6 @@ func TestRuleKeysByCurrency(t *testing.T) {
 				a.String(), provider, metric, value, currency)
 			return err
 		}
-		insertPlatform := func(tenantID, provider any, metric, currency string, value int64) error {
-			_, err := super.Exec(ctx(t), `INSERT INTO pandokos.platform_limit_rule (tenant_id, provider_id, metric, limit_value, currency) VALUES ($1::uuid, $2::uuid, $3, $4, $5)`,
-				tenantID, provider, metric, value, currency)
-			return err
-		}
-
 		t.Run("limit_rule", func(t *testing.T) {
 			for _, scope := range []any{nil, provider} {
 				if err := insertRule(scope, "cost_per_month", "USD", 1000); err != nil {
@@ -1125,27 +922,6 @@ func TestRuleKeysByCurrency(t *testing.T) {
 				}
 				if err := insertRule(scope, "requests_per_day", "", 20); sqlstate(err) != uniqueViolation {
 					t.Errorf("two count rules of one subject, scope and metric: %v, want 23505", err)
-				}
-			}
-		})
-		t.Run("platform_limit_rule", func(t *testing.T) {
-			for _, tn := range []any{a.String(), nil} {
-				for _, scope := range []any{nil, provider} {
-					if err := insertPlatform(tn, scope, "cost_per_month", "USD", 1000); err != nil {
-						t.Fatalf("tenant %v scope %v: %v", tn, scope, err)
-					}
-					if err := insertPlatform(tn, scope, "cost_per_month", "EUR", 2000); err != nil {
-						t.Errorf("tenant %v scope %v, a cost rule in another currency: %v", tn, scope, err)
-					}
-					if err := insertPlatform(tn, scope, "cost_per_month", "USD", 3000); sqlstate(err) != uniqueViolation {
-						t.Errorf("tenant %v scope %v, the same currency twice: %v, want 23505", tn, scope, err)
-					}
-					if err := insertPlatform(tn, scope, "tokens_per_month", "", 10); err != nil {
-						t.Fatalf("tenant %v scope %v: %v", tn, scope, err)
-					}
-					if err := insertPlatform(tn, scope, "tokens_per_month", "", 20); sqlstate(err) != uniqueViolation {
-						t.Errorf("tenant %v scope %v, two count rules of one scope and metric: %v, want 23505", tn, scope, err)
-					}
 				}
 			}
 		})

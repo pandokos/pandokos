@@ -5,9 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/test/apitest"
-	"github.com/pandokos/pandokos/test/dbtest"
 )
 
 // tenantAccount makes a service account in the tenant with its owner's key and returns its ID.
@@ -71,16 +69,6 @@ func TestOrganizationAdministrators(t *testing.T) {
 		t.Errorf("the organization has no account named admin: %v", accts)
 	}
 
-	// An organization user is an app_user with no tenant, which an instance of v0.4.1 reads as a platform-managed user:
-	// none is made before the upgrade is complete.
-	status(t, "an administrator user before the completion", admin.Do(t, http.MethodPost, "/v1/organizations", map[string]any{"name": apitest.UniqueName("org"), "max_tenants": 3,
-		"administrator": map[string]any{"kind": "user", "username": "early"}}, newIdem()), http.StatusConflict, "upgrade_pending")
-	status(t, "another administrator user before the completion", admin.Do(t, http.MethodPost, "/v1/organizations/"+orgID+"/administrators",
-		map[string]any{"kind": "user", "username": "early"}, newIdem()), http.StatusConflict, "upgrade_pending")
-	status(t, "an organization user before the completion", asAdmin.Do(t, http.MethodPost, "/v1/organizations/"+orgID+"/users",
-		map[string]any{"username": "early", "roles": []string{"organization-auditor"}}, newIdem()), http.StatusConflict, "upgrade_pending")
-	api.DB.CompleteUpgrade(t)
-
 	userOrg := object(t, "with a user", admin.Do(t, http.MethodPost, "/v1/organizations", map[string]any{"name": apitest.UniqueName("org"), "max_tenants": 3,
 		"administrator": map[string]any{"kind": "user", "username": "boss", "display_name": "The Boss"}}, newIdem()), http.StatusCreated)
 	user := member(userOrg, "administrator_user")
@@ -97,11 +85,9 @@ func TestOrganizationAdministrators(t *testing.T) {
 		t.Errorf("the generated password must be changed: %v", got)
 	}
 
-	// An organization that was adopted from a tenant has no administrator until one is created.
-	tid := api.DB.SeedTenant(t, apitest.UniqueName("adopted"))
-	api.DB.AdoptTenants(t)
-	var adopted string
-	api.DB.SuperQueryRow(t, `SELECT organization_id::text FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, &adopted, tid.String())
+	// An organization that was made without an administrator, as the adoption of a tenant made them, has none until
+	// one is created.
+	adopted := api.DB.OrganizationOf(t, api.DB.SeedTenant(t, apitest.UniqueName("adopted"))).String()
 	key2 := object(t, "administrator of an adopted organization", admin.Do(t, http.MethodPost, "/v1/organizations/"+adopted+"/administrators", map[string]any{}, newIdem()), http.StatusCreated)
 	if text(member(key2, "administrator_key"), "key") == "" {
 		t.Errorf("no key: %v", key2)
@@ -311,43 +297,6 @@ func TestTenantOfAnOrganizationMapsIdentities(t *testing.T) {
 		t.Errorf("another organization's issuer answers %d %s, an unknown one %d %s", foreignR.Status, foreignR.Problem(), unknown.Status, unknown.Problem())
 	}
 	status(t, "the foreign issuer is not readable", owner.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/token-issuers/"+foreign.ID, nil, nil), http.StatusNotFound)
-}
-
-// T-1509 is the mirrored rows: before the completion they are read with legacy: true and refuse changes with
-// 409 upgrade_pending; after it they change.
-func TestMirroredRowsBeforeCompletion(t *testing.T) {
-	apitest.Need(t, "C5", "listOrganizationIssuers", "updateOrganizationIssuer", "deleteOrganizationIssuer")
-	api, org := apitest.NewOrganization(t)
-	tid, _ := org.Tenant(t, "mirrored")
-	mine := mustTenantID(t, tid)
-	li := api.DB.SeedLegacyIssuer(t, dbtest.LegacyTenantIssuer, mine)
-	acct := tenantAccount(t, api, tid)
-	lm := api.DB.SeedLegacyMapping(t, li, mine, acct, "legacy-subject")
-	if _, err := api.DB.Open(t, store.RoleWorker).ConvertIdentity(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
-	got := object(t, "get", org.Do(t, http.MethodGet, "/token-issuers/"+li.ID, nil, nil), http.StatusOK)
-	if got["legacy"] != true {
-		t.Errorf("a mirrored issuer is read with legacy: true: %v", got)
-	}
-	owner := api.Owner(t, tid)
-	if !hasItem(items(t, "mappings", owner.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/subject-mappings", nil, nil)), "id", lm) {
-		t.Error("the mirrored mapping is not listed in the tenant")
-	}
-	status(t, "update", org.Do(t, http.MethodPatch, "/token-issuers/"+li.ID, map[string]any{"description": "mine"}, nil), http.StatusConflict, "upgrade_pending")
-	status(t, "delete", org.Do(t, http.MethodDelete, "/token-issuers/"+li.ID, nil, nil), http.StatusConflict, "upgrade_pending")
-	status(t, "delete the mapping", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/subject-mappings/"+lm, nil, nil), http.StatusConflict, "upgrade_pending")
-
-	api.DB.CompleteUpgrade(t)
-	if _, err := api.DB.Open(t, store.RoleWorker).ConvertIdentity(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if got := object(t, "get after completion", org.Do(t, http.MethodGet, "/token-issuers/"+li.ID, nil, nil), http.StatusOK); got["legacy"] == true {
-		t.Errorf("legacy after the completion: %v", got)
-	}
-	object(t, "update after completion", org.Do(t, http.MethodPatch, "/token-issuers/"+li.ID, map[string]any{"description": "mine"}, nil), http.StatusOK)
-	status(t, "delete the mapping after completion", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/subject-mappings/"+lm, nil, nil), http.StatusOK)
 }
 
 // supportHeader is the header that carries the support action of an organization on a tenant's routes; the name is an

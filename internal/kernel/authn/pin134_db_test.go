@@ -15,7 +15,7 @@ import (
 )
 
 // TestOrganizationPinRefusesOtherOrganization is T-1589: on a cell pinned to organization A a key and a token of a tenant
-// of organization B, a key of a tenant that has no organization and a pdk_o key of B are 401 with tenant_not_pinned
+// of organization B and a pdk_o key of B are 401 with tenant_not_pinned
 // and no tenant, so that nothing is written in B's or in the organization's log; the store's own guard is never
 // reached; each refusal is counted (guard authn); the credentials of A, a tenant A creates after the start and a
 // platform key pass.
@@ -23,12 +23,8 @@ func TestOrganizationPinRefusesOtherOrganization(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
 	orgA, orgB := d.NewOrganizationNamed(t, "pin-org-a", 5), d.NewOrganizationNamed(t, "pin-org-b", 5)
-	link := func(f fixture, org string) {
-		d.SuperExecReplica(t, "link", `INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) VALUES ($1::uuid, $2::uuid)`, f.tenant.String(), org)
-	}
-	a, b, loose := newFixture(t, d, "opin-a"), newFixture(t, d, "opin-b"), newFixture(t, d, "opin-loose")
-	link(a, orgA.String())
-	link(b, orgB.String())
+	a := newFixtureOf(t, d, d.SeedOrganizationTenant(t, orgA, "opin-a"))
+	b := newFixtureOf(t, d, d.SeedOrganizationTenant(t, orgB, "opin-b"))
 
 	var mu sync.Mutex
 	var authnRefusals, storeRefusals []string
@@ -62,22 +58,18 @@ func TestOrganizationPinRefusesOtherOrganization(t *testing.T) {
 		keyB, _ := b.key(t, nil, nil, "")
 		_, err := auth.Authenticate(ctx(t), keyB)
 		notPinned(t, "a key of a tenant of another organization", err)
-		keyL, _ := loose.key(t, nil, nil, "")
-		_, err = auth.Authenticate(ctx(t), keyL)
-		notPinned(t, "a key of a tenant with no organization", err)
-		late := newFixture(t, d, "opin-late")
-		link(late, orgA.String())
+		late := newFixtureOf(t, d, d.SeedOrganizationTenant(t, orgA, "opin-late"))
 		keyLate, _ := late.key(t, nil, nil, "")
 		if p, err := auth.Authenticate(ctx(t), keyLate); err != nil || p.TenantID != late.tenant {
 			t.Errorf("a tenant the organization created after the start: %+v, %v", p, err)
 		}
 	})
 
-	t.Run("tokens of a tenant issuer", func(t *testing.T) {
-		issA := newTrustedIssuer(t, d, a.tenant, idp, "aud-opin-a")
-		issB := newTrustedIssuer(t, d, b.tenant, idp, "aud-opin-b")
-		mapSubject(t, d, a.tenant, issA, false, "w", a.sa)
-		mapSubject(t, d, b.tenant, issB, false, "w", b.sa)
+	t.Run("tokens of an issuer of the organization", func(t *testing.T) {
+		issA := newTenantIssuer(t, d, a.tenant, idp, "aud-opin-a")
+		issB := newTenantIssuer(t, d, b.tenant, idp, "aud-opin-b")
+		mapSubject(t, d, a.tenant, issA, "w", a.sa)
+		mapSubject(t, d, b.tenant, issB, "w", b.sa)
 		if p, err := auth.Authenticate(ctx(t), idp.Sign("ES256", idp.StandardAt(clk.now(), "w", "aud-opin-a", 10*time.Minute))); err != nil || p.TenantID != a.tenant {
 			t.Fatalf("the pinned organization's tenant's token: %+v, %v", p, err)
 		}
@@ -116,8 +108,8 @@ func TestOrganizationPinRefusesOtherOrganization(t *testing.T) {
 	t.Run("what was refused is counted and written nowhere", func(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
-		if len(authnRefusals) != 4 {
-			t.Errorf("OnPinRefusal calls: %v, want 4 (two keys of tenants, a token, a pdk_o key), each with the guard authn", authnRefusals)
+		if len(authnRefusals) != 3 {
+			t.Errorf("OnPinRefusal calls: %v, want 3 (a key of a tenant, a token, a pdk_o key), each with the guard authn", authnRefusals)
 		}
 		for _, g := range authnRefusals {
 			if g != "authn" {
@@ -127,7 +119,7 @@ func TestOrganizationPinRefusesOtherOrganization(t *testing.T) {
 		if len(storeRefusals) != 0 {
 			t.Errorf("the store's guard was reached %d times: authentication must refuse first", len(storeRefusals))
 		}
-		for _, tid := range []tenant.ID{a.tenant, b.tenant, loose.tenant} {
+		for _, tid := range []tenant.ID{a.tenant, b.tenant} {
 			if rows := d.FailureRows(t, tid); len(rows) != 0 {
 				t.Errorf("tenant %v has %d authentication failure rows", tid, len(rows))
 			}

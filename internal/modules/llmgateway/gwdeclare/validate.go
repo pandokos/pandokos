@@ -165,6 +165,8 @@ func validateLimits(_ *declare.Document, v any) error {
 				return declare.Invalidf("the scope of a mapping subject is tenant or platform")
 			case m.Issuer == "" || m.Subject == "":
 				return declare.Invalidf("a mapping subject needs scope, issuer and subject")
+			case m.Scope == declare.IssuerScopePlatform:
+				return declare.Invalidf("limit subject %s: a tenant maps identities of an issuer of its organization", m.Subject)
 			}
 		} else if _, _, ok := subjectOf(l.Subject); !ok {
 			return declare.Invalidf("the subject %q of a limit is not tenant, service_account: NAME, key: KEY-ID or a mapping", l.Subject)

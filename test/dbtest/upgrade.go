@@ -1,9 +1,11 @@
 package dbtest
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
@@ -37,7 +39,7 @@ type Upgrade0010 struct {
 // rule must become. d must be migrated to 10 and no further.
 func (d *Database) SeedRulesAt0010(tb testing.TB) Upgrade0010 {
 	tb.Helper()
-	a, b := d.SeedTenant(tb, "upgrade-a"), d.SeedTenant(tb, "upgrade-b")
+	a, b := d.SeedTenantBare(tb, "upgrade-a"), d.SeedTenantBare(tb, "upgrade-b")
 	up := Upgrade0010{A: a, B: b}
 
 	// The catalogue: a model that exists (of a provider that exists) and names that do not.
@@ -73,8 +75,7 @@ func (d *Database) SeedRulesAt0010(tb testing.TB) Upgrade0010 {
 		sa := d.SeedServiceAccount(tb, t, "up-sa-"+n)
 		keyID, keyRow := d.SeedVirtualKey(tb, t, sa)
 		revokedID, _ := d.SeedVirtualKey(tb, t, sa, KeyRevoked())
-		issuer := d.SeedTrustedIssuer(tb, t, "up-issuer-"+n)
-		mapping := d.SeedSubjectMapping(tb, t, issuer, false, sa, "up-subject-"+n)
+		mapping := d.seedMappingAt10(tb, t, sa, "up-issuer-"+n, "up-subject-"+n)
 		other := b
 		if i == 1 {
 			other = a
@@ -131,4 +132,37 @@ func (d *Database) SeedRulesAt0010(tb testing.TB) Upgrade0010 {
 	add(RuleAt0010{Case: "a platform row of a tenant whose model does not exist", Tenant: b, Platform: true, ID: id, Cause: "migration_scope_missing",
 		Fields: map[string]any{"tenant": b.String(), "provider": "anthropic", "model": "ghost-model", "metric": "cost_per_month", "amount": "7", "currency": "EUR", "enforce": true}})
 	return up
+}
+
+// seedMappingAt10 writes an issuer of the tenant and a mapping of the subject onto the service account, as they were
+// before the organizations, and returns the ID of the mapping.
+func (d *Database) seedMappingAt10(tb testing.TB, t tenant.ID, serviceAccountID, name, subject string) string {
+	tb.Helper()
+	issuer := d.seedScalar(tb, "seed trusted issuer", `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience)
+		VALUES ($1::uuid, $2::text, 'https://' || $2::text || '.example.test', $2::text) RETURNING id::text`, t.String(), name)
+	return d.seedScalar(tb, "seed subject mapping", `INSERT INTO pandokos.subject_mapping (tenant_id, trusted_issuer_id, subject, service_account_id)
+		VALUES ($1::uuid, $2::uuid, $3, $4::uuid) RETURNING id::text`, t.String(), issuer, subject, serviceAccountID)
+}
+
+// seedPlatformIssuerAt44 writes an issuer of the platform on a database that holds the schema of version 44, where
+// the column of the claim has no default.
+func (d *Database) seedPlatformIssuerAt44(tb testing.TB, name string) string {
+	tb.Helper()
+	return d.seedScalar(tb, "seed platform issuer", `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim)
+		VALUES ($1::text, 'https://' || $1::text || '.example.test', $1::text, '-') RETURNING id::text`, name)
+}
+
+// convertGovernanceAt44 runs the conversion of grants and ceilings of the previous release, as its
+// `pandokos upgrade complete` did, in platform scope.
+func (d *Database) convertGovernanceAt44(tb testing.TB) {
+	tb.Helper()
+	ctx, cancel := ctx30()
+	defer cancel()
+	err := d.admin(tb).Platform(ctx, func(c context.Context, tx store.Tx) error {
+		var out string
+		return tx.QueryRow(c, `SELECT pandokos.governance_convert()::text`).Scan(&out)
+	})
+	if err != nil {
+		tb.Fatalf("convert governance: %v", err)
+	}
 }

@@ -156,7 +156,7 @@ func (d *Database) populateVault(tb testing.TB, id, sfx string, withSecrets bool
 // PopulatedTenant inserts an active tenant with a row in every table of section 5.3 of the design
 // of sprint 6.3 (the foreign-key cases included: a rule scoped to a key and one scoped to a
 // mapping, a started price version, an entry of a platform issuer, a user the tenant manages with
-// account, membership and session, and a member the platform manages, with its identity, and, of
+// account, membership and session, a member that is a user of its organization, a federated user of the platform, and, of
 // sprint 6.4, an event destination with a dead letter and the events of its ledger records and
 // limit event), and returns its ID. It can be
 // called again on the same database: every name is new. The tenant's ledger holds two records,
@@ -188,9 +188,8 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 	keyID, keyRow := d.SeedVirtualKey(tb, tid, sa)
 	_ = keyRow
 	d.superExec(tb, "populate: role assignment", `INSERT INTO pandokos.role_assignment (tenant_id, service_account_id, role) VALUES ($1::uuid, $2::uuid, 'inference')`, id, sa)
-	ti := d.SeedTrustedIssuer(tb, tid, "ti-"+sfx)
-	sm := d.SeedSubjectMapping(tb, tid, ti, false, sa, "sub-"+sfx)
-	d.SeedPlatformIssuer(tb, "pi-"+sfx, tid)
+	org := d.OrganizationOf(tb, tid)
+	sm := d.SeedTenantIdentityMapping(tb, org, d.SeedOrganizationIssuer(tb, org).ID, tid, sa, "sub-"+sfx)
 	d.SeedLimitRule(tb, tid, "tenant", "", "requests_per_minute", 100)
 	d.SeedLimitRule(tb, tid, "key", keyID, "requests_per_minute", 10)
 	d.SeedLimitRule(tb, tid, "key", sm, "requests_per_minute", 11)
@@ -200,8 +199,10 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 	managed := d.TenantUser(tb, tid, "managed-"+sfx, []string{"tenant-admin"}).ID
 	tokenHash := sha256.Sum256([]byte("session-" + sfx))
 	d.Session(tb, managed, "local", tokenHash[:], time.Hour)
-	// A member the platform manages: a user with no tenant of its own, with a membership here.
-	pm := d.FederatedUser(tb, "https://idp-"+sfx+".example.test", "subject-"+sfx, nil)
+	// A federated user of the platform, which no deletion of a tenant touches, and a member the tenant does not
+	// manage: a user of its organization.
+	d.FederatedUser(tb, "https://idp-"+sfx+".example.test", "subject-"+sfx, nil)
+	pm := d.SeedOrganizationUser(tb, org, "member-"+sfx)
 	d.Member(tb, tid, pm.ID, []string{"tenant-viewer"})
 	d.CustomRole(tb, tid, "role-"+sfx, "member:read")
 	// Secrets (group B).
@@ -238,7 +239,6 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 	d.populatePolicies(tb, tid, sfx, sa, withSecrets)
 
 	// Configuration (group C).
-	d.SeedPlatformLimit(tb, &tid, "requests_per_minute", 500)
 	d.superExec(tb, "populate: model grant", `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) SELECT m.id, $1::uuid FROM pandokos.model m WHERE m.name = 'pop-model'`, id)
 	d.superExec(tb, "populate: model restriction", `INSERT INTO pandokos.tenant_model_restriction (tenant_id, models) VALUES ($1::uuid, ARRAY['pop-provider/pop-model'])`, id)
 	d.superExec(tb, "populate: metadata policy", `INSERT INTO pandokos.metadata_key_policy (tenant_id, keys) VALUES ($1::uuid, ARRAY['team'])`, id)

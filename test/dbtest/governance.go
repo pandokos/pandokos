@@ -258,19 +258,3 @@ func (d *Database) GrantModelToTenant(tb testing.TB, model, tenantID string) {
 	tb.Helper()
 	d.superExec(tb, "grant a model to a tenant", `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, model, tenantID)
 }
-
-// ConvertGovernance runs the conversion of grants and ceilings as `pandokos upgrade complete` does after the upgrade is
-// complete, in platform scope: it adopts the tenants that have no organization first, so that nothing keeps it open.
-func (d *Database) ConvertGovernance(tb testing.TB) {
-	tb.Helper()
-	d.AdoptTenants(tb)
-	ctx, cancel := ctx30()
-	defer cancel()
-	err := d.admin(tb).Platform(ctx, func(c context.Context, tx store.Tx) error {
-		var out string
-		return tx.QueryRow(c, `SELECT pandokos.governance_convert()::text`).Scan(&out)
-	})
-	if err != nil {
-		tb.Fatalf("convert governance: %v", err)
-	}
-}

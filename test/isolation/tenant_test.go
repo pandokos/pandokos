@@ -44,7 +44,7 @@ func TestTenantTablePolicies(t *testing.T) {
 		}
 
 		admin := d.Connect(t, "admin")
-		err := inSession(t, admin, platform, func(c context.Context, tx pgx.Tx) error {
+		err := inRolledBack(t, admin, platform, func(c context.Context, tx pgx.Tx) error {
 			var id, state string
 			if err := tx.QueryRow(c, `INSERT INTO pandokos.tenant (name, display_name) VALUES ('t3', 'T3') RETURNING id::text, state`).Scan(&id, &state); err != nil {
 				t.Errorf("admin cannot create a tenant: %v", err)
@@ -120,7 +120,7 @@ func TestTenantLifecycle(t *testing.T) {
 			n++
 			t.Run(string(from)+"->"+string(to), func(t *testing.T) {
 				var id string
-				if err := super.QueryRow(ctx(t), `INSERT INTO pandokos.tenant (name) VALUES ($1) RETURNING id::text`, fmt.Sprintf("life-%d", n)).Scan(&id); err != nil {
+				if err := super.QueryRow(ctx(t), dbtest.InsertLinkedTenant, fmt.Sprintf("life-%d", n)).Scan(&id); err != nil {
 					t.Fatal(err)
 				}
 				for _, step := range walk(from) {
@@ -180,7 +180,7 @@ func TestTenantLifecycle(t *testing.T) {
 		}
 	})
 	t.Run("rows are never deleted", func(t *testing.T) {
-		if err := exec(`INSERT INTO pandokos.tenant (name) VALUES ('keep')`); err != nil {
+		if err := exec(dbtest.InsertLinkedTenant, "keep"); err != nil {
 			t.Fatal(err)
 		}
 		if err := exec(`DELETE FROM pandokos.tenant WHERE name = 'keep'`); sqlstate(err) != restrictViolation {
@@ -193,7 +193,7 @@ func TestTenantLifecycle(t *testing.T) {
 		}
 	})
 	t.Run("a deleted tenant cannot be changed", func(t *testing.T) {
-		if err := exec(`INSERT INTO pandokos.tenant (name) VALUES ('gone')`); err != nil {
+		if err := exec(dbtest.InsertLinkedTenant, "gone"); err != nil {
 			t.Fatal(err)
 		}
 		for _, s := range []string{"deleting", "deleted"} {
@@ -206,7 +206,7 @@ func TestTenantLifecycle(t *testing.T) {
 		}
 	})
 	t.Run("state_changed_at", func(t *testing.T) {
-		if err := exec(`INSERT INTO pandokos.tenant (name) VALUES ('clock')`); err != nil {
+		if err := exec(dbtest.InsertLinkedTenant, "clock"); err != nil {
 			t.Fatal(err)
 		}
 		read := func() time.Time {
@@ -243,13 +243,13 @@ func TestTenantLifecycle(t *testing.T) {
 				t.Errorf("name %q: %v, want SQLSTATE %s", name, err, checkViolation)
 			}
 		}
-		if err := exec(`INSERT INTO pandokos.tenant (name) VALUES ($1)`, strings.Repeat("a", 63)); err != nil {
+		if err := exec(dbtest.InsertLinkedTenant, strings.Repeat("a", 63)); err != nil {
 			t.Errorf("a name of 63 characters: %v", err)
 		}
-		if err := exec(`INSERT INTO pandokos.tenant (name) VALUES ('taken')`); err != nil {
+		if err := exec(dbtest.InsertLinkedTenant, "taken"); err != nil {
 			t.Fatal(err)
 		}
-		if err := exec(`INSERT INTO pandokos.tenant (name) VALUES ('taken')`); sqlstate(err) != uniqueViolation {
+		if err := exec(dbtest.InsertLinkedTenant, "taken"); sqlstate(err) != uniqueViolation {
 			t.Errorf("a live tenant's name: %v, want SQLSTATE %s", err, uniqueViolation)
 		}
 		for _, s := range []string{"deleting", "deleted"} {
@@ -257,7 +257,7 @@ func TestTenantLifecycle(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := exec(`INSERT INTO pandokos.tenant (name) VALUES ('taken')`); err != nil {
+		if err := exec(dbtest.InsertLinkedTenant, "taken"); err != nil {
 			t.Errorf("a deleted tenant's name must be reusable: %v", err)
 		}
 	})
@@ -438,7 +438,7 @@ func TestTenantTimeZonePolicies(t *testing.T) {
 		})
 
 		t.Run("a tenant is created with a zone and without a pending change", func(t *testing.T) {
-			rows, err := query(t, ad, platform, `INSERT INTO pandokos.tenant (name, time_zone) VALUES ('zone-new', 'Europe/Rome') RETURNING time_zone, time_zone_previous, time_zone_effective_from::text AS at`)
+			rows, err := queryRolledBack(t, ad, platform, `INSERT INTO pandokos.tenant (name, time_zone) VALUES ('zone-new', 'Europe/Rome') RETURNING time_zone, time_zone_previous, time_zone_effective_from::text AS at`)
 			if err != nil || len(rows) != 1 || rows[0]["time_zone"] != "Europe/Rome" || rows[0]["time_zone_previous"] != "" || rows[0]["at"] != nil {
 				t.Errorf("created: %v %v", rows, err)
 			}
@@ -593,7 +593,7 @@ func TestActiveCurrencyPolicies(t *testing.T) {
 		})
 
 		t.Run("a tenant is created with the default", func(t *testing.T) {
-			rows, err := query(t, ad, platform, `INSERT INTO pandokos.tenant (name) VALUES ('cur-new') RETURNING active_currency, active_currency_previous, active_currency_effective_from::text AS at`)
+			rows, err := queryRolledBack(t, ad, platform, `INSERT INTO pandokos.tenant (name) VALUES ('cur-new') RETURNING active_currency, active_currency_previous, active_currency_effective_from::text AS at`)
 			if err != nil || len(rows) != 1 || rows[0]["active_currency"] != "" || rows[0]["active_currency_previous"] != "" || rows[0]["at"] != nil {
 				t.Errorf("created: %v %v", rows, err)
 			}

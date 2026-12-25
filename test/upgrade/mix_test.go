@@ -36,10 +36,9 @@ import (
 // schema of the previous release; migrate is a no-op; the previous instance, left running through it,
 // stays ready and keeps serving, and started again afterwards it starts.
 //
-// Sprint 8.2: the pin of v0.3.0 needs schema 17 and has no header, ledger column or acceptance rule of section
-// 5.9, so for this pair the case above (a newer schema is refused, whatever the migration) is that of a binary
-// without the mechanism, and the test says so; where the pin has the mechanism, TestOldBinaryOnNewSchema
-// (T-1262) states the other case.
+// The upgrade to v1.0.0 does not roll (migrations 0045 and 0046 declare their own version): it is the case above, and
+// the procedure stops the previous release before "migrate". Where an upgrade rolls, TestOldBinaryOnNewSchema
+// (T-1262) and TestRollingUpgradeWithTraffic (T-1263) hold the other case, on the next-schema build.
 func TestVersionsDoNotMix(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -48,9 +47,6 @@ func TestVersionsDoNotMix(t *testing.T) {
 	c := w.tenants["c"]
 	cross := schemaCrossing(t)
 	t.Logf("the upgrade crosses %s", cross)
-	if len(pairs(t)) == 1 {
-		t.Logf("the pinned release has no mechanism for a newer schema (it needs schema %d and reads no compatibility header): a newer schema is refused whatever the migration", cross.Previous)
-	}
 
 	do := func(method, url string, hdr http.Header, body string) (int, string) {
 		req, err := http.NewRequest(method, url, strings.NewReader(body))
@@ -73,6 +69,8 @@ func TestVersionsDoNotMix(t *testing.T) {
 	}
 
 	prev := ReadPin(t).Version
+	// The guide's step on the previous release, before anything of this tree touches its database.
+	(&Procedure{Old: w.inst.Bin, DB: w.db, Env: w.env, Canaries: w.inst.Canaries}).Prepare(t)
 
 	if !cross.None() && !cross.Rolls(func(id string) int { return compatibleFrom(t, id) }) {
 		doesCross(t, w, newBin, cross, prev, loopback, do, call)

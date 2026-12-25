@@ -19,10 +19,13 @@ func quietUpgrade(t *testing.T, w *world) (*Procedure, string, *instance.Process
 	t.Helper()
 	p := &Procedure{Old: w.inst.Bin, New: instance.Build(t), DB: w.db, Env: w.env, Canaries: w.inst.Canaries}
 	p.Check(t)
+	p.Prepare(t)
 	dump := p.Backup(t)
 	p.Stop(t, w.proc)
 	p.Migrate(t)
-	return p, dump, p.Start(t)
+	proc := p.Start(t)
+	p.Complete(t)
+	return p, dump, proc
 }
 
 // fingerprint is the number of rows of every table of the schema, read as the superuser: what the

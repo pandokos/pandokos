@@ -334,8 +334,6 @@ WITH r AS (
      WHERE ($1::text <> ''
             AND d.virtual_key_id = (SELECT v.id FROM pandokos.virtual_key v WHERE v.key_id = $1::text))
         OR d.subject_mapping_id = $2::uuid
-        OR d.subject_mapping_id IN (SELECT sm.id FROM pandokos.subject_mapping sm
-                                     WHERE sm.trusted_issuer_id = $3::uuid)
     RETURNING tenant_id, id, subject_kind, metric, limit_value, created_at, updated_at, currency, enforce, thresholds, service_account_id, virtual_key_id, subject_mapping_id, provider_id, model_id
 )
 SELECT r.id, r.subject_kind,
@@ -353,7 +351,6 @@ SELECT r.id, r.subject_kind,
 type DeleteLimitRulesOfSubjectParams struct {
 	KeyID            string
 	SubjectMappingID *string
-	TrustedIssuerID  *string
 }
 
 type DeleteLimitRulesOfSubjectRow struct {
@@ -374,10 +371,9 @@ type DeleteLimitRulesOfSubjectRow struct {
 }
 
 // The rules of a subject that is going away, deleted before it in the same transaction: those of
-// a virtual key (by key ID; ” for none), of a subject mapping, or of every subject mapping of a
-// tenant-bound issuer. The caller holds LockLimitRules and writes one audit row per row returned.
+// a virtual key (by key ID; ” for none) or of a subject mapping. The caller holds LockLimitRules and writes one audit row per row returned.
 func (q *Queries) DeleteLimitRulesOfSubject(ctx context.Context, arg DeleteLimitRulesOfSubjectParams) ([]DeleteLimitRulesOfSubjectRow, error) {
-	rows, err := q.db.Query(ctx, deleteLimitRulesOfSubject, arg.KeyID, arg.SubjectMappingID, arg.TrustedIssuerID)
+	rows, err := q.db.Query(ctx, deleteLimitRulesOfSubject, arg.KeyID, arg.SubjectMappingID)
 	if err != nil {
 		return nil, err
 	}

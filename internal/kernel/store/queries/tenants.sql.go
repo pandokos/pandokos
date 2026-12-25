@@ -10,52 +10,8 @@ import (
 	"time"
 )
 
-const createTenant = `-- name: CreateTenant :one
-
-INSERT INTO pandokos.tenant (name, display_name, time_zone, external_reference)
-VALUES ($1::text, $2::text, $3::text, $4::text)
-RETURNING id, name, display_name, state, created_at, updated_at, state_changed_at,
-          time_zone, time_zone_previous, time_zone_effective_from,
-          active_currency, active_currency_previous, active_currency_effective_from, external_reference
-`
-
-type CreateTenantParams struct {
-	Name              string
-	DisplayName       string
-	TimeZone          string
-	ExternalReference string
-}
-
-// Tenants. Every statement runs in platform scope (store.DB.Platform or Provision), except
-// GetTenantSelf, which runs in the tenant's own session.
-func (q *Queries) CreateTenant(ctx context.Context, arg CreateTenantParams) (PandokosTenant, error) {
-	row := q.db.QueryRow(ctx, createTenant,
-		arg.Name,
-		arg.DisplayName,
-		arg.TimeZone,
-		arg.ExternalReference,
-	)
-	var i PandokosTenant
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.DisplayName,
-		&i.State,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.StateChangedAt,
-		&i.TimeZone,
-		&i.TimeZonePrevious,
-		&i.TimeZoneEffectiveFrom,
-		&i.ActiveCurrency,
-		&i.ActiveCurrencyPrevious,
-		&i.ActiveCurrencyEffectiveFrom,
-		&i.ExternalReference,
-	)
-	return i, err
-}
-
 const getTenant = `-- name: GetTenant :one
+
 SELECT id, name, display_name, state, created_at, updated_at, state_changed_at,
        time_zone, time_zone_previous, time_zone_effective_from,
        active_currency, active_currency_previous, active_currency_effective_from, external_reference
@@ -63,6 +19,8 @@ SELECT id, name, display_name, state, created_at, updated_at, state_changed_at,
  WHERE id = $1::uuid
 `
 
+// Tenants. Every statement runs in platform scope (store.DB.Platform or Provision), except
+// GetTenantSelf, which runs in the tenant's own session.
 func (q *Queries) GetTenant(ctx context.Context, id string) (PandokosTenant, error) {
 	row := q.db.QueryRow(ctx, getTenant, id)
 	var i PandokosTenant
@@ -345,11 +303,8 @@ SELECT COALESCE((SELECT s.id::text FROM pandokos.service_account s
        COALESCE((SELECT v.id::text FROM pandokos.virtual_key v
                   WHERE $1::text = 'key' AND v.key_id = $2::text
                     AND v.revoked_at IS NULL), '')::text AS virtual_key_id,
-       COALESCE((SELECT sm.id::text FROM pandokos.subject_mapping sm
-                  WHERE $1::text = 'key'
-                    AND sm.id::text = $2::text),
-                (SELECT im.id::text FROM pandokos.identity_mapping im
-                  WHERE $1::text = 'key' AND im.tenant_id IS NOT NULL AND NOT im.legacy
+       COALESCE((SELECT im.id::text FROM pandokos.identity_mapping im
+                  WHERE $1::text = 'key' AND im.tenant_id IS NOT NULL
                     AND im.id::text = $2::text), '')::text AS subject_mapping_id
 `
 
@@ -365,8 +320,8 @@ type ResolveLimitSubjectRow struct {
 }
 
 // The subject a creation names, as the identifier of its row: a service account by ID; for 'key'
-// a virtual key that is not revoked, by key ID, or a subject mapping by ID (of the old table or an
-// identity of an organization issuer). All three are empty
+// a virtual key that is not revoked, by key ID, or a subject mapping (an identity of an organization issuer)
+// by ID. All three are empty
 // for the tenant and for a subject that is not in this tenant.
 func (q *Queries) ResolveLimitSubject(ctx context.Context, arg ResolveLimitSubjectParams) (ResolveLimitSubjectRow, error) {
 	row := q.db.QueryRow(ctx, resolveLimitSubject, arg.SubjectKind, arg.SubjectID)

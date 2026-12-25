@@ -45,7 +45,13 @@ type fixture struct {
 
 func newFixture(t *testing.T, d *dbtest.Database, tenantName string) fixture {
 	t.Helper()
-	f := fixture{d: d, tenant: d.SeedTenant(t, tenantName)}
+	return newFixtureOf(t, d, d.SeedTenant(t, tenantName))
+}
+
+// newFixtureOf gives a seeded tenant the service account of a fixture and its roles.
+func newFixtureOf(t *testing.T, d *dbtest.Database, id tenant.ID) fixture {
+	t.Helper()
+	f := fixture{d: d, tenant: id}
 	if err := d.Super(t).QueryRow(ctx(t), "INSERT INTO pandokos.service_account (tenant_id, name) VALUES ($1::uuid, 'bot') RETURNING id::text", f.tenant.String()).Scan(&f.sa); err != nil {
 		t.Fatal(err)
 	}
@@ -90,16 +96,18 @@ func (f fixture) exec(t *testing.T, sql string, args ...any) {
 	if _, err := f.d.Super(t).Exec(ctx(t), sql, args...); err != nil {
 		t.Fatalf("%s: %v", sql, err)
 	}
-	mirrorIfLegacy(t, f.d, sql)
 }
 
+// platformKey makes a key of the platform with a platform administrator's account behind it.
 func platformKey(t *testing.T, d *dbtest.Database, bootstrap bool, expires string) (string, string) {
 	t.Helper()
 	key, keyID, hash, err := authn.Generate(authn.KindPlatform)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Super(t).Exec(ctx(t), `INSERT INTO pandokos.platform_key (key_id, description, secret_hash, bootstrap, expires_at) VALUES ($1, 'ops key', $2, $3, `+orNull(expires)+`)`, keyID, hash[:], bootstrap); err != nil {
+	account := d.SeedPlatformServiceAccount(t, "ops-"+strings.ToLower(keyID[len(keyID)-8:]), authz.RolePlatformAdmin)
+	if _, err := d.Super(t).Exec(ctx(t), `WITH k AS (INSERT INTO pandokos.platform_key (key_id, description, secret_hash, bootstrap, expires_at) VALUES ($1, 'ops key', $2, $3, `+orNull(expires)+`) RETURNING id)
+		INSERT INTO pandokos.platform_key_account (key_id, service_account_id) SELECT k.id, $4::uuid FROM k`, keyID, hash[:], bootstrap, account); err != nil {
 		t.Fatal(err)
 	}
 	return key.Reveal(), keyID
@@ -263,7 +271,7 @@ func TestAuthenticate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if p.Kind != authz.KindPlatform || p.ID != bootID || p.KeyID != bootID || p.Name != "ops key" || !p.Bootstrap ||
+			if p.Kind != authz.KindPlatform || p.ID == "" || p.ID != p.ServiceAccountID || p.KeyID != bootID || !strings.HasPrefix(p.Name, "ops-") || !p.Bootstrap ||
 				!p.TenantID.IsZero() || strings.Join(p.Roles, ",") != "platform-admin" || p.Scopes != nil {
 				t.Errorf("platform principal: %+v", p)
 			}

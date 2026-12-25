@@ -91,7 +91,7 @@ func TestAccountsNotForInference(t *testing.T) {
 	orgAccount := s.d.SeedOrganizationServiceAccount(t, org, "ops", "organization-admin")
 	s.d.SeedOrganizationIdentityMapping(t, org, s.issuerID, orgAccount, "org-ops")
 	platformIssuer := ""
-	if err := s.d.Super(t).QueryRow(ctx5(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ('platform-idp', $1, 'aud-platform', 'pandokos_org') RETURNING id::text`, s.idp.Issuer()).Scan(&platformIssuer); err != nil {
+	if err := s.d.Super(t).QueryRow(ctx5(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience) VALUES ('platform-idp', $1, 'aud-platform') RETURNING id::text`, s.idp.Issuer()).Scan(&platformIssuer); err != nil {
 		t.Fatal(err)
 	}
 	platformAccount := s.d.SeedPlatformServiceAccount(t, "platform-ops", "platform-admin")
@@ -162,7 +162,7 @@ func platformKeyOf(t *testing.T, d *dbtest.Database) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Super(t).Exec(ctx5(t), `INSERT INTO pandokos.platform_key (key_id, description, secret_hash, role) VALUES ($1, 'ci', $2, 'platform-admin')`, keyID, sum[:]); err != nil {
+	if _, err := d.Super(t).Exec(ctx5(t), `INSERT INTO pandokos.platform_key (key_id, description, secret_hash) VALUES ($1, 'ci', $2)`, keyID, sum[:]); err != nil {
 		t.Fatal(err)
 	}
 	return k.Reveal()

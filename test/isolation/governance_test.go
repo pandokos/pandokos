@@ -8,8 +8,7 @@ import (
 
 // T-1533 is the harness of governance: the seven tables of sprint 13.3 that carry an organization are in the harness's
 // list with their access in every scope (so that TestOrganizationTableMatrix, which runs two organizations through the
-// five scopes and the three runtime roles, covers them), their grants are listed to the column, and governance_state is
-// a restricted global table the three roles read and none writes.
+// five scopes and the three runtime roles, covers them), their grants are listed to the column.
 func TestGovernanceTablesAreInTheHarness(t *testing.T) {
 	t.Parallel()
 	spec := DefaultSpec()
@@ -41,15 +40,6 @@ func TestGovernanceTablesAreInTheHarness(t *testing.T) {
 			if len(privileges) != 1 || privileges[0] != "SELECT" {
 				t.Errorf("%s: %s holds %v, want SELECT only (the log is written by the owner's functions)", name, role, privileges)
 			}
-		}
-	}
-	state, ok := spec.Global["governance_state"]
-	if !ok || !state.Restricted {
-		t.Errorf("governance_state is not a restricted global table: %+v", state)
-	}
-	for _, role := range []string{"pandokos_gateway", "pandokos_admin", "pandokos_worker"} {
-		if got := spec.Grants["governance_state"][role]; len(got) != 1 || got[0] != "SELECT" {
-			t.Errorf("governance_state: %s holds %v, want SELECT", role, got)
 		}
 	}
 	for _, grant := range spec.Grants["organization_event_webhook"]["pandokos_admin"] {

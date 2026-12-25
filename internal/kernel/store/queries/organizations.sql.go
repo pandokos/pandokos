@@ -12,18 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const adoptTenants = `-- name: AdoptTenants :one
-SELECT pandokos.organization_adopt_tenants()::integer AS adopted
-`
-
-// Platform scope, admin and worker roles. Returns the number of organizations created.
-func (q *Queries) AdoptTenants(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, adoptTenants)
-	var adopted int32
-	err := row.Scan(&adopted)
-	return adopted, err
-}
-
 const cancelOrganizationTenantDeletion = `-- name: CancelOrganizationTenantDeletion :one
 SELECT pandokos.organization_tenant_cancel_deletion($1::uuid)::boolean AS cancelled
 `

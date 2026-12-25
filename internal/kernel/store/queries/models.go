@@ -46,8 +46,6 @@ type PandokosOrganizationIssuer struct {
 	Enabled                      bool
 	RequireCertificateBinding    bool
 	ClientCertificateAuthorities string
-	LegacySource                 *string
-	LegacyTenantID               *string
 	CreatedAt                    time.Time
 	UpdatedAt                    time.Time
 }

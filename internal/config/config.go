@@ -585,10 +585,10 @@ func Defaults() *Config {
 	}
 }
 
-// Tenancy configures the tier of the cell (sprint 8.3, section 5.1): the one tenant it serves and its
-// name. Both are read by serve, config check and organization-move.
+// Tenancy configures the tier of the cell (sprint 8.3, section 5.1): the one organization it serves
+// and its name. Both are read by serve, config check and organization-move.
 type Tenancy struct {
-	PinnedTenant       string `yaml:"pinned_tenant"`
+	RemovedTenancy     `yaml:",inline"`
 	PinnedOrganization string `yaml:"pinned_organization"`
 	CellName           string `yaml:"cell_name"`
 }

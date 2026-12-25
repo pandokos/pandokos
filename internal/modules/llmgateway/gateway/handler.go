@@ -543,7 +543,7 @@ func (h *Handler) authenticate(r *http.Request, st *reqState) bool {
 		// only (ADR 0055): the tenant's, or, for a token whose identity is no tenant's, the organization's or the
 		// platform's.
 		attrs := []any{"listener", "inference", "request_id", st.id, "reason", detail.Reason}
-		if authz.FailureAuditable(detail.TenantID, detail.IssuerID, detail.IssuerScope, detail.Subject, detail.Reason) && h.failures != nil {
+		if authz.FailureAuditable(detail.TenantID, detail.IssuerID, detail.IssuerScope, detail.Subject) && h.failures != nil {
 			audited := h.failures.Record(r.Context(), AuthFailure{
 				RequestID: st.id, Reason: detail.Reason, KeyID: detail.KeyID, TenantID: detail.TenantID,
 				IssuerID: detail.IssuerID, IssuerScope: detail.IssuerScope, Subject: detail.Subject,

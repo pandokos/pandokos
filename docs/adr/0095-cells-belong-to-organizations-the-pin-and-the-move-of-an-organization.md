@@ -88,3 +88,4 @@ replaced.
 - 2026-12-18: accepted by the maintainer after review, for release v0.5.0.
 - 2026-12-23: amended by [ADR 0101](0101-records-export-and-oversight-of-connections.md) (sprint 15.4): the module's part of the move lists the columns of its sealed tables and checks, at `rewrap`, every credential and token it carries. A started consent and a queued revocation stay with the cell; the guides list what to check before an export.
 - 2026-12-23: amended by decision of the maintainer, before v0.6.0 ([ADR 0085](0085-moving-a-tenant-between-cells.md), its last amendment; finding F-42 of the [threat model review](../architecture/threat-model-review-2026-12c.md)): `rewrap` and `import` require `--manifest-sha256` (point 5).
+- 2026-12-25: amended by sprint 10.4 ([ADR 0108](0108-the-removal-of-what-v0-5-deprecated.md)): the pin to a tenant is removed: a configuration that sets it is refused with the name of the key to use.

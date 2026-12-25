@@ -297,7 +297,6 @@ func (p *process) serve(ctx context.Context) int {
 	if p.wk != nil {
 		p.wk.eventRelay.OnDelivery = metrics.ObserveEventDelivery
 		p.wk.orgRelay.OnEvent = metrics.OrganizationEvent
-		p.wk.organizations.OnLegacy = func(kind string, n int64) { metrics.IdentityLegacy(kind, n) }
 		p.wk.rewrapper.OnInstallationKeys = func(n int64) {
 			metrics.UpgradePending(false) // the pass only counts after the upgrade is complete
 			metrics.InstallationDataKeys(n)
@@ -506,9 +505,6 @@ func (p *process) openPools(ctx context.Context) error {
 		err = db.Check(cctx)
 		cancel()
 		if err != nil {
-			return err
-		}
-		if err := db.ResolvePin(ctx); err != nil {
 			return err
 		}
 		p.logger.Info("database ready", "role", string(r.role), "schema_version", len(ms)+db.SchemaAhead())

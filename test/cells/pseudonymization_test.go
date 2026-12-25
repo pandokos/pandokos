@@ -19,7 +19,7 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/move"
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/test/personal"
 	"github.com/pandokos/pandokos/test/topology"
 	"github.com/pandokos/pandokos/test/vaultseed"
@@ -140,7 +140,7 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 		}
 	}
 
-	p.StartSilo(tenant.ID{}, append(append(slices.Clone(jobEnv), pin...), rec.Env())...)
+	p.StartSilo(organization.ID{}, append(append(slices.Clone(jobEnv), pin...), rec.Env())...)
 	resumeOrganization(p.Silo, alpha, alpha, beta)
 	// The provider of the destination answers with what it is sent: a restored answer is the text of the caller.
 	var sent [][]byte

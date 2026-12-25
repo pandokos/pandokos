@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/test/fakeidp"
 	"github.com/pandokos/pandokos/test/fixture"
 	"github.com/pandokos/pandokos/test/instance"
@@ -263,7 +263,7 @@ func TestOrganizationMoveWithConnections(t *testing.T) {
 	}
 	setup.received()
 
-	silo := p.StartSilo(tenant.ID{}, append(append(jobEnv, pin...), setup.env...)...)
+	silo := p.StartSilo(organization.ID{}, append(append(jobEnv, pin...), setup.env...)...)
 	resumeOrganization(p.Silo, alpha, alpha, beta)
 	before := len(setup.idp.TokenRequestLog())
 	issued := setup.idp.IssuedRefresh()

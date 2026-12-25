@@ -10,6 +10,7 @@ import (
 )
 
 const cellOrganizationHolds = `-- name: CellOrganizationHolds :one
+
 SELECT pandokos.cell_organization_holds($1::uuid, $2::uuid)::boolean AS holds
 `
 
@@ -18,42 +19,13 @@ type CellOrganizationHoldsParams struct {
 	Tenant       string
 }
 
+// A cell pinned to an organization (sprint 13.4). The two questions run with no tenant and no scope
+// (store.DB.Unscoped); each is a boolean or a number, never a row.
 func (q *Queries) CellOrganizationHolds(ctx context.Context, arg CellOrganizationHoldsParams) (bool, error) {
 	row := q.db.QueryRow(ctx, cellOrganizationHolds, arg.Organization, arg.Tenant)
 	var holds bool
 	err := row.Scan(&holds)
 	return holds, err
-}
-
-const cellOrganizationOf = `-- name: CellOrganizationOf :one
-
-SELECT COALESCE(pandokos.cell_organization_of($1::uuid)::text, '')::text AS organization_id
-`
-
-// A cell pinned to an organization (sprint 13.4). The three questions run with no tenant and no scope
-// (store.DB.Unscoped); each is an identifier, a boolean or a number, never a row.
-// The organization of a tenant, for a cell still configured with the tenant of v0.4; NULL when the tenant is not
-// here or has no organization (the empty string, as the statements of the users answer for none).
-func (q *Queries) CellOrganizationOf(ctx context.Context, tenant string) (string, error) {
-	row := q.db.QueryRow(ctx, cellOrganizationOf, tenant)
-	var organization_id string
-	err := row.Scan(&organization_id)
-	return organization_id, err
-}
-
-const cellOtherTenants = `-- name: CellOtherTenants :one
-
-SELECT pandokos.cell_other_tenants($1::uuid)::bigint AS other_tenants
-`
-
-// The pinned cell (sprint 8.3, section 5.2). CellOtherTenants runs with no tenant and no scope
-// (store.DB.Unscoped): the function counts the tenants besides the pinned one, in any state, and returns a number,
-// never a row.
-func (q *Queries) CellOtherTenants(ctx context.Context, pinned string) (int64, error) {
-	row := q.db.QueryRow(ctx, cellOtherTenants, pinned)
-	var other_tenants int64
-	err := row.Scan(&other_tenants)
-	return other_tenants, err
 }
 
 const cellOutsideOrganization = `-- name: CellOutsideOrganization :one

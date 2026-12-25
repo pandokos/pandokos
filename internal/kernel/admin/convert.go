@@ -81,16 +81,16 @@ func (r vkRow) out() adminapi.VirtualKey {
 }
 
 type pkRow struct {
-	KeyID, Description, Role string
-	Bootstrap                bool
-	ExpiresAt, RevokedAt     *time.Time
-	CreatedAt                time.Time
-	State                    string
+	KeyID, Description   string
+	Bootstrap            bool
+	ExpiresAt, RevokedAt *time.Time
+	CreatedAt            time.Time
+	State                string
 }
 
 func (r pkRow) out() adminapi.PlatformKey {
 	return adminapi.PlatformKey{
-		ID: r.KeyID, Description: r.Description, Role: r.Role, Bootstrap: r.Bootstrap, State: adminapi.KeyState(r.State),
+		ID: r.KeyID, Description: r.Description, Bootstrap: r.Bootstrap, State: adminapi.KeyState(r.State),
 		ExpiresAt: utc(r.ExpiresAt), RevokedAt: utc(r.RevokedAt), CreatedAt: r.CreatedAt.UTC(),
 	}
 }
@@ -110,8 +110,8 @@ type piRow queries.GetPlatformIssuerRow
 func (r piRow) out() adminapi.PlatformIssuer {
 	return adminapi.PlatformIssuer{
 		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksUri: r.JwksUri,
-		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: tenantClaimOut(r.TenantClaim), RequiredClaims: claimsOut(r.RequiredClaims),
-		TenantCount: int(r.TenantCount), Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding,
+		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims),
+		Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding,
 		ClientCertificateAuthorities: r.ClientCertificateAuthorities, ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
@@ -119,29 +119,8 @@ func (r piRow) out() adminapi.PlatformIssuer {
 
 func (r piRow) values() issuerValues {
 	return issuerValues{Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksURI: r.JwksUri,
-		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: tenantClaimOut(r.TenantClaim), RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
+		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
 		RequireBinding: r.RequireCertificateBinding, Authorities: r.ClientCertificateAuthorities}
-}
-
-// mappingRow is a subject mapping with the scope, ID and name of its registration.
-type mappingRow queries.GetSubjectMappingRow
-
-func (r mappingRow) out() adminapi.SubjectMapping {
-	return adminapi.SubjectMapping{
-		ID: r.ID, Issuer: adminapi.NamedRef{ID: r.IssuerID, Name: r.IssuerName}, Subject: r.Subject,
-		ServiceAccount: adminapi.NamedRef{ID: r.ServiceAccountID, Name: r.ServiceAccountName}, Description: r.Description,
-		Legacy: r.IssuerScope == "platform", CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.CreatedAt.UTC(),
-	}
-}
-
-func tenantPlatformIssuerOut(r queries.GetTenantPlatformIssuerRow) adminapi.TenantPlatformIssuer {
-	return adminapi.TenantPlatformIssuer{ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience,
-		SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, ClaimValue: r.ClaimValue, Enabled: r.Enabled,
-		RequireCertificateBinding: r.RequireCertificateBinding}
-}
-
-func issuerTenantOut(r queries.ListPlatformIssuerTenantsRow) adminapi.PlatformIssuerTenant {
-	return adminapi.PlatformIssuerTenant{IssuerID: r.IssuerID, TenantID: r.TenantID, TenantName: r.TenantName, ClaimValue: r.ClaimValue, CreatedAt: r.CreatedAt.UTC()}
 }
 
 // CurrencyName resolves a stored currency to a code: "" is the default of the installation.

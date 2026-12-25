@@ -203,15 +203,14 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"source": "embedded", "dry_run": true}
 	case "setModelRestriction":
 		body = map[string]any{"models": []string{}}
-	case "listTokenIssuers", "getTokenIssuer", "listTenantPlatformIssuers", "listSubjectMappings",
-		"getSubjectMapping", "deleteSubjectMapping", "listPlatformIssuers", "getPlatformIssuer", "deletePlatformIssuer",
-		"listPlatformIssuerTenants", "deletePlatformIssuerTenant":
+	case "listTokenIssuers", "getTokenIssuer", "listSubjectMappings",
+		"getSubjectMapping", "deleteSubjectMapping", "listPlatformIssuers", "getPlatformIssuer", "deletePlatformIssuer":
 	case "updatePlatformIssuer":
 		body = map[string]any{"description": "changed by a test"}
 	case "createPlatformIssuer":
 		n := unique.Add(1)
 		body = map[string]any{"name": UniqueName("platform"), "issuer": "https://created-platform-" + strconv.FormatInt(n, 10) + ".example.test",
-			"audience": "created-platform-" + strconv.FormatInt(n, 10), "tenant_claim": "org"}
+			"audience": "created-platform-" + strconv.FormatInt(n, 10)}
 	case "createSubjectMapping":
 		body = map[string]any{"issuer": p.TokenIssuer, "subject": UniqueName("subject"), "service_account": p.ServiceAccount}
 	case "listLimits", "getLimit", "deleteLimit", "listTenantOrganizationLimits", "listLimitEvents",
@@ -284,12 +283,12 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	case "rewindEventDestination":
 		body = map[string]any{"after": 0}
 	case "listPlatformServiceAccounts", "getPlatformServiceAccount", "listPlatformSubjectMappings", "getPlatformSubjectMapping",
-		"deletePlatformSubjectMapping", "listLegacyIdentities":
+		"deletePlatformSubjectMapping":
 	case "createPlatformServiceAccount":
 		body = map[string]any{"name": UniqueName("pa"), "roles": []string{"platform-auditor"}}
 	case "updatePlatformServiceAccount", "updateOrganizationServiceAccount":
 		body = map[string]any{"description": "changed by a test"}
-	case "disablePlatformServiceAccount", "enablePlatformServiceAccount", "convertPlatformIssuer",
+	case "disablePlatformServiceAccount", "enablePlatformServiceAccount",
 		"disableOrganizationServiceAccount", "enableOrganizationServiceAccount", "disableOrganizationUser", "enableOrganizationUser",
 		"unlockOrganizationUser", "resetOrganizationUserPassword", "revokeOrganizationUserSessions", "closeOrganizationSupportAction":
 		body = map[string]any{}

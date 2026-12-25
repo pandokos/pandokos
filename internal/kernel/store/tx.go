@@ -185,33 +185,11 @@ func (db *DB) WithOrganization(ctx context.Context, org organization.ID, fn func
 	if db.role == RoleGateway {
 		return ErrNoOrganizationScope
 	}
-	if allowed, decided := db.pin.AllowsOrganization(org); decided {
-		if !allowed {
-			db.refuse()
-			return ErrTenantNotPinned
-		}
-	} else if err := db.checkPinnedOrganization(ctx, org); err != nil {
-		return err
+	if !db.pin.AllowsOrganization(org) {
+		db.refuse()
+		return ErrTenantNotPinned
 	}
 	return db.inTx(ctx, []setting{{settingScope, scopeOrganization}, {settingOrganization, org.String()}}, fn)
-}
-
-// checkPinnedOrganization refuses an organization that is not the one of the tenant the cell is pinned to.
-func (db *DB) checkPinnedOrganization(ctx context.Context, org organization.ID) error {
-	var owner string
-	err := db.inTx(ctx, []setting{{settingTenant, db.pin.ID().String()}}, func(ctx context.Context, tx Tx) error {
-		var err error
-		owner, err = queries.New(tx).OrganizationOfTenant(ctx, db.pin.ID().String())
-		return err
-	})
-	if err != nil && !errors.Is(err, ErrNoRows) {
-		return err
-	}
-	if err == nil && owner == org.String() {
-		return nil
-	}
-	db.refuse()
-	return ErrTenantNotPinned
 }
 
 // BindOrganizationTenant sets the tenant of t, a transaction in the organization scope, after the database

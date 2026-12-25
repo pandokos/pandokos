@@ -26,7 +26,7 @@ func TestUpgrade0015(t *testing.T) {
 			t.Fatalf("%v\n%s", err, q)
 		}
 	}
-	a, b := d.SeedTenant(t, "upgrade-chain-a"), d.SeedTenant(t, "upgrade-chain-b")
+	a, b := d.SeedTenantBare(t, "upgrade-chain-a"), d.SeedTenantBare(t, "upgrade-chain-b")
 
 	// Rows written the way the earlier migrations and the product wrote them: several in one
 	// transaction (one occurred_at), several in later transactions, some with detail, a support

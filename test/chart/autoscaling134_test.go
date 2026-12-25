@@ -5,6 +5,7 @@ package chart
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -15,6 +16,8 @@ func helmName() string {
 	}
 	return "helm"
 }
+
+var configChecksum = regexp.MustCompile(`checksum/config: [0-9a-f]{64}`)
 
 // TestAutoscalerOffIsTheChartOfBefore is T-1639: with the autoscaler off (the default) the rendered output is byte for
 // byte the one of the chart before sprint 13.4, for the values files that stand for a pool, a single process and a
@@ -33,7 +36,14 @@ func TestAutoscalerOffIsTheChartOfBefore(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: helm template: %v", name, err)
 				}
-				if string(got) != string(want) {
+				old, rendered := string(want), string(got)
+				if values == "silo" {
+					// The silo's values file of then pinned a tenant and today's pins an organization (v1.0.0): that
+					// line, and with it the checksum of the configuration, are the only differences.
+					old = configChecksum.ReplaceAllString(strings.ReplaceAll(old, "pinned_tenant:", "pinned_organization:"), "checksum/config: -")
+					rendered = configChecksum.ReplaceAllString(rendered, "checksum/config: -")
+				}
+				if rendered != old {
 					t.Errorf("%s: the render of %s is not the chart of before the sprint", name, values)
 				}
 			}

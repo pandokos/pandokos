@@ -63,7 +63,7 @@ func (p *process) setupGateway() error {
 	if err := p.setupBroker(); err != nil {
 		return err
 	}
-	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant}, CacheTTL: time.Duration(cfg.Cache.PrincipalTTL), Pin: db.Pin(), OnPinRefusal: p.cell.refused, OnLegacyToken: p.legacyToken}
+	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant}, CacheTTL: time.Duration(cfg.Cache.PrincipalTTL), Pin: db.Pin(), OnPinRefusal: p.cell.refused}
 	if cfg.Tokens.Enabled {
 		authOpts.Kinds = append(authOpts.Kinds, authn.KindToken)
 		authOpts.Tokens = p.tokens

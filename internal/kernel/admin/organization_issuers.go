@@ -11,8 +11,7 @@ import (
 
 // The token issuers of an organization (sprint 13.2, section 5.4): the registrations whose tokens act as service
 // accounts of the organization or of its tenants. A tenant reads them and maps identities onto its accounts; it
-// registers none. An issuer that mirrors a tenant issuer of v0.4 (legacy) is read, not changed, until the upgrade is
-// complete.
+// registers none.
 
 func organizationIssuerValues(r queries.PandokosOrganizationIssuer) issuerValues {
 	return issuerValues{Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksURI: r.JwksUri,
@@ -27,7 +26,7 @@ func organizationIssuerOut(r queries.PandokosOrganizationIssuer, mappings int64)
 		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksUri: r.JwksUri,
 		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
 		RequireCertificateBinding: r.RequireCertificateBinding, ClientCertificateAuthorities: r.ClientCertificateAuthorities,
-		ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities), Legacy: r.LegacySource != nil, Mappings: int(mappings),
+		ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities), Mappings: int(mappings),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
 }
@@ -64,11 +63,11 @@ func organizationIssuerByRef(ctx context.Context, q *queries.Queries, ref string
 			return row, err
 		}
 	}
-	row, err := q.GetOrganizationIssuerByName(ctx, ref)
+	byName, err := q.GetOrganizationIssuerByName(ctx, ref)
 	if IsNoRowsErr(err) {
-		return row, ErrNotFound
+		return queries.PandokosOrganizationIssuer{}, ErrNotFound
 	}
-	return row, err
+	return byName, err
 }
 
 // ListOrganizationIssuers lists the issuers of the organization of the caller.
@@ -155,8 +154,7 @@ func (s *server) GetOrganizationIssuer(ctx context.Context, in adminapi.GetOrgan
 	return &out, nil
 }
 
-// UpdateOrganizationIssuer changes, disables or enables an issuer of the organization. An issuer that mirrors one of
-// v0.4 is not changed until the upgrade is complete.
+// UpdateOrganizationIssuer changes, disables or enables an issuer of the organization.
 func (s *server) UpdateOrganizationIssuer(ctx context.Context, in adminapi.UpdateOrganizationIssuerInput) (*adminapi.OrganizationIssuer, error) {
 	patch := patchOfToken(in.Body)
 	if err := patch.validate(); err != nil {
@@ -170,12 +168,8 @@ func (s *server) UpdateOrganizationIssuer(ctx context.Context, in adminapi.Updat
 		if err != nil {
 			return err
 		}
-		lock, err := q.LockOrganizationIssuer(ctx, found.ID)
-		if err != nil {
+		if _, err := q.LockOrganizationIssuer(ctx, found.ID); err != nil {
 			return err
-		}
-		if lock.LegacySource != nil {
-			return errUpgradePending
 		}
 		cur, err := q.GetOrganizationIssuer(ctx, found.ID)
 		if err != nil {
@@ -188,7 +182,7 @@ func (s *server) UpdateOrganizationIssuer(ctx context.Context, in adminapi.Updat
 		change, detail := patch.diff(values)
 		row := cur
 		if detail != nil {
-			row, err = q.UpdateOrganizationIssuer(ctx, queries.UpdateOrganizationIssuerParams{
+			updated, err := q.UpdateOrganizationIssuer(ctx, queries.UpdateOrganizationIssuerParams{
 				ID: cur.ID, Name: change.Name, Description: change.Description, Issuer: change.Issuer, Audience: change.Audience, JwksUri: change.JwksURI,
 				Algorithms: derefStrings(change.Algorithms), SubjectClaim: change.SubjectClaim, RequiredClaims: claimsPtr(change.RequiredClaims),
 				Enabled: change.Enabled, RequireCertificateBinding: change.RequireBinding, ClientCertificateAuthorities: change.Authorities,
@@ -196,6 +190,7 @@ func (s *server) UpdateOrganizationIssuer(ctx context.Context, in adminapi.Updat
 			if err != nil {
 				return err
 			}
+			row = updated
 			if err := audit.RecordOrganization(ctx, tx, p.OrganizationID, organizationEvent(ctx, "organization_issuer.update", "organization_issuer", cur.ID, detail)); err != nil {
 				return err
 			}
@@ -215,8 +210,7 @@ func (s *server) UpdateOrganizationIssuer(ctx context.Context, in adminapi.Updat
 
 // DeleteOrganizationIssuer deletes an issuer of the organization with its mappings, the tenants' included. A tenant that
 // holds limit rules on one of the identities keeps them: the issuer stays and the answer is issuer_in_use, so that
-// nothing of a tenant is deleted by another party. An issuer that mirrors one of v0.4 is not deleted until the upgrade
-// is complete.
+// nothing of a tenant is deleted by another party.
 func (s *server) DeleteOrganizationIssuer(ctx context.Context, in adminapi.DeleteOrganizationIssuerInput) (*adminapi.NoContent, error) {
 	p := PrincipalOf(ctx)
 	err := s.db.WithOrganization(ctx, p.OrganizationID, func(ctx context.Context, tx store.Tx) error {
@@ -225,12 +219,8 @@ func (s *server) DeleteOrganizationIssuer(ctx context.Context, in adminapi.Delet
 		if err != nil {
 			return err
 		}
-		lock, err := q.LockOrganizationIssuer(ctx, found.ID)
-		if err != nil {
+		if _, err := q.LockOrganizationIssuer(ctx, found.ID); err != nil {
 			return err
-		}
-		if lock.LegacySource != nil {
-			return errUpgradePending
 		}
 		n, err := q.CountIdentityMappingsOfIssuer(ctx, found.ID)
 		if err != nil {

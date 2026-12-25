@@ -27,8 +27,6 @@ func grantClassification() map[string]kind {
 		// accounts, give roles: the creation, the change, the reset of a password and the membership confer, the
 		// disabling, the deletion and the end of sessions contain. An issuer or a mapping decides who becomes which
 		// account: the creation of a mapping confers, its deletion contains, a change of an organization issuer confers. Credentials of a tenant, support actions and reads confer nothing.
-		"listLegacyIdentities":                grantNone,
-		"convertPlatformIssuer":               grantNone,
 		"listOrganizationServiceAccounts":     grantNone,
 		"createOrganizationServiceAccount":    grantConfers,
 		"getOrganizationServiceAccount":       grantNone,
@@ -175,7 +173,6 @@ func grantClassification() map[string]kind {
 		"deleteModel":                           grantNone,
 		"deleteOwnSession":                      grantNone,
 		"deletePlatformIssuer":                  grantNone,
-		"deletePlatformIssuerTenant":            grantNone,
 		"deletePlatformLimit":                   grantNone,
 		"deletePriceListVersion":                grantNone,
 		"deletePriceVersion":                    grantNone,
@@ -230,7 +227,6 @@ func grantClassification() map[string]kind {
 		"listModels":                            grantNone,
 		"listOwnSessions":                       grantNone,
 		"listPermissions":                       grantNone,
-		"listPlatformIssuerTenants":             grantNone,
 		"listPlatformIssuers":                   grantNone,
 		"listPlatformKeys":                      grantNone,
 		"listPlatformLimits":                    grantNone,
@@ -245,7 +241,6 @@ func grantClassification() map[string]kind {
 		"listSupportActions":                    grantNone,
 		"listTenantCredentials":                 grantNone,
 		"listTenantModels":                      grantNone,
-		"listTenantPlatformIssuers":             grantNone,
 		"listTenantOrganizationLimits":          grantNone,
 		"listOrganizationModelGrants":           grantNone,
 		"grantOrganizationModel":                grantNone,

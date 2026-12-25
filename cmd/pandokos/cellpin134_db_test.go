@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/organization"
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/testutil"
 	"github.com/pandokos/pandokos/test/topology"
 )
@@ -40,6 +39,10 @@ func TestOrganizationPinnedStart(t *testing.T) {
 				t.Errorf("%s: exit %d after a normal stop", r, code)
 			}
 		}
+		code, out, errs := w.Command(orgPinEnv(org), "config", "check", "--config", w.ConfigFile())
+		if code != 0 || !strings.Contains(out, "tier: silo (cell silo, organization "+org.String()+")") {
+			t.Errorf("config check: exit %d, want 0 and the tier\n%s%s", code, out, errs)
+		}
 	})
 
 	t.Run("a pool cell says tier pool", func(t *testing.T) {
@@ -67,7 +70,6 @@ func TestOrganizationPinnedStart(t *testing.T) {
 		"a tenant of another organization": func(t *testing.T, w *topology.World, _ organization.ID) {
 			w.DB.SeedOrganizationTenant(t, w.DB.NewOrganization(t), "elsewhere")
 		},
-		"a tenant with no organization": func(t *testing.T, w *topology.World, _ organization.ID) { w.DB.SeedTenant(t, "unlinked") },
 		"a tenant of the organization's own that is closed with kept records beside a stranger": func(t *testing.T, w *topology.World, org organization.ID) {
 			id := w.DB.SeedOrganizationTenant(t, org, "closed-own")
 			w.DB.CompleteDeletion(t, id)
@@ -134,74 +136,5 @@ func TestOrganizationPinnedStart(t *testing.T) {
 		w.DB.SuperExecReplica(t, "the organization leaves", "DELETE FROM pandokos.organization WHERE id = $1::uuid", other.String())
 		testutil.Eventually(t, 15*time.Second, "every listener is ready again", ready(200))
 		w.Stop(p)
-	})
-}
-
-// TestPinnedTenantResolves is T-1592: tenancy.pinned_tenant is resolved to the organization of the tenant, serves a
-// second tenant the organization creates, writes the deprecation line once per start and in config check; a tenant
-// that has no organization serves nothing else and says so.
-func TestPinnedTenantResolves(t *testing.T) {
-	t.Parallel()
-	const deprecation = "tenancy.pinned_tenant is deprecated"
-
-	t.Run("resolved", func(t *testing.T) {
-		w := topology.New(t)
-		org := w.DB.NewOrganization(t)
-		a := w.DB.SeedOrganizationTenant(t, org, "pinned")
-		p := w.Start("gateway,admin,worker", append(pinEnv(a), topology.CellCheckIntervalEnv+"=1s")...)
-		if l := lines("cell tier", p.Stdout.String()); len(l) != 1 || l[0]["tier"] != "silo" {
-			t.Errorf("the line cell tier: %v", l)
-		}
-		out := p.Stdout.String() + p.Stderr.String()
-		if n := strings.Count(out, deprecation); n != 1 {
-			t.Errorf("the deprecation line was written %d times at start, want once\n%s", n, out)
-		}
-		if !strings.Contains(out, org.String()) {
-			t.Errorf("the line does not name the organization the tenant resolved to")
-		}
-		// A second tenant the organization creates is served: it is not "other" for the cell.
-		w.DB.SeedOrganizationTenant(t, org, "created-later")
-		time.Sleep(3 * time.Second)
-		if resp, err := http.Get("http://" + p.Health + "/readyz"); err != nil || resp.StatusCode != 200 {
-			t.Errorf("readiness with a second tenant of the organization: %v", err)
-		}
-		w.Stop(p)
-		code, out2, errs := w.Command(pinEnv(a), "config", "check", "--config", w.ConfigFile())
-		if code != 0 || !strings.Contains(out2+errs, deprecation) || !strings.Contains(out2, "tier: silo (cell silo,") {
-			t.Errorf("config check: exit %d, want 0 and the deprecation line and the tier\n%s%s", code, out2, errs)
-		}
-	})
-
-	t.Run("unresolved: no organization", func(t *testing.T) {
-		w := topology.New(t)
-		loose := w.DB.SeedTenant(t, "no-organization")
-		p := w.Start("gateway,admin,worker", append(pinEnv(loose), topology.CellCheckIntervalEnv+"=1s")...)
-		out := p.Stdout.String() + p.Stderr.String()
-		if !strings.Contains(out, "pinned tenant has no organization in this database") {
-			t.Errorf("the start does not say that the tenant has no organization\n%s", out)
-		}
-		w.DB.SeedTenant(t, "another")
-		testutil.Eventually(t, 15*time.Second, "another tenant is still refused: it behaves as v0.4", func() bool {
-			resp, err := http.Get("http://" + p.Health + "/readyz")
-			if err != nil {
-				return false
-			}
-			resp.Body.Close()
-			return resp.StatusCode == 503
-		})
-		w.Stop(p)
-	})
-
-	t.Run("a pin on a tenant that is not here", func(t *testing.T) {
-		w := topology.New(t)
-		missing := tenant.ID{0x01, 0x94, 0xd3, 0xc6, 0x9a, 0x52, 0x7c, 0x3e, 0x8f, 0x4b, 0x2d, 0x9a, 0x5c, 0x1e, 0x7b, 0x60}
-		w.DB.SeedTenant(t, "somebody")
-		got := w.StartRefused("gateway,admin,worker", pinEnv(missing)...)
-		if !got.Exited || got.Code != 1 {
-			t.Errorf("a pinned tenant that does not exist beside another: exit %d, want 1", got.Code)
-		}
-		if !strings.Contains(got.Stdout+got.Stderr, "pinned tenant has no organization in this database") {
-			t.Errorf("the start does not say it\n%s%s", got.Stdout, got.Stderr)
-		}
 	})
 }

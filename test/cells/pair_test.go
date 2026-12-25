@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 )
 
 // get sends a request for host through the edge.
@@ -28,7 +28,7 @@ func get(t *testing.T, p *Pair, host, path string) (int, string) {
 
 func TestPairRoutesByHost(t *testing.T) {
 	p := NewPair(t)
-	id := tenant.ID{1}
+	id := organization.ID{1}
 	p.StartSilo(id)
 	if p.Pool.DB.Name == p.Silo.DB.Name {
 		t.Fatal("the cells share a database")

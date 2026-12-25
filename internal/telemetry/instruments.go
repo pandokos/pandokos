@@ -44,8 +44,6 @@ const (
 	nameCellRefusals    = "pandokos.cell.refusals"
 	nameUpgradePending  = "pandokos.upgrade.pending"
 	nameInstallationDEK = "pandokos.vault.installation_data_keys"
-	nameIdentityLegacy  = "pandokos.identity.legacy"
-	nameAuthnLegacy     = "pandokos.authn.legacy_tokens"
 	nameOrgEvents       = "pandokos.organization.events"
 	nameOrgKeysPending  = "pandokos.vault.organization_keys_pending"
 	nameBrokerDuration  = "pandokos.broker.call.duration"
@@ -191,9 +189,6 @@ var catalogue = []InstrumentSpec{
 
 	spec(nameUpgradePending, "G", "{upgrade}", "1 while the schema is newer than the upgrade the operator declared complete, 0 after."),
 	spec(nameInstallationDEK, "G", "{key}", "Data keys not yet wrapped by an organization key, at the last pass of the re-wrap job."),
-
-	spec(nameIdentityLegacy, "G", "{entry}", "What stays in the model of v0.4 after the upgrade to identity by level, by kind, at the last pass of the job for organizations.", AttrIdentityKind),
-	spec(nameAuthnLegacy, "C", "{token}", "Tokens served by the path of v0.4, with the tenant claim."),
 
 	spec(nameOrgEvents, "C", "{event}", "Events of an organization settled by its webhook, by outcome.", AttrOrganizationEventOutcome),
 

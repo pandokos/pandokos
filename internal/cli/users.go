@@ -261,9 +261,8 @@ var peopleCommands = []command{
 		fs := a.flags("member add")
 		var m memberFlags
 		m.register(fs)
-		isNew := fs.Bool("new", false, "create a new account that the tenant manages (needs --username)")
-		username := fs.String("username", "", "username of the new account, or of the existing platform user to add")
-		userID := fs.String("user-id", "", "ID of the existing platform user to add")
+		isNew := fs.Bool("new", false, "create a new account that the tenant manages (required, with --username)")
+		username := fs.String("username", "", "username of the new account")
 		display := fs.String("display-name", "", "display name of a new account")
 		email := fs.String("email", "", "e-mail address of a new account")
 		var roles multi
@@ -272,21 +271,13 @@ var peopleCommands = []command{
 		if _, err := parse(fs, args, 0); err != nil {
 			return err
 		}
-		body := adminapi.MemberCreate{Roles: roles}
 		switch {
 		case len(roles) == 0:
 			return usagef("member add needs at least one --role")
-		case *isNew && (*username == "" || *userID != ""):
-			return usagef("--new needs --username and no --user-id")
-		case !*isNew && (*username == "") == (*userID == ""):
-			return usagef("member add needs --new with --username, or exactly one of --user-id and --username")
-		case !*isNew && (*display != "" || *email != ""):
-			return usagef("--display-name and --email are for a new account")
-		case *isNew:
-			body.Account, body.Username, body.DisplayName, body.Email = adminapi.MemberAccountKindNew, *username, *display, *email
-		default:
-			body.Account, body.Username, body.UserID = adminapi.MemberAccountKindExisting, *username, *userID
+		case !*isNew || *username == "":
+			return usagef("member add needs --new and --username")
 		}
+		body := adminapi.MemberCreate{Account: adminapi.MemberAccountKindNew, Username: *username, DisplayName: *display, Email: *email, Roles: roles}
 		if err := a.connect(); err != nil {
 			return err
 		}

@@ -17,12 +17,11 @@ Commands:
                                    Give a local account a new generated password, then exit
   user unlock USERNAME [--config FILE]
                                    Remove the lock of a local account, then exit
-  upgrade status [--config FILE]   Show where the upgrade to organizations stands: the schema, the completed
-                                   upgrade, the tenants without an organization, the data keys not yet under
-                                   an organization key, and what is mirrored or stays of the identities of v0.4
+  upgrade status [--config FILE]   Show where the upgrade stands: the schema, the completed upgrade, the data keys
+                                   not yet under an organization key, and the custom roles with the name of a
+                                   built-in role
   upgrade complete [--config FILE] Declare that no binary of the previous release runs any more; from then on
-                                   data keys are wrapped by organization keys (there is no way back); convert
-                                   the identities and list what stays
+                                   data keys are wrapped by organization keys (there is no way back)
   whoami                           Show the identity of the key in use
   tenant list|create|get|update|suspend|reactivate
   tenant delete TENANT --reason R --confirm-name NAME
@@ -62,9 +61,9 @@ Commands:
   metadata-keys get|set|clear
   audit list|head|export|verify
   platform-audit list|head|export|verify
-  token-issuer list|get|platform
+  token-issuer list|get
   subject-mapping list|create|get|delete
-  platform-issuer list|create|get|update|delete|tenants|remove-tenant|convert|legacy
+  platform-issuer list|create|get|update|delete
   platform-service-account list|create|get|update|disable|enable
   platform-subject-mapping list|create|get|delete
   organization-service-account list|create|get|update|disable|enable

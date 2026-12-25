@@ -48,7 +48,7 @@ mode 0600.
 | `service_accounts.ndjson` | service accounts with their roles | `listServiceAccounts` |
 | `virtual_keys.ndjson` | keys, metadata only | `listVirtualKeys` |
 | `credentials.ndjson` | provider credentials, metadata only (fingerprint, hint; never the secret) | `listCredentials` |
-| `token_issuers.ndjson`, `subject_mappings.ndjson`, `platform_issuers.ndjson` | the registrations of the tenant's organization that the tenant maps identities of (with `require_certificate_binding` and the certificate authorities, which are public certificates), the tenant's mappings, and the legacy platform issuers that list the tenant (with the flag only: the tenant does not read their authorities) | `listTokenIssuers`, `listSubjectMappings`, `listTenantPlatformIssuers` |
+| `token_issuers.ndjson`, `subject_mappings.ndjson` | the registrations of the tenant's organization that the tenant maps identities of (with `require_certificate_binding` and the certificate authorities, which are public certificates) and the tenant's mappings | `listTokenIssuers`, `listSubjectMappings` |
 | `limits.ndjson`, `platform_limits.ndjson`, `limit_events.ndjson` | rules, the ceilings of the organization that apply (the file keeps its name `platform_limits.ndjson`), limit events | `listLimits`, `listTenantOrganizationLimits`, `listLimitEvents` |
 | `price_list_versions.ndjson` | every version of every price list with its rates | `listPriceListVersions` |
 | `members.ndjson`, `roles.ndjson`, `support_actions.ndjson` | members with their roles, custom roles, support actions | `listMembers`, `listRoles`, `listSupportActions` |
@@ -148,6 +148,10 @@ describes the shape, not every rule the API enforces; the format is versioned fo
 
 **The version rule.** `version` in the manifest changes when a member is removed from the format or changes
 meaning; a member that is added does not change it. A reader of version 1 ignores members it does not know.
+
+Since v1.0.0 an export holds no `platform_issuers.ndjson` and no records of the kind `platform_issuer`: a platform issuer
+serves no tenant. This removes a file and keeps `version` `1`. An export made by v0.7 stays readable, because the
+manifest names the files that it holds.
 
 ## 4. Limits
 

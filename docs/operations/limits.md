@@ -744,11 +744,11 @@ field of the rule and in `detail` the `cause` and the `cause_id`:
 |---|---|---|
 | revoke a virtual key | `key_revoked` | the key ID |
 | delete a subject mapping | `subject_mapping_deleted` | the mapping ID |
-| delete a trusted issuer (with its mappings) | `token_issuer_deleted` | the issuer ID |
-| delete a platform-level issuer (every tenant) | `platform_issuer_deleted` | the issuer ID |
 
-The row of the operation itself (`virtual_key.revoke`, `subject_mapping.delete`, `token_issuer.delete`,
-`platform_issuer.delete`) gains `limit_rules_deleted`, the number. Rules deleted by the upgrade to
+The row of the operation itself (`virtual_key.revoke`, `subject_mapping.delete`) gains `limit_rules_deleted`, the
+number. Rows written before v1.0.0 may carry the cause `token_issuer_deleted` or `platform_issuer_deleted`; deleting an
+issuer removes no rule now (an organization issuer that a rule depends on is refused, and a platform issuer has no
+identity in a tenant). Rules deleted by the upgrade to
 sprint 5.3 carry the actor name `migration 0011` and a `cause` that starts with `migration_`
 ([database guide](database.md), section 16). A service account that is disabled keeps its rules. The
 deleted rules reach the gateway through the same notification as any deleted rule.
@@ -877,12 +877,12 @@ may exceed the parent's.
   is that one: the others are neither counted nor refused (their usage is in their own currency in the totals,
   [usage guide](usage.md#17-totals-by-level)). A **default** cost ceiling of the platform applies only to the organizations whose
   billing currency it is, the ones that see it in their list. The organization's cost ceiling on a tenant applies while the tenant's active
-  currency is that one, like every cost rule ([section 5](#5-budgets)). A converted cost ceiling in another currency keeps working;
-  `pandokos upgrade status` counts them and the API does not create such a ceiling again.
+  currency is that one, like every cost rule ([section 5](#5-budgets)). A cost ceiling in another currency that an upgrade
+  converted keeps working, and the API does not create such a ceiling again.
 - **Time zone.** The days and months of a ceiling of level `platform` start in the organization's own zone, set by the platform
   with `platform-limit time-zone set --organization O --time-zone Europe/Rome` (`organization_limit_time_zone.set`), UTC until
-  then. The conversion of the upgrade gives an organization the zone of its first tenant, so that the boundary of a converted ceiling
-  does not move. The tenant's own rules follow the tenant's zone.
+  then. An organization that an upgrade from v0.4 converted has the zone of its first tenant, so that the boundary of a converted
+  ceiling did not move. The tenant's own rules follow the tenant's zone.
 - **Counters.** The organization's counters live in the same store as the tenants' (an organization's identifier is never a
   tenant's) and are loaded from the sum of its tenants' ledgers: after a flush or a restart they are rebuilt, and the periodic
   rebase replaces them by the ledger's sum. Erasing a tenant removes its usage from the organization's current period at the next
@@ -895,14 +895,6 @@ may exceed the parent's.
 - **Grants** follow the same cascade: the platform grants a model to an organization (`model grant MODEL --organization O`) and the
   organization to its tenants (`organization grants grant --organization O --tenant T MODEL`); taking a model back from an
   organization takes it back from its tenants, and a model of availability `all` cannot be withheld ([catalogue guide](catalogue.md)).
-
-**During the roll-out.** Until `pandokos upgrade complete` the rows of v0.4 are mirrored into the new tables and governance writes
-are `409 upgrade_pending` ([upgrade guide](upgrade.md#governance-in-the-upgrade-to-v05)). A v0.4.1 gateway counts the platform's ceiling
-on the tenant's counters and a v0.5 gateway on the organization's. **Day and month ceilings agree** (both are rebuilt from the
-ledger), but **per-minute and concurrency ceilings of the platform are counted separately by each group of instances** until the last
-v0.4.1 instance has stopped: for that length of time such a ceiling can admit up to twice its value. For an organization made from
-one tenant nothing else changes meaning. If several tenants of an organization created during the roll-out carried the same old
-rule, the organization gets the lowest of them (tighter than before); create multi-tenant organizations after completion.
 
 ## 17. The cost of the shared store
 

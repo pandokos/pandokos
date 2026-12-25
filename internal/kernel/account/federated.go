@@ -24,19 +24,13 @@ const (
 	sourceIDP      = "idp"
 )
 
-// FederatedInput is what a sign-in through the identity provider hands over. TenantRoles is keyed by
-// the ID of the tenant that a rule names, and holds only tenants that exist.
+// FederatedInput is what a sign-in through the identity provider hands over.
 type FederatedInput struct {
 	Issuer, Subject, DisplayName, Email string
 	AutoProvision                       bool
 	Reconcile                           bool // group rules are configured: the roles of source idp follow them
 	PlatformRoles                       []string
-	TenantRoles                         map[string][]string
 	Presented                           string // the session cookie of the request, ended by the sign-in
-	// Assignable, when set, is called in the transaction of each tenant whose roles are reconciled,
-	// with the roles that the rules give there, and returns those that may be assigned: the caller
-	// reads the custom roles in that transaction, so a role deleted meanwhile is not assigned.
-	Assignable func(ctx context.Context, q *queries.Queries, tid tenant.ID, roles []string) ([]string, error)
 }
 
 // displayName and emailAddress limit a display attribute to its column: control characters are
@@ -76,17 +70,12 @@ func idpActor(u User) audit.Actor {
 func (s *Service) SignInFederated(ctx context.Context, in FederatedInput) (SignInResult, error) {
 	name, mail := displayName(in.DisplayName), emailAddress(in.Email)
 	var u User
-	var member []string
 	err := s.o.DB.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		row, err := q.GetUserByIdentity(ctx, queries.GetUserByIdentityParams{Issuer: in.Issuer, Subject: in.Subject})
 		switch {
 		case errors.Is(err, store.ErrNoRows):
-			granted := len(in.PlatformRoles) > 0
-			for _, r := range in.TenantRoles {
-				granted = granted || len(r) > 0
-			}
-			if !in.AutoProvision || !granted {
+			if !in.AutoProvision || len(in.PlatformRoles) == 0 {
 				return &Refusal{Reason: "unmapped_subject"}
 			}
 			created, err := q.CreateUser(ctx, queries.CreateUserParams{SignIn: "oidc", DisplayName: name, Email: mail})
@@ -137,21 +126,11 @@ func (s *Service) SignInFederated(ctx context.Context, in FederatedInput) (SignI
 		if !in.Reconcile {
 			return nil
 		}
-		if err := s.reconcilePlatform(ctx, tx, u, in.PlatformRoles); err != nil {
-			return err
-		}
-		member, err = q.UserTenants(ctx, u.ID)
-		return err
+		return s.reconcilePlatform(ctx, tx, u, in.PlatformRoles)
 	})
 	if err != nil {
 		return SignInResult{}, err
 	}
-	if in.Reconcile {
-		if err := s.reconcileTenants(ctx, u, member, in.TenantRoles, in.Assignable); err != nil {
-			return SignInResult{}, err
-		}
-	}
-
 	var res SignInResult
 	err = s.o.DB.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		// A disable that committed after the first read ended the sessions of the user: no new one.
@@ -240,15 +219,6 @@ func (s *Service) reconcilePlatform(ctx context.Context, tx store.Tx, u User, wa
 	return nil
 }
 
-// reconcileTenants runs one transaction of the tenant's own for each tenant that has something to
-// change: the tenants the user is a member of, and those that the rules give it a role in.
-func (s *Service) reconcileTenants(ctx context.Context, u User, member []string, want map[string][]string,
-	assignable func(context.Context, *queries.Queries, tenant.ID, []string) ([]string, error)) error {
-	return s.eachTenant(member, want, func(tid tenant.ID, roles []string) error {
-		return s.reconcileTenant(ctx, tid, u, roles, assignable)
-	})
-}
-
 // eachTenant calls fn, in the order of the IDs, for every tenant of member and of want, with the roles that want gives there.
 func (s *Service) eachTenant(member []string, want map[string][]string, fn func(tid tenant.ID, roles []string) error) error {
 	ids := map[string]bool{}
@@ -273,13 +243,6 @@ func (s *Service) eachTenant(member []string, want map[string][]string, fn func(
 		}
 	}
 	return nil
-}
-
-func (s *Service) reconcileTenant(ctx context.Context, tid tenant.ID, u User, want []string,
-	assignable func(context.Context, *queries.Queries, tenant.ID, []string) ([]string, error)) error {
-	return s.o.DB.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
-		return reconcileMembership(ctx, tx, tid, u, want, assignable)
-	})
 }
 
 // reconcileMembership makes the roles of source idp of the user in the tenant of tx what the rules give.

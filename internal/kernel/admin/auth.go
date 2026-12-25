@@ -157,11 +157,7 @@ func (s *server) CompleteOidcSignIn(ctx context.Context, in adminapi.CompleteOid
 		}
 		return s.oidcUnavailable(st, err), nil
 	}
-	in2, err := s.federatedInput(ctx, id, st.presented)
-	if err != nil {
-		return s.oidcUnavailable(st, err), nil
-	}
-	res, err := s.accounts.SignInFederated(ctx, in2)
+	res, err := s.accounts.SignInFederated(ctx, s.federatedInput(id, st.presented))
 	if err != nil {
 		var r *account.Refusal
 		if errors.As(err, &r) {
@@ -232,107 +228,19 @@ func (s *server) postSignIn(reason string) *adminapi.Redirect {
 	return &adminapi.Redirect{Location: p + sep + "sign_in_error=" + reason}
 }
 
-// federatedInput resolves the group rules for this sign-in: the tenants that rules name are looked up
-// each time, and a rule whose tenant no longer exists is skipped with a log line that gives its index.
-func (s *server) federatedInput(ctx context.Context, id oidc.Identity, presented string) (account.FederatedInput, error) {
-	in := account.FederatedInput{
+// federatedInput resolves the group rules for this sign-in: the platform roles that the groups of the user give.
+func (s *server) federatedInput(id oidc.Identity, presented string) account.FederatedInput {
+	return account.FederatedInput{
 		Issuer: s.oidc.Issuer(), Subject: id.Subject, DisplayName: id.Name, Email: id.Email,
 		AutoProvision: s.authOpts.AutoProvision, Reconcile: len(s.authOpts.GroupRules) > 0, Presented: presented,
+		PlatformRoles: oidc.Grants(s.authOpts.GroupRules, id.Groups),
 	}
-	rules := s.authOpts.GroupRules
-	if len(rules) == 0 {
-		return in, nil
-	}
-	var names []string
-	for _, r := range rules {
-		if !r.Platform {
-			names = append(names, r.Tenant)
-		}
-	}
-	ids := map[string]string{}
-	if len(names) > 0 {
-		var rows []queries.TenantIDsByNameRow
-		err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-			var err error
-			rows, err = queries.New(tx).TenantIDsByName(ctx, names)
-			return err
-		})
-		if err != nil {
-			return in, err
-		}
-		for _, r := range rows {
-			ids[r.Name] = r.ID
-		}
-	}
-	// The custom roles that the rules name, by tenant: a rule whose role the tenant lacks or has
-	// deactivated gives nothing (section 5.3).
-	customOf := map[string][]string{}
-	for _, r := range rules {
-		if _, ok := ids[r.Tenant]; !r.Platform && ok {
-			if _, custom := ruleRole(r); custom {
-				customOf[r.Tenant] = append(customOf[r.Tenant], r.Role)
-			}
-		}
-	}
-	states := map[string]map[string]string{}
-	for name, roles := range customOf {
-		tid, err := tenant.ParseID(ids[name])
-		if err != nil {
-			return in, err
-		}
-		if states[name], err = customRolesOf(ctx, s.db, tid, roles); err != nil {
-			return in, err
-		}
-	}
-	live := make([]oidc.Rule, 0, len(rules))
-	position := make([]int, 0, len(rules)) // of each live rule, in the configuration
-	for i, r := range rules {
-		if !r.Platform {
-			// The tenant is gone, or the custom role is missing or inactive: the rule gives nothing, and
-			// the line names the position of the rule only.
-			_, ok := ids[r.Tenant]
-			if _, custom := ruleRole(r); !ok || (custom && states[r.Tenant][r.Role] != "active") {
-				ruleSkipped(s.log, i+1, stateOf(ctx).id)
-				continue
-			}
-		}
-		live = append(live, r)
-		position = append(position, i+1)
-	}
-	platform, byName := oidc.Grants(live, id.Groups)
-	in.PlatformRoles = platform
-	in.TenantRoles = map[string][]string{}
-	for name, roles := range byName {
-		in.TenantRoles[ids[name]] = roles
-	}
-	requestID := stateOf(ctx).id
-	// The roles are read again in the transaction that assigns them: a custom role deleted or
-	// deactivated since the read above is not assigned.
-	in.Assignable = func(ctx context.Context, q *queries.Queries, tid tenant.ID, roles []string) ([]string, error) {
-		out, dropped, err := keepAssignable(ctx, q, roles)
-		for _, role := range dropped {
-			for i, r := range live {
-				if !r.Platform && r.Role == role && ids[r.Tenant] == tid.String() {
-					ruleSkipped(s.log, position[i], requestID)
-				}
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
-		return out, nil
-	}
-	return in, nil
 }
 
-// ruleSkipped is the line of a group rule that gives nothing: at start (no request) or at a sign-in.
-// It names the position of the rule in the configuration and the request, nothing else; at start
-// there is no request, and the line has no request_id.
+// ruleSkipped is the line of a group rule of an organization's provider that gives nothing at a sign-in. It names
+// the position of the rule and the request, nothing else.
 func ruleSkipped(log *slog.Logger, position int, requestID string) {
-	if requestID != "" {
-		log = log.With("request_id", requestID)
-	}
-	log.Warn("group rule skipped", "rule", position)
+	log.Warn("group rule skipped", "request_id", requestID, "rule", position)
 }
 
 // oidcFailed logs and audits a refused sign-in through the identity provider, within the cap. The

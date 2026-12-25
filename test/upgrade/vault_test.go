@@ -14,14 +14,18 @@ import (
 )
 
 // TestUpgradeToTheVault is T-1929 on the previous release, which has the vault: what it protected is restored after
-// the upgrade, the same text gets the same tokens, and its policy and the account bound to it are still there.
+// the upgrade, the same text gets the same tokens, and its policy and the account bound to it are still there. A
+// tenant of the previous release cannot take the name of the built-in role of pseudonymization, so the upgrade finds no
+// custom role to report. (That a custom role with the name of a built-in role is reported and holds back "upgrade
+// complete" is TestUpgradeCommandsCollidingRole in cmd/pandokos, for connection-user and pseudonymization-user.)
 func TestUpgradeToTheVault(t *testing.T) {
 	t.Parallel()
 	w := newWorldOf(t, []string{"a"})
 	a := w.tenants["a"]
 	key := readFileTrim(t, a.Admin)
-	if code, out, errs := w.inst.Run(t, nil, "upgrade", "complete"); code != 0 {
-		t.Fatalf("upgrade complete by the previous binary: exit %d\n%s%s", code, out, errs)
+	const role = "pseudonymization-user"
+	if code, out, errs := w.proc.CLI(t, a.Admin, "role", "create", "--tenant", a.ID, "--permission", "audit:read", role); code == 0 {
+		t.Fatalf("the previous release created a custom role with the name of a built-in role\n%s%s", out, errs)
 	}
 	file := filepath.Join(t.TempDir(), "policy.yaml")
 	if err := os.WriteFile(file, []byte("name: standard\nkinds: [email]\nordinary_words: always\nterms:\n  - label: PROJECT\n    values: [Aurora]\n"), 0o600); err != nil {
@@ -54,7 +58,11 @@ func TestUpgradeToTheVault(t *testing.T) {
 		t.Fatalf("the previous release did not protect the text: %s", protected)
 	}
 
-	_, _, proc := quietUpgrade(t, w)
+	p, _, proc := quietUpgrade(t, w)
+	code, out, errs := p.New.WithCanaries(p.Canaries).Run(t, p.Env, "upgrade", "status")
+	if code != 0 || !strings.Contains(out, "custom roles with the name of a built-in role: 0\n") {
+		t.Errorf("upgrade status: exit %d, want no role reported\n%s%s", code, out, errs)
+	}
 	status, _, body = post(t, http.MethodPost, url(proc, "restore"), key, map[string]any{"scope": "call", "texts": []string{protected}}, nil)
 	if status != http.StatusOK || !strings.Contains(body, text) {
 		t.Errorf("restore of what the previous release protected: %d %s", status, body)

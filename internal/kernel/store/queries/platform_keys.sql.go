@@ -30,17 +30,16 @@ func (q *Queries) CountUsablePlatformKeys(ctx context.Context) (CountUsablePlatf
 }
 
 const createPlatformKey = `-- name: CreatePlatformKey :one
-INSERT INTO pandokos.platform_key (key_id, description, role, secret_hash, bootstrap, expires_at)
-VALUES ($1::text, $2::text, $3::text, $4::bytea,
-        $5::boolean, $6::timestamptz)
-RETURNING id, key_id, description, role, bootstrap, expires_at, revoked_at, created_at,
+INSERT INTO pandokos.platform_key (key_id, description, secret_hash, bootstrap, expires_at)
+VALUES ($1::text, $2::text, $3::bytea,
+        $4::boolean, $5::timestamptz)
+RETURNING id, key_id, description, bootstrap, expires_at, revoked_at, created_at,
           (CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
 `
 
 type CreatePlatformKeyParams struct {
 	KeyID       string
 	Description string
-	Role        string
 	SecretHash  []byte
 	Bootstrap   bool
 	ExpiresAt   *time.Time
@@ -50,7 +49,6 @@ type CreatePlatformKeyRow struct {
 	ID          string
 	KeyID       string
 	Description string
-	Role        string
 	Bootstrap   bool
 	ExpiresAt   *time.Time
 	RevokedAt   *time.Time
@@ -62,7 +60,6 @@ func (q *Queries) CreatePlatformKey(ctx context.Context, arg CreatePlatformKeyPa
 	row := q.db.QueryRow(ctx, createPlatformKey,
 		arg.KeyID,
 		arg.Description,
-		arg.Role,
 		arg.SecretHash,
 		arg.Bootstrap,
 		arg.ExpiresAt,
@@ -72,7 +69,6 @@ func (q *Queries) CreatePlatformKey(ctx context.Context, arg CreatePlatformKeyPa
 		&i.ID,
 		&i.KeyID,
 		&i.Description,
-		&i.Role,
 		&i.Bootstrap,
 		&i.ExpiresAt,
 		&i.RevokedAt,
@@ -83,7 +79,7 @@ func (q *Queries) CreatePlatformKey(ctx context.Context, arg CreatePlatformKeyPa
 }
 
 const getPlatformKey = `-- name: GetPlatformKey :one
-SELECT k.id, k.key_id, k.description, k.role, k.secret_hash, k.bootstrap, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.key_id, k.description, k.secret_hash, k.bootstrap, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.platform_key k
  WHERE k.key_id = $1::text
@@ -93,7 +89,6 @@ type GetPlatformKeyRow struct {
 	ID          string
 	KeyID       string
 	Description string
-	Role        string
 	SecretHash  []byte
 	Bootstrap   bool
 	ExpiresAt   *time.Time
@@ -109,7 +104,6 @@ func (q *Queries) GetPlatformKey(ctx context.Context, keyID string) (GetPlatform
 		&i.ID,
 		&i.KeyID,
 		&i.Description,
-		&i.Role,
 		&i.SecretHash,
 		&i.Bootstrap,
 		&i.ExpiresAt,
@@ -121,7 +115,7 @@ func (q *Queries) GetPlatformKey(ctx context.Context, keyID string) (GetPlatform
 }
 
 const listPlatformKeys = `-- name: ListPlatformKeys :many
-SELECT k.id, k.key_id, k.description, k.role, k.bootstrap, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.key_id, k.description, k.bootstrap, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.platform_key k
  WHERE ($1::text = ''
@@ -147,7 +141,6 @@ type ListPlatformKeysRow struct {
 	ID          string
 	KeyID       string
 	Description string
-	Role        string
 	Bootstrap   bool
 	ExpiresAt   *time.Time
 	RevokedAt   *time.Time
@@ -174,7 +167,6 @@ func (q *Queries) ListPlatformKeys(ctx context.Context, arg ListPlatformKeysPara
 			&i.ID,
 			&i.KeyID,
 			&i.Description,
-			&i.Role,
 			&i.Bootstrap,
 			&i.ExpiresAt,
 			&i.RevokedAt,

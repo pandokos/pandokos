@@ -69,7 +69,7 @@ func organizationDoc(t *testing.T, body string) *tdoc {
 
 func platformDoc(t *testing.T, body string) *tdoc {
 	t.Helper()
-	d, err := parseT([]byte("pandokos: v1\nkind: platform\nplatform_issuers:\n  - name: shared-idp\n    issuer: https://shared.example.test\n    audience: pandokos\n    tenant_claim: org\n" + body))
+	d, err := parseT([]byte("pandokos: v1\nkind: platform\nplatform_issuers:\n  - name: shared-idp\n    issuer: https://shared.example.test\n    audience: pandokos\n" + body))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -261,7 +261,7 @@ func TestIssuerBindingMembers(t *testing.T) {
 // marshalHeader is the head of a document of the kind, with one registration whose members follow.
 func marshalHeader(target declare.Target) []byte {
 	if target.Platform {
-		return []byte("pandokos: v1\nkind: platform\nplatform_issuers:\n  - name: shared-idp\n    issuer: https://shared.example.test\n    audience: pandokos\n    tenant_claim: org\n")
+		return []byte("pandokos: v1\nkind: platform\nplatform_issuers:\n  - name: shared-idp\n    issuer: https://shared.example.test\n    audience: pandokos\n")
 	}
 	return []byte("pandokos: v1\nkind: organization\ntoken_issuers:\n  - name: corp-idp\n    issuer: https://idp.example.test\n    audience: pandokos-acme\n")
 }

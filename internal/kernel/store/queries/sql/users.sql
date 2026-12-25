@@ -38,9 +38,6 @@ DELETE FROM pandokos.signin_throttle WHERE key = sqlc.arg(key)::bytea;
 -- name: UserTenants :many
 SELECT pandokos.user_tenants($1)::text AS tenant_id;
 
--- name: LookupPlatformUser :one
-SELECT COALESCE(pandokos.platform_user_lookup(sqlc.narg(user_id), sqlc.narg(username))::text, '')::text AS user_id;
-
 -- name: TakeOidcLogin :one
 -- The organization the transaction was started for, NULL for the platform's provider; no row when the state is unknown
 -- or expired.
@@ -56,10 +53,6 @@ SELECT count(*)::integer AS live FROM pandokos.oidc_login WHERE expires_at > now
 
 -- name: PurgeOidcLogins :execrows
 DELETE FROM pandokos.oidc_login WHERE expires_at <= now();
-
--- name: TenantIDsByName :many
--- Platform scope: the group rules of the identity provider name tenants.
-SELECT t.name, t.id FROM pandokos.tenant t WHERE t.name = ANY (sqlc.arg(names)::text[]);
 
 -- name: CreateUser :one
 INSERT INTO pandokos.app_user (sign_in, tenant_id, display_name, email)

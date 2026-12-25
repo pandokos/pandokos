@@ -77,8 +77,9 @@ tenant is read in the platform's own log. `platform_audit:read` (platform scope)
 `platform-admin` and `platform-auditor`. A custom role may hold `audit:read`. Without `price_list:read`
 the detail of a price action is withheld from a reader.
 
-A platform key may hold `platform-auditor`: `platform-key create --role platform-auditor` makes a
-read-only key for an inventory job. The default is `platform-admin`.
+A platform key has the roles of its service account. For a read-only key, for an inventory job, create a platform
+service account with the role `platform-auditor` and then `platform-key create --service-account NAME`. A key made
+without `--service-account` gets an account of its own with `platform-admin`.
 
 ### Owner and administrator
 
@@ -222,16 +223,14 @@ refusal is logged without a tenant, role or permission).
   key of an administrator.
 - **An unknown role is still `400`.** `escalation_refused` is the answer for a role that exists and that
   the caller may not hand out.
-- **A password is a grant.** A new password gives the caller a sign-in as that person. A platform
-  user that is a member of a tenant holds that tenant's permissions, which a platform administrator
-  does not, so `resetUserPassword` refuses such a user with `403 escalation_refused`, with or without
-  a support action. The user's own recovery is the host command `pandokos user reset-password`, run
-  by whoever operates the host. **Known gap:** the check is made when the password is issued. A
-  membership, a role or a reactivated custom role that the user gains in a tenant while a
-  platform-issued password (from `resetUserPassword` or `createUser`) is still pending, until it is
-  changed or expires, is not checked; whoever received that password could sign in with what was
-  gained. It is to be closed in sprint 10.2. Until then, give a membership or a role to a platform user
-  only after its platform-issued password has been changed.
+- **A password is a grant.** A new password gives the caller a sign-in as that person, so a reset is refused with
+  `403 escalation_refused` when the person holds a permission that the caller does not. A platform user is a member of no
+  tenant, so this is about the roles of the platform. The user's own recovery is the host command
+  `pandokos user reset-password`, run by whoever operates the host. **Known gap:** the check is made when the password is
+  issued. A role that the user gains while a platform-issued password (from `resetUserPassword` or `createUser`) is still
+  pending, until it is changed or expires, is not checked; whoever received that password could sign in with what was
+  gained. It is to be closed in sprint 10.2. Until then, give a role to a platform user only after its platform-issued
+  password has been changed.
 - **Token mappings are grants.** A subject mapping gives a subject every role of a service account, so
   a principal cannot map a subject to an account stronger than itself. To give a token less, put a
   custom role on a dedicated service account. For the same reason, changing what an issuer trusts is a
@@ -295,15 +294,15 @@ refuses them before anything is written.
 **Using.** While the action is open, the caller's requests for tenant operations in that tenant run as
 a support principal with the permissions of the action. Without an open action the answers are those
 they always were: `403 forbidden` for a platform key and `404 not_found` for a user that is not a
-member. A user that is a member of the tenant keeps its membership: its own roles win. The action is
+member. The action is
 honoured only while `support.enabled` is true and the actor still holds `tenant_support:open`; an
 operation outside the action's list is `403 forbidden`; a suspended tenant is `403 tenant_suspended`
 as for everybody.
 
 Under an action the platform acts with the tenant's authority: it may give any tenant role and issue a
 key for any service account, when the operation's permission is in the action. That is what recovery
-needs. Two limits: a user cannot make **itself** a member of the tenant under its own action
-(`409 invalid_state`), and no platform permission can be granted this way. Every write under an action
+needs. Two limits: a platform user cannot make **itself** a member of the tenant, under its own action or any other
+(`409 conflict`), and no platform permission can be granted this way. Every write under an action
 carries the action's ID in the tenant's audit log (`support_action_id`).
 
 **Closing and ending.** An action ends by expiry (at most 24 h, by constraint), by `closeSupportAction`
@@ -327,9 +326,7 @@ the action is the organization's, the actor's own and still open or the answer i
 tenant's log. Credential oversight (`organization_credential:read|revoke`) needs no action ([organizations guide](organizations.md#7-programs-and-people-of-the-organization)).
 
 **What this means for the platform administrator's role.** A platform administrator reaches a tenant's
-data only by making an identity in the tenant for somebody (a key or a member); there is no other path
-(the password of a platform user that is a member of a tenant is not reset through the API, see section 4,
-apart from the known gap of a pending platform-issued password stated there),
+data only by making an identity in the tenant for somebody (a key or a tenant-managed account); there is no other path,
 it needs an open action, and each step is a row in the tenant's log with the action and its reason. The
 [security model](../architecture/security-model.md) states this as the residual exposure of the role.
 `support.enabled: false` removes it together with the recovery (`serve` warns at start).
@@ -379,26 +376,21 @@ to the audit log and to the support action and to nothing else: no log line and 
 
 ## 9. Group rules with roles
 
-`auth.oidc.group_mappings` rules (`<target>=<group>`, see the [sign-in guide](sign-in.md)) may name any
-built-in role a user can hold in the scope of the target, and, for a tenant target, a custom role of
-that tenant:
+`auth.oidc.group_mappings` rules (`platform:<role>=<group>`, see the [sign-in guide](sign-in.md)) may name any role of the
+platform that a user can hold. They give no role in a tenant:
 
 ```yaml
 auth:
   oidc:
     group_mappings:
+      - platform:platform-admin=pandokos-admins
       - platform:platform-auditor=pandokos-auditors
-      - tenant:acme:usage-viewer=acme-finance
-      - tenant:acme:identity-manager=acme-people
 ```
 
-At start `inference`, `connection-user`, `pseudonymization-user`, roles of the wrong scope and malformed names are refused. A rule that names a
-custom role its tenant does not have is not refused, since a tenant that deletes the role would
-otherwise stop the installation at its next start: `serve` logs `group rule skipped` with the position
-of the rule only, and the rule gives nothing until the role exists. At sign-in a custom role that is
-missing or inactive is not given, with the same line; the role is read in the transaction that
-assigns it, so a role deleted meanwhile is not given either. The operator's configuration
-is the grantor here: the rule against escalation does not apply to it.
+At start a `tenant:` target, roles of the wrong scope and malformed names are refused. The roles of a tenant, custom
+roles included, are given by the group rules of the sign-in provider of the tenant's organization
+([sign-in guide, section 9b](sign-in.md#9b-the-provider-of-an-organization)). The operator's configuration is the grantor
+of a platform rule: the rule against escalation does not apply to it.
 
 ## 10. What changes for an installation of v0.1
 

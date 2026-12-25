@@ -2,7 +2,7 @@ package admin
 
 import (
 	"context"
-	"time"
+	"math"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
@@ -13,33 +13,6 @@ import (
 // The operations on platform-level registrations run in platform scope and their audit rows go to
 // the platform log only. Which principals may call them is decided before a handler runs, by the
 // permissions platform_issuer:* of the document, which only platform roles hold.
-
-// The column tenant_claim of a platform issuer is mandatory in the schema of v0.4, but only a registration that lists
-// tenants uses it: one created without it holds this value, which the API does not show.
-const noTenantClaim = "-"
-
-func tenantClaimStored(claim string) string {
-	if claim == "" {
-		return noTenantClaim
-	}
-	return claim
-}
-
-// storedTenantClaim is the claim of a change as the column holds it: "" (clear the claim) is the sentinel.
-func storedTenantClaim(claim *string) *string {
-	if claim == nil {
-		return nil
-	}
-	c := tenantClaimStored(*claim)
-	return &c
-}
-
-func tenantClaimOut(claim string) string {
-	if claim == noTenantClaim {
-		return ""
-	}
-	return claim
-}
 
 // ListPlatformIssuers: List the platform-level token issuers
 func (s *server) ListPlatformIssuers(ctx context.Context, in adminapi.ListPlatformIssuersInput) (*adminapi.PlatformIssuerList, error) {
@@ -84,7 +57,7 @@ func (s *server) CreatePlatformIssuer(ctx context.Context, in adminapi.CreatePla
 	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		row, err := q.CreatePlatformIssuer(ctx, queries.CreatePlatformIssuerParams{
 			Name: v.Name, Description: v.Description, Issuer: v.Issuer, Audience: v.Audience, JwksUri: v.JwksURI, Algorithms: v.Algorithms,
-			SubjectClaim: v.SubjectClaim, TenantClaim: tenantClaimStored(v.TenantClaim), RequiredClaims: claimsText(v.RequiredClaims), Enabled: v.Enabled,
+			SubjectClaim: v.SubjectClaim, RequiredClaims: claimsText(v.RequiredClaims), Enabled: v.Enabled,
 			RequireCertificateBinding: v.RequireBinding, ClientCertificateAuthorities: v.Authorities,
 		})
 		if err != nil {
@@ -137,9 +110,6 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 		if err := bindingRule(patch.resultingBinding(piRow(cur).values())); err != nil {
 			return err
 		}
-		if patch.TenantClaim != nil && *patch.TenantClaim == "" && cur.TenantCount > 0 {
-			return errIssuerLegacy // the tenants it lists are selected by the claim
-		}
 		change, detail := patch.diff(piRow(cur).values())
 		if detail == nil {
 			out = piRow(cur).out()
@@ -147,7 +117,7 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 		}
 		row, err := q.UpdatePlatformIssuer(ctx, queries.UpdatePlatformIssuerParams{
 			ID: cur.ID, Name: change.Name, Description: change.Description, Issuer: change.Issuer, Audience: change.Audience, JwksUri: change.JwksURI,
-			Algorithms: derefStrings(change.Algorithms), SubjectClaim: change.SubjectClaim, TenantClaim: storedTenantClaim(change.TenantClaim),
+			Algorithms: derefStrings(change.Algorithms), SubjectClaim: change.SubjectClaim,
 			RequiredClaims: claimsPtr(change.RequiredClaims), Enabled: change.Enabled,
 			RequireCertificateBinding: change.RequireBinding, ClientCertificateAuthorities: change.Authorities,
 		})
@@ -166,32 +136,19 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 	return &out, nil
 }
 
-// DeletePlatformIssuer: Delete a platform-level token issuer with its tenant list and subject mappings
+// DeletePlatformIssuer: Delete a platform-level token issuer with its subject mappings
 func (s *server) DeletePlatformIssuer(ctx context.Context, in adminapi.DeletePlatformIssuerInput) (*adminapi.PlatformIssuer, error) {
 	var out adminapi.PlatformIssuer
 	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		if _, err := q.LockPlatformIssuer(ctx, in.Issuer); err != nil {
 			return err
 		}
-		// The mappings are the tenants' and the platform session cannot read them: a definer
-		// function of the database counts them, and the cascade of the delete removes them.
-		n, err := q.CountPlatformIssuerMappings(ctx, in.Issuer)
-		if err != nil {
-			return err
-		}
-		// The rules of the mappings are the tenants': a definer function deletes them tenant by
-		// tenant, each with its audit row in the log of its tenant, before the registration goes.
-		actor := audit.ActorOf(PrincipalOf(ctx))
-		rules, err := q.DeletePlatformIssuerLimitRules(ctx, queries.DeletePlatformIssuerLimitRulesParams{
-			IssuerID: in.Issuer, ActorID: actor.ID, ActorName: actor.Name, KeyID: actor.KeyID, RequestID: stateOf(ctx).id,
+		// The mappings go with the registration: they are counted first.
+		mappings, err := q.ListPlatformSubjectMappings(ctx, queries.ListPlatformSubjectMappingsParams{
+			IssuerID: in.Issuer, Sort: "created_at", AfterID: AfterID(false, ""), PageSize: math.MaxInt32,
 		})
 		if err != nil {
 			return err
-		}
-		if AfterRuleDeletion != nil {
-			if err := AfterRuleDeletion(); err != nil {
-				return err
-			}
 		}
 		row, err := q.DeletePlatformIssuer(ctx, in.Issuer)
 		if err != nil {
@@ -199,77 +156,7 @@ func (s *server) DeletePlatformIssuer(ctx context.Context, in adminapi.DeletePla
 		}
 		out = piRow(row).out()
 		return audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_issuer.delete", "platform_issuer", row.ID,
-			map[string]any{"name": row.Name, "mappings_deleted": n, "limit_rules_deleted": rules}))
-	})
-	if IsNoRowsErr(err) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// ListPlatformIssuerTenants: List the tenants of a platform-level token issuer
-func (s *server) ListPlatformIssuerTenants(ctx context.Context, in adminapi.ListPlatformIssuerTenantsInput) (*adminapi.PlatformIssuerTenantList, error) {
-	sortBy := string(in.Sort)
-	if sortBy == "" {
-		sortBy = "created_at"
-	}
-	after, at, id, err := DecodeCursor(in.Cursor, sortBy)
-	if err != nil {
-		return nil, err
-	}
-	afterAt := time.Time{}
-	if after {
-		if afterAt, err = time.Parse(time.RFC3339Nano, at); err != nil {
-			return nil, Invalid("cursor", "is not a cursor of this collection and sort")
-		}
-	}
-	limit, ask := LimitOf(in.Limit)
-	var rows []queries.ListPlatformIssuerTenantsRow
-	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
-		if _, err := q.GetPlatformIssuer(ctx, in.Issuer); err != nil {
-			return err
-		}
-		var err error
-		rows, err = q.ListPlatformIssuerTenants(ctx, queries.ListPlatformIssuerTenantsParams{
-			IssuerID: in.Issuer, After: after, Sort: sortBy, AfterCreatedAt: afterAt, AfterID: AfterID(after, id), PageSize: ask,
-		})
-		return err
-	})
-	if IsNoRowsErr(err) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	out := &adminapi.PlatformIssuerTenantList{Items: []adminapi.PlatformIssuerTenant{}}
-	for i, r := range rows {
-		if i == limit {
-			last := rows[limit-1]
-			out.NextCursor = EncodeCursor(sortBy, last.CreatedAt.UTC().Format(time.RFC3339Nano), last.TenantID)
-			break
-		}
-		out.Items = append(out.Items, issuerTenantOut(r))
-	}
-	return out, nil
-}
-
-// DeletePlatformIssuerTenant: Remove a tenant from a platform-level token issuer
-func (s *server) DeletePlatformIssuerTenant(ctx context.Context, in adminapi.DeletePlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
-	var out adminapi.PlatformIssuerTenant
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
-		if _, err := q.LockPlatformIssuer(ctx, in.Issuer); err != nil {
-			return err
-		}
-		row, err := q.DeletePlatformIssuerTenant(ctx, queries.DeletePlatformIssuerTenantParams{IssuerID: in.Issuer, TenantID: in.Tenant})
-		if err != nil {
-			return err
-		}
-		out = adminapi.PlatformIssuerTenant{IssuerID: row.IssuerID, TenantID: row.TenantID, TenantName: row.TenantName, ClaimValue: row.ClaimValue, CreatedAt: row.CreatedAt.UTC()}
-		return audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_issuer.tenant_remove", "platform_issuer", in.Issuer,
-			map[string]any{"tenant_id": row.TenantID, "claim_value": row.ClaimValue}))
+			map[string]any{"name": row.Name, "mappings_deleted": len(mappings)}))
 	})
 	if IsNoRowsErr(err) {
 		return nil, ErrNotFound

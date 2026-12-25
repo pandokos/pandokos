@@ -109,7 +109,7 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 	// it, or only change one that exists: they are covered by their own tests. Any other one must be
 	// classified here.
 	changes := map[string]bool{"suspendTenant": true, "reactivateTenant": true, "requestTenantDeletion": true, "cancelTenantDeletion": true,
-		"disableTenantCredential": true, "revokeTenantCredential": true, "closeSupportAction": true, "deletePlatformIssuerTenant": true,
+		"disableTenantCredential": true, "revokeTenantCredential": true, "closeSupportAction": true,
 		"disableTenantConnection": true, "revokeTenantConnection": true}
 	inBody := bodyNamesTenant(t)
 	if !inBody["createOrganizationLimit"] {
@@ -139,8 +139,6 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 
 	rowCount := func(id string) int {
 		return api.DB.Count(t, `SELECT (SELECT count(*) FROM pandokos.model_tenant_grant WHERE tenant_id = $1::uuid)
-			+ (SELECT count(*) FROM pandokos.platform_issuer_tenant WHERE tenant_id = $1::uuid)
-			+ (SELECT count(*) FROM pandokos.platform_limit_rule WHERE tenant_id = $1::uuid)
 			+ (SELECT count(*) FROM pandokos.support_action WHERE tenant_id = $1::uuid)`, id)
 	}
 	for name, tn := range map[string]string{"deleting": deleting.ID, "deleted": deleted.ID} {

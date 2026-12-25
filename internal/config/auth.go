@@ -5,7 +5,6 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -209,7 +208,7 @@ func authKeys() []keyDef {
 			setString(func(c *Config) *string { return &c.Auth.OIDC.EmailClaim })),
 		serveDef("auth.oidc.groups_claim", "string", "groups", "Claim of the ID token that gives the groups; a dotted path of at most four members",
 			setString(func(c *Config) *string { return &c.Auth.OIDC.GroupsClaim })),
-		serveDef("auth.oidc.group_mappings", "list", "", "Rules <target>=<group>, separated by commas in the environment; the target is platform:<role> or tenant:<tenant name>:<role>; tenant: targets are deprecated and give roles to federated users only, never to a local user",
+		serveDef("auth.oidc.group_mappings", "list", "", "Rules platform:<role>=<group>, separated by commas in the environment",
 			func(c *Config, v string) error { c.Auth.OIDC.GroupMappings = mappingList(v); return nil }),
 		serveDef("auth.oidc.auto_provision", "boolean", "false", "Create a user at the first sign-in of an unknown subject that the group rules give a role; refused without auth.oidc.group_mappings",
 			setBool(func(c *Config) *bool { return &c.Auth.OIDC.AutoProvision })),
@@ -302,57 +301,36 @@ func validateOIDC(c *Config) []Problem {
 	return ps
 }
 
-// roleNameFormat is the format of a role name: a custom role is known to the database, not to the
-// configuration, so a tenant target is checked for it only.
-var roleNameFormat = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
-
-// ruleRoleAllowed says whether the role of a rule can be held in its scope: a platform target must
-// name a platform role a person can hold; a tenant target a tenant role a person can hold or the
-// name of a custom role.
-func ruleRoleAllowed(r mappingRule) bool {
-	scope := authz.ScopeTenant
-	if r.platform {
-		scope = authz.ScopePlatform
-	}
-	if def, ok := authz.RoleByName(r.role); ok {
-		return def.Scope == scope && def.Members
-	}
-	return !r.platform && roleNameFormat.MatchString(r.role)
+// ruleRoleAllowed says whether the role of a rule can be held: it must name a platform role a person can hold.
+func ruleRoleAllowed(role string) bool {
+	def, ok := authz.RoleByName(role)
+	return ok && def.Scope == authz.ScopePlatform && def.Members
 }
 
-// mappingRule is the part of a group rule that the configuration checks: its scope and role. The
-// package of the identity provider parses the same syntax for the sign-in (internal/kernel/oidc), but only
-// internal/kernel/admin and cmd/pandokos may import it, so the check is made here on its own.
-type mappingRule struct {
-	platform bool
-	role     string
-}
-
-// parseGroupMappings checks the syntax of auth.oidc.group_mappings: "<target>=<group>", the target
-// being platform:<role> or tenant:<tenant name>:<role>.
-func parseGroupMappings(mappings []string) ([]mappingRule, error) {
-	rules := make([]mappingRule, 0, len(mappings))
+// parseGroupMappings checks the syntax of auth.oidc.group_mappings, "platform:<role>=<group>", and returns the
+// role of each rule. The package of the identity provider parses the same syntax for the sign-in
+// (internal/kernel/oidc), but only internal/kernel/admin and cmd/pandokos may import it, so the check is made here
+// on its own.
+func parseGroupMappings(mappings []string) ([]string, error) {
+	roles := make([]string, 0, len(mappings))
 	for i, m := range mappings {
 		target, group, ok := strings.Cut(m, "=")
 		if !ok || target == "" || group == "" {
 			return nil, fmt.Errorf("group mapping %d: want <target>=<group>", i+1)
 		}
 		parts := strings.Split(target, ":")
-		for _, p := range parts {
-			if p == "" {
-				return nil, fmt.Errorf("group mapping %d: an empty part in the target", i+1)
-			}
-		}
 		switch {
+		case parts[0] == "tenant":
+			return nil, fmt.Errorf("mapping %d: tenant: targets were removed in v1.0.0: an organization gives roles to its own people; a platform mapping is platform:<role>=<group>", i+1)
+		case slices.Contains(parts, ""):
+			return nil, fmt.Errorf("group mapping %d: an empty part in the target", i+1)
 		case parts[0] == "platform" && len(parts) == 2:
-			rules = append(rules, mappingRule{platform: true, role: parts[1]})
-		case parts[0] == "tenant" && len(parts) == 3:
-			rules = append(rules, mappingRule{role: parts[2]})
+			roles = append(roles, parts[1])
 		default:
-			return nil, fmt.Errorf("group mapping %d: the target is platform:<role> or tenant:<tenant>:<role>", i+1)
+			return nil, fmt.Errorf("group mapping %d: the target is platform:<role>", i+1)
 		}
 	}
-	return rules, nil
+	return roles, nil
 }
 
 // checkPostSignInPath returns what is wrong with a path of the same origin: one leading /, no //,
@@ -458,14 +436,6 @@ func authWarnings(c *Config) []Warning {
 	}
 	if o := c.Auth.OIDC; o.Enabled && len(o.GroupMappings) == 0 && !o.AutoProvision {
 		ws = append(ws, Warning{Key: "auth.oidc.group_mappings", Message: "no group mappings and no auto_provision: every user of the identity provider must be linked by hand"})
-	}
-	if o := c.Auth.OIDC; o.Enabled {
-		for _, m := range o.GroupMappings {
-			if strings.HasPrefix(strings.TrimSpace(m), "tenant:") {
-				ws = append(ws, Warning{Key: "auth.oidc.group_mappings", Message: "tenant: targets are deprecated: they give roles to federated users only, and an organization sets the roles of its own people; they are removed in v1.0.0"})
-				break
-			}
-		}
 	}
 	return ws
 }

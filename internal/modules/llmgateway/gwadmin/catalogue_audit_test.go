@@ -31,7 +31,7 @@ func TestCatalogAudit(t *testing.T) {
 	c := newCat(t)
 	api := c.api
 	seen := seenIDs(t, api)
-	platID, platName := api.PlatformKey()[4:21], "apitest"
+	platID, platName, platKey := api.PlatformActor(t)
 	admin := *me(t, api, c.ka)
 
 	check := func(what string, r *apitest.Response, status int, want ...wantRow) []auditRow {
@@ -62,7 +62,7 @@ func TestCatalogAudit(t *testing.T) {
 				if w.resourceID != "" && g.ResourceID != w.resourceID {
 					t.Errorf("%s: resource ID %q, want %q", what, g.ResourceID, w.resourceID)
 				}
-				if log == "platform" && (g.ActorType != "platform" || g.ActorID != platID || g.ActorName != platName || g.KeyID != platID) {
+				if log == "platform" && (g.ActorType != "platform" || g.ActorID != platID || g.ActorName != platName || g.KeyID != platKey) {
 					t.Errorf("%s: actor %s %s %s", what, g.ActorType, g.ActorID, g.ActorName)
 				}
 				if log == "tenant" && (g.ActorType != "service_account" || g.ActorID != admin.ID || g.TenantID != c.a.ID) {

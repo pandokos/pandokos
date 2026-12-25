@@ -61,8 +61,7 @@ func newAppWorld(t *testing.T) *appWorld {
 	t.Helper()
 	w := &appWorld{renewWorld: newRenewWorld(t)}
 	w.d.CompleteUpgrade(t)
-	w.org = w.d.NewOrganization(t)
-	w.exec(t, `INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) VALUES ($1::uuid, $2::uuid)`, w.tid.String(), w.org.String())
+	w.org = w.d.OrganizationOf(t, w.tid)
 	keys := func(db *store.DB) *vault.Keyring {
 		k, err := vault.NewKeyring(vault.KeyringOptions{DB: db, Provider: w.prov})
 		if err != nil {

@@ -87,9 +87,6 @@ func TestModuleDeclarations(t *testing.T) {
 	if lc.Erase == nil {
 		t.Error("the module has no eraser")
 	}
-	if lc.Convert != nil {
-		t.Error("the module has a conversion")
-	}
 	if lc.Move.Owner != "credential-broker" || len(lc.Move.Tables) != 7 {
 		t.Errorf("the move part is owned by %q with %d tables", lc.Move.Owner, len(lc.Move.Tables))
 	}

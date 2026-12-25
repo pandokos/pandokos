@@ -56,8 +56,8 @@ func (w *lw) finish(t *testing.T) *lw {
 		return k.Key.ID
 	}
 	w.keyA, w.keyB = mk(w.a.ID, w.saA.ID, w.ka), mk(w.b.ID, w.saB.ID, w.kb)
-	issuer := w.api.SeedTokenIssuer(t, w.a.ID)
-	w.mappingA = w.api.SeedSubjectMapping(t, w.a.ID, issuer, w.saA.ID)
+	issuer := w.api.SeedIssuerOfTenant(t, w.a.ID)
+	w.mappingA = w.api.SeedTenantMapping(t, w.a.ID, issuer, w.saA.ID)
 	w.baseA = "/v1/tenants/" + w.a.ID + "/limits"
 	return w
 }

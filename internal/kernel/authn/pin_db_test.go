@@ -15,8 +15,8 @@ import (
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// TestPinRefusesOtherTenant is T-1288: on a cell pinned to A, a key, a token (of a tenant issuer and of a
-// platform issuer) of tenant B are refused as tenant_not_pinned with no tenant, so that
+// TestPinRefusesOtherTenant is T-1288: on a cell pinned to the organization of A, a key, a token (of an issuer of
+// its organization) of tenant B are refused as tenant_not_pinned with no tenant, so that
 // nothing is written in B's audit log; the store's own guard is never reached (it would be a 500); the
 // refusal is counted (M76, guard authn). A's own credentials, and a platform key, pass.
 func TestPinRefusesOtherTenant(t *testing.T) {
@@ -26,7 +26,7 @@ func TestPinRefusesOtherTenant(t *testing.T) {
 
 	var mu sync.Mutex
 	var authnRefusals, storeRefusals []string
-	pin := tenant.PinTo(a.tenant)
+	pin := tenant.PinToOrganization(d.OrganizationOf(t, a.tenant))
 	var err error
 	db := d.OpenPinned(t, store.RoleGateway, pin, func(g string) { mu.Lock(); storeRefusals = append(storeRefusals, g); mu.Unlock() })
 
@@ -69,30 +69,16 @@ func TestPinRefusesOtherTenant(t *testing.T) {
 		}
 	})
 
-	t.Run("tokens of a tenant issuer", func(t *testing.T) {
-		issA := newTrustedIssuer(t, d, a.tenant, idp, "aud-pin-a")
-		issB := newTrustedIssuer(t, d, b.tenant, idp, "aud-pin-b")
-		mapSubject(t, d, a.tenant, issA, false, "w", a.sa)
-		mapSubject(t, d, b.tenant, issB, false, "w", b.sa)
+	t.Run("tokens of an issuer of the organization", func(t *testing.T) {
+		issA := newTenantIssuer(t, d, a.tenant, idp, "aud-pin-a")
+		issB := newTenantIssuer(t, d, b.tenant, idp, "aud-pin-b")
+		mapSubject(t, d, a.tenant, issA, "w", a.sa)
+		mapSubject(t, d, b.tenant, issB, "w", b.sa)
 		if p, err := auth.Authenticate(ctx(t), idp.Sign("ES256", idp.StandardAt(clk.now(), "w", "aud-pin-a", 10*time.Minute))); err != nil || p.TenantID != a.tenant {
 			t.Fatalf("the pinned tenant's token: %+v, %v", p, err)
 		}
 		_, err := auth.Authenticate(ctx(t), idp.Sign("ES256", idp.StandardAt(clk.now(), "w", "aud-pin-b", 10*time.Minute)))
 		notPinned(t, "another tenant's token", err)
-	})
-
-	t.Run("tokens of a platform issuer", func(t *testing.T) {
-		iss := newPlatformIssuer(t, d, idp, "aud-pin-platform", "org", map[tenant.ID]string{a.tenant: "org-a", b.tenant: "org-b"})
-		mapSubject(t, d, a.tenant, iss, true, "svc", a.sa)
-		mapSubject(t, d, b.tenant, iss, true, "svc", b.sa)
-		tok := func(org string) string {
-			return idp.Sign("ES256", idp.StandardAt(clk.now(), "svc", "aud-pin-platform", 10*time.Minute).With("org", org))
-		}
-		if p, err := auth.Authenticate(ctx(t), tok("org-a")); err != nil || p.TenantID != a.tenant {
-			t.Fatalf("the pinned tenant through a platform issuer: %+v, %v", p, err)
-		}
-		_, err := auth.Authenticate(ctx(t), tok("org-b"))
-		notPinned(t, "a platform issuer that asserts another tenant", err)
 	})
 
 	t.Run("a platform key is not a tenant", func(t *testing.T) {
@@ -109,8 +95,8 @@ func TestPinRefusesOtherTenant(t *testing.T) {
 	})
 
 	t.Run("what was refused is counted, and written nowhere", func(t *testing.T) {
-		if got := counted() - before; got != 3 {
-			t.Errorf("OnPinRefusal calls with guard authn: %d, want 3 (key, tenant token, platform token)", got)
+		if got := counted() - before; got != 2 {
+			t.Errorf("OnPinRefusal calls with guard authn: %d, want 2 (a key and a token)", got)
 		}
 		mu.Lock()
 		defer mu.Unlock()
@@ -134,8 +120,8 @@ func TestPinRefusesOtherTenant(t *testing.T) {
 				n += v
 			}
 		}
-		if n != 3 {
-			t.Errorf("the attempts counted with the reason tenant_not_pinned: %d, want 3 (%v)", n, st)
+		if n != 2 {
+			t.Errorf("the attempts counted with the reason tenant_not_pinned: %d, want 2 (%v)", n, st)
 		}
 	})
 }

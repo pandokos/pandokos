@@ -18,86 +18,6 @@ import (
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
-// TestOrganizationAdoption is T-1402: adoption is idempotent, a name that is taken gets the last eight
-// characters of the tenant's identifier, and two calls at once create one organization per tenant.
-func TestOrganizationAdoption(t *testing.T) {
-	t.Parallel()
-	e := newOrgEnv(t)
-	super := e.d.Super(t)
-	a, b, dup := e.d.SeedTenant(t, "adopt-a"), e.d.SeedTenant(t, "adopt-b"), e.d.SeedTenant(t, "adopt-dup")
-	gone := e.d.SeedTenant(t, "adopt-gone")
-	e.d.SuperExecReplica(t, "delete", `UPDATE pandokos.tenant SET state = 'deleted' WHERE id = $1::uuid`, gone.String())
-	e.d.NewOrganizationNamed(t, "adopt-dup", 5) // an organization with the name of a tenant
-
-	var wg sync.WaitGroup
-	counts := make([]int32, 2)
-	errs := make([]error, 2)
-	for i, db := range []*store.DB{e.admin, e.worker} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			errs[i] = e.inPlatform(db, func(c context.Context, _ store.Tx, q *queries.Queries) error {
-				var err error
-				counts[i], err = q.AdoptTenants(c)
-				return err
-			})
-		}()
-	}
-	wg.Wait()
-	for i, err := range errs {
-		if err != nil {
-			t.Fatalf("adoption %d: %v", i, err)
-		}
-	}
-	if counts[0]+counts[1] != 3 {
-		t.Errorf("the two calls created %d and %d organizations, want 3 in all", counts[0], counts[1])
-	}
-	for _, tid := range []string{a.String(), b.String(), dup.String()} {
-		var n int
-		if err := super.QueryRow(ctx(t), `SELECT count(*) FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, tid).Scan(&n); err != nil || n != 1 {
-			t.Errorf("tenant %s has %d links, %v, want 1", tid, n, err)
-		}
-	}
-	var n int
-	if err := super.QueryRow(ctx(t), `SELECT count(*) FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, gone.String()).Scan(&n); err != nil || n != 0 {
-		t.Errorf("the deleted tenant has %d links, %v, want none", n, err)
-	}
-	var name string
-	if err := super.QueryRow(ctx(t), `SELECT o.name FROM pandokos.organization o JOIN pandokos.organization_tenant l ON l.organization_id = o.id WHERE l.tenant_id = $1::uuid`, dup.String()).Scan(&name); err != nil {
-		t.Fatal(err)
-	}
-	if want := "adopt-dup-" + dup.String()[28:]; name != want {
-		t.Errorf("the organization of the tenant with a taken name is %q, want %q", name, want)
-	}
-	if err := super.QueryRow(ctx(t), `SELECT o.name FROM pandokos.organization o JOIN pandokos.organization_tenant l ON l.organization_id = o.id WHERE l.tenant_id = $1::uuid`, a.String()).Scan(&name); err != nil || name != "adopt-a" {
-		t.Errorf("the organization of the first tenant is %q, %v", name, err)
-	}
-	if err := super.QueryRow(ctx(t), `SELECT count(*) FROM pandokos.organization_audit_event WHERE action = 'organization.adopt' AND seq = 1`).Scan(&n); err != nil || n != 3 {
-		t.Errorf("%d adoption rows at sequence 1, %v, want 3", n, err)
-	}
-	// Idempotent: a third call, and a call after a new tenant appears, creates only what is missing.
-	for round, want := range []int32{0, 1, 0} {
-		if round == 1 {
-			e.d.SeedTenant(t, "adopt-late")
-		}
-		var got int32
-		if err := e.inPlatform(e.worker, func(c context.Context, _ store.Tx, q *queries.Queries) error {
-			var err error
-			got, err = q.AdoptTenants(c)
-			return err
-		}); err != nil || got != want {
-			t.Errorf("call %d: %d organizations, %v, want %d", round+3, got, err, want)
-		}
-	}
-	var orgs, linked int
-	if err := super.QueryRow(ctx(t), `SELECT (SELECT count(*) FROM pandokos.organization), (SELECT count(DISTINCT organization_id) FROM pandokos.organization_tenant)`).Scan(&orgs, &linked); err != nil {
-		t.Fatal(err)
-	}
-	if orgs != 5 || linked != 4 { // the four tenants' own organizations and the one that was there
-		t.Errorf("%d organizations and %d linked, want 5 and 4", orgs, linked)
-	}
-}
-
 // TestOrganizationTenantLink is T-1409: the identifiers of a link never change, a link is never deleted or
 // truncated, and a tenant never gets a second link.
 func TestOrganizationTenantLink(t *testing.T) {
@@ -770,31 +690,25 @@ func TestBindOrganizationTenantForeign(t *testing.T) {
 	}
 }
 
-// TestOrganizationOnPinnedCell is the store's half of T-1459: on a cell pinned to a tenant WithOrganization serves
-// the organization of that tenant and refuses any other with ErrTenantNotPinned, before a statement is sent; an
-// organization of a tenant that is not linked is refused too (a pinned tenant without organization has none to serve).
+// TestOrganizationOnPinnedCell is the store's half of T-1459: on a cell pinned to an organization WithOrganization
+// serves it and refuses any other with ErrTenantNotPinned, before a transaction opens.
 func TestOrganizationOnPinnedCell(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
 	mine, other := dbtest.NewOrganization(t, d), dbtest.NewOrganization(t, d)
-	pinned := d.SeedOrganizationTenant(t, mine, "pin-mine")
 	var refusals []string
-	db := openPinned(t, d, store.RoleAdmin, tenant.PinTo(pinned), func(g string) { refusals = append(refusals, g) })
+	db := openPinned(t, d, store.RoleAdmin, tenant.PinToOrganization(mine), func(g string) { refusals = append(refusals, g) })
 	run := func(org organization.ID) (called bool, err error) {
 		err = db.WithOrganization(ctx(t), org, func(context.Context, store.Tx) error { called = true; return nil })
 		return called, err
 	}
 	if called, err := run(mine); err != nil || !called {
-		t.Errorf("the organization of the pinned tenant: called %v, %v", called, err)
+		t.Errorf("the pinned organization: called %v, %v", called, err)
 	}
 	if called, err := run(other); !errors.Is(err, store.ErrTenantNotPinned) || called {
 		t.Errorf("another organization: called %v, %v", called, err)
 	}
 	if len(refusals) != 1 || refusals[0] != "store" {
 		t.Errorf("OnPinRefusal calls: %v, want one with the guard store", refusals)
-	}
-	loose := openPinned(t, d, store.RoleAdmin, tenant.PinTo(d.SeedTenant(t, "pin-unlinked")), nil)
-	if err := loose.WithOrganization(ctx(t), mine, func(context.Context, store.Tx) error { return nil }); !errors.Is(err, store.ErrTenantNotPinned) {
-		t.Errorf("a pinned tenant without organization: %v", err)
 	}
 }

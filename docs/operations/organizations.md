@@ -79,31 +79,23 @@ keys of the organization; `organization audit list|head|export` and `pandokos au
 log of the organization (`organization_audit:read`), sealed in a hash chain of its own with its own retention
 (`retention.audit_months`); see the [audit guide](audit.md). If an administrator key is lost, the platform issues
 another with `pandokos organization administrator ORG --key-out FILE` (`organization:write`; the API can create a user
-administrator instead). Before `pandokos upgrade complete` neither a user administrator nor an organization user is made
-(`409 upgrade_pending`): a v0.4.1 instance would read a user without tenant as a platform-managed one.
+administrator instead).
 
-## 5. Organizations that were adopted
+## 5. Organizations made by adoption
 
-A tenant that existed before v0.5, or that a v0.4 instance created during a rolling upgrade, or that a move imported,
-has no organization until it is **adopted**: the migration, the worker (every pass) and the administration process (at
-start) give each such tenant an organization of its own, named like the tenant (with a suffix when the name is taken),
-with the tenant's display name, `max_tenants = 1` and the tenant's active currency. Nothing changes for the tenant. The
-adopted organization has no administrator: hand it over with
+Every tenant belongs to an organization, and the database holds it: a tenant without one is refused at commit. A tenant
+that existed before v0.5 was given an organization of its own by v0.5 to v0.7 (**adoption**), named like the tenant (with
+a suffix when the name was taken), with the tenant's display name, `max_tenants = 1` and the tenant's active currency.
+v1.0.0 adopts nothing: its migration refuses a tenant that has no organization
+([upgrade guide](upgrade.md#before-v100)). An adopted organization may have no administrator: hand it over with
 `pandokos organization administrator ORG --key-out FILE` and give the file to the customer; raise the maximum with
-`organization update` if it is to have more tenants. `pandokos upgrade status` counts the tenants not yet adopted.
+`organization update` if it is to have more tenants.
 
-## 6. The upgrade to v0.5
+## 6. The upgrade from earlier releases
 
-The upgrade rolls ([upgrade guide](upgrade.md#the-upgrade-to-v05-organizations), [ADR 0082](../adr/0082-rolling-minor-upgrades-the-mechanism.md)).
-Everything of organizations works from the first v0.5 administration instance, except the key of an organization: v0.5
-wraps data keys in the v0.4 form, and creates no organization key, until the operator runs `pandokos upgrade complete`
-after the last v0.4 instance is gone. See the [key guide](vault.md#6b-organization-keys) for what completion changes.
-
-Until then the issuers of tenants are mirrored as issuers of the organization, and the organization cannot change a
-mirrored issuer or mapping (`409 upgrade_pending`). The mirror follows a v0.4 change within one
-worker pass, **except a rename of the issuer, which the mirror does not follow**. A platform issuer that still lists
-tenants and holds platform mappings (`has_platform_mappings` in `pandokos upgrade status`) stays on the v0.4 path and is
-served on both listeners until it is converted ([upgrade guide](upgrade.md#identity-in-the-upgrade-to-v05)).
+What v0.5 to v0.7 did to reach organizations, and what had to be resolved before v1.0.0, is in the
+[upgrade guide](upgrade.md#before-v100). A move of `organization-move` exported on v0.7 is imported by v0.7
+([move guide](organization-move.md)).
 
 ## 7. Programs and people of the organization
 
@@ -164,14 +156,12 @@ The organization governs what its tenants may use and spend, and each level sees
 - **Totals** are explained in the [usage guide](usage.md#17-totals-by-level). `organization-billing` reads them, with the ceilings and
   the grants, and writes ceilings; `organization-auditor` reads them and the events; only `organization-admin` writes grants and the webhook.
 - **Events** are explained in the [events guide](events.md#the-webhook-of-an-organization).
-- Everything that writes before `pandokos upgrade complete` is `409 upgrade_pending` ([upgrade guide](upgrade.md#governance-in-the-upgrade-to-v05)).
 
 ## 9. Cells and moves
 
 A cell belongs to whole organizations. `tenancy.pinned_organization` makes a cell a silo of one organization: it serves
 the organization and all its tenants, refuses any other, creates no organization (`cell_pinned`) and lets the pinned
-organization create its tenants ([cells guide](cells.md)). `tenancy.pinned_tenant` of v0.4 still starts, is read as the
-organization of that tenant, and warns.
+organization create its tenants ([cells guide](cells.md)).
 
 An organization moves between cells as a whole, with all its tenants, its people, programs, issuers, ceilings and grants,
 its logs and its key-encryption key, with `pandokos organization-move` ([move guide](organization-move.md)). A tenant does

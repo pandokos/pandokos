@@ -13,8 +13,6 @@ This page is a contract checked by tests: a message or a field that is not liste
 | Field | Type | Meaning |
 |---|---|---|
 | `Attributes` | object | The attributes of an OpenTelemetry meter scope. |
-| `grants` | integer | Grants converted by a pass of the conversion of governance (an organization's grants of models to its tenants). |
-| `limits` | integer | Ceilings converted by a pass of the conversion of governance (the platform's ceilings on tenants, now on their organizations). |
 | `Name` | string | The name of an OpenTelemetry meter scope. |
 | `organization_id` | string | The organization an event of its log or its webhook concerns: the identifier of the organization, which names no tenant ([ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md)). |
 | `Readers` | array | The readers of an OpenTelemetry meter provider, as the SDK reports them. |
@@ -24,7 +22,6 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `protection_reason` | string | Why protection refused the call: a word of a closed list, never text of the caller. |
 | `revocations` | integer | Queued revocations that a pass of the hygiene of consents deleted. |
 | `seq` | integer | The sequence number of an event in the log of an organization. |
-| `time_zones` | integer | Time zones of organizations set by a pass of the conversion of governance (the zone of the organization's first tenant). |
 | `tokens_not_restored` | integer | Distinct tokens of the answer of a protected call that were left in it. |
 | `tokens_restored` | integer | Distinct tokens of the answer of a protected call whose values were put back. |
 | `type` | string | The CloudEvents type of an event, for example `io.pandokos.organization.tenant_created.v1`; it holds no data of the event. |
@@ -46,7 +43,6 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `class` | string | The class of a failed fetch. |
 | `commit` | string | The build commit. |
 | `compatible_from` | integer | The lowest schema version a binary may have been built for and still run on a schema that includes the migration; the migration's own version when it allows only the binaries that embed it. |
-| `complete` | boolean | Whether the upgrade to identity by level was declared complete. |
 | `config` | object | The configuration of an OpenTelemetry provider, as the SDK reports it; no value of a secret. |
 | `code` | string | The problem code of a refused operation of the token vault. |
 | `constraint` | string | The name of the database constraint a record broke. |
@@ -73,14 +69,12 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `expires_at` | string | A time in RFC 3339. |
 | `expires_in_seconds` | integer | The seconds left of the lifetime of the key service token. |
 | `failures` | integer | Failures counted since the last line. |
-| `federated_users` | integer | Federated users that are members of tenants and stay with the platform provider (users, not tenants). |
 | `forced` | boolean | Whether the shutdown had to cut open requests short. |
 | `go_version` | string | The Go version of the build. |
 | `grant` | string | The grant of a token request: `client_credentials`, `authorization_code`, `refresh_token`, or `revocation` for the request that tells a service that a token is revoked. |
 | `guard` | string | The place of the pin of a silo cell that refused a tenant: `store`, `authn`, `admin` or `create`. |
 | `grace_period` | string | The configured time between the request of a tenant deletion and its start, as a duration. |
 | `hint` | string | What to do. |
-| `identities` | integer | Identities mapped in several tenants that no organization holds. |
 | `import_id` | string | The ID of a price import. |
 | `in_use` | integer | Slots of the ledger buffer in use. |
 | `interval` | string | The configured time between two ticks of a job, as a duration. |
@@ -127,7 +121,6 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `partitions` | integer | Usage partitions dropped by a retention run, in total over the installation. |
 | `phase` | string | `start` while the process waits for the key service before it listens, `run` once it serves. |
 | `platform_audit_events` | integer | Rows of the platform audit log removed by a retention run. |
-| `platform_issuers` | integer | Platform issuers: left listing tenants, or converted by a pass. |
 | `policy` | string | The eviction policy (`maxmemory-policy`) of the counter store. |
 | `principal_id` | string | The ID of a platform principal. Only on the lines marked as platform identities. |
 | `principal_type` | string | The kind of platform principal: platform or user. |
@@ -165,9 +158,8 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `stream` | boolean | Whether the request asked for a stream. |
 | `support` | boolean | True when the request ran under a support action. |
 | `target` | string | What a purge round was purging. |
-| `tenant_issuers` | integer | Issuers of tenants: mirrored or converted by a pass, or left in the model of v0.4. |
-| `tenants` | integer | Tenants whose conversion of identity raised and was rolled back in a pass; for `pseudonymization retention applied`, tenants a pass removed entries of. |
-| `tier` | string | The tier of the cell: `silo` when it is pinned to one organization (or, through `tenancy.pinned_tenant`, to the organization of one tenant), `pool` otherwise. |
+| `tenants` | integer | For `pseudonymization retention applied`, tenants a pass removed entries of. |
+| `tier` | string | The tier of the cell: `silo` when it is pinned to one organization, `pool` otherwise. |
 | `time` | string | The time of the line, UTC, RFC 3339. |
 | `time_zone` | string | The time zone of the limits. |
 | `tls` | boolean | Whether the listener serves TLS, or the connection to the counter store uses it. |
@@ -183,7 +175,6 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `usage_months` | integer | The configured retention of the usage records, in months; 0 keeps them. |
 | `usage_reader` | string | failed when the reader of the answer gave up. |
 | `usage_records` | integer | Usage records removed by a retention run, in total over the installation. |
-| `users` | integer | Users: split by organization by a pass, or left because their username is taken. |
 | `values_protected` | integer | Tokens written into the request of a protected call. |
 | `version` | string | The build version; for `organization webhook secret resealed` and `organization signin secret resealed`, the number of the key version that now seals the secret. |
 | `voided_grants` | integer | Grants that a pass of the hygiene of consents deleted because their application had changed. |
@@ -291,9 +282,9 @@ The authorization refused a request to give a role or permission that the caller
 ### `group rule skipped`
 
 Level: warn
-Fields: `rule`
+Fields: `request_id`, `rule`
 
-A group-to-role rule of a token issuer or of the identity provider did not apply and was skipped; `rule` is its position in the list. Fix the rule in the configuration of the issuer.
+A group-to-role rule of an organization's sign-in provider did not apply at a sign-in and was skipped; `rule` is its position in the list. Fix the rules of the provider.
 
 ### `idempotency response not stored`
 
@@ -429,7 +420,7 @@ One run of the job `cell-pin-check` could not count the tenants of the database 
 Level: info
 Fields: `tier`, `cell`, `organization`
 
-Written once at start by every process, after the schema check: `silo` when `tenancy.pinned_organization` or `tenancy.pinned_tenant` is set, `pool` when neither is; `cell` is `tenancy.cell_name`, empty when none is set; `organization` is the organization the cell is pinned to, and is absent for a pool cell and for a tenant that has no organization. Needs no action; it lets an operator see which tier a process thinks it is.
+Written once at start by every process, after the schema check: `silo` when `tenancy.pinned_organization` is set, `pool` when it is not; `cell` is `tenancy.cell_name`, empty when none is set; `organization` is the organization the cell is pinned to, and is absent for a pool cell. Needs no action; it lets an operator see which tier a process thinks it is.
 
 ### `client certificates requested`
 
@@ -443,20 +434,7 @@ Written once at start by a process with the gateway role when `listeners.inferen
 Level: error
 Fields: `other_tenants`
 
-A cell pinned to one organization, or to one tenant, found in its database tenants or organizations outside the pin, in any state (the kept records of a deleted tenant included): `other_tenants` is how many. At start the process exits with code 1 before it listens; while it runs the line is written at each run of the job `cell-pin-check` (every 60 seconds) and `/readyz` answers 503 until the count is zero again. The tenant is refused anyway by the pin; the line says that the cell is not a silo any more. Find out how another tenant reached this database (a restored backup of a pool, an import into the wrong cell) and remove it or unpin the cell; the line never names the tenant.
-
-### `pinned tenant has no organization in this database`
-
-Level: warn
-
-Written once at start, after the line about `tenancy.pinned_tenant`, when the tenant the cell is pinned to belongs to no organization in the database. The pin stays the pin of v0.4: that tenant and no other. Put the tenant in an organization and pin the cell to the organization with `tenancy.pinned_organization`.
-
-### `tenancy.pinned_tenant is deprecated: set tenancy.pinned_organization`
-
-Level: warn
-Fields: `organization`
-
-Written once at start by every process of a cell configured with `tenancy.pinned_tenant`; `config check` prints the same line. `organization` is the organization the tenant belongs to, which is the one the cell now serves; it is absent when the tenant has none. Set `tenancy.pinned_organization` to it and remove `tenancy.pinned_tenant`; setting both is refused.
+A cell pinned to one organization found in its database tenants or organizations outside the pin, in any state (the kept records of a deleted tenant included): `other_tenants` is how many. At start the process exits with code 1 before it listens; while it runs the line is written at each run of the job `cell-pin-check` (every 60 seconds) and `/readyz` answers 503 until the count is zero again. The tenant is refused anyway by the pin; the line says that the cell is not a silo any more. Find out how another tenant reached this database (a restored backup of a pool, an import into the wrong cell) and remove it or unpin the cell; the line never names the tenant.
 
 ### `tenant refused by the cell pin`
 
@@ -773,49 +751,7 @@ A stored provider credential could not be decrypted for a request, so the reques
 Level: warn
 Fields: `error_class`, `steps`, `failures`
 
-A step of the worker's job for organizations failed: the adoption of tenants that have no organization and of platform keys that have no account, the conversion of identity, the count of what stays legacy, the retention of the audit log of an organization, or the completion of the deletion of an organization. Written at most once a minute with the number of steps that failed since the last line; the next pass tries again. Check the database and the logs of the worker.
-
-### `tenant adoption failed`
-
-Level: warn
-Fields: `error_class`
-
-The administration process could not link the tenants that have no organization to one when it started. The worker's job for organizations does the same on its next pass; the line only says that the start did not.
-
-### `platform key adoption failed`
-
-Level: warn
-Fields: `error_class`
-
-The administration process could not give an account of the platform to each platform key that has none when it started. The worker's job for organizations does the same on its next pass, within a minute; until then such a key authenticates with its role, as in v0.4.
-
-### `identity conversion failed`
-
-Level: warn
-Fields: `error_class`
-
-The administration process could not run the conversion of identity (the mirror of the issuers of tenants before the upgrade is complete, the conversion after) when it started. The worker's job for organizations does the same on its next pass, within a minute.
-
-### `identity conversion skipped tenants`
-
-Level: warn
-Fields: `tenants`
-
-The conversion of identity raised for some tenants in a pass. Each tenant is converted in its own subtransaction: the ones that raised were rolled back, the others went on. An issuer of such a tenant that is not mirrored yet is listed as `mirror_conflict` (`pandokos upgrade status`, `GET /v1/identity/legacy`); the cause is in the database log. Written at most once a minute.
-
-### `identity converted`
-
-Level: info
-Fields: `complete`, `tenant_issuers`, `platform_issuers`, `users`
-
-A pass of the worker's job for organizations converted something of the model of v0.4: issuers of tenants mirrored as issuers of their organization, platform issuers moved to the organization, users split by organization. Passes that find nothing to convert write nothing.
-
-### `legacy identity remains`
-
-Level: warn
-Fields: `platform_issuers`, `tenant_issuers`, `identities`, `users`, `federated_users`
-
-Written by the first pass of the worker's job for organizations after it starts, and by each later pass whose counts differ from the last line's, when something stays in the model of v0.4 (a pass that finds the same counts writes nothing). The fields, one per kind of the gauge: `platform_issuers` counts platform issuers that still list tenants; `tenant_issuers` counts issuers of tenants that stay (the tenant is being deleted, a mirror conflict, or, once the upgrade is complete, not yet converted); `identities` counts all entries of kind `identity`, whatever the reason (mapped in several tenants, or a mapping that could not be mirrored); `users` counts users that the split did not take (their username is taken); `federated_users` counts federated users that are members of tenants (a number of users, not of entries). `pandokos upgrade status` and the administration API (`GET /v1/identity/legacy`) list them with the reason; the gauge `pandokos_identity_legacy` counts them by kind.
+A step of the worker's job for organizations failed: the retention of the audit log of an organization, the adoption of the federated users of its provider, the completion of the deletion of an organization, or the destruction of the keys of the key service of an erased one. Written at most once a minute with the number of steps that failed since the last line; the next pass tries again. Check the database and the logs of the worker.
 
 ### `key rewrap failing`
 
@@ -1256,14 +1192,7 @@ The worker could not open the sealed secret of an organization's webhook (the or
 Level: warn
 Fields: `error_class`
 
-A pass of the worker's job for governance failed (the conversion of grants and ceilings while the upgrade is pending, then the purge of the rows of deleted organizations). `error_class` is `timeout`, `unavailable`, `database` or `other`. The next pass tries again.
-
-### `governance converted`
-
-Level: info
-Fields: `complete`, `grants`, `limits`, `time_zones`
-
-A pass of the conversion of governance changed something, or completed it: `grants`, `limits` and `time_zones` are what the pass converted from the tables of v0.4; `complete` says that the upgrade is complete and the conversion final. Passes that find nothing to convert write nothing ([upgrade guide](../operations/upgrade.md#governance-in-the-upgrade-to-v05)).
+A pass of the worker's job for governance, the purge of the rows of deleted organizations, failed. `error_class` is `timeout`, `unavailable`, `database` or `other`. The next pass tries again.
 
 ## Oidc
 

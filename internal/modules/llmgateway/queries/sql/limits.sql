@@ -256,8 +256,7 @@ SELECT r.id, r.subject_kind,
   LEFT JOIN pandokos.model m ON m.id = r.model_id;
 
 -- The rules of a subject that is going away, deleted before it in the same transaction: those of
--- a virtual key (by key ID; '' for none), of a subject mapping, or of every subject mapping of a
--- tenant-bound issuer. The caller holds LockLimitRules and writes one audit row per row returned.
+-- a virtual key (by key ID; '' for none) or of a subject mapping. The caller holds LockLimitRules and writes one audit row per row returned.
 
 -- name: DeleteLimitRulesOfSubject :many
 WITH r AS (
@@ -265,8 +264,6 @@ WITH r AS (
      WHERE (sqlc.arg(key_id)::text <> ''
             AND d.virtual_key_id = (SELECT v.id FROM pandokos.virtual_key v WHERE v.key_id = sqlc.arg(key_id)::text))
         OR d.subject_mapping_id = sqlc.narg(subject_mapping_id)::uuid
-        OR d.subject_mapping_id IN (SELECT sm.id FROM pandokos.subject_mapping sm
-                                     WHERE sm.trusted_issuer_id = sqlc.narg(trusted_issuer_id)::uuid)
     RETURNING *
 )
 SELECT r.id, r.subject_kind,

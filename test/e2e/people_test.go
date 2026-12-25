@@ -342,17 +342,7 @@ func TestOidcExit(t *testing.T) {
 	if code, out, errs := runBinary(t, env, "init", "--key-out", boot); code != 0 {
 		t.Fatalf("init: %d %s %s", code, out, errs)
 	}
-	// The tenant that the rule names exists before the process starts.
-	tenantID := ""
-	{
-		tmp := startBinary(t, opts{level: "info", db: d, noMigrate: true})
-		out := tmp.createTenant(t, boot, "acme")
-		tenantID = reID.FindStringSubmatch(out)[1]
-		if code := tmp.stop(t); code != 0 {
-			t.Fatalf("exit %d", code)
-		}
-	}
-	p := startOIDC(t, d, idp, opts{}, "PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS=tenant:acme:tenant-admin=eng", "PANDOKOS_AUTH_OIDC_AUTO_PROVISION=true")
+	p := startOIDC(t, d, idp, opts{}, "PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS=platform:platform-admin=eng", "PANDOKOS_AUTH_OIDC_AUTO_PROVISION=true")
 
 	idp.SignInAs("ada")
 	b := p.browser()
@@ -361,12 +351,12 @@ func TestOidcExit(t *testing.T) {
 		t.Fatalf("the sign-in ended with %d %q", end.Status, end.Location)
 	}
 	me := get[adminapi.Me](t, b.Do(t, "GET", "/v1/me", nil, nil), 200)
-	if len(me.Memberships) != 1 || me.Memberships[0].Tenant.ID != tenantID || strings.Join(me.Memberships[0].Roles, ",") != "tenant-admin" {
-		t.Fatalf("the member of the group rule: %+v", me)
+	if strings.Join(me.Roles, ",") != "platform-admin" || len(me.Memberships) != 0 {
+		t.Fatalf("the user of the group rule: %+v", me)
 	}
-	// The member administers its tenant.
-	if r := b.Do(t, "POST", "/v1/tenants/"+tenantID+"/service-accounts", map[string]any{"name": "by-ada", "roles": []string{"inference"}}, nil); r.Status != 201 {
-		t.Errorf("the member administers its tenant: %d %s", r.Status, r.Body)
+	// The user acts with the platform role.
+	if r := b.Do(t, "POST", "/v1/organizations", map[string]any{"name": "by-ada", "max_tenants": 1}, nil); r.Status != 201 {
+		t.Errorf("the platform administrator creates an organization: %d %s", r.Status, r.Body)
 	}
 	// A person with no mapped group is not made a user.
 	idp.SignInAs("grace")
@@ -548,7 +538,7 @@ func TestUpgradeWithPeople(t *testing.T) {
 	idp := fakeidp.Start(t, fakeidp.Options{})
 	d := dbtest.New(t)
 	d.MigrateTo(t, 12)
-	tn := d.SeedTenant(t, "upgrade-people")
+	tn := d.SeedTenantBare(t, "upgrade-people")
 	sa := d.SeedServiceAccount(t, tn, "workload")
 	super := d.Super(t)
 	ctx := context.Background()
@@ -573,8 +563,8 @@ func TestUpgradeWithPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if code, out, errs := runBinary(t, d.Env(t), "migrate"); code != 0 || !strings.Contains(out, "applied 0013_users_sessions") {
-		t.Fatalf("migrate: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	if out := migrateThroughPreviousRelease(t, d); !strings.Contains(out, "applied 0013_users_sessions") {
+		t.Fatalf("migrate: %s", out)
 	}
 	p := startBinary(t, opts{level: "info", db: d, noMigrate: true, up: fakeprovider.New(t), env: tokenEnv(idp)})
 	tok := idp.Sign("ES256", idp.Standard("workload", "pandokos-upgrade", 10*time.Minute))

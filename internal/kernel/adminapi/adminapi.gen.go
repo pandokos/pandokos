@@ -51,16 +51,15 @@ var (
 	re26 = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2}$")
 	re27 = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
 	re28 = regexp.MustCompile("^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$")
-	re29 = regexp.MustCompile("^([A-Za-z0-9_.:/-]{1,64})?$")
-	re30 = regexp.MustCompile("^p[a-z2-7]{16}$")
-	re31 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
-	re32 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
-	re33 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
-	re34 = regexp.MustCompile("^t[a-z2-7]{16}$")
-	re35 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
-	re36 = regexp.MustCompile("^[a-z_]{1,64}$")
-	re37 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
-	re38 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
+	re29 = regexp.MustCompile("^p[a-z2-7]{16}$")
+	re30 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
+	re31 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
+	re32 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
+	re33 = regexp.MustCompile("^t[a-z2-7]{16}$")
+	re34 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
+	re35 = regexp.MustCompile("^[a-z_]{1,64}$")
+	re36 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
+	re37 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
 )
 
 // AccountPolicy is a schema of the administration API.
@@ -2581,81 +2580,6 @@ func (v *LabelledValue) Validate() []FieldError {
 	return errs
 }
 
-// LegacyIdentity is a schema of the administration API.
-type LegacyIdentity struct {
-	Kind LegacyIdentityKind `json:"kind"`
-	// The issuer; present for platform_issuer and identity.
-	Issuer *NamedRef `json:"issuer,omitempty"`
-	// The subject; present for identity.
-	Subject       string `json:"subject,omitempty"`
-	Tenants       int    `json:"tenants,omitempty"`
-	Organizations int    `json:"organizations,omitempty"`
-	Reason        string `json:"reason"`
-}
-
-var requiredLegacyIdentity = []string{"kind", "reason"}
-
-var nestedLegacyIdentity = []nestedSpec{{Name: "issuer", Required: requiredNamedRef, Nested: nestedNamedRef}}
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *LegacyIdentity) Validate() []FieldError {
-	var errs []FieldError
-	if !v.Kind.Valid() {
-		errs = append(errs, FieldError{Field: "kind", Message: "must be one of platform_issuer, identity, federated_users"})
-	}
-	if v.Issuer != nil {
-		for _, e := range v.Issuer.Validate() {
-			errs = append(errs, FieldError{Field: "issuer." + e.Field, Message: e.Message})
-		}
-	}
-	if v.Tenants != 0 && v.Tenants < 0 {
-		errs = append(errs, FieldError{Field: "tenants", Message: "must be at least 0"})
-	}
-	if v.Organizations != 0 && v.Organizations < 0 {
-		errs = append(errs, FieldError{Field: "organizations", Message: "must be at least 0"})
-	}
-	return errs
-}
-
-// LegacyIdentityKind is an enumeration of the administration API.
-type LegacyIdentityKind string
-
-// Values of LegacyIdentityKind.
-const (
-	LegacyIdentityKindPlatformIssuer LegacyIdentityKind = "platform_issuer"
-	LegacyIdentityKindIdentity       LegacyIdentityKind = "identity"
-	LegacyIdentityKindFederatedUsers LegacyIdentityKind = "federated_users"
-)
-
-// Valid reports whether v is a value of the enumeration.
-func (v LegacyIdentityKind) Valid() bool {
-	switch v {
-	case LegacyIdentityKindPlatformIssuer, LegacyIdentityKindIdentity, LegacyIdentityKindFederatedUsers:
-		return true
-	}
-	return false
-}
-
-// LegacyIdentityList is a schema of the administration API.
-type LegacyIdentityList struct {
-	Items []LegacyIdentity `json:"items"`
-}
-
-var requiredLegacyIdentityList = []string{"items"}
-
-var nestedLegacyIdentityList = []nestedSpec{{Name: "items", Many: true, Required: requiredLegacyIdentity, Nested: nestedLegacyIdentity}}
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *LegacyIdentityList) Validate() []FieldError {
-	var errs []FieldError
-	for i := range v.Items {
-		for _, e := range v.Items[i].Validate() {
-			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
-		}
-	}
-	return errs
-}
-
 // LimitEvent is a schema of the administration API.
 type LimitEvent struct {
 	ID          string           `json:"id"`
@@ -3242,14 +3166,13 @@ type MemberAccountKind string
 
 // Values of MemberAccountKind.
 const (
-	MemberAccountKindNew      MemberAccountKind = "new"
-	MemberAccountKindExisting MemberAccountKind = "existing"
+	MemberAccountKindNew MemberAccountKind = "new"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v MemberAccountKind) Valid() bool {
 	switch v {
-	case MemberAccountKindNew, MemberAccountKindExisting:
+	case MemberAccountKindNew:
 		return true
 	}
 	return false
@@ -3259,7 +3182,6 @@ func (v MemberAccountKind) Valid() bool {
 type MemberCreate struct {
 	Account     MemberAccountKind `json:"account"`
 	Username    string            `json:"username,omitempty"`
-	UserID      string            `json:"user_id,omitempty"`
 	DisplayName string            `json:"display_name,omitempty"`
 	Email       string            `json:"email,omitempty"`
 	Roles       []string          `json:"roles"`
@@ -3273,13 +3195,10 @@ var nestedMemberCreate []nestedSpec
 func (v *MemberCreate) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Account.Valid() {
-		errs = append(errs, FieldError{Field: "account", Message: "must be one of new, existing"})
+		errs = append(errs, FieldError{Field: "account", Message: "must be one of new"})
 	}
 	if v.Username != "" && !re17.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
-	}
-	if v.UserID != "" && !re3.MatchString(v.UserID) {
-		errs = append(errs, FieldError{Field: "user_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
 		errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 200"})
@@ -4556,15 +4475,13 @@ type OrganizationIssuer struct {
 	ClientCertificateAuthorities string `json:"client_certificate_authorities"`
 	// The authorities of the bundle, in its order. Read-only.
 	ClientCertificateAuthorityInfo []ClientCertificateAuthorityInfo `json:"client_certificate_authority_info"`
-	// True while the issuer mirrors an issuer of v0.4: it cannot be changed until the upgrade is complete. Read-only.
-	Legacy bool `json:"legacy"`
 	// The number of mappings onto accounts of the organization. Read-only.
 	Mappings  int       `json:"mappings"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-var requiredOrganizationIssuer = []string{"id", "name", "description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "required_claims", "enabled", "require_certificate_binding", "client_certificate_authorities", "client_certificate_authority_info", "legacy", "mappings", "created_at", "updated_at"}
+var requiredOrganizationIssuer = []string{"id", "name", "description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "required_claims", "enabled", "require_certificate_binding", "client_certificate_authorities", "client_certificate_authority_info", "mappings", "created_at", "updated_at"}
 
 var nestedOrganizationIssuer = []nestedSpec{{Name: "client_certificate_authority_info", Many: true, Required: requiredClientCertificateAuthorityInfo, Nested: nestedClientCertificateAuthorityInfo}}
 
@@ -5578,18 +5495,16 @@ func (v OrganizationState) Valid() bool {
 
 // OrganizationSubjectMapping: A mapping of an identity of an issuer of the organization onto a service account of the organization.
 type OrganizationSubjectMapping struct {
-	ID             string   `json:"id"`
-	Issuer         NamedRef `json:"issuer"`
-	Subject        string   `json:"subject"`
-	ServiceAccount NamedRef `json:"service_account"`
-	Description    string   `json:"description"`
-	// True for a mapping of v0.4 that the upgrade has not converted: it can be deleted, not created or changed.
-	Legacy    bool      `json:"legacy"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID             string    `json:"id"`
+	Issuer         NamedRef  `json:"issuer"`
+	Subject        string    `json:"subject"`
+	ServiceAccount NamedRef  `json:"service_account"`
+	Description    string    `json:"description"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
-var requiredOrganizationSubjectMapping = []string{"id", "issuer", "subject", "service_account", "description", "legacy", "created_at", "updated_at"}
+var requiredOrganizationSubjectMapping = []string{"id", "issuer", "subject", "service_account", "description", "created_at", "updated_at"}
 
 var nestedOrganizationSubjectMapping = []nestedSpec{{Name: "issuer", Required: requiredNamedRef, Nested: nestedNamedRef}, {Name: "service_account", Required: requiredNamedRef, Nested: nestedNamedRef}}
 
@@ -6439,13 +6354,9 @@ type PlatformIssuer struct {
 	JwksUri      string   `json:"jwks_uri"`
 	Algorithms   []string `json:"algorithms"`
 	SubjectClaim string   `json:"subject_claim"`
-	// Superseded; only a registration of v0.4 that lists tenants has one.
-	TenantClaim string `json:"tenant_claim,omitempty"`
 	// Claim name to the string the claim must equal, or contain when it is an array of strings.
 	RequiredClaims map[string]string `json:"required_claims"`
-	// Number of tenants in the list.
-	TenantCount int  `json:"tenant_count"`
-	Enabled     bool `json:"enabled"`
+	Enabled        bool              `json:"enabled"`
 	// A token of this registration without a certificate binding (cnf.x5t#S256) is refused.
 	RequireCertificateBinding    bool   `json:"require_certificate_binding"`
 	ClientCertificateAuthorities string `json:"client_certificate_authorities"`
@@ -6455,7 +6366,7 @@ type PlatformIssuer struct {
 	UpdatedAt                      time.Time                        `json:"updated_at"`
 }
 
-var requiredPlatformIssuer = []string{"id", "name", "description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "required_claims", "tenant_count", "enabled", "require_certificate_binding", "client_certificate_authorities", "client_certificate_authority_info", "created_at", "updated_at"}
+var requiredPlatformIssuer = []string{"id", "name", "description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "required_claims", "enabled", "require_certificate_binding", "client_certificate_authorities", "client_certificate_authority_info", "created_at", "updated_at"}
 
 var nestedPlatformIssuer = []nestedSpec{{Name: "client_certificate_authority_info", Many: true, Required: requiredClientCertificateAuthorityInfo, Nested: nestedClientCertificateAuthorityInfo}}
 
@@ -6503,9 +6414,6 @@ func (v *PlatformIssuer) Validate() []FieldError {
 	if !re25.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
-	if v.TenantClaim != "" && !re25.MatchString(v.TenantClaim) {
-		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
-	}
 	if len(v.RequiredClaims) > 16 {
 		errs = append(errs, FieldError{Field: "required_claims", Message: "must have at most 16 members"})
 	}
@@ -6516,9 +6424,6 @@ func (v *PlatformIssuer) Validate() []FieldError {
 		if runeCount(item) > 255 {
 			errs = append(errs, FieldError{Field: "required_claims", Message: "length must be at most 255"})
 		}
-	}
-	if v.TenantCount < 0 {
-		errs = append(errs, FieldError{Field: "tenant_count", Message: "must be at least 0"})
 	}
 	if len(v.ClientCertificateAuthorityInfo) > 8 {
 		errs = append(errs, FieldError{Field: "client_certificate_authority_info", Message: "must have at most 8 items"})
@@ -6531,56 +6436,15 @@ func (v *PlatformIssuer) Validate() []FieldError {
 	return errs
 }
 
-// PlatformIssuerConversion is a schema of the administration API.
-type PlatformIssuerConversion struct {
-	Result       PlatformIssuerConversionResult `json:"result"`
-	Organization NamedRef                       `json:"organization"`
-}
-
-var requiredPlatformIssuerConversion = []string{"result", "organization"}
-
-var nestedPlatformIssuerConversion = []nestedSpec{{Name: "organization", Required: requiredNamedRef, Nested: nestedNamedRef}}
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *PlatformIssuerConversion) Validate() []FieldError {
-	var errs []FieldError
-	if !v.Result.Valid() {
-		errs = append(errs, FieldError{Field: "result", Message: "must be one of converted"})
-	}
-	for _, e := range v.Organization.Validate() {
-		errs = append(errs, FieldError{Field: "organization." + e.Field, Message: e.Message})
-	}
-	return errs
-}
-
-// PlatformIssuerConversionResult is an enumeration of the administration API.
-type PlatformIssuerConversionResult string
-
-// Values of PlatformIssuerConversionResult.
-const (
-	PlatformIssuerConversionResultConverted PlatformIssuerConversionResult = "converted"
-)
-
-// Valid reports whether v is a value of the enumeration.
-func (v PlatformIssuerConversionResult) Valid() bool {
-	switch v {
-	case PlatformIssuerConversionResultConverted:
-		return true
-	}
-	return false
-}
-
 // PlatformIssuerCreate is a schema of the administration API.
 type PlatformIssuerCreate struct {
-	Name         string   `json:"name"`
-	Description  string   `json:"description,omitempty"`
-	Issuer       string   `json:"issuer"`
-	Audience     string   `json:"audience"`
-	JwksUri      string   `json:"jwks_uri,omitempty"`
-	Algorithms   []string `json:"algorithms,omitempty"`
-	SubjectClaim string   `json:"subject_claim,omitempty"`
-	// Superseded; optional.
-	TenantClaim    string            `json:"tenant_claim,omitempty"`
+	Name           string            `json:"name"`
+	Description    string            `json:"description,omitempty"`
+	Issuer         string            `json:"issuer"`
+	Audience       string            `json:"audience"`
+	JwksUri        string            `json:"jwks_uri,omitempty"`
+	Algorithms     []string          `json:"algorithms,omitempty"`
+	SubjectClaim   string            `json:"subject_claim,omitempty"`
 	RequiredClaims map[string]string `json:"required_claims,omitempty"`
 	// A disabled registration refuses every token. Omitted means true.
 	Enabled bool `json:"enabled"`
@@ -6637,9 +6501,6 @@ func (v *PlatformIssuerCreate) Validate() []FieldError {
 	if v.SubjectClaim != "" && !re25.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
-	if v.TenantClaim != "" && !re25.MatchString(v.TenantClaim) {
-		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
-	}
 	if len(v.RequiredClaims) > 16 {
 		errs = append(errs, FieldError{Field: "required_claims", Message: "must have at most 16 members"})
 	}
@@ -6676,73 +6537,15 @@ func (v *PlatformIssuerList) Validate() []FieldError {
 	return errs
 }
 
-// PlatformIssuerTenant is a schema of the administration API.
-type PlatformIssuerTenant struct {
-	IssuerID   string    `json:"issuer_id"`
-	TenantID   string    `json:"tenant_id"`
-	TenantName string    `json:"tenant_name"`
-	ClaimValue string    `json:"claim_value"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-
-var requiredPlatformIssuerTenant = []string{"issuer_id", "tenant_id", "tenant_name", "claim_value", "created_at"}
-
-var nestedPlatformIssuerTenant []nestedSpec
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *PlatformIssuerTenant) Validate() []FieldError {
-	var errs []FieldError
-	if !re3.MatchString(v.IssuerID) {
-		errs = append(errs, FieldError{Field: "issuer_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if !re3.MatchString(v.TenantID) {
-		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if !re0.MatchString(v.TenantName) {
-		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
-	}
-	if runeCount(v.ClaimValue) < 1 {
-		errs = append(errs, FieldError{Field: "claim_value", Message: "length must be at least 1"})
-	}
-	if runeCount(v.ClaimValue) > 255 {
-		errs = append(errs, FieldError{Field: "claim_value", Message: "length must be at most 255"})
-	}
-	return errs
-}
-
-// PlatformIssuerTenantList is a schema of the administration API.
-type PlatformIssuerTenantList struct {
-	Items []PlatformIssuerTenant `json:"items"`
-	// Absent on the last page.
-	NextCursor string `json:"next_cursor,omitempty"`
-}
-
-var requiredPlatformIssuerTenantList = []string{"items"}
-
-var nestedPlatformIssuerTenantList = []nestedSpec{{Name: "items", Many: true, Required: requiredPlatformIssuerTenant, Nested: nestedPlatformIssuerTenant}}
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *PlatformIssuerTenantList) Validate() []FieldError {
-	var errs []FieldError
-	for i := range v.Items {
-		for _, e := range v.Items[i].Validate() {
-			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
-		}
-	}
-	return errs
-}
-
 // PlatformIssuerUpdate is a schema of the administration API.
 type PlatformIssuerUpdate struct {
-	Name         Optional[string]   `json:"name,omitzero"`
-	Description  Optional[string]   `json:"description,omitzero"`
-	Issuer       Optional[string]   `json:"issuer,omitzero"`
-	Audience     Optional[string]   `json:"audience,omitzero"`
-	JwksUri      Optional[string]   `json:"jwks_uri,omitzero"`
-	Algorithms   Optional[[]string] `json:"algorithms,omitzero"`
-	SubjectClaim Optional[string]   `json:"subject_claim,omitzero"`
-	// Superseded; an empty string clears it, except on an issuer that still lists tenants (409 issuer_legacy). `-` is refused.
-	TenantClaim                  Optional[string]            `json:"tenant_claim,omitzero"`
+	Name                         Optional[string]            `json:"name,omitzero"`
+	Description                  Optional[string]            `json:"description,omitzero"`
+	Issuer                       Optional[string]            `json:"issuer,omitzero"`
+	Audience                     Optional[string]            `json:"audience,omitzero"`
+	JwksUri                      Optional[string]            `json:"jwks_uri,omitzero"`
+	Algorithms                   Optional[[]string]          `json:"algorithms,omitzero"`
+	SubjectClaim                 Optional[string]            `json:"subject_claim,omitzero"`
 	RequiredClaims               Optional[map[string]string] `json:"required_claims,omitzero"`
 	Enabled                      Optional[bool]              `json:"enabled,omitzero"`
 	RequireCertificateBinding    Optional[bool]              `json:"require_certificate_binding,omitzero"`
@@ -6808,11 +6611,6 @@ func (v *PlatformIssuerUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 		}
 	}
-	if v.TenantClaim.Set {
-		if !re29.MatchString(v.TenantClaim.Value) {
-			errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^([A-Za-z0-9_.:/-]{1,64})?$"})
-		}
-	}
 	if v.RequiredClaims.Set {
 		if len(v.RequiredClaims.Value) > 16 {
 			errs = append(errs, FieldError{Field: "required_claims", Message: "must have at most 16 members"})
@@ -6839,8 +6637,6 @@ func (v *PlatformIssuerUpdate) Validate() []FieldError {
 type PlatformKey struct {
 	ID          string `json:"id"`
 	Description string `json:"description"`
-	// The role of the key at its creation (v0.4). The roles that count are those of the service account.
-	Role string `json:"role"`
 	// The service account whose roles the key acts with.
 	ServiceAccount *NamedRef  `json:"service_account,omitempty"`
 	Bootstrap      bool       `json:"bootstrap"`
@@ -6850,14 +6646,14 @@ type PlatformKey struct {
 	CreatedAt      time.Time  `json:"created_at"`
 }
 
-var requiredPlatformKey = []string{"id", "description", "role", "bootstrap", "state", "created_at"}
+var requiredPlatformKey = []string{"id", "description", "bootstrap", "state", "created_at"}
 
 var nestedPlatformKey = []nestedSpec{{Name: "service_account", Required: requiredNamedRef, Nested: nestedNamedRef}}
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re30.MatchString(v.ID) {
+	if !re29.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^p[a-z2-7]{16}$"})
 	}
 	if v.ServiceAccount != nil {
@@ -6874,11 +6670,9 @@ func (v *PlatformKey) Validate() []FieldError {
 // PlatformKeyCreate is a schema of the administration API.
 type PlatformKeyCreate struct {
 	// ID or name of a service account of the platform. Without it an account key-<key id> with platform-admin is created.
-	ServiceAccount string `json:"service_account,omitempty"`
-	Description    string `json:"description,omitempty"`
-	// Superseded. With no service_account: platform-auditor makes the new account read-only.
-	Role      string     `json:"role,omitempty"`
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	ServiceAccount string     `json:"service_account,omitempty"`
+	Description    string     `json:"description,omitempty"`
+	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
 }
 
 var requiredPlatformKeyCreate = []string{}
@@ -6893,9 +6687,6 @@ func (v *PlatformKeyCreate) Validate() []FieldError {
 	}
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
-	}
-	if v.Role != "" && !re4.MatchString(v.Role) {
-		errs = append(errs, FieldError{Field: "role", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
 	return errs
 }
@@ -7225,18 +7016,16 @@ func (v *PlatformServiceAccountUpdate) Validate() []FieldError {
 
 // PlatformSubjectMapping: A mapping of an identity of a platform-level issuer onto a service account of the platform.
 type PlatformSubjectMapping struct {
-	ID             string   `json:"id"`
-	Issuer         NamedRef `json:"issuer"`
-	Subject        string   `json:"subject"`
-	ServiceAccount NamedRef `json:"service_account"`
-	Description    string   `json:"description"`
-	// True for a mapping of v0.4 that the upgrade has not converted: it can be deleted, not created or changed.
-	Legacy    bool      `json:"legacy"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID             string    `json:"id"`
+	Issuer         NamedRef  `json:"issuer"`
+	Subject        string    `json:"subject"`
+	ServiceAccount NamedRef  `json:"service_account"`
+	Description    string    `json:"description"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
-var requiredPlatformSubjectMapping = []string{"id", "issuer", "subject", "service_account", "description", "legacy", "created_at", "updated_at"}
+var requiredPlatformSubjectMapping = []string{"id", "issuer", "subject", "service_account", "description", "created_at", "updated_at"}
 
 var nestedPlatformSubjectMapping = []nestedSpec{{Name: "issuer", Required: requiredNamedRef, Nested: nestedNamedRef}, {Name: "service_account", Required: requiredNamedRef, Nested: nestedNamedRef}}
 
@@ -7642,7 +7431,7 @@ func (v *PriceRate) Validate() []FieldError {
 	if v.Threshold > 100000000 {
 		errs = append(errs, FieldError{Field: "threshold", Message: "must be at most 100000000"})
 	}
-	if !re31.MatchString(v.Rate) {
+	if !re30.MatchString(v.Rate) {
 		errs = append(errs, FieldError{Field: "rate", Message: "must match ^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$"})
 	}
 	return errs
@@ -7772,7 +7561,7 @@ var nestedProblem = []nestedSpec{{Name: "errors", Many: true, Required: required
 func (v *Problem) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Code.Valid() {
-		errs = append(errs, FieldError{Field: "code", Message: "must be one of invalid_request, unauthenticated, forbidden, tenant_suspended, not_found, conflict, invalid_state, request_too_large, unsupported_media_type, internal, unavailable, credential_rejected, validation_unavailable, price_source_unavailable, model_not_granted, price_dataset_invalid, too_many_attempts, password_change_required, csrf_rejected, sign_in_disabled, idempotency_key_reused, idempotency_in_progress, idempotency_response_lost, escalation_refused, support_disabled, role_in_use, cell_pinned, organization_suspended, tenant_limit_reached, suspended_by_platform, organization_has_tenants, organization_state, upgrade_pending, identity_already_mapped, issuer_legacy, issuer_not_convertible, issuer_in_use, scope_busy, scope_retired, scope_limit_reached, tenant_scope_limit_reached, tokens_not_restored, json_not_preserved, recognizer_not_configured, recognizer_unavailable, recognizer_timeout, recognizer_too_large, weakening_refused, policy_in_use, policy_limit_reached, policy_unusable"})
+		errs = append(errs, FieldError{Field: "code", Message: "must be one of invalid_request, unauthenticated, forbidden, tenant_suspended, not_found, conflict, invalid_state, request_too_large, unsupported_media_type, internal, unavailable, credential_rejected, validation_unavailable, price_source_unavailable, model_not_granted, price_dataset_invalid, too_many_attempts, password_change_required, csrf_rejected, sign_in_disabled, idempotency_key_reused, idempotency_in_progress, idempotency_response_lost, escalation_refused, support_disabled, role_in_use, cell_pinned, organization_suspended, tenant_limit_reached, suspended_by_platform, organization_has_tenants, organization_state, upgrade_pending, identity_already_mapped, issuer_in_use, scope_busy, scope_retired, scope_limit_reached, tenant_scope_limit_reached, tokens_not_restored, json_not_preserved, recognizer_not_configured, recognizer_unavailable, recognizer_timeout, recognizer_too_large, weakening_refused, policy_in_use, policy_limit_reached, policy_unusable"})
 	}
 	for i := range v.Errors {
 		for _, e := range v.Errors[i].Validate() {
@@ -7824,8 +7613,6 @@ const (
 	ProblemCodeOrganizationState       ProblemCode = "organization_state"
 	ProblemCodeUpgradePending          ProblemCode = "upgrade_pending"
 	ProblemCodeIdentityAlreadyMapped   ProblemCode = "identity_already_mapped"
-	ProblemCodeIssuerLegacy            ProblemCode = "issuer_legacy"
-	ProblemCodeIssuerNotConvertible    ProblemCode = "issuer_not_convertible"
 	ProblemCodeIssuerInUse             ProblemCode = "issuer_in_use"
 	ProblemCodeScopeBusy               ProblemCode = "scope_busy"
 	ProblemCodeScopeRetired            ProblemCode = "scope_retired"
@@ -7846,7 +7633,7 @@ const (
 // Valid reports whether v is a value of the enumeration.
 func (v ProblemCode) Valid() bool {
 	switch v {
-	case ProblemCodeInvalidRequest, ProblemCodeUnauthenticated, ProblemCodeForbidden, ProblemCodeTenantSuspended, ProblemCodeNotFound, ProblemCodeConflict, ProblemCodeInvalidState, ProblemCodeRequestTooLarge, ProblemCodeUnsupportedMediaType, ProblemCodeInternal, ProblemCodeUnavailable, ProblemCodeCredentialRejected, ProblemCodeValidationUnavailable, ProblemCodePriceSourceUnavailable, ProblemCodeModelNotGranted, ProblemCodePriceDatasetInvalid, ProblemCodeTooManyAttempts, ProblemCodePasswordChangeRequired, ProblemCodeCsrfRejected, ProblemCodeSignInDisabled, ProblemCodeIdempotencyKeyReused, ProblemCodeIdempotencyInProgress, ProblemCodeIdempotencyResponseLost, ProblemCodeEscalationRefused, ProblemCodeSupportDisabled, ProblemCodeRoleInUse, ProblemCodeCellPinned, ProblemCodeOrganizationSuspended, ProblemCodeTenantLimitReached, ProblemCodeSuspendedByPlatform, ProblemCodeOrganizationHasTenants, ProblemCodeOrganizationState, ProblemCodeUpgradePending, ProblemCodeIdentityAlreadyMapped, ProblemCodeIssuerLegacy, ProblemCodeIssuerNotConvertible, ProblemCodeIssuerInUse, ProblemCodeScopeBusy, ProblemCodeScopeRetired, ProblemCodeScopeLimitReached, ProblemCodeTenantScopeLimitReached, ProblemCodeTokensNotRestored, ProblemCodeJsonNotPreserved, ProblemCodeRecognizerNotConfigured, ProblemCodeRecognizerUnavailable, ProblemCodeRecognizerTimeout, ProblemCodeRecognizerTooLarge, ProblemCodeWeakeningRefused, ProblemCodePolicyInUse, ProblemCodePolicyLimitReached, ProblemCodePolicyUnusable:
+	case ProblemCodeInvalidRequest, ProblemCodeUnauthenticated, ProblemCodeForbidden, ProblemCodeTenantSuspended, ProblemCodeNotFound, ProblemCodeConflict, ProblemCodeInvalidState, ProblemCodeRequestTooLarge, ProblemCodeUnsupportedMediaType, ProblemCodeInternal, ProblemCodeUnavailable, ProblemCodeCredentialRejected, ProblemCodeValidationUnavailable, ProblemCodePriceSourceUnavailable, ProblemCodeModelNotGranted, ProblemCodePriceDatasetInvalid, ProblemCodeTooManyAttempts, ProblemCodePasswordChangeRequired, ProblemCodeCsrfRejected, ProblemCodeSignInDisabled, ProblemCodeIdempotencyKeyReused, ProblemCodeIdempotencyInProgress, ProblemCodeIdempotencyResponseLost, ProblemCodeEscalationRefused, ProblemCodeSupportDisabled, ProblemCodeRoleInUse, ProblemCodeCellPinned, ProblemCodeOrganizationSuspended, ProblemCodeTenantLimitReached, ProblemCodeSuspendedByPlatform, ProblemCodeOrganizationHasTenants, ProblemCodeOrganizationState, ProblemCodeUpgradePending, ProblemCodeIdentityAlreadyMapped, ProblemCodeIssuerInUse, ProblemCodeScopeBusy, ProblemCodeScopeRetired, ProblemCodeScopeLimitReached, ProblemCodeTenantScopeLimitReached, ProblemCodeTokensNotRestored, ProblemCodeJsonNotPreserved, ProblemCodeRecognizerNotConfigured, ProblemCodeRecognizerUnavailable, ProblemCodeRecognizerTimeout, ProblemCodeRecognizerTooLarge, ProblemCodeWeakeningRefused, ProblemCodePolicyInUse, ProblemCodePolicyLimitReached, ProblemCodePolicyUnusable:
 		return true
 	}
 	return false
@@ -8025,7 +7812,7 @@ func (v *ProviderCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 500 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
 	}
-	if v.DatasetProvider != "" && !re32.MatchString(v.DatasetProvider) {
+	if v.DatasetProvider != "" && !re31.MatchString(v.DatasetProvider) {
 		errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^[a-z0-9][a-z0-9_.-]{0,62}$"})
 	}
 	if v.StreamUsageOption != "" && !v.StreamUsageOption.Valid() {
@@ -8086,7 +7873,7 @@ func (v *ProviderUpdate) Validate() []FieldError {
 	if v.Enabled.Set {
 	}
 	if v.DatasetProvider.Set {
-		if !re33.MatchString(v.DatasetProvider.Value) {
+		if !re32.MatchString(v.DatasetProvider.Value) {
 			errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^([a-z0-9][a-z0-9_.-]{0,62})?$"})
 		}
 	}
@@ -9648,18 +9435,16 @@ func (v StreamUsageOption) Valid() bool {
 
 // SubjectMapping: A mapping of an identity of an issuer of the organization onto a service account of the tenant.
 type SubjectMapping struct {
-	ID             string   `json:"id"`
-	Issuer         NamedRef `json:"issuer"`
-	Subject        string   `json:"subject"`
-	ServiceAccount NamedRef `json:"service_account"`
-	Description    string   `json:"description"`
-	// True for a mapping of v0.4 that the upgrade has not converted: it can be deleted, not created or changed.
-	Legacy    bool      `json:"legacy"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID             string    `json:"id"`
+	Issuer         NamedRef  `json:"issuer"`
+	Subject        string    `json:"subject"`
+	ServiceAccount NamedRef  `json:"service_account"`
+	Description    string    `json:"description"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
-var requiredSubjectMapping = []string{"id", "issuer", "subject", "service_account", "description", "legacy", "created_at", "updated_at"}
+var requiredSubjectMapping = []string{"id", "issuer", "subject", "service_account", "description", "created_at", "updated_at"}
 
 var nestedSubjectMapping = []nestedSpec{{Name: "issuer", Required: requiredNamedRef, Nested: nestedNamedRef}, {Name: "service_account", Required: requiredNamedRef, Nested: nestedNamedRef}}
 
@@ -10424,72 +10209,6 @@ func (v *TenantOAuthApplicationList) Validate() []FieldError {
 	return errs
 }
 
-// TenantPlatformIssuer: What a tenant sees of a platform-level registration that lists it.
-type TenantPlatformIssuer struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Description  string `json:"description"`
-	Issuer       string `json:"issuer"`
-	Audience     string `json:"audience"`
-	SubjectClaim string `json:"subject_claim"`
-	TenantClaim  string `json:"tenant_claim"`
-	// The claim value that designates this tenant.
-	ClaimValue string `json:"claim_value"`
-	Enabled    bool   `json:"enabled"`
-	// Tokens of this registration without a certificate binding are refused.
-	RequireCertificateBinding bool `json:"require_certificate_binding"`
-}
-
-var requiredTenantPlatformIssuer = []string{"id", "name", "description", "issuer", "audience", "subject_claim", "tenant_claim", "claim_value", "enabled", "require_certificate_binding"}
-
-var nestedTenantPlatformIssuer []nestedSpec
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *TenantPlatformIssuer) Validate() []FieldError {
-	var errs []FieldError
-	if !re3.MatchString(v.ID) {
-		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if !re0.MatchString(v.Name) {
-		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
-	}
-	if !re23.MatchString(v.Issuer) {
-		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
-	}
-	if runeCount(v.Issuer) > 255 {
-		errs = append(errs, FieldError{Field: "issuer", Message: "length must be at most 255"})
-	}
-	if !re25.MatchString(v.SubjectClaim) {
-		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
-	}
-	if !re25.MatchString(v.TenantClaim) {
-		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
-	}
-	return errs
-}
-
-// TenantPlatformIssuerList is a schema of the administration API.
-type TenantPlatformIssuerList struct {
-	Items []TenantPlatformIssuer `json:"items"`
-	// Absent on the last page.
-	NextCursor string `json:"next_cursor,omitempty"`
-}
-
-var requiredTenantPlatformIssuerList = []string{"items"}
-
-var nestedTenantPlatformIssuerList = []nestedSpec{{Name: "items", Many: true, Required: requiredTenantPlatformIssuer, Nested: nestedTenantPlatformIssuer}}
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *TenantPlatformIssuerList) Validate() []FieldError {
-	var errs []FieldError
-	for i := range v.Items {
-		for _, e := range v.Items[i].Validate() {
-			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
-		}
-	}
-	return errs
-}
-
 // TenantPriceCreate is a schema of the administration API.
 type TenantPriceCreate struct {
 	Provider string          `json:"provider"`
@@ -10673,11 +10392,11 @@ type TenantRef struct {
 	ID    string      `json:"id"`
 	Name  string      `json:"name"`
 	State TenantState `json:"state"`
-	// The organization the tenant belongs to. Absent while the tenant has none (a tenant that a v0.4 instance created is adopted within one worker interval).
-	OrganizationID string `json:"organization_id,omitempty"`
+	// The organization the tenant belongs to.
+	OrganizationID string `json:"organization_id"`
 }
 
-var requiredTenantRef = []string{"id", "name", "state"}
+var requiredTenantRef = []string{"id", "name", "state", "organization_id"}
 
 var nestedTenantRef []nestedSpec
 
@@ -10693,7 +10412,7 @@ func (v *TenantRef) Validate() []FieldError {
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
 	}
-	if v.OrganizationID != "" && !re3.MatchString(v.OrganizationID) {
+	if !re3.MatchString(v.OrganizationID) {
 		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	return errs
@@ -11447,7 +11166,7 @@ var nestedVirtualKey []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *VirtualKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re34.MatchString(v.ID) {
+	if !re33.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^t[a-z2-7]{16}$"})
 	}
 	if !re3.MatchString(v.TenantID) {
@@ -11579,7 +11298,6 @@ var Operations = []Operation{
 	{ID: "deleteOwnSession", Owner: "kernel", Method: "DELETE", Path: "/v1/auth/sessions/{session}", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "session", Pattern: re3}}},
 	{ID: "signIn", Owner: "kernel", Method: "POST", Path: "/v1/auth/sign-in", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{}},
 	{ID: "signOut", Owner: "kernel", Method: "POST", Path: "/v1/auth/sign-out", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "listLegacyIdentities", Owner: "kernel", Method: "GET", Path: "/v1/identity/legacy", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listKEKVersions", Owner: "kernel", Method: "GET", Path: "/v1/kek-versions", Permission: "kek:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "getMe", Owner: "kernel", Method: "GET", Path: "/v1/me", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listModels", Owner: "llm-gateway", Method: "GET", Path: "/v1/models", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
@@ -11698,13 +11416,10 @@ var Operations = []Operation{
 	{ID: "getPlatformIssuer", Owner: "kernel", Method: "GET", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re3}}},
 	{ID: "updatePlatformIssuer", Owner: "kernel", Method: "PATCH", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "issuer", Pattern: re3}}},
 	{ID: "deletePlatformIssuer", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re3}}},
-	{ID: "convertPlatformIssuer", Owner: "kernel", Method: "POST", Path: "/v1/platform-issuers/{issuer}/convert", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "issuer", Pattern: re3}}},
-	{ID: "listPlatformIssuerTenants", Owner: "kernel", Method: "GET", Path: "/v1/platform-issuers/{issuer}/tenants", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re3}}},
-	{ID: "deletePlatformIssuerTenant", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re3}, {Name: "tenant", Pattern: re3}}},
 	{ID: "listPlatformKeys", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys", Permission: "platform_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re30}}},
-	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re30}}},
+	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re29}}},
+	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re29}}},
 	{ID: "listPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/platform-limits", Permission: "platform_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getPlatformLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re3}}},
@@ -11819,7 +11534,6 @@ var Operations = []Operation{
 	{ID: "listTenantModels", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/models", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "listTenantOAuthApplications", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/oauth-applications", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "listTenantOrganizationLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/organization-limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
-	{ID: "listTenantPlatformIssuers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/platform-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "listPriceLists", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/price-lists", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "listPriceListVersions", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "createPriceListVersion", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
@@ -11878,8 +11592,8 @@ var Operations = []Operation{
 	{ID: "getUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "listVirtualKeys", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "createVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
-	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "key", Pattern: re34}}},
-	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "key", Pattern: re34}}},
+	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "key", Pattern: re33}}},
+	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "key", Pattern: re33}}},
 	{ID: "listUsers", Owner: "kernel", Method: "GET", Path: "/v1/users", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createUser", Owner: "kernel", Method: "POST", Path: "/v1/users", Permission: "user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getUser", Owner: "kernel", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re3}}},
@@ -11930,10 +11644,6 @@ type SignInInput struct {
 
 // SignOutInput is the input of signOut.
 type SignOutInput struct {
-}
-
-// ListLegacyIdentitiesInput is the input of listLegacyIdentities.
-type ListLegacyIdentitiesInput struct {
 }
 
 // ListKEKVersionsInput is the input of listKEKVersions.
@@ -12749,26 +12459,6 @@ type DeletePlatformIssuerInput struct {
 	Issuer string // path
 }
 
-// ConvertPlatformIssuerInput is the input of convertPlatformIssuer.
-type ConvertPlatformIssuerInput struct {
-	Issuer string // path
-	Body   Reason
-}
-
-// ListPlatformIssuerTenantsInput is the input of listPlatformIssuerTenants.
-type ListPlatformIssuerTenantsInput struct {
-	Issuer string // path
-	Limit  int    // query; the zero value means absent
-	Cursor string // query; the zero value means absent
-	Sort   Sort   // query; the zero value means absent
-}
-
-// DeletePlatformIssuerTenantInput is the input of deletePlatformIssuerTenant.
-type DeletePlatformIssuerTenantInput struct {
-	Issuer string // path
-	Tenant string // path
-}
-
 // ListPlatformKeysInput is the input of listPlatformKeys.
 type ListPlatformKeysInput struct {
 	Limit  int      // query; the zero value means absent
@@ -13570,14 +13260,6 @@ type ListTenantOrganizationLimitsInput struct {
 	Cursor string // query; the zero value means absent
 }
 
-// ListTenantPlatformIssuersInput is the input of listTenantPlatformIssuers.
-type ListTenantPlatformIssuersInput struct {
-	Tenant string // path
-	Limit  int    // query; the zero value means absent
-	Cursor string // query; the zero value means absent
-	Sort   Sort   // query; the zero value means absent
-}
-
 // ListPriceListsInput is the input of listPriceLists.
 type ListPriceListsInput struct {
 	Tenant string // path
@@ -14068,8 +13750,6 @@ type KernelServer interface {
 	SignIn(ctx context.Context, in SignInInput) (*Session, error)
 	// SignOut: POST /v1/auth/sign-out. Sign out
 	SignOut(ctx context.Context, in SignOutInput) (*SignedOut, error)
-	// ListLegacyIdentities: GET /v1/identity/legacy. List what the upgrade to identity by level leaves in the model of v0.4
-	ListLegacyIdentities(ctx context.Context, in ListLegacyIdentitiesInput) (*LegacyIdentityList, error)
 	// ListKEKVersions: GET /v1/kek-versions. List the versions of the key-encryption key
 	ListKEKVersions(ctx context.Context, in ListKEKVersionsInput) (*KEKVersionList, error)
 	// GetMe: GET /v1/me. Who the caller is and what it may do
@@ -14222,14 +13902,8 @@ type KernelServer interface {
 	GetPlatformIssuer(ctx context.Context, in GetPlatformIssuerInput) (*PlatformIssuer, error)
 	// UpdatePlatformIssuer: PATCH /v1/platform-issuers/{issuer}. Change, disable or enable a platform-level token issuer
 	UpdatePlatformIssuer(ctx context.Context, in UpdatePlatformIssuerInput) (*PlatformIssuer, error)
-	// DeletePlatformIssuer: DELETE /v1/platform-issuers/{issuer}. Delete a platform-level token issuer with its tenant list and subject mappings
+	// DeletePlatformIssuer: DELETE /v1/platform-issuers/{issuer}. Delete a platform-level token issuer with its subject mappings
 	DeletePlatformIssuer(ctx context.Context, in DeletePlatformIssuerInput) (*PlatformIssuer, error)
-	// ConvertPlatformIssuer: POST /v1/platform-issuers/{issuer}/convert. Make a platform issuer that lists the tenants of one organization the issuer of that organization
-	ConvertPlatformIssuer(ctx context.Context, in ConvertPlatformIssuerInput) (*PlatformIssuerConversion, error)
-	// ListPlatformIssuerTenants: GET /v1/platform-issuers/{issuer}/tenants. List the tenants of a platform-level token issuer
-	ListPlatformIssuerTenants(ctx context.Context, in ListPlatformIssuerTenantsInput) (*PlatformIssuerTenantList, error)
-	// DeletePlatformIssuerTenant: DELETE /v1/platform-issuers/{issuer}/tenants/{tenant}. Remove a tenant from a platform-level token issuer
-	DeletePlatformIssuerTenant(ctx context.Context, in DeletePlatformIssuerTenantInput) (*PlatformIssuerTenant, error)
 	// ListPlatformKeys: GET /v1/platform-keys. List platform keys
 	ListPlatformKeys(ctx context.Context, in ListPlatformKeysInput) (*PlatformKeyList, error)
 	// CreatePlatformKey: POST /v1/platform-keys. Issue a platform key
@@ -14332,8 +14006,6 @@ type KernelServer interface {
 	RevokeMemberSessions(ctx context.Context, in RevokeMemberSessionsInput) (*SessionsRevoked, error)
 	// UnlockMember: POST /v1/tenants/{tenant}/members/{user}/unlock. Unlock the sign-in of a member
 	UnlockMember(ctx context.Context, in UnlockMemberInput) (*Member, error)
-	// ListTenantPlatformIssuers: GET /v1/tenants/{tenant}/platform-issuers. List the platform-level token issuers that list the tenant
-	ListTenantPlatformIssuers(ctx context.Context, in ListTenantPlatformIssuersInput) (*TenantPlatformIssuerList, error)
 	// ReactivateTenant: POST /v1/tenants/{tenant}/reactivate. Reactivate a suspended tenant
 	ReactivateTenant(ctx context.Context, in ReactivateTenantInput) (*Tenant, error)
 	// ListRoles: GET /v1/tenants/{tenant}/roles. List the custom roles of a tenant
@@ -14912,19 +14584,6 @@ func KernelRoutes(s KernelServer) Routes {
 			}
 			writeJSON(w, 200, out)
 		},
-		"listLegacyIdentities": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
-			var in ListLegacyIdentitiesInput
-			if _, err := parseQuery(r); err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			out, err := s.ListLegacyIdentities(r.Context(), in)
-			if err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			writeJSON(w, 200, out)
-		},
 		"listKEKVersions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in ListKEKVersionsInput
 			if _, err := parseQuery(r); err != nil {
@@ -15179,7 +14838,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re35.MatchString(in.Action) {
+			if in.Action != "" && !re34.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -15188,7 +14847,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re36.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re35.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -15215,7 +14874,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re37.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re36.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -16873,7 +16532,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re35.MatchString(in.Action) {
+			if in.Action != "" && !re34.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -16882,7 +16541,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re36.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re35.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -16909,7 +16568,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re37.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re36.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -17186,97 +16845,6 @@ func KernelRoutes(s KernelServer) Routes {
 				return
 			}
 			out, err := s.DeletePlatformIssuer(r.Context(), in)
-			if err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			writeJSON(w, 200, out)
-		},
-		"convertPlatformIssuer": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
-			var in ConvertPlatformIssuerInput
-			in.Issuer = params["issuer"]
-			if _, err := parseQuery(r); err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			if errs := in.Body.Validate(); len(errs) > 0 {
-				h.fail(w, r, op, invalid(errs))
-				return
-			}
-			out, err := s.ConvertPlatformIssuer(r.Context(), in)
-			if err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			writeJSON(w, 200, out)
-		},
-		"listPlatformIssuerTenants": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
-			var in ListPlatformIssuerTenantsInput
-			in.Issuer = params["issuer"]
-			q, err := parseQuery(r, "limit", "cursor", "sort")
-			if err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			var errs []FieldError
-			in.Limit = 50
-			if v, ok := q["limit"]; ok {
-				n, err := strconv.Atoi(v)
-				if err != nil {
-					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-				} else {
-					in.Limit = n
-				}
-			}
-			if in.Limit < 1 {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-			}
-			if in.Limit > 200 {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-			}
-			if v, ok := q["cursor"]; ok {
-				if v == "" {
-					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-				}
-				in.Cursor = v
-			}
-			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-			}
-			if runeCount(in.Cursor) > 512 {
-				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-			}
-			in.Sort = Sort("created_at")
-			if v, ok := q["sort"]; ok {
-				in.Sort = Sort(v)
-			}
-			if in.Sort != "" && !in.Sort.Valid() {
-				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-			}
-			if len(errs) > 0 {
-				h.fail(w, r, op, invalid(errs))
-				return
-			}
-			out, err := s.ListPlatformIssuerTenants(r.Context(), in)
-			if err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			writeJSON(w, 200, out)
-		},
-		"deletePlatformIssuerTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
-			var in DeletePlatformIssuerTenantInput
-			in.Issuer = params["issuer"]
-			in.Tenant = params["tenant"]
-			if _, err := parseQuery(r); err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			out, err := s.DeletePlatformIssuerTenant(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -18042,7 +17610,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re35.MatchString(in.Action) {
+			if in.Action != "" && !re34.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -18051,7 +17619,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re36.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re35.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -18078,7 +17646,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re37.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re36.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -18864,60 +18432,6 @@ func KernelRoutes(s KernelServer) Routes {
 				return
 			}
 			out, err := s.UnlockMember(r.Context(), in)
-			if err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			writeJSON(w, 200, out)
-		},
-		"listTenantPlatformIssuers": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
-			var in ListTenantPlatformIssuersInput
-			in.Tenant = params["tenant"]
-			q, err := parseQuery(r, "limit", "cursor", "sort")
-			if err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			var errs []FieldError
-			in.Limit = 50
-			if v, ok := q["limit"]; ok {
-				n, err := strconv.Atoi(v)
-				if err != nil {
-					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-				} else {
-					in.Limit = n
-				}
-			}
-			if in.Limit < 1 {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-			}
-			if in.Limit > 200 {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-			}
-			if v, ok := q["cursor"]; ok {
-				if v == "" {
-					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-				}
-				in.Cursor = v
-			}
-			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-			}
-			if runeCount(in.Cursor) > 512 {
-				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-			}
-			in.Sort = Sort("created_at")
-			if v, ok := q["sort"]; ok {
-				in.Sort = Sort(v)
-			}
-			if in.Sort != "" && !in.Sort.Valid() {
-				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-			}
-			if len(errs) > 0 {
-				h.fail(w, r, op, invalid(errs))
-				return
-			}
-			out, err := s.ListTenantPlatformIssuers(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -23547,7 +23061,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.GroupBy = v
 			}
-			if in.GroupBy != "" && !re38.MatchString(in.GroupBy) {
+			if in.GroupBy != "" && !re37.MatchString(in.GroupBy) {
 				errs = append(errs, FieldError{Field: "group_by", Message: "must match ^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$"})
 			}
 			if v, ok := q["provider"]; ok {
@@ -24262,16 +23776,6 @@ func (c *Client) SignOut(ctx context.Context, in SignOutInput) (*SignedOut, erro
 	q := url.Values{}
 	var out SignedOut
 	if err := c.do(ctx, "POST", "/v1/auth/sign-out", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// ListLegacyIdentities calls GET /v1/identity/legacy. List what the upgrade to identity by level leaves in the model of v0.4
-func (c *Client) ListLegacyIdentities(ctx context.Context, in ListLegacyIdentitiesInput) (*LegacyIdentityList, error) {
-	q := url.Values{}
-	var out LegacyIdentityList
-	if err := c.do(ctx, "GET", "/v1/identity/legacy", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -25820,50 +25324,11 @@ func (c *Client) UpdatePlatformIssuer(ctx context.Context, in UpdatePlatformIssu
 	return &out, nil
 }
 
-// DeletePlatformIssuer calls DELETE /v1/platform-issuers/{issuer}. Delete a platform-level token issuer with its tenant list and subject mappings
+// DeletePlatformIssuer calls DELETE /v1/platform-issuers/{issuer}. Delete a platform-level token issuer with its subject mappings
 func (c *Client) DeletePlatformIssuer(ctx context.Context, in DeletePlatformIssuerInput) (*PlatformIssuer, error) {
 	q := url.Values{}
 	var out PlatformIssuer
 	if err := c.do(ctx, "DELETE", "/v1/platform-issuers/"+url.PathEscape(in.Issuer)+"", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// ConvertPlatformIssuer calls POST /v1/platform-issuers/{issuer}/convert. Make a platform issuer that lists the tenants of one organization the issuer of that organization
-func (c *Client) ConvertPlatformIssuer(ctx context.Context, in ConvertPlatformIssuerInput) (*PlatformIssuerConversion, error) {
-	q := url.Values{}
-	var out PlatformIssuerConversion
-	if err := c.do(ctx, "POST", "/v1/platform-issuers/"+url.PathEscape(in.Issuer)+"/convert", q, &in.Body, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// ListPlatformIssuerTenants calls GET /v1/platform-issuers/{issuer}/tenants. List the tenants of a platform-level token issuer
-func (c *Client) ListPlatformIssuerTenants(ctx context.Context, in ListPlatformIssuerTenantsInput) (*PlatformIssuerTenantList, error) {
-	q := url.Values{}
-	if in.Limit != 0 {
-		q.Set("limit", strconv.Itoa(in.Limit))
-	}
-	if in.Cursor != "" {
-		q.Set("cursor", string(in.Cursor))
-	}
-	if in.Sort != "" {
-		q.Set("sort", string(in.Sort))
-	}
-	var out PlatformIssuerTenantList
-	if err := c.do(ctx, "GET", "/v1/platform-issuers/"+url.PathEscape(in.Issuer)+"/tenants", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// DeletePlatformIssuerTenant calls DELETE /v1/platform-issuers/{issuer}/tenants/{tenant}. Remove a tenant from a platform-level token issuer
-func (c *Client) DeletePlatformIssuerTenant(ctx context.Context, in DeletePlatformIssuerTenantInput) (*PlatformIssuerTenant, error) {
-	q := url.Values{}
-	var out PlatformIssuerTenant
-	if err := c.do(ctx, "DELETE", "/v1/platform-issuers/"+url.PathEscape(in.Issuer)+"/tenants/"+url.PathEscape(in.Tenant)+"", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -27442,25 +26907,6 @@ func (c *Client) ListTenantOrganizationLimits(ctx context.Context, in ListTenant
 	}
 	var out AppliedCeilingList
 	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/organization-limits", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// ListTenantPlatformIssuers calls GET /v1/tenants/{tenant}/platform-issuers. List the platform-level token issuers that list the tenant
-func (c *Client) ListTenantPlatformIssuers(ctx context.Context, in ListTenantPlatformIssuersInput) (*TenantPlatformIssuerList, error) {
-	q := url.Values{}
-	if in.Limit != 0 {
-		q.Set("limit", strconv.Itoa(in.Limit))
-	}
-	if in.Cursor != "" {
-		q.Set("cursor", string(in.Cursor))
-	}
-	if in.Sort != "" {
-		q.Set("sort", string(in.Sort))
-	}
-	var out TenantPlatformIssuerList
-	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/platform-issuers", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
