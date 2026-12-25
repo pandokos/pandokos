@@ -12,9 +12,8 @@ const (
 	maxClaimDepth = 4
 )
 
-// ParseRules parses the rules of auth.oidc.group_mappings: "<target>=<group>", the target being
-// platform:<role> or tenant:<tenant name>:<role>; the group is everything after the first "=".
-// Whether a role is one a user can hold, and whether a tenant exists, is the caller's to check.
+// ParseRules parses the rules of auth.oidc.group_mappings: "platform:<role>=<group>"; the group is everything
+// after the first "=". Whether a role is one a user can hold is the caller's to check.
 func ParseRules(mappings []string) ([]Rule, error) {
 	rules := make([]Rule, 0, len(mappings))
 	for i, m := range mappings {
@@ -23,19 +22,10 @@ func ParseRules(mappings []string) ([]Rule, error) {
 			return nil, fmt.Errorf("group mapping %d: want <target>=<group>", i+1)
 		}
 		parts := strings.Split(target, ":")
-		for _, p := range parts {
-			if p == "" {
-				return nil, fmt.Errorf("group mapping %d: an empty part in the target", i+1)
-			}
+		if len(parts) != 2 || parts[0] != "platform" || parts[1] == "" {
+			return nil, fmt.Errorf("group mapping %d: the target is platform:<role>", i+1)
 		}
-		switch {
-		case parts[0] == "platform" && len(parts) == 2:
-			rules = append(rules, Rule{Platform: true, Role: parts[1], Group: group})
-		case parts[0] == "tenant" && len(parts) == 3:
-			rules = append(rules, Rule{Tenant: parts[1], Role: parts[2], Group: group})
-		default:
-			return nil, fmt.Errorf("group mapping %d: the target is platform:<role> or tenant:<tenant>:<role>", i+1)
-		}
+		rules = append(rules, Rule{Role: parts[1], Group: group})
 	}
 	return rules, nil
 }
@@ -120,27 +110,19 @@ func shapeOf(raw json.RawMessage) string {
 	return "number"
 }
 
-// Grants returns the platform roles and the roles per tenant name that rules give to groups. A
-// group is compared exactly; a role given twice is given once.
-func Grants(rules []Rule, groups []string) (platformRoles []string, tenantRoles map[string][]string) {
+// Grants returns the platform roles that rules give to groups. A group is compared exactly; a role given twice is
+// given once.
+func Grants(rules []Rule, groups []string) (platformRoles []string) {
 	have := make(map[string]bool, len(groups))
 	for _, g := range groups {
 		have[g] = true
 	}
 	for _, r := range rules {
-		if !have[r.Group] {
-			continue
-		}
-		if r.Platform {
+		if have[r.Group] {
 			platformRoles = appendOnce(platformRoles, r.Role)
-			continue
 		}
-		if tenantRoles == nil {
-			tenantRoles = map[string][]string{}
-		}
-		tenantRoles[r.Tenant] = appendOnce(tenantRoles[r.Tenant], r.Role)
 	}
-	return platformRoles, tenantRoles
+	return platformRoles
 }
 
 func appendOnce(list []string, v string) []string {

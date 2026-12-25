@@ -70,6 +70,18 @@ shutdown.readiness_delay: shutdown.readinessDelay
 {{- end -}}
 
 {{/*
+Fails the render when the config sets a key that an earlier version had, naming what replaces it. The value schema lets
+the keys that start with pinned_t through to here: its own refusal would name no replacement.
+*/}}
+{{- define "pandokos.checkRemovedKeys" -}}
+{{- range $key, $_ := dig "tenancy" (dict) .Values.config -}}
+{{- if hasPrefix "pinned_t" $key -}}
+{{- fail "config.tenancy.pinned_tenant: removed in v1.0.0: set tenancy.pinned_organization to the organization of the tenant" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 With the recognizer's sidecar its address is an environment variable of the container that has the sidecar. In
 topology split the model's digest and the time of a request are variables of that container too, and left out of the
 file every role reads; the other keys of the recognizer are refused, because the worker has no address and does not
@@ -96,6 +108,7 @@ the job. Returns the YAML of the file.
 {{- $root := .root -}}
 {{- $v := $root.Values -}}
 {{- include "pandokos.checkManagedKeys" $root -}}
+{{- include "pandokos.checkRemovedKeys" $root -}}
 {{- include "pandokos.checkRecognizerKeys" $root -}}
 {{- $managed := dict -}}
 {{- $lists := dict -}}

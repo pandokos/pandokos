@@ -189,9 +189,6 @@ func TestActiveCurrency(t *testing.T) {
 		d.SeedOrganizationLimit(t, org, &a, "cost_per_month", 4_000, dbtest.LimitOptions{Currency: "EUR"}) // in the new currency: not listed
 		d.SeedOrganizationLimit(t, org, &b, "cost_per_month", 4_000, usd)                                  // another tenant's row: not listed
 		d.SeedOrganizationLimit(t, org, nil, "tokens_per_day", 5_000)                                      // a count default: not listed
-		// The table of v0.4, frozen since the conversion: never read.
-		d.SeedPlatformLimit(t, nil, "cost_per_month", 5_000, dbtest.LimitOptions{Currency: "GBP"})
-		d.SeedPlatformLimit(t, &a, "cost_per_day", 4_000, dbtest.LimitOptions{Currency: "GBP"})
 		c := decodeInto[adminapi.ActiveCurrency](t, pe.do(t, pe.ka, "PUT", "/v1/tenants/"+pe.a.ID+"/active-currency", map[string]any{"currency": "EUR"}), 200)
 		type key struct{ level, metric, currency string }
 		got := map[key]int{}

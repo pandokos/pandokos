@@ -66,7 +66,7 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 			return err
 		}
 
-		key, err := q.CreatePlatformKey(c, queries.CreatePlatformKeyParams{KeyID: "pidentityaaaaaaaa", Description: "k", Role: "platform-admin", SecretHash: hash})
+		key, err := q.CreatePlatformKey(c, queries.CreatePlatformKeyParams{KeyID: "pidentityaaaaaaaa", Description: "k", SecretHash: hash})
 		if err != nil {
 			return err
 		}
@@ -80,15 +80,9 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		mark("CountPlatformServiceAccountKeys")
 		cnt, err := q.CountPlatformServiceAccountKeys(c, acct.ID)
 		check("CountPlatformServiceAccountKeys", err == nil && cnt == 1, cnt)
-		if _, err = q.CreatePlatformKey(c, queries.CreatePlatformKeyParams{KeyID: "pidentitybbbbbbbb", Description: "unadopted", Role: "platform-admin", SecretHash: hash}); err != nil {
-			return err
-		}
-		mark("AdoptPlatformKeys")
-		adopted, err := q.AdoptPlatformKeys(c)
-		check("AdoptPlatformKeys", err == nil && adopted >= 1, adopted)
 
 		iss, err := q.CreatePlatformIssuer(c, queries.CreatePlatformIssuerParams{Name: "platform-idp", Issuer: "https://platform-idp.example", Audience: "pandokos",
-			Algorithms: []string{"RS256"}, SubjectClaim: "sub", TenantClaim: "tenant", RequiredClaims: "{}", Enabled: true})
+			Algorithms: []string{"RS256"}, SubjectClaim: "sub", RequiredClaims: "{}", Enabled: true})
 		if err != nil {
 			return err
 		}
@@ -113,18 +107,6 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		n, err = q.DeletePlatformSubjectMapping(c, pm.ID)
 		check("DeletePlatformSubjectMapping", err == nil && n == 1, err)
 
-		mark("ConvertIdentity")
-		conv, err := q.ConvertIdentity(c)
-		check("ConvertIdentity", err == nil && conv.Complete, []any{conv, err})
-		mark("ListLegacyIdentities")
-		legacy, err := q.ListLegacyIdentities(c)
-		check("ListLegacyIdentities", err == nil, []any{legacy, err})
-		mark("IdentityComplete")
-		done, err := q.IdentityComplete(c)
-		check("IdentityComplete", err == nil && done, done)
-		mark("ConvertPlatformIssuer")
-		res, err := q.ConvertPlatformIssuer(c, iss.ID)
-		check("ConvertPlatformIssuer", err == nil && res == "not_legacy", []any{res, err})
 		return nil
 	}))
 
@@ -173,13 +155,13 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		}
 		mark("GetOrganizationIssuer")
 		gi, err := q.GetOrganizationIssuer(c, issuer.ID)
-		check("GetOrganizationIssuer", err == nil && gi.Name == "org-idp" && gi.LegacySource == nil, gi)
+		check("GetOrganizationIssuer", err == nil && gi.Name == "org-idp", gi)
 		mark("GetOrganizationIssuerByName")
-		gi, err = q.GetOrganizationIssuerByName(c, "org-idp")
-		check("GetOrganizationIssuerByName", err == nil && gi.ID == issuer.ID, gi)
+		named, err := q.GetOrganizationIssuerByName(c, "org-idp")
+		check("GetOrganizationIssuerByName", err == nil && named.ID == issuer.ID, named)
 		mark("LockOrganizationIssuer")
 		li, err := q.LockOrganizationIssuer(c, issuer.ID)
-		check("LockOrganizationIssuer", err == nil && li.LegacySource == nil, li)
+		check("LockOrganizationIssuer", err == nil, li)
 		mark("ListOrganizationIssuers")
 		for _, sortBy := range []string{"created_at", "-created_at", "name", "-name"} {
 			l, err := q.ListOrganizationIssuers(c, queries.ListOrganizationIssuersParams{Sort: sortBy, AfterID: zeroID, PageSize: 10})
@@ -307,15 +289,9 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		mark("LockOrganizationLocalAccount")
 		lk, err := q.LockOrganizationLocalAccount(c, si.UserID)
 		check("LockOrganizationLocalAccount", err == nil && lk.State == "disabled" && lk.PasswordHash == next, []any{lk, err})
-		mark("GetUserDirectory")
-		dir, err := q.GetUserDirectory(c, si.UserID)
-		check("GetUserDirectory", err == nil && dir == "organization", []any{dir, err})
 		mark("OrganizationUsersAmong")
 		among, err := q.OrganizationUsersAmong(c, []string{si.UserID, o.ID})
 		check("OrganizationUsersAmong", err == nil && len(among) == 1 && among[0] == si.UserID, []any{among, err})
-		mark("UserOfTenantOrganization")
-		same, err := q.UserOfTenantOrganization(c, queries.UserOfTenantOrganizationParams{UserID: o.ID, TenantID: tid.String()})
-		check("UserOfTenantOrganization", err == nil && !same, []any{same, err})
 		return nil
 	}))
 
@@ -332,7 +308,7 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		if err != nil {
 			return err
 		}
-		check("CreateTenantIdentityMapping", tm.IssuerName == "org-idp" && tm.ServiceAccountName == "worker" && !tm.Legacy, tm)
+		check("CreateTenantIdentityMapping", tm.IssuerName == "org-idp" && tm.ServiceAccountName == "worker", tm)
 		mark("GetTenantIdentityMapping")
 		gm, err := q.GetTenantIdentityMapping(c, queries.GetTenantIdentityMappingParams{ID: tm.ID, TenantID: tid.String()})
 		check("GetTenantIdentityMapping", err == nil && gm.Subject == "carol", gm)

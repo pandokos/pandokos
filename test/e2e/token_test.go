@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeidp"
 	"github.com/pandokos/pandokos/test/fakeprovider"
@@ -101,35 +100,20 @@ func (w *tokenProc) updateRegistration(t *testing.T, tn tokenTenant, issuerID st
 	w.run(t, orgKey, append(append([]string{"organization-issuer", "update", "--organization", org}, flags...), issuerID)...)
 }
 
-// platformRegistration writes the fake issuer as a platform issuer of v0.4 with a tenant claim, the registration that
-// a platform no longer makes: it still authenticates until the upgrade is complete.
-func (w *tokenProc) platformRegistration(t *testing.T, name, audience, claim string) string {
+// mapping maps the subject of an organization's issuer to the tenant's service account and returns the ID of the
+// mapping.
+func (w *tokenProc) mapping(t *testing.T, tn tokenTenant, issuerID, subject string) string {
 	t.Helper()
-	return w.db.SeedLegacyPlatformIssuerAt(t, name, w.idp.Issuer(), audience, claim)
-}
-
-// listTenant lists the tenant under the claim value for the platform issuer of v0.4.
-func (w *tokenProc) listTenant(t *testing.T, issuerID string, tn tokenTenant, claim string) {
-	t.Helper()
-	tid, err := tenant.ParseID(tn.id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.db.SeedLegacyPlatformTenant(t, issuerID, tid, claim)
-}
-
-// mapping maps the subject of a registration to the tenant's service account and returns the ID of the mapping. A
-// mapping of a platform issuer is written as v0.4 wrote it.
-func (w *tokenProc) mapping(t *testing.T, tn tokenTenant, issuerID, subject string, platform bool) string {
-	t.Helper()
-	if platform {
-		tid, err := tenant.ParseID(tn.id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return w.db.SeedSubjectMapping(t, tid, issuerID, true, tn.sa, subject)
-	}
 	return reID.FindStringSubmatch(w.run(t, tn.admin, "subject-mapping", "create", "--tenant", tn.id, "--issuer", issuerID, "--subject", subject, "--service-account", tn.sa))[1]
+}
+
+// platformMapping registers the fake issuer as an issuer of the platform and maps the subject to a service account of
+// the platform.
+func (w *tokenProc) platformMapping(t *testing.T, name, audience, subject string) {
+	t.Helper()
+	issuer := reID.FindStringSubmatch(w.run(t, w.boot, "platform-issuer", "create", "--name", name, "--issuer", w.idp.Issuer(), "--audience", audience))[1]
+	account := reID.FindStringSubmatch(w.run(t, w.boot, "platform-service-account", "create", "--role", "platform-auditor", name))[1]
+	w.run(t, w.boot, "platform-subject-mapping", "create", "--issuer", issuer, "--subject", subject, "--service-account", account)
 }
 
 func (w *tokenProc) sign(alg, sub string, aud any, f ...func(fakeidp.Claims) fakeidp.Claims) string {
@@ -150,9 +134,9 @@ func (w *tokenProc) anthropic(t *testing.T, token string, bearer bool) (int, str
 	return exchangeWith(t, w.client, "POST", w.url(anthropicPath), anthropicHeader(token, bearer), messagesBody(fakeprovider.ModelBasic, false))
 }
 
-// TestTokenCall is T-596: the binary, a fake issuer on a listed private host; tenant-bound and
-// platform-level calls, streaming and not, through both families; the usage row is in the right
-// tenant and the usage list of the API shows it.
+// TestTokenCall is T-596: the binary, a fake issuer on a listed private host; calls of two tenants,
+// streaming and not, through both families; the usage row is in the right tenant and the usage list of
+// the API shows it. The token of an account of the platform does not call a model.
 func TestTokenCall(t *testing.T) {
 	t.Parallel()
 	idp := fakeidp.Start(t, fakeidp.Options{})
@@ -160,21 +144,16 @@ func TestTokenCall(t *testing.T) {
 	w.useAnthropic(t)
 	a, b, c := w.tenant(t, "token-a"), w.tenant(t, "token-b"), w.tenant(t, "token-c")
 
-	// Tenant A: a tenant-bound registration and a mapping.
+	// Each tenant: a registration of its organization with an audience of its own, and a mapping. B and C map the same
+	// subject, each at its own registration.
 	issA := w.registration(t, a, "idp", "pandokos-e2e-a")
-	mapA := w.mapping(t, a, issA, "workload-a", false)
-	// Tenants B and C: a platform-level registration that lists B only; both map the subject.
-	platform := w.platformRegistration(t, "shared", "pandokos-e2e-shared", "org")
-	w.listTenant(t, platform, b, "org-b")
-	mapB := w.mapping(t, b, platform, "svc", true)
-	// Tenant C maps the same subject, but is not in the list: C is listed for the time of the mapping and removed
-	// again; the mapping stays.
-	w.listTenant(t, platform, c, "org-c-listed")
-	w.mapping(t, c, platform, "svc", true)
-	w.run(t, w.boot, "platform-issuer", "remove-tenant", platform, c.id)
+	mapA := w.mapping(t, a, issA, "workload-a")
+	mapB := w.mapping(t, b, w.registration(t, b, "idp", "pandokos-e2e-b"), "svc")
+	w.mapping(t, c, w.registration(t, c, "idp", "pandokos-e2e-c"), "svc")
+	w.platformMapping(t, "shared", "pandokos-e2e-shared", "platform-workload")
 
 	tokenA := w.sign("ES256", "workload-a", "pandokos-e2e-a")
-	tokenB := w.sign("ES256", "svc", "pandokos-e2e-shared", func(cl fakeidp.Claims) fakeidp.Claims { return cl.With("org", "org-b") })
+	tokenB := w.sign("ES256", "svc", "pandokos-e2e-b")
 
 	t.Run("tenant-bound, both families, streaming and not", func(t *testing.T) {
 		for name, call := range map[string]func() (int, string){
@@ -195,11 +174,14 @@ func TestTokenCall(t *testing.T) {
 		}
 	})
 
-	t.Run("platform-level: the claim designates the tenant", func(t *testing.T) {
+	t.Run("the audience designates the tenant, whatever the claims say", func(t *testing.T) {
 		for name, call := range map[string]func() (int, string){
 			"openai":    func() (int, string) { return w.openai(t, tokenB, false) },
 			"streaming": func() (int, string) { return w.openai(t, tokenB, true) },
-			"anthropic": func() (int, string) { return w.anthropic(t, tokenB, true) },
+			// A claim that names another tenant changes nothing.
+			"anthropic": func() (int, string) {
+				return w.anthropic(t, w.sign("ES256", "svc", "pandokos-e2e-b", func(cl fakeidp.Claims) fakeidp.Claims { return cl.With("org", c.id) }), true)
+			},
 		} {
 			if s, text := call(); s != 200 {
 				t.Errorf("%s: %d\n%s", name, s, text)
@@ -209,13 +191,6 @@ func TestTokenCall(t *testing.T) {
 		for _, r := range rows {
 			if r["principal_kind"] != "token" || r["principal_id"] != b.sa || r["key_id"] != mapB || r["tenant_id"] != b.id {
 				t.Errorf("usage row of B: %v", r)
-			}
-		}
-		// Tenant C maps the same subject but is not in the list: nothing of the claim reaches it, and it has no usage.
-		for _, claim := range []string{c.id, "org-c", "token-c"} {
-			tok := w.sign("ES256", "svc", "pandokos-e2e-shared", func(cl fakeidp.Claims) fakeidp.Claims { return cl.With("org", claim) })
-			if s, _ := w.openai(t, tok, false); s != 401 {
-				t.Errorf("claim %q: %d, want 401", claim, s)
 			}
 		}
 		if n := len(usageRows(t, w.db, c.id)); n != 0 {
@@ -250,7 +225,8 @@ func TestTokenCall(t *testing.T) {
 			"an expired token": w.sign("ES256", "workload-a", "pandokos-e2e-a", func(cl fakeidp.Claims) fakeidp.Claims {
 				return cl.With("iat", time.Now().Add(-2*time.Hour).Unix()).With("exp", time.Now().Add(-time.Hour).Unix())
 			}),
-			"none": w.idp.Raw(map[string]any{"alg": "none"}, w.idp.Standard("workload-a", "pandokos-e2e-a", time.Minute), nil) + "c2ln",
+			"an account of the platform": w.sign("ES256", "platform-workload", "pandokos-e2e-shared", func(cl fakeidp.Claims) fakeidp.Claims { return cl.With("org", a.id) }),
+			"none":                       w.idp.Raw(map[string]any{"alg": "none"}, w.idp.Standard("workload-a", "pandokos-e2e-a", time.Minute), nil) + "c2ln",
 		} {
 			if s, text := w.openai(t, tok, false); s != 401 || !strings.Contains(text, "X-Pandokos-Error: unauthenticated") {
 				t.Errorf("%s: %d\n%s", name, s, text)
@@ -267,8 +243,7 @@ func TestTokenCall(t *testing.T) {
 
 	t.Run("the token of a tenant that is suspended is refused by the decision", func(t *testing.T) {
 		w.run(t, w.boot, "tenant", "suspend", "--reason", "test", c.id)
-		w.listTenant(t, platform, c, "org-c")
-		tok := w.sign("ES256", "svc", "pandokos-e2e-shared", func(cl fakeidp.Claims) fakeidp.Claims { return cl.With("org", "org-c") })
+		tok := w.sign("ES256", "svc", "pandokos-e2e-c")
 		testutil.Eventually(t, 5*time.Second, "the suspended tenant to be refused", func() bool {
 			s, text := w.openai(t, tok, false)
 			return s == 403 && strings.Contains(text, "tenant_suspended")
@@ -287,7 +262,7 @@ func TestTokenCanary(t *testing.T) {
 	w.useAnthropic(t)
 	a := w.tenant(t, "canary-token")
 	iss := w.registration(t, a, "idp", "pandokos-canary")
-	w.mapping(t, a, iss, "workload", false)
+	w.mapping(t, a, iss, "workload")
 	other := fakeidp.Start(t, fakeidp.Options{})
 
 	good := []string{w.sign("ES256", "workload", "pandokos-canary"), w.sign("RS256", "workload", "pandokos-canary"), w.sign("ES256", "workload", "pandokos-canary")}
@@ -390,7 +365,7 @@ func TestTokenIssuerOutage(t *testing.T) {
 	w := startTokenProc(t, idp, opts{level: "info", env: env})
 	a := w.tenant(t, "outage")
 	iss := w.registration(t, a, "idp", "pandokos-outage")
-	w.mapping(t, a, iss, "workload", false)
+	w.mapping(t, a, iss, "workload")
 	tok := func() string { return w.sign("ES256", "workload", "pandokos-outage") }
 
 	if s, text := w.openai(t, tok(), false); s != 200 {
@@ -464,18 +439,12 @@ func TestTokenRevocation(t *testing.T) {
 			w := startTokenProc(t, idp, opts{level: "info", db: d, noMigrate: true, env: append([]string{"PANDOKOS_CACHE_PRINCIPAL_TTL=" + c.ttl}, extra...)})
 			a := w.tenant(t, "revoked")
 			issMap := w.registration(t, a, "by-mapping", "aud-mapping")
-			mapID := w.mapping(t, a, issMap, "workload", false)
+			mapID := w.mapping(t, a, issMap, "workload")
 			issOff := w.registration(t, a, "by-disable", "aud-disable")
-			w.mapping(t, a, issOff, "workload", false)
-			platform := w.platformRegistration(t, "shared", "aud-shared", "org")
-			w.listTenant(t, platform, a, "org-a")
-			w.mapping(t, a, platform, "workload", true)
+			w.mapping(t, a, issOff, "workload")
 			tokens := map[string]func() string{
 				"mapping": func() string { return w.sign("ES256", "workload", "aud-mapping") },
 				"disable": func() string { return w.sign("ES256", "workload", "aud-disable") },
-				"list": func() string {
-					return w.sign("ES256", "workload", "aud-shared", func(cl fakeidp.Claims) fakeidp.Claims { return cl.With("org", "org-a") })
-				},
 			}
 			status := func(name string) int { s, _ := w.openai(t, tokens[name](), false); return s }
 			for name := range tokens {
@@ -497,14 +466,10 @@ func TestTokenRevocation(t *testing.T) {
 			}
 			w.run(t, a.admin, "subject-mapping", "delete", "--tenant", a.id, mapID)
 			refused("mapping", "the token of the deleted mapping to be refused")
-			stillWorks("disable", "list")
+			stillWorks("disable")
 
 			w.updateRegistration(t, a, issOff, "--disable")
 			refused("disable", "the token of the disabled registration to be refused")
-			stillWorks("list")
-
-			w.run(t, w.boot, "platform-issuer", "remove-tenant", platform, a.id)
-			refused("list", "the token of the tenant that left the list to be refused")
 
 			// Enabling again brings the registration back, within the same bound.
 			w.updateRegistration(t, a, issOff, "--enable")
@@ -541,7 +506,7 @@ func TestTokenSSRF(t *testing.T) {
 		org, orgKey := orgOf(t, a.id)
 		out := w.run(t, orgKey, "organization-issuer", "create", "--organization", org, "--name", strings.ReplaceAll(name, " ", "-"), "--issuer", issuer, "--audience", aud)
 		iss := reID.FindStringSubmatch(out)[1]
-		w.mapping(t, a, iss, "workload", false)
+		w.mapping(t, a, iss, "workload")
 		tokens[name] = idp.Sign("ES256", idp.Standard("workload", aud, 10*time.Minute).With("iss", issuer))
 	}
 	dBefore, jBefore := idp.Requests()

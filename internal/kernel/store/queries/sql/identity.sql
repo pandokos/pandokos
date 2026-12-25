@@ -1,5 +1,5 @@
 -- Identity by level (sprint 13.2): service accounts of the platform and of an organization, organization
--- issuers, the mapping of one identity onto one account, and the conversion of what v0.4 holds.
+-- issuers and the mapping of one identity onto one account.
 --
 -- Where each statement runs. ResolveIssuers, GetOrganizationIssuerRegistration, LookupIdentity and
 -- RecordOrganizationTokenFailure run without a scope (db.Unscoped): nothing is known of the token yet.
@@ -90,9 +90,6 @@ SELECT m.id AS mapping_id, a.id AS service_account_id, a.name AS service_account
   JOIN pandokos.platform_issuer i ON i.id = m.issuer_id AND i.enabled
  WHERE m.issuer_id = sqlc.arg(issuer_id)::uuid AND m.subject = sqlc.arg(subject)::text;
 
--- name: AdoptPlatformKeys :one
--- Platform scope: every platform key without an account gets one; the number of keys adopted.
-SELECT pandokos.platform_keys_adopt()::integer AS adopted;
 
 -- Platform subject mappings. Platform scope.
 
@@ -206,25 +203,25 @@ VALUES (sqlc.arg(organization_id)::uuid, sqlc.arg(name)::text, sqlc.arg(descript
         sqlc.arg(subject_claim)::text, sqlc.arg(required_claims)::jsonb, sqlc.arg(enabled)::boolean,
         sqlc.arg(require_certificate_binding)::boolean, sqlc.arg(client_certificate_authorities)::text)
 RETURNING organization_id, id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, require_certificate_binding, client_certificate_authorities, legacy_source, legacy_tenant_id,
+          enabled, require_certificate_binding, client_certificate_authorities,
           created_at, updated_at;
 
 -- name: GetOrganizationIssuer :one
 SELECT i.organization_id, i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
-       i.legacy_source, i.legacy_tenant_id, i.created_at, i.updated_at
+       i.created_at, i.updated_at
   FROM pandokos.organization_issuer i
  WHERE i.id = sqlc.arg(id)::uuid;
 
 -- name: GetOrganizationIssuerByName :one
 SELECT i.organization_id, i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
-       i.legacy_source, i.legacy_tenant_id, i.created_at, i.updated_at
+       i.created_at, i.updated_at
   FROM pandokos.organization_issuer i
  WHERE i.name = sqlc.arg(name)::text;
 
 -- name: LockOrganizationIssuer :one
-SELECT i.id, i.legacy_source
+SELECT i.id
   FROM pandokos.organization_issuer i
  WHERE i.id = sqlc.arg(id)::uuid
    FOR UPDATE;
@@ -232,7 +229,7 @@ SELECT i.id, i.legacy_source
 -- name: ListOrganizationIssuers :many
 SELECT i.organization_id, i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
-       i.legacy_source, i.legacy_tenant_id, i.created_at, i.updated_at
+       i.created_at, i.updated_at
   FROM pandokos.organization_issuer i
  WHERE (sqlc.arg(name)::text = '' OR i.name = sqlc.arg(name)::text)
    AND (sqlc.arg(enabled)::text = '' OR i.enabled = (sqlc.arg(enabled)::text = 'true'))
@@ -265,14 +262,14 @@ UPDATE pandokos.organization_issuer
        client_certificate_authorities = COALESCE(sqlc.narg(client_certificate_authorities)::text, client_certificate_authorities)
  WHERE id = sqlc.arg(id)::uuid
 RETURNING organization_id, id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, require_certificate_binding, client_certificate_authorities, legacy_source, legacy_tenant_id,
+          enabled, require_certificate_binding, client_certificate_authorities,
           created_at, updated_at;
 
 -- name: DeleteOrganizationIssuer :one
 DELETE FROM pandokos.organization_issuer
  WHERE id = sqlc.arg(id)::uuid
 RETURNING organization_id, id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, require_certificate_binding, client_certificate_authorities, legacy_source, legacy_tenant_id,
+          enabled, require_certificate_binding, client_certificate_authorities,
           created_at, updated_at;
 
 -- name: CountIdentityMappingsOfIssuer :one
@@ -292,7 +289,7 @@ SELECT l.id::uuid AS id, l.name::text AS name, l.description::text AS descriptio
 -- name: ResolveIssuers :many
 -- No scope: the registrations that an issuer and the audiences of a token select (organization and platform).
 SELECT r.scope::text AS scope, COALESCE(r.organization_id::text, '')::text AS organization_id,
-       r.issuer_id::text AS issuer_id, r.legacy::boolean AS legacy
+       r.issuer_id::text AS issuer_id
   FROM pandokos.issuer_resolve(sqlc.arg(issuer)::text, sqlc.arg(audiences)::text[]) r;
 
 -- name: GetOrganizationIssuerRegistration :one
@@ -312,7 +309,7 @@ SELECT l.organization_id::text AS organization_id, COALESCE(l.tenant_id::text, '
   FROM pandokos.identity_lookup(sqlc.arg(issuer_id)::uuid, sqlc.arg(subject)::text) l;
 
 -- name: GetIdentityPrincipal :one
--- Tenant session, as GetTokenPrincipal: the account of the tenant an identity of an organization issuer is.
+-- Tenant session: the account of the tenant an identity of an organization issuer is.
 SELECT m.id AS mapping_id,
        s.id AS service_account_id, s.name AS service_account_name, s.state AS service_account_state,
        s.valid_from, s.valid_until,
@@ -330,14 +327,7 @@ SELECT m.id AS mapping_id,
   JOIN pandokos.tenant t ON t.id = m.tenant_id
  WHERE m.issuer_id = sqlc.arg(issuer_id)::uuid
    AND m.subject = sqlc.arg(subject)::text
-   AND EXISTS (SELECT 1 FROM pandokos.organization_issuer_registration(m.issuer_id) i WHERE i.enabled::boolean)
-   -- A row that mirrors a mapping of v0.4 holds while the mapping and an enabled issuer of v0.4 exist, so that
-   -- deleting or disabling them takes effect at once, not at the next pass of the conversion.
-   AND (NOT m.legacy
-        OR (EXISTS (SELECT 1 FROM pandokos.subject_mapping sm
-                     WHERE sm.id = m.id AND sm.tenant_id = m.tenant_id AND sm.trusted_issuer_id = m.issuer_id)
-            AND EXISTS (SELECT 1 FROM pandokos.trusted_issuer ti
-                         WHERE ti.id = m.issuer_id AND ti.tenant_id = m.tenant_id AND ti.enabled)));
+   AND EXISTS (SELECT 1 FROM pandokos.organization_issuer_registration(m.issuer_id) i WHERE i.enabled::boolean);
 
 -- name: RecordOrganizationTokenFailure :one
 -- No scope.
@@ -352,11 +342,11 @@ WITH m AS (
     INSERT INTO pandokos.identity_mapping (organization_id, issuer_id, subject, organization_service_account_id, description)
     VALUES (sqlc.arg(organization_id)::uuid, sqlc.arg(issuer_id)::uuid, sqlc.arg(subject)::text,
             sqlc.arg(service_account_id)::uuid, sqlc.arg(description)::text)
-    RETURNING organization_id, id, issuer_id, subject, organization_service_account_id, description, legacy, created_at
+    RETURNING organization_id, id, issuer_id, subject, organization_service_account_id, description, created_at
 )
 SELECT m.organization_id, m.id, m.issuer_id, i.name AS issuer_name, m.subject,
        m.organization_service_account_id AS service_account_id, a.name AS service_account_name,
-       m.description, m.legacy, m.created_at
+       m.description, m.created_at
   FROM m
   JOIN pandokos.organization_issuer i ON i.organization_id = m.organization_id AND i.id = m.issuer_id
   JOIN pandokos.organization_service_account a ON a.organization_id = m.organization_id AND a.id = m.organization_service_account_id;
@@ -364,7 +354,7 @@ SELECT m.organization_id, m.id, m.issuer_id, i.name AS issuer_name, m.subject,
 -- name: GetOrganizationIdentityMapping :one
 SELECT m.organization_id, m.id, m.issuer_id, i.name AS issuer_name, m.subject,
        m.organization_service_account_id AS service_account_id, a.name AS service_account_name,
-       m.description, m.legacy, m.created_at
+       m.description, m.created_at
   FROM pandokos.identity_mapping m
   JOIN pandokos.organization_issuer i ON i.organization_id = m.organization_id AND i.id = m.issuer_id
   JOIN pandokos.organization_service_account a ON a.organization_id = m.organization_id AND a.id = m.organization_service_account_id
@@ -373,7 +363,7 @@ SELECT m.organization_id, m.id, m.issuer_id, i.name AS issuer_name, m.subject,
 -- name: ListOrganizationIdentityMappings :many
 SELECT m.organization_id, m.id, m.issuer_id, i.name AS issuer_name, m.subject,
        m.organization_service_account_id AS service_account_id, a.name AS service_account_name,
-       m.description, m.legacy, m.created_at
+       m.description, m.created_at
   FROM pandokos.identity_mapping m
   JOIN pandokos.organization_issuer i ON i.organization_id = m.organization_id AND i.id = m.issuer_id
   JOIN pandokos.organization_service_account a ON a.organization_id = m.organization_id AND a.id = m.organization_service_account_id
@@ -408,23 +398,23 @@ WITH m AS (
     SELECT l.organization_id, sqlc.arg(issuer_id)::uuid, sqlc.arg(subject)::text, sqlc.arg(tenant_id)::uuid,
            sqlc.arg(service_account_id)::uuid, sqlc.arg(description)::text
       FROM pandokos.organization_tenant l WHERE l.tenant_id = sqlc.arg(tenant_id)::uuid
-    RETURNING id, tenant_id, issuer_id, subject, service_account_id, description, legacy, created_at
+    RETURNING id, tenant_id, issuer_id, subject, service_account_id, description, created_at
 )
 SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant_organization_issuers() i WHERE i.id::uuid = m.issuer_id)::text AS issuer_name, m.subject, m.service_account_id,
-       s.name AS service_account_name, m.description, m.legacy, m.created_at
+       s.name AS service_account_name, m.description, m.created_at
   FROM m
   JOIN pandokos.service_account s ON s.tenant_id = m.tenant_id AND s.id = m.service_account_id;
 
 -- name: GetTenantIdentityMapping :one
 SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant_organization_issuers() i WHERE i.id::uuid = m.issuer_id)::text AS issuer_name, m.subject, m.service_account_id,
-       s.name AS service_account_name, m.description, m.legacy, m.created_at
+       s.name AS service_account_name, m.description, m.created_at
   FROM pandokos.identity_mapping m
   JOIN pandokos.service_account s ON s.tenant_id = m.tenant_id AND s.id = m.service_account_id
  WHERE m.id = sqlc.arg(id)::uuid AND m.tenant_id = sqlc.arg(tenant_id)::uuid;
 
 -- name: ListTenantIdentityMappings :many
 SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant_organization_issuers() i WHERE i.id::uuid = m.issuer_id)::text AS issuer_name, m.subject, m.service_account_id,
-       s.name AS service_account_name, m.description, m.legacy, m.created_at
+       s.name AS service_account_name, m.description, m.created_at
   FROM pandokos.identity_mapping m
   JOIN pandokos.service_account s ON s.tenant_id = m.tenant_id AND s.id = m.service_account_id
  WHERE (sqlc.arg(issuer_id)::text = '' OR m.issuer_id = sqlc.arg(issuer_id)::text::uuid)
@@ -449,25 +439,3 @@ SELECT pandokos.organization_support_open(sqlc.arg(tenant_id)::uuid, sqlc.arg(ac
                                           sqlc.arg(permissions)::text[], sqlc.arg(request_id)::text,
                                           sqlc.arg(expires_at)::timestamptz)::uuid AS id;
 
--- The conversion of what v0.4 holds. Platform scope.
-
--- name: ConvertIdentity :one
--- Idempotent. complete is false before the upgrade is declared complete: then only the mirror is kept.
-SELECT c.complete::boolean AS complete, c.tenant_issuers::integer AS tenant_issuers,
-       c.platform_issuers::integer AS platform_issuers, c.users::integer AS users,
-       c.failed_tenants::integer AS failed_tenants
-  FROM jsonb_to_record(pandokos.identity_convert()) AS c(complete boolean, tenant_issuers integer, platform_issuers integer, users integer, failed_tenants integer);
-
--- name: ListLegacyIdentities :many
--- What stays of the model of v0.4, for the operator.
-SELECT l.kind::text AS kind, COALESCE(l.issuer_id::text, '')::text AS issuer_id, l.issuer_name::text AS issuer_name,
-       l.subject::text AS subject, COALESCE(l.tenants, 0)::bigint AS tenants, COALESCE(l.organizations, 0)::bigint AS organizations,
-       l.reason::text AS reason
-  FROM pandokos.identity_legacy() l;
-
--- name: ConvertPlatformIssuer :one
--- The platform issuer becomes the issuer of its organization, or the answer says why it stays.
-SELECT pandokos.platform_issuer_convert(sqlc.arg(issuer_id)::uuid)::text AS result;
-
--- name: IdentityComplete :one
-SELECT EXISTS (SELECT 1 FROM pandokos.upgrade_completed c WHERE c.schema_version >= 22)::boolean AS complete;

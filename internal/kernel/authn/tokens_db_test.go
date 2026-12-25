@@ -41,8 +41,8 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 		r := newTokenRig(t, d, 0)
 		f := newFixture(t, d, "bound") // a service account "bot" with the roles tenant-admin and inference
 		const aud = "pandokos-bound-eu"
-		issuerID := newTrustedIssuer(t, d, f.tenant, r.idp, aud)
-		mappingID := mapSubject(t, d, f.tenant, issuerID, false, "workload-1", f.sa)
+		issuerID := newTenantIssuer(t, d, f.tenant, r.idp, aud)
+		mappingID := mapSubject(t, d, f.tenant, issuerID, "workload-1", f.sa)
 
 		t.Run("a mapped subject yields the principal of the service account", func(t *testing.T) {
 			for _, alg := range []string{"ES256", "RS256"} {
@@ -91,8 +91,8 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 				"not valid more": {"valid_until = now() - interval '1 hour'", "service_account_not_valid"},
 			} {
 				g := newFixture(t, d, "bound-"+strings.ReplaceAll(name, " ", "-"))
-				iss := newTrustedIssuer(t, d, g.tenant, r.idp, "aud-"+name)
-				mapSubject(t, d, g.tenant, iss, false, "w", g.sa)
+				iss := newTenantIssuer(t, d, g.tenant, r.idp, "aud-"+name)
+				mapSubject(t, d, g.tenant, iss, "w", g.sa)
 				g.exec(t, "UPDATE pandokos.service_account SET "+c.set+" WHERE id = $1::uuid", g.sa)
 				_, err := r.auth.Authenticate(ctx(t), r.token(t, "ES256", "w", "aud-"+name))
 				fl := failed(t, name, err, c.reason)
@@ -104,18 +104,18 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 
 		t.Run("a disabled registration", func(t *testing.T) {
 			g := newFixture(t, d, "bound-registration-off")
-			iss := newTrustedIssuer(t, d, g.tenant, r.idp, "aud-registration-off")
-			mapSubject(t, d, g.tenant, iss, false, "w", g.sa)
+			iss := newTenantIssuer(t, d, g.tenant, r.idp, "aud-registration-off")
+			mapSubject(t, d, g.tenant, iss, "w", g.sa)
 			if _, err := r.auth.Authenticate(ctx(t), r.token(t, "ES256", "w", "aud-registration-off")); err != nil {
 				t.Fatal(err)
 			}
-			g.exec(t, "UPDATE pandokos.trusted_issuer SET enabled = false WHERE id = $1::uuid", iss)
+			g.exec(t, "UPDATE pandokos.organization_issuer SET enabled = false WHERE id = $1::uuid", iss)
 			_, err := r.auth.Authenticate(ctx(t), r.token(t, "ES256", "w", "aud-registration-off"))
 			fl := failed(t, "disabled", err, "issuer_disabled")
 			if fl.IssuerID != iss {
 				t.Errorf("failure %+v", fl)
 			}
-			g.exec(t, "UPDATE pandokos.trusted_issuer SET enabled = true WHERE id = $1::uuid", iss)
+			g.exec(t, "UPDATE pandokos.organization_issuer SET enabled = true WHERE id = $1::uuid", iss)
 			if _, err := r.auth.Authenticate(ctx(t), r.token(t, "ES256", "w", "aud-registration-off")); err != nil {
 				t.Errorf("enabled again: %v", err)
 			}
@@ -123,8 +123,8 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 
 		t.Run("a suspended tenant gives a principal that carries the state", func(t *testing.T) {
 			g := newFixture(t, d, "bound-suspended")
-			iss := newTrustedIssuer(t, d, g.tenant, r.idp, "aud-suspended")
-			mapSubject(t, d, g.tenant, iss, false, "w", g.sa)
+			iss := newTenantIssuer(t, d, g.tenant, r.idp, "aud-suspended")
+			mapSubject(t, d, g.tenant, iss, "w", g.sa)
 			g.exec(t, "UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid", g.tenant.String())
 			p, err := r.auth.Authenticate(ctx(t), r.token(t, "ES256", "w", "aud-suspended"))
 			if err != nil || p.TenantState != tenant.StateSuspended {
@@ -138,10 +138,10 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 		t.Run("a mapping is the registration's own: the same subject of another registration is another service account", func(t *testing.T) {
 			g := newFixture(t, d, "bound-two")
 			sa2 := newServiceAccount(t, d, g.tenant, "second", "inference")
-			issA := newTrustedIssuer(t, d, g.tenant, r.idp, "aud-two-a")
-			issB := newTrustedIssuer(t, d, g.tenant, r.idp, "aud-two-b")
-			mapSubject(t, d, g.tenant, issA, false, "same", g.sa)
-			mapSubject(t, d, g.tenant, issB, false, "same", sa2)
+			issA := newTenantIssuer(t, d, g.tenant, r.idp, "aud-two-a")
+			issB := newTenantIssuer(t, d, g.tenant, r.idp, "aud-two-b")
+			mapSubject(t, d, g.tenant, issA, "same", g.sa)
+			mapSubject(t, d, g.tenant, issB, "same", sa2)
 			pa, err := r.auth.Authenticate(ctx(t), r.token(t, "ES256", "same", "aud-two-a"))
 			pb, errB := r.auth.Authenticate(ctx(t), r.token(t, "ES256", "same", "aud-two-b"))
 			if err != nil || errB != nil || pa.ID != g.sa || pb.ID != sa2 || pa.IssuerID != issA || pb.IssuerID != issB {
@@ -149,11 +149,28 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 			}
 		})
 
+		t.Run("a mapping never reaches a tenant of another organization", func(t *testing.T) {
+			mine, theirs := newFixture(t, d, "bound-mine"), newFixture(t, d, "bound-theirs")
+			iss := newTenantIssuer(t, d, mine.tenant, r.idp, "aud-mine")
+			// The database refuses the mapping of an issuer of one organization onto a tenant of another.
+			if _, err := d.Super(t).Exec(ctx(t), `INSERT INTO pandokos.identity_mapping (organization_id, issuer_id, subject, tenant_id, service_account_id)
+				VALUES ($1::uuid, $2::uuid, 'w', $3::uuid, $4::uuid)`, d.OrganizationOf(t, mine.tenant).String(), iss, theirs.tenant.String(), theirs.sa); err == nil {
+				t.Error("a mapping onto a tenant of another organization was written")
+			}
+			// And a token of that issuer whose subject the other organization maps is refused.
+			mapSubject(t, d, theirs.tenant, newTenantIssuer(t, d, theirs.tenant, r.idp, "aud-theirs"), "w", theirs.sa)
+			_, err := r.auth.Authenticate(ctx(t), r.token(t, "ES256", "w", "aud-mine"))
+			fl := failed(t, "the token of another organization's issuer", err, "subject_not_mapped")
+			if fl.Detail().TenantID != "" || fl.IssuerID != iss {
+				t.Errorf("failure %+v", fl.Detail())
+			}
+		})
+
 		t.Run("a token with a registration's required claims and subject claim", func(t *testing.T) {
 			g := newFixture(t, d, "bound-claims")
-			iss := newTrustedIssuer(t, d, g.tenant, r.idp, "aud-claims")
-			g.exec(t, `UPDATE pandokos.trusted_issuer SET subject_claim = 'azp', required_claims = '{"tier":"gold"}' WHERE id = $1::uuid`, iss)
-			mapSubject(t, d, g.tenant, iss, false, "client-7", g.sa)
+			iss := newTenantIssuer(t, d, g.tenant, r.idp, "aud-claims")
+			g.exec(t, `UPDATE pandokos.organization_issuer SET subject_claim = 'azp', required_claims = '{"tier":"gold"}' WHERE id = $1::uuid`, iss)
+			mapSubject(t, d, g.tenant, iss, "client-7", g.sa)
 			good := r.idp.StandardAt(r.clk.now(), "ignored", "aud-claims", 10*time.Minute).With("azp", "client-7").With("tier", "gold")
 			p, err := r.auth.Authenticate(ctx(t), r.idp.Sign("ES256", good))
 			if err != nil || p.Subject != "client-7" {
@@ -168,9 +185,9 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 			// and a token that was altered is verified again anyway.
 			w := newTokenRig(t, d, time.Minute)
 			g := newFixture(t, d, "bound-altered")
-			iss := newTrustedIssuer(t, d, g.tenant, w.idp, "aud-altered")
-			mapSubject(t, d, g.tenant, iss, false, "w", g.sa)
-			mapSubject(t, d, g.tenant, iss, false, "admin", newServiceAccount(t, d, g.tenant, "admin-bot", "tenant-admin"))
+			iss := newTenantIssuer(t, d, g.tenant, w.idp, "aud-altered")
+			mapSubject(t, d, g.tenant, iss, "w", g.sa)
+			mapSubject(t, d, g.tenant, iss, "admin", newServiceAccount(t, d, g.tenant, "admin-bot", "tenant-admin"))
 			tok := w.token(t, "ES256", "w", "aud-altered")
 			for i := 0; i < 3; i++ {
 				if _, err := w.auth.Authenticate(ctx(t), tok); err != nil {
@@ -214,130 +231,81 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 	})
 }
 
-// TestTokenPrincipalPlatform is T-581: a platform-level registration finds the tenant of a token in
-// the claim it names, through the list of the registration and by the listed value only.
+// TestTokenPrincipalPlatform is T-581: an issuer of the platform maps an identity onto a service account of the
+// platform and onto nothing else. A claim that names a tenant is not read: with it or without it the token is the
+// account of its subject, or, when the subject has no mapping, is refused like any unmapped subject.
 func TestTokenPrincipalPlatform(t *testing.T) {
 	t.Parallel()
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
 		r := newTokenRig(t, d, 0)
-		a, b, c := newFixture(t, d, "plat-a"), newFixture(t, d, "plat-b"), newFixture(t, d, "plat-outside")
+		admin := adminTokenAuth(t, d, r.idp, r.clk, authn.KindToken)
+		f := newFixture(t, d, "plat-a")
 		const aud = "pandokos-shared"
-		issuerID := newPlatformIssuer(t, d, r.idp, aud, "org", map[tenant.ID]string{a.tenant: "org-a", b.tenant: "org-b"})
-		mapA := mapSubject(t, d, a.tenant, issuerID, true, "svc", a.sa)
-		mapB := mapSubject(t, d, b.tenant, issuerID, true, "svc", b.sa)
-		mapSubject(t, d, c.tenant, issuerID, true, "svc", c.sa) // a mapping of a tenant that is not in the list: inert
-		withClaim := func(v any) string {
-			return r.idp.Sign("ES256", r.idp.StandardAt(r.clk.now(), "svc", aud, 10*time.Minute).With("org", v))
+		issuerID := newPlatformIssuer(t, d, r.idp, aud)
+		account := d.SeedPlatformServiceAccount(t, "plat-ops", "platform-auditor")
+		mapping := mapPlatformSubject(t, d, issuerID, "svc", account)
+		// The same subject is mapped onto a tenant's account by an issuer of the tenant's organization: the token of
+		// the platform issuer has nothing to do with it.
+		mapSubject(t, d, f.tenant, newTenantIssuer(t, d, f.tenant, r.idp, "aud-plat-tenant"), "svc", f.sa)
+		mapSubject(t, d, f.tenant, newTenantIssuer(t, d, f.tenant, r.idp, "aud-plat-only-tenant"), "tenant-only", f.sa)
+		tok := func(sub string, claim any) string {
+			c := r.idp.StandardAt(r.clk.now(), sub, aud, 10*time.Minute)
+			if claim != nil {
+				c = c.With("org", claim).With("tenant_id", f.tenant.String())
+			}
+			return r.idp.Sign("ES256", c)
 		}
 
-		t.Run("each tenant's claim value acts for that tenant", func(t *testing.T) {
-			pa, err := r.auth.Authenticate(ctx(t), withClaim("org-a"))
-			if err != nil || pa.TenantID != a.tenant || pa.ID != a.sa || pa.KeyID != mapA || pa.IssuerID != issuerID || pa.Subject != "svc" || pa.TenantName != "plat-a" {
-				t.Errorf("A: %+v %v", pa, err)
-			}
-			pb, err := r.auth.Authenticate(ctx(t), withClaim("org-b"))
-			if err != nil || pb.TenantID != b.tenant || pb.ID != b.sa || pb.KeyID != mapB {
-				t.Errorf("B: %+v %v", pb, err)
-			}
-			if pa.Scopes != nil || pa.Models != nil || pa.CredentialID != "" {
-				t.Errorf("a token principal has no scopes, models or pin: %+v", pa)
-			}
-		})
-
-		t.Run("a value that does not designate a listed tenant is refused", func(t *testing.T) {
-			for name, v := range map[string]string{
-				"the ID of an existing tenant that is not in the list": c.tenant.String(),
-				"an unknown value": "org-unknown",
-				"the tenant's name instead of the listed value": "plat-a",
-				"the tenant's ID instead of the listed value":   a.tenant.String(),
-				"the listed value in another case":              "ORG-A",
-				"the listed value with a space":                 "org-a ",
-				"the listed value of another registration":      "org",
-			} {
-				_, err := r.auth.Authenticate(ctx(t), withClaim(v))
-				fl := failed(t, name, err, "tenant_not_listed")
-				d := fl.Detail()
-				if d.TenantID != "" || d.IssuerScope != "platform" || d.IssuerID != issuerID || d.Subject != "svc" {
-					t.Errorf("%s: detail %+v (the tenant is not known: none is named)", name, d)
+		t.Run("a mapped subject is the account of the platform, whatever tenant a claim names", func(t *testing.T) {
+			for name, claim := range map[string]any{"no claim": nil, "the tenant's name": "plat-a", "the tenant's ID": f.tenant.String(), "an unknown value": "org-unknown", "a number": 7} {
+				p, err := admin.Authenticate(ctx(t), tok("svc", claim))
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if p.Kind != authz.KindPlatform || p.ID != account || p.KeyID != mapping || p.IssuerID != issuerID || p.Subject != "svc" || !p.TenantID.IsZero() || p.TenantName != "" {
+					t.Errorf("%s: principal %+v", name, p)
 				}
 			}
 		})
 
-		t.Run("an empty, numeric or array claim, or none, is refused", func(t *testing.T) {
-			for name, v := range map[string]any{"empty": "", "a number": 7, "an array": []string{"org-a"}, "an object": map[string]any{"id": "org-a"}, "null": nil, "a boolean": true} {
-				_, err := r.auth.Authenticate(ctx(t), withClaim(v))
-				_ = failed(t, name, err, "tenant_claim_missing")
-			}
-			tok := r.idp.Sign("ES256", r.idp.StandardAt(r.clk.now(), "svc", aud, 10*time.Minute))
-			_, err := r.auth.Authenticate(ctx(t), tok)
-			_ = failed(t, "a missing claim", err, "tenant_claim_missing")
-		})
-
-		t.Run("a tenant in the list without a mapping of the subject is refused", func(t *testing.T) {
-			e := newFixture(t, d, "plat-nomap")
-			exec(t, d, `INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value) VALUES ($1::uuid, $2::uuid, 'org-e')`, issuerID, e.tenant.String())
-			_, err := r.auth.Authenticate(ctx(t), withClaim("org-e"))
-			fl := failed(t, "no mapping", err, "subject_not_mapped")
-			if fl.Detail().TenantID != e.tenant.String() || fl.Subject != "svc" || fl.IssuerScope != "platform" {
-				t.Errorf("failure %+v", fl)
-			}
-		})
-
-		t.Run("a mapping of a tenant that is not in the list is inert", func(t *testing.T) {
-			// C maps the subject but is not listed: no claim value reaches it.
-			for _, v := range []string{c.tenant.String(), "plat-outside", "org-c", ""} {
-				p, err := r.auth.Authenticate(ctx(t), withClaim(v))
-				if err == nil {
-					t.Errorf("claim %q acted for %+v", v, p)
+		t.Run("a token that names a tenant and has no mapping is refused as any unmapped subject", func(t *testing.T) {
+			for _, sub := range []string{"stranger", "tenant-only"} {
+				for _, claim := range []any{nil, "plat-a", f.tenant.String()} {
+					_, err := admin.Authenticate(ctx(t), tok(sub, claim))
+					fl := failed(t, sub, err, "subject_not_mapped")
+					if det := fl.Detail(); det.TenantID != "" || det.IssuerScope != "platform" || det.IssuerID != issuerID || det.Subject != sub {
+						t.Errorf("%s: detail %+v", sub, det)
+					}
 				}
 			}
 		})
 
-		t.Run("nothing but the claim selects the tenant", func(t *testing.T) {
-			// Other claims that name a tenant, and a subject mapped only in the other tenant.
-			tok := r.idp.Sign("ES256", r.idp.StandardAt(r.clk.now(), "svc", aud, 10*time.Minute).With("org", "org-a").
-				With("tenant", b.tenant.String()).With("tenant_id", b.tenant.String()).With("tid", "org-b").With("org_id", "org-b"))
-			p, err := r.auth.Authenticate(ctx(t), tok)
-			if err != nil || p.TenantID != a.tenant {
-				t.Errorf("a token that names B in other claims: %+v %v", p, err)
+		t.Run("the inference listener refuses every token of a platform issuer", func(t *testing.T) {
+			for _, sub := range []string{"svc", "stranger", "tenant-only"} {
+				for _, claim := range []any{nil, "plat-a", f.tenant.String()} {
+					_, err := r.auth.Authenticate(ctx(t), tok(sub, claim))
+					fl := failed(t, sub, err, "account_not_for_inference")
+					if fl.Detail().TenantID != "" {
+						t.Errorf("%s: detail %+v", sub, fl.Detail())
+					}
+				}
 			}
-			onlyB := mapSubject(t, d, b.tenant, issuerID, true, "only-b", b.sa)
-			_ = onlyB
-			tok = r.idp.Sign("ES256", r.idp.StandardAt(r.clk.now(), "only-b", aud, 10*time.Minute).With("org", "org-a"))
-			_, err = r.auth.Authenticate(ctx(t), tok)
-			_ = failed(t, "a subject that is mapped in B only, with A's value", err, "subject_not_mapped")
 		})
 
-		t.Run("a disabled registration, a tenant removed from the list", func(t *testing.T) {
-			g := newFixture(t, d, "plat-lifecycle")
-			other := newFixture(t, d, "plat-lifecycle-other")
-			iss := newPlatformIssuer(t, d, r.idp, "aud-lifecycle", "org", map[tenant.ID]string{g.tenant: "org-g", other.tenant: "org-other"})
-			mapSubject(t, d, g.tenant, iss, true, "svc", g.sa)
-			tok := r.idp.Sign("ES256", r.idp.StandardAt(r.clk.now(), "svc", "aud-lifecycle", 10*time.Minute).With("org", "org-g"))
-			if _, err := r.auth.Authenticate(ctx(t), tok); err != nil {
-				t.Fatal(err)
-			}
-			exec(t, d, "UPDATE pandokos.platform_issuer SET enabled = false WHERE id = $1::uuid", iss)
-			_, err := r.auth.Authenticate(ctx(t), tok)
+		t.Run("a disabled registration, a deleted mapping", func(t *testing.T) {
+			admin.Flush()
+			exec(t, d, "UPDATE pandokos.platform_issuer SET enabled = false WHERE id = $1::uuid", issuerID)
+			_, err := admin.Authenticate(ctx(t), tok("svc", nil))
 			_ = failed(t, "a disabled platform-level registration", err, "issuer_disabled")
-			exec(t, d, "UPDATE pandokos.platform_issuer SET enabled = true WHERE id = $1::uuid", iss)
-			if _, err := r.auth.Authenticate(ctx(t), tok); err != nil {
+			exec(t, d, "UPDATE pandokos.platform_issuer SET enabled = true WHERE id = $1::uuid", issuerID)
+			admin.Flush()
+			if _, err := admin.Authenticate(ctx(t), tok("svc", nil)); err != nil {
 				t.Fatal(err)
 			}
-			exec(t, d, "DELETE FROM pandokos.platform_issuer_tenant WHERE issuer_id = $1::uuid AND tenant_id = $2::uuid", iss, g.tenant.String())
-			_, err = r.auth.Authenticate(ctx(t), tok)
-			_ = failed(t, "a tenant removed from the list", err, "tenant_not_listed")
-			// The mapping stays and is inert; adding the tenant again revives it.
-			exec(t, d, `INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value) VALUES ($1::uuid, $2::uuid, 'org-g')`, iss, g.tenant.String())
-			if _, err := r.auth.Authenticate(ctx(t), tok); err != nil {
-				t.Errorf("a tenant added to the list again: %v", err)
-			}
-			// A suspended tenant gives a principal with that state.
-			exec(t, d, "UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid", g.tenant.String())
-			p, err := r.auth.Authenticate(ctx(t), tok)
-			if err != nil || p.TenantState != tenant.StateSuspended {
-				t.Errorf("a suspended tenant: %+v %v", p, err)
-			}
+			exec(t, d, "DELETE FROM pandokos.platform_subject_mapping WHERE id = $1::uuid", mapping)
+			admin.Flush()
+			_, err = admin.Authenticate(ctx(t), tok("svc", "plat-a"))
+			_ = failed(t, "a deleted mapping", err, "subject_not_mapped")
 		})
 	})
 }
@@ -349,10 +317,10 @@ func TestIssuerSelection(t *testing.T) {
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
 		r := newTokenRig(t, d, 30*time.Second)
 		a, b := newFixture(t, d, "sel-a"), newFixture(t, d, "sel-b")
-		issA := newTrustedIssuer(t, d, a.tenant, r.idp, "pandokos-sel-a")
-		issB := newTrustedIssuer(t, d, b.tenant, r.idp, "pandokos-sel-b")
-		mapSubject(t, d, a.tenant, issA, false, "w", a.sa)
-		mapSubject(t, d, b.tenant, issB, false, "w", b.sa)
+		issA := newTenantIssuer(t, d, a.tenant, r.idp, "pandokos-sel-a")
+		issB := newTenantIssuer(t, d, b.tenant, r.idp, "pandokos-sel-b")
+		mapSubject(t, d, a.tenant, issA, "w", a.sa)
+		mapSubject(t, d, b.tenant, issB, "w", b.sa)
 
 		t.Run("each token reaches its own tenant only", func(t *testing.T) {
 			pa, err := r.auth.Authenticate(ctx(t), r.token(t, "ES256", "w", "pandokos-sel-a"))
@@ -364,7 +332,7 @@ func TestIssuerSelection(t *testing.T) {
 				t.Errorf("B: %+v %v", pb, err)
 			}
 			// A token for A's audience with a subject that only B maps is refused: A's session finds nothing.
-			mapSubject(t, d, b.tenant, issB, false, "only-b", b.sa)
+			mapSubject(t, d, b.tenant, issB, "only-b", b.sa)
 			_, err = r.auth.Authenticate(ctx(t), r.token(t, "ES256", "only-b", "pandokos-sel-a"))
 			_ = failed(t, "B's subject under A's audience", err, "subject_not_mapped")
 		})
@@ -381,7 +349,7 @@ func TestIssuerSelection(t *testing.T) {
 				t.Errorf("one known audience among unknown ones: %+v %v", p, err)
 			}
 			// Across the two kinds: a platform-level registration and a tenant-bound one of the same issuer.
-			newPlatformIssuer(t, d, r.idp, "pandokos-sel-platform", "org", map[tenant.ID]string{a.tenant: "org-a"})
+			newPlatformIssuer(t, d, r.idp, "pandokos-sel-platform")
 			_, err = r.auth.Authenticate(ctx(t), r.token(t, "ES256", "w", []string{"pandokos-sel-a", "pandokos-sel-platform"}))
 			_ = failed(t, "a tenant-bound and a platform-level audience", err, "ambiguous_audience")
 		})
@@ -396,8 +364,8 @@ func TestIssuerSelection(t *testing.T) {
 				t.Errorf("an unknown issuer names %+v", d)
 			}
 			// The pair is registered now, without a notification reaching this authenticator.
-			iss := newTrustedIssuer(t, d, g.tenant, u.idp, "pandokos-sel-late")
-			mapSubject(t, d, g.tenant, iss, false, "w", g.sa)
+			iss := newTenantIssuer(t, d, g.tenant, u.idp, "pandokos-sel-late")
+			mapSubject(t, d, g.tenant, iss, "w", g.sa)
 			u.clk.advance(4*time.Second + 900*time.Millisecond)
 			_, err = u.auth.Authenticate(ctx(t), tok())
 			_ = failed(t, "within the five seconds", err, "unknown_issuer")
@@ -508,17 +476,17 @@ func TestTokenCacheInvalidation(t *testing.T) {
 	// A tenant with a registration, mappings and service accounts for each case.
 	f := newFixture(t, d, "inval")
 	mk := func(aud, sub string, roles ...string) (iss, sa, mapping, tok string) {
-		iss = newTrustedIssuer(t, d, f.tenant, r.idp, aud)
+		iss = newTenantIssuer(t, d, f.tenant, r.idp, aud)
 		sa = newServiceAccount(t, d, f.tenant, "sa-"+aud, roles...)
-		mapping = mapSubject(t, d, f.tenant, iss, false, sub, sa)
+		mapping = mapSubject(t, d, f.tenant, iss, sub, sa)
 		return iss, sa, mapping, r.token(t, "ES256", sub, aud)
 	}
 
 	t.Run("a mapping that is deleted", func(t *testing.T) {
 		_, _, mapping, tok := mk("aud-del-mapping", "w", "inference")
 		mustWork(t, "warm", tok)
-		got := payloadsOf(t, func() { exec(t, d, "DELETE FROM pandokos.subject_mapping WHERE id = $1::uuid", mapping) })
-		if !contains(got, "tenant:"+f.tenant.String()) {
+		got := payloadsOf(t, func() { exec(t, d, "DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid", mapping) })
+		if !contains(got, "issuers") {
 			t.Errorf("the notifications of a deleted mapping: %v", got)
 		}
 		refusedWith(t, "the deleted mapping to be refused", tok, "subject_not_mapped")
@@ -526,12 +494,12 @@ func TestTokenCacheInvalidation(t *testing.T) {
 	t.Run("a registration that is disabled", func(t *testing.T) {
 		iss, _, _, tok := mk("aud-disable", "w", "inference")
 		mustWork(t, "warm", tok)
-		got := payloadsOf(t, func() { exec(t, d, "UPDATE pandokos.trusted_issuer SET enabled = false WHERE id = $1::uuid", iss) })
-		if !contains(got, "tenant:"+f.tenant.String()) {
+		got := payloadsOf(t, func() { exec(t, d, "UPDATE pandokos.organization_issuer SET enabled = false WHERE id = $1::uuid", iss) })
+		if !contains(got, "issuers") {
 			t.Errorf("the notifications of a disabled registration: %v", got)
 		}
 		refusedWith(t, "the disabled registration to be refused", tok, "issuer_disabled")
-		exec(t, d, "UPDATE pandokos.trusted_issuer SET enabled = true WHERE id = $1::uuid", iss)
+		exec(t, d, "UPDATE pandokos.organization_issuer SET enabled = true WHERE id = $1::uuid", iss)
 		testutil.Eventually(t, 2*time.Second, "the enabled registration to work", func() bool {
 			_, err := r.auth.Authenticate(ctx(t), tok)
 			return err == nil
@@ -540,7 +508,7 @@ func TestTokenCacheInvalidation(t *testing.T) {
 	t.Run("a registration whose audience changes", func(t *testing.T) {
 		iss, _, _, tok := mk("aud-change", "w", "inference")
 		mustWork(t, "warm", tok)
-		exec(t, d, "UPDATE pandokos.trusted_issuer SET audience = 'aud-changed' WHERE id = $1::uuid", iss)
+		exec(t, d, "UPDATE pandokos.organization_issuer SET audience = 'aud-changed' WHERE id = $1::uuid", iss)
 		refusedWith(t, "the old audience to be refused", tok, "unknown_issuer")
 		mustWork(t, "the new audience", r.token(t, "ES256", "w", "aud-changed"))
 	})
@@ -564,8 +532,8 @@ func TestTokenCacheInvalidation(t *testing.T) {
 	})
 	t.Run("a tenant that is suspended", func(t *testing.T) {
 		g := newFixture(t, d, "inval-suspend")
-		iss := newTrustedIssuer(t, d, g.tenant, r.idp, "aud-suspend")
-		mapSubject(t, d, g.tenant, iss, false, "w", g.sa)
+		iss := newTenantIssuer(t, d, g.tenant, r.idp, "aud-suspend")
+		mapSubject(t, d, g.tenant, iss, "w", g.sa)
 		tok := r.token(t, "ES256", "w", "aud-suspend")
 		mustWork(t, "warm", tok)
 		exec(t, d, "UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid", g.tenant.String())
@@ -575,35 +543,19 @@ func TestTokenCacheInvalidation(t *testing.T) {
 		})
 	})
 
-	t.Run("a tenant that leaves a platform-level list", func(t *testing.T) {
-		g := newFixture(t, d, "inval-platform")
-		other := newFixture(t, d, "inval-platform-other")
-		iss := newPlatformIssuer(t, d, r.idp, "aud-platform-list", "org", map[tenant.ID]string{g.tenant: "org-g", other.tenant: "org-other"})
-		mapSubject(t, d, g.tenant, iss, true, "svc", g.sa)
-		tok := r.idp.Sign("ES256", r.idp.StandardAt(r.clk.now(), "svc", "aud-platform-list", 10*time.Minute).With("org", "org-g"))
-		mustWork(t, "warm", tok)
-		got := payloadsOf(t, func() {
-			exec(t, d, "DELETE FROM pandokos.platform_issuer_tenant WHERE issuer_id = $1::uuid AND tenant_id = $2::uuid", iss, g.tenant.String())
-		})
-		if !contains(got, "issuers") {
-			t.Errorf("the notifications of a change of a platform-level list: %v", got)
-		}
-		refusedWith(t, "the removed tenant to be refused", tok, "tenant_not_listed")
-	})
-
 	t.Run("the payload issuers drops the entries of tokens", func(t *testing.T) {
 		// Without a listener's help: the payloads are applied by hand, and the database changes
 		// under the cache with the listener's effect undone by flushing first.
+		// The administration listener accepts the three: a platform account has no token anywhere else.
 		w := newTokenRig(t, d, time.Minute)
 		g := newFixture(t, d, "inval-issuers")
-		issT := newTrustedIssuer(t, d, g.tenant, w.idp, "aud-i-tenant")
-		saP := newServiceAccount(t, d, g.tenant, "platform-sa", "inference")
-		issP := newPlatformIssuer(t, d, w.idp, "aud-i-platform", "org", map[tenant.ID]string{g.tenant: "org-g"})
-		mT := mapSubject(t, d, g.tenant, issT, false, "w", g.sa)
-		mP := mapSubject(t, d, g.tenant, issP, true, "w", saP)
-		kv := w.auth // for readability
+		issT := newTenantIssuer(t, d, g.tenant, w.idp, "aud-i-tenant")
+		issP := newPlatformIssuer(t, d, w.idp, "aud-i-platform")
+		mT := mapSubject(t, d, g.tenant, issT, "w", g.sa)
+		mP := mapPlatformSubject(t, d, issP, "w", d.SeedPlatformServiceAccount(t, "inval-ops", "platform-auditor"))
+		kv := adminTokenAuth(t, d, w.idp, w.clk, authn.KindTenant, authn.KindToken)
 		tokT := w.token(t, "ES256", "w", "aud-i-tenant")
-		tokP := w.idp.Sign("ES256", w.idp.StandardAt(w.clk.now(), "w", "aud-i-platform", 10*time.Minute).With("org", "org-g"))
+		tokP := w.token(t, "ES256", "w", "aud-i-platform")
 		for _, tok := range []string{tokT, tokP} {
 			if _, err := kv.Authenticate(ctx(t), tok); err != nil {
 				t.Fatal(err)
@@ -615,7 +567,8 @@ func TestTokenCacheInvalidation(t *testing.T) {
 			t.Fatal(err)
 		}
 		// The database moves under the cache: both mappings and the key are gone.
-		exec(t, d, "DELETE FROM pandokos.subject_mapping WHERE id = ANY ($1::uuid[])", []string{mT, mP})
+		exec(t, d, "DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid", mT)
+		exec(t, d, "DELETE FROM pandokos.platform_subject_mapping WHERE id = $1::uuid", mP)
 		exec(t, d, "UPDATE pandokos.virtual_key SET revoked_at = now() WHERE service_account_id = $1::uuid", g.sa)
 		// Another tenant's payload drops nothing of this tenant.
 		kv.Invalidate("tenant:" + newFixture(t, d, "inval-other").tenant.String())
@@ -651,13 +604,13 @@ func TestTokenCacheInvalidation(t *testing.T) {
 	t.Run("a reset flushes", func(t *testing.T) {
 		w := newTokenRig(t, d, time.Minute)
 		g := newFixture(t, d, "inval-reset")
-		iss := newTrustedIssuer(t, d, g.tenant, w.idp, "aud-reset")
-		m := mapSubject(t, d, g.tenant, iss, false, "w", g.sa)
+		iss := newTenantIssuer(t, d, g.tenant, w.idp, "aud-reset")
+		m := mapSubject(t, d, g.tenant, iss, "w", g.sa)
 		tok := w.token(t, "ES256", "w", "aud-reset")
 		if _, err := w.auth.Authenticate(ctx(t), tok); err != nil {
 			t.Fatal(err)
 		}
-		exec(t, d, "DELETE FROM pandokos.subject_mapping WHERE id = $1::uuid", m)
+		exec(t, d, "DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid", m)
 		if _, err := w.auth.Authenticate(ctx(t), tok); err != nil {
 			t.Fatalf("the cached entry must still be accepted: %v", err)
 		}
@@ -669,13 +622,13 @@ func TestTokenCacheInvalidation(t *testing.T) {
 	t.Run("without notifications the lifetime bounds it", func(t *testing.T) {
 		w := newTokenRig(t, d, time.Minute)
 		g := newFixture(t, d, "inval-lifetime")
-		iss := newTrustedIssuer(t, d, g.tenant, w.idp, "aud-lifetime")
-		m := mapSubject(t, d, g.tenant, iss, false, "w", g.sa)
+		iss := newTenantIssuer(t, d, g.tenant, w.idp, "aud-lifetime")
+		m := mapSubject(t, d, g.tenant, iss, "w", g.sa)
 		fresh := func() string { return w.token(t, "ES256", "w", "aud-lifetime") }
 		if _, err := w.auth.Authenticate(ctx(t), fresh()); err != nil {
 			t.Fatal(err)
 		}
-		exec(t, d, "DELETE FROM pandokos.subject_mapping WHERE id = $1::uuid", m)
+		exec(t, d, "DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid", m)
 		w.clk.advance(time.Minute - time.Second)
 		if _, err := w.auth.Authenticate(ctx(t), fresh()); err != nil {
 			t.Fatalf("one second before the lifetime ends: %v", err)
@@ -685,7 +638,7 @@ func TestTokenCacheInvalidation(t *testing.T) {
 		_ = failed(t, "at the end of the lifetime", err, "subject_not_mapped")
 		// Use does not extend the lifetime; a negative entry lives five seconds.
 		w.clk.advance(5 * time.Second)
-		exec(t, d, "INSERT INTO pandokos.subject_mapping (tenant_id, trusted_issuer_id, subject, service_account_id) VALUES ($1::uuid, $2::uuid, 'w', $3::uuid)", g.tenant.String(), iss, g.sa)
+		mapSubject(t, d, g.tenant, iss, "w", g.sa)
 		if _, err := w.auth.Authenticate(ctx(t), fresh()); err != nil {
 			t.Errorf("five seconds after a refusal for an unmapped subject: %v", err)
 		}

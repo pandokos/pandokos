@@ -230,9 +230,6 @@ func (s *server) CreateOrganizationUser(ctx context.Context, in adminapi.CreateO
 	if err := checkOrganizationRoles(b.Roles); err != nil {
 		return nil, err
 	}
-	if err := s.requireUpgradeComplete(ctx); err != nil {
-		return nil, err
-	}
 	p := PrincipalOf(ctx)
 	g, err := s.accounts.Generate(ctx) // hashed before the transaction
 	if err != nil {
@@ -573,18 +570,4 @@ func coversAll(held, need []string) bool {
 		}
 	}
 	return true
-}
-
-// requireUpgradeComplete refuses with upgrade_pending until the upgrade is complete. An organization user is an
-// app_user without tenant: an instance of v0.4.1 reads it as a platform-managed user, accepts its session and could
-// give it platform roles, so none is made while an instance of v0.4 may still run.
-func (s *server) requireUpgradeComplete(ctx context.Context) error {
-	complete, err := s.db.IdentityComplete(ctx)
-	if err != nil {
-		return err
-	}
-	if !complete {
-		return errUpgradePending
-	}
-	return nil
 }

@@ -12,26 +12,13 @@ import (
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
-// seedPlatformMapping inserts a mapping of v0.4 onto a platform issuer, as superuser, and returns its ID: the
-// platform issuers of v0.4 have no operation that creates one.
-func seedPlatformMapping(t *testing.T, w *lw, tenantID, issuerID, serviceAccountID, subject string) string {
-	t.Helper()
-	var id string
-	if err := w.api.Super(t).QueryRow(ctx(t), `INSERT INTO pandokos.subject_mapping (tenant_id, platform_issuer_id, subject, service_account_id)
-		VALUES ($1::uuid, $2::uuid, $3, $4::uuid) RETURNING id::text`, tenantID, issuerID, subject, serviceAccountID).Scan(&id); err != nil {
-		t.Fatal(err)
-	}
-	return id
-}
-
 // TestSubjectDeletionDeletesRules is T-714, the exit condition of the sprint: revoking a key,
-// deleting a mapping or a platform issuer deletes the rules of the subject in the
+// deleting a mapping deletes the rules of the subject in the
 // transaction of the operation, each with its own limit.delete row, which names the actor, the
 // request, the cause and every field of the rule.
 func TestSubjectDeletionDeletesRules(t *testing.T) {
 	w := newLW(t)
 	api := w.api
-	platID := api.PlatformKey()[4:21]
 	actor := *me(t, api, w.ka)
 	seen := seenIDs(t, api)
 	rid := func(r *apitest.Response) string { return r.Header.Get("X-Pandokos-Request-Id") }
@@ -213,73 +200,6 @@ func TestSubjectDeletionDeletesRules(t *testing.T) {
 		}
 	})
 
-	t.Run("deleting a platform issuer deletes the rules of its mappings in every tenant", func(t *testing.T) {
-		pi := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "POST", "/v1/platform-issuers", uniqueIssuer(map[string]any{"tenant_claim": "org"})), 201)
-		for _, tn := range []string{w.a.ID, w.b.ID} {
-			api.SeedPlatformIssuerTenant(t, pi.ID, tn)
-		}
-		mk := func(tn, key, sa, subject string) (adminapi.SubjectMapping, adminapi.LimitRule) {
-			m := adminapi.SubjectMapping{ID: seedPlatformMapping(t, w, tn, pi.ID, sa, subject)}
-			return m, rule("/v1/tenants/"+tn+"/limits", key, scoped("key", m.ID, "requests_per_month", 77))
-		}
-		mA, rA := mk(w.a.ID, w.ka, w.saA.ID, "plat-a")
-		mB, rB := mk(w.b.ID, w.kb, w.saB.ID, "plat-b")
-		// The same rule on a mapping of a tenant-bound issuer, deleted by its own operation: the details must agree.
-		ti := apitest.NewOrganizationIssuer(t, api.TenantsOrganization(t), apitest.IssuerOptions{})
-		mT := apitest.NewSubjectMapping(t, w.a.ID, ti, "tenant-bound", w.saA.ID)
-		rT := rule(w.baseA, w.ka, scoped("key", mT.ID, "requests_per_month", 77))
-		newRows(t, api, seen)
-
-		respT := w.do(t, w.ka, "DELETE", "/v1/tenants/"+w.a.ID+"/subject-mappings/"+mT.ID, nil)
-		if respT.Status != 200 {
-			t.Fatalf("delete of the mapping: %d", respT.Status)
-		}
-		viaHandler := deletes(newRows(t, api, seen), rT.ID)
-		if len(viaHandler) != 1 {
-			t.Fatalf("%d rows by the handler", len(viaHandler))
-		}
-
-		resp := w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+pi.ID, nil)
-		if resp.Status != 200 {
-			t.Fatalf("delete: %d\n%s", resp.Status, resp.Body)
-		}
-		rows := newRows(t, api, seen)
-		for _, c := range []struct {
-			tenant string
-			rule   adminapi.LimitRule
-			m      adminapi.SubjectMapping
-		}{{w.a.ID, rA, mA}, {w.b.ID, rB, mB}} {
-			d := deletes(rows, c.rule.ID)
-			if exists(c.rule.ID) || len(d) != 1 {
-				t.Fatalf("tenant %s: the rule exists %v, %d rows", c.tenant, exists(c.rule.ID), len(d))
-			}
-			r := d[0]
-			if r.Log != "tenant" || r.TenantID != c.tenant || r.ActorType != "platform" || r.ActorID != platID || r.ActorName != "apitest" || r.KeyID != platID || r.RequestID != rid(resp) || r.Outcome != "success" {
-				t.Errorf("tenant %s: row %+v, want the platform actor, the key and the request", c.tenant, r)
-			}
-			fields(t, "deletePlatformIssuer", r, map[string]any{"cause": "platform_issuer_deleted", "cause_id": pi.ID, "subject_kind": "key", "subject_id": c.m.ID,
-				"metric": "requests_per_month", "limit": float64(77), "enforce": true, "provider": w.cat.Provider.Name, "model": w.cat.All.Name,
-				"provider_id": providerID, "model_id": w.cat.All.ID})
-			// Member by member, the detail is that of the handler's.
-			strip := func(m map[string]any) map[string]any {
-				out := map[string]any{}
-				for k, v := range m {
-					if k != "cause" && k != "cause_id" && k != "subject_id" {
-						out[k] = v
-					}
-				}
-				return out
-			}
-			if !reflect.DeepEqual(strip(r.Detail), strip(viaHandler[0].Detail)) {
-				t.Errorf("the detail written by the function differs from the handler's:\n function %v\n handler  %v", strip(r.Detail), strip(viaHandler[0].Detail))
-			}
-		}
-		op := opRow(t, rows, "platform_issuer.delete")
-		if op.Log != "platform" || op.Detail["limit_rules_deleted"] != float64(2) {
-			t.Errorf("the operation's own row: %+v", op)
-		}
-	})
-
 	t.Run("a disabled service account keeps its rules", func(t *testing.T) {
 		sa := decodeInto[adminapi.ServiceAccount](t, w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/service-accounts", map[string]any{"name": apitest.UniqueName("dis"), "roles": []string{"inference"}}), 201)
 		r := rule(w.baseA, w.ka, map[string]any{"metric": "requests_per_day", "limit": 3, "subject_kind": "service_account", "subject_id": sa.ID})
@@ -305,26 +225,21 @@ func TestSubjectDeletionDeletesRules(t *testing.T) {
 		defer gwadmin.SetAfterRuleDeletion(func() error { return errors.New("injected after the deletion of the rules") })()
 		ti := apitest.NewOrganizationIssuer(t, api.TenantsOrganization(t), apitest.IssuerOptions{})
 		m := apitest.NewSubjectMapping(t, w.a.ID, ti, "rollback", w.saA.ID)
-		pi := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "POST", "/v1/platform-issuers", uniqueIssuer(map[string]any{"tenant_claim": "org"})), 201)
-		api.SeedPlatformIssuerTenant(t, pi.ID, w.a.ID)
-		pm := adminapi.SubjectMapping{ID: seedPlatformMapping(t, w, w.a.ID, pi.ID, w.saA.ID, "rollback-p")}
 		key := newKey(t)
 		keyRule := rule(w.baseA, w.ka, scoped("key", key, "tokens_per_day", 10))
 		mRule := rule(w.baseA, w.ka, scoped("key", m.ID, "tokens_per_day", 10))
-		pRule := rule(w.baseA, w.ka, scoped("key", pm.ID, "tokens_per_day", 10))
 		newRows(t, api, seen)
 		before := api.SnapshotTenant(t, w.a.ID)
 
 		for name, resp := range map[string]*apitest.Response{
 			"revokeVirtualKey":     revoke(key, map[string]any{}),
 			"deleteSubjectMapping": w.do(t, w.ka, "DELETE", "/v1/tenants/"+w.a.ID+"/subject-mappings/"+m.ID, nil),
-			"deletePlatformIssuer": w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+pi.ID, nil),
 		} {
 			if resp.Status != 500 {
 				t.Errorf("%s: status %d, want 500 from the injected failure\n%s", name, resp.Status, resp.Body)
 			}
 		}
-		for name, id := range map[string]string{"the key's rule": keyRule.ID, "the mapping's rule": mRule.ID, "the platform mapping's rule": pRule.ID} {
+		for name, id := range map[string]string{"the key's rule": keyRule.ID, "the mapping's rule": mRule.ID} {
 			if !exists(id) {
 				t.Errorf("%s was deleted although the transaction failed", name)
 			}
@@ -337,9 +252,6 @@ func TestSubjectDeletionDeletesRules(t *testing.T) {
 		}
 		if r := w.do(t, w.ka, "GET", "/v1/tenants/"+w.a.ID+"/subject-mappings/"+m.ID, nil); r.Status != 200 {
 			t.Errorf("the mapping is gone: %d", r.Status)
-		}
-		if r := w.do(t, w.plat, "GET", "/v1/platform-issuers/"+pi.ID, nil); r.Status != 200 {
-			t.Errorf("the platform issuer is gone: %d", r.Status)
 		}
 	})
 

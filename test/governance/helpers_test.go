@@ -95,11 +95,10 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-// converted completes the upgrade and converts governance, as `pandokos upgrade complete` does, after which the writes of governance work.
+// converted completes the upgrade, as `pandokos upgrade complete` does.
 func (w *world) converted(t *testing.T) {
 	t.Helper()
 	w.api.DB.CompleteUpgrade(t)
-	w.api.DB.ConvertGovernance(t)
 }
 
 // hasAction reports whether a row of the log has the action and names the id.

@@ -817,22 +817,6 @@ func (q *Queries) LockUser(ctx context.Context, id string) (LockUserRow, error) 
 	return i, err
 }
 
-const lookupPlatformUser = `-- name: LookupPlatformUser :one
-SELECT COALESCE(pandokos.platform_user_lookup($1, $2)::text, '')::text AS user_id
-`
-
-type LookupPlatformUserParams struct {
-	UserID   *string
-	Username *string
-}
-
-func (q *Queries) LookupPlatformUser(ctx context.Context, arg LookupPlatformUserParams) (string, error) {
-	row := q.db.QueryRow(ctx, lookupPlatformUser, arg.UserID, arg.Username)
-	var user_id string
-	err := row.Scan(&user_id)
-	return user_id, err
-}
-
 const purgeOidcLogins = `-- name: PurgeOidcLogins :execrows
 DELETE FROM pandokos.oidc_login WHERE expires_at <= now()
 `
@@ -966,36 +950,6 @@ func (q *Queries) TakeOidcLogin(ctx context.Context, stateHash []byte) (*string,
 	var organization_id *string
 	err := row.Scan(&organization_id)
 	return organization_id, err
-}
-
-const tenantIDsByName = `-- name: TenantIDsByName :many
-SELECT t.name, t.id FROM pandokos.tenant t WHERE t.name = ANY ($1::text[])
-`
-
-type TenantIDsByNameRow struct {
-	Name string
-	ID   string
-}
-
-// Platform scope: the group rules of the identity provider name tenants.
-func (q *Queries) TenantIDsByName(ctx context.Context, names []string) ([]TenantIDsByNameRow, error) {
-	rows, err := q.db.Query(ctx, tenantIDsByName, names)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []TenantIDsByNameRow{}
-	for rows.Next() {
-		var i TenantIDsByNameRow
-		if err := rows.Scan(&i.Name, &i.ID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const updateUser = `-- name: UpdateUser :execrows

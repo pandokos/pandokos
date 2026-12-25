@@ -12,7 +12,6 @@ var governanceTables = map[string]string{
 	"organization_outbox_stream":  "kernel",
 	"organization_outbox_event":   "kernel",
 	"organization_event_webhook":  "kernel",
-	"governance_state":            "llm-gateway",
 	"model_organization_grant":    "llm-gateway",
 	"platform_organization_limit": "llm-gateway",
 	"organization_limit_setting":  "llm-gateway",
@@ -35,6 +34,9 @@ func TestGovernanceOwnership(t *testing.T) {
 			continue
 		}
 		for _, g := range reFunction.FindAllStringSubmatch(f.sql, -1) {
+			if sharedShrunk[g[1]] == f.version {
+				continue // a function of both owners since before, created again without what was removed (T-R193)
+			}
 			if strings.Contains(g[3], "io.pandokos.organization") {
 				t.Errorf("%s/%s: the function %s names the literal io.pandokos.organization", f.dir, f.name, g[1])
 			}

@@ -31,7 +31,7 @@ func inventoryText(parts []move.Part) string {
 	return b.String()
 }
 
-// sinceV04 is the fixture of v0.4 as the inventory of a tenant stands since sprint 13.4: the kept records of a deleted
+// sinceV04 is the fixture of v0.4 as the inventory of a tenant stands now: the rows of what v1.0.0 removes are gone, the kept records of a deleted
 // tenant travel (they are records), and the platform rows the gateway's tables point at are the organization's
 // dependencies, which are not in the tenant's inventory.
 func sinceV04(fixture string) string {
@@ -39,6 +39,10 @@ func sinceV04(fixture string) string {
 	for _, l := range strings.Split(strings.TrimSuffix(fixture, "\n"), "\n") {
 		switch l {
 		case "provider dependency", "provider_endpoint dependency", "model dependency":
+			continue
+		case "trusted_issuer record", "platform_issuer_tenant record", "subject_mapping record", "platform_issuer dependency",
+			"platform_limit_rule record", // the path of v0.4, removed in v1.0.0
+			"issuer_directory rebuilt":   // holds no row of a tenant since v1.0.0
 			continue
 		case "tenant_deletion excluded", "tenant_closed excluded":
 			l = strings.Replace(l, "excluded", "record", 1)
@@ -49,7 +53,7 @@ func sinceV04(fixture string) string {
 }
 
 // TestInventoryOfParts is the part of T-1394 that needs no database: the kernel's tables and the gateway's
-// part give the 57 of v0.4, as sinceV04 changes them, in the order of the fixture, whatever the order of the parts;
+// part give the tables of v0.4, as sinceV04 changes them, in the order of the fixture, whatever the order of the parts;
 // the probe's table comes after them; a table of a part is placed by its Order among the others.
 func TestInventoryOfParts(t *testing.T) {
 	t.Parallel()
@@ -82,7 +86,7 @@ func TestInventoryOfParts(t *testing.T) {
 	// A table with a small Order goes between kernel tables, wherever its part stands in the list.
 	early := move.Part{Owner: "early", Tables: []move.Table{{Name: "early_item", Class: pr.Tables[0].Class, Order: 15}}}
 	lines := strings.Split(strings.TrimSpace(inventoryText([]move.Part{gw, early})), "\n")
-	if len(lines) != 55 || !strings.HasPrefix(lines[1], "early_item ") {
+	if len(lines) != 49 || !strings.HasPrefix(lines[1], "early_item ") {
 		t.Fatalf("a table with Order 15 is not second: %q", lines[:3])
 	}
 }

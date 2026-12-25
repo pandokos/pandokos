@@ -3,6 +3,7 @@
 package kind
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -44,12 +45,16 @@ func TestChartSiloRelease(t *testing.T) {
 	s.c.secret(s.ns, "pandokos-kek-acme", map[string]string{"kek": kek})
 
 	values := s.values("split", inferenceValues)
+	var organization struct{ ID string }
+	if err := json.Unmarshal([]byte(s.cli(tn.OrgKey, "organization", "get", "-o", "json")), &organization); err != nil || organization.ID == "" {
+		t.Fatalf("the organization of the tenant: %v", err)
+	}
 	// ci/silo.yaml first: its secret names and addresses are placeholders, which the site's values replace;
 	// what is the silo's own comes from the flags below.
 	out, err := s.c.Helm("install", siloRelease, s.chart, "-n", s.ns, "-f", s.chart+"/ci/silo.yaml", "-f", values,
 		"--set", "config.database.name="+database,
 		"--set", "config.limits.store.valkey.key_prefix=silo-acme",
-		"--set", "config.tenancy.pinned_tenant="+tn.ID,
+		"--set", "config.tenancy.pinned_organization="+organization.ID,
 		"--set", "config.tenancy.cell_name=acme",
 		"--set", "kek.local.secret=pandokos-kek-acme",
 		"--set", "ingress.inference.enabled=false",

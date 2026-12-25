@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
@@ -64,8 +63,6 @@ type Options struct {
 	Pin tenant.Pin
 	// OnPinRefusal, when set, is called with the guard ("authn") each time the pin refuses a principal.
 	OnPinRefusal func(guard string)
-	// OnLegacyToken, when set, is called each time a token is served by the path of v0.4, with the tenant claim.
-	OnLegacyToken func()
 }
 
 // Authenticator turns a presented key into a principal.
@@ -81,10 +78,8 @@ type Authenticator struct {
 
 	pin          tenant.Pin
 	onPinRefusal func(guard string)
-	onLegacy     func()
 
-	attempts     *sync.Map // Attempt -> *atomic.Int64; a pointer, the Authenticator is copied by some callers
-	legacyTokens *atomic.Int64
+	attempts *sync.Map // Attempt -> *atomic.Int64; a pointer, the Authenticator is copied by some callers
 }
 
 // New validates o.
@@ -97,7 +92,7 @@ func New(o Options) (*Authenticator, error) {
 	case len(o.Kinds) == 0:
 		return nil, errors.New("authn: at least one kind is required")
 	}
-	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), legacyTokens: new(atomic.Int64), pin: o.Pin, onPinRefusal: o.OnPinRefusal, onLegacy: o.OnLegacyToken}
+	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), pin: o.Pin, onPinRefusal: o.OnPinRefusal}
 	if a.now == nil {
 		a.now = time.Now
 	}
@@ -220,7 +215,7 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 		acct queries.GetOrganizationAccountPrincipalRow
 		org  queries.PandokosOrganization
 	)
-	if allowed, decided := a.pin.AllowsOrganization(oid); decided && !allowed {
+	if !a.pin.AllowsOrganization(oid) {
 		return authz.Principal{}, a.notPinned()
 	}
 	err = a.db.WithOrganization(ctx, oid, func(ctx context.Context, tx store.Tx) error {
@@ -263,8 +258,8 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 	}, nil
 }
 
-// platform verifies a platform key, then the account behind it. A key that v0.4 issued and nothing adopted yet has no
-// account: it keeps the role of its row and no service account.
+// platform verifies a platform key, then the account behind it. The roles are the account's: a key without an account
+// is refused, as one that is not known.
 func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {
 	var (
 		row     queries.GetPlatformKeyRow
@@ -298,11 +293,10 @@ func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byt
 		return authz.Principal{}, &Failure{Reason: ReasonRevoked, KeyID: keyID}
 	case row.ExpiresAt != nil && !row.ExpiresAt.After(now):
 		return authz.Principal{}, &Failure{Reason: ReasonExpired, KeyID: keyID}
-	case hasAcct && acct.ServiceAccountState != "active":
+	case !hasAcct:
+		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+	case acct.ServiceAccountState != "active":
 		return authz.Principal{}, &Failure{Reason: ReasonServiceAccountDisabled, KeyID: keyID}
-	}
-	if !hasAcct {
-		return authz.Principal{Kind: authz.KindPlatform, ID: keyID, Name: row.Description, KeyID: keyID, Bootstrap: row.Bootstrap, Roles: []string{row.Role}}, nil
 	}
 	return authz.Principal{
 		Kind: authz.KindPlatform, ID: acct.ServiceAccountID, ServiceAccountID: acct.ServiceAccountID, Name: acct.ServiceAccountName,

@@ -84,13 +84,12 @@ func checkClaims(claims map[string]string) error {
 	return nil
 }
 
-// issuerValues are the members of a registration that an operation can write; TenantClaim is for
-// platform-level registrations only.
+// issuerValues are the members of a registration that an operation can write.
 type issuerValues struct {
-	Name, Description, Issuer, Audience, JwksURI, SubjectClaim, TenantClaim string
-	Algorithms                                                              []string
-	RequiredClaims                                                          map[string]string
-	Enabled                                                                 bool
+	Name, Description, Issuer, Audience, JwksURI, SubjectClaim string
+	Algorithms                                                 []string
+	RequiredClaims                                             map[string]string
+	Enabled                                                    bool
 	// RequireBinding and Authorities (the canonical bundle) are the two members of sprint 8.4, section 5.3.
 	RequireBinding bool
 	Authorities    string
@@ -98,12 +97,12 @@ type issuerValues struct {
 
 // issuerPatch is the members of an update that were sent; nil is not sent.
 type issuerPatch struct {
-	Name, Description, Issuer, Audience, JwksURI, SubjectClaim, TenantClaim *string
-	Algorithms                                                              *[]string
-	RequiredClaims                                                          *map[string]string
-	Enabled                                                                 *bool
-	RequireBinding                                                          *bool
-	Authorities                                                             *string
+	Name, Description, Issuer, Audience, JwksURI, SubjectClaim *string
+	Algorithms                                                 *[]string
+	RequiredClaims                                             *map[string]string
+	Enabled                                                    *bool
+	RequireBinding                                             *bool
+	Authorities                                                *string
 }
 
 func some[T any](o adminapi.Optional[T]) *T {
@@ -121,11 +120,7 @@ func patchOfToken(b adminapi.OrganizationIssuerUpdate) issuerPatch {
 }
 
 func patchOfPlatform(b adminapi.PlatformIssuerUpdate) issuerPatch {
-	p := patchOfToken(adminapi.OrganizationIssuerUpdate{Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksUri: b.JwksUri,
-		SubjectClaim: b.SubjectClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
-		RequireCertificateBinding: b.RequireCertificateBinding, ClientCertificateAuthorities: b.ClientCertificateAuthorities})
-	p.TenantClaim = some(b.TenantClaim)
-	return p
+	return patchOfToken(adminapi.OrganizationIssuerUpdate(b))
 }
 
 // authorityError maps the refusal of authn.ParseAuthorities to the message of section 5.3; a message never
@@ -218,15 +213,6 @@ func (p *issuerPatch) validate() error {
 			return err
 		}
 	}
-	// "" clears the claim of a platform issuer; "-" is the value the database holds for none and is not a claim.
-	if p.TenantClaim != nil && *p.TenantClaim != "" {
-		if *p.TenantClaim == noTenantClaim {
-			return Invalid("tenant_claim", "must be a claim name, not "+noTenantClaim)
-		}
-		if err := checkClaimName("tenant_claim", *p.TenantClaim); err != nil {
-			return err
-		}
-	}
 	if p.Algorithms != nil && len(*p.Algorithms) == 0 {
 		return Invalid("algorithms", "must have at least 1 items")
 	}
@@ -251,13 +237,9 @@ func (v *issuerValues) checked() error {
 }
 
 func patchOfCreate(v issuerValues) issuerPatch {
-	p := issuerPatch{Name: &v.Name, Description: &v.Description, Issuer: &v.Issuer, Audience: &v.Audience, JwksURI: &v.JwksURI,
+	return issuerPatch{Name: &v.Name, Description: &v.Description, Issuer: &v.Issuer, Audience: &v.Audience, JwksURI: &v.JwksURI,
 		SubjectClaim: &v.SubjectClaim, Algorithms: &v.Algorithms, RequiredClaims: &v.RequiredClaims, Enabled: &v.Enabled,
 		RequireBinding: &v.RequireBinding, Authorities: &v.Authorities}
-	if v.TenantClaim != "" {
-		p.TenantClaim = &v.TenantClaim
-	}
-	return p
 }
 
 func withDefaults(v issuerValues) issuerValues {
@@ -275,20 +257,16 @@ func withDefaults(v issuerValues) issuerValues {
 
 func platformCreateValues(b adminapi.PlatformIssuerCreate) issuerValues {
 	return withDefaults(issuerValues{Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksURI: b.JwksUri,
-		SubjectClaim: b.SubjectClaim, TenantClaim: b.TenantClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
+		SubjectClaim: b.SubjectClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
 		RequireBinding: b.RequireCertificateBinding, Authorities: b.ClientCertificateAuthorities})
 }
 
 // createDetail is what the audit row of a creation holds: every member of the registration, none
 // of which is secret.
 func (v issuerValues) createDetail() map[string]any {
-	d := map[string]any{"name": v.Name, "description": v.Description, "issuer": v.Issuer, "audience": v.Audience, "jwks_uri": v.JwksURI,
+	return map[string]any{"name": v.Name, "description": v.Description, "issuer": v.Issuer, "audience": v.Audience, "jwks_uri": v.JwksURI,
 		"algorithms": v.Algorithms, "subject_claim": v.SubjectClaim, "required_claims": v.RequiredClaims, "enabled": v.Enabled,
 		"require_certificate_binding": v.RequireBinding, "client_certificate_authorities": fingerprints(v.Authorities)}
-	if v.TenantClaim != "" {
-		d["tenant_claim"] = v.TenantClaim
-	}
-	return d
 }
 
 // diff keeps of the patch only the members whose value differs from cur and returns the audit
@@ -311,7 +289,6 @@ func (p issuerPatch) diff(cur issuerValues) (issuerPatch, map[string]any) {
 	str("audience", p.Audience, cur.Audience, &out.Audience)
 	str("jwks_uri", p.JwksURI, cur.JwksURI, &out.JwksURI)
 	str("subject_claim", p.SubjectClaim, cur.SubjectClaim, &out.SubjectClaim)
-	str("tenant_claim", p.TenantClaim, cur.TenantClaim, &out.TenantClaim)
 	if p.Algorithms != nil && !reflect.DeepEqual(*p.Algorithms, cur.Algorithms) {
 		out.Algorithms = p.Algorithms
 		detail["algorithms"] = *p.Algorithms
@@ -371,20 +348,18 @@ func claimsPtr(m *map[string]string) *string {
 // stored size of the required claims); each is a 400 on its member.
 var issuerConstraintFields = map[string]string{
 	"issuer_format": "issuer", "audience_format": "audience", "jwks_uri_format": "jwks_uri", "algorithms_valid": "algorithms",
-	"subject_claim_format": "subject_claim", "tenant_claim_format": "tenant_claim", "required_claims_object": "required_claims",
+	"subject_claim_format": "subject_claim", "required_claims_object": "required_claims",
 	"name_format": "name", "description_length": "description",
 }
 
 // mapIssuerError turns what the database refuses into the answers of section 5.12: a name, a pair
-// of issuer and audience, a subject or a claim value that is taken is a conflict with no detail
+// of issuer and audience or a subject that is taken is a conflict with no detail
 // (what holds it is never said); a value that breaks a check is a 400 on its member; anything else
 // is the caller's to report.
 func mapIssuerError(err error) error {
 	switch store.ErrorConstraint(err) {
 	case "identity_mapping_tenant_organization", "organization_user_unknown":
 		return store.ErrNoRows
-	case "upgrade_pending", "identity_mapping_issuer_mirrored":
-		return errUpgradePending
 	case "identity_mapping_identity_key", "platform_subject_mapping_subject_key":
 		return ErrIdentityMapped
 	}
@@ -395,26 +370,16 @@ func mapIssuerError(err error) error {
 	switch kind {
 	case "unique":
 		switch name {
-		case "trusted_issuer_name_key", "platform_issuer_name_key", "issuer_directory_pkey", "subject_mapping_trusted_key",
-			"subject_mapping_platform_key", "platform_issuer_tenant_claim_value_key", "organization_issuer_pair_key",
-			"organization_issuer_name_key":
+		case "platform_issuer_name_key", "issuer_directory_pkey", "organization_issuer_pair_key", "organization_issuer_name_key":
 			return ErrConflict
 		}
 	case "check":
-		for _, prefix := range []string{"trusted_issuer_", "platform_issuer_", "organization_issuer_"} {
+		for _, prefix := range []string{"platform_issuer_", "organization_issuer_"} {
 			if rest, found := strings.CutPrefix(name, prefix); found {
 				if field, known := issuerConstraintFields[rest]; known {
 					return Invalid(field, "is not accepted")
 				}
 			}
-		}
-		switch name {
-		case "platform_issuer_tenant_claim_value_format":
-			return Invalid("claim_value", "is not accepted")
-		case "subject_mapping_subject_format":
-			return Invalid("subject", "is not accepted")
-		case "subject_mapping_description_length":
-			return Invalid("description", "is not accepted")
 		}
 	}
 	return err

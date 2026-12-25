@@ -44,9 +44,6 @@ func TestTokenValid(t *testing.T) {
 				if v.Subject != "workload-7" {
 					t.Errorf("%s: subject %q", name, v.Subject)
 				}
-				if v.TenantClaimValue != "" {
-					t.Errorf("%s: a tenant-bound registration yielded the tenant claim %q", name, v.TenantClaimValue)
-				}
 			}
 		}
 	}
@@ -68,12 +65,12 @@ func TestTokenValid(t *testing.T) {
 	if v = mustAccept(t, "subject claim and required claim", v, err); v.Subject != "svc-a" {
 		t.Errorf("subject %q, want svc-a", v.Subject)
 	}
-	// Platform-level: the tenant claim is returned, unverified against any list here.
+	// Platform-level: no claim names a tenant; one that looks like it changes nothing.
 	reg = r.reg
-	reg.Scope, reg.TenantClaim, reg.Legacy = "platform", "org", true
-	v, err = r.runAgainst(r.idp.Sign("ES256", r.claims("w").With("org", "acme-org")), reg)
-	if v = mustAccept(t, "platform tenant claim", v, err); v.TenantClaimValue != "acme-org" {
-		t.Errorf("tenant claim value %q", v.TenantClaimValue)
+	reg.Scope = "platform"
+	v, err = r.runAgainst(r.idp.Sign("ES256", r.claims("w").With("org", 7)), reg)
+	if v = mustAccept(t, "a platform registration", v, err); v.Subject != "w" {
+		t.Errorf("subject %q, want w", v.Subject)
 	}
 }
 
@@ -544,34 +541,8 @@ func TestTokenClaims(t *testing.T) {
 		_, err := try("the standard subject is not the registered claim", base(), reg)
 		_ = wantReason(t, "sub present but azp is the subject claim", err, "subject_missing")
 	})
-	t.Run("tenant claim of a legacy registration", func(t *testing.T) {
-		reg := r.reg
-		reg.Scope, reg.TenantClaim, reg.Legacy = "platform", "org", true
-		long := strings.Repeat("o", 255)
-		if v, err := try("a tenant claim", base().With("org", long), reg); err != nil || v.TenantClaimValue != long {
-			t.Errorf("a tenant claim of 255 characters: %+v %v", v, err)
-		}
-		for name, c := range map[string]fakeidp.Claims{
-			"missing":        base(),
-			"empty":          base().With("org", ""),
-			"a number":       base().With("org", 7),
-			"an array":       base().With("org", []string{"acme"}),
-			"an object":      base().With("org", map[string]any{"id": "acme"}),
-			"null":           base().With("org", nil),
-			"256 characters": base().With("org", long+"o"),
-		} {
-			_, err := try(name, c, reg)
-			f := wantReason(t, "tenant claim "+name, err, "tenant_claim_missing")
-			if f.IssuerScope != "platform" || f.IssuerID != testRegID {
-				t.Errorf("tenant claim %s: the failure names %q %q", name, f.IssuerScope, f.IssuerID)
-			}
-			if !f.TenantID.IsZero() {
-				t.Errorf("tenant claim %s: the failure names a tenant", name)
-			}
-		}
-	})
 	t.Run("what a failure carries", func(t *testing.T) {
-		// Registration fields from the first moment; the subject only after check 11.
+		// Registration fields from the first moment; no subject up to and including check 11.
 		cases := []struct {
 			name        string
 			c           fakeidp.Claims
@@ -602,12 +573,6 @@ func TestTokenClaims(t *testing.T) {
 		_, err := try("subject", base().Without("sub").With("tier", "gold"), reg)
 		if f := refusal(t, "subject", err); f.Subject != "" || f.IssuerID != testRegID {
 			t.Errorf("subject_missing: %+v", f)
-		}
-		// A failure after check 11 carries the verified subject.
-		reg.Scope, reg.TenantClaim, reg.Legacy = "platform", "org", true
-		_, err = try("tenant claim", base().With("tier", "gold"), reg)
-		if f := refusal(t, "tenant claim", err); f.Subject != "w" {
-			t.Errorf("tenant_claim_missing: subject %q, want w (check 12 follows check 11)", f.Subject)
 		}
 	})
 	t.Run("a disabled registration", func(t *testing.T) {
@@ -769,11 +734,8 @@ func FuzzParseToken(f *testing.F) {
 		tok:   TokenOptions{Keys: keys, MaxBytes: 8192, ClockSkew: testSkew, MaxLifetime: testMaxLifetime},
 	}
 	var regs []registration
-	for _, c := range []struct {
-		scope  string
-		legacy bool
-	}{{"organization", false}, {"platform", false}, {"platform", true}} {
-		regs = append(regs, registration{Scope: c.scope, Legacy: c.legacy, ID: testRegID, Issuer: idp.Issuer(), Audience: testAudience, Algorithms: fakeidp.Algorithms, SubjectClaim: "sub", Enabled: true})
+	for _, scope := range []string{"organization", "platform"} {
+		regs = append(regs, registration{Scope: scope, ID: testRegID, Issuer: idp.Issuer(), Audience: testAudience, Algorithms: fakeidp.Algorithms, SubjectClaim: "sub", Enabled: true})
 	}
 	claims := idp.StandardAt(tokenNow, "workload", testAudience, 10*time.Minute)
 

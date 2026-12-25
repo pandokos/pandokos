@@ -29,10 +29,10 @@ func TestUpgrade0017(t *testing.T) {
 		}
 	}
 
-	a := d.SeedTenant(t, "up17-a")
-	b := d.SeedTenant(t, "up17-b")
-	scheduled := d.SeedTenant(t, "up17-scheduled")
-	completed := d.SeedTenant(t, "up17-completed")
+	a := d.SeedTenantBare(t, "up17-a")
+	b := d.SeedTenantBare(t, "up17-b")
+	scheduled := d.SeedTenantBare(t, "up17-scheduled")
+	completed := d.SeedTenantBare(t, "up17-completed")
 	for _, id := range []string{a.String(), b.String()} {
 		exec(`INSERT INTO pandokos.usage_record (tenant_id, id, started_at, request_id, principal_kind, principal_id, provider, api_family, operation,
 				outcome, duration_ms, input_source, output_source, cost_status)
@@ -160,7 +160,7 @@ func TestUpgrade0017(t *testing.T) {
 	t.Run("a new record has its event, and the other tables behave as at 0016", func(t *testing.T) {
 		// The store of the test is the binary's, whose schema is the tree's latest: 0018 only adds a column
 		// to the ledger, so this part of the test runs on the schema as the tree has it.
-		d.MigrateTo(t, len(embeddedMigrations(t)))
+		d.MigrateTo(t, 44) // the last schema that holds the v0.4 rows of this test
 		d.SeedUsageRecords(t, a, 2)
 		got := d.OutboxEvents(t, a)
 		if len(got) != 2 || got[0].Seq != 1 || got[1].Seq != 2 || got[0].Type != "io.pandokos.usage.recorded.v1" {

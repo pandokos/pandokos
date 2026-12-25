@@ -15,19 +15,7 @@ import (
 
 // The writes of grants and ceilings by level (sprint 13.3, section 5.11): the platform writes in platform scope and its row is in
 // the platform's log and in the organization's; an organization writes in its own session and its row is in its log and in the
-// tenant's. A write before the conversion is refused.
-
-// requireConverted refuses a write of governance until the operator declared the upgrade complete.
-func (s *server) requireConverted(ctx context.Context) error {
-	done, err := s.gate.Converted(ctx)
-	if err != nil {
-		return err
-	}
-	if !done {
-		return &adminapi.RequestError{Status: http.StatusConflict, Code: adminapi.ProblemCodeUpgradePending}
-	}
-	return nil
-}
+// tenant's.
 
 // inOwnOrganization runs fn in the session of the organization of the caller, after checking again that the path names it, by ID or
 // by name: any other organization is not found, as one that does not exist.

@@ -28,16 +28,8 @@ func governanceStatements(c context.Context, t *testing.T, d *dbtest.Database, a
 	other := d.SeedOrganizationTenant(t, org, "governance-other")
 	var providerID, modelID, platformRule string
 
-	must("platform: converted state, catalogue, grants, time zone", admin.Platform(c, func(c context.Context, tx store.Tx) error {
+	must("platform: catalogue, grants, time zone", admin.Platform(c, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		mark("GovernanceConverted")
-		if _, err := q.GovernanceConverted(c); err != nil {
-			return err
-		}
-		mark("ConvertGovernance")
-		if _, err := q.ConvertGovernance(c); err != nil {
-			return err
-		}
 		p, err := q.CreateProvider(c, queries.CreateProviderParams{Name: "synthetic-governance", ApiFamily: "openai", Enabled: true, StreamUsageOption: "add"})
 		if err != nil {
 			return err

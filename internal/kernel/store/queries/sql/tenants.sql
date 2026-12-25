@@ -1,13 +1,6 @@
 -- Tenants. Every statement runs in platform scope (store.DB.Platform or Provision), except
 -- GetTenantSelf, which runs in the tenant's own session.
 
--- name: CreateTenant :one
-INSERT INTO pandokos.tenant (name, display_name, time_zone, external_reference)
-VALUES (sqlc.arg(name)::text, sqlc.arg(display_name)::text, sqlc.arg(time_zone)::text, sqlc.arg(external_reference)::text)
-RETURNING id, name, display_name, state, created_at, updated_at, state_changed_at,
-          time_zone, time_zone_previous, time_zone_effective_from,
-          active_currency, active_currency_previous, active_currency_effective_from, external_reference;
-
 -- name: GetTenant :one
 SELECT id, name, display_name, state, created_at, updated_at, state_changed_at,
        time_zone, time_zone_previous, time_zone_effective_from,
@@ -90,8 +83,8 @@ UPDATE pandokos.tenant
 RETURNING id, time_zone, time_zone_previous, time_zone_effective_from;
 
 -- The subject a creation names, as the identifier of its row: a service account by ID; for 'key'
--- a virtual key that is not revoked, by key ID, or a subject mapping by ID (of the old table or an
--- identity of an organization issuer). All three are empty
+-- a virtual key that is not revoked, by key ID, or a subject mapping (an identity of an organization issuer)
+-- by ID. All three are empty
 -- for the tenant and for a subject that is not in this tenant.
 
 -- name: ResolveLimitSubject :one
@@ -101,11 +94,8 @@ SELECT COALESCE((SELECT s.id::text FROM pandokos.service_account s
        COALESCE((SELECT v.id::text FROM pandokos.virtual_key v
                   WHERE sqlc.arg(subject_kind)::text = 'key' AND v.key_id = sqlc.arg(subject_id)::text
                     AND v.revoked_at IS NULL), '')::text AS virtual_key_id,
-       COALESCE((SELECT sm.id::text FROM pandokos.subject_mapping sm
-                  WHERE sqlc.arg(subject_kind)::text = 'key'
-                    AND sm.id::text = sqlc.arg(subject_id)::text),
-                (SELECT im.id::text FROM pandokos.identity_mapping im
-                  WHERE sqlc.arg(subject_kind)::text = 'key' AND im.tenant_id IS NOT NULL AND NOT im.legacy
+       COALESCE((SELECT im.id::text FROM pandokos.identity_mapping im
+                  WHERE sqlc.arg(subject_kind)::text = 'key' AND im.tenant_id IS NOT NULL
                     AND im.id::text = sqlc.arg(subject_id)::text), '')::text AS subject_mapping_id;
 
 -- The active currency of a tenant (migration 0012) is a column of its row: these statements are the

@@ -26,17 +26,17 @@ type Hooks struct {
 	CheckVirtualKey func(ctx context.Context, tx store.Tx, id tenant.ID, credentialID string, models []string) error
 	// VirtualKeyDetail adds to the detail of the audit record of a new key what the module knows about it.
 	VirtualKeyDetail func(ctx context.Context, tx store.Tx, detail map[string]any, models []string) error
-	// SubjectRemoving runs first in the transaction that revokes a virtual key or deletes a subject mapping or
-	// a token issuer, before the kernel reads or changes anything: a module takes there the locks that keep
+	// SubjectRemoving runs first in the transaction that revokes a virtual key or deletes a subject mapping,
+	// before the kernel reads or changes anything: a module takes there the locks that keep
 	// its own operations from creating something for the subject meanwhile, in the order they take them.
 	SubjectRemoving func(ctx context.Context, tx store.Tx) error
-	// SubjectRemoved runs in the transaction that revokes a virtual key or deletes a subject mapping or a
-	// token issuer; what it returns is merged into the detail of the audit record of the removal.
+	// SubjectRemoved runs in the transaction that revokes a virtual key or deletes a subject mapping;
+	// what it returns is merged into the detail of the audit record of the removal.
 	SubjectRemoved func(ctx context.Context, tx store.Tx, r SubjectRemoval) (detail map[string]any, err error)
 }
 
-// SubjectRemoval says which subject was removed: Cause is key_revoked, subject_mapping_deleted or
-// token_issuer_deleted, and CauseID the identifier of the key, the mapping or the issuer.
+// SubjectRemoval says which subject was removed: Cause is key_revoked or subject_mapping_deleted, and CauseID the
+// identifier of the key or the mapping.
 type SubjectRemoval struct {
 	Cause    string
 	CauseID  string
@@ -47,9 +47,8 @@ type SubjectRemoval struct {
 
 // The causes of a removal, the values of SubjectRemoval.Cause.
 const (
-	CauseKeyRevoked         = "key_revoked"
-	CauseMappingDeleted     = "subject_mapping_deleted"
-	CauseTokenIssuerDeleted = "token_issuer_deleted"
+	CauseKeyRevoked     = "key_revoked"
+	CauseMappingDeleted = "subject_mapping_deleted"
 )
 
 // Zones is the calendar the kernel needs for the time zone of a tenant: a port the kernel declares.

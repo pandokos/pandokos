@@ -30,7 +30,7 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `organizations` | `name` | `display_name`, `max_tenants`, `billing_currency` (apply updates; it never creates an organization) |
 | | `platform_limits` | `organization` (a name, or `default`), `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds` (a member `tenant` is rejected with its path) |
 | | `organization_limit_time_zones` | `organization` | `time_zone` |
-| | `platform_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `tenant_claim`, `required_claims`, `enabled`, `require_certificate_binding`, `client_certificate_authorities`. A document that lists `tenants` on a platform issuer is refused with a message that names the organization document |
+| | `platform_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `required_claims`, `enabled`, `require_certificate_binding`, `client_certificate_authorities`. A platform issuer authenticates the platform's service accounts only: a document that writes `tenants` or the member for the tenant claim on it is refused with a message that names the organization document |
 | | `service_accounts` | `name` | `description`, `valid_from`, `valid_until`, `roles` (platform roles); never a key |
 | | `subject_mappings` | `issuer` (a name), `subject` | `service_account` (a name of the platform), `description` |
 | `organization` | `service_accounts` | `name` | `description`, `valid_from`, `valid_until`, `roles` (organization roles); never a key |
@@ -55,7 +55,7 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `event_destinations` | `name` | `description`, `url`, `event_types`, `enabled` |
 
 In `limits` the `subject` is `tenant`, `service_account: <name>`, `key: <key ID>` (the public key ID) or a
-subject mapping, `mapping: {scope: tenant|platform, issuer: <name>, subject: <subject>}` (`tenant` is the form of an issuer of the tenant's organization, `platform` of a legacy platform issuer); a rule on a mapping is
+subject mapping, `mapping: {scope: tenant, issuer: <name>, subject: <subject>}` (a mapping of an issuer of the tenant's organization; the scope `platform` is refused with `limit subject SUBJECT: a tenant maps identities of an issuer of its organization`); a rule on a mapping is
 written after the others in the export, ordered by the text of its subject. A document may hold only the sections it cares about; a section that is absent means "leave alone", not
 "remove".
 
@@ -121,8 +121,8 @@ API, compares it with the document by natural key and plans:
   (a budget may need its price list first), and the destinations last.
 - **Updates.** An **absent** member leaves the stored value unchanged; an **explicitly empty** one clears it. This
   holds for `enabled`, `jwks_uri`, `required_claims` (`required_claims: {}`) and `event_types` (`event_types: []`)
-  of an issuer or a destination, and an empty `description` leaves the stored one. `algorithms`, `subject_claim`
-  and `tenant_claim` are compared only when written. On a **create**, an absent `enabled` creates the item
+  of an issuer or a destination, and an empty `description` leaves the stored one. `algorithms` and `subject_claim`
+  are compared only when written. On a **create**, an absent `enabled` creates the item
   **disabled** (the safe default) and absent `required_claims` and `event_types` create it empty; an export always
   writes all of these members, so a document just exported changes nothing and is safe to edit.
 - **Idempotent.** The plan of a document just exported is empty: no write call, `0 changes`.

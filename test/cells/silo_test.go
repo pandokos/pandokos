@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeidp"
 	"github.com/pandokos/pandokos/test/testcert"
@@ -47,11 +47,11 @@ func TestSiloRejectsAnotherTenantsCredential(t *testing.T) {
 	p.Pool.Start("gateway,admin,worker", env...)
 
 	// A is made in the silo unpinned, then the silo restarts pinned to it.
-	first := p.StartSilo(tenant.ID{}, env...)
+	first := p.StartSilo(organization.ID{}, env...)
 	p.ShareCatalogue()
 	a := p.Silo.AddTenant("alpha")
 	p.Silo.Stop(first)
-	silo := p.StartSilo(a.UUID, append(env, topology.CellCheckIntervalEnv+"=1s")...)
+	silo := p.StartSilo(p.Silo.DB.OrganizationOf(t, a.UUID), append(env, topology.CellCheckIntervalEnv+"=1s")...)
 	b := p.Pool.AddTenant("bravo")
 	p.accept(a, b)
 
@@ -132,11 +132,11 @@ func TestSameContractInEveryTier(t *testing.T) {
 	p.Pool.Stop(p.Pool.Admin())
 	p.Pool.Start("gateway,admin,worker", jobEnv...)
 
-	first := p.StartSilo(tenant.ID{}, jobEnv...)
+	first := p.StartSilo(organization.ID{}, jobEnv...)
 	p.Silo.Catalogue()
 	st := p.Silo.AddTenant("contract")
 	p.Silo.Stop(first)
-	p.StartSilo(st.UUID, jobEnv...)
+	p.StartSilo(p.Silo.DB.OrganizationOf(t, st.UUID), jobEnv...)
 	pt := p.Pool.AddTenant("contract")
 	p.accept(st, pt)
 
@@ -260,7 +260,7 @@ func TestMovePoolToSilo(t *testing.T) {
 	moveOut(t, p, tn, p.Pool, p.Silo, PoolHost, WithRelease(tn.Organization))
 	time.Sleep(time.Second) // a delivery of the pool that was in flight at the release
 	delivered := received()
-	p.StartSilo(tn.UUID, jobEnv...)
+	p.StartSilo(p.Silo.DB.OrganizationOf(t, tn.UUID), jobEnv...)
 	resume(p.Silo, tn)
 	p.SetRoute(PoolHost, p.Silo)
 
@@ -300,7 +300,7 @@ func TestMoveBackToPool(t *testing.T) {
 	tn := p.Pool.AddTenant("mover")
 	seedHistory(t, p.Pool, tn)
 	moveOut(t, p, tn, p.Pool, p.Silo, PoolHost, WithRelease(tn.Organization))
-	p.StartSilo(tn.UUID, jobEnv...)
+	p.StartSilo(p.Silo.DB.OrganizationOf(t, tn.UUID), jobEnv...)
 	resume(p.Silo, tn)
 	p.SetRoute(PoolHost, p.Silo)
 	for i := 0; i < 2; i++ {
@@ -341,7 +341,7 @@ func TestMoveCanary(t *testing.T) {
 		t.Fatalf("before the move: status %d", code)
 	}
 	res := moveOut(t, p, tn, p.Pool, p.Silo, PoolHost, WithRelease(tn.Organization))
-	silo := p.StartSilo(tn.UUID, jobEnv...)
+	silo := p.StartSilo(p.Silo.DB.OrganizationOf(t, tn.UUID), jobEnv...)
 	resume(p.Silo, tn)
 	p.SetRoute(PoolHost, p.Silo)
 	chat(t, p, PoolHost, tn.Key)

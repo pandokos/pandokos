@@ -10,13 +10,10 @@ import (
 )
 
 // The mappings of the identities of a platform issuer onto service accounts of the platform (sprint 13.2, section 5.4).
-// A platform issuer that still lists tenants is a registration of v0.4: it takes no mapping of this kind.
 
 var (
 	errPlatformMappingIssuer  = Invalid("issuer", "must name a platform issuer")
 	errPlatformMappingAccount = Invalid("service_account", "must name a service account of the platform")
-	// errIssuerLegacy is a change that the model of v0.4 no longer allows.
-	errIssuerLegacy = &adminapi.RequestError{Code: adminapi.ProblemCodeIssuerLegacy}
 )
 
 // pmRow is a platform subject mapping as the statements of identity.sql return it: each has these members and no other.
@@ -141,11 +138,6 @@ func (s *server) CreatePlatformSubjectMapping(ctx context.Context, in adminapi.C
 		}
 		if _, err := q.LockPlatformIssuer(ctx, issuer.ID); err != nil {
 			return err
-		}
-		if n, err := q.GetPlatformIssuer(ctx, issuer.ID); err != nil {
-			return err
-		} else if n.TenantCount > 0 {
-			return errIssuerLegacy
 		}
 		account, err := platformAccountByRef(ctx, q, b.ServiceAccount)
 		if IsNoRowsErr(err) {

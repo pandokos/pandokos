@@ -208,13 +208,13 @@ func TestMeMatrix(t *testing.T) {
 	}
 
 	t.Run("a user in two tenants, one role of them custom", func(t *testing.T) {
+		organization := api.DB.OrganizationOf(t, parseTenant(t, acme.ID))
 		second, _ := api.Tenant(t, "me-matrix-second")
 		custom := api.CustomRole(t, second.ID, authz.RoleRead, authz.MemberRead, perm.TenantSettingWrite)
-		person := api.DB.PlatformUser(t, apitest.UniqueName("two-tenants"), nil)
+		person := api.DB.SeedOrganizationUser(t, organization, apitest.UniqueName("two-tenants"))
 		api.DB.Member(t, parseTenant(t, acme.ID), person.ID, []string{perm.RoleUsageViewer})
 		api.DB.Member(t, parseTenant(t, second.ID), person.ID, []string{custom})
-		b := api.NewBrowser()
-		b.MustSignIn(t, person.Username, person.Password)
+		b := signInOfOrganization(t, api, organization, person)
 		me := decode[adminapi.Me](t, b.Do(t, "GET", "/v1/me", nil, nil), 200)
 		if len(me.Memberships) != 2 {
 			t.Fatalf("memberships %+v", me.Memberships)

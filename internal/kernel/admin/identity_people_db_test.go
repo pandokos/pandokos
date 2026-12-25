@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
@@ -209,59 +208,12 @@ func TestTenantMembersOfAnOrganization(t *testing.T) {
 			t.Errorf("an organization user is managed by %v", m["managed_by"])
 		}
 	}
-	// The tenant cannot add a user of its own organization (400), and another organization's user is not found.
-	other, _ := org.Tenant(t, "members-other")
-	add := api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", map[string]any{"account": "existing", "user_id": u.ID, "roles": []string{"read-only"}}, newIdem())
-	status(t, "a tenant adds a user of its organization", add, http.StatusBadRequest, "invalid_request")
-	foreign := api.Organization(t, apitest.UniqueName("org"), 5)
-	stranger, _ := apitest.NewOrganizationUser(t, foreign, "organization-auditor")
-	add = api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", map[string]any{"account": "existing", "user_id": stranger.ID, "roles": []string{"read-only"}}, newIdem())
-	status(t, "a tenant adds a user of another organization", add, http.StatusNotFound)
 	// The roles are the organization's to set; the tenant removes the membership all the same.
 	one := object(t, "member", owner.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/members/"+u.ID, nil, nil), http.StatusOK)
 	if one["managed_by"] != "organization" {
 		t.Errorf("the member of an organization user is managed by %v", one["managed_by"])
 	}
 	status(t, "the tenant changes the roles", owner.Do(t, http.MethodPatch, "/v1/tenants/"+tid+"/members/"+u.ID, map[string]any{"roles": []string{"tenant-admin"}}, nil), http.StatusConflict)
-	// A platform-managed local user is added until the upgrade is complete (the epic 4 tests); after it the split of
-	// the people (T-1519, part P2) leaves none to add.
 	status(t, "remove the organization user", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/members/"+u.ID, nil, nil), http.StatusOK)
 	status(t, "the membership is gone", org.Do(t, http.MethodGet, "/users/"+u.ID+"/tenants/"+tid, nil, nil), http.StatusNotFound)
-}
-
-// T-1519 is the split of a platform-managed local user at completion: the person signs in with the organization and
-// the old password and holds the old tenant roles; the platform account without a platform role is disabled.
-func TestSignInAfterTheSplit(t *testing.T) {
-	apitest.Need(t, "P2", "createOrganizationUser")
-	api, org := apitest.NewOrganization(t)
-	tid, _ := org.Tenant(t, "split")
-	person := api.DB.PlatformUser(t, apitest.UniqueName("split"), nil)
-	api.DB.Member(t, mustTenantID(t, tid), person.ID, []string{"tenant-admin"})
-	keeper := api.DB.PlatformUser(t, apitest.UniqueName("keeper"), []string{"platform-auditor"})
-	api.DB.Member(t, mustTenantID(t, tid), keeper.ID, []string{"read-only"})
-	if _, r := signIn(t, api, "", person.Username, person.Password); r.Status != http.StatusOK {
-		t.Fatalf("sign-in before the split: %d %s", r.Status, r.Body)
-	}
-	api.DB.CompleteUpgrade(t)
-	if _, err := api.DB.Open(t, store.RoleWorker).ConvertIdentity(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	b, r := signIn(t, api, org.Name, person.Username, person.Password)
-	status(t, "sign-in with the organization", r, http.StatusOK)
-	status(t, "the old tenant role", b.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/service-accounts", nil, nil), http.StatusOK)
-	if _, r := signIn(t, api, "", person.Username, person.Password); r.Status != http.StatusUnauthorized {
-		t.Errorf("sign-in at the platform after the split: %d", r.Status)
-	}
-	// A platform-managed local user is no longer added by a tenant: the one that was disabled by the split and the
-	// one that is kept because it holds a platform role.
-	other, _ := org.Tenant(t, "split-other")
-	for _, u := range []dbtest.Person{person, keeper} {
-		for _, by := range []map[string]any{{"user_id": u.ID}, {"username": u.Username}} {
-			body := map[string]any{"account": "existing", "roles": []string{"read-only"}}
-			for k, v := range by {
-				body[k] = v
-			}
-			status(t, "a tenant adds the platform-managed user "+u.Username, api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", body, newIdem()), http.StatusBadRequest, "invalid_request")
-		}
-	}
 }

@@ -47,7 +47,6 @@ var Kinds = []Kind{
 	{Name: "virtual_key", File: "virtual_keys.ndjson", Def: "virtual_key", Order: 30, List: "listVirtualKeys"},
 	{Name: "token_issuer", File: "token_issuers.ndjson", Def: "token_issuer", Order: 50, List: "listTokenIssuers"},
 	{Name: "subject_mapping", File: "subject_mappings.ndjson", Def: "subject_mapping", Order: 60, List: "listSubjectMappings"},
-	{Name: "platform_issuer", File: "platform_issuers.ndjson", Def: "platform_issuer", Order: 70, List: "listTenantPlatformIssuers"},
 	{Name: "member", File: "members.ndjson", Def: "member", Order: 120, List: "listMembers"},
 	{Name: "role", File: "roles.ndjson", Def: "role", Order: 130, List: "listRoles"},
 	{Name: "support_action", File: "support_actions.ndjson", Def: "support_action", Order: 140, List: "listSupportActions"},

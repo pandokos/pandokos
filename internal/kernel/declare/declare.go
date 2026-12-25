@@ -72,8 +72,8 @@ type PlatformOrganization struct {
 // the stored value alone" on an update and the safe default on a create (disabled, empty), and an explicit empty
 // value (required_claims: {}, event_types: []) clears. An export always writes them.
 
-// PlatformIssuer is a platform-level token issuer. Natural key: name. TenantClaim is superseded: only an issuer of
-// v0.4 that lists tenants has one, and a create sends it only when the document gives it.
+// PlatformIssuer is a platform-level token issuer. Natural key: name. TenantClaim and Tenants were removed in
+// v1.0.0: the members stay so that a document of an earlier version decodes and Validate refuses it with what to use.
 type PlatformIssuer struct {
 	Name           string             `yaml:"name"`
 	Description    string             `yaml:"description,omitempty"`
@@ -93,8 +93,7 @@ type PlatformIssuer struct {
 }
 
 // IssuerTenant is a tenant that a document of v0.4 listed on a platform-level issuer, by name (written tenant or
-// name). A platform issuer no longer lists tenants: Validate refuses a document that lists one, with the pointer to
-// the organization document; the type stays so that such a document decodes and is refused with that pointer.
+// name). Validate refuses a document that lists one, with the pointer to the organization document.
 type IssuerTenant struct {
 	Tenant     string `yaml:"tenant,omitempty"`
 	Name       string `yaml:"name,omitempty"`

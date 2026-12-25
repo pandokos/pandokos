@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeidp"
 	"github.com/pandokos/pandokos/test/fakeprovider"
@@ -468,7 +469,7 @@ func TestBrokerSwitch(t *testing.T) {
 	}
 }
 
-// T-1741: a cell pinned to one tenant refuses the key of another on a brokered path as it does on inference.
+// T-1741: a cell pinned to one organization refuses the key of another on a brokered path as it does on inference.
 func TestBrokerPinnedCell(t *testing.T) {
 	t.Parallel()
 	b := newBench(t)
@@ -476,7 +477,11 @@ func TestBrokerPinnedCell(t *testing.T) {
 	_, key := b.account(o, "adapter", "connection-user")
 	b.connection(o, "crm", "value-"+random(), "--base-url", b.api.srv.URL, "--private", "--scheme", "bearer", "--all-service-accounts")
 	// The cell starts while the database holds its tenant only; the other one comes after.
-	cell := b.serve("PANDOKOS_TENANCY_PINNED_TENANT=" + o.tenant)
+	tid, err := tenant.ParseID(o.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cell := b.serve("PANDOKOS_TENANCY_PINNED_ORGANIZATION=" + b.db.OrganizationOf(t, tid).String())
 	other := b.organization("b")
 	_, otherKey := b.account(other, "adapter", "connection-user")
 	b.connection(other, "crm", "value-"+random(), "--base-url", b.api.srv.URL, "--private", "--scheme", "bearer", "--all-service-accounts")

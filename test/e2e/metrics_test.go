@@ -67,12 +67,14 @@ func headerOf(text, name string) string {
 	return ""
 }
 
-// platformKeyWithRole makes a platform key of the role with the bootstrap key and returns it. A
-// platform key carries a role, not scopes: the scraper's key is one of the role platform-auditor.
+// platformKeyWithRole makes a platform service account with the role and a key of it with the bootstrap key and
+// returns the key. A platform key holds the roles of its account: the scraper's account has the role platform-auditor.
 func (p *proc) platformKeyWithRole(t *testing.T, role string) string {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), role+".key")
-	p.mustCLI(t, p.bootstrap(t), "platform-key", "create", "--role", role, "--key-out", file)
+	name := fmt.Sprintf("%s-%d", role, time.Now().UnixNano())
+	p.mustCLI(t, p.bootstrap(t), "platform-service-account", "create", "--role", role, name)
+	p.mustCLI(t, p.bootstrap(t), "platform-key", "create", "--service-account", name, "--key-out", file)
 	return readKeyFile(t, file)
 }
 
@@ -194,7 +196,7 @@ func TestScrapeEndpoint(t *testing.T) {
 		w := startTokenProc(t, idp, opts{level: "info", metricsPrometheus: true, env: []string{"PANDOKOS_TOKENS_ADMIN_LISTENER=true"}})
 		tn := w.tenant(t, "scrape-token")
 		iss := w.registration(t, tn, "idp", "pandokos-scrape")
-		w.mapping(t, tn, iss, "workload-scrape", false)
+		w.mapping(t, tn, iss, "workload-scrape")
 		token := w.sign("ES256", "workload-scrape", "pandokos-scrape")
 		// The token is valid: the same token calls the inference listener.
 		if status, text := w.openai(t, token, false); status != 200 {

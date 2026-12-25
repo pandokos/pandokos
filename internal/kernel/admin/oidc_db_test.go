@@ -158,28 +158,17 @@ func TestGroupReconciliation(t *testing.T) {
 	var captured admin.Options
 	api, o := apitest.NewPeopleOIDC(t,
 		apitest.PeopleConfig{Admin: func(a *admin.Options) { captured = *a }},
-		apitest.OIDCConfig{Users: idpPeople, Mappings: []string{"platform:platform-admin=admins", "tenant:acme:tenant-admin=eng"}})
+		apitest.OIDCConfig{Users: idpPeople, Mappings: []string{"platform:platform-admin=admins"}})
 	p := peopleOn(t, api)
 	d := p.d
 	issuer := o.IDP.Issuer()
-	globex, _ := api.Tenant(t, "globex")
-	gtid, _ := tenant.ParseID(globex.ID)
 
 	ada := d.FederatedUser(t, issuer, "ada", nil)
-	bob := d.FederatedUser(t, issuer, "subject-of-bob", []string{"platform-admin"})
-	d.Member(t, p.tid, bob.ID, []string{"tenant-admin"}) // manual rows
-	d.Member(t, gtid, bob.ID, []string{"tenant-admin"})  // a tenant that no rule names
+	bob := d.FederatedUser(t, issuer, "subject-of-bob", []string{"platform-admin"}) // a manual row
 
-	roles := func(_, id string) string {
+	roles := func(id string) string {
 		var s string
 		if err := d.Super(t).QueryRow(ctx(t), "SELECT COALESCE(string_agg(role || ':' || source, ',' ORDER BY role), '') FROM pandokos.platform_role_assignment WHERE user_id = $1::uuid", id).Scan(&s); err != nil {
-			t.Fatal(err)
-		}
-		return s
-	}
-	memberRoles := func(tid tenant.ID, id string) string {
-		var s string
-		if err := d.Super(t).QueryRow(ctx(t), "SELECT COALESCE(string_agg(r.role || ':' || r.source, ',' ORDER BY r.role), '') FROM pandokos.membership_role r WHERE r.tenant_id = $1::uuid AND r.user_id = $2::uuid", tid.String(), id).Scan(&s); err != nil {
 			t.Fatal(err)
 		}
 		return s
@@ -193,92 +182,69 @@ func TestGroupReconciliation(t *testing.T) {
 	}
 
 	// First sign-in: the rules add what the groups justify.
-	beforeP, beforeT := len(d.PlatformAuditRows(t)), len(d.AuditRows(t, p.tid))
+	before := len(d.PlatformAuditRows(t))
 	signIn("ada")
-	if got := roles("platform", ada.ID); got != "platform-admin:idp" {
+	if got := roles(ada.ID); got != "platform-admin:idp" {
 		t.Errorf("platform roles %q, want platform-admin:idp", got)
 	}
-	if got := memberRoles(p.tid, ada.ID); got != "tenant-admin:idp" {
-		t.Errorf("roles in acme %q, want tenant-admin:idp", got)
-	}
-	var assigned, added int
-	for _, r := range d.PlatformAuditRows(t)[beforeP:] {
+	var assigned int
+	for _, r := range d.PlatformAuditRows(t)[before:] {
 		if r.Action == "platform_role.assign" && r.Detail["source"] == "idp" && strings.Contains(r.Raw, ada.ID) {
 			assigned++
 		}
 	}
-	for _, r := range d.AuditRows(t, p.tid)[beforeT:] {
-		if r.Action == "member.add" && r.Detail["source"] == "idp" && r.ResourceID == ada.ID {
-			added++
-		}
-	}
-	if assigned != 1 || added != 1 {
-		t.Errorf("%d platform_role.assign and %d member.add rows with source idp, want one of each", assigned, added)
+	if assigned != 1 {
+		t.Errorf("%d platform_role.assign rows with source idp, want one", assigned)
 	}
 	// A second sign-in with the same groups changes nothing and audits nothing.
-	beforeP, beforeT = len(d.PlatformAuditRows(t)), len(d.AuditRows(t, p.tid))
+	before = len(d.PlatformAuditRows(t))
 	signIn("ada")
-	for _, r := range d.PlatformAuditRows(t)[beforeP:] {
+	for _, r := range d.PlatformAuditRows(t)[before:] {
 		if strings.HasPrefix(r.Action, "platform_role.") {
 			t.Errorf("a sign-in with the same groups wrote %s", r.Action)
 		}
 	}
-	for _, r := range d.AuditRows(t, p.tid)[beforeT:] {
-		if strings.HasPrefix(r.Action, "member.") {
-			t.Errorf("a sign-in with the same groups wrote %s", r.Action)
-		}
+	// A federated sign-in of the installation's provider gives no tenant role.
+	if n := d.Count(t, "SELECT count(*) FROM pandokos.membership WHERE user_id = $1::uuid", ada.ID); n != 0 {
+		t.Errorf("%d memberships after the sign-in", n)
 	}
 
 	// Manual rows are never touched and a role that exists as manual is not duplicated.
 	signIn("subject-of-bob")
-	if got := roles("platform", bob.ID); got != "platform-admin:manual" {
+	if got := roles(bob.ID); got != "platform-admin:manual" {
 		t.Errorf("bob's platform roles %q, want platform-admin:manual", got)
-	}
-	if got := memberRoles(p.tid, bob.ID); got != "tenant-admin:manual" {
-		t.Errorf("bob's roles in acme %q, want tenant-admin:manual", got)
 	}
 
 	// The provider withdraws the groups: exactly what the rules gave is removed.
 	o.IDP.IDTokenClaims(func(c fakeidp.Claims) fakeidp.Claims { return c.With("groups", []string{}) })
-	beforeP, beforeT = len(d.PlatformAuditRows(t)), len(d.AuditRows(t, p.tid))
+	before = len(d.PlatformAuditRows(t))
 	signIn("ada")
-	if got := roles("platform", ada.ID); got != "" {
+	if got := roles(ada.ID); got != "" {
 		t.Errorf("platform roles after the groups were withdrawn: %q", got)
 	}
-	if n := d.Count(t, "SELECT count(*) FROM pandokos.membership WHERE user_id = $1::uuid", ada.ID); n != 0 {
-		t.Errorf("%d memberships after the groups were withdrawn", n)
-	}
-	var removedRole, removedMember bool
-	for _, r := range d.PlatformAuditRows(t)[beforeP:] {
+	var removedRole bool
+	for _, r := range d.PlatformAuditRows(t)[before:] {
 		removedRole = removedRole || (r.Action == "platform_role.remove" && strings.Contains(r.Raw, ada.ID))
 	}
-	for _, r := range d.AuditRows(t, p.tid)[beforeT:] {
-		removedMember = removedMember || (r.Action == "member.remove" && r.ResourceID == ada.ID)
-	}
-	if !removedRole || !removedMember {
-		t.Errorf("removals audited: platform role %v, member %v", removedRole, removedMember)
+	if !removedRole {
+		t.Error("the removal of the platform role is not audited")
 	}
 	signIn("subject-of-bob")
-	if roles("platform", bob.ID) != "platform-admin:manual" || memberRoles(p.tid, bob.ID) != "tenant-admin:manual" || memberRoles(gtid, bob.ID) != "tenant-admin:manual" {
+	if roles(bob.ID) != "platform-admin:manual" {
 		t.Error("a manual row did not survive the withdrawal of the groups")
 	}
 
-	// A rule that names a tenant that does not exist stops the start-up.
-	rules, err := oidc.ParseRules([]string{"tenant:ghost:tenant-admin=eng"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	// A rule that names a role that a user cannot hold stops the start-up: inference, an unknown role, a role of
+	// a tenant, a malformed name.
 	bad := captured
-	bad.Auth.GroupRules = rules
-	if _, err := admin.New(bad); err == nil {
-		t.Error("admin.New accepted a group rule that names a tenant that does not exist")
-	}
-	// A rule that names a role that a user cannot hold likewise.
-	rules, err = oidc.ParseRules([]string{"platform:inference=eng"})
-	if err == nil {
+	for _, rule := range []string{"platform:inference=eng", "platform:Not_A_Role=eng", "platform:usage-viewer=eng", "platform:owner=eng"} {
+		rules, err := oidc.ParseRules([]string{rule})
+		if err != nil {
+			continue // refused as syntax, which also stops the start
+		}
 		bad.Auth.GroupRules = rules
 		if _, err := admin.New(bad); err == nil {
-			t.Error("admin.New accepted a group rule that names a role a user cannot hold")
+			t.Errorf("admin.New accepted the group rule %s", rule)
 		}
 	}
 	good := captured

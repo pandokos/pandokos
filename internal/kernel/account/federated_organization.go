@@ -22,7 +22,9 @@ type OrganizationFederatedInput struct {
 	TenantRoles                         map[string][]string
 	ReconcileTenants                    bool // the provider has tenant rules: the roles of source idp follow them
 	Presented                           string
-	// Assignable is called in the transaction of each tenant whose roles are reconciled, as FederatedInput's is.
+	// Assignable, when set, is called in the transaction of each tenant whose roles are reconciled, with the roles that
+	// the rules give there, and returns those that may be assigned: the caller reads the custom roles in that
+	// transaction, so a role deleted meanwhile is not assigned.
 	Assignable func(ctx context.Context, q *queries.Queries, tid tenant.ID, roles []string) ([]string, error)
 }
 
@@ -110,8 +112,8 @@ func (s *Service) SignInOrganizationFederated(ctx context.Context, in Organizati
 	return res, err
 }
 
-// reconcileOrganizationTenants is reconcileTenants for the tenants of an organization: each one is bound in the session of
-// the organization. A tenant that is no longer the organization's is left as it is.
+// reconcileOrganizationTenants runs one transaction for each tenant that has something to change: the tenants the user
+// is a member of, and those that the rules give it a role in. Each one is bound in the session of the organization. A tenant that is no longer the organization's is left as it is.
 func (s *Service) reconcileOrganizationTenants(ctx context.Context, org organization.ID, u User, member []string, want map[string][]string,
 	assignable func(context.Context, *queries.Queries, tenant.ID, []string) ([]string, error)) error {
 	return s.eachTenant(member, want, func(tid tenant.ID, roles []string) error {

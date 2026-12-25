@@ -38,7 +38,8 @@ func fixture(t *testing.T, name, got string) {
 // member (the top-level one) and a platform plan has no line on a tenant; and identity by level (sprint 13.2) moved
 // the token issuers to the organization document and removed the tenants a platform issuer lists, so the tenant export
 // has no `token_issuers:` member, the platform export no `tenants:` member of an issuer, and a plan has no line on a
-// token issuer of a tenant or on a tenant of a platform issuer; governance (sprint 13.3) made the grants and the
+// token issuer of a tenant or on a tenant of a platform issuer; v1.0.0 removed the tenant claim of a platform issuer and
+// the mappings of a tenant to a platform issuer; governance (sprint 13.3) made the grants and the
 // ceilings of the platform name organizations, which the lines of the platform fixture are rewritten to. The fixtures are not rewritten; the lines are left out
 // of what they are compared with.
 func movedSection(name string, want []byte) []byte {
@@ -48,7 +49,12 @@ func movedSection(name string, want []byte) []byte {
 		want = []byte(strings.NewReplacer(
 			"    model: gpt-4o\n    tenant: acme\n", "    model: gpt-4o\n    organizations:\n      - acme\n",
 			"  - tenant: acme\n", "  - organization: acme\n",
-			"  - tenant: default\n    metric:", "  - metric:").Replace(string(want)))
+			"  - tenant: default\n    metric:", "  - metric:",
+			"    tenant_claim: org\n", "").Replace(string(want)))
+	}
+	if name == "tenant.yaml" {
+		// v1.0.0: a tenant maps identities of an issuer of its organization only.
+		want = []byte(strings.Replace(string(want), "  - issuer:\n      scope: platform\n      name: shared-idp\n    subject: svc-reports\n    service_account: reports\n", "", 1))
 	}
 	var out []string
 	drop := ""   // the member that begins the skipped lines
@@ -70,7 +76,7 @@ func movedSection(name string, want []byte) []byte {
 		case strings.HasPrefix(name, "plan-") && strings.Contains(name, "platform") && (strings.HasPrefix(l, "update tenant ") || strings.HasPrefix(l, "conflict tenant ")):
 			continue
 		case strings.HasPrefix(name, "plan-") && (strings.Contains(l, " token_issuer ") && strings.HasPrefix(l, "create ") ||
-			strings.HasPrefix(l, "update token_issuer ") || strings.HasPrefix(l, "not in document token_issuer ") || strings.Contains(l, "platform_issuer_tenant ")):
+			strings.HasPrefix(l, "update token_issuer ") || strings.HasPrefix(l, "not in document token_issuer ") || strings.Contains(l, "platform_issuer_tenant ") || strings.Contains(l, " subject_mapping platform ")):
 			continue
 		}
 		out = append(out, l)
@@ -175,15 +181,14 @@ func TestDeclareOfV04(t *testing.T) {
 		differing.Limits = append(differing.Limits, gwdeclare.Limit{Subject: "service_account: new-sa", Metric: "requests_per_day", Limit: 10})
 		differing.PriceLists[0].Versions = append(differing.PriceLists[0].Versions, gwdeclare.PriceVersion{Provider: "openai", Model: "gpt-4o", ValidFrom: "2099-01-01T00:00:00Z",
 			Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "3.00"}, {Category: "output", Threshold: 0, Rate: "12.00"}}})
-		differing.SubjectMappings = differing.SubjectMappings[:1]
+		differing.SubjectMappings = nil
 		differing.EventDestinations[0].Enabled = ptr(true)
 		differing.EventDestinations = append(differing.EventDestinations, declare.EventDestination{Name: "new-sink", URL: "https://new.example.test/events", EventTypes: ptr([]string{}), Enabled: ptr(true)})
 		fixture(t, "plan-differing-tenant.txt", planLines(t, newFake(t, tenantStateFull()), tenant, differing))
 
 		conflicting := wantTenantFull()
-		conflicting.SubjectMappings[0].ServiceAccount = "billing"
-		conflicting.SubjectMappings[1].ServiceAccount = "reports"
-		conflicting.SubjectMappings[1].Description = "changed after creation"
+		conflicting.SubjectMappings[0].ServiceAccount = "reports"
+		conflicting.SubjectMappings[0].Description = "changed after creation"
 		conflicting.PriceLists[0].Versions[0].Rates[0].Rate = "9.99"
 		conflicting.Limits[2].Subject = "service_account: ghost"
 		fixture(t, "plan-conflicting-tenant.txt", planLines(t, newFake(t, tenantStateFull()), tenant, conflicting))

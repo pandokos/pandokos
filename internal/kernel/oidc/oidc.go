@@ -104,8 +104,6 @@ type Identity struct {
 
 // Rule is one group rule: members of Group get Role, in the platform or in the tenant.
 type Rule struct {
-	Platform bool
-	Tenant   string // tenant name; empty for a platform rule
-	Role     string
-	Group    string
+	Role  string // a platform role
+	Group string
 }

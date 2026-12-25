@@ -156,8 +156,8 @@ func TestPseudonymizationDocument(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("the tag has %d operations, want %d", len(got), len(want))
 	}
-	if total != 318 {
-		t.Errorf("the document has %d operations, want 318", total)
+	if total != 313 {
+		t.Errorf("the document has %d operations, want 313", total)
 	}
 }
 

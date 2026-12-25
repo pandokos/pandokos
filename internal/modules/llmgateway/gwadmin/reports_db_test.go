@@ -580,9 +580,6 @@ func TestReportAndAuditRoutes(t *testing.T) {
 // platformKeyOf makes a platform key with the role and returns a caller that holds it.
 func platformKeyOf(t *testing.T, api *apitest.API, role string) *apitest.Caller {
 	t.Helper()
-	var key struct {
-		Secret string `json:"secret"`
-	}
-	ok(t, api.Do(t, "POST", "/v1/platform-keys", api.PlatformKey(), map[string]any{"description": apitest.UniqueName("as-" + role), "role": role}, nil), 201, &key)
-	return &apitest.Caller{API: api, Key: key.Secret, Name: role}
+	_, caller := api.NewPlatformServiceAccount(t, role)
+	return caller
 }

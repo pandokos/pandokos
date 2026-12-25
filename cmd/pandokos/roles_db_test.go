@@ -318,13 +318,13 @@ func TestAdminOwnKeyCache(t *testing.T) {
 	if _, err := super.Exec(context.Background(), `INSERT INTO pandokos.role_assignment (tenant_id, service_account_id, role) VALUES ($1::uuid, $2::uuid, 'tenant-admin')`, tn.String(), sa); err != nil {
 		t.Fatal(err)
 	}
+	org := d.OrganizationOf(t, tn)
 	var issuer string
-	if err := super.QueryRow(context.Background(), `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience) VALUES ($1::uuid, 'idp', $2, $3) RETURNING id::text`,
-		tn.String(), idp.Issuer(), aud).Scan(&issuer); err != nil {
+	if err := super.QueryRow(context.Background(), `INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience) VALUES ($1::uuid, 'idp', $2, $3) RETURNING id::text`,
+		org.String(), idp.Issuer(), aud).Scan(&issuer); err != nil {
 		t.Fatal(err)
 	}
-	d.SeedSubjectMapping(t, tn, issuer, false, sa, "ci")
-	d.MirrorLegacyIdentity(t)
+	d.SeedTenantIdentityMapping(t, org, issuer, tn, sa, "ci")
 
 	env := append(roleEnv(t, d, nil),
 		"PANDOKOS_TOKENS_ENABLED=true", "PANDOKOS_TOKENS_ADMIN_LISTENER=true", "PANDOKOS_TOKENS_PRIVATE_HOSTS=localhost",

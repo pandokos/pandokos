@@ -2,17 +2,20 @@ package lifecycle_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testcert"
 )
 
-// TestErasureAfter0020 is T-1368: after migration 0020 a tenant that holds registrations with the binding
-// members leaves none when its deletion is complete and another tenant's are not touched; the residue check
-// counts a left-over registration and names no certificate table; neither erasure function names one either.
+// TestErasureAfter0020 is T-1368: after migration 0020 a tenant whose identities are mapped through registrations
+// with the binding members keeps none when its deletion is complete and another tenant's are not touched; the
+// residue check counts a left-over mapping and names no certificate table; neither erasure function names one
+// either.
 func TestErasureAfter0020(t *testing.T) {
 	t.Parallel()
 	dbtest.Need0020(t)
@@ -22,16 +25,19 @@ func TestErasureAfter0020(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{gone.String(), kept.String()} {
-		if _, err := d.Super(t).Exec(context.Background(), `UPDATE pandokos.trusted_issuer SET require_certificate_binding = true, client_certificate_authorities = $2 WHERE tenant_id = $1::uuid`, id, string(ca.CertPEM())); err != nil {
-			t.Fatalf("the registrations of %s: %v", id, err)
+	for i, tid := range []tenant.ID{gone, kept} {
+		org := d.OrganizationOf(t, tid)
+		iss := d.SeedOrganizationIssuer(t, org)
+		if _, err := d.Super(t).Exec(context.Background(), `UPDATE pandokos.organization_issuer SET require_certificate_binding = true, client_certificate_authorities = $2 WHERE id = $1::uuid`, iss.ID, string(ca.CertPEM())); err != nil {
+			t.Fatalf("the registration of %s: %v", tid, err)
 		}
+		d.SeedTenantIdentityMapping(t, org, iss.ID, tid, d.SeedServiceAccount(t, tid, fmt.Sprintf("bound-%d", i)), fmt.Sprintf("bound-subject-%d", i))
 	}
 	count := func(id string) int {
-		return d.Count(t, `SELECT count(*)::int FROM pandokos.trusted_issuer WHERE tenant_id = $1::uuid`, id)
+		return d.Count(t, `SELECT count(*)::int FROM pandokos.identity_mapping WHERE tenant_id = $1::uuid`, id)
 	}
 	if count(gone.String()) == 0 || count(kept.String()) == 0 {
-		t.Fatal("the fixture has no registration")
+		t.Fatal("the fixture has no mapping")
 	}
 	keptBefore := d.TableDigests(t, kept)
 
@@ -50,8 +56,8 @@ func TestErasureAfter0020(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = tx.Rollback(ctx)
-	if !strings.Contains(residue, `"trusted_issuer"`) {
-		t.Errorf("the residue check does not count trusted_issuer: %s", residue)
+	if !strings.Contains(residue, `"identity_mapping"`) {
+		t.Errorf("the residue check does not count identity_mapping: %s", residue)
 	}
 	for _, name := range []string{"certificate_scope", "certificate_mapping"} {
 		if strings.Contains(residue, name) {
@@ -68,21 +74,23 @@ func TestErasureAfter0020(t *testing.T) {
 				t.Errorf("%s still names %s", fn, name)
 			}
 		}
-		if !strings.Contains(def, "trusted_issuer") {
-			t.Errorf("%s does not name trusted_issuer", fn)
+		// The mappings of a tenant go with its service accounts, so only the residue check names them.
+		if fn == "tenant_residue" && !strings.Contains(def, "identity_mapping") {
+			t.Errorf("%s does not name identity_mapping", fn)
 		}
 	}
 
 	d.RequestDeletion(t, gone, time.Now().Add(-time.Minute))
 	d.CompleteDeletion(t, gone)
 	if n := count(gone.String()); n != 0 {
-		t.Errorf("%d registrations remain after the erasure", n)
+		t.Errorf("%d mappings remain after the erasure", n)
 	}
 	if n := count(kept.String()); n == 0 {
-		t.Error("the erasure of one tenant removed the registrations of another")
+		t.Error("the erasure of one tenant removed the mappings of another")
 	}
-	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.trusted_issuer WHERE tenant_id = $1::uuid AND require_certificate_binding AND client_certificate_authorities <> ''`, kept.String()); n == 0 {
-		t.Error("the members of the kept tenant's registration changed")
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.identity_mapping m JOIN pandokos.organization_issuer i ON i.id = m.issuer_id
+		WHERE m.tenant_id = $1::uuid AND i.require_certificate_binding AND i.client_certificate_authorities <> ''`, kept.String()); n == 0 {
+		t.Error("the members of the registration of the kept tenant changed")
 	}
 	for table, dg := range d.TableDigests(t, kept) {
 		if keptBefore[table] != dg && table != "tenant_deletion" && table != "platform_audit_event" && table != "platform_audit_chain" && table != "platform_outbox_event" && table != "kek_version" &&

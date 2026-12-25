@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/fixture"
 	"github.com/pandokos/pandokos/test/instance"
@@ -104,16 +104,16 @@ func (p *Pair) shareCatalogue(models bool) {
 	}
 }
 
-// StartSilo starts one process with every role in the silo, pinned to the tenant (a zero ID starts the silo
+// StartSilo starts one process with every role in the silo, pinned to the organization (a zero ID starts the silo
 // unpinned) and named "silo", and returns it. The extra variables come after the pin. Pinned, the silo
-// refuses every other tenant (section 5.1).
-func (p *Pair) StartSilo(pinned tenant.ID, extra ...string) *instance.Process {
+// refuses every tenant of another organization (section 5.1).
+func (p *Pair) StartSilo(pinned organization.ID, extra ...string) *instance.Process {
 	p.tb.Helper()
 	id := ""
 	if !pinned.IsZero() {
 		id = pinned.String()
 	}
-	return p.Silo.Start("gateway,admin,worker", append(topology.PinEnv(id, "silo"), extra...)...)
+	return p.Silo.Start("gateway,admin,worker", append(topology.OrganizationPinEnv(id, "silo"), extra...)...)
 }
 
 // SetRoute sends the requests for host to the cell w from now on.

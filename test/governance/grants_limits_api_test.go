@@ -226,34 +226,6 @@ func TestCeilingReadViews(t *testing.T) {
 	}
 }
 
-// T-1565 is the conversion: before it every write of governance is 409 upgrade_pending and every read works; after it the writes work.
-func TestGovernanceBeforeTheConversion(t *testing.T) {
-	w := newWorld(t)
-	model := w.cat.Selected.ID
-	writes := []struct {
-		name, method, path string
-		caller             *apitest.Caller
-		body               any
-	}{
-		{"platform grant", http.MethodPut, "/v1/models/" + model + "/grants/" + w.org.ID, w.platform, map[string]any{}},
-		{"tenant grant", http.MethodPut, w.org.Path("/model-grants/" + model + "/tenants/" + w.a), w.org.Admin, map[string]any{}},
-		{"platform limit", http.MethodPost, "/v1/platform-limits", w.platform, map[string]any{"organization": w.org.ID, "metric": "tokens_per_day", "limit": 1}},
-		{"organization limit", http.MethodPost, w.org.Path("/limits"), w.org.Admin, map[string]any{"metric": "tokens_per_day", "limit": 1}},
-		{"zone", http.MethodPut, w.org.Path("/limit-time-zone"), w.platform, map[string]any{"time_zone": "UTC"}},
-		{"webhook", http.MethodPut, w.org.Path("/event-webhook"), w.org.Admin, map[string]any{"url": "https://hooks.example.test/x"}},
-	}
-	for _, c := range writes {
-		status(t, c.name+" before the conversion", c.caller.Do(t, c.method, c.path, c.body, idem()), http.StatusConflict, "upgrade_pending")
-	}
-	for _, p := range []string{"/model-grants", "/limits", "/platform-limits", "/usage-report?from=2026-01-01&to=2026-02-01&period=total", "/event-webhook", "/events/export"} {
-		if r := w.org.Do(t, http.MethodGet, p, nil, nil); r.Status >= 500 || r.Status == http.StatusConflict {
-			t.Errorf("read %s before the conversion: %d %s", p, r.Status, r.Body)
-		}
-	}
-	w.converted(t)
-	status(t, "limit after the conversion", w.org.Do(t, http.MethodPost, "/limits", map[string]any{"metric": "tokens_per_day", "limit": 1}, idem()), http.StatusCreated)
-}
-
 // T-1561 is the cascade as the tenant sees it: a selected model is visible to a tenant only when the platform granted it to the
 // organization and the organization to the tenant, and the platform's revoke cuts it for every tenant of the organization.
 func TestSelectedModelNeedsBothGrants(t *testing.T) {

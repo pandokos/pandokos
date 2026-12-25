@@ -168,15 +168,17 @@ func TestRoleAndSupportCommands(t *testing.T) {
 		got, _ = call(t, "endSupportAction", "support-action", "end", "--tenant", tid, "--reason", "not needed", aid)
 		check(t, got, adminapi.EndSupportActionInput{Tenant: tid, Action: aid, Body: adminapi.Reason{Reason: "not needed"}})
 	})
-	t.Run("platform-key create --role", func(t *testing.T) {
-		got, _ := call(t, "createPlatformKey", "platform-key", "create", "--role", "platform-auditor", "--description", "inventory")
-		in, ok := got.(adminapi.CreatePlatformKeyInput)
-		if !ok || in.Body.Role != "platform-auditor" || in.Body.Description != "inventory" {
+	t.Run("platform-key create has no --role", func(t *testing.T) {
+		got, _ := call(t, "createPlatformKey", "platform-key", "create", "--description", "inventory")
+		if in, ok := got.(adminapi.CreatePlatformKeyInput); !ok || in.Body.Description != "inventory" {
 			t.Errorf("createPlatformKey: %+v", got)
 		}
-		got, _ = call(t, "createPlatformKey", "platform-key", "create", "--description", "default role")
-		if in := got.(adminapi.CreatePlatformKeyInput); in.Body.Role != "" {
-			t.Errorf("a key made without --role sends the role %q: the server's default decides", in.Body.Role)
+		r := newRig(t)
+		if code, out, errs := r.run(t, "platform-key", "create", "--role", "platform-auditor"); code != 2 || out != "" || errs == "" {
+			t.Errorf("--role: exit %d, stdout %q, stderr %q, want 2", code, out, errs)
+		}
+		if n := len(r.f.calls("createPlatformKey")); n != 0 {
+			t.Errorf("a refused command reached createPlatformKey %d times", n)
 		}
 	})
 

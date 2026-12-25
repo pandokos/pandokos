@@ -330,7 +330,6 @@ func TestReasonRequired(t *testing.T) {
 			t.Errorf("updateLimit without a reason: %d", r.Status)
 		}
 		w.api.DB.CompleteUpgrade(t)
-		w.api.DB.ConvertGovernance(t) // the ceilings of the platform are written once the governance is converted
 		pReason := apitest.Reason("platform limit create")
 		pRule := decode[adminapi.PlatformLimit](t, w.key.Do(t, "POST", "/v1/platform-limits", map[string]any{"metric": "requests_per_day", "limit": 50000, "reason": pReason}, nil), 201)
 		pUpdate := apitest.Reason("platform limit update")
@@ -525,12 +524,11 @@ func TestPlatformAuditor(t *testing.T) {
 			}
 		}
 	}
-	// createPlatformKey takes the role.
+	// A platform key holds the roles of its service account.
 	admin := api.PlatformCaller()
-	created := decode[adminapi.PlatformKeyCreated](t, admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "inventory", "role": authz.RolePlatformAuditor}, nil), 201)
-	if created.Key.Role != authz.RolePlatformAuditor {
-		t.Errorf("the key made with the role: %+v", created.Key)
-	}
+	auditor := decode[adminapi.PlatformServiceAccount](t, admin.Do(t, "POST", "/v1/platform-service-accounts",
+		map[string]any{"name": "inventory", "roles": []string{authz.RolePlatformAuditor}}, nil), 201)
+	created := decode[adminapi.PlatformKeyCreated](t, admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "inventory", "service_account": auditor.ID}, nil), 201)
 	inventory := &apitest.Caller{API: api, Key: created.Secret}
 	if me := decode[adminapi.Me](t, inventory.Do(t, "GET", "/v1/me", nil, nil), 200); !reflect.DeepEqual(me.Roles, []string{authz.RolePlatformAuditor}) || !reflect.DeepEqual(me.Permissions, line) {
 		t.Errorf("the key reports %v and %v", me.Roles, me.Permissions)
@@ -538,10 +536,11 @@ func TestPlatformAuditor(t *testing.T) {
 	if r := inventory.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "more"}, nil); !apitest.Refused(r) {
 		t.Errorf("an auditor key issuing a key: %d", r.Status)
 	}
-	// The default is the administrator's role.
+	// Without an account the key gets one of its own with the administrator's role.
 	def := decode[adminapi.PlatformKeyCreated](t, admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "default"}, nil), 201)
-	if def.Key.Role != authz.RolePlatformAdmin {
-		t.Errorf("the default role is %q, want platform-admin", def.Key.Role)
+	own := &apitest.Caller{API: api, Key: def.Secret}
+	if me := decode[adminapi.Me](t, own.Do(t, "GET", "/v1/me", nil, nil), 200); !reflect.DeepEqual(me.Roles, []string{authz.RolePlatformAdmin}) {
+		t.Errorf("the default roles are %v, want platform-admin", me.Roles)
 	}
 	for what, role := range map[string]string{"an unknown role": "ghost", "a tenant role": authz.RoleOwner, "a tenant role that a person holds": authz.RoleTenantAdmin, "inference": perm.RoleInference} {
 		invalidOn(t, what, admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "x", "role": role}, nil), "role")

@@ -37,7 +37,7 @@ func checkTokens(o Options) error {
 // principalEntry is what the principal cache holds for an identity: the account of a tenant that a mapping names, or
 // the account of an organization or of the platform.
 type principalEntry struct {
-	row     queries.GetTokenPrincipalRow
+	row     queries.GetIdentityPrincipalRow
 	program *programAccount
 }
 
@@ -74,12 +74,6 @@ func (a *Authenticator) token(ctx context.Context, presented string, peer []*x50
 	// 15: the binding of the token to the certificate of the connection, last (section 5.5).
 	if p.CertificateBound, err = a.binding(reg, v, peer, p.TenantID); err != nil {
 		return authz.Principal{}, err
-	}
-	if reg.Scope == "platform" && reg.Legacy {
-		a.legacyTokens.Add(1) // M81: a token of the v0.4 path that was served
-		if a.onLegacy != nil {
-			a.onLegacy()
-		}
 	}
 	return p, nil
 }
@@ -182,8 +176,8 @@ func (a *Authenticator) loadRegistration(ctx context.Context, d queries.ResolveI
 		case err != nil:
 			return registration{}, unavailable(err)
 		}
-		r = registration{Scope: "platform", ID: row.ID, Legacy: d.Legacy, Issuer: row.Issuer, Audience: row.Audience, JWKSURI: row.JwksUri,
-			Algorithms: row.Algorithms, SubjectClaim: row.SubjectClaim, TenantClaim: row.TenantClaim, Enabled: row.Enabled, RequireBinding: row.RequireCertificateBinding}
+		r = registration{Scope: "platform", ID: row.ID, Issuer: row.Issuer, Audience: row.Audience, JWKSURI: row.JwksUri,
+			Algorithms: row.Algorithms, SubjectClaim: row.SubjectClaim, Enabled: row.Enabled, RequireBinding: row.RequireCertificateBinding}
 		bundle = row.ClientCertificateAuthorities
 		claims = row.RequiredClaims
 	default:
@@ -208,15 +202,12 @@ func (a *Authenticator) loadRegistration(ctx context.Context, d queries.ResolveI
 	return r, nil
 }
 
-// tokenPrincipal is the identity of a verified token and the principal of the account it is (section 5.5). A
-// platform issuer that lists tenants is the v0.4 path; an organization's issuer maps the identity onto an account of
-// a tenant or of the organization; a platform issuer maps it onto an account of the platform. The accounts of the
+// tokenPrincipal is the identity of a verified token and the principal of the account it is (section 5.5). An
+// organization's issuer maps the identity onto an account of a tenant or of the organization; a platform issuer maps
+// it onto an account of the platform and nothing else: no claim of a token names a tenant. The accounts of the
 // organization and of the platform are for the administration listener: the inference listener refuses them. Every
 // failure from here on names the registration and the subject.
 func (a *Authenticator) tokenPrincipal(ctx context.Context, r registration, v verified) (authz.Principal, error) {
-	if r.Scope == "platform" && r.Legacy {
-		return a.legacyPrincipal(ctx, r, v)
-	}
 	fail := func(reason string, tid tenant.ID) error {
 		return &Failure{Reason: reason, IssuerID: r.ID, IssuerScope: r.Scope, TenantID: tid, Subject: v.Subject}
 	}
@@ -308,7 +299,7 @@ func (a *Authenticator) loadPrincipal(ctx context.Context, r registration, subje
 	case err != nil:
 		return e, tid, "", unavailable(err)
 	}
-	e.row = queries.GetTokenPrincipalRow(row)
+	e.row = row
 	return e, tid, "", nil
 }
 
@@ -353,7 +344,7 @@ func (a *Authenticator) loadOrganizationAccount(ctx context.Context, r registrat
 }
 
 // tenantPrincipal is the principal of the service account of a tenant that a token is.
-func (a *Authenticator) tenantPrincipal(r registration, v verified, row queries.GetTokenPrincipalRow, fail func(string, tenant.ID) error) (authz.Principal, error) {
+func (a *Authenticator) tenantPrincipal(r registration, v verified, row queries.GetIdentityPrincipalRow, fail func(string, tenant.ID) error) (authz.Principal, error) {
 	tid, err := tenant.ParseID(row.TenantID)
 	if err != nil {
 		return authz.Principal{}, unavailable(err)

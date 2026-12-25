@@ -36,7 +36,7 @@ type bindingKind struct {
 func (w *iw) kinds() []bindingKind {
 	return []bindingKind{
 		{name: "organization", base: w.org.Path("/token-issuers"), org: w.org, audit: "organization_issuer"},
-		{name: "platform-level", base: "/v1/platform-issuers", platform: true, create: map[string]any{"tenant_claim": "org"}, audit: "platform_issuer"},
+		{name: "platform-level", base: "/v1/platform-issuers", platform: true, create: map[string]any{}, audit: "platform_issuer"},
 	}
 }
 
@@ -416,7 +416,7 @@ func TestIssuerCertificateBinding(t *testing.T) {
 		tkey := org.AdminKey
 		for _, k := range []bindingKind{
 			{name: "organization", base: org.Path("/token-issuers")},
-			{name: "platform-level", base: "/v1/platform-issuers", platform: true, create: map[string]any{"tenant_claim": "org"}},
+			{name: "platform-level", base: "/v1/platform-issuers", platform: true, create: map[string]any{}},
 		} {
 			key := tkey
 			if k.platform {
@@ -441,60 +441,4 @@ func TestIssuerCertificateBinding(t *testing.T) {
 			}
 		}
 	})
-}
-
-// TestTenantViewOfPlatformIssuer is T-1351: the tenant's view of the platform-level registrations that list it
-// shows the flag and never the authorities.
-func TestTenantViewOfPlatformIssuer(t *testing.T) {
-	t.Parallel()
-	w := newIW(t)
-	ca := newCA(t, 24*time.Hour)
-	create := func(extra map[string]any) string {
-		t.Helper()
-		m := uniqueIssuer(map[string]any{"tenant_claim": "org"})
-		for n, v := range extra {
-			m[n] = v
-		}
-		b, _ := readBound(t, w.do(t, w.plat, "POST", "/v1/platform-issuers", m), 201)
-		w.api.SeedPlatformIssuerTenant(t, b.ID, w.a.ID)
-		return b.ID
-	}
-	bound := create(map[string]any{"require_certificate_binding": true, "client_certificate_authorities": ca})
-	plain := create(nil)
-
-	r := w.do(t, w.ka, "GET", "/v1/tenants/"+w.a.ID+"/platform-issuers", nil)
-	if r.Status != 200 {
-		t.Fatalf("status %d\n%s", r.Status, r.Body)
-	}
-	var list struct {
-		Items []map[string]json.RawMessage `json:"items"`
-	}
-	if err := json.Unmarshal(r.Body, &list); err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]string{}
-	for _, it := range list.Items {
-		var id string
-		_ = json.Unmarshal(it["id"], &id)
-		flag, has := it["require_certificate_binding"]
-		seen[id] = string(flag)
-		if !has {
-			t.Errorf("the tenant's view of %s has no require_certificate_binding", id)
-		}
-		for _, hidden := range []string{"client_certificate_authorities", "client_certificate_authority_info"} {
-			if _, has := it[hidden]; has {
-				t.Errorf("the tenant's view shows %s", hidden)
-			}
-		}
-	}
-	if seen[bound] != "true" || seen[plain] != "false" {
-		t.Errorf("the flags the tenant sees: %v (want true for %s and false for %s)", seen, bound, plain)
-	}
-	if strings.Contains(string(r.Body), "BEGIN CERTIFICATE") || strings.Contains(string(r.Body), strings.SplitN(ca, "\n", 3)[1]) {
-		t.Error("the body holds a certificate")
-	}
-	// the other tenant, which the registrations do not list, sees neither
-	if other := w.do(t, w.kb, "GET", "/v1/tenants/"+w.b.ID+"/platform-issuers", nil); strings.Contains(string(other.Body), bound) {
-		t.Error("a tenant that is not listed sees the registration")
-	}
 }

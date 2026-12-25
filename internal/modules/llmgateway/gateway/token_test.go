@@ -49,8 +49,8 @@ func (k *switchKeys) Key(_ context.Context, _ jwks.Source, kid, alg string) (cry
 	return nil, jwks.ErrKeyNotFound
 }
 
-// tokenSetup is a migrated database with one tenant, its service account (role inference), a
-// tenant-bound registration of a fake issuer and a mapping for the subject "workload", and a real
+// tokenSetup is a migrated database with one tenant, its service account (role inference), a registration of a fake
+// issuer by the tenant's organization and a mapping for the subject "workload", and a real
 // authenticator that accepts virtual keys and tokens.
 type tokenSetup struct {
 	d         *dbtest.Database
@@ -82,10 +82,9 @@ func newTokenSetup(t *testing.T) *tokenSetup {
 	must(super.QueryRow(ctx5(t), `INSERT INTO pandokos.service_account (tenant_id, name) VALUES ($1::uuid, 'bot') RETURNING id::text`, s.tid.String()).Scan(&s.sa))
 	_, err := super.Exec(ctx5(t), `INSERT INTO pandokos.role_assignment (tenant_id, service_account_id, role) VALUES ($1::uuid, $2::uuid, 'inference')`, s.tid.String(), s.sa)
 	must(err)
-	must(super.QueryRow(ctx5(t), `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience) VALUES ($1::uuid, 'idp', $2, $3) RETURNING id::text`, s.tid.String(), s.idp.Issuer(), s.audience).Scan(&s.issuerID))
-	must(super.QueryRow(ctx5(t), `INSERT INTO pandokos.subject_mapping (tenant_id, trusted_issuer_id, subject, service_account_id) VALUES ($1::uuid, $2::uuid, $3, $4::uuid) RETURNING id::text`,
-		s.tid.String(), s.issuerID, workload, s.sa).Scan(&s.mappingID))
-	s.d.MirrorLegacyIdentity(t)
+	org := s.d.OrganizationOf(t, s.tid)
+	must(super.QueryRow(ctx5(t), `INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience) VALUES ($1::uuid, 'idp', $2, $3) RETURNING id::text`, org.String(), s.idp.Issuer(), s.audience).Scan(&s.issuerID))
+	s.mappingID = s.d.SeedTenantIdentityMapping(t, org, s.issuerID, s.tid, s.sa, workload)
 	s.auth, err = authn.New(authn.Options{
 		DB: s.d.Open(t, store.RoleGateway), Logger: telemetry.NewLogger(s.logs, "debug"), Kinds: []authn.Kind{authn.KindTenant, authn.KindToken},
 		Tokens: authn.TokenOptions{Keys: s.keys, MaxBytes: 8192, ClockSkew: 60 * time.Second, MaxLifetime: 24 * time.Hour},
@@ -219,21 +218,16 @@ func TestTokenAuthentication(t *testing.T) {
 				t.Fatalf("%s: %v", sql, err)
 			}
 		}
-		exec(`INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience) VALUES ($1::uuid, 'second', $2, 'aud-second')`, s.tid.String(), s.idp.Issuer())
-		exec(`INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience, enabled) VALUES ($1::uuid, 'off', $2, 'aud-off', false)`, s.tid.String(), s.idp.Issuer())
-		exec(`INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience, required_claims) VALUES ($1::uuid, 'needs', $2, 'aud-needs', '{"tier":"gold"}')`, s.tid.String(), s.idp.Issuer())
-		exec(`INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ('shared', $1, 'aud-shared', 'org')`, s.idp.Issuer())
-		exec(`INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value) SELECT id, $1::uuid, 'org-acme' FROM pandokos.platform_issuer WHERE name = 'shared'`, s.tid.String())
+		org := s.d.OrganizationOf(t, s.tid)
+		exec(`INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience) VALUES ($1::uuid, 'second', $2, 'aud-second')`, org.String(), s.idp.Issuer())
+		exec(`INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience, enabled) VALUES ($1::uuid, 'off', $2, 'aud-off', false)`, org.String(), s.idp.Issuer())
+		exec(`INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience, required_claims) VALUES ($1::uuid, 'needs', $2, 'aud-needs', '{"tier":"gold"}')`, org.String(), s.idp.Issuer())
+		exec(`INSERT INTO pandokos.platform_issuer (name, issuer, audience) VALUES ('shared', $1, 'aud-shared')`, s.idp.Issuer())
 		var disabledSA string
 		if err := super.QueryRow(ctx5(t), `INSERT INTO pandokos.service_account (tenant_id, name, state) VALUES ($1::uuid, 'frozen', 'disabled') RETURNING id::text`, s.tid.String()).Scan(&disabledSA); err != nil {
 			t.Fatal(err)
 		}
-		var offIssuer string
-		if err := super.QueryRow(ctx5(t), `SELECT id::text FROM pandokos.trusted_issuer WHERE name = 'idp'`).Scan(&offIssuer); err != nil {
-			t.Fatal(err)
-		}
-		exec(`INSERT INTO pandokos.subject_mapping (tenant_id, trusted_issuer_id, subject, service_account_id) VALUES ($1::uuid, $2::uuid, 'frozen-subject', $3::uuid)`, s.tid.String(), offIssuer, disabledSA)
-		s.d.MirrorLegacyIdentity(t)
+		s.d.SeedTenantIdentityMapping(t, org, s.issuerID, s.tid, disabledSA, "frozen-subject")
 
 		with := func(aud any, f func(fakeidp.Claims) fakeidp.Claims) string {
 			return s.idp.Sign("ES256", f(s.idp.Standard(workload, aud, 10*time.Minute)))
@@ -256,8 +250,8 @@ func TestTokenAuthentication(t *testing.T) {
 			"subject_missing":          with(s.audience, func(c fakeidp.Claims) fakeidp.Claims { return c.Without("sub") }),
 			"subject_not_mapped":       s.token("ES256", "stranger"),
 			"service_account_disabled": s.token("ES256", "frozen-subject"),
-			"tenant_not_listed":        with("aud-shared", func(c fakeidp.Claims) fakeidp.Claims { return c.With("org", "nobody") }),
-			"tenant_claim_missing":     with("aud-shared", same),
+			// An issuer of the platform is for accounts of the platform: a claim that names the tenant changes nothing.
+			"account_not_for_inference": with("aud-shared", func(c fakeidp.Claims) fakeidp.Claims { return c.With("org", "token-gateway") }),
 		}
 		type shape struct {
 			name  string
@@ -432,21 +426,15 @@ func TestTokenFailureAudit(t *testing.T) {
 	h := s.gateway(t, func(o *gateway.Options) { o.Failures = auditor })
 	super := s.d.Super(t)
 
-	// More registrations: a platform-level one that lists the tenant (with a mapping for "svc"), and one that does not list it.
+	// More registrations: one of the platform, and a disabled one of the organization.
 	var platform string
-	if err := super.QueryRow(ctx5(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ('shared', $1, 'aud-shared', 'org') RETURNING id::text`, s.idp.Issuer()).Scan(&platform); err != nil {
+	if err := super.QueryRow(ctx5(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience) VALUES ('shared', $1, 'aud-shared') RETURNING id::text`, s.idp.Issuer()).Scan(&platform); err != nil {
 		t.Fatal(err)
 	}
-	for _, sql := range []string{
-		`INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value) VALUES ('` + platform + `', '` + s.tid.String() + `', 'org-acme')`,
-		`INSERT INTO pandokos.subject_mapping (tenant_id, platform_issuer_id, subject, service_account_id) VALUES ('` + s.tid.String() + `', '` + platform + `', 'svc', '` + s.sa + `')`,
-		`INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience, enabled) VALUES ('` + s.tid.String() + `', 'off', '` + s.idp.Issuer() + `', 'aud-off', false)`,
-	} {
-		if _, err := super.Exec(ctx5(t), sql); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := super.Exec(ctx5(t), `INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience, enabled) VALUES ($1::uuid, 'off', $2, 'aud-off', false)`,
+		s.d.OrganizationOf(t, s.tid).String(), s.idp.Issuer()); err != nil {
+		t.Fatal(err)
 	}
-	s.d.MirrorLegacyIdentity(t)
 
 	type auditRow struct {
 		Log, Action, ResourceType, ResourceID, Outcome, ActorType, RequestID string // Log: the table, "tenant" or "organization"
@@ -570,10 +558,7 @@ func TestTokenFailureAudit(t *testing.T) {
 		if err := super.QueryRow(ctx5(t), `INSERT INTO pandokos.service_account (tenant_id, name, state) VALUES ($1::uuid, 'frozen', 'disabled') RETURNING id::text`, s.tid.String()).Scan(&frozen); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := super.Exec(ctx5(t), `INSERT INTO pandokos.subject_mapping (tenant_id, trusted_issuer_id, subject, service_account_id) VALUES ($1::uuid, $2::uuid, 'frozen-subject', $3::uuid)`, s.tid.String(), s.issuerID, frozen); err != nil {
-			t.Fatal(err)
-		}
-		s.d.MirrorLegacyIdentity(t)
+		s.d.SeedTenantIdentityMapping(t, s.d.OrganizationOf(t, s.tid), s.issuerID, s.tid, frozen, "frozen-subject")
 		send(s.token("ES256", "frozen-subject"))
 		rs = rows()
 		if last := rs[len(rs)-1]; last.Detail["reason"] != "service_account_disabled" || last.Detail["subject"] != "frozen-subject" ||
@@ -582,31 +567,35 @@ func TestTokenFailureAudit(t *testing.T) {
 		}
 	})
 
-	t.Run("a platform-level failure before the tenant is known is logged with the registration, not audited", func(t *testing.T) {
+	t.Run("a platform-level failure is audited in the platform's log, and only for a verified subject", func(t *testing.T) {
 		before := len(rows())
-		for reason, tok := range map[string]string{
-			"bad_signature":        s.idp.Raw(map[string]any{"alg": "ES256", "kid": s.idp.KeyID("ES256")}, s.idp.Standard("svc", "aud-shared", time.Minute).With("org", "org-acme"), other.SignWith("ES256")),
-			"tenant_not_listed":    s.idp.Sign("ES256", s.idp.Standard("svc", "aud-shared", time.Minute).With("org", "nobody")),
-			"tenant_claim_missing": s.idp.Sign("ES256", s.idp.Standard("svc", "aud-shared", time.Minute)),
-		} {
-			c := send(tok)
-			l := authFailureLine(c.header.Get("X-Pandokos-Request-Id"))
-			// The line says why, never who (ADR 0055).
-			if l["reason"] != reason || l["issuer_id"] != nil || l["tenant_id"] != nil || l["audited"] != nil || l["subject"] != nil {
-				t.Errorf("%s: log line %v", reason, l)
-			}
+		platformRows := func() []dbtest.AuditRow { return s.d.FailureRows(t, tenant.ID{}) }
+		beforePlatform := len(platformRows())
+		c := send(s.idp.Raw(map[string]any{"alg": "ES256", "kid": s.idp.KeyID("ES256")}, s.idp.Standard("svc", "aud-shared", time.Minute).With("org", "token-gateway"), other.SignWith("ES256")))
+		l := authFailureLine(c.header.Get("X-Pandokos-Request-Id"))
+		// The line says why, never who (ADR 0055).
+		if l["reason"] != "bad_signature" || l["issuer_id"] != nil || l["tenant_id"] != nil || l["audited"] != nil || l["subject"] != nil {
+			t.Errorf("log line %v", l)
+		}
+		if n := len(platformRows()); n != beforePlatform {
+			t.Errorf("%d rows were written for a subject that was not verified", n-beforePlatform)
+		}
+		// A verified token that names a tenant is an account of the platform or nothing: no tenant is known or written.
+		c = send(s.idp.Sign("ES256", s.idp.Standard("not-mapped", "aud-shared", time.Minute).With("org", "token-gateway")))
+		l = authFailureLine(c.header.Get("X-Pandokos-Request-Id"))
+		if l["reason"] != "account_not_for_inference" || l["tenant_id"] != nil || l["subject"] != nil {
+			t.Errorf("log line %v", l)
+		}
+		rs := platformRows()
+		if len(rs) != beforePlatform+1 {
+			t.Fatalf("%d new rows in the platform's log, want 1", len(rs)-beforePlatform)
+		}
+		if r := rs[len(rs)-1]; r.ResourceID != platform || r.Detail["issuer_scope"] != "platform" || r.Detail["reason"] != "account_not_for_inference" ||
+			r.Detail["subject"] != "not-mapped" || r.RequestID != c.header.Get("X-Pandokos-Request-Id") {
+			t.Errorf("row %+v", r)
 		}
 		if n := len(rows()); n != before {
-			t.Errorf("%d rows were written for platform-level failures before the tenant is known", n-before)
-		}
-		// Once the tenant is known (listed), a failure is audited in its log with the scope platform.
-		c := send(s.idp.Sign("ES256", s.idp.Standard("not-mapped", "aud-shared", time.Minute).With("org", "org-acme")))
-		rs := rows()
-		if len(rs) != before+1 {
-			t.Fatalf("%d new rows, want 1", len(rs)-before)
-		}
-		if r := rs[len(rs)-1]; r.ResourceID != platform || r.Detail["issuer_scope"] != "platform" || r.Detail["reason"] != "subject_not_mapped" || r.Detail["subject"] != "not-mapped" || r.RequestID != c.header.Get("X-Pandokos-Request-Id") {
-			t.Errorf("row %+v", r)
+			t.Errorf("%d rows were written in the tenant's or the organization's log", n-before)
 		}
 	})
 

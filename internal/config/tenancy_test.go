@@ -5,25 +5,25 @@ import (
 	"testing"
 )
 
-// TestTenancyKeys is T-1284: the defaults of the two keys of the pin, a value that is not a UUID and a bad
+// TestTenancyKeys is T-1284: the defaults of the pin and the cell name, a value that is not a UUID and a bad
 // cell name are problems of their own keys, and both are in the settings fingerprint of the member registry.
 func TestTenancyKeys(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
 		c := Defaults()
-		if c.Tenancy.PinnedTenant != "" || c.Tenancy.CellName != "" {
+		if c.Tenancy.PinnedOrganization != "" || c.Tenancy.CellName != "" {
 			t.Fatalf("defaults: %+v, want both empty (a pool cell)", c.Tenancy)
 		}
 		c, _ = mustLoad(t, validSource(t))
-		if c.Tenancy.PinnedTenant != "" || c.Tenancy.CellName != "" {
+		if c.Tenancy.PinnedOrganization != "" || c.Tenancy.CellName != "" {
 			t.Fatalf("loaded defaults: %+v", c.Tenancy)
 		}
 	})
 
-	const pinned = "tenancy.pinned_tenant"
+	const pinned = "tenancy.pinned_organization"
 	const name = "tenancy.cell_name"
 	uuid := "0194d3c6-9a52-7c3e-8f4b-2d9a5c1e7b60"
 	valid := []struct{ key, env, value string }{
-		{pinned, "PANDOKOS_TENANCY_PINNED_TENANT", uuid},
+		{pinned, "PANDOKOS_TENANCY_PINNED_ORGANIZATION", uuid},
 		{name, "PANDOKOS_TENANCY_CELL_NAME", "silo-acme"},
 		{name, "PANDOKOS_TENANCY_CELL_NAME", "a"},
 		{name, "PANDOKOS_TENANCY_CELL_NAME", strings.Repeat("a", 63)},
@@ -37,7 +37,7 @@ func TestTenancyKeys(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Load: %v", err)
 			}
-			got := c.Tenancy.PinnedTenant
+			got := c.Tenancy.PinnedOrganization
 			if v.key == name {
 				got = c.Tenancy.CellName
 			}
@@ -47,11 +47,11 @@ func TestTenancyKeys(t *testing.T) {
 		})
 	}
 	invalid := []struct{ key, env, value string }{
-		{pinned, "PANDOKOS_TENANCY_PINNED_TENANT", "acme"},
-		{pinned, "PANDOKOS_TENANCY_PINNED_TENANT", "0194d3c6-9a52-7c3e-8f4b"},
-		{pinned, "PANDOKOS_TENANCY_PINNED_TENANT", "0194D3C6-9A52-7C3E-8F4B-2D9A5C1E7B60"}, // not canonical (upper case)
-		{pinned, "PANDOKOS_TENANCY_PINNED_TENANT", "0194d3c69a527c3e8f4b2d9a5c1e7b60"},
-		{pinned, "PANDOKOS_TENANCY_PINNED_TENANT", "00000000-0000-0000-0000-000000000000"},
+		{pinned, "PANDOKOS_TENANCY_PINNED_ORGANIZATION", "acme"},
+		{pinned, "PANDOKOS_TENANCY_PINNED_ORGANIZATION", "0194d3c6-9a52-7c3e-8f4b"},
+		{pinned, "PANDOKOS_TENANCY_PINNED_ORGANIZATION", "0194D3C6-9A52-7C3E-8F4B-2D9A5C1E7B60"}, // not canonical (upper case)
+		{pinned, "PANDOKOS_TENANCY_PINNED_ORGANIZATION", "0194d3c69a527c3e8f4b2d9a5c1e7b60"},
+		{pinned, "PANDOKOS_TENANCY_PINNED_ORGANIZATION", "00000000-0000-0000-0000-000000000000"},
 		{name, "PANDOKOS_TENANCY_CELL_NAME", "Silo"},
 		{name, "PANDOKOS_TENANCY_CELL_NAME", "-silo"},
 		{name, "PANDOKOS_TENANCY_CELL_NAME", "silo-"},

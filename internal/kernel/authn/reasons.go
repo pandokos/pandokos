@@ -22,10 +22,8 @@ const (
 	ReasonIssuerDisabled         = "issuer_disabled"
 	ReasonRequiredClaimMissing   = "required_claim_missing"
 	ReasonSubjectMissing         = "subject_missing"
-	ReasonTenantClaimMissing     = "tenant_claim_missing"
 	ReasonUnknownIssuer          = "unknown_issuer"
 	ReasonAmbiguousAudience      = "ambiguous_audience"
-	ReasonTenantNotListed        = "tenant_not_listed"
 	ReasonSubjectNotMapped       = "subject_not_mapped"
 	// ReasonAccountNotForInference is a token whose identity is an account of the platform or of an organization,
 	// presented to the inference listener: those accounts act on the administration listener only.
@@ -66,10 +64,8 @@ var Reasons = []string{
 	ReasonIssuerDisabled,
 	ReasonRequiredClaimMissing,
 	ReasonSubjectMissing,
-	ReasonTenantClaimMissing,
 	ReasonUnknownIssuer,
 	ReasonAmbiguousAudience,
-	ReasonTenantNotListed,
 	ReasonSubjectNotMapped,
 	ReasonAccountNotForInference,
 	ReasonTenantNotPinned,

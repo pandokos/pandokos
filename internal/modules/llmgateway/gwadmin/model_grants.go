@@ -59,9 +59,6 @@ func (s *server) ListModelGrants(ctx context.Context, in adminapi.ListModelGrant
 // GrantModel grants a model to an organization; granting twice changes nothing. A model of availability all needs no grant, and the
 // row is kept for when it becomes selected.
 func (s *server) GrantModel(ctx context.Context, in adminapi.GrantModelInput) (*adminapi.ModelOrganizationGrant, error) {
-	if err := s.requireConverted(ctx); err != nil {
-		return nil, err
-	}
 	var out adminapi.ModelOrganizationGrant
 	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries) error {
 		q := queries.New(tx)
@@ -100,9 +97,6 @@ func (s *server) GrantModel(ctx context.Context, in adminapi.GrantModelInput) (*
 // RevokeModelGrant takes a model back from an organization, and with it from every tenant of the organization, and returns the
 // grant as it was.
 func (s *server) RevokeModelGrant(ctx context.Context, in adminapi.RevokeModelGrantInput) (*adminapi.ModelOrganizationGrant, error) {
-	if err := s.requireConverted(ctx); err != nil {
-		return nil, err
-	}
 	var out adminapi.ModelOrganizationGrant
 	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries) error {
 		q := queries.New(tx)
@@ -232,9 +226,6 @@ func tenantGrant(ctx context.Context, q *queries.Queries, model, tenantID string
 // setOrganizationGrant gives a tenant of the organization of the caller a model the organization holds, or takes it back, and
 // writes the row of the change in the organization's log and in the tenant's.
 func (s *server) setOrganizationGrant(ctx context.Context, organizationText, modelID, tenantText string, granted bool) (*adminapi.ModelGrant, error) {
-	if err := s.requireConverted(ctx); err != nil {
-		return nil, err
-	}
 	var out adminapi.ModelGrant
 	action := "organization_grant.grant"
 	if !granted {

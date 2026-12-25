@@ -54,9 +54,7 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			"price_version":               {Reason: "price versions; read by every runtime role, inserted in platform scope", Restricted: true},
 			"price_rate":                  {Reason: "rates of price versions; read by every runtime role, inserted in platform scope", Restricted: true},
 			"platform_issuer":             {Reason: "platform-level token issuers; read by the gateway and the admin role, written in platform scope", Restricted: true},
-			"platform_issuer_tenant":      {Reason: "the tenants a platform-level token issuer may act for; a tenant's session sees its own rows, the platform scope all of them; protected by its own policies", Restricted: true},
 			"issuer_directory":            {Reason: "which registration an issuer and audience select, for the lookup function; no runtime role has any privilege on it"},
-			"platform_limit_rule":         {Reason: "ceilings the platform sets for tenants; a tenant's session sees the defaults and its own rows, the platform scope all of them; protected by its own policies", Restricted: true},
 			"app_user":                    {Reason: "people; the platform scope sees them all, a tenant's session the users it manages and its members; protected by its own policies", Restricted: true},
 			"local_account":               {Reason: "usernames and password hashes of local accounts; visible as app_user is; protected by its own policies", Restricted: true},
 			"user_identity":               {Reason: "issuer and subject of federated users; platform scope only", Restricted: true},
@@ -72,7 +70,6 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			"platform_outbox_event":       {Reason: "the platform's events (tenant deletion, key versions); read by the admin role in platform scope, never changed and not removed; protected by its own policies", Restricted: true},
 			"tenant_closed":               {Reason: "the tenants that take no new row; a session reads its own tenant's row, the platform scope all; written by the erasure function", Restricted: true},
 			"organization":                {Reason: "organizations; the platform scope reads and writes them (the state through functions only), the organization scope reads its own row; protected by its own policies", Restricted: true, OrganizationPolicy: "the organization scope reads the row of its own organization"},
-			"governance_state":            {Reason: "one row: the record of the conversion", Restricted: true},
 			"upgrade_completed":           {Reason: "the schema versions the operator declared complete; read by every runtime role, written by upgrade_complete only"},
 			"membership_directory":        {Reason: "which tenants a user is a member of, for the lookup function; no runtime role has any privilege on it"},
 			"platform_service_account":    {Reason: "service accounts of the platform and the roles they hold; platform scope only", Restricted: true},
@@ -214,7 +211,7 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			},
 			"platform_key": {
 				"pandokos_admin": {
-					"INSERT(bootstrap,description,expires_at,key_id,role,secret_hash)",
+					"INSERT(bootstrap,description,expires_at,key_id,secret_hash)",
 					"SELECT",
 					"UPDATE(revoked_at)",
 				},
@@ -287,11 +284,6 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			"limit_rule": {
 				"pandokos_gateway": {"SELECT"},
 				"pandokos_admin": {"DELETE", "INSERT(currency,enforce,limit_value,metric,model_id,provider_id,service_account_id,subject_kind,subject_mapping_id,tenant_id,thresholds,virtual_key_id)",
-					"SELECT", "UPDATE(enforce,limit_value,thresholds)"},
-			},
-			"platform_limit_rule": {
-				"pandokos_gateway": {"SELECT"},
-				"pandokos_admin": {"DELETE", "INSERT(currency,enforce,limit_value,metric,model_id,provider_id,tenant_id,thresholds)",
 					"SELECT", "UPDATE(enforce,limit_value,thresholds)"},
 			},
 			"app_user": {
@@ -432,11 +424,6 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				"pandokos_admin":   {"SELECT"},
 				"pandokos_worker":  {"SELECT"},
 			},
-			"governance_state": {
-				"pandokos_gateway": {"SELECT"},
-				"pandokos_admin":   {"SELECT"},
-				"pandokos_worker":  {"SELECT"},
-			},
 			"model_organization_grant": {
 				"pandokos_admin": {"INSERT(model_id,organization_id)", "SELECT"},
 			},
@@ -510,31 +497,14 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				"pandokos_admin":   {"INSERT(category,price_version_id,rate,threshold)", "SELECT"},
 				"pandokos_worker":  {"INSERT(category,price_version_id,rate,threshold)", "SELECT"},
 			},
-			"trusted_issuer": {
-				"pandokos_gateway": {"SELECT"},
-				"pandokos_admin": {
-					"DELETE",
-					"INSERT(algorithms,audience,client_certificate_authorities,description,enabled,issuer,jwks_uri,name,require_certificate_binding,required_claims,subject_claim,tenant_id)",
-					"SELECT",
-					"UPDATE(algorithms,audience,client_certificate_authorities,description,enabled,issuer,jwks_uri,name,require_certificate_binding,required_claims,subject_claim)",
-				},
-			},
 			"platform_issuer": {
 				"pandokos_gateway": {"SELECT"},
 				"pandokos_admin": {
 					"DELETE",
-					"INSERT(algorithms,audience,client_certificate_authorities,description,enabled,issuer,jwks_uri,name,require_certificate_binding,required_claims,subject_claim,tenant_claim)",
+					"INSERT(algorithms,audience,client_certificate_authorities,description,enabled,issuer,jwks_uri,name,require_certificate_binding,required_claims,subject_claim)",
 					"SELECT",
-					"UPDATE(algorithms,audience,client_certificate_authorities,description,enabled,issuer,jwks_uri,name,require_certificate_binding,required_claims,subject_claim,tenant_claim)",
+					"UPDATE(algorithms,audience,client_certificate_authorities,description,enabled,issuer,jwks_uri,name,require_certificate_binding,required_claims,subject_claim)",
 				},
-			},
-			"platform_issuer_tenant": {
-				"pandokos_gateway": {"SELECT"},
-				"pandokos_admin":   {"DELETE", "INSERT(claim_value,issuer_id,tenant_id)", "SELECT", "UPDATE(claim_value)"},
-			},
-			"subject_mapping": {
-				"pandokos_gateway": {"SELECT"},
-				"pandokos_admin":   {"DELETE", "INSERT(description,platform_issuer_id,service_account_id,subject,tenant_id,trusted_issuer_id)", "SELECT"},
 			},
 			"pseudonymization_policy": {
 				"pandokos_gateway": {"SELECT"},
@@ -782,22 +752,6 @@ VALUES ($1::uuid, date_bin('1 hour', now(), '2000-01-01 00:00:00+00'), '', '', '
 VALUES ($1, pandokos.uuid_v7(), now(), md5(random()::text), 'service_account', gen_random_uuid()::text,
         'openai', 'openai', 'chat.completions', 'ok', 1, 'none', 'none', 'none') RETURNING id::text`,
 				Update: `model = 'changed'`,
-			},
-			"trusted_issuer": {
-				Insert: `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience)
-VALUES ($1::uuid, 'ti-' || substr(md5(random()::text), 1, 12),
-        'https://' || substr(md5(random()::text), 1, 16) || '.example.test', 'aud-' || $1::uuid::text) RETURNING id::text`,
-				Update: `description = 'changed'`,
-			},
-			"subject_mapping": {
-				Insert: `WITH sa AS (INSERT INTO pandokos.service_account (tenant_id, name)
-            VALUES ($1::uuid, 'sa-' || substr(md5(random()::text), 1, 12)) RETURNING id),
-     ti AS (INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience)
-            VALUES ($1::uuid, 'ti-' || substr(md5(random()::text), 1, 12),
-                    'https://' || substr(md5(random()::text), 1, 16) || '.example.test', 'aud-' || $1::uuid::text) RETURNING id)
-INSERT INTO pandokos.subject_mapping (tenant_id, trusted_issuer_id, subject, service_account_id)
-SELECT $1::uuid, ti.id, 'sub-' || substr(md5(random()::text), 1, 12), sa.id FROM sa, ti RETURNING id::text`,
-				Update: `subject = 'changed'`,
 			},
 			"limit_rule": {
 				Insert: `INSERT INTO pandokos.limit_rule (tenant_id, subject_kind, metric, limit_value)
@@ -1086,10 +1040,10 @@ ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id::text`,
 			},
 		},
 		SecurityDefiner: []string{"virtual_key_lookup", "virtual_key_directory_add", "record_auth_failure", "ensure_usage_partitions",
-			"issuer_lookup", "platform_issuer_tenant_lookup", "record_token_auth_failure", "issuer_directory_sync", "platform_issuer_mapping_count",
-			"delete_platform_issuer_limit_rules", "record_unlimited_traffic",
+			"record_token_auth_failure", "issuer_directory_sync",
+			"record_unlimited_traffic",
 			"audit_seal_tenant", "audit_seal_platform", "platform_retention", "tenant_retention",
-			"membership_guard", "membership_directory_sync", "user_tenants", "platform_role_assignment_guard", "platform_user_lookup",
+			"membership_guard", "membership_directory_sync", "user_tenants", "platform_role_assignment_guard",
 			"kek_activate", "kek_retire", "tenant_deletion_holds", "tenant_erasure_step", "deleted_tenant_retention",
 			"usage_record_outbox", "limit_event_outbox", "tenant_deletion_outbox", "kek_version_outbox", "event_destination_directory_sync",
 			"connection_grant_event",
@@ -1098,22 +1052,22 @@ ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id::text`,
 			"organization_oauth_application_connections",
 			"pseudonymization_organization_export_changed",
 			"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention",
-			"cell_other_tenants", "cell_organization_of", "cell_organization_holds", "cell_outside_organization",
+			"cell_organization_holds", "cell_outside_organization",
 			"organization_signin_user", "organization_signin_adopt_users",
 			"audit_seal_organization", "organization_retention", "organization_key_lookup", "record_organization_auth_failure",
 			"tenant_organization_kek", "tenant_organization_secret", "organization_kek_hold", "organization_kek_open", "organization_kek_stale", "organization_kek_usage", "organization_kek_retire",
-			"organization_adopt_tenants", "organization_tenant_create", "organization_tenant_update", "organization_tenant_set_state",
+			"organization_tenant_create", "organization_tenant_update", "organization_tenant_set_state",
 			"organization_tenant_request_deletion", "organization_tenant_cancel_deletion", "organization_tenants",
 			"organization_set_state", "organization_erase", "upgrade_complete",
-			"platform_key_account_sync", "platform_keys_adopt", "organization_issuer_directory", "issuer_resolve", "organization_issuer_registration",
-			"tenant_organization_issuers", "identity_mapping_guard", "identity_lookup", "record_organization_token_failure", "organization_support_open",
-			"platform_issuer_convert", "organization_user_create", "organization_user_update", "organization_user_release", "organization_users",
-			"organization_user_tenants", "identity_convert", "identity_legacy", "identity_split_pending",
+			"organization_issuer_directory", "issuer_resolve", "organization_issuer_registration",
+			"tenant_organization_issuers", "identity_mapping_guard", "identity_lookup", "record_organization_token_failure", "tenant_has_organization", "organization_support_open",
+			"organization_user_create", "organization_user_update", "organization_user_release", "organization_users",
+			"organization_user_tenants",
 			"organization_issuer_mapping_count", "limit_rule_identity", "limit_rule_identity_check",
-			"tenant_organization", "organization_time_zones", "organization_known", "organization_outbox_sequence", "organization_outbox_retention",
+			"tenant_organization", "organization_known", "organization_outbox_sequence", "organization_outbox_retention",
 			"organization_tenant_outbox", "organization_tenant_event", "organization_webhooks_due", "organization_session_kek",
 			"tenant_is_closed", "platform_grant_revoke", "organization_grant_set", "organization_tenant_grants", "organization_usage_for_limits",
-			"organization_usage_report", "platform_usage_report", "organization_ceiling_event", "governance_convert", "governance_purge",
+			"organization_usage_report", "platform_usage_report", "organization_ceiling_event", "governance_purge",
 			"pseudonymization_record_gateway_restoration", "pseudonymization_record_exempt_traffic"},
 		Views:      []string{"provider_credential_metadata"},
 		AppendOnly: []string{"audit_event", "platform_audit_event", "price_import", "usage_record", "limit_event", "outbox_event", "platform_outbox_event", "organization_audit_event"},

@@ -460,7 +460,8 @@ func TestObservabilityDashboards(t *testing.T) {
 	})
 
 	t.Run("the names of the OTLP path equal the names of the scrape path", func(t *testing.T) {
-		s.pdk(obsBoot, "", "platform-key", "create", "--role", "platform-auditor", "--key-out", "/home/nonroot/scraper.key")
+		s.pdk(obsBoot, "", "platform-service-account", "create", "--role", "platform-auditor", "scraper-otlp")
+		s.pdk(obsBoot, "", "platform-key", "create", "--service-account", "scraper-otlp", "--key-out", "/home/nonroot/scraper.key")
 		keyCopy := filepath.Join(t.TempDir(), "scraper.key")
 		s.mustCompose("", 60*time.Second, "cp", "pandokos:/home/nonroot/scraper.key", keyCopy)
 		kb, err := os.ReadFile(keyCopy)

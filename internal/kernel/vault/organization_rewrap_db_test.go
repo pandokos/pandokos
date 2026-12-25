@@ -38,8 +38,8 @@ type v04Fixture struct {
 	} `json:"named"`
 }
 
-// fixtureWorld is a database as a v0.4 installation left it: the key of the fixture is the active installation
-// key, the tenant of the fixture has the data key of the fixture and no organization.
+// fixtureWorld is a database with the data that a v0.4 installation sealed: the key of the fixture is the active
+// installation key, and the tenant of the fixture, in an organization of its own, has the data key of the fixture.
 func fixtureWorld(t *testing.T) (*kworld, v04Fixture, tenant.ID) {
 	t.Helper()
 	raw, err := os.ReadFile("../../../test/fixtures/vault/v0.4-sealed.json")
@@ -63,7 +63,9 @@ func fixtureWorld(t *testing.T) (*kworld, v04Fixture, tenant.ID) {
 	}
 	conn := k.d.Super(t)
 	for _, sql := range []string{
-		`INSERT INTO pandokos.tenant (id, name) VALUES ($1::uuid, 'v04-fixture')`,
+		`WITH o AS (INSERT INTO pandokos.organization (name, max_tenants) VALUES ('v04-fixture', 1) RETURNING id),
+			t AS (INSERT INTO pandokos.tenant (id, name) VALUES ($1::uuid, 'v04-fixture') RETURNING id)
+			INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) SELECT t.id, o.id FROM t, o`,
 		`UPDATE pandokos.tenant SET state = 'active' WHERE id = $1::uuid`,
 	} {
 		if _, err := conn.Exec(ctx(t), sql, tid.String()); err != nil {
@@ -117,7 +119,7 @@ func (k *kworld) opensFixture(t *testing.T, fx v04Fixture, tid tenant.ID) error 
 }
 
 // T-1428 is the v0.4 sealed fixture (test/fixtures/vault/v0.4-sealed.json, unchanged): it opens after 0021,
-// after adoption, after completion, during the rewrap (stopped half way), after it, after an organization
+// after completion, during the rewrap (stopped half way), after it, after an organization
 // rotation and after an installation rotation.
 func TestV04SealedOpensThroughout(t *testing.T) {
 	k, fx, tid := fixtureWorld(t)
@@ -133,10 +135,6 @@ func TestV04SealedOpensThroughout(t *testing.T) {
 		return f
 	}
 	opens("after 0021")
-	if n := k.d.AdoptTenants(t); n < 1 {
-		t.Fatalf("%d tenants adopted", n)
-	}
-	opens("after adoption")
 	k.d.CompleteUpgrade(t)
 	opens("after completion")
 	if form() == 3 {

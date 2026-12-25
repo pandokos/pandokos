@@ -78,19 +78,6 @@ func OrganizationPinEnv(organizationID, cellName string) []string {
 	return env
 }
 
-// PinEnv is the environment that pins a process to a tenant: the value of tenancy.pinned_tenant and a cell
-// name.
-func PinEnv(tenantID, cellName string) []string {
-	var env []string
-	if tenantID != "" {
-		env = append(env, "PANDOKOS_TENANCY_PINNED_TENANT="+tenantID)
-	}
-	if cellName != "" {
-		env = append(env, "PANDOKOS_TENANCY_CELL_NAME="+strings.ToLower(cellName))
-	}
-	return env
-}
-
 // TryAdmin is Admin for a caller that is not the test's goroutine, such as an edge: it returns nil, and does
 // not fail the test, when no process has the admin role.
 func (w *World) TryAdmin() *instance.Process {

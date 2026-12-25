@@ -60,7 +60,7 @@ func (s *server) GetMe(ctx context.Context, _ adminapi.GetMeInput) (*adminapi.Me
 			m.UsageTotalsReadBy = adminapi.UsageTotalsReadByOrganization
 			return nil
 		})
-		if err != nil && !IsNoRowsErr(err) { // no row: the tenant is not adopted yet
+		if err != nil && !IsNoRowsErr(err) { // no row: the tenant has no organization
 			return nil, err
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixture"
@@ -17,7 +18,10 @@ import (
 
 const pinnedLine = "pinned cell holds other tenants"
 
-func pinEnv(id tenant.ID) []string { return topology.PinEnv(id.String(), "silo") }
+// pinEnv pins a process to the organization of the tenant.
+func pinEnv(t *testing.T, w *topology.World, id tenant.ID) []string {
+	return orgPinEnv(w.DB.OrganizationOf(t, id))
+}
 
 // lines returns the complete JSON lines of both outputs whose msg is msg.
 func lines(msg string, outs ...string) []map[string]any {
@@ -87,10 +91,10 @@ func TestPinnedStartRefusesOtherTenants(t *testing.T) {
 			if r == "gateway" {
 				// A gateway alone is not ready, pinned or not: it waits for a worker to load period counters
 				// (sprint 8.2). The worker of the cell runs beside it.
-				wk := w.Start("worker", pinEnv(a)...)
+				wk := w.Start("worker", pinEnv(t, w, a)...)
 				defer w.Stop(wk)
 			}
-			p := w.Start(r, pinEnv(a)...)
+			p := w.Start(r, pinEnv(t, w, a)...)
 			tier := lines("cell tier", p.Stdout.String())
 			if len(tier) != 1 || tier[0]["tier"] != "silo" || tier[0]["cell"] != "silo" || tier[0]["level"] != "INFO" {
 				t.Errorf("%s: the line cell tier: %v", r, tier)
@@ -100,7 +104,7 @@ func TestPinnedStartRefusesOtherTenants(t *testing.T) {
 			}
 		}
 		empty := topology.New(t)
-		p := empty.Start("gateway,admin,worker", pinEnv(tenant.ID{0x01, 0x94, 0xd3, 0xc6, 0x9a, 0x52, 0x7c, 0x3e, 0x8f, 0x4b, 0x2d, 0x9a, 0x5c, 0x1e, 0x7b, 0x60})...)
+		p := empty.Start("gateway,admin,worker", orgPinEnv(organization.ID{0x01, 0x94, 0xd3, 0xc6, 0x9a, 0x52, 0x7c, 0x3e, 0x8f, 0x4b, 0x2d, 0x9a, 0x5c, 0x1e, 0x7b, 0x60})...)
 		if code := empty.Stop(p); code != 0 {
 			t.Errorf("an empty silo: exit %d", code)
 		}
@@ -126,7 +130,7 @@ func TestPinnedStartRefusesOtherTenants(t *testing.T) {
 			b := w.DB.SeedTenant(t, "someone-else")
 			bring(t, w.DB, b)
 			for _, r := range roles {
-				got := w.StartRefused(r, pinEnv(a)...)
+				got := w.StartRefused(r, pinEnv(t, w, a)...)
 				if !got.Exited {
 					t.Errorf("%s: the process kept running with another tenant in the database", r)
 					continue
@@ -137,8 +141,8 @@ func TestPinnedStartRefusesOtherTenants(t *testing.T) {
 				ls := lines(pinnedLine, got.Stdout, got.Stderr)
 				if len(ls) != 1 || ls[0]["level"] != "ERROR" {
 					t.Errorf("%s: the line %q: %v", r, pinnedLine, ls)
-				} else if n, _ := ls[0]["other_tenants"].(float64); n != 1 {
-					t.Errorf("%s: other_tenants = %v, want 1", r, ls[0]["other_tenants"])
+				} else if n, _ := ls[0]["other_tenants"].(float64); n != 2 { // the tenant and its organization
+					t.Errorf("%s: other_tenants = %v, want 2", r, ls[0]["other_tenants"])
 				}
 				if l := lines("listening", got.Stdout, got.Stderr); len(l) != 0 {
 					t.Errorf("%s: a listener was opened before the refusal: %v", r, l)
@@ -162,7 +166,7 @@ func TestPinCheckWhileRunning(t *testing.T) {
 	a := w.DB.SeedTenant(t, "pinned")
 	tokenPath := testutil.WriteSecret(t, "scrape-token-pin", "pin-scrape-token-9d41c7e20ab35f68")
 	const token = "pin-scrape-token-9d41c7e20ab35f68"
-	p := w.Start("gateway,admin,worker", append(pinEnv(a), topology.CellCheckIntervalEnv+"=1s", "PANDOKOS_LISTENERS_HEALTH_METRICS_TOKEN_FILE="+tokenPath)...)
+	p := w.Start("gateway,admin,worker", append(pinEnv(t, w, a), topology.CellCheckIntervalEnv+"=1s", "PANDOKOS_LISTENERS_HEALTH_METRICS_TOKEN_FILE="+tokenPath)...)
 	addrs := map[string]string{"inference": p.Inference, "admin": p.Admin, "health": p.Health}
 	ready := func(want int) func() bool {
 		return func() bool {
@@ -189,8 +193,8 @@ func TestPinCheckWhileRunning(t *testing.T) {
 	b := w.DB.SeedTenant(t, "imported")
 	testutil.Eventually(t, 15*time.Second, "every listener turns not ready", ready(503))
 	testutil.Eventually(t, 15*time.Second, "the line", func() bool { return len(lines(pinnedLine, p.Stdout.String())) >= 1 })
-	if v, ok := sample(scrape(t, p, token), "pandokos_cell_other_tenants"); !ok || v != 1 {
-		t.Errorf("M77 with one other tenant: %v (present %v), want 1", v, ok)
+	if v, ok := sample(scrape(t, p, token), "pandokos_cell_other_tenants"); !ok || v != 2 { // the tenant and its organization
+		t.Errorf("M77 with one other tenant: %v (present %v), want 2", v, ok)
 	}
 	n := len(lines(pinnedLine, p.Stdout.String()))
 	testutil.Eventually(t, 10*time.Second, "the line again at the next run", func() bool { return len(lines(pinnedLine, p.Stdout.String())) > n })
@@ -210,6 +214,8 @@ func TestPinCheckWhileRunning(t *testing.T) {
 	}
 
 	// The tenant is removed (as the release of a move does): the cell is ready again.
+	w.DB.SuperExecReplica(t, "remove the imported organization", "DELETE FROM pandokos.organization WHERE id = (SELECT organization_id FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid)", b.String())
+	w.DB.SuperExecReplica(t, "remove the link of the imported tenant", "DELETE FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid", b.String())
 	w.DB.SuperExecReplica(t, "remove the imported tenant", "DELETE FROM pandokos.tenant WHERE id = $1::uuid", b.String())
 	testutil.Eventually(t, 15*time.Second, "every listener is ready again", ready(200))
 	testutil.Eventually(t, 15*time.Second, "M77 reads 0 again", func() bool {
@@ -228,7 +234,7 @@ func TestWorkerSkipsForeignTenant(t *testing.T) {
 	t.Parallel()
 	w := topology.New(t)
 	a := w.DB.SeedTenant(t, "pinned")
-	p := w.Start("worker", append(pinEnv(a), topology.CellCheckIntervalEnv+"=1s",
+	p := w.Start("worker", append(pinEnv(t, w, a), topology.CellCheckIntervalEnv+"=1s",
 		"PANDOKOS_REPORTS_ROLLUP_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_GRACE_PERIOD=0s",
 		"PANDOKOS_EVENTS_RETENTION_INTERVAL=10s", "PANDOKOS_EVENTS_RELAY_INTERVAL=1s")...)
 

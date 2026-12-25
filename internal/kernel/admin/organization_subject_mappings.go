@@ -20,7 +20,7 @@ func organizationMappingOut(r queries.GetOrganizationIdentityMappingRow) adminap
 	}
 	return adminapi.OrganizationSubjectMapping{
 		ID: r.ID, Issuer: adminapi.NamedRef{ID: r.IssuerID, Name: r.IssuerName}, Subject: r.Subject,
-		ServiceAccount: adminapi.NamedRef{ID: account, Name: r.ServiceAccountName}, Description: r.Description, Legacy: r.Legacy,
+		ServiceAccount: adminapi.NamedRef{ID: account, Name: r.ServiceAccountName}, Description: r.Description,
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.CreatedAt.UTC(),
 	}
 }

@@ -271,8 +271,7 @@ func TestLoadRulesTyped(t *testing.T) {
 		anth := d.ProviderID(t, "anthropic")
 		sa := d.SeedServiceAccount(t, a, "typed-sa")
 		keyID, _ := d.SeedVirtualKey(t, a, sa)
-		issuer := d.SeedTrustedIssuer(t, a, "typed-issuer")
-		mapping := d.SeedSubjectMapping(t, a, issuer, false, sa, "typed-subject")
+		mapping := d.SeedTenantIdentityMapping(t, org, d.SeedOrganizationIssuer(t, org).ID, a, sa, "typed-subject")
 
 		d.SeedOrganizationLimit(t, org, nil, "tokens_per_day", 5_000_000, dbtest.LimitOptions{Provider: "openai", Model: "typed-model"})
 		d.SeedOrganizationLimit(t, org, &a, "requests_per_day", 900, dbtest.LimitOptions{Provider: "anthropic"})

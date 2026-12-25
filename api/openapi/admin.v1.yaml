@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: Pandokos administration API
-  version: 0.7.0
+  version: 1.0.0
   description: >-
     Control plane of Pandokos. An operation is called with one of three credentials: a virtual
     key or a platform key in the Authorization header (or, where the installation allows it, a
@@ -1122,7 +1122,7 @@ paths:
       tags: [platform-subject-mappings]
       summary: Let an identity of a platform-level issuer act as a service account of the platform
       description: >-
-        The identity acts with all the roles of the account. One identity maps onto one account: a second mapping of the same issuer and subject is identity_already_mapped. An issuer that still lists tenants is issuer_legacy.
+        The identity acts with all the roles of the account. One identity maps onto one account: a second mapping of the same issuer and subject is identity_already_mapped.
         Refused with escalation_refused when it would give a permission the caller does not hold.
       x-pandokos-permission: platform_subject_mapping:write
       requestBody:
@@ -1169,46 +1169,6 @@ paths:
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
-  /v1/platform-issuers/{issuer}/convert:
-    parameters:
-      - {$ref: '#/components/parameters/PlatformIssuer'}
-    post:
-      operationId: convertPlatformIssuer
-      tags: [platform-issuers]
-      summary: Make a platform issuer that lists the tenants of one organization the issuer of that organization
-      description: >-
-        The mappings keep their identifiers. An issuer that cannot be converted is issuer_not_convertible, with the reason: several_organizations, identity_in_several_tenants, has_platform_mappings or tenant_without_organization.
-      x-pandokos-permission: platform_issuer:write
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/Reason'}
-      responses:
-        "200": {$ref: '#/components/responses/PlatformIssuerConversion'}
-        "400": {$ref: '#/components/responses/InvalidRequest'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
-        "404": {$ref: '#/components/responses/NotFound'}
-        "409": {$ref: '#/components/responses/Conflict'}
-        "413": {$ref: '#/components/responses/RequestTooLarge'}
-        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
-  /v1/identity/legacy:
-    get:
-      operationId: listLegacyIdentities
-      tags: [platform-issuers]
-      summary: List what the upgrade to identity by level leaves in the model of v0.4
-      description: >-
-        Platform issuers that list tenants, identities mapped in several tenants and federated members, each with the reason it stays.
-      x-pandokos-permission: platform_issuer:read
-      responses:
-        "200": {$ref: '#/components/responses/LegacyIdentityList'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
   /v1/organizations/{organization}/administrators:
@@ -1454,7 +1414,7 @@ paths:
       summary: Change, disable or enable a token issuer of the organization
       description: >-
         Members that are absent are left as they are. required_claims and algorithms replace the whole value. A change of issuer, audience, jwks_uri, algorithms, subject_claim or required_claims, or enabling the issuer, is a grant to the accounts mapped under it.
-        Refused with escalation_refused when it would give or take a permission the caller does not hold. An issuer that mirrors an issuer of v0.4 is upgrade_pending.
+        Refused with escalation_refused when it would give or take a permission the caller does not hold.
       x-pandokos-permission: organization_issuer:write
       requestBody:
         required: true
@@ -3395,8 +3355,7 @@ paths:
       summary: Issue a platform key
       description: >-
         The key is returned once and is stored only as a hash. It acts with the roles of its service account. Without
-        service_account a service account named key-<key id> is created with the role platform-admin, or with
-        platform-auditor when role (deprecated) names it. Refused with escalation_refused when it would give or take a permission the caller does not hold.
+        service_account a service account named key-<key id> is created with the role platform-admin. Refused with escalation_refused when it would give or take a permission the caller does not hold.
       x-pandokos-permission: platform_key:write
       requestBody:
         required: true
@@ -3853,29 +3812,6 @@ paths:
         "404": {$ref: '#/components/responses/NotFound'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
-  /v1/tenants/{tenant}/platform-issuers:
-    parameters:
-      - {$ref: '#/components/parameters/Tenant'}
-    get:
-      operationId: listTenantPlatformIssuers
-      tags: [token-issuers]
-      summary: List the platform-level token issuers that list the tenant
-      description: >-
-        Kept for the tenants of the upgrade from v0.4: a platform-level issuer that lists tenants is converted into an
-        issuer of the organization, and the list then empties. Deprecated.
-      x-pandokos-permission: token_issuer:read
-      parameters:
-        - {$ref: '#/components/parameters/Limit'}
-        - {$ref: '#/components/parameters/Cursor'}
-        - {$ref: '#/components/parameters/Sort'}
-      responses:
-        "200": {$ref: '#/components/responses/TenantPlatformIssuerList'}
-        "400": {$ref: '#/components/responses/InvalidRequest'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
-        "404": {$ref: '#/components/responses/NotFound'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
   /v1/tenants/{tenant}/subject-mappings:
     parameters:
       - {$ref: '#/components/parameters/Tenant'}
@@ -3883,8 +3819,6 @@ paths:
       operationId: listSubjectMappings
       tags: [subject-mappings]
       summary: List the subject mappings of a tenant
-      description: >-
-        A mapping of a platform-level issuer that lists the tenant (v0.4) is listed with legacy true: it can be deleted, not created.
       x-pandokos-permission: subject_mapping:read
       parameters:
         - {$ref: '#/components/parameters/Limit'}
@@ -3908,7 +3842,7 @@ paths:
       description: >-
         The subject acts with all the roles of the service account. issuer names an issuer of the organization of the tenant
         (an ID or a name). One identity maps onto one account in the organization: a second mapping of the same issuer and
-        subject is identity_already_mapped. Refused with upgrade_pending while the issuer mirrors an issuer of v0.4.
+        subject is identity_already_mapped.
         Refused with escalation_refused when it would give or take a permission the caller does not hold.
       x-pandokos-permission: subject_mapping:write
       requestBody:
@@ -4790,8 +4724,6 @@ paths:
       summary: Register a platform-level token issuer
       description: >-
         A platform-level issuer maps identities onto service accounts of the platform (platform-subject-mappings).
-        tenant_claim is optional and deprecated: it belongs to registrations of v0.4 that list tenants, which are converted
-        into issuers of their organization.
       x-pandokos-permission: platform_issuer:write
       requestBody:
         required: true
@@ -4853,50 +4785,12 @@ paths:
     delete:
       operationId: deletePlatformIssuer
       tags: [platform-issuers]
-      summary: Delete a platform-level token issuer with its tenant list and subject mappings
+      summary: Delete a platform-level token issuer with its subject mappings
       description: >-
-        The limit rules of its mappings are deleted with it. The response is the registration as it was.
+        The response is the registration as it was.
       x-pandokos-permission: platform_issuer:delete
       responses:
         "200": {$ref: '#/components/responses/PlatformIssuer'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
-        "404": {$ref: '#/components/responses/NotFound'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
-  /v1/platform-issuers/{issuer}/tenants:
-    parameters:
-      - {$ref: '#/components/parameters/PlatformIssuer'}
-    get:
-      operationId: listPlatformIssuerTenants
-      tags: [platform-issuers]
-      summary: List the tenants of a platform-level token issuer
-      x-pandokos-permission: platform_issuer:read
-      parameters:
-        - {$ref: '#/components/parameters/Limit'}
-        - {$ref: '#/components/parameters/Cursor'}
-        - {$ref: '#/components/parameters/Sort'}
-      responses:
-        "200": {$ref: '#/components/responses/PlatformIssuerTenantList'}
-        "400": {$ref: '#/components/responses/InvalidRequest'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
-        "404": {$ref: '#/components/responses/NotFound'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
-  /v1/platform-issuers/{issuer}/tenants/{tenant}:
-    parameters:
-      - {$ref: '#/components/parameters/PlatformIssuer'}
-      - {$ref: '#/components/parameters/Tenant'}
-    delete:
-      operationId: deletePlatformIssuerTenant
-      tags: [platform-issuers]
-      summary: Remove a tenant from a platform-level token issuer
-      description: >-
-        The response is the entry as it was.
-      x-pandokos-permission: platform_issuer:write
-      responses:
-        "200": {$ref: '#/components/responses/PlatformIssuerTenant'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
@@ -5278,7 +5172,7 @@ paths:
       tags: [members]
       summary: Add a member to a tenant
       description: >-
-        Creates a local account that the tenant manages (account new; its generated password is returned once) or adds a user that the platform manages (account existing).
+        Creates a local account that the tenant manages; its generated password is returned once. The users of an organization become members through the memberships their organization sets (putOrganizationUserMembership).
         Refused with escalation_refused when it would give or take a permission the caller does not hold.
       x-pandokos-permission: member:write
       parameters:
@@ -7588,16 +7482,6 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/OrganizationSubjectMappingList'}
-    LegacyIdentityList:
-      description: What stays in the model of v0.4, with the reason.
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/LegacyIdentityList'}
-    PlatformIssuerConversion:
-      description: The issuer is now an issuer of the organization.
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/PlatformIssuerConversion'}
     OrganizationAdministratorCreated:
       description: The new administrator and, this once, its key or its password.
       content:
@@ -7821,11 +7705,6 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/TokenIssuerList'}
-    TenantPlatformIssuerList:
-      description: One page of platform-level token issuers that list the tenant.
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/TenantPlatformIssuerList'}
     SubjectMapping:
       description: The subject mapping.
       content:
@@ -7856,16 +7735,6 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/PlatformIssuerList'}
-    PlatformIssuerTenant:
-      description: The entry of the tenant list.
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/PlatformIssuerTenant'}
-    PlatformIssuerTenantList:
-      description: One page of the tenant list.
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/PlatformIssuerTenantList'}
     TenantTimeZone:
       description: The time zone of the tenant.
       content:
@@ -9061,8 +8930,6 @@ components:
         - organization_state
         - upgrade_pending
         - identity_already_mapped
-        - issuer_legacy
-        - issuer_not_convertible
         - issuer_in_use
         - scope_busy
         - scope_retired
@@ -9110,7 +8977,7 @@ components:
     SigninClientAuth: {type: string, enum: [basic, post]}
     RoleSource: {type: string, enum: [manual, idp]}
     ManagedBy: {type: string, enum: [tenant, platform, organization]}
-    MemberAccountKind: {type: string, enum: [new, existing]}
+    MemberAccountKind: {type: string, enum: [new]}
     UserSort:
       type: string
       enum: [created_at, -created_at, username, -username]
@@ -9279,7 +9146,6 @@ components:
       properties:
         account: {$ref: '#/components/schemas/MemberAccountKind'}
         username: {$ref: '#/components/schemas/Username'}
-        user_id: {$ref: '#/components/schemas/ID'}
         display_name: {$ref: '#/components/schemas/DisplayName'}
         email: {$ref: '#/components/schemas/Email'}
         roles: {type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: {$ref: '#/components/schemas/RoleName'}}
@@ -9449,13 +9315,13 @@ components:
     TenantRef:
       type: object
       additionalProperties: false
-      required: [id, name, state]
+      required: [id, name, state, organization_id]
       properties:
         id: {$ref: '#/components/schemas/ID'}
         name: {$ref: '#/components/schemas/Name'}
         state: {$ref: '#/components/schemas/TenantState'}
         organization_id:
-          description: The organization the tenant belongs to. Absent while the tenant has none (a tenant that a v0.4 instance created is adopted within one worker interval).
+          description: The organization the tenant belongs to.
           $ref: '#/components/schemas/ID'
     Me:
       type: object
@@ -9881,11 +9747,10 @@ components:
     PlatformKey:
       type: object
       additionalProperties: false
-      required: [id, description, role, bootstrap, state, created_at]
+      required: [id, description, bootstrap, state, created_at]
       properties:
         id: {$ref: '#/components/schemas/PlatformKeyID'}
         description: {type: string}
-        role: {type: string, description: The role of the key at its creation (v0.4). The roles that count are those of the service account.}
         service_account: {$ref: '#/components/schemas/NamedRef', description: The service account whose roles the key acts with.}
         bootstrap: {type: boolean}
         state: {$ref: '#/components/schemas/KeyState'}
@@ -9898,7 +9763,6 @@ components:
       properties:
         service_account: {$ref: '#/components/schemas/Name', description: 'ID or name of a service account of the platform. Without it an account key-<key id> with platform-admin is created.'}
         description: {type: string, maxLength: 200}
-        role: {$ref: '#/components/schemas/RoleName', description: 'Superseded. With no service_account: platform-auditor makes the new account read-only.'}
         expires_at: {type: string, format: date-time}
     PlatformKeyCreated:
       type: object
@@ -9969,7 +9833,7 @@ components:
       type: object
       additionalProperties: false
       required: [id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims, enabled,
-                 require_certificate_binding, client_certificate_authorities, client_certificate_authority_info, legacy,
+                 require_certificate_binding, client_certificate_authorities, client_certificate_authority_info,
                  mappings, created_at, updated_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
@@ -10009,7 +9873,6 @@ components:
           maxItems: 8
           description: The authorities of the bundle, in its order. Read-only.
           items: {$ref: '#/components/schemas/ClientCertificateAuthorityInfo'}
-        legacy: {type: boolean, description: 'True while the issuer mirrors an issuer of v0.4: it cannot be changed until the upgrade is complete. Read-only.'}
         mappings: {type: integer, minimum: 0, description: The number of mappings onto accounts of the organization. Read-only.}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
@@ -10048,7 +9911,7 @@ components:
       type: object
       additionalProperties: false
       required: [id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
-                 required_claims, tenant_count, enabled, require_certificate_binding, client_certificate_authorities,
+                 required_claims, enabled, require_certificate_binding, client_certificate_authorities,
                  client_certificate_authority_info, created_at, updated_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
@@ -10073,13 +9936,11 @@ components:
           uniqueItems: true
           items: {$ref: '#/components/schemas/TokenAlgorithm'}
         subject_claim: {$ref: '#/components/schemas/ClaimName'}
-        tenant_claim: {$ref: '#/components/schemas/ClaimName', description: 'Superseded; only a registration of v0.4 that lists tenants has one.'}
         required_claims:
           type: object
           maxProperties: 16
           description: Claim name to the string the claim must equal, or contain when it is an array of strings.
           additionalProperties: {type: string, minLength: 1, maxLength: 255}
-        tenant_count: {type: integer, minimum: 0, description: Number of tenants in the list.}
         enabled: {type: boolean}
         require_certificate_binding:
           type: boolean
@@ -10104,7 +9965,6 @@ components:
         jwks_uri: {type: string, maxLength: 2048}
         algorithms: {type: array, minItems: 1, maxItems: 10, uniqueItems: true, items: {$ref: '#/components/schemas/TokenAlgorithm'}}
         subject_claim: {$ref: '#/components/schemas/ClaimName', x-pandokos-not-empty: true}
-        tenant_claim: {$ref: '#/components/schemas/ClaimName', description: 'Superseded; optional.'}
         required_claims: {type: object, maxProperties: 16, additionalProperties: {type: string, minLength: 1, maxLength: 255}}
         enabled: {type: boolean, default: true, description: A disabled registration refuses every token. Omitted means true.}
         require_certificate_binding: {type: boolean, default: false, description: 'Refuse tokens without a certificate binding; needs at least one client certificate authority. Omitted means false.'}
@@ -10120,38 +9980,10 @@ components:
         jwks_uri: {type: string, maxLength: 2048}
         algorithms: {type: array, minItems: 1, maxItems: 10, uniqueItems: true, items: {$ref: '#/components/schemas/TokenAlgorithm'}}
         subject_claim: {$ref: '#/components/schemas/ClaimName'}
-        tenant_claim: {type: string, pattern: '^([A-Za-z0-9_.:/-]{1,64})?$', description: 'Superseded; an empty string clears it, except on an issuer that still lists tenants (409 issuer_legacy). `-` is refused.'}
         required_claims: {type: object, maxProperties: 16, additionalProperties: {type: string, minLength: 1, maxLength: 255}}
         enabled: {type: boolean}
         require_certificate_binding: {type: boolean}
         client_certificate_authorities: {$ref: '#/components/schemas/ClientCertificateAuthorities'}
-    PlatformIssuerTenant:
-      type: object
-      additionalProperties: false
-      required: [issuer_id, tenant_id, tenant_name, claim_value, created_at]
-      properties:
-        issuer_id: {$ref: '#/components/schemas/ID'}
-        tenant_id: {$ref: '#/components/schemas/ID'}
-        tenant_name: {$ref: '#/components/schemas/Name'}
-        claim_value: {type: string, minLength: 1, maxLength: 255}
-        created_at: {type: string, format: date-time}
-    TenantPlatformIssuer:
-      type: object
-      additionalProperties: false
-      description: What a tenant sees of a platform-level registration that lists it.
-      required: [id, name, description, issuer, audience, subject_claim, tenant_claim, claim_value, enabled,
-                 require_certificate_binding]
-      properties:
-        id: {$ref: '#/components/schemas/ID'}
-        name: {$ref: '#/components/schemas/Name'}
-        description: {type: string}
-        issuer: {$ref: '#/components/schemas/IssuerURL'}
-        audience: {type: string}
-        subject_claim: {$ref: '#/components/schemas/ClaimName'}
-        tenant_claim: {$ref: '#/components/schemas/ClaimName'}
-        claim_value: {type: string, description: The claim value that designates this tenant.}
-        enabled: {type: boolean}
-        require_certificate_binding: {type: boolean, description: 'Tokens of this registration without a certificate binding are refused.'}
     OrganizationRef:
       type: object
       additionalProperties: false
@@ -10171,14 +10003,13 @@ components:
       type: object
       additionalProperties: false
       description: A mapping of an identity of an issuer of the organization onto a service account of the tenant.
-      required: [id, issuer, subject, service_account, description, legacy, created_at, updated_at]
+      required: [id, issuer, subject, service_account, description, created_at, updated_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
         issuer: {$ref: '#/components/schemas/NamedRef'}
         subject: {type: string, minLength: 1, maxLength: 255}
         service_account: {$ref: '#/components/schemas/NamedRef'}
         description: {type: string, maxLength: 200}
-        legacy: {type: boolean, description: 'True for a mapping of v0.4 that the upgrade has not converted: it can be deleted, not created or changed.'}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
     SubjectMappingCreate:
@@ -10194,14 +10025,13 @@ components:
       type: object
       additionalProperties: false
       description: A mapping of an identity of an issuer of the organization onto a service account of the organization.
-      required: [id, issuer, subject, service_account, description, legacy, created_at, updated_at]
+      required: [id, issuer, subject, service_account, description, created_at, updated_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
         issuer: {$ref: '#/components/schemas/NamedRef'}
         subject: {type: string, minLength: 1, maxLength: 255}
         service_account: {$ref: '#/components/schemas/NamedRef'}
         description: {type: string, maxLength: 200}
-        legacy: {type: boolean, description: 'True for a mapping of v0.4 that the upgrade has not converted: it can be deleted, not created or changed.'}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
     OrganizationSubjectMappingCreate:
@@ -10217,14 +10047,13 @@ components:
       type: object
       additionalProperties: false
       description: A mapping of an identity of a platform-level issuer onto a service account of the platform.
-      required: [id, issuer, subject, service_account, description, legacy, created_at, updated_at]
+      required: [id, issuer, subject, service_account, description, created_at, updated_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
         issuer: {$ref: '#/components/schemas/NamedRef'}
         subject: {type: string, minLength: 1, maxLength: 255}
         service_account: {$ref: '#/components/schemas/NamedRef'}
         description: {type: string, maxLength: 200}
-        legacy: {type: boolean, description: 'True for a mapping of v0.4 that the upgrade has not converted: it can be deleted, not created or changed.'}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
     PlatformSubjectMappingCreate:
@@ -10333,38 +10162,6 @@ components:
           type: array
           items: {$ref: '#/components/schemas/OrganizationSubjectMapping'}
         next_cursor: {type: string, description: Absent on the last page.}
-    LegacyIdentityKind:
-      type: string
-      enum: [platform_issuer, identity, federated_users]
-    LegacyIdentity:
-      type: object
-      additionalProperties: false
-      required: [kind, reason]
-      properties:
-        kind: {$ref: '#/components/schemas/LegacyIdentityKind'}
-        issuer: {$ref: '#/components/schemas/NamedRef', description: The issuer; present for platform_issuer and identity.}
-        subject: {type: string, description: The subject; present for identity.}
-        tenants: {type: integer, minimum: 0}
-        organizations: {type: integer, minimum: 0}
-        reason: {type: string}
-    LegacyIdentityList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: {$ref: '#/components/schemas/LegacyIdentity'}
-    PlatformIssuerConversionResult:
-      type: string
-      enum: [converted]
-    PlatformIssuerConversion:
-      type: object
-      additionalProperties: false
-      required: [result, organization]
-      properties:
-        result: {$ref: '#/components/schemas/PlatformIssuerConversionResult'}
-        organization: {$ref: '#/components/schemas/NamedRef'}
     OrganizationUser:
       type: object
       additionalProperties: false
@@ -10440,15 +10237,6 @@ components:
           type: array
           items: {$ref: '#/components/schemas/TokenIssuer'}
         next_cursor: {type: string, description: Absent on the last page.}
-    TenantPlatformIssuerList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: {$ref: '#/components/schemas/TenantPlatformIssuer'}
-        next_cursor: {type: string, description: Absent on the last page.}
     SubjectMappingList:
       type: object
       additionalProperties: false
@@ -10466,15 +10254,6 @@ components:
         items:
           type: array
           items: {$ref: '#/components/schemas/PlatformIssuer'}
-        next_cursor: {type: string, description: Absent on the last page.}
-    PlatformIssuerTenantList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: {$ref: '#/components/schemas/PlatformIssuerTenant'}
         next_cursor: {type: string, description: Absent on the last page.}
     LimitMetric:
       type: string

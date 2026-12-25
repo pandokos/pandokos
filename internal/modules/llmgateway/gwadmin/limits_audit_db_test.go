@@ -16,7 +16,7 @@ func TestLimitAudit(t *testing.T) {
 	t.Parallel()
 	w := newLW(t)
 	api := w.api
-	platID := api.PlatformKey()[4:21]
+	platID, platName, platKey := api.PlatformActor(t)
 	admin := *me(t, api, w.ka)
 	seen := seenIDs(t, api)
 	tid := w.a.ID
@@ -35,7 +35,7 @@ func TestLimitAudit(t *testing.T) {
 		row := rows[0]
 		want := auditRow{Log: log, Action: action, ResourceType: resourceType, ResourceID: resourceID, Outcome: "success", RequestID: rid(r)}
 		if log == "platform" {
-			want.ActorType, want.ActorID, want.ActorName, want.KeyID = "platform", platID, "apitest", platID
+			want.ActorType, want.ActorID, want.ActorName, want.KeyID = "platform", platID, platName, platKey
 		} else {
 			want.TenantID, want.ActorType, want.ActorID, want.ActorName, want.KeyID = tid, "service_account", admin.ID, admin.Name, admin.KeyID
 		}
@@ -57,7 +57,7 @@ func TestLimitAudit(t *testing.T) {
 			t.Fatalf("%s: %d audit rows, want one in the log of the organization and one in the platform's: %+v", step, len(rows), rows)
 		}
 		for _, row := range rows {
-			want := auditRow{Log: row.Log, ActorType: "platform", ActorID: platID, ActorName: "apitest", KeyID: platID, Action: action, ResourceType: "platform_limit", ResourceID: resourceID, Outcome: "success", RequestID: rid(r)}
+			want := auditRow{Log: row.Log, ActorType: "platform", ActorID: platID, ActorName: platName, KeyID: platKey, Action: action, ResourceType: "platform_limit", ResourceID: resourceID, Outcome: "success", RequestID: rid(r)}
 			if row.Log == "organization" {
 				want.TenantID = orgID
 			}

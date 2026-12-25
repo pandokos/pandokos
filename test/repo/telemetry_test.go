@@ -94,8 +94,8 @@ func TestMetricsReference(t *testing.T) {
 		t.Error("docs/reference/metrics.md does not state the pinned version 1.41.0")
 	}
 	catalogue := telemetry.Catalogue()
-	if len(catalogue) != 110 {
-		t.Fatalf("telemetry.Catalogue() has %d instruments, want the 110 of the design (the seven of sprint 6.4, the four of sprint 12.1, the nine of sprint 8.1, M72 to M75 of sprint 8.2, M76 and M77 of sprint 8.3 and M78 and M79 of sprint 13.1 and M80 and M81 of sprint 13.2, M82 of sprint 13.3 and M83 of sprint 13.4 and M84 to M87 of sprint 15.2, M88 and M89 of sprint 15.3 and M90 to M92 of sprint 16.1 and M93 to M98 of sprint 16.2 and M99 of sprint 16.3 and M100 to M110 of sprint 16.4 included)", len(catalogue))
+	if len(catalogue) != 108 {
+		t.Fatalf("telemetry.Catalogue() has %d instruments, want the 108 of the design (the seven of sprint 6.4, the four of sprint 12.1, the nine of sprint 8.1, M72 to M75 of sprint 8.2, M76 and M77 of sprint 8.3 and M78 and M79 of sprint 13.1, M82 of sprint 13.3 and M83 of sprint 13.4 and M84 to M87 of sprint 15.2, M88 and M89 of sprint 15.3 and M90 to M92 of sprint 16.1 and M93 to M98 of sprint 16.2 and M99 of sprint 16.3 and M100 to M110 of sprint 16.4 included)", len(catalogue))
 	}
 	rows := metricsRows(t)
 	names := map[string]bool{}
@@ -292,7 +292,7 @@ func logReference(t *testing.T) (rows map[string]struct{ fields, identities map[
 }
 
 // TestLogReference is T-R66: every message literal of a log call in cmd/ and internal/ is a row of
-// docs/reference/logs.md; every key literal passed to a log call, or placed in an attrs slice that is
+// docs/reference/logs.md, and every row of it is such a literal; every key literal passed to a log call, or placed in an attrs slice that is
 // passed to one, is in the glossary; the keys that name a tenant or its usage appear only in the rows
 // the reference marks as platform identities; and no slog handler is built outside internal/telemetry
 // but the discard handler.
@@ -319,6 +319,17 @@ func TestLogReference(t *testing.T) {
 	for _, k := range []string{"roles", "waited_seconds", "workers", "reason", "role", "schema_version", "binary_schema_version", "compatible_from", "migration"} {
 		if !glossary[k] {
 			t.Errorf("the glossary of docs/reference/logs.md has no field %q (sprint 8.2)", k)
+		}
+	}
+
+	// The other direction: a row of the reference is a line that some code writes. The message is a literal of a log
+	// call, or a literal that the code passes to the call; the lines of the libraries are listed here.
+	literals := stringLiterals(t, "cmd", "internal")
+	libraries := map[string]bool{"http: *": true, "MeterProvider created": true, "Meter created": true,
+		"TracerProvider created": true, "Tracer created": true}
+	for msg := range rows {
+		if !logged[msg] && literals[msg] == nil && !libraries[msg] {
+			t.Errorf("docs/reference/logs.md has a row for %q and no code logs it", msg)
 		}
 	}
 

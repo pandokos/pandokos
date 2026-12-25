@@ -463,6 +463,11 @@ func (s *server) ResetUserPassword(ctx context.Context, in adminapi.ResetUserPas
 // the platform transaction that holds the lock of the user, so that no membership is added
 // meanwhile (a new membership waits for the lock); each tenant is read on that same transaction,
 // as the session of the tenant (store.InTenant), so that no second connection is taken.
+//
+// A user of the platform is a member of no tenant: the database refuses a new membership and the
+// import of a move does too. This is a second line. It can still matter for a membership that a
+// tenant under deletion held before schema 45, until the tenant is erased, and for a row written
+// with the triggers off.
 func (s *server) guardMemberships(ctx context.Context, tx store.Tx, q *queries.Queries, p authz.Principal, userID string) error {
 	ids, err := q.UserTenants(ctx, userID)
 	if err != nil {

@@ -129,9 +129,6 @@ func (s *server) ListPlatformLimits(ctx context.Context, in adminapi.ListPlatfor
 
 // CreatePlatformLimit: Create a ceiling for every organization or for one
 func (s *server) CreatePlatformLimit(ctx context.Context, in adminapi.CreatePlatformLimitInput) (*adminapi.PlatformLimit, error) {
-	if err := s.requireConverted(ctx); err != nil {
-		return nil, err
-	}
 	b := in.Body
 	var errs []adminapi.FieldError
 	if b.Model != "" && b.Provider == "" {
@@ -216,9 +213,6 @@ func (s *server) GetPlatformLimit(ctx context.Context, in adminapi.GetPlatformLi
 
 // UpdatePlatformLimit: Change the value, the enforcement or the thresholds of a platform ceiling
 func (s *server) UpdatePlatformLimit(ctx context.Context, in adminapi.UpdatePlatformLimitInput) (*adminapi.PlatformLimit, error) {
-	if err := s.requireConverted(ctx); err != nil {
-		return nil, err
-	}
 	ch := changeOf(in.Body)
 	if ch.empty() {
 		return nil, admin.Invalid("body", "must set at least one of limit, amount, enforce, thresholds")
@@ -267,9 +261,6 @@ func (s *server) UpdatePlatformLimit(ctx context.Context, in adminapi.UpdatePlat
 
 // DeletePlatformLimit: Delete a platform ceiling
 func (s *server) DeletePlatformLimit(ctx context.Context, in adminapi.DeletePlatformLimitInput) (*adminapi.PlatformLimit, error) {
-	if err := s.requireConverted(ctx); err != nil {
-		return nil, err
-	}
 	if err := ruleID(in.Rule); err != nil {
 		return nil, err
 	}
@@ -365,9 +356,6 @@ func zoneOrUTC(z string) string {
 
 // SetOrganizationLimitTimeZone sets the time zone of the days and months of an organization's counters.
 func (s *server) SetOrganizationLimitTimeZone(ctx context.Context, in adminapi.SetOrganizationLimitTimeZoneInput) (*adminapi.OrganizationLimitTimeZone, error) {
-	if err := s.requireConverted(ctx); err != nil {
-		return nil, err
-	}
 	if err := s.CheckZone(in.Body.TimeZone); err != nil {
 		return nil, err
 	}

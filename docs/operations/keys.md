@@ -6,8 +6,9 @@ owner, so keep it in a file with restricted access and never in a command line o
 A virtual key is presented in the header of the family being called: `Authorization: Bearer <key>` on `openai` routes; on `anthropic` routes either `Authorization: Bearer <key>` or `X-Api-Key: <key>` (both present must be equal; see the [gateway guide](gateway.md)).
 
 - A **platform key** belongs to a **service account of the platform** and holds its roles (`platform-admin` by default,
-  `platform-auditor`). It administers the installation. It has no permission inside a tenant. Each key issued before
-  sprint 13.2 got an account of its own, `key-<key id>`, with the key's role.
+  `platform-auditor`). It administers the installation. It has no permission inside a tenant. A key made without naming an
+  account, the bootstrap key of `init` included, gets an account of its own, `key-<key id>`, with `platform-admin`; a key
+  without an account is refused.
 - An **organization key** (`pdk_o…`) belongs to a **service account of one organization** and holds its roles
   (`organization-admin`, `organization-auditor`, `organization-billing`). It administers the organization's tenants, keys,
   accounts, issuers, users and audit log; it has no permission inside a tenant and none of the platform
@@ -68,7 +69,8 @@ user. It issues the **bootstrap key**, a platform key that always expires (`--tt
 it the key is written to a new file with mode 0600. A fresh installation accepts nothing until
 `init` runs: there are no default credentials. If a usable platform key already exists `init`
 refuses; `init --recover` issues a new one when every platform key is lost, and the audit record
-says so.
+says so. The bootstrap key belongs to a new service account `key-<key id>` with `platform-admin`; the audit record
+`platform_key.bootstrap` names it, and a platform export lists it.
 
 While a bootstrap key is usable, `serve` logs `bootstrap key active` at start and every hour, every
 response to that key carries `X-Pandokos-Warning: bootstrap-key-active`, and the CLI prints a
@@ -119,7 +121,7 @@ the first. Nothing needs a restart.
 | A virtual key is revoked or expires; a service account is disabled or leaves its validity; a role is removed | the next request | at most `cache.principal_ttl` after the commit (default 30 s; at most 60 s); normally under one second when notifications arrive. Expiry and validity are checked at every request and are exact |
 | A tenant is suspended | the next request | the same |
 | A platform key is revoked; a platform or organization service account is disabled (a key of it, and a token mapped onto it) | the next request | not accepted there at all |
-| A subject mapping is deleted; an issuer of an organization or of the platform is disabled, changed or deleted; a tenant leaves a legacy platform issuer's list (tokens, [guide](tokens.md)) | not applicable: tokens are not accepted there | at once where notifications arrive, at most `cache.principal_ttl` otherwise |
+| A subject mapping is deleted; an issuer of an organization or of the platform is disabled, changed or deleted (tokens, [guide](tokens.md)) | not applicable: tokens are not accepted there | at once where notifications arrive, at most `cache.principal_ttl` otherwise |
 | A token expires | not applicable | at `exp` plus `tokens.clock_skew`; one token cannot be revoked earlier |
 | The identity provider withdraws a signing key | not applicable | at most `tokens.jwks.refresh_interval` (15 min); at most `tokens.jwks.max_stale` (6 h) while its key endpoint cannot be reached |
 

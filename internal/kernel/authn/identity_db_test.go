@@ -4,12 +4,10 @@ import (
 	"crypto/sha256"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
@@ -34,13 +32,13 @@ func platformAccountKeyWith(t *testing.T, d *dbtest.Database, state, expires str
 	if state != "active" {
 		exec(t, d, `UPDATE pandokos.platform_service_account SET state = $2 WHERE id = $1::uuid`, accountID, state)
 	}
-	exec(t, d, `WITH k AS (INSERT INTO pandokos.platform_key (key_id, description, secret_hash, role, expires_at) VALUES ($1, 'ci', $2, $3, `+orNull(expires)+`) RETURNING id)
-		INSERT INTO pandokos.platform_key_account (key_id, service_account_id) SELECT k.id, $4::uuid FROM k`, keyID, sum[:], roles[0], accountID)
+	exec(t, d, `WITH k AS (INSERT INTO pandokos.platform_key (key_id, description, secret_hash, expires_at) VALUES ($1, 'ci', $2, `+orNull(expires)+`) RETURNING id)
+		INSERT INTO pandokos.platform_key_account (key_id, service_account_id) SELECT k.id, $3::uuid FROM k`, keyID, sum[:], accountID)
 	return k.Reveal(), keyID, accountID
 }
 
 // T-1493 is authentication by key with the account behind it: a disabled account, a revoked, an expired key, a wrong
-// secret, a key with no account (issued by v0.4) that keeps the role of its row, and a platform auditor account that
+// secret, a key with no account, which is refused, and a platform auditor account that
 // holds the auditor's permissions only; the same for an organization account.
 func TestAuthenticateKeyOfAccount(t *testing.T) {
 	t.Parallel()
@@ -74,11 +72,14 @@ func TestAuthenticateKeyOfAccount(t *testing.T) {
 		t.Errorf("a wrong secret: %v", err)
 	}
 
-	// A key that v0.4 issued and nothing adopted keeps the role of its row.
-	legacy, legacyID := platformKey(t, d, false, "")
-	exec(t, d, `UPDATE pandokos.platform_key SET role = 'platform-auditor' WHERE key_id = $1`, legacyID)
-	if p, err := auth.Authenticate(ctx(t), legacy); err != nil || len(p.Roles) != 1 || p.Roles[0] != authz.RolePlatformAuditor {
-		t.Errorf("a key with no account: %+v %v", p, err)
+	// A key with no account behind it is not a key.
+	bare, bareID, bareHash, err := authn.Generate(authn.KindPlatform)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, `INSERT INTO pandokos.platform_key (key_id, description, secret_hash) VALUES ($1, 'ci', $2)`, bareID, bareHash[:])
+	if _, err := auth.Authenticate(ctx(t), bare.Reveal()); failure(t, err).Reason != authn.ReasonUnknownKey {
+		t.Errorf("a key with no account: %v", err)
 	}
 
 	// The account of an auditor holds the auditor's permissions.
@@ -114,48 +115,5 @@ func TestAuthenticateKeyOfAccount(t *testing.T) {
 	exec(t, d, `UPDATE pandokos.organization_service_account SET state = 'disabled' WHERE id = (SELECT service_account_id FROM pandokos.organization_key WHERE key_id = $1)`, oKeyID)
 	if _, err := auth.Authenticate(ctx(t), oKey); failure(t, err).Reason != authn.ReasonServiceAccountDisabled {
 		t.Errorf("a disabled organization account: %v", err)
-	}
-}
-
-// T-1495 is the legacy platform issuer: it is served as v0.4, with the tenant claim, and once it is converted into an
-// issuer of the organization the same token authenticates without the claim being read.
-func TestLegacyPlatformIssuer(t *testing.T) {
-	t.Parallel()
-	d := dbtest.NewMigrated(t)
-	r := newTokenRig(t, d, 0)
-	org := d.NewOrganizationNamed(t, "legacy-org", 5)
-	tid := d.SeedOrganizationTenant(t, org, "legacy-tenant")
-	sa := newServiceAccount(t, d, tid, "legacy-bot", "inference")
-	const aud = "pandokos-legacy"
-	issuer := newPlatformIssuer(t, d, r.idp, aud, "pandokos_org", map[tenant.ID]string{tid: "legacy-tenant"})
-	mapSubject(t, d, tid, issuer, true, "workload", sa)
-
-	claims := func(withClaim bool) string {
-		c := r.idp.StandardAt(r.clk.now(), "workload", aud, 10*time.Minute)
-		if withClaim {
-			c["pandokos_org"] = "legacy-tenant"
-		}
-		return r.idp.Sign("ES256", c)
-	}
-	p, err := r.auth.Authenticate(ctx(t), claims(true))
-	if err != nil || p.TenantID != tid || p.ID != sa {
-		t.Fatalf("the legacy issuer with the claim: %+v %v", p, err)
-	}
-	if _, err := r.auth.Authenticate(ctx(t), claims(false)); failure(t, err).Reason != authn.ReasonTenantClaimMissing {
-		t.Errorf("the legacy issuer without the claim: %v", err)
-	}
-
-	d.CompleteUpgrade(t)
-	n, err := d.Open(t, store.RoleAdmin).ConvertIdentity(ctx(t))
-	if err != nil || n.PlatformIssuers != 1 {
-		t.Fatalf("conversion: %+v %v", n, err)
-	}
-	r.auth.Flush()
-	p, err = r.auth.Authenticate(ctx(t), claims(false))
-	if err != nil || p.TenantID != tid || p.ID != sa || p.Kind != authz.KindServiceAccount {
-		t.Errorf("after the conversion, with no claim: %+v %v", p, err)
-	}
-	if p, err = r.auth.Authenticate(ctx(t), claims(true)); err != nil || p.ID != sa {
-		t.Errorf("after the conversion, a token with a claim that is not read: %+v %v", p, err)
 	}
 }

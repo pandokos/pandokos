@@ -36,7 +36,7 @@ import (
 // from the environment that make idp-up writes; they fail, never skip, while part D has not made it.
 const (
 	groupAdmins = "pandokos-admins" // rule: platform:platform-admin=pandokos-admins
-	groupTenant = "tenant-a-admins" // rule: tenant:tenant-a:tenant-admin=tenant-a-admins
+	groupSecond = "tenant-a-admins" // rule: platform:platform-auditor=tenant-a-admins
 )
 
 func peopleEnv(t *testing.T, name string) string {
@@ -121,7 +121,7 @@ func startPeople(t *testing.T, d *dbtest.Database, extra ...string) *peopleProc 
 		"PANDOKOS_LISTENERS_ADMIN_ADDRESS=" + addr, "PANDOKOS_AUTH_PUBLIC_ORIGIN=http://" + addr,
 		"PANDOKOS_AUTH_OIDC_ENABLED=true", "PANDOKOS_AUTH_OIDC_AUTO_PROVISION=true", "PANDOKOS_AUTH_OIDC_ISSUER=" + env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"], "PANDOKOS_AUTH_OIDC_CLIENT_ID=" + peopleEnv(t, "PEOPLE_CLIENT"),
 		"PANDOKOS_AUTH_OIDC_CLIENT_SECRET_FILE=" + secretFile, "PANDOKOS_AUTH_OIDC_PRIVATE_HOSTS=localhost",
-		"PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS=platform:platform-admin=" + groupAdmins + ",tenant:tenant-a:tenant-admin=" + groupTenant,
+		"PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS=platform:platform-admin=" + groupAdmins + ",platform:platform-auditor=" + groupSecond,
 	}
 	p := &peopleProc{addr: addr, origin: "http://" + addr}
 	boot := filepath.Join(t.TempDir(), "boot.key")
@@ -196,9 +196,9 @@ func TestKeycloakSignIn(t *testing.T) {
 	if m.PrincipalType != "user" || m.Session == nil || m.Session.Method != "oidc" || m.Name == "" {
 		t.Errorf("getMe: %+v", m)
 	}
-	// The user was provisioned with the role of the group rule, not by hand.
-	if strings.Join(m.Roles, ",") != "platform-admin" {
-		t.Errorf("roles %v, want platform-admin by the group rule", m.Roles)
+	// The user is in both groups and was provisioned with the role of each group rule, not by hand.
+	if strings.Join(m.Roles, ",") != "platform-admin,platform-auditor" {
+		t.Errorf("roles %v, want platform-admin and platform-auditor by the group rules", m.Roles)
 	}
 	// The ID token was checked with PKCE: a start whose verifier the provider does not know fails.
 	start := b.Navigate(t, "/v1/auth/oidc/start")
@@ -208,39 +208,36 @@ func TestKeycloakSignIn(t *testing.T) {
 	}
 }
 
-// TestKeycloakGroups is T-841: the group claim gives a membership with tenant-admin, and the user
-// administers that tenant; removed from the group, the next sign-in removes the membership.
+// TestKeycloakGroups is T-841: the group claim gives a platform role, and the user acts with it; removed from the
+// group, the next sign-in removes the role.
 func TestKeycloakGroups(t *testing.T) {
 	p := startPeople(t, nil)
-	tenantOut := p.createTenant(t, "tenant-a")
-	tenantID := regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`).FindStringSubmatch(tenantOut)[1]
 	who := person(t, "bob")
 	kc := newKeycloakAdmin(t)
 
-	if err := kc.setGroup(who.username, groupTenant, true); err != nil {
-		t.Fatalf("put %s in %s: %v", who.username, groupTenant, err)
+	if err := kc.setGroup(who.username, groupSecond, true); err != nil {
+		t.Fatalf("put %s in %s: %v", who.username, groupSecond, err)
 	}
 	b := p.browser()
 	if end := p.signIn(t, b, who); end.Status != 303 || strings.Contains(end.Location, "sign_in_error") {
 		t.Fatalf("the sign-in ended with %d %q", end.Status, end.Location)
 	}
-	m := me(t, b)
-	if len(m.Memberships) != 1 || m.Memberships[0].Tenant.ID != tenantID || strings.Join(m.Memberships[0].Roles, ",") != "tenant-admin" {
-		t.Fatalf("memberships %+v", m.Memberships)
+	if m := me(t, b); strings.Join(m.Roles, ",") != "platform-auditor" || len(m.Memberships) != 0 {
+		t.Fatalf("roles %v, memberships %+v", m.Roles, m.Memberships)
 	}
-	if r := b.Do(t, "POST", "/v1/tenants/"+tenantID+"/service-accounts", map[string]any{"name": "by-keycloak-user", "roles": []string{"inference"}}, nil); r.Status != 201 {
-		t.Errorf("the member administers its tenant: %d %s", r.Status, r.Body)
+	if r := b.Do(t, "GET", "/v1/organizations", nil, nil); r.Status != 200 {
+		t.Errorf("the auditor reads the organizations: %d %s", r.Status, r.Body)
 	}
-	// Removed from the group at the provider: the next sign-in removes the membership.
-	if err := kc.setGroup(who.username, groupTenant, false); err != nil {
-		t.Fatalf("remove %s from %s: %v", who.username, groupTenant, err)
+	// Removed from the group at the provider: the next sign-in removes the role.
+	if err := kc.setGroup(who.username, groupSecond, false); err != nil {
+		t.Fatalf("remove %s from %s: %v", who.username, groupSecond, err)
 	}
 	b2 := p.browser()
 	if end := p.signIn(t, b2, who); end.Status != 303 {
 		t.Fatalf("the second sign-in ended with %d %q", end.Status, end.Location)
 	}
-	if m := me(t, b2); len(m.Memberships) != 0 {
-		t.Errorf("memberships after the group was withdrawn: %+v", m.Memberships)
+	if m := me(t, b2); len(m.Roles) != 0 {
+		t.Errorf("roles after the group was withdrawn: %v", m.Roles)
 	}
 }
 

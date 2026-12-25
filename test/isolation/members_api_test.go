@@ -22,7 +22,8 @@ func TestMembersAPI(t *testing.T) {
 	idb, _ := tenant.ParseID(tb.ID)
 
 	mine := d.TenantUser(t, ida, "a.managed", []string{"tenant-admin"})
-	shared := d.PlatformUser(t, "shared.member", nil)
+	organizationName := dbText(t, d, `SELECT name FROM pandokos.organization WHERE id = $1::uuid`, d.OrganizationOf(t, ida).String())
+	shared := d.SeedOrganizationUser(t, d.OrganizationOf(t, ida), "shared.member") // a member the tenant does not manage
 	d.Member(t, ida, shared.ID, []string{"tenant-admin"})
 	theirs := d.TenantUser(t, idb, "b.managed", []string{"tenant-admin"})
 	outsider := d.PlatformUser(t, "outsider", []string{"platform-admin"}) // no membership anywhere
@@ -71,7 +72,7 @@ func TestMembersAPI(t *testing.T) {
 		t.Errorf("a tenant that exists is told apart from one that does not:\n%s\n%s", unknown.Body, cross.Body)
 	}
 
-	// A tenant administrator cannot act on the account of a platform-managed member.
+	// A tenant administrator cannot act on the account of a member the tenant does not manage.
 	adminA := d.TenantUser(t, ida, "a.admin", []string{"tenant-admin"})
 	bAdminA := session(adminA)
 	for _, path := range []string{"/reset-password", "/disable", "/unlock", "/revoke-sessions", "/enable"} {
@@ -88,22 +89,20 @@ func TestMembersAPI(t *testing.T) {
 			},
 		} {
 			if r := do(); r.Status != 409 || !strings.Contains(string(r.Body), `"code":"invalid_state"`) {
-				t.Errorf("%s %s on a platform-managed member: %d %s, want 409 invalid_state", name, path, r.Status, r.Body)
+				t.Errorf("%s %s on a member of the organization: %d %s, want 409 invalid_state", name, path, r.Status, r.Body)
 			}
 		}
 	}
 	// Nothing changed: the shared user still signs in with its password and is active.
-	if r := api.NewBrowser().SignIn(t, shared.Username, shared.Password); r.Status != 200 {
-		t.Errorf("the platform-managed member after the refused operations: %d", r.Status)
+	if r := api.NewBrowser().Do(t, http.MethodPost, "/v1/auth/sign-in", map[string]any{"organization": organizationName, "username": shared.Username, "password": shared.Password}, nil); r.Status != 200 {
+		t.Errorf("the member of the organization after the refused operations: %d %s", r.Status, r.Body)
 	}
 	// A tenant administrator does not see a user of another tenant, however it asks.
 	for name, r := range map[string]*apitest.Response{
-		"get":      api.Do(t, "GET", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID, keyA, nil, nil),
-		"disable":  api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID+"/disable", keyA, map[string]any{}, nil),
-		"reset":    api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID+"/reset-password", keyA, map[string]any{"reason": "test"}, nil),
-		"existing": api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members", keyA, map[string]any{"account": "existing", "user_id": theirs.ID, "roles": []string{"tenant-admin"}}, nil),
-		"by name":  api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members", keyA, map[string]any{"account": "existing", "username": theirs.Username, "roles": []string{"tenant-admin"}}, nil),
-		"list":     api.Do(t, "GET", "/v1/tenants/"+ta.ID+"/members?username="+theirs.Username, keyA, nil, nil),
+		"get":     api.Do(t, "GET", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID, keyA, nil, nil),
+		"disable": api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID+"/disable", keyA, map[string]any{}, nil),
+		"reset":   api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID+"/reset-password", keyA, map[string]any{"reason": "test"}, nil),
+		"list":    api.Do(t, "GET", "/v1/tenants/"+ta.ID+"/members?username="+theirs.Username, keyA, nil, nil),
 	} {
 		if name == "list" {
 			if r.Status != 200 || strings.Contains(string(r.Body), theirs.ID) {
@@ -125,11 +124,11 @@ func TestMembersAPI(t *testing.T) {
 		t.Fatalf("list members: %d %s", r.Status, r.Body)
 	}
 	r.JSON(t, &l)
-	seen := map[string]bool{}
+	seen, ids := map[string]bool{}, map[string]bool{}
 	for _, m := range l.Items {
-		seen[m.Username] = true
+		seen[m.Username], ids[m.UserID] = true, true
 	}
-	if !seen["a.managed"] || !seen["shared.member"] || !seen["a.admin"] || seen["b.managed"] || seen["b.admin"] || seen["outsider"] {
+	if !seen["a.managed"] || !ids[shared.ID] || !seen["a.admin"] || seen["b.managed"] || seen["b.admin"] || seen["outsider"] {
 		t.Errorf("the members of A: %v", seen)
 	}
 }

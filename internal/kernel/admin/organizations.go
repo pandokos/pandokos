@@ -220,9 +220,6 @@ func (s *server) CreateOrganization(ctx context.Context, in adminapi.CreateOrgan
 	ofUser := admin.Kind == adminapi.OrganizationAdministratorKindUser
 	var gen account.Generated
 	if ofUser {
-		if err := s.requireUpgradeComplete(ctx); err != nil {
-			return nil, err
-		}
 		var err error
 		if gen, err = s.administratorPassword(ctx, admin); err != nil {
 			return nil, err
@@ -425,9 +422,6 @@ func (s *server) CreateOrganizationAdministrator(ctx context.Context, in adminap
 	ofUser := in.Body.Kind == adminapi.OrganizationAdministratorKindUser
 	var gen account.Generated
 	if ofUser {
-		if err := s.requireUpgradeComplete(ctx); err != nil {
-			return nil, err
-		}
 		var err error
 		if gen, err = s.administratorPassword(ctx, in.Body); err != nil {
 			return nil, err

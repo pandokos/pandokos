@@ -44,7 +44,7 @@ type cellPin struct {
 	cfg    *config.Config
 	logger *slog.Logger
 	every  time.Duration
-	// pin is the pin of the configuration until start, then the one the pools resolved.
+	// pin is the pin of the configuration, which the pools carry too.
 	pin tenant.Pin
 
 	others  atomic.Int64 // the last count of tenants and organizations outside the pin
@@ -68,7 +68,7 @@ func newCellPin(cfg *config.Config, logger *slog.Logger, environ []string) *cell
 	return c
 }
 
-// pinned reports whether the cell serves one organization or one tenant.
+// pinned reports whether the cell serves one organization only.
 func (c *cellPin) pinned() bool { return c.pin.Pinned() }
 
 // tier is "silo" for a pinned cell and "pool" for any other.
@@ -96,34 +96,15 @@ func (c *cellPin) refused(guard string) {
 	}
 }
 
-// legacyToken is the OnLegacyToken of the authenticators: it counts a token served by the path of v0.4 (M81).
-func (p *process) legacyToken() {
-	if m := p.cell.metrics.Load(); m != nil {
-		m.LegacyToken()
-	}
-}
-
 // start says the tier and, in a pinned cell, counts what is outside the pin: more than zero is the line
-// "pinned cell holds other tenants" and false. A pin of a tenant is the deprecated one: the line says so, and
-// names the organization the tenant resolved to, or that there is none. It runs after the schema check and the
-// resolution of the pin, before a listener opens and before a job is registered.
+// "pinned cell holds other tenants" and false. It runs after the schema check, before a listener opens and before
+// a job is registered.
 func (c *cellPin) start(ctx context.Context, db *store.DB) (ok bool, err error) {
 	c.pin = db.Pin()
-	if c.cfg.Tenancy.PinnedTenant != "" && c.cfg.Tenancy.PinnedOrganization == "" {
-		switch c.pin.Kind() {
-		case tenant.PinOrganization:
-			c.logger.Warn(deprecatedPin, "organization", c.pin.Organization().String())
-		default:
-			c.logger.Warn(deprecatedPin)
-			c.logger.Warn("pinned tenant has no organization in this database")
-		}
-	}
-	if c.pin.Kind() == tenant.PinOrganization {
+	if c.pinned() {
 		c.logger.Info("cell tier", "tier", c.tier(), "cell", c.cfg.Tenancy.CellName, "organization", c.pin.Organization().String())
 	} else {
 		c.logger.Info("cell tier", "tier", c.tier(), "cell", c.cfg.Tenancy.CellName)
-	}
-	if !c.pinned() {
 		return true, nil
 	}
 	n, err := c.count(ctx, db)
@@ -132,9 +113,6 @@ func (c *cellPin) start(ctx context.Context, db *store.DB) (ok bool, err error) 
 	}
 	return n == 0, nil
 }
-
-// deprecatedPin is the line that says that tenancy.pinned_tenant is on its way out.
-const deprecatedPin = "tenancy.pinned_tenant is deprecated: set tenancy.pinned_organization"
 
 // count asks the database how many tenants and organizations it holds outside the pin, keeps the answer for the
 // readiness check and the gauge, and writes the line when there are some.
@@ -188,7 +166,7 @@ func (c *cellPin) source() func() (int64, bool) {
 }
 
 // printTier writes the tier of a configuration, for config check, when the cell is pinned. The database is not
-// asked: a pin of a tenant is shown as the deprecated one.
+// asked.
 func printTier(w io.Writer, cfg *config.Config) {
 	pin := cfg.Pin()
 	if !pin.Pinned() {
@@ -198,10 +176,5 @@ func printTier(w io.Writer, cfg *config.Config) {
 	if name == "" {
 		name = "unnamed"
 	}
-	if pin.Kind() == tenant.PinOrganization {
-		fmt.Fprintf(w, "tier: silo (cell %s, organization %s)\n", name, pin.Organization())
-		return
-	}
-	fmt.Fprintf(w, "tier: silo (cell %s, tenant %s, deprecated)\n", name, pin.ID())
-	fmt.Fprintln(w, deprecatedPin)
+	fmt.Fprintf(w, "tier: silo (cell %s, organization %s)\n", name, pin.Organization())
 }

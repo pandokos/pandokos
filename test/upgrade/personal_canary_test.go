@@ -63,14 +63,14 @@ func chat(t *testing.T, gw *instance.Process, tn *topology.Tenant, content strin
 	return head, body
 }
 
-// TestPersonalCanaryAcrossVersions is T-2090: the previous release serves beside this one during a rolling upgrade,
-// with personal values in its calls: none of its outputs holds one, and no account can be bound and no text protected
-// before the upgrade is declared complete.
-// After "upgrade complete" an account is bound and the direct API and the gateway work on values; then the build of
-// the next schema reads the vault that this release wrote.
+// TestPersonalCanaryAcrossVersions is T-2090: the previous release serves, with personal values in its calls, and
+// none of its outputs holds one; it is stopped, the database is migrated and this release serves (the upgrade to
+// v1.0.0 does not roll). After "upgrade complete" an account is bound and the direct API and the gateway work on
+// values; then the build of the next schema reads the vault that this release wrote, the two serving in turn during
+// a rolling upgrade.
 func TestPersonalCanaryAcrossVersions(t *testing.T) {
 	old, newer := instance.Previous(t), instance.Build(t)
-	w := topology.NewWith(t, old)
+	w := topology.NewMigratedBy(t, old)
 	recognizer := personal.NewRecognizer(t)
 	c, before := personal.NewCanary(), personal.NewCanary()
 	w.Inst.Canaries.AddSearch(c)
@@ -84,15 +84,7 @@ func TestPersonalCanaryAcrossVersions(t *testing.T) {
 	tn := w.AddTenant("canary")
 	adminKey := fixture.ReadTrim(tn.Admin)
 
-	if code, out, errs := newer.WithCanaries(w.Inst.Canaries).Run(t, w.Inst.Env, "migrate", "--rolling-only"); code != 0 {
-		t.Fatalf("migrate --rolling-only: exit %d\n%s%s", code, out, errs)
-	}
-	env := append(recognizer.Env(), jobEnv...)
-	newAdmin := w.StartBin(newer, "admin", env...)
-	newGw := w.StartBin(newer, "gateway", env...)
-	account := newAdmin.Scheme + "://" + newAdmin.Admin + "/v1/tenants/" + tn.ID + "/pseudonymization/accounts/" + tn.SA
-
-	// Both releases serve. The values are sent in clear: no account is bound, and none can be.
+	// The previous release serves. The values are sent in clear: no account is bound.
 	old1 := personal.For("old", "calls")
 	name, mail := old1.Value(personal.Name), old1.Value(personal.Email)
 	before.Plant(name, mail)
@@ -101,17 +93,7 @@ func TestPersonalCanaryAcrossVersions(t *testing.T) {
 	leak := personal.For("leak", "previous")
 	inMetadata, leakedMail := leak.Value(personal.Email), leak.Value(personal.Phone)
 	oldHead, _ := chat(t, oldGw, tn, content, inMetadata.Text)
-	chat(t, newGw, tn, content)
-	status, _, body := post(t, http.MethodPut, account, adminKey, map[string]string{"policy": "canary"}, nil)
-	if status != http.StatusConflict || !strings.Contains(body, "upgrade_pending") {
-		t.Errorf("a binding while the previous release serves answered %d, want 409 upgrade_pending", status)
-	}
-	status, _, body = post(t, http.MethodPost, oldAdmin.Scheme+"://"+oldAdmin.Admin+"/v1/tenants/"+tn.ID+"/pseudonymization/protect", adminKey,
-		map[string]any{"scope": "old", "texts": []any{map[string]string{"text": content}}}, nil)
-	if status != http.StatusConflict || !strings.Contains(body, "upgrade_pending") {
-		t.Errorf("a protection by the previous release before the upgrade is complete answered %d, want 409 upgrade_pending", status)
-	}
-	status, _, _ = post(t, http.MethodGet, oldAdmin.Scheme+"://"+oldAdmin.Admin+"/v1/tenants/"+mail.Text, adminKey, nil, nil)
+	status, _, _ := post(t, http.MethodGet, oldAdmin.Scheme+"://"+oldAdmin.Admin+"/v1/tenants/"+mail.Text, adminKey, nil, nil)
 	if status < 400 {
 		t.Errorf("a value where an id goes answered %d", status)
 	}
@@ -128,7 +110,10 @@ func TestPersonalCanaryAcrossVersions(t *testing.T) {
 	before.Control(personal.OutTelemetry, "# TYPE")
 	before.WriteLeak(personal.OutTelemetry, leakedMail, []byte(`metric{value="`+leakedMail.Text+`"} 1`))
 
-	// The previous release leaves; the upgrade is declared complete.
+	// The previous release records its own upgrade as complete, as the guide asks, and leaves.
+	if code, out, errs := old.WithCanaries(w.Inst.Canaries).Run(t, w.Inst.Env, "upgrade", "complete"); code != 0 {
+		t.Fatalf("upgrade complete of the previous release: exit %d\n%s%s", code, out, errs)
+	}
 	for _, p := range []*instance.Process{oldGw, oldWorker, oldAdmin} {
 		if code := w.Stop(p); code != 0 {
 			t.Errorf("a process of the previous release exited %d", code)
@@ -142,10 +127,20 @@ func TestPersonalCanaryAcrossVersions(t *testing.T) {
 	for _, problem := range before.Verify(personal.OutLogs, personal.OutTelemetry, personal.OutUsage) {
 		t.Errorf("the previous release: %s", problem)
 	}
+	if code, out, errs := newer.WithCanaries(w.Inst.Canaries).Run(t, w.Inst.Env, "migrate"); code != 0 {
+		t.Fatalf("migrate: exit %d\n%s%s", code, out, errs)
+	}
+	env := append(recognizer.Env(), jobEnv...)
+	newAdmin := w.StartBin(newer, "admin", env...)
 	newWorker := w.StartBin(newer, "worker", env...)
+	newGw := w.StartBin(newer, "gateway", env...)
+	account := newAdmin.Scheme + "://" + newAdmin.Admin + "/v1/tenants/" + tn.ID + "/pseudonymization/accounts/" + tn.SA
 	if code, out, errs := newer.WithCanaries(w.Inst.Canaries).Run(t, w.Inst.Env, "upgrade", "complete"); code != 0 {
 		t.Fatalf("upgrade complete: exit %d\n%s%s", code, out, errs)
 	}
+
+	// This release serves the same values of the unbound account, in clear.
+	chat(t, newGw, tn, content)
 
 	// The scenario of this release.
 	planted := personal.PlantDirect(t, personal.Installation{
@@ -204,7 +199,7 @@ func TestPersonalCanaryAcrossVersions(t *testing.T) {
 	nextAdmin := replace(t, w, next, newAdmin, "admin", env...)
 	nextGw := replace(t, w, next, newGw, "gateway", env...)
 	vault = nextAdmin.Scheme + "://" + nextAdmin.Admin + "/v1/tenants/" + tn.ID + "/pseudonymization/"
-	status, _, body = post(t, http.MethodPost, vault+"restore", adminKey,
+	status, _, body := post(t, http.MethodPost, vault+"restore", adminKey,
 		map[string]any{"scope": "call", "texts": []string{protected}}, nil)
 	if status != http.StatusOK || !strings.Contains(body, kept.Text) || !strings.Contains(body, keptMail.Text) {
 		t.Errorf("the next build answered %d and does not restore what this release protected", status)

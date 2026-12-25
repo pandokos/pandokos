@@ -91,6 +91,13 @@ func NewWith(tb testing.TB, bin instance.Binary) *World {
 	return NewSharing(tb, bin, nil)
 }
 
+// NewMigratedBy is NewWith on a database whose schema bin itself creates: what an installation of a previous
+// release is, whose schema may be older than this tree's.
+func NewMigratedBy(tb testing.TB, bin instance.Binary) *World {
+	tb.Helper()
+	return newWorld(tb, bin, nil, Custom{Database: dbtest.New(tb)})
+}
+
 // NewSharing is NewWith for a World that uses the fake provider p, which the caller made and which another
 // World may share: the cells of a pair (sprint 8.3) call one provider. A nil p makes a provider of its own.
 func NewSharing(tb testing.TB, bin instance.Binary, p *fakeprovider.Server) *World {

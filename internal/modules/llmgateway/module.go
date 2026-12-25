@@ -31,7 +31,6 @@ const Name = "llm-gateway"
 
 // tables are the tables of the module, sorted: the ones the ownership map gives to llm-gateway.
 var tables = []string{
-	"governance_state",
 	"limit_event",
 	"limit_rule",
 	"metadata_key_policy",
@@ -40,7 +39,6 @@ var tables = []string{
 	"model_tenant_grant",
 	"organization_limit_rule",
 	"organization_limit_setting",
-	"platform_limit_rule",
 	"platform_organization_limit",
 	"price_import",
 	"price_rate",
@@ -103,7 +101,7 @@ func (*gateway) EventTypes() []outbox.EventType   { return events.Types() }
 func (*gateway) Sections() []declare.Section      { return gwdeclare.Sections() }
 func (*gateway) ExportKinds() []tenantexport.Kind { return slices.Clone(exportKinds) }
 func (*gateway) Lifecycle() module.Lifecycle {
-	return module.Lifecycle{Erase: eraseOrganizationLimits, Move: gwmove.Part(), Convert: convertGovernance}
+	return module.Lifecycle{Erase: eraseOrganizationLimits, Move: gwmove.Part()}
 }
 
 // eraseOrganizationLimits removes the ceilings of an organization that name the tenant of the session: the shared
@@ -111,12 +109,6 @@ func (*gateway) Lifecycle() module.Lifecycle {
 func eraseOrganizationLimits(ctx context.Context, tx store.Tx, _ int) (int64, error) {
 	_, err := queries.New(tx).DeleteOrganizationLimitsOfTenant(ctx)
 	return 0, err
-}
-
-// convertGovernance is the module's conversion of v0.4 grants and ceilings.
-func convertGovernance(ctx context.Context, tx store.Tx) (string, bool, error) {
-	c, err := governance.Convert(ctx, tx)
-	return c.Summary(), c.Complete, err
 }
 
 // Register builds the module's administration part when the process has the admin role: its handlers over

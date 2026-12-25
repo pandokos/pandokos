@@ -263,23 +263,15 @@ func TestPeopleCommands(t *testing.T) {
 		if strings.Count(out, pw) != 1 || strings.Contains(errs, pw) {
 			t.Errorf("add: stdout %q stderr %q", out, errs)
 		}
-		// An existing account, by ID and by username.
-		r.f.got = map[string][]any{}
-		r.f.out["createMember"] = &adminapi.MemberCreated{Member: member}
-		mustRun(t, r, "member", "add", "--tenant", tid, "--user-id", uid, "--role", "tenant-admin")
-		if got := r.f.only(t, "createMember"); !reflect.DeepEqual(got, adminapi.CreateMemberInput{Tenant: tid, Body: adminapi.MemberCreate{Account: adminapi.MemberAccountKind("existing"), UserID: uid, Roles: []string{"tenant-admin"}}}) {
-			t.Errorf("add an existing account by ID: %+v", got)
-		}
-		r.f.got = map[string][]any{}
-		mustRun(t, r, "member", "add", "--tenant", tid, "--username", "ada.lovelace", "--role", "tenant-admin")
-		if got := r.f.only(t, "createMember"); !reflect.DeepEqual(got, adminapi.CreateMemberInput{Tenant: tid, Body: adminapi.MemberCreate{Account: adminapi.MemberAccountKind("existing"), Username: "ada.lovelace", Roles: []string{"tenant-admin"}}}) {
-			t.Errorf("add an existing account by username: %+v", got)
-		}
+		// An existing account is not added: the command has no flag for it.
 		if code, _, _ := r.run(t, "member", "add", "--tenant", tid, "--role", "tenant-admin"); code == 0 {
-			t.Error("member add without who to add")
+			t.Error("member add without --new")
 		}
-		if code, _, _ := r.run(t, "member", "add", "--tenant", tid, "--user-id", uid, "--username", "x.y"); code == 0 {
-			t.Error("member add with both an ID and a username")
+		if code, _, _ := r.run(t, "member", "add", "--tenant", tid, "--username", "ada.lovelace", "--role", "tenant-admin"); code != 2 {
+			t.Error("member add of an existing account by name")
+		}
+		if code, _, _ := r.run(t, "member", "add", "--tenant", tid, "--new", "--username", "ada.lovelace", "--user-id", uid, "--role", "tenant-admin"); code != 2 {
+			t.Error("the flag --user-id still exists")
 		}
 
 		mustRun(t, r, "member", "update", "--tenant", tid, "--role", "tenant-admin", "--email", "g@example.test", uid2)

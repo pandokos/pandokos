@@ -14,21 +14,19 @@ const tenantsOfOrganization = "(SELECT l.tenant_id FROM pandokos.organization_te
 // The platform rows an organization's rows point at (dependencies), the union over the organization and its
 // tenants. A model is the organization's when the resolver shows it (availability all, or selected and granted to
 // the organization or to one of its tenants) or when a row of the organization or of one of its tenants names it; a
-// provider when one of those models, a credential of a tenant, a limit rule or a rule of the platform names it. The
+// provider when one of those models, a credential of a tenant, a limit rule or a ceiling names it. The
 // visible predicate is that of ListVisibleModels.
 const (
 	modelsOfOrganization = "SELECT m.id FROM pandokos.model m WHERE m.availability = 'all'" +
 		" OR m.id IN (SELECT g.model_id FROM pandokos.model_organization_grant g WHERE g." + byOrganization + ")" +
 		" OR m.id IN (SELECT g.model_id FROM pandokos.model_tenant_grant g WHERE g.tenant_id IN " + tenantsOfOrganization + ")" +
 		" OR m.id IN (SELECT r.model_id FROM pandokos.limit_rule r WHERE r.model_id IS NOT NULL AND r.tenant_id IN " + tenantsOfOrganization + ")" +
-		" OR m.id IN (SELECT r.model_id FROM pandokos.platform_limit_rule r WHERE r.model_id IS NOT NULL AND r.tenant_id IN " + tenantsOfOrganization + ")" +
 		" OR m.id IN (SELECT r.model_id FROM pandokos.organization_limit_rule r WHERE r.model_id IS NOT NULL AND r." + byOrganization + ")" +
 		" OR m.id IN (SELECT l.model_id FROM pandokos.platform_organization_limit l WHERE l.model_id IS NOT NULL AND l." + byOrganization + ")" +
 		" OR m.id IN (SELECT v.model_id FROM pandokos.tenant_price_version v WHERE v.tenant_id IN " + tenantsOfOrganization + ")"
 	providersOfOrganization = "SELECT p.id FROM pandokos.provider p WHERE p.id IN (SELECT m.provider_id FROM pandokos.model m WHERE m.id IN (" + modelsOfOrganization + "))" +
 		" OR p.name IN (SELECT c.provider FROM pandokos.provider_credential c WHERE c.tenant_id IN " + tenantsOfOrganization + ")" +
 		" OR p.id IN (SELECT r.provider_id FROM pandokos.limit_rule r WHERE r.provider_id IS NOT NULL AND r.tenant_id IN " + tenantsOfOrganization + ")" +
-		" OR p.id IN (SELECT r.provider_id FROM pandokos.platform_limit_rule r WHERE r.provider_id IS NOT NULL AND r.tenant_id IN " + tenantsOfOrganization + ")" +
 		" OR p.id IN (SELECT r.provider_id FROM pandokos.organization_limit_rule r WHERE r.provider_id IS NOT NULL AND r." + byOrganization + ")" +
 		" OR p.id IN (SELECT l.provider_id FROM pandokos.platform_organization_limit l WHERE l.provider_id IS NOT NULL AND l." + byOrganization + ")"
 )
@@ -47,12 +45,6 @@ var tables = []move.Table{
 		Delete: "DELETE FROM pandokos.limit_rule WHERE " + byTenant,
 		Count:  "SELECT count(*) FROM pandokos.limit_rule WHERE " + byTenant,
 		Order:  110},
-	{Name: "platform_limit_rule", Class: move.ClassRecord,
-		Export: "COPY (SELECT * FROM pandokos.platform_limit_rule WHERE " + byTenant + " ORDER BY id) TO STDOUT",
-		Import: "COPY pandokos.platform_limit_rule FROM STDIN",
-		Delete: "DELETE FROM pandokos.platform_limit_rule WHERE " + byTenant,
-		Count:  "SELECT count(*) FROM pandokos.platform_limit_rule WHERE " + byTenant,
-		Order:  120},
 	{Name: "model_tenant_grant", Class: move.ClassRecord,
 		Export: "COPY (SELECT * FROM pandokos.model_tenant_grant WHERE " + byTenant + " ORDER BY model_id, tenant_id) TO STDOUT",
 		Import: "COPY pandokos.model_tenant_grant FROM STDIN",

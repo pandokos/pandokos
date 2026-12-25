@@ -182,7 +182,7 @@ const pseudonymizationMoveCheck = "internal/modules/pseudonymization/psstore/mov
 // tables; it reads, besides its own, the kernel tables its rows point at (a literal: adding to it is a
 // decision of the maintainer).
 // Sprint 13.2 adds identity_mapping: a rule of the gateway names an identity of it (§13 of the sprint).
-var moduleMayRead = []string{"identity_mapping", "subject_mapping", "tenant", "virtual_key"}
+var moduleMayRead = []string{"identity_mapping", "tenant", "virtual_key"}
 
 var (
 	reTableRef = regexp.MustCompile(`(?i)\bpandokos\.([a-z_][a-z0-9_]*)`)
@@ -194,7 +194,7 @@ var (
 type contractStatement struct{ where, sql string }
 
 // TestStatementsPerOwner is T-R139: the four rules of §5.13 on the SQL files of both query directories and
-// on the SQL string literals of non-test Go files of each owner; the read list is the literal of four
+// on the SQL string literals of non-test Go files of each owner; the read list is the literal of three
 // tables; sqlc.yaml has one entry per owner with the same schema list, which names every migration
 // directory that holds a file; the generated models of the kernel hold no struct of a module's table.
 func TestStatementsPerOwner(t *testing.T) {
@@ -383,6 +383,12 @@ func contractReadMigrations(t *testing.T, m *ownership.Map) []contractMigration 
 func TestMigrationsPerOwner(t *testing.T) {
 	m := contractMap(t)
 	owners := m.TableOwners()
+	for table, owner := range droppedTables {
+		if now := owners[table]; now != "" {
+			t.Errorf("%s was dropped and the map gives it to %s", table, now)
+		}
+		owners[table] = owner
+	}
 	files := contractReadMigrations(t, m)
 	byVersion := map[int]contractMigration{}
 	top := 0
@@ -406,7 +412,19 @@ func TestMigrationsPerOwner(t *testing.T) {
 		if f.version <= 20 {
 			continue
 		}
-		for _, g := range reTableRef.FindAllStringSubmatch(f.sql, -1) {
+		sql := f.sql
+		for name, version := range sharedShrunk {
+			// A shared function created again names the tables of both owners, as it did (T-R193).
+			if version == f.version && f.owner == "kernel" {
+				sql = reFunction.ReplaceAllStringFunc(sql, func(body string) string {
+					if reFunction.FindStringSubmatch(body)[1] == name {
+						return ""
+					}
+					return body
+				})
+			}
+		}
+		for _, g := range reTableRef.FindAllStringSubmatch(sql, -1) {
 			o := owners[g[1]]
 			if f.owner == "kernel" && o != "" && o != "kernel" {
 				t.Errorf("%s/%s: a kernel file names %s, a table of %s", f.dir, f.name, g[1], o)
@@ -551,9 +569,9 @@ func TestOperationOwners(t *testing.T) {
 			t.Errorf("%s: owner %s, but its permission %s belongs to %q", id, owner, op.Permission, permOwner[op.Permission])
 		}
 	}
-	if count["kernel"] != 178 || count["llm-gateway"] != 91 || count["credential-broker"] != 24 || count["pseudonymization"] != 25 ||
-		len(opOwner) != 318 {
-		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 178, llm-gateway 91, credential-broker 24 and pseudonymization 25", count, len(opOwner))
+	if count["kernel"] != 173 || count["llm-gateway"] != 91 || count["credential-broker"] != 24 || count["pseudonymization"] != 25 ||
+		len(opOwner) != 313 {
+		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 173, llm-gateway 91, credential-broker 24 and pseudonymization 25", count, len(opOwner))
 	}
 	if !strings.Contains(read(t, "docs/reference/admin-api.md"), "x-pandokos-owner") {
 		t.Error("docs/reference/admin-api.md does not document x-pandokos-owner")
@@ -810,6 +828,16 @@ var moduleKernelAccess = map[string]string{
 	// The rows of a restoration and of exempt traffic: the role of the gateway, which serves the call, cannot
 	// write the log.
 	"pseudonymization_record_gateway_restoration": "audit_event", "pseudonymization_record_exempt_traffic": "audit_event",
+	// The check that the identity a limit rule names is one of the tenant's: a trigger of the gateway on its own
+	// rules, created again by migration 0046.
+	"limit_rule_identity": "identity_mapping",
+}
+
+// droppedTables are the tables that a later migration removed, with the owner they had: the ownership map holds
+// what exists, the rules on the migration files hold for what each file found.
+var droppedTables = map[string]string{
+	"trusted_issuer": "kernel", "subject_mapping": "kernel", "platform_issuer_tenant": "kernel",
+	"platform_limit_rule": "llm-gateway", "governance_state": "llm-gateway",
 }
 
 // TestSharedHistory is T-R144: the functions that migrations 0001 to 0020 leave and whose body names
@@ -822,7 +850,10 @@ func TestSharedHistory(t *testing.T) {
 	if got := mixedFunctions(t, m, files, 1, 20); !slices.Equal(got, sharedFunctions) {
 		t.Errorf("the functions of 0001 to 0020 that name tables of both owners are %v, want %v", got, sharedFunctions)
 	}
-	if got := slices.DeleteFunc(mixedFunctions(t, m, files, 21, 1<<30), func(f string) bool { return moduleEventWriters[f] || moduleKernelAccess[f] != "" }); len(got) != 0 {
+	if got := slices.DeleteFunc(mixedFunctions(t, m, files, 21, 1<<30), func(f string) bool {
+		// The shared functions that shrank are still of both owners (T-R193).
+		return moduleEventWriters[f] || moduleKernelAccess[f] != "" || sharedShrunk[f] != 0
+	}); len(got) != 0 {
 		t.Errorf("a migration above 0020 defines %v, which name tables of two owners", got)
 	}
 
@@ -913,5 +944,125 @@ func TestTheContractRecord(t *testing.T) {
 		if !strings.Contains(overview, d) {
 			t.Errorf("the layout of the overview does not name %s", d)
 		}
+	}
+}
+
+// sharedShrunk are the shared functions that a migration above 0020 creates again without the tables that went,
+// each with the version of that migration.
+var sharedShrunk = map[string]int{"tenant_erasure_access": 45, "tenant_erasure_configuration": 46}
+
+// moduleDropsOfOthers are the functions that a migration of a module drops although the module did not create
+// them. organization_time_zones is a function of the kernel: its only caller was governance_convert, which 0046 runs
+// for the last time, so the kernel's migration, which is applied before, could not drop it. It is an exception, not a
+// rule.
+var moduleDropsOfOthers = []string{"organization_time_zones"}
+
+// TestModulesDropTheirOwnFunctions: above 0020 a migration of a module drops only functions that the module created,
+// but for the names of moduleDropsOfOthers.
+func TestModulesDropTheirOwnFunctions(t *testing.T) {
+	files := contractReadMigrations(t, contractMap(t))
+	slices.SortStableFunc(files, func(a, b contractMigration) int { return a.version - b.version })
+	// Only the header: reFunction takes the body too, and can run over the next definition.
+	reCreate := regexp.MustCompile(`(?i)CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+pandokos\.([a-z_][a-z0-9_]*)`)
+	reDrop := regexp.MustCompile(`(?i)DROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?pandokos\.([a-z_][a-z0-9_]*)`)
+	reComment := regexp.MustCompile(`--[^\n]*`)
+	creator := map[string]string{}
+	var used []string
+	for _, f := range files {
+		sql := reComment.ReplaceAllString(f.sql, "")
+		for _, g := range reCreate.FindAllStringSubmatch(sql, -1) {
+			if creator[g[1]] == "" {
+				creator[g[1]] = f.owner
+			}
+		}
+		if f.owner == "kernel" || f.version <= 20 {
+			continue
+		}
+		for _, g := range reDrop.FindAllStringSubmatch(sql, -1) {
+			name := g[1]
+			if creator[name] == f.owner {
+				continue
+			}
+			if !slices.Contains(moduleDropsOfOthers, name) {
+				t.Errorf("%s/%s drops %s, a function that %s did not create", f.dir, f.name, name, f.owner)
+			}
+			used = append(used, name)
+		}
+	}
+	for _, name := range moduleDropsOfOthers {
+		if !slices.Contains(used, name) {
+			t.Errorf("no migration of a module drops %s: take it out of moduleDropsOfOthers", name)
+		}
+	}
+}
+
+// TestSharedFunctionsShrink is T-R193: the two shared functions of sharedShrunk are created again in their
+// migration with a body that names a subset of the tables of 0001 to 0020; seven shared functions exist; no other
+// migration above 0020 creates one again.
+func TestSharedFunctionsShrink(t *testing.T) {
+	m := contractMap(t)
+	files := contractReadMigrations(t, m)
+	tables := func(body string) map[string]bool {
+		out := map[string]bool{}
+		for _, r := range reTableRef.FindAllStringSubmatch(body, -1) {
+			out[r[1]] = true
+		}
+		return out
+	}
+	before := map[string]string{}
+	for _, f := range files {
+		if f.version <= 20 {
+			for _, g := range reFunction.FindAllStringSubmatch(f.sql, -1) {
+				before[g[1]] = g[3]
+			}
+		}
+	}
+
+	again := map[string]bool{}
+	dropped := map[string]bool{}
+	for _, f := range files {
+		if f.version <= 20 {
+			continue
+		}
+		for _, g := range reFunction.FindAllStringSubmatch(f.sql, -1) {
+			name := g[1]
+			if !slices.Contains(sharedFunctions, name) {
+				continue
+			}
+			if sharedShrunk[name] != f.version {
+				t.Errorf("%s/%s creates the shared function %s again", f.dir, f.name, name)
+				continue
+			}
+			again[name] = true
+			was := tables(before[name])
+			for table := range tables(g[3]) {
+				if !was[table] {
+					t.Errorf("%s/%s: %s names %s, which its body of 0001 to 0020 does not", f.dir, f.name, name, table)
+				}
+			}
+		}
+		for _, name := range sharedFunctions {
+			if regexp.MustCompile(`(?i)DROP\s+FUNCTION\s+(IF\s+EXISTS\s+)?pandokos\.`+name+`\b`).MatchString(f.sql) && sharedShrunk[name] == 0 {
+				dropped[name] = true
+			}
+		}
+	}
+	for name, version := range sharedShrunk {
+		if !again[name] {
+			t.Errorf("the migration of version %d does not create %s again", version, name)
+		}
+	}
+	var exist []string
+	for _, name := range sharedFunctions {
+		if !dropped[name] {
+			exist = append(exist, name)
+		}
+	}
+	want := []string{
+		"deleted_tenant_retention", "platform_retention", "tenant_erasure_access", "tenant_erasure_configuration",
+		"tenant_erasure_secrets", "tenant_outbox_retention", "tenant_retention",
+	}
+	if !slices.Equal(exist, want) {
+		t.Errorf("the shared functions that exist are %v, want %v (delete_platform_issuer_limit_rules goes with the platform issuer's tenants)", exist, want)
 	}
 }

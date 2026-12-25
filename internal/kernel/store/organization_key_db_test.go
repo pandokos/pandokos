@@ -184,7 +184,7 @@ func (e *orgEnv) insertDataKey(tid tenant.ID, version int32, label string, wrapp
 
 // TestOrganizationDataKeyGuard is T-1420: a data key in the v0.4 form is judged as before; one in the
 // organization form names the active version of the organization of its own tenant and the installation version
-// that wraps that key; a tenant without an organization is refused the form; a tenant reads the key row of its
+// that wraps that key; a tenant reads the key row of its
 // own organization only.
 func TestOrganizationDataKeyGuard(t *testing.T) {
 	t.Parallel()
@@ -193,7 +193,6 @@ func TestOrganizationDataKeyGuard(t *testing.T) {
 	orgA, orgB := dbtest.NewOrganization(t, e.d), dbtest.NewOrganization(t, e.d)
 	a := e.d.SeedOrganizationTenant(t, orgA, "guard-a")
 	b := e.d.SeedOrganizationTenant(t, orgB, "guard-b")
-	free := e.d.SeedTenant(t, "guard-free") // no organization
 	label := activeKEK(t, super)
 	e.d.SeedOrganizationKEK(t, orgA)
 	e.d.SeedOrganizationKEK(t, orgB)
@@ -201,16 +200,12 @@ func TestOrganizationDataKeyGuard(t *testing.T) {
 	if err := e.insertDataKey(a, 1, label, v04FormKey(t)); err != nil {
 		t.Errorf("the v0.4 form: %v", err)
 	}
-	if err := e.insertDataKey(free, 1, label, v04FormKey(t)); err != nil {
-		t.Errorf("the v0.4 form of a tenant without organization: %v", err)
-	}
 	if err := e.insertDataKey(a, 2, label, orgFormKey(t, 1)); err != nil {
 		t.Errorf("the organization form under the active version: %v", err)
 	}
 	const guard = "tenant_data_key_organization_kek_active"
 	wantDBError(t, "a version that does not exist", e.insertDataKey(a, 3, label, orgFormKey(t, 2)), stateRestrict, guard)
 	wantDBError(t, "version 0", e.insertDataKey(a, 3, label, orgFormKey(t, 0)), stateRestrict, guard)
-	wantDBError(t, "a tenant without organization", e.insertDataKey(free, 2, label, orgFormKey(t, 1)), stateRestrict, guard)
 	wantDBError(t, "the label of another installation version", e.insertDataKey(a, 3, "local-nothing", orgFormKey(t, 1)), stateRestrict, "tenant_data_key_kek_active")
 
 	// The key of another organization is not the tenant's: B's tenant names version 2, which B does not have.
@@ -266,9 +261,6 @@ func TestOrganizationDataKeyGuard(t *testing.T) {
 	}
 	if rows := read(b, ptr(int32(2))); len(rows) != 0 {
 		t.Errorf("B's tenant reads version 2, which only A has: %+v", rows)
-	}
-	if rows := read(free, nil); len(rows) != 0 {
-		t.Errorf("a tenant without organization reads a key: %+v", rows)
 	}
 	// The gateway reads it too, in a tenant session, and nothing outside one.
 	gw := e.d.Open(t, store.RoleGateway)

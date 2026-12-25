@@ -330,8 +330,7 @@ func TestMembers(t *testing.T) {
 			"a repeated role":            {"account": "new", "username": "role.twice", "roles": []string{"tenant-admin", "tenant-admin"}},
 			"a new account without name": {"account": "new", "roles": []string{"tenant-admin"}},
 			"a new account with a user":  {"account": "new", "username": "with.user", "user_id": apitest.NoUser, "roles": []string{"tenant-admin"}},
-			"existing with neither":      {"account": "existing", "roles": []string{"tenant-admin"}},
-			"existing with both":         {"account": "existing", "user_id": shared.ID, "username": shared.Username, "roles": []string{"tenant-admin"}},
+			"the removed mode existing":  {"account": "existing", "username": shared.Username, "roles": []string{"tenant-admin"}},
 			"an unknown kind of account": {"account": "other", "username": "other.kind", "roles": []string{"tenant-admin"}},
 			"an upper-case username":     {"account": "new", "username": "Upper.Case", "roles": []string{"tenant-admin"}},
 		}
@@ -346,40 +345,6 @@ func TestMembers(t *testing.T) {
 		}
 		if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "new", "username": shared.Username, "roles": []string{"tenant-admin"}}), 409); c != "conflict" {
 			t.Errorf("the username of a platform user: %s", c)
-		}
-	})
-
-	t.Run("add an existing account", func(t *testing.T) {
-		out := decode[adminapi.MemberCreated](t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "existing", "user_id": shared.ID, "roles": []string{"tenant-admin"}}), 201)
-		m := out.Member
-		if out.InitialPassword != "" || m.ManagedBy != "platform" || m.UserID != shared.ID || m.Username != shared.Username || m.MustChangePassword {
-			t.Errorf("member %+v password %q", m, out.InitialPassword)
-		}
-		if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "existing", "username": shared.Username, "roles": []string{"tenant-admin"}}), 409); c != "conflict" {
-			t.Errorf("a user that is a member already: %s", c)
-		}
-		again := d.PlatformUser(t, "by.name", nil)
-		out = decode[adminapi.MemberCreated](t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "existing", "username": "by.name", "roles": []string{"tenant-admin"}}), 201)
-		if out.Member.UserID != again.ID {
-			t.Errorf("member %+v", out.Member)
-		}
-		for name, body := range map[string]map[string]any{
-			"an ID that does not exist":      {"account": "existing", "user_id": apitest.NoUser, "roles": []string{"tenant-admin"}},
-			"a username that does not exist": {"account": "existing", "username": "nobody.here", "roles": []string{"tenant-admin"}},
-		} {
-			if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), body), 404); c != "not_found" {
-				t.Errorf("%s: %s", name, c)
-			}
-		}
-		// A user that another tenant manages is not found, whatever it is called.
-		other, otherKey := p.api.Tenant(t, "globex")
-		_ = other
-		otherUser := decode[adminapi.MemberCreated](t, p.api.Do(t, "POST", "/v1/tenants/"+other.ID+"/members", otherKey, map[string]any{"account": "new", "username": "globex.person", "roles": []string{"tenant-admin"}}, nil), 201)
-		if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "existing", "user_id": otherUser.Member.UserID, "roles": []string{"tenant-admin"}}), 404); c != "not_found" {
-			t.Errorf("a user that another tenant manages: %s", c)
-		}
-		if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "existing", "username": "globex.person", "roles": []string{"tenant-admin"}}), 404); c != "not_found" {
-			t.Errorf("a user that another tenant manages, by name: %s", c)
 		}
 	})
 
@@ -440,8 +405,7 @@ func TestMembers(t *testing.T) {
 	t.Run("update, delete, and the managing rule", func(t *testing.T) {
 		q := newPeople(t, apitest.PeopleConfig{})
 		mine := q.d.TenantUser(t, q.tid, "mine.member", []string{"tenant-admin"})
-		sh := q.d.PlatformUser(t, "shared.member", nil)
-		q.d.Member(t, q.tid, sh.ID, []string{"tenant-admin"})
+		sh := organizationMember(t, q.d, q.tid, "shared.member", "tenant-admin")
 
 		up := decode[adminapi.Member](t, q.tenantKey(t, "PATCH", q.membersPath("/"+mine.ID), map[string]any{"display_name": "Mine", "email": "mine@example.test", "roles": []string{"tenant-admin"}}), 200)
 		if up.DisplayName != "Mine" || up.Email != "mine@example.test" || strings.Join(up.Roles, ",") != "tenant-admin" {
@@ -453,9 +417,9 @@ func TestMembers(t *testing.T) {
 		if r := q.tenantKey(t, "PATCH", q.membersPath("/"+mine.ID), map[string]any{"roles": []string{"inference"}}); r.Status != 400 {
 			t.Errorf("inference: %d", r.Status)
 		}
-		// The roles of a platform-managed member are the tenant's to set; its attributes are not.
-		if r := q.tenantKey(t, "PATCH", q.membersPath("/"+sh.ID), map[string]any{"roles": []string{"tenant-admin"}}); r.Status != 200 {
-			t.Errorf("roles of a platform-managed member: %d %s", r.Status, r.Body)
+		// Neither the roles nor the attributes of a user of the organization are the tenant's to set.
+		if c := code(t, q.tenantKey(t, "PATCH", q.membersPath("/"+sh.ID), map[string]any{"roles": []string{"tenant-admin"}}), 409); c != "invalid_state" {
+			t.Errorf("roles of a member the organization manages: %s", c)
 		}
 		if c := code(t, q.tenantKey(t, "PATCH", q.membersPath("/"+sh.ID), map[string]any{"display_name": "Mine now"}), 409); c != "invalid_state" {
 			t.Errorf("attributes of a platform-managed member: %s", c)
@@ -481,8 +445,8 @@ func TestMembers(t *testing.T) {
 		if c := code(t, q.tenantKey(t, "GET", q.membersPath("/"+sh.ID), nil), 404); c != "not_found" {
 			t.Errorf("the membership after delete: %s", c)
 		}
-		if u := decode[adminapi.User](t, q.platform(t, "GET", "/v1/users/"+sh.ID, nil), 200); u.State != "active" {
-			t.Errorf("the account of a removed platform-managed member: %+v", u)
+		if n := q.d.Count(t, "SELECT count(*) FROM pandokos.app_user WHERE id = $1::uuid AND state = 'active'", sh.ID); n != 1 {
+			t.Error("the account of a removed member that the tenant does not manage is not active")
 		}
 		// A member the tenant manages is disabled with it.
 		decode[adminapi.Member](t, q.tenantKey(t, "DELETE", q.membersPath("/"+mine.ID), nil), 200)
@@ -516,8 +480,7 @@ func TestMembers(t *testing.T) {
 	t.Run("who may do what", func(t *testing.T) {
 		q := newPeople(t, apitest.PeopleConfig{})
 		member := q.d.TenantUser(t, q.tid, "plain.member", []string{"tenant-admin"})
-		bare := q.d.PlatformUser(t, "bare.person", nil)
-		q.d.Member(t, q.tid, bare.ID, []string{"tenant-admin"})
+		bare := organizationMember(t, q.d, q.tid, "bare.person", "tenant-admin")
 		if _, err := q.d.Super(t).Exec(ctx(t), "DELETE FROM pandokos.membership_role WHERE user_id = $1::uuid", bare.ID); err != nil {
 			t.Fatal(err)
 		}

@@ -27,7 +27,7 @@ func TestIssuerBindingFlags(t *testing.T) {
 	adm := w.Start("admin")
 	w.Catalogue()
 	tn := w.AddTenant("cli-binding")
-	plat, tadm := w.Inst.PlatformKey, tn.Admin
+	plat := w.Inst.PlatformKey
 
 	dir := t.TempDir()
 	var pems [3]string
@@ -78,7 +78,7 @@ func TestIssuerBindingFlags(t *testing.T) {
 		extra     []string
 	}{
 		{"organization-issuer", orgKey, "organization-issuer", []string{"--organization", "cli-binding-org"}, nil},
-		{"platform-issuer", plat, "platform-issuer", nil, []string{"--tenant-claim", "org"}},
+		{"platform-issuer", plat, "platform-issuer", nil, nil},
 	} {
 		t.Run(k.name, func(t *testing.T) {
 			n := 0
@@ -185,26 +185,6 @@ func TestIssuerBindingFlags(t *testing.T) {
 		})
 	}
 
-	t.Run("the tenant's view shows the flag", func(t *testing.T) {
-		code, out, errs := run(tadm, "token-issuer", "platform", "--tenant", tn.ID, "-o", "json")
-		if code != 0 {
-			t.Fatalf("exit %d %s", code, errs)
-		}
-		if strings.Contains(out, "BEGIN CERTIFICATE") || strings.Contains(out, "client_certificate_authorities") {
-			t.Errorf("the tenant's view shows the authorities:\n%s", out)
-		}
-		var v struct {
-			Items []map[string]any `json:"items"`
-		}
-		if err := json.Unmarshal([]byte(out), &v); err != nil {
-			t.Fatal(err)
-		}
-		for _, it := range v.Items {
-			if _, ok := it["require_certificate_binding"]; !ok {
-				t.Errorf("an item without the flag: %v", it)
-			}
-		}
-	})
 	t.Run("the commands of the certificate credential are gone", func(t *testing.T) {
 		for _, args := range [][]string{{"certificate-scope", "list"}, {"certificate-mapping", "list", "--tenant", tn.ID}} {
 			if code, _, errs := run(plat, args...); code != 2 || !strings.Contains(strings.ToLower(errs), "unknown") {

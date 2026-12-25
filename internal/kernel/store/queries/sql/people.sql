@@ -71,16 +71,6 @@ SELECT a.user_id, a.organization_id, o.name AS organization_name, a.username, a.
 UPDATE pandokos.organization_local_account SET password_hash = sqlc.arg(new_hash)::text
  WHERE user_id = sqlc.arg(user_id)::uuid AND password_hash = sqlc.arg(old_hash)::text;
 
--- name: GetUserDirectory :one
--- Platform scope: who manages a user, as a tenant that is asked to add it must know: organization, tenant,
--- platform_local, platform (a user of the identity provider). No row: no such user.
-SELECT (CASE WHEN EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id) THEN 'organization'
-             WHEN u.tenant_id IS NOT NULL THEN 'tenant'
-             WHEN u.sign_in = 'local' THEN 'platform_local'
-             ELSE 'platform' END)::text AS directory
-  FROM pandokos.app_user u
- WHERE u.id = sqlc.arg(user_id)::uuid;
-
 -- name: LockOrganizationLocalAccount :one
 -- Locks the user and its local account in an organization, in this order, and returns the state and the hash as
 -- they are now: a sign-in or a change of password that verified a hash earlier checks them again.
@@ -101,9 +91,3 @@ SELECT a.user_id::uuid AS user_id
 SELECT ou.user_id::text AS user_id
   FROM pandokos.organization_user ou
  WHERE ou.user_id = ANY(sqlc.arg(user_ids)::uuid[]);
-
--- name: UserOfTenantOrganization :one
--- Platform scope: whether the user is one of the organization that the tenant is linked to.
-SELECT EXISTS (SELECT 1 FROM pandokos.organization_user ou
-                 JOIN pandokos.organization_tenant l ON l.organization_id = ou.organization_id
-                WHERE ou.user_id = sqlc.arg(user_id)::uuid AND l.tenant_id = sqlc.arg(tenant_id)::uuid) AS same;

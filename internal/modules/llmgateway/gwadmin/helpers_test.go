@@ -308,21 +308,6 @@ func seenIDs(t testing.TB, api *apitest.API) map[string]bool {
 	return m
 }
 
-// uniqueIssuer returns a body for a tenant-bound or platform-level registration with an issuer and
-// an audience that are unique in the process.
-func uniqueIssuer(extra map[string]any) map[string]any {
-	n := apitest.UniqueName("idp")
-	body := map[string]any{"name": n, "issuer": "https://" + n + ".example.test", "audience": "aud-" + n}
-	for k, v := range extra {
-		if v == nil {
-			delete(body, k)
-		} else {
-			body[k] = v
-		}
-	}
-	return body
-}
-
 // detailValues returns every scalar value of a detail, to find a value without knowing its key.
 func detailValues(v any, out *[]string) {
 	switch x := v.(type) {
@@ -406,10 +391,9 @@ func (w *world) fill(t *testing.T, name string) {
 		VALUES (now(), 'file', 'genai-prices-v2', 'success', 'host') RETURNING id::text`).Scan(&w.imp); err != nil {
 		t.Fatal(err)
 	}
-	w.tokenIssuer = w.api.SeedTokenIssuer(t, w.tenant.ID)
-	w.mapping = w.api.SeedSubjectMapping(t, w.tenant.ID, w.tokenIssuer, w.sa.ID)
+	w.tokenIssuer = w.api.SeedIssuerOfTenant(t, w.tenant.ID)
+	w.mapping = w.api.SeedTenantMapping(t, w.tenant.ID, w.tokenIssuer, w.sa.ID)
 	w.platformIssuer = w.api.SeedPlatformIssuer(t)
-	w.api.SeedPlatformIssuerTenant(t, w.platformIssuer, w.tenant.ID)
 	w.limitRule = w.api.SeedLimitRule(t, w.tenant.ID)
 	w.platformLimit = w.api.SeedPlatformOrganizationLimit(t, w.api.TenantsOrganization(t).ID)
 	w.organizationLimit = w.api.SeedOrganizationLimit(t, w.api.TenantsOrganization(t).ID)
@@ -433,7 +417,6 @@ func (w *world) params() apitest.Params {
 func converted(t testing.TB, api *apitest.API) {
 	t.Helper()
 	api.DB.CompleteUpgrade(t)
-	api.DB.ConvertGovernance(t)
 }
 
 // grantToTenant makes a selected model reach a tenant: the platform grants it to the organization of the tenants and the

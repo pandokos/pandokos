@@ -5,60 +5,7 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/test/apitest"
-	"github.com/pandokos/pandokos/test/dbtest"
 )
-
-// A mapping of a tenant issuer of v0.4 that the conversion has not mirrored is the old model's: it is read with
-// legacy: true and refuses a delete with upgrade_pending, as the mirrored ones do.
-func TestUnmirroredTenantMappingIsLegacy(t *testing.T) {
-	apitest.Need(t, "C5", "getSubjectMapping", "deleteSubjectMapping")
-	api, org := apitest.NewOrganization(t)
-	tid, _ := org.Tenant(t, "unmirrored")
-	mine := mustTenantID(t, tid)
-	li := api.DB.SeedLegacyIssuer(t, dbtest.LegacyTenantIssuer, mine)
-	acct := tenantAccount(t, api, tid)
-	lm := api.DB.SeedLegacyMapping(t, li, mine, acct, "legacy-subject")
-	owner := api.Owner(t, tid)
-
-	got := object(t, "get", owner.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/subject-mappings/"+lm, nil, nil), http.StatusOK)
-	if got["legacy"] != true {
-		t.Errorf("an unmirrored mapping is read with legacy: true: %v", got)
-	}
-	status(t, "delete", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/subject-mappings/"+lm, nil, nil), http.StatusConflict, "upgrade_pending")
-	if n := api.DB.Count(t, `SELECT count(*)::int FROM pandokos.subject_mapping WHERE id = $1::uuid`, lm); n != 1 {
-		t.Errorf("%d old rows after the refused delete, want 1", n)
-	}
-}
-
-// A mapping of a platform issuer that still lists the tenant is deleted with the audit detail of its scope, and a
-// second delete is not found without a second audit row; the issuer filter by name reaches the legacy mappings.
-func TestLegacyPlatformMappingOfTheTenant(t *testing.T) {
-	apitest.Need(t, "C5", "listSubjectMappings", "deleteSubjectMapping")
-	api, org := apitest.NewOrganization(t)
-	tid, _ := org.Tenant(t, "platform-legacy")
-	mine := mustTenantID(t, tid)
-	li := api.DB.SeedLegacyIssuer(t, dbtest.LegacyPlatformIssuer, mine)
-	acct := tenantAccount(t, api, tid)
-	lm := api.DB.SeedLegacyMapping(t, li, mine, acct, "legacy-subject")
-	owner := api.Owner(t, tid)
-
-	for _, filter := range []string{li.ID, li.Name} {
-		list := items(t, "list by "+filter, owner.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/subject-mappings?issuer="+filter, nil, nil))
-		if !hasItem(list, "id", lm) {
-			t.Errorf("the filter %q does not reach the legacy mapping: %v", filter, list)
-		}
-	}
-	if list := items(t, "list by another name", owner.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/subject-mappings?issuer="+apitest.UniqueName("none"), nil, nil)); len(list) != 0 {
-		t.Errorf("an unknown issuer name lists %v", list)
-	}
-
-	status(t, "delete", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/subject-mappings/"+lm, nil, nil), http.StatusOK)
-	status(t, "delete again", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/subject-mappings/"+lm, nil, nil), http.StatusNotFound)
-	if n := api.DB.Count(t, `SELECT count(*)::int FROM pandokos.audit_event WHERE tenant_id = $1::uuid AND action = 'subject_mapping.delete'
-		AND detail->>'legacy' = 'true' AND detail->>'issuer_scope' = 'platform'`, tid); n != 1 {
-		t.Errorf("%d audit rows of the legacy delete with its scope, want 1", n)
-	}
-}
 
 // A tenant mapping deleted twice is deleted and audited once, the second is not found.
 func TestTenantMappingDeletedTwice(t *testing.T) {

@@ -126,15 +126,13 @@ func serveWith(t *testing.T, d *dbtest.Database, env []string) string {
 // TestTenantExportReadsWithSchema is T-1003, an exit test of the sprint: the binary exports the
 // data of a tenant that has a row of every kind, and what it writes is read with the schema that the
 // binary prints, by a validator that is not ours.
+// It is also the validation of T-2110: a tenant export has no platform_issuers.ndjson and validates against the schema.
 func TestTenantExportReadsWithSchema(t *testing.T) {
 	d := dbtest.NewMigrated(t)
 	tid := d.PopulatedTenant(t)
 	id := tid.String()
 	// The ceilings of an organization on the tenant are the kind platform_limit: the tenant belongs to one that has one.
-	org := d.NewOrganization(t)
-	if _, err := d.Super(t).Exec(context.Background(), `INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) VALUES ($1::uuid, $2::uuid)`, id, org.String()); err != nil {
-		t.Fatalf("link the tenant to an organization: %v", err)
-	}
+	org := d.OrganizationOf(t, tid)
 	d.SeedOrganizationLimit(t, org, &tid, "requests_per_minute", 500)
 
 	// An owner of the tenant, with a key: the export reads through the API as the tenant does.
@@ -211,6 +209,10 @@ func TestTenantExportReadsWithSchema(t *testing.T) {
 	}
 	if m.TenantID != id || len(m.Files) != len(exportKinds()) {
 		t.Fatalf("the manifest: %+v", m)
+	}
+
+	if _, err := os.Stat(filepath.Join(out, "platform_issuers.ndjson")); err == nil {
+		t.Error("platform_issuers.ndjson is written")
 	}
 
 	var validated int

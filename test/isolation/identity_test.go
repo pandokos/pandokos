@@ -43,8 +43,8 @@ func identityTables() []identityTable {
 		{
 			table: "platform_key_account",
 			key:   "key_id",
-			insert: `WITH k AS (INSERT INTO pandokos.platform_key (key_id, description, role, secret_hash)
-	VALUES ('p' || translate(substr(md5(random()::text), 1, 16), '0189', 'ghij'), 'fx', 'platform-admin', sha256(random()::text::bytea)) RETURNING id),
+			insert: `WITH k AS (INSERT INTO pandokos.platform_key (key_id, description, secret_hash)
+	VALUES ('p' || translate(substr(md5(random()::text), 1, 16), '0189', 'ghij'), 'fx', sha256(random()::text::bytea)) RETURNING id),
  a AS (INSERT INTO pandokos.platform_service_account (name, roles) VALUES (` + name + `, ARRAY['platform-admin']) RETURNING id)
 INSERT INTO pandokos.platform_key_account (key_id, service_account_id) SELECT k.id, a.id FROM k, a RETURNING key_id::text`,
 			update: `created_at = now()`,
@@ -53,8 +53,8 @@ INSERT INTO pandokos.platform_key_account (key_id, service_account_id) SELECT k.
 		},
 		{
 			table: "platform_subject_mapping",
-			insert: `WITH i AS (INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim)
-	VALUES (` + name + `, 'https://fx-' || substr(md5(random()::text), 1, 12) || '.example', 'fx', 'org') RETURNING id),
+			insert: `WITH i AS (INSERT INTO pandokos.platform_issuer (name, issuer, audience)
+	VALUES (` + name + `, 'https://fx-' || substr(md5(random()::text), 1, 12) || '.example', 'fx') RETURNING id),
  a AS (INSERT INTO pandokos.platform_service_account (name, roles) VALUES (` + name + `, ARRAY['platform-admin']) RETURNING id)
 INSERT INTO pandokos.platform_subject_mapping (issuer_id, subject, service_account_id) SELECT i.id, 'fx', a.id FROM i, a RETURNING id::text`,
 			update: `description = 'changed'`,
@@ -116,6 +116,8 @@ SELECT ou.organization_id, ou.user_id, ` + name + `, '$argon2id$v=19$m=19456,t=2
 // TestIdentityTableMatrix is T-1472: for each of the eight tables of 0022, every runtime role in every scope (none,
 // a tenant, the platform, organization A, organization B) selects, inserts, updates and deletes what sections 5.3
 // to 5.6 say, in its own organization and nowhere else, and the rows of a tenant's mappings are the tenant's.
+// organization_issuer and identity_mapping are the issuer tables of the product, so it also holds what T-585 asks of
+// them.
 func TestIdentityTableMatrix(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
@@ -352,15 +354,9 @@ func TestIdentityNewTablesAreAllCovered(t *testing.T) {
 // lints reach by name (identityDefiners) and the ones of the token path, the conversion and the platform.
 func identityFunctions() map[string]string {
 	all := map[string]string{
-		"platform_keys_adopt":       "integer",
-		"platform_key_account_sync": "trigger",
-		"issuer_resolve":            "TABLE(scope text, organization_id uuid, issuer_id uuid, legacy boolean)",
-		"identity_lookup":           "TABLE(organization_id uuid, tenant_id uuid, mapping_id uuid)",
-		"identity_mapping_guard":    "trigger",
-		"platform_issuer_convert":   "text",
-		"identity_convert":          "jsonb",
-		"identity_legacy":           "TABLE(kind text, issuer_id uuid, issuer_name text, subject text, tenants bigint, organizations bigint, reason text)",
-		"identity_split_pending":    "integer",
+		"issuer_resolve":         "TABLE(scope text, organization_id uuid, issuer_id uuid)",
+		"identity_lookup":        "TABLE(organization_id uuid, tenant_id uuid, mapping_id uuid)",
+		"identity_mapping_guard": "trigger",
 	}
 	for name, result := range identityDefiners {
 		all[name] = result
@@ -406,18 +402,6 @@ func TestIdentityDefinerFunctions(t *testing.T) {
 		name, sql string
 		session   []setting
 	}{
-		{"platform_keys_adopt without a scope", `SELECT pandokos.platform_keys_adopt()`, nil},
-		{"platform_keys_adopt in a tenant", `SELECT pandokos.platform_keys_adopt()`, asTenant},
-		{"platform_keys_adopt in an organization", `SELECT pandokos.platform_keys_adopt()`, orgSession(orgA)},
-		{"identity_convert without a scope", `SELECT pandokos.identity_convert()`, nil},
-		{"identity_convert in a tenant", `SELECT pandokos.identity_convert()`, asTenant},
-		{"identity_convert in an organization", `SELECT pandokos.identity_convert()`, orgSession(orgA)},
-		{"identity_legacy in a tenant", `SELECT * FROM pandokos.identity_legacy()`, asTenant},
-		{"identity_legacy in an organization", `SELECT * FROM pandokos.identity_legacy()`, orgSession(orgA)},
-		{"identity_split_pending in a tenant", `SELECT pandokos.identity_split_pending()`, asTenant},
-		{"identity_split_pending in an organization", `SELECT pandokos.identity_split_pending()`, orgSession(orgA)},
-		{"platform_issuer_convert in an organization", `SELECT pandokos.platform_issuer_convert(` + zero + `::uuid)`, orgSession(orgA)},
-		{"platform_issuer_convert in a tenant", `SELECT pandokos.platform_issuer_convert(` + zero + `::uuid)`, asTenant},
 		{"organization_user_create in the platform without an organization", `SELECT pandokos.organization_user_create(NULL, 'x', '', '{}')`, platform},
 		{"organization_user_create in a tenant", `SELECT pandokos.organization_user_create(NULL, 'x', '', '{}')`, asTenant},
 		{"organization_user_update in the platform", `SELECT pandokos.organization_user_update(` + zero + `::uuid, 'x', NULL, NULL)`, platform},
@@ -435,12 +419,6 @@ func TestIdentityDefinerFunctions(t *testing.T) {
 			}
 		})
 	}
-	t.Run("the worker role refuses the platform functions outside the platform scope", func(t *testing.T) {
-		if _, _, err := attempt(t, d.Connect(t, "worker"), asTenant, `SELECT pandokos.identity_convert()`); sqlstate(err) != insufficientPrivilege {
-			t.Errorf("%v", err)
-		}
-	})
-
 	t.Run("organization_users returns no hash", func(t *testing.T) {
 		d.SeedOrganizationUser(t, orgA, "someone")
 		err := inSessionSettings(t, d.Connect(t, "admin"), orgSession(orgA), func(c context.Context, tx pgx.Tx) error {
@@ -552,6 +530,7 @@ func TestIdentityOwnerPoliciesGiveNoRuntimeRoleARow(t *testing.T) {
 	}
 	tn := d.SeedTenant(t, "owner-policies")
 	exec(`INSERT INTO pandokos.platform_key (key_id, description, role, secret_hash) VALUES ('pownerpoliciesaaa', 'k', 'platform-admin', sha256('x'))`)
+	// The schema of 21: the columns role and tenant_claim exist and are mandatory.
 	exec(`INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ('owner-policies', 'https://owner-policies.example', 'a', 'org')`)
 	exec(`INSERT INTO pandokos.app_user (sign_in, display_name) VALUES ('local', 'platform person')`)
 	exec(`INSERT INTO pandokos.app_user (sign_in, tenant_id, display_name) VALUES ('local', $1::uuid, 'tenant person')`, tn.String())
@@ -591,7 +570,7 @@ func TestIdentityOwnerPoliciesGiveNoRuntimeRoleARow(t *testing.T) {
 		return out
 	}
 	before := snapshot()
-	d.Migrate(t)
+	d.MigrateTo(t, 22)
 	after := snapshot()
 	for cell, was := range before {
 		if after[cell] != was {
@@ -756,14 +735,12 @@ func TestIdentityMappingRules(t *testing.T) {
 }
 
 // TestIdentityIssuerPairs is T-1477: the pair (issuer, audience) is unique in the installation across organization
-// issuers, platform issuers and the trusted issuers of v0.4, whichever is registered first, and a mirrored issuer
-// takes no second row of the directory.
+// issuers, platform issuers and the trusted issuers of v0.4, whichever is registered first.
 func TestIdentityIssuerPairs(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
 	super := d.Super(t)
-	orgA, orgB := dbtest.NewOrganization(t, d), dbtest.NewOrganization(t, d)
-	tn := d.SeedOrganizationTenant(t, orgA, "pairs")
+	orgB := dbtest.NewOrganization(t, d)
 	insert := func(kind, pairIssuer, audience string) error {
 		var err error
 		switch kind {
@@ -771,15 +748,12 @@ func TestIdentityIssuerPairs(t *testing.T) {
 			_, err = super.Exec(ctx(t), `INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience)
 				VALUES ($1::uuid, 'n-' || substr(md5(random()::text), 1, 10), $2, $3)`, orgB.String(), pairIssuer, audience)
 		case "platform":
-			_, err = super.Exec(ctx(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim)
-				VALUES ('n-' || substr(md5(random()::text), 1, 10), $1, $2, 'org')`, pairIssuer, audience)
-		case "tenant":
-			_, err = super.Exec(ctx(t), `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience)
-				VALUES ($1::uuid, 'n-' || substr(md5(random()::text), 1, 10), $2, $3)`, tn.String(), pairIssuer, audience)
+			_, err = super.Exec(ctx(t), `INSERT INTO pandokos.platform_issuer (name, issuer, audience)
+				VALUES ('n-' || substr(md5(random()::text), 1, 10), $1, $2)`, pairIssuer, audience)
 		}
 		return err
 	}
-	kinds := []string{"organization", "platform", "tenant"}
+	kinds := []string{"organization", "platform"}
 	for _, first := range kinds {
 		for _, second := range kinds {
 			issuer, audience := "https://pair-"+first+"-"+second+".example", "aud-"+first+"-"+second
@@ -795,78 +769,35 @@ func TestIdentityIssuerPairs(t *testing.T) {
 			}
 		}
 	}
-	t.Run("a mirrored issuer does not take a second directory row", func(t *testing.T) {
-		li := d.SeedLegacyIssuer(t, dbtest.LegacyTenantIssuer, tn)
-		count := func() int {
-			return d.Count(t, `SELECT count(*)::int FROM pandokos.issuer_directory WHERE issuer = $1 AND audience = $2`, li.Issuer, li.Audience)
-		}
-		if n := count(); n != 1 {
-			t.Fatalf("%d directory rows for a tenant issuer, want 1", n)
-		}
-		inPlatformAdminCommit(t, d, `SELECT pandokos.identity_convert()`)
-		if n := d.Count(t, `SELECT count(*)::int FROM pandokos.organization_issuer WHERE id = $1::uuid AND legacy_source = 'tenant'`, li.ID); n != 1 {
-			t.Fatalf("the issuer is not mirrored: %d", n)
-		}
-		if n := count(); n != 1 {
-			t.Errorf("%d directory rows once mirrored, want the tenant issuer's one", n)
-		}
-		if err := insert("organization", li.Issuer, li.Audience); sqlstate(err) != uniqueViolation {
-			t.Errorf("an organization issuer with the pair of a mirrored one: %v", err)
-		}
-	})
 }
 
-// inPlatformAdminCommit runs one statement as the admin role in the platform scope and commits it.
-func inPlatformAdminCommit(t *testing.T, d *dbtest.Database, sql string) {
-	t.Helper()
-	conn := d.Connect(t, "admin")
-	c := ctx(t)
-	tx, err := conn.Begin(c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(c) }()
-	if _, err := tx.Exec(c, `SELECT pg_catalog.set_config('app.scope', 'platform', true)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(c, sql); err != nil {
-		t.Fatalf("%s: %v", sql, err)
-	}
-	if err := tx.Commit(c); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// TestIdentityIssuerResolution is T-1478: issuer_lookup, which v0.4 instances call, never returns the scope
-// organization; issuer_resolve returns the organization issuer for a mirrored pair, and legacy for a platform issuer
-// that lists tenants.
+// TestIdentityIssuerResolution is T-1478: issuer_resolve returns the organization issuer or the platform issuer of
+// a pair, and nothing for a pair that nobody registered.
 func TestIdentityIssuerResolution(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
 	org := dbtest.NewOrganization(t, d)
-	tn := d.SeedOrganizationTenant(t, org, "resolution")
 	own := d.SeedOrganizationIssuer(t, org)
-	mirrored := d.SeedLegacyIssuer(t, dbtest.LegacyTenantIssuer, tn)
-	listed := d.SeedLegacyIssuer(t, dbtest.LegacyPlatformIssuer, tn)
-	unlisted := d.SeedLegacyIssuer(t, dbtest.LegacyPlatformIssuer)
-	inPlatformAdminCommit(t, d, `SELECT pandokos.identity_convert()`)
+	platform := d.SeedPlatformIssuer(t, "resolution")
+	var platformIssuer, platformAudience string
+	d.SuperQueryRow(t, `SELECT issuer FROM pandokos.platform_issuer WHERE id = $1::uuid`, &platformIssuer, platform)
+	d.SuperQueryRow(t, `SELECT audience FROM pandokos.platform_issuer WHERE id = $1::uuid`, &platformAudience, platform)
 
 	type resolved struct {
 		scope, organization, id string
-		legacy                  bool
 	}
 	resolve := func(role, issuer, audience string) []resolved {
 		t.Helper()
 		var out []resolved
 		err := inSessionSettings(t, d.Connect(t, role), nil, func(c context.Context, tx pgx.Tx) error {
-			rows, err := tx.Query(c, `SELECT scope, COALESCE(organization_id::text, ''), issuer_id::text, legacy FROM pandokos.issuer_resolve($1, ARRAY[$2]::text[])`, issuer, audience)
+			rows, err := tx.Query(c, `SELECT scope, COALESCE(organization_id::text, ''), issuer_id::text FROM pandokos.issuer_resolve($1, ARRAY[$2]::text[])`, issuer, audience)
 			if err != nil {
 				return err
 			}
 			defer rows.Close()
 			for rows.Next() {
 				var r resolved
-				if err := rows.Scan(&r.scope, &r.organization, &r.id, &r.legacy); err != nil {
+				if err := rows.Scan(&r.scope, &r.organization, &r.id); err != nil {
 					return err
 				}
 				out = append(out, r)
@@ -878,38 +809,15 @@ func TestIdentityIssuerResolution(t *testing.T) {
 		}
 		return out
 	}
-	lookup := func(issuer, audience string) []string {
-		t.Helper()
-		rows, _, err := attempt(t, d.Connect(t, "gateway"), nil, `SELECT scope FROM pandokos.issuer_lookup($1, ARRAY[$2]::text[])`, issuer, audience)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return rows
-	}
 	for _, role := range []string{"gateway", "admin"} {
-		if got := resolve(role, own.Issuer, own.Audience); len(got) != 1 || got[0] != (resolved{"organization", org.String(), own.ID, false}) {
+		if got := resolve(role, own.Issuer, own.Audience); len(got) != 1 || got[0] != (resolved{"organization", org.String(), own.ID}) {
 			t.Errorf("%s resolves the organization issuer as %+v", role, got)
 		}
-		if got := resolve(role, mirrored.Issuer, mirrored.Audience); len(got) != 1 || got[0] != (resolved{"organization", org.String(), mirrored.ID, false}) {
-			t.Errorf("%s resolves the mirrored pair as %+v, want the organization issuer with the identifier of the tenant's", role, got)
-		}
-		if got := resolve(role, listed.Issuer, listed.Audience); len(got) != 1 || got[0] != (resolved{"platform", "", listed.ID, true}) {
-			t.Errorf("%s resolves the platform issuer that lists a tenant as %+v, want legacy", role, got)
-		}
-		if got := resolve(role, unlisted.Issuer, unlisted.Audience); len(got) != 1 || got[0] != (resolved{"platform", "", unlisted.ID, false}) {
-			t.Errorf("%s resolves the platform issuer with no tenant as %+v, want not legacy", role, got)
+		if got := resolve(role, platformIssuer, platformAudience); len(got) != 1 || got[0] != (resolved{"platform", "", platform}) {
+			t.Errorf("%s resolves the platform issuer as %+v", role, got)
 		}
 		if got := resolve(role, "https://nobody.example", "x"); len(got) != 0 {
 			t.Errorf("%s resolves an unknown pair as %+v", role, got)
 		}
-	}
-	if got := lookup(own.Issuer, own.Audience); len(got) != 0 {
-		t.Errorf("issuer_lookup returns %v for an organization issuer: a v0.4 instance must not be told of the third scope", got)
-	}
-	if got := lookup(mirrored.Issuer, mirrored.Audience); !slices.Equal(got, []string{"tenant"}) {
-		t.Errorf("issuer_lookup returns %v for a mirrored pair, want the tenant issuer of v0.4", got)
-	}
-	if got := lookup(listed.Issuer, listed.Audience); !slices.Equal(got, []string{"platform"}) {
-		t.Errorf("issuer_lookup returns %v for a platform issuer", got)
 	}
 }

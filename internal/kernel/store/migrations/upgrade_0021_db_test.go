@@ -31,9 +31,9 @@ func TestUpgrade0021(t *testing.T) {
 		return s
 	}
 
-	active := d.SeedTenant(t, "up21-active")
-	suspended := d.SeedTenant(t, "up21-suspended")
-	deleted := d.SeedTenant(t, "up21-deleted")
+	active := d.SeedTenantBare(t, "up21-active")
+	suspended := d.SeedTenantBare(t, "up21-suspended")
+	deleted := d.SeedTenantBare(t, "up21-deleted")
 	d.SuperExecReplica(t, "suspend", `UPDATE pandokos.tenant SET state = 'suspended', display_name = 'Suspended one' WHERE id = $1::uuid`, suspended.String())
 	d.SuperExecReplica(t, "delete", `UPDATE pandokos.tenant SET state = 'deleted' WHERE id = $1::uuid`, deleted.String())
 

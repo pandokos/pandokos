@@ -16,12 +16,14 @@ var update = flag.Bool("update", false, "rewrite test/fixtures/v0.4/tenant-expor
 
 var createdAt = regexp.MustCompile(`"created_at": "[^"]*"`)
 
+var platformIssuersEntry = regexp.MustCompile(`\n    \{\n      "name": "platform_issuers\.ndjson",[^}]*\},`)
+
 // TestTenantExportOfV04 is T-1392 as sprint 14.3 part A writes it: over the fake of the writer tests
 // and a fixed clock, the manifest (its created_at replaced by a constant) and every file of the
 // export equal test/fixtures/v0.4/tenant-export, and nothing else is written. The fixtures are
 // written from the code of v0.4 with -update and never again. The kinds that are written are those of
 // the fixtures' files, taken from the binary by file name: a kind added since v0.4 is not part of the
-// comparison, and a kind of v0.4 that the binary no longer has fails it.
+// comparison, and a kind of v0.4 that the binary no longer has fails it, except platform_issuer, which v1.0.0 removed.
 func TestTenantExportOfV04(t *testing.T) {
 	const fixtures = "../../../test/fixtures/v0.4/tenant-export"
 	f := newFakeAPI(t)
@@ -71,6 +73,9 @@ func TestTenantExportOfV04(t *testing.T) {
 		}
 	}
 	want := read(fixtures)
+	// v1.0.0 removed the kind platform_issuer: its file and its entry of the manifest are left out of the comparison.
+	delete(want, "platform_issuers.ndjson")
+	want["manifest.json"] = platformIssuersEntry.ReplaceAllString(want["manifest.json"], "")
 	for name, content := range want {
 		g, ok := got[name]
 		switch {

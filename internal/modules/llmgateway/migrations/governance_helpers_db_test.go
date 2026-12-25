@@ -29,7 +29,12 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	d := dbtest.NewMigrated(t)
+	return newWorldOn(t, dbtest.NewMigrated(t))
+}
+
+// newWorldOn is newWorld on a given, migrated database.
+func newWorldOn(t *testing.T, d *dbtest.Database) *world {
+	t.Helper()
 	w := &world{t: t, d: d, gateway: d.Open(t, store.RoleGateway), admin: d.Open(t, store.RoleAdmin), worker: d.Open(t, store.RoleWorker)}
 	w.org, w.other = dbtest.NewOrganization(t, d), dbtest.NewOrganization(t, d)
 	d.SeedOrganizationKEK(t, w.org)

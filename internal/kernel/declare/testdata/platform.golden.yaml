@@ -67,7 +67,6 @@ platform_issuers:
     algorithms:
       - RS256
     subject_claim: sub
-    tenant_claim: org
     required_claims:
       azp: pandokos
     enabled: true

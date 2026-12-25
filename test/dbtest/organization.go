@@ -39,9 +39,20 @@ func (d *Database) NewOrganizationNamed(tb testing.TB, name string, maxTenants i
 // the adoption and the functions of an organization leave it, and returns its ID. The tenant has no data key.
 func (d *Database) SeedOrganizationTenant(tb testing.TB, org organization.ID, name string) tenant.ID {
 	tb.Helper()
-	tid := d.SeedTenant(tb, name)
-	d.seedExec(tb, "link tenant", `INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) VALUES ($1::uuid, $2::uuid)`, tid.String(), org.String())
-	return tid
+	return d.seedActiveTenant(tb, name, `WITH t AS (INSERT INTO pandokos.tenant (name) VALUES ($1) RETURNING id),
+		l AS (INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) SELECT t.id, $2::uuid FROM t)
+		SELECT id::text FROM t`, name, org.String())
+}
+
+// OrganizationOf returns the organization of a tenant, for the tests that need the one SeedTenant made.
+func (d *Database) OrganizationOf(tb testing.TB, tid tenant.ID) organization.ID {
+	tb.Helper()
+	id := d.seedScalar(tb, "read the tenant's organization", `SELECT organization_id::text FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, tid.String())
+	org, err := organization.ParseID(id)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return org
 }
 
 // SeedOrganizationKEK inserts version 1 of the key-encryption key of the organization as the active one, wrapped
@@ -71,26 +82,6 @@ func (d *Database) CompleteUpgrade(tb testing.TB) string {
 		tb.Fatalf("complete the upgrade: %v", err)
 	}
 	return out
-}
-
-// MirrorLegacyIdentity adopts the tenants and runs one pass of the conversion in platform scope, as the worker does: the issuers of tenants
-// and the mappings that a v0.4 instance wrote become the organization's mirrors under the same identifiers, which is
-// what a v0.5 instance authenticates with before the upgrade is complete.
-func (d *Database) MirrorLegacyIdentity(tb testing.TB) {
-	tb.Helper()
-	d.AdoptTenants(tb)
-	ctx, cancel := ctx30()
-	defer cancel()
-	err := pgx.BeginFunc(ctx, d.Super(tb), func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_catalog.set_config('app.scope', 'platform', true)`); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `SELECT * FROM pandokos.identity_convert()`)
-		return err
-	})
-	if err != nil {
-		tb.Fatalf("mirror the identity of v0.4: %v", err)
-	}
 }
 
 // InOrganization runs fn in an organization transaction of the role, as the product does (store.DB.WithOrganization).
@@ -196,24 +187,6 @@ func (d *Database) QueryRow(tb testing.TB, sql string, dest any, args ...any) {
 	d.SuperQueryRow(tb, sql, dest, args...)
 }
 
-// AdoptTenants gives every tenant that has no organization one, as the admin role in platform scope (the call
-// the admin listener makes at start); it returns the number of organizations created.
-func (d *Database) AdoptTenants(tb testing.TB) int {
-	tb.Helper()
-	ctx, cancel := ctx30()
-	defer cancel()
-	var n int32
-	err := d.admin(tb).Platform(ctx, func(c context.Context, tx store.Tx) error {
-		var err error
-		n, err = queries.New(tx).AdoptTenants(c)
-		return err
-	})
-	if err != nil {
-		tb.Fatalf("adopt the tenants: %v", err)
-	}
-	return int(n)
-}
-
 // RequestOrganizationDeletion moves an organization that has no tenant that is still alive to deleting, as the
 // admin role in platform scope.
 func (d *Database) RequestOrganizationDeletion(tb testing.TB, org organization.ID) {
@@ -254,4 +227,26 @@ func (d *Database) SeedDataKey(tb testing.TB, tenantID string) {
 	tb.Helper()
 	d.seedExec(tb, "seed data key", `INSERT INTO pandokos.tenant_data_key (tenant_id, version, kek_version, wrapped_key)
 		SELECT $1::uuid, 1, v.id, decode(repeat('cd', 61), 'hex') FROM pandokos.kek_version v WHERE v.state = 'active'`, tenantID)
+}
+
+// InsertTenant writes a tenant and its link to org in the transaction tx, which is in the platform scope and is left
+// in it: the admin role writes the two only through the function of the organization, so the helper takes the scope
+// of the organization for that one call. It is for the tests that write a tenant in a transaction of their own.
+func InsertTenant(ctx context.Context, tx store.Tx, org organization.ID, name, displayName string) (tenant.ID, error) {
+	scope := func(scope, organizationID string) error {
+		_, err := tx.Exec(ctx, "SELECT pg_catalog.set_config('app.scope', $1, true), pg_catalog.set_config('app.organization_id', $2, true)",
+			scope, organizationID)
+		return err
+	}
+	if err := scope("organization", org.String()); err != nil {
+		return tenant.ID{}, err
+	}
+	var id string
+	if err := tx.QueryRow(ctx, "SELECT pandokos.organization_tenant_create($1, $2, '', '')::text", name, displayName).Scan(&id); err != nil {
+		return tenant.ID{}, err
+	}
+	if err := scope("platform", ""); err != nil {
+		return tenant.ID{}, err
+	}
+	return tenant.ParseID(id)
 }

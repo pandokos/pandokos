@@ -146,18 +146,6 @@ func parameterPrivilege(ctx context.Context, conn *pgx.Conn, grant bool, user st
 	})
 }
 
-// Need0019 fails the test, naming the reason, while the migrations the binary embeds stop at schema 18: the
-// tests of cell_other_tenants and of
-// ensure_usage_partitions_range (sprint 8.3, section 5.11) need migration 0019, and a missing file must be
-// the reason they fail, not an obscure SQL error.
-func Need0019(tb testing.TB) {
-	tb.Helper()
-	ms := migrationsOf(tb, nil)
-	if n := len(ms); n < 19 {
-		tb.Fatalf("schema %d: migration 0019_cells_mutual_tls.sql is not there yet", n)
-	}
-}
-
 // Need0020 fails the test with a clear reason when migration 0020 (certificate-bound tokens: the binding members
 // of the issuer registrations and certificate_bound of the ledger) is not in the build, so that the tests of
 // sprint 8.4 fail for the missing migration and not for an obscure SQL error.

@@ -115,16 +115,16 @@ func TestOrganizationKeys(t *testing.T) {
 	})
 }
 
-// On a cell pinned to a tenant only the key of the organization of that tenant authenticates: the key of another
+// On a cell pinned to an organization only the key of that organization authenticates: the key of another
 // organization is refused as tenant_not_pinned, as that of another tenant is, and the refusal is counted.
 func TestOrganizationKeyOnPinnedCell(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
 	mine, other := d.NewOrganizationNamed(t, "pin-mine", 5), d.NewOrganizationNamed(t, "pin-other", 5)
-	pinned := d.SeedOrganizationTenant(t, mine, "pin-tenant")
+	d.SeedOrganizationTenant(t, mine, "pin-tenant")
 	d.SeedOrganizationTenant(t, other, "pin-elsewhere")
 	var refusals []string
-	pin := tenant.PinTo(pinned)
+	pin := tenant.PinToOrganization(mine)
 	auth, err := authn.New(authn.Options{DB: d.OpenPinned(t, store.RoleAdmin, pin, nil), Logger: telemetry.NewLogger(&testutil.LogBuffer{}, "debug"),
 		Kinds: []authn.Kind{authn.KindOrganization}, Pin: pin, OnPinRefusal: func(g string) { refusals = append(refusals, g) }})
 	if err != nil {
@@ -132,7 +132,7 @@ func TestOrganizationKeyOnPinnedCell(t *testing.T) {
 	}
 	good, _ := orgKey(t, d, mine, "", "", false)
 	if p, err := auth.Authenticate(ctx(t), good); err != nil || p.OrganizationID != mine {
-		t.Errorf("the key of the organization of the pinned tenant: %+v, %v", p, err)
+		t.Errorf("the key of the pinned organization: %+v, %v", p, err)
 	}
 	foreign, _ := orgKey(t, d, other, "", "", false)
 	if _, err := auth.Authenticate(ctx(t), foreign); failure(t, err).Reason != authn.ReasonTenantNotPinned {

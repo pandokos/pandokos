@@ -78,17 +78,15 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `escalation_refused` | 403 | the operation would give, or take, a permission the caller does not hold ([roles guide](../operations/roles.md#4-the-rule-against-escalation)) |
 | `support_disabled` | 403 | `openSupportAction` while `support.enabled` is false |
 | `role_in_use` | 409 | `deleteRole` for a custom role that a member or a service account still holds |
-| `cell_pinned` | 409 | `createOrganization` on a pinned cell, or `createOrganizationTenant` of another organization than the pin's (`tenancy.pinned_organization`, or `tenancy.pinned_tenant`) |
+| `cell_pinned` | 409 | `createOrganization` on a pinned cell, or `createOrganizationTenant` of another organization than the pin's (`tenancy.pinned_organization`) |
 | `organization_suspended` | 403 | a change in an organization that is not active (reads still work) |
 | `tenant_limit_reached` | 409 | the organization has its maximum number of tenants |
 | `suspended_by_platform` | 409 | the organization reactivates a tenant, or cancels a deletion, that the platform requested |
 | `organization_has_tenants` | 409 | the deletion of an organization with a tenant that is not being deleted |
 | `organization_state` | 409 | the organization is in a state that does not allow the change |
-| `upgrade_pending` | 409 | an operation that must wait for `pandokos upgrade complete`: rotating the key of an organization, changing or deleting an issuer or a mapping that mirrors one of v0.4, disabling a platform service account, creating an organization user or an administrator of kind `user` (v0.4.1 would read an organization user as a platform-managed one), and every write of governance: grants, ceilings, the time zone of an organization (sprint 13.3; reads work) |
+| `upgrade_pending` | 409 | an operation of a feature whose upgrade is not declared complete (`pandokos upgrade complete`): the key versions of an organization, its event webhook and sign-in provider, connections, and pseudonymization. A database that `migrate` of v1.0.0 accepts has recorded the completion of v0.7, so these gates are open |
 | `model_not_granted` | 409 | `grantOrganizationModel` for a model the platform has not granted to the organization |
 | `identity_already_mapped` | 409 | the identity (issuer and subject) is already mapped onto an account: in the organization for an organization issuer, in the installation for the platform issuer. The answer says no more |
-| `issuer_legacy` | 409 | `createPlatformSubjectMapping` on a platform issuer that still lists tenants: it belongs to the model of v0.4 |
-| `issuer_not_convertible` | 409 | `convertPlatformIssuer` on an issuer that cannot become an organization's; the problem carries the field `reason`: `several_organizations`, `identity_in_several_tenants`, `has_platform_mappings`, `tenant_without_organization` or `tenant_closing` |
 | `issuer_in_use` | 409 | `deleteOrganizationIssuer` while a tenant holds limit rules on identities of the issuer: delete the rules first. Nothing is deleted |
 | `idempotency_key_reused` | 422 | the `Idempotency-Key` was used with another request |
 | `idempotency_in_progress` | 409 | the first request with the key is still running (`Retry-After`) |
@@ -111,7 +109,9 @@ Every operation that answers 201 takes an `Idempotency-Key` header.
 A user is global, with one sign-in method and one managing side. The platform operations show the
 users that the platform manages only; a tenant's members are shown by the tenant's operations, and a
 user that a tenant manages is reset, disabled, unlocked or signed out by that tenant's administrators
-only (a platform-managed member: `409 invalid_state`). A generated password is shown once, in the
+only. A platform user is a member of no tenant. `createMember` creates tenant-managed accounts only (`account: new`);
+the users of an organization become members through the memberships their organization sets
+(`putOrganizationUserMembership`). A generated password is shown once, in the
 response of the creation or the reset; a user cannot disable itself or remove its own last platform
 role (`409 invalid_state`).
 
@@ -135,7 +135,7 @@ does not exist. The tenant reads the actions of its tenant with `listSupportActi
 `Idempotency-Key`. `support_disabled` is answered by `openSupportAction` only: reading and closing work
 with `support.enabled` off.
 
-`createPlatformKey` takes an optional `role`, a platform role (default `platform-admin`). The bodies of
+`createPlatformKey` takes an optional `service_account` and no role. The bodies of
 the limit-rule operations take an optional `reason`. In `Me`, each `Membership` carries `permissions` and
 a platform caller's `support_actions` lists its open actions. Under a support action the platform
 principal acts with the tenant's authority, within the permissions of the action, and the guard
@@ -225,7 +225,7 @@ has 167 operations (at that sprint). The first six are under the tag `tenants`, 
   tenant is `deleted`. They read the rewritten log, which holds pseudonyms and no detail, no price and no
   person; the schema of the export is the one of `exportAuditEvents`.
 - **Writes for a closed tenant.** Every platform operation that would write a row for a tenant being
-  deleted or deleted (`grantModel`, `createPlatformLimit`, `putPlatformIssuerTenant`,
+  deleted or deleted (`grantModel`, `createPlatformLimit`,
   `openSupportAction`, creating a user that tenant manages, and the others) answers `409 invalid_state`
   with one `errors` entry on `tenant` ("the tenant is being deleted or is deleted"). A principal of the
   tenant gets `403 tenant_suspended`, then `401` once its identities are removed. No new error code was added.
@@ -306,11 +306,11 @@ are below.
 | Operation | Method and path | Permission | Answer |
 |---|---|---|---|
 | `listOrganizations`, `getOrganization` | `GET /v1/organizations`, `/v1/organizations/{organization}` | `platform_organization:read` | `Organization` (with the number of tenants that are not deleted) |
-| `createOrganization` | `POST /v1/organizations` | `organization:write` | `201` the organization and its first administrator, once: a service account with `organization-admin` and a key (the default), or a user with a generated password (`administrator`, sprint 13.2; a user is `409 upgrade_pending` before `pandokos upgrade complete`); takes `Idempotency-Key`; `409 cell_pinned` on a pinned cell |
+| `createOrganization` | `POST /v1/organizations` | `organization:write` | `201` the organization and its first administrator, once: a service account with `organization-admin` and a key (the default), or a user with a generated password (`administrator`, sprint 13.2); takes `Idempotency-Key`; `409 cell_pinned` on a pinned cell |
 | `updateOrganization` | `PATCH /v1/organizations/{organization}` | `organization:write` | `200` |
 | `suspendOrganization`, `reactivateOrganization` | `POST …/suspend`, `…/reactivate` | `organization:suspend`, reason required | `200`; its tenants move with it |
 | `requestOrganizationDeletion` | `POST …/deletion` | `organization:delete`, reason and `confirm_name` required | `200`; `409 organization_has_tenants` while a tenant is not being deleted |
-| `createOrganizationAdministrator` | `POST …/administrators` | `organization:write` | `201`, once: a service account with `organization-admin` and a key, or a user (`409 upgrade_pending` for a user before `pandokos upgrade complete`); the way into an organization that has none, and the recovery path; takes `Idempotency-Key` (replaces `createOrganizationAdministratorKey` of sprint 13.1) |
+| `createOrganizationAdministrator` | `POST …/administrators` | `organization:write` | `201`, once: a service account with `organization-admin` and a key, or a user; the way into an organization that has none, and the recovery path; takes `Idempotency-Key` (replaces `createOrganizationAdministratorKey` of sprint 13.1) |
 | `listOrganizationKeyVersions`, `rotateOrganizationKey` | `GET`, `POST …/key-versions` | `kek:read`, `kek:rotate` | the versions of the organization's key-encryption key; `409 upgrade_pending` before `pandokos upgrade complete` |
 | `createOrganizationTenant` | `POST /v1/organizations/{organization}/tenants` | `organization_tenant:write` (an organization key) | `201` the tenant, its service account (`admin`, or `admin_service_account_name`) and that account's key, once (`admin_key_expires_at` sets its expiry); `409 tenant_limit_reached`; takes `Idempotency-Key` |
 | `updateOrganizationTenant` | `PATCH /v1/organizations/{organization}/tenants/{tenant}` | `organization_tenant:write` | `200` |
@@ -345,20 +345,21 @@ Disabling is the way to retire an account: none is deleted.
 |---|---|---|---|
 | `listPlatformServiceAccounts`, `getPlatformServiceAccount` | `GET /v1/platform-service-accounts[/{service_account}]` | `platform_service_account:read` | the accounts, their roles and state |
 | `createPlatformServiceAccount`, `updatePlatformServiceAccount` | `POST /v1/platform-service-accounts`, `PATCH …/{service_account}` | `platform_service_account:write` | the account (`name`, `roles` of the platform's); `403 escalation_refused` when the caller does not hold every permission of the roles |
-| `disablePlatformServiceAccount`, `enablePlatformServiceAccount` | `POST …/{service_account}/disable`, `…/enable` | `platform_service_account:write` | the account; its keys and tokens are refused while disabled; `409 upgrade_pending` for disable before `pandokos upgrade complete` |
-| `createPlatformKey` (changed) | `POST /v1/platform-keys` | `platform_key:write` | optional `service_account`; without it a new account `key-<key id>` with `platform-admin` is created, as v0.4 clients expect (`role: platform-auditor`, deprecated, gives the account that role) |
+| `disablePlatformServiceAccount`, `enablePlatformServiceAccount` | `POST …/{service_account}/disable`, `…/enable` | `platform_service_account:write` | the account; its keys and tokens are refused while disabled |
+| `createPlatformKey` (changed) | `POST /v1/platform-keys` | `platform_key:write` | optional `service_account`; without it a new account `key-<key id>` with `platform-admin` is created. A key has the roles of its account and none of its own |
 | `listPlatformSubjectMappings`, `getPlatformSubjectMapping` | `GET /v1/platform-subject-mappings[/{mapping}]` | `platform_subject_mapping:read` | identities of the platform issuers mapped onto platform accounts |
-| `createPlatformSubjectMapping` | `POST /v1/platform-subject-mappings` | `platform_subject_mapping:write` | `201`; `409 identity_already_mapped`; `409 issuer_legacy` for an issuer that still lists tenants; `403 escalation_refused` |
+| `createPlatformSubjectMapping` | `POST /v1/platform-subject-mappings` | `platform_subject_mapping:write` | `201`; `409 identity_already_mapped`; `403 escalation_refused` |
 | `deletePlatformSubjectMapping` | `DELETE /v1/platform-subject-mappings/{mapping}` | `platform_subject_mapping:delete` | `204` |
-| `createPlatformIssuer`, `updatePlatformIssuer` (changed) | `POST /v1/platform-issuers`, `PATCH …/{issuer}` | `platform_issuer:write` | `tenant_claim` is optional and deprecated; `-` is not a claim name (`400 invalid_request` on `tenant_claim`) and `""` in a PATCH clears the claim, except on an issuer that lists tenants (`409 issuer_legacy`); the issuer serves the platform's own programs |
-| `convertPlatformIssuer` | `POST /v1/platform-issuers/{issuer}/convert` | `platform_issuer:write` | `200`: the issuer, a legacy one that lists the tenants of one organization, becomes that organization's, mappings keeping their identifiers; `409 issuer_not_convertible` with the reason; `409 upgrade_pending` before completion |
-| `listLegacyIdentities` | `GET /v1/identity/legacy` | `platform_issuer:read` | what stays in the model of v0.4 and why: entries of kind `platform_issuer`, `identity` (mapped in several tenants, or not mirrored) and `federated_users`, each with its `reason` and counts of tenants and organizations |
+| `createPlatformIssuer`, `updatePlatformIssuer` (changed) | `POST /v1/platform-issuers`, `PATCH …/{issuer}` | `platform_issuer:write` | the issuer authenticates the platform's own programs only |
 | `createOrganizationAdministrator` | `POST /v1/organizations/{organization}/administrators` | `organization:write` | above |
 
-`deletePlatformIssuerTenant` and `listPlatformIssuerTenants` stay (an operator removes tenants from the list of a legacy
-issuer); **no tenant can be added to the list** and `putPlatformIssuerTenant` is gone. Removed in sprint 13.2:
-`createTokenIssuer`, `updateTokenIssuer`, `deleteTokenIssuer`, `putPlatformIssuerTenant`,
-`createOrganizationAdministratorKey` and the permissions `token_issuer:write` and `token_issuer:delete`.
+Removed in sprint 13.2: `createTokenIssuer`, `updateTokenIssuer`, `deleteTokenIssuer`,
+`createOrganizationAdministratorKey` and the permissions `token_issuer:write` and `token_issuer:delete`. Removed in
+v1.0.0: `listTenantPlatformIssuers`, `listPlatformIssuerTenants`, `deletePlatformIssuerTenant`, `convertPlatformIssuer`
+and `listLegacyIdentities` (`404 not_found`), the member `role` of a platform key and of its creation body, the member
+for the tenant claim and `tenant_count` of a platform issuer, the member `legacy` of the four issuer and mapping schemas
+and the codes `issuer_legacy` and `issuer_not_convertible` ([release page](../releases/v1.0.0-draft.md)). A request that
+sends a removed member is `400 invalid_request`.
 
 **Organization** (under `/v1/organizations/{organization}`; an organization principal that names another organization,
 or a tenant, issuer, account, user or mapping that is not its own, gets `404`):
@@ -368,14 +369,14 @@ or a tenant, issuer, account, user or mapping that is not its own, gets `404`):
 | `listOrganizationServiceAccounts`, `getOrganizationServiceAccount` | `GET /service-accounts[/{service_account}]` | `organization_service_account:read` | accounts with the three organization roles |
 | `createOrganizationServiceAccount`, `updateOrganizationServiceAccount` | `POST /service-accounts`, `PATCH /service-accounts/{service_account}` | `organization_service_account:write` | the account; `403 escalation_refused` |
 | `disableOrganizationServiceAccount`, `enableOrganizationServiceAccount` | `POST /service-accounts/{service_account}/disable`, `…/enable` | `organization_service_account:write` | the account; a disabled account refuses its keys and tokens |
-| `listOrganizationIssuers`, `getOrganizationIssuer` | `GET /token-issuers[/{issuer}]` | `organization_issuer:read` | the issuers, with `legacy: true` while one mirrors an issuer of v0.4 |
-| `createOrganizationIssuer`, `updateOrganizationIssuer` | `POST /token-issuers`, `PATCH /token-issuers/{issuer}` | `organization_issuer:write` | the members of v0.4's tenant issuer, binding included; a changed trust (issuer, audience, `jwks_uri`, algorithms, subject claim, required claims) or an enable is a grant, `403 escalation_refused`; `409 conflict` on a taken pair or name; `409 upgrade_pending` on a mirror |
-| `deleteOrganizationIssuer` | `DELETE /token-issuers/{issuer}` | `organization_issuer:delete` | `204`; deletes the issuer's mappings, the tenants' included (the count is in the organization's log); `409 issuer_in_use` while a tenant's limit rule names one of its identities; `409 upgrade_pending` on a mirror |
+| `listOrganizationIssuers`, `getOrganizationIssuer` | `GET /token-issuers[/{issuer}]` | `organization_issuer:read` | the issuers |
+| `createOrganizationIssuer`, `updateOrganizationIssuer` | `POST /token-issuers`, `PATCH /token-issuers/{issuer}` | `organization_issuer:write` | the members of v0.4's tenant issuer, binding included; a changed trust (issuer, audience, `jwks_uri`, algorithms, subject claim, required claims) or an enable is a grant, `403 escalation_refused`; `409 conflict` on a taken pair or name |
+| `deleteOrganizationIssuer` | `DELETE /token-issuers/{issuer}` | `organization_issuer:delete` | `204`; deletes the issuer's mappings, the tenants' included (the count is in the organization's log); `409 issuer_in_use` while a tenant's limit rule names one of its identities |
 | `listOrganizationSubjectMappings`, `getOrganizationSubjectMapping` | `GET /subject-mappings[/{mapping}]` | `organization_subject_mapping:read` | the mappings onto the organization's own accounts; never a tenant's |
 | `createOrganizationSubjectMapping` | `POST /subject-mappings` | `organization_subject_mapping:write` | `409 identity_already_mapped` when the identity is mapped anywhere in the organization |
 | `deleteOrganizationSubjectMapping` | `DELETE /subject-mappings/{mapping}` | `organization_subject_mapping:delete` | `204` |
 | `listOrganizationUsers`, `getOrganizationUser`, `getOrganizationUserMembership` | `GET /users[/{user}]`, `GET /users/{user}/tenants/{tenant}` | `organization_user:read` | users of the organization: metadata, never a hash; the roles in a tenant |
-| `createOrganizationUser` | `POST /users` | `organization_user:write` | `201` the user with a generated password, once, to be changed at first sign-in; `409 upgrade_pending` before `pandokos upgrade complete` |
+| `createOrganizationUser` | `POST /users` | `organization_user:write` | `201` the user with a generated password, once, to be changed at first sign-in |
 | `updateOrganizationUser`, `disableOrganizationUser`, `enableOrganizationUser`, `unlockOrganizationUser`, `resetOrganizationUserPassword`, `revokeOrganizationUserSessions` | `PATCH /users/{user}`, `POST /users/{user}/disable`, `…/enable`, `…/unlock`, `…/reset-password`, `…/revoke-sessions` | `organization_user:write` | the user; a reset returns a new generated password once and ends the sessions |
 | `putOrganizationUserMembership`, `deleteOrganizationUserMembership` | `PUT`, `DELETE /users/{user}/tenants/{tenant}` | `organization_user:write` | the membership in a tenant of the organization, with the roles of that tenant (`put` replaces them; idempotent); `delete` answers `204`. A member that an organization manages shows `managed_by: organization` in the tenant's member list, and the tenant may remove it but not change its roles |
 | `listOrganizationSupportActions`, `getOrganizationSupportAction` | `GET /tenants/{tenant}/support-actions[/{action}]` | `organization_support:read` | the actions the organization opened in a tenant of its own |
@@ -395,27 +396,28 @@ tenant or organization is not active, is the answer of no action (`403 forbidden
 | Operation | Change |
 |---|---|
 | `listTokenIssuers`, `getTokenIssuer` | read the issuers of the tenant's organization (metadata, `token_issuer:read`) |
-| `listSubjectMappings`, `createSubjectMapping`, `getSubjectMapping`, `deleteSubjectMapping` | same paths and permissions; `issuer` names an issuer of the organization (an ID or a name). Mappings of a legacy platform issuer are listed with `legacy: true` and can be deleted, not created. `409 identity_already_mapped` when the identity is mapped anywhere in the organization; a mirrored mapping is `409 upgrade_pending` to delete |
-| `listTenantPlatformIssuers` | kept, deprecated (removed in v1.0.0): the legacy platform issuers that list the tenant |
+| `listSubjectMappings`, `createSubjectMapping`, `getSubjectMapping`, `deleteSubjectMapping` | same paths and permissions; `issuer` names an issuer of the organization (an ID or a name). `409 identity_already_mapped` when the identity is mapped anywhere in the organization |
 | `signIn`, `getAuthMethods` | optional `organization` (its name): with it the account is looked up in that organization; an unknown organization answers as an unknown user; `getAuthMethods?organization=` answers `local` for any name |
 | `getMe` | `organization` (id, name) for organization principals and for members of its tenants; `service_account` for programs, including organization service accounts, which read their own identity with `identity:read` |
 
-Audit actions written by these operations: in the platform's log `platform_service_account.create|update|disable|enable|adopt`,
-`platform_subject_mapping.create|delete`, `platform_issuer.convert` (also written by the call of `convertPlatformIssuer`, with the caller as actor and the issuer and the organization in the detail), `identity.convert`, `identity.split_disable` and
+Audit actions written by these operations: in the platform's log `platform_service_account.create|update|disable|enable`,
+`platform_subject_mapping.create|delete` and
 `organization.administrator_create` (also in the organization's); in the organization's log
-`organization_service_account.create|update|disable|enable`, `organization_issuer.create|update|delete|convert`,
+`organization_service_account.create|update|disable|enable`, `organization_issuer.create|update|delete`,
 `organization_subject_mapping.create|delete`,
-`organization_user.create|update|disable|enable|unlock|password_reset|sessions_revoke|split|membership_set|membership_remove`,
+`organization_user.create|update|disable|enable|unlock|password_reset|sessions_revoke|membership_set|membership_remove`,
 `support_action.open|close` (also in the tenant's), `auth.sign_in` and `auth.failure`; in the tenant's log what the
 tenant's routes write today (`subject_mapping.*`, `support_action.*`, credential and member rows), with the organization
-principal as actor. Details name identifiers, names, roles and counts, never a secret, a hash or a token. The guides are
+principal as actor. Details name identifiers, names, roles and counts, never a secret, a hash or a token. Rows written
+by the conversions of v0.5 to v0.7 and by `migrate` of v1.0.0 (`identity.convert`, `identity.split_disable`,
+`organization_user.split` and the like) stay in the logs. The guides are
 [tokens](../operations/tokens.md), [organizations](../operations/organizations.md), [sign-in](../operations/sign-in.md)
 and [upgrade](../operations/upgrade.md).
 
 ## Governance (sprint 13.3)
 
 Grants, ceilings, usage totals and events by level ([limits guide](../operations/limits.md#18-the-three-levels), [usage guide](../operations/usage.md#17-totals-by-level), [events guide](../operations/events.md#the-webhook-of-an-organization), [ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md), [ADR 0093](../adr/0093-usage-totals-by-level.md), [ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md)).
-Every write before `pandokos upgrade complete` is `409 upgrade_pending` (reads work). Every route under
+Every route under
 `/v1/organizations/{organization}` answers `404` for an organization that is not the caller's, and the writes below
 answer `404` for an organization or a tenant that is not `active` or `suspended` (a deleting or deleted one is not a target).
 
@@ -455,8 +457,8 @@ answer `404` for an organization or a tenant that is not `active` or `suspended`
   path of model grants. The CLI answers a removed command with the new one.
 - **Ceilings.** A rule has the members of a tenant's rule (section "Limits"), without a subject. A cost ceiling of level
   `platform` or `organization` is accepted only in the **billing currency** of the organization and refused while it has none
-  (`400` on `currency`). A converted cost ceiling in another currency keeps working; it cannot be created again
-  (`pandokos upgrade status` counts them). The writes name only an organization or tenant that is `active` or `suspended`.
+  (`400` on `currency`). A cost ceiling in another currency that an upgrade converted keeps working; it
+  cannot be created again. The writes name only an organization or tenant that is `active` or `suspended`.
 - **Totals.** `from` and `to` are RFC 3339 instants on a whole hour, at most 400 days apart; `period` is `hour`, `day`, `month`
   (UTC; default `day`) or `total`. A row holds `period_start`, `provider`, `model`, `currency`, `billing_currency` (whether the
   currency is the organization's billing currency), `requests`, `input_tokens`, `output_tokens`, `cost` (a decimal string) and
@@ -584,7 +586,7 @@ commands that return a generated password print it once on standard output, or w
 | `kek list`, `kek rotate` (`--organization` for the key of an organization) | `listKEKVersions`, `listOrganizationKeyVersions`, `rotateOrganizationKey` |
 | `service-account list`, `create`, `get`, `update`, `disable`, `enable` | `listServiceAccounts`, `createServiceAccount`, `getServiceAccount`, `updateServiceAccount`, `disableServiceAccount`, `enableServiceAccount` |
 | `key list`, `create`, `get`, `revoke` | `listVirtualKeys`, `createVirtualKey`, `getVirtualKey`, `revokeVirtualKey` |
-| `platform-key list`, `create` (`--service-account`; `--role platform-auditor`, superseded), `get`, `revoke` | `listPlatformKeys`, `createPlatformKey`, `getPlatformKey`, `revokePlatformKey` |
+| `platform-key list`, `create` (`--service-account`), `get`, `revoke` | `listPlatformKeys`, `createPlatformKey`, `getPlatformKey`, `revokePlatformKey` |
 | `credential list`, `create`, `get`, `update`, `replace`, `disable`, `enable`, `set-default`, `revoke`, `delete` | `listCredentials`, `createCredential`, `getCredential`, `updateCredential`, `replaceCredentialSecret`, `disableCredential`, `enableCredential`, `setDefaultCredential`, `revokeCredential`, `deleteCredential` |
 | `tenant-credential list`, `get`, `disable`, `revoke` (`--reason` required on the last two) | `listTenantCredentials`, `getTenantCredential`, `disableTenantCredential`, `revokeTenantCredential` |
 | `provider list`, `create`, `get`, `update`, `delete` | `listProviders`, `createProvider`, `getProvider`, `updateProvider`, `deleteProvider` |
@@ -605,9 +607,9 @@ commands that return a generated password print it once on standard output, or w
 | `audit verify`, `platform-audit verify` (`--expect-head`, `--from-seq`, `--file`) | none: a composite command that reads the head and the export and checks the chain ([audit guide](../operations/audit.md)) |
 | `export (--platform \| --tenant ID) [--out FILE]`, `apply --file FILE (--platform \| --tenant ID) [--dry-run]` | none: composite commands over the API ([declarative guide](../operations/declarative.md)) |
 | `price-list lists`, `list`, `get`, `set`, `delete`, `currency get`, `currency set` | `listPriceLists`, `listPriceListVersions`, `getPriceListVersion`, `createPriceListVersion`, `deletePriceListVersion`, `getActiveCurrency`, `setActiveCurrency` |
-| `token-issuer list`, `get`, `platform` | `listTokenIssuers`, `getTokenIssuer`, `listTenantPlatformIssuers` (`create`, `update` and `delete` are removed: the organization registers issuers, below) |
+| `token-issuer list`, `get` | `listTokenIssuers`, `getTokenIssuer` (`create`, `update` and `delete` are removed: the organization registers issuers, below) |
 | `subject-mapping list`, `create`, `get`, `delete` | `listSubjectMappings`, `createSubjectMapping`, `getSubjectMapping`, `deleteSubjectMapping` |
-| `platform-issuer list`, `create`, `get`, `update`, `delete`, `tenants`, `remove-tenant`, `convert` (`--reason`), `legacy` | `listPlatformIssuers`, `createPlatformIssuer`, `getPlatformIssuer`, `updatePlatformIssuer`, `deletePlatformIssuer`, `listPlatformIssuerTenants`, `deletePlatformIssuerTenant`, `convertPlatformIssuer`, `listLegacyIdentities` (`add-tenant` is removed) |
+| `platform-issuer list`, `create`, `get`, `update`, `delete` | `listPlatformIssuers`, `createPlatformIssuer`, `getPlatformIssuer`, `updatePlatformIssuer`, `deletePlatformIssuer` |
 | `platform-service-account list`, `create`, `get`, `update`, `disable`, `enable` | `listPlatformServiceAccounts`, `createPlatformServiceAccount`, `getPlatformServiceAccount`, `updatePlatformServiceAccount`, `disablePlatformServiceAccount`, `enablePlatformServiceAccount` |
 | `platform-subject-mapping list`, `create`, `get`, `delete` | `listPlatformSubjectMappings`, `createPlatformSubjectMapping`, `getPlatformSubjectMapping`, `deletePlatformSubjectMapping` |
 | `organization-service-account list`, `create`, `get`, `update`, `disable`, `enable` | `listOrganizationServiceAccounts`, `createOrganizationServiceAccount`, `getOrganizationServiceAccount`, `updateOrganizationServiceAccount`, `disableOrganizationServiceAccount`, `enableOrganizationServiceAccount` |
@@ -749,22 +751,20 @@ platform's issuer and of the organization's issuer and mappings are:
 | Operation | Method and path | Permission |
 |---|---|---|
 | `listTokenIssuers`, `getTokenIssuer` | `GET /v1/tenants/{tenant}/token-issuers[/{issuer}]` | `token_issuer:read` |
-| `listTenantPlatformIssuers` (deprecated) | `GET /v1/tenants/{tenant}/platform-issuers` | `token_issuer:read` |
 | `listSubjectMappings`, `createSubjectMapping` | `GET`, `POST /v1/tenants/{tenant}/subject-mappings` | `subject_mapping:read`, `subject_mapping:write` |
 | `getSubjectMapping`, `deleteSubjectMapping` | `GET`, `DELETE .../subject-mappings/{mapping}` | `subject_mapping:read`, `subject_mapping:delete` |
 | `listPlatformIssuers`, `createPlatformIssuer` | `GET`, `POST /v1/platform-issuers` | `platform_issuer:read`, `platform_issuer:write` |
 | `getPlatformIssuer`, `updatePlatformIssuer`, `deletePlatformIssuer` | `GET`, `PATCH`, `DELETE /v1/platform-issuers/{issuer}` | `platform_issuer:read`, `platform_issuer:write`, `platform_issuer:delete` |
-| `listPlatformIssuerTenants`, `deletePlatformIssuerTenant` | `GET /v1/platform-issuers/{issuer}/tenants`, `DELETE …/tenants/{tenant}` | `platform_issuer:read`, `platform_issuer:write` |
 
-The operations of the organization's issuers and mappings, of the platform's mappings, `convertPlatformIssuer` and
-`listLegacyIdentities` are in the table of [Identity by level](#identity-by-level-sprint-132).
+The operations of the organization's issuers and mappings and of the platform's mappings are in the table of
+[Identity by level](#identity-by-level-sprint-132).
 
-- `createOrganizationIssuer` and `createPlatformIssuer` take `name`, `issuer` and `audience` (and, for the platform's,
-  an optional and deprecated `tenant_claim`); `algorithms` defaults to `["RS256", "ES256"]`,
+- `createOrganizationIssuer` and `createPlatformIssuer` take `name`, `issuer` and `audience`;
+  `algorithms` defaults to `["RS256", "ES256"]`,
   `subject_claim` to `sub`, `required_claims` to `{}` and `enabled` to `true`; `enabled: false` is
   honoured. `issuer` and a non-empty `jwks_uri` are `https` URLs with a host and without user
-  information or fragment (and `issuer` without a query). The names of `subject_claim`,
-  `tenant_claim` and of the members of `required_claims` are claim names that are not `iss`, `aud`,
+  information or fragment (and `issuer` without a query). The names of `subject_claim` and of the
+  members of `required_claims` are claim names that are not `iss`, `aud`,
   `exp`, `nbf` or `iat`. The stored size of `required_claims` is bounded (4096 bytes): a set that
   does not fit is `invalid_request` on `required_claims`.
 - The pair of `issuer` and `audience` is unique in the installation, over every kind of
@@ -775,7 +775,7 @@ The operations of the organization's issuers and mappings, of the platform's map
   value; `{"enabled": false}` disables a registration and `{"enabled": true}` enables it. A
   registration has no secret, and the administration plane never fetches the documents of an issuer.
 - `deleteOrganizationIssuer`, `deleteOrganizationSubjectMapping` and `deletePlatformSubjectMapping` answer `204`;
-  `deletePlatformIssuer`, the tenant's `deleteSubjectMapping` and `deletePlatformIssuerTenant` return the resource as it
+  `deletePlatformIssuer` and the tenant's `deleteSubjectMapping` return the resource as it
   was. Deleting a registration deletes its subject mappings (an organization issuer's include the tenants'; the count is in
   the organization's log), and deleting a mapping or a registration deletes the limit rules of those mappings, audited
   (see Limits), except that an organization issuer is not deleted while a tenant's limit rule names one of its
@@ -785,12 +785,8 @@ The operations of the organization's issuers and mappings, of the platform's map
   organization for the organization's, of the platform for the platform's). An issuer or an account of another
   scope, and an ID that exists nowhere, are the same `invalid_request` or `not_found`: the answer never says whether
   the ID exists elsewhere. A mapping cannot be changed: delete it and create it again.
-- A mapping and an issuer that mirror v0.4 are read with `legacy: true` until `pandokos upgrade complete`; changing or
-  deleting them is `409 upgrade_pending` (a tenant may delete a mapping of a legacy platform issuer that still lists it).
-- `listTenantPlatformIssuers` shows a tenant the legacy platform registrations that still list it, with its own
-  `claim_value`; it is removed in v1.0.0.
 - Audit: `organization_issuer.create|update|delete` and `organization_subject_mapping.create|delete` are in the
-  organization's log, `subject_mapping.create|delete` in the tenant's; `platform_issuer.create|update|delete|tenant_remove`
+  organization's log, `subject_mapping.create|delete` in the tenant's; `platform_issuer.create|update|delete`
   and `platform_subject_mapping.create|delete` are in the platform log only. A creation records the members of the
   registration; an update records `changed` (the sorted names of the members that changed) and their new values, and
   nothing when nothing changed; a deletion records the name and `mappings_deleted`.
@@ -803,9 +799,7 @@ Flags of the issuer commands: `organization-issuer create [--organization ORG] -
 organization. `organization-subject-mapping create --issuer ID-or-name --subject S --service-account SA [--description D]`
 and `list [--issuer I] [--service-account SA] [--subject S]`; `subject-mapping create --tenant T --issuer ID --subject S
 --service-account SA [--description D]`, with `SA` an ID or a name. `token-issuer list|get` reads the issuers of the
-tenant's organization and `token-issuer platform --tenant T` lists the legacy platform issuers that list the tenant.
-`platform-issuer` takes the flags of `organization-issuer` with `--tenant-claim` (deprecated; the command still requires it on
-`create`); `platform-issuer tenants ISSUER` and `remove-tenant ISSUER TENANT` (a tenant by ID or name).
+tenant's organization. `platform-issuer` takes the flags of `organization-issuer`.
 
 `--client-ca-file` (repeatable; the files together are the bundle, at most eight certificate authorities) sets the
 `client_certificate_authorities` of the registration and `--no-client-ca` empties them; `--require-certificate-binding`
@@ -879,12 +873,12 @@ they are enforced is in the [limits guide](../operations/limits.md).
   records every field of the rule, an update the `from` and `to` of each changed field and the rule's
   subject, scope and metric; platform records also hold the `tenant`. `default_output_tokens` appears
   in the detail of `model.create` and `model.update`.
-- **Rules go with their subject.** `revokeVirtualKey`, `deleteSubjectMapping`, `deleteTokenIssuer` and
-  `deletePlatformIssuer` delete the rules of the subjects they remove, in the same transaction, one
-  `limit.delete` audit row each with the actor of the operation, the request ID, the `reason` of the
-  request when it has one and, in `detail`, `cause` (`key_revoked`, `subject_mapping_deleted`,
-  `token_issuer_deleted` or `platform_issuer_deleted`) and `cause_id`; the audit row of the operation gains
-  `limit_rules_deleted`. Their responses do not change. `deleteProvider` and `deleteModel` are 409
+- **Rules go with their subject.** `revokeVirtualKey` and `deleteSubjectMapping` delete the rules of the subjects
+  they remove, in the same transaction, one `limit.delete` audit row each with the actor of the operation, the request
+  ID, the `reason` of the request when it has one and, in `detail`, `cause` (`key_revoked` or
+  `subject_mapping_deleted`) and `cause_id`; the audit row of the operation gains `limit_rules_deleted`. Rows written
+  before v1.0.0 may carry the cause `token_issuer_deleted` or `platform_issuer_deleted`. Their responses do not change.
+  `deleteProvider` and `deleteModel` are 409
   `invalid_state` while a rule of any tenant or of the platform names the entry, with one `errors` entry
   on the field `limit_rules`. Rules removed by the upgrade carry the actor `migration 0011` and a `cause`
   `migration_subject_missing`, `migration_key_revoked` or `migration_scope_missing`.

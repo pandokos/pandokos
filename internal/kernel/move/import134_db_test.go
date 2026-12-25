@@ -27,7 +27,7 @@ import (
 // column: the keys wrapped by the cell (organization_kek, tenant_data_key) and the chains that the move continues
 // are not among them.
 var sameAfterMove = []string{"organization", "organization_tenant", "tenant", "service_account", "virtual_key", "limit_rule",
-	"role_assignment", "tenant_role", "trusted_issuer", "subject_mapping", "usage_record", "provider_credential", "event_destination",
+	"role_assignment", "tenant_role", "usage_record", "provider_credential", "event_destination",
 	"organization_key", "organization_service_account", "organization_issuer", "identity_mapping", "app_user",
 	"organization_user", "organization_local_account", "organization_user_identity", "model_organization_grant",
 	"organization_limit_setting", "organization_limit_rule", "platform_organization_limit"}
@@ -137,7 +137,9 @@ func TestOrganizationImportPreflight(t *testing.T) {
 			dst.w.DB.SeedTenant(t, org.Tenants[1].Name)
 		}},
 		{name: "a tenant's ID", want: org.Tenants[0].ID, rewrap: true, complete: true, setup: func(t *testing.T, dst *cell, _ string) {
-			dst.w.DB.SuperExecReplica(t, "the tenant", `INSERT INTO pandokos.tenant (id, name, state) VALUES ($1::uuid, 'elsewhere', 'suspended')`, org.Tenants[0].ID)
+			dst.w.DB.SuperExecReplica(t, "the tenant", `WITH o AS (INSERT INTO pandokos.organization (name, max_tenants) VALUES ('tenant-holder', 1) RETURNING id),
+				t AS (INSERT INTO pandokos.tenant (id, name, state) VALUES ($1::uuid, 'elsewhere', 'suspended') RETURNING id)
+				INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) SELECT t.id, o.id FROM t, o`, org.Tenants[0].ID)
 		}},
 		{name: "an issuer and audience pair", want: "issuer", rewrap: true, complete: true, setup: func(t *testing.T, dst *cell, _ string) {
 			holder := dst.w.DB.NewOrganization(t)
@@ -153,7 +155,6 @@ func TestOrganizationImportPreflight(t *testing.T) {
 			dst.w.DB.SuperExecReplica(t, "the user", `INSERT INTO pandokos.app_user (id, sign_in) VALUES ($1::uuid, 'local')`, org.User.ID)
 		}},
 		{name: "a pin on another organization", want: "pinned", rewrap: true, complete: true, pin: tenant.PinToOrganization(organization.ID{9, 9, 9})},
-		{name: "a pin on a tenant that is not one of the bundle's", want: "pinned", rewrap: true, complete: true, pin: tenant.PinTo(tenant.ID{9, 9, 9})},
 		{name: "another ledger", want: "schema differs", rewrap: true, complete: true, setup: func(t *testing.T, _ *cell, dir string) {
 			m, _, err := move.ReadManifest(dir)
 			if err != nil {
@@ -256,7 +257,7 @@ func TestOrganizationImportIsAtomic(t *testing.T) {
 	}
 	deps := func() []int {
 		var out []int
-		for _, tb := range []string{"provider", "provider_endpoint", "model", "platform_issuer"} {
+		for _, tb := range []string{"provider", "provider_endpoint", "model"} {
 			out = append(out, dst.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.`+tb))
 		}
 		return out

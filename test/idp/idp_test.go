@@ -505,76 +505,15 @@ func wantToken(t *testing.T, row map[string]any, tn tenant) {
 	}
 }
 
-// legacyKeycloak writes what a v0.4 installation holds for the Keycloak realm, as that version does: a platform issuer
-// with the tenant claim pandokos_org that lists two tenants, and a mapping of the client of each. Only workload-a
-// carries the claim in the realm (it is the client of the legacy scenario); the claim designates tenant A.
-func legacyKeycloak(g *gw) (a, b tenant) {
-	t := g.t
-	t.Helper()
+// keycloakOrganization makes a tenant, registers Keycloak for its organization with the subject claim azp and maps
+// the client of workload A to the tenant's service account.
+func keycloakOrganization(g *gw) tenant {
+	g.t.Helper()
 	g.upstream()
-	a, b = g.tenant("kc-a"), g.tenant("kc-b")
-	conn := g.d.Super(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	var issuer string
-	if err := conn.QueryRow(ctx, `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim, subject_claim)
-		VALUES ('keycloak', $1, $2, 'pandokos_org', 'azp') RETURNING id::text`, env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"], keycloakAudience).Scan(&issuer); err != nil {
-		t.Fatal(err)
-	}
-	for _, x := range []struct {
-		tn             tenant
-		claim, subject string
-	}{{a, "org-a", "workload-a"}, {b, "org-b", "workload-b"}} {
-		if _, err := conn.Exec(ctx, `INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value) VALUES ($1::uuid, $2::uuid, $3)`, issuer, x.tn.id, x.claim); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := conn.Exec(ctx, `INSERT INTO pandokos.subject_mapping (tenant_id, platform_issuer_id, subject, service_account_id) VALUES ($1::uuid, $2::uuid, $3, $4::uuid)`,
-			x.tn.id, issuer, x.subject, x.tn.sa); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return a, b
-}
-
-// TestKeycloakPlatformIssuer is T-602 on the legacy scenario of T-1531: the platform issuer of v0.4 that lists tenants
-// keeps working until it is converted. A Keycloak token whose claim designates tenant A calls a model and the usage
-// row is A's; the token of a mapped client that carries no claim is refused; so is a token of the client with another
-// audience.
-func TestKeycloakPlatformIssuer(t *testing.T) {
-	g := start(t, nil, nil)
-	a, b := legacyKeycloak(g)
-
-	tokA := keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_A", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_A")
-	tokB := keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_B", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_B")
-	tokOther := keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_OTHER", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_OTHER")
-
-	// What the realm issues for the legacy client is what the scenario relies on; the others carry no claim.
-	hdr, pl := segments(t, tokA)
-	if hdr["alg"] != "RS256" || pl["azp"] != "workload-a" || pl[keycloakClaim] != "org-a" || pl["aud"] != keycloakAudience || pl["iss"] != env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"] {
-		t.Fatalf("the token of workload-a is not what the realm was set up to issue: header %v, claims %v", hdr, pl)
-	}
-	if _, plB := segments(t, tokB); plB[keycloakClaim] != nil {
-		t.Fatalf("the token of workload-b carries %s: only the client of the legacy scenario does", keycloakClaim)
-	}
-
-	if s := g.call(tokA); s != 200 {
-		t.Fatalf("the token of A: %d", s)
-	}
-	wantToken(t, g.waitUsage(a.id, 1)[0], a)
-	// The client of B is mapped and its tenant is listed, but the token carries no claim: no tenant, refused.
-	if s := g.call(tokB); s != 401 {
-		t.Errorf("a token without the tenant claim: %d, want 401", s)
-	}
-	// The same client with another audience: the audience is not registered.
-	if s := g.call(tokOther); s != 401 {
-		t.Errorf("another audience: %d, want 401", s)
-	}
-	if n := len(g.usage(b.id)); n != 0 {
-		t.Errorf("tenant B has %d usage rows", n)
-	}
-	if n := len(g.usage(a.id)); n != 1 {
-		t.Errorf("tenant A has %d usage rows after the refusals, want 1", n)
-	}
+	tn := g.tenant("kc")
+	reg := g.organizationIssuer(tn.org, "keycloak", env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"], keycloakAudience, "--subject-claim", "azp")
+	g.mapIdentity(tn, reg, env["PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_A"])
+	return tn
 }
 
 // TestHydraOrganizationIssuer is T-603 on the organization issuer: a Hydra client-credentials token with the registered
@@ -719,7 +658,7 @@ func compose(t *testing.T, args ...string) {
 // restarts with the same realm keys (the container is stopped, not removed) and new tokens work.
 func TestProviderOutage(t *testing.T) {
 	g := start(t, nil, nil, "PANDOKOS_TOKENS_JWKS_MIN_REFETCH_INTERVAL=1s")
-	a, _ := legacyKeycloak(g)
+	a := keycloakOrganization(g)
 
 	before := keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_A", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_A")
 	hdrBefore, _ := segments(t, before)

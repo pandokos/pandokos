@@ -50,8 +50,8 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 	adminapi.ProblemCodeSupportDisabled:   {403, "Support actions disabled", "Support actions are switched off."},
 	adminapi.ProblemCodeRoleInUse:         {409, "Role in use", "The role is still assigned."},
 
-	// Sprint 8.3, section 5.1: a cell pinned to one tenant creates no other.
-	adminapi.ProblemCodeCellPinned: {409, "Cell pinned", "Refused: this cell serves one tenant or one organization only; it creates no organization."},
+	// Sprint 8.3, section 5.1: a pinned cell creates no other organization.
+	adminapi.ProblemCodeCellPinned: {409, "Cell pinned", "Refused: this cell serves one organization only; it creates no organization."},
 
 	// Sprint 13.1, section 5.5: organizations.
 	adminapi.ProblemCodeOrganizationSuspended:  {403, "Organization not active", "The organization is not active."},
@@ -66,8 +66,6 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 
 	// The codes of identity by level (sprint 13.2).
 	adminapi.ProblemCodeIdentityAlreadyMapped: {409, "Identity already mapped", "The issuer and subject are already mapped onto an account."},
-	adminapi.ProblemCodeIssuerLegacy:          {409, "Issuer legacy", "The issuer belongs to the model of v0.4, which no longer allows this change."},
-	adminapi.ProblemCodeIssuerNotConvertible:  {409, "Issuer not convertible", "The issuer cannot become the issuer of an organization."},
 	adminapi.ProblemCodeIssuerInUse:           {409, "Issuer in use", "Tenants hold limit rules on identities of this issuer."},
 
 	// The codes of the token vault.
@@ -114,7 +112,7 @@ var (
 	errSupportDisabled = errors.New("admin: support actions are disabled")
 	errRoleInUse       = errors.New("admin: the role is in use")
 
-	// errCellPinned is the creation, on a pinned cell, of an organization, or of a tenant on a cell pinned to a tenant (sprint 8.3, 13.4).
+	// errCellPinned is the creation of an organization on a pinned cell (sprint 8.3, 13.4).
 	errCellPinned = errors.New("admin: this cell is pinned")
 
 	// The errors of the hook for sessions (sprint 4.2, sections 5.3 and 5.7).

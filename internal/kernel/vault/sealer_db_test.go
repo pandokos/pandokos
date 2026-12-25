@@ -76,13 +76,11 @@ func TestSealerDB(t *testing.T) {
 	version := activeVersion(t, w.prov)
 
 	t.Run("EnsureDataKey inside Provision", func(t *testing.T) {
+		org := w.d.NewOrganization(t)
 		var tid tenant.ID
 		err := w.admin.Provision(ctx(t), func(c context.Context, tx store.Tx, bind func(context.Context, tenant.ID) error) error {
-			tn, err := kqueries.New(tx).CreateTenant(c, kqueries.CreateTenantParams{Name: "provisioned"})
-			if err != nil {
-				return err
-			}
-			if tid, err = tenant.ParseID(tn.ID); err != nil {
+			var err error
+			if tid, err = dbtest.InsertTenant(c, tx, org, "provisioned", ""); err != nil {
 				return err
 			}
 			if err := bind(c, tid); err != nil {
@@ -113,11 +111,8 @@ func TestSealerDB(t *testing.T) {
 		// A transaction that fails takes the key with it.
 		var failed tenant.ID
 		err = w.admin.Provision(ctx(t), func(c context.Context, tx store.Tx, bind func(context.Context, tenant.ID) error) error {
-			tn, err := kqueries.New(tx).CreateTenant(c, kqueries.CreateTenantParams{Name: "rolled-back"})
-			if err != nil {
-				return err
-			}
-			if failed, err = tenant.ParseID(tn.ID); err != nil {
+			var err error
+			if failed, err = dbtest.InsertTenant(c, tx, org, "rolled-back", ""); err != nil {
 				return err
 			}
 			if err := bind(c, failed); err != nil {
