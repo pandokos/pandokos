@@ -915,3 +915,78 @@ func TestTheContractRecord(t *testing.T) {
 		}
 	}
 }
+
+// sharedShrunk are the shared functions that a migration above 0020 creates again without the tables that went,
+// each with the version of that migration.
+var sharedShrunk = map[string]int{"tenant_erasure_access": 45, "tenant_erasure_configuration": 46}
+
+// TestSharedFunctionsShrink is T-R193: the two shared functions of sharedShrunk are created again in their
+// migration with a body that names a subset of the tables of 0001 to 0020; seven shared functions exist; no other
+// migration above 0020 creates one again.
+func TestSharedFunctionsShrink(t *testing.T) {
+	m := contractMap(t)
+	files := contractReadMigrations(t, m)
+	tables := func(body string) map[string]bool {
+		out := map[string]bool{}
+		for _, r := range reTableRef.FindAllStringSubmatch(body, -1) {
+			out[r[1]] = true
+		}
+		return out
+	}
+	before := map[string]string{}
+	for _, f := range files {
+		if f.version <= 20 {
+			for _, g := range reFunction.FindAllStringSubmatch(f.sql, -1) {
+				before[g[1]] = g[3]
+			}
+		}
+	}
+
+	again := map[string]bool{}
+	dropped := map[string]bool{}
+	for _, f := range files {
+		if f.version <= 20 {
+			continue
+		}
+		for _, g := range reFunction.FindAllStringSubmatch(f.sql, -1) {
+			name := g[1]
+			if !slices.Contains(sharedFunctions, name) {
+				continue
+			}
+			if sharedShrunk[name] != f.version {
+				t.Errorf("%s/%s creates the shared function %s again", f.dir, f.name, name)
+				continue
+			}
+			again[name] = true
+			was := tables(before[name])
+			for table := range tables(g[3]) {
+				if !was[table] {
+					t.Errorf("%s/%s: %s names %s, which its body of 0001 to 0020 does not", f.dir, f.name, name, table)
+				}
+			}
+		}
+		for _, name := range sharedFunctions {
+			if regexp.MustCompile(`(?i)DROP\s+FUNCTION\s+(IF\s+EXISTS\s+)?pandokos\.`+name+`\b`).MatchString(f.sql) && sharedShrunk[name] == 0 {
+				dropped[name] = true
+			}
+		}
+	}
+	for name, version := range sharedShrunk {
+		if !again[name] {
+			t.Errorf("the migration of version %d does not create %s again", version, name)
+		}
+	}
+	var exist []string
+	for _, name := range sharedFunctions {
+		if !dropped[name] {
+			exist = append(exist, name)
+		}
+	}
+	want := []string{
+		"deleted_tenant_retention", "platform_retention", "tenant_erasure_access", "tenant_erasure_configuration",
+		"tenant_erasure_secrets", "tenant_outbox_retention", "tenant_retention",
+	}
+	if !slices.Equal(exist, want) {
+		t.Errorf("the shared functions that exist are %v, want %v (delete_platform_issuer_limit_rules goes with the platform issuer's tenants)", exist, want)
+	}
+}
