@@ -42,8 +42,9 @@ func Start(ctx context.Context) context.Context {
 
 // Bound returns the context of one read, or of one wait for a read that others share: it ends when what is left of
 // the stage of ctx is spent, and its error is then context.DeadlineExceeded. The caller calls done when the read
-// has returned. The end of ctx keeps its own error. A ctx without a stage is returned as it is: the reads of the
-// administration have no bound of this kind.
+// has returned. The end of ctx keeps its own error. A ctx without a stage is returned as it is. The administration
+// starts no stage, so its reads have no bound of this kind, with one exception: the load of a data key that callers
+// share starts a stage of its own (vault.Unsealer), for every user of the Unsealer, the administration included.
 func Bound(ctx context.Context) (context.Context, context.CancelFunc) {
 	a, ok := ctx.Value(allowanceKey{}).(*allowance)
 	if !ok {
