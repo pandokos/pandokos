@@ -557,7 +557,7 @@ func TestUpgradePolicy(t *testing.T) {
 		if len(lines) != 3 {
 			t.Fatalf("test/upgrade/PREVIOUS has %d lines, want 3", len(lines))
 		}
-		res := []*regexp.Regexp{regexp.MustCompile(`^version=v\d+\.\d+\.\d+(-rc\.\d+)?$`), regexp.MustCompile(`^commit=[0-9a-f]{40}$`),
+		res := []*regexp.Regexp{regexp.MustCompile(`^version=v\d+\.\d+\.\d+$`), regexp.MustCompile(`^commit=[0-9a-f]{40}$`),
 			regexp.MustCompile(`^image=ghcr\.io/pandokos/pandokos@sha256:[0-9a-f]{64}$`)}
 		for i, re := range res {
 			if !re.MatchString(lines[i]) {
@@ -600,13 +600,8 @@ func TestUpgradePolicy(t *testing.T) {
 				before = v
 			}
 		}
-		pinned, candidate, isCandidate := strings.Cut(lines[0], "-rc.")
-		if want := fmt.Sprintf("version=v%d.%d.%d", before[0], before[1], before[2]); pinned != want {
+		if want := fmt.Sprintf("version=v%d.%d.%d", before[0], before[1], before[2]); lines[0] != want {
 			t.Errorf("PREVIOUS says %q, the release before v%s is %q", lines[0], development, want)
-		}
-		// v1.0.0 cannot be cut with a release candidate as its previous release.
-		if _, err := os.Stat(filepath.Join(root(t), "docs", "releases", "v1.0.0.md")); err == nil && isCandidate {
-			t.Errorf("PREVIOUS pins the release candidate %s of a release, and the page of v1.0.0 exists", candidate)
 		}
 	})
 
