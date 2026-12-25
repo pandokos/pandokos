@@ -67,7 +67,7 @@ func TestOrganizationPinnedStart(t *testing.T) {
 		"a tenant of another organization": func(t *testing.T, w *topology.World, _ organization.ID) {
 			w.DB.SeedOrganizationTenant(t, w.DB.NewOrganization(t), "elsewhere")
 		},
-		"a tenant with no organization": func(t *testing.T, w *topology.World, _ organization.ID) { w.DB.SeedTenant(t, "unlinked") },
+		"a tenant with no organization": func(t *testing.T, w *topology.World, _ organization.ID) { w.DB.SeedTenantBare(t, "unlinked") },
 		"a tenant of the organization's own that is closed with kept records beside a stranger": func(t *testing.T, w *topology.World, org organization.ID) {
 			id := w.DB.SeedOrganizationTenant(t, org, "closed-own")
 			w.DB.CompleteDeletion(t, id)
@@ -174,7 +174,7 @@ func TestPinnedTenantResolves(t *testing.T) {
 
 	t.Run("unresolved: no organization", func(t *testing.T) {
 		w := topology.New(t)
-		loose := w.DB.SeedTenant(t, "no-organization")
+		loose := w.DB.SeedTenantBare(t, "no-organization")
 		p := w.Start("gateway,admin,worker", append(pinEnv(loose), topology.CellCheckIntervalEnv+"=1s")...)
 		out := p.Stdout.String() + p.Stderr.String()
 		if !strings.Contains(out, "pinned tenant has no organization in this database") {

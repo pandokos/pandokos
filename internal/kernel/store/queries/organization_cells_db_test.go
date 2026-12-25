@@ -22,7 +22,7 @@ func organizationCellStatements(c context.Context, t *testing.T, d *dbtest.Datab
 	org := d.NewOrganization(t)
 	other := d.NewOrganization(t)
 	linked := d.SeedOrganizationTenant(t, org, "cell-linked")
-	loose := d.SeedTenant(t, "cell-loose")
+	loose := d.SeedTenantBare(t, "cell-loose")
 	d.SuperExecReplica(t, "the tenant has no link", `DELETE FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, loose.String())
 
 	if err := gateway.Unscoped(c, func(c context.Context, tx store.Tx) error {

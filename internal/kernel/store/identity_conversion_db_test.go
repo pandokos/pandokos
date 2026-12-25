@@ -481,7 +481,7 @@ func TestPlatformIssuersAtCompletion(t *testing.T) {
 	w := e.w
 	pa := e.d.SeedPlatformServiceAccount(t, "operator")
 	mustExec(t, e.d, `INSERT INTO pandokos.platform_subject_mapping (issuer_id, subject, service_account_id) VALUES ($1::uuid, 'operator', $2::uuid)`, w.WithPlatformID.ID, pa)
-	orphan := e.d.SeedTenant(t, "no-organization")
+	orphan := e.d.SeedTenantBare(t, "no-organization")
 	e.d.SeedLegacyMapping(t, e.d.SeedLegacyIssuer(t, dbtest.LegacyPlatformIssuer), w.A1, w.SA[w.A1], "placeholder")
 	withOrphan := e.d.SeedLegacyIssuer(t, dbtest.LegacyPlatformIssuer, w.A1, orphan)
 

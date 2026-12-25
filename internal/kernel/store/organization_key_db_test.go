@@ -193,7 +193,7 @@ func TestOrganizationDataKeyGuard(t *testing.T) {
 	orgA, orgB := dbtest.NewOrganization(t, e.d), dbtest.NewOrganization(t, e.d)
 	a := e.d.SeedOrganizationTenant(t, orgA, "guard-a")
 	b := e.d.SeedOrganizationTenant(t, orgB, "guard-b")
-	free := e.d.SeedTenant(t, "guard-free") // no organization
+	free := e.d.SeedTenantBare(t, "guard-free") // no organization
 	label := activeKEK(t, super)
 	e.d.SeedOrganizationKEK(t, orgA)
 	e.d.SeedOrganizationKEK(t, orgB)

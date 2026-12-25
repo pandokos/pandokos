@@ -274,7 +274,7 @@ func TestGovernanceConvertWaitsForAdoption(t *testing.T) {
 	d := w.d
 	d.SeedProvider(t, "t1538b")
 	m1 := d.SeedSelectedModel(t, "t1538b", "m1")
-	loose := d.SeedTenant(t, "gov-loose")
+	loose := d.SeedTenantBare(t, "gov-loose")
 	d.WithSuper(t, func(c context.Context, conn *dbtest.SuperConn) {
 		if _, err := conn.Exec(c, `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) VALUES ($1::uuid, $2::uuid)`, m1, loose.String()); err != nil {
 			t.Fatal(err)

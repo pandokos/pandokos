@@ -17,7 +17,7 @@ func TestJobConverts(t *testing.T) {
 	worker := d.Open(t, store.RoleWorker)
 	d.SeedProvider(t, "gov-job")
 	model := d.SeedSelectedModel(t, "gov-job", "m")
-	loose := d.SeedTenant(t, "gov-job-loose")
+	loose := d.SeedTenantBare(t, "gov-job-loose")
 	var granted string
 	d.SuperQueryRow(t, `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) VALUES ($1::uuid, $2::uuid) RETURNING model_id::text`, &granted, model, loose.String())
 	job := &governance.Job{DB: worker}

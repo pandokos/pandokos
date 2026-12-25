@@ -24,8 +24,8 @@ func TestOrganizationAdoption(t *testing.T) {
 	t.Parallel()
 	e := newOrgEnv(t)
 	super := e.d.Super(t)
-	a, b, dup := e.d.SeedTenant(t, "adopt-a"), e.d.SeedTenant(t, "adopt-b"), e.d.SeedTenant(t, "adopt-dup")
-	gone := e.d.SeedTenant(t, "adopt-gone")
+	a, b, dup := e.d.SeedTenantBare(t, "adopt-a"), e.d.SeedTenantBare(t, "adopt-b"), e.d.SeedTenantBare(t, "adopt-dup")
+	gone := e.d.SeedTenantBare(t, "adopt-gone")
 	e.d.SuperExecReplica(t, "delete", `UPDATE pandokos.tenant SET state = 'deleted' WHERE id = $1::uuid`, gone.String())
 	e.d.NewOrganizationNamed(t, "adopt-dup", 5) // an organization with the name of a tenant
 
@@ -78,7 +78,7 @@ func TestOrganizationAdoption(t *testing.T) {
 	// Idempotent: a third call, and a call after a new tenant appears, creates only what is missing.
 	for round, want := range []int32{0, 1, 0} {
 		if round == 1 {
-			e.d.SeedTenant(t, "adopt-late")
+			e.d.SeedTenantBare(t, "adopt-late")
 		}
 		var got int32
 		if err := e.inPlatform(e.worker, func(c context.Context, _ store.Tx, q *queries.Queries) error {
@@ -793,7 +793,7 @@ func TestOrganizationOnPinnedCell(t *testing.T) {
 	if len(refusals) != 1 || refusals[0] != "store" {
 		t.Errorf("OnPinRefusal calls: %v, want one with the guard store", refusals)
 	}
-	loose := openPinned(t, d, store.RoleAdmin, tenant.PinTo(d.SeedTenant(t, "pin-unlinked")), nil)
+	loose := openPinned(t, d, store.RoleAdmin, tenant.PinTo(d.SeedTenantBare(t, "pin-unlinked")), nil)
 	if err := loose.WithOrganization(ctx(t), mine, func(context.Context, store.Tx) error { return nil }); !errors.Is(err, store.ErrTenantNotPinned) {
 		t.Errorf("a pinned tenant without organization: %v", err)
 	}

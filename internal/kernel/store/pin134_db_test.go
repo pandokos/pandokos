@@ -24,7 +24,7 @@ func TestOrganizationPin(t *testing.T) {
 	orgA, orgB := d.NewOrganization(t), d.NewOrganization(t)
 	a := d.SeedOrganizationTenant(t, orgA, "pin-a")
 	b := d.SeedOrganizationTenant(t, orgB, "pin-b")
-	loose := d.SeedTenant(t, "pin-loose")
+	loose := d.SeedTenantBare(t, "pin-loose")
 
 	var mu sync.Mutex
 	var guards []string
@@ -142,7 +142,7 @@ func TestOrganizationPin(t *testing.T) {
 	t.Run("a tenant created after the start is allowed at once, a refusal is not remembered", func(t *testing.T) {
 		db := open(t, store.RoleAdmin, orgA)
 		reset()
-		late := d.SeedTenant(t, "pin-late")
+		late := d.SeedTenantBare(t, "pin-late")
 		err := db.WithTenant(ctx(t), late, noop)
 		wantRefused(t, "a tenant with no organization yet", err, false)
 		d.SuperExecReplica(t, "link the late tenant", `INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) VALUES ($1::uuid, $2::uuid)`, late.String(), orgA.String())
@@ -244,7 +244,7 @@ func TestResolvePin(t *testing.T) {
 	org := d.NewOrganization(t)
 	a := d.SeedOrganizationTenant(t, org, "resolve-a")
 	sibling := d.SeedOrganizationTenant(t, org, "resolve-sibling")
-	loose := d.SeedTenant(t, "resolve-loose")
+	loose := d.SeedTenantBare(t, "resolve-loose")
 	other := d.SeedOrganizationTenant(t, d.NewOrganization(t), "resolve-other")
 
 	db := openPinned(t, d, store.RoleAdmin, tenant.PinTo(a), nil)
@@ -283,7 +283,7 @@ func TestCellOutside(t *testing.T) {
 	if n, err := pinned.CellOutside(ctx(t)); err != nil || n != 0 {
 		t.Fatalf("a cell that holds the organization only: %d %v, want 0", n, err)
 	}
-	d.SeedTenant(t, "outside-stranger")
+	d.SeedTenantBare(t, "outside-stranger")
 	d.NewOrganization(t)
 	if n, err := pinned.CellOutside(ctx(t)); err != nil || n != 2 {
 		t.Errorf("a tenant with no organization and another organization: %d %v, want 2", n, err)
