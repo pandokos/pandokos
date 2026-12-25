@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
@@ -129,11 +130,15 @@ var reportCommands = []command{
 			}
 		}
 		csv := adminapi.ExportFormat(*format) == adminapi.ExportFormatCsv
-		return a.writeExport(*out, func(w io.Writer) error {
+		return a.writeExport(*out, func(dst io.Writer) error {
+			w := &countingWriter{w: dst}
 			for i, win := range windows {
 				body, err := a.client.ExportUsageRecords(a.ctx, adminapi.ExportUsageRecordsInput{Tenant: tid, From: win.from, To: win.to,
 					Provider: *provider, Format: adminapi.ExportFormat(*format)})
 				if err != nil {
+					if w.written {
+						return partialExport{err}
+					}
 					return err
 				}
 				var src io.Reader = body.Body
@@ -275,17 +280,46 @@ func (a *app) writeExport(out string, write func(w io.Writer) error) error {
 	return nil
 }
 
-// incomplete says of a stream that broke that the export is incomplete and, with left, what stayed of it. Any
-// other error is returned as it is.
+// partialExport is the failure of a command that writes an export in several requests, after a part of it was
+// written.
+type partialExport struct{ err error }
+
+func (e partialExport) Error() string { return strings.TrimPrefix(e.err.Error(), "adminapi: ") }
+
+// Unwrap lets a stream that broke keep its own cause.
+func (e partialExport) Unwrap() error { return e.err }
+
+// incomplete says of an export that a failure left incomplete, a stream that broke or a later request that failed,
+// that it is incomplete and, with left, what stayed of it. Any other error is returned as it is.
 func incomplete(err error, left string) error {
+	var cause error
 	var broken *adminapi.BrokenStreamError
-	if !errors.As(err, &broken) {
+	var partial partialExport
+	switch {
+	case errors.As(err, &broken):
+		cause = broken
+	case errors.As(err, &partial):
+		cause = partial
+	default:
 		return err
 	}
 	if left != "" {
 		left = "; " + left
 	}
-	return fmt.Errorf("the export is incomplete: %w%s", broken, left)
+	// The cause is given as its text: a problem of the API is not printed in place of this message.
+	return fmt.Errorf("the export is incomplete: %s%s", cause.Error(), left)
+}
+
+// countingWriter remembers whether anything was written.
+type countingWriter struct {
+	w       io.Writer
+	written bool
+}
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.written = c.written || n > 0
+	return n, err
 }
 
 // readLines calls each with the lines of r, without their newline; a last line without one is a
