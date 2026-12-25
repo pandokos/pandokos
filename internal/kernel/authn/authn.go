@@ -149,10 +149,10 @@ func (a *Authenticator) allows(ctx context.Context, id tenant.ID) error {
 // The reads of an authentication, each in the stage of the call that asks (lookup.Bound): on the request path they
 // share lookup.Timeout with what else is read before the call is admitted, and the end of it is a database
 // that cannot answer. The administration has no stage.
-func (a *Authenticator) unscoped(ctx context.Context, fn func(context.Context, store.Tx) error) error {
+func (a *Authenticator) unscopedStatement(ctx context.Context, fn func(context.Context, store.Statement) error) error {
 	ctx, done := lookup.Bound(ctx)
 	defer done()
-	return a.db.Unscoped(ctx, fn)
+	return a.db.UnscopedStatement(ctx, fn)
 }
 
 func (a *Authenticator) platformScope(ctx context.Context, fn func(context.Context, store.Tx) error) error {
@@ -161,10 +161,16 @@ func (a *Authenticator) platformScope(ctx context.Context, fn func(context.Conte
 	return a.db.Platform(ctx, fn)
 }
 
-func (a *Authenticator) withTenant(ctx context.Context, id tenant.ID, fn func(context.Context, store.Tx) error) error {
+func (a *Authenticator) platformStatement(ctx context.Context, fn func(context.Context, store.Statement) error) error {
 	ctx, done := lookup.Bound(ctx)
 	defer done()
-	return a.db.WithTenant(ctx, id, fn)
+	return a.db.PlatformStatement(ctx, fn)
+}
+
+func (a *Authenticator) tenantStatement(ctx context.Context, id tenant.ID, fn func(context.Context, store.Statement) error) error {
+	ctx, done := lookup.Bound(ctx)
+	defer done()
+	return a.db.TenantStatement(ctx, id, fn)
 }
 
 func (a *Authenticator) withOrganization(ctx context.Context, id organization.ID, fn func(context.Context, store.Tx) error) error {
@@ -228,9 +234,9 @@ func (a *Authenticator) authenticate(ctx context.Context, presented string, peer
 // unknown as the key.
 func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {
 	var text string
-	err := a.unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+	err := a.unscopedStatement(ctx, func(ctx context.Context, q store.Statement) error {
 		var err error
-		text, err = queries.New(tx).LookupOrganizationKey(ctx, keyID)
+		text, err = queries.New(q).LookupOrganizationKey(ctx, keyID)
 		return err
 	})
 	if err != nil {
@@ -345,9 +351,9 @@ func (a *Authenticator) virtual(ctx context.Context, keyID string, hash [32]byte
 	if e == nil {
 		start := a.now() // the lifetime of what is cached counts from here, before the reads
 		var tenantText string
-		err := a.unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+		err := a.unscopedStatement(ctx, func(ctx context.Context, q store.Statement) error {
 			var err error
-			tenantText, err = queries.New(tx).LookupVirtualKeyTenant(ctx, keyID)
+			tenantText, err = queries.New(q).LookupVirtualKeyTenant(ctx, keyID)
 			return err
 		})
 		if err != nil {
@@ -364,9 +370,9 @@ func (a *Authenticator) virtual(ctx context.Context, keyID string, hash [32]byte
 			return authz.Principal{}, err
 		}
 		var row queries.GetKeyPrincipalRow
-		err = a.withTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
+		err = a.tenantStatement(ctx, tid, func(ctx context.Context, q store.Statement) error {
 			var err error
-			row, err = queries.New(tx).GetKeyPrincipal(ctx, keyID)
+			row, err = queries.New(q).GetKeyPrincipal(ctx, keyID)
 			return err
 		})
 		switch {

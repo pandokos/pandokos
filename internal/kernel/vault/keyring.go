@@ -158,8 +158,8 @@ func orgKEKOf(r queries.TenantOrganizationKEKRow) (orgKEK, error) {
 
 // tenantKEK reads one version of the key of the tenant's organization (the active one when version is nil) in
 // the session of the tenant. found is false when the organization has no such version.
-func tenantKEK(ctx context.Context, tx store.Tx, version *int32) (row orgKEK, found bool, err error) {
-	rows, err := queries.New(tx).TenantOrganizationKEK(ctx, version)
+func tenantKEK(ctx context.Context, q store.Statement, version *int32) (row orgKEK, found bool, err error) {
+	rows, err := queries.New(q).TenantOrganizationKEK(ctx, version)
 	if err != nil {
 		return orgKEK{}, false, err
 	}
@@ -297,9 +297,9 @@ func (k *Keyring) unwrapOutsideTx(ctx context.Context, t tenant.ID, version int3
 	var row orgKEK
 	var found bool
 	lctx, done := lookup.Bound(ctx)
-	err = k.db.WithTenant(lctx, t, func(c context.Context, tx store.Tx) error {
+	err = k.db.TenantStatement(lctx, t, func(c context.Context, q store.Statement) error {
 		var err error
-		row, found, err = tenantKEK(c, tx, &ov)
+		row, found, err = tenantKEK(c, q, &ov)
 		return err
 	})
 	done()

@@ -105,9 +105,9 @@ type dbKeys struct{ db *store.DB }
 
 func (s dbKeys) DataKey(ctx context.Context, id tenant.ID, version int32) (DataKeyRow, error) {
 	var row queries.GetDataKeyRow
-	err := s.db.WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) error {
+	err := s.db.TenantStatement(ctx, id, func(ctx context.Context, q store.Statement) error {
 		var err error
-		row, err = queries.New(tx).GetDataKey(ctx, version)
+		row, err = queries.New(q).GetDataKey(ctx, version)
 		return err
 	})
 	if err != nil {

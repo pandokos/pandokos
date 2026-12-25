@@ -228,8 +228,8 @@ func (s *Store) applied(ctx context.Context, t tenant.ID, account string) (row q
 	}
 	lctx, done := lookup.Bound(ctx) // a call of the gateway waits for this before it is admitted
 	defer done()
-	err = s.db.WithTenant(lctx, t, func(ctx context.Context, tx store.Tx) (err error) {
-		row, err = queries.New(tx).AppliedPolicy(ctx, id)
+	err = s.db.TenantStatement(lctx, t, func(ctx context.Context, q store.Statement) (err error) {
+		row, err = queries.New(q).AppliedPolicy(ctx, id)
 		return err
 	})
 	switch {

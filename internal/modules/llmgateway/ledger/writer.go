@@ -74,8 +74,8 @@ func (s dbSink) insert(ctx context.Context, t tenant.ID, records []usage.Record)
 	}
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
-	return s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-		_, err := queries.New(tx).InsertUsageRecords(ctx, string(payload))
+	return s.db.TenantStatement(ctx, t, func(ctx context.Context, q store.Statement) error {
+		_, err := queries.New(q).InsertUsageRecords(ctx, string(payload))
 		return err
 	})
 }

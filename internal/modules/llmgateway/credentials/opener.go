@@ -98,18 +98,18 @@ type source interface {
 type dbSource struct{ db *store.DB }
 
 func (s dbSource) credentialByID(ctx context.Context, id tenant.ID, credentialID string) (row queries.GetCredentialForUseRow, err error) {
-	err = s.db.WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) error {
+	err = s.db.TenantStatement(ctx, id, func(ctx context.Context, q store.Statement) error {
 		var err error
-		row, err = queries.New(tx).GetCredentialForUse(ctx, credentialID)
+		row, err = queries.New(q).GetCredentialForUse(ctx, credentialID)
 		return err
 	})
 	return row, err
 }
 
 func (s dbSource) defaultCredential(ctx context.Context, id tenant.ID, provider string) (row queries.GetDefaultCredentialForUseRow, err error) {
-	err = s.db.WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) error {
+	err = s.db.TenantStatement(ctx, id, func(ctx context.Context, q store.Statement) error {
 		var err error
-		row, err = queries.New(tx).GetDefaultCredentialForUse(ctx, provider)
+		row, err = queries.New(q).GetDefaultCredentialForUse(ctx, provider)
 		return err
 	})
 	return row, err
