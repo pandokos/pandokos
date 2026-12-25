@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
@@ -170,11 +171,14 @@ func (c *RuleCache) Rules(ctx context.Context, id tenant.ID) (RuleSet, error) {
 		}()
 	}
 	c.mu.Unlock()
+	// The wait is as long as the stage of the caller's call lasts; the load goes on under its own bound.
+	wctx, done := lookup.Bound(ctx)
+	defer done()
 	select {
 	case <-f.done:
 		return f.val, f.err
-	case <-ctx.Done():
-		return RuleSet{}, ctx.Err()
+	case <-wctx.Done():
+		return RuleSet{}, wctx.Err()
 	}
 }
 

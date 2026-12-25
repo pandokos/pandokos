@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -224,6 +225,9 @@ func (o *Opener) Open(ctx context.Context, u Use) (Opened, error) {
 	}
 	tid := p.TenantID
 	epoch, start := o.epochNow(), o.now()
+	// The reads of the rows that open the credential share a bound of their own; the load of the data key, which
+	// other calls share, has its own.
+	ctx = lookup.Start(ctx)
 
 	if p.CredentialID != "" {
 		if ent, ok := o.cachedCredential(tid, p.CredentialID); ok {
@@ -232,7 +236,7 @@ func (o *Opener) Open(ctx context.Context, u Use) (Opened, error) {
 			}
 			// The pin is of another provider: it is not in play for this call.
 		} else {
-			row, err := o.src.credentialByID(ctx, tid, p.CredentialID)
+			row, err := o.credentialByID(ctx, tid, p.CredentialID)
 			switch {
 			case errors.Is(err, store.ErrNoRows):
 				return Opened{}, ErrNoCredential
@@ -250,7 +254,7 @@ func (o *Opener) Open(ctx context.Context, u Use) (Opened, error) {
 	if ent, ok := o.cachedDefault(tid, u.Provider); ok {
 		return o.opened(ent.opened, false), nil
 	}
-	row, err := o.src.defaultCredential(ctx, tid, u.Provider)
+	row, err := o.defaultCredential(ctx, tid, u.Provider)
 	switch {
 	case errors.Is(err, store.ErrNoRows):
 		return Opened{}, ErrNoCredential
@@ -260,6 +264,18 @@ func (o *Opener) Open(ctx context.Context, u Use) (Opened, error) {
 	cr := credRow{id: row.ID, provider: row.Provider, label: row.Label, state: row.State,
 		fingerprint: row.Fingerprint, keyVersion: row.KeyVersion, sealed: row.Secret}
 	return o.openRow(ctx, u, cr, false, u.Provider, epoch, start)
+}
+
+func (o *Opener) credentialByID(ctx context.Context, tid tenant.ID, credentialID string) (queries.GetCredentialForUseRow, error) {
+	ctx, done := lookup.Bound(ctx)
+	defer done()
+	return o.src.credentialByID(ctx, tid, credentialID)
+}
+
+func (o *Opener) defaultCredential(ctx context.Context, tid tenant.ID, provider string) (queries.GetDefaultCredentialForUseRow, error) {
+	ctx, done := lookup.Bound(ctx)
+	defer done()
+	return o.src.defaultCredential(ctx, tid, provider)
 }
 
 // openRow checks the state of a credential read from the database, opens it and caches it.

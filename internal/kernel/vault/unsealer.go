@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
@@ -195,7 +196,8 @@ func (u *Unsealer) dataKey(ctx context.Context, tid tenant.ID, version int32, ep
 	u.fmu.Lock()
 	f := u.dekFlights[key]
 	if f == nil {
-		fctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		// The load has a bound of its own on its reads of the database, never the one of the caller that starts it.
+		fctx, cancel := context.WithCancel(lookup.Start(context.WithoutCancel(ctx)))
 		f = &dekFlight{done: make(chan struct{}), cancel: cancel}
 		u.dekFlights[key] = f
 		u.loads.Add(1)
@@ -248,7 +250,9 @@ func (u *Unsealer) loadDataKey(ctx context.Context, tid tenant.ID, version int32
 }
 
 func (u *Unsealer) readDataKey(ctx context.Context, tid tenant.ID, version int32, epoch uint64, start time.Time) (dk *DataKey, kek, cause string, err error) {
-	row, err := u.src.DataKey(ctx, tid, version)
+	lctx, done := lookup.Bound(ctx)
+	row, err := u.src.DataKey(lctx, tid, version)
+	done()
 	switch {
 	case errors.Is(err, store.ErrNoRows):
 		return nil, "", "data_key_missing", fmt.Errorf("%w: the data key of the tenant is missing", ErrUndecryptable)

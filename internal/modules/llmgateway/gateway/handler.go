@@ -22,6 +22,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
@@ -293,6 +294,14 @@ func (h *Handler) unavailable(st *reqState) {
 	h.fail(st, family.CodeUnavailable)
 }
 
+// retryLater is unavailable that tells the caller to come back: something the call needs cannot be read now.
+func (h *Handler) retryLater(st *reqState) {
+	if st.callerCx.Err() == nil {
+		st.sw.Header().Set("Retry-After", unavailableRetryAfter)
+	}
+	h.unavailable(st)
+}
+
 // providerName reports whether s can be the name of a provider: 1 to 63 characters of [a-z0-9-].
 func providerName(s string) bool {
 	if len(s) == 0 || len(s) > 63 {
@@ -309,6 +318,9 @@ func providerName(s string) bool {
 
 // ServeHTTP handles one request: the steps of sprint.md section 5.1, in that order.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// What is read before the call is admitted shares one bound, whatever the database does (lookup.Bound). It is a
+	// bound on those reads alone: the context carries no deadline.
+	r = r.WithContext(lookup.Start(r.Context()))
 	st := &reqState{now: h.now, start: h.now(), id: NewRequestID(), callerCx: r.Context(), method: logMethod(r.Method), adapter: h.def, limitState: LimitStateNotEvaluated}
 	st.sw = &statusWriter{ResponseWriter: w, requestID: st.id}
 	st.scheme = "http"
@@ -369,7 +381,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(st, family.CodeEndpointNotSupported)
 		return
 	case err != nil || target.BaseURL == nil:
-		h.unavailable(st)
+		h.retryLater(st)
 		return
 	}
 	st.target, st.resolved = target, true
@@ -391,11 +403,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(st, family.CodeForbidden)
 		return
 	case err != nil:
-		// The key service may be away: tell the caller to come back.
-		if r.Context().Err() == nil {
-			st.sw.Header().Set("Retry-After", unavailableRetryAfter)
-		}
-		h.unavailable(st)
+		// The key service may be away.
+		h.retryLater(st)
 		return
 	}
 	st.credential, st.credentialID, st.pinned, st.opened, st.counted = cred.Secret, cred.ID, cred.Pinned, true, true
@@ -454,7 +463,7 @@ func (h *Handler) route(r *http.Request, st *reqState) bool {
 	}
 	fam, ok, err := h.catalogue.Provider(r.Context(), segment)
 	if err != nil {
-		h.unavailable(st)
+		h.retryLater(st)
 		return false
 	}
 	adapter := h.families[fam]
@@ -528,8 +537,7 @@ func (h *Handler) authenticate(r *http.Request, st *reqState) bool {
 	case errors.Is(err, authz.ErrUnavailable):
 		// The credential cannot be verified now (a database or an issuer's keys): tell the
 		// caller to come back.
-		st.sw.Header().Set("Retry-After", unavailableRetryAfter)
-		h.unavailable(st)
+		h.retryLater(st)
 		return false
 	case err != nil:
 		detail := failureDetail{Reason: "unauthenticated"}

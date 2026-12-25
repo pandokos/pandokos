@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
@@ -55,6 +56,20 @@ type flight[T any] struct {
 	epoch uint64
 	val   T
 	err   error
+}
+
+// await waits for a load, as long as the stage of the caller's call lasts (lookup.Bound). The load goes on under
+// its own bound whatever the callers do.
+func await[T any](ctx context.Context, f *flight[T]) (T, error) {
+	ctx, done := lookup.Bound(ctx)
+	defer done()
+	select {
+	case <-f.done:
+		return f.val, f.err
+	case <-ctx.Done():
+		var none T
+		return none, ctx.Err()
+	}
 }
 
 type accessEntry struct {
@@ -136,12 +151,7 @@ func (c *Cache) Snapshot(ctx context.Context) (*Snapshot, error) {
 		}()
 	}
 	c.mu.Unlock()
-	select {
-	case <-f.done:
-		return f.val, f.err
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
+	return await(ctx, f)
 }
 
 // Access returns the tenant's grants and restriction, loading them (one tenant transaction)
@@ -183,12 +193,7 @@ func (c *Cache) Access(ctx context.Context, id tenant.ID) (TenantAccess, error) 
 		}()
 	}
 	c.mu.Unlock()
-	select {
-	case <-f.done:
-		return f.val, f.err
-	case <-ctx.Done():
-		return TenantAccess{}, ctx.Err()
-	}
+	return await(ctx, f)
 }
 
 // Resolve is Snapshot, Access and Snapshot.Resolve. A principal that is not a service account

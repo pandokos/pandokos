@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
@@ -291,11 +292,13 @@ func (k *Keyring) unwrapOutsideTx(ctx context.Context, t tenant.ID, version int3
 	}
 	var row orgKEK
 	var found bool
-	err = k.db.WithTenant(ctx, t, func(c context.Context, tx store.Tx) error {
+	lctx, done := lookup.Bound(ctx)
+	err = k.db.WithTenant(lctx, t, func(c context.Context, tx store.Tx) error {
 		var err error
 		row, found, err = tenantKEK(c, tx, &ov)
 		return err
 	})
+	done()
 	if err != nil {
 		return nil, fmt.Errorf("vault: cannot read the organization key of a tenant: %w", err)
 	}
