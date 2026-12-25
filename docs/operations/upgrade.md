@@ -156,7 +156,8 @@ upgraded.
 What can go wrong:
 
 - An instance of v0.7 that still holds a lock stops `migrate` after 10 s with a lock timeout. Nothing was changed: stop
-  every instance and run it again.
+  every instance and run it again. A deadlock (SQLSTATE `40P01`) is possible for the same reason, with the same
+  outcome: nothing changes; stop the old instance and run `migrate` again.
 - A failure of `0046` after `0045` was applied (a lost connection, a lock) leaves the schema at 45, where no binary
   starts. Run `pandokos migrate` again: it applies `0046` only.
 - `pandokos migrate --rolling-only`, which the Helm chart runs on an upgrade, exits 3 and applies nothing: follow the
