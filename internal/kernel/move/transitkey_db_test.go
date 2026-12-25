@@ -183,7 +183,7 @@ func TestReleaseAndTheDestinationsTransitKey(t *testing.T) {
 	org, key, dir := moved("tk-same", true, sourcePrefix)
 	wantMember(t, dir, true, key)
 	before := src.w.DB.OrganizationDigests(t, org.ID, org.tenantIDs())
-	const same = "the destination names the same key (same prefix): it is the destination's now. Release without --destroy-transit-key, and do not delete the key in the service"
+	const same = "the destination names the organization's key the same, so it may be using it; nothing was changed. Release without --destroy-transit-key, and delete the key in the source's key service by hand only after checking that the destination does not use it"
 	const unsaid = "the receipt does not say which key the destination uses: release without --destroy-transit-key"
 	for what, c := range map[string]struct{ bundle, reason string }{
 		"the same name":                    {dir, same},

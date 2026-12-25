@@ -117,7 +117,7 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 		case d == nil:
 			reasons = append(reasons, "the receipt does not say which key the destination uses: release without --destroy-transit-key")
 		case d.Name == keyName:
-			reasons = append(reasons, "the destination names the same key (same prefix): it is the destination's now. Release without --destroy-transit-key, and do not delete the key in the service")
+			reasons = append(reasons, "the destination names the organization's key the same, so it may be using it; nothing was changed. Release without --destroy-transit-key, and delete the key in the source's key service by hand only after checking that the destination does not use it")
 		}
 	}
 	if len(reasons) == 0 {
