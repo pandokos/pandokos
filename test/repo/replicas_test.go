@@ -904,8 +904,8 @@ func registrations(t *testing.T) (regs []registration, stray []string) {
 	fset := token.NewFileSet()
 	for _, f := range files {
 		base := filepath.Base(f)
-		if strings.HasSuffix(base, "_test.go") {
-			continue
+		if strings.HasSuffix(base, "_test.go") || onlyWithTag(t, f, "profile") {
+			continue // the profile build is not the released product
 		}
 		file, err := parser.ParseFile(fset, f, nil, 0)
 		if err != nil {

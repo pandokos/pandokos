@@ -28,6 +28,16 @@ updates:
     directory: /test/transit
     schedule:
       interval: weekly
+  - package-ecosystem: docker-compose
+    # The installation that the load harness measures. New majors come with those of the reference deployments.
+    directory: /test/load
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: valkey/valkey
+        update-types: ["version-update:semver-major"]
   # The servers of the tests follow the supported majors (ADR 0080): Dependabot reads each major from a
   # directory of its own, because an ignore rule applies to a whole directory. The latest major's directory has
   # no ignore rule, so its pull request for a new major is how that major enters the tests; the floor's and the

@@ -4,10 +4,10 @@ package repo
 // and no profile endpoint. T-R232.
 
 import (
-	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -16,27 +16,22 @@ import (
 	"testing"
 )
 
-// onlyWithTag says whether a build constraint of the file leaves it out of a build without the tag.
+// onlyWithTag says whether the file's build constraint is this tag, and nothing that a build without it could meet.
 func onlyWithTag(t *testing.T, path, tag string) bool {
 	t.Helper()
-	f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ParseComments|parser.PackageClauseOnly)
+	b, err := os.ReadFile(path) //nolint:gosec // a source file of this tree
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, group := range f.Comments {
-		for _, c := range group.List {
-			if !constraint.IsGoBuild(c.Text) {
-				continue
-			}
-			expr, err := constraint.Parse(c.Text)
-			if err != nil {
-				t.Fatal(err)
-			}
-			// Every other tag holds: without this one the file must still be left out.
-			return !expr.Eval(func(other string) bool { return other != tag })
-		}
-	}
-	return false
+	head, _, _ := strings.Cut(string(b), "\npackage ")
+	return slices.Contains(strings.Split(head, "\n"), "//go:build "+tag)
+}
+
+// releasedGoFiles are the source files of the directories that are part of the released product: not those of the
+// profile build.
+func releasedGoFiles(t *testing.T, dirs ...string) []string {
+	t.Helper()
+	return slices.DeleteFunc(goFiles(t, dirs...), func(f string) bool { return onlyWithTag(t, f, "profile") })
 }
 
 func TestProfilesAreOnlyInTheirOwnBuild(t *testing.T) {
