@@ -477,6 +477,7 @@ Part A read the code as sprint 10.4 left it. Where this section and the text abo
 | A-9 | Nothing depends on event numbers without gaps, but a stream without a row would still lose events for a puller | F-4 also makes the missing rows. The sentence of `data-model.md` about a gap after a rollback is corrected |
 | A-10 | On a database that is slow by 200 ms for each packet, a caller of whom nothing is cached makes enough round trips to pass the 5 s | **FM-5 and T-2310**: cached calls are unaffected; a caller of whom nothing is cached is served, or refused with `503` and `Retry-After` and served within four tries, because each try leaves something cached. Waiting without a bound is what F-1 removes, and a round trip of 200 ms is not a database that a call can depend on. The guide says so |
 | A-11 | The gateway may not import the store | The constant and the helper are in a package of their own, `internal/kernel/lookup`. The 5 s count the reads alone: the body of the request, read between two of them, is not charged. The question asked at the end of a call, whether its metadata may be protected, has a bound of its own |
+| A-12 | The relay sends the events of a destination up to four at a time, and the guide of the events promises no order | **FM-19**: every event arrives at least once after the recovery, none four or more places late. "In order" was more than the product says |
 
 ## 14. Tests
 
