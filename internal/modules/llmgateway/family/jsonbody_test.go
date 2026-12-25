@@ -190,3 +190,42 @@ func TestCaseConflict(t *testing.T) {
 		}
 	})
 }
+
+func TestMembersNamed(t *testing.T) {
+	body := []byte(`{"tools":1,"Tools":null,"t\u006fols":2,"tool\u017f":3,"tool":4,"toolss":5}`)
+	ms, _, err := ScanObject(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values []string
+	var nulls int
+	for _, m := range MembersNamed(ms, "tools") {
+		values = append(values, string(body[m.Start:m.End]))
+		if IsNull(body, m) {
+			nulls++
+		}
+	}
+	if got := strings.Join(values, ","); got != "1,null,2,3" || nulls != 1 {
+		t.Errorf("values %s, %d null", got, nulls)
+	}
+}
+
+func TestScanArray(t *testing.T) {
+	in := []byte(` [ 1 ,"two",{"a":[3]}, null ] `)
+	elements, err := ScanArray(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range elements {
+		got = append(got, string(in[e.Start:e.End]))
+	}
+	if s := strings.Join(got, "|"); s != `1|"two"|{"a":[3]}|null` {
+		t.Errorf("elements %s", s)
+	}
+	for _, bad := range []string{``, `{}`, `"a"`, `null`, `[1`, `[1,]`, `[1] 2`, `[1]]`} {
+		if _, err := ScanArray([]byte(bad)); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

@@ -253,7 +253,7 @@ func TestNoPolicyChangesNothing(t *testing.T) {
 }
 
 // TestWhatThePortIsTold is the gateway's half of T-2029: the provider and model the catalogue resolved, never
-// what the caller wrote, the two headers, and whether other models may answer.
+// what the caller wrote, and the two headers. A request that says other models may answer does not get this far.
 func TestWhatThePortIsTold(t *testing.T) {
 	p, port := &provider{}, protecting()
 	p.answer = []byte(wireRoutes[2].answer("ok"))
@@ -270,10 +270,6 @@ func TestWhatThePortIsTold(t *testing.T) {
 		if sent.Get("X-Pandokos-Scope") != "" || sent.Get("X-Pandokos-Marker") != "" {
 			t.Error("a header of protection was forwarded")
 		}
-	}
-	h.send(t, http.MethodPost, wireRoutes[2].path, []byte(`{"model":"m-1","max_tokens":1,"fallbacks":[{"model":"other"}],"messages":[]}`), wireRoutes[2].header())
-	if !port.last(t).Fallbacks {
-		t.Error("the port is not told that other models may answer")
 	}
 }
 

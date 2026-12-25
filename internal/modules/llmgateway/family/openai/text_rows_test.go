@@ -141,3 +141,13 @@ func TestUnknownMemberIsProtectedAndNotExported(t *testing.T) {
 		t.Errorf("%q, want %q", got, want)
 	}
 }
+
+// The request is refused before the table is read; the rows that say other models may answer are the second line.
+func TestTableSaysOtherModels(t *testing.T) {
+	for _, member := range []string{`"fallbacks":["n"]`, `"models":["n"]`} {
+		read, err := requestTables[OperationChatCompletions].Read([]byte(`{"model":"m",` + member + `}`))
+		if err != nil || !read.Fallbacks {
+			t.Errorf("%s: other models %v (%v)", member, read.Fallbacks, err)
+		}
+	}
+}

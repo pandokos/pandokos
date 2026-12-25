@@ -1,0 +1,178 @@
+package gateway_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
+	"github.com/pandokos/pandokos/test/fixtures"
+	"github.com/pandokos/pandokos/test/testutil"
+)
+
+const (
+	openaiChatRoute      = "/openai/v1/chat/completions"
+	openaiResponsesRoute = "/openai/v1/responses"
+	openaiEmbeddings     = "/openai/v1/embeddings"
+	otherModel           = "synthetic-other-model-name" // no target: in "model" it is refused with model_not_allowed
+	inlineBeta           = "inline-tools-2026-09-15"
+)
+
+// familyHeader is the header of an authenticated call of a path, with the values of Anthropic-Beta.
+func familyHeader(path string, beta ...string) http.Header {
+	if strings.HasPrefix(path, "/openai/") {
+		return http.Header{"Authorization": {"Bearer " + testKey}, "Content-Type": {"application/json"}}
+	}
+	h := anthropicHdr()
+	if len(beta) > 0 {
+		h["Anthropic-Beta"] = beta
+	}
+	return h
+}
+
+// inlineTool is a request body whose conversation defines a tool that names a model.
+func inlineTool(block string) string {
+	return `{"model":"fake-basic","max_tokens":16,"messages":[{"role":"user","content":[` + block + `]}]}`
+}
+
+const inlineAddition = `{"type":"tool_addition","tool":{"type":"tool_definition","definition":` +
+	`{"type":"advisor_20260301","name":"advisor","model":"` + otherModel + `"}}}`
+
+// TestOtherModelMemberIsRefused: the model of a call is the one that is checked, limited and priced, so a
+// request that names another one in a listed member is refused before the model check, the reservation, the
+// credential and any call upstream.
+func TestOtherModelMemberIsRefused(t *testing.T) {
+	t.Parallel()
+	msg := `"messages":[{"role":"user","content":"` + fixtures.CanaryPrompt + `"}]`
+	cases := []struct {
+		name, path, body, member string
+		beta                     []string
+	}{
+		{"fallbacks list", anthropicRoute, `{"model":"fake-basic","max_tokens":16,"fallbacks":[{"model":"` + otherModel + `"}],` + msg + `}`,
+			"fallbacks", []string{"server-side-fallback-2026-07-01"}},
+		{"fallbacks default", anthropicRoute, `{"model":"fake-basic","max_tokens":16,"fallbacks":"default",` + msg + `}`,
+			"fallbacks", []string{"server-side-fallback-2026-07-01"}},
+		{"advisor tool", anthropicRoute,
+			`{"model":"fake-basic","max_tokens":16,"tools":[{"type":"advisor_20260301","name":"advisor","model":"` + otherModel + `"}],` + msg + `}`,
+			"tools[].model", []string{"advisor-tool-2026-03-01"}},
+		{"tool defined inline", anthropicRoute, inlineTool(inlineAddition), "messages[].content[].tool.definition.model",
+			[]string{inlineBeta}},
+		{"token counting", countRoute, `{"model":"fake-basic","fallbacks":"default",` + msg + `}`, "fallbacks", nil},
+		{"a stream", anthropicRoute, `{"model":"fake-basic","max_tokens":16,"stream":true,"fallbacks":"default",` + msg + `}`, "fallbacks", nil},
+		{"chat models", openaiChatRoute, `{"model":"fake-basic","models":["` + otherModel + `"],` + msg + `}`, "models", nil},
+		{"chat fallbacks, a stream", openaiChatRoute, `{"model":"fake-basic","stream":true,"fallbacks":["` + otherModel + `"],` + msg + `}`,
+			"fallbacks", nil},
+		{"responses models", openaiResponsesRoute, `{"model":"fake-basic","input":"hi","models":["` + otherModel + `"]}`, "models", nil},
+		{"embeddings fallbacks", openaiEmbeddings, `{"model":"fake-basic","input":"hi","fallbacks":["` + otherModel + `"]}`, "fallbacks", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lim := testutil.NewStaticLimits()
+			h := newFamilies(t, func(o *gateway.Options) { o.Limits = lim })
+			got := h.send(t, http.MethodPost, c.path, []byte(c.body), familyHeader(c.path, c.beta...))
+			if got.status != 400 || got.header.Get(family.HeaderError) != string(family.CodeInvalidRequest) ||
+				got.header.Get("Content-Type") != "application/json" {
+				t.Fatalf("status %d, %s %q, body %s", got.status, family.HeaderError, got.header.Get(family.HeaderError), got.body)
+			}
+			var body struct {
+				Type  string
+				Error struct{ Type, Code, Message string }
+			}
+			if err := json.Unmarshal(got.body, &body); err != nil {
+				t.Fatal(err)
+			}
+			if want := family.CodeInvalidRequest.Message() + " The member is " + c.member + "."; body.Error.Message != want {
+				t.Errorf("message %q, want %q", body.Error.Message, want)
+			}
+			if strings.HasPrefix(c.path, "/openai/") {
+				if body.Error.Type != "pandokos_error" || body.Error.Code != "invalid_request" {
+					t.Errorf("not the shape of the family: %s", got.body)
+				}
+			} else if body.Type != "error" || body.Error.Type != "invalid_request_error" {
+				t.Errorf("not the shape of the family: %s", got.body)
+			}
+			line := h.awaitOutcome(t, "pandokos_error")
+			if line["invalid_reason"] != "other_model" || line["error_code"] != "invalid_request" {
+				t.Errorf("line: %v", line)
+			}
+			rec := h.records(t, 1)[0]
+			if rec.Model != "" || rec.UpstreamModel != "" {
+				t.Errorf("the record names a model: %q %q", rec.Model, rec.UpstreamModel)
+			}
+			if n := len(h.up.Requests()); n != 0 {
+				t.Errorf("the provider received %d requests", n)
+			}
+			if n := h.cat.Resolves.Load(); n != 0 {
+				t.Errorf("the model was resolved")
+			}
+			if n := len(lim.Calls()); n != 0 {
+				t.Errorf("%d calls to the limits", n)
+			}
+			if n := len(h.creds.Calls()); n != 0 {
+				t.Errorf("a credential was opened")
+			}
+			testutil.AssertNoCanary(t, "the response", got.dump())
+			testutil.AssertNoCanary(t, "the logs", h.logs.String())
+			testutil.AssertAbsent(t, "the response", got.dump(), otherModel)
+			testutil.AssertAbsent(t, "the logs", h.logs.String(), otherModel)
+		})
+	}
+}
+
+// TestOtherModelMemberUnsetIsForwarded: a member that names no other model does not stop a call, and the
+// body reaches the provider as it came.
+func TestOtherModelMemberUnsetIsForwarded(t *testing.T) {
+	t.Parallel()
+	msg := `"messages":[{"role":"user","content":"hi"}]`
+	cases := []struct {
+		name, path, body string
+		beta             []string
+	}{
+		{"null", anthropicRoute, `{"model":"fake-basic","max_tokens":16,"fallbacks":null,"tools":[{"name":"t","model":null}],` + msg + `}`, nil},
+		{"null openai", openaiChatRoute, `{"model":"fake-basic","models":null,"fallbacks":null,` + msg + `}`, nil},
+		{"inline definition without the beta", anthropicRoute, inlineTool(inlineAddition), []string{"advisor-tool-2026-03-01"}},
+		// The image tool is one the provider runs: it is forwarded, and the guide states that scope.
+		{"a tool of the openai family with a model", openaiResponsesRoute,
+			`{"model":"fake-basic","input":"hi","tools":[{"type":"image_generation","model":"` + otherModel + `"}]}`, nil},
+		{"moderation model", openaiResponsesRoute, `{"model":"fake-basic","input":"hi","moderation":{"model":"` + otherModel + `"}}`, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newFamilies(t, nil)
+			got := h.send(t, http.MethodPost, c.path, []byte(c.body), familyHeader(c.path, c.beta...))
+			reqs := h.up.Requests()
+			if got.status != 200 || len(reqs) != 1 {
+				t.Fatalf("status %d, %d requests upstream: %s", got.status, len(reqs), got.body)
+			}
+			if !bytes.Equal(reqs[0].Body, []byte(c.body)) {
+				t.Errorf("forwarded %s", reqs[0].Body)
+			}
+		})
+	}
+}
+
+// TestOtherModelRefusedBeforeProtection: the refusal comes before the policy of personal data is asked, so
+// an exempt model cannot be the way to another one and no exemption is recorded.
+func TestOtherModelRefusedBeforeProtection(t *testing.T) {
+	t.Parallel()
+	p, port := &provider{}, protecting()
+	port.state = gateway.ProtectionExemptModel
+	h := over(t, p, port, nil)
+	for _, body := range []string{
+		`{"model":"m-1","max_tokens":1,"tools":[{"type":"advisor_20260301","name":"advisor","model":"other"}],"messages":[]}`,
+		`{"model":"m-1","max_tokens":1,"fallbacks":[{"model":"other"}],"messages":[]}`,
+	} {
+		got := h.send(t, http.MethodPost, wireRoutes[2].path, []byte(body), wireRoutes[2].header())
+		if got.status != 400 {
+			t.Errorf("status %d", got.status)
+		}
+	}
+	port.mu.Lock()
+	defer port.mu.Unlock()
+	if len(port.calls) != 0 || len(p.received()) != 0 {
+		t.Errorf("the port was asked %d times, the provider %d", len(port.calls), len(p.received()))
+	}
+}

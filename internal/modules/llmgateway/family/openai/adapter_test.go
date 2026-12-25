@@ -79,10 +79,10 @@ func TestOperations(t *testing.T) {
 func TestAdapterDelegatesByOperation(t *testing.T) {
 	a := Adapter()
 	resp, emb := opNamed(t, a, "responses"), opNamed(t, a, "embeddings")
-	if _, err := a.ParseRequest(resp, []byte(`{"model":"m","background":true}`)); family.InvalidReason(err) != "background_not_supported" {
+	if _, err := a.ParseRequest(resp, []byte(`{"model":"m","background":true}`), nil); family.InvalidReason(err) != "background_not_supported" {
 		t.Errorf("responses: %v", err)
 	}
-	r, err := a.ParseRequest(emb, []byte(`{"model":"m","stream":true}`))
+	r, err := a.ParseRequest(emb, []byte(`{"model":"m","stream":true}`), nil)
 	if err != nil || r.Stream() {
 		t.Errorf("embeddings: %v stream=%v", err, err == nil && r.Stream())
 	}
@@ -202,7 +202,7 @@ func TestAdapter(t *testing.T) {
 
 	t.Run("ParseRequest", func(t *testing.T) {
 		op := opNamed(t, a, "chat.completions")
-		r, err := a.ParseRequest(op, []byte(`{"model":"m","stream":true}`))
+		r, err := a.ParseRequest(op, []byte(`{"model":"m","stream":true}`), nil)
 		if err != nil || r.Model() != "m" || !r.Stream() {
 			t.Fatalf("%v %v", r, err)
 		}
@@ -210,7 +210,7 @@ func TestAdapter(t *testing.T) {
 		if string(out) != `{"model":"u","stream":true,"stream_options":{"include_usage":true}}` || !strip {
 			t.Errorf("Prepare: %q %v", out, strip)
 		}
-		_, err = a.ParseRequest(op, []byte(`{"model":"a","model":"b"}`))
+		_, err = a.ParseRequest(op, []byte(`{"model":"a","model":"b"}`), nil)
 		if !errors.Is(err, family.ErrInvalidRequest) || family.InvalidReason(err) != "model_duplicate" {
 			t.Errorf("a duplicate model: %v", err)
 		}

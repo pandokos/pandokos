@@ -128,7 +128,7 @@ func Classify(t testing.TB, body []byte, req family.Request, protected, kept str
 // or a part of it counts as unreadable, or no planted value is in the protected body.
 func NoLeak(t testing.TB, a family.Adapter, op family.Operation, body []byte, planted ...string) {
 	t.Helper()
-	req, err := a.ParseRequest(op, body)
+	req, err := a.ParseRequest(op, body, nil)
 	if err != nil {
 		return
 	}
@@ -169,7 +169,7 @@ func Operation(t testing.TB, a family.Adapter, name string) family.Operation {
 // Parse reads a request that must be valid.
 func Parse(t testing.TB, a family.Adapter, operation, body string) family.Request {
 	t.Helper()
-	req, err := a.ParseRequest(Operation(t, a, operation), []byte(body))
+	req, err := a.ParseRequest(Operation(t, a, operation), []byte(body), nil)
 	if err != nil {
 		t.Fatalf("the body of the test is refused: %v", err)
 	}
