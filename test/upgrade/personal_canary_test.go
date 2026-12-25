@@ -64,7 +64,8 @@ func chat(t *testing.T, gw *instance.Process, tn *topology.Tenant, content strin
 }
 
 // TestPersonalCanaryAcrossVersions is T-2090: the previous release serves beside this one during a rolling upgrade,
-// with personal values in its calls: none of its outputs holds one, and no account can be bound while it serves.
+// with personal values in its calls: none of its outputs holds one, and no account can be bound and no text protected
+// before the upgrade is declared complete.
 // After "upgrade complete" an account is bound and the direct API and the gateway work on values; then the build of
 // the next schema reads the vault that this release wrote.
 func TestPersonalCanaryAcrossVersions(t *testing.T) {
@@ -105,10 +106,10 @@ func TestPersonalCanaryAcrossVersions(t *testing.T) {
 	if status != http.StatusConflict || !strings.Contains(body, "upgrade_pending") {
 		t.Errorf("a binding while the previous release serves answered %d, want 409 upgrade_pending", status)
 	}
-	status, _, _ = post(t, http.MethodPost, oldAdmin.Scheme+"://"+oldAdmin.Admin+"/v1/tenants/"+tn.ID+"/pseudonymization/protect", adminKey,
+	status, _, body = post(t, http.MethodPost, oldAdmin.Scheme+"://"+oldAdmin.Admin+"/v1/tenants/"+tn.ID+"/pseudonymization/protect", adminKey,
 		map[string]any{"scope": "old", "texts": []any{map[string]string{"text": content}}}, nil)
-	if status != http.StatusNotFound {
-		t.Errorf("the previous release answered %d to an operation it does not have", status)
+	if status != http.StatusConflict || !strings.Contains(body, "upgrade_pending") {
+		t.Errorf("a protection by the previous release before the upgrade is complete answered %d, want 409 upgrade_pending", status)
 	}
 	status, _, _ = post(t, http.MethodGet, oldAdmin.Scheme+"://"+oldAdmin.Admin+"/v1/tenants/"+mail.Text, adminKey, nil, nil)
 	if status < 400 {

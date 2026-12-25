@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -563,31 +564,44 @@ func TestUpgradePolicy(t *testing.T) {
 				t.Errorf("line %d of PREVIOUS is %q, want it to match %s", i+1, lines[i], re)
 			}
 		}
-		// The minor in development is the one of the draft page; with no draft, the release is being cut
-		// and the minor "in development" is the one of the newest release page. PREVIOUS is the newest
-		// patch of the minor before it. More than one draft is an error.
+		// The version in development is the one of the draft page; with no draft, the release is being cut and it
+		// is the one of the newest release page. More than one draft is an error. PREVIOUS is the release before
+		// it in the order of the versions, whatever the major: the newest page of a lower minor.
 		draft, err := filepath.Glob(filepath.Join(root(t), "docs", "releases", "v*-draft.md"))
 		if err != nil || len(draft) > 1 {
 			t.Fatalf("docs/releases has %d draft pages (%v), want at most 1", len(draft), err)
 		}
-		var major string
-		var minor int
+		var development string
 		if len(draft) == 1 {
-			m := regexp.MustCompile(`v(\d+)\.(\d+)\.\d+-draft\.md`).FindStringSubmatch(filepath.Base(draft[0]))
-			major, minor = m[1], mustAtoi(t, m[2])
+			development = strings.TrimSuffix(strings.TrimPrefix(filepath.Base(draft[0]), "v"), "-draft.md")
 		} else {
-			parts := strings.Split(latestRelease(t), ".")
-			major, minor = parts[0], mustAtoi(t, parts[1])
+			development = latestRelease(t)
 		}
-		pages, _ := filepath.Glob(filepath.Join(root(t), "docs", "releases", "v"+major+"."+strconv.Itoa(minor-1)+".*.md"))
-		best := -1
+		minorOf := func(v [3]int) [3]int { return [3]int{v[0], v[1], 0} }
+		version := func(s string) (v [3]int) {
+			for i, part := range strings.SplitN(s, ".", 3) {
+				v[i] = mustAtoi(t, part)
+			}
+			return v
+		}
+		pages, err := filepath.Glob(filepath.Join(root(t), "docs", "releases", "v*.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := [3]int{-1, -1, -1}
 		for _, p := range pages {
-			if pm := regexp.MustCompile(`v\d+\.\d+\.(\d+)\.md$`).FindStringSubmatch(p); pm != nil && mustAtoi(t, pm[1]) > best {
-				best = mustAtoi(t, pm[1])
+			pm := regexp.MustCompile(`^v(\d+\.\d+\.\d+)\.md$`).FindStringSubmatch(filepath.Base(p))
+			if pm == nil {
+				continue
+			}
+			v := version(pm[1])
+			dev := minorOf(version(development))
+			if slices.Compare(v[:], dev[:]) < 0 && slices.Compare(v[:], before[:]) > 0 {
+				before = v
 			}
 		}
-		if want := "version=v" + major + "." + strconv.Itoa(minor-1) + "." + strconv.Itoa(best); lines[0] != want {
-			t.Errorf("PREVIOUS says %q, the newest patch of the minor before the one in development is %q", lines[0], want)
+		if want := fmt.Sprintf("version=v%d.%d.%d", before[0], before[1], before[2]); lines[0] != want {
+			t.Errorf("PREVIOUS says %q, the release before v%s is %q", lines[0], development, want)
 		}
 	})
 
