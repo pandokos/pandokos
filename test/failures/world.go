@@ -8,6 +8,7 @@
 package failures
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -64,12 +65,18 @@ type world struct {
 
 // newWorld makes a migrated database behind a proxy, a fake provider and an installation with two tenants (each
 // with its organization), a model the calls name, a high limit on the first tenant and a second account with a
-// policy. The process that made it is stopped: each case starts its own.
-func newWorld(tb testing.TB) *world {
+// policy. The extra variables are of the installation, for the setup and every process. The process that made it
+// is stopped: each case starts its own.
+func newWorld(tb testing.TB, extra ...string) *world {
 	tb.Helper()
 	bin := instance.Build(tb)
-	w := &world{tb: tb, db: dbtest.NewMigrated(tb), provider: fakeprovider.New(tb)}
-	w.db.CompleteUpgrade(tb) // a policy needs it
+	// NewMigrated activates the version of a key file, which a host that wraps with a key service has not.
+	transit := slices.Contains(extra, "PANDOKOS_VAULT_KEK_PROVIDER=transit")
+	newDatabase := dbtest.NewMigrated
+	if transit {
+		newDatabase = dbtest.New
+	}
+	w := &world{tb: tb, db: newDatabase(tb), provider: fakeprovider.New(tb)}
 	w.postgres = valkeytest.NewProxy(tb, net.JoinHostPort(w.db.Host, strconv.Itoa(w.db.Port)))
 	random := make([]byte, 32)
 	if _, err := rand.Read(random); err != nil {
@@ -83,7 +90,17 @@ func newWorld(tb testing.TB) *world {
 		"PANDOKOS_LISTENERS_HEALTH_METRICS_TOKEN_FILE": token,
 		"PANDOKOS_TELEMETRY_METRICS_PROMETHEUS":        "true",
 	})
-	w.inst = instance.NewInstallation(bin, env)
+	// Nor does it configure the file.
+	if transit {
+		env = slices.DeleteFunc(env, func(e string) bool { return strings.HasPrefix(e, "PANDOKOS_VAULT_KEK_LOCAL_KEY_FILE=") })
+	}
+	w.inst = instance.NewInstallation(bin, append(env, extra...))
+	if transit {
+		if code, out, errs := w.inst.Run(tb, nil, "migrate"); code != 0 {
+			tb.Fatalf("migrate: exit %d\n%s%s", code, out, errs)
+		}
+	}
+	w.db.CompleteUpgrade(tb) // a policy needs it
 	w.inst.Init(tb)
 	w.admin = w.start(tb)
 	w.tenants = &fixture.Tenants{TB: tb, Prefix: "failures-", Canaries: w.inst.Canaries, Provider: w.provider,
@@ -134,7 +151,17 @@ func (w *world) serve(extra ...string) *instance.Process {
 // start starts a process and waits until it is ready; a failed test shows the errors of its log.
 func (w *world) start(tb testing.TB, extra ...string) *instance.Process {
 	tb.Helper()
-	p := w.inst.Serve(tb, extra...)
+	return w.ready(tb, w.inst.Serve(tb, extra...))
+}
+
+// startRole is start for a process that has one role.
+func (w *world) startRole(tb testing.TB, role string, extra ...string) *instance.Process {
+	tb.Helper()
+	return w.ready(tb, w.inst.Bin.Serve(tb, append(slices.Clone(w.inst.Env), extra...), "--role", role))
+}
+
+func (w *world) ready(tb testing.TB, p *instance.Process) *instance.Process {
+	tb.Helper()
 	tb.Cleanup(func() {
 		if !tb.Failed() {
 			return
@@ -160,37 +187,66 @@ type answer struct {
 	status           int
 	code, retryAfter string
 	requestID        string
+	header           http.Header
+	body             string
 	err              error
 }
 
-// call makes one chat completion of the account with key.
-func call(client *http.Client, p *instance.Process, account, key string) (a answer) {
-	a = answer{account: account, start: time.Now()}
-	defer func() { a.took = time.Since(a.start) }()
-	body := `{"model":"` + fakeprovider.ModelBasic + `","messages":[{"role":"user","content":"call"}]}`
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, p.Scheme+"://"+p.Inference+"/openai/v1/chat/completions", strings.NewReader(body))
+// chat is the body of a chat completion of the basic model with one message.
+func chat(content string, stream bool) string {
+	b, err := json.Marshal(map[string]any{"model": fakeprovider.ModelBasic, "stream": stream,
+		"messages": []any{map[string]any{"role": "user", "content": content}}})
 	if err != nil {
-		a.err = err
-		return a
+		panic(err)
+	}
+	return string(b)
+}
+
+// call makes one chat completion of the account with key.
+func call(client *http.Client, p *instance.Process, account, key string) answer {
+	return send(client, p, account, key, chatPath, chat("call", false))
+}
+
+const chatPath = "/openai/v1/chat/completions"
+
+// request sends one request to the inference listener of the process: a POST with the body, or a GET without one.
+func request(p *instance.Process, client *http.Client, key, path, body string) (*http.Response, error) {
+	method := http.MethodPost
+	if body == "" {
+		method = http.MethodGet
+	}
+	req, err := http.NewRequestWithContext(context.Background(), method, p.Scheme+"://"+p.Inference+path, strings.NewReader(body))
+	if err != nil {
+		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := client.Do(req)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return client.Do(req)
+}
+
+// send is request with the whole answer read.
+func send(client *http.Client, p *instance.Process, account, key, path, body string) (a answer) {
+	a = answer{account: account, start: time.Now()}
+	defer func() { a.took = time.Since(a.start) }()
+	resp, err := request(p, client, key, path, body)
 	if err != nil {
 		a.err = err
 		return a
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(resp.Body)
-	a.status, a.err = resp.StatusCode, err
+	a.status, a.err, a.header, a.body = resp.StatusCode, err, resp.Header, string(b)
 	a.retryAfter, a.requestID = resp.Header.Get("Retry-After"), resp.Header.Get(family.HeaderRequestID)
 	var e struct {
 		Error struct {
 			Code string `json:"code"`
 		} `json:"error"`
+		Code string `json:"code"` // the problem of a brokered call
 	}
 	if json.Unmarshal(b, &e) == nil {
-		a.code = e.Error.Code
+		a.code = cmp.Or(e.Error.Code, e.Code)
 	}
 	return a
 }

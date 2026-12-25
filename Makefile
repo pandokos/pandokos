@@ -104,8 +104,8 @@ previous-binary: ## Build the previous release named by test/upgrade/PREVIOUS in
 	find internal -path '*/migrations/sql/*.sql' -printf '%f\n' | sed -n 's/^\([0-9][0-9]*\)_.*/\1/p' | sort -n | tail -1 | sed 's/^0*//' > ../schema-version; \
 	cd ../.. && rm -rf previous/src
 
-test-failures: ## Each dependency of the product fails, against the built binary behind a proxy (needs make db-up)
-	@$(DBENV) go test -tags failures -count=1 -timeout 15m ./test/failures/...
+test-failures: ## Each dependency of the product fails, against the built binary behind a proxy (needs make db-up valkey-up)
+	@$(DBENV) $(VKENV) go test -tags failures -count=1 -timeout 15m ./test/failures/...
 
 test-upgrade: ## Upgrade from the previous release, with traffic (needs make db-up and make previous-binary)
 	@$(DBENV) $(VKENV) go test -tags upgrade -count=1 -timeout 20m ./test/upgrade/...
