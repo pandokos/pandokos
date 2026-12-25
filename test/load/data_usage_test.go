@@ -321,7 +321,7 @@ func removal(t *testing.T, x *experiment, w *world, conn *pgx.Conn, year, beside
 	body := chat(text2KB, false)
 	run := 0
 	drive := func(variant string) {
-		w.finish(t, w.drive(t, variant, segment, callers(w.through(), body, beside.Key), config, run, busy))
+		w.finish(t, w.drive(t, variant, segment, callers(w.through(), body, beside.Key), setup{config: config}, run, busy))
 		run++
 	}
 	drive("calls with no deletion beside")
