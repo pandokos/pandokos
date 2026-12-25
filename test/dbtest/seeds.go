@@ -351,14 +351,18 @@ func (d *Database) SharedSuper(tb testing.TB) *pgx.Conn {
 	return d.s.helper
 }
 
-// SeedTenants inserts n active tenants named prefix-1 to prefix-n in one statement and returns
-// their IDs.
+// SeedTenants inserts n active tenants named prefix-1 to prefix-n in one statement, each in an organization of
+// its own with its name, and returns their IDs in that order.
 func (d *Database) SeedTenants(tb testing.TB, prefix string, n int) []tenant.ID {
 	tb.Helper()
 	ctx, cancel := ctx30()
 	defer cancel()
 	conn := d.Super(tb)
-	rows, err := conn.Query(ctx, `INSERT INTO pandokos.tenant (name) SELECT $1 || '-' || g FROM generate_series(1, $2::int) g RETURNING id::text`, prefix, n)
+	rows, err := conn.Query(ctx, `WITH n AS (SELECT $1 || '-' || g AS name, g FROM generate_series(1, $2::int) g),
+		o AS (INSERT INTO pandokos.organization (name, max_tenants) SELECT name, 1 FROM n RETURNING id, name),
+		t AS (INSERT INTO pandokos.tenant (name) SELECT name FROM n RETURNING id, name),
+		l AS (INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) SELECT t.id, o.id FROM t JOIN o USING (name))
+		SELECT t.id::text FROM t JOIN n USING (name) ORDER BY n.g`, prefix, n)
 	if err != nil {
 		tb.Fatalf("seed tenants: %v", err)
 	}

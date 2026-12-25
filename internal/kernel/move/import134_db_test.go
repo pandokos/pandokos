@@ -137,7 +137,9 @@ func TestOrganizationImportPreflight(t *testing.T) {
 			dst.w.DB.SeedTenant(t, org.Tenants[1].Name)
 		}},
 		{name: "a tenant's ID", want: org.Tenants[0].ID, rewrap: true, complete: true, setup: func(t *testing.T, dst *cell, _ string) {
-			dst.w.DB.SuperExecReplica(t, "the tenant", `INSERT INTO pandokos.tenant (id, name, state) VALUES ($1::uuid, 'elsewhere', 'suspended')`, org.Tenants[0].ID)
+			dst.w.DB.SuperExecReplica(t, "the tenant", `WITH o AS (INSERT INTO pandokos.organization (name, max_tenants) VALUES ('tenant-holder', 1) RETURNING id),
+				t AS (INSERT INTO pandokos.tenant (id, name, state) VALUES ($1::uuid, 'elsewhere', 'suspended') RETURNING id)
+				INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) SELECT t.id, o.id FROM t, o`, org.Tenants[0].ID)
 		}},
 		{name: "an issuer and audience pair", want: "issuer", rewrap: true, complete: true, setup: func(t *testing.T, dst *cell, _ string) {
 			holder := dst.w.DB.NewOrganization(t)

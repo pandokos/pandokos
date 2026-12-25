@@ -3,6 +3,7 @@ package queries_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -74,18 +75,25 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 			t.Errorf("GetOrganizationByName of an unknown name: %v", err)
 		}
 		mark("ListOrganizations")
+		// The tenants that the earlier statements seeded have organizations of their own, listed with these two.
 		for _, sortBy := range []string{"created_at", "-created_at", "name", "-name"} {
-			all, err := q.ListOrganizations(c, queries.ListOrganizationsParams{AfterID: zeroID, Sort: sortBy, PageSize: 10})
-			if err != nil || len(all) != 2 {
-				t.Errorf("ListOrganizations %s: %d rows, %v", sortBy, len(all), err)
+			all, err := q.ListOrganizations(c, queries.ListOrganizationsParams{AfterID: zeroID, Sort: sortBy, PageSize: 100})
+			var mine []string
+			for _, o := range all {
+				if o.ID == orgA.ID || o.ID == orgB.ID {
+					mine = append(mine, o.ID)
+				}
+			}
+			if err != nil || len(mine) != 2 || len(all) >= 100 {
+				t.Errorf("ListOrganizations %s: %d rows, %d of the two, %v", sortBy, len(all), len(mine), err)
 				return nil
 			}
 			wantFirst := map[string]string{"created_at": orgA.ID, "-created_at": orgB.ID, "name": orgB.ID, "-name": orgA.ID}[sortBy]
-			if all[0].ID != wantFirst {
-				t.Errorf("ListOrganizations %s: first is %s, want %s", sortBy, all[0].ID, wantFirst)
+			if mine[0] != wantFirst {
+				t.Errorf("ListOrganizations %s: first of the two is %s, want %s", sortBy, mine[0], wantFirst)
 			}
-			next, err := q.ListOrganizations(c, queries.ListOrganizationsParams{Sort: sortBy, PageSize: 10, After: true, AfterID: all[0].ID, AfterName: all[0].Name})
-			if err != nil || len(next) != 1 || next[0].ID != all[1].ID {
+			next, err := q.ListOrganizations(c, queries.ListOrganizationsParams{Sort: sortBy, PageSize: 100, After: true, AfterID: all[0].ID, AfterName: all[0].Name})
+			if err != nil || !slices.Equal(next, all[1:]) {
 				t.Errorf("ListOrganizations %s after the first: %+v %v", sortBy, next, err)
 			}
 		}

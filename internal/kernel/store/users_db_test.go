@@ -48,8 +48,8 @@ func TestUserSchema(t *testing.T) {
 	user := func(signIn string, tenantID any) string {
 		return scan(`INSERT INTO pandokos.app_user (sign_in, tenant_id) VALUES ($1, $2::uuid) RETURNING id::text`, signIn, tenantID)
 	}
-	tenantID := scan(`INSERT INTO pandokos.tenant (name) VALUES ('schema-a') RETURNING id::text`)
-	other := scan(`INSERT INTO pandokos.tenant (name) VALUES ('schema-b') RETURNING id::text`)
+	tenantID := scan(dbtest.InsertLinkedTenant, "schema-a")
+	other := scan(dbtest.InsertLinkedTenant, "schema-b")
 
 	t.Run("app_user", func(t *testing.T) {
 		wantOK(t, "a local user of the platform", exec(`INSERT INTO pandokos.app_user (sign_in) VALUES ('local')`))
@@ -241,8 +241,8 @@ func TestManagingRule(t *testing.T) {
 		}
 		return s
 	}
-	a := scan(`INSERT INTO pandokos.tenant (name) VALUES ('rule-a') RETURNING id::text`)
-	b := scan(`INSERT INTO pandokos.tenant (name) VALUES ('rule-b') RETURNING id::text`)
+	a := scan(dbtest.InsertLinkedTenant, "rule-a")
+	b := scan(dbtest.InsertLinkedTenant, "rule-b")
 	managed := scan(`INSERT INTO pandokos.app_user (sign_in, tenant_id) VALUES ('local', $1::uuid) RETURNING id::text`, a)
 	shared := scan(`INSERT INTO pandokos.app_user (sign_in) VALUES ('local') RETURNING id::text`)
 	federated := scan(`INSERT INTO pandokos.app_user (sign_in) VALUES ('oidc') RETURNING id::text`)

@@ -17,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/apitest"
+	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -149,7 +150,7 @@ func TestTenants(t *testing.T) {
 		// A tenant that is provisioning, deleting or deleted cannot be suspended or reactivated.
 		super := api.Super(t)
 		var provisioning string
-		if err := super.QueryRow(ctx(t), "INSERT INTO pandokos.tenant (name) VALUES ('stuck') RETURNING id::text").Scan(&provisioning); err != nil {
+		if err := super.QueryRow(ctx(t), dbtest.InsertLinkedTenant, "stuck").Scan(&provisioning); err != nil {
 			t.Fatal(err)
 		}
 		expect(t, api.Do(t, "POST", "/v1/tenants/"+provisioning+"/suspend", api.PlatformKey(), map[string]any{"reason": "test"}, nil), 409, adminapi.ProblemCodeInvalidState)

@@ -189,7 +189,8 @@ func TestTenantErasureSteps(t *testing.T) {
 	// At the end only the kept tables hold the tenant's ID.
 	for _, tbl := range catalogue {
 		got := rowsOf(t, d, tbl, victim)
-		kept := tbl == "usage_record" || tbl == "audit_event" || tbl == "audit_chain" || tbl == "tenant_deletion" || tbl == "tenant_closed" || tbl == "platform_outbox_event"
+		kept := tbl == "usage_record" || tbl == "audit_event" || tbl == "audit_chain" || tbl == "tenant_deletion" || tbl == "tenant_closed" || tbl == "platform_outbox_event" ||
+			tbl == "organization_tenant" || tbl == "organization_outbox_event"
 		if kept && got == 0 {
 			t.Errorf("%s holds no row of the deleted tenant, want the kept records", tbl)
 		}
@@ -323,7 +324,7 @@ func TestTenantErasureSteps(t *testing.T) {
 		}
 	}
 	name := dbText(t, d, `SELECT name FROM pandokos.tenant WHERE id = $1::uuid`, victim.String())
-	if reused := d.SeedTenant(t, name); reused == victim {
+	if reused := d.SeedOrganizationTenant(t, dbtest.NewOrganization(t, d), name); reused == victim {
 		t.Error("a new tenant took the ID of the deleted one")
 	}
 }

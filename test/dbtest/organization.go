@@ -39,9 +39,20 @@ func (d *Database) NewOrganizationNamed(tb testing.TB, name string, maxTenants i
 // the adoption and the functions of an organization leave it, and returns its ID. The tenant has no data key.
 func (d *Database) SeedOrganizationTenant(tb testing.TB, org organization.ID, name string) tenant.ID {
 	tb.Helper()
-	tid := d.SeedTenant(tb, name)
-	d.seedExec(tb, "link tenant", `INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) VALUES ($1::uuid, $2::uuid)`, tid.String(), org.String())
-	return tid
+	return d.seedActiveTenant(tb, name, `WITH t AS (INSERT INTO pandokos.tenant (name) VALUES ($1) RETURNING id),
+		l AS (INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) SELECT t.id, $2::uuid FROM t)
+		SELECT id::text FROM t`, name, org.String())
+}
+
+// OrganizationOf returns the organization of a tenant, for the tests that need the one SeedTenant made.
+func (d *Database) OrganizationOf(tb testing.TB, tid tenant.ID) organization.ID {
+	tb.Helper()
+	id := d.seedScalar(tb, "read the tenant's organization", `SELECT organization_id::text FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, tid.String())
+	org, err := organization.ParseID(id)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return org
 }
 
 // SeedOrganizationKEK inserts version 1 of the key-encryption key of the organization as the active one, wrapped

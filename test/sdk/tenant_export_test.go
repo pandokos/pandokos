@@ -131,10 +131,7 @@ func TestTenantExportReadsWithSchema(t *testing.T) {
 	tid := d.PopulatedTenant(t)
 	id := tid.String()
 	// The ceilings of an organization on the tenant are the kind platform_limit: the tenant belongs to one that has one.
-	org := d.NewOrganization(t)
-	if _, err := d.Super(t).Exec(context.Background(), `INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) VALUES ($1::uuid, $2::uuid)`, id, org.String()); err != nil {
-		t.Fatalf("link the tenant to an organization: %v", err)
-	}
+	org := d.OrganizationOf(t, tid)
 	d.SeedOrganizationLimit(t, org, &tid, "requests_per_minute", 500)
 
 	// An owner of the tenant, with a key: the export reads through the API as the tenant does.

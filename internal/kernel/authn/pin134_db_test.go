@@ -23,12 +23,9 @@ func TestOrganizationPinRefusesOtherOrganization(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
 	orgA, orgB := d.NewOrganizationNamed(t, "pin-org-a", 5), d.NewOrganizationNamed(t, "pin-org-b", 5)
-	link := func(f fixture, org string) {
-		d.SuperExecReplica(t, "link", `INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) VALUES ($1::uuid, $2::uuid)`, f.tenant.String(), org)
-	}
-	a, b, loose := newFixture(t, d, "opin-a"), newFixture(t, d, "opin-b"), newFixture(t, d, "opin-loose")
-	link(a, orgA.String())
-	link(b, orgB.String())
+	a := newFixtureOf(t, d, d.SeedOrganizationTenant(t, orgA, "opin-a"))
+	b := newFixtureOf(t, d, d.SeedOrganizationTenant(t, orgB, "opin-b"))
+	loose := newFixtureOf(t, d, d.SeedTenantBare(t, "opin-loose"))
 
 	var mu sync.Mutex
 	var authnRefusals, storeRefusals []string
@@ -65,8 +62,7 @@ func TestOrganizationPinRefusesOtherOrganization(t *testing.T) {
 		keyL, _ := loose.key(t, nil, nil, "")
 		_, err = auth.Authenticate(ctx(t), keyL)
 		notPinned(t, "a key of a tenant with no organization", err)
-		late := newFixture(t, d, "opin-late")
-		link(late, orgA.String())
+		late := newFixtureOf(t, d, d.SeedOrganizationTenant(t, orgA, "opin-late"))
 		keyLate, _ := late.key(t, nil, nil, "")
 		if p, err := auth.Authenticate(ctx(t), keyLate); err != nil || p.TenantID != late.tenant {
 			t.Errorf("a tenant the organization created after the start: %+v, %v", p, err)

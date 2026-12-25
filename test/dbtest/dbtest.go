@@ -553,25 +553,42 @@ func (d *Database) CreateLogin(tb testing.TB, suffix, attributes string, memberO
 	return d.options(user, pw)
 }
 
-// SeedTenant inserts a tenant through Super and makes it active.
+// InsertLinkedTenant inserts a tenant whose name is $1, in an organization of its own under a random name, and
+// returns its ID. It is for the tests that write the tenant with their own connection, in state provisioning.
+const InsertLinkedTenant = `WITH o AS (INSERT INTO pandokos.organization (name, max_tenants) VALUES ('o-' || substr(md5(random()::text), 1, 16), 1) RETURNING id),
+	t AS (INSERT INTO pandokos.tenant (name) VALUES ($1) RETURNING id),
+	l AS (INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) SELECT t.id, o.id FROM t, o)
+	SELECT id::text FROM t`
+
+// SeedTenant inserts an active tenant through Super, in an organization of its own that has the tenant's name and
+// may hold that one tenant, as the adoption of a tenant made it. The tenant has no data key.
 func (d *Database) SeedTenant(tb testing.TB, name string) tenant.ID {
 	tb.Helper()
-	return d.SeedTenantBare(tb, name)
+	return d.seedActiveTenant(tb, name, `WITH o AS (INSERT INTO pandokos.organization (name, max_tenants) VALUES ($1, 1) RETURNING id),
+		t AS (INSERT INTO pandokos.tenant (name) VALUES ($1) RETURNING id),
+		l AS (INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) SELECT t.id, o.id FROM t, o)
+		SELECT id::text FROM t`, name)
 }
 
 // SeedTenantBare inserts an active tenant and nothing else through Super: no organization and no link. It is for
 // the tests of a schema that has no organizations yet.
 func (d *Database) SeedTenantBare(tb testing.TB, name string) tenant.ID {
 	tb.Helper()
+	return d.seedActiveTenant(tb, name, `INSERT INTO pandokos.tenant (name) VALUES ($1) RETURNING id::text`, name)
+}
+
+// seedActiveTenant runs an insert of one tenant that returns its ID, and makes the tenant active.
+func (d *Database) seedActiveTenant(tb testing.TB, name, insert string, args ...any) tenant.ID {
+	tb.Helper()
 	conn := d.Super(tb)
 	ctx, cancel := ctx30()
 	defer cancel()
 	var id string
-	if err := conn.QueryRow(ctx, "INSERT INTO pandokos.tenant (name) VALUES ($1) RETURNING id::text", name).Scan(&id); err != nil {
-		tb.Fatalf("seed tenant: %v", err)
+	if err := conn.QueryRow(ctx, insert, args...).Scan(&id); err != nil {
+		tb.Fatalf("seed tenant %s: %v", name, err)
 	}
 	if _, err := conn.Exec(ctx, "UPDATE pandokos.tenant SET state = 'active' WHERE id = $1::uuid", id); err != nil {
-		tb.Fatalf("activate tenant: %v", err)
+		tb.Fatalf("activate tenant %s: %v", name, err)
 	}
 	tid, err := tenant.ParseID(id)
 	if err != nil {

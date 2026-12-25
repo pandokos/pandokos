@@ -45,7 +45,13 @@ type fixture struct {
 
 func newFixture(t *testing.T, d *dbtest.Database, tenantName string) fixture {
 	t.Helper()
-	f := fixture{d: d, tenant: d.SeedTenant(t, tenantName)}
+	return newFixtureOf(t, d, d.SeedTenant(t, tenantName))
+}
+
+// newFixtureOf gives a seeded tenant the service account of a fixture and its roles.
+func newFixtureOf(t *testing.T, d *dbtest.Database, id tenant.ID) fixture {
+	t.Helper()
+	f := fixture{d: d, tenant: id}
 	if err := d.Super(t).QueryRow(ctx(t), "INSERT INTO pandokos.service_account (tenant_id, name) VALUES ($1::uuid, 'bot') RETURNING id::text", f.tenant.String()).Scan(&f.sa); err != nil {
 		t.Fatal(err)
 	}

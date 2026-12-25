@@ -137,8 +137,8 @@ func TestPinnedStartRefusesOtherTenants(t *testing.T) {
 				ls := lines(pinnedLine, got.Stdout, got.Stderr)
 				if len(ls) != 1 || ls[0]["level"] != "ERROR" {
 					t.Errorf("%s: the line %q: %v", r, pinnedLine, ls)
-				} else if n, _ := ls[0]["other_tenants"].(float64); n != 1 {
-					t.Errorf("%s: other_tenants = %v, want 1", r, ls[0]["other_tenants"])
+				} else if n, _ := ls[0]["other_tenants"].(float64); n != 2 { // the tenant and its organization
+					t.Errorf("%s: other_tenants = %v, want 2", r, ls[0]["other_tenants"])
 				}
 				if l := lines("listening", got.Stdout, got.Stderr); len(l) != 0 {
 					t.Errorf("%s: a listener was opened before the refusal: %v", r, l)
@@ -189,8 +189,8 @@ func TestPinCheckWhileRunning(t *testing.T) {
 	b := w.DB.SeedTenant(t, "imported")
 	testutil.Eventually(t, 15*time.Second, "every listener turns not ready", ready(503))
 	testutil.Eventually(t, 15*time.Second, "the line", func() bool { return len(lines(pinnedLine, p.Stdout.String())) >= 1 })
-	if v, ok := sample(scrape(t, p, token), "pandokos_cell_other_tenants"); !ok || v != 1 {
-		t.Errorf("M77 with one other tenant: %v (present %v), want 1", v, ok)
+	if v, ok := sample(scrape(t, p, token), "pandokos_cell_other_tenants"); !ok || v != 2 { // the tenant and its organization
+		t.Errorf("M77 with one other tenant: %v (present %v), want 2", v, ok)
 	}
 	n := len(lines(pinnedLine, p.Stdout.String()))
 	testutil.Eventually(t, 10*time.Second, "the line again at the next run", func() bool { return len(lines(pinnedLine, p.Stdout.String())) > n })
@@ -210,6 +210,8 @@ func TestPinCheckWhileRunning(t *testing.T) {
 	}
 
 	// The tenant is removed (as the release of a move does): the cell is ready again.
+	w.DB.SuperExecReplica(t, "remove the imported organization", "DELETE FROM pandokos.organization WHERE id = (SELECT organization_id FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid)", b.String())
+	w.DB.SuperExecReplica(t, "remove the link of the imported tenant", "DELETE FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid", b.String())
 	w.DB.SuperExecReplica(t, "remove the imported tenant", "DELETE FROM pandokos.tenant WHERE id = $1::uuid", b.String())
 	testutil.Eventually(t, 15*time.Second, "every listener is ready again", ready(200))
 	testutil.Eventually(t, 15*time.Second, "M77 reads 0 again", func() bool {
