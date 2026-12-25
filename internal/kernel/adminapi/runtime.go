@@ -1035,20 +1035,19 @@ func (c *Client) stream(ctx context.Context, method, path string, q url.Values, 
 	return &StreamBody{ContentType: resp.Header.Get("Content-Type"), Body: resp.Body}, nil
 }
 
-// doWatched sends the request of a streamed call. With a bound on silence, one timer covers the wait for the
-// status line and then each read of the body.
+// doWatched sends the request of a streamed call and watches the body of the answer: a read that fails says so
+// with a BrokenStreamError. With a bound on silence, one timer covers the wait for the status line and then each read.
 func (c *Client) doWatched(hc *http.Client, req *http.Request) (*http.Response, error) {
-	if c.StreamIdle <= 0 {
-		return hc.Do(req)
-	}
 	ctx, cancel := context.WithCancel(req.Context())
 	b := &watchedBody{idle: c.StreamIdle, cancel: cancel}
-	b.timer = time.AfterFunc(b.idle, func() {
-		b.stalled.Store(true)
-		cancel()
-	})
+	if b.idle > 0 {
+		b.timer = time.AfterFunc(b.idle, func() {
+			b.stalled.Store(true)
+			cancel()
+		})
+	}
 	resp, err := hc.Do(req.WithContext(ctx))
-	b.timer.Stop()
+	b.stop()
 	if err != nil {
 		cancel()
 		if b.stalled.Load() {
@@ -1065,15 +1064,17 @@ func (c *Client) doWatched(hc *http.Client, req *http.Request) (*http.Response, 
 type watchedBody struct {
 	body    io.ReadCloser
 	idle    time.Duration
-	timer   *time.Timer
+	timer   *time.Timer // nil without a bound on silence
 	cancel  context.CancelFunc
 	stalled atomic.Bool
 }
 
 func (b *watchedBody) Read(p []byte) (int, error) {
-	b.timer.Reset(b.idle)
+	if b.timer != nil {
+		b.timer.Reset(b.idle)
+	}
 	n, err := b.body.Read(p)
-	b.timer.Stop()
+	b.stop()
 	switch {
 	case err == nil || err == io.EOF: //nolint:errorlint // the end of a body is io.EOF itself
 		return n, err
@@ -1087,8 +1088,14 @@ func (b *watchedBody) Read(p []byte) (int, error) {
 	return n, &BrokenStreamError{err}
 }
 
+func (b *watchedBody) stop() {
+	if b.timer != nil {
+		b.timer.Stop()
+	}
+}
+
 func (b *watchedBody) Close() error {
-	b.timer.Stop()
+	b.stop()
 	err := b.body.Close()
 	b.cancel()
 	return err
