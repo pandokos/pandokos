@@ -13,8 +13,10 @@ import (
 
 // Mode is what a Proxy does with the traffic.
 type Mode struct {
-	kind  int
-	delay time.Duration
+	kind   int
+	delay  time.Duration
+	client int
+	server int
 }
 
 // The modes of a Proxy.
@@ -32,12 +34,18 @@ var (
 // Delay forwards everything, each chunk of data d late.
 func Delay(d time.Duration) Mode { return Mode{kind: modeDelay, delay: d} }
 
+// Hold forwards the first client bytes that clients send and the first server bytes that the server sends, over
+// all connections and counted from the call of Set, and holds what follows. A negative number holds nothing in
+// that direction. Passed says how far the traffic has come.
+func Hold(client, server int) Mode { return Mode{kind: modeHold, client: client, server: server} }
+
 const (
 	modePass = iota
 	modeRefuse
 	modeCut
 	modeStall
 	modeDelay
+	modeHold
 )
 
 // Proxy is a TCP forwarder between a client and a server, which can be told to misbehave. It listens on
@@ -50,6 +58,9 @@ type Proxy struct {
 	mu      sync.Mutex
 	mode    Mode
 	changed chan struct{} // closed and replaced at every change of mode
+	taken   [2]int        // bytes let through since the last Set, by direction
+	passed  [2]int        // those of them that were written
+	bursts  int           // see Bursts
 	ln      net.Listener
 	release func() // closes the socket that keeps the port while in Refuse
 	conns   map[net.Conn]struct{}
@@ -84,6 +95,7 @@ func (p *Proxy) Set(m Mode) {
 		return
 	}
 	p.mode = m
+	p.taken, p.passed = [2]int{}, [2]int{}
 	close(p.changed)
 	p.changed = make(chan struct{})
 	switch m.kind {
@@ -104,6 +116,72 @@ func (p *Proxy) Set(m Mode) {
 		p.listenLocked()
 	default:
 		p.listenLocked()
+	}
+}
+
+// The directions of the traffic.
+const (
+	fromClient = iota
+	fromServer
+)
+
+// Passed returns how many bytes of the clients and of the server were forwarded since the last Set.
+func (p *Proxy) Passed() (client, server int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.passed[fromClient], p.passed[fromServer]
+}
+
+// Bursts returns how many times a client began to send after the server had, or at the start of a connection: for
+// a protocol of questions and answers, the round trips that were begun.
+func (p *Proxy) Bursts() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.bursts
+}
+
+// turn is who sent last on one connection; guarded by the mutex of its Proxy.
+type turn struct{ client bool }
+
+func (p *Proxy) sent(t *turn, direction int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if direction == fromClient && !t.client {
+		p.bursts++
+	}
+	t.client = direction == fromClient
+}
+
+// take returns how many of n bytes may be forwarded now in the direction, with the mode and the channel that says
+// when it changes.
+func (p *Proxy) take(direction, n int) (int, Mode, <-chan struct{}) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return 0, Cut, p.changed
+	}
+	limit := -1
+	switch {
+	case p.mode.kind == modeHold && direction == fromClient:
+		limit = p.mode.client
+	case p.mode.kind == modeHold:
+		limit = p.mode.server
+	case p.mode.kind == modeCut, p.mode.kind == modeRefuse, p.mode.kind == modeStall:
+		n = 0
+	}
+	if limit >= 0 {
+		n = min(n, max(0, limit-p.taken[direction]))
+	}
+	p.taken[direction] += n
+	return n, p.mode, p.changed
+}
+
+// wrote counts n bytes that take let through while the mode was the one of changed.
+func (p *Proxy) wrote(direction, n int, changed <-chan struct{}) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.changed == changed {
+		p.passed[direction] += n
 	}
 }
 
@@ -161,6 +239,9 @@ func (p *Proxy) close() {
 func (p *Proxy) state() (Mode, <-chan struct{}) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.closed {
+		return Cut, p.changed
+	}
 	return p.mode, p.changed
 }
 
@@ -220,20 +301,24 @@ func (p *Proxy) serve(client net.Conn) {
 	}
 	defer p.untrack(server)
 	done := make(chan struct{}, 2)
-	go func() { p.pipe(server, client); done <- struct{}{} }()
-	go func() { p.pipe(client, server); done <- struct{}{} }()
+	last := &turn{}
+	go func() { p.pipe(server, client, last, fromClient); done <- struct{}{} }()
+	go func() { p.pipe(client, server, last, fromServer); done <- struct{}{} }()
 	<-done
 }
 
 // pipe copies src to dst, chunk by chunk, applying the mode at each chunk.
-func (p *Proxy) pipe(dst, src net.Conn) {
+func (p *Proxy) pipe(dst, src net.Conn, last *turn, direction int) {
 	buf := make([]byte, 32*1024)
 	for {
 		n, err := src.Read(buf)
-		if n > 0 && !p.forward(dst, buf[:n]) {
-			_ = dst.Close()
-			_ = src.Close()
-			return
+		if n > 0 {
+			p.sent(last, direction)
+			if !p.forward(dst, buf[:n], direction) {
+				_ = dst.Close()
+				_ = src.Close()
+				return
+			}
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) {
@@ -245,23 +330,31 @@ func (p *Proxy) pipe(dst, src net.Conn) {
 }
 
 // forward applies the mode to one chunk: false when the connection must end.
-func (p *Proxy) forward(dst net.Conn, b []byte) bool {
-	for {
+func (p *Proxy) forward(dst net.Conn, b []byte, direction int) bool {
+	var waited <-chan struct{} // the mode under which the chunk has been late enough
+	for len(b) > 0 {
 		m, changed := p.state()
-		switch m.kind {
-		case modeCut, modeRefuse:
-			return false
-		case modeStall:
-			<-changed
-			continue
-		case modeDelay:
+		if m.kind == modeDelay && waited != changed {
 			select {
 			case <-time.After(m.delay):
+				waited = changed
 			case <-changed:
-				continue
 			}
+			continue
 		}
-		_, err := dst.Write(b)
-		return err == nil
+		n, m, changed := p.take(direction, len(b))
+		if n > 0 {
+			if _, err := dst.Write(b[:n]); err != nil {
+				return false
+			}
+			p.wrote(direction, n, changed)
+			b = b[n:]
+			continue
+		}
+		if m.kind == modeCut || m.kind == modeRefuse {
+			return false
+		}
+		<-changed
 	}
+	return true
 }

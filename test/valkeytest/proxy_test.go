@@ -125,3 +125,60 @@ func TestProxyRefuseKeepsPort(t *testing.T) {
 		t.Fatalf("pass after refuse: %v", err)
 	}
 }
+
+// TestProxyHoldAndCounters: Hold lets through exactly the bytes it says in each direction, the rest follows when the
+// mode changes, and a burst is counted each time the client begins to send.
+func TestProxyHoldAndCounters(t *testing.T) {
+	t.Parallel()
+	p := NewProxy(t, echoServer(t))
+	c, err := net.Dial("tcp", p.Addr())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	for range 3 {
+		if err := roundTrip(c, time.Second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := p.Bursts(); n != 3 {
+		t.Errorf("%d bursts after three round trips", n)
+	}
+
+	read := func(n int) string {
+		t.Helper()
+		_ = c.SetReadDeadline(time.Now().Add(time.Second))
+		buf := make([]byte, n)
+		if _, err := io.ReadFull(c, buf); err != nil {
+			t.Fatal(err)
+		}
+		return string(buf)
+	}
+	silent := func(what string) {
+		t.Helper()
+		_ = c.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+		if n, err := c.Read(make([]byte, 1)); err == nil {
+			t.Fatalf("%s: %d bytes more passed", what, n)
+		}
+	}
+	p.Set(Hold(3, -1))
+	if _, err := c.Write([]byte("abcdef")); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(3); got != "abc" {
+		t.Errorf("held after 3 bytes of the client: %q", got)
+	}
+	silent("held for the client")
+	if client, server := p.Passed(); client != 3 || server != 3 {
+		t.Errorf("passed %d and %d bytes, want 3 and 3", client, server)
+	}
+	p.Set(Hold(-1, 1))
+	if got := read(1); got != "d" {
+		t.Errorf("held after 1 byte of the server: %q", got)
+	}
+	silent("held for the server")
+	p.Set(Pass)
+	if got := read(2); got != "ef" {
+		t.Errorf("after the hold: %q", got)
+	}
+}
