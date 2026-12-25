@@ -99,12 +99,10 @@ func TestMembersAPI(t *testing.T) {
 	}
 	// A tenant administrator does not see a user of another tenant, however it asks.
 	for name, r := range map[string]*apitest.Response{
-		"get":      api.Do(t, "GET", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID, keyA, nil, nil),
-		"disable":  api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID+"/disable", keyA, map[string]any{}, nil),
-		"reset":    api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID+"/reset-password", keyA, map[string]any{"reason": "test"}, nil),
-		"existing": api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members", keyA, map[string]any{"account": "existing", "user_id": theirs.ID, "roles": []string{"tenant-admin"}}, nil),
-		"by name":  api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members", keyA, map[string]any{"account": "existing", "username": theirs.Username, "roles": []string{"tenant-admin"}}, nil),
-		"list":     api.Do(t, "GET", "/v1/tenants/"+ta.ID+"/members?username="+theirs.Username, keyA, nil, nil),
+		"get":     api.Do(t, "GET", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID, keyA, nil, nil),
+		"disable": api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID+"/disable", keyA, map[string]any{}, nil),
+		"reset":   api.Do(t, "POST", "/v1/tenants/"+ta.ID+"/members/"+theirs.ID+"/reset-password", keyA, map[string]any{"reason": "test"}, nil),
+		"list":    api.Do(t, "GET", "/v1/tenants/"+ta.ID+"/members?username="+theirs.Username, keyA, nil, nil),
 	} {
 		if name == "list" {
 			if r.Status != 200 || strings.Contains(string(r.Body), theirs.ID) {

@@ -547,6 +547,7 @@ Metrics M80 `pandokos.identity.legacy` and M81 `pandokos.authn.legacy_tokens` go
 
 | Also changes | Why |
 |---|---|
+| mode `existing` of `createMember` (`MemberAccountKind` keeps `new`; `account` stays required), member `user_id` of `MemberCreate`, the CLI flag `--user-id` of `member add` | it could only fail; 1.0 does not freeze it |
 | member `tenant_count` of the platform issuer goes | it could only be 0; 1.0 does not freeze an empty member |
 | member `limit_rules_deleted` leaves the audit detail of `platform_issuer.delete` | it could only be 0 |
 | a tenant document whose limit names a mapping subject of an issuer of scope `platform` is refused by `Validate`: `limit subject SUBJECT: a tenant maps identities of an issuer of its organization` | the same rule as for a subject mapping (§6.6) |

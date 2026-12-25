@@ -10,52 +10,8 @@ import (
 	"time"
 )
 
-const createTenant = `-- name: CreateTenant :one
-
-INSERT INTO pandokos.tenant (name, display_name, time_zone, external_reference)
-VALUES ($1::text, $2::text, $3::text, $4::text)
-RETURNING id, name, display_name, state, created_at, updated_at, state_changed_at,
-          time_zone, time_zone_previous, time_zone_effective_from,
-          active_currency, active_currency_previous, active_currency_effective_from, external_reference
-`
-
-type CreateTenantParams struct {
-	Name              string
-	DisplayName       string
-	TimeZone          string
-	ExternalReference string
-}
-
-// Tenants. Every statement runs in platform scope (store.DB.Platform or Provision), except
-// GetTenantSelf, which runs in the tenant's own session.
-func (q *Queries) CreateTenant(ctx context.Context, arg CreateTenantParams) (PandokosTenant, error) {
-	row := q.db.QueryRow(ctx, createTenant,
-		arg.Name,
-		arg.DisplayName,
-		arg.TimeZone,
-		arg.ExternalReference,
-	)
-	var i PandokosTenant
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.DisplayName,
-		&i.State,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.StateChangedAt,
-		&i.TimeZone,
-		&i.TimeZonePrevious,
-		&i.TimeZoneEffectiveFrom,
-		&i.ActiveCurrency,
-		&i.ActiveCurrencyPrevious,
-		&i.ActiveCurrencyEffectiveFrom,
-		&i.ExternalReference,
-	)
-	return i, err
-}
-
 const getTenant = `-- name: GetTenant :one
+
 SELECT id, name, display_name, state, created_at, updated_at, state_changed_at,
        time_zone, time_zone_previous, time_zone_effective_from,
        active_currency, active_currency_previous, active_currency_effective_from, external_reference
@@ -63,6 +19,8 @@ SELECT id, name, display_name, state, created_at, updated_at, state_changed_at,
  WHERE id = $1::uuid
 `
 
+// Tenants. Every statement runs in platform scope (store.DB.Platform or Provision), except
+// GetTenantSelf, which runs in the tenant's own session.
 func (q *Queries) GetTenant(ctx context.Context, id string) (PandokosTenant, error) {
 	row := q.db.QueryRow(ctx, getTenant, id)
 	var i PandokosTenant

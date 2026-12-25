@@ -208,14 +208,6 @@ func TestTenantMembersOfAnOrganization(t *testing.T) {
 			t.Errorf("an organization user is managed by %v", m["managed_by"])
 		}
 	}
-	// The tenant cannot add a user of its own organization (400), and another organization's user is not found.
-	other, _ := org.Tenant(t, "members-other")
-	add := api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", map[string]any{"account": "existing", "user_id": u.ID, "roles": []string{"read-only"}}, newIdem())
-	status(t, "a tenant adds a user of its organization", add, http.StatusBadRequest, "invalid_request")
-	foreign := api.Organization(t, apitest.UniqueName("org"), 5)
-	stranger, _ := apitest.NewOrganizationUser(t, foreign, "organization-auditor")
-	add = api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", map[string]any{"account": "existing", "user_id": stranger.ID, "roles": []string{"read-only"}}, newIdem())
-	status(t, "a tenant adds a user of another organization", add, http.StatusNotFound)
 	// The roles are the organization's to set; the tenant removes the membership all the same.
 	one := object(t, "member", owner.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/members/"+u.ID, nil, nil), http.StatusOK)
 	if one["managed_by"] != "organization" {
@@ -224,22 +216,4 @@ func TestTenantMembersOfAnOrganization(t *testing.T) {
 	status(t, "the tenant changes the roles", owner.Do(t, http.MethodPatch, "/v1/tenants/"+tid+"/members/"+u.ID, map[string]any{"roles": []string{"tenant-admin"}}, nil), http.StatusConflict)
 	status(t, "remove the organization user", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/members/"+u.ID, nil, nil), http.StatusOK)
 	status(t, "the membership is gone", org.Do(t, http.MethodGet, "/users/"+u.ID+"/tenants/"+tid, nil, nil), http.StatusNotFound)
-}
-
-// A tenant adds no user of the platform as a member, whether or not the user holds a platform role.
-func TestNoPlatformUserIsAddedAsMember(t *testing.T) {
-	apitest.Need(t, "P2", "createOrganizationUser")
-	api, org := apitest.NewOrganization(t)
-	tid, _ := org.Tenant(t, "platform-users")
-	person := api.DB.PlatformUser(t, apitest.UniqueName("person"), nil)
-	keeper := api.DB.PlatformUser(t, apitest.UniqueName("keeper"), []string{"platform-auditor"})
-	for _, u := range []dbtest.Person{person, keeper} {
-		for _, by := range []map[string]any{{"user_id": u.ID}, {"username": u.Username}} {
-			body := map[string]any{"account": "existing", "roles": []string{"read-only"}}
-			for k, v := range by {
-				body[k] = v
-			}
-			status(t, "a tenant adds the platform user "+u.Username, api.Owner(t, tid).Do(t, http.MethodPost, "/v1/tenants/"+tid+"/members", body, newIdem()), http.StatusConflict, "conflict")
-		}
-	}
 }

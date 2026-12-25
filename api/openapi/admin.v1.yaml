@@ -5173,7 +5173,7 @@ paths:
       tags: [members]
       summary: Add a member to a tenant
       description: >-
-        Creates a local account that the tenant manages (account new; its generated password is returned once) or adds a user that the platform manages (account existing).
+        Creates a local account that the tenant manages; its generated password is returned once. The users of an organization become members through the memberships their organization sets (putOrganizationUserMembership).
         Refused with escalation_refused when it would give or take a permission the caller does not hold.
       x-pandokos-permission: member:write
       parameters:
@@ -8978,7 +8978,7 @@ components:
     SigninClientAuth: {type: string, enum: [basic, post]}
     RoleSource: {type: string, enum: [manual, idp]}
     ManagedBy: {type: string, enum: [tenant, platform, organization]}
-    MemberAccountKind: {type: string, enum: [new, existing]}
+    MemberAccountKind: {type: string, enum: [new]}
     UserSort:
       type: string
       enum: [created_at, -created_at, username, -username]
@@ -9147,7 +9147,6 @@ components:
       properties:
         account: {$ref: '#/components/schemas/MemberAccountKind'}
         username: {$ref: '#/components/schemas/Username'}
-        user_id: {$ref: '#/components/schemas/ID'}
         display_name: {$ref: '#/components/schemas/DisplayName'}
         email: {$ref: '#/components/schemas/Email'}
         roles: {type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: {$ref: '#/components/schemas/RoleName'}}

@@ -43,7 +43,7 @@ func equalTime(t *testing.T, what string, got *time.Time, want *time.Time) {
 // come back unchanged.
 func TestEveryStatement(t *testing.T) {
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
-		d.AllowTenantWithoutOrganization(t) // CreateTenant writes a tenant alone
+		org := d.NewOrganization(t)
 		called := map[string]bool{}
 		mark := func(name string) { called[name] = true }
 		admin := d.Open(t, store.RoleAdmin)
@@ -60,13 +60,15 @@ func TestEveryStatement(t *testing.T) {
 		}
 		must("tenant statements", admin.Platform(c, func(c context.Context, tx store.Tx) error {
 			q := queries.New(tx)
-			var err error
-			mark("CreateTenant")
-			if ten, err = q.CreateTenant(c, queries.CreateTenantParams{Name: "tenant-230", DisplayName: "Tenant ünï 230"}); err != nil {
+			id, err := dbtest.InsertTenant(c, tx, org, "tenant-230", "Tenant ünï 230")
+			if err != nil {
+				return err
+			}
+			if ten, err = q.GetTenant(c, id.String()); err != nil {
 				return err
 			}
 			if ten.State != "provisioning" || ten.Name != "tenant-230" || ten.DisplayName != "Tenant ünï 230" || len(ten.ID) != 36 || ten.CreatedAt.IsZero() {
-				t.Errorf("CreateTenant: %+v", ten)
+				t.Errorf("the new tenant: %+v", ten)
 			}
 			mark("GetTenant")
 			got, err := q.GetTenant(c, ten.ID)
@@ -94,7 +96,11 @@ func TestEveryStatement(t *testing.T) {
 			ten = act
 			// A second tenant, so that lists have something to order.
 			time.Sleep(3 * time.Millisecond) // the order of identifiers is the order of milliseconds (uuid_v7, 1.2 R-12)
-			second, err := q.CreateTenant(c, queries.CreateTenantParams{Name: "aaa-first", DisplayName: ""})
+			secondID, err := dbtest.InsertTenant(c, tx, org, "aaa-first", "")
+			if err != nil {
+				return err
+			}
+			second, err := q.GetTenant(c, secondID.String())
 			if err != nil {
 				return err
 			}
@@ -477,8 +483,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 322 {
-			t.Errorf("the generated package has %d statements, want 322: %v", len(names), names)
+		if len(names) != 318 {
+			t.Errorf("the generated package has %d statements, want 318: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {

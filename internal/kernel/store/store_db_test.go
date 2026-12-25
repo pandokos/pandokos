@@ -410,14 +410,21 @@ func TestPlatform(t *testing.T) {
 	t.Parallel()
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
 		seed(t, d)
-		d.AllowTenantWithoutOrganization(t)
+		org := d.NewOrganization(t)
 		adm := openSized(t, d, store.RoleAdmin, 1)
 		if err := adm.Platform(ctx(t), func(c context.Context, tx store.Tx) error {
 			if n := scalarInt(c, t, tx, "SELECT count(*) FROM pandokos.tenant"); n != 2 {
 				t.Errorf("admin sees %d tenants, want 2", n)
 			}
-			if _, err := tx.Exec(c, "INSERT INTO pandokos.tenant (name) VALUES ('tenant-c')"); err != nil {
-				t.Errorf("admin cannot create a tenant: %v", err)
+			// The row policy lets the platform scope insert a tenant; the row alone is taken back, because a
+			// transaction that commits a tenant without its organization is refused.
+			for _, stmt := range []string{"SAVEPOINT alone", "INSERT INTO pandokos.tenant (name) VALUES ('tenant-alone')", "ROLLBACK TO SAVEPOINT alone"} {
+				if _, err := tx.Exec(c, stmt); err != nil {
+					t.Errorf("admin cannot create a tenant: %s: %v", stmt, err)
+				}
+			}
+			if _, err := dbtest.InsertTenant(c, tx, org, "tenant-c", ""); err != nil {
+				t.Errorf("admin cannot create a tenant of an organization: %v", err)
 			}
 			if n := scalarInt(c, t, tx, "SELECT count(*) FROM pandokos.service_account"); n != 0 {
 				t.Errorf("admin sees %d service accounts in platform scope", n)
@@ -582,8 +589,8 @@ func TestNoSessionState(t *testing.T) {
 func TestUnscopedAndProvision(t *testing.T) {
 	t.Parallel()
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
-		d.AllowTenantWithoutOrganization(t)
 		a, _ := seed(t, d)
+		org := d.NewOrganization(t)
 		super := d.Super(t)
 		const keyID = "tabcdefghijklmnop"
 		if _, err := super.Exec(ctx(t), `WITH sa AS (SELECT id FROM pandokos.service_account WHERE tenant_id = $1::uuid LIMIT 1)
@@ -622,13 +629,9 @@ func TestUnscopedAndProvision(t *testing.T) {
 		t.Run("Provision creates a tenant and its first rows in one transaction", func(t *testing.T) {
 			var id tenant.ID
 			err := admin.Provision(ctx(t), func(c context.Context, tx store.Tx, bind func(context.Context, tenant.ID) error) error {
-				var text string
-				if err := tx.QueryRow(c, "INSERT INTO pandokos.tenant (name) VALUES ('provisioned') RETURNING id::text").Scan(&text); err != nil {
+				var err error
+				if id, err = dbtest.InsertTenant(c, tx, org, "provisioned", ""); err != nil {
 					return err
-				}
-				var perr error
-				if id, perr = tenant.ParseID(text); perr != nil {
-					return perr
 				}
 				if err := bind(c, id); err != nil {
 					return err
@@ -639,7 +642,7 @@ func TestUnscopedAndProvision(t *testing.T) {
 				if n := scalarInt(c, t, tx, "SELECT count(*) FROM pandokos.service_account WHERE tenant_id = $1::uuid", id.String()); n != 1 {
 					t.Errorf("the new row is not visible inside the transaction: %d", n)
 				}
-				_, err := tx.Exec(c, "UPDATE pandokos.tenant SET state = 'active' WHERE id = $1::uuid", id.String())
+				_, err = tx.Exec(c, "UPDATE pandokos.tenant SET state = 'active' WHERE id = $1::uuid", id.String())
 				return err
 			})
 			if err != nil {
@@ -654,11 +657,10 @@ func TestUnscopedAndProvision(t *testing.T) {
 		t.Run("a failure rolls the whole transaction back", func(t *testing.T) {
 			boom := errors.New("boom")
 			err := admin.Provision(ctx(t), func(c context.Context, tx store.Tx, bind func(context.Context, tenant.ID) error) error {
-				var text string
-				if err := tx.QueryRow(c, "INSERT INTO pandokos.tenant (name) VALUES ('rolled-back') RETURNING id::text").Scan(&text); err != nil {
+				id, err := dbtest.InsertTenant(c, tx, org, "rolled-back", "")
+				if err != nil {
 					return err
 				}
-				id, _ := tenant.ParseID(text)
 				if err := bind(c, id); err != nil {
 					return err
 				}

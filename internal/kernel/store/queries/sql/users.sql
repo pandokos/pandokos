@@ -38,9 +38,6 @@ DELETE FROM pandokos.signin_throttle WHERE key = sqlc.arg(key)::bytea;
 -- name: UserTenants :many
 SELECT pandokos.user_tenants($1)::text AS tenant_id;
 
--- name: LookupPlatformUser :one
-SELECT COALESCE(pandokos.platform_user_lookup(sqlc.narg(user_id), sqlc.narg(username))::text, '')::text AS user_id;
-
 -- name: TakeOidcLogin :one
 -- The organization the transaction was started for, NULL for the platform's provider; no row when the state is unknown
 -- or expired.

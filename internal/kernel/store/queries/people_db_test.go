@@ -340,10 +340,7 @@ func peopleStatements(c context.Context, t *testing.T, d *dbtest.Database, admin
 	}))
 
 	// A user of the tenant's organization: with the users the tenant manages, one who can be its member.
-	org := dbtest.NewOrganization(t, d)
-	if _, err := d.Super(t).Exec(c, `INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) VALUES ($1::uuid, $2::uuid)`, tid.String(), org.String()); err != nil {
-		t.Fatal(err)
-	}
+	org := d.OrganizationOf(t, tid)
 	organizationUser := d.SeedOrganizationUser(t, org, "member-"+tenantID[24:]).ID
 
 	// A tenant's session: the user it manages, its members and their roles.
@@ -400,20 +397,6 @@ func peopleStatements(c context.Context, t *testing.T, d *dbtest.Database, admin
 			t.Errorf("RemoveMembershipRole: %d %v", n, err)
 		}
 
-		// A user that the platform manages is found by ID or by name, nothing else.
-		mark("LookupPlatformUser")
-		if id, err := q.LookupPlatformUser(c, queries.LookupPlatformUserParams{UserID: &platformUser}); err != nil || id != platformUser {
-			t.Errorf("LookupPlatformUser by ID: %q %v", id, err)
-		}
-		if id, err := q.LookupPlatformUser(c, queries.LookupPlatformUserParams{Username: &username}); err != nil || id != platformUser {
-			t.Errorf("LookupPlatformUser by username: %q %v", id, err)
-		}
-		if id, err := q.LookupPlatformUser(c, queries.LookupPlatformUserParams{}); err != nil || id != "" {
-			t.Errorf("LookupPlatformUser by neither: %q %v", id, err)
-		}
-		if id, err := q.LookupPlatformUser(c, queries.LookupPlatformUserParams{UserID: &u.ID}); err != nil || id != "" {
-			t.Errorf("LookupPlatformUser of a user that the tenant manages must find nothing: %q %v", id, err)
-		}
 		pm, err := q.CreateMembership(c, queries.CreateMembershipParams{TenantID: tenantID, UserID: organizationUser, Source: "manual"})
 		if err != nil {
 			return err

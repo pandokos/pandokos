@@ -109,10 +109,9 @@ Every operation that answers 201 takes an `Idempotency-Key` header.
 A user is global, with one sign-in method and one managing side. The platform operations show the
 users that the platform manages only; a tenant's members are shown by the tenant's operations, and a
 user that a tenant manages is reset, disabled, unlocked or signed out by that tenant's administrators
-only. A platform user is a member of no tenant: `createMember` refuses one (`409 conflict`, "a member of a tenant is a
-user of the tenant or of its organization"), a user of the tenant's organization (`400 invalid_request`: the organization
-sets its memberships) and a user of another organization or tenant (`404 not_found`), so it creates tenant-managed
-accounts. A generated password is shown once, in the
+only. A platform user is a member of no tenant. `createMember` creates tenant-managed accounts only (`account: new`);
+the users of an organization become members through the memberships their organization sets
+(`putOrganizationUserMembership`). A generated password is shown once, in the
 response of the creation or the reset; a user cannot disable itself or remove its own last platform
 role (`409 invalid_state`).
 

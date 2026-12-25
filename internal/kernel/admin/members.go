@@ -147,8 +147,8 @@ func (s *server) GetMember(ctx context.Context, in adminapi.GetMemberInput) (*ad
 	return s.memberResult(ctx, tid, in.User)
 }
 
-// CreateMember makes a user a member of the tenant: a new account that the tenant manages, or a user
-// that the platform manages.
+// CreateMember makes a new account that the tenant manages and makes it a member of the tenant. The users of an
+// organization are made members by their organization.
 func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput) (*adminapi.MemberCreated, error) {
 	tid, err := TenantID(in.Tenant)
 	if err != nil {
@@ -157,34 +157,18 @@ func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput
 	b := in.Body
 	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
-	var gen account.Generated
-	switch b.Account {
-	case adminapi.MemberAccountKindNew:
-		if b.Username == "" {
-			return nil, Invalid("username", "is required for a new account")
-		}
-		if b.UserID != "" {
-			return nil, Invalid("user_id", "is for an existing account")
-		}
-		if !s.authOpts.LocalEnabled {
-			return nil, InvalidState("account", "local accounts are switched off")
-		}
-		if gen, err = s.accounts.Generate(ctx); err != nil {
-			return nil, err
-		}
-	default:
-		if (b.UserID == "") == (b.Username == "") {
-			return nil, Invalid("user_id", "exactly one of user_id and username names an existing account")
-		}
-		if b.DisplayName != "" {
-			return nil, Invalid("display_name", "is for a new account")
-		}
-		if b.Email != "" {
-			return nil, Invalid("email", "is for a new account")
-		}
-		if err := s.checkAddable(ctx, tid, b.UserID, b.Username); err != nil {
-			return nil, err
-		}
+	if b.Account != adminapi.MemberAccountKindNew {
+		return nil, Invalid("account", "must be new")
+	}
+	if b.Username == "" {
+		return nil, Invalid("username", "is required for a new account")
+	}
+	if !s.authOpts.LocalEnabled {
+		return nil, InvalidState("account", "local accounts are switched off")
+	}
+	gen, err := s.accounts.Generate(ctx)
+	if err != nil {
+		return nil, err
 	}
 	var userID string
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
@@ -197,31 +181,17 @@ func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput
 			return err
 		}
 		roleDetail := map[string]any{"roles": sortedCopy(b.Roles), "source": "manual"}
-		if b.Account == adminapi.MemberAccountKindNew {
-			managing := tid.String()
-			u, err := q.CreateUser(ctx, queries.CreateUserParams{SignIn: "local", TenantID: &managing, DisplayName: b.DisplayName, Email: b.Email})
-			if err != nil {
-				return err
-			}
-			userID = u.ID
-			if err := s.accounts.CreateAccount(ctx, tx, userID, b.Username, gen); err != nil {
-				return err
-			}
-			if err := audit.RecordTenant(ctx, tx, tid, memberEvent(p, st.id, "user.create", userID, "", map[string]any{"sign_in": "local", "username": b.Username})); err != nil {
-				return err
-			}
-		} else {
-			arg := queries.LookupPlatformUserParams{UserID: NilIfEmpty(b.UserID), Username: NilIfEmpty(b.Username)}
-			var err error
-			if userID, err = q.LookupPlatformUser(ctx, arg); err != nil {
-				return err
-			}
-			if userID == "" {
-				return ErrNotFound
-			}
-			if p.SupportActionID != "" && p.Kind == authz.KindUser && userID == p.ID {
-				return InvalidState("user_id", "a user cannot make itself a member of a tenant under its own support action")
-			}
+		managing := tid.String()
+		u, err := q.CreateUser(ctx, queries.CreateUserParams{SignIn: "local", TenantID: &managing, DisplayName: b.DisplayName, Email: b.Email})
+		if err != nil {
+			return err
+		}
+		userID = u.ID
+		if err := s.accounts.CreateAccount(ctx, tx, userID, b.Username, gen); err != nil {
+			return err
+		}
+		if err := audit.RecordTenant(ctx, tx, tid, memberEvent(p, st.id, "user.create", userID, "", map[string]any{"sign_in": "local", "username": b.Username})); err != nil {
+			return err
 		}
 		if _, err := q.CreateMembership(ctx, queries.CreateMembershipParams{TenantID: tid.String(), UserID: userID, Source: "manual"}); err != nil {
 			return err
@@ -241,60 +211,6 @@ func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput
 		return nil, err
 	}
 	return &adminapi.MemberCreated{Member: *m, InitialPassword: gen.Password.Reveal()}, nil
-}
-
-// checkAddable refuses the existing account that a tenant may not add: a user of an organization, whose memberships
-// the organization sets, and a user of the platform, who is a member of no tenant. A user of another organization than
-// the tenant's is not found, as an unknown id is. Any other user, or no user at all, is left to the lookup of the
-// tenant's session.
-func (s *server) checkAddable(ctx context.Context, tid tenant.ID, userID, username string) error {
-	field := "user_id"
-	if userID == "" {
-		field = "username"
-	} else if !isUUID(userID) {
-		return nil
-	}
-	var directory string
-	same := false
-	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-		q := queries.New(tx)
-		id := userID
-		if id == "" {
-			a, err := q.GetAccountForSignIn(ctx, username)
-			if IsNoRowsErr(err) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			id = a.UID
-		}
-		var err error
-		directory, err = q.GetUserDirectory(ctx, id)
-		if IsNoRowsErr(err) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if directory == "organization" {
-			same, err = q.UserOfTenantOrganization(ctx, queries.UserOfTenantOrganizationParams{UserID: id, TenantID: tid.String()})
-		}
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	switch {
-	case directory == "organization" && !same:
-		return ErrNotFound
-	case directory == "organization":
-		return Invalid(field, "names a user of an organization: the organization sets its memberships")
-	case directory == "platform_local" || directory == "platform":
-		return &adminapi.RequestError{Code: adminapi.ProblemCodeConflict,
-			Fields: []adminapi.FieldError{{Field: field, Message: "a member of a tenant is a user of the tenant or of its organization"}}}
-	}
-	return nil
 }
 
 // managerOf names who manages a user that the tenant does not.

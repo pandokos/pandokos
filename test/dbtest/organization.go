@@ -229,10 +229,24 @@ func (d *Database) SeedDataKey(tb testing.TB, tenantID string) {
 		SELECT $1::uuid, 1, v.id, decode(repeat('cd', 61), 'hex') FROM pandokos.kek_version v WHERE v.state = 'active'`, tenantID)
 }
 
-// AllowTenantWithoutOrganization turns off, in this database, the check that a tenant belongs to an organization when
-// its transaction commits. It is for the tests of a transaction or of a statement that writes a tenant alone, which
-// no operation of the product does.
-func (d *Database) AllowTenantWithoutOrganization(tb testing.TB) {
-	tb.Helper()
-	d.seedExec(tb, "turn off the organization check of tenants", `ALTER TABLE pandokos.tenant DISABLE TRIGGER tenant_organization`)
+// InsertTenant writes a tenant and its link to org in the transaction tx, which is in the platform scope and is left
+// in it: the admin role writes the two only through the function of the organization, so the helper takes the scope
+// of the organization for that one call. It is for the tests that write a tenant in a transaction of their own.
+func InsertTenant(ctx context.Context, tx store.Tx, org organization.ID, name, displayName string) (tenant.ID, error) {
+	scope := func(scope, organizationID string) error {
+		_, err := tx.Exec(ctx, "SELECT pg_catalog.set_config('app.scope', $1, true), pg_catalog.set_config('app.organization_id', $2, true)",
+			scope, organizationID)
+		return err
+	}
+	if err := scope("organization", org.String()); err != nil {
+		return tenant.ID{}, err
+	}
+	var id string
+	if err := tx.QueryRow(ctx, "SELECT pandokos.organization_tenant_create($1, $2, '', '')::text", name, displayName).Scan(&id); err != nil {
+		return tenant.ID{}, err
+	}
+	if err := scope("platform", ""); err != nil {
+		return tenant.ID{}, err
+	}
+	return tenant.ParseID(id)
 }

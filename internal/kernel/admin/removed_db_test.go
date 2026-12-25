@@ -115,24 +115,21 @@ func TestRemovedFromTheAPI(t *testing.T) {
 		}
 	})
 
-	t.Run("a user of the platform is not added as a member", func(t *testing.T) {
-		const want = "a member of a tenant is a user of the tenant or of its organization"
+	t.Run("an existing account is not added as a member", func(t *testing.T) {
 		owner := api.Owner(t, tid)
 		person := api.DB.PlatformUser(t, apitest.UniqueName("operator"), nil)
-		for _, by := range []map[string]any{{"user_id": person.ID}, {"username": person.Username}} {
-			body := map[string]any{"account": "existing", "roles": []string{"read-only"}}
-			for k, v := range by {
-				body[k] = v
-			}
-			r := owner.Do(t, http.MethodPost, "/v1/tenants/"+tid+"/members", body, newIdem())
-			status(t, "add a platform user", r, http.StatusConflict, "conflict")
-			if !strings.Contains(string(r.Body), want) {
-				t.Errorf("the problem does not say %q: %s", want, r.Body)
-			}
-			// Leave no membership for the next case.
-			if r.Status == http.StatusCreated {
-				owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/members/"+person.ID, nil, nil)
-			}
+		for what, body := range map[string]map[string]any{
+			"the mode existing by ID":       {"account": "existing", "user_id": person.ID},
+			"the mode existing by username": {"account": "existing", "username": person.Username},
+			"the member user_id":            {"account": "new", "username": "with.id", "user_id": person.ID},
+		} {
+			body["roles"] = []string{"read-only"}
+			status(t, what, owner.Do(t, http.MethodPost, "/v1/tenants/"+tid+"/members", body, newIdem()), http.StatusBadRequest, "invalid_request")
 		}
+		// The names of the people of an organization are a directory of their own: a tenant learns nothing of it.
+		_, org := apitest.NewOrganization(t)
+		theirs, _ := apitest.NewOrganizationUser(t, org, "organization-auditor")
+		status(t, "a username that only another directory holds", owner.Do(t, http.MethodPost, "/v1/tenants/"+tid+"/members",
+			map[string]any{"account": "new", "username": theirs.Username, "roles": []string{"read-only"}}, newIdem()), http.StatusCreated)
 	})
 }

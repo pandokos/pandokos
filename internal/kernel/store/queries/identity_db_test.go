@@ -289,15 +289,9 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		mark("LockOrganizationLocalAccount")
 		lk, err := q.LockOrganizationLocalAccount(c, si.UserID)
 		check("LockOrganizationLocalAccount", err == nil && lk.State == "disabled" && lk.PasswordHash == next, []any{lk, err})
-		mark("GetUserDirectory")
-		dir, err := q.GetUserDirectory(c, si.UserID)
-		check("GetUserDirectory", err == nil && dir == "organization", []any{dir, err})
 		mark("OrganizationUsersAmong")
 		among, err := q.OrganizationUsersAmong(c, []string{si.UserID, o.ID})
 		check("OrganizationUsersAmong", err == nil && len(among) == 1 && among[0] == si.UserID, []any{among, err})
-		mark("UserOfTenantOrganization")
-		same, err := q.UserOfTenantOrganization(c, queries.UserOfTenantOrganizationParams{UserID: o.ID, TenantID: tid.String()})
-		check("UserOfTenantOrganization", err == nil && !same, []any{same, err})
 		return nil
 	}))
 

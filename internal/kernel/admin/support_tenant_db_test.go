@@ -13,12 +13,10 @@ import (
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
-// TestSupportGrants is T-875: under an action the platform grants with the tenant's authority, and a
-// user cannot make itself a member.
+// TestSupportGrants is T-875: under an action the platform grants with the tenant's authority.
 func TestSupportGrants(t *testing.T) {
 	t.Parallel()
 	w := newSW(t)
-	person := w.d.PlatformUser(t, apitest.UniqueName("recovered"), nil)
 	w.open(t, w.key, apitest.Reason("grants"), []string{authz.MemberWrite, authz.MemberRead}, nil)
 	w.open(t, w.user, apitest.Reason("grants"), []string{authz.MemberWrite, authz.MemberRead}, nil)
 
@@ -27,36 +25,6 @@ func TestSupportGrants(t *testing.T) {
 		if !reflect.DeepEqual(created.Member.Roles, []string{"owner"}) {
 			t.Errorf("%s: the member created under the action has the roles %v, want [owner]", name, created.Member.Roles)
 		}
-	}
-	// A user of the platform is a member of no tenant, under an action too.
-	if r := w.key.Do(t, "POST", w.tp("/members"), map[string]any{"account": "existing", "user_id": person.ID, "roles": []string{"tenant-admin"}}, nil); r.Status != 409 || r.Problem() != "conflict" {
-		t.Errorf("a key adding a platform user: %d %s", r.Status, r.Body)
-	}
-	// A user cannot add itself: by ID, and by username.
-	self := w.d.PlatformUser(t, apitest.UniqueName("self"), []string{authz.RolePlatformAdmin})
-	b := w.api.NewBrowser()
-	b.MustSignIn(t, self.Username, self.Password)
-	apitest.OpenSupport(t, b, w.tenant.ID, authz.MemberWrite, authz.MemberRead)
-	for what, body := range map[string]map[string]any{
-		"its own ID":       {"account": "existing", "user_id": self.ID, "roles": []string{"owner"}},
-		"its own username": {"account": "existing", "username": self.Username, "roles": []string{"owner"}},
-	} {
-		r := b.Do(t, "POST", w.tp("/members"), body, nil)
-		if r.Status != 409 || r.Problem() != "conflict" {
-			t.Errorf("adding %s under its own action: %d %s, want 409 conflict", what, r.Status, r.Body)
-		}
-	}
-	var n int
-	if err := w.api.Super(t).QueryRow(ctx(t), `SELECT count(*) FROM pandokos.membership WHERE user_id = $1::uuid`, self.ID).Scan(&n); err != nil || n != 0 {
-		t.Errorf("the user became a member (%d, %v)", n, err)
-	}
-	// Without member:write in the action the same call is 403 forbidden.
-	read := w.d.PlatformUser(t, apitest.UniqueName("reader"), []string{authz.RolePlatformAdmin})
-	rb := w.api.NewBrowser()
-	rb.MustSignIn(t, read.Username, read.Password)
-	apitest.OpenSupport(t, rb, w.tenant.ID, authz.MemberRead)
-	if r := rb.Do(t, "POST", w.tp("/members"), map[string]any{"account": "existing", "user_id": read.ID, "roles": []string{"owner"}}, nil); !apitest.Refused(r) {
-		t.Errorf("adding itself without member:write in the action: %d %s, want 403 forbidden", r.Status, r.Body)
 	}
 	// Under an action a platform permission is never grantable: a platform role cannot be handed out through a member.
 	if r := w.key.Do(t, "POST", w.tp("/members"), map[string]any{"account": "new", "username": apitest.UniqueName("m"), "roles": []string{"platform-admin"}}, nil); r.Status != 400 {

@@ -712,7 +712,7 @@ table or function of this migration**, in any session (IAM-22 as a property of t
   else touches them.
 - Five definer functions: `user_tenants` (the tenants of one user, platform scope only),
   `platform_user_lookup` (one platform-managed user for a tenant's session, by ID or username, never a
-  list) and three trigger functions that keep the managing rule, the directory and the role rules
+  list; nothing calls it since v1.0.0) and three trigger functions that keep the managing rule, the directory and the role rules
   (`membership_guard`, `membership_directory_sync`, `platform_role_assignment_guard`).
 - The admin role may `EXECUTE` `issuer_lookup` and the tenant lookup of a platform issuer (both dropped by
   migration 0045) for tokens on the administration listener.

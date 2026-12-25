@@ -817,22 +817,6 @@ func (q *Queries) LockUser(ctx context.Context, id string) (LockUserRow, error) 
 	return i, err
 }
 
-const lookupPlatformUser = `-- name: LookupPlatformUser :one
-SELECT COALESCE(pandokos.platform_user_lookup($1, $2)::text, '')::text AS user_id
-`
-
-type LookupPlatformUserParams struct {
-	UserID   *string
-	Username *string
-}
-
-func (q *Queries) LookupPlatformUser(ctx context.Context, arg LookupPlatformUserParams) (string, error) {
-	row := q.db.QueryRow(ctx, lookupPlatformUser, arg.UserID, arg.Username)
-	var user_id string
-	err := row.Scan(&user_id)
-	return user_id, err
-}
-
 const purgeOidcLogins = `-- name: PurgeOidcLogins :execrows
 DELETE FROM pandokos.oidc_login WHERE expires_at <= now()
 `

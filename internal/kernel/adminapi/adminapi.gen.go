@@ -3166,14 +3166,13 @@ type MemberAccountKind string
 
 // Values of MemberAccountKind.
 const (
-	MemberAccountKindNew      MemberAccountKind = "new"
-	MemberAccountKindExisting MemberAccountKind = "existing"
+	MemberAccountKindNew MemberAccountKind = "new"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v MemberAccountKind) Valid() bool {
 	switch v {
-	case MemberAccountKindNew, MemberAccountKindExisting:
+	case MemberAccountKindNew:
 		return true
 	}
 	return false
@@ -3183,7 +3182,6 @@ func (v MemberAccountKind) Valid() bool {
 type MemberCreate struct {
 	Account     MemberAccountKind `json:"account"`
 	Username    string            `json:"username,omitempty"`
-	UserID      string            `json:"user_id,omitempty"`
 	DisplayName string            `json:"display_name,omitempty"`
 	Email       string            `json:"email,omitempty"`
 	Roles       []string          `json:"roles"`
@@ -3197,13 +3195,10 @@ var nestedMemberCreate []nestedSpec
 func (v *MemberCreate) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Account.Valid() {
-		errs = append(errs, FieldError{Field: "account", Message: "must be one of new, existing"})
+		errs = append(errs, FieldError{Field: "account", Message: "must be one of new"})
 	}
 	if v.Username != "" && !re17.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
-	}
-	if v.UserID != "" && !re3.MatchString(v.UserID) {
-		errs = append(errs, FieldError{Field: "user_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
 		errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 200"})

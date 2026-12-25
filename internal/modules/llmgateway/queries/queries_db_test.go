@@ -49,7 +49,7 @@ func equalTime(t *testing.T, what string, got *time.Time, want *time.Time) {
 // two keys, a data key) are made with the kernel's statements.
 func TestEveryStatement(t *testing.T) {
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
-		d.AllowTenantWithoutOrganization(t) // CreateTenant writes a tenant alone
+		org := d.NewOrganization(t)
 		called := map[string]bool{}
 		admin := d.Open(t, store.RoleAdmin)
 		gateway := d.Open(t, store.RoleGateway)
@@ -64,8 +64,11 @@ func TestEveryStatement(t *testing.T) {
 		var ten kqueries.PandokosTenant
 		must("tenant", admin.Platform(c, func(c context.Context, tx store.Tx) error {
 			q := kqueries.New(tx)
-			var err error
-			if ten, err = q.CreateTenant(c, kqueries.CreateTenantParams{Name: "tenant-230"}); err != nil {
+			id, err := dbtest.InsertTenant(c, tx, org, "tenant-230", "")
+			if err != nil {
+				return err
+			}
+			if ten, err = q.GetTenant(c, id.String()); err != nil {
 				return err
 			}
 			ten, err = q.SetTenantState(c, kqueries.SetTenantStateParams{ID: ten.ID, State: "active"})

@@ -58,13 +58,13 @@ is the **managing rule**:
 
 - A platform administrator creates **platform-managed** users (`platform-user create`, `createUser`) and gives them
   platform roles. A federated user of the platform's provider is always platform-managed, because the provider is the
-  platform's. A platform user is a member of no tenant: `createMember` refuses one (`409 conflict`), and the group
+  platform's. A platform user is a member of no tenant: the group
   rules of the platform's provider give platform roles only.
 - A tenant administrator creates **tenant-managed** local accounts for the people of its tenant
   (`member add --new --username NAME --role ROLE`, `createMember` with `account: new`). A user that a tenant manages is
-  a member of that tenant only and holds no platform role. A tenant takes no existing account as a member: a platform
-  user is refused with `409 conflict`, a user of the tenant's organization with `400 invalid_request` (the organization
-  sets its memberships, [section 3b](#3b-people-of-an-organization)), and any other account with `404 not_found`.
+  a member of that tenant only and holds no platform role. A tenant takes no existing account as a member: the users of
+  an organization become members through the memberships their organization sets
+  ([section 3b](#3b-people-of-an-organization), `putOrganizationUserMembership`).
 - Only the administrators of the managing side reset the password of an account, disable it, unlock it
   or end its sessions. Platform administrators act on a tenant's users only under a **support action** with `member:write`
   (and `member:read`): they open one with a reason, and every reset, unlock or disable is written to the

@@ -1,13 +1,6 @@
 -- Tenants. Every statement runs in platform scope (store.DB.Platform or Provision), except
 -- GetTenantSelf, which runs in the tenant's own session.
 
--- name: CreateTenant :one
-INSERT INTO pandokos.tenant (name, display_name, time_zone, external_reference)
-VALUES (sqlc.arg(name)::text, sqlc.arg(display_name)::text, sqlc.arg(time_zone)::text, sqlc.arg(external_reference)::text)
-RETURNING id, name, display_name, state, created_at, updated_at, state_changed_at,
-          time_zone, time_zone_previous, time_zone_effective_from,
-          active_currency, active_currency_previous, active_currency_effective_from, external_reference;
-
 -- name: GetTenant :one
 SELECT id, name, display_name, state, created_at, updated_at, state_changed_at,
        time_zone, time_zone_previous, time_zone_effective_from,

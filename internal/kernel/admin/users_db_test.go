@@ -330,8 +330,7 @@ func TestMembers(t *testing.T) {
 			"a repeated role":            {"account": "new", "username": "role.twice", "roles": []string{"tenant-admin", "tenant-admin"}},
 			"a new account without name": {"account": "new", "roles": []string{"tenant-admin"}},
 			"a new account with a user":  {"account": "new", "username": "with.user", "user_id": apitest.NoUser, "roles": []string{"tenant-admin"}},
-			"existing with neither":      {"account": "existing", "roles": []string{"tenant-admin"}},
-			"existing with both":         {"account": "existing", "user_id": shared.ID, "username": shared.Username, "roles": []string{"tenant-admin"}},
+			"the removed mode existing":  {"account": "existing", "username": shared.Username, "roles": []string{"tenant-admin"}},
 			"an unknown kind of account": {"account": "other", "username": "other.kind", "roles": []string{"tenant-admin"}},
 			"an upper-case username":     {"account": "new", "username": "Upper.Case", "roles": []string{"tenant-admin"}},
 		}
@@ -346,37 +345,6 @@ func TestMembers(t *testing.T) {
 		}
 		if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "new", "username": shared.Username, "roles": []string{"tenant-admin"}}), 409); c != "conflict" {
 			t.Errorf("the username of a platform user: %s", c)
-		}
-	})
-
-	t.Run("add an existing account", func(t *testing.T) {
-		// A user of the platform is a member of no tenant.
-		for _, by := range []map[string]any{{"user_id": shared.ID}, {"username": shared.Username}} {
-			body := map[string]any{"account": "existing", "roles": []string{"tenant-admin"}}
-			for k, v := range by {
-				body[k] = v
-			}
-			if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), body), 409); c != "conflict" {
-				t.Errorf("a user of the platform: %s", c)
-			}
-		}
-		for name, body := range map[string]map[string]any{
-			"an ID that does not exist":      {"account": "existing", "user_id": apitest.NoUser, "roles": []string{"tenant-admin"}},
-			"a username that does not exist": {"account": "existing", "username": "nobody.here", "roles": []string{"tenant-admin"}},
-		} {
-			if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), body), 404); c != "not_found" {
-				t.Errorf("%s: %s", name, c)
-			}
-		}
-		// A user that another tenant manages is not found, whatever it is called.
-		other, otherKey := p.api.Tenant(t, "globex")
-		_ = other
-		otherUser := decode[adminapi.MemberCreated](t, p.api.Do(t, "POST", "/v1/tenants/"+other.ID+"/members", otherKey, map[string]any{"account": "new", "username": "globex.person", "roles": []string{"tenant-admin"}}, nil), 201)
-		if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "existing", "user_id": otherUser.Member.UserID, "roles": []string{"tenant-admin"}}), 404); c != "not_found" {
-			t.Errorf("a user that another tenant manages: %s", c)
-		}
-		if c := code(t, p.tenantKey(t, "POST", p.membersPath(""), map[string]any{"account": "existing", "username": "globex.person", "roles": []string{"tenant-admin"}}), 404); c != "not_found" {
-			t.Errorf("a user that another tenant manages, by name: %s", c)
 		}
 	})
 
