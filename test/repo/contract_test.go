@@ -951,6 +951,51 @@ func TestTheContractRecord(t *testing.T) {
 // each with the version of that migration.
 var sharedShrunk = map[string]int{"tenant_erasure_access": 45, "tenant_erasure_configuration": 46}
 
+// moduleDropsOfOthers are the functions that a migration of a module drops although the module did not create
+// them. organization_time_zones is a function of the kernel: its only caller was governance_convert, which 0046 runs
+// for the last time, so the kernel's migration, which is applied before, could not drop it. It is an exception, not a
+// rule.
+var moduleDropsOfOthers = []string{"organization_time_zones"}
+
+// TestModulesDropTheirOwnFunctions: above 0020 a migration of a module drops only functions that the module created,
+// but for the names of moduleDropsOfOthers.
+func TestModulesDropTheirOwnFunctions(t *testing.T) {
+	files := contractReadMigrations(t, contractMap(t))
+	slices.SortStableFunc(files, func(a, b contractMigration) int { return a.version - b.version })
+	// Only the header: reFunction takes the body too, and can run over the next definition.
+	reCreate := regexp.MustCompile(`(?i)CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+pandokos\.([a-z_][a-z0-9_]*)`)
+	reDrop := regexp.MustCompile(`(?i)DROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?pandokos\.([a-z_][a-z0-9_]*)`)
+	reComment := regexp.MustCompile(`--[^\n]*`)
+	creator := map[string]string{}
+	var used []string
+	for _, f := range files {
+		sql := reComment.ReplaceAllString(f.sql, "")
+		for _, g := range reCreate.FindAllStringSubmatch(sql, -1) {
+			if creator[g[1]] == "" {
+				creator[g[1]] = f.owner
+			}
+		}
+		if f.owner == "kernel" || f.version <= 20 {
+			continue
+		}
+		for _, g := range reDrop.FindAllStringSubmatch(sql, -1) {
+			name := g[1]
+			if creator[name] == f.owner {
+				continue
+			}
+			if !slices.Contains(moduleDropsOfOthers, name) {
+				t.Errorf("%s/%s drops %s, a function that %s did not create", f.dir, f.name, name, f.owner)
+			}
+			used = append(used, name)
+		}
+	}
+	for _, name := range moduleDropsOfOthers {
+		if !slices.Contains(used, name) {
+			t.Errorf("no migration of a module drops %s: take it out of moduleDropsOfOthers", name)
+		}
+	}
+}
+
 // TestSharedFunctionsShrink is T-R193: the two shared functions of sharedShrunk are created again in their
 // migration with a body that names a subset of the tables of 0001 to 0020; seven shared functions exist; no other
 // migration above 0020 creates one again.

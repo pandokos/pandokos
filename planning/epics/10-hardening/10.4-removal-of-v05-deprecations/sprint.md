@@ -35,7 +35,7 @@ v1.0.0 has one way to do each thing that v0.5 left with two.
 4. A platform key belongs to a service account of the platform and has no role of its own.
 5. Every tenant has an organization, and the database refuses one that has none.
 6. The schema loses 5 tables, 6 columns, and, net, 13 functions and 22 policies (109 to 104 tables, 218 to 205
-   functions, 253 to 231 policies: counted on a database migrated by the v0.7 binary, before and after the two
+   functions (as built: 200, net 18), 253 to 231 policies: counted on a database migrated by the v0.7 binary, before and after the two
    migrations of this sprint, §15).
 7. `pandokos migrate` of v1.0.0 **refuses, changing nothing**, an installation that v0.7 has not finished
    converting, and names each item that is left. Nothing is dropped that only an old table holds for a caller
@@ -909,7 +909,7 @@ On PostgreSQL of the test environment, databases of my own, schema built by the 
 each, `SET LOCAL ROLE pandokos_owner`, `lock_timeout` 10 s):
 
 - A new v0.7 database: both apply. Catalog before and after: 109 and 104 tables, 253 and 231 policies, 218 and
-  205 functions. No function body left names a dropped object (search of `prosrc`).
+  205 functions (as built: 200, net 18). No function body left names a dropped object (search of `prosrc`).
 - A converted world (two organizations, three tenants, an issuer, an identity, a rule naming it, an
   organization user and a tenant user as members, a platform issuer, a platform ceiling never converted):
   both apply; `issuer_resolve`, the counts of mappings, rules and memberships are equal before and after; the

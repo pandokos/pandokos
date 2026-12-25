@@ -28,7 +28,9 @@ a mirror of v0.4 stayed.
 
 1. **Two migrations, the kernel's first.** `0045` (kernel) removes the identity of v0.4 and `0046` (llm-gateway) the
    old table of platform ceilings. A migration is one transaction and one owner's file, so the check is whole in the
-   first; the second refuses nothing. Both declare their own version: the upgrade does not roll.
+   first; the second refuses nothing. Both declare their own version: the upgrade does not roll. As an exception, not
+   a rule, `0046` (a migration of the module) drops the kernel function `organization_time_zones`, because its only
+   caller, `governance_convert`, runs there for the last time.
 2. **The check is SQL inside the migration's transaction**, under table locks, and there is no separate command. When
    something is left it raises one error with a line for each item, and nothing is changed. `migrate` prints the detail
    and the hint of this and of every database error, and exits 1.

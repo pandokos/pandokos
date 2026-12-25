@@ -22,8 +22,9 @@ import (
 
 // TestUpgradeToTheVault is T-1929 on the previous release: a tenant of the previous release cannot take the name of
 // the built-in role of pseudonymization, so the upgrade finds no custom role to report; a vault made after the
-// upgrade, under the data key the previous release created, restores what it holds. (That a custom role with such a
-// name is reported and holds back "upgrade complete" is a test of the command, in cmd/pandokos.)
+// upgrade, under the data key the previous release created, restores what it holds. (That a custom role with the name
+// of a built-in role is reported and holds back "upgrade complete" is TestUpgradeCommandsCollidingRole in
+// cmd/pandokos, which uses the built-in role of connections.)
 func TestUpgradeToTheVault(t *testing.T) {
 	t.Parallel()
 	w := newWorldOf(t, []string{"a"})

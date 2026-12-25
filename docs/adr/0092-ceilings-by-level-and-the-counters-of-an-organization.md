@@ -119,6 +119,8 @@ Three constraints shape the answer:
     `upgrade_is_complete`, `tenant_organization_id` and `organization_limit_event_append`, which migration `0023` of the kernel
     defines (ADR 0088, amended). The kernel names the organization's event types: the literal `io.pandokos.organization.…`
     in a module's function would read as the table `pandokos.organization`.
+    Migration `0046` (a migration of the module) drops the kernel function `organization_time_zones` because its only
+    caller, `governance_convert`, ran there for the last time; this is an exception, not a rule.
 11. **Migrations and numbers (D-1, O-2).** The kernel's new migration is `0023_organization_events`; the gateway's
     unreleased `0023_limit_identity` is renumbered `0024_limit_identity` (text unchanged, nothing above 0020 was released),
     the gateway's new one is `0025_governance` and the probe module's is `0026` (T-R140: among the files of a release the
