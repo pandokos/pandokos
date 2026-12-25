@@ -5,7 +5,7 @@
 - Requirements: [docs/requirements](../docs/requirements/README.md) · Architecture:
   [docs/architecture](../docs/architecture/overview.md)
 
-Fourteen epics, forty-seven sprints, eight releases; epic 9 is not scheduled. Epic numbers are
+Fourteen epics, forty-nine sprints, eight releases; epic 9 is not scheduled. Epic numbers are
 identifiers, not an order, and numbers 7 and 11 are not used. Sprints are ordered; an epic can start
 when the epics it depends on are done, unless noted. The organization level (epic 13) comes from the
 accepted [organizations proposal](proposals/organizations-high-level-design.md); the kernel boundary
@@ -38,7 +38,7 @@ A release is the tag `vMAJOR.MINOR.PATCH` on the commit of `main` that met its a
 | **v0.5.0** | Kernel and organizations | 14, then 13 | 7 | 7 done |
 | **v0.6.0** | Credential broker | 15 | 4 | 4 done |
 | **v0.7.0** | Pseudonymization | 16 | 5 | 5 done |
-| **v1.0.0** | Hardening | 10, extended to the three modules | 3 | to be re-estimated, now that epic 16 is closed |
+| **v1.0.0** | Hardening | 10, extended to the three modules | 5 | in progress, on the branch `epic/hardening` |
 | Unscheduled | More providers | 9 | 2 | no target date |
 
 ```mermaid
@@ -137,12 +137,14 @@ flowchart LR
 | 16.4 | Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; the request pseudonymized, whole or where marked, and the answer restored, streaming included, for every provider family; the text of protected calls exported over OTLP | done |
 | 16.5 | Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch; a guide for applications that mark their texts | done |
 | | **v1.0.0 — Hardening** | | |
-| **10** | **[Hardening](epics/10-hardening/epic.md)** | Extended to `credential-broker` and `pseudonymization`; the sprint count is to be re-estimated, now that epic 16 is closed | |
+| **10** | **[Hardening](epics/10-hardening/epic.md)** | Extended to `credential-broker` and `pseudonymization`; re-estimated on 2026-12-25. The sprints are listed in the order they run; the numbers are identifiers | in progress |
+| 10.4 | Removal of what v0.5 deprecated | The deprecated keys, issuers, memberships and members of the API refused; the first migration that does not roll drops the tables of v0.4, after a check that nothing unconverted is lost; the upgrade from v0.7 tested | |
 | 10.1 | Performance and resilience | Load tests against the targets, the organization level included; failure injection for every dependency; published figures | |
-| 10.2 | Independent security assessment | Independent assessment, covering the organization scope and the two new modules, and fixes; the threat model and the fuzzing targets extended to `credential-broker` and `pseudonymization`; authentication-strength checks | |
-| 10.3 | Documentation and 1.0 | The restore drill and the upgrade test repeated, the two new modules included; complete documentation; the presentation of Pandokos in the README and the documentation index rewritten for 1.0 (the security boundary, the kernel and its three modules); release | |
+| 10.5 | Known security gaps | What the reviews left open is closed: pending passwords, a role for metrics only, link-local addresses, the transit key of a move, strict key files, authentication strength, reload of certificates | |
+| 10.2 | Security assessment | An assessment by a reviewer that wrote none of the code, with its limitation stated, covering the organization scope and the two new modules, and fixes | |
+| 10.3 | Documentation and 1.0 | The restore drill and the upgrade test repeated, the two new modules included; complete documentation; the presentation of Pandokos rewritten for 1.0; what 1.0 promises; release | |
 
-**Next.** Epic 10, hardening. What is left for the maintainer around the tag of v0.7.0 is on the
+**Next.** Epic 10, hardening, in progress. What is left for the maintainer around the tag of v0.7.0 is on the
 [release page](../docs/releases/v0.7.0.md#maintainer-actions-outside-the-repository).
 
 ## Unscheduled

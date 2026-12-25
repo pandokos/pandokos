@@ -1,7 +1,7 @@
 ---
 id: EPIC-10
 title: Hardening
-status: todo
+status: in-progress
 release: v1.0
 depends_on: [EPIC-8, EPIC-13, EPIC-15, EPIC-16]
 ---
@@ -19,8 +19,22 @@ threat model, the fuzzing targets, the restore drill and the upgrade test cover 
 `pseudonymization` as well as `llm-gateway` and the kernel
 ([kernel and modules proposal](../../proposals/kernel-and-modules-high-level-design.md), section 11.5).
 
-The sprints below were planned before the two modules. Their number is re-estimated when epic 16 is
-designed; the content listed here is the minimum.
+The plan was re-estimated on 2026-12-25, after epic 16, on an inventory of everything the closed epics
+left to this one and on a count of the code that the removal touches. The three sprints became five. The
+numbers of the first three did not change, because the decision records, the reviews and the guides name
+them; **numbers are identifiers, and the sprints run in the order of this table**.
+
+| Order | Sprint | Why here | Branch |
+|---|---|---|---|
+| 1 | [10.4 Removal of what v0.5 deprecated](#104-removal-of-what-v05-deprecated) | The riskiest: the first migration that drops tables, in authentication, authorization and limits. Nothing should be measured or assessed that is about to go | `sprint/hardening-s4` |
+| 2 | [10.1 Performance and resilience](#101-performance-and-resilience) | Can force changes of the code, so it comes before the assessment | `sprint/hardening-s1` |
+| 3 | [10.5 Known security gaps](#105-known-security-gaps) | What the reviews already know is closed before the assessor reads the code | `sprint/hardening-s5` |
+| 4 | [10.2 Security assessment](#102-independent-security-assessment) | Reads the code that will be released | `sprint/hardening-s2` |
+| 5 | [10.3 Documentation and 1.0](#103-documentation-and-10) | Drill, upgrade test and documents on the candidate | `sprint/hardening-s3` |
+
+The work happens on the branch `epic/hardening`, with one branch and one pull request into it for each
+sprint; `main` is not touched until the maintainer says so. The decisions taken on the way are in
+[decisions.md](decisions.md).
 
 ## Sprints
 
@@ -44,34 +58,25 @@ Requirements: GW-17, OPS-11 (tested), both at the organization level too.
   is the review record, [docs/architecture/threat-model-review-2026-11.md](../../../docs/architecture/threat-model-review-2026-11.md):
   identifiers, code and proof of every row, the residual exposures with their dates and the list of what the
   review did not verify. It is a new record when the assessment is done.
-- Carried forward from sprint 12.2 (F-20, O-3 and O-2): the scraper's `platform-auditor` key reads tenants,
-  users, keys, issuers and support actions, not only metrics (a role that holds `metrics:read` alone is the
-  smaller change; at the latest before sprint 8.2 ships a `ServiceMonitor`); whether every link-local address is
-  forbidden for every class of endpoint, instead of listing metadata addresses one by one; the signature of the
-  release tag, if the workflow does not verify it by then; and, with the pending-password gap below, the open
-  items of the record.
 - Closed in v0.6.0, no longer carried: the manifest of a move bundle (F-30 of the
   [review of December 2026](../../../docs/architecture/threat-model-review-2026-12.md), F-39 and F-42). `rewrap` and `import`
   require the digest that the command before printed ([ADR 0085](../../../docs/adr/0085-moving-a-tenant-between-cells.md),
   last amendment). The assessment reads it with the rest. Also closed there: the share of brokered calls for each tenant
   (F-43) and the list of an application's connections (F-44). A share for an organization is not built.
-- Carried forward from the review of release v0.5.0 (F-33, [record](../../../docs/architecture/threat-model-review-2026-12b.md)):
-  two cells or installations that share a key service, mount and prefix share the key of an organization, and
-  `organization-move release --destroy-transit-key` at the source destroys the key the destination uses. `release`
-  refuses the destruction when the destination's receipt shows the same key, or the name of a key carries the cell.
 - The scope of the assessment includes `credential-broker` (connections, presentation schemes, the egress
   of tenant-chosen addresses) and `pseudonymization` (the token vault, the restore permission, detection,
   the recognizer and its image, restoration of streamed answers, the export of the text of protected calls), and the kernel boundary itself (the import rule, key domains).
 - The threat model extended to the two modules and reviewed against the code; fuzzing targets for the
   brokered call (requests and presentation schemes) and for pseudonymization (detection, the restoration
   of tokens split across stream events).
-- Optional check of authentication-strength claims on sensitive operations.
-- Carried forward from sprint 4.3: a membership or role gained while a platform-issued password
-  (`resetUserPassword` or `createUser`) is still pending, until changed or expired, is not checked.
-  Close it, for example by refusing or invalidating a pending platform-issued password when a
-  membership or role is added.
+- The assessor is an automated reviewer that wrote none of the code, given the code and not the authors'
+  conclusions: no person or firm outside the project was available. The limitation is stated prominently in
+  the record, the README, the security model and the release page (maintainer, 2026-12-25; see Risks).
+- What the earlier records list as not reviewed is read first.
+- The privacy decisions that epic 6 left open (users the platform manages, the platform's chain, the name of a
+  deleted tenant) are stated.
 
-Requirements: SEC-09, IAM-17; SEC-05 (reviewed again, the two modules included).
+Requirements: SEC-09 (with the limitation above); SEC-05 (reviewed again, the two modules included).
 
 ### 10.3 Documentation and 1.0
 
@@ -82,29 +87,60 @@ Requirements: SEC-09, IAM-17; SEC-05 (reviewed again, the two modules included).
 - The presentation of Pandokos in the README and the documentation index is rewritten for 1.0: the
   security boundary, the kernel and its three modules (proposal §3.1). A first draft, to be reviewed, is
   [attached to this epic](readme-presentation-draft.md).
-- Removal of what v0.5 deprecated (`tenancy.pinned_tenant`, platform issuers that map into several
-  organizations, identities mapped in several tenants), with the upgrade notes.
-- Release 1.0.
+- What 1.0 promises to keep stable and what it does not (APIs, events, declarative documents, configuration
+  keys, Helm values), in the upgrade guide, CONTRIBUTING and SECURITY.
+- The drill also covers an installation with a transit key for each organization.
+- The Helm chart published in a registry by the release workflow (from 8.2).
+- The release page, with the limits of the assessment stated prominently. The tag is the maintainer's.
 
-Requirements: OPS-10 (tested, repeated), OPS-13 (in force), ORG-28 (removal).
+Requirements: OPS-10 (tested, repeated), OPS-13 (in force).
+
+### 10.4 Removal of what v0.5 deprecated
+
+The list of the [upgrade guide](../../../docs/operations/upgrade.md#deprecated-in-v05), whole:
+
+- `tenancy.pinned_tenant` refused; platform issuers that list tenants (the API, the claim, the v0.4 path in
+  authentication); an identity mapped in several tenants; memberships of platform users and the `tenant:` rules
+  of `auth.oidc.group_mappings`; `PlatformKey.role`.
+- The first migration that does not roll: the tables, columns, owner policies and mirror functions of v0.4 that
+  the new model replaced, and `organization_tenant` as a mandatory link.
+- A check before the migration that names what the operator must convert first, and refuses to lose data.
+- The upgrade procedure from v0.7 (stop, migrate, start), tested from the previous release, with its notes.
+
+Requirements: ORG-28 (removal), OPS-13.
+
+### 10.5 Known security gaps
+
+- The pending-password gap of 4.3, for users of the platform and of an organization.
+- A role that reads metrics only (F-20). The destruction of a transit key that the destination of a move uses (F-33).
+- Every link-local address forbidden for every class of endpoint (O-3 of 12.2).
+- A strict switch for a key file readable by others (O-2 of 2.1). HSTS when a listener serves TLS itself (4.2).
+- The fuzz target of the header filter of the brokered call.
+- The check of authentication strength and freshness on sensitive operations, optional (IAM-17).
+- Reload of the listener certificates without a restart (O-7 of 8.2). A warning before a certificate authority of a
+  trusted issuer expires (O-5 of 8.4).
+
+Requirements: IAM-17, SEC-05.
 
 Exit for the epic: the acceptance criteria of R8 in the requirements.
 
 ## Open points carried from epic 8
 
-Left open by [epic 8](../08-scale-out/epic.md) and assigned here by the maintainer on 2026-12-23; they are
-taken up when this epic is designed, which also places each in a sprint. The decisions they come from are in
-the [record of epic 8](../../../docs/history/epic-08-scale-out/README.md).
-
-- Publication of the Helm chart in a registry (8.2).
-- Reload of the listener certificate without a restart (8.2, O-7).
-- Kubernetes authentication to the key service (8.2, O-8).
-- Valkey Cluster (8.1, O-11): decided for after 1.0, with an issue that does not exist yet.
-- A warning before a certificate authority of a trusted issuer expires (8.4, O-5).
-- `certificate_bound` in the usage events and reports (8.4, O-4).
-- A move of a tenant's cell with the tenant in service, and certificate revocation lists (8.3, section 11).
+| Point | Placed |
+|---|---|
+| Publication of the Helm chart in a registry (8.2) | 10.3 |
+| Reload of the listener certificate without a restart (8.2, O-7) | 10.5 |
+| A warning before a certificate authority of a trusted issuer expires (8.4, O-5) | 10.5 |
+| Kubernetes authentication to the key service (8.2, O-8) | after 1.0: an agent that writes `auth.token_file` works today |
+| Valkey Cluster (8.1, O-11) | after 1.0, as decided |
+| `certificate_bound` in the usage events and as a dimension of reports (8.4, O-4) | after 1.0: an addition; the usage record and its export have it |
+| A move with the tenant in service, and certificate revocation lists (8.3, section 11) | after 1.0 |
 
 ## Risks
 
 - An independent assessment depends on money or volunteers. If neither is available, the
-  release is made with the limitation stated prominently.
+  release is made with the limitation stated prominently. **It happened**: decided by the maintainer on
+  2026-12-25, 10.2 is done by an automated reviewer.
+- The upgrade to 1.0 does not roll, and its migration drops data of v0.4 that an operator may not have converted:
+  the check before the migration is part of 10.4, not of the notes.
+- The figures come from a shared machine, not from a reference server: they are published with the machine named.
