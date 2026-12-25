@@ -36,7 +36,7 @@ type upgraded struct {
 }
 
 // runUpgrade is the exit scenario of sprint 12.3 (5.9): the world on the previous release, traffic on
-// it, and the upgrade as the guide gives it — check, backup, stop, migrate, start — with the clients
+// it, and the upgrade as the guide gives it — check, prepare, backup, stop, migrate, start, complete — with the clients
 // calling throughout and finding the instance again by themselves. It is run once per test that
 // reads its result.
 func runUpgrade(t *testing.T) *upgraded {
@@ -78,6 +78,7 @@ func runUpgrade(t *testing.T) *upgraded {
 	})
 
 	u.proc.Check(t)
+	u.proc.Prepare(t)
 	u.dump = u.proc.Backup(t)
 
 	// SIGTERM while a stream is in flight at the provider: tenant c's gated stream, held until the signal.
@@ -93,6 +94,7 @@ func runUpgrade(t *testing.T) *upgraded {
 	u.migrated = time.Now()
 	u.newProc = u.proc.Start(t)
 	w.setInference(u.newProc.Inference)
+	u.proc.Complete(t)
 
 	// The new release serves until tenant a's late quota is reached.
 	testutil.Eventually(t, 90*time.Second, "tenant a's quota to be reached on the new release", func() bool {

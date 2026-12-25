@@ -20,46 +20,31 @@ import (
 	"github.com/pandokos/pandokos/test/vaulttest"
 )
 
-// TestUpgradeToTheVault is T-1929 on the previous release: a custom role that has the name of the built-in role of
-// pseudonymization survives the upgrade, is reported, and holds back its completion until it is replaced; a vault
-// made after the completion, under the data key the previous release created, restores what it holds.
+// TestUpgradeToTheVault is T-1929 on the previous release: a tenant of the previous release cannot take the name of
+// the built-in role of pseudonymization, so the upgrade finds no custom role to report; a vault made after the
+// upgrade, under the data key the previous release created, restores what it holds. (That a custom role with such a
+// name is reported and holds back "upgrade complete" is a test of the command, in cmd/pandokos.)
 func TestUpgradeToTheVault(t *testing.T) {
 	t.Parallel()
 	w := newWorldOf(t, []string{"a"})
 	a := w.tenants["a"]
 	const role = "pseudonymization-user"
-	w.cli(a.Admin, "role", "create", "--tenant", a.ID, "--permission", "audit:read", role)
+	if code, out, errs := w.proc.CLI(t, a.Admin, "role", "create", "--tenant", a.ID, "--permission", "audit:read", role); code == 0 {
+		t.Fatalf("the previous release created a custom role with the name of a built-in role\n%s%s", out, errs)
+	}
 
 	p, _, proc := quietUpgrade(t, w)
-	run := func(args ...string) (int, string) {
-		code, out, errs := p.New.WithCanaries(p.Canaries).Run(t, p.Env, args...)
-		return code, out + errs
+	code, out, errs := p.New.WithCanaries(p.Canaries).Run(t, p.Env, "upgrade", "status")
+	if code != 0 || !strings.Contains(out, "custom roles with the name of a built-in role: 0\n") {
+		t.Errorf("upgrade status: exit %d, want no role reported\n%s%s", code, out, errs)
 	}
-	reported := "tenant " + a.Name + ": " + role
-	if code, out := run("upgrade", "status"); code != 0 || !strings.Contains(out, reported) {
-		t.Errorf("upgrade status: exit %d, want the role reported\n%s", code, out)
-	}
-	if code, out := run("upgrade", "complete"); code != 1 || !strings.Contains(out, reported) {
-		t.Fatalf("upgrade complete with the role: exit %d\n%s", code, out)
-	}
-	if code, out, errs := proc.CLI(t, a.Admin, "role", "delete", "--tenant", a.ID, role); code != 0 {
-		t.Fatalf("delete the custom role: exit %d\n%s%s", code, out, errs)
-	}
-	// A policy is written only once every instance reads it: until then the operation waits (T-1993).
 	file := filepath.Join(t.TempDir(), "policy.yaml")
 	if err := os.WriteFile(file, []byte("name: standard\nkinds: [email]\nordinary_words: always\nterms:\n  - label: PROJECT\n    values: [Aurora]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	apply := []string{"pseudonymization", "policy", "apply", "--tenant", a.ID, "--file", file}
-	if code, out, errs := proc.CLI(t, a.Admin, apply...); code == 0 || !strings.Contains(out+errs, "upgrade_pending") {
-		t.Errorf("a policy before upgrade complete: exit %d\n%s%s", code, out, errs)
-	}
-	if code, out := run("upgrade", "complete"); code != 0 {
-		t.Fatalf("upgrade complete: exit %d\n%s", code, out)
-	}
 	for _, args := range [][]string{
 		{"service-account", "create", "--tenant", a.ID, "intake"},
-		apply,
+		{"pseudonymization", "policy", "apply", "--tenant", a.ID, "--file", file},
 		{"pseudonymization", "account", "bind", "--tenant", a.ID, "--policy", "standard", "intake"},
 	} {
 		if code, out, errs := proc.CLI(t, a.Admin, args...); code != 0 {

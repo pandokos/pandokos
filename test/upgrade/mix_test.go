@@ -73,6 +73,8 @@ func TestVersionsDoNotMix(t *testing.T) {
 	}
 
 	prev := ReadPin(t).Version
+	// The guide's step on the previous release, before anything of this tree touches its database.
+	(&Procedure{Old: w.inst.Bin, DB: w.db, Env: w.env, Canaries: w.inst.Canaries}).Prepare(t)
 
 	if !cross.None() && !cross.Rolls(func(id string) int { return compatibleFrom(t, id) }) {
 		doesCross(t, w, newBin, cross, prev, loopback, do, call)

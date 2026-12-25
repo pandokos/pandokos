@@ -81,8 +81,8 @@ func WriteReport(tb testing.TB, key string, v any) {
 
 // ---- the procedure
 
-// Procedure is the upgrade of an installation as the guide gives it, in named steps: check, backup,
-// stop, migrate, start. Old is the binary that serves now, New the one it is upgraded to.
+// Procedure is the upgrade of an installation as the guide gives it, in named steps: check, prepare,
+// backup, stop, migrate, start, complete. Old is the binary that serves now, New the one it is upgraded to.
 type Procedure struct {
 	Old, New instance.Binary
 	DB       *dbtest.Database
@@ -119,6 +119,44 @@ func (p *Procedure) Check(tb testing.TB) {
 		code, out, errs := p.New.WithCanaries(p.Canaries).Run(tb, p.Env, "config", "check")
 		if code != 0 {
 			tb.Fatalf("config check with the new binary exited %d\nstdout: %s\nstderr: %s", code, out, errs)
+		}
+	})
+}
+
+// Prepare is what the guide asks of the previous release before it is stopped: its own upgrade recorded as
+// complete with "pandokos upgrade complete" and, on v0.7 (schema 44), "pandokos upgrade status" with nothing
+// left of v0.4 (the section "Before v1.0.0"). The migration that removes v0.4 refuses anything else.
+func (p *Procedure) Prepare(tb testing.TB) {
+	tb.Helper()
+	p.step("prepare", func() {
+		old := p.Old.WithCanaries(p.Canaries)
+		if code, out, errs := old.Run(tb, p.Env, "upgrade", "complete"); code != 0 {
+			tb.Fatalf("upgrade complete of the previous release exited %d\nstdout: %s\nstderr: %s", code, out, errs)
+		}
+		if neededVersion(tb, p.Old) != 44 {
+			return // the lines below are those of v0.7
+		}
+		code, out, errs := old.Run(tb, p.Env, "upgrade", "status")
+		if code != 0 {
+			tb.Fatalf("upgrade status of the previous release exited %d\nstdout: %s\nstderr: %s", code, out, errs)
+		}
+		for _, line := range []string{
+			"completed upgrade: schema version 44", "tenants without an organization: 0", "0 mirrored issuers",
+			"0 legacy platform issuers", "0 identities in several tenants", "0 federated members", "0 users to split",
+		} {
+			if !strings.Contains("\n"+out, "\n"+line+"\n") {
+				tb.Errorf("upgrade status of the previous release has no line %q:\n%s", line, out)
+			}
+		}
+	})
+}
+
+// Complete is the last step of the guide: "pandokos upgrade complete" with the new binary.
+func (p *Procedure) Complete(tb testing.TB) {
+	tb.Helper()
+	p.step("complete", func() {
+		if code, out, errs := p.New.WithCanaries(p.Canaries).Run(tb, p.Env, "upgrade", "complete"); code != 0 {
+			tb.Fatalf("upgrade complete exited %d\nstdout: %s\nstderr: %s", code, out, errs)
 		}
 	})
 }
