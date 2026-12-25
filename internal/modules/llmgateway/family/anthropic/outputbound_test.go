@@ -50,7 +50,7 @@ func TestOutputBound(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			body := []byte(c.in)
 			orig := append([]byte(nil), body...)
-			r, err := anthropic.Adapter().ParseRequest(operation(t, c.op), body)
+			r, err := anthropic.Adapter().ParseRequest(operation(t, c.op), body, nil)
 			if err != nil {
 				t.Fatalf("%s: %v", c.in, err)
 			}
@@ -80,7 +80,7 @@ func FuzzOutputBound(f *testing.F) {
 	f.Fuzz(func(t *testing.T, in []byte, which uint8) {
 		ops := anthropic.Adapter().Operations()
 		orig := append([]byte(nil), in...)
-		r, err := anthropic.Adapter().ParseRequest(ops[int(which)%len(ops)], in)
+		r, err := anthropic.Adapter().ParseRequest(ops[int(which)%len(ops)], in, nil)
 		if err != nil {
 			return
 		}

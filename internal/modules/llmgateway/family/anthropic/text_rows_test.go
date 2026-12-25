@@ -77,3 +77,13 @@ func TestEveryTextRowIsDecided(t *testing.T) {
 		}
 	}
 }
+
+// The request is refused before the table is read; the rows that say other models may answer are the second line.
+func TestTableSaysOtherModels(t *testing.T) {
+	for _, member := range []string{`"fallbacks":[{"model":"n"}]`} {
+		read, err := requestTables[OperationMessages].Read([]byte(`{"model":"m",` + member + `}`))
+		if err != nil || !read.Fallbacks {
+			t.Errorf("%s: other models %v (%v)", member, read.Fallbacks, err)
+		}
+	}
+}

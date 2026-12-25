@@ -21,6 +21,8 @@ const (
 	memberMaxTokens           = "max_tokens"
 	memberN                   = "n"
 	memberIncludeUsage        = "include_usage"
+	memberModels              = "models"
+	memberFallbacks           = "fallbacks"
 )
 
 // ReadMembers is the set of top-level members of a request body that this family reads.
@@ -28,6 +30,10 @@ var ReadMembers = []string{
 	memberModel, memberStream, memberStreamOptions, memberBackground,
 	memberMaxOutputTokens, memberMaxCompletionTokens, memberMaxTokens, memberN,
 }
+
+// OtherModelMembers is the closed list of the top-level members of a request body that let another model than
+// "model" answer. A request that sets one is refused.
+var OtherModelMembers = []string{memberModels, memberFallbacks}
 
 // ReadStreamOptions is the set of members of the object stream_options that this family reads.
 var ReadStreamOptions = []string{memberIncludeUsage}
@@ -123,7 +129,7 @@ type Request struct {
 
 // Parse reads a chat completions request body. Every error wraps family.ErrInvalidRequest and
 // carries a reason (family.InvalidReason): not_object, member_case, model_missing,
-// model_duplicate or model_not_string. The body is not modified and is kept by the Request.
+// model_duplicate, model_not_string or other_model. The body is not modified and is kept by the Request.
 func Parse(body []byte) (*Request, error) { return ParseOperation(OperationChatCompletions, body) }
 
 // ParseOperation reads the request body of an operation of the family. Every error wraps
@@ -142,6 +148,9 @@ func ParseOperation(operation string, body []byte) (*Request, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := otherModel(body, members); err != nil {
+		return nil, err
+	}
 	var e *edit
 	var stream bool
 	switch operation {
@@ -154,6 +163,19 @@ func ParseOperation(operation string, body []byte) (*Request, error) {
 		_, stream = usageEdit(body, members, closeIdx)
 	}
 	return &Request{operation: operation, body: body, model: model, stream: stream, modelV: mm, usage: e, bound: outputBoundOf(operation, body, members)}, nil
+}
+
+// otherModel refuses a body that names another model: every occurrence of a member of OtherModelMembers whose
+// value is not null.
+func otherModel(body []byte, members []family.Member) error {
+	for _, name := range OtherModelMembers {
+		for _, m := range family.MembersNamed(members, name) {
+			if !family.IsNull(body, m) {
+				return family.OtherModel(name)
+			}
+		}
+	}
+	return nil
 }
 
 // maxBoundDigits is the longest integer read as an output limit; maxChoices the largest n.

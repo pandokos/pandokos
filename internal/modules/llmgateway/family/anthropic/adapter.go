@@ -41,8 +41,8 @@ func (adapter) AllowResponseHeader(canonicalName string) bool {
 	return AllowResponseHeader(canonicalName)
 }
 
-func (adapter) ParseRequest(op family.Operation, body []byte) (family.Request, error) {
-	r, err := ParseOperation(op.Name, body)
+func (adapter) ParseRequest(op family.Operation, body []byte, h http.Header) (family.Request, error) {
+	r, err := parseOperation(op.Name, body, definesToolsInline(h))
 	if err != nil {
 		return nil, err
 	}

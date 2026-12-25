@@ -362,10 +362,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	st.bodyRead, st.requestBytes = true, len(body)
 
 	// Step 6: the model and the stream flag, nothing else.
-	parsed, err := st.adapter.ParseRequest(st.op, body)
+	parsed, err := st.adapter.ParseRequest(st.op, body, r.Header)
 	if err != nil {
 		st.invalidReason = family.InvalidReason(err)
-		h.fail(st, family.CodeInvalidRequest)
+		// The message names the member the refusal is about, when it is about one.
+		st.adapter.WriteRefusal(st.sw, family.CodeInvalidRequest, family.InvalidMember(err))
+		st.errCode = family.CodeInvalidRequest
 		return
 	}
 

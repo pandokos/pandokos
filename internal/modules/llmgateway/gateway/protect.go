@@ -112,7 +112,7 @@ func (h *Handler) protect(st *reqState, r *http.Request, parsed family.Request) 
 		if err != nil {
 			break
 		}
-		next, err := st.adapter.ParseRequest(st.op, protected)
+		next, err := st.adapter.ParseRequest(st.op, protected, r.Header)
 		if err != nil {
 			break
 		}

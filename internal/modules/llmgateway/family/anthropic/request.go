@@ -10,10 +10,22 @@ const (
 	memberModel     = "model"
 	memberMaxTokens = "max_tokens"
 	memberStream    = "stream"
+
+	memberFallbacks = "fallbacks"
+	memberTools     = "tools"
 )
 
 // ReadMembers is the set of top-level members of a request body that this family reads.
 var ReadMembers = []string{memberModel, memberMaxTokens, memberStream}
+
+// OtherModelMembers is the closed list of the top-level members that let another model answer.
+var OtherModelMembers = []string{memberFallbacks}
+
+// How a refusal names a model of a tool definition: in "tools", and inside the conversation.
+const (
+	ToolModel       = memberTools + "[]." + memberModel
+	InlineToolModel = "messages[].content[].tool.definition." + memberModel
+)
 
 // Request is a Messages API request body that was read.
 type Request struct {
@@ -27,9 +39,15 @@ type Request struct {
 
 // ParseOperation reads the request body of an operation of the family. Every error wraps
 // family.ErrInvalidRequest and carries a reason (family.InvalidReason): not_object, member_case,
-// model_missing, model_duplicate or model_not_string. The body is not modified and is kept by the
+// model_missing, model_duplicate, model_not_string or other_model. The body is not modified and is kept by the
 // Request. Token counting never streams.
 func ParseOperation(operation string, body []byte) (*Request, error) {
+	return parseOperation(operation, body, false)
+}
+
+// parseOperation is ParseOperation for a request whose caller may or may not have switched on tools that are
+// defined inside the conversation: only then is the conversation looked at.
+func parseOperation(operation string, body []byte, inline bool) (*Request, error) {
 	members, _, err := family.ScanObject(body)
 	if err != nil {
 		return nil, family.Invalid("not_object")
@@ -39,6 +57,9 @@ func ParseOperation(operation string, body []byte) (*Request, error) {
 	}
 	model, mm, err := family.ParseModel(body, members)
 	if err != nil {
+		return nil, err
+	}
+	if err := otherModel(body, members, inline); err != nil {
 		return nil, err
 	}
 	var stream bool
