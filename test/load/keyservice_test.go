@@ -51,6 +51,10 @@ func farKeyService(t *testing.T, x *experiment) {
 			service.Delay(delay)
 			w.restart(t)
 			w.awaitStatus(t, w.through(), warm.key)
+			// A job of the worker unwraps data keys after a start, to move them. Its requests are not those of the calls.
+			for before := -1; before != service.Count(transittest.OpUnwrap); time.Sleep(2 * time.Second) {
+				before = service.Count(transittest.OpUnwrap)
+			}
 			c = seededCallers(chat("ready", false), tenants, w.through())
 		}
 		phase := func(name string, callers []drive.Caller, parallel int) {

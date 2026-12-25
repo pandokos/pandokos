@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -128,6 +130,10 @@ func driveRun(ctx context.Context, args []string, out io.Writer) error {
 	plateau := f.Duration("plateau", time.Minute, "time they are measured (streams)")
 	timeout := f.Duration("timeout", 0, "of a call, or of a stream beyond ramp and plateau")
 	eventDelay := f.String("event-delay", "", "true or false: measure the delay of an event, which needs the mock on this host (default: when every caller's address is of this host)")
+	trusted := f.String("tls-ca", "", "file of the authority of the callers' servers (calls)")
+	clientCert := f.String("tls-cert", "", "file of the client certificate to present (calls)")
+	clientKey := f.String("tls-key", "", "file of its private key (calls)")
+	newConnections := f.Bool("new-connections", false, "a connection and a handshake for every call (calls, with -tls-ca)")
 	processes, config, versions, expected := pairs{}, pairs{}, pairs{}, []string{}
 	f.Var(processes, "pid", "name=pid of a process of this host to watch (repeatable)")
 	f.Var(config, "config", "name=value of the configuration that is not the default (repeatable)")
@@ -164,6 +170,14 @@ func driveRun(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 	}
+	var client *http.Client
+	if *trusted != "" {
+		tlsConfig, err := clientTLS(*trusted, *clientCert, *clientKey)
+		if err != nil {
+			return err
+		}
+		client = drive.NewTLSClient(int(*rate)*2, tlsConfig, *newConnections)
+	}
 	force := os.Getenv("FORCE") == "1"
 	load, err := report.Load()
 	if err != nil {
@@ -183,7 +197,7 @@ func driveRun(ctx context.Context, args []string, out io.Writer) error {
 	stop := report.Watch(watched)
 	switch mode {
 	case "calls":
-		res, err := drive.Calls(ctx, drive.CallsOptions{Callers: callers, Rate: *rate, Duration: *duration, Warmup: *warmup, Seed: *seed, Timeout: *timeout})
+		res, err := drive.Calls(ctx, drive.CallsOptions{Callers: callers, Rate: *rate, Duration: *duration, Warmup: *warmup, Seed: *seed, Timeout: *timeout, Client: client})
 		r.Processes, r.Load = stop()
 		if *busy >= 0 {
 			r.Load.BusyBefore = busy
@@ -280,4 +294,24 @@ func printReports(files []string, out io.Writer) error {
 		return errFailures
 	}
 	return nil
+}
+
+// clientTLS trusts the authority of ca and presents the certificate of cert and key, when they are given.
+func clientTLS(ca, cert, key string) (*tls.Config, error) {
+	pem, err := os.ReadFile(ca) //nolint:gosec // a file the operator of the tool names
+	if err != nil {
+		return nil, err
+	}
+	config := &tls.Config{RootCAs: x509.NewCertPool(), MinVersion: tls.VersionTLS12}
+	if !config.RootCAs.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf("-tls-ca %s: no certificate", ca)
+	}
+	if cert != "" {
+		pair, err := tls.LoadX509KeyPair(cert, key)
+		if err != nil {
+			return nil, err
+		}
+		config.Certificates = []tls.Certificate{pair}
+	}
+	return config, nil
 }
