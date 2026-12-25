@@ -43,12 +43,15 @@ var (
 //   - The commit travels with the statement: an error that fn returns after the statement does not undo it. A write
 //     that depends on what it returned needs WithTenant.
 //   - An error for which IsUnavailable is true says that the answer was lost, whatever the statement: a write may be
-//     committed. An error with an SQLSTATE of another class still says that nothing was written.
+//     committed. An error with an SQLSTATE of another class still says that nothing was written. Any other error may
+//     come after the commit: when the row that a write returns cannot be scanned, the caller gets an error with no
+//     SQLSTATE, for which IsUnavailable is false, and the row is there.
 //
 // What fn read holds only when the function returns nil or ErrNoRows: the end of the transaction is read after the rows.
 //
 // Under the support action of an organization (WithSupportAction) the work is the transaction of WithTenant, of
-// several round trips, with the same limit of one statement.
+// several round trips, with the same limit of one statement. There a second statement, or an error that fn returns,
+// rolls the first one back; without an action the first one is committed already.
 func (db *DB) TenantStatement(ctx context.Context, id tenant.ID, fn func(ctx context.Context, q Statement) error) error {
 	if id.IsZero() {
 		return ErrNoTenant

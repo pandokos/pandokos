@@ -920,3 +920,45 @@ func TestStatementChecksBeforeSending(t *testing.T) {
 		}
 	})
 }
+
+// TestStatementRowNotScanned: a write whose returned row does not fit where the caller scans it is committed, and the
+// caller has an error of its own kind: with no SQLSTATE, and not of a database out of reach.
+func TestStatementRowNotScanned(t *testing.T) {
+	t.Parallel()
+	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
+		a, _ := seed(t, d)
+		db := openSized(t, d, store.RoleAdmin, 1)
+		const insert = insertAccount + " RETURNING name"
+		for name, fn := range map[string]func(context.Context, store.Statement) error{
+			"one-row": func(c context.Context, q store.Statement) error {
+				var n int
+				return q.QueryRow(c, insert, a.String(), "one-row").Scan(&n)
+			},
+			"rows": func(c context.Context, q store.Statement) error {
+				rows, err := q.Query(c, insert, a.String(), "rows")
+				if err != nil {
+					return err
+				}
+				defer rows.Close()
+				for rows.Next() {
+					var n int
+					if err := rows.Scan(&n); err != nil {
+						return err
+					}
+				}
+				return rows.Err()
+			},
+		} {
+			err := db.TenantStatement(ctx(t), a, fn)
+			if err == nil || sqlstate(err) != "" || store.IsUnavailable(err) || errors.Is(err, store.ErrNoRows) {
+				t.Errorf("%s: %v, want an error of the scan", name, err)
+			}
+			if got := accountTenant(t, d.Super(t), name); got != a.String() {
+				t.Errorf("%s: the row is of %q, want it committed in its tenant", name, got)
+			}
+			if err := db.UnscopedStatement(ctx(t), func(c context.Context, q store.Statement) error { return seen(c, q, "") }); err != nil {
+				t.Errorf("after %s: %v", name, err)
+			}
+		}
+	})
+}
