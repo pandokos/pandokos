@@ -15,15 +15,18 @@ import (
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// counting counts the inserts that have begun and not ended.
+// counting counts the inserts that have begun and not ended, and keeps the highest count.
 type counting struct {
 	inner sink
 	now   atomic.Int32
+	peak  atomic.Int32
 }
 
 func (c *counting) insert(ctx context.Context, t tenant.ID, recs []usage.Record) error {
-	c.now.Add(1)
+	n := c.now.Add(1)
 	defer c.now.Add(-1)
+	for p := c.peak.Load(); n > p && !c.peak.CompareAndSwap(p, n); p = c.peak.Load() {
+	}
 	return c.inner.insert(ctx, t, recs)
 }
 
@@ -63,11 +66,7 @@ func TestWriterLeavesConnectionsToReaders(t *testing.T) {
 				defer cancel()
 				w.Close(cctx)
 			})
-			testutil.Eventually(t, 4*time.Second, "a write to begin", func() bool { return s.now.Load() > 0 })
-			time.Sleep(300 * time.Millisecond) // the others begin at once
-			if n := int(s.now.Load()); n != c.atOnce {
-				t.Errorf("%d tenants are written at once, want %d", n, c.atOnce)
-			}
+			testutil.Eventually(t, 4*time.Second, fmt.Sprintf("%d writes to begin", c.atOnce), func() bool { return int(s.now.Load()) >= c.atOnce })
 			if c.pool >= 2 {
 				rctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 				defer cancel()
@@ -82,6 +81,9 @@ func TestWriterLeavesConnectionsToReaders(t *testing.T) {
 				t.Fatal(err)
 			}
 			testutil.Eventually(t, 20*time.Second, "every record is written", func() bool { return w.Stats().Written == tenants })
+			if n := int(s.peak.Load()); n != c.atOnce {
+				t.Errorf("%d tenants were written at once, want %d", n, c.atOnce)
+			}
 		})
 	}
 }
