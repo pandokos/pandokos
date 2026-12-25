@@ -240,8 +240,8 @@ func (s *server) checkSigninProvider(b adminapi.OrganizationSigninProviderPut) (
 	return b, rules, nil
 }
 
-// checkSigninIssuer refuses an issuer that is not an https address with a host, and one whose host is, by its name, an
-// address of a private or forbidden range or the local machine, unless the installation lists it. Where a name resolves
+// checkSigninIssuer refuses an issuer that is not an https address with a host, one whose host is a forbidden address,
+// and one whose host is, by its name, a private address or the local machine, unless the installation lists it. Where a name resolves
 // is checked at sign-in, by the egress.
 func (s *server) checkSigninIssuer(raw string) error {
 	bad := Invalid("issuer", "must be an https URL with a host, without user information, query or fragment, and not on a private address")
@@ -250,10 +250,15 @@ func (s *server) checkSigninIssuer(raw string) error {
 		return bad
 	}
 	host := strings.ToLower(u.Hostname())
+	a, notLiteral := netip.ParseAddr(host)
+	// The list of private hosts opens private addresses, never a forbidden one.
+	if notLiteral == nil && egress.Classify(a) == egress.AddrForbidden {
+		return bad
+	}
 	if slices.ContainsFunc(s.orgOIDC.PrivateHosts, func(h string) bool { return strings.EqualFold(h, host) }) {
 		return nil
 	}
-	if a, err := netip.ParseAddr(host); err == nil {
+	if notLiteral == nil {
 		if egress.Classify(a) != egress.AddrPublic {
 			return bad
 		}

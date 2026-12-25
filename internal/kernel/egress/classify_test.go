@@ -53,6 +53,9 @@ func TestClassify(t *testing.T) {
 		{"fd00:ec2::23/128", "fd00:ec2::23", egress.AddrForbidden},
 		{"fd20:ce::254/128", "fd20:ce::254", egress.AddrForbidden},
 		{"fe80::a9fe:a9fe/128", "fe80::a9fe:a9fe", egress.AddrForbidden},
+		{"168.63.129.16/32", "168.63.129.16", egress.AddrForbidden},
+		{"169.254.0.0/16", "169.254.1.1", egress.AddrForbidden},
+		{"fe80::/10", "fe80::1234", egress.AddrForbidden},
 		// private
 		{"127.0.0.0/8", "127.1.2.3", egress.AddrPrivate},
 		{"::1/128", "::1", egress.AddrPrivate},
@@ -60,8 +63,6 @@ func TestClassify(t *testing.T) {
 		{"172.16.0.0/12", "172.20.1.1", egress.AddrPrivate},
 		{"192.168.0.0/16", "192.168.1.1", egress.AddrPrivate},
 		{"100.64.0.0/10", "100.64.0.1", egress.AddrPrivate},
-		{"169.254.0.0/16", "169.254.1.1", egress.AddrPrivate},
-		{"fe80::/10", "fe80::1234", egress.AddrPrivate},
 		{"fc00::/7", "fd12:3456:789a::1", egress.AddrPrivate},
 		{"fec0::/10", "fec0::1", egress.AddrPrivate},
 		{"192.0.0.0/24", "192.0.0.8", egress.AddrPrivate},
@@ -71,7 +72,15 @@ func TestClassify(t *testing.T) {
 		{"203.0.113.0/24", "203.0.113.77", egress.AddrPrivate},
 		{"2001:db8::/32", "2001:db8:1::1", egress.AddrPrivate},
 		{"2001::/32", "2001:0:4136:e378:8000:63bf:3fff:fdd2", egress.AddrPrivate},
-		{"64:ff9b:1::/48", "64:ff9b:1::1234", egress.AddrPrivate},
+	}
+	// The NAT64 prefix for local use is private, but not its last address: that one holds 255.255.255.255.
+	for addr, want := range map[string]egress.AddrClass{
+		"64:ff9b:1::": egress.AddrPrivate, "64:ff9b:1::1234": egress.AddrPrivate,
+		"64:ff9b:1:ffff:ffff:ffff:ffff:ffff": egress.AddrForbidden,
+	} {
+		if got := egress.Classify(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("%s: %s, want %s", addr, className(got), className(want))
+		}
 	}
 	// Prefixes that contain a forbidden entry have first and last addresses that are not that entry.
 	for _, r := range ranges {
@@ -125,7 +134,7 @@ func TestClassify(t *testing.T) {
 		{"2002:7f00:1::1", egress.AddrPrivate, "6to4 of loopback"},
 		{"2002:c0a8:101::1", egress.AddrPrivate, "6to4 of 192.168.1.1"},
 		{"2002:a9fe:a9fe::1", egress.AddrForbidden, "6to4 of the metadata address"},
-		{"fe80::1%eth0", egress.AddrPrivate, "link-local with a zone"},
+		{"fe80::1%eth0", egress.AddrForbidden, "link-local with a zone"},
 		{"::1%lo", egress.AddrPrivate, "loopback with a zone"},
 		{"2001:4860:4860::8888%eth0", egress.AddrPublic, "public with a zone"},
 		{"fd00:ec2::254%eth0", egress.AddrForbidden, "metadata with a zone"},
@@ -168,6 +177,7 @@ var metadataAddresses = []struct{ addr, service string }{
 	{"fd00:ec2::23", "the Amazon EKS Pod Identity agent over IPv6"},
 	{"fd20:ce::254", "the Google Cloud metadata server over IPv6"},
 	{"fe80::a9fe:a9fe", "the OpenStack metadata service over IPv6"},
+	{"168.63.129.16", "the platform address of Microsoft Azure (WireServer)"},
 }
 
 // TestClassifyMetadata is T-1099: every instance-metadata address of the table, the ones added by
@@ -212,10 +222,10 @@ func TestClassifyMetadata(t *testing.T) {
 	}
 	t.Run("the neighbours of the single addresses keep their class", func(t *testing.T) {
 		for addr, want := range map[string]egress.AddrClass{
-			"169.254.170.22": egress.AddrPrivate, "169.254.170.24": egress.AddrPrivate, "169.254.170.3": egress.AddrPrivate,
+			"169.254.170.22": egress.AddrForbidden, "169.254.170.24": egress.AddrForbidden, "169.254.170.3": egress.AddrForbidden,
 			"fd00:ec2::22": egress.AddrPrivate, "fd00:ec2::24": egress.AddrPrivate,
 			"fd20:ce::253": egress.AddrPrivate, "fd20:ce::255": egress.AddrPrivate,
-			"fe80::a9fe:a9fd": egress.AddrPrivate, "fe80::a9fe:a9ff": egress.AddrPrivate, "fe80::1": egress.AddrPrivate,
+			"fe80::a9fe:a9fd": egress.AddrForbidden, "fe80::a9fe:a9ff": egress.AddrForbidden, "fe80::1": egress.AddrForbidden,
 		} {
 			if got := egress.Classify(netip.MustParseAddr(addr)); got != want {
 				t.Errorf("%s: %s, want %s", addr, className(got), className(want))
