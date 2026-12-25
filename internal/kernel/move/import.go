@@ -277,7 +277,7 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 	if len(rep.Dropped) == 0 {
 		rep.Dropped = nil
 	}
-	if err := writeReceipt(o.BundleDir, &Receipt{ManifestSHA256: sum, Destination: ReceiptCell{CellName: o.CellName, PandokosVersion: o.Version},
+	if err := writeReceipt(o.BundleDir, &Receipt{ManifestSHA256: sum, Destination: ReceiptCell{CellName: o.CellName, PandokosVersion: o.Version, TransitKey: receiptTransitKey(o.Config, org)},
 		ImportedAt: time.Now().UTC().Truncate(time.Second), Rows: counts.byTable, AuditHead: rep.AuditHead, Dropped: rep.Dropped}); err != nil {
 		return rep, fmt.Errorf("the organization was imported, but the receipt was not written (run organization-move verify with this bundle before the organization is resumed: it writes the receipt again): %w", err)
 	}

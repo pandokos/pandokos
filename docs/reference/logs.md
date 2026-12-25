@@ -767,6 +767,13 @@ Fields: `kek_version`, `rewrapped`
 
 A replaced key-encryption key version wraps no data key any more and was retired; `rewrapped` counts the keys this process re-wrapped for it. Its key file may now be removed from `vault.kek.local.unwrap_key_files` once no backup that holds credentials sealed under it is to be restored.
 
+### `organization transit key adopted`
+
+Level: warn
+Fields: none
+
+The first key wrapped for an organization here found its transit key already in the key service, so another installation may hold the same one (the platform's log has the row `organization_kek.transit_adopt`, with the organization). It can also follow a first wrap that made the key and then failed. See [the key service guide](../operations/external-key.md#13-a-transit-key-for-each-organization). The line names neither the organization nor the key.
+
 ### `organization transit key not destroyed`
 
 Level: warn

@@ -25,7 +25,8 @@ import (
 // tenant and then the organization's, table by table in the reverse of the inventories' order, each by a constant
 // statement; counts every table that has a tenant_id or an organization_id column, which must be zero or the
 // transaction rolls back; and, with the triggers on again, writes organization.move_out in the platform's log. The
-// organization's key in the key service is destroyed after the commit when the operator asked for it.
+// organization's key in the key service is destroyed after the commit when the operator asked for it, which is refused
+// unless the receipt says that the destination names the key otherwise.
 func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	m, sum, err := ReadManifest(o.BundleDir)
 	if err != nil {
@@ -108,6 +109,16 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 		return nil, fmt.Errorf("cannot read the organization's key: %w", err)
 	case o.DestroyTransitKey && (keys == nil || keys.orgKeys == nil):
 		reasons = append(reasons, "--destroy-transit-key was asked and the configuration of the source cannot reach the organization's key in the key service (give --config with organization_keys on)")
+	}
+	// A destination that names the key as the source does may have taken it over: destroying it would lose the
+	// organization there.
+	if o.DestroyTransitKey {
+		switch d := receipt.Destination.TransitKey; {
+		case d == nil:
+			reasons = append(reasons, "the receipt does not say which key the destination uses: release without --destroy-transit-key")
+		case d.Name == keyName:
+			reasons = append(reasons, "the destination names the same key (same prefix): it is the destination's now. Release without --destroy-transit-key, and do not delete the key in the service")
+		}
 	}
 	if len(reasons) == 0 {
 		cmp, err := compareBundle(ctx, tx, o.BundleDir, m, org, compareMode{}, o.Parts)

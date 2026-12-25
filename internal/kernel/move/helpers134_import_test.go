@@ -53,7 +53,7 @@ func (o *orgSet) tenantIDs() []tenant.ID {
 func (c *cell) importOrganization(t *testing.T, dir string, pin tenant.Pin) (*move.ImportReport, error) {
 	t.Helper()
 	return move.Import(context.Background(), move.ImportOptions{Parts: moveParts(), Target: c.target("destination", pin),
-		BundleDir: dir, ManifestSHA256: manifestDigest(t, dir), Version: "test"})
+		BundleDir: dir, ManifestSHA256: manifestDigest(t, dir), Version: "test", Config: c.config(t)})
 }
 
 // rowsOf counts the rows of the organization and of its tenants in the cell: the organization, its link rows, its
