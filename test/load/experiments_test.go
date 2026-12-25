@@ -23,6 +23,7 @@ var experiments = []struct {
 	{"organization", organizationLevel},
 	{"brokered-call", brokeredCall},
 	{"protected-call", protectedCall},
+	{"many-tenants", manyTenants},
 }
 
 var reportsMu sync.Mutex
