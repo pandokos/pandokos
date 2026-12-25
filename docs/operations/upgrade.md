@@ -100,7 +100,8 @@ v1.0.0 upgrades from **v0.7** only, and only when `pandokos upgrade complete` of
    lines `tenants without an organization`, `mirrored issuers`, `legacy platform issuers`, `identities in several
    tenants`, `federated members` and `users to split`. Resolve what is not 0 with the table below. A local user still to
    split is converted by v0.7, or by `migrate` itself; a split makes one account for each organization, so tell the
-   person.
+   person. `migrate` also converts what v0.7 could convert and has not yet, such as a platform issuer that lists the
+   tenants of one organization and has no platform mapping, and writes the same audit events.
 2. **Change the configuration.** Remove the `tenant:` targets of `auth.oidc.group_mappings`, and replace the pin of a
    cell to a tenant by `tenancy.pinned_organization` (v0.7 takes it already). v1.0.0 does not start with either of the
    old settings.
@@ -111,7 +112,7 @@ v1.0.0 upgrades from **v0.7** only, and only when `pandokos upgrade complete` of
 changes nothing**: the schema stays at 44 and v0.7 runs on it as before. The message is
 
 ```
-this installation is not ready for v1.0.0: N item(s) of v0.4 are left
+error: migration 0045_removal_of_v04_identity: ERROR: this installation is not ready for v1.0.0: N item(s) of v0.4 are left (SQLSTATE 55000)
 ```
 
 then one line for each item, indented by two spaces, then

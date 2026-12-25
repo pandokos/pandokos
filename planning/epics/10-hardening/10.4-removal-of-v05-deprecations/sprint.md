@@ -3,7 +3,7 @@ id: SPRINT-10.4
 title: Removal of what v0.5 deprecated
 epic: EPIC-10
 release: v1.0
-status: in-progress
+status: done
 design: draft 2026-12-25
 ---
 
@@ -1020,12 +1020,12 @@ Two binaries (v0.7.0 and this tree), two databases, the upgrade guide followed s
   46. The same key and the same token were served; the audit chains verified with the heads kept before.
 - A platform issuer listing tenants of two organizations: `migrate` exited 1 with three items, and `migrate status`
   of v0.7 still said 44.
-- The guide and the program differ in two places, neither changed here:
+- The guide and the program differed in two places; the guide was corrected afterwards:
   - the message is printed as `error: migration 0045_removal_of_v04_identity: ERROR: this installation is not
-    ready for v1.0.0: N item(s) of v0.4 are left (SQLSTATE 55000)`; the guide shows only the middle part;
+    ready for v1.0.0: N item(s) of v0.4 are left (SQLSTATE 55000)`; the guide showed only the middle part;
   - a platform issuer that lists one tenant and has no platform mapping is not refused: `upgrade status` counts it
-    as `1 legacy platform issuers`, and `migrate` converts it and succeeds (D-4). The guide says to resolve what
-    is not 0 first, and does not say that `migrate` converts this one itself.
+    as `1 legacy platform issuers`, and `migrate` converts it and succeeds (D-4). The guide said to resolve what
+    is not 0 first, and did not say that `migrate` converts this one itself.
 
 ### 16.3 What was not run, and where it runs
 
