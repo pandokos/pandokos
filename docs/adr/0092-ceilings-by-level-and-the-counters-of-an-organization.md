@@ -175,3 +175,4 @@ Three constraints shape the answer:
 
 - 2026-12-16: proposed with sprint 13.3.
 - 2026-12-18: accepted by the maintainer after review, for release v0.5.0.
+- 2026-12-25: amended by sprint 10.4 ([ADR 0108](0108-the-removal-of-what-v0-5-deprecated.md)): the old table of platform ceilings and the state of the conversion are dropped by migration `0046`.

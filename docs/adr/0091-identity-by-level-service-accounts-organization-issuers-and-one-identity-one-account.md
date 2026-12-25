@@ -191,3 +191,4 @@ organization's own provider, with identities per organization.
 - 2026-12-14: proposed with sprint 13.2.
 - 2026-12-17: amended by sprint 13.4: federated platform users are adopted by their organization or stay legacy; the people of an organization may be federated ([ADR 0096](0096-the-sign-in-provider-of-an-organization.md)).
 - 2026-12-18: accepted by the maintainer after review, for release v0.5.0.
+- 2026-12-25: amended by sprint 10.4 ([ADR 0108](0108-the-removal-of-what-v0-5-deprecated.md)): the legacy halves of identity by level are removed (the mirrors, the platform issuers that list tenants, `PlatformKey.role`, the conversions).

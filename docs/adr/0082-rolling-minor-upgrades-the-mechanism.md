@@ -112,3 +112,4 @@ minor" cannot be computed. Only one release (v0.3) exists and it has none of thi
   the new check keeps the bound of 16 names and holds no list. A binary of the earlier schema writes only names it
   knows, which have the form of a type; its administration refuses to update a destination that already names a type
   it does not know.
+- 2026-12-25: amended by sprint 10.4 ([ADR 0108](0108-the-removal-of-what-v0-5-deprecated.md)): migrations `0045` and `0046` are the removals that the rule of rolling minors left for a migration that does not roll; each declares its own version.

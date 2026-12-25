@@ -113,6 +113,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0105](0105-protection-inside-the-gateway-and-the-restoring-of-answers.md) | Protection inside the gateway and the restoring of answers | accepted |
 | [0106](0106-the-text-of-protected-calls-over-otlp.md) | The text of protected calls over OTLP | accepted |
 | [0107](0107-the-canary-of-personal-values-and-the-vault-in-the-export.md) | The canary of personal values, and the vault in the export | accepted |
+| [0108](0108-the-removal-of-what-v0-5-deprecated.md) | The removal of what v0.5 deprecated: the first migration that does not roll and its check | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 
