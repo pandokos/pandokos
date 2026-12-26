@@ -27,8 +27,10 @@ import (
 const (
 	claimDestinations = 10_000
 	claimRuns         = 20
-	// claimSize is what the relay claims in one pass with its default of four workers.
-	claimSize     = 16
+	// tenantDestinations is how many destinations a tenant may have.
+	tenantDestinations = 8
+	// claimSize is what the relay asks for when the four slots of its default are free.
+	claimSize     = 4
 	relayTenants  = 50
 	relayRate     = 20 // events a second for each tenant
 	relayDuration = 3 * time.Minute
@@ -42,8 +44,8 @@ func eventRelay(t *testing.T, x *experiment) {
 	for _, part := range []struct {
 		name string
 		run  func(context.Context, *testing.T, *experiment)
-	}{{"claim", relayClaim}, {"all-receivers-fast", relayDelivery(false)}, {"slow-receiver", relayDelivery(true)},
-		{"retention", relayRetention}} {
+	}{{"claim", relayClaim(1)}, {"claim-several-destinations", relayClaim(tenantDestinations)},
+		{"all-receivers-fast", relayDelivery(false)}, {"slow-receiver", relayDelivery(true)}, {"retention", relayRetention}} {
 		if ctx.Err() != nil {
 			t.Logf("%s was not run: the limit of the experiment passed", part.name)
 			continue
@@ -54,41 +56,57 @@ func eventRelay(t *testing.T, x *experiment) {
 
 var errRollback = errors.New("rolled back")
 
-// relayClaim times the claim of the product over one destination for each of many tenants, all due and none due. Each
-// claim is rolled back, so that the next one finds the same destinations.
-func relayClaim(ctx context.Context, t *testing.T, x *experiment) {
+// claimStates are the states that a claim is timed in, one after the other: what each changes in the one before.
+var claimStates = []struct{ name, change string }{
+	{"all due", ""},
+	{"none due", "UPDATE pandokos.event_destination SET next_attempt_at = now() + interval '1 hour'"},
+	// The state of most destinations at most times: due, with every event received.
+	{"nothing new", "UPDATE pandokos.event_destination SET next_attempt_at = now(), cursor_seq = 1"},
+	// Ten tenants have an event for one destination, and those were claimed last: the walk comes to them after the others.
+	{"few due", `WITH d AS (UPDATE pandokos.event_destination SET cursor_seq = 0
+			WHERE id IN (SELECT md5('destination-' || g || '-1')::uuid FROM generate_series(1, 10) g) RETURNING id)
+		UPDATE pandokos.event_destination_directory SET claimed_at = now() WHERE destination_id IN (SELECT id FROM d)`},
+}
+
+// relayClaim times the claim of the product over many destinations, perTenant for each tenant. Each claim is rolled
+// back, so that the next one finds the same destinations.
+func relayClaim(perTenant int) func(context.Context, *testing.T, *experiment) {
+	return func(ctx context.Context, t *testing.T, x *experiment) { claimDestinationsOf(ctx, t, x, perTenant) }
+}
+
+func claimDestinationsOf(ctx context.Context, t *testing.T, x *experiment, perTenant int) {
+	t.Helper()
 	n := claimDestinations
 	if x.short {
 		n /= 10
 	}
+	tenants := n / perTenant
 	w := x.world(t, worldOptions{})
 	template := w.plainTenants(t, "claim-template", 1)[0]
 	w.proc.Stop(t)
 	w.proc = nil
 	conn := w.db.Super(t)
-	size := fmt.Sprintf("%d destinations of %d tenants", n, n)
-	rec := x.record(t, "claim, all due", size, nil)
 	triggersOff(ctx, t, conn)
-	err := x.seed(ctx, t, conn, "claim_tenants.sql", n, 1000, []any{template.id})
+	err := x.seed(ctx, t, conn, "claim_tenants.sql", tenants, 1000, []any{template.id})
 	if err == nil {
-		err = x.seed(ctx, t, conn, "claim_streams.sql", n, 1000, nil)
+		err = x.seed(ctx, t, conn, "claim_streams.sql", tenants, 1000, nil)
 	}
 	if err == nil {
-		err = x.seed(ctx, t, conn, "claim_destinations.sql", n, 1000, nil)
-	}
-	if err == nil {
-		_, err = conn.Exec(ctx, "ANALYZE")
+		err = x.seed(ctx, t, conn, "claim_destinations.sql", tenants, 1000, nil, perTenant)
 	}
 	db := w.db.Open(t, store.RoleWorker)
-	if rec.check(ctx, t, "seed", eventsLimit, err) {
-		claims(ctx, t, rec, db)
-	}
-	rec.done(t)
-	rec = x.record(t, "claim, none due", size, nil)
-	defer rec.done(t)
-	_, err = conn.Exec(ctx, "UPDATE pandokos.event_destination SET next_attempt_at = now() + interval '1 hour'")
-	if rec.check(ctx, t, "seed", eventsLimit, err) {
-		claims(ctx, t, rec, db)
+	for _, state := range claimStates {
+		rec := x.record(t, "claim, "+state.name, fmt.Sprintf("%d destinations of %d tenants", tenants*perTenant, tenants), nil)
+		if err == nil && state.change != "" {
+			_, err = conn.Exec(ctx, state.change)
+		}
+		if err == nil {
+			_, err = conn.Exec(ctx, "VACUUM ANALYZE pandokos.event_destination, pandokos.event_destination_directory, pandokos.outbox_stream")
+		}
+		if rec.check(ctx, t, "seed", eventsLimit, err) {
+			claims(ctx, t, rec, db)
+		}
+		rec.done(t)
 	}
 }
 
