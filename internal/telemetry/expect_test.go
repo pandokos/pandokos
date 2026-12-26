@@ -137,6 +137,7 @@ var wantCatalogue = []want{
 	{"M108", "pandokos.pseudonymization.gateway.stream_errors", "C", "{stream}", nil, "pandokos_pseudonymization_gateway_stream_errors_total"},
 	{"M109", "pandokos.pseudonymization.export.calls", "C", "{request}", nil, "pandokos_pseudonymization_export_calls_total"},
 	{"M110", "pandokos.pseudonymization.export.dropped", "C", "{request}", []string{"pandokos.pseudonymization.export.reason"}, "pandokos_pseudonymization_export_dropped_total"},
+	{"M111", "pandokos.gateway.first_reads.refused", "OC", "{request}", nil, "pandokos_gateway_first_reads_refused_total"},
 }
 
 // wantByName indexes wantCatalogue.
@@ -232,6 +233,7 @@ func fullSources() telemetry.Sources {
 		Sessions:    func() (int64, bool) { return 17, true },
 		Hashes:      func() telemetry.HashStats { return telemetry.HashStats{Active: 2, Waiting: 6} },
 		Idempotency: func() int64 { return 8 },
+		FirstReads:  func() int64 { return 6 },
 		Admin: func() telemetry.AdminStats {
 			return telemetry.AdminStats{GrantsRefused: 4, SupportOpened: 6, SupportEnded: map[string]int64{"closed": 3, "ended": 2}}
 		},

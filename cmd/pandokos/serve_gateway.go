@@ -11,6 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/composition/protection"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/call"
@@ -36,7 +37,9 @@ type gatewayParts struct {
 	writer    *ledger.Writer
 	unlimited *resolver.UnlimitedAuditor
 	limits    *resolver.Limits
-	broker    *call.Resolver // nil while brokered calls are off
+	// gate gives a turn to the calls that read what is not cached: as many at once as the pool has connections.
+	gate   *lookup.Gate
+	broker *call.Resolver // nil while brokered calls are off
 	// brokerMeter is where token requests are measured, set once the metrics exist.
 	brokerMeter *telemetry.Metrics
 	// revoker sends the queued revocations of consents; nil while brokered calls are off.
@@ -49,8 +52,9 @@ type gatewayParts struct {
 // the writers. The limits themselves are built by finishGateway, once the counters exist.
 func (p *process) setupGateway() error {
 	cfg, logger, db := p.cfg, p.logger, p.gatewayDB
-	g := &gatewayParts{}
+	g := &gatewayParts{gate: lookup.NewGate(db.MaxConns())}
 	p.gw = g
+	p.sources.FirstReads = g.gate.Refused
 	var err error
 	opener, err := credentials.NewOpener(credentials.OpenerOptions{
 		DB: db, Keyring: p.keys, Logger: logger,
@@ -190,6 +194,7 @@ func (p *process) gatewayOptions(o *server.Options, m *telemetry.Metrics, tracer
 	o.Tracer = tracer
 	o.Limits = g.limits
 	o.Metrics = gatewayMetrics{m}
+	o.Gate = g.gate
 }
 
 // startGateway starts the jobs of the gateway role.

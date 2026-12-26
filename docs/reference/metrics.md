@@ -122,6 +122,7 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.pseudonymization.gateway.stream_errors` | M108 | C | `{stream}` | none | `pandokos_pseudonymization_gateway_stream_errors_total` | Each protected stream ended by the error event `restoration_failed` after it had begun. |
 | `pandokos.pseudonymization.export.calls` | M109 | C | `{request}` | none | `pandokos_pseudonymization_export_calls_total` | Each protected call whose text the export destination of its tenant took. |
 | `pandokos.pseudonymization.export.dropped` | M110 | C | `{request}` | `pandokos.pseudonymization.export.reason` | `pandokos_pseudonymization_export_dropped_total` | Each protected call whose text was to be exported and is lost: `full` (the queue was at a bound), `destination` (it did not take it, or had just failed), `settings` (the setting could not be read), `stopped` (the process stopped). |
+| `pandokos.gateway.first_reads.refused` | M111 | OC | `{request}` | none | `pandokos_gateway_first_reads_refused_total` | Read at collection: calls answered `503 unavailable` before they read what was not cached of their key or tenant, because more such calls arrived than the database serves, and calls whose time ended while they waited for their turn ([ADR 0110](../adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)). |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 

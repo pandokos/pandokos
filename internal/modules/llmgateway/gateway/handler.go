@@ -68,6 +68,7 @@ type Options struct {
 	Pseudonymizer          Pseudonymizer             // required: never absent by accident
 	Exporter               TextExporter              // optional: nil exports the text of no call
 	Now                    func() time.Time          // optional: the clock of the start of a request (default time.Now); a seam for tests
+	Gate                   *lookup.Gate              // optional: how many calls read at once what is not cached; nil bounds nothing
 }
 
 // Handler is the inference handler.
@@ -95,6 +96,7 @@ type Handler struct {
 	now         func() time.Time // Options.Now
 	protector   Pseudonymizer    // Options.Pseudonymizer
 	ended       func(*reqState)  // nil but in a test, which searches the state of a request for its texts
+	gate        *lookup.Gate     // Options.Gate
 }
 
 // New validates the options and returns a Handler.
@@ -170,6 +172,7 @@ func New(o Options) (*Handler, error) {
 		metrics:     o.Metrics,
 		defaultOut:  o.DefaultOutputTokens,
 		protector:   o.Pseudonymizer,
+		gate:        o.Gate,
 		exporter:    o.Exporter,
 	}
 	h.proxy = h.newProxy(&classTransport{public: o.Public, private: o.Private})
@@ -320,7 +323,10 @@ func providerName(s string) bool {
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// What is read before the call is admitted shares one bound, whatever the database does (lookup.Bound). It is a
 	// bound on those reads alone: the context carries no deadline.
-	r = r.WithContext(lookup.Start(r.Context()))
+	// A call that reads what is not cached of its key or tenant does so in its turn (lookup.Gate). It holds a place
+	// while it reads what admits it, and not while it waits for its caller, protects its texts or is answered.
+	ctx, leave := h.gate.Enter(lookup.Start(r.Context()))
+	r = r.WithContext(ctx)
 	st := &reqState{now: h.now, start: h.now(), id: NewRequestID(), callerCx: r.Context(), method: logMethod(r.Method), adapter: h.def, limitState: LimitStateNotEvaluated}
 	st.sw = &statusWriter{ResponseWriter: w, requestID: st.id}
 	st.scheme = "http"
@@ -328,7 +334,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		st.scheme = "https"
 	}
 	w.Header().Set(family.HeaderRequestID, st.id)
-	defer func() { h.finish(st, recover()) }()
+	defer func() {
+		p := recover()
+		leave()
+		h.finish(st, p)
+	}()
 
 	if !h.route(r, st) { // step 2
 		return
@@ -337,6 +347,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = r.WithContext(st.serverCx)
+	lookup.Pause(r.Context()) // the body comes at the pace of the caller
 
 	// Step 5: the body.
 	if r.ContentLength > h.maxBody {
@@ -411,6 +422,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st.credential, st.credentialID, st.pinned, st.opened, st.counted = cred.Secret, cred.ID, cred.Pinned, true, true
+
+	// The call has read what admits it. The protection, which works on the texts and asks the recognizer, and the
+	// answer of the provider hold no place.
+	leave()
 
 	// Step 8b: protection. From here on what was read of the body, which alone is forwarded, is of the
 	// protected one.

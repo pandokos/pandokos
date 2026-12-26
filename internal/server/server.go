@@ -26,6 +26,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/egress"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family/openai"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 )
@@ -41,6 +42,7 @@ type Options struct {
 	Credentials   gateway.Credentials     // required: opens the provider credential of a call
 	Pseudonymizer gateway.Pseudonymizer   // required: protects the personal data of a call
 	Exporter      gateway.TextExporter    // optional: nil exports the text of no call
+	Gate          *lookup.Gate            // optional: the turn of the calls that read what is not cached
 	Failures      gateway.FailureRecorder // optional: records authentication failures
 	Egress        *egress.Guard           // required: the only way out of the process
 	Recorder      gateway.Recorder        // required: receives the usage record of every admitted request
@@ -197,6 +199,7 @@ func (s *Server) newInference(o Options, errLog *log.Logger, base func(net.Liste
 		Metrics:                o.Metrics,
 		Pseudonymizer:          o.Pseudonymizer,
 		Exporter:               o.Exporter,
+		Gate:                   o.Gate,
 	})
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
