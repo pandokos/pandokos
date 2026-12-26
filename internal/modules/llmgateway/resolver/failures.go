@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/audit"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
@@ -93,7 +94,8 @@ func (a *FailureAuditor) Record(ctx context.Context, f gateway.AuthFailure) bool
 	if !a.allow(key) {
 		return false
 	}
-	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
+	// The record is no read that admits the call: it waits for no place among the calls that read the database.
+	wctx, cancel := context.WithTimeout(lookup.WithoutPlace(context.WithoutCancel(ctx)), recordTimeout)
 	defer cancel()
 	written := true
 	if tid.IsZero() {
