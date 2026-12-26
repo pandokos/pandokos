@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/lookup"
@@ -169,28 +170,30 @@ func TestOpenIsShared(t *testing.T) {
 
 	// The load of the data key is not a read of the stage: a key service may take longer than lookup.Timeout.
 	t.Run("a slow data key", func(t *testing.T) {
-		t.Parallel()
-		w := world(t)
-		slow := slowProvider{KeyProvider: w.prov, entered: make(chan struct{}, 1), release: make(chan struct{})}
-		o, err := newOpener(OpenerOptions{Keyring: vault.InstallationKeyring(slow), Logger: w.o.log, CredentialTTL: ttlCredential, DataKeyTTL: ttlDataKey}, w.src, w.src)
-		if err != nil {
-			t.Fatal(err)
-		}
-		w.o = o
-		asked := []chan openedOrNot{w.openAsync(bg, a, "")}
-		<-slow.entered
-		asked = append(asked, w.openAsync(bg, a, ""))
-		w.waitForCallers(2)
-		time.Sleep(lookup.Timeout + 500*time.Millisecond)
-		close(slow.release)
-		for _, ch := range asked {
-			if r := <-ch; r.err != nil {
-				t.Errorf("%v", r.err)
+		// The clock is that of a synctest bubble: the stage passes without being waited for.
+		synctest.Test(t, func(t *testing.T) {
+			w := world(t)
+			slow := slowProvider{KeyProvider: w.prov, entered: make(chan struct{}, 1), release: make(chan struct{})}
+			o, err := newOpener(OpenerOptions{Keyring: vault.InstallationKeyring(slow), Logger: w.o.log, CredentialTTL: ttlCredential, DataKeyTTL: ttlDataKey}, w.src, w.src)
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-		if n := w.src.count("def", a); n != 1 {
-			t.Errorf("%d reads of the credential, want 1", n)
-		}
+			w.o = o
+			asked := []chan openedOrNot{w.openAsync(bg, a, "")}
+			<-slow.entered
+			asked = append(asked, w.openAsync(bg, a, ""))
+			w.waitForCallers(2)
+			time.Sleep(lookup.Timeout + 500*time.Millisecond)
+			close(slow.release)
+			for _, ch := range asked {
+				if r := <-ch; r.err != nil {
+					t.Errorf("%v", r.err)
+				}
+			}
+			if n := w.src.count("def", a); n != 1 {
+				t.Errorf("%d reads of the credential, want 1", n)
+			}
+		})
 	})
 }
 

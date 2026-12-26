@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/lookup"
@@ -180,6 +181,7 @@ func TestSharedRead(t *testing.T) {
 // stage is over, as long as its context.
 func TestSharedReadAndTheStage(t *testing.T) {
 	t.Parallel()
+	// The clock is that of a synctest bubble: the seconds of a stage pass without being waited for.
 	spent := func() context.Context { // a stage with half a second left
 		ctx := lookup.Start(context.Background())
 		_, done := lookup.Bound(ctx)
@@ -188,52 +190,55 @@ func TestSharedReadAndTheStage(t *testing.T) {
 		return ctx
 	}
 	t.Run("the stage", func(t *testing.T) {
-		t.Parallel()
-		g := newGatedRead()
-		ctx := spent()
-		fresh := g.ask(lookup.Start(context.Background()), "a")
-		<-g.started
-		start := time.Now()
-		if a := <-g.ask(ctx, "a"); !errors.Is(a.err, context.DeadlineExceeded) || time.Since(start) > 2*time.Second {
-			t.Errorf("%+v after %v", a, time.Since(start))
-		}
-		close(g.release)
-		if a := <-fresh; a.err != nil {
-			t.Errorf("the other caller: %+v", a)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			g := newGatedRead()
+			ctx := spent()
+			fresh := g.ask(lookup.Start(context.Background()), "a")
+			<-g.started
+			start := time.Now()
+			if a := <-g.ask(ctx, "a"); !errors.Is(a.err, context.DeadlineExceeded) || time.Since(start) != 500*time.Millisecond {
+				t.Errorf("%+v after %v, want the end of the stage after 500ms", a, time.Since(start))
+			}
+			close(g.release)
+			if a := <-fresh; a.err != nil {
+				t.Errorf("the other caller: %+v", a)
+			}
+		})
 	})
 	t.Run("after the stage", func(t *testing.T) {
-		t.Parallel()
-		g := newGatedRead()
-		g.unstage = true
-		ctx := spent()
-		asked := g.ask(ctx, "a")
-		<-g.started
-		time.Sleep(time.Second)
-		cctx, cancel := context.WithCancel(ctx)
-		leaving := g.ask(cctx, "a")
-		g.waitFor(t, 2)
-		cancel()
-		if a := <-leaving; !errors.Is(a.err, context.Canceled) {
-			t.Errorf("a caller that is cancelled: %+v", a)
-		}
-		close(g.release)
-		if a := <-asked; a.err != nil || a.val != "the answer" {
-			t.Errorf("%+v", a)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			g := newGatedRead()
+			g.unstage = true
+			ctx := spent()
+			asked := g.ask(ctx, "a")
+			<-g.started
+			time.Sleep(time.Second) // longer than what was left of the stage
+			cctx, cancel := context.WithCancel(ctx)
+			leaving := g.ask(cctx, "a")
+			g.waitFor(t, 2)
+			cancel()
+			if a := <-leaving; !errors.Is(a.err, context.Canceled) {
+				t.Errorf("a caller that is cancelled: %+v", a)
+			}
+			close(g.release)
+			if a := <-asked; a.err != nil || a.val != "the answer" {
+				t.Errorf("%+v", a)
+			}
+		})
 	})
 	t.Run("the read has a stage of its own", func(t *testing.T) {
-		t.Parallel()
-		g := newGatedRead()
-		ctx := spent()
-		asked := g.ask(ctx, "a")
-		lctx, done := lookup.Bound(<-g.started)
-		defer done()
-		if d, ok := lctx.Deadline(); !ok || time.Until(d) < lookup.Timeout-time.Second {
-			t.Errorf("deadline in %v, %v", time.Until(d), ok)
-		}
-		close(g.release)
-		<-asked
+		synctest.Test(t, func(t *testing.T) {
+			g := newGatedRead()
+			ctx := spent()
+			asked := g.ask(ctx, "a")
+			lctx, done := lookup.Bound(<-g.started)
+			defer done()
+			if d, ok := lctx.Deadline(); !ok || time.Until(d) != lookup.Timeout {
+				t.Errorf("deadline in %v, %v, want the whole stage", time.Until(d), ok)
+			}
+			close(g.release)
+			<-asked
+		})
 	})
 	lookup.EndStage(context.Background()) // outside a shared read it does nothing
 }
