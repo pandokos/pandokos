@@ -138,7 +138,8 @@ period counters (the nine limits of the benchmark) and 20 requests in flight hel
 it is about 9 KB, so 10,000 active tenants need about 90 MB. Set `maxmemory` with headroom, watch `used_memory`, and
 remember that `noeviction` turns exhaustion into errors, which `limits.on_store_failure` then decides. The cost of a
 call, and the empty `SLOWLOG` of the benchmark, are in the [limits guide](limits.md#17-the-cost-of-the-shared-store).
-Scale figures (requests per second with replicas, memory at scale) are the scale work of epic 10.
+What a limit costs a call is in the [performance guide](performance.md#3-what-a-call-costs). Requests per second with
+several instances, and the memory of the store measured with thousands of active tenants, have no figure yet.
 
 ## 3. Configuration
 

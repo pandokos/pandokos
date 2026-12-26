@@ -883,8 +883,14 @@ make db-up && make image && make recognizer-image && make budget
 
 `make budget` runs the budgets five times on a quiet machine and keeps the output in `local/budget/`. It stops when the
 load of the last minute is over 0.3 (`BUDGET_FORCE=1` runs anyway, and the figures count for nothing). A budget passes
-when at least four of the five runs are within it. The time that protection adds to the start of a model call and to a
-restored stream is **not measured by a program**.
+when at least four of the five runs are within it.
+
+What protection adds to a model call is measured by `make load X=protected-call`, on a shared virtual machine
+([performance guide](performance.md#3-what-a-call-costs)). At the median, for a prompt of 200 characters, a policy with
+six kinds adds 6.0 ms and one that also has 20 expressions and 2,000 terms 8.6 ms. The design wanted 1 and 3 ms. The second
+is replaced by what was measured, because the terms are prepared again at each call. The first stays for the search in the text
+alone; reading the policy and the entries of the scope from the database is what takes the rest. The events of a
+restored stream are hardly later than those of a stream without a policy (p99 0.47 ms against 0.44).
 
 ## 16. What the provider sees
 

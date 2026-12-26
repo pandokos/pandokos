@@ -463,6 +463,9 @@ provider credentials themselves are sealed under the data keys, which an attacke
 - **Pandokos does not rotate, trim or delete**, and does not follow a rotation without a restart.
 - **A data key is never used past its lifetime** while the service is away: raise `cache.data_key_ttl` (15 m
   at most) if that is too short for your outages.
+- **A slow service is felt at the first call of a tenant and after `cache.data_key_ttl`**, once for each: with 200 ms for an
+  answer the first call took 234 ms at the median, and 200 tenants that came back at once waited 2.1 s, 32 requests at a
+  time ([performance guide](performance.md#5-many-tenants-first-calls-and-the-distance-of-the-database)).
 - **No Compose overlay runs a key service**: a development-mode service loses its keys at a restart.
 - Versions older than those tested are enforced by the probe, not by a version check.
 

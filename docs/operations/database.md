@@ -309,6 +309,27 @@ What you must provide when a pooler is in front of PostgreSQL:
    it when the client goes away in the middle. PgBouncer does. It is the only pooler that the tests
    run, in transaction mode; the isolation of tenants behind another one is not tested.
 
+<a id="how-large-the-pooler-must-be"></a>
+**How large the pooler must be.** A pooler in transaction mode keeps a set of server connections for each database and
+user. Each process opens the pools of the roles it runs, so for each user the pooler needs:
+
+| User | Server connections it can use at once | With the defaults |
+|---|---|---|
+| gateway | processes with the gateway role × `database.gateway.max_connections` | 10 for each |
+| admin | processes with the admin role × `database.admin.max_connections` | 10 for each |
+| worker | processes with the worker role × `database.worker.max_connections` | 5 for each |
+
+Three identical instances with every role need 30, 30 and 15. With PgBouncer, `default_pool_size` (20 if it is not
+set) is the limit for one user of one database, so it must be at least the largest of the three; `max_client_conn` must
+be at least the sum of them all. `max_connections` of PostgreSQL must be above the sum of what the pooler can open. Outside the
+pooler each process with the gateway role keeps one connection to `database.direct_address` for notifications, and opens
+a second one for a moment to test it. The commands of the CLI that work on the database use up to two connections of
+the admin user; `migrate` connects as the owner.
+
+A pooler can have fewer when the pools are never all in use: a call holds a connection only while a statement runs. But
+**one that is too small shows as `503 unavailable`**: calls wait for a server connection, and are refused after 5
+seconds. The database itself then looks idle. In PgBouncer, `SHOW POOLS` has clients in `cl_waiting` and a growing `maxwait`.
+
 A minimal PgBouncer excerpt:
 
 ```ini
@@ -317,6 +338,8 @@ pandokos = host=db.internal port=5432 dbname=pandokos
 
 [pgbouncer]
 pool_mode = transaction
+default_pool_size = 30   ; three instances with a gateway pool of 10
+max_client_conn = 200
 auth_type = scram-sha-256
 auth_user = pgbouncer_auth
 auth_query = SELECT usename, passwd FROM pg_catalog.pg_shadow WHERE usename = $1

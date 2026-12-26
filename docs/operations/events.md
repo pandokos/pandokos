@@ -281,8 +281,10 @@ the ledger writer on a development machine, the median of the runs.
 
 The test fails above three times the cost without the trigger. `make bench` runs `BenchmarkLedgerBatchOutbox`
 (it needs `make db-up`); the figures depend on the machine, so run it on yours before relying on them. The lock is
-held for the one statement of the batch and is per tenant: measuring it under concurrent writers of one tenant and
-a log of ten million events is sprint 10.1.
+held for the one statement of the batch and is per tenant. Writers of one tenant take turns on it: in batches of 500
+records one writer stored 5,200 a second, four 10,200 and eight 10,600; with a destination 4,900, 8,000 and 8,500
+([performance guide](performance.md#6-large-data), experiment `one-tenant-writers`). The retention of a log of one million
+events removed half of it in 3.1 s; a log of ten million was not measured.
 
 ## 12. Limits of this version
 
