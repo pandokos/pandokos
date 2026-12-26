@@ -138,8 +138,11 @@ period counters (the nine limits of the benchmark) and 20 requests in flight hel
 it is about 9 KB, so 10,000 active tenants need about 90 MB. Set `maxmemory` with headroom, watch `used_memory`, and
 remember that `noeviction` turns exhaustion into errors, which `limits.on_store_failure` then decides. The cost of a
 call, and the empty `SLOWLOG` of the benchmark, are in the [limits guide](limits.md#17-the-cost-of-the-shared-store).
-What a limit costs a call is in the [performance guide](performance.md#3-what-a-call-costs). Requests per second with
-several instances, and the memory of the store measured with thousands of active tenants, have no figure yet.
+What a limit costs a call is in the [performance guide](performance.md#3-what-a-call-costs). With three instances and
+10,000 active tenants of nine limits each, with no call in flight, the store took 2,200 to 2,400 bytes of `used_memory`
+for each tenant, under half of the rule of thumb, and 0.08 to 0.31 of a CPU
+([performance guide](performance.md#5-many-tenants-first-calls-and-the-distance-of-the-database), which also has the calls a
+second of three instances).
 
 ## 3. Configuration
 

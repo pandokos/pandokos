@@ -11,9 +11,12 @@ which are not here. No figure comes from a dedicated machine or from a real prov
 Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, 15.7 GiB, kernel 6.18.44-fc-v5705, virtualised; CPUs pinned; commit b18c7b827550f9f7feb5627ed0ae82c9df801c86
 ```
 
-Three experiments were run again on the same machine after changes to what they measure: `cold-start` and `event-relay` at commit
+Four experiments were run again on the same machine after changes to what they measure: `cold-start` and `event-relay` at commit
 `f14e49f00f88e3e1f9974998cd3b8ff7e1b3f211`, `year-of-usage` with 10 million records at
-`9ec85d8b764705ca9fb89eef0e709703a66a19d8`.
+`9ec85d8b764705ca9fb89eef0e709703a66a19d8`, and `three-instances` at `c9f280c1b0d266ee2102a2ca6f7fa8765d654bc0`, after
+the calls that read what is not cached were given a turn
+([ADR 0110](../adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)). The figures of `many-tenants`,
+`cold-start`, `far-key-service` and `counter-load` in section 5 are from before that change.
 
 Pandokos had two CPUs (`GOMAXPROCS=2`), everything else the other two. PostgreSQL 16 committed durably.
 
@@ -168,6 +171,31 @@ the gateway and the worker in processes of their own: 58 ms, 2.6 s (3.5 s) and 2
 **A limit is exact over several instances.** With three instances and one shared store, a rule of 200 calls a day and one of
 200 a minute admitted exactly 200 calls in each of six runs, with about 500 sent (`three-instances`).
 
+**More first calls than the database serves** (`three-instances`). Three processes with a pool of 10 connections each,
+a PgBouncer of 20 server connections and PostgreSQL on two CPUs. With 10,000 tenants every call finds nothing cached in
+its process and reads everything. Three runs of 30 seconds at each rate:
+
+| Calls a second offered | Succeeded a second, in each run | p50 and p99 of those | Refused with `503` |
+|---|---|---|---|
+| 100 | 101, 99, 101 | 95 ms, 833 ms | none |
+| 200 | 122, 140, 124 | 2.6 s, 3.5 s | 35% |
+| 400 | 139, 90, 118 | 2.8 s, 3.7 s | 71% |
+
+This database serves 100 to 140 such calls a second, and above that rate the calls that succeed stay there. They read in
+their turn, as many at once as the pool has connections, and each has waited for its turn: up to about 2.5 s. The others
+are refused within milliseconds with `503 unavailable` and `Retry-After: 5`, before they read anything, and
+`pandokos.gateway.first_reads.refused` counts them. Before the calls had a turn, 35 to 130 a second succeeded at 200
+offered and 20 to 29 at 400: all of them went forward together, and almost none ended within its 5 seconds.
+
+With 1,000 tenants a tenant comes back to a process while its data is cached, and reads again when the 30 seconds end:
+167 to 183 calls a second succeeded of 200 offered, 315 to 418 of 500 and 201 to 246 of 1,000, with a median of 224,
+5 and 50 ms and a p99 of 3.4 to 4.4 s. The rest were refused with `503`. These rates are above what this machine serves
+with everything on it, and here the turn changed little: 179 to 202, 280 to 350 and 210 to 264 before.
+
+The counters of the shared store took 2,200 to 2,400 bytes of `used_memory` for each of 10,000 active tenants with nine
+limits and no call in flight, and 2,600 to 4,100 for each of 1,000, where the
+[rule of thumb](replicas.md#2-the-counter-store) gives 5,560. Valkey used 0.08 to 0.31 of a CPU.
+
 **After a start** nothing is cached (`cold-start`, three runs each, no call failed):
 
 | Calls at once | p50 | p99 |
@@ -247,7 +275,7 @@ These start from the figures above. Leave a margin, then measure your own.
 | Memory | 200 MiB for a process, and 135 to 180 KiB for each open stream; 300 KiB when the events are frequent |
 | File descriptors | two for each call or stream in flight (10,015 sockets with 5,000 streams), and some hundreds |
 | Distance of the database | under 1 ms for a round trip. A pool takes `free connections / (22 x round trip)` first calls a second ([database guide](database.md#3-configuration)) |
-| Gateway pool | `database.gateway.max_connections`: 10 by default. Raise it when many tenants call: more first calls at once, and more records written, up to four tenants at a time and half of the pool |
+| Gateway pool | `database.gateway.max_connections`: 10 by default. Raise it when many tenants call: more first calls at once, and more records written, up to four tenants at a time and half of the pool. It is also how many calls of a process read at once what is not cached; the others wait for their turn or are refused (section 5) |
 | Pooler | the sum of the pools of all processes, for each role ([database guide](database.md#how-large-the-pooler-must-be)). Too small, it shows as `503 unavailable` |
 | Buffer of the ledger | `ledger.buffer_size`: 10,000 by default. It rides out peaks; it does not help when more records come than can be written |
 | Disk | 7 GB for each 10 million records, the events and the write-ahead log on top; free space for the deletion of the largest tenant (section 6) |
@@ -292,7 +320,7 @@ What Pandokos does when something **fails** is in the [failure reference](../ref
 |---|---|
 | A dedicated machine, a host for each part, a real network | Every figure above has everything on one host |
 | A real provider | Its own time is not Pandokos's, and is much larger |
-| Three instances under 1,000 calls a second, and the memory of the counter store with 10,000 active tenants | No figure yet. The [replicas guide](replicas.md#2-the-counter-store) has a formula for the memory |
+| Three instances with a CPU each and the database on a host of its own | The figures of section 5 have three processes on two CPUs and the database beside them. They show what happens above the limit, not where the limit of your installation is |
 | The time of the rollup from nothing | A new worker catches up by itself; how long it takes is not known |
 | More than 5,000 streams, or 5,000 at 20 events a second within the target | The machine was the limit |
 | Autoscaling and calls a second on Kubernetes | The chart is tested, its speed is not |

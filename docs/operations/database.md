@@ -181,10 +181,14 @@ cold calls a second = free connections / (22 x round trip to the database)
 where the free connections are `database.gateway.max_connections` less those that write the ledger
 (up to four, and no more than half of the pool). It is an upper limit: the time that the database works on each statement comes on
 top. With the default of 10, six are free: with a round trip of 2 ms that is 6 / (22 x 0.002), about
-136 cold calls a second. Calls above that rate wait for a connection. A call whose reads take more
-than 5 seconds, the wait included, gets a `503` and can be tried again: each try leaves something in
-the cache. A call of a caller already in the cache does not read the database before it is
-forwarded. Calls that need the same thing at the same moment, such as the first calls of one key after
+136 cold calls a second. Such calls read in their turn, as many at once as the pool has connections,
+and the oldest first. Calls above that rate wait for their turn; one that would wait for more than
+about 2.5 seconds gets a `503` at once, before it reads anything, and can be tried again
+(`pandokos.gateway.first_reads.refused` counts them). So above the rate that the database serves, the
+calls that succeed stay near that rate ([performance guide](performance.md#5-many-tenants-first-calls-and-the-distance-of-the-database)).
+A call whose reads take more than 5 seconds, the wait included, also gets a `503`: each try leaves
+something in the cache. A call of a caller already in the cache does not read the database before it is
+forwarded, and waits for no turn. Calls that need the same thing at the same moment, such as the first calls of one key after
 a start, share one read of it, so a burst counts by the callers in it and not by their calls.
 
 To take a larger burst, raise `database.gateway.max_connections`, with the room for it in PostgreSQL

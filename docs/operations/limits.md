@@ -918,16 +918,16 @@ the live minutes of one counter, 64 counters per fold chunk and 256 entries per 
 client's and the decoding of the reply; the reduction of the cost of the budget path (earlier measured at about 105
 allocations in memory) is not planned. Through the gateway, 500 calls a second with these nine limits waited 3.56 ms at the median and 33.10 ms
 at p99 with the shared store, against 1.05 and 6.41 ms in memory, on two CPUs
-([performance guide](performance.md#3-what-a-call-costs)). Requests per second with several instances, and the memory of
-the store with many tenants, have no figure yet; the sizing rule of thumb is in the
-[replicas guide](replicas.md#2-the-counter-store).
+([performance guide](performance.md#3-what-a-call-costs)). The calls a second of three instances and the memory of the
+store with 10,000 active tenants are in the
+[performance guide](performance.md#5-many-tenants-first-calls-and-the-distance-of-the-database); the sizing rule of thumb is in
+the [replicas guide](replicas.md#2-the-counter-store).
 
 ## 16. What is not there yet
 
 | Missing | Sprint |
 |---|---|
 | A cheaper path for the budgets of the shared store | not planned |
-| Requests per second with several instances, and the memory of the store for each active tenant | no figure yet ([performance guide](performance.md#9-what-was-not-measured)) |
 | Limit metrics for dashboards | 6.1 |
 | A "used against limit" report, and a usage rollup that makes the ledger reads cheap | 6.2 |
 | A cheaper path for budgets: a request with budget limits makes about 105 allocations per reserve and settle, against 4 for rate limits (measured by benchmark T-622; sprint 5.3 did not change the count); measured with the shared store in sprint 8.1 ([section 17](#17-the-cost-of-the-shared-store)); the reduction is not planned | 8.1 |
