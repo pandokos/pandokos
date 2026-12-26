@@ -66,7 +66,7 @@ func editFileOf(t *testing.T, dir, tenantID, table string, edit func([]byte) []b
 	}
 }
 
-// TestOrganizationMoveAfterTheRemoval is T-2110: an organization goes from one database of schema 46 to another and
+// TestOrganizationMoveAfterTheRemoval is T-2110: an organization goes from one database of schema 47 to another and
 // every tenant keeps its link; a bundle whose ledger ends at schema 44 is refused; a bundle that lacks the link of a
 // tenant is refused and writes nothing, although the import runs with the triggers off.
 func TestOrganizationMoveAfterTheRemoval(t *testing.T) {
@@ -88,8 +88,8 @@ func TestOrganizationMoveAfterTheRemoval(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name, c := range map[string]*cell{"source": src, "destination": dst} {
-			if v := c.w.DB.Count(t, `SELECT max(version)::int FROM pandokos.schema_migration`); v != 46 {
-				t.Errorf("the %s is at schema %d, want 46", name, v)
+			if v := c.w.DB.Count(t, `SELECT max(version)::int FROM pandokos.schema_migration`); v != 47 {
+				t.Errorf("the %s is at schema %d, want 47", name, v)
 			}
 		}
 		if got := dst.linked(t, org); got != len(org.Tenants) {
