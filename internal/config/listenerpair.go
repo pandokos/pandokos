@@ -7,10 +7,11 @@ import (
 
 // The classes of a pair of files that a running listener does not take.
 const (
-	ListenerPairUnreadable  = "unreadable"    // a file is missing, cannot be read or is too large
-	ListenerPairInvalid     = "invalid_pair"  // not PEM, cut short, or a key that is not the certificate's
-	ListenerPairExpired     = "expired"       // the certificate's validity is over
-	ListenerPairNotYetValid = "not_yet_valid" // the certificate's validity has not begun
+	ListenerPairUnreadable  = "unreadable"     // a file is missing, cannot be read or is too large
+	ListenerPairInvalid     = "invalid_pair"   // not PEM, cut short, or a key that is not the certificate's
+	ListenerPairExpired     = "expired"        // the certificate's validity is over
+	ListenerPairNotYetValid = "not_yet_valid"  // the certificate's validity has not begun
+	ListenerPairOpen        = "open_to_others" // others can access the key file, and security.strict_secret_files is on
 )
 
 // ReadListenerPair reads the certificate and the key of a listener again, for a process that runs. It takes what
@@ -20,8 +21,11 @@ func (c *Config) ReadListenerPair(t *ListenerTLS) (*tls.Certificate, string) {
 	if msg != "" {
 		return nil, ListenerPairUnreadable
 	}
-	keyPEM, msg := readLimited(t.KeyFile)
-	if msg != "" {
+	keyPEM, msg, open := readPrivateLimited(t.KeyFile, c.Security.StrictSecretFiles)
+	switch {
+	case open:
+		return nil, ListenerPairOpen
+	case msg != "":
 		return nil, ListenerPairUnreadable
 	}
 	pair, err := tls.X509KeyPair(certPEM, keyPEM)

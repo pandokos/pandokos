@@ -1246,7 +1246,7 @@ A message of the Go HTTP server (a bad handshake or a malformed request, for exa
 Level: warn
 Fields: `listener`, `error_class`
 
-The certificate files of a listener changed and three looks in a row, one a minute, found no pair to serve; the listener keeps the certificate it has, and the files are read again every minute. Written once for each change of the files. `error_class` is `unreadable` (a file is missing, cannot be read or is larger than 1 MiB), `invalid_pair` (a file is not complete PEM, or the key is not the certificate's), `expired`, `not_yet_valid`, or `changing` (the files changed while they were read). Write a valid pair to the two files before the served certificate expires (`pandokos.listener.certificate.expiry`).
+The certificate files of a listener changed and three looks in a row, one a minute, found no pair to serve; the listener keeps the certificate it has, and the files are read again every minute. Written once for each change of the files. `error_class` is `unreadable` (a file is missing, cannot be read or is larger than 1 MiB), `invalid_pair` (a file is not complete PEM, or the key is not the certificate's), `expired`, `not_yet_valid`, `open_to_others` (users other than the owner and the group can access the key file, and `security.strict_secret_files` is on), or `changing` (the files changed while they were read). Write a valid pair to the two files before the served certificate expires (`pandokos.listener.certificate.expiry`).
 
 ### `listener certificate reloaded`
 

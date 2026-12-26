@@ -521,3 +521,45 @@ func TestCertificatesOfPlaintextListeners(t *testing.T) {
 		t.Errorf("%v, want nothing", got)
 	}
 }
+
+// TestListenerKeyOpenToOthersIsNotReloaded: with security.strict_secret_files on, a new key file that others can
+// access is not loaded, and is once its mode is right, with no other change; with the setting off it is loaded.
+func TestListenerKeyOpenToOthersIsNotReloaded(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("files have no such mode on Windows")
+	}
+	for _, strict := range []bool{true, false} {
+		f := newCertFiles(t)
+		f.putPair(f.issue(time.Hour))
+		settings := f.tls()
+		cfg := config.Defaults()
+		cfg.Security.StrictSecretFiles = strict
+		logs := &testutil.LogBuffer{}
+		h := newCertHolder(cfg, "admin", &settings, telemetry.NewLogger(logs, "info"))
+		h.look()
+		f.putPair(f.issue(2 * time.Hour))
+		if err := os.Chmod(f.key, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for range certificateWarnAfter {
+			h.look()
+		}
+		if !strict {
+			if s := h.state(); s.Reloaded != 1 || s.Failed != 0 {
+				t.Errorf("the setting off: %+v, want one reload", s)
+			}
+			continue
+		}
+		lines := logs.Find(t, "listener certificate not reloaded")
+		if s := h.state(); s.Reloaded != 0 || s.Failed != certificateWarnAfter || len(lines) != 1 || lines[0]["error_class"] != config.ListenerPairOpen {
+			t.Fatalf("the setting on: %+v, %v: want no reload and one line of the class %q", s, lines, config.ListenerPairOpen)
+		}
+		if err := os.Chmod(f.key, 0o640); err != nil {
+			t.Fatal(err)
+		}
+		h.look()
+		if s := h.state(); s.Reloaded != 1 {
+			t.Errorf("after chmod 0640: %+v, want one reload", s)
+		}
+	}
+}
