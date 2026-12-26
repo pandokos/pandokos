@@ -145,6 +145,10 @@ grantor until another person acts. Invalidation keeps the rule and uses the guar
 `account.Service.InvalidatePending(ctx, tx, userIDs...) ([]string, error)`: it expires the pending passwords, and deletes
 the sessions of each user it changed. No grant, table or migration.
 
+*Note of 2026-12-26.* `ExpirePendingPasswords` writes the time of the database, so the sign-in asks the database too, once
+it holds the lock of the account (`LockLocalAccount` answers `password_expired`): a password has expired when the
+clock of the database or the clock of the process says so. A process whose clock is behind refuses it as well.
+
 | Path | When | Lock |
 |---|---|---|
 | `UpdateMember` | a role is added and the member is the tenant's own | the rows of the roles, then the user; the member is read again and the guard runs on that reading |

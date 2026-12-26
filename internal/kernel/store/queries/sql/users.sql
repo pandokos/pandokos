@@ -92,8 +92,10 @@ SELECT u.id, u.sign_in, u.tenant_id, u.state
 
 -- name: LockLocalAccount :one
 -- Locks the user and its local account, in this order, and returns the state and the hash as they
--- are now: a sign-in or a change of password that verified a hash earlier checks them again.
-SELECT u.state, a.password_hash, a.password_expires_at
+-- are now: a sign-in or a change of password that verified a hash earlier checks them again. password_expired is
+-- told by the clock of the database, as it is once the lock is held: ExpirePendingPasswords writes that clock.
+SELECT u.state, a.password_hash, a.password_expires_at,
+       COALESCE(a.password_expires_at <= clock_timestamp(), false)::boolean AS password_expired
   FROM pandokos.app_user u JOIN pandokos.local_account a ON a.user_id = u.id
  WHERE u.id = sqlc.arg(id)::uuid
    FOR UPDATE OF u, a;

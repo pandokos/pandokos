@@ -124,3 +124,35 @@ func TestInvalidationRacesWithTheUseOfThePassword(t *testing.T) {
 		}
 	})
 }
+
+// The time a password stops working is written with the clock of the database: a process whose clock is behind
+// refuses it as well, before and after it waited for the lock.
+func TestInvalidatedPasswordAndAClockBehind(t *testing.T) {
+	t.Parallel()
+	behind := func(o *account.Options) { o.Now = func() time.Time { return time.Now().Add(-10 * time.Minute) } }
+	t.Run("sign-in after", func(t *testing.T) {
+		e := newEnv(t, behind)
+		u := e.d.PlatformUser(t, "pending.user", nil, dbtest.MustChange(time.Now().Add(time.Hour)))
+		if got := e.invalidate(t, u.ID); !slices.Equal(got, []string{u.ID}) {
+			t.Fatalf("changed %v", got)
+		}
+		_, err := e.signIn(t, u.Username, u.Password, src1, "")
+		if r := refusal(t, "the invalidated password", err); r.Reason != "password_expired" {
+			t.Errorf("reason %q", r.Reason)
+		}
+		if n := e.sessionsOf(t, u.ID); n != 0 {
+			t.Errorf("%d sessions", n)
+		}
+	})
+	t.Run("sign-in that overlaps", func(t *testing.T) {
+		e := newEnv(t, behind)
+		u := e.d.PlatformUser(t, "racing.user", nil, dbtest.MustChange(time.Now().Add(time.Hour)))
+		err := e.race(t, u.ID, func() error {
+			_, err := e.signIn(t, u.Username, u.Password, src1, "")
+			return err
+		}, func(exec func(string, ...any)) { expire(exec, u.ID) })
+		if r := refusal(t, "a sign-in that overlaps an invalidation", err); r.Reason != "password_expired" {
+			t.Errorf("reason %q", r.Reason)
+		}
+	})
+}
