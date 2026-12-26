@@ -263,6 +263,7 @@ func (s *Store) AppliedPolicy(ctx context.Context, t tenant.ID, account string) 
 		IsDefault: deref(r.IsDefault), Kinds: r.Kinds, OrdinaryWords: deref(r.OrdinaryWords), Labels: deref(r.Labels),
 		Unreadable: deref(r.Unreadable), ExemptModels: r.ExemptModels, Analyse: deref(r.Analyse),
 		ScopeRequired: deref(r.ScopeRequired)}).Policy
+	lookup.EndStage(ctx) // the load of the data key has a bound of its own
 	content, cause, err := s.openContent(ctx, t, r.ID.String(), r.KeyVersion, r.Sealed, deref(r.ContentLost))
 	if err != nil {
 		return Applied{}, err

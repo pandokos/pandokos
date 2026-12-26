@@ -36,6 +36,7 @@ type cache struct {
 	pos      map[string]positive
 	neg      map[string]time.Time
 	byTenant map[string]map[string]bool
+	epoch    uint64 // bumped by every invalidation, so a read that raced one is neither kept nor joined after it
 }
 
 func newCache(now func() time.Time, ttl time.Duration, log *slog.Logger) *cache {
@@ -75,6 +76,10 @@ func (c *cache) put(keyID, tenantID string, e *entry) { c.putAt(keyID, tenantID,
 func (c *cache) putAt(keyID, tenantID string, e *entry, start time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.putLocked(keyID, tenantID, e, start)
+}
+
+func (c *cache) putLocked(keyID, tenantID string, e *entry, start time.Time) {
 	if _, exists := c.pos[keyID]; !exists && len(c.pos) >= maxEntries {
 		c.flushLocked("full")
 	}
@@ -92,11 +97,35 @@ func (c *cache) putNegative(keyID string) { c.putNegativeAt(keyID, c.now()) }
 func (c *cache) putNegativeAt(keyID string, start time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.putNegativeLocked(keyID, start)
+}
+
+func (c *cache) putNegativeLocked(keyID string, start time.Time) {
 	if _, exists := c.neg[keyID]; !exists && len(c.neg) >= maxEntries {
 		c.neg = map[string]time.Time{}
 		c.log.Debug("principal cache flushed", "reason", "full")
 	}
 	c.neg[keyID] = start.Add(negativeTTL)
+}
+
+func (c *cache) epochNow() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.epoch
+}
+
+// keep caches the answer of a read that began at start in the given epoch: the row of a key, or nil for an unknown
+// one. A read that an invalidation overtook is not cached: it may carry what the invalidation was sent for.
+func (c *cache) keep(keyID string, e *entry, epoch uint64, start time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case c.epoch != epoch:
+	case e == nil:
+		c.putNegativeLocked(keyID, start)
+	default:
+		c.putLocked(keyID, e.row.TenantID, e, start)
+	}
 }
 
 func (c *cache) negative(keyID string) bool {
@@ -123,6 +152,7 @@ func (c *cache) flushLocked(reason string) {
 func (c *cache) flush(reason string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.epoch++
 	c.flushLocked(reason)
 }
 
@@ -136,6 +166,7 @@ func (c *cache) invalidate(payload string) {
 		id := strings.TrimPrefix(payload, "tenant:")
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		c.epoch++
 		for keyID := range c.byTenant[id] {
 			delete(c.pos, keyID)
 		}

@@ -184,7 +184,8 @@ top. With the default of 10, six are free: with a round trip of 2 ms that is 6 /
 136 cold calls a second. Calls above that rate wait for a connection. A call whose reads take more
 than 5 seconds, the wait included, gets a `503` and can be tried again: each try leaves something in
 the cache. A call of a caller already in the cache does not read the database before it is
-forwarded.
+forwarded. Calls that need the same thing at the same moment, such as the first calls of one key after
+a start, share one read of it, so a burst counts by the callers in it and not by their calls.
 
 To take a larger burst, raise `database.gateway.max_connections`, with the room for it in PostgreSQL
 or in the pooler (whose own pool is then the limit), or put the database nearer: the limit moves in

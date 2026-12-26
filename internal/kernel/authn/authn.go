@@ -72,7 +72,8 @@ type Authenticator struct {
 	kinds map[Kind]bool
 	now   func() time.Time
 	cache *cache
-	tok   TokenOptions // the validation of tokens; set when KindToken is accepted
+	reads *lookup.Shared[keyReadKey, keyRead] // the reads of keys that are not cached; a pointer, as attempts is
+	tok   TokenOptions                        // the validation of tokens; set when KindToken is accepted
 	// The caches of the token path (section 5.6); nil without a cache lifetime.
 	regs       *lookupCache[registration]
 	principals *lookupCache[principalEntry]
@@ -93,7 +94,7 @@ func New(o Options) (*Authenticator, error) {
 	case len(o.Kinds) == 0:
 		return nil, errors.New("authn: at least one kind is required")
 	}
-	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), pin: o.Pin, onPinRefusal: o.OnPinRefusal}
+	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), reads: new(lookup.Shared[keyReadKey, keyRead]), pin: o.Pin, onPinRefusal: o.OnPinRefusal}
 	if a.now == nil {
 		a.now = time.Now
 	}
@@ -134,9 +135,7 @@ func (a *Authenticator) notPinned() error {
 // allows reports whether the pin lets the tenant id through; a refusal is the error to return, and a pin that
 // cannot be checked is the database being unavailable.
 func (a *Authenticator) allows(ctx context.Context, id tenant.ID) error {
-	lctx, done := lookup.Bound(ctx)
-	defer done()
-	ok, err := a.db.PinAllowsTenantFor(lctx, a.pin, id)
+	ok, err := a.pinAllows(ctx, id)
 	if err != nil {
 		return unavailable(err)
 	}
@@ -144,6 +143,12 @@ func (a *Authenticator) allows(ctx context.Context, id tenant.ID) error {
 		return a.notPinned()
 	}
 	return nil
+}
+
+func (a *Authenticator) pinAllows(ctx context.Context, id tenant.ID) (bool, error) {
+	ctx, done := lookup.Bound(ctx)
+	defer done()
+	return a.db.PinAllowsTenantFor(ctx, a.pin, id)
 }
 
 // The reads of an authentication, each in the stage of the call that asks (lookup.Bound): on the request path they
@@ -340,56 +345,93 @@ func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byt
 	}, nil
 }
 
+// keyReadKey names the read of a virtual key. The key ID belongs to one tenant at most, which the read finds.
+type keyReadKey struct {
+	keyID string
+	epoch uint64 // of the cache
+}
+
+// keyRead is what the database says of a key ID, before any secret is compared: callers share it.
+type keyRead struct {
+	e         *entry // nil when the key ID belongs to nobody
+	notPinned bool   // it belongs to a tenant that this cell does not serve
+}
+
+// virtual verifies a virtual key. Callers that present the same key ID at once, with whatever secret, share the read
+// of its row; the secret of each is compared with the row for that caller alone.
 func (a *Authenticator) virtual(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {
-	var e *entry
-	if a.cache != nil {
+	r, err := a.keyRow(ctx, keyID)
+	switch {
+	case err != nil:
+		return authz.Principal{}, unavailable(err)
+	case r.notPinned:
+		return authz.Principal{}, a.notPinned()
+	case r.e == nil:
+		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+	}
+	return a.check(r.e, keyID, hash)
+}
+
+// keyRow is the row of a key ID, from the cache or from a read. Without a cache nothing is shared: nothing would tell
+// a caller that comes after a revocation from one that came before it.
+func (a *Authenticator) keyRow(ctx context.Context, keyID string) (keyRead, error) {
+	if a.cache == nil {
+		return a.readKey(ctx, keyID)
+	}
+	epoch, start := a.cache.epochNow(), a.now() // the lifetime of what is cached counts from here, before the reads
+	cached := func() (r keyRead, ok bool) {
 		if a.cache.negative(keyID) {
-			return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+			return r, true
 		}
-		e, _ = a.cache.get(keyID)
+		r.e, ok = a.cache.get(keyID)
+		return r, ok
 	}
-	if e == nil {
-		start := a.now() // the lifetime of what is cached counts from here, before the reads
-		var tenantText string
-		err := a.unscopedStatement(ctx, func(ctx context.Context, q store.Statement) error {
-			var err error
-			tenantText, err = queries.New(q).LookupVirtualKeyTenant(ctx, keyID)
-			return err
-		})
-		if err != nil {
-			return authz.Principal{}, unavailable(err)
-		}
-		tid, perr := tenant.ParseID(tenantText)
-		if tenantText == "" || perr != nil {
-			if a.cache != nil {
-				a.cache.putNegativeAt(keyID, start)
-			}
-			return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
-		}
-		if err := a.allows(ctx, tid); err != nil {
-			return authz.Principal{}, err
-		}
-		var row queries.GetKeyPrincipalRow
-		err = a.tenantStatement(ctx, tid, func(ctx context.Context, q store.Statement) error {
-			var err error
-			row, err = queries.New(q).GetKeyPrincipal(ctx, keyID)
-			return err
-		})
-		switch {
-		case errors.Is(err, store.ErrNoRows):
-			if a.cache != nil {
-				a.cache.putNegativeAt(keyID, start)
-			}
-			return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
-		case err != nil:
-			return authz.Principal{}, unavailable(err)
-		}
-		e = &entry{row: row}
-		if a.cache != nil {
-			a.cache.putAt(keyID, row.TenantID, e, start)
-		}
+	if r, ok := cached(); ok {
+		return r, nil
 	}
-	return a.check(e, keyID, hash)
+	return a.reads.Do(ctx, keyReadKey{keyID: keyID, epoch: epoch}, func(ctx context.Context) (keyRead, error) {
+		if r, ok := cached(); ok {
+			return r, nil
+		}
+		r, err := a.readKey(ctx, keyID)
+		if err == nil && !r.notPinned && ctx.Err() == nil {
+			a.cache.keep(keyID, r.e, epoch, start)
+		}
+		return r, err
+	})
+}
+
+// readKey reads the row of a key ID: its tenant without a scope, then the row in the session of that tenant.
+func (a *Authenticator) readKey(ctx context.Context, keyID string) (keyRead, error) {
+	var tenantText string
+	err := a.unscopedStatement(ctx, func(ctx context.Context, q store.Statement) error {
+		var err error
+		tenantText, err = queries.New(q).LookupVirtualKeyTenant(ctx, keyID)
+		return err
+	})
+	if err != nil {
+		return keyRead{}, err
+	}
+	tid, perr := tenant.ParseID(tenantText)
+	if tenantText == "" || perr != nil {
+		return keyRead{}, nil //nolint:nilerr // it names no tenant: the key is unknown
+	}
+	if ok, err := a.pinAllows(ctx, tid); err != nil || !ok {
+		return keyRead{notPinned: err == nil}, err
+	}
+	var row queries.GetKeyPrincipalRow
+	err = a.tenantStatement(ctx, tid, func(ctx context.Context, q store.Statement) error {
+		var err error
+		row, err = queries.New(q).GetKeyPrincipal(ctx, keyID)
+		return err
+	})
+	switch {
+	case errors.Is(err, store.ErrNoRows):
+		return keyRead{}, nil
+	case err != nil:
+		return keyRead{}, err
+	}
+	return keyRead{e: &entry{row: row}}, nil
 }
 
 func (a *Authenticator) check(e *entry, keyID string, hash [32]byte) (authz.Principal, error) {
