@@ -64,3 +64,31 @@ func TestWaitForALoadIsBounded(t *testing.T) {
 		})
 	}
 }
+
+// A call that has no turn among those that read (lookup.Gate) starts no load of the access of its tenant. The
+// catalogue itself is loaded for any call: the ones that read nothing else wait for it too.
+func TestACallWithoutItsTurnStartsNoLoad(t *testing.T) {
+	t.Parallel()
+	l := heldLoader{release: make(chan struct{})}
+	c, err := newCache(l, CacheOptions{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), TTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, leave := lookup.NewGate(1).Enter(lookup.Start(context.Background()))
+	defer leave()
+	ctx, cancel := context.WithDeadline(ctx, time.Now()) // it cannot wait for its turn
+	defer cancel()
+	if _, err := c.Access(ctx, tid(1)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the access: %v, want the deadline", err)
+	}
+	c.mu.Lock()
+	loads := len(c.flights)
+	c.mu.Unlock()
+	if loads != 0 {
+		t.Errorf("%d loads of the access were started for a call that was refused", loads)
+	}
+	close(l.release)
+	if _, err := c.Snapshot(context.WithoutCancel(ctx)); err != nil {
+		t.Errorf("the catalogue: %v", err)
+	}
+}

@@ -122,19 +122,37 @@ func newCountingRuleCache(load func(context.Context, tenant.ID) (RuleSet, int, e
 		entries: map[tenant.ID]ruleEntry{}, flights: map[tenant.ID]*ruleFlight{}}, nil
 }
 
+func (c *RuleCache) cached(id tenant.ID) (RuleSet, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.entries[id]
+	if !ok {
+		return RuleSet{}, false
+	}
+	if !c.now().Before(e.expires) {
+		delete(c.entries, id)
+		return RuleSet{}, false
+	}
+	return e.set, true
+}
+
 // Rules returns the rules of a tenant, loading them (one tenant transaction) when the entry is
 // absent, dropped or older than the lifetime.
 func (c *RuleCache) Rules(ctx context.Context, id tenant.ID) (RuleSet, error) {
 	if id.IsZero() {
 		return RuleSet{}, store.ErrNoTenant
 	}
+	if set, ok := c.cached(id); ok {
+		return set, nil
+	}
+	// The call takes its place among those that read before a load is started for it (lookup.Gate).
+	if err := lookup.Admit(ctx); err != nil {
+		return RuleSet{}, err
+	}
 	c.mu.Lock()
-	if e, ok := c.entries[id]; ok {
-		if c.now().Before(e.expires) {
-			c.mu.Unlock()
-			return e.set, nil
-		}
-		delete(c.entries, id)
+	if e, ok := c.entries[id]; ok && c.now().Before(e.expires) {
+		c.mu.Unlock()
+		return e.set, nil
 	}
 	f := c.flights[id]
 	if f == nil || f.epoch != c.epoch {
@@ -142,7 +160,7 @@ func (c *RuleCache) Rules(ctx context.Context, id tenant.ID) (RuleSet, error) {
 		c.flights[id] = f
 		start := c.now()
 		go func() {
-			lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ruleLoadTimeout)
+			lctx, cancel := context.WithTimeout(lookup.WithoutPlace(context.WithoutCancel(ctx)), ruleLoadTimeout)
 			defer cancel()
 			var skipped int
 			f.val, skipped, f.err = c.load(lctx, id)

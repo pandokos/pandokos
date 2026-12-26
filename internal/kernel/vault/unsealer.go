@@ -198,7 +198,7 @@ func (u *Unsealer) dataKey(ctx context.Context, tid tenant.ID, version int32, ep
 	if f == nil {
 		// The load has a bound of its own on its reads of the database, never the one of the caller that starts it.
 		// It holds for every user of the Unsealer, the administration included, whose other reads have none.
-		fctx, cancel := context.WithCancel(lookup.Start(context.WithoutCancel(ctx)))
+		fctx, cancel := context.WithCancel(lookup.Start(lookup.WithoutPlace(context.WithoutCancel(ctx))))
 		f = &dekFlight{done: make(chan struct{}), cancel: cancel}
 		u.dekFlights[key] = f
 		u.loads.Add(1)

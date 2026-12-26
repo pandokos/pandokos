@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
@@ -135,6 +136,9 @@ func (s *statement) send(ctx context.Context, sql string, args []any) error {
 	s.taken = true
 	if !s.db.oneSync {
 		return s.fail(errExecMode)
+	}
+	if err := lookup.Take(ctx); err != nil { // a call of the request path reads in its turn
+		return s.fail(fmt.Errorf("store: begin: %w", err))
 	}
 	conn, err := s.db.pool.Acquire(ctx)
 	if err != nil {

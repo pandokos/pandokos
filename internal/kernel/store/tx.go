@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -254,6 +255,9 @@ func (db *DB) inTx(ctx context.Context, settings []setting, fn func(ctx context.
 }
 
 func (db *DB) run(ctx context.Context, settings []setting, fn func(ctx context.Context, t pgx.Tx) error) (err error) {
+	if err := lookup.Take(ctx); err != nil { // a call of the request path reads in its turn
+		return fmt.Errorf("store: begin: %w", err)
+	}
 	t, err := db.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return fmt.Errorf("store: begin: %w", err)

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/boundtest"
 )
@@ -37,5 +38,26 @@ func TestWaitForRulesIsBounded(t *testing.T) {
 	close(release)
 	if _, err := c.Rules(context.Background(), id); err != nil {
 		t.Errorf("after the load: %v", err)
+	}
+}
+
+// A call that has no turn among those that read (lookup.Gate) starts no load of the rules of its tenant.
+func TestACallWithoutItsTurnStartsNoLoad(t *testing.T) {
+	t.Parallel()
+	c, l, _ := newTestRuleCache(t, time.Minute)
+	l.gate = make(chan struct{}) // a load that began would still be there
+	defer close(l.gate)
+	ctx, leave := lookup.NewGate(1).Enter(lookup.Start(context.Background()))
+	defer leave()
+	ctx, cancel := context.WithDeadline(ctx, time.Now()) // it cannot wait for its turn
+	defer cancel()
+	if _, err := c.Rules(ctx, tid(1)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("%v, want the deadline", err)
+	}
+	c.mu.Lock()
+	loads := len(c.flights)
+	c.mu.Unlock()
+	if loads != 0 {
+		t.Errorf("%d loads were started for a call that was refused", loads)
 	}
 }
