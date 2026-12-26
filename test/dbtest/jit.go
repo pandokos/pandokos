@@ -9,6 +9,10 @@ func (d *Database) CompileEverything(tb testing.TB) {
 	ctx, cancel := ctx30()
 	defer cancel()
 	conn := d.Super(tb)
+	// It answers false where the setting is off, as it is by default since PostgreSQL 19.
+	if _, err := conn.Exec(ctx, "SET jit = on"); err != nil {
+		tb.Fatalf("jit = on: %v", err)
+	}
 	var available bool
 	if err := conn.QueryRow(ctx, "SELECT pg_jit_available()").Scan(&available); err != nil || !available {
 		tb.Fatalf("the database cannot compile (%v): the test proves nothing", err)
