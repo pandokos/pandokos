@@ -290,12 +290,12 @@ events removed half of it in 3.1 s; a log of ten million was not measured.
 
 - No platform webhook, no destination kind other than a webhook, no batching of events in one request, no
   automatic disabling of a failing destination.
-- Slow receivers share the slots with the others: with more of them than `events.relay.workers`, over all the workers,
+- Slow receivers share the slots with the others: with as many of them as `events.relay.workers`, over all the workers,
   every destination waits for its turn, a round of up to 10 seconds and one delivery timeout for each slow one before
   it, divided by the slots. Raise `events.relay.workers` or run more workers when `pandokos.events.lag` grows.
 - A claim looks at the destinations one by one until it has found enough, so its cost grows with their number when
-  few have events to receive: a claim that finds nothing among 10,000 destinations took about half a second of
-  one database connection on a development machine. While nothing is due each worker makes one in each interval.
+  few have events to receive: a claim that finds nothing among 10,000 destinations took 0.25 s of one database
+  connection ([performance guide](performance.md#6-large-data)). While nothing is due each worker makes one in each interval.
 - A destination's signing secret is in no document: `apply` writes it once to a file with `--secrets-out`.
 
 ## The webhook of an organization
