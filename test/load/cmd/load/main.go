@@ -205,7 +205,7 @@ func driveRun(ctx context.Context, args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		r.Rate = *rate
+		r.Rate, r.LoadStarted = *rate, res.Start.UTC().Format(time.RFC3339Nano)
 		r.Seconds = map[string]float64{"warmup": warmup.Seconds(), "duration": duration.Seconds()}
 		r.Calls = report.Counts{Sent: res.Sent, Measured: res.Measured, Failed: res.Failed, LateStarts: res.Late}
 		r.Failures = res.Failures

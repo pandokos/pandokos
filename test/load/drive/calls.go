@@ -27,6 +27,7 @@ type CallsOptions struct {
 // CallsResult is what a run of calls measured. Sent counts every call, the warm-up included; the other counts are of
 // the measured time.
 type CallsResult struct {
+	Start                        time.Time  // the arrivals count from it, the warm-up first
 	Waiting                      *hist.Hist // last byte received less due, less the time the mock kept the call
 	Sent, Measured, Failed, Late int64
 	Failures                     map[string]int64
@@ -54,6 +55,7 @@ func Calls(ctx context.Context, o CallsOptions) (*CallsResult, error) {
 		sent  atomic.Int64
 	)
 	start := time.Now()
+	r.Start = start
 	call := func(i int, at time.Time, measured bool) {
 		defer wg.Done()
 		isLate := time.Since(at) > lateAfter

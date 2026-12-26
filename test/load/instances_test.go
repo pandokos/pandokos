@@ -154,17 +154,14 @@ func threeInstances(t *testing.T, x *experiment) {
 			setups = append([]setup{{variant: "direct", callers: same(direct)}}, setups...)
 		}
 		load := calls(1000, 30*time.Second)
-		var cpu float64
-		var at time.Time
+		var sampled func() []report.Reading
 		s := &setups[len(setups)-1]
 		s.callers = same(c)
-		s.before = func() {
-			cpu, at = info("cpu", "used_cpu_sys")+info("cpu", "used_cpu_user"), time.Now()
-		}
+		s.before = func() { sampled = sampleValkeyCPU(t, store) }
 		duration := w.scaled(load).duration
 		s.after = func(run int, reports []string) {
 			used, data := info("memory", "used_memory"), info("memory", "used_memory_dataset")
-			busy := (info("cpu", "used_cpu_sys") + info("cpu", "used_cpu_user") - cpu) / time.Since(at).Seconds()
+			readings := sampled()
 			if len(reports) != 1 {
 				return
 			}
@@ -172,6 +169,11 @@ func threeInstances(t *testing.T, x *experiment) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			from, to, err := r.LoadWindow()
+			if err != nil {
+				t.Fatal(err)
+			}
+			busy := report.PerSecond(readings, from, to)
 			each := (used - memory) / float64(size)
 			// What only the keys of this installation weigh: nothing of the connections or of other users of the server.
 			keys := float64(valkeyKeyBytes(t, store)) / float64(size)
@@ -218,23 +220,56 @@ func exactness(t *testing.T, x *experiment, metric string, reports []string) {
 // valkeyInfo is one numeric field of INFO of the server, which holds the keys of every user of it.
 func valkeyInfo(t *testing.T, store *valkeytest.Server, section, field string) float64 {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	r, err := store.Admin(t).Do(ctx, "INFO", section)
+	n, err := infoField(store.Admin(t), section, field)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return n
+}
+
+func infoField(c *valkey.Client, section, field string) (float64, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	r, err := c.Do(ctx, "INFO", section)
+	if err != nil {
+		return 0, err
+	}
 	for line := range strings.Lines(r.Str) {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(line), field+":"); ok {
-			n, err := strconv.ParseFloat(v, 64)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return n
+			return strconv.ParseFloat(v, 64)
 		}
 	}
-	t.Fatalf("INFO %s has no %s", section, field)
-	return 0
+	return 0, fmt.Errorf("INFO %s has no %s", section, field)
+}
+
+// sampleValkeyCPU reads the CPU time of the server each second until the returned function is called.
+func sampleValkeyCPU(t *testing.T, store *valkeytest.Server) func() []report.Reading {
+	t.Helper()
+	c := store.Admin(t)
+	stop, done := make(chan struct{}), make(chan struct{})
+	var readings []report.Reading
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		for {
+			sys, errSys := infoField(c, "cpu", "used_cpu_sys")
+			user, errUser := infoField(c, "cpu", "used_cpu_user")
+			if errSys == nil && errUser == nil {
+				readings = append(readings, report.Reading{At: time.Now(), Value: sys + user})
+			}
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	return func() []report.Reading {
+		close(stop)
+		<-done
+		return readings
+	}
 }
 
 // valkeyKeyBytes adds MEMORY USAGE of every key of the installation.

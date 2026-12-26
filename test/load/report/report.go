@@ -55,6 +55,8 @@ type Report struct {
 	Commit     string `json:"commit"`
 	Clean      bool   `json:"clean_tree"`
 	Started    string `json:"started"`
+	// LoadStarted is the time from which the arrivals of the calls count (calls), to the nanosecond.
+	LoadStarted string `json:"load_started,omitempty"`
 
 	Machine  Machine           `json:"machine"`
 	Pinned   bool              `json:"pinned"`
