@@ -104,6 +104,8 @@ The users that the platform manages are `listUsers`, `createUser`, `getUser`, `u
 `disableUser`, `enableUser`, `unlockUser`, `resetUserPassword` and `revokeUserSessions`; the members
 of a tenant are `listMembers`, `createMember`, `getMember`, `updateMember`, `deleteMember`,
 `disableMember`, `enableMember`, `unlockMember`, `resetMemberPassword` and `revokeMemberSessions`.
+A member that an organization manages carries the `username` of its account there, so the `username` filter of
+`listMembers` can give two members.
 Every operation that answers 201 takes an `Idempotency-Key` header.
 
 A user is global, with one sign-in method and one managing side. The platform operations show the
@@ -569,7 +571,8 @@ error, so the document cannot state a rule the generated code does not enforce.
 
 Every operation has one CLI command that only calls the generated client, except the public
 operations and the operations on the caller's own session: the CLI authenticates with a key.
-`TENANT` and `SERVICE_ACCOUNT` accept an ID or a name; a user or a member also a username. A
+`TENANT` and `SERVICE_ACCOUNT` accept an ID or a name; a user or a member also a username (refused when two
+members have it: give the ID). A
 deleted tenant keeps its name and a new tenant may take it again: a name that more than one tenant
 holds is refused with the IDs and states of those tenants, and the command is given the ID. The
 commands that return a generated password print it once on standard output, or write it with

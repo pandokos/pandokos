@@ -35,12 +35,20 @@ func (a *app) resolveMember(tenantID, v string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// A member that an organization manages may have the username of one that the tenant or the platform manages.
+	var ids []string
 	for _, m := range l.Items {
 		if m.Username == v {
-			return m.UserID, nil
+			ids = append(ids, m.UserID)
 		}
 	}
-	return "", fmt.Errorf("no member named %q", v)
+	switch len(ids) {
+	case 0:
+		return "", fmt.Errorf("no member named %q", v)
+	case 1:
+		return ids[0], nil
+	}
+	return "", fmt.Errorf("several members are named %q: use the user ID", v)
 }
 
 // printPassword prints a generated password once: on standard output, or into the out-file when one

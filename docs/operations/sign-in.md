@@ -86,6 +86,11 @@ on a username tells a tenant administrator that the name is taken somewhere (pos
 e-mail-shaped usernames to avoid collisions. A username of an organization's user is unique **within the organization**
 and does not conflict with any of these. Usernames are lower case.
 
+A tenant's member list (`member list`, `listMembers`, `getMember`) shows the username of each member that has a local
+account, those of its organization's users too; a user that signs in through a provider has none. Two members can have
+one username, one of the organization and one of the tenant or the platform: the filter `username` gives both, and a
+`member` command that names that username changes neither and asks for the user ID.
+
 ## 3b. People of an organization
 
 An organization has users of its own: local accounts that **sign in by naming the organization**, with the organization

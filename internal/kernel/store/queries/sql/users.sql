@@ -215,7 +215,9 @@ SELECT m.id, m.user_id, m.source, m.created_at, m.updated_at,
   FROM pandokos.membership m
   JOIN pandokos.app_user u ON u.id = m.user_id
   LEFT JOIN pandokos.local_account a ON a.user_id = m.user_id
- WHERE (sqlc.arg(username)::text = '' OR a.username = sqlc.arg(username)::text)
+ WHERE (sqlc.arg(username)::text = '' OR a.username = sqlc.arg(username)::text
+        -- The account of an organization's user is not read here: the caller names the user that has the username.
+        OR m.user_id = sqlc.narg(organization_user_id)::uuid)
    AND (NOT sqlc.arg(after)::boolean OR CASE sqlc.arg(sort)::text
             WHEN 'created_at'  THEN m.id > sqlc.arg(after_id)::uuid
             WHEN '-created_at' THEN m.id < sqlc.arg(after_id)::uuid

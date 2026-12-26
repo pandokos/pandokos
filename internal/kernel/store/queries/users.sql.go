@@ -539,22 +539,25 @@ SELECT m.id, m.user_id, m.source, m.created_at, m.updated_at,
   FROM pandokos.membership m
   JOIN pandokos.app_user u ON u.id = m.user_id
   LEFT JOIN pandokos.local_account a ON a.user_id = m.user_id
- WHERE ($1::text = '' OR a.username = $1::text)
-   AND (NOT $2::boolean OR CASE $3::text
-            WHEN 'created_at'  THEN m.id > $4::uuid
-            WHEN '-created_at' THEN m.id < $4::uuid
+ WHERE ($1::text = '' OR a.username = $1::text
+        -- The account of an organization's user is not read here: the caller names the user that has the username.
+        OR m.user_id = $2::uuid)
+   AND (NOT $3::boolean OR CASE $4::text
+            WHEN 'created_at'  THEN m.id > $5::uuid
+            WHEN '-created_at' THEN m.id < $5::uuid
             ELSE false END)
- ORDER BY CASE WHEN $3::text = 'created_at'  THEN m.id END ASC,
-          CASE WHEN $3::text = '-created_at' THEN m.id END DESC
- LIMIT $5::integer
+ ORDER BY CASE WHEN $4::text = 'created_at'  THEN m.id END ASC,
+          CASE WHEN $4::text = '-created_at' THEN m.id END DESC
+ LIMIT $6::integer
 `
 
 type ListMembersParams struct {
-	Username string
-	After    bool
-	Sort     string
-	AfterID  string
-	PageSize int32
+	Username           string
+	OrganizationUserID *string
+	After              bool
+	Sort               string
+	AfterID            string
+	PageSize           int32
 }
 
 type ListMembersRow struct {
@@ -577,6 +580,7 @@ type ListMembersRow struct {
 func (q *Queries) ListMembers(ctx context.Context, arg ListMembersParams) ([]ListMembersRow, error) {
 	rows, err := q.db.Query(ctx, listMembers,
 		arg.Username,
+		arg.OrganizationUserID,
 		arg.After,
 		arg.Sort,
 		arg.AfterID,

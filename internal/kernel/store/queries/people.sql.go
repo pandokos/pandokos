@@ -167,6 +167,26 @@ func (q *Queries) GetOrganizationUserIDByUsername(ctx context.Context, username 
 	return user_id, err
 }
 
+const getTenantOrganizationUserIDByUsername = `-- name: GetTenantOrganizationUserIDByUsername :one
+SELECT a.user_id::text AS user_id
+  FROM pandokos.organization_tenant t
+  JOIN pandokos.organization_local_account a ON a.organization_id = t.organization_id
+ WHERE t.tenant_id = $1::uuid AND a.username = $2::text
+`
+
+type GetTenantOrganizationUserIDByUsernameParams struct {
+	TenantID string
+	Username string
+}
+
+// Platform scope: the user of the tenant's organization that has the username, a member of the tenant or not.
+func (q *Queries) GetTenantOrganizationUserIDByUsername(ctx context.Context, arg GetTenantOrganizationUserIDByUsernameParams) (string, error) {
+	row := q.db.QueryRow(ctx, getTenantOrganizationUserIDByUsername, arg.TenantID, arg.Username)
+	var user_id string
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const listOrganizationUserTenants = `-- name: ListOrganizationUserTenants :many
 SELECT t::uuid AS tenant_id FROM pandokos.organization_user_tenants($1::uuid) t
 `
@@ -282,26 +302,33 @@ func (q *Queries) LockOrganizationLocalAccount(ctx context.Context, id string) (
 }
 
 const organizationUsersAmong = `-- name: OrganizationUsersAmong :many
-SELECT ou.user_id::text AS user_id
+SELECT ou.user_id::text AS user_id, COALESCE(a.username, '')::text AS username
   FROM pandokos.organization_user ou
+  LEFT JOIN pandokos.organization_local_account a ON a.user_id = ou.user_id
  WHERE ou.user_id = ANY($1::uuid[])
 `
 
-// Platform scope: which of the users belong to an organization; a tenant's session cannot read organization_user,
-// and the rows of its members that an organization manages carry no mark of it.
-func (q *Queries) OrganizationUsersAmong(ctx context.Context, userIds []string) ([]string, error) {
+type OrganizationUsersAmongRow struct {
+	UserID   string
+	Username string
+}
+
+// Platform scope: which of the users belong to an organization, each with the username of its account there (empty
+// when it signs in through the provider of the organization). A tenant's session reads neither table, and the rows
+// of its members that an organization manages carry no mark of it.
+func (q *Queries) OrganizationUsersAmong(ctx context.Context, userIds []string) ([]OrganizationUsersAmongRow, error) {
 	rows, err := q.db.Query(ctx, organizationUsersAmong, userIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []OrganizationUsersAmongRow{}
 	for rows.Next() {
-		var user_id string
-		if err := rows.Scan(&user_id); err != nil {
+		var i OrganizationUsersAmongRow
+		if err := rows.Scan(&i.UserID, &i.Username); err != nil {
 			return nil, err
 		}
-		items = append(items, user_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
