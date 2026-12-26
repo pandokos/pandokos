@@ -43,7 +43,8 @@ func providersOf(ctx context.Context, cfg *config.Config) (*keyService, func(), 
 			Transport: guard.KeyService(t.TLS.RootCAs), Address: t.URL, Namespace: t.Namespace,
 			Mount: t.Mount, KeyName: t.KeyName, AuthMethod: t.Auth.Method, TokenFile: t.Auth.TokenFile,
 			AppRoleMount: t.Auth.AppRole.Mount, RoleIDFile: t.Auth.AppRole.RoleIDFile, SecretIDFile: t.Auth.AppRole.SecretIDFile,
-			RequestTimeout: time.Duration(t.RequestTimeout), MaxConcurrent: t.MaxConcurrentRequests, AllowExportable: t.AllowExportableKey,
+			StrictSecretFiles: cfg.Security.StrictSecretFiles,
+			RequestTimeout:    time.Duration(t.RequestTimeout), MaxConcurrent: t.MaxConcurrentRequests, AllowExportable: t.AllowExportableKey,
 			UserAgent: "pandokos/" + buildinfo.Version, Logger: slog.New(slog.DiscardHandler),
 		}
 		if t.OrganizationKeys.Enabled {

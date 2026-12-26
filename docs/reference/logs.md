@@ -694,7 +694,7 @@ maximum lifetime).
 Level: error
 Fields: `kek_provider`, `auth_method`, `error_class`, `failures`
 
-A login, a renewal or the token in use was refused by the key service; written every 30 s at most. Check the token or the AppRole files and the policy.
+A login, a renewal or the token in use was refused by the key service; written every 30 s at most. Check the token or the AppRole files and the policy. `error_class` is `open_to_others` when `security.strict_secret_files` is on and other users can access a file of the login: the file is not taken, the token in use stays while it is valid, and the file is read again at the next attempt.
 
 ### `key provider no longer needed`
 

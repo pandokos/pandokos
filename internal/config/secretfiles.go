@@ -1,14 +1,13 @@
 package config
 
 import (
-	"os"
-	"runtime"
-
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
 // The files that hold a secret are checked by whatever reads them, on the descriptor that the content is read
-// from, so that the file that was checked is the file that was read. They are:
+// from, so that the file that was checked is the file that was read. The files of the login of the key service and
+// the keys of the listeners are read again while the process runs: internal/kernel/vault and ReadListenerPair apply
+// the same check at every reading. They are:
 //
 //	vault.kek.local.key_file, vault.kek.local.unwrap_key_files
 //	vault.kek.transit.auth.token_file, ...approle.role_id_file, ...approle.secret_id_file
@@ -24,16 +23,6 @@ import (
 type Security struct {
 	// StrictSecretFiles refuses a secret file that users other than its owner and group can access.
 	StrictSecretFiles bool `yaml:"strict_secret_files"`
-}
-
-// accessibleToOthers reports whether users other than the owner and the group can access the open file. It is
-// never so on Windows, whose files have no such mode.
-func accessibleToOthers(f *os.File) bool {
-	if runtime.GOOS == "windows" {
-		return false
-	}
-	fi, err := f.Stat()
-	return err != nil || fi.Mode().Perm()&0o007 != 0
 }
 
 // openToOthers is the problem of the key whose file others can access, or nil when open is false. The caller
@@ -53,7 +42,7 @@ func (c *Config) readSecret(key, path string) (secret.Secret, []Problem) {
 		return secret.Secret{}, []Problem{{Key: key, Message: err.Error()}}
 	}
 	defer func() { _ = f.Close() }()
-	if ps := openToOthers(key, c.Security.StrictSecretFiles && accessibleToOthers(f)); ps != nil {
+	if ps := openToOthers(key, c.Security.StrictSecretFiles && secret.OpenToOthers(f)); ps != nil {
 		return secret.Secret{}, ps
 	}
 	s, err := secret.Read(f)

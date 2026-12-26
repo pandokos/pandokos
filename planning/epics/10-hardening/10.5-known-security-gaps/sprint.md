@@ -310,6 +310,10 @@ authority files are not secrets. The files that a command of the CLI is given (`
 - Message, per file: `<key>: the file can be accessed by other users and security.strict_secret_files is on
   (chmod 0640 or stricter; for a Kubernetes Secret, defaultMode 0440)`. Never the path's content.
 - Off: the two warnings stay exactly as they are.
+- *Note of 2026-12-26.* Two kinds of files are read again after the start, and each reading makes the same check on its own
+  descriptor: the three files of the key service's login (the provider reads them, not the configuration) and the
+  listener keys (§6.7). A file that others can access is not taken: what is in use stays while it is valid, and the log line
+  has the class `open_to_others`. No other secret file is read again.
 
 **Why off by default.** The project's own Compose installation writes its secrets `0444` in a directory `0700`,
 because the containers run as other users (`deploy/compose/setup.sh:27-28`, `docs/operations/compose.md:176`),
@@ -813,6 +817,7 @@ Negative tests are marked **(−)**. For the parts that are built, the name of t
 | T-2491 | (−) a key that does not match, an expired leaf, a truncated file: the old certificate is served, `failed` is counted |
 | T-2492 | a link swap, as a Secret does it, is seen |
 | T-2493 | the gauge of expiry follows the served leaf |
+| T-2444 | (−) the files of the key service's login, at the start and read again: one that others can access is not taken, nothing of it is sent, the token in use stays and the line has the class `open_to_others`: `vault.TestLoginFilesOpenToOthers`, `main.TestKeyProviderRefusesFilesOpenToOthers` |
 | T-2500 | the function returns no identifier and is not executable by the gateway or the admin role (−) |
 | T-2501 | the counts: an authority at 29 days, at 31, expired, a disabled issuer, a bundle that does not parse |
 | T-2510 | (−) a listed password, in any letter case, is refused with the message; a random 12-character one is not |

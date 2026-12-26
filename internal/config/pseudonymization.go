@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
 // Pseudonymization configures the module of the same name.
@@ -240,7 +242,7 @@ func loadRecognizerSecrets(c *Config) []Problem {
 		if err == nil {
 			defer func() { _ = f.Close() }()
 			if key == "tls.client_key_file" {
-				ps = append(ps, openToOthers(recognizerPrefix+key, c.Security.StrictSecretFiles && accessibleToOthers(f))...)
+				ps = append(ps, openToOthers(recognizerPrefix+key, c.Security.StrictSecretFiles && secret.OpenToOthers(f))...)
 			}
 			b, err = io.ReadAll(f)
 		}

@@ -161,7 +161,7 @@ func readOTLPHeaders(path string, strict bool) (map[string]secret.Secret, []Prob
 		return nil, []Problem{{key, "the file cannot be read"}}
 	}
 	defer func() { _ = f.Close() }()
-	if ps := openToOthers(key, strict && accessibleToOthers(f)); ps != nil {
+	if ps := openToOthers(key, strict && secret.OpenToOthers(f)); ps != nil {
 		return nil, ps
 	}
 	b, err := io.ReadAll(io.LimitReader(f, maxHeadersFileBytes+1))

@@ -335,7 +335,9 @@ for a Kubernetes Secret, defaultMode 0440)`. The files checked are those of the 
 `limits.store.valkey.sentinel.password_file`, `listeners.{inference,admin}.tls.key_file`,
 `listeners.health.metrics_token_file`, `auth.oidc.client_secret_file`, `telemetry.otlp.headers_file` and
 `pseudonymization.recognizer.tls.client_key_file`. Certificates and authority files are not secrets. Only the
-files that the command reads are checked. The check is off by default because the Compose installation and Docker
+files that the command reads are checked. The files of the key service's login and the listener keys are read again
+while the process runs and are checked each time: a file that others can access is not taken, the token or the certificate
+in use stays, and the log says `open_to_others`. The check is off by default because the Compose installation and Docker
 Swarm mount secrets `0444`; the Helm chart turns it on. To turn it off, set the key to `false` in a configuration
 file that the operator owns, or in the environment.
 

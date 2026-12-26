@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"runtime"
 	"strings"
 )
 
@@ -76,6 +77,16 @@ func Open(path string) (*os.File, error) {
 		return nil, fmt.Errorf("cannot read secret file: %w", err)
 	}
 	return f, nil
+}
+
+// OpenToOthers reports whether users other than the owner and the group can access the open file. It is never so on
+// Windows, whose files have no such mode.
+func OpenToOthers(f *os.File) bool {
+	if runtime.GOOS == "windows" {
+		return false
+	}
+	fi, err := f.Stat()
+	return err != nil || fi.Mode().Perm()&0o007 != 0
 }
 
 // Read reads a secret from r, with the rules of ReadFile. Errors never contain what was read.

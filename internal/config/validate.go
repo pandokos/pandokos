@@ -547,7 +547,7 @@ func readPrivateLimited(path string, strict bool) (_ []byte, msg string, open bo
 		return nil, "cannot read the file: " + err.Error(), false
 	}
 	defer f.Close()
-	open = strict && accessibleToOthers(f)
+	open = strict && secret.OpenToOthers(f)
 	b, err := io.ReadAll(io.LimitReader(f, maxCAFileBytes+1))
 	if err != nil {
 		return nil, "cannot read the file: " + err.Error(), open

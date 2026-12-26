@@ -142,7 +142,7 @@ func atoiPort(s string) (int, bool) {
 }
 
 // loadTransitSecrets reads the CA file into the pool and each secret file of the chosen method,
-// only to check them: the provider reads them again each time it authenticates.
+// only to check them: the provider reads them again, with the same check, each time it authenticates.
 func loadTransitSecrets(c *Config) []Problem {
 	t := &c.Vault.KEK.Transit
 	if !t.Configured() {
