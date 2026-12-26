@@ -25,7 +25,8 @@ func TestMembersThatNameAnotherModel(t *testing.T) {
 			t.Errorf("%s: no row of a text table says that other models may answer", f.name)
 		}
 		for _, row := range f.rows {
-			if !slices.Contains(f.list, row) {
+			// A row does not say that the way goes into the elements of an array.
+			if !slices.ContainsFunc(f.list, func(name string) bool { return strings.ReplaceAll(name, "[]", "") == row }) {
 				t.Errorf("%s: %q lets other models answer and a request that sets it is not refused", f.name, row)
 			}
 		}
@@ -42,7 +43,7 @@ func TestMembersThatNameAnotherModel(t *testing.T) {
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
 	names := slices.Concat(anthropic.OtherModelMembers, openai.OtherModelMembers,
-		[]string{anthropic.ToolModel, anthropic.InlineToolModel})
+		[]string{anthropic.ToolModel, anthropic.InlineToolModel, openai.ToolModel, openai.ToolSettingModel, openai.ToolSettingsModels})
 	for _, name := range names {
 		if !strings.Contains(section, "`"+name+"`") {
 			t.Errorf("the section %q does not name `%s`", title, name)

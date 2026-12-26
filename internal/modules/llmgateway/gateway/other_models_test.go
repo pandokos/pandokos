@@ -72,6 +72,14 @@ func TestOtherModelMemberIsRefused(t *testing.T) {
 		{"chat preset", openaiChatRoute, `{"model":"fake-basic","preset":"@preset/` + otherModel + `",` + msg + `}`, "preset", nil},
 		{"chat gateway options", openaiChatRoute,
 			`{"model":"fake-basic","providerOptions":{"gateway":{"models":["` + otherModel + `"]}},` + msg + `}`, "providerOptions.gateway.models", nil},
+		{"chat tool of a router", openaiChatRoute,
+			`{"model":"fake-basic","tools":[{"type":"openrouter:advisor","parameters":{"model":"` + otherModel + `"}}],` + msg + `}`, "tools[].parameters.model", nil},
+		{"responses tool in the input", openaiResponsesRoute,
+			`{"model":"fake-basic","input":[{"type":"additional_tools","tools":[{"type":"openrouter:fusion","parameters":{"analysis_models":["` + otherModel + `"]}}]}]}`,
+			"input[].tools[].parameters.analysis_models", nil},
+		{"messages models", anthropicRoute, `{"model":"fake-basic","max_tokens":16,"models":["` + otherModel + `"],` + msg + `}`, "models", nil},
+		{"messages gateway options", anthropicRoute,
+			`{"model":"fake-basic","max_tokens":16,"providerOptions":{"gateway":{"models":["` + otherModel + `"]}},` + msg + `}`, "providerOptions.gateway.models", nil},
 		{"embeddings fallbacks", openaiEmbeddings, `{"model":"fake-basic","input":"hi","fallbacks":["` + otherModel + `"]}`, "fallbacks", nil},
 	}
 	for _, c := range cases {
@@ -143,6 +151,8 @@ func TestOtherModelMemberUnsetIsForwarded(t *testing.T) {
 		// The image tool is one the provider runs: it is forwarded, and the guide states that scope.
 		{"a tool of the openai family with a model", openaiResponsesRoute,
 			`{"model":"fake-basic","input":"hi","tools":[{"type":"image_generation","model":"` + otherModel + `"}]}`, nil},
+		{"a function with a property named model", openaiResponsesRoute,
+			`{"model":"fake-basic","input":"hi","tools":[{"type":"function","name":"f","parameters":{"type":"object","properties":{"model":{"type":"string"}}}}]}`, nil},
 		{"moderation model", openaiResponsesRoute, `{"model":"fake-basic","input":"hi","moderation":{"model":"` + otherModel + `"}}`, nil},
 	}
 	for _, c := range cases {

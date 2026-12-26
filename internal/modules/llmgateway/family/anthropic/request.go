@@ -13,17 +13,17 @@ const (
 	memberMaxTokens = "max_tokens"
 	memberStream    = "stream"
 
-	memberFallbacks = "fallbacks"
-	memberTools     = "tools"
-	memberMessages  = "messages"
-	memberSystem    = "system"
+	memberTools    = "tools"
+	memberMessages = "messages"
+	memberSystem   = "system"
 )
 
 // ReadMembers is the set of top-level members of a request body that this family reads.
 var ReadMembers = []string{memberModel, memberMaxTokens, memberStream}
 
-// OtherModelMembers is the closed list of the top-level members that let another model answer.
-var OtherModelMembers = []string{memberFallbacks}
+// OtherModelMembers is the closed list of the members that let another model answer: "fallbacks", which the provider
+// reads, and those of the routers and proxies that serve this family. The tools that name one are read by otherModel.
+var OtherModelMembers = family.RouterModelMembers
 
 // How a refusal names a model of a tool definition: in "tools", and inside the conversation, where the name stands
 // for every place that can define a tool.

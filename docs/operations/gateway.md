@@ -126,14 +126,15 @@ and the key's access, limited, budgeted and priced, so a body that lets another 
 
 | Family | Operations | Member | Named in the refusal |
 |---|---|---|---|
-| `anthropic` | messages and token counting | top-level `fallbacks` | `fallbacks` |
 | `anthropic` | messages and token counting | a tool of `tools` with a member `model` (such as the advisor tool) | `tools[].model` |
 | `anthropic` | messages and token counting, when a value of `Anthropic-Beta` starts with `inline-tools-` | a tool with a `model` defined inside `messages` or `system`: what `tool` or `definition` holds, or an element of an array there, in a block of any type and at any depth | `messages[].content[].tool.definition.model`, wherever it was found |
-| `openai` | all three | top-level `models`, `fallbacks`, `preset`, `context_window_fallbacks`, `context_window_fallback_dict`, `content_policy_fallbacks`, `user_config` | the member |
-| `openai` | all three | inside an object: `router_settings_override.fallbacks`, `router_settings_override.context_window_fallbacks`, `router_settings_override.content_policy_fallbacks`, `providerOptions.gateway.models`, `extra_body.model`, `extra_body.models`, `extra_body.fallbacks` | the path |
+| both | all | top-level `models`, `fallbacks`, `preset`, `context_window_fallbacks`, `context_window_fallback_dict`, `content_policy_fallbacks`, `user_config` | the member |
+| both | all | inside an object or a list: `router_settings_override.fallbacks`, `router_settings_override.context_window_fallbacks`, `router_settings_override.content_policy_fallbacks`, `providerOptions.gateway.models`, `plugins[].model`, `plugins[].analysis_models`, `extra_body.model`, `extra_body.models`, `extra_body.fallbacks` | the path |
+| `openai` | all three | a tool of `tools` whose `type` is not `function` or `custom`, with a `model`, or with a `model` or `analysis_models` in its `parameters` (such as `openrouter:advisor`, `openrouter:subagent`, `openrouter:fusion`); also when it is one of the `tools` of such a tool | `tools[].model`, `tools[].parameters.model`, `tools[].parameters.analysis_models` |
+| `openai` | responses | the same, in the `tools` of an item of `input` | the same after `input[].` |
 
 A member whose value is `null` means "not set" and is forwarded. Every occurrence of a member is checked, and
-case is ignored as above. Nothing else is looked at: a member `model` in the schema or the examples of a tool, in
+case is ignored as above. Nothing else is looked at: a member `model` in the schema or the examples of a tool, in what a function or a custom tool holds, in
 the input of a tool call, in the tools that a tool server listed or in a `fallback` block of `messages` is content. The message ends with the member, for example
 `The member is fallbacks.`; the log has `invalid_reason: other_model`. No setting turns the refusal off: send
 the request without the member, and, to fall back to another model, send a second call that names it.
@@ -202,12 +203,15 @@ release.
 
 | What | Members | What it means for you |
 |---|---|---|
-| **Another model**: refused | `fallbacks`, `tools[].model`, `messages[].content[].tool.definition.model` (`anthropic`); `models`, `fallbacks`, `preset`, `context_window_fallbacks`, `context_window_fallback_dict`, `content_policy_fallbacks`, `user_config`, `router_settings_override.fallbacks`, `router_settings_override.context_window_fallbacks`, `router_settings_override.content_policy_fallbacks`, `providerOptions.gateway.models`, `extra_body.model`, `extra_body.models`, `extra_body.fallbacks` (`openai`) | section 3 |
+| **Another model**: refused | `tools[].model`, `messages[].content[].tool.definition.model` (`anthropic`); `tools[].model`, `tools[].parameters.model`, `tools[].parameters.analysis_models` of a tool that is not a function or a custom one, also in `input[].tools` (`openai`); `models`, `fallbacks`, `preset`, `context_window_fallbacks`, `context_window_fallback_dict`, `content_policy_fallbacks`, `user_config`, `router_settings_override.fallbacks`, `router_settings_override.context_window_fallbacks`, `router_settings_override.content_policy_fallbacks`, `providerOptions.gateway.models`, `plugins[].model`, `plugins[].analysis_models`, `extra_body.model`, `extra_body.models`, `extra_body.fallbacks` (both) | section 3 |
 | **Another price for the same model**: forwarded | `speed`, `service_tier`, `inference_geo` (`anthropic`); `service_tier` (`openai`) | the call is priced, and counted by a budget, at the standard rate ([catalogue guide](catalogue.md#9-limits)) |
-| **Tools that the provider runs**: forwarded | `anthropic`: web search and fetch, code execution and `container`, computer and browser tools, memory, `mcp_servers` and MCP toolsets. `openai`: web search, file search, code interpreter, image generation (with its own image model, named or not), shell, MCP, computer use, and the tools of a router that ask another model (such as `openrouter:advisor`, `openrouter:subagent`, `openrouter:fusion`) | they reach the network from the provider, not through Pandokos. What the provider charges for them (searches, containers, images, tool servers) is in no cost and no budget of Pandokos; `web_search_requests` is kept in `other_units`, unpriced |
+| **Tools that the provider runs**: forwarded | `anthropic`: web search and fetch, code execution and `container`, computer and browser tools, memory, `mcp_servers` and MCP toolsets. `openai`: web search, file search, code interpreter, image generation (with its own image model, named or not), shell, MCP, computer use, and the tools of a router that name no model | they reach the network from the provider, not through Pandokos. What the provider charges for them (searches, containers, images, tool servers) is in no cost and no budget of Pandokos; `web_search_requests` is kept in `other_units`, unpriced |
 | **State that the provider holds**: forwarded | `previous_response_id`, `conversation`, `thread`, a container or a file by identifier | the state belongs to the provider credential: tenants that share a credential share it |
 
-`moderation.model` of the `openai` family names a model that scores and does not answer; it is forwarded.
+`moderation.model` of the `openai` family names a model that scores and does not answer, and the model of an image tool
+(`image_generation`, `openrouter:image_generation`) makes images; both are forwarded. A tool of a router that names no model runs on
+what the router chooses: its default, the model of the call or, for `openrouter:advisor`, the one that the answering model asks for.
+The request does not say which, so there is nothing to refuse; the control is at the router.
 
 The control for what is forwarded is at the provider (the settings and the spend limit of the workspace or
 project) and in who owns the credential.
@@ -220,19 +224,21 @@ The members were read on 2026-12-25 in the request references and guides of the 
 [Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
 [model fallbacks of a router](https://openrouter.ai/docs/guides/routing/model-fallbacks).
 
-The members of routers and proxies that speak the `openai` family, and the places where a tool can be defined inside
+The members of the routers and proxies that serve the two families, and the places where a tool can be defined inside
 `messages`, were read on 2026-12-26:
 
 | Reference | Members |
 |---|---|
 | [Tools defined in a message](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages) and the [Messages API](https://platform.claude.com/docs/en/api/beta/messages/create) | `tool.definition` of a `tool_addition` block, in `messages[].content` and in `tool_changes` of a `compaction` block |
-| OpenRouter: [model fallbacks](https://openrouter.ai/docs/guides/routing/model-fallbacks), [presets](https://openrouter.ai/docs/guides/features/presets), [API description](https://openrouter.ai/openapi.json) | `models`, `preset` |
+| OpenRouter: [model fallbacks](https://openrouter.ai/docs/guides/routing/model-fallbacks), [presets](https://openrouter.ai/docs/guides/features/presets), [API description](https://openrouter.ai/openapi.json) | `models`, `preset`; `models` and `fallbacks` in its Messages API too |
+| OpenRouter tools: [advisor](https://openrouter.ai/docs/guides/features/server-tools/advisor), [subagent](https://openrouter.ai/docs/guides/features/server-tools/subagent), [fusion](https://openrouter.ai/docs/guides/features/server-tools/fusion), [fusion router](https://openrouter.ai/docs/guides/routing/routers/fusion-router) | `model` and `analysis_models` in the `parameters` of a tool of `tools` or of `input[].tools`, and in an entry of `plugins`. In its Messages API the advisor is a tool with a `model` |
 | LiteLLM: [client-side fallbacks](https://docs.litellm.ai/docs/proxy/client_side_fallbacks), [models of the caller](https://docs.litellm.ai/docs/proxy/clientside_auth), [input parameters](https://docs.litellm.ai/docs/completion/input) | `fallbacks`, `user_config`, `context_window_fallback_dict` |
 | LiteLLM: source of the proxy at commit `0525817` ([route_llm_request.py](https://github.com/BerriAI/litellm/blob/052581721e3d2b08cf530c594a4ebdc43927bc77/litellm/proxy/route_llm_request.py), [auth_utils.py](https://github.com/BerriAI/litellm/blob/052581721e3d2b08cf530c594a4ebdc43927bc77/litellm/proxy/auth/auth_utils.py)) | `context_window_fallbacks`, `content_policy_fallbacks`, `router_settings_override`, `extra_body` |
-| Vercel AI Gateway: [model fallbacks](https://vercel.com/docs/ai-gateway/models-and-providers/model-fallbacks) | `providerOptions.gateway.models` |
+| Vercel AI Gateway: [model fallbacks](https://vercel.com/docs/ai-gateway/models-and-providers/model-fallbacks), [provider options](https://vercel.com/docs/ai-gateway/models-and-providers/provider-options) | `providerOptions.gateway.models`, in its Messages API too |
 
 `provider` and `route` of OpenRouter choose among the providers of the models that are named, so they are forwarded;
-so are its `plugins`, whose routers choose a model only when `model` names the router. Portkey and Requesty take their
+so are the other settings of its `plugins`, which act only when `model` names the router. One list serves both families: a member that a
+reference gives for one of them only is refused in the other too. Portkey and Requesty take their
 fallbacks from a header or from a policy that is named in `model`, not from a member of the body. A policy, a preset or a list of
 models that `model` itself names is what the catalogue entry of that model means: price and allow it as such.
 ## 4. Errors

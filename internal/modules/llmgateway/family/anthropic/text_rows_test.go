@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,12 @@ import (
 // that a table gains shows here: whether its text may leave the installation is decided with it.
 var textRows = map[string]string{
 	"messages": `
+.content_policy_fallbacks (not exported)
+.context_window_fallback_dict (not exported)
+.context_window_fallbacks (not exported)
+.extra_body.fallbacks (not exported)
+.extra_body.model (not exported)
+.extra_body.models (not exported)
 .messages[].content
 .messages[].content{advisor_tool_result} (not exported)
 .messages[].content{bash_code_execution_tool_result} (not exported)
@@ -39,6 +46,14 @@ var textRows = map[string]string{
 .messages[].content{web_fetch_tool_result} (not exported)
 .messages[].content{web_search_tool_result} (not exported)
 .metadata.*
+.models (not exported)
+.plugins[].analysis_models (not exported)
+.plugins[].model (not exported)
+.preset (not exported)
+.providerOptions.gateway.models (not exported)
+.router_settings_override.content_policy_fallbacks (not exported)
+.router_settings_override.context_window_fallbacks (not exported)
+.router_settings_override.fallbacks (not exported)
 .stop_sequences
 .system
 .system{advisor_tool_result} (not exported)
@@ -67,6 +82,7 @@ var textRows = map[string]string{
 .system{web_fetch_tool_result} (not exported)
 .system{web_search_tool_result} (not exported)
 .thread
+.user_config (not exported)
 `,
 }
 
@@ -82,10 +98,11 @@ func TestEveryTextRowIsDecided(t *testing.T) {
 
 // The request is refused before the table is read; the rows that say other models may answer are the second line.
 func TestTableSaysOtherModels(t *testing.T) {
-	for _, member := range []string{`"fallbacks":[{"model":"n"}]`} {
-		read, err := requestTables[OperationMessages].Read([]byte(`{"model":"m",` + member + `}`))
-		if err != nil || !read.Fallbacks {
-			t.Errorf("%s: other models %v (%v)", member, read.Fallbacks, err)
+	for _, path := range OtherModelMembers {
+		body := bodyWith(path, `[{"model":"n"}]`)
+		read, err := requestTables[OperationMessages].Read([]byte(body))
+		if !errors.Is(err, family.ErrNotProtectable) && !read.Fallbacks {
+			t.Errorf("%s: other models %v (%v)", body, read.Fallbacks, err)
 		}
 	}
 }
@@ -112,4 +129,16 @@ func TestToolsAreLookedForInEveryBlock(t *testing.T) {
 			t.Errorf("%s is refused", block)
 		}
 	}
+}
+
+// bodyWith is a body with value at the path, where a dot goes into an object and [] into the elements of an array.
+func bodyWith(path, value string) string {
+	names := strings.Split(path, ".")
+	for _, name := range slices.Backward(names) {
+		if list, ok := strings.CutSuffix(name, "[]"); ok {
+			name, value = list, "["+value+"]"
+		}
+		value = `{"` + name + `":` + value + `}`
+	}
+	return `{"model":"m",` + value[1:]
 }

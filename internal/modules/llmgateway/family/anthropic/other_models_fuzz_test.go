@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family/anthropic"
@@ -34,12 +35,33 @@ func entries(v []byte) []json.RawMessage {
 	return out
 }
 
+// setAt returns the values, other than null, that the object v holds at the path, case ignored, read the slow way.
+func setAt(v []byte, path string) []json.RawMessage {
+	name, below, nested := strings.Cut(path, ".")
+	name, list := strings.CutSuffix(name, "[]")
+	found := set(v, name)
+	if !nested {
+		return found
+	}
+	var out []json.RawMessage
+	for _, inner := range found {
+		objects := []json.RawMessage{inner}
+		if list {
+			objects = entries(inner)
+		}
+		for _, object := range objects {
+			out = append(out, setAt(object, below)...)
+		}
+	}
+	return out
+}
+
 // checkOtherModels is the invariant of an accepted body: no listed place holds a value other than null. With
 // inline, the tools defined inside the conversation or the system prompt are places too.
 func checkOtherModels(t *testing.T, in []byte, inline bool) {
 	t.Helper()
 	for _, name := range anthropic.OtherModelMembers {
-		if len(set(in, name)) != 0 {
+		if len(setAt(in, name)) != 0 {
 			t.Fatalf("accepted with %q: %q", name, in)
 		}
 	}

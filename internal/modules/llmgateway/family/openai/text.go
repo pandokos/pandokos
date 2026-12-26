@@ -1,8 +1,6 @@
 package openai
 
 import (
-	"strings"
-
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
 
@@ -52,26 +50,6 @@ func typed(m rows) rows {
 
 func imageURL() *family.Rule { return family.Object(words("url", "detail")) }
 
-// withOtherModels adds a marked row for every member of OtherModelMembers to the rows of a body. What else an
-// object on the way holds has no row. Nothing there is exported.
-func withOtherModels(body rows) rows {
-	inside := map[string]rows{}
-	for _, path := range OtherModelMembers {
-		at, on := body, ""
-		names := strings.Split(path, ".")
-		for _, name := range names[:len(names)-1] {
-			on += "." + name
-			if inside[on] == nil {
-				inside[on] = rows{}
-				at[name] = family.Object(inside[on])
-			}
-			at = inside[on]
-		}
-		at[names[len(names)-1]] = apart(family.OtherModels(nil))
-	}
-	return body
-}
-
 func chatTable() family.Table {
 	chatParts := types{
 		"text":        part(rows{"text": family.Str()}),
@@ -98,7 +76,7 @@ func chatTable() family.Table {
 		"reasoning": apart(nil), "reasoning_content": apart(nil), "reasoning_details": apart(nil),
 		"thinking_blocks": apart(nil),
 	})
-	return family.NewTable(withOtherModels(rows{
+	return family.NewTable(family.WithRouterModelMembers(rows{
 		"model":             word,
 		"messages":          family.List(message),
 		"user":              family.Str(),
@@ -295,7 +273,7 @@ func responsesTable() family.Table {
 		"video_metadata_call_output": apart(outputs),
 	}
 
-	return family.NewTable(withOtherModels(rows{
+	return family.NewTable(family.WithRouterModelMembers(rows{
 		"model":             word,
 		"instructions":      family.Str(),
 		"input":             family.Items(items, untypedItem),

@@ -38,6 +38,8 @@ var textRows = map[string]string{
 .messages[].tool_calls[]{function}.function.arguments
 .metadata.*
 .models (not exported)
+.plugins[].analysis_models (not exported)
+.plugins[].model (not exported)
 .prediction.content
 .prediction.content{file}.file.filename (not exported)
 .prediction.content{refusal}.refusal
@@ -133,6 +135,8 @@ var textRows = map[string]string{
 .instructions
 .metadata.*
 .models (not exported)
+.plugins[].analysis_models (not exported)
+.plugins[].model (not exported)
 .preset (not exported)
 .providerOptions.gateway.models (not exported)
 .router_settings_override.content_policy_fallbacks (not exported)
@@ -173,8 +177,7 @@ func TestUnknownMemberIsProtectedAndNotExported(t *testing.T) {
 // A name that is not one of a member, as with capitals, is refused by the table itself.
 func TestTableSaysOtherModels(t *testing.T) {
 	for _, path := range OtherModelMembers {
-		names := strings.Split(path, ".")
-		body := `{"model":"m","` + strings.Join(names, `":{"`) + `":["n"]` + strings.Repeat("}", len(names))
+		body := bodyWith(path, `["n"]`)
 		for _, op := range []string{OperationChatCompletions, OperationResponses} {
 			read, err := requestTables[op].Read([]byte(body))
 			if !errors.Is(err, family.ErrNotProtectable) && !read.Fallbacks {
@@ -182,4 +185,16 @@ func TestTableSaysOtherModels(t *testing.T) {
 			}
 		}
 	}
+}
+
+// bodyWith is a body with value at the path, where a dot goes into an object and [] into the elements of an array.
+func bodyWith(path, value string) string {
+	names := strings.Split(path, ".")
+	for _, name := range slices.Backward(names) {
+		if list, ok := strings.CutSuffix(name, "[]"); ok {
+			name, value = list, "["+value+"]"
+		}
+		value = `{"` + name + `":` + value + `}`
+	}
+	return `{"model":"m",` + value[1:]
 }

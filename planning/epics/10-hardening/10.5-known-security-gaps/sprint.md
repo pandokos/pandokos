@@ -491,6 +491,13 @@ own (O-11). A refusal is one rule, applied before anything is spent.
    content. The body is read once more, only with the beta. For the `openai` family the list also holds the members that the
    references of OpenRouter, LiteLLM and the Vercel AI Gateway give, read on that day; a dot goes into an object. The
    list, with the references, is in [gateway.md](../../../../docs/operations/gateway.md#3-what-pandokos-changes-in-a-request).
+   *Second note of 2026-12-26.* The list of the routers and proxies holds for both families: their references give a
+   Messages-compatible endpoint that reads the same members. The `anthropic` family refuses `models` by the rule of
+   D-22, like the others. The list gains `plugins[].model` and `plugins[].analysis_models`. In the `openai` family a tool whose type is not
+   `function` or `custom` is refused when it has a `model`, or a `model` or `analysis_models` in its `parameters`, in `tools`, in the
+   `tools` of an item of the input and in the tools of such a tool. The type tells it from content in every documented form: the
+   schema of a function is not looked at, and a definition without a type is content. The image tools stay forwarded with their
+   model, which makes images and does not answer (D-24).
 6. *Pseudonymization.* The marked rows of the text tables stay as the second line; T-R243 keeps them and the lists in step.
 7. *Cost.* No measurable change for a request that does not need the messages to be read (T-2529).
 
