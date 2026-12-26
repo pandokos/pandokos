@@ -69,7 +69,7 @@ func TestPerformanceGuide(t *testing.T) {
 			t.Errorf("the guide does not name the experiment %s", name)
 		}
 	}
-	for _, m := range regexp.MustCompile("\\bX=([a-z,-]+)").FindAllStringSubmatch(doc, -1) {
+	for _, m := range regexp.MustCompile(`\bX=([a-z,-]+)`).FindAllStringSubmatch(doc, -1) {
 		for name := range strings.SplitSeq(m[1], ",") {
 			if !experiments[name] {
 				t.Errorf("X=%s names no experiment", name)
