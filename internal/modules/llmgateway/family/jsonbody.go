@@ -79,6 +79,10 @@ func CaseConflict(ms []Member, read ...string) bool {
 	return false
 }
 
+// SameName reports whether name is known, or would be taken for it by a reader that ignores case (as CaseConflict
+// compares).
+func SameName(name, known string) bool { return name == known || sameIgnoringCase(name, known) }
+
 func sameIgnoringCase(a, b string) bool {
 	return strings.EqualFold(a, b) || strings.ToUpper(a) == strings.ToUpper(b) || strings.ToLower(a) == strings.ToLower(b) //nolint:staticcheck // SA6005: the explicit upper and lower comparisons are the point, they differ from simple folding
 }
@@ -88,7 +92,7 @@ func sameIgnoringCase(a, b string) bool {
 func MembersNamed(ms []Member, name string) []Member {
 	var out []Member
 	for _, m := range ms {
-		if m.Key == name || sameIgnoringCase(m.Key, name) {
+		if SameName(m.Key, name) {
 			out = append(out, m)
 		}
 	}

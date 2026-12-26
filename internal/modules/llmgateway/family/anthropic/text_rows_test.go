@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
 
 // The places of the request bodies where a text is read, and which of them are not exported with a call. A member
@@ -84,6 +86,30 @@ func TestTableSaysOtherModels(t *testing.T) {
 		read, err := requestTables[OperationMessages].Read([]byte(`{"model":"m",` + member + `}`))
 		if err != nil || !read.Fallbacks {
 			t.Errorf("%s: other models %v (%v)", member, read.Fallbacks, err)
+		}
+	}
+}
+
+// Every type of the tables, and every member of it that can hold blocks, is on the way of the reading that looks
+// for tools with a model; the arguments of a tool are not.
+func TestToolsAreLookedForInEveryBlock(t *testing.T) {
+	const definition = `{"type":"tool_definition","definition":{"model":"n"}}`
+	refused := func(block string) bool {
+		_, err := parseOperation(OperationMessages, []byte(`{"model":"m","messages":[{"content":[`+block+`]}]}`), true)
+		return family.InvalidMember(err) == InlineToolModel
+	}
+	places, arguments := requestTables[OperationMessages].BlockMembers()
+	if len(places) < 15 || len(arguments) < 3 {
+		t.Fatalf("the table names %v and %v", places, arguments)
+	}
+	for _, p := range places {
+		if block := `{"type":"` + p.Type + `","` + p.Member + `":[` + definition + `]}`; !refused(block) {
+			t.Errorf("%s is accepted", block)
+		}
+	}
+	for _, p := range arguments {
+		if block := `{"type":"` + p.Type + `","` + p.Member + `":` + definition + `}`; refused(block) {
+			t.Errorf("%s is refused", block)
 		}
 	}
 }

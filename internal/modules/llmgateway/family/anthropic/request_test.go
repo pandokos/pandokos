@@ -222,6 +222,8 @@ func FuzzAnthropicParseRequest(f *testing.F) {
 	f.Add([]byte(`{"model":"m","Stream":true}`), uint8(0))
 	f.Add([]byte(`{"model":"m","Max_Tokens":1,"max_tokens":2}`), uint8(1))
 	f.Add([]byte("{\"model\":\"m\",\"\u017ftream\":true}"), uint8(0))
+	f.Add([]byte(`{"model":"m","system":[{"type":"tool_definition","tool":[{"model":"n"}]}]}`), uint8(0))
+	f.Add([]byte(`{"model":"m","messages":[{"content":[{"type":"tool_result","content":[{"input":{"tool":{"model":"n"}},"definition":{"model":null}}]}]}]}`), uint8(0))
 	for _, s := range []string{
 		`{"model":"m","fallbacks":null,"tools":[{"name":"t","model":null}]}`,
 		`{"model":"m","fallbacks":"default"}`,

@@ -2,6 +2,7 @@ package anthropic_test
 
 import (
 	"bytes"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -24,14 +25,20 @@ func BenchmarkParseOperation(b *testing.B) {
 			body.WriteString(`{"role":"user","content":[{"type":"text","text":"` + text + `"}]}`)
 		}
 		body.WriteString(`]}`)
-		b.Run(c.name, func(b *testing.B) {
-			b.SetBytes(int64(body.Len()))
-			b.ReportAllocs()
-			for range b.N {
-				if _, err := anthropic.ParseOperation(anthropic.OperationMessages, body.Bytes()); err != nil {
-					b.Fatal(err)
+		a := anthropic.Adapter()
+		op := opNamed(b, a, anthropic.OperationMessages)
+		for name, h := range map[string]http.Header{
+			c.name: {}, c.name + " with tools defined inside": {"Anthropic-Beta": {"inline-tools-2026-09-15"}},
+		} {
+			b.Run(name, func(b *testing.B) {
+				b.SetBytes(int64(body.Len()))
+				b.ReportAllocs()
+				for range b.N {
+					if _, err := a.ParseRequest(op, body.Bytes(), h); err != nil {
+						b.Fatal(err)
+					}
 				}
-			}
-		})
+			})
+		}
 	}
 }

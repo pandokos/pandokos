@@ -35,7 +35,7 @@ func entries(v []byte) []json.RawMessage {
 }
 
 // checkOtherModels is the invariant of an accepted body: no listed place holds a value other than null. With
-// inline, the tools defined inside the conversation are places too.
+// inline, the tools defined inside the conversation or the system prompt are places too.
 func checkOtherModels(t *testing.T, in []byte, inline bool) {
 	t.Helper()
 	for _, name := range anthropic.OtherModelMembers {
@@ -53,27 +53,43 @@ func checkOtherModels(t *testing.T, in []byte, inline bool) {
 	if !inline {
 		return
 	}
-	for _, messages := range set(in, "messages") {
-		for _, message := range entries(messages) {
-			for _, content := range set(message, "content") {
-				for _, block := range entries(content) {
-					places := []json.RawMessage{block}
-					for _, changes := range set(block, "tool_changes") {
-						places = append(places, entries(changes)...)
-					}
-					for _, p := range places {
-						for _, tool := range set(p, "tool") {
-							for _, definition := range set(tool, "definition") {
-								if len(set(definition, "model")) != 0 {
-									t.Fatalf("accepted with a tool of the conversation that names a model: %q", in)
-								}
-							}
-						}
-					}
-				}
+	for _, name := range []string{"messages", "system"} {
+		for _, v := range set(in, name) {
+			var value any
+			if json.Unmarshal(v, &value) != nil {
+				t.Fatalf("accepted with a value that is not JSON: %q", in)
+			}
+			if definesToolWithModel(value, false) {
+				t.Fatalf("accepted with a tool of the conversation that names a model: %q", in)
 			}
 		}
 	}
+}
+
+// definesToolWithModel is the slow reading of a decoded value; tool says that the value is a tool.
+func definesToolWithModel(v any, tool bool) bool {
+	switch v := v.(type) {
+	case []any:
+		for _, e := range v {
+			if definesToolWithModel(e, tool) {
+				return true
+			}
+		}
+	case map[string]any:
+		for name, member := range v {
+			switch name {
+			case "input", "input_schema", "input_examples", "tools":
+				continue
+			}
+			if tool && sameIgnoringCase(name, "model") && member != nil {
+				return true
+			}
+			if definesToolWithModel(member, sameIgnoringCase(name, "tool") || sameIgnoringCase(name, "definition")) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // checkInline runs the invariant on a body read with tools defined inside the conversation switched on.

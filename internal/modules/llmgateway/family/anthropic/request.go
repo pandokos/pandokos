@@ -15,6 +15,8 @@ const (
 
 	memberFallbacks = "fallbacks"
 	memberTools     = "tools"
+	memberMessages  = "messages"
+	memberSystem    = "system"
 )
 
 // ReadMembers is the set of top-level members of a request body that this family reads.
@@ -23,7 +25,8 @@ var ReadMembers = []string{memberModel, memberMaxTokens, memberStream}
 // OtherModelMembers is the closed list of the top-level members that let another model answer.
 var OtherModelMembers = []string{memberFallbacks}
 
-// How a refusal names a model of a tool definition: in "tools", and inside the conversation.
+// How a refusal names a model of a tool definition: in "tools", and inside the conversation, where the name stands
+// for every place that can define a tool.
 const (
 	ToolModel       = memberTools + "[]." + memberModel
 	InlineToolModel = "messages[].content[].tool.definition." + memberModel

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family/anthropic"
@@ -136,5 +138,77 @@ func TestToolDefinedInline(t *testing.T) {
 		`{"model":"m","messages":[1,"x",{"content":[1,"y",{"tool":"t","tool_changes":{}}]}]}`,
 	} {
 		wantAccepted(t, b, "inline-tools-2026-09-15")
+	}
+}
+
+// Every place where the conversation or the system prompt can hold a block is looked at, whatever holds it.
+func TestToolDefinedInAnyBlock(t *testing.T) {
+	const tool = `{"type":"advisor_20260301","name":"a","model":"n"}`
+	const beta = "inline-tools-2026-09-15"
+	for name, block := range map[string]string{
+		"a definition alone":                `{"type":"tool_definition","definition":` + tool + `}`,
+		"a definition under tool":           `{"type":"tool_definition","name":"a","tool":` + tool + `}`,
+		"an addition of a tool":             `{"type":"tool_addition","tool":` + tool + `}`,
+		"an addition of an array":           `{"type":"tool_addition","tool":[{"type":"tool_reference","name":"t"},{"type":"tool_definition","definition":` + tool + `}]}`,
+		"an array of arrays":                `{"type":"tool_addition","tool":[[` + tool + `]]}`,
+		"an array of definitions":           `{"type":"tool_definition","definition":[` + tool + `]}`,
+		"a definition in a definition":      `{"type":"tool_definition","definition":{"tool":{"definition":` + tool + `}}}`,
+		"a model that is not a string":      `{"type":"tool_definition","definition":{"model":{}}}`,
+		"null and then a model":             `{"type":"tool_definition","definition":{"model":null,"model":"n"}}`,
+		"a model and then null":             `{"type":"tool_definition","definition":{"model":"n","model":null}}`,
+		"white space, escapes, other case":  "{ \"d\\u0065finition\" : [ 1 , \"x\\\"y\" , { \"a\" : null , \"MODEL\" :\n7 } ] }",
+		"a schema first":                    `{"type":"tool_definition","definition":{"input_schema":{"properties":{"model":{}}},"model":"n"}}`,
+		"a member of a tool that has input": `{"type":"tool_use","input":{"q":[]},"tool":` + tool + `}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			for place, body := range map[string]string{
+				"messages":                 `"messages":[{"role":"user","content":[` + block + `]}]`,
+				"content as an object":     `"messages":[{"role":"user","content":` + block + `}]`,
+				"system":                   `"system":[{"type":"text","text":"x"},` + block + `]`,
+				"system, in other case":    `"System":[` + block + `]`,
+				"a tool result":            `"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"i","content":[` + block + `]}]}]`,
+				"a search result":          `"messages":[{"role":"user","content":[{"type":"search_result","content":[` + block + `]}]}]`,
+				"a document":               `"messages":[{"role":"user","content":[{"type":"document","source":{"type":"content","content":[` + block + `]}}]}]`,
+				"a document of a system":   `"system":[{"type":"document","source":{"type":"content","content":[` + block + `]}}]`,
+				"a fetched page":           `"messages":[{"role":"assistant","content":[{"type":"web_fetch_tool_result","content":{"type":"web_fetch_result","content":` + block + `}}]}]`,
+				"the change of a summary":  `"messages":[{"role":"assistant","content":[{"type":"compaction","content":"x","tool_changes":[` + block + `]}]}]`,
+				"a block of no known type": `"messages":[{"role":"user","content":[{"type":"some_future_block","blocks":[` + block + `]}]}]`,
+			} {
+				b := `{"model":"m",` + body + `}`
+				if _, err := parse(t, anthropic.OperationMessages, b); err != nil {
+					t.Errorf("%s: refused without the beta: %v", place, err)
+				}
+				wantRefused(t, b, inlineMember, beta)
+			}
+		})
+	}
+	for name, block := range map[string]string{
+		"the input of a tool call":        `{"type":"tool_use","id":"i","name":"t","input":{"tool":{"model":"n"},"definition":{"model":"n"}}}`,
+		"the input of a server tool":      `{"type":"server_tool_use","id":"i","name":"t","input":{"tool":{"model":"n"}}}`,
+		"the schema of a defined tool":    `{"type":"tool_definition","definition":{"name":"t","input_schema":{"properties":{"model":{},"tool":{"model":{}},"definition":{"model":{}}}}}}`,
+		"the examples of a defined tool":  `{"type":"tool_definition","definition":{"name":"t","input_examples":[{"tool":{"model":"n"}}]}}`,
+		"the tools that a server listed":  `{"type":"mcp_tool_listing","mcp_server_name":"s","tools":[{"name":"t","input_schema":{"properties":{"tool":{"model":"n"}}}}]}`,
+		"a tool named model of a toolset": `{"type":"tool_addition","tool":{"type":"tool_definition","definition":{"type":"mcp_toolset","configs":{"model":{"enabled":true}}}}}`,
+		"a fallback block":                `{"type":"fallback","from":{"model":"n"},"to":{"model":"m"}}`,
+		"a text that looks like a tool":   `{"type":"text","text":"{\"tool\":{\"model\":\"n\"}}"}`,
+		"a model of null":                 `{"type":"tool_addition","tool":[{"type":"tool_definition","definition":{"model": null }}]}`,
+		"a reference":                     `{"type":"tool_addition","tool":{"type":"tool_reference","name":"model"}}`,
+		"values that are no object":       `{"type":"tool_definition","definition":"model","tool":["model",1,true,null,-1.5e3,[],{}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantAccepted(t, `{"model":"m","system":[`+block+`],"messages":[{"role":"user","content":[`+block+`,{"type":"tool_result","content":[`+block+`]}]}]}`, beta)
+		})
+	}
+}
+
+// Reading the conversation costs its length once, whatever the depth.
+func TestToolsOfADeepConversation(t *testing.T) {
+	const depth = 4000
+	long := strings.Repeat("x", 1<<20)
+	body := `{"model":"m","messages":` + strings.Repeat(`[{"content":`, depth) + `"` + long + `"` + strings.Repeat(`}]`, depth) + `}`
+	start := time.Now()
+	wantAccepted(t, body, "inline-tools-2026-09-15")
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("read in %v", d)
 	}
 }
