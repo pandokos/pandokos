@@ -170,7 +170,7 @@ flowchart TB
   [ADR 0056](../adr/0056-users-memberships-and-sessions-as-principals.md)). The gateway uses none of
   the people's packages.
 - **authz** evaluates `resource:action` permissions in process
-  ([ADR 0007](../adr/0007-authorization-rbac.md)). The catalogue and the fifteen built-in roles are code, declared by the kernel and by each module for its own;
+  ([ADR 0007](../adr/0007-authorization-rbac.md)). The catalogue and the sixteen built-in roles are code, declared by the kernel and by each module for its own;
   a tenant's custom roles are data. A principal carries the names of its roles and the permissions that
   come from data (the active custom roles of the tenant, or a support action), and one function,
   `Effective`, decides what it holds. The gateway reads the permissions of custom roles in the statement

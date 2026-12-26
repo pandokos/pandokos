@@ -104,3 +104,4 @@ one, was not chosen. `verify` and `release` take no digest: they compare the bun
 - 2026-12-10: accepted by the maintainer after review, for release v0.4.0.
 - 2026-12-17: amended by sprint 13.4 ([ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md)): the unit is the organization, `tenant-move` is removed, points 5 to 7.
 - 2026-12-23: amended by decision of the maintainer, before v0.6.0 (finding F-42 of the [threat model review](../architecture/threat-model-review-2026-12c.md)): point 9, the digest of the manifest is required by `rewrap` and `import`.
+- 2026-12-26: amended (finding F-33 of the [threat model review](../architecture/threat-model-review-2026-12b.md)): the receipt names the transit key of the destination, and `release --destroy-transit-key` is refused when the receipt does not name it or names the source's.

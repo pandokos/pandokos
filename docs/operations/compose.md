@@ -177,6 +177,8 @@ The secret files are mode 0444 in a directory of mode 0700, because the containe
 (`postgres` 70, `pandokos` 65532) and read them through bind mounts. The vault therefore logs the
 expected `configuration warning` about the permissions of `vault.kek.local.key_file`
 ([vault guide](vault.md)); anyone who can read the directory as the host's owner can read the key.
+Leave `security.strict_secret_files` off, as it is by default: with it on, these files are refused at the start. The same holds for
+the secrets of Docker Swarm, unless you set their mode.
 
 ## Operating it
 

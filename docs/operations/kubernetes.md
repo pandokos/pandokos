@@ -66,6 +66,11 @@ configuration. A pod mounts **only the secrets of its role**: the owner's passwo
 pod. The `*_file` keys the chart mounts, the three listener addresses and `shutdown.readiness_delay` are managed by the
 chart, and `helm template` fails with `config.<key> is set by the chart` when your `config` sets one.
 
+The chart sets `security.strict_secret_files: true`: a process does not start when users other than the owner and the group
+of a secret file can access it. The Secrets that the chart mounts pass. Give a Secret that you mount with `extraVolumes`
+`defaultMode: 0440`, or turn the check off with `config.security.strict_secret_files: false`
+([configuration reference](configuration.md#secret-files)).
+
 | Secret (values) | Keys | Mounted in |
 |---|---|---|
 | `database.passwords.gateway`, `.admin`, `.worker` | `password` | the role of the same name |
@@ -247,7 +252,8 @@ the memory store (the default) its strategy is `Recreate`: the old pods stop bef
 processes side by side would each count the limits alone and admit up to twice a quota. Every change of the pods is
 then a short outage; use Valkey for one without.
 
-**Metrics and the scrape token.** `telemetry.scrapeToken` names a Secret whose key holds a token of at least 32 bytes.
+**Metrics and the scrape token.** The ServiceMonitor scrapes the health listener with this token and needs no platform
+key; a scraper of the administration listener uses a key of an account with the role `platform-metrics`. `telemetry.scrapeToken` names a Secret whose key holds a token of at least 32 bytes.
 The chart sets `telemetry.metrics.prometheus: true` whenever a token is named (a `config.telemetry.metrics.prometheus` of your own wins), because without it the path answers 404 whatever the token. `GET /metrics` on 8082 needs `Authorization: Bearer <token>` and answers 404 when no token is set and 401 with a wrong
 one; the token opens nothing else ([telemetry guide](telemetry.md#10-the-scrape-endpoint)). It travels in clear inside
 the cluster: the network policy allows only the peers of `networkPolicy.metricsFrom` to reach port 8082. With

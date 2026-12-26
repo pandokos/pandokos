@@ -97,3 +97,4 @@ requires.
 ## History
 
 - 2026-11-22: sprint 4.2 decides O-5 as follows: with `auth.local.enabled` false no password signs in, whatever a host command did; the emergency entry is `init --recover` or turning the switch on. Usernames are lower case and unique in the installation. Formats and numbers are in [ADR 0057](0057-local-accounts-and-sessions-formats-and-numbers.md).
+- 2026-12-26: a generated password that nobody changed stops working when the account, managed by a tenant, gains a role or a permission. The administration listener sends `Strict-Transport-Security` when it serves TLS itself.

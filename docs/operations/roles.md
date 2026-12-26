@@ -225,13 +225,17 @@ refusal is logged without a tenant, role or permission).
 - **An unknown role is still `400`.** `escalation_refused` is the answer for a role that exists and that
   the caller may not hand out.
 - **A password is a grant.** A new password gives the caller a sign-in as that person, so a reset is refused with
-  `403 escalation_refused` when the person holds a permission that the caller does not. A platform user is a member of no
-  tenant, so this is about the roles of the platform. The user's own recovery is the host command
-  `pandokos user reset-password`, run by whoever operates the host. **Known gap:** the check is made when the password is
-  issued. A role that the user gains while a platform-issued password (from `resetUserPassword` or `createUser`) is still
-  pending, until it is changed or expires, is not checked; whoever received that password could sign in with what was
-  gained. It is to be closed in sprint 10.2. Until then, give a role to a platform user only after its platform-issued
-  password has been changed.
+  `403 escalation_refused` when the person holds a permission that the caller does not. The user's own recovery is the
+  host command `pandokos user reset-password`, run by whoever operates the host.
+- **A generated password that nobody changed ends when the account gains something.** Whoever issued it held everything
+  that the account held then. So when an account that a tenant manages gains a role, or a custom role it holds gains a
+  permission or is activated, its pending password stops working and its sessions end, in the same transaction. The answer of the
+  operation does not say so. The tenant's log does, with one `user.password_invalidated` row for each account, whose
+  `detail.cause` is `member.update`, `role.update` or `role.activate`. Reset the password again: the reset is
+  checked against what the account holds now. Removing a role or a permission ends no password. **Give a role only to an
+  account whose owner has confirmed that they signed in:** the rule ends a password that nobody changed, and it cannot
+  tell who chose one that was changed. The users of the platform and of an organization need no such rule: one role alone
+  issues their passwords (`platform-admin`, `organization-admin`), and it holds every permission of its scope.
 - **Token mappings are grants.** A subject mapping gives a subject every role of a service account, so
   a principal cannot map a subject to an account stronger than itself. To give a token less, put a
   custom role on a dedicated service account. For the same reason, changing what an issuer trusts is a

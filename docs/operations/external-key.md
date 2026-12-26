@@ -507,10 +507,21 @@ describes the key first, sets `deletion_allowed` and deletes it.
 **One prefix for each installation.** The name of a key holds the organization's ID and nothing of the installation.
 Two installations that use the same key service, namespace and mount with the same prefix (two cells of one company, a
 copy restored beside the original, a staging database cloned from production) therefore share the key of every
-organization that both hold, and each of them destroys it when it erases the organization, or releases it after a move with `--destroy-transit-key`.
+organization that both hold, and each of them destroys it when it erases the organization, or deletes it by hand after a move (`release
+--destroy-transit-key` refuses when the destination gives the key the same name).
 Give each installation a prefix or a mount of its own, with the policy files edited to match, before it makes its first
 key; a prefix cannot be changed afterwards. A restored copy that must not touch the original's keys runs with a token
 whose policy cannot delete under the prefix, or with the worker stopped.
+
+**How you see it.** When the first key of an organization is wrapped and the key service already has its transit key, the
+platform's log gets `organization_kek.transit_adopt` in place of `organization_kek.transit_create`, and one warning is logged,
+`organization transit key adopted`. Usually another installation has the same service, mount and prefix. A first wrap that made
+the key and then failed leaves the same trace.
+
+**A restored copy or a staging clone** holds the same records as its source, and nothing in the database tells one from the other.
+Erasing an organization on a clone that has the production prefix destroys the production key. Give the clone a prefix
+of its own that is not the start of the production names: it then neither wraps nor destroys under those names, and
+does not open what they wrapped. Give its token no `delete` on the keys of the production path, and no right on their `config`.
 
 **When the organization is erased** the worker destroys its key and records it (`organization_transit_key.destroyed_at`;
 the audit action `organization_kek.transit_destroy` of the platform log); a service that is away is retried at every pass,

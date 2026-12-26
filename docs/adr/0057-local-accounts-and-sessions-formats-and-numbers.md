@@ -100,3 +100,4 @@ lifetimes.
   `active`.
 - 2026-11-23: accepted by the maintainer after review.
 - 2026-12-14: sprint 13.2 ([ADR 0091](0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)): local accounts and sessions exist at a third level: `organization_local_account` (username unique within an organization) with the same password rules, throttling and session formats; the throttle key of an organization user includes the organization.
+- 2026-12-26: the administration listener sends HSTS when it serves TLS itself; the header stays the duty of a proxy that ends TLS.

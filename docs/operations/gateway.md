@@ -381,14 +381,13 @@ made by one component, with two classes of endpoint:
 The class of the address is checked when connecting, after name resolution, on the address about to
 be used, so a name that resolves somewhere else later is refused. Forbidden addresses are refused
 for both classes, so a private endpoint, a private webhook host or a private token source cannot be put
-on a metadata address. An address is on the list only after the cloud's own documentation names it as an
-instance or pod credential service.
+on one, and no setting opens them. A service that you run needs a routable or a loopback address.
 
 | Class | Addresses |
 |---|---|
-| forbidden | `0.0.0.0/8`, `::`, `224.0.0.0/4`, `ff00::/8`, `240.0.0.0/4`, and the instance and pod credential addresses `169.254.169.254` (the shared metadata address of the large clouds), `169.254.170.2` (Amazon ECS), `169.254.170.23` and `fd00:ec2::23` (the Amazon EKS Pod Identity agent), `100.100.100.200` (Alibaba Cloud), `fd00:ec2::254` (Amazon, IPv6), `fd20:ce::254` (Google Compute Engine, IPv6) and `fe80::a9fe:a9fe` (OpenStack, IPv6; the one address that leaves `fe80::/10`); the deprecated IPv4-compatible `::/96` and IPv4-translated `::ffff:0:0:0/96` ranges (`::1` stays loopback) |
-| private | `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fe80::/10`, `fc00::/7`, `fec0::/10`, `192.0.0.0/24`, `198.18.0.0/15`, `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`, `2001::/32`, `64:ff9b:1::/48` |
-| embedded | `64:ff9b::/96` and `2002::/16` take the class of the IPv4 address they embed; IPv4-mapped addresses are unmapped first |
+| forbidden | `0.0.0.0/8`, `::`, `224.0.0.0/4`, `ff00::/8`, `240.0.0.0/4`; every link-local address, `169.254.0.0/16` and `fe80::/10`, where clouds serve metadata and credentials (`169.254.169.254`, `169.254.170.2` and others); the instance and pod credential addresses outside those ranges: `100.100.100.200` (Alibaba Cloud), `fd00:ec2::254` (Amazon, IPv6), `fd00:ec2::23` (the Amazon EKS Pod Identity agent) and `fd20:ce::254` (Google Compute Engine, IPv6); `168.63.129.16` (the platform address of Microsoft Azure); the deprecated IPv4-compatible `::/96` and IPv4-translated `::ffff:0:0:0/96` ranges (`::1` stays loopback) |
+| private | `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `fc00::/7`, `fec0::/10`, `192.0.0.0/24`, `198.18.0.0/15`, `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`, `2001::/32`, `64:ff9b:1::/48` |
+| embedded | `64:ff9b::/96` and `2002::/16` take the class of the IPv4 address they embed; IPv4-mapped addresses are unmapped first. An address of `64:ff9b:1::/48` is forbidden when the IPv4 address in its last 32 bits, or at the `/48` position of RFC 6052, is forbidden; no other position is read |
 | public | everything else |
 
 Redirects are never followed and never passed on: a provider that answers with a redirect is
@@ -398,7 +397,8 @@ A refusal by the guard logs a warning `egress blocked` with `request_id`, `provi
 `reason` (`scheme`, `user_info`, `private_address`, `forbidden_address`, ...) and `address`. The
 address is in the operator's log only, never in a response. A `private_address` refusal on a
 provider you run yourself means the endpoint should be marked private
-(`pandokos endpoint update --private <provider> <endpoint>`).
+(`pandokos endpoint update --private <provider> <endpoint>`). A `forbidden_address` refusal has no such remedy: give the
+service another address. A private endpoint with a forbidden address is not refused when it is saved, only when it is called.
 
 ## 7. TLS and proxy
 

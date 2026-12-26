@@ -48,7 +48,7 @@ The first sign-in has the generated password, and the session it opens may do th
 who it is (`GET /v1/me`), change the password and sign out. Everything else is
 `403 password_change_required` until the password is changed. The generated password also expires
 (`auth.local.generated_password_ttl`, 72 hours): after that it is refused like a wrong one, and the
-host command of [section 5](#5-passwords) makes another.
+host command of [section 5](#5-passwords) makes another. In a tenant it can end sooner: see section 5.
 
 ## 3. Who manages an account
 
@@ -167,7 +167,9 @@ commands then report it). Everything else is written in the transaction of the c
   against a list of breached passwords (the one unmet row of the ASVS table).
 - **Generated passwords** (first password, reset): 24 characters of `a-z2-7`, 120 bits, shown once in the
   response or on standard output, never stored or logged. The account must change it at the next
-  sign-in, and it expires after `auth.local.generated_password_ttl`.
+  sign-in, and it expires after `auth.local.generated_password_ttl`. For an account that a tenant manages it also stops
+  working when the account gains a role or a permission before it was changed: reset it again
+  ([roles guide](roles.md#4-the-rule-against-escalation)).
 - **Change.** `POST /v1/auth/password` takes the current and the new password. A wrong current password
   counts as a failure in the throttle. On success every other session of the user is deleted and the
   session in use gets a new token and a new cookie.
@@ -260,8 +262,12 @@ believed: for a peer in the list the source of a sign-in (for the throttle) is t
 that is not itself trusted; for any other peer the header is ignored. Without the setting every browser
 behind the proxy shares the proxy's address and the **source** threshold would lock them all, so set it.
 
-**HSTS is the proxy's duty.** When TLS ends in front of Pandokos the proxy sends
-`Strict-Transport-Security`; Pandokos does not send it (it may serve plain HTTP on a private network).
+**HSTS.** When the administration listener serves TLS itself (`listeners.admin.tls.cert_file`), it sends
+`Strict-Transport-Security: max-age=31536000` on every answer, without `includeSubDomains` or `preload`. It does not send
+it when the host of the request is an address literal, `localhost` or a name under `.localhost`. The inference
+listener never sends it. **When TLS ends at a proxy, the header is the proxy's duty.** A browser that received
+the header uses only TLS for that host name, on every port, until the time ends. `listeners.admin.tls.hsts_max_age` sets the time.
+To go back, set it to `0s`: the listener then sends `max-age=0`, and a browser forgets the host at its next visit over TLS.
 The `__Host-` prefix and `Secure` already make the browser refuse the cookie over plain HTTP, except on
 loopback origins, which browsers treat as secure.
 
@@ -536,6 +542,7 @@ expose it to the public internet.
 | `503 unavailable` at sign-in under load | the hasher is busy: raise `auth.local.max_concurrent_hashes` if memory allows |
 | `?sign_in_error=sign_in_failed` after the provider | check the redirect URI at the provider, the client secret, the algorithms, and the audit log for the reason (`unmapped_subject`: link the subject or add a group rule) |
 | `password_change_required` | the session is the first of a generated password: change it |
+| `401` for a generated password that is not 72 hours old | the account gained a role or a permission since it was issued (`user.password_invalidated` in the tenant's log): reset the password again |
 
 **Memory of the hasher.** `auth.local.max_concurrent_hashes` times `auth.local.argon2.memory_kib`: 4 times
 64 MiB with the defaults. Count it in the memory of the administration role.
