@@ -3,6 +3,7 @@ package migrations_test
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,12 +35,12 @@ func execSeed(tb testing.TB, d *dbtest.Database, sql string, args ...any) {
 	}
 }
 
-var legacySeeds int
+// legacySeeds numbers the names; parallel subtests take them at once.
+var legacySeeds atomic.Int64
 
 func legacyName(tb testing.TB) string {
 	tb.Helper()
-	legacySeeds++
-	return fmt.Sprintf("legacy-%d", legacySeeds)
+	return fmt.Sprintf("legacy-%d", legacySeeds.Add(1))
 }
 
 // seedTrustedIssuer writes an issuer of one tenant and returns its ID.
