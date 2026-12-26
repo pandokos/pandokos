@@ -189,6 +189,8 @@ func errorClass(err error) string {
 		return "timeout"
 	case store.IsUnavailable(err):
 		return "unavailable"
+	case errors.Is(err, store.ErrClockDiffers):
+		return "clock"
 	case store.SQLState(err) != "":
 		return "database"
 	default:

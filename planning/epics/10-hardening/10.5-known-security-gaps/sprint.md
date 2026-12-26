@@ -591,6 +591,14 @@ in the upgrade guide:
 > or `PANDOKOS_RETENTION_USAGE_MONTHS=0` and `PANDOKOS_RETENTION_AUDIT_MONTHS=0`. An installation that sets them already
 > changes nothing.
 
+**The clock (note of 2026-12-26).** The functions cut by the clock of the database, and the first pass runs at the start of the
+worker. Each of the three jobs now compares that clock with its own before it removes by months (`store.CheckClock`): more than a day
+apart, in either direction, nothing is removed, and the retention job counts a failed run and writes `retention failing` with
+`error_class` `clock`. The other work of the three jobs goes on. The other guard weighed, to keep the rows when the newest one
+would go too, was dropped: it needs a query on each log, a tenant that stopped 24 months ago must lose its rows, and one row
+written under the wrong clock turns it off. A wrong clock that the two share is not seen; the guides say to check it. No
+migration.
+
 **What holds it.** Tests that pin the old default change: `config.TestReportsRetentionKeys` (T-972: default `24`, both
 fields), the defaults of `config_test.go` if they list the keys. The log line needs its entry in `docs/reference/logs.md`
 (checked by `test/repo`); its fields exist there. The end-to-end tests check that every line of a process is in that
@@ -778,7 +786,7 @@ O-1 and the item of §6.14 were confirmed by the maintainer. The rest was decide
 | The certificate files are replaced by someone who can write them | that someone already holds the listener's key |
 | HSTS pins a host name that also serves plain HTTP on another port | real: in the notes; `0` clears it for browsers that come back |
 | An operator upgrades and never reads the notes | the line at each start of the worker says it, two years before anything goes |
-| The clock of the database is wrong by years | retention follows it, as today; the months and the chain's anchor are in the audit row of each removal |
+| The clock of the database is wrong by years | while it and the worker's clock differ by more than a day nothing is removed by months (§6.14, note of 2026-12-26); when both are wrong, retention follows them; the months and the chain's anchor are in the audit row of each removal |
 
 ## 12. Tests
 
@@ -809,6 +817,7 @@ Negative tests are marked **(−)**. For the parts that are built, the name of t
 | T-2441 | (−) strict on: each file of the list at `0644` is a problem naming its key; `0640` and `0440` pass |
 | T-2442 | a link to a file `0440` passes; the mode is the target's |
 | T-2443 | chart: the rendered configuration has the key on and every Secret volume `0440` |
+| T-2444 | (−) the files of the key service's login, at the start and read again: one that others can access is not taken, nothing of it is sent, the token in use stays and the line has the class `open_to_others`: `vault.TestLoginFilesOpenToOthers`, `main.TestKeyProviderRefusesFilesOpenToOthers` |
 | T-2450 | with a certificate: the header on a `200`, a `401` and a `404`; `max-age` follows the key; `0` sends `max-age=0` |
 | T-2451 | (−) no header in clear text, for `Host: localhost`, for an address literal, on the inference listener |
 | T-2460 | `FuzzHeaderFilter`, seeds pass, 30 s locally |
@@ -817,7 +826,6 @@ Negative tests are marked **(−)**. For the parts that are built, the name of t
 | T-2491 | (−) a key that does not match, an expired leaf, a truncated file: the old certificate is served, `failed` is counted |
 | T-2492 | a link swap, as a Secret does it, is seen |
 | T-2493 | the gauge of expiry follows the served leaf |
-| T-2444 | (−) the files of the key service's login, at the start and read again: one that others can access is not taken, nothing of it is sent, the token in use stays and the line has the class `open_to_others`: `vault.TestLoginFilesOpenToOthers`, `main.TestKeyProviderRefusesFilesOpenToOthers` |
 | T-2500 | the function returns no identifier and is not executable by the gateway or the admin role (−) |
 | T-2501 | the counts: an authority at 29 days, at 31, expired, a disabled issuer, a bundle that does not parse |
 | T-2510 | (−) a listed password, in any letter case, is refused with the message; a random 12-character one is not |
@@ -842,6 +850,7 @@ Negative tests are marked **(−)**. For the parts that are built, the name of t
 | T-2553 | the line `retention default in force`: once at start, with the values and the keys that are not set; none when both are set, to `0` or to `24` |
 | T-2554 | db: with the defaults, rows of the month 24 months back stay and rows of the month before it go, in the ledger, the rollup, the limit events and the four logs; the chains verify; (−) with `0` nothing goes |
 | T-2555 | end to end: a process with no retention key starts, writes the line once and removes nothing of a new installation; `config check` does not write it |
+| T-2556 | db: (−) with the clock of the database and the worker's more than a day apart nothing is removed by months, in either direction, and the line has the class `clock`; a day less, and it is removed: `reports.TestRetentionWithClocksThatDiffer`, `orgjob.TestJobWithClocksThatDiffer`, `outbox.TestJanitorWithClocksThatDiffer` |
 | T-R244 | the default of the two keys is the same number in `Keys()`, in the configuration reference, in the comments of `values.yaml` and of `compose.yaml`; the notes of 1.0 and the upgrade guide show both keys with `0`; no living document says that retention is off by default |
 | T-2560 | (−) a mapping, an account, a role and an issuer change while the token path is reading: the call after the invalidation reads again and gets the new answer. One case for each payload (`issuers`, `platform`, `tenant:<id>`) and for a flush |
 | T-2561 | (−) the same for a refusal: an identity mapped while its refusal was being read is accepted at the next call |

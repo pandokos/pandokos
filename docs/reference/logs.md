@@ -1086,7 +1086,7 @@ A retention run removed something; the numbers are totals over the installation,
 Level: warn
 Fields: `error_class`, `sqlstate`, `failures`
 
-A retention run failed in the whole or in part; the next run tries again. At most once an hour.
+A retention run failed in the whole or in part; the next run tries again. At most once an hour. With `error_class` `clock` the clock of the database and the clock of the worker differ by more than a day: nothing was removed, and nothing will be until they agree. Check both clocks.
 
 ## Lifecycle
 

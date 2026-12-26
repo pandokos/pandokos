@@ -278,7 +278,8 @@ should send traffic elsewhere.
   the next run, so the rollup of a month never goes before its ledger), and records `usage.retention` in the platform's log and in each tenant's log. It is
   one installation-wide setting, not per tenant. The limit events of the same months are removed by another job of the worker. Only the two retention functions of migration 0015
   delete from the ledger ([database guide](database.md#20-grants-of-migration-0015)); a removal cannot
-  be undone, take a backup or an export first. Log lines: `retention ready`, `retention applied`,
+  be undone, take a backup or an export first. Check the clock of the database, which decides what is old: while it differs
+  from the worker's by more than a day nothing is removed ([audit guide](audit.md#6-retention-of-the-logs)). Log lines: `retention ready`, `retention applied`,
   `retention failing` ([log reference](../reference/logs.md)).
 - Partitions carry forced row-level security and no grants of their own: reach rows through
   `pandokos.usage_record`.

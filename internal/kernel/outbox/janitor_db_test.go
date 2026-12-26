@@ -143,3 +143,34 @@ func dbText(t *testing.T, d *dbtest.Database, sql string, args ...any) string {
 	}
 	return s
 }
+
+// While the clock of the database and the worker's are too far apart the limit events, which are kept for months,
+// stay, and the events go as before.
+func TestJanitorWithClocksThatDiffer(t *testing.T) {
+	d := dbtest.NewMigrated(t)
+	a := d.SeedTenant(t, "jan-clock")
+	d.SeedUsageRecords(t, a, 3)
+	setSQL(t, d, `INSERT INTO pandokos.limit_event (tenant_id, kind, rule_id, rule_level, subject_kind, metric, period_start, period_end, percent, limit_value, observed, occurred_at)
+		VALUES ($1::uuid, 'threshold_reached', pandokos.uuid_v7(), 'tenant', 'tenant', 'tokens_per_day', now() - interval '200 days', now() - interval '199 days', 80, 10, 8, now() - interval '200 days')`, a.String())
+	d.AgeOutbox(t, a, 200*time.Hour)
+	left := func() [2]int64 {
+		return [2]int64{
+			dbNumber(t, d, `SELECT count(*) FROM pandokos.outbox_event WHERE tenant_id = $1::uuid`, a.String()),
+			dbNumber(t, d, `SELECT count(*) FROM pandokos.limit_event WHERE tenant_id = $1::uuid`, a.String()),
+		}
+	}
+	j := &Janitor{DB: d.Open(t, store.RoleWorker), Retention: 168 * time.Hour, UsageMonths: 2, Now: func() time.Time { return time.Now().AddDate(-3, 0, 0) }}
+	if err := j.Pass(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := left(); got != [2]int64{0, 1} {
+		t.Errorf("the clocks differ: %v events and limit events are left, want 0 and 1", got)
+	}
+	j.Now = nil
+	if err := j.Pass(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := left(); got != [2]int64{0, 0} {
+		t.Errorf("the clocks agree: %v events and limit events are left", got)
+	}
+}

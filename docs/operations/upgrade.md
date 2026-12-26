@@ -156,7 +156,8 @@ upgraded.
    ```
 
    or `PANDOKOS_RETENTION_USAGE_MONTHS=0` and `PANDOKOS_RETENTION_AUDIT_MONTHS=0`. An installation that sets them already
-   changes nothing.
+   changes nothing. Check the clock of the database: it decides what is old
+   ([audit guide](audit.md#6-retention-of-the-logs)).
 2. **Look for link-local addresses** in what is configured: they are never dialled. The
    [release page](../releases/v1.0.0-draft.md#outbound-connections) lists the addresses and the commands.
 3. Do [the steps above](#before-v100) on v0.7, then steps 1 to 4 of the procedure above: read the release page, back up,

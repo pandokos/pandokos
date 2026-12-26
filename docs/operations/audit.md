@@ -191,6 +191,10 @@ deletes rows through a function of the database that alone sets the switch `appe
 log first when it must be kept. The setting is installation-wide, not per tenant. A worker that runs with a value that nobody set
 writes `retention default in force` once at its start.
 
+**The clock.** What is old is decided by the clock of the database: check it. While it differs from the clock of the worker by more
+than a day, nothing is removed by months, in the usage records, the limit events and the logs, and the worker writes `retention failing` with
+`error_class` `clock`. A wrong clock that both share, as on one machine, cannot be seen this way.
+
 **People in the platform's log.** The platform's chain is never rewritten, so a name in it stays until retention removes its row. If
 you have a duty to remove personal data, choose the value for it, above all before you set `0`.
 

@@ -24,6 +24,7 @@ type Job struct {
 	AuditMonths int       // retention.audit_months
 	Interval    time.Duration
 	Logger      *slog.Logger
+	Now         func() time.Time // the clock of the process; nil is time.Now
 	// Invalidate, when set, is called with an organization whose keys this pass destroyed (its erasure): the
 	// process forgets what it cached of them. The other processes learn it from the notification
 	// organization:<id> or, where none listens, from the lifetime of their cache.
@@ -79,6 +80,17 @@ func (j *Job) Pass(ctx context.Context) error {
 	if err != nil {
 		errs = append(errs, err)
 	}
+	// The function cuts by the clock of the database: while it and the process's clock are too far apart, no log is
+	// cut and the rest of the pass goes on. The retention job of the same worker logs it.
+	auditMonths := j.AuditMonths
+	if auditMonths > 0 {
+		if err := j.DB.CheckClock(ctx, j.Now); err != nil {
+			auditMonths = 0
+			if !errors.Is(err, store.ErrClockDiffers) {
+				errs = append(errs, err)
+			}
+		}
+	}
 	for _, o := range orgs {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -88,7 +100,7 @@ func (j *Job) Pass(ctx context.Context) error {
 			continue
 		}
 		if err := j.DB.WithOrganization(ctx, id, func(c context.Context, tx store.Tx) error {
-			_, err := queries.New(tx).OrganizationRetention(c, int32(j.AuditMonths)) //nolint:gosec // retention.audit_months is a small configured number
+			_, err := queries.New(tx).OrganizationRetention(c, int32(auditMonths)) //nolint:gosec // retention.audit_months is a small configured number
 			return err
 		}); err != nil {
 			errs = append(errs, err)
