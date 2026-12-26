@@ -1,7 +1,7 @@
 # What runs shrink.py in the image build and in make recognizer-model. Installed with --no-deps, so every
 # package it needs is listed here.
 onnxruntime==1.32.0
-tokenizers==0.23.3
+tokenizers==1.0.0
 numpy==2.5.5
 onnx==1.24.0
 onnx-ir==1.2.0
