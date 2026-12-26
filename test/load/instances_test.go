@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/valkey"
 	"github.com/pandokos/pandokos/test/dbtest"
+	"github.com/pandokos/pandokos/test/instance"
 	"github.com/pandokos/pandokos/test/load/drive"
 	"github.com/pandokos/pandokos/test/load/report"
 	"github.com/pandokos/pandokos/test/valkeytest"
@@ -159,7 +161,8 @@ func threeInstances(t *testing.T, x *experiment) {
 	dataset := info("memory", "used_memory_dataset")
 	header := []string{"Active tenants", "Calls a second offered", "Run", "Calls a second that succeeded", "Failed", "CPU of Valkey (s of CPU a second)",
 		"used_memory without active tenants", "used_memory", "Bytes of used_memory for each active tenant", "of used_memory_dataset",
-		"Bytes of its keys for each active tenant", "Formula (w, p, r)", "used_memory over formula", "Keys over formula"}
+		"Bytes of its keys for each active tenant", "Formula (w, p, r)", "used_memory over formula", "Keys over formula",
+		"Refused at once, before the limits", "Refused after a wait, before the limits", "Refused at the limits, no answer of the counter store"}
 	// With no call in flight there is no reservation.
 	formula := baseBytes + windowBytes*windows + periodBytes*periods
 	// A process keeps what it read of a tenant for 30 seconds. With the larger number of tenants and three processes, a
@@ -184,7 +187,14 @@ func threeInstances(t *testing.T, x *experiment) {
 			var sampled func() []report.Reading
 			s := &setups[len(setups)-1]
 			s.callers = same(c)
-			s.before = func() { sampled = sampleValkeyCPU(t, store) }
+			var logged []int
+			s.before = func() {
+				logged = logged[:0]
+				for _, p := range append([]*instance.Process{w.proc}, w.more...) {
+					logged = append(logged, len(p.Stderr.String()))
+				}
+				sampled = sampleValkeyCPU(t, store)
+			}
 			duration := w.scaled(load).duration
 			s.after = func(run int, reports []string) {
 				used, data := info("memory", "used_memory"), info("memory", "used_memory_dataset")
@@ -204,13 +214,48 @@ func threeInstances(t *testing.T, x *experiment) {
 				each := (used - memory) / float64(size)
 				// What only the keys of this installation weigh: nothing of the connections or of other users of the server.
 				keys := float64(valkeyKeyBytes(t, store)) / float64(size)
+				var why refusals
+				for i, p := range append([]*instance.Process{w.proc}, w.more...) {
+					why.add(p.Stderr.String()[logged[i]:])
+				}
 				x.table(t, "memory", header, []string{strconv.Itoa(size), strconv.FormatFloat(rate, 'f', 0, 64), strconv.Itoa(run + 1),
 					fmt.Sprintf("%.0f", float64(r.Calls.Measured-r.Calls.Failed)/duration.Seconds()), strconv.FormatInt(r.Calls.Failed, 10),
 					fmt.Sprintf("%.3f", busy), fmt.Sprintf("%.0f", memory), fmt.Sprintf("%.0f", used), fmt.Sprintf("%.0f", each),
 					fmt.Sprintf("%.0f", (data-dataset)/float64(size)), fmt.Sprintf("%.0f", keys), fmt.Sprintf("%d (%d, %d, 0)", formula, windows, periods),
-					fmt.Sprintf("%.2f", each/float64(formula)), fmt.Sprintf("%.2f", keys/float64(formula))})
+					fmt.Sprintf("%.2f", each/float64(formula)), fmt.Sprintf("%.2f", keys/float64(formula)),
+					strconv.Itoa(why.atOnce), strconv.Itoa(why.waited), strconv.Itoa(why.store)})
 			}
 			w.measure(t, load, setups...)
+		}
+	}
+}
+
+// refusals counts the calls that a process answered 503, by where they stopped, from the lines of its log. Before
+// the limits a call is refused at once when more first calls arrived than the database serves, or after it waited
+// for its turn or for its reads. At the limits it is refused when the counter store does not answer.
+type refusals struct{ atOnce, waited, store int }
+
+// A call refused at once took less than this.
+const refusedAtOnce = 100 // ms
+
+var loggedDuration = regexp.MustCompile(`"duration_ms":(\d+)`)
+
+func (r *refusals) add(log string) {
+	for line := range strings.SplitSeq(log, "\n") {
+		if !strings.Contains(line, `"msg":"request"`) || !strings.Contains(line, `"status":503`) {
+			continue
+		}
+		ms := 0
+		if m := loggedDuration.FindStringSubmatch(line); m != nil {
+			ms, _ = strconv.Atoi(m[1])
+		}
+		switch {
+		case strings.Contains(line, `"limit_state":"unverified"`):
+			r.store++
+		case ms < refusedAtOnce:
+			r.atOnce++
+		default:
+			r.waited++
 		}
 	}
 }
