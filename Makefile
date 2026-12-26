@@ -22,7 +22,7 @@ DBENV = set -a; if [ -z "$$PANDOKOS_TEST_DATABASE_URL" ] && [ -f local/testdb/en
 # Loads local/testvalkey/env (written by make valkey-up) unless the variable is already set.
 VKENV = set -a; if [ -z "$$PANDOKOS_TEST_VALKEY_ADDR" ] && [ -f local/testvalkey/env ]; then . ./local/testvalkey/env; fi; set +a;
 
-.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb test-failures previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image load-smoke load-up load-down load load-data migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names budget live
+.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb test-failures previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image load-smoke load-up load-down load load-data migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure names-raw names common-passwords budget live
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -330,6 +330,9 @@ names-raw: ## Download the sources of the recognizer's lists of names into local
 
 names: ## Write the lists of names from local/names-raw (make names-raw first)
 	go run ./internal/modules/pseudonymization/names/namesgen -raw local/names-raw
+
+common-passwords: ## Write the embedded list of common passwords from a local copy of its source (SRC=<file>; internal/kernel/password/common.source names it)
+	go run ./internal/kernel/password/commongen -src "$(SRC)"
 
 secrets: ## Scan the repository and its whole history for keys and other secrets (gitleaks)
 	go run $(GITLEAKS) git --config .gitleaks.toml --redact --no-banner .

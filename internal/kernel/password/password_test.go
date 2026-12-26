@@ -220,10 +220,10 @@ func TestPolicy(t *testing.T) {
 
 	// Length in characters at each boundary.
 	for _, min := range []int{8, 12, 128} {
-		if v := check(strings.Repeat("a", min-1), min); v != "must have at least "+itoa(min)+" characters" {
+		if v := check(strings.Repeat("~", min-1), min); v != "must have at least "+itoa(min)+" characters" {
 			t.Errorf("%d characters with a minimum of %d: %q", min-1, min, v)
 		}
-		if v := check(strings.Repeat("a", min), min); v != "" {
+		if v := check(strings.Repeat("~", min), min); v != "" {
 			t.Errorf("%d characters with a minimum of %d: %q", min, min, v)
 		}
 	}
@@ -271,8 +271,8 @@ func TestPolicy(t *testing.T) {
 		t.Errorf("short and the username: %q", v)
 	}
 
-	// No composition rule, any Unicode.
-	for _, pw := range []string{"aaaaaaaaaaaa", "123456789012", "            ", "pässwörd-日本語-ok"} {
+	// No composition rule, any Unicode. (Shorter runs of one letter and of digits are commonly used passwords.)
+	for _, pw := range []string{"aaaaaaaaaaaaaaaaaaaaaaaa", "120394857601", "            ", "pässwörd-日本語-ok"} {
 		if v := check(pw, 12); v != "" {
 			t.Errorf("%q: %q", pw, v)
 		}

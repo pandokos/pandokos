@@ -38,6 +38,7 @@ packages:
     - internal/kernel/outbox
     - internal/kernel/outbox/schema
     - internal/kernel/password
+    - internal/kernel/password/commongen
     - internal/kernel/secret
     - internal/kernel/session
     - internal/kernel/store

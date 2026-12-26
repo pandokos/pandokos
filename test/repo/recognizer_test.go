@@ -351,7 +351,8 @@ func TestRecognizerCorpus(t *testing.T) {
 }
 
 // TestImageNotices holds that both images carry the notices of the lists of names under /licenses (sprint 16.1,
-// O-3): the product's image embeds the lists, the recognizer's has a vocabulary cut with them.
+// O-3): the product's image embeds the lists, the recognizer's has a vocabulary cut with them. The product's carries
+// the licence of the list of common passwords too.
 func TestImageNotices(t *testing.T) {
 	const notice = "internal/modules/pseudonymization/names/NOTICE.md /licenses/"
 	for _, dockerfile := range []string{"Dockerfile", recognizerDockerfile} {
@@ -362,8 +363,14 @@ func TestImageNotices(t *testing.T) {
 				last = i
 			}
 		}
-		if !slices.ContainsFunc(lines[last:], func(l string) bool { return strings.HasPrefix(l, "COPY "+notice) }) {
-			t.Errorf("%s: the last stage does not copy %s", dockerfile, notice)
+		wanted := []string{notice}
+		if dockerfile == "Dockerfile" {
+			wanted = append(wanted, "internal/kernel/password/common.LICENSE /licenses/")
+		}
+		for _, w := range wanted {
+			if !slices.ContainsFunc(lines[last:], func(l string) bool { return strings.HasPrefix(l, "COPY "+w) }) {
+				t.Errorf("%s: the last stage does not copy %s", dockerfile, w)
+			}
 		}
 	}
 }
