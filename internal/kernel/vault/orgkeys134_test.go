@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -326,5 +327,65 @@ func TestOrganizationTransitKeyName(t *testing.T) {
 	}
 	if c := w.s.Count(transittest.OpKeyCreate) + w.s.Count(transittest.OpWrap); c != 0 {
 		t.Errorf("%d requests that create a key or wrap before the refusal", c)
+	}
+}
+
+// TestOrganizationTransitKeyAdoption: a key that the service had before the organization's first wrap here is recorded
+// as adopted and said once in the log, without its name; a key made by the wrap is recorded as created.
+func TestOrganizationTransitKeyAdoption(t *testing.T) {
+	w := newOrgKeyWorld(t)
+	var logged bytes.Buffer
+	kr, err := vault.NewKeyring(vault.KeyringOptions{DB: w.admin, Provider: w.p, OrganizationKeys: w.svc,
+		Logger: slog.New(slog.NewJSONHandler(&logged, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrap := func(org organization.ID) {
+		t.Helper()
+		if err := w.admin.Platform(ctx(t), func(c context.Context, tx store.Tx) error {
+			_, err := kr.CreateOrganizationKey(c, tx, org)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := func(org organization.ID, action string) int {
+		t.Helper()
+		return (w.d.Count(t, `SELECT count(*)::int FROM pandokos.platform_audit_event WHERE action = $1 AND resource_id = $2`, action, org.String()))
+	}
+
+	made := w.d.NewOrganization(t)
+	wrap(made)
+	if rows(made, "organization_kek.transit_create") != 1 || rows(made, "organization_kek.transit_adopt") != 0 {
+		t.Error("a key made by the wrap is not recorded as created, and only so")
+	}
+	if logged.Len() != 0 {
+		t.Errorf("a key made by the wrap logs %s", logged.String())
+	}
+
+	found := w.d.NewOrganization(t)
+	if created, err := w.svc.EnsureKey(ctx(t), orgKeyName(found)); err != nil || !created {
+		t.Fatalf("the other installation's key: %v %v", created, err)
+	}
+	wrap(found)
+	if rows(found, "organization_kek.transit_adopt") != 1 || rows(found, "organization_kek.transit_create") != 0 {
+		t.Error("a key that existed is not recorded as adopted, and only so")
+	}
+	line := logged.String()
+	if strings.Count(line, "\n") != 1 || !strings.Contains(line, `"level":"WARN"`) || !strings.Contains(line, `"msg":"organization transit key adopted"`) {
+		t.Errorf("the log says %q, want one warning", line)
+	}
+	if strings.Contains(line, found.String()) || strings.Contains(line, orgKeyPrefix) {
+		t.Errorf("the warning names the key or the organization: %q", line)
+	}
+
+	// The record exists from now on: nothing more is said or logged.
+	if err := w.admin.Platform(ctx(t), func(c context.Context, tx store.Tx) error {
+		return kr.RewrapOrganizationKey(c, tx, found, 1)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rows(found, "organization_kek.transit_adopt") != 1 || strings.Count(logged.String(), "\n") != 1 {
+		t.Error("a later wrap records or logs again")
 	}
 }

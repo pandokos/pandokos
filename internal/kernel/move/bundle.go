@@ -14,8 +14,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
 )
 
 // The format of manifest.json (section 5.2).
@@ -137,6 +139,17 @@ type Receipt struct {
 type ReceiptCell struct {
 	CellName        string `json:"cell_name"`
 	PandokosVersion string `json:"pandokos_version"`
+	// TransitKey says what that cell calls the organization's key in the key service. It is absent in a receipt
+	// of a binary that did not write it.
+	TransitKey *ReceiptTransitKey `json:"transit_key,omitempty"`
+}
+
+// ReceiptTransitKey is what a cell's configuration says of the organization's transit key: whether
+// vault.kek.transit.organization_keys is enabled, and the name the cell gives the key, whether or not a key of
+// that name exists.
+type ReceiptTransitKey struct {
+	OrganizationKeys bool   `json:"organization_keys"`
+	Name             string `json:"name"`
 }
 
 var (
@@ -145,6 +158,8 @@ var (
 	reTenantPath = regexp.MustCompile(`^tenants/[0-9a-f-]{36}/tables/[a-z_]+\.copy$`)
 	reTableName  = regexp.MustCompile(`^[a-z_]+$`)
 	reMonth      = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
+	// The names the column organization_transit_key.name takes.
+	reTransitKeyName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,89}$`)
 )
 
 // The names of the files of a bundle.
@@ -396,7 +411,25 @@ func ReadReceipt(dir string) (*Receipt, error) {
 	if err := dec.Decode(r); err != nil || !reHexDigest.MatchString(r.ManifestSHA256) {
 		return nil, errors.New("the receipt is not valid")
 	}
+	if k := r.Destination.TransitKey; k != nil && !reTransitKeyName.MatchString(k.Name) {
+		return nil, errors.New("the receipt is not valid")
+	}
 	return r, nil
+}
+
+// receiptTransitKey is what a cell's configuration says of the organization's transit key. The name is computed,
+// not asked of the key service. Without a configuration, or with a prefix that gives no name a key can have (only
+// possible while the setting is off), the receipt says nothing.
+func receiptTransitKey(cfg *config.Config, org organization.ID) *ReceiptTransitKey {
+	if cfg == nil {
+		return nil
+	}
+	s := cfg.Vault.KEK.Transit.OrganizationKeys
+	name := vault.OrganizationKeyName(s.Prefix, org)
+	if !reTransitKeyName.MatchString(name) {
+		return nil
+	}
+	return &ReceiptTransitKey{OrganizationKeys: s.Enabled, Name: name}
 }
 
 // movesTable says whether a table of the inventory has a file in a bundle.

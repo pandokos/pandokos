@@ -36,6 +36,14 @@ the export with the missing permission named and writes no manifest; an interrup
 pseudonymization to the export ([below](#the-vault-on-request)). On success it prints
 `export of ID written to DIR: N files, M records, audit head seq S` (or the manifest with `-o json`).
 
+**Time.** The command has no total time. A file that the server streams (the audit log, the usage ledger, the values
+of the vault) may take as long as the server sends it, up to the server's 15 minutes for one request; the command gives
+up when it receives nothing for 90 seconds, two minutes for the values of the vault. A request that is not streamed has
+70 seconds. Once a file holds something, a failure of any kind (a stream that stalls or is cut, a request refused or
+not answered) ends the command with exit 1 and `error: the export is incomplete: CAUSE; DIR.partial holds a part of it
+and has no manifest`. `CAUSE` is what failed: for a stream, `the server sent nothing for 1m30s`, `the server closed the
+stream before its end`, or what the connection reported.
+
 ## 2. The files
 
 Each line is the JSON object that the API returns, compacted, in the API's order. Files are created with

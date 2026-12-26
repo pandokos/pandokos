@@ -1,15 +1,24 @@
 package anthropic
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
 
 // The places of the request bodies where a text is read, and which of them are not exported with a call. A member
 // that a table gains shows here: whether its text may leave the installation is decided with it.
 var textRows = map[string]string{
 	"messages": `
+.content_policy_fallbacks (not exported)
+.context_window_fallback_dict (not exported)
+.context_window_fallbacks (not exported)
+.extra_body.fallbacks (not exported)
+.extra_body.model (not exported)
+.extra_body.models (not exported)
 .messages[].content
 .messages[].content{advisor_tool_result} (not exported)
 .messages[].content{bash_code_execution_tool_result} (not exported)
@@ -37,6 +46,14 @@ var textRows = map[string]string{
 .messages[].content{web_fetch_tool_result} (not exported)
 .messages[].content{web_search_tool_result} (not exported)
 .metadata.*
+.models (not exported)
+.plugins[].analysis_models (not exported)
+.plugins[].model (not exported)
+.preset (not exported)
+.providerOptions.gateway.models (not exported)
+.router_settings_override.content_policy_fallbacks (not exported)
+.router_settings_override.context_window_fallbacks (not exported)
+.router_settings_override.fallbacks (not exported)
 .stop_sequences
 .system
 .system{advisor_tool_result} (not exported)
@@ -65,6 +82,7 @@ var textRows = map[string]string{
 .system{web_fetch_tool_result} (not exported)
 .system{web_search_tool_result} (not exported)
 .thread
+.user_config (not exported)
 `,
 }
 
@@ -76,4 +94,51 @@ func TestEveryTextRowIsDecided(t *testing.T) {
 			t.Errorf("%s: the places of text are\n%s", op, strings.Join(got, "\n"))
 		}
 	}
+}
+
+// The request is refused before the table is read; the rows that say other models may answer are the second line.
+func TestTableSaysOtherModels(t *testing.T) {
+	for _, path := range OtherModelMembers {
+		body := bodyWith(path, `[{"model":"n"}]`)
+		read, err := requestTables[OperationMessages].Read([]byte(body))
+		if !errors.Is(err, family.ErrNotProtectable) && !read.Fallbacks {
+			t.Errorf("%s: other models %v (%v)", body, read.Fallbacks, err)
+		}
+	}
+}
+
+// Every type of the tables, and every member of it that can hold blocks, is on the way of the reading that looks
+// for tools with a model; the arguments of a tool are not.
+func TestToolsAreLookedForInEveryBlock(t *testing.T) {
+	const definition = `{"type":"tool_definition","definition":{"model":"n"}}`
+	refused := func(block string) bool {
+		_, err := parseOperation(OperationMessages, []byte(`{"model":"m","messages":[{"content":[`+block+`]}]}`), true)
+		return family.InvalidMember(err) == InlineToolModel
+	}
+	places, arguments := requestTables[OperationMessages].BlockMembers()
+	if len(places) < 15 || len(arguments) < 3 {
+		t.Fatalf("the table names %v and %v", places, arguments)
+	}
+	for _, p := range places {
+		if block := `{"type":"` + p.Type + `","` + p.Member + `":[` + definition + `]}`; !refused(block) {
+			t.Errorf("%s is accepted", block)
+		}
+	}
+	for _, p := range arguments {
+		if block := `{"type":"` + p.Type + `","` + p.Member + `":` + definition + `}`; refused(block) {
+			t.Errorf("%s is refused", block)
+		}
+	}
+}
+
+// bodyWith is a body with value at the path, where a dot goes into an object and [] into the elements of an array.
+func bodyWith(path, value string) string {
+	names := strings.Split(path, ".")
+	for _, name := range slices.Backward(names) {
+		if list, ok := strings.CutSuffix(name, "[]"); ok {
+			name, value = list, "["+value+"]"
+		}
+		value = `{"` + name + `":` + value + `}`
+	}
+	return `{"model":"m",` + value[1:]
 }

@@ -33,16 +33,16 @@ func TestGovernanceOwnership(t *testing.T) {
 		if f.owner == "kernel" || f.version < 25 {
 			continue
 		}
-		for _, g := range reFunction.FindAllStringSubmatch(f.sql, -1) {
-			if sharedShrunk[g[1]] == f.version {
+		for _, fn := range functionsOf(t, f) {
+			if sharedShrunk[fn.name] == f.version {
 				continue // a function of both owners since before, created again without what was removed (T-R193)
 			}
-			if strings.Contains(g[3], "io.pandokos.organization") {
-				t.Errorf("%s/%s: the function %s names the literal io.pandokos.organization", f.dir, f.name, g[1])
+			if strings.Contains(fn.body, "io.pandokos.organization") {
+				t.Errorf("%s/%s: the function %s names the literal io.pandokos.organization", f.dir, f.name, fn.name)
 			}
-			for _, n := range reTableRef.FindAllStringSubmatch(g[3], -1) {
-				if owners[n[1]] == "kernel" && (n[1] != "outbox_event" || !moduleEventWriters[g[1]]) && moduleKernelAccess[g[1]] != n[1] {
-					t.Errorf("%s/%s: the function %s names %s, a table of the kernel", f.dir, f.name, g[1], n[1])
+			for _, n := range reTableRef.FindAllStringSubmatch(fn.body, -1) {
+				if owners[n[1]] == "kernel" && (n[1] != "outbox_event" || !moduleEventWriters[fn.name]) && moduleKernelAccess[fn.name] != n[1] {
+					t.Errorf("%s/%s: the function %s names %s, a table of the kernel", f.dir, f.name, fn.name, n[1])
 				}
 			}
 		}

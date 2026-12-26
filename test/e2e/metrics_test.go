@@ -106,8 +106,8 @@ func (p *proc) keyWithRole(t *testing.T, ownerFile, tenantID, role string) strin
 // inference listener /metrics answers endpoint_not_supported.
 //
 // Deviation from the design: a platform key carries a role and no scopes (PlatformKeyCreate has no
-// scopes), so the keys that hold the permission are one of the role platform-auditor and one of the
-// role platform-admin (the bootstrap key); the key "scoped to catalog:read" cannot exist.
+// scopes), so the keys that hold the permission are one of the role platform-auditor, one of the role
+// platform-metrics and one of the role platform-admin (the bootstrap key); the key "scoped to catalog:read" cannot exist.
 func TestScrapeEndpoint(t *testing.T) {
 	t.Parallel()
 	up := fakeprovider.New(t)
@@ -120,8 +120,19 @@ func TestScrapeEndpoint(t *testing.T) {
 	admin := readKeyFile(t, boot)
 	auditor := p.platformKeyWithRole(t, "platform-auditor")
 
+	scraper := p.platformKeyWithRole(t, "platform-metrics")
+
+	t.Run("a key of platform-metrics reads nothing else", func(t *testing.T) {
+		for _, path := range []string{"/v1/me", "/v1/tenants", "/v1/users", "/v1/platform-keys", "/v1/platform-service-accounts", "/v1/platform-issuers", "/v1/platform-audit-events", "/v1/organizations",
+			"/v1/tenants/0192f0f0-0000-7000-8000-00000000000a/support-actions"} {
+			if status, text := exchangeWith(t, p.client, "GET", p.adminURL(path), authHeader(scraper), nil); status != 403 {
+				t.Errorf("%s: %d\n%s", path, status, text)
+			}
+		}
+	})
+
 	t.Run("200 with a platform key", func(t *testing.T) {
-		for name, k := range map[string]string{"platform-auditor": auditor, "platform-admin": admin} {
+		for name, k := range map[string]string{"platform-metrics": scraper, "platform-auditor": auditor, "platform-admin": admin} {
 			status, text := p.scrapeAs(t, http.MethodGet, k)
 			if status != 200 {
 				t.Errorf("%s: %d\n%s", name, status, text)

@@ -95,6 +95,7 @@ an incident.
 - 2026-11-22: sprint 6.1: the platform permission `metrics:read`, held by `platform-admin` and `platform-auditor` ([ADR 0062](0062-metrics-instruments-attributes-cardinality-and-scrape.md)).
 - 2026-12-14: sprint 13.1: the organization roles and permissions follow the same rule against escalation; `tenant:write` is removed ([ADR 0089](0089-organizations-the-third-scope-of-isolation-and-authorization.md)).
 - 2026-12-14: sprint 13.2 ([ADR 0091](0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)): the rule against escalation applies to service accounts of the platform and of the organization, to organization users and to issuers and mappings of an organization; whoever creates or changes one holds every permission of the roles given. `token_issuer:write` and `token_issuer:delete` are removed; the organization's new permissions take ranks 820 to 980.
+- 2026-12-26: the role `platform-metrics`, of a program, holds `metrics:read` alone, for the key of a scraper; the prefix `platform-` already reserved its name. A gain of a role or a permission ends the pending password of an account that a tenant manages. That closes the known gap of point 5.
 
 ## Amendment (2026-12-22): roles are declared by their owner, and `connection-user`
 

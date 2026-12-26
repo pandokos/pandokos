@@ -355,7 +355,7 @@ See also the [revocation table](keys.md#how-fast-a-revocation-takes-effect).
 
 | Change | Inference listener |
 |---|---|
-| A mapping is deleted; a registration is disabled, changed or deleted; a service account (of a tenant, of an organization or of the platform) is disabled or loses a role | at once where notifications arrive, at most `cache.principal_ttl` otherwise |
+| A mapping is deleted; a registration is disabled, changed or deleted; a service account (of a tenant, of an organization or of the platform) is disabled or loses a role | at once where notifications arrive, also when the change comes while the database is being read for a token; at most `cache.principal_ttl` otherwise |
 | A token expires | at `exp` plus `tokens.clock_skew` |
 | The provider withdraws a signing key | at most `tokens.jwks.refresh_interval`; at most `tokens.jwks.max_stale` while it cannot be reached |
 | One token is to be revoked before `exp` | not possible: there is no revocation list. Delete the mapping, or wait |

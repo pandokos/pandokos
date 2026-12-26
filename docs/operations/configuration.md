@@ -44,10 +44,12 @@ replaced by `_`.
 | `listeners.admin.tls.cert_file` | `PANDOKOS_LISTENERS_ADMIN_TLS_CERT_FILE` | path | none | PEM file with the server certificate and any intermediate certificates. With `key_file`, turns TLS on for the listener | `instance` |
 | `listeners.admin.tls.key_file` | `PANDOKOS_LISTENERS_ADMIN_TLS_KEY_FILE` | path | none | PEM file with the private key of the certificate | `instance` |
 | `listeners.admin.tls.min_version` | `PANDOKOS_LISTENERS_ADMIN_TLS_MIN_VERSION` | `TLS1.2`, `TLS1.3` | `TLS1.2` | Lowest protocol version accepted | `instance` |
+| `listeners.admin.tls.hsts_max_age` | `PANDOKOS_LISTENERS_ADMIN_TLS_HSTS_MAX_AGE` | duration | `8760h` | `max-age` of the `Strict-Transport-Security` header that the administration listener sends when it serves TLS itself. `0s` tells a browser to forget the host | `instance` |
 | `listeners.admin.allow_plaintext` | `PANDOKOS_LISTENERS_ADMIN_ALLOW_PLAINTEXT` | boolean | `false` | Acknowledges that the administration API is served without TLS on an address that is not loopback, because TLS ends in front of it | `instance` |
 | `listeners.admin.trusted_proxies` | `PANDOKOS_LISTENERS_ADMIN_TRUSTED_PROXIES` | list | none | CIDR prefixes, separated by commas in the environment, of the proxies in front of the administration listener whose X-Forwarded-For is believed | `instance` |
 | `listeners.health.address` | `PANDOKOS_LISTENERS_HEALTH_ADDRESS` | `host:port` | none | Listen address of the health listener, plain HTTP, for the platform that starts and watches the process: `/healthz`, `/readyz` and, with a token file, `/metrics`. Empty turns it off | `instance` |
 | `listeners.health.metrics_token_file` | `PANDOKOS_LISTENERS_HEALTH_METRICS_TOKEN_FILE` | path | none | File with the bearer token of `GET /metrics` on the health listener. Without it that path answers 404 | `instance` |
+| `security.strict_secret_files` | `PANDOKOS_SECURITY_STRICT_SECRET_FILES` | boolean | `false` | Refuse to start when a [secret file](#secret-files) can be accessed by users other than its owner and group. Not checked on Windows. The Helm chart sets `true` | `instance` |
 | `limits.max_request_body_bytes` | `PANDOKOS_LIMITS_MAX_REQUEST_BODY_BYTES` | integer | `10485760` | Larger bodies get 413 `request_too_large` | `installation` |
 | `limits.request_body_read_timeout` | `PANDOKOS_LIMITS_REQUEST_BODY_READ_TIMEOUT` | duration | `30s` | Time allowed to read the request body | `instance` |
 | `limits.max_request_duration` | `PANDOKOS_LIMITS_MAX_REQUEST_DURATION` | duration | `10m` | Total time for one proxied request, stream included, measured from the end of the body read | `instance` |
@@ -133,8 +135,8 @@ replaced by `_`.
 | `credential-broker.oauth.token_timeout` | `PANDOKOS_CREDENTIAL_BROKER_OAUTH_TOKEN_TIMEOUT` | duration | `10s` | Time allowed to one token request of a connection whose credential is renewed (1s to 60s); `serve` only ([connections guide](connections.md#2a-client-credentials-a-token-that-expires)) | `installation` |
 | `credential-broker.oauth.public_origin` | `PANDOKOS_CREDENTIAL_BROKER_OAUTH_PUBLIC_ORIGIN` | URL | none | Origin at which browsers reach the data plane: https://host[:port], or http:// with a loopback host. The address of the return of a consent, `<origin>/-/oauth/callback`, is registered at providers; without it no consent can be started. `serve` only | `installation` |
 | `reports.rollup_interval` | `PANDOKOS_REPORTS_ROLLUP_INTERVAL` | duration | `1m` | How often the worker adds the new usage records to the rollup that reports and limit counters read; 10s to 1h; `serve` only ([usage guide](usage.md#13-rollup)) | `installation` |
-| `retention.usage_months` | `PANDOKOS_RETENTION_USAGE_MONTHS` | integer | `0` | Months of usage kept besides the current UTC month: `0` keeps everything, otherwise 2 to 120; older monthly partitions are dropped and the rollup and default-partition rows of the tenants removed, for good; `serve` only ([usage guide](usage.md#7-partitions)) | `installation` |
-| `retention.audit_months` | `PANDOKOS_RETENTION_AUDIT_MONTHS` | integer | `0` | Months of audit rows kept besides the current UTC month: `0` keeps everything, otherwise 1 to 1200; older rows are removed from the start of each chain and the anchor moves; a value below 12 is a start-up warning; `serve` only ([audit guide](audit.md#6-retention-of-the-logs)) | `installation` |
+| `retention.usage_months` | `PANDOKOS_RETENTION_USAGE_MONTHS` | integer | `24` | Months of usage kept besides the current UTC month: `0` keeps everything, otherwise 2 to 120; older monthly partitions are dropped and the rollup and default-partition rows of the tenants removed, for good; `serve` only ([usage guide](usage.md#7-partitions)) | `installation` |
+| `retention.audit_months` | `PANDOKOS_RETENTION_AUDIT_MONTHS` | integer | `24` | Months of audit rows kept besides the current UTC month: `0` keeps everything, otherwise 1 to 1200; older rows are removed from the start of each chain and the anchor moves; a value below 12 is a start-up warning; `serve` only ([audit guide](audit.md#6-retention-of-the-logs)) | `installation` |
 | `database.address` | `PANDOKOS_DATABASE_ADDRESS` | `host:port` | none, required | Address of PostgreSQL, or of the connection pooler in front of it | `installation` |
 | `database.direct_address` | `PANDOKOS_DATABASE_DIRECT_ADDRESS` | `host:port` | none | Address of PostgreSQL itself, used only by the notification listener. Set it when `database.address` is a pooler in transaction mode | `installation` |
 | `database.name` | `PANDOKOS_DATABASE_NAME` | name | `pandokos` | Database name | `installation` |
@@ -305,7 +307,9 @@ secrets of its roles are required and read:
 ## Secret files
 
 There is no key that holds a secret value: a key such as `vault.kek.local.key: ...` is an unknown key and
-fails. A secret file is read once, at start; changing it needs a restart.
+fails. A secret file is read once, at start, and changing it needs a restart. The exceptions are the key file of a
+listener, which is read again with its certificate ([TLS guide](tls.md#the-listeners)), and the files of the key
+service's login, which are read again when it needs a new token ([external key guide](external-key.md)).
 
 - Leading and trailing white space (including the final newline) is removed.
 - The file must not be larger than 8192 bytes, must not be empty after trimming, and must not
@@ -321,6 +325,22 @@ docker run -v ./secrets:/run/secrets:ro \
 ```
 
 In Kubernetes, mount a `Secret` as a volume and use the path of the mounted file.
+
+With `security.strict_secret_files` on, a secret file that users other than its owner and group can access
+(`mode & 0007`, on the file that is read, links followed) is a problem and the command does not start:
+`<key>: the file can be accessed by other users and security.strict_secret_files is on (chmod 0640 or stricter;
+for a Kubernetes Secret, defaultMode 0440)`. The files checked are those of the keys `vault.kek.local.key_file`,
+`vault.kek.local.unwrap_key_files`, `vault.kek.transit.auth.token_file`,
+`vault.kek.transit.auth.approle.role_id_file`, `vault.kek.transit.auth.approle.secret_id_file`,
+`database.{gateway,admin,worker,owner}.password_file`, `limits.store.valkey.password_file`,
+`limits.store.valkey.sentinel.password_file`, `listeners.{inference,admin}.tls.key_file`,
+`listeners.health.metrics_token_file`, `auth.oidc.client_secret_file`, `telemetry.otlp.headers_file` and
+`pseudonymization.recognizer.tls.client_key_file`. Certificates and authority files are not secrets. Only the
+files that the command reads are checked. The files of the key service's login and the listener keys are read again
+while the process runs and are checked each time: a file that others can access is not taken, the token or the certificate
+in use stays, and the log says `open_to_others`. The check is off by default because the Compose installation and Docker
+Swarm mount secrets `0444`; the Helm chart turns it on. To turn it off, set the key to `false` in a configuration
+file that the operator owns, or in the environment.
 
 ## Validation
 
@@ -357,6 +377,7 @@ All problems are reported together, not only the first. Each is attached to a ke
 | `upstream.proxy.url` | when set (`serve` only): scheme `http` or `https`, a host, no user information, no query, no fragment, path empty or `/` |
 | `listeners.admin.address` | as the inference address; differs from `listeners.inference.address` unless the port is 0; a host that is not loopback needs TLS or `listeners.admin.allow_plaintext` |
 | `listeners.admin.max_header_bytes` | 4096 to 1048576 |
+| `listeners.admin.tls.hsts_max_age` | `0s` to `17520h`, a whole number of seconds; zero is allowed here |
 | `listeners.<l>.tls.min_version` | `TLS1.2` or `TLS1.3` |
 | `listeners.<l>.tls.cert_file`, `listeners.<l>.tls.key_file` | both set or both empty; for `serve`: readable, at most 1048576 bytes, a valid pair, valid now |
 | `cache.principal_ttl` | 1s to 60s |

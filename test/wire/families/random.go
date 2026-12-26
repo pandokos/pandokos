@@ -192,7 +192,7 @@ func Random(t *testing.T, a family.Adapter, operation, body string, s Structure)
 	try := func(changed *tree) {
 		var b bytes.Buffer
 		changed.write(&b)
-		req, err := a.ParseRequest(op, b.Bytes())
+		req, err := a.ParseRequest(op, b.Bytes(), nil)
 		if err != nil {
 			return
 		}

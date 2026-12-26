@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"io"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"reflect"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/egress"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
@@ -45,8 +47,8 @@ func validate(c *Config, purpose Purpose, roles Roles) []Problem {
 		name string
 		tls  *ListenerTLS
 		role Role
-	}{{"inference", &c.Listeners.Inference.TLS, RoleGateway}, {"admin", &c.Listeners.Admin.TLS, RoleAdmin}} {
-		ps = append(ps, validateTLS(l.name, l.tls, c.Tokens, purpose == PurposeServe && roles.Has(l.role))...)
+	}{{"inference", &c.Listeners.Inference.TLS, RoleGateway}, {"admin", &c.Listeners.Admin.TLS.ListenerTLS, RoleAdmin}} {
+		ps = append(ps, validateTLS(l.name, l.tls, c.Tokens, c.Security.StrictSecretFiles, purpose == PurposeServe && roles.Has(l.role))...)
 	}
 
 	for _, d := range []struct {
@@ -161,9 +163,9 @@ func loadHealthToken(c *Config) []Problem {
 	if h.MetricsTokenFile == "" {
 		return nil
 	}
-	s, err := secret.ReadFile(h.MetricsTokenFile)
-	if err != nil {
-		return []Problem{{Key: key, Message: err.Error()}}
+	s, ps := c.readSecret(key, h.MetricsTokenFile)
+	if len(ps) > 0 {
+		return ps
 	}
 	if len(s.Reveal()) < minHealthTokenBytes {
 		return []Problem{{Key: key, Message: "the token must be at least 32 bytes"}}
@@ -269,18 +271,14 @@ func loadStoreSecrets(c *Config, purpose Purpose, roles Roles) []Problem {
 	var ps []Problem
 	v := &s.Valkey
 	if v.PasswordFile != "" {
-		if pw, err := secret.ReadFile(v.PasswordFile); err != nil {
-			ps = append(ps, Problem{Key: "limits.store.valkey.password_file", Message: err.Error()})
-		} else {
-			v.Password = pw
-		}
+		pw, p := c.readSecret("limits.store.valkey.password_file", v.PasswordFile)
+		ps = append(ps, p...)
+		v.Password = pw
 	}
 	if v.Sentinel.PasswordFile != "" {
-		if pw, err := secret.ReadFile(v.Sentinel.PasswordFile); err != nil {
-			ps = append(ps, Problem{Key: "limits.store.valkey.sentinel.password_file", Message: err.Error()})
-		} else {
-			v.SentinelPassword = pw
-		}
+		pw, p := c.readSecret("limits.store.valkey.sentinel.password_file", v.Sentinel.PasswordFile)
+		ps = append(ps, p...)
+		v.SentinelPassword = pw
 	}
 	return ps
 }
@@ -452,6 +450,12 @@ func validateAdmin(c *Config) []Problem {
 	if a.Address == c.Listeners.Inference.Address && port != "0" {
 		ps = append(ps, Problem{"listeners.admin.address", "must differ from listeners.inference.address"})
 	}
+	switch d := time.Duration(a.TLS.HSTSMaxAge); {
+	case d < 0 || d > 17520*time.Hour:
+		ps = append(ps, Problem{"listeners.admin.tls.hsts_max_age", "must be between 0s and 17520h"})
+	case d%time.Second != 0:
+		ps = append(ps, Problem{"listeners.admin.tls.hsts_max_age", "must be a whole number of seconds"})
+	}
 	tlsOn := a.TLS.CertFile != "" && a.TLS.KeyFile != ""
 	if !isLoopback(host) && !tlsOn && !a.AllowPlaintext {
 		ps = append(ps, Problem{"listeners.admin.address", "the administration API must not be served without TLS on a non-loopback address: set listeners.admin.tls.cert_file and key_file, or set listeners.admin.allow_plaintext when TLS ends in front of it"})
@@ -466,7 +470,7 @@ const (
 
 // validateTLS applies the TLS rules of one listener. With load, the files are read and the
 // certificate is checked and loaded into t.Certificate.
-func validateTLS(name string, t *ListenerTLS, tokens Tokens, load bool) []Problem {
+func validateTLS(name string, t *ListenerTLS, tokens Tokens, strict, load bool) []Problem {
 	var ps []Problem
 	pre := "listeners." + name + ".tls."
 	add := func(key, msg string) { ps = append(ps, Problem{Key: pre + key, Message: msg}) }
@@ -495,10 +499,11 @@ func validateTLS(name string, t *ListenerTLS, tokens Tokens, load bool) []Proble
 	if msg != "" {
 		add("cert_file", msg)
 	}
-	keyPEM, msg := readLimited(t.KeyFile)
+	keyPEM, msg, open := readPrivateLimited(t.KeyFile, strict)
 	if msg != "" {
 		add("key_file", msg)
 	}
+	ps = append(ps, openToOthers(pre+"key_file", open)...)
 	if certPEM == nil || keyPEM == nil {
 		return ps
 	}
@@ -513,6 +518,9 @@ func validateTLS(name string, t *ListenerTLS, tokens Tokens, load bool) []Proble
 		return ps
 	}
 	pair.Leaf = leaf
+	if open {
+		return ps
+	}
 	now := time.Now()
 	switch {
 	case now.Before(leaf.NotBefore):
@@ -527,19 +535,27 @@ func validateTLS(name string, t *ListenerTLS, tokens Tokens, load bool) []Proble
 
 // readLimited reads a file of at most maxCAFileBytes; the message never holds file content.
 func readLimited(path string) ([]byte, string) {
+	b, msg, _ := readPrivateLimited(path, false)
+	return b, msg
+}
+
+// readPrivateLimited is readLimited for a file that holds a secret: open reports that strict is on and that others
+// can access the file that was read.
+func readPrivateLimited(path string, strict bool) (_ []byte, msg string, open bool) {
 	f, err := os.Open(path) //nolint:gosec // the path is operator configuration
 	if err != nil {
-		return nil, "cannot read the file: " + err.Error()
+		return nil, "cannot read the file: " + err.Error(), false
 	}
 	defer f.Close()
+	open = strict && secret.OpenToOthers(f)
 	b, err := io.ReadAll(io.LimitReader(f, maxCAFileBytes+1))
 	if err != nil {
-		return nil, "cannot read the file: " + err.Error()
+		return nil, "cannot read the file: " + err.Error(), open
 	}
 	if len(b) > maxCAFileBytes {
-		return nil, "the file is larger than 1048576 bytes"
+		return nil, "the file is larger than 1048576 bytes", open
 	}
-	return b, ""
+	return b, "", open
 }
 
 func checkCAFile(path string) string {
@@ -571,11 +587,8 @@ func loadDatabaseSecrets(c *Config, purpose Purpose, roles Roles) []Problem {
 			ps = append(ps, Problem{Key: key, Message: "must be set"})
 			return secret.Secret{}
 		}
-		s, err := secret.ReadFile(path)
-		if err != nil {
-			ps = append(ps, Problem{Key: key, Message: err.Error()})
-			return secret.Secret{}
-		}
+		s, p := c.readSecret(key, path)
+		ps = append(ps, p...)
 		return s
 	}
 	d := &c.Database
@@ -640,7 +653,7 @@ func listenerAndURLWarnings(c *Config) []Warning {
 	for _, l := range []struct {
 		name string
 		tls  ListenerTLS
-	}{{"inference", c.Listeners.Inference.TLS}, {"admin", c.Listeners.Admin.TLS}} {
+	}{{"inference", c.Listeners.Inference.TLS}, {"admin", c.Listeners.Admin.TLS.ListenerTLS}} {
 		if l.tls.Certificate != nil && l.tls.Certificate.Leaf != nil && time.Until(l.tls.Certificate.Leaf.NotAfter) < 14*24*time.Hour {
 			ws = append(ws, Warning{Key: "listeners." + l.name + ".tls.cert_file", Message: "the certificate expires on " + l.tls.Certificate.Leaf.NotAfter.UTC().Format(time.RFC3339)})
 		}
@@ -671,10 +684,10 @@ func loadSecrets(c *Config, purpose Purpose) []Problem {
 
 // readKEKFile reads one key file and checks that it holds 32 bytes in standard base64. No message
 // quotes any of the content.
-func readKEKFile(key, path string) (secret.Secret, *Problem) {
-	s, err := secret.ReadFile(path)
-	if err != nil {
-		return secret.Secret{}, &Problem{Key: key, Message: err.Error()}
+func (c *Config) readKEKFile(key, path string) (secret.Secret, *Problem) {
+	s, ps := c.readSecret(key, path)
+	if len(ps) > 0 {
+		return secret.Secret{}, &ps[0]
 	}
 	raw, err := base64.StdEncoding.Strict().DecodeString(s.Reveal())
 	if err != nil || len(raw) != 32 {
@@ -692,7 +705,7 @@ func loadKEK(c *Config) []Problem {
 	if path == "" {
 		return []Problem{{Key: key, Message: "must be set"}}
 	}
-	s, p := readKEKFile(key, path)
+	s, p := c.readKEKFile(key, path)
 	if p != nil {
 		return []Problem{*p}
 	}
@@ -708,7 +721,7 @@ func loadUnwrapKEKs(c *Config) []Problem {
 	var ps []Problem
 	var keys []secret.Secret
 	for _, path := range l.UnwrapKeyFiles {
-		s, p := readKEKFile(key, path)
+		s, p := c.readKEKFile(key, path)
 		if p != nil {
 			ps = append(ps, *p)
 			continue
@@ -822,11 +835,39 @@ func validateUpstream(c *Config) []Problem {
 			ps = append(ps, Problem{key, "must not contain a fragment"})
 		case u.Path != "" && u.Path != "/":
 			ps = append(ps, Problem{key, "must not contain a path"})
+		case neverDialled(u.Hostname()):
+			ps = append(ps, Problem{key, "the address is one the egress guard never dials"})
 		default:
 			c.Upstream.Proxy.ParsedURL = u
 		}
 	}
 	return ps
+}
+
+// neverDialled says whether host is an address literal that the egress guard never dials. A name is
+// checked when it is resolved.
+func neverDialled(host string) bool {
+	a, err := netip.ParseAddr(host)
+	return err == nil && egress.Classify(a) == egress.AddrForbidden
+}
+
+// forbiddenNetworkWarnings names each listed network that reaches nothing, by its position in its list.
+func forbiddenNetworkWarnings(c *Config) []Warning {
+	var ws []Warning
+	for _, l := range []struct {
+		key      string
+		networks []netip.Prefix
+	}{
+		{"credential-broker.private_networks", c.CredentialBroker.PrivateNetworks},
+		{"pseudonymization.recognizer.local_networks", c.Pseudonymization.Recognizer.Networks},
+	} {
+		for i, p := range l.networks {
+			if egress.NeverDialled(p) {
+				ws = append(ws, Warning{Key: l.key, Message: "entry " + strconv.Itoa(i+1) + " is inside a range the egress guard never dials: it reaches nothing"})
+			}
+		}
+	}
+	return ws
 }
 
 // readCAFile reads at most maxCAFileBytes of a regular file.

@@ -49,8 +49,11 @@ type TransitOptions struct {
 	AppRoleMount   string
 	RoleIDFile     string
 	SecretIDFile   string
-	RequestTimeout time.Duration // 100 ms to 30 s
-	MaxConcurrent  int           // 1 to 1024
+	// StrictSecretFiles refuses, at every reading, a file of the login that users other than its owner and group can
+	// access (security.strict_secret_files).
+	StrictSecretFiles bool
+	RequestTimeout    time.Duration // 100 ms to 30 s
+	MaxConcurrent     int           // 1 to 1024
 	// AllowExportable accepts a key of the key service that was created exportable (sprint 12.2,
 	// section 5.7); without it such a key is refused at start.
 	AllowExportable bool

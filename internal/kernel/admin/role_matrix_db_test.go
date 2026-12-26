@@ -63,7 +63,7 @@ func TestRoleMatrix(t *testing.T) {
 	other, _ := api.Tenant(t, "matrix-platform-probes") // the platform roles probe another tenant: a platform administrator suspends the one it probes
 	tenantParams, platformParams := probeParams(t, api, acme.ID), probeParams(t, api, other.ID)
 	roles := apitest.GoldenRoles(t)
-	if len(roles) != 15 {
+	if len(roles) != 16 {
 		t.Fatalf("%d roles in the golden file", len(roles))
 	}
 	self := []string{authz.IdentityRead, authz.SessionSelf}
@@ -106,8 +106,9 @@ func TestRoleMatrix(t *testing.T) {
 				}
 			}
 		}
-		// inference and connection-user hold no permission that an operation of the administration API needs.
-		if (allowed < 2 && role.Name != perm.RoleInference && role.Name != "connection-user") || refused < 20 {
+		// inference, connection-user and platform-metrics hold no permission that an operation of the administration API
+		// needs: the scrape endpoint is not one.
+		if (allowed < 2 && role.Name != perm.RoleInference && role.Name != "connection-user" && role.Name != authz.RolePlatformMetrics) || refused < 20 {
 			t.Errorf("%s %s: %d allowed and %d refused operations: the test proves nothing", role.Name, kind, allowed, refused)
 		}
 	}
@@ -136,6 +137,11 @@ func TestRoleMatrix(t *testing.T) {
 				}
 				return
 			}
+			if programRole(role.Name) { // no person can be given it
+				_, key := api.NewPlatformServiceAccount(t, role.Name)
+				check(t, role, key, "key", platformParams)
+				return
+			}
 			key, session := api.PlatformAs(t, role.Name)
 			check(t, role, key, "key", platformParams)
 			if role.Members {
@@ -147,7 +153,7 @@ func TestRoleMatrix(t *testing.T) {
 
 // programRole says whether the role is one that only a program holds.
 func programRole(name string) bool {
-	return name == perm.RoleInference || name == "connection-user" || name == "pseudonymization-user"
+	return name == perm.RoleInference || name == "connection-user" || name == "pseudonymization-user" || name == authz.RolePlatformMetrics
 }
 
 // TestMeMatrix is T-868, the exit condition: for each role getMe reports exactly the line of the
@@ -166,7 +172,12 @@ func TestMeMatrix(t *testing.T) {
 		t.Run(role.Name, func(t *testing.T) {
 			if programRole(role.Name) {
 				// The roles without identity:read answer no /v1/me: it is refused (the golden file says so).
-				key := api.AsRole(t, acme.ID, role.Name)
+				var key *apitest.Caller
+				if role.Scope == "platform" {
+					_, key = api.NewPlatformServiceAccount(t, role.Name)
+				} else {
+					key = api.AsRole(t, acme.ID, role.Name)
+				}
 				if r := key.Do(t, "GET", "/v1/me", nil, nil); !apitest.Refused(r) {
 					t.Errorf("a key of %s calling getMe: %d %s, want 403 forbidden", role.Name, r.Status, r.Body)
 				}

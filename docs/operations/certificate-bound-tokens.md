@@ -100,6 +100,14 @@ authority is refused (`certificate_untrusted`); it never falls back to the syste
 authority that issues your workloads' certificates, or its intermediate: any certificate of the bundle is a trust
 anchor, so an intermediate trusts only what it issued.
 
+**Before an authority ends.** Once an hour each worker counts the enabled issuers that have an authority that ends within 30 days, and
+those that have one that has ended; an issuer with one of each counts in both. Issuers of a suspended or closing organization
+count too. The gauge `pandokos.issuers.authorities` (M114) has the numbers by scope, platform or organization, and the worker
+logs `issuer authorities near expiry` once an hour while one is not zero. Every worker reports the whole installation, so an
+alert takes the maximum and not the sum ([telemetry guide](telemetry.md)). Neither names an issuer. The platform finds its own by
+`not_after` in `platform-issuer list -o json`. For an organization's, the operator sees only that there is one: the organization
+reads `not_after` of its own issuers and is not notified. Add the new authority beside the old one before it ends.
+
 The permission is the issuer's own write permission (`organization_issuer:write`, or `platform_issuer:write`); there is no new
 permission. A change of either member is audited as `organization_issuer.update` or `platform_issuer.update` with the member
 names and the SHA-256 fingerprints of the authorities, and takes effect within `cache.principal_ttl`.

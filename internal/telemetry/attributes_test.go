@@ -74,6 +74,10 @@ func closedValue(instrument, key, value string, catalogue map[string]bool) bool 
 			return threeDigits.MatchString(value) && value >= "500" || in(value, outcomes)
 		}
 		return threeDigits.MatchString(value) && value >= "400" || in(value, callErrors)
+	case "pandokos.issuer.scope":
+		return in(value, []string{"platform", "organization"})
+	case "pandokos.authority.state":
+		return in(value, []string{"expiring", "expired"})
 	case "pandokos.outcome":
 		return in(value, outcomes)
 	case "pandokos.error_code":

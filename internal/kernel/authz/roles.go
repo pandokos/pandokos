@@ -78,6 +78,7 @@ const (
 	RoleDeveloper         = "developer"
 	RoleReadOnly          = "read-only"
 	RolePlatformAuditor   = "platform-auditor"
+	RolePlatformMetrics   = "platform-metrics"
 
 	RoleOrganizationAdmin   = "organization-admin"
 	RoleOrganizationAuditor = "organization-auditor"

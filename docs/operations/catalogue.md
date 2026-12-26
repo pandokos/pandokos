@@ -369,7 +369,9 @@ version is recorded with the cost, so the record is self-consistent.
 - Costs are **estimates, not invoices** ([ADR 0011](../adr/0011-pricing-source.md)): the provider's
   invoice is the authority. Use an override when you have a contract price.
 - Price variants (service tiers, batch discounts, regions) and time-of-day prices are not represented;
-  they are priced at the standard rate and reported.
+  they are priced at the standard rate and reported. The request members `speed`, `service_tier` and
+  `inference_geo` choose such a variant and are forwarded: see
+  [What the provider does on the caller's word](gateway.md#3b-what-the-provider-does-on-the-callers-word).
 - Currencies are not converted and amounts in different currencies are never added.
 - A price override in another currency changes the catalogue price of the model for every tenant, and
   prices only the tenants whose active currency it is in: for one tenant's currency write a tenant price

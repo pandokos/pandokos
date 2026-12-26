@@ -155,8 +155,8 @@ func diff(a, b []string) []string {
 func TestBuiltinRolesGolden(t *testing.T) {
 	order, golden := readGolden(t)
 	roles := authz.Roles()
-	if len(roles) != 15 || len(order) != 15 {
-		t.Fatalf("%d roles and %d golden lines, want fifteen of each", len(roles), len(order))
+	if len(roles) != 16 || len(order) != 16 {
+		t.Fatalf("%d roles and %d golden lines, want sixteen of each", len(roles), len(order))
 	}
 	for i, r := range roles {
 		if r.Name != order[i] {
@@ -183,8 +183,8 @@ func TestBuiltinRolesGolden(t *testing.T) {
 			members = append(members, r.Name)
 		}
 	}
-	if !reflect.DeepEqual(members, []string{perm.RoleInference, authz.RoleOrganizationAdmin, authz.RoleOrganizationAuditor, authz.RoleOrganizationBilling, "connection-user", "pseudonymization-user"}) {
-		t.Errorf("the roles a person cannot hold are %v, want inference, the three of an organization, connection-user and pseudonymization-user", members)
+	if !reflect.DeepEqual(members, []string{perm.RoleInference, authz.RolePlatformMetrics, authz.RoleOrganizationAdmin, authz.RoleOrganizationAuditor, authz.RoleOrganizationBilling, "connection-user", "pseudonymization-user"}) {
+		t.Errorf("the roles a person cannot hold are %v, want inference, platform-metrics, the three of an organization, connection-user and pseudonymization-user", members)
 	}
 
 	// By construction: the golden file is checked against the catalogue, not against itself.
@@ -230,9 +230,9 @@ func TestBuiltinRolesGolden(t *testing.T) {
 				t.Errorf("%s (%s) holds the %s permission %s", name, g.scope, perm.Scope, p)
 			}
 		}
-		// inference and connection-user are the roles of programs without identity:read (§5.2: "unchanged"; maintainer's decision at part A); the roles of an
+		// inference, connection-user, pseudonymization-user and platform-metrics are the roles of programs without identity:read; the roles of an
 		// organization hold the permissions of its scope and nothing else (§5.4).
-		if !contains(g.permissions, authz.IdentityRead) && name != perm.RoleInference && name != "connection-user" && name != "pseudonymization-user" && g.scope != authz.ScopeOrganization {
+		if !contains(g.permissions, authz.IdentityRead) && name != perm.RoleInference && name != "connection-user" && name != "pseudonymization-user" && name != authz.RolePlatformMetrics && g.scope != authz.ScopeOrganization {
 			t.Errorf("%s lacks identity:read", name)
 		}
 	}

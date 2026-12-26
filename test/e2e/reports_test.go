@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -324,4 +325,41 @@ func metaHeader(key, team string) http.Header {
 	h := authHeader(key)
 	h.Set("X-Pandokos-Metadata-Team", team)
 	return h
+}
+
+// TestRetentionDefaultEndToEnd: a process with no retention key starts with 24 months, says so once and removes
+// nothing of a new installation; checking the configuration does not say it.
+func TestRetentionDefaultEndToEnd(t *testing.T) {
+	t.Parallel()
+	up := fakeprovider.New(t)
+	d := dbtest.NewMigrated(t)
+	p := startBinary(t, opts{level: "info", up: up, db: d})
+	testutil.Eventually(t, 20*time.Second, "the line about the default", func() bool { return len(completeLines(p.stdout, "retention default in force")) > 0 })
+	const hint = "not set: retention.audit_months, retention.usage_months; older rows are removed for good; set a key to 0 to keep everything"
+	lines := completeLines(p.stdout, "retention default in force")
+	if len(lines) != 1 || lines[0]["level"] != "info" && lines[0]["level"] != "INFO" || lines[0]["hint"] != hint ||
+		lines[0]["usage_months"] != float64(24) || lines[0]["audit_months"] != float64(24) {
+		t.Errorf("the line about the default: %v", lines)
+	}
+	if ready := completeLines(p.stdout, "retention ready"); len(ready) != 1 || ready[0]["usage_months"] != float64(24) || ready[0]["audit_months"] != float64(24) {
+		t.Errorf("the line retention ready: %v", ready)
+	}
+	p.stop(t)
+	if got := completeLines(p.stdout, "retention applied"); len(got) != 0 {
+		t.Errorf("a new installation had something to remove: %v", got)
+	}
+	var n int
+	if err := d.Super(t).QueryRow(ctxT(t), `SELECT (SELECT count(*) FROM pandokos.audit_event WHERE action IN ('audit.retention', 'usage.retention'))
+		+ (SELECT count(*) FROM pandokos.platform_audit_event WHERE action IN ('audit.retention', 'usage.retention'))`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d rows of retention (%v), want none", n, err)
+	}
+	check := exec.Command(binary, "config", "check", "--config", p.cfg)
+	check.Env = p.env
+	out, err := check.CombinedOutput()
+	if err != nil {
+		t.Fatalf("config check: %v %s", err, out)
+	}
+	if strings.Contains(string(out), "retention default") {
+		t.Errorf("config check writes the line: %s", out)
+	}
 }

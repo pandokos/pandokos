@@ -2,6 +2,7 @@ package outbox
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -18,6 +19,7 @@ type Janitor struct {
 	Retention   time.Duration
 	UsageMonths int
 	Logger      *slog.Logger
+	Now         func() time.Time // the clock of the process, compared with the database's; nil is time.Now
 
 	mu           sync.Mutex
 	stats        JanitorStats
@@ -70,6 +72,16 @@ func (j *Janitor) Pass(ctx context.Context) (err error) {
 		ids, err = queries.New(tx).ListTenantsForWorker(c)
 		return err
 	})
+	// The limit events are cut by the clock of the database, in months: while it and the process's clock are too far
+	// apart they stay, and the events go on. The retention job of the same worker logs it.
+	usageMonths := j.UsageMonths
+	if err == nil && usageMonths > 0 {
+		if cerr := j.DB.CheckClock(ctx, j.Now); errors.Is(cerr, store.ErrClockDiffers) {
+			usageMonths = 0
+		} else {
+			err = cerr
+		}
+	}
 	var events, expired, limitEvents uint64
 	if err == nil {
 		hours := int32(j.Retention / time.Hour) //nolint:gosec // 24 to 2160 by the configuration
@@ -82,7 +94,7 @@ func (j *Janitor) Pass(ctx context.Context) (err error) {
 			if perr != nil {
 				continue
 			}
-			e, x, l, terr := j.tenant(ctx, id, hours)
+			e, x, l, terr := j.tenant(ctx, id, hours, usageMonths)
 			events, expired, limitEvents = events+e, expired+x, limitEvents+l
 			if terr != nil && err == nil {
 				err = terr
@@ -136,13 +148,13 @@ func (j *Janitor) organizations(ctx context.Context) error {
 
 // tenant applies the retention to one tenant, batch by batch, and returns what was removed even
 // when a later batch failed.
-func (j *Janitor) tenant(ctx context.Context, id tenant.ID, hours int32) (events, expired, limitEvents uint64, err error) {
+func (j *Janitor) tenant(ctx context.Context, id tenant.ID, hours int32, usageMonths int) (events, expired, limitEvents uint64, err error) {
 	deadline := time.Now().Add(janitorTenant)
 	for {
 		var row queries.TenantOutboxRetentionRow
 		err = j.DB.WithTenant(ctx, id, func(c context.Context, tx store.Tx) (err error) {
 			row, err = queries.New(tx).TenantOutboxRetention(c, queries.TenantOutboxRetentionParams{
-				EventHours: hours, UsageMonths: int32(j.UsageMonths), Batch: janitorBatch, //nolint:gosec // 0 or 2 to 120 by the configuration
+				EventHours: hours, UsageMonths: int32(usageMonths), Batch: janitorBatch, //nolint:gosec // 0 or 2 to 120 by the configuration
 			})
 			return err
 		})

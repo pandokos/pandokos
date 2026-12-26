@@ -189,7 +189,8 @@ calls that succeed stay near that rate ([performance guide](performance.md#5-man
 A call whose reads take more than 5 seconds, the wait included, also gets a `503`: each try leaves
 something in the cache. A call of a caller already in the cache does not read the database before it is
 forwarded, and waits for no turn. Calls that need the same thing at the same moment, such as the first calls of one key after
-a start, share one read of it, so a burst counts by the callers in it and not by their calls.
+a start, share one read of it, so a burst counts by the callers in it and not by their calls. The same holds for tokens of an
+external issuer: the calls that need one issuer, or one identity, share its read.
 
 To take a larger burst, raise `database.gateway.max_connections`, with the room for it in PostgreSQL
 or in the pooler (whose own pool is then the limit), or put the database nearer: the limit moves in
@@ -479,8 +480,8 @@ has no partition (it is expected to stay empty).
   partition has forced row-level security with the same policy and its own `BEFORE TRUNCATE` trigger,
   set by the owner-only function `protect_usage_partition`. The schema lint (rule L-20) checks all of
   this for every partition.
-- With `retention.usage_months` set, the worker drops the partitions that end before the cut, through
-  `platform_retention` (section 20); by default none is ever dropped.
+- The worker drops the partitions that end at or before the cut of `retention.usage_months`, through
+  `platform_retention` (section 20): by default those older than 24 months; with `0` none is ever dropped.
 
 ## 13. Grants of migration 0008
 
@@ -1310,7 +1311,7 @@ run `migrate` again. There is no down migration; to go back, restore a backup ta
 
 ## 38. Migration 0047: the claim of the event relay in turn
 
-v1.0.0 also adds `0047_relay_claim_in_turn` (kernel), and its schema ends at 47. The file declares `compatible-from 46`, so by
+v1.0.0 also adds `0047_relay_claim_in_turn` (kernel). The file declares `compatible-from 46`, so by
 itself it rolls. An upgrade from v0.7 applies it in the same `migrate` as `0045` and `0046`, which do not.
 
 It adds the column `claimed_at` to `event_destination_directory`: when the destination was last claimed, null for one that never was.
@@ -1318,3 +1319,15 @@ Only the claim writes it. It replaces the function `outbox_relay_claim`, with th
 destination claimed longest ago comes first, over all the tenants, so one that always has work behind a slow receiver does not
 come back before those that wait ([events guide](events.md#3-delivery-retries-dead-letters-replay-and-rewind)). No runtime role gets a new right,
 and no row is converted. A failure leaves the schema at 46: run `migrate` again.
+
+## 39. Migration 0048: the authorities of the issuers, for the worker
+
+v1.0.0 also adds `0048_issuer_authority_bundles` (kernel), and its schema ends at 48. The file declares `compatible-from 47`, so by
+itself it rolls. An upgrade from v0.7 applies it in the same `migrate` as the others.
+
+It adds the function `issuer_authority_bundles()`, which the worker calls in platform scope and no other runtime role may call. For each
+enabled issuer of the platform or of an organization that names certificate authorities it returns the scope and the bundle of
+certificates, which are public: no identifier, name or address of an issuer or of an organization. The worker counts from it how many
+issuers have an authority near its end (`pandokos.issuers.authorities` in the [metrics reference](../reference/metrics.md)); it still
+cannot read the tables of the issuers. Nothing that existed is changed and no row is converted. A failure leaves the schema at 47: run
+`migrate` again.

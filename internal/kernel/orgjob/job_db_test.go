@@ -12,6 +12,36 @@ import (
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
+// While the clock of the database and the worker's are too far apart no log is cut, and the rest of the pass is done.
+func TestJobWithClocksThatDiffer(t *testing.T) {
+	d := dbtest.NewMigrated(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	leaving, aged := d.NewOrganization(t), d.NewOrganization(t)
+	d.RequestOrganizationDeletion(t, leaving)
+	d.SealedOrganizationRow(t, aged, time.Now().AddDate(-2, 0, 0), "old.row")
+	old := func() int {
+		return d.Count(t, `SELECT count(*)::int FROM pandokos.organization_audit_event WHERE organization_id = $1::uuid AND action = 'old.row'`, aged.String())
+	}
+	job := &orgjob.Job{DB: d.Open(t, store.RoleWorker), AuditMonths: 12, Now: func() time.Time { return time.Now().AddDate(-3, 0, 0) }}
+	if err := job.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if old() != 1 {
+		t.Error("the old row was removed")
+	}
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.organization WHERE id = $1::uuid AND state = 'deleted'`, leaving.String()); n != 1 {
+		t.Error("the organization that leaves is not deleted")
+	}
+	job.Now = nil
+	if err := job.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if old() != 0 {
+		t.Error("the old row stays although the clocks agree")
+	}
+}
+
 // T-1464 is the job organizations: it runs the retention with
 // retention.audit_months, completes the deletion of an organization with no tenant, and two workers at once
 // do each once.

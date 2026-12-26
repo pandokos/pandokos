@@ -51,3 +51,4 @@ the schema lint (L-02).
 
 - 2026-11-23: proposed with sprint 6.2.
 - 2026-11-23: accepted by the maintainer after review.
+- 2026-12-26: `retention.usage_months` is 24 by default from v1.0.0; `0` keeps everything.

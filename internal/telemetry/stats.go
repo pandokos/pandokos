@@ -39,6 +39,16 @@ type JWKSStats struct {
 // JWKSFetchKey is the key of JWKSStats.Fetches.
 type JWKSFetchKey struct{ Document, Result string }
 
+// ListenerCertificateStats is the certificate a listener serves: its end, and the readings of its changed files.
+type ListenerCertificateStats struct {
+	NotAfter         time.Time
+	Reloaded, Failed int64
+}
+
+// IssuerAuthorityKey says which issuers are counted: those of a scope (platform, organization) with an authority in a
+// state (expiring, expired).
+type IssuerAuthorityKey struct{ Scope, State string }
+
 // SignInStats counts sign-ins by method (password, oidc) and result.
 type SignInStats struct {
 	Attempts map[SignInKey]int64

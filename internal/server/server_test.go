@@ -512,7 +512,7 @@ func TestTLSOnBothListeners(t *testing.T) {
 	cert, pool := tlsFor(t)
 	srv, up, logs, _, _, admin := startServerWithAdmin(t, func(c *config.Config) {
 		c.Listeners.Inference.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
-		c.Listeners.Admin.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
+		c.Listeners.Admin.TLS.ListenerTLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
 	})
 	good := tlsClient(pool, nil)
 	for name, addr := range map[string]net.Addr{"inference": srv.InferenceAddr(), "admin": srv.AdminAddr()} {
@@ -582,7 +582,7 @@ func TestTLSMinimumVersion(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			srv, _, _, _, _, _ := startServerWithAdmin(t, func(cfg *config.Config) {
 				cfg.Listeners.Inference.TLS = config.ListenerTLS{MinVersion: c.min, Certificate: cert}
-				cfg.Listeners.Admin.TLS = config.ListenerTLS{MinVersion: c.min, Certificate: cert}
+				cfg.Listeners.Admin.TLS.ListenerTLS = config.ListenerTLS{MinVersion: c.min, Certificate: cert}
 			})
 			for _, addr := range []net.Addr{srv.InferenceAddr(), srv.AdminAddr()} {
 				_, err := getFrom(t, tlsClient(pool, c.client), "https://"+addr.String(), "/healthz")
@@ -607,7 +607,7 @@ func TestMixedListeners(t *testing.T) {
 					cfg.Listeners.Inference.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
 				}
 				if c.tlsOnAdmin {
-					cfg.Listeners.Admin.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
+					cfg.Listeners.Admin.TLS.ListenerTLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
 				}
 			})
 			scheme := func(on bool) string {
@@ -918,4 +918,27 @@ func TestLimitsWiring(t *testing.T) {
 			t.Fatalf("reserves %+v, want one with an output estimate of 1234", rs)
 		}
 	})
+}
+
+// The scrape endpoint of the administration listener answers a key of each platform role that holds metrics:read, and
+// refuses one of a role that does not.
+func TestScrapeByRole(t *testing.T) {
+	t.Parallel()
+	principals, want := map[string]authz.Principal{}, map[string]int{}
+	for _, r := range authz.Roles() {
+		principals["scrape-"+r.Name] = authz.Principal{Kind: authz.KindPlatform, ID: r.Name, Roles: []string{r.Name}}
+		want["scrape-"+r.Name] = http.StatusForbidden
+	}
+	for _, role := range []string{authz.RolePlatformAdmin, authz.RolePlatformAuditor, authz.RolePlatformMetrics} {
+		want["scrape-"+role] = http.StatusOK
+	}
+	srv, _, _, _, _, _ := startServerOpts(t, nil, func(o *Options, _ *fakeprovider.Server) {
+		o.MetricsAuth = testutil.StaticAuthenticator(principals)
+		o.MetricsHandler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "# the metrics\n") })
+	})
+	for presented, code := range want {
+		if a := call(t, srv.AdminAddr(), "GET", "/metrics", map[string]string{"Authorization": "Bearer " + presented}); a.code != code || strings.Contains(a.body, "the metrics") != (code == http.StatusOK) {
+			t.Errorf("%s: %d %q, want %d", presented, a.code, a.body, code)
+		}
+	}
 }

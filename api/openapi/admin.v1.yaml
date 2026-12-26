@@ -5158,7 +5158,7 @@ paths:
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Sort'}
-        - {$ref: '#/components/parameters/UsernameFilter'}
+        - {$ref: '#/components/parameters/MemberUsernameFilter'}
       responses:
         "200": {$ref: '#/components/responses/MemberList'}
         "400": {$ref: '#/components/responses/InvalidRequest'}
@@ -6994,6 +6994,12 @@ components:
       name: username
       in: query
       description: Only the user with exactly this username.
+      schema: {$ref: '#/components/schemas/Username'}
+    MemberUsernameFilter:
+      name: username
+      in: query
+      description: >-
+        Only the members with exactly this username. There can be two: a username of an organization's user is unique within its organization, not against the users of tenants and of the platform.
       schema: {$ref: '#/components/schemas/Username'}
     Limit:
       name: limit

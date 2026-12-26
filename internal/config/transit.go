@@ -9,8 +9,6 @@ import (
 	"runtime"
 	"strings"
 	"time"
-
-	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
 var (
@@ -144,7 +142,7 @@ func atoiPort(s string) (int, bool) {
 }
 
 // loadTransitSecrets reads the CA file into the pool and each secret file of the chosen method,
-// only to check them: the provider reads them again each time it authenticates.
+// only to check them: the provider reads them again, with the same check, each time it authenticates.
 func loadTransitSecrets(c *Config) []Problem {
 	t := &c.Vault.KEK.Transit
 	if !t.Configured() {
@@ -176,9 +174,8 @@ func loadTransitSecrets(c *Config) []Problem {
 		if f.path == "" {
 			continue // already a problem of validateTransit
 		}
-		if _, err := secret.ReadFile(f.path); err != nil {
-			ps = append(ps, Problem{Key: transitPrefix + f.key, Message: err.Error()})
-		}
+		_, problems := c.readSecret(transitPrefix+f.key, f.path)
+		ps = append(ps, problems...)
 	}
 	return ps
 }

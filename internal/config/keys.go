@@ -140,6 +140,8 @@ var keyTable = []keyDef{
 		setString(func(c *Config) *string { return &c.Listeners.Admin.TLS.KeyFile })),
 	def("listeners.admin.tls.min_version", "TLS1.2, TLS1.3", "TLS1.2", "Lowest protocol version accepted",
 		setString(func(c *Config) *string { return &c.Listeners.Admin.TLS.MinVersion })),
+	def("listeners.admin.tls.hsts_max_age", "duration", "8760h", "max-age of the Strict-Transport-Security header that the administration listener sends when it serves TLS itself, 0s to 17520h; 0 tells a browser to forget the host",
+		setDuration(func(c *Config) *Duration { return &c.Listeners.Admin.TLS.HSTSMaxAge })),
 	def("listeners.admin.allow_plaintext", "boolean", "false", "Acknowledges that the administration API is served without TLS on an address that is not loopback because TLS ends in front of it",
 		setBool(func(c *Config) *bool { return &c.Listeners.Admin.AllowPlaintext })),
 	serveDef("listeners.admin.trusted_proxies", "list", "", "CIDR prefixes, separated by commas in the environment, of the proxies in front of the administration listener whose X-Forwarded-For is believed",
@@ -148,6 +150,8 @@ var keyTable = []keyDef{
 		setString(func(c *Config) *string { return &c.Listeners.Health.Address })),
 	def("listeners.health.metrics_token_file", "path", "", "File with the bearer token of GET /metrics on the health listener; without it that path answers 404",
 		setString(func(c *Config) *string { return &c.Listeners.Health.MetricsTokenFile })),
+	def("security.strict_secret_files", "boolean", "false", "Refuse to start when a file that holds a secret can be accessed by users other than its owner and group; not checked on Windows",
+		setBool(func(c *Config) *bool { return &c.Security.StrictSecretFiles })),
 	def("limits.max_request_body_bytes", "integer", "10485760", "Larger bodies get 413 request_too_large",
 		func(c *Config, v string) error {
 			n, err := parseInt64(v)

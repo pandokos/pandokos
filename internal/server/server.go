@@ -73,6 +73,8 @@ type listener struct {
 	srv  *http.Server
 	ln   net.Listener
 	tls  *config.ListenerTLS
+
+	certs *certHolder // nil: clear text
 }
 
 // handlerWait bounds the wait for the handlers that the forced close cancelled, so that their usage
@@ -156,12 +158,13 @@ func New(o Options) (*Server, error) {
 		if x == nil {
 			continue
 		}
-		if c := x.tls.Certificate; c != nil {
+		if x.tls.Certificate != nil {
+			x.certs = newCertHolder(cfg, x.name, x.tls, logger)
 			min := uint16(tls.VersionTLS12)
 			if x.tls.MinVersion == "TLS1.3" {
 				min = tls.VersionTLS13
 			}
-			x.srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{*c}, MinVersion: min} //nolint:gosec // min is TLS 1.2 or 1.3
+			x.srv.TLSConfig = &tls.Config{GetCertificate: x.certs.getCertificate, MinVersion: min} //nolint:gosec // min is TLS 1.2 or 1.3
 			if x.tls.RequestClientCertificate {
 				// The client is asked for a certificate and need not send one. There is no ClientCAs: the
 				// handshake proves possession of the key of whatever is sent and verifies no chain, because
@@ -220,8 +223,12 @@ func (s *Server) newInference(o Options, errLog *log.Logger, base func(net.Liste
 // newAdmin builds the administration listener.
 func (s *Server) newAdmin(errLog *log.Logger, base func(net.Listener) context.Context) {
 	a := s.cfg.Listeners.Admin
-	s.adm = &listener{name: "admin", tls: &s.cfg.Listeners.Admin.TLS, srv: &http.Server{
-		Handler:           http.HandlerFunc(s.routeAdmin),
+	var handler http.Handler = http.HandlerFunc(s.routeAdmin)
+	if a.TLS.Certificate != nil {
+		handler = strictTransportSecurity(time.Duration(a.TLS.HSTSMaxAge), handler)
+	}
+	s.adm = &listener{name: "admin", tls: &s.cfg.Listeners.Admin.TLS.ListenerTLS, srv: &http.Server{
+		Handler:           handler,
 		ReadHeaderTimeout: time.Duration(a.ReadHeaderTimeout),
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -260,6 +267,17 @@ func (s *Server) Listen() error {
 	}
 	s.listening = true
 	return nil
+}
+
+// Certificates returns the state of the certificate of each listener that serves TLS, by the listener's name.
+func (s *Server) Certificates() map[string]CertificateState {
+	out := map[string]CertificateState{}
+	for _, l := range []*listener{s.inf, s.adm} {
+		if l != nil && l.certs != nil {
+			out[l.name] = l.certs.state()
+		}
+	}
+	return out
 }
 
 // InferenceAddr returns the bound address of the inference listener.
@@ -462,6 +480,15 @@ func (s *Server) Serve(ctx context.Context) error {
 	}
 	for _, l := range all {
 		go serveOne(l)
+	}
+	// Renewed certificates are taken until the listeners have closed: they accept connections during the readiness
+	// delay. Serve does not wait for a look that a slow file system holds.
+	looks, stopLooks := context.WithCancel(context.Background())
+	defer stopLooks()
+	for _, l := range traffic {
+		if l.certs != nil && l.tls.CertFile != "" {
+			go l.certs.run(looks)
+		}
 	}
 
 	var failure error

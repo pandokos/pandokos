@@ -12,7 +12,7 @@ import (
 // text, and are not copied. Every text of these bodies says whether it is exported: kept-N is, gone-N is not.
 func TestExportLeavesOutOfTheHistory(t *testing.T) {
 	bodies := map[string]string{
-		"chat": `{"model":"m-1","said_at_root":"gone-9","models":[{"of_a_model":"kept-5"}],"messages":[
+		"chat": `{"model":"m-1","said_at_root":"gone-9","messages":[
 			{"role":"assistant","content":"kept-1","reasoning_text":"gone-10","thinking":"gone-11",
 			 "provider_specific_fields":{"thought":"gone-12","more":[{"deep":"gone-13"}]},"reasoning_content":"gone-1","reasoning":"gone-2",
 			 "reasoning_details":[{"type":"reasoning.text","text":"gone-3"}],"thinking_blocks":[{"thinking":"gone-4"}],

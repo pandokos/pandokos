@@ -322,6 +322,15 @@ func FuzzParseRequest(f *testing.F) {
 	f.Add([]byte(`{"model":"m","stream":true,"stream_options":{"INCLUDE_USAGE":false}}`), uint8(0))
 	f.Add([]byte(`{"model":"m","Max_Completion_Tokens":5,"N":2}`), uint8(0))
 	f.Add([]byte("{\"model\":\"m\",\"\u017ftream\":true}"), uint8(0))
+	f.Add([]byte(`{"model":"m","models":null,"fallbacks":null}`), uint8(0))
+	f.Add([]byte(`{"model":"m","Models":["n"]}`), uint8(1))
+	f.Add([]byte(`{"model":"m","fall\u0062acks":["n"]}`), uint8(2))
+	f.Add([]byte(`{"model":"m","providerOptions":{"gateway":{"Models":null}}}`), uint8(0))
+	f.Add([]byte(`{"model":"m","extra_body":{"model":"n"}}`), uint8(1))
+	f.Add([]byte(`{"model":"m","plugins":[{"Model":null,"id":"x"}]}`), uint8(0))
+	f.Add([]byte(`{"model":"m","tools":[{"type":"function","parameters":{"model":{}}},{"type":"x","parameters":{"model":null,"tools":[{"type":"y"}]}}]}`), uint8(0))
+	f.Add([]byte(`{"model":"m","tools":[{"parameters":{"analysis_models":["n"]},"type":"x"}]}`), uint8(0))
+	f.Add([]byte(`{"model":"m","input":[{"tools":[{"type":"namespace","tools":[{"type":"x","model":"n"}]}]}]}`), uint8(1))
 	f.Fuzz(func(t *testing.T, in []byte, which uint8) {
 		op := []string{OperationChatCompletions, OperationResponses, OperationEmbeddings}[int(which)%3]
 		orig := append([]byte(nil), in...)
@@ -365,6 +374,7 @@ func FuzzParseRequest(f *testing.F) {
 			t.Fatalf("the output has %d members, the input %d", len(got), len(members))
 		}
 		checkMemberCase(t, in)
+		checkOtherModels(t, op, in)
 	})
 }
 

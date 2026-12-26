@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -104,14 +105,18 @@ var errChanged = errors.New("account: the account changed during the sign-in")
 // stillVerified locks the user and its local account and checks that the account is active and still
 // holds the hash that the password was verified against: a change, a reset or a disable that
 // committed meanwhile ended the sessions and must not be followed by a new one. It returns the
-// reason of the refusal, empty when the account is as verified.
-func stillVerified(ctx context.Context, q *queries.Queries, h holder) (string, error) {
+// reason of the refusal, empty when the account is as verified, and whether the password has stopped working, which a
+// gain of the account can have brought forward: by the clock of the database, which wrote that moment, or by the one
+// of this process (never for a user of an organization).
+func (s *Service) stillVerified(ctx context.Context, q *queries.Queries, h holder) (string, bool, error) {
 	var state, hash string
+	var expired bool
 	var err error
 	if h.organization.IsZero() {
 		var cur queries.LockLocalAccountRow
 		cur, err = q.LockLocalAccount(ctx, h.id)
 		state, hash = cur.State, cur.PasswordHash
+		expired = cur.PasswordExpired || cur.PasswordExpiresAt != nil && !s.o.Now().Before(*cur.PasswordExpiresAt)
 	} else {
 		var cur queries.LockOrganizationLocalAccountRow
 		cur, err = q.LockOrganizationLocalAccount(ctx, h.id)
@@ -119,15 +124,15 @@ func stillVerified(ctx context.Context, q *queries.Queries, h holder) (string, e
 	}
 	switch {
 	case errors.Is(err, store.ErrNoRows):
-		return "unknown_user", nil
+		return "unknown_user", false, nil
 	case err != nil:
-		return "", err
+		return "", false, err
 	case state != "active":
-		return "user_disabled", nil
+		return "user_disabled", false, nil
 	case hash != h.hash:
-		return "wrong_password", nil
+		return "wrong_password", false, nil
 	}
-	return "", nil
+	return "", expired, nil
 }
 
 func userOf(h holder) User {
@@ -272,8 +277,12 @@ func (s *Service) signIn(ctx context.Context, organizationName, username string,
 		later = nil
 		q := queries.New(tx)
 		var err error
-		if changed, err = stillVerified(ctx, q, acct); err != nil {
+		var expired bool
+		if changed, expired, err = s.stillVerified(ctx, q, acct); err != nil {
 			return err
+		}
+		if changed == "" && expired {
+			changed = "password_expired"
 		}
 		if changed != "" {
 			return errChanged
@@ -434,8 +443,19 @@ func (s *Service) ChangePassword(ctx context.Context, sess Session, current, nex
 		later = nil
 		q := queries.New(tx)
 		var err error
-		if changed, err = stillVerified(ctx, q, acct); err != nil {
+		if changed, _, err = s.stillVerified(ctx, q, acct); err != nil {
 			return err
+		}
+		// The session may have ended while the new hash was computed, with a reset, a disable or an invalidation of
+		// a pending password: then its password is not one to build on. The lock of the user is held.
+		if changed == "" {
+			open, err := q.ListSessionsOfUser(ctx, acct.id)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(open, func(r queries.ListSessionsOfUserRow) bool { return r.ID == sess.ID }) {
+				changed = "session_ended"
+			}
 		}
 		if changed != "" {
 			return errChanged
@@ -457,7 +477,7 @@ func (s *Service) ChangePassword(ctx context.Context, sess Session, current, nex
 		return s.record(ctx, tx, &later, acct, audit.Event{Actor: actorOf(user), Action: "user.password_change", ResourceType: "user", ResourceID: acct.id, Outcome: "success"})
 	})
 	if errors.Is(err, errChanged) {
-		// The password or the state changed while the new hash was computed: the current password is
+		// The password, the state or the session changed while the new hash was computed: the current password is
 		// not the one that was verified, and nothing is written.
 		return SignInResult{}, &PolicyError{Field: "current_password", Violation: "is not the current password"}
 	}

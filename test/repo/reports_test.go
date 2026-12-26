@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/config"
+
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
@@ -421,4 +423,47 @@ func TestReportsDocuments(t *testing.T) {
 		"PANDOKOS_REPORTS_ROLLUP_INTERVAL", "PANDOKOS_RETENTION_USAGE_MONTHS", "PANDOKOS_RETENTION_AUDIT_MONTHS")
 	check("docs/releases/v0.2.0.md", "audit:read", "platform_audit:read", "reports.rollup_interval", "retention.usage_months", "retention.audit_months", "0015",
 		"pandokos audit verify", "pandokos export", "pandokos apply", "index")
+}
+
+// The default of retention is written in several places: they say the same number, and the commented examples
+// show what keeps everything.
+func TestRetentionDefaultIsOneText(t *testing.T) {
+	defaults := map[string]string{}
+	for _, k := range config.Keys() {
+		if k.Name == "retention.usage_months" || k.Name == "retention.audit_months" {
+			defaults[k.Name] = k.Default
+		}
+	}
+	if len(defaults) != 2 || defaults["retention.usage_months"] != defaults["retention.audit_months"] {
+		t.Fatalf("the two keys have the defaults %v, want one value", defaults)
+	}
+	n := defaults["retention.usage_months"]
+	reference := read(t, "docs/operations/configuration.md")
+	for key, env := range map[string]string{"retention.usage_months": "PANDOKOS_RETENTION_USAGE_MONTHS", "retention.audit_months": "PANDOKOS_RETENTION_AUDIT_MONTHS"} {
+		if !strings.Contains(reference, "| `"+key+"` | `"+env+"` | integer | `"+n+"` |") {
+			t.Errorf("configuration.md does not give %s the default %s", key, n)
+		}
+	}
+	for _, doc := range []string{"docs/releases/v1.0.0-draft.md", "docs/operations/upgrade.md"} {
+		mentionsAll(t, doc, read(t, doc), "usage_months: 0", "audit_months: 0",
+			"PANDOKOS_RETENTION_USAGE_MONTHS=0", "PANDOKOS_RETENTION_AUDIT_MONTHS=0")
+	}
+	values := read(t, "deploy/helm/pandokos/values.yaml")
+	compose := read(t, "deploy/compose/compose.yaml")
+	for name, c := range map[string]struct {
+		doc   string
+		lines []string
+	}{
+		"values.yaml":  {values, []string{`#\s+usage_months: ` + n + `\b`, `#\s+audit_months: ` + n + `\b`}},
+		"compose.yaml": {compose, []string{`#\s*PANDOKOS_RETENTION_USAGE_MONTHS: "` + n + `"`, `#\s*PANDOKOS_RETENTION_AUDIT_MONTHS: "` + n + `"`}},
+	} {
+		for _, l := range c.lines {
+			if !regexp.MustCompile(l).MatchString(c.doc) {
+				t.Errorf("%s does not show %s in a comment", name, l)
+			}
+		}
+		if !strings.Contains(c.doc, "0 keeps everything") {
+			t.Errorf("%s does not say that 0 keeps everything", name)
+		}
+	}
 }

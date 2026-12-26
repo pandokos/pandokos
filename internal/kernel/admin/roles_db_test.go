@@ -178,7 +178,7 @@ func TestRoles(t *testing.T) {
 				t.Errorf("%s: the message %q does not name the offender %s", what, p.Errors[0].Message, perm)
 			}
 		}
-		for what, name := range map[string]string{"a built-in name": "owner", "another built-in name": "inference", "a platform role's name": "platform-admin", "the platform auditor": "platform-auditor",
+		for what, name := range map[string]string{"a built-in name": "owner", "another built-in name": "inference", "a platform role's name": "platform-admin", "the platform auditor": "platform-auditor", "the role of a scraper": "platform-metrics",
 			"a reserved prefix": "platform-ops", "the other prefix": "pandokos-x", "an upper-case name": "Reader", "a name that starts with a digit": "1st"} {
 			invalidOn(t, what, create(map[string]any{"name": name, "permissions": []string{"member:read"}}), "name")
 		}
@@ -491,6 +491,14 @@ func TestRoleDeletionGuard(t *testing.T) {
 			}
 		}
 	})
+	t.Run("the database refuses the name of a platform role", func(t *testing.T) {
+		for _, name := range []string{"platform-metrics", "platform-auditor"} {
+			_, err := w.d.Super(t).Exec(ctx(t), `INSERT INTO pandokos.tenant_role (tenant_id, name, description, permissions) VALUES ($1::uuid, $2, '', '{member:read}')`, w.tid.String(), name)
+			if err == nil || !strings.Contains(err.Error(), "tenant_role_name_not_builtin") {
+				t.Errorf("insert %s: %v, want the constraint tenant_role_name_not_builtin", name, err)
+			}
+		}
+	})
 	t.Run("the trigger is the backstop", func(t *testing.T) {
 		w.role(t, "backstop", "member:read")
 		saID, _ := w.sa(t, "backstop")
@@ -524,10 +532,24 @@ func TestAssignableRoles(t *testing.T) {
 		}
 	})
 	t.Run("a platform role in a tenant, and the reverse", func(t *testing.T) {
-		for _, role := range []string{"platform-admin", "platform-auditor"} {
+		for _, role := range []string{"platform-admin", "platform-auditor", "platform-metrics"} {
 			invalidOn(t, "a service account with "+role, w.owner.Do(t, "POST", w.tp("/service-accounts"), map[string]any{"name": apitest.UniqueName("sa"), "roles": []string{role}}, nil), "roles")
 			invalidOn(t, "a member with "+role, w.owner.Do(t, "POST", w.tp("/members"), map[string]any{"account": "new", "username": apitest.UniqueName("m"), "roles": []string{role}}, nil), "roles")
 		}
+		person := map[string]any{"sign_in": "local", "username": apitest.UniqueName("p"), "platform_roles": []string{"platform-metrics"}}
+		invalidOn(t, "a platform user with platform-metrics", w.platform(t, "POST", "/v1/users", person), "platform_roles")
+		person["platform_roles"] = []string{}
+		var made struct {
+			User struct {
+				ID string `json:"id"`
+			} `json:"user"`
+		}
+		if r := w.platform(t, "POST", "/v1/users", person); r.Status != 201 {
+			t.Fatalf("a platform user without roles: %d %s", r.Status, r.Body)
+		} else {
+			r.JSON(t, &made)
+		}
+		invalidOn(t, "platform-metrics given to a platform user", w.platform(t, "PATCH", "/v1/users/"+made.User.ID, map[string]any{"platform_roles": []string{"platform-metrics"}}), "platform_roles")
 		for _, role := range []string{"tenant-admin", "owner", "read-only"} {
 			invalidOn(t, "a platform user with "+role, w.platform(t, "POST", "/v1/users", map[string]any{"sign_in": "local", "username": apitest.UniqueName("p"), "platform_roles": []string{role}}), "platform_roles")
 			invalidOn(t, "a platform key with "+role, w.platform(t, "POST", "/v1/platform-keys", map[string]any{"description": "x", "role": role}), "role")

@@ -26,12 +26,14 @@ func addrOf(b []byte, v4 bool) netip.Addr {
 // FuzzClassify is T-1115: Classify is total over 16 bytes and a flag for IPv4. The class of an
 // IPv4-mapped address is the class of the IPv4 address; a NAT64 or 6to4 address of a forbidden or
 // private IPv4 address is not public; every address inside a forbidden prefix is forbidden; a zone
-// changes nothing; the invalid address is forbidden.
+// changes nothing; the invalid address is forbidden; an address that embeds a link-local IPv4
+// address is forbidden.
 func FuzzClassify(f *testing.F) {
 	for _, s := range []string{
 		"169.254.169.254", "169.254.170.2", "100.100.100.200", "127.0.0.1", "10.1.2.3", "8.8.8.8", "0.0.0.0", "224.0.0.1", "255.255.255.255",
 		"fd00:ec2::254", "::1", "::", "fe80::1", "2001:4860:4860::8888", "64:ff9b::a9fe:a9fe", "64:ff9b::808:808", "2002:a9fe:a9fe::1",
 		"2002:808:808::1", "::ffff:169.254.169.254", "::ffff:8.8.8.8", "::7f00:1", "::ffff:0:a00:1", "64:ff9b:1::1", "fec0::1",
+		"169.254.1.1", "64:ff9b:1::a9fe:a9fe", "64:ff9b:1:a9fe:a9:fe00::",
 	} {
 		a := netip.MustParseAddr(s)
 		b := a.As16()
@@ -77,6 +79,18 @@ func FuzzClassify(f *testing.F) {
 				for name, e := range map[string]netip.Addr{"NAT64": nat64, "6to4": sixToFour} {
 					if got := Classify(e); got == AddrPublic {
 						t.Fatalf("%v is %v and its %s form %v is public", a, c, name, e)
+					}
+				}
+			}
+			// The two forms of the NAT64 prefix for local use: a /96 inside it, and the /48 of RFC 6052.
+			local96 := netip.AddrFrom16([16]byte{0x00, 0x64, 0xff, 0x9b, 0x00, 0x01, 12: b[0], 13: b[1], 14: b[2], 15: b[3]})
+			local48 := netip.AddrFrom16([16]byte{0x00, 0x64, 0xff, 0x9b, 0x00, 0x01, b[0], b[1], 0, b[2], b[3]})
+			if a.IsLinkLocalUnicast() {
+				for name, e := range map[string]netip.Addr{
+					"itself": a, "mapped": mapped, "NAT64": nat64, "6to4": sixToFour, "local NAT64 /96": local96, "local NAT64 /48": local48,
+				} {
+					if got := Classify(e); got != AddrForbidden {
+						t.Fatalf("the link-local %v: its %s form %v is %v", a, name, e, got)
 					}
 				}
 			}

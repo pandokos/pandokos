@@ -106,7 +106,8 @@ func TestPermissionReferenceIsGenerated(t *testing.T) {
 }
 
 // TestBuiltinNamesInMigration is T-R60: the names that the database refuses for a custom role (the check of
-// migration 0014, replaced by 0029 and then by 0039) are exactly the names of the built-in roles, and the two prefixes are there.
+// migration 0014, replaced by 0029 and then by 0039) are exactly the names of the built-in roles that the two prefixes it
+// refuses do not cover already, and the two platform roles that it names beside them.
 func TestBuiltinNamesInMigration(t *testing.T) {
 	sql := read(t, "internal/kernel/store/migrations/sql/0039_role_names.sql")
 	m := regexp.MustCompile(`(?s)tenant_role_name_not_builtin CHECK \(\s*name NOT IN \((.*?)\)`).FindStringSubmatch(sql)
@@ -121,7 +122,8 @@ func TestBuiltinNamesInMigration(t *testing.T) {
 	for _, r := range authz.Roles() {
 		// The names of the roles of an organization are refused by the API (createRole checks every built-in
 		// name); the constraint is its backstop and is not changed by 0021.
-		if r.Scope != authz.ScopeOrganization {
+		// The prefix platform- covers platform-metrics.
+		if r.Scope != authz.ScopeOrganization && r.Name != authz.RolePlatformMetrics {
 			want = append(want, r.Name)
 		}
 	}

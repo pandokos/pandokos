@@ -39,3 +39,4 @@ The tenant ID inside the key (no directory, longer key, tenant visible in the ke
 - 2026-11-18: recorded as accepted by the maintainer.
 - 2026-11-22: sprint 4.3: the cached principal holds the permissions of the active custom roles of the key's service account; `tenant_role` sends the tenant's cache notification on every change ([ADR 0060](0060-built-in-roles-custom-roles-and-the-rule-against-escalation.md)).
 - 2026-12-01: sprint 8.1 proves the bound on revocation on three instances behind a load balancer: a key revoked through one instance is refused by all of them within the cache lifetimes, with notifications and with one instance that cannot hear ([ADR 0079](0079-replicas-behind-a-load-balancer.md)).
+- 2026-12-26: the two caches of the token path (the registration of an issuer, the principal of a subject) keep no result of a read that an invalidation overtook, as the cache of keys does, and calls that need the same entry share one read.

@@ -23,10 +23,11 @@ import (
 // TestBindingChangeAcrossProcesses is T-1359: two gateways with the key set and warm caches (60 s) stop
 // accepting a token when the administration process sets the flag of its registration, or removes the authority
 // the certificate chains to, within a few seconds: only the notification to the other processes can explain a
-// refusal within 5 s, expiry cannot.
+// refusal within 5 s, expiry cannot. A removed authority is refused as well on a connection that resumes the TLS
+// session of an earlier one, whose handshake sends no certificate.
 func TestBindingChangeAcrossProcesses(t *testing.T) {
 	t.Parallel()
-	for _, how := range []string{"the flag set", "the authority removed"} {
+	for _, how := range []string{"the flag set", "the authority removed", "the authority removed, resumed sessions"} {
 		t.Run(how, func(t *testing.T) {
 			t.Parallel()
 			authority, err := testcert.NewCA(time.Hour)
@@ -49,6 +50,7 @@ func TestBindingChangeAcrossProcesses(t *testing.T) {
 			roots := x509.NewCertPool()
 			pem, _ := os.ReadFile(serverCA)
 			roots.AppendCertsFromPEM(pem)
+			removed, resumes := how != "the flag set", how == "the authority removed, resumed sessions"
 			client := NewSchemeClient(&tls.Config{RootCAs: roots, Certificates: []tls.Certificate{pair}})
 
 			idp := fakeidp.Start(t, fakeidp.Options{})
@@ -104,19 +106,29 @@ func TestBindingChangeAcrossProcesses(t *testing.T) {
 
 			// The token of the test: bound to the certificate in the second case, unbound in the first.
 			claims := idp.Standard("workload", audience, 30*time.Minute)
-			if how == "the authority removed" {
+			if removed {
 				claims = claims.WithConfirmation(thumbprint)
 			}
 			token := idp.Sign("ES256", claims)
+			callers := map[*instance.Process]*http.Client{}
+			for _, g := range gws {
+				callers[g] = client
+				if resumes { // sessions are kept by the name of the server, which the two gateways share
+					callers[g] = NewSchemeClient(&tls.Config{RootCAs: roots, Certificates: []tls.Certificate{pair}, ClientSessionCache: tls.NewLRUClientSessionCache(8)})
+				}
+			}
+			var resumed bool // whether the connection of the last call resumed a session
 			call := func(g *instance.Process) (int, error) {
 				req, _ := http.NewRequest(http.MethodPost, "https://"+g.Inference+"/openai/v1/chat/completions",
 					strings.NewReader(`{"model":"`+fakeprovider.ModelBasic+`","messages":[{"role":"user","content":"call"}]}`))
 				req.Header.Set("Content-Type", "application/json")
 				req.Header.Set("Authorization", "Bearer "+token)
-				resp, err := client.Do(req)
+				req.Close = resumes // each call on a connection of its own
+				resp, err := callers[g].Do(req)
 				if err != nil {
 					return 0, err
 				}
+				resumed = resp.TLS.DidResume
 				defer resp.Body.Close()
 				_, _ = io.Copy(io.Discard, resp.Body)
 				return resp.StatusCode, nil
@@ -128,7 +140,7 @@ func TestBindingChangeAcrossProcesses(t *testing.T) {
 			}
 			start := time.Now()
 			change := map[string]any{"require_certificate_binding": true}
-			if how == "the authority removed" {
+			if removed {
 				change = map[string]any{"client_certificate_authorities": ""}
 			}
 			if code, body := api(tn.OrgKey, http.MethodPatch, "/v1/organizations/"+tn.Organization+"/token-issuers/"+issuerID, change); code != 200 {
@@ -142,6 +154,9 @@ func TestBindingChangeAcrossProcesses(t *testing.T) {
 						took = time.Since(start)
 						if code != http.StatusUnauthorized {
 							t.Errorf("gateway %d refused with %d, want 401", i, code)
+						}
+						if resumes && !resumed {
+							t.Errorf("gateway %d: the refused call did not resume a session, so the case proves nothing", i)
 						}
 						break
 					}

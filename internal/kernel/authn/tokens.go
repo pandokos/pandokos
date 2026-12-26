@@ -104,13 +104,18 @@ func (a *Authenticator) selectRegistration(ctx context.Context, iss string, aud 
 		return registration{}, &Failure{Reason: ReasonUnknownIssuer}
 	}
 	key := selectionKey(iss, auds)
-	if reason, _, ok := a.regs.negative(key); ok {
-		return registration{}, &Failure{Reason: reason}
+	f, err := a.regs.find(ctx, key, func(ctx context.Context) (found[registration], error) { return a.readRegistration(ctx, iss, auds) })
+	switch {
+	case err != nil:
+		return registration{}, unavailable(err)
+	case f.reason != "":
+		return registration{}, &Failure{Reason: f.reason}
 	}
-	if r, ok := a.regs.get(key); ok {
-		return r, nil
-	}
-	start := a.now() // the lifetime of what is cached counts from here, before the reads
+	return f.v, nil
+}
+
+// readRegistration reads the registration that an issuer and audiences select.
+func (a *Authenticator) readRegistration(ctx context.Context, iss string, auds []string) (found[registration], error) {
 	var rows []queries.ResolveIssuersRow
 	err := a.unscopedStatement(ctx, func(ctx context.Context, q store.Statement) error {
 		var err error
@@ -119,33 +124,30 @@ func (a *Authenticator) selectRegistration(ctx context.Context, iss string, aud 
 	})
 	switch {
 	case err != nil:
-		return registration{}, unavailable(err)
+		return found[registration]{}, err
 	case len(rows) == 0:
-		a.regs.putNegativeAt(key, ReasonUnknownIssuer, "", start)
-		return registration{}, &Failure{Reason: ReasonUnknownIssuer}
+		return found[registration]{reason: ReasonUnknownIssuer}, nil
 	case len(rows) > 1:
-		a.regs.putNegativeAt(key, ReasonAmbiguousAudience, "", start)
-		return registration{}, &Failure{Reason: ReasonAmbiguousAudience}
+		return found[registration]{reason: ReasonAmbiguousAudience}, nil
 	}
 	r, err := a.loadRegistration(ctx, rows[0])
-	if err != nil {
-		return registration{}, err
+	if errors.Is(err, store.ErrNoRows) { // deleted since it was resolved
+		return found[registration]{reason: ReasonUnknownIssuer, passing: true}, nil
 	}
-	a.regs.putAt(key, "", r, start)
-	return r, nil
+	return found[registration]{v: r}, err
 }
 
 // loadRegistration reads the row the resolution pointed at: of an organization's issuer through the function that
 // gives its public metadata, of a platform issuer in its own table; neither needs a session.
+// store.ErrNoRows says that there is none any more.
 func (a *Authenticator) loadRegistration(ctx context.Context, d queries.ResolveIssuersRow) (registration, error) {
-	gone := &Failure{Reason: ReasonUnknownIssuer}
 	var r registration
 	var claims, bundle string
 	switch d.Scope {
 	case "organization":
 		oid, err := organization.ParseID(d.OrganizationID)
 		if err != nil {
-			return registration{}, unavailable(err)
+			return registration{}, err
 		}
 		var row queries.GetOrganizationIssuerRegistrationRow
 		err = a.unscopedStatement(ctx, func(ctx context.Context, q store.Statement) error {
@@ -153,11 +155,8 @@ func (a *Authenticator) loadRegistration(ctx context.Context, d queries.ResolveI
 			row, err = queries.New(q).GetOrganizationIssuerRegistration(ctx, d.IssuerID)
 			return err
 		})
-		switch {
-		case errors.Is(err, store.ErrNoRows):
-			return registration{}, gone
-		case err != nil:
-			return registration{}, unavailable(err)
+		if err != nil {
+			return registration{}, err
 		}
 		r = registration{Scope: "organization", ID: row.ID, OrganizationID: oid, Issuer: row.Issuer, Audience: row.Audience, JWKSURI: row.JwksUri,
 			Algorithms: row.Algorithms, SubjectClaim: row.SubjectClaim, Enabled: row.Enabled, RequireBinding: row.RequireCertificateBinding}
@@ -170,28 +169,25 @@ func (a *Authenticator) loadRegistration(ctx context.Context, d queries.ResolveI
 			row, err = queries.New(q).GetPlatformIssuerForAuth(ctx, d.IssuerID)
 			return err
 		})
-		switch {
-		case errors.Is(err, store.ErrNoRows):
-			return registration{}, gone
-		case err != nil:
-			return registration{}, unavailable(err)
+		if err != nil {
+			return registration{}, err
 		}
 		r = registration{Scope: "platform", ID: row.ID, Issuer: row.Issuer, Audience: row.Audience, JWKSURI: row.JwksUri,
 			Algorithms: row.Algorithms, SubjectClaim: row.SubjectClaim, Enabled: row.Enabled, RequireBinding: row.RequireCertificateBinding}
 		bundle = row.ClientCertificateAuthorities
 		claims = row.RequiredClaims
 	default:
-		return registration{}, unavailable(errors.New("unknown registration scope"))
+		return registration{}, errors.New("unknown registration scope")
 	}
 	if err := json.Unmarshal([]byte(claims), &r.RequiredClaims); err != nil {
-		return registration{}, unavailable(err)
+		return registration{}, err
 	}
 	// The pool of the registration's client certificate authorities. A stored bundle that does not parse cannot
 	// come through the API: the registration is unavailable, for bound and unbound tokens alike, and the pool is
 	// nil for an empty bundle (never the system's).
 	certs, err := LoadAuthorities(bundle)
 	if err != nil {
-		return registration{}, unavailable(errors.New("stored client certificate authorities do not parse"))
+		return registration{}, errors.New("stored client certificate authorities do not parse")
 	}
 	if len(certs) > 0 {
 		r.authorities = x509.NewCertPool()
@@ -212,25 +208,17 @@ func (a *Authenticator) tokenPrincipal(ctx context.Context, r registration, v ve
 		return &Failure{Reason: reason, IssuerID: r.ID, IssuerScope: r.Scope, TenantID: tid, Subject: v.Subject}
 	}
 	key := r.ID + "\x00" + v.Subject
-	if reason, detail, ok := a.principals.negative(key); ok {
-		tid, _ := tenant.ParseID(detail)
-		return authz.Principal{}, fail(reason, tid)
+	f, err := a.principals.find(ctx, key, func(ctx context.Context) (found[principalEntry], error) { return a.loadPrincipal(ctx, r, v.Subject) })
+	switch {
+	case err != nil:
+		return authz.Principal{}, unavailable(err)
+	case f.reason == ReasonTenantNotPinned:
+		return authz.Principal{}, a.notPinned()
+	case f.reason != "":
+		tid, _ := tenant.ParseID(f.tenantID)
+		return authz.Principal{}, fail(f.reason, tid)
 	}
-	e, ok := a.principals.get(key)
-	if !ok {
-		start := a.now() // the lifetime of what is cached counts from here, before the reads
-		var reason string
-		var tid tenant.ID
-		var err error
-		if e, tid, reason, err = a.loadPrincipal(ctx, r, v.Subject); err != nil {
-			return authz.Principal{}, err
-		}
-		if reason != "" {
-			a.principals.putNegativeAt(key, reason, tid.String(), start)
-			return authz.Principal{}, fail(reason, tid)
-		}
-		a.principals.putAt(key, e.row.TenantID, e, start)
-	}
+	e := f.v
 	if e.program != nil {
 		return a.programPrincipal(r, v, *e.program, fail)
 	}
@@ -238,54 +226,59 @@ func (a *Authenticator) tokenPrincipal(ctx context.Context, r registration, v ve
 }
 
 // loadPrincipal reads what the identity is. A reason, with the tenant when the identity names one, says that it is
-// not an account that authenticates; an error says that the database cannot tell.
-func (a *Authenticator) loadPrincipal(ctx context.Context, r registration, subject string) (e principalEntry, tid tenant.ID, reason string, err error) {
+// not an account that authenticates; an error says that the database cannot tell. It reads nothing of the
+// registration but its ID, its scope and its organization, which never change: callers with the same ID share it.
+func (a *Authenticator) loadPrincipal(ctx context.Context, r registration, subject string) (found[principalEntry], error) {
+	refused := func(reason string) (found[principalEntry], error) { return found[principalEntry]{reason: reason}, nil }
 	if r.Scope == "platform" {
 		if a.tok.Listener != ListenerAdmin {
-			return e, tid, ReasonAccountNotForInference, nil
+			return refused(ReasonAccountNotForInference)
 		}
 		var row queries.GetPlatformAccountPrincipalRow
-		err = a.platformStatement(ctx, func(ctx context.Context, q store.Statement) error {
+		err := a.platformStatement(ctx, func(ctx context.Context, q store.Statement) error {
 			var err error
 			row, err = queries.New(q).GetPlatformAccountPrincipal(ctx, queries.GetPlatformAccountPrincipalParams{IssuerID: r.ID, Subject: subject})
 			return err
 		})
 		switch {
 		case errors.Is(err, store.ErrNoRows):
-			return e, tid, ReasonSubjectNotMapped, nil
+			return refused(ReasonSubjectNotMapped)
 		case err != nil:
-			return e, tid, "", unavailable(err)
+			return found[principalEntry]{}, err
 		}
-		e.program = &programAccount{MappingID: row.MappingID, AccountID: row.ServiceAccountID, Name: row.ServiceAccountName, State: row.ServiceAccountState, Roles: row.Roles}
-		return e, tid, "", nil
+		return found[principalEntry]{v: principalEntry{program: &programAccount{MappingID: row.MappingID, AccountID: row.ServiceAccountID,
+			Name: row.ServiceAccountName, State: row.ServiceAccountState, Roles: row.Roles}}}, nil
 	}
 	var id queries.LookupIdentityRow
-	err = a.unscopedStatement(ctx, func(ctx context.Context, q store.Statement) error {
+	err := a.unscopedStatement(ctx, func(ctx context.Context, q store.Statement) error {
 		var err error
 		id, err = queries.New(q).LookupIdentity(ctx, queries.LookupIdentityParams{IssuerID: r.ID, Subject: subject})
 		return err
 	})
 	switch {
 	case errors.Is(err, store.ErrNoRows):
-		return e, tid, ReasonSubjectNotMapped, nil
+		return refused(ReasonSubjectNotMapped)
 	case err != nil:
-		return e, tid, "", unavailable(err)
+		return found[principalEntry]{}, err
 	}
 	if id.OrganizationID != r.OrganizationID.String() {
-		return e, tid, ReasonSubjectNotMapped, nil
+		return refused(ReasonSubjectNotMapped)
 	}
 	if id.TenantID == "" {
 		if a.tok.Listener != ListenerAdmin {
-			return e, tid, ReasonAccountNotForInference, nil
+			return refused(ReasonAccountNotForInference)
 		}
-		e, reason, err = a.loadOrganizationAccount(ctx, r, id.MappingID)
-		return e, tid, reason, err
+		return a.loadOrganizationAccount(ctx, r, id.MappingID)
 	}
-	if tid, err = tenant.ParseID(id.TenantID); err != nil {
-		return e, tid, "", unavailable(err)
+	tid, err := tenant.ParseID(id.TenantID)
+	if err != nil {
+		return found[principalEntry]{}, err
 	}
-	if err = a.allows(ctx, tid); err != nil {
-		return e, tid, "", err
+	switch ok, err := a.pinAllows(ctx, tid); {
+	case err != nil:
+		return found[principalEntry]{}, err
+	case !ok:
+		return found[principalEntry]{reason: ReasonTenantNotPinned, passing: true}, nil
 	}
 	var row queries.GetIdentityPrincipalRow
 	err = a.tenantStatement(ctx, tid, func(ctx context.Context, q store.Statement) error {
@@ -295,22 +288,21 @@ func (a *Authenticator) loadPrincipal(ctx context.Context, r registration, subje
 	})
 	switch {
 	case errors.Is(err, store.ErrNoRows):
-		return e, tid, ReasonSubjectNotMapped, nil
+		return found[principalEntry]{reason: ReasonSubjectNotMapped, tenantID: tid.String()}, nil
 	case err != nil:
-		return e, tid, "", unavailable(err)
+		return found[principalEntry]{}, err
 	}
-	e.row = row
-	return e, tid, "", nil
+	return found[principalEntry]{v: principalEntry{row: row}, tenantID: row.TenantID}, nil
 }
 
 // loadOrganizationAccount reads, in the organization's session, the account that a mapping without a tenant names.
-func (a *Authenticator) loadOrganizationAccount(ctx context.Context, r registration, mapping string) (e principalEntry, reason string, err error) {
+func (a *Authenticator) loadOrganizationAccount(ctx context.Context, r registration, mapping string) (found[principalEntry], error) {
 	var (
 		m    queries.GetOrganizationIdentityMappingRow
 		acct queries.GetOrganizationAccountPrincipalRow
 		org  queries.PandokosOrganization
 	)
-	err = a.withOrganization(ctx, r.OrganizationID, func(ctx context.Context, tx store.Tx) error {
+	err := a.withOrganization(ctx, r.OrganizationID, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		var err error
 		if m, err = q.GetOrganizationIdentityMapping(ctx, mapping); err != nil {
@@ -327,20 +319,19 @@ func (a *Authenticator) loadOrganizationAccount(ctx context.Context, r registrat
 	})
 	switch {
 	case errors.Is(err, store.ErrNoRows):
-		return e, ReasonSubjectNotMapped, nil
+		return found[principalEntry]{reason: ReasonSubjectNotMapped}, nil
 	case errors.Is(err, store.ErrTenantNotPinned):
-		return e, "", a.notPinned()
+		return found[principalEntry]{reason: ReasonTenantNotPinned, passing: true}, nil
 	case err != nil:
-		return e, "", unavailable(err)
+		return found[principalEntry]{}, err
 	}
 	if organization.State(org.State) == organization.StateDeleted {
-		return e, ReasonUnknownIssuer, nil
+		return found[principalEntry]{reason: ReasonUnknownIssuer}, nil
 	}
-	e.program = &programAccount{
+	return found[principalEntry]{v: principalEntry{program: &programAccount{
 		MappingID: m.ID, AccountID: acct.ServiceAccountID, Name: acct.ServiceAccountName, State: acct.ServiceAccountState, Roles: acct.Roles,
 		Organization: r.OrganizationID, OrganizationName: org.Name, OrganizationState: organization.State(org.State),
-	}
-	return e, "", nil
+	}}}, nil
 }
 
 // tenantPrincipal is the principal of the service account of a tenant that a token is.

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixture"
 	"github.com/pandokos/pandokos/test/instance"
@@ -174,7 +175,23 @@ func TestOrganizationMoveCommand(t *testing.T) {
 		if _, ok := imp["tables"]; !ok {
 			t.Errorf("the import report has no tables: %v", imp)
 		}
+		// The receipt says what the destination calls the organization's key; the setting is off here.
+		says := func(when string) {
+			t.Helper()
+			r, err := move.ReadReceipt(bundle)
+			if err != nil {
+				t.Fatalf("%s: %v", when, err)
+			}
+			if k := r.Destination.TransitKey; k == nil || k.OrganizationKeys || k.Name != "pandokos-org-"+orgID {
+				t.Errorf("%s: the receipt says %+v of the destination's transit key", when, k)
+			}
+		}
+		says("after import")
+		if err := os.Remove(filepath.Join(bundle, "receipt.json")); err != nil {
+			t.Fatal(err)
+		}
 		report(dst, "organization-move", "verify", "--config", dst.w.ConfigFile(), "--user", deUser, "--password-file", deFile, "--bundle", bundle)
+		says("after verify wrote it again")
 		// Text output is the default and is not JSON.
 		code, out, _ := dst.run(t, &outs, "organization-move", "verify", "--config", dst.w.ConfigFile(), "--user", deUser, "--password-file", deFile, "--bundle", bundle)
 		if code != 0 || json.Valid([]byte(out)) {

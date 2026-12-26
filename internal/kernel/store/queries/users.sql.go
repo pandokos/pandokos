@@ -270,6 +270,34 @@ func (q *Queries) DeleteThrottle(ctx context.Context, key []byte) (int64, error)
 	return result.RowsAffected(), nil
 }
 
+const expirePendingPasswords = `-- name: ExpirePendingPasswords :many
+UPDATE pandokos.local_account SET password_expires_at = now()
+ WHERE user_id = ANY($1::uuid[]) AND must_change
+   AND (password_expires_at IS NULL OR password_expires_at > now())
+RETURNING user_id
+`
+
+// Makes the generated passwords that still work, and that nobody changed, stop working now.
+func (q *Queries) ExpirePendingPasswords(ctx context.Context, userIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, expirePendingPasswords, userIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getAccountForSignIn = `-- name: GetAccountForSignIn :one
 
 SELECT u.id::text, u.state, COALESCE(u.tenant_id::text, '')::text AS managing_tenant_id, u.display_name,
@@ -511,22 +539,25 @@ SELECT m.id, m.user_id, m.source, m.created_at, m.updated_at,
   FROM pandokos.membership m
   JOIN pandokos.app_user u ON u.id = m.user_id
   LEFT JOIN pandokos.local_account a ON a.user_id = m.user_id
- WHERE ($1::text = '' OR a.username = $1::text)
-   AND (NOT $2::boolean OR CASE $3::text
-            WHEN 'created_at'  THEN m.id > $4::uuid
-            WHEN '-created_at' THEN m.id < $4::uuid
+ WHERE ($1::text = '' OR a.username = $1::text
+        -- The account of an organization's user is not read here: the caller names the user that has the username.
+        OR m.user_id = $2::uuid)
+   AND (NOT $3::boolean OR CASE $4::text
+            WHEN 'created_at'  THEN m.id > $5::uuid
+            WHEN '-created_at' THEN m.id < $5::uuid
             ELSE false END)
- ORDER BY CASE WHEN $3::text = 'created_at'  THEN m.id END ASC,
-          CASE WHEN $3::text = '-created_at' THEN m.id END DESC
- LIMIT $5::integer
+ ORDER BY CASE WHEN $4::text = 'created_at'  THEN m.id END ASC,
+          CASE WHEN $4::text = '-created_at' THEN m.id END DESC
+ LIMIT $6::integer
 `
 
 type ListMembersParams struct {
-	Username string
-	After    bool
-	Sort     string
-	AfterID  string
-	PageSize int32
+	Username           string
+	OrganizationUserID *string
+	After              bool
+	Sort               string
+	AfterID            string
+	PageSize           int32
 }
 
 type ListMembersRow struct {
@@ -549,6 +580,7 @@ type ListMembersRow struct {
 func (q *Queries) ListMembers(ctx context.Context, arg ListMembersParams) ([]ListMembersRow, error) {
 	rows, err := q.db.Query(ctx, listMembers,
 		arg.Username,
+		arg.OrganizationUserID,
 		arg.After,
 		arg.Sort,
 		arg.AfterID,
@@ -747,23 +779,32 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 }
 
 const lockLocalAccount = `-- name: LockLocalAccount :one
-SELECT u.state, a.password_hash
+SELECT u.state, a.password_hash, a.password_expires_at,
+       COALESCE(a.password_expires_at <= clock_timestamp(), false)::boolean AS password_expired
   FROM pandokos.app_user u JOIN pandokos.local_account a ON a.user_id = u.id
  WHERE u.id = $1::uuid
    FOR UPDATE OF u, a
 `
 
 type LockLocalAccountRow struct {
-	State        string
-	PasswordHash string
+	State             string
+	PasswordHash      string
+	PasswordExpiresAt *time.Time
+	PasswordExpired   bool
 }
 
 // Locks the user and its local account, in this order, and returns the state and the hash as they
-// are now: a sign-in or a change of password that verified a hash earlier checks them again.
+// are now: a sign-in or a change of password that verified a hash earlier checks them again. password_expired is
+// told by the clock of the database, as it is once the lock is held: ExpirePendingPasswords writes that clock.
 func (q *Queries) LockLocalAccount(ctx context.Context, id string) (LockLocalAccountRow, error) {
 	row := q.db.QueryRow(ctx, lockLocalAccount, id)
 	var i LockLocalAccountRow
-	err := row.Scan(&i.State, &i.PasswordHash)
+	err := row.Scan(
+		&i.State,
+		&i.PasswordHash,
+		&i.PasswordExpiresAt,
+		&i.PasswordExpired,
+	)
 	return i, err
 }
 

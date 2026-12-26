@@ -265,15 +265,15 @@ func TestHeaders(t *testing.T) {
 func TestAdapterDelegates(t *testing.T) {
 	a := anthropic.Adapter()
 	msgs, count := opNamed(t, a, "messages"), opNamed(t, a, "messages.count_tokens")
-	r, err := a.ParseRequest(msgs, []byte(`{"model":"m","stream":true}`))
+	r, err := a.ParseRequest(msgs, []byte(`{"model":"m","stream":true}`), nil)
 	if err != nil || r.Model() != "m" || !r.Stream() {
 		t.Errorf("messages: %v", err)
 	}
-	r, err = a.ParseRequest(count, []byte(`{"model":"m","stream":true}`))
+	r, err = a.ParseRequest(count, []byte(`{"model":"m","stream":true}`), nil)
 	if err != nil || r.Stream() {
 		t.Errorf("counting: %v stream=%v", err, err == nil && r.Stream())
 	}
-	if _, err := a.ParseRequest(msgs, []byte(`[]`)); family.InvalidReason(err) != "not_object" {
+	if _, err := a.ParseRequest(msgs, []byte(`[]`), nil); family.InvalidReason(err) != "not_object" {
 		t.Errorf("a body that is not an object: %v", err)
 	}
 	u, ok, err := a.ReadUsage(msgs, []byte(`{"usage":{"input_tokens":3,"output_tokens":4}}`))

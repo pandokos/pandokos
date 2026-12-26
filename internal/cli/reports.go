@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
@@ -129,11 +130,15 @@ var reportCommands = []command{
 			}
 		}
 		csv := adminapi.ExportFormat(*format) == adminapi.ExportFormatCsv
-		return a.writeExport(*out, func(w io.Writer) error {
+		return a.writeExport(*out, func(dst io.Writer) error {
+			w := &countingWriter{w: dst}
 			for i, win := range windows {
 				body, err := a.client.ExportUsageRecords(a.ctx, adminapi.ExportUsageRecordsInput{Tenant: tid, From: win.from, To: win.to,
 					Provider: *provider, Format: adminapi.ExportFormat(*format)})
 				if err != nil {
+					if w.written {
+						return partialExport{err}
+					}
 					return err
 				}
 				var src io.Reader = body.Body
@@ -253,7 +258,7 @@ func parseAny(fs *flag.FlagSet, args []string) ([]string, error) {
 // after the last byte; a failure removes the partial file.
 func (a *app) writeExport(out string, write func(w io.Writer) error) error {
 	if out == "" {
-		return write(a.stdout)
+		return incomplete(write(a.stdout), "standard output holds a part of it")
 	}
 	tmp := out + ".partial"
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // the path is a flag of the operator
@@ -266,7 +271,7 @@ func (a *app) writeExport(out string, write func(w io.Writer) error) error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
-		return err
+		return incomplete(err, out+" was not written")
 	}
 	if err := os.Rename(tmp, filepath.Clean(out)); err != nil {
 		_ = os.Remove(tmp)
@@ -275,24 +280,63 @@ func (a *app) writeExport(out string, write func(w io.Writer) error) error {
 	return nil
 }
 
+// partialExport is the failure of a command that writes an export in several requests, after a part of it was
+// written.
+type partialExport struct{ err error }
+
+func (e partialExport) Error() string { return strings.TrimPrefix(e.err.Error(), "adminapi: ") }
+
+// Unwrap lets a stream that broke keep its own cause.
+func (e partialExport) Unwrap() error { return e.err }
+
+// incomplete says of an export that a failure left incomplete, a stream that broke or a later request that failed,
+// that it is incomplete and, with left, what stayed of it. Any other error is returned as it is.
+func incomplete(err error, left string) error {
+	var cause error
+	var broken *adminapi.BrokenStreamError
+	var partial partialExport
+	switch {
+	case errors.As(err, &broken):
+		cause = broken
+	case errors.As(err, &partial):
+		cause = partial
+	default:
+		return err
+	}
+	if left != "" {
+		left = "; " + left
+	}
+	// The cause is given as its text: a problem of the API is not printed in place of this message.
+	return fmt.Errorf("the export is incomplete: %s%s", cause.Error(), left)
+}
+
+// countingWriter remembers whether anything was written.
+type countingWriter struct {
+	w       io.Writer
+	written bool
+}
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.written = c.written || n > 0
+	return n, err
+}
+
 // readLines calls each with the lines of r, without their newline; a last line without one is a
 // truncated export.
 func readLines(r io.Reader, each func(line []byte) error) error {
 	br := bufio.NewReaderSize(r, 64<<10)
 	for {
 		line, err := br.ReadBytes('\n')
-		if len(line) > 0 && (err != nil || line[len(line)-1] != '\n') {
+		switch {
+		case errors.Is(err, io.EOF) && len(line) > 0:
 			return errTruncated
+		case errors.Is(err, io.EOF):
+			return nil
+		case err != nil:
+			return err // the read failed: the part of a line that came with it says nothing
 		}
-		if len(line) > 0 {
-			if err := each(bytes.TrimRight(line, "\r\n")); err != nil {
-				return err
-			}
-		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
+		if err := each(bytes.TrimRight(line, "\r\n")); err != nil {
 			return err
 		}
 	}

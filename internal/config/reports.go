@@ -11,9 +11,9 @@ func reportsKeys() []keyDef {
 	return []keyDef{
 		serveDef("reports.rollup_interval", "duration", "1m", "Time between two passes of the usage rollup that the worker keeps; 10s to 1h",
 			setDuration(func(c *Config) *Duration { return &c.Reports.RollupInterval })),
-		serveDef("retention.usage_months", "integer", "0", "Months of usage kept: the current UTC month and this many full months before it; 0 keeps everything, otherwise 2 to 120",
+		serveDef("retention.usage_months", "integer", "24", "Months of usage kept: the current UTC month and this many full months before it; 0 keeps everything, otherwise 2 to 120",
 			setInt(func(c *Config) *int { return &c.Retention.UsageMonths })),
-		serveDef("retention.audit_months", "integer", "0", "Months of audit logs kept: the rows written since the start of the UTC month this many months back; 0 keeps everything, otherwise 1 to 1200; below 12 warns",
+		serveDef("retention.audit_months", "integer", "24", "Months of audit logs kept: the rows written since the start of the UTC month this many months back; 0 keeps everything, otherwise 1 to 1200; below 12 warns",
 			setInt(func(c *Config) *int { return &c.Retention.AuditMonths })),
 	}
 }
