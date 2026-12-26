@@ -115,17 +115,22 @@ Requirements: ORG-28 (removal), OPS-13.
 
 ### 10.5 Known security gaps
 
-- The pending-password gap of 4.3, for users of the platform and of an organization.
+Status: in progress. Design: [10.5](10.5-known-security-gaps/sprint.md).
+
+- The pending password of 4.3: a tenant's own account that gains a role or a permission loses it. For users of the platform
+  and of an organization a test holds that one role alone issues their passwords and holds every permission of the scope.
 - A role that reads metrics only (F-20). The destruction of a transit key that the destination of a move uses (F-33).
-- Every link-local address forbidden for every class of endpoint (O-3 of 12.2).
+- Every link-local address, and the platform address of Azure, forbidden for every class of endpoint (O-3 of 12.2).
 - A strict switch for a key file readable by others (O-2 of 2.1). HSTS when a listener serves TLS itself (4.2).
 - The fuzz target of the header filter of the brokered call.
-- The cache of the token path keeps no read that an invalidation overtook, as the cache of the keys does since 10.1.
-- The check of authentication strength and freshness on sensitive operations, optional (IAM-17).
+- A request that names another model than the one checked is refused. How long the CLI waits for an export.
+- A default retention of 24 months for usage and audit logs (issue #196). The caches of the token path keep nothing that an
+  invalidation overtook.
 - Reload of the listener certificates without a restart (O-7 of 8.2). A warning before a certificate authority of a
   trusted issuer expires (O-5 of 8.4).
 
-Requirements: IAM-17, SEC-05.
+Requirements: SEC-05; GW-06 and BRK-05 reworded. IAM-17, the check of authentication strength and freshness, moves after 1.0
+(maintainer, 2026-12-26).
 
 Exit for the epic: the acceptance criteria of R8 in the requirements.
 

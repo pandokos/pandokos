@@ -140,7 +140,7 @@ flowchart LR
 | **10** | **[Hardening](epics/10-hardening/epic.md)** | Extended to `credential-broker` and `pseudonymization`; re-estimated on 2026-12-25. The sprints are listed in the order they run; the numbers are identifiers | in progress |
 | 10.4 | Removal of what v0.5 deprecated | The deprecated keys, issuers, memberships and members of the API refused; the first migration that does not roll drops the tables of v0.4, after a check that nothing unconverted is lost; the upgrade from v0.7 tested | |
 | 10.1 | Performance and resilience | Load tests against the targets, the organization level included; failure injection for every dependency; published figures | |
-| 10.5 | Known security gaps | What the reviews left open is closed: pending passwords, a role for metrics only, link-local addresses, the transit key of a move, strict key files, authentication strength, reload of certificates | |
+| 10.5 | Known security gaps | What the reviews left open is closed: pending passwords, a role for metrics only, link-local addresses, the transit key of a move, strict key files, reload of certificates, the model a request names, a default retention | |
 | 10.2 | Security assessment | An assessment by a reviewer that wrote none of the code, with its limitation stated, covering the organization scope and the two new modules, and fixes | |
 | 10.3 | Documentation and 1.0 | The restore drill and the upgrade test repeated, the two new modules included; complete documentation; the presentation of Pandokos rewritten for 1.0; what 1.0 promises; release | |
 
