@@ -10,6 +10,7 @@ Both listeners can serve TLS themselves, or run behind a proxy that terminates i
 | `listeners.inference.tls.key_file`, `listeners.admin.tls.key_file` | PEM file with the private key |
 | `listeners.inference.tls.min_version`, `listeners.admin.tls.min_version` | `TLS1.2` (default) or `TLS1.3` |
 | `listeners.inference.tls.request_client_certificate` | the inference listener requests a client certificate, for the tokens that are bound to one ([certificate-bound tokens guide](certificate-bound-tokens.md)); needs `cert_file` and `key_file` |
+| `listeners.admin.tls.hsts_max_age` | `max-age` of the `Strict-Transport-Security` header that the administration listener sends when it serves TLS itself (default `8760h`; `0s` makes a browser forget the host) |
 | `listeners.admin.allow_plaintext` | acknowledges plain HTTP on a non-loopback address of the administration API, because TLS ends in front of it |
 
 Set both files of a listener to turn TLS on; setting one without the other is an error. At start

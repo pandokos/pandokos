@@ -82,7 +82,7 @@ func validateTelemetry(c *Config) []Problem {
 		add("telemetry.otlp.protocol", "must be http/protobuf")
 	}
 	if t.OTLP.HeadersFile != "" {
-		headers, hp := readOTLPHeaders(t.OTLP.HeadersFile)
+		headers, hp := readOTLPHeaders(t.OTLP.HeadersFile, c.Security.StrictSecretFiles)
 		ps = append(ps, hp...)
 		if len(hp) == 0 {
 			t.OTLP.Headers = headers
@@ -154,13 +154,16 @@ func parseResourceAttributes(raw string) (map[string]string, string) {
 }
 
 // readOTLPHeaders reads the headers file. Problems name the line, never its content.
-func readOTLPHeaders(path string) (map[string]secret.Secret, []Problem) {
+func readOTLPHeaders(path string, strict bool) (map[string]secret.Secret, []Problem) {
 	const key = "telemetry.otlp.headers_file"
 	f, err := os.Open(path) //nolint:gosec // the path is operator configuration
 	if err != nil {
 		return nil, []Problem{{key, "the file cannot be read"}}
 	}
 	defer func() { _ = f.Close() }()
+	if ps := openToOthers(key, strict && accessibleToOthers(f)); ps != nil {
+		return nil, ps
+	}
 	b, err := io.ReadAll(io.LimitReader(f, maxHeadersFileBytes+1))
 	if err != nil {
 		return nil, []Problem{{key, "the file cannot be read"}}

@@ -65,6 +65,7 @@ type Config struct {
 	CredentialBroker CredentialBroker `yaml:"credential-broker"`
 
 	Pseudonymization Pseudonymization `yaml:"pseudonymization"`
+	Security         Security         `yaml:"security"`
 }
 
 // Reports configures the usage rollup that the worker keeps (ADR 0064). Only serve reads and
@@ -188,15 +189,22 @@ type Listener struct {
 
 // AdminListener configures the listener of the administration API.
 type AdminListener struct {
-	Address           string      `yaml:"address"`
-	ReadHeaderTimeout Duration    `yaml:"read_header_timeout"`
-	IdleTimeout       Duration    `yaml:"idle_timeout"`
-	MaxHeaderBytes    int         `yaml:"max_header_bytes"`
-	TLS               ListenerTLS `yaml:"tls"`
-	AllowPlaintext    bool        `yaml:"allow_plaintext"`
+	Address           string   `yaml:"address"`
+	ReadHeaderTimeout Duration `yaml:"read_header_timeout"`
+	IdleTimeout       Duration `yaml:"idle_timeout"`
+	MaxHeaderBytes    int      `yaml:"max_header_bytes"`
+	TLS               AdminTLS `yaml:"tls"`
+	AllowPlaintext    bool     `yaml:"allow_plaintext"`
 	// TrustedProxies are the CIDR prefixes of the proxies in front of the listener whose
 	// X-Forwarded-For header is believed (sprint 4.2: the source of a sign-in).
 	TrustedProxies []string `yaml:"trusted_proxies"`
+}
+
+// AdminTLS is the TLS of the administration listener: that of any listener, and the header that browsers read.
+type AdminTLS struct {
+	ListenerTLS `yaml:",inline"`
+	// HSTSMaxAge is the max-age of Strict-Transport-Security; zero tells a browser to forget the host.
+	HSTSMaxAge Duration `yaml:"hsts_max_age"`
 }
 
 // ListenerTLS configures native TLS on a listener.
@@ -493,7 +501,7 @@ func Defaults() *Config {
 				ReadHeaderTimeout: Duration(10 * time.Second),
 				IdleTimeout:       Duration(120 * time.Second),
 				MaxHeaderBytes:    65536,
-				TLS:               ListenerTLS{MinVersion: "TLS1.2"},
+				TLS:               AdminTLS{ListenerTLS: ListenerTLS{MinVersion: "TLS1.2"}, HSTSMaxAge: Duration(8760 * time.Hour)},
 				TrustedProxies:    []string{},
 			},
 		},

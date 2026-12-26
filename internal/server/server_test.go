@@ -512,7 +512,7 @@ func TestTLSOnBothListeners(t *testing.T) {
 	cert, pool := tlsFor(t)
 	srv, up, logs, _, _, admin := startServerWithAdmin(t, func(c *config.Config) {
 		c.Listeners.Inference.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
-		c.Listeners.Admin.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
+		c.Listeners.Admin.TLS.ListenerTLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
 	})
 	good := tlsClient(pool, nil)
 	for name, addr := range map[string]net.Addr{"inference": srv.InferenceAddr(), "admin": srv.AdminAddr()} {
@@ -582,7 +582,7 @@ func TestTLSMinimumVersion(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			srv, _, _, _, _, _ := startServerWithAdmin(t, func(cfg *config.Config) {
 				cfg.Listeners.Inference.TLS = config.ListenerTLS{MinVersion: c.min, Certificate: cert}
-				cfg.Listeners.Admin.TLS = config.ListenerTLS{MinVersion: c.min, Certificate: cert}
+				cfg.Listeners.Admin.TLS.ListenerTLS = config.ListenerTLS{MinVersion: c.min, Certificate: cert}
 			})
 			for _, addr := range []net.Addr{srv.InferenceAddr(), srv.AdminAddr()} {
 				_, err := getFrom(t, tlsClient(pool, c.client), "https://"+addr.String(), "/healthz")
@@ -607,7 +607,7 @@ func TestMixedListeners(t *testing.T) {
 					cfg.Listeners.Inference.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
 				}
 				if c.tlsOnAdmin {
-					cfg.Listeners.Admin.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
+					cfg.Listeners.Admin.TLS.ListenerTLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
 				}
 			})
 			scheme := func(on bool) string {

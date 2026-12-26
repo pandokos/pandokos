@@ -70,7 +70,11 @@ func flatten(v reflect.Value, prefix string, out map[string]string) map[string]s
 	t := v.Type()
 	for i := range t.NumField() {
 		f := t.Field(i)
-		tag, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+		tag, opts, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+		if f.Anonymous && opts == "inline" {
+			flatten(v.Field(i), prefix, out)
+			continue
+		}
 		if !f.IsExported() || tag == "-" || tag == "" || strings.HasSuffix(tag, "password_file") {
 			continue
 		}

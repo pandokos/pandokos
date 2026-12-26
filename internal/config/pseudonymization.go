@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"net/url"
@@ -234,7 +235,15 @@ func loadRecognizerSecrets(c *Config) []Problem {
 		if path == "" {
 			return nil // already a problem of validateRecognizer, or not set
 		}
-		b, err := os.ReadFile(path) //nolint:gosec // the path is operator configuration
+		f, err := os.Open(path) //nolint:gosec // the path is operator configuration
+		var b []byte
+		if err == nil {
+			defer func() { _ = f.Close() }()
+			if key == "tls.client_key_file" {
+				ps = append(ps, openToOthers(recognizerPrefix+key, c.Security.StrictSecretFiles && accessibleToOthers(f))...)
+			}
+			b, err = io.ReadAll(f)
+		}
 		if err != nil {
 			ps = append(ps, Problem{Key: recognizerPrefix + key, Message: "cannot read the file"})
 		}

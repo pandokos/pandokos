@@ -223,8 +223,12 @@ func (s *Server) newInference(o Options, errLog *log.Logger, base func(net.Liste
 // newAdmin builds the administration listener.
 func (s *Server) newAdmin(errLog *log.Logger, base func(net.Listener) context.Context) {
 	a := s.cfg.Listeners.Admin
-	s.adm = &listener{name: "admin", tls: &s.cfg.Listeners.Admin.TLS, srv: &http.Server{
-		Handler:           http.HandlerFunc(s.routeAdmin),
+	var handler http.Handler = http.HandlerFunc(s.routeAdmin)
+	if a.TLS.Certificate != nil {
+		handler = strictTransportSecurity(time.Duration(a.TLS.HSTSMaxAge), handler)
+	}
+	s.adm = &listener{name: "admin", tls: &s.cfg.Listeners.Admin.TLS.ListenerTLS, srv: &http.Server{
+		Handler:           handler,
 		ReadHeaderTimeout: time.Duration(a.ReadHeaderTimeout),
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

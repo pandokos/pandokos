@@ -9,8 +9,6 @@ import (
 	"runtime"
 	"strings"
 	"time"
-
-	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
 var (
@@ -176,9 +174,8 @@ func loadTransitSecrets(c *Config) []Problem {
 		if f.path == "" {
 			continue // already a problem of validateTransit
 		}
-		if _, err := secret.ReadFile(f.path); err != nil {
-			ps = append(ps, Problem{Key: transitPrefix + f.key, Message: err.Error()})
-		}
+		_, problems := c.readSecret(transitPrefix+f.key, f.path)
+		ps = append(ps, problems...)
 	}
 	return ps
 }

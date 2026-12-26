@@ -125,7 +125,7 @@ func TestClientCertificateRequested(t *testing.T) {
 		t.Run(version.name+", key set", func(t *testing.T) {
 			srv, inf, adm := startRecording(t, func(c *config.Config) {
 				c.Listeners.Inference.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert, RequestClientCertificate: true}
-				c.Listeners.Admin.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
+				c.Listeners.Admin.TLS.ListenerTLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
 				c.Listeners.Health.Address = "127.0.0.1:0"
 			})
 			base := "https://" + srv.InferenceAddr().String()
@@ -255,7 +255,7 @@ func TestClientCertificateRequested(t *testing.T) {
 		t.Run(version.name+", key unset", func(t *testing.T) {
 			srv, inf, _ := startRecording(t, func(c *config.Config) {
 				c.Listeners.Inference.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
-				c.Listeners.Admin.TLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
+				c.Listeners.Admin.TLS.ListenerTLS = config.ListenerTLS{MinVersion: "TLS1.2", Certificate: cert}
 			})
 			base := "https://" + srv.InferenceAddr().String()
 			var asked atomic.Int64
