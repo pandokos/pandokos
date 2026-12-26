@@ -2,6 +2,7 @@ package lookup
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -40,7 +41,7 @@ func NewGate(places int) *Gate {
 }
 
 // Refused is how many calls the gate did not let read: those refused at once, and those whose stage ended while
-// they waited for a place.
+// they waited for a place. A call whose caller went away while it waited is not one.
 func (g *Gate) Refused() int64 {
 	if g == nil {
 		return 0
@@ -130,7 +131,9 @@ func (t *turn) take(ctx context.Context) error {
 	}
 	if err := t.g.acquire(ctx, t.was); err != nil {
 		t.refused = true
-		t.g.refused.Add(1)
+		if errors.Is(err, context.DeadlineExceeded) { // not a caller that went away: the gate refused nothing then
+			t.g.refused.Add(1)
+		}
 		return err
 	}
 	t.state, t.since, t.was = turnHeld, time.Now(), true

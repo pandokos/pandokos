@@ -194,8 +194,8 @@ func TestGateACallThatEndsWhileItWaits(t *testing.T) {
 		t.Fatalf("got %v, want the error of the context", err)
 	}
 	waiting(t, g, 0, 0)
-	if n := g.Refused(); n != 1 {
-		t.Errorf("%d calls refused, want 1", n)
+	if n := g.Refused(); n != 0 {
+		t.Errorf("%d calls refused, want none: the caller went away, the gate refused nothing", n)
 	}
 	leaveHolder()
 	next, _ := enter(t, g)
@@ -218,6 +218,9 @@ func TestGateTheWaitIsWithinTheStage(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 	waiting(t, g, 0, 0)
+	if n := g.Refused(); n != 1 {
+		t.Errorf("%d calls refused, want 1", n)
+	}
 }
 
 func TestGateNoPlaceIsNeeded(t *testing.T) {
