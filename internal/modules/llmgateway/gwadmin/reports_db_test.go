@@ -583,3 +583,14 @@ func platformKeyOf(t *testing.T, api *apitest.API, role string) *apitest.Caller 
 	_, caller := api.NewPlatformServiceAccount(t, role)
 	return caller
 }
+
+// The report of a tenant sums the ledger and the rollup with just-in-time compilation off.
+func TestUsageReportWithoutJIT(t *testing.T) {
+	t.Parallel()
+	w := newPW(t)
+	w.api.DB.SeedUsage(t, w.idA, dbtest.UsageRow{StartedAt: at("2026-10-15T10:00:00Z"), InputTokens: 10})
+	w.api.DB.RefuseJIT(t)
+	if doc := reportOf(t, w, w.ka, w.a.ID, "from=2026-10-01&to=2026-11-01"); len(doc.Rows) != 1 || doc.Rows[0].InputTokens != 10 {
+		t.Errorf("%+v", doc.Rows)
+	}
+}

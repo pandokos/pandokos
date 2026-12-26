@@ -262,7 +262,7 @@ func (e explainer) Query(ctx context.Context, sql string, args ...any) (pgx.Rows
 	return nil, errExplained
 }
 
-// explainReport is the plan of the report's statement, with the role and the tenant of the API.
+// explainReport is the plan of the report's statement, with the role, the tenant and the settings of the API.
 func explainReport(ctx context.Context, t *testing.T, w *world, id string, p queries.UsageReportParams) (string, error) {
 	t.Helper()
 	tid, err := tenant.ParseID(id)
@@ -271,6 +271,9 @@ func explainReport(ctx context.Context, t *testing.T, w *world, id string, p que
 	}
 	var plan strings.Builder
 	err = w.db.Open(t, store.RoleAdmin).WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
+		if err := store.WithoutJIT(ctx, tx); err != nil {
+			return err
+		}
 		_, err := queries.New(explainer{tx, &plan}).UsageReport(ctx, p)
 		return err
 	})

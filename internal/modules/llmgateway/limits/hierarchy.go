@@ -80,6 +80,9 @@ func (l *organizationLedger) Usage(ctx context.Context, owner tenant.ID, from, l
 	defer cancel()
 	var out []UsageGroup
 	err := l.db.WithOrganization(ctx, organization.ID(owner), func(ctx context.Context, tx store.Tx) error {
+		if err := store.WithoutJIT(ctx, tx); err != nil {
+			return err
+		}
 		rows, err := queries.New(tx).AggregateOrganizationUsageForLimits(ctx, queries.AggregateOrganizationUsageForLimitsParams{
 			LiveFrom: liveFrom, FromTime: from, ToTime: to})
 		if err != nil {

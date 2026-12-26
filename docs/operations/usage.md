@@ -453,6 +453,9 @@ Reports and the limit counters do not sum raw rows; the worker keeps a rollup pe
   check read through the same reader. The log says `usage rollup failing` (at most once a minute) and,
   after the first pass that succeeds, `usage rollup recovered`; the gauge `pandokos.reports.rollup.lag`
   shows how far behind the slowest tenant is.
+- **No just-in-time compilation.** The reports, the load of the limit counters and the rollup turn the
+  `jit` of PostgreSQL off for their own transactions: over a year of partitions it takes far longer
+  than the sums. The setting of the server is not touched.
 - **Large ledgers.** Migration 0015 builds an index of the ledger by `(tenant_id, recorded_at)`;
   [build it beforehand](database.md#the-index-of-migration-0015-on-a-large-ledger) on a ledger of tens of
   millions of rows. Manual inserts into the ledger are not supported: a record written with an old

@@ -138,6 +138,9 @@ func (s *server) GetUsageReport(ctx context.Context, in adminapi.GetUsageReportI
 		case to.Sub(from) > maxReportWindow:
 			return admin.Invalid("from", "the window is at most 400 days")
 		}
+		if err := store.WithoutJIT(ctx, tx); err != nil {
+			return err
+		}
 		bounds = cal.Bounds(periodKind(period), from, to)
 		rows, err = q.UsageReport(ctx, queries.UsageReportParams{
 			ByProvider: has(groups, "provider"), ByModel: has(groups, "model"), ByCaller: has(groups, "caller"), ByKey: has(groups, "key"),

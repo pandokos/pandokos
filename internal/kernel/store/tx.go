@@ -236,6 +236,17 @@ func BindOrganizationTenant(ctx context.Context, t Tx, id tenant.ID) error {
 	return nil
 }
 
+// WithoutJIT turns the just-in-time compilation of PostgreSQL off until t ends. The statements that sum the ledger or its
+// rollup call it first: they reach many partitions with many expressions, and compiling those takes much longer than
+// it saves. It is a setting of the transaction because a pooler in transaction mode shares the server connections and
+// refuses startup parameters it does not know. It is a round trip of its own: the reads of every call do without it.
+func WithoutJIT(ctx context.Context, t Tx) error {
+	if _, err := t.Exec(ctx, "SET LOCAL jit = off"); err != nil {
+		return fmt.Errorf("store: turn the just-in-time compilation off: %w", err)
+	}
+	return nil
+}
+
 func (db *DB) inTx(ctx context.Context, settings []setting, fn func(ctx context.Context, tx Tx) error) (err error) {
 	return db.run(ctx, settings, func(ctx context.Context, t pgx.Tx) error {
 		return fn(ctx, tx{t: t, db: db})

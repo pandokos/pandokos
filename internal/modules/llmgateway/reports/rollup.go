@@ -139,6 +139,9 @@ func (r *Rollup) rollUpTenant(ctx context.Context, tid tenant.ID) (time.Duration
 	var wm time.Time
 	for {
 		err := r.DB.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
+			if err := store.WithoutJIT(ctx, tx); err != nil {
+				return err
+			}
 			q := queries.New(tx)
 			cur, err := q.LockUsageRollup(ctx)
 			if err != nil {
