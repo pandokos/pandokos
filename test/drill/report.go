@@ -18,7 +18,7 @@ type Report struct {
 
 // CaseReport is one case of the drill.
 type CaseReport struct {
-	ID       string       `json:"id"`      // L1, P1, P2, K1 to K4, S1 to S4, N1, F1
+	ID       string       `json:"id"`      // L1, P1, P2, K1 to K4, S1 to S4, N1, F1, R
 	Outcome  string       `json:"outcome"` // Pass or Fail
 	NotRun   string       `json:"not_run,omitempty"`
 	Steps    []StepReport `json:"steps"`

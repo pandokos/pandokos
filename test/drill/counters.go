@@ -151,6 +151,20 @@ func (w *World) CounterCount(name string) int64 {
 	return n
 }
 
+// KeepCounterGeneration gives the generation of the counter store ten minutes to live; call it with no instance
+// running. The instances renew the generation for 15 s (beat.lua), so once none runs it expires 15 s later, and a
+// store without it is as good as empty: the counters are loaded again from the ledger. The case under test is a
+// store that kept its data, and a restore on a loaded machine takes longer than that.
+func (w *World) KeepCounterGeneration() {
+	w.T.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	r, err := w.counterClient().Do(ctx, "PEXPIRE", counterPrefix+":1:gen", "600000")
+	if err != nil || r.Int != 1 {
+		w.T.Fatalf("the generation of the counter store is not there to keep: %v", err)
+	}
+}
+
 // DropCounterGeneration is step 4.4a of the backup guide (sprint 8.1, section 5.21): the generation key of the
 // counter store is deleted, which makes every instance reload its counters from the ledger at its first
 // request. It runs the command of the guide in the container of the store.

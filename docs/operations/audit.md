@@ -219,7 +219,8 @@ before a retention run stays valid for the rows after its `seq`: continue from t
   can rewrite a whole chain and its head. Only an anchor kept elsewhere detects it
   ([security model](../architecture/security-model.md)).
 - Audit writes of one tenant, and every write of the platform's log, are serialized by the lock of the
-  head; this is the cost of consecutive numbers.
+  head; this is the cost of consecutive numbers. On a small machine one tenant's log took about 330 changes a second, whatever
+  the number of callers ([performance guide](performance.md#6-large-data)).
 - **A row that can be missing.** The reseal of the client secret of an organization's sign-in provider (action
   `organization_signin_provider.reseal`) writes its row in the organization's log in the transaction of the reseal, and its
   row in the platform's log in a separate transaction after it. A crash between the two commits leaves the first and not the

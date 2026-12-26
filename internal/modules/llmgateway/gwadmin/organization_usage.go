@@ -118,6 +118,9 @@ func totalsBoundaries(w totalsWindow) []time.Time {
 // totalsReport answers a report: the rows in one call, at most maxReportRows.
 func (s *server) totalsReport(ctx context.Context, sc totalsScope, w totalsWindow, row func(totalsRow, totalsNames) any) (rows []any, completeUntil *time.Time, err error) {
 	err = sc.run(ctx, func(ctx context.Context, tx store.Tx) error {
+		if err := store.WithoutJIT(ctx, tx); err != nil {
+			return err
+		}
 		read, err := sc.read(ctx, tx, w.from, w.to, string(w.period))
 		if err != nil {
 			return err
@@ -156,6 +159,9 @@ func (s *server) totalsExport(ctx context.Context, sc totalsScope, w totalsWindo
 		last := window+2 == len(cuts)
 		var out []any
 		err := sc.run(ctx, func(ctx context.Context, tx store.Tx) error {
+			if err := store.WithoutJIT(ctx, tx); err != nil {
+				return err
+			}
 			read, err := sc.read(ctx, tx, cuts[window], cuts[window+1], string(w.period))
 			if err != nil {
 				return err

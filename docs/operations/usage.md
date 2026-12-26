@@ -214,8 +214,15 @@ One goroutine batches records and writes them to the database with the gateway r
 
 - **Batching.** A record waits at most `ledger.flush_interval` (default 50 ms) for company, or until
   `ledger.batch_size` (500) records wait. Records are grouped by tenant and each group is inserted
-  in one transaction of that tenant. The insert ignores conflicts: a batch that is sent twice (a
+  in one transaction of that tenant, in one round trip (two on a connection that was idle for more
+  than a second, which is checked before it is used). The insert ignores conflicts: a batch that is sent twice (a
   commit whose answer was lost) stores each row once.
+- **Tenants at once.** The groups of a batch are written by up to four at the same time, and by no
+  more than half of the gateway pool (`database.gateway.max_connections`, default 10), so that calls
+  find a connection while the writer waits: two at a time with a pool of 4, one with a pool of 2 or
+  3. A pool of 1 leaves nothing: calls and writer take turns. A batch ends before the next begins. When one
+  group cannot reach the database no other group of the batch is started; those under way end,
+  and what they committed is not sent again.
 - **The buffer.** `ledger.buffer_size` (default 10 000) counts slots. A slot is taken at admission
   and freed when the row is committed, so the records of admitted requests always fit and memory
   is bounded. **It is also the number of requests an instance admits at once**: size it above the
@@ -446,6 +453,9 @@ Reports and the limit counters do not sum raw rows; the worker keeps a rollup pe
   check read through the same reader. The log says `usage rollup failing` (at most once a minute) and,
   after the first pass that succeeds, `usage rollup recovered`; the gauge `pandokos.reports.rollup.lag`
   shows how far behind the slowest tenant is.
+- **No just-in-time compilation.** The reports, the load of the limit counters and the rollup turn the
+  `jit` of PostgreSQL off for their own transactions: over a year of partitions it takes far longer
+  than the sums. The setting of the server is not touched.
 - **Large ledgers.** Migration 0015 builds an index of the ledger by `(tenant_id, recorded_at)`;
   [build it beforehand](database.md#the-index-of-migration-0015-on-a-large-ledger) on a ledger of tens of
   millions of rows. Manual inserts into the ledger are not supported: a record written with an old

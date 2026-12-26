@@ -437,11 +437,11 @@ func usageStatements(t *testing.T) map[string]bool {
 }
 
 // tenantOnly are the helpers that run a function in the session of a tenant.
-var tenantOnly = map[string]bool{"WithTenant": true, "inTenant": true, "inTenantPath": true, "InTenantPath": true}
+var tenantOnly = map[string]bool{"WithTenant": true, "TenantStatement": true, "inTenant": true, "inTenantPath": true, "InTenantPath": true}
 
 // TestUsageStaysWithTheTenant is T-R52: the statements that read usage_record, limit_event or a price
-// table of a tenant (found by their SQL) are called only inside WithTenant, inTenant or inTenantPath
-// (or in a function only called from those), never inside Platform or inPlatform; no handler of an
+// table of a tenant (found by their SQL) are called only inside WithTenant, TenantStatement, inTenant or inTenantPath
+// (or in a function only called from those), never inside Platform, PlatformStatement or inPlatform; no handler of an
 // operation with a platform permission in internal/kernel/admin reaches one; and the gateway's request line
 // builds the fields of section 5.11 in one function only.
 func TestUsageStaysWithTheTenant(t *testing.T) {
@@ -507,7 +507,7 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 							}
 							_ = lit
 							tenantCtx = tenantCtx || tenantOnly[helper]
-							platformCtx = platformCtx || helper == "Platform" || helper == "inPlatform" || helper == "InPlatform"
+							platformCtx = platformCtx || helper == "Platform" || helper == "PlatformStatement" || helper == "inPlatform" || helper == "InPlatform"
 						}
 					}
 					if stmts[name] {
@@ -538,7 +538,7 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 				t.Errorf("%s: a statement on a tenant's usage or prices is called inside a platform session", s.pos)
 			}
 			if !s.tenant && !onlyFromTenant(s.fn) {
-				t.Errorf("%s: %s calls a statement on a tenant's usage or prices outside WithTenant, inTenant and inTenantPath, and is not only called from them", s.pos, s.fn)
+				t.Errorf("%s: %s calls a statement on a tenant's usage or prices outside WithTenant, TenantStatement, inTenant and inTenantPath, and is not only called from them", s.pos, s.fn)
 			}
 		}
 	})

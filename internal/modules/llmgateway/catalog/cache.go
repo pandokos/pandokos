@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
@@ -55,6 +56,20 @@ type flight[T any] struct {
 	epoch uint64
 	val   T
 	err   error
+}
+
+// await waits for a load, as long as the stage of the caller's call lasts (lookup.Bound). The load goes on under
+// its own bound whatever the callers do.
+func await[T any](ctx context.Context, f *flight[T]) (T, error) {
+	ctx, done := lookup.Bound(ctx)
+	defer done()
+	select {
+	case <-f.done:
+		return f.val, f.err
+	case <-ctx.Done():
+		var none T
+		return none, ctx.Err()
+	}
 }
 
 type accessEntry struct {
@@ -121,7 +136,7 @@ func (c *Cache) Snapshot(ctx context.Context) (*Snapshot, error) {
 		c.snapFlight = f
 		start := c.now()
 		go func() {
-			lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
+			lctx, cancel := context.WithTimeout(lookup.WithoutPlace(context.WithoutCancel(ctx)), loadTimeout)
 			defer cancel()
 			f.val, f.err = c.l.snapshot(lctx)
 			c.mu.Lock()
@@ -136,12 +151,7 @@ func (c *Cache) Snapshot(ctx context.Context) (*Snapshot, error) {
 		}()
 	}
 	c.mu.Unlock()
-	select {
-	case <-f.done:
-		return f.val, f.err
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
+	return await(ctx, f)
 }
 
 // Access returns the tenant's grants and restriction, loading them (one tenant transaction)
@@ -150,13 +160,18 @@ func (c *Cache) Access(ctx context.Context, id tenant.ID) (TenantAccess, error) 
 	if id.IsZero() {
 		return TenantAccess{}, store.ErrNoTenant
 	}
+	if ta, ok := c.cachedAccess(id); ok {
+		return ta, nil
+	}
+	// The call takes its place among those that read before a load is started for it (lookup.Gate). The snapshot
+	// needs none: every call waits for it, the ones that read nothing else too.
+	if err := lookup.Admit(ctx); err != nil {
+		return TenantAccess{}, err
+	}
 	c.mu.Lock()
-	if e, ok := c.access[id]; ok {
-		if c.now().Before(e.expires) {
-			c.mu.Unlock()
-			return e.ta, nil
-		}
-		delete(c.access, id)
+	if e, ok := c.access[id]; ok && c.now().Before(e.expires) {
+		c.mu.Unlock()
+		return e.ta, nil
 	}
 	f := c.flights[id]
 	if f == nil || f.epoch != c.accessEpoch {
@@ -164,7 +179,7 @@ func (c *Cache) Access(ctx context.Context, id tenant.ID) (TenantAccess, error) 
 		c.flights[id] = f
 		start := c.now()
 		go func() {
-			lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
+			lctx, cancel := context.WithTimeout(lookup.WithoutPlace(context.WithoutCancel(ctx)), loadTimeout)
 			defer cancel()
 			f.val, f.err = c.l.access(lctx, id)
 			c.mu.Lock()
@@ -183,12 +198,21 @@ func (c *Cache) Access(ctx context.Context, id tenant.ID) (TenantAccess, error) 
 		}()
 	}
 	c.mu.Unlock()
-	select {
-	case <-f.done:
-		return f.val, f.err
-	case <-ctx.Done():
-		return TenantAccess{}, ctx.Err()
+	return await(ctx, f)
+}
+
+func (c *Cache) cachedAccess(id tenant.ID) (TenantAccess, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.access[id]
+	if !ok {
+		return TenantAccess{}, false
 	}
+	if !c.now().Before(e.expires) {
+		delete(c.access, id)
+		return TenantAccess{}, false
+	}
+	return e.ta, true
 }
 
 // Resolve is Snapshot, Access and Snapshot.Resolve. A principal that is not a service account

@@ -87,3 +87,9 @@ trigger is structural.
 
 - 2026-11-23: proposed with sprint 6.4.
 - 2026-11-24: accepted by the maintainer after review.
+- 2026-12-26: point 3 amended. A worker claims for its free slots only and starts a round as a slot frees up: it waited
+  for the slowest round of a claim before the next one, so one slow receiver held back every tenant. A round starts
+  requests for 10 seconds, no longer for half the lease, and the claim gives the destination claimed longest ago first
+  (migration `0047`). The lease, the cursor, the order and "at least once" are as they were.
+- 2026-12-26: concurrent writers of one tenant were measured. In batches of 500 records, one writer stored 5,200 a second, four
+  10,200 and eight 10,600; they take turns on the lock ([performance guide](../operations/performance.md#6-large-data)).

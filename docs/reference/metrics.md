@@ -6,7 +6,7 @@ Every metric Pandokos exports, with its OpenTelemetry name, kind, unit, attribut
 
 The metrics follow the OpenTelemetry semantic conventions **1.41.0**, pinned by the import path `go.opentelemetry.io/otel/semconv/v1.41.0` and by the schema URL of the meter. Version 1.41.0 is the last that the Go semantic-convention packages ship with the GenAI conventions, which are in Development: names, units and attributes of `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `gen_ai.client.token.usage` and `http.server.request.duration` come from that package. A change of version is a change of the import path and a line in the release notes. The instruments of the `pandokos.` namespace are the product's own.
 
-The set is closed: 107 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
+The set is closed: 109 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
 
 ## Instruments
 
@@ -71,7 +71,7 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.events.expired` | M55 | OC | `{event}` | none | `pandokos_events_expired_total` | Read at collection: events removed by retention before an enabled destination passed them. |
 | `pandokos.events.destinations` | M56 | G | `{destination}` | `pandokos.destination.state` | `pandokos_events_destinations` | Refreshed once a minute by the relay: destinations by state; failing is a subset of enabled. |
 | `pandokos.events.lag` | M57 | G | `s` | none | `pandokos_events_lag_seconds` | Refreshed once a minute by the relay: the age of the oldest event that an enabled destination has not settled; 0 when none. |
-| `pandokos.events.relay.passes` | M58 | OC | `{pass}` | `pandokos.result` | `pandokos_events_relay_passes_total` | Read at collection: passes of the event relay that succeeded or failed. |
+| `pandokos.events.relay.passes` | M58 | OC | `{pass}` | `pandokos.result` | `pandokos_events_relay_passes_total` | Read at collection: passes of the event relay that succeeded or failed. A pass is one claim and the rounds it started, counted when the last of them ends. |
 | `pandokos.vault.provider.requests` | M59 | OC | `{request}` | `pandokos.kek.operation`, `pandokos.kek.outcome` | `pandokos_vault_provider_requests_total` | Read at collection: requests to the key service by operation and outcome; `refused` ones were not sent. Present only with a transit key provider. |
 | `pandokos.vault.provider.request.duration` | M60 | H | `s` | `pandokos.kek.operation` | `pandokos_vault_provider_request_duration_seconds` | The time of one request that was sent to the key service. |
 | `pandokos.vault.provider.up` | M61 | G | `{provider}` | none | `pandokos_vault_provider_up` | Read at collection: 1 while requests are sent to the key service, 0 while the refusal is in force. |
@@ -122,6 +122,7 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.pseudonymization.gateway.stream_errors` | M108 | C | `{stream}` | none | `pandokos_pseudonymization_gateway_stream_errors_total` | Each protected stream ended by the error event `restoration_failed` after it had begun. |
 | `pandokos.pseudonymization.export.calls` | M109 | C | `{request}` | none | `pandokos_pseudonymization_export_calls_total` | Each protected call whose text the export destination of its tenant took. |
 | `pandokos.pseudonymization.export.dropped` | M110 | C | `{request}` | `pandokos.pseudonymization.export.reason` | `pandokos_pseudonymization_export_dropped_total` | Each protected call whose text was to be exported and is lost: `full` (the queue was at a bound), `destination` (it did not take it, or had just failed), `settings` (the setting could not be read), `stopped` (the process stopped). |
+| `pandokos.gateway.first_reads.refused` | M111 | OC | `{request}` | none | `pandokos_gateway_first_reads_refused_total` | Read at collection: calls answered `503 unavailable` before they read what was not cached of their key or tenant, because more such calls arrived than the database serves, and calls whose time ended while they waited for their turn ([ADR 0110](../adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)). |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 

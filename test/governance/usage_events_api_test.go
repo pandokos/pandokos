@@ -297,3 +297,32 @@ func TestOrganizationWebhookCanary(t *testing.T) {
 		t.Error("a secret is in clear in the database")
 	}
 }
+
+// The totals of an organization and of the platform, reports and exports, are summed with just-in-time compilation off.
+func TestUsageTotalsWithoutJIT(t *testing.T) {
+	w := newWorld(t)
+	w.converted(t)
+	w.api.DB.WithSuper(t, func(ctx context.Context, c *pgx.Conn) {
+		if _, err := c.Exec(ctx, `INSERT INTO pandokos.usage_rollup (tenant_id, hour, principal_kind, principal_id, key_id, provider, model, model_id, currency, price_source,
+				outcome, credential, requests, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
+				estimated_input_tokens, estimated_output_tokens, cost, cost_known, cost_unknown)
+			VALUES ($1::uuid, '2026-01-10T00:00:00Z', '', '', '', 'p', 'm', '', 'EUR', '', '', true, 2, 3, 4, 0, 0, 0, 0, 0, 1.5, 2, 0)`, w.a); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Exec(ctx, `INSERT INTO pandokos.usage_rollup_state (tenant_id, watermark) VALUES ($1::uuid, '2026-01-15T00:00:00Z')`, w.a); err != nil {
+			t.Fatal(err)
+		}
+	})
+	w.api.DB.RefuseJIT(t)
+	for what, r := range map[string]*apitest.Response{
+		"the organization's report": w.org.Do(t, http.MethodGet, "/usage-report"+reportQuery, nil, nil),
+		"the organization's export": w.org.Do(t, http.MethodGet, "/usage-export"+reportQuery, nil, nil),
+		"the platform's report":     w.platform.Do(t, http.MethodGet, "/v1/platform-usage-report"+reportQuery, nil, nil),
+		"the platform's export":     w.platform.Do(t, http.MethodGet, "/v1/platform-usage-export"+reportQuery, nil, nil),
+	} {
+		status(t, what, r, http.StatusOK)
+		if !strings.Contains(string(r.Body), `"requests":2`) {
+			t.Errorf("%s has no row: %s", what, r.Body)
+		}
+	}
+}

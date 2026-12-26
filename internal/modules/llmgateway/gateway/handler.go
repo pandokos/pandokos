@@ -22,6 +22,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
@@ -67,6 +68,7 @@ type Options struct {
 	Pseudonymizer          Pseudonymizer             // required: never absent by accident
 	Exporter               TextExporter              // optional: nil exports the text of no call
 	Now                    func() time.Time          // optional: the clock of the start of a request (default time.Now); a seam for tests
+	Gate                   *lookup.Gate              // optional: how many calls read at once what is not cached; nil bounds nothing
 }
 
 // Handler is the inference handler.
@@ -94,6 +96,7 @@ type Handler struct {
 	now         func() time.Time // Options.Now
 	protector   Pseudonymizer    // Options.Pseudonymizer
 	ended       func(*reqState)  // nil but in a test, which searches the state of a request for its texts
+	gate        *lookup.Gate     // Options.Gate
 }
 
 // New validates the options and returns a Handler.
@@ -169,6 +172,7 @@ func New(o Options) (*Handler, error) {
 		metrics:     o.Metrics,
 		defaultOut:  o.DefaultOutputTokens,
 		protector:   o.Pseudonymizer,
+		gate:        o.Gate,
 		exporter:    o.Exporter,
 	}
 	h.proxy = h.newProxy(&classTransport{public: o.Public, private: o.Private})
@@ -293,6 +297,14 @@ func (h *Handler) unavailable(st *reqState) {
 	h.fail(st, family.CodeUnavailable)
 }
 
+// retryLater is unavailable that tells the caller to come back: something the call needs cannot be read now.
+func (h *Handler) retryLater(st *reqState) {
+	if st.callerCx.Err() == nil {
+		st.sw.Header().Set("Retry-After", unavailableRetryAfter)
+	}
+	h.unavailable(st)
+}
+
 // providerName reports whether s can be the name of a provider: 1 to 63 characters of [a-z0-9-].
 func providerName(s string) bool {
 	if len(s) == 0 || len(s) > 63 {
@@ -309,6 +321,12 @@ func providerName(s string) bool {
 
 // ServeHTTP handles one request: the steps of sprint.md section 5.1, in that order.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// What is read before the call is admitted shares one bound, whatever the database does (lookup.Bound). It is a
+	// bound on those reads alone: the context carries no deadline.
+	// A call that reads what is not cached of its key or tenant does so in its turn (lookup.Gate). It holds a place
+	// while it reads what admits it, and not while it waits for its caller, protects its texts or is answered.
+	ctx, leave := h.gate.Enter(lookup.Start(r.Context()))
+	r = r.WithContext(ctx)
 	st := &reqState{now: h.now, start: h.now(), id: NewRequestID(), callerCx: r.Context(), method: logMethod(r.Method), adapter: h.def, limitState: LimitStateNotEvaluated}
 	st.sw = &statusWriter{ResponseWriter: w, requestID: st.id}
 	st.scheme = "http"
@@ -316,7 +334,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		st.scheme = "https"
 	}
 	w.Header().Set(family.HeaderRequestID, st.id)
-	defer func() { h.finish(st, recover()) }()
+	defer func() {
+		p := recover()
+		leave()
+		h.finish(st, p)
+	}()
 
 	if !h.route(r, st) { // step 2
 		return
@@ -325,6 +347,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = r.WithContext(st.serverCx)
+	lookup.Pause(r.Context()) // the body comes at the pace of the caller
 
 	// Step 5: the body.
 	if r.ContentLength > h.maxBody {
@@ -368,7 +391,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrProviderUnavailable):
 		h.fail(st, family.CodeEndpointNotSupported)
 		return
-	case err != nil || target.BaseURL == nil:
+	case err != nil:
+		h.retryLater(st)
+		return
+	case target.BaseURL == nil: // a stored endpoint without a usable URL: waiting does not help
 		h.unavailable(st)
 		return
 	}
@@ -391,14 +417,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(st, family.CodeForbidden)
 		return
 	case err != nil:
-		// The key service may be away: tell the caller to come back.
-		if r.Context().Err() == nil {
-			st.sw.Header().Set("Retry-After", unavailableRetryAfter)
-		}
-		h.unavailable(st)
+		// The key service may be away.
+		h.retryLater(st)
 		return
 	}
 	st.credential, st.credentialID, st.pinned, st.opened, st.counted = cred.Secret, cred.ID, cred.Pinned, true, true
+
+	// The call has read what admits it. The protection, which works on the texts and asks the recognizer, and the
+	// answer of the provider hold no place.
+	leave()
 
 	// Step 8b: protection. From here on what was read of the body, which alone is forwarded, is of the
 	// protected one.
@@ -454,7 +481,7 @@ func (h *Handler) route(r *http.Request, st *reqState) bool {
 	}
 	fam, ok, err := h.catalogue.Provider(r.Context(), segment)
 	if err != nil {
-		h.unavailable(st)
+		h.retryLater(st)
 		return false
 	}
 	adapter := h.families[fam]
@@ -528,8 +555,7 @@ func (h *Handler) authenticate(r *http.Request, st *reqState) bool {
 	case errors.Is(err, authz.ErrUnavailable):
 		// The credential cannot be verified now (a database or an issuer's keys): tell the
 		// caller to come back.
-		st.sw.Header().Set("Retry-After", unavailableRetryAfter)
-		h.unavailable(st)
+		h.retryLater(st)
 		return false
 	case err != nil:
 		detail := failureDetail{Reason: "unauthenticated"}

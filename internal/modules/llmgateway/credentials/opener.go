@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -97,22 +98,25 @@ type source interface {
 type dbSource struct{ db *store.DB }
 
 func (s dbSource) credentialByID(ctx context.Context, id tenant.ID, credentialID string) (row queries.GetCredentialForUseRow, err error) {
-	err = s.db.WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) error {
+	err = s.db.TenantStatement(ctx, id, func(ctx context.Context, q store.Statement) error {
 		var err error
-		row, err = queries.New(tx).GetCredentialForUse(ctx, credentialID)
+		row, err = queries.New(q).GetCredentialForUse(ctx, credentialID)
 		return err
 	})
 	return row, err
 }
 
 func (s dbSource) defaultCredential(ctx context.Context, id tenant.ID, provider string) (row queries.GetDefaultCredentialForUseRow, err error) {
-	err = s.db.WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) error {
+	err = s.db.TenantStatement(ctx, id, func(ctx context.Context, q store.Statement) error {
 		var err error
-		row, err = queries.New(tx).GetDefaultCredentialForUse(ctx, provider)
+		row, err = queries.New(q).GetDefaultCredentialForUse(ctx, provider)
 		return err
 	})
 	return row, err
 }
+
+// stateActive is the state of a credential that can be used.
+const stateActive = "active"
 
 // credRow is what both credential queries return.
 type credRow struct {
@@ -146,7 +150,26 @@ type Opener struct {
 	mu      sync.Mutex
 	tenants map[tenant.ID]*tenantCache
 	nCreds  int
-	epoch   uint64 // bumped by every invalidation, so a read that raced one is not cached
+	epoch   uint64 // bumped by every invalidation, so a read that raced one is neither cached nor joined after it
+
+	reads lookup.Shared[readKey, reading] // the opens of credentials that are not cached
+}
+
+// readKey names the open of a credential of a tenant for a provider: of the credential id, or of the default when id
+// is empty.
+type readKey struct {
+	tid          tenant.ID
+	id, provider string
+	epoch        uint64
+}
+
+// reading is what an open gives to the calls that wait for it: the row and, when the row is active and of the
+// provider asked for, the credential or why it does not open. The credential is the one the cache holds: a string
+// that nobody changes. The buffer it was opened in is cleared by the unsealer.
+type reading struct {
+	row    credRow
+	opened Opened // Pinned is always false here
+	err    error
 }
 
 // domain is the key domain of the provider credentials: the one the gateway's credentials were sealed in
@@ -224,6 +247,9 @@ func (o *Opener) Open(ctx context.Context, u Use) (Opened, error) {
 	}
 	tid := p.TenantID
 	epoch, start := o.epochNow(), o.now()
+	// The waits for the rows that open the credential share a bound of their own; the load of the data key has its
+	// own.
+	ctx = lookup.Start(ctx)
 
 	if p.CredentialID != "" {
 		if ent, ok := o.cachedCredential(tid, p.CredentialID); ok {
@@ -232,17 +258,12 @@ func (o *Opener) Open(ctx context.Context, u Use) (Opened, error) {
 			}
 			// The pin is of another provider: it is not in play for this call.
 		} else {
-			row, err := o.src.credentialByID(ctx, tid, p.CredentialID)
-			switch {
-			case errors.Is(err, store.ErrNoRows):
-				return Opened{}, ErrNoCredential
-			case err != nil:
-				return Opened{}, fmt.Errorf("%w: %w", vault.ErrUnavailable, err)
+			r, err := o.read(ctx, readKey{tid, p.CredentialID, u.Provider, epoch}, start)
+			if err != nil {
+				return Opened{}, err
 			}
-			if row.Provider == u.Provider {
-				cr := credRow{id: row.ID, provider: row.Provider, label: row.Label, state: row.State,
-					fingerprint: row.Fingerprint, keyVersion: row.KeyVersion, sealed: row.Secret}
-				return o.openRow(ctx, u, cr, true, "", epoch, start)
+			if r.row.provider == u.Provider {
+				return o.result(u, r, true)
 			}
 		}
 	}
@@ -250,37 +271,87 @@ func (o *Opener) Open(ctx context.Context, u Use) (Opened, error) {
 	if ent, ok := o.cachedDefault(tid, u.Provider); ok {
 		return o.opened(ent.opened, false), nil
 	}
-	row, err := o.src.defaultCredential(ctx, tid, u.Provider)
-	switch {
-	case errors.Is(err, store.ErrNoRows):
-		return Opened{}, ErrNoCredential
-	case err != nil:
-		return Opened{}, fmt.Errorf("%w: %w", vault.ErrUnavailable, err)
-	}
-	cr := credRow{id: row.ID, provider: row.Provider, label: row.Label, state: row.State,
-		fingerprint: row.Fingerprint, keyVersion: row.KeyVersion, sealed: row.Secret}
-	return o.openRow(ctx, u, cr, false, u.Provider, epoch, start)
-}
-
-// openRow checks the state of a credential read from the database, opens it and caches it.
-func (o *Opener) openRow(ctx context.Context, u Use, r credRow, pinned bool, alias string, epoch uint64, start time.Time) (Opened, error) {
-	if r.state != "active" {
-		return Opened{}, &NotUsableError{State: r.state}
-	}
-	tid := u.Principal.TenantID
-	plain, err := o.keys.Unseal(ctx, tid, r.id, r.keyVersion, r.sealed)
+	r, err := o.read(ctx, readKey{tid, "", u.Provider, epoch}, start)
 	if err != nil {
-		var ue *vault.UnsealError
-		if errors.As(err, &ue) {
-			o.log.Error("credential cannot be opened", "request_id", u.RequestID,
-				"data_key_version", r.keyVersion, "kek_version", ue.KEKVersion, "cause", ue.Cause)
-			return Opened{}, ue.Err
-		}
 		return Opened{}, err
 	}
-	op := Opened{ID: r.id, Provider: r.provider, Label: r.label, Fingerprint: r.fingerprint, Secret: plain}
-	o.putCredential(tid, op, alias, epoch, start)
-	return o.opened(op, pinned), nil
+	return o.result(u, r, false)
+}
+
+// read reads a credential, opens it and caches it. Calls that need the same one at once share one read and one open;
+// what the row says of the call is decided for each of them (result).
+func (o *Opener) read(ctx context.Context, k readKey, start time.Time) (reading, error) {
+	r, err := o.reads.Do(ctx, k, func(ctx context.Context) (reading, error) {
+		if ent, ok := o.cached(k); ok {
+			return reading{row: credRow{id: ent.opened.ID, provider: ent.opened.Provider, state: stateActive}, opened: ent.opened}, nil
+		}
+		row, err := o.readRow(ctx, k)
+		if err != nil {
+			return reading{}, err
+		}
+		r := reading{row: row}
+		if row.state != stateActive || row.provider != k.provider {
+			return r, nil
+		}
+		lookup.EndStage(ctx) // the load of the data key has a bound of its own
+		var plain secret.Secret
+		if plain, r.err = o.keys.Unseal(ctx, k.tid, row.id, row.keyVersion, row.sealed); r.err != nil {
+			return r, nil //nolint:nilerr // each call says why in its own log line
+		}
+		r.opened = Opened{ID: row.id, Provider: row.provider, Label: row.label, Fingerprint: row.fingerprint, Secret: plain}
+		if ctx.Err() == nil {
+			alias := ""
+			if k.id == "" {
+				alias = k.provider
+			}
+			o.putCredential(k.tid, r.opened, alias, k.epoch, start)
+		}
+		return r, nil
+	})
+	switch {
+	case errors.Is(err, store.ErrNoRows):
+		return reading{}, ErrNoCredential
+	case err != nil:
+		return reading{}, fmt.Errorf("%w: %w", vault.ErrUnavailable, err)
+	}
+	return r, nil
+}
+
+func (o *Opener) cached(k readKey) (credEntry, bool) {
+	if k.id != "" {
+		return o.cachedCredential(k.tid, k.id)
+	}
+	return o.cachedDefault(k.tid, k.provider)
+}
+
+func (o *Opener) readRow(ctx context.Context, k readKey) (credRow, error) {
+	ctx, done := lookup.Bound(ctx)
+	defer done()
+	if k.id != "" {
+		row, err := o.src.credentialByID(ctx, k.tid, k.id)
+		return credRow{id: row.ID, provider: row.Provider, label: row.Label, state: row.State,
+			fingerprint: row.Fingerprint, keyVersion: row.KeyVersion, sealed: row.Secret}, err
+	}
+	row, err := o.src.defaultCredential(ctx, k.tid, k.provider)
+	return credRow{id: row.ID, provider: row.Provider, label: row.Label, state: row.State,
+		fingerprint: row.Fingerprint, keyVersion: row.KeyVersion, sealed: row.Secret}, err
+}
+
+// result is what a call gets of a read: the credential, or why it cannot be used.
+func (o *Opener) result(u Use, r reading, pinned bool) (Opened, error) {
+	if r.row.state != stateActive {
+		return Opened{}, &NotUsableError{State: r.row.state}
+	}
+	if r.err != nil {
+		var ue *vault.UnsealError
+		if errors.As(r.err, &ue) {
+			o.log.Error("credential cannot be opened", "request_id", u.RequestID,
+				"data_key_version", r.row.keyVersion, "kek_version", ue.KEKVersion, "cause", ue.Cause)
+			return Opened{}, ue.Err
+		}
+		return Opened{}, r.err
+	}
+	return o.opened(r.opened, pinned), nil
 }
 
 // opened returns the result of a successful open for this call. It logs nothing: the line

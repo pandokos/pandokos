@@ -49,6 +49,7 @@ type Sources struct {
 	Sessions    func() (open int64, ok bool)
 	Hashes      func() HashStats
 	Idempotency func() int64
+	FirstReads  func() int64            // calls refused before they read what was not cached (M111); nil without the gateway role
 	Admin       func() AdminStats       // grants refused, support actions opened and ended by cause
 	Limits      func() LimitsStats      // memory, reconciler, events, rule cache
 	Resolver    func() ResolverStats    // admitted unpriced, unlimited traffic by result

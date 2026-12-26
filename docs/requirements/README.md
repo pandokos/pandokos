@@ -259,7 +259,7 @@ SOW 0.1; *new* marks requirements added in this revision.
 | GW-14 | Usage is extracted from streaming and non-streaming responses. Any change to a request needed for this is documented and invisible to the caller | M | R1 | PROXY-12 |
 | GW-15 | A unified OpenAI-compatible endpoint routes by model to any provider that itself offers an OpenAI-compatible API. Pandokos performs no semantic translation | S | unscheduled | API-03, PROXY-10 |
 | GW-16 | Request size, header size, duration and per-tenant concurrency are limited | M | R1 (size, duration), R2 (concurrency) | SEC-DP-06, RATE-14 |
-| GW-17 | Performance targets are stated, measured and published: latency added by the proxy, concurrent streams per instance, memory. Initial targets, to be validated: added latency p50 ≤ 5 ms and p99 ≤ 20 ms; 5,000 concurrent streams per instance | S | R8 | NFR-PERF-01 to 03 |
+| GW-17 | Performance targets are stated, measured and published: latency added by the proxy, concurrent streams per instance, memory. On an instance with 2 CPUs, without the time of the provider: at 500 calls a second a call waits p50 ≤ 5 ms and p99 ≤ 20 ms, and p99 ≤ 50 ms with nine limits in the shared store; 5,000 concurrent streams of 5 events a second each, none lost, the delay of an event p99 ≤ 20 ms. The [figures](../operations/performance.md) name their machine | S | R8 | NFR-PERF-01 to 03 |
 
 ### 5.7 Limits, quotas and budgets
 
@@ -680,7 +680,9 @@ first integrator needs them. On 2026-12-23, with the acceptance of the
 amended and PSN-13 to PSN-18 added. Principles 5, 8 and 12 and the non-goals state the two exceptions the new modules bring. Hardening
 becomes R8; IAM-17, GW-17, SEC-09 and the removal of ORG-28 move with it. On 2026-12-24, at the close of epic 16, the
 maintainer amended PSN-12 and the criteria of R7: names were measured at a lower end of 93.2%, under the target of
-95%, and are accepted at 90% or more; and PSN-10, to the form in which the export was built.
+95%, and are accepted at 90% or more; and PSN-10, to the form in which the export was built. On 2026-12-26 GW-17 got the
+loads at which its targets are judged, which it had not named, and a p99 of 50 ms instead of 20 for nine limits in the
+shared store, where 33 was measured ([ADR 0109](../adr/0109-load-targets-and-what-was-changed-for-them.md)).
 
 **Rescoped.** The fifteen named providers became three tiers by API family (CAT-02): supporting
 the OpenAI wire protocol covers most of the list with one adapter. The unified OpenAI-compatible

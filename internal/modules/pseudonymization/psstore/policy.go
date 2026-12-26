@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -225,8 +226,10 @@ func (s *Store) applied(ctx context.Context, t tenant.ID, account string) (row q
 			return row, "", ErrNotFound // never the default for an account that was not looked up
 		}
 	}
-	err = s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) (err error) {
-		row, err = queries.New(tx).AppliedPolicy(ctx, id)
+	lctx, done := lookup.Bound(ctx) // a call of the gateway waits for this before it is admitted
+	defer done()
+	err = s.db.TenantStatement(lctx, t, func(ctx context.Context, q store.Statement) (err error) {
+		row, err = queries.New(q).AppliedPolicy(ctx, id)
 		return err
 	})
 	switch {
@@ -260,6 +263,7 @@ func (s *Store) AppliedPolicy(ctx context.Context, t tenant.ID, account string) 
 		IsDefault: deref(r.IsDefault), Kinds: r.Kinds, OrdinaryWords: deref(r.OrdinaryWords), Labels: deref(r.Labels),
 		Unreadable: deref(r.Unreadable), ExemptModels: r.ExemptModels, Analyse: deref(r.Analyse),
 		ScopeRequired: deref(r.ScopeRequired)}).Policy
+	lookup.EndStage(ctx) // the load of the data key has a bound of its own
 	content, cause, err := s.openContent(ctx, t, r.ID.String(), r.KeyVersion, r.Sealed, deref(r.ContentLost))
 	if err != nil {
 		return Applied{}, err

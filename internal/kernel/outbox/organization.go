@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,7 +18,8 @@ import (
 
 // OrganizationRelay delivers the events of an organization to its webhook (sprint 13.3, section 5.9): a worker takes the
 // lease of a webhook, sends the events after its cursor in order and settles. An event that failed its last attempt is
-// skipped, never parked: the organization recovers it from the export.
+// skipped, never parked: the organization recovers it from the export. A slow webhook occupies one of the Workers slots
+// and delays no other.
 type OrganizationRelay struct {
 	DB      *store.DB
 	Keys    *vault.Keyring
@@ -27,27 +29,24 @@ type OrganizationRelay struct {
 	MaxAttempts int
 	// MaxBackoff is the longest wait between two attempts; zero: 15 minutes.
 	MaxBackoff time.Duration
-	// Lease is how long a worker holds a webhook; zero: 60 seconds. No request starts after half of it.
+	// Lease is how long a worker holds a webhook; zero: 60 seconds. A round starts requests for a small part of it.
 	Lease time.Duration
 	// Batch is the number of events read for one round; zero: 100.
 	Batch int
 	// Workers is the number of organizations delivered to at once; zero: 4.
 	Workers  int
-	Interval time.Duration // between two passes of Run; zero: one second
+	Interval time.Duration // between two looks of Run when nothing is due; zero: one second
 	Log      *slog.Logger
 	Now      func() time.Time
 	// OnEvent, when set, is called with delivered, failed or skipped for every attempt and every skip (M82).
 	OnEvent func(outcome string)
 
-	more     atomic.Bool // a round settled a full batch without a failure: the next pass has work
 	mu       sync.Mutex
-	failLine time.Time // the last "organization event relay failing"
+	failLine time.Time                // the last "organization event relay failing"
+	open     map[organization.ID]bool // the organizations whose round is open here
 }
 
-const (
-	organizationLineEvery = time.Minute
-	organizationsPerPass  = 100
-)
+const organizationLineEvery = time.Minute
 
 func (r *OrganizationRelay) now() time.Time {
 	if r.Now != nil {
@@ -104,27 +103,22 @@ func (r *OrganizationRelay) event(outcome string) {
 	}
 }
 
-// Run passes until ctx ends: every Interval, and again at once while a round settled a full batch.
+// Run delivers until ctx ends. It looks for work as Relay.Run does: at once while there is more, and otherwise every
+// Interval.
 func (r *OrganizationRelay) Run(ctx context.Context) {
 	interval := r.Interval
 	if interval <= 0 {
 		interval = time.Second
 	}
-	for ctx.Err() == nil {
-		if _, err := r.Pass(ctx); err != nil && ctx.Err() == nil {
-			r.failing(err)
-		}
-		if r.more.Swap(false) {
-			continue
-		}
-		t := time.NewTimer(interval)
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return
-		case <-t.C:
-		}
+	s := slots{n: r.workers(), interval: interval,
+		claim: func(ctx context.Context, free int) ([]round, bool, error) { return r.claim(ctx, free, nil) },
+		over: func(err error, _ bool) {
+			if err != nil && ctx.Err() == nil {
+				r.failing(err)
+			}
+		},
 	}
+	s.run(ctx)
 }
 
 // failing writes "organization event relay failing" at most once a minute; it never quotes the error.
@@ -141,49 +135,77 @@ func (r *OrganizationRelay) failing(err error) {
 	}
 }
 
-// Pass delivers what is due once and returns the number of events settled: delivered or skipped. A round that fails for
-// a reason that is not the receiver's does not stop the others; the pass then returns the first of those failures.
+// Pass delivers what is due and returns the number of events settled: delivered or skipped. A round that fails for a
+// reason that is not the receiver's does not stop the others; the pass then returns the first of those failures. What a
+// round leaves is for the next call.
 func (r *OrganizationRelay) Pass(ctx context.Context) (int, error) {
+	var (
+		total atomic.Int64
+		first error
+	)
+	s := slots{n: r.workers(), once: true,
+		claim: func(ctx context.Context, free int) ([]round, bool, error) {
+			return r.claim(ctx, free, func(n int) { total.Add(int64(n)) })
+		},
+		over: func(err error, _ bool) {
+			if first == nil {
+				first = err
+			}
+		},
+	}
+	s.run(ctx)
+	return int(total.Load()), first
+}
+
+// claim returns the rounds of up to free organizations with something due, the one that waited longest first. The lease
+// is taken by the round itself, so an organization whose round is open here is left out: its lease may not be written yet.
+// settled, when set, is called with the events that a round settled.
+func (r *OrganizationRelay) claim(ctx context.Context, free int, settled func(int)) (rounds []round, more bool, err error) {
+	r.mu.Lock()
+	open := maps.Clone(r.open)
+	r.mu.Unlock()
 	var due []string
-	err := r.DB.Platform(ctx, func(c context.Context, tx store.Tx) (err error) {
-		due, err = queries.New(tx).ListOrganizationWebhooksDue(c, organizationsPerPass)
+	err = r.DB.Platform(ctx, func(c context.Context, tx store.Tx) (err error) {
+		due, err = queries.New(tx).ListOrganizationWebhooksDue(c, int32(free+len(open))) //nolint:gosec // bounded by the configuration
 		return err
 	})
 	if err != nil {
-		return 0, &relayError{cause: "claim", err: err}
+		return nil, false, &relayError{cause: "claim", err: err}
 	}
-	var (
-		wg    sync.WaitGroup
-		emu   sync.Mutex
-		first error
-		total int
-		sem   = make(chan struct{}, r.workers())
-	)
 	for _, s := range due {
 		org, err := organization.ParseID(s)
-		if err != nil {
+		if err != nil || open[org] || len(rounds) == free {
 			continue
 		}
-		sem <- struct{}{}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-			n, err := r.round(ctx, org)
-			emu.Lock()
-			total += n
-			if err != nil && first == nil {
-				first = err
+		r.setOpen(org, true)
+		rounds = append(rounds, func(ctx context.Context) (bool, error) {
+			defer r.setOpen(org, false)
+			n, left, err := r.round(ctx, org)
+			if settled != nil {
+				settled(n)
 			}
-			emu.Unlock()
-		}()
+			return left, err
+		})
 	}
-	wg.Wait()
-	return total, first
+	return rounds, len(rounds) == free, nil
 }
 
-// round delivers to one organization: lease and read, send, settle. It returns the events it settled.
-func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int, error) {
+func (r *OrganizationRelay) setOpen(org organization.ID, open bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !open {
+		delete(r.open, org)
+		return
+	}
+	if r.open == nil {
+		r.open = map[organization.ID]bool{}
+	}
+	r.open[org] = true
+}
+
+// round delivers to one organization: lease and read, send, settle. It returns the events it settled, and whether it left
+// some that are due: the batch was full, or the share of the round was over before its end.
+func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (settledEvents int, left bool, err error) {
 	token := newToken()
 	started := r.now()
 	var (
@@ -198,7 +220,7 @@ func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int
 			keys[i].Clear()
 		}
 	}()
-	err := r.DB.WithOrganization(ctx, org, func(c context.Context, tx store.Tx) (err error) {
+	err = r.DB.WithOrganization(ctx, org, func(c context.Context, tx store.Tx) (err error) {
 		q := queries.New(tx)
 		if _, err = q.SequenceOrganizationEvents(c); err != nil {
 			return &relayError{cause: "read", err: err}
@@ -227,26 +249,26 @@ func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int
 		return nil
 	})
 	if err != nil || !leased {
-		return 0, err
+		return 0, false, err
 	}
 
 	if unsecret {
-		return 0, r.settleSecret(ctx, org, row, token)
+		return 0, false, r.settleSecret(ctx, org, row, token)
 	}
-	// No request starts after half the lease, nor so late that the settle would come after the lease: the last request
+	// No request starts after the share of the round, nor so late that the settle would come after the lease: the last request
 	// may last the delivery timeout, and a wave the same (as the relay of the tenants).
-	deadline := minTime(started.Add(r.lease()/2), started.Add(r.lease()-2*r.Deliver.Timeout))
+	deadline := minTime(r.now().Add(roundShare), started.Add(r.lease()-2*r.Deliver.Timeout))
 	set := queries.SettleOrganizationEventWebhookParams{
 		CursorSeq: row.CursorSeq, Failures: row.Failures, NextAttemptAt: row.NextAttemptAt, LastError: row.LastError,
 		LastStatus: row.LastStatus, Token: token,
 	}
-	delivered, skipped, k := 0, 0, 0
+	delivered, skipped := 0, 0
 	var failed *Result
-	for ; k < len(events); k++ {
+	for delivered < len(events) {
 		if ctx.Err() != nil || r.now().After(deadline) {
 			break
 		}
-		res := r.Deliver.Send(ctx, row.Url, OrganizationEvent(events[k]), OrganizationEnvelope(r.Source, org, events[k]), keys...)
+		res := r.Deliver.Send(ctx, row.Url, OrganizationEvent(events[delivered]), OrganizationEnvelope(r.Source, org, events[delivered]), keys...)
 		if res.Outcome != OutcomeDelivered {
 			failed = &res
 			r.event("failed")
@@ -256,7 +278,7 @@ func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int
 		delivered++
 	}
 	if err := ctx.Err(); err != nil { // a worker that stops settles nothing: the lease expires
-		return 0, err
+		return 0, false, err
 	}
 	now := r.now()
 	if delivered > 0 {
@@ -284,16 +306,14 @@ func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int
 	case delivered > 0:
 		set.Failures, set.LastError, set.LastStatus = 0, "", nil
 		set.NextAttemptAt = now
-		if delivered == len(events) && len(events) == r.batch() {
-			r.more.Store(true)
-		}
+		left = delivered < len(events) || len(events) == r.batch()
 	}
 	settled, err := r.settle(ctx, org, set)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if !settled { // the lease is not ours any more: nothing of this round is recorded, nothing is counted
-		return 0, nil
+		return 0, false, nil
 	}
 	if skipped > 0 {
 		e := events[delivered]
@@ -301,7 +321,7 @@ func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int
 		r.log().Warn("organization event skipped", slog.String("organization_id", org.String()), slog.Int64("seq", *e.Seq),
 			slog.String("type", e.Type), slog.String("outcome", string(failed.Outcome)))
 	}
-	return delivered + skipped, nil
+	return delivered + skipped, left, nil
 }
 
 // settle records the round; false when the lease is not ours any more.

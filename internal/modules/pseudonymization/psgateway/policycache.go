@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -35,40 +36,60 @@ type policies struct {
 
 	mu      sync.Mutex
 	entries map[accountKey]known
-	// changes counts what was forgotten: an answer read while something was is not kept.
+	// changes counts what was forgotten: an answer read while something was is not kept, and not given to a call that
+	// comes after.
+	changes uint64
+
+	reads lookup.Shared[policyRead, known]
+}
+
+// policyRead names the read of what applies to an account.
+type policyRead struct {
+	accountKey
 	changes uint64
 }
 
-func (p *policies) get(ctx context.Context, t tenant.ID, account string) (known, error) {
-	key := accountKey{t, account}
-	p.mu.Lock()
-	k, ok := p.entries[key]
-	changes := p.changes
-	p.mu.Unlock()
-	start := p.now() // the answer is at least as recent as this
-	if ok && start.Sub(k.read) < p.age {
-		return k, nil
-	}
-	applied, err := p.store.AppliedPolicy(ctx, t, account)
-	if err != nil {
-		return known{}, err
-	}
-	k = known{applied: applied, read: start}
-	if applied.Policy != nil {
-		// The error may hold an expression: it is not passed on.
-		if k.rules, err = policy.Compile(applied.Policy); err != nil {
-			return known{}, refuse(codeUnavailable, "policy")
-		}
-	}
+// kept is the answer that is held for an account and young enough, and the number of changes so far.
+func (p *policies) kept(key accountKey) (k known, ok bool, changes uint64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.changes == changes {
-		if len(p.entries) >= maxPolicies {
-			clear(p.entries)
-		}
-		p.entries[key] = k
+	k, ok = p.entries[key]
+	return k, ok && p.now().Sub(k.read) < p.age, p.changes
+}
+
+// get is what applies to an account. Calls that need it at once, when it is not held, share one read.
+func (p *policies) get(ctx context.Context, t tenant.ID, account string) (known, error) {
+	key := accountKey{t, account}
+	k, ok, changes := p.kept(key)
+	if ok {
+		return k, nil
 	}
-	return k, nil
+	start := p.now() // the answer is at least as recent as this
+	return p.reads.Do(ctx, policyRead{key, changes}, func(ctx context.Context) (known, error) {
+		if k, ok, _ := p.kept(key); ok {
+			return k, nil
+		}
+		applied, err := p.store.AppliedPolicy(ctx, t, account)
+		if err != nil {
+			return known{}, err
+		}
+		k := known{applied: applied, read: start}
+		if applied.Policy != nil {
+			// The error may hold an expression: it is not passed on.
+			if k.rules, err = policy.Compile(applied.Policy); err != nil {
+				return known{}, refuse(codeUnavailable, "policy")
+			}
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.changes == changes && ctx.Err() == nil {
+			if len(p.entries) >= maxPolicies {
+				clear(p.entries)
+			}
+			p.entries[key] = k
+		}
+		return k, nil
+	})
 }
 
 // forget drops the answers of a tenant, or all of them when t is nil.

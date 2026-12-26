@@ -61,8 +61,8 @@ func (s *Store) RecordRestoration(ctx context.Context, t tenant.ID, r Restoratio
 // RecordExemptTraffic writes the row that says that an account sent unprotected text to an exempt model on a day,
 // once for the day; written is false when the row was there.
 func (s *Store) RecordExemptTraffic(ctx context.Context, t tenant.ID, account, provider, model string, day time.Time) (written bool, err error) {
-	err = s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) (err error) {
-		written, err = queries.New(tx).RecordExemptTraffic(ctx, queries.RecordExemptTrafficParams{TenantID: uuidOf(t.String()),
+	err = s.db.TenantStatement(ctx, t, func(ctx context.Context, q store.Statement) (err error) {
+		written, err = queries.New(q).RecordExemptTraffic(ctx, queries.RecordExemptTrafficParams{TenantID: uuidOf(t.String()),
 			Account: account, Provider: provider, Model: model, Day: day})
 		return err
 	})

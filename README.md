@@ -204,7 +204,7 @@ date, please open an issue.
 |---|---|
 | **Try it** | [Docker Compose](docs/operations/compose.md) · [one container](docs/operations/container.md) |
 | **Build on it** | [Gateway](docs/operations/gateway.md) · [connections](docs/operations/connections-integration.md) · [protected calls](docs/operations/pseudonymization-integration.md) · [administration API](docs/reference/admin-api.md) |
-| **Run it** | [Deploying](docs/operations/deployment.md) · [configuration](docs/operations/configuration.md) · [Kubernetes](docs/operations/kubernetes.md) · [several instances](docs/operations/replicas.md) · [telemetry](docs/operations/telemetry.md) |
+| **Run it** | [Deploying](docs/operations/deployment.md) · [configuration](docs/operations/configuration.md) · [Kubernetes](docs/operations/kubernetes.md) · [several instances](docs/operations/replicas.md) · [telemetry](docs/operations/telemetry.md) · [performance and sizing](docs/operations/performance.md) |
 | **Govern it** | [Organizations](docs/operations/organizations.md) · [roles](docs/operations/roles.md) · [limits](docs/operations/limits.md) · [catalogue and prices](docs/operations/catalogue.md) · [audit](docs/operations/audit.md) |
 | **Keep it alive** | [Upgrade](docs/operations/upgrade.md) · [backup and restore](docs/operations/backup-and-restore.md) · [vault](docs/operations/vault.md) · [external key](docs/operations/external-key.md) · [behaviour on failure](docs/reference/failure-behaviour.md) |
 | **Judge it** | [Security model](docs/architecture/security-model.md) · [data flows](docs/reference/data-flows.md) · [requirements](docs/requirements/README.md) · [decision records](docs/adr/README.md) · [history](docs/history/README.md) |
@@ -219,7 +219,7 @@ date, please open an issue.
   [connections](docs/operations/connections.md), [pseudonymization](docs/operations/pseudonymization.md),
   [protected model calls](docs/operations/protected-calls.md), [recognizer](docs/operations/recognizer.md).
 - **Installation:** [database](docs/operations/database.md), [TLS](docs/operations/tls.md),
-  [load balancer](docs/operations/load-balancer.md), [cells](docs/operations/cells.md),
+  [load balancer](docs/operations/load-balancer.md), [performance](docs/operations/performance.md), [cells](docs/operations/cells.md),
   [moving an organization](docs/operations/organization-move.md), [declarative configuration](docs/operations/declarative.md).
 - **Data:** [usage and reports](docs/operations/usage.md), [events](docs/operations/events.md) and their
   [reference](docs/reference/events.md), [tenant export](docs/operations/tenant-export.md),

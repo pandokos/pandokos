@@ -68,6 +68,7 @@ func TestSourceValues(t *testing.T) {
 	expectValue(t, snap, "pandokos.password.hashes", 2, "pandokos.password.state", "active")
 	expectValue(t, snap, "pandokos.password.hashes", 6, "pandokos.password.state", "waiting")
 	expectValue(t, snap, "pandokos.idempotency.replays", 8)
+	expectValue(t, snap, "pandokos.gateway.first_reads.refused", 6)
 
 	expectValue(t, snap, "pandokos.authz.grants_refused", 4)
 	expectValue(t, snap, "pandokos.support_actions.opened", 6)

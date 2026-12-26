@@ -8,7 +8,6 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
@@ -19,7 +18,8 @@ import (
 
 // Relay delivers the events of every tenant to its destinations: it claims destinations with a
 // lease, reads the events after the cursor of each and delivers them in order (sprint 6.4,
-// section 5.6). The worker role runs it.
+// section 5.6). It has Workers slots and claims for the free ones only: a destination is leased when
+// its round starts, and a slow one delays no other. The worker role runs it.
 type Relay struct {
 	DB          *store.DB
 	Keyring     *vault.Keyring
@@ -45,8 +45,6 @@ type Relay struct {
 	afterSend    func(destination string)
 	beforeSettle func(destination string)
 	afterRound   func(destination string)
-
-	more atomic.Bool // a settled round had a full batch and no failure: the next pass has work
 
 	mu            sync.Mutex // guards what follows
 	stats         RelayStats
@@ -142,27 +140,21 @@ func (r *Relay) lease() time.Duration {
 // Lease is how long a worker holds a destination: the lease of one round.
 func (r *Relay) Lease() time.Duration { return r.lease() }
 
-// Run passes until ctx ends: every Interval, and again at once while a pass found a full batch.
-// The gauges are refreshed once a minute, after a pass.
+// Run delivers until ctx ends. It claims when a slot is free and there may be work: at once while a claim
+// found a destination for every free slot or a round left events that are due, and otherwise every
+// Interval. The gauges are refreshed once a minute, when the oldest open pass is over.
 func (r *Relay) Run(ctx context.Context) {
 	interval := r.Interval
 	if interval <= 0 {
 		interval = time.Second
 	}
-	for ctx.Err() == nil {
-		_, _ = r.Pass(ctx) // the failure is counted and logged by the pass
-		r.refreshGauges(ctx)
-		if r.more.Swap(false) {
-			continue
+	s := slots{n: r.workers(), interval: interval, claim: r.claim, over: func(err error, oldest bool) {
+		r.endPass(ctx, err)
+		if oldest && ctx.Err() == nil {
+			r.refreshGauges(ctx)
 		}
-		t := time.NewTimer(interval)
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return
-		case <-t.C:
-		}
-	}
+	}}
+	s.run(ctx)
 }
 
 // refreshGauges reads the state of delivery over the installation, at most once a minute.
@@ -193,47 +185,49 @@ func (r *Relay) refreshGauges(ctx context.Context) {
 	r.mu.Unlock()
 }
 
-// Pass claims and settles one round of destinations; it returns how many rounds it ran.
+// Pass delivers what is due and returns how many rounds it ran, and the first failure that is not a
+// destination's: it claims for the free slots until a claim finds fewer destinations than that, and
+// waits for the rounds. What a round leaves is for the next call.
 func (r *Relay) Pass(ctx context.Context) (rounds int, err error) {
+	s := slots{n: r.workers(), once: true,
+		claim: func(ctx context.Context, free int) ([]round, bool, error) {
+			claimed, more, err := r.claim(ctx, free)
+			rounds += len(claimed)
+			return claimed, more, err
+		},
+		over: func(failure error, _ bool) {
+			r.endPass(ctx, failure)
+			if err == nil {
+				err = failure
+			}
+		},
+	}
+	s.run(ctx)
+	return rounds, err
+}
+
+// claim leases up to free destinations, those claimed longest ago first, and returns their rounds.
+func (r *Relay) claim(ctx context.Context, free int) (rounds []round, more bool, err error) {
 	started := r.now()
-	defer func() { r.endPass(ctx, err) }()
 	token := newToken()
 	var claimed []queries.ClaimOutboxDestinationsRow
 	err = r.DB.Platform(ctx, func(c context.Context, tx store.Tx) (err error) {
 		claimed, err = queries.New(tx).ClaimOutboxDestinations(c, queries.ClaimOutboxDestinationsParams{
-			Token: token, LeaseSeconds: int32(r.lease() / time.Second), Max: int32(r.workers() * 4), //nolint:gosec // bounded by the configuration
+			Token: token, LeaseSeconds: int32(r.lease() / time.Second), Max: int32(free), //nolint:gosec // bounded by the configuration
 		})
 		return err
 	})
 	if err != nil {
-		return 0, &relayError{cause: "claim", err: err}
+		return nil, false, &relayError{cause: "claim", err: err}
 	}
-	var (
-		wg    sync.WaitGroup
-		emu   sync.Mutex
-		first error
-		sem   = make(chan struct{}, r.workers())
-	)
 	for _, c := range claimed {
-		sem <- struct{}{}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-			if err := r.round(ctx, started, token, c); err != nil {
-				emu.Lock()
-				if first == nil {
-					first = err
-				}
-				emu.Unlock()
-			}
-		}()
+		rounds = append(rounds, func(ctx context.Context) (bool, error) { return r.round(ctx, started, token, c) })
 	}
-	wg.Wait()
-	return len(claimed), first
+	return rounds, len(claimed) == free, nil
 }
 
-// endPass counts the pass and writes the lines of section 5.15 for it. A pass that ends because
+// endPass counts a pass, a claim and the rounds it started, when the last of them is over, and writes
+// the lines of section 5.15 for it. A pass that ends because
 // its context ended is neither: that is a worker that stops.
 func (r *Relay) endPass(ctx context.Context, err error) {
 	if err != nil {
@@ -312,7 +306,7 @@ func errorClass(err error) string {
 	}
 }
 
-// newToken returns a random UUID (version 4) for the lease of one pass.
+// newToken returns a random UUID (version 4) for the leases of one claim.
 func newToken() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
@@ -334,8 +328,9 @@ type roundInput struct {
 }
 
 // round is one destination: read, deliver, settle (section 5.6). It returns an error only for a
-// failure that is not the destination's.
-func (r *Relay) round(ctx context.Context, started time.Time, token string, c queries.ClaimOutboxDestinationsRow) error {
+// failure that is not the destination's. left says that the destination has more to send now: the batch
+// was full, or the share of the round was over before its end.
+func (r *Relay) round(ctx context.Context, started time.Time, token string, c queries.ClaimOutboxDestinationsRow) (left bool, err error) {
 	if r.beforeRound != nil {
 		r.beforeRound(c.DestinationID)
 	}
@@ -344,7 +339,7 @@ func (r *Relay) round(ctx context.Context, started time.Time, token string, c qu
 	}
 	tid, err := tenant.ParseID(c.TenantID)
 	if err != nil {
-		return &relayError{cause: "claim", err: err}
+		return false, &relayError{cause: "claim", err: err}
 	}
 	in, err := r.read(ctx, tid, token, c.DestinationID)
 	defer func() { // the signing keys live for one round
@@ -353,18 +348,16 @@ func (r *Relay) round(ctx context.Context, started time.Time, token string, c qu
 		}
 	}()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if in.gone {
-		return nil
+		return false, nil
 	}
 	row := in.row
 	env := Envelope{Source: r.Source, TenantID: tid, TenantRef: row.ExternalReference}
-	// No request starts after half the lease, counted from the start of this round (a round queued
-	// behind slow ones must not find its time spent), nor so late that the settle would come after
-	// the lease of the claim: the last request may last the delivery timeout, and a wave the same.
-	roundStart := r.now()
-	deadline := minTime(roundStart.Add(r.lease()/2), started.Add(r.lease()-2*r.Deliverer.Timeout))
+	// No request starts after the share of the round, nor so late that the settle would come after the
+	// lease of the claim: the last request may last the delivery timeout, and a wave the same.
+	deadline := minTime(r.now().Add(roundShare), started.Add(r.lease()-2*r.Deliverer.Timeout))
 	send := func(e Event) Result {
 		res := r.Deliverer.Send(ctx, row.Url, e, env, in.keys...)
 		r.observe(res)
@@ -379,7 +372,6 @@ func (r *Relay) round(ctx context.Context, started time.Time, token string, c qu
 		park    *queries.ParkDeadLetterParams
 		deleted []int64 // replays that succeeded
 		back    []queries.ReturnDeadLetterParams
-		full    bool
 	)
 
 	if row.TestPending && row.TestEventID != nil {
@@ -448,10 +440,11 @@ func (r *Relay) round(ctx context.Context, started time.Time, token string, c qu
 				// Nothing is left of the types of the destination: the cursor goes to the head.
 				set.CursorSeq = max(set.CursorSeq, row.HeadSeq)
 			} else {
-				full = in.limit == r.batch()
+				left = in.limit == r.batch()
 			}
 			set.NextAttemptAt = minTime(row.NextAttemptAt, now)
 		default: // the time ran out before the next request
+			left = true
 			if k > 0 {
 				set.Failures, set.LastError, set.LastStatus = 0, "", nil
 				set.NextAttemptAt = minTime(row.NextAttemptAt, now)
@@ -466,7 +459,7 @@ func (r *Relay) round(ctx context.Context, started time.Time, token string, c qu
 		r.beforeSettle(row.ID)
 	}
 	if err := ctx.Err(); err != nil { // a worker that stops settles nothing: the lease expires
-		return err
+		return false, err
 	}
 	var settled bool
 	err = r.DB.WithTenant(ctx, tid, func(c context.Context, tx store.Tx) error {
@@ -494,19 +487,14 @@ func (r *Relay) round(ctx context.Context, started time.Time, token string, c qu
 		return nil
 	})
 	if err != nil {
-		return &relayError{cause: "settle", err: err}
+		return false, &relayError{cause: "settle", err: err}
 	}
-	if settled {
-		if park != nil {
-			r.mu.Lock()
-			r.stats.DeadLetters++
-			r.mu.Unlock()
-		}
-		if full {
-			r.more.Store(true)
-		}
+	if settled && park != nil {
+		r.mu.Lock()
+		r.stats.DeadLetters++
+		r.mu.Unlock()
 	}
-	return nil
+	return left && settled, nil
 }
 
 // read is the first transaction of a round, in the session of the tenant: the destination if it

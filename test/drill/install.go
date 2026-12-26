@@ -403,7 +403,12 @@ func (w *World) startServe(env []string) (*instance.Process, int, string) {
 	if w.roles != "" {
 		args = []string{"--role", w.roles}
 	}
-	p := w.Bin.Serve(w.T, env, args...)
+	return w.awaitServe(w.Bin.Serve(w.T, env, args...))
+}
+
+// awaitServe waits until a started serve is ready, or has ended: then its code and its log are returned.
+func (w *World) awaitServe(p *instance.Process) (*instance.Process, int, string) {
+	w.T.Helper()
 	deadline := time.Now().Add(2 * time.Minute)
 	for time.Now().Before(deadline) {
 		select {

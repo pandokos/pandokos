@@ -22,8 +22,21 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 )
 
-// sqlMethods are the methods whose second argument is SQL text.
-var sqlMethods = map[string]bool{"Exec": true, "Query": true, "QueryRow": true, "SendBatch": true, "CopyFrom": true, "Prepare": true}
+// sqlMethods are the methods that take SQL text, each with the position of that argument.
+var sqlMethods = map[string]int{"Exec": 1, "Query": 1, "QueryRow": 1, "SendBatch": 1, "CopyFrom": 1, "Prepare": 1, "Queue": 0}
+
+// sqlArgument returns the SQL argument of a call of one of sqlMethods, or nil.
+func sqlArgument(call *ast.CallExpr) (method string, arg ast.Expr) {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", nil
+	}
+	at, ok := sqlMethods[sel.Sel.Name]
+	if !ok || len(call.Args) <= at {
+		return "", nil
+	}
+	return sel.Sel.Name, call.Args[at]
+}
 
 // sqlException says why one call may take SQL that is not a literal. Each is a file and the
 // source text of the argument.
@@ -31,6 +44,8 @@ type sqlException struct{ file, arg, reason string }
 
 var sqlExceptions = []sqlException{
 	{"internal/kernel/store/tx.go", "sql", "Tx passes the statement of its caller through; the call sites are checked, and only the store holds a Tx"},
+	{"internal/kernel/store/statement.go", "sql", "Statement passes the statement of its caller through, as Tx does"},
+	{"internal/kernel/store/statement.go", "batch", "a batch, not SQL: what is queued in it is checked where it is queued"},
 	{"internal/kernel/store/migrate/apply.go", "m.SQL", "the migrator executes the content of a migration file: a build input, not a built string"},
 	{"internal/kernel/store/migrate/apply.go", `"SET LOCAL ROLE " + pgx.Identifier{OwnerRole}.Sanitize()`, "a fixed role name, quoted as an identifier by the driver"},
 }
@@ -44,12 +59,8 @@ func sqlViolations(fset *token.FileSet, file *ast.File, consts map[string]bool) 
 		if !ok {
 			return true
 		}
-		sel, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || !sqlMethods[sel.Sel.Name] || len(call.Args) < 2 {
-			return true
-		}
-		if !literalSQL(call.Args[1], consts) {
-			out = append(out, fset.Position(call.Pos()).String()+": "+sel.Sel.Name+" takes "+exprText(call.Args[1]))
+		if method, arg := sqlArgument(call); arg != nil && !literalSQL(arg, consts) {
+			out = append(out, fset.Position(call.Pos()).String()+": "+method+" takes "+exprText(arg))
 		}
 		return true
 	})
@@ -143,6 +154,8 @@ var q = "SELECT 1"
 func f(c C) { c.QueryRow(ctx, q) }`,
 			"a parameter": `package x
 func f(c C, q string) { c.Exec(ctx, q) }`,
+			"a queued statement": `package x
+func f(b B, id string) { b.Queue("SELECT " + id, 1) }`,
 		} {
 			fset := token.NewFileSet()
 			f, err := parser.ParseFile(fset, "x.go", src, 0)
@@ -163,6 +176,8 @@ func f(c C) { c.Exec(ctx, q) }`,
 const a = "SELECT "
 const q = a + "1"
 func f(c C) { c.Exec(ctx, q) }`,
+			"a queued literal": `package x
+func f(b B, id string) { b.Queue("SELECT $1", id) }`,
 			"another method": `package x
 func f(c C, id string) { c.Run(ctx, "a" + id) }`,
 		} {
@@ -211,28 +226,28 @@ func f(c C, id string) { c.Run(ctx, "a" + id) }`,
 						if !ok {
 							return true
 						}
-						sel, ok := call.Fun.(*ast.SelectorExpr)
-						if !ok || !sqlMethods[sel.Sel.Name] || len(call.Args) < 2 {
+						method, arg := sqlArgument(call)
+						if arg == nil {
 							return true
 						}
 						if strings.HasPrefix(rel, "internal/kernel/move/") || strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/") {
 							return true // the one named exception (sprint 8.3, D-9): its statements are the constants of inventory.go and of the gateway's part of it, which T-R119 holds
 						}
 						if !strings.HasPrefix(rel, "internal/kernel/store/") {
-							t.Errorf("%s: %s is called outside internal/kernel/store", rel, sel.Sel.Name)
+							t.Errorf("%s: %s is called outside internal/kernel/store", rel, method)
 							return true
 						}
-						if literalSQL(call.Args[1], consts) {
+						if literalSQL(arg, consts) {
 							return true
 						}
-						text := exprText(call.Args[1])
+						text := exprText(arg)
 						for i, ex := range sqlExceptions {
 							if ex.file == rel && ex.arg == text {
 								used[i] = true
 								return true
 							}
 						}
-						t.Errorf("%s: %s builds its SQL: %s", fset.Position(call.Pos()), sel.Sel.Name, text)
+						t.Errorf("%s: %s builds its SQL: %s", fset.Position(call.Pos()), method, text)
 						return true
 					})
 				}
@@ -317,7 +332,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Errorf("internal/kernel/adminapi reaches %s, which is not the standard library", d)
 		}
 	}
-	// The vault imports organization, secret, store, store/queries, tenant and the standard library, and
+	// The vault imports lookup, organization, secret, store, store/queries, tenant and the standard library, and
 	// nothing else of the product; internal/kernel/admin may import the vault.
 	t.Run("what the vault imports", func(t *testing.T) {
 		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/kernel/vault")
@@ -327,7 +342,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Fatalf("go list ./internal/kernel/vault: %v", err)
 		}
 		allowed := map[string]bool{}
-		for _, a := range []string{"kernel/organization", "kernel/secret", "kernel/store", "kernel/store/queries", "kernel/tenant"} {
+		for _, a := range []string{"kernel/lookup", "kernel/organization", "kernel/secret", "kernel/store", "kernel/store/queries", "kernel/tenant"} {
 			allowed[mod+a] = true
 		}
 		n := 0
@@ -363,7 +378,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Fatalf("go list ./internal/modules/llmgateway/catalog: %v", err)
 		}
 		allowed := map[string]bool{}
-		for _, a := range []string{"kernel/authz", "kernel/audit", "modules/llmgateway/pricing", "modules/llmgateway/pricing/genaiprices", "kernel/store", "kernel/store/queries", "modules/llmgateway/queries", "kernel/tenant", "telemetry", "buildinfo"} {
+		for _, a := range []string{"kernel/authz", "kernel/audit", "kernel/lookup", "modules/llmgateway/pricing", "modules/llmgateway/pricing/genaiprices", "kernel/store", "kernel/store/queries", "modules/llmgateway/queries", "kernel/tenant", "telemetry", "buildinfo"} {
 			allowed[mod+a] = true
 		}
 		n := 0

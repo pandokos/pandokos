@@ -45,6 +45,7 @@ type Restored struct {
 	newKey  *keyInfo // the key made by the recovery of a lost one
 	svc     *service // the key service the restore reaches, for the cases of a service
 	cutoff  string   // the time of the server just before serve started: what was recorded before it is the restored ledger
+	env     []string // the environment of serve
 }
 
 // teardown stops the process of a restore and destroys its server: the next restore of the same
@@ -111,9 +112,16 @@ func (w *World) TryRestore(s RestoreSpec) (*Restored, string, error) {
 			w.setupRoles(service)
 			w.createLoginsOn(service)
 		})
+		var said string
+		var failed error
 		w.Step(Step42, func() {
-			w.run(service, "cp "+s.Backup.Logical+" /backup/pandokos.dump\n"+withDatabase(Cmd42, w.db))
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			defer cancel()
+			said, failed = w.sh(ctx, service, "cp "+s.Backup.Logical+" /backup/pandokos.dump\n"+withDatabase(Cmd42, w.db))
 		})
+		if failed != nil {
+			return r, said, failed
+		}
 	}
 
 	w.Step(Step44, func() { r.conf = w.restoreConf(r, s) })
@@ -134,6 +142,13 @@ func (w *World) TryRestore(s RestoreSpec) (*Restored, string, error) {
 
 	if s.CounterStep != nil {
 		s.CounterStep() // step 4.4a, before the instances start
+	}
+	if s.Sequences {
+		w.Step(Step5f, func() { w.run(service, withDatabase(Cmd5f, w.db)) })
+	}
+	r.env = env
+	if s.HoldServe {
+		return r, "", nil
 	}
 	r.cutoff = w.sql(service, "postgres", `SELECT now()`)
 	w.Step(Step45, func() { r.Proc, r.ServeCode, r.ServeLog = w.startServe(env) })

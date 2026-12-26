@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
@@ -27,6 +28,14 @@ const (
 	writeTimeout    = 5 * time.Second // one insert
 	failingLogEvery = time.Minute     // how often `ledger write failing` repeats while the state lasts
 )
+
+// maxGroupsAtOnce is how many groups of a batch are written at the same time at most.
+const maxGroupsAtOnce = 4
+
+// groupsAtOnceOf is how many groups are written at the same time on a pool of conns connections.
+// Each write holds one, and the pool serves the requests under way too: the writer takes no more
+// than half of it. A pool of one connection has nothing to leave, and writes one group at a time.
+func groupsAtOnceOf(conns int) int { return min(maxGroupsAtOnce, max(1, conns/2)) }
 
 // Options configure a Writer.
 type Options struct {
@@ -68,8 +77,8 @@ func (s dbSink) insert(ctx context.Context, t tenant.ID, records []usage.Record)
 	}
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
-	return s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-		_, err := queries.New(tx).InsertUsageRecords(ctx, string(payload))
+	return s.db.TenantStatement(ctx, t, func(ctx context.Context, q store.Statement) error {
+		_, err := queries.New(q).InsertUsageRecords(ctx, string(payload))
 		return err
 	})
 }
@@ -79,6 +88,7 @@ type Writer struct {
 	sink                       sink
 	log                        *slog.Logger
 	bufferSize, batchSize      int
+	groupsAtOnce               int // groups of a batch written at the same time
 	flushInterval              time.Duration
 	backoffInitial, backoffMax time.Duration
 
@@ -110,7 +120,12 @@ func New(o Options) (*Writer, error) {
 	if o.DB == nil {
 		return nil, errors.New("ledger: no database")
 	}
-	return newWriter(o, newDBSink(o.DB))
+	w, err := newWriter(o, newDBSink(o.DB))
+	if err != nil {
+		return nil, err
+	}
+	w.groupsAtOnce = groupsAtOnceOf(o.DB.MaxConns())
+	return w, nil
 }
 
 func newWriter(o Options, s sink) (*Writer, error) {
@@ -129,6 +144,7 @@ func newWriter(o Options, s sink) (*Writer, error) {
 	return &Writer{
 		sink: s, log: o.Logger,
 		bufferSize: o.BufferSize, batchSize: o.BatchSize, flushInterval: o.FlushInterval,
+		groupsAtOnce:   maxGroupsAtOnce,
 		backoffInitial: backoffInitial, backoffMax: backoffMax,
 		wake: make(chan struct{}, 1), closeCh: make(chan struct{}), drained: make(chan struct{}),
 		stop: make(chan struct{}), closeDone: make(chan struct{}), runDone: make(chan struct{}),
@@ -399,52 +415,29 @@ func (l *loop) flush(ctx context.Context) (retry bool) {
 		g.idx = append(g.idx, i)
 	}
 
+	results := w.writeGroups(ctx, batch, groups)
+
+	// Applied here, by the loop's goroutine alone and in the order of the groups.
 	settled := make([]bool, n)
 	var written, rejected int
 	var unavailable error
-	pick := func(idx []int) []usage.Record {
-		recs := make([]usage.Record, len(idx))
-		for i, j := range idx {
-			recs[i] = batch[j]
+	for _, res := range results {
+		for _, j := range res.written {
+			settled[j] = true
 		}
-		return recs
-	}
-groups:
-	for _, g := range groups {
-		err := w.sink.insert(ctx, g.tenant, pick(g.idx))
-		if err == nil {
-			for _, j := range g.idx {
-				settled[j] = true
-			}
-			written += len(g.idx)
+		written += len(res.written)
+		// A write that follows, in this order, a group that found no database does not reset the
+		// wait: while one group cannot be written, the wait grows and the state is logged once.
+		if len(res.written) > 0 && unavailable == nil {
 			l.succeeded()
-			continue
 		}
-		if retryable(err) {
-			unavailable = err
-			break
+		for _, f := range res.refused {
+			w.reject(&batch[f.at], f.err)
+			settled[f.at] = true
 		}
-		if len(g.idx) == 1 {
-			w.reject(&batch[g.idx[0]], err)
-			settled[g.idx[0]] = true
-			rejected++
-			continue
-		}
-		for _, j := range g.idx { // the group alone failed: find the record that the database refuses
-			err := w.sink.insert(ctx, g.tenant, batch[j:j+1])
-			switch {
-			case err == nil:
-				settled[j] = true
-				written++
-				l.succeeded()
-			case retryable(err):
-				unavailable = err
-				break groups
-			default:
-				w.reject(&batch[j], err)
-				settled[j] = true
-				rejected++
-			}
+		rejected += len(res.refused)
+		if unavailable == nil {
+			unavailable = res.unavailable
 		}
 	}
 
@@ -479,6 +472,82 @@ groups:
 		w.log.Warn("ledger write failing", "error", unavailable.Error(), "queued", queued, "in_use", inUse, "failures", l.failures)
 	}
 	return true
+}
+
+// groupResult is what the writing of one group did, as positions in the batch. It is empty for a
+// group that was not started.
+type groupResult struct {
+	written     []int
+	refused     []refusal
+	unavailable error // the database could not be reached: the other positions stay queued
+}
+
+type refusal struct {
+	at  int
+	err error
+}
+
+// writeGroups writes the groups of a batch, at most groupsAtOnce at the same time, and returns
+// when those it started have ended. After one found no database no other is started. A single
+// group is written by the caller's goroutine. The batch is only read.
+func (w *Writer) writeGroups(ctx context.Context, batch []usage.Record, groups []*group) []groupResult {
+	results := make([]groupResult, len(groups))
+	var next atomic.Int64
+	var down atomic.Bool
+	work := func() {
+		for !down.Load() {
+			i := int(next.Add(1)) - 1
+			if i >= len(groups) {
+				return
+			}
+			results[i] = w.writeGroup(ctx, batch, groups[i])
+			if results[i].unavailable != nil {
+				down.Store(true)
+			}
+		}
+	}
+	if len(groups) == 1 {
+		work()
+		return results
+	}
+	var wg sync.WaitGroup
+	for range min(w.groupsAtOnce, len(groups)) {
+		wg.Go(work)
+	}
+	wg.Wait()
+	return results
+}
+
+// writeGroup inserts the records of one tenant in one transaction. A refusal that is not about
+// the state of the database makes it insert them one by one, to find the record refused.
+func (w *Writer) writeGroup(ctx context.Context, batch []usage.Record, g *group) (res groupResult) {
+	records := make([]usage.Record, len(g.idx))
+	for i, j := range g.idx {
+		records[i] = batch[j]
+	}
+	err := w.sink.insert(ctx, g.tenant, records)
+	switch {
+	case err == nil:
+		res.written = g.idx
+	case retryable(err):
+		res.unavailable = err
+	case len(g.idx) == 1:
+		res.refused = []refusal{{g.idx[0], err}}
+	default:
+		for _, j := range g.idx {
+			err := w.sink.insert(ctx, g.tenant, batch[j:j+1])
+			switch {
+			case err == nil:
+				res.written = append(res.written, j)
+			case retryable(err):
+				res.unavailable = err
+				return res
+			default:
+				res.refused = append(res.refused, refusal{j, err})
+			}
+		}
+	}
+	return res
 }
 
 // succeeded notes that the database answered.

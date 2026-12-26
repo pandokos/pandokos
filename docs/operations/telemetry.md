@@ -314,6 +314,7 @@ Signals worth an alert:
 | `pandokos_vault_organization_keys_pending` (M83) | it stays above zero: the worker cannot convert organization keys (the key service refuses it, or the policy lacks a right) |
 | `pandokos_ledger_records_total{pandokos_result="lost"}` (M12) | above zero: usage records were lost |
 | `pandokos_ledger_admission_refused_total` (M13) | above zero: the ledger buffer was full and requests were refused |
+| `pandokos_gateway_first_reads_refused_total` (M111) | rising: more first calls of keys and tenants arrive than the database serves, and the rest are refused with `503` at once ([performance guide](performance.md#7-sizing)) |
 | `pandokos_egress_blocked_total` (M16) | it grows: a provider endpoint or issuer resolves to a refused address |
 | `pandokos_vault_provider_up` (M61) | it is 0: the key service is being refused after repeated failures; calls that need an unwrap and have nothing cached get `503` (absent without a transit provider) |
 | `pandokos_vault_provider_token_ttl_seconds` (M62) | it falls and is not renewed: the token of the key service is about to expire (absent for a token that never expires) |

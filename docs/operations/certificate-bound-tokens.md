@@ -283,6 +283,10 @@ thumbprint, a name or an authority of the certificate.
 token carries `pandokos.authn.binding`, `certificate` or `none`, so you can see the share of tokens that are still
 unbound. The usage record of each request says `certificate_bound` ([usage guide](usage.md)).
 
+The check costs little: 0.17 ms at the median on a kept connection, 0.34 ms with a new connection for each call. A new
+connection costs far more than the check, so clients should keep theirs
+([performance guide](performance.md#3-what-a-call-costs)).
+
 ## 9. What is not there
 
 - **Bound virtual keys.** A key is never bound to a certificate.

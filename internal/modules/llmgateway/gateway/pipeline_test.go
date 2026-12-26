@@ -250,6 +250,27 @@ func TestRouteByProvider(t *testing.T) {
 		testutil.AssertNoCanary(t, "the response", c.dump())
 		testutil.AssertNoCanary(t, "the logs", h.logs.String())
 	})
+
+	// What cannot be read now may be read later; a stored endpoint without a usable URL does not change by waiting.
+	t.Run("only what can change asks to come back", func(t *testing.T) {
+		model := chat("fake-basic", false)
+		unread := newHarness(t, nil)
+		unread.cat.ResolveErr = errors.New("synthetic")
+		broken := newHarness(t, nil)
+		target := broken.targets["openai/fake-basic"]
+		target.BaseURL = nil
+		broken.targets["openai/fake-basic"] = target
+		for name, c := range map[string]struct {
+			h          *harness
+			retryAfter string
+		}{"the model cannot be read": {unread, "5"}, "the endpoint has no usable URL": {broken, ""}} {
+			got := c.h.sendAuthed(t, route, model)
+			assertContract(t, name, got, family.CodeUnavailable)
+			if v := got.header.Get("Retry-After"); v != c.retryAfter {
+				t.Errorf("%s: Retry-After %q, want %q", name, v, c.retryAfter)
+			}
+		}
+	})
 }
 
 // readSpy is a request body that fails the test when it is read, unless that is allowed.

@@ -224,6 +224,7 @@ var catalogue = []InstrumentSpec{
 	spec(nameGatewayStreamErrors, "C", "{stream}", "Protected streams ended by an error event after they had begun."),
 	spec(nameExportCalls, "C", "{request}", "Protected calls whose text the destination of their tenant took."),
 	spec(nameExportDropped, "C", "{request}", "Protected calls whose text was not exported and is lost, by reason.", AttrPseudonymizationExportReason),
+	spec("pandokos.gateway.first_reads.refused", "OC", "{request}", "Requests refused before they read what was not cached: more of them than the database serves."),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.

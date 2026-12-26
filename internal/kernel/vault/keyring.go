@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
@@ -157,8 +158,8 @@ func orgKEKOf(r queries.TenantOrganizationKEKRow) (orgKEK, error) {
 
 // tenantKEK reads one version of the key of the tenant's organization (the active one when version is nil) in
 // the session of the tenant. found is false when the organization has no such version.
-func tenantKEK(ctx context.Context, tx store.Tx, version *int32) (row orgKEK, found bool, err error) {
-	rows, err := queries.New(tx).TenantOrganizationKEK(ctx, version)
+func tenantKEK(ctx context.Context, q store.Statement, version *int32) (row orgKEK, found bool, err error) {
+	rows, err := queries.New(q).TenantOrganizationKEK(ctx, version)
 	if err != nil {
 		return orgKEK{}, false, err
 	}
@@ -276,6 +277,10 @@ func (k *Keyring) UnwrapDataKey(ctx context.Context, tx store.Tx, t tenant.ID, v
 	return k.openWith(ctx, row, t, version, wrapped)
 }
 
+// errOrganizationKeyNotRead marks a read of the organization key that the database could not answer: the fault
+// is not in the key material.
+var errOrganizationKeyNotRead = errors.New("vault: cannot read the organization key of a tenant")
+
 // unwrapOutsideTx is UnwrapDataKey for a caller that holds no transaction: the organization key is read in a
 // short session of the tenant, and the provider is asked after it ended. It is what the Unsealer uses.
 func (k *Keyring) unwrapOutsideTx(ctx context.Context, t tenant.ID, version int32, kekVersion string, wrapped []byte) ([]byte, error) {
@@ -291,13 +296,15 @@ func (k *Keyring) unwrapOutsideTx(ctx context.Context, t tenant.ID, version int3
 	}
 	var row orgKEK
 	var found bool
-	err = k.db.WithTenant(ctx, t, func(c context.Context, tx store.Tx) error {
+	lctx, done := lookup.Bound(ctx)
+	err = k.db.TenantStatement(lctx, t, func(c context.Context, q store.Statement) error {
 		var err error
-		row, found, err = tenantKEK(c, tx, &ov)
+		row, found, err = tenantKEK(c, q, &ov)
 		return err
 	})
+	done()
 	if err != nil {
-		return nil, fmt.Errorf("vault: cannot read the organization key of a tenant: %w", err)
+		return nil, fmt.Errorf("%w: %w", errOrganizationKeyNotRead, err)
 	}
 	if !found {
 		return nil, fmt.Errorf("%w: the organization key version does not exist", ErrKeyVersionUnknown)

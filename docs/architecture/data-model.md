@@ -485,12 +485,12 @@ in the transaction of the fact ([ADR 0070](../adr/0070-the-outbox-as-a-log-relay
 | Table | Scope | Holds |
 |---|---|---|
 | `outbox_event` | tenant | One row for each event: `seq`, `id`, `type`, `subject`, `occurred_at`, `recorded_at`, `data`. Append-only like the ledger (`append_only`: a `DELETE` only under `pandokos.retention`). No runtime role may `INSERT`, `UPDATE` or `DELETE` it; admin and worker `SELECT` it, the gateway not at all |
-| `outbox_stream` | tenant | One row for each tenant: the last `seq`. The first event of a transaction locks it (`INSERT … ON CONFLICT DO UPDATE`) until the transaction ends, so `seq` follows the order of commits and a reader that sees `n` sees everything before it. A rolled-back transaction leaves a gap |
+| `outbox_stream` | tenant | One row for each tenant: the last `seq`. The first event of a transaction locks it (`INSERT … ON CONFLICT DO UPDATE`) until the transaction ends, so `seq` follows the order of commits and a reader that sees `n` sees everything before it. A rolled-back transaction leaves no gap: its reservation rolls back with it. A consumer does not rely on that: type filters and retention leave holes, and a restore can leave a jump |
 | `event_destination` | tenant | A webhook: name, URL, types, `enabled`, the signing secret sealed under the tenant's data key and, during a rotation, the previous one with its expiry; the cursor `cursor_seq`, the failure state, the lease and the test request. At most 8 for each tenant (a trigger under an advisory lock) |
 | `outbox_dead_letter` | tenant | An event parked by a destination after its attempts: destination, `seq`, event ID, type, attempts, last outcome and status, state `dead` or `replay` |
 | `platform_outbox_event` | global, restricted | The platform's log, written only by `platform_outbox_append`; read by the admin role in platform scope |
 | `platform_outbox_stream` | global | The platform's last `seq` |
-| `event_destination_directory` | global | Which tenants have destinations (identifiers only): what the claim walks |
+| `event_destination_directory` | global | Which tenants have destinations (identifiers, and when each was last claimed): what the claim walks |
 
 `outbox_delivery`, a row for each delivery, never existed: the log is the queue and each destination has a
 **cursor** in it; a delivery that succeeds writes no row and an outage writes nothing.
@@ -504,7 +504,8 @@ that every transaction takes the two in one order; a transaction that writes a t
 must do the same (lock the chain first). Isolation lint L-23 keeps the two ledger triggers present and enabled.
 
 **Readers and rights.** The worker claims destinations with `outbox_relay_claim` (a definer function in platform
-scope that answers identifiers, `FOR UPDATE SKIP LOCKED`, a lease) and reads installation-wide counts with
+scope that answers identifiers, the destination claimed longest ago first, `FOR UPDATE SKIP LOCKED`, a lease), for its
+free slots only, and reads installation-wide counts with
 `outbox_relay_state`; retention is `tenant_outbox_retention`, executable by the worker in the tenant's session. The
 worker holds no `UPDATE` on a destination's `url`, `event_types`, `enabled` or secret, so it cannot redirect a
 tenant's events; the admin role holds no `SELECT` on the two sealed secret columns and no `UPDATE` on the delivery

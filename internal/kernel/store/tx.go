@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -179,6 +180,14 @@ func (db *DB) Platform(ctx context.Context, fn func(ctx context.Context, tx Tx) 
 // a cell pinned to an organization only that organization is served, in a cell pinned to a tenant only the
 // organization of that tenant; any other is ErrTenantNotPinned.
 func (db *DB) WithOrganization(ctx context.Context, org organization.ID, fn func(ctx context.Context, tx Tx) error) error {
+	if err := db.checkOrganization(org); err != nil {
+		return err
+	}
+	return db.inTx(ctx, []setting{{settingScope, scopeOrganization}, {settingOrganization, org.String()}}, fn)
+}
+
+// checkOrganization is what an organization transaction checks before any statement.
+func (db *DB) checkOrganization(org organization.ID) error {
 	if org.IsZero() {
 		return ErrNoOrganization
 	}
@@ -189,7 +198,7 @@ func (db *DB) WithOrganization(ctx context.Context, org organization.ID, fn func
 		db.refuse()
 		return ErrTenantNotPinned
 	}
-	return db.inTx(ctx, []setting{{settingScope, scopeOrganization}, {settingOrganization, org.String()}}, fn)
+	return nil
 }
 
 // BindOrganizationTenant sets the tenant of t, a transaction in the organization scope, after the database
@@ -228,6 +237,17 @@ func BindOrganizationTenant(ctx context.Context, t Tx, id tenant.ID) error {
 	return nil
 }
 
+// WithoutJIT turns the just-in-time compilation of PostgreSQL off until t ends. The statements that sum the ledger or its
+// rollup call it first: they reach many partitions with many expressions, and compiling those takes much longer than
+// it saves. It is a setting of the transaction because a pooler in transaction mode shares the server connections and
+// refuses startup parameters it does not know. It is a round trip of its own: the reads of every call do without it.
+func WithoutJIT(ctx context.Context, t Tx) error {
+	if _, err := t.Exec(ctx, "SET LOCAL jit = off"); err != nil {
+		return fmt.Errorf("store: turn the just-in-time compilation off: %w", err)
+	}
+	return nil
+}
+
 func (db *DB) inTx(ctx context.Context, settings []setting, fn func(ctx context.Context, tx Tx) error) (err error) {
 	return db.run(ctx, settings, func(ctx context.Context, t pgx.Tx) error {
 		return fn(ctx, tx{t: t, db: db})
@@ -235,6 +255,9 @@ func (db *DB) inTx(ctx context.Context, settings []setting, fn func(ctx context.
 }
 
 func (db *DB) run(ctx context.Context, settings []setting, fn func(ctx context.Context, t pgx.Tx) error) (err error) {
+	if err := lookup.Take(ctx); err != nil { // a call of the request path reads in its turn
+		return fmt.Errorf("store: begin: %w", err)
+	}
 	t, err := db.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return fmt.Errorf("store: begin: %w", err)

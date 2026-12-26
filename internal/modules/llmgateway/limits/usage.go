@@ -111,6 +111,9 @@ func (l *dbLedger) Usage(ctx context.Context, t tenant.ID, from, liveFrom, to ti
 	defer cancel()
 	var out []UsageGroup
 	err := l.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
+		if err := store.WithoutJIT(ctx, tx); err != nil {
+			return err
+		}
 		rows, err := queries.New(tx).AggregateUsageForLimits(ctx, queries.AggregateUsageForLimitsParams{
 			LiveFrom: liveFrom, FromTime: from, ToTime: to})
 		if err != nil {

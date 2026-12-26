@@ -268,7 +268,7 @@ jobs:
 
   sentinel:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -283,6 +283,16 @@ jobs:
           cat local/testdb/env >> "$GITHUB_ENV"
       - name: Discovery and failover of the counter store
         run: make test-sentinel
+      - name: Start Valkey
+        run: |
+          sh test/valkey/up.sh
+          echo "::add-mask::$(cat local/testvalkey/password)"
+          echo "::add-mask::$(cat local/testvalkey/admin_password)"
+          cat local/testvalkey/env >> "$GITHUB_ENV"
+      - name: Load harness (counts only, no time)
+        run: make load-smoke
+      - name: Each dependency fails under the built binary
+        run: make test-failures
       - name: Sentinel project logs
         if: failure()
         run: |
@@ -292,6 +302,9 @@ jobs:
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
+      - name: Valkey logs
+        if: failure()
+        run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
 
   idp:
     runs-on: ubuntu-24.04

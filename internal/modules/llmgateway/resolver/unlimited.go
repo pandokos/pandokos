@@ -151,9 +151,9 @@ func (a *UnlimitedAuditor) write(e unlimitedEntry) {
 	ctx, cancel := context.WithTimeout(context.Background(), unlimitedTimeout)
 	defer cancel()
 	var recorded bool
-	err = a.db.WithTenant(ctx, e.tenant, func(ctx context.Context, tx store.Tx) error {
+	err = a.db.TenantStatement(ctx, e.tenant, func(ctx context.Context, q store.Statement) error {
 		var err error
-		recorded, err = queries.New(tx).RecordUnlimitedTraffic(ctx, queries.RecordUnlimitedTrafficParams{
+		recorded, err = queries.New(q).RecordUnlimitedTraffic(ctx, queries.RecordUnlimitedTrafficParams{
 			Day: store.Date(day), TimeZone: e.zone, Provider: e.provider, Model: e.model, RequestID: e.requestID,
 		})
 		return err

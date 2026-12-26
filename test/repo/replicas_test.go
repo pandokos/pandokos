@@ -904,8 +904,8 @@ func registrations(t *testing.T) (regs []registration, stray []string) {
 	fset := token.NewFileSet()
 	for _, f := range files {
 		base := filepath.Base(f)
-		if strings.HasSuffix(base, "_test.go") {
-			continue
+		if strings.HasSuffix(base, "_test.go") || onlyWithTag(t, f, "profile") {
+			continue // the profile build is not the released product
 		}
 		file, err := parser.ParseFile(fset, f, nil, 0)
 		if err != nil {
@@ -1116,8 +1116,8 @@ func TestValkeyTestInfra(t *testing.T) {
 			t.Fatal("ci.yml has no job sentinel")
 		}
 		sentinel := jobBlock(t, "ci.yml", ci, "sentinel")
-		if strings.Contains(sentinel, "continue-on-error") || !strings.Contains(sentinel, "make test-sentinel") || !strings.Contains(sentinel, "timeout-minutes: 15") {
-			t.Errorf("the job sentinel must run make test-sentinel for at most 15 minutes, without continue-on-error:\n%s", sentinel)
+		if strings.Contains(sentinel, "continue-on-error") || !strings.Contains(sentinel, "make test-sentinel") || !strings.Contains(sentinel, "timeout-minutes: 22") {
+			t.Errorf("the job sentinel must run make test-sentinel for at most 22 minutes, without continue-on-error:\n%s", sentinel)
 		}
 		if image := jobBlock(t, "ci.yml", ci, "image"); !strings.Contains(image, "TestReplicas") {
 			t.Error("the job image does not run the replicas Compose cases (TestReplicas)")

@@ -56,7 +56,7 @@ func TestUpgradeWithRules(t *testing.T) {
 
 	// The upgrade: stop, migrate, start.
 	out := migrateThroughPreviousRelease(t, d)
-	if !strings.Contains(out, "applied 0011_limit_integrity") || !strings.Contains(out, "applied 0012_tenant_price_lists") || !strings.Contains(out, "applied 0017_events") || !strings.Contains(out, "schema is at version 46") {
+	if !strings.Contains(out, "applied 0011_limit_integrity") || !strings.Contains(out, "applied 0012_tenant_price_lists") || !strings.Contains(out, "applied 0017_events") || !strings.Contains(out, "schema is at version 47") {
 		t.Fatalf("migrate: %s", out)
 	}
 	var kept int

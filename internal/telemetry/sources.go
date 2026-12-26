@@ -163,6 +163,14 @@ func registerSources(k *maker, o MetricsOptions) {
 		}, replays)
 	}
 
+	if s.FirstReads != nil {
+		refused := k.int64ObservableCounter("pandokos.gateway.first_reads.refused")
+		register(func(_ context.Context, ob metric.Observer) error {
+			ob.ObserveInt64(refused, s.FirstReads())
+			return nil
+		}, refused)
+	}
+
 	if s.Admin != nil {
 		grants := k.int64ObservableCounter("pandokos.authz.grants_refused")
 		opened := k.int64ObservableCounter("pandokos.support_actions.opened")

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
@@ -104,9 +105,9 @@ type dbKeys struct{ db *store.DB }
 
 func (s dbKeys) DataKey(ctx context.Context, id tenant.ID, version int32) (DataKeyRow, error) {
 	var row queries.GetDataKeyRow
-	err := s.db.WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) error {
+	err := s.db.TenantStatement(ctx, id, func(ctx context.Context, q store.Statement) error {
 		var err error
-		row, err = queries.New(tx).GetDataKey(ctx, version)
+		row, err = queries.New(q).GetDataKey(ctx, version)
 		return err
 	})
 	if err != nil {
@@ -195,7 +196,9 @@ func (u *Unsealer) dataKey(ctx context.Context, tid tenant.ID, version int32, ep
 	u.fmu.Lock()
 	f := u.dekFlights[key]
 	if f == nil {
-		fctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		// The load has a bound of its own on its reads of the database, never the one of the caller that starts it.
+		// It holds for every user of the Unsealer, the administration included, whose other reads have none.
+		fctx, cancel := context.WithCancel(lookup.Start(lookup.WithoutPlace(context.WithoutCancel(ctx))))
 		f = &dekFlight{done: make(chan struct{}), cancel: cancel}
 		u.dekFlights[key] = f
 		u.loads.Add(1)
@@ -248,7 +251,9 @@ func (u *Unsealer) loadDataKey(ctx context.Context, tid tenant.ID, version int32
 }
 
 func (u *Unsealer) readDataKey(ctx context.Context, tid tenant.ID, version int32, epoch uint64, start time.Time) (dk *DataKey, kek, cause string, err error) {
-	row, err := u.src.DataKey(ctx, tid, version)
+	lctx, done := lookup.Bound(ctx)
+	row, err := u.src.DataKey(lctx, tid, version)
+	done()
 	switch {
 	case errors.Is(err, store.ErrNoRows):
 		return nil, "", "data_key_missing", fmt.Errorf("%w: the data key of the tenant is missing", ErrUndecryptable)
@@ -257,6 +262,8 @@ func (u *Unsealer) readDataKey(ctx context.Context, tid tenant.ID, version int32
 	}
 	raw, err := u.kr.unwrapOutsideTx(ctx, tid, row.Version, row.KEKVersion, row.Wrapped)
 	switch {
+	case errors.Is(err, errOrganizationKeyNotRead): // the database, as for the row of the data key
+		return nil, "", "", fmt.Errorf("%w: %w", ErrUnavailable, err)
 	case errors.Is(err, ErrUnwrap):
 		return nil, row.KEKVersion, "data_key_unwrap", fmt.Errorf("%w: the data key does not unwrap", ErrUndecryptable)
 	case errors.Is(err, ErrProviderUnavailable): // a key service out of reach or refusing

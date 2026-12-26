@@ -219,6 +219,30 @@ func (f folded) ends(i int) bool {
 	return i+1 == len(f.s) || f.to[i] != f.to[i+1]
 }
 
+// foldCharacter writes one character, with its accents, in a folding.
+func foldCharacter(how folding, part string) string {
+	switch how {
+	case composed:
+		return canon.NFC(part)
+	case nameWord:
+		return canon.Plain(part)
+	case lowered, addressText:
+		return canon.Lower(part)
+	}
+	return part
+}
+
+// foldedASCII is what foldCharacter gives for each ASCII character: most of a text is read from here, without the
+// tables of Unicode. Which way a character is read depends on the character only, never on what is looked for.
+var foldedASCII = func() (t [foldings][utf8.RuneSelf]string) {
+	for how := range foldings {
+		for c := range rune(utf8.RuneSelf) {
+			t[how][c] = foldCharacter(how, string(c))
+		}
+	}
+	return t
+}()
+
 // fold writes text in a folding, one character with its accents at a time.
 func fold(how folding, text string) folded {
 	if how == asWritten {
@@ -233,14 +257,11 @@ func fold(how folding, text string) folded {
 				n = len(text) - i
 			}
 		}
-		part := text[i : i+n]
-		switch how {
-		case composed:
-			part = canon.NFC(part)
-		case nameWord:
-			part = canon.Plain(part)
-		case lowered, addressText:
-			part = canon.Lower(part)
+		var part string
+		if n == 1 && text[i] < utf8.RuneSelf {
+			part = foldedASCII[how][text[i]]
+		} else {
+			part = foldCharacter(how, text[i:i+n])
 		}
 		for _, r := range part {
 			switch {

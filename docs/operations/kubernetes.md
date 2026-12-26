@@ -177,9 +177,11 @@ Set `replicas` per component (`gateway.replicas`, `admin.replicas`, `worker.repl
 component takes `resources`, `nodeSelector`, `tolerations`, `affinity`, `topologySpreadConstraints`, extra volumes and
 labels. A PodDisruptionBudget (`maxUnavailable: 1`) exists for a component with more than one replica.
 
-**Two or more workers.** They share the work: every worker folds and rebases every tenant of an index that the
+**Two or more workers.** They share the work of the counters: every worker folds and rebases every tenant of an index that the
 counter store keeps, under a lease per tenant, and serves the gateways' load requests, at most four at a time. Run one
-worker to start; a second adds availability, not a different result. The gauge `pandokos_limits_workers` (reported by
+worker to start; a second adds availability, not a different result. Each worker also passes over **every** tenant once a
+minute for the usage rollup and over every organization for its job, so more than two only load the database
+([performance guide](performance.md#7-sizing)). The gauge `pandokos_limits_workers` (reported by
 every process that uses the counter store) is the number of live workers a process sees: alert on it at 0, because
 then a request that needs its period counters loaded cannot be served ([section 10](#10-when-a-role-is-not-running)).
 A gateway under `limits.on_store_failure: refuse` is not ready at its start until it has seen a worker, so start the
@@ -209,6 +211,11 @@ chart installs no metrics server: the cluster needs the metrics API, and a CPU t
 single` (that process also runs the worker, which does not scale this way), for a `minReplicas` below 1 or above
 `maxReplicas`, and for a target without its request. Only the gateway scales: the administration process and the worker
 keep their replicas ([scaling a cell](cells.md#8-scaling-a-cell)).
+
+**Behind a pooler, count the pods.** Each gateway pod can use 10 connections of the gateway user, each admin pod 10 of the
+admin user and each worker pod 5 of the worker user (`database.<role>.max_connections`). With an autoscaler, count
+`maxReplicas`, and one pod more during a roll-out. A pooler that is too small shows as `503 unavailable`
+([database guide](database.md#how-large-the-pooler-must-be)).
 
 **The administration process is not a member of the counter store**: it holds no connection to it, no credential for
 it and no place in the registry ([replicas guide](replicas.md#11-roles)).

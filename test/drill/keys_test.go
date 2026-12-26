@@ -3,10 +3,14 @@
 package drill
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+// advancedBy is what the script for the event sequences adds when no number is given.
+const advancedBy = 1_000_000_000
 
 // recoverAndServe is steps 6.3 and 6.4 for the tenants the loss touched: the recovery script for the
 // version, a new key, every touched tenant's credentials revoked with the script's reason; each tenant
@@ -155,8 +159,18 @@ func TestKeyCasesService(t *testing.T) {
 	t.Run("S2: the old version still in range", func(t *testing.T) {
 		t.Parallel()
 		w, b1, _ := setup(t)
-		r := w.Restore(RestoreSpec{Backup: b1, Keys: S2})
+		// The script for the event sequences runs before serve (step 5.f).
+		r := w.Restore(RestoreSpec{Backup: b1, Keys: S2, Sequences: true})
+		// A system that pulls kept, outside the database, the newest number it read before the disaster.
+		cursor := w.Out.EventHead(TenantA)
+		if restored := r.EventHead(TenantA) - advancedBy; restored >= cursor {
+			t.Fatalf("the restored log is at %d and the cursor at %d: the case has nothing to show", restored, cursor)
+		}
 		w.Step(Step62s, func() { assertRestored(t, r, b1, "activated", worldTenants...) })
+		id := r.EmitEvent(TenantA)
+		if _, ids, seqs, _ := r.events(TenantA, cursor); !slices.Contains(ids, id) || slices.Min(seqs) <= advancedBy {
+			t.Errorf("event export after the cursor %d gives the sequences %v: the new event is missing, or its number was issued before", cursor, seqs)
+		}
 		w.Finish("S2")
 	})
 

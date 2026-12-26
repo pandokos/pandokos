@@ -170,6 +170,31 @@ administration pools 30 each. Size `max_connections` of PostgreSQL (or of the po
 three pools, plus what `migrate` and the command line use ([replicas guide](replicas.md)). The reads of the ledger
 for period counters use the worker pool of whichever instance loads the tenant.
 
+**A burst of callers of whom nothing is cached** is bounded by the gateway pool. The first call of a
+tenant reads its key, its access, its limits, its policy and its credential: about 22 round trips to
+the database, one after the other. A connection is held for each of them. So an instance can take
+
+```
+cold calls a second = free connections / (22 x round trip to the database)
+```
+
+where the free connections are `database.gateway.max_connections` less those that write the ledger
+(up to four, and no more than half of the pool). It is an upper limit: the time that the database works on each statement comes on
+top. With the default of 10, six are free: with a round trip of 2 ms that is 6 / (22 x 0.002), about
+136 cold calls a second. Such calls read in their turn, as many at once as the pool has connections,
+and the oldest first. Calls above that rate wait for their turn; one that would wait for more than
+about 2.5 seconds gets a `503` at once, before it reads anything, and can be tried again
+(`pandokos.gateway.first_reads.refused` counts them). So above the rate that the database serves, the
+calls that succeed stay near that rate ([performance guide](performance.md#5-many-tenants-first-calls-and-the-distance-of-the-database)).
+A call whose reads take more than 5 seconds, the wait included, also gets a `503`: each try leaves
+something in the cache. A call of a caller already in the cache does not read the database before it is
+forwarded, and waits for no turn. Calls that need the same thing at the same moment, such as the first calls of one key after
+a start, share one read of it, so a burst counts by the callers in it and not by their calls.
+
+To take a larger burst, raise `database.gateway.max_connections`, with the room for it in PostgreSQL
+or in the pooler (whose own pool is then the limit), or put the database nearer: the limit moves in
+proportion to both.
+
 TLS towards the database is on by default and verified: the certificate chain and the host name
 (`verify-full`). `database.tls.ca_file` names the authorities to trust, else the system roots are
 used. There is no mode that encrypts without verifying. `disable` is for a database on the same
@@ -268,6 +293,7 @@ without a transaction-mode pooler such as PgBouncer. There is no configuration s
 |---|---|
 | Tenant and scope settings | Set inside the transaction and gone at commit or rollback; never at session level |
 | Prepared statements | None: parameters travel in the extended protocol with the unnamed statement, in one round trip |
+| A transaction of one statement | The gateway sends the setting of the tenant and the statement in one write that ends with one `Sync` message, with no `BEGIN` and no `COMMIT`. PostgreSQL runs them as one transaction and commits it at the `Sync`; when the setting fails, it skips the statement |
 | Role switching and lock timeout in `migrate` | `SET LOCAL`, inside the migration's transaction |
 | Advisory locks | Transaction-level only |
 | `search_path` | Not used: every name is schema-qualified |
@@ -283,6 +309,30 @@ What you must provide when a pooler is in front of PostgreSQL:
 2. **Each of the three users authenticates as itself.** A shared server user would collapse the
    roles. With PgBouncer, `auth_query` (or a user list) with `auth_type = scram-sha-256` does it.
 3. **TLS** between Pandokos and the pooler follows `database.tls.*`.
+4. **A pooler that keeps one server connection until the `Sync`** of a group of messages, and closes
+   it when the client goes away in the middle. PgBouncer does. It is the only pooler that the tests
+   run, in transaction mode; the isolation of tenants behind another one is not tested.
+
+<a id="how-large-the-pooler-must-be"></a>
+**How large the pooler must be.** A pooler in transaction mode keeps a set of server connections for each database and
+user. Each process opens the pools of the roles it runs, so for each user the pooler needs:
+
+| User | Server connections it can use at once | With the defaults |
+|---|---|---|
+| gateway | processes with the gateway role × `database.gateway.max_connections` | 10 for each |
+| admin | processes with the admin role × `database.admin.max_connections` | 10 for each |
+| worker | processes with the worker role × `database.worker.max_connections` | 5 for each |
+
+Three identical instances with every role need 30, 30 and 15. With PgBouncer, `default_pool_size` (20 if it is not
+set) is the limit for one user of one database, so it must be at least the largest of the three; `max_client_conn` must
+be at least the sum of them all. `max_connections` of PostgreSQL must be above the sum of what the pooler can open. Outside the
+pooler each process with the gateway role keeps one connection to `database.direct_address` for notifications, and opens
+a second one for a moment to test it. The commands of the CLI that work on the database use up to two connections of
+the admin user; `migrate` connects as the owner.
+
+A pooler can have fewer when the pools are never all in use: a call holds a connection only while a statement runs. But
+**one that is too small shows as `503 unavailable`**: calls wait for a server connection, and are refused after 5
+seconds. The database itself then looks idle. In PgBouncer, `SHOW POOLS` has clients in `cl_waiting` and a growing `maxwait`.
 
 A minimal PgBouncer excerpt:
 
@@ -292,6 +342,8 @@ pandokos = host=db.internal port=5432 dbname=pandokos
 
 [pgbouncer]
 pool_mode = transaction
+default_pool_size = 30   ; three instances with a gateway pool of 10
+max_client_conn = 200
 auth_type = scram-sha-256
 auth_user = pgbouncer_auth
 auth_query = SELECT usename, passwd FROM pg_catalog.pg_shadow WHERE usename = $1
@@ -1255,3 +1307,14 @@ conversion when it never ran. It refuses nothing. Both migrations re-create the 
 
 **Failures.** A failure of `0045` leaves the schema at 44. A failure of `0046` leaves it at 45, where no binary starts:
 run `migrate` again. There is no down migration; to go back, restore a backup taken before.
+
+## 38. Migration 0047: the claim of the event relay in turn
+
+v1.0.0 also adds `0047_relay_claim_in_turn` (kernel), and its schema ends at 47. The file declares `compatible-from 46`, so by
+itself it rolls. An upgrade from v0.7 applies it in the same `migrate` as `0045` and `0046`, which do not.
+
+It adds the column `claimed_at` to `event_destination_directory`: when the destination was last claimed, null for one that never was.
+Only the claim writes it. It replaces the function `outbox_relay_claim`, with the same signature and the same rights: the
+destination claimed longest ago comes first, over all the tenants, so one that always has work behind a slow receiver does not
+come back before those that wait ([events guide](events.md#3-delivery-retries-dead-letters-replay-and-rewind)). No runtime role gets a new right,
+and no row is converted. A failure leaves the schema at 46: run `migrate` again.

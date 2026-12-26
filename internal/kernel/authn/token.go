@@ -20,6 +20,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/jwks"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 )
 
@@ -288,6 +289,7 @@ func verifyJWT(ctx context.Context, keys KeySource, now time.Time, presented, al
 	if err != nil || len(jws.Signatures) != 1 || jws.Signatures[0].Header.Algorithm != alg {
 		return nil, fail(ReasonMalformed)
 	}
+	lookup.Pause(ctx) // the keys come from the issuer: a slow one keeps no place among the calls that read the database
 	pub, err := keys.Key(ctx, jwks.Source{Issuer: c.Issuer, JWKSURI: c.JWKSURI}, kid, alg)
 	switch {
 	case errors.Is(err, jwks.ErrKeyNotFound):

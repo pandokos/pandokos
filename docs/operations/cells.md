@@ -220,7 +220,7 @@ disruption budget counts `minReplicas`. Details are in the [Kubernetes guide](ku
 |---|---|---|
 | PostgreSQL | connections near the pooler's limit, the write latency of the ledger, replication lag | a bigger instance, a pooler in front ([database guide](database.md)), partitions of the ledger already by month; beyond that, another cell |
 | The counter store | its latency in `pandokos.limits.store` instruments, the store `degraded` ratio | a bigger instance, or a Sentinel or cluster setup ([replicas guide](replicas.md)); a store of its own for each cell |
-| One worker | background work waiting on a reschedule | nothing to scale: **one worker runs the jobs, with a standby** that takes over; more worker pods are for availability, not for speed |
+| One worker | background work waiting on a reschedule | nothing to scale: **one worker runs the jobs, with a standby** that takes over; more worker pods are for availability, not for speed, and each passes over every tenant each minute ([performance guide](performance.md#7-sizing)) |
 
 **When to add a cell, and when to move an organization to a silo.** Add a pool cell when the pool's database or counter
 store reaches its limit and no organization stands out: new organizations are created in the new cell and the old one

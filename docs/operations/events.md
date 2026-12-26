@@ -85,7 +85,11 @@ creates one only with `--secrets-out`, [declarative guide](declarative.md)) and 
 The relay of the worker role works destination by destination, not event by event. A destination is **claimed**
 with a lease (the longer of 60 s and six delivery timeouts), so that one worker holds it at a time even when
 several workers run; its events after the cursor are read, sent with up to four requests at a time, and the cursor
-is moved past what was settled. A delivery succeeds on a `2xx` answer. Every other outcome fails:
+is moved past what was settled. A worker delivers to `events.relay.workers` destinations at once, each in a slot of
+its own: it claims a destination when a slot is free, the one that was claimed longest ago first over all the tenants,
+and a slow receiver occupies its own slot only. A round starts requests for 10 seconds and then ends, so with the
+requests in flight it keeps the slot for 10 seconds and one delivery timeout (a test request adds one); what it did
+not send stays for the next claim, in order. A delivery succeeds on a `2xx` answer. Every other outcome fails:
 
 | Outcome (`pandokos.delivery.outcome`) | When |
 |---|---|
@@ -232,7 +236,7 @@ All keys are read by `serve` only; see the [configuration reference](configurati
 |---|---|---|
 | `events.source` | `urn:pandokos` | The `source` of every event: one value for the installation |
 | `events.retention` | `168h` | How long events are kept, and how far back a destination can be rewound |
-| `events.relay.interval` | `1s` | Time between two passes of the relay; a pass repeats at once while a batch was full |
+| `events.relay.interval` | `1s` | Time between two claims of the relay when nothing is due; while there is more to send it claims as soon as a slot is free |
 | `events.relay.workers` | `4` | Destinations this process delivers to at once |
 | `events.relay.batch_size` | `100` | Events read for one destination in one round |
 | `events.delivery.timeout` | `10s` | Time allowed to one request |
@@ -251,7 +255,7 @@ The seven instruments of [metrics](../reference/metrics.md) carry no tenant, des
 | `pandokos.events.lag` | above your tolerance (minutes) for a sustained time | An enabled destination has not settled the oldest event: a receiver is down or slower than the traffic. The age of the oldest unsettled event, 0 when none |
 | `pandokos.events.dead_letters` | any increase | Events were parked: a receiver refused them ten times |
 | `pandokos.events.expired` | any increase | Events were removed before an enabled destination received them: raise `events.retention`, fix the receiver, or pull |
-| `pandokos.events.relay.passes` with `pandokos.result=failed` | a run of failures | The database, or the key file or key service, is unavailable to the worker |
+| `pandokos.events.relay.passes` with `pandokos.result=failed` | a run of failures | The database, or the key file or key service, is unavailable to the worker. A pass is one claim and the rounds it started, counted when the last of them ends; passes overlap, and under load there are more of them, each with fewer rounds |
 | `pandokos.events.destinations` with `pandokos.destination.state=failing` | not zero for long | Receivers that fail |
 
 `pandokos.events.deliveries` by outcome and `pandokos.events.delivery.duration` show what failures are made of.
@@ -277,17 +281,26 @@ the ledger writer on a development machine, the median of the runs.
 
 The test fails above three times the cost without the trigger. `make bench` runs `BenchmarkLedgerBatchOutbox`
 (it needs `make db-up`); the figures depend on the machine, so run it on yours before relying on them. The lock is
-held for the one statement of the batch and is per tenant: measuring it under concurrent writers of one tenant and
-a log of ten million events is sprint 10.1.
+held for the one statement of the batch and is per tenant. Writers of one tenant take turns on it: in batches of 500
+records one writer stored 5,200 a second, four 10,200 and eight 10,600; with a destination 4,900, 8,000 and 8,500
+([performance guide](performance.md#6-large-data), experiment `one-tenant-writers`). The retention of a log of one million
+events removed half of it in 3.1 s; a log of ten million was not measured.
 
 ## 12. Limits of this version
 
 - No platform webhook, no destination kind other than a webhook, no batching of events in one request, no
   automatic disabling of a failing destination.
+- Slow receivers share the slots with the others: with as many of them as `events.relay.workers`, over all the workers,
+  every destination waits for its turn, a round of up to 10 seconds and one delivery timeout for each slow one before
+  it, divided by the slots. Raise `events.relay.workers` or run more workers when `pandokos.events.lag` grows.
+- A claim gives the destination claimed longest ago first, and passes over those that have nothing to receive until it
+  has found enough. It reads the destinations of one tenant after the other, so when few have events its cost grows with the
+  number of tenants that have a destination: with none to deliver to among 10,000 destinations it took 0.62 s of the CPU of
+  the database when each was of another tenant, and 0.10 s when they were of 1,250 tenants
+  ([performance guide](performance.md#6-large-data)). While nothing is due each worker makes one claim in each
+  `events.relay.interval` (1 s by default): with thousands of such tenants raise it, up to 1 minute, which
+  a new event may then wait, and run no more workers than you need.
 - A destination's signing secret is in no document: `apply` writes it once to a file with `--secrets-out`.
-- The next claim of the relay waits for the slowest round of a pass: a receiver that answers slowly, though it
-  succeeds, holds back the destinations of other tenants until its round ends (a round's own time is bounded:
-  no request starts after half the lease, counted from the start of that round). Sprint 10.1 measures it.
 
 ## The webhook of an organization
 
@@ -324,6 +337,8 @@ pandokos organization events export --organization acme-corp --after 0 --limit 5
   **skipped**: delivery moves on to the next one, the webhook's `skipped_events` and `last_skipped_seq` grow, the worker logs
   `organization event skipped` and M82 (`pandokos_organization_events_total{outcome="skipped"}`) counts it. **A skipped event is not
   delivered again.** There are no dead letters, no replay, no rewind, no test request and no filter by type.
+- **A slow webhook** occupies its own slot only, as a tenant's destination does (section 3): the same number of slots, apart from
+  theirs, one request at a time, and requests for 10 seconds in a round.
 - **Recovery is the export.** `organization events export --after <last_skipped_seq - 1>` (or `GET …/events/export?after=N`) returns
   the events the log still holds with a greater sequence, oldest first, one CloudEvents document per line (at most 1000 per call;
   ask again with the `sequence` of the last line). A receiver that was down for longer than `events.retention` has lost what the
@@ -340,11 +355,14 @@ pandokos organization events export --organization acme-corp --after 0 --limit 5
 ## After a restore, and after a lost key
 
 A restore ([backup and restore guide](backup-and-restore.md), step 5.f) takes a tenant's log back to the backup:
-the events recorded after it are gone, and new events take sequence numbers that were already issued, with new
-identifiers. A destination's cursor is the backup's, so the events between the cursor and the backup are
-delivered again with identifiers the receiver has already seen: keep each identifier once, as the example
-receiver does. A system that pulls with `event export --after N` and kept a cursor past the restored head is
-answered `200` with no events; reset its cursor to the restored head.
+the events recorded after it are gone. Before `serve` starts, run `deploy/postgres/advance-event-sequences.sql`:
+it adds a large number to the last sequence of every stream, so that new events have numbers that were never
+issued. A system that pulls with `event export --after N` and kept a cursor past the restored head then sees a
+jump in the numbers and the new events. A destination's cursor is the backup's and is not moved, so the events
+between the cursor and the backup are delivered again with identifiers the receiver has already seen: keep each
+identifier once, as the example receiver does. Without the script new events take sequence numbers that were
+already issued, with new identifiers, and such a puller is answered `200` with no events: reset its cursor to the
+restored head.
 
 When the key-encryption key is lost, the signing secrets sealed under it cannot be opened. The recovery script
 (`deploy/postgres/recover-lost-kek.sql`) **disables** such a destination, keeping its URL, types and cursor, and
