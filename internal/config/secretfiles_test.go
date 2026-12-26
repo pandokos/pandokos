@@ -86,6 +86,12 @@ func secretFileCases() []secretFileCase {
 			return with(t, validSource(t), "telemetry.otlp.headers_file",
 				testutil.WriteSecret(t, "headers", "X-Scope: one"))
 		}},
+		{"auth.oidc.client_secret_file", func(t *testing.T) (Source, string) {
+			src := validSource(t)
+			src.Environ = append(src.Environ, "PANDOKOS_AUTH_OIDC_ENABLED=true", "PANDOKOS_AUTH_OIDC_ISSUER=https://idp.example.test",
+				"PANDOKOS_AUTH_OIDC_CLIENT_ID=pandokos", "PANDOKOS_AUTH_PUBLIC_ORIGIN=https://console.example.test")
+			return with(t, src, "auth.oidc.client_secret_file", testutil.WriteSecret(t, "idp_client", randomSecret(t)))
+		}},
 		{"pseudonymization.recognizer.tls.client_key_file", func(t *testing.T) (Source, string) {
 			ca, cert, private := testcert.Files(t, []string{"recognizer.example"}, nil)
 			src := recognizerSource(t, map[string]string{
@@ -210,6 +216,27 @@ func TestStrictSecretFilesLeavesCertificates(t *testing.T) {
 	mustLoad(t, strict(src))
 }
 
+// Every key that names a file is either one that the strict check covers or a certificate or an authority file.
+func TestEveryFileKeyIsClassified(t *testing.T) {
+	public := []string{
+		"database.tls.ca_file", "limits.store.valkey.tls.ca_file", "upstream.tls.ca_file", "vault.kek.transit.tls.ca_file",
+		"pseudonymization.recognizer.tls.ca_file", "pseudonymization.recognizer.tls.client_cert_file",
+		"listeners.inference.tls.cert_file", "listeners.admin.tls.cert_file",
+	}
+	var covered []string
+	for _, c := range secretFileCases() {
+		covered = append(covered, c.key)
+	}
+	for _, k := range Keys() {
+		if !strings.HasSuffix(k.Name, "_file") && !strings.HasSuffix(k.Name, "_files") || k.Name == "security.strict_secret_files" {
+			continue
+		}
+		if slices.Contains(covered, k.Name) == slices.Contains(public, k.Name) {
+			t.Errorf("%s: a key that names a file is either a secret file that is checked or a public one, not both and not neither", k.Name)
+		}
+	}
+}
+
 func TestHSTSMaxAge(t *testing.T) {
 	const key = "listeners.admin.tls.hsts_max_age"
 	const env = "PANDOKOS_LISTENERS_ADMIN_TLS_HSTS_MAX_AGE"
@@ -222,7 +249,7 @@ func TestHSTSMaxAge(t *testing.T) {
 		src.Environ = append(src.Environ, env+"="+v)
 		mustLoad(t, src)
 	}
-	for _, v := range []string{"-1s", "17520h1s"} {
+	for _, v := range []string{"-1s", "17520h1s", "500ms", "1s500ms", "1ns"} {
 		src := validSource(t)
 		src.Environ = append(src.Environ, env+"="+v)
 		if _, _, err := Load(src); !hasProblem(err, key) {

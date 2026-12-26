@@ -297,7 +297,9 @@ the command does not start. Group access is allowed.
 `…approle.role_id_file`, `…approle.secret_id_file`, `database.{gateway,admin,worker,owner}.password_file`,
 `limits.store.valkey.password_file`, `limits.store.valkey.sentinel.password_file`,
 `listeners.{inference,admin}.tls.key_file`, `listeners.health.metrics_token_file`,
-`telemetry.otlp.headers_file`, the recognizer's client key. Certificates and authority files are not secrets.
+`telemetry.otlp.headers_file`, `auth.oidc.client_secret_file`, the recognizer's client key. Certificates and
+authority files are not secrets. The files that a command of the CLI is given (`--key-file`, `--secret-file`,
+`--client-secret-file`, `--password-file`) are not settings of the server and are not checked.
 
 - The mode is read with `Stat` **of the descriptor the content is read from**, not of the path, so the file that
   was checked is the file that was read.

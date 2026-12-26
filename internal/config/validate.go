@@ -450,8 +450,11 @@ func validateAdmin(c *Config) []Problem {
 	if a.Address == c.Listeners.Inference.Address && port != "0" {
 		ps = append(ps, Problem{"listeners.admin.address", "must differ from listeners.inference.address"})
 	}
-	if d := time.Duration(a.TLS.HSTSMaxAge); d < 0 || d > 17520*time.Hour {
+	switch d := time.Duration(a.TLS.HSTSMaxAge); {
+	case d < 0 || d > 17520*time.Hour:
 		ps = append(ps, Problem{"listeners.admin.tls.hsts_max_age", "must be between 0s and 17520h"})
+	case d%time.Second != 0:
+		ps = append(ps, Problem{"listeners.admin.tls.hsts_max_age", "must be a whole number of seconds"})
 	}
 	tlsOn := a.TLS.CertFile != "" && a.TLS.KeyFile != ""
 	if !isLoopback(host) && !tlsOn && !a.AllowPlaintext {

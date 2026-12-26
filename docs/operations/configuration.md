@@ -332,7 +332,7 @@ for a Kubernetes Secret, defaultMode 0440)`. The files checked are those of the 
 `vault.kek.transit.auth.approle.role_id_file`, `vault.kek.transit.auth.approle.secret_id_file`,
 `database.{gateway,admin,worker,owner}.password_file`, `limits.store.valkey.password_file`,
 `limits.store.valkey.sentinel.password_file`, `listeners.{inference,admin}.tls.key_file`,
-`listeners.health.metrics_token_file`, `telemetry.otlp.headers_file` and
+`listeners.health.metrics_token_file`, `auth.oidc.client_secret_file`, `telemetry.otlp.headers_file` and
 `pseudonymization.recognizer.tls.client_key_file`. Certificates and authority files are not secrets. Only the
 files that the command reads are checked. The check is off by default because the Compose installation and Docker
 Swarm mount secrets `0444`; the Helm chart turns it on. To turn it off, set the key to `false` in a configuration
@@ -373,7 +373,7 @@ All problems are reported together, not only the first. Each is attached to a ke
 | `upstream.proxy.url` | when set (`serve` only): scheme `http` or `https`, a host, no user information, no query, no fragment, path empty or `/` |
 | `listeners.admin.address` | as the inference address; differs from `listeners.inference.address` unless the port is 0; a host that is not loopback needs TLS or `listeners.admin.allow_plaintext` |
 | `listeners.admin.max_header_bytes` | 4096 to 1048576 |
-| `listeners.admin.tls.hsts_max_age` | `0s` to `17520h`; zero is allowed here |
+| `listeners.admin.tls.hsts_max_age` | `0s` to `17520h`, a whole number of seconds; zero is allowed here |
 | `listeners.<l>.tls.min_version` | `TLS1.2` or `TLS1.3` |
 | `listeners.<l>.tls.cert_file`, `listeners.<l>.tls.key_file` | both set or both empty; for `serve`: readable, at most 1048576 bytes, a valid pair, valid now |
 | `cache.principal_ttl` | 1s to 60s |

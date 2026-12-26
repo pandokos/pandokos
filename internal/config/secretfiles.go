@@ -15,6 +15,7 @@ import (
 //	database.{gateway,admin,worker,owner}.password_file
 //	limits.store.valkey.password_file, limits.store.valkey.sentinel.password_file
 //	listeners.{inference,admin}.tls.key_file, listeners.health.metrics_token_file
+//	auth.oidc.client_secret_file
 //	telemetry.otlp.headers_file, pseudonymization.recognizer.tls.client_key_file
 //
 // Certificates and files of certificate authorities are not secrets.
