@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode/utf8"
 )
 
 // Member is one member of a JSON object: its key and the byte range of its value.
@@ -84,7 +85,27 @@ func CaseConflict(ms []Member, read ...string) bool {
 func SameName(name, known string) bool { return name == known || sameIgnoringCase(name, known) }
 
 func sameIgnoringCase(a, b string) bool {
+	// Each comparison maps one character to one character, so names of different lengths are never the same, and for
+	// ASCII names the three are one. A body can hold very many names: these ways out allocate nothing.
+	if len(a) > utf8.UTFMax*len(b) || len(b) > utf8.UTFMax*len(a) {
+		return false
+	}
+	if isASCII(a) && isASCII(b) {
+		return len(a) == len(b) && strings.EqualFold(a, b)
+	}
+	if utf8.RuneCountInString(a) != utf8.RuneCountInString(b) {
+		return false
+	}
 	return strings.EqualFold(a, b) || strings.ToUpper(a) == strings.ToUpper(b) || strings.ToLower(a) == strings.ToLower(b) //nolint:staticcheck // SA6005: the explicit upper and lower comparisons are the point, they differ from simple folding
+}
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // MembersNamed returns every member of ms whose name is name, or would be taken for it by a reader that
