@@ -919,3 +919,26 @@ func TestLimitsWiring(t *testing.T) {
 		}
 	})
 }
+
+// The scrape endpoint of the administration listener answers a key of each platform role that holds metrics:read, and
+// refuses one of a role that does not.
+func TestScrapeByRole(t *testing.T) {
+	t.Parallel()
+	principals, want := map[string]authz.Principal{}, map[string]int{}
+	for _, r := range authz.Roles() {
+		principals["scrape-"+r.Name] = authz.Principal{Kind: authz.KindPlatform, ID: r.Name, Roles: []string{r.Name}}
+		want["scrape-"+r.Name] = http.StatusForbidden
+	}
+	for _, role := range []string{authz.RolePlatformAdmin, authz.RolePlatformAuditor, authz.RolePlatformMetrics} {
+		want["scrape-"+role] = http.StatusOK
+	}
+	srv, _, _, _, _, _ := startServerOpts(t, nil, func(o *Options, _ *fakeprovider.Server) {
+		o.MetricsAuth = testutil.StaticAuthenticator(principals)
+		o.MetricsHandler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "# the metrics\n") })
+	})
+	for presented, code := range want {
+		if a := call(t, srv.AdminAddr(), "GET", "/metrics", map[string]string{"Authorization": "Bearer " + presented}); a.code != code || strings.Contains(a.body, "the metrics") != (code == http.StatusOK) {
+			t.Errorf("%s: %d %q, want %d", presented, a.code, a.body, code)
+		}
+	}
+}
