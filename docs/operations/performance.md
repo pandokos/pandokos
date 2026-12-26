@@ -187,9 +187,9 @@ its process and reads everything. Three runs of 30 seconds at each rate:
 This database serves 100 to 140 such calls a second, and above that rate the calls that succeed stay there. They read in
 their turn, as many at once as the pool has connections, and each has waited for its turn: up to about 2.5 s. The others
 are refused at once, in under 100 ms, with `503 unavailable` and `Retry-After: 5`, before they read anything, and
-`pandokos.gateway.first_reads.refused` counts them: all but 3 of the 31,500 refused calls of these runs. Before the
-calls had a turn, 35 to 130 a second succeeded at 200 offered and 20 to 29 at 400: all of them went forward together,
-and almost none ended within its 5 seconds.
+`pandokos.gateway.first_reads.refused` counts them. In the request log of these runs, all but 3 of the 31,500 refused
+calls took under 100 ms. Before the calls had a turn, 35 to 130 a second succeeded at 200 offered and 20 to 29 at 400:
+all of them went forward together, and almost none ended within its 5 seconds.
 
 With 1,000 tenants a tenant comes back to a process while its data is cached, and reads again when the 30 seconds end.
 The calls that succeeded had a median of 303, 5 and 54 ms and a p99 of 4.0 to 4.7 s:

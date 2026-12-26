@@ -32,7 +32,9 @@ So a process at its limit must end the calls it has begun, and refuse the others
    (`lookup.Gate`). A call takes a place before its first read, or its first wait for a read that others share, and keeps
    it until all it needs is read. A call that finds everything cached never asks for a place, and waits behind nobody.
 2. **As many places as the gateway pool has connections** (`database.gateway.max_connections`). A call reads one thing at
-   a time, so the calls that hold a place find a connection without a queue. There is no setting.
+   a time, so the calls that hold a place ask for no more connections than the pool has. The same pool also serves,
+   without a place, the reads that calls share, the writer of the ledger, the loads of counters and the protection of
+   texts: a call with a place can still wait for a connection behind those, for a short time. There is no setting.
 3. **The wait for a place is part of the stage**, and the queue is bounded by time. A call joins the queue when the calls
    before it are likely to give it a place within half of what its stage has left: their number, times how long the last
    calls held their places (smoothed), divided by the places. Otherwise it is refused at once, before any read, with the
@@ -47,8 +49,12 @@ So a process at its limit must end the calls it has begun, and refuse the others
    lost.
    The load of the period counters of a tenant waits for a worker, for the load that another call started or for the
    lock of the tenant, and reads the ledger under that lock. It is made without a place and asks for none. So a call
-   never waits for a lock, a shared read or a worker while it holds a place, and never asks for a place while it holds
-   a lock that calls with a place wait for.
+   never waits for a lock or a worker while it holds a place, nor for a read that itself needs a place, and never asks
+   for a place while it holds a lock that calls with a place wait for. It may wait with its place for a read that
+   calls share (point 6): that read needs none.
+   What a call writes takes no turn either: the record of an authentication failure is written without a place, also
+   when every place is held, and the other records of a call (its usage, a day without limits, the events of its limits) are queued and written
+   apart from it.
 6. **A read that calls share needs no place.** Each caller takes its own before the read is started for it or before it
    joins, and the read runs without. So a read never waits for a place that one of its callers holds, and no call needs
    two places at once. The catalogue, which is one for all tenants and which every call waits for when it is reloaded,
