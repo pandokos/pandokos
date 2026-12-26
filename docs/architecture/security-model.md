@@ -499,6 +499,8 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Header name of a connection's presentation scheme | `connection` (the canonical form of a scheme) | `connection.FuzzHeaderName` |
 | Token address of a connection, written by a tenant | `connection.CanonicalEndpointURL` | `connection.FuzzEndpointURL` |
 | Answer of a token endpoint | `oauth` (the reading of an answer) | `oauth.FuzzTokenAnswer` |
+| State of a consent, from the address of the callback | `oauth.ParseState` | `oauth.FuzzParseState` |
+| Headers of a brokered call, both directions | `call.outgoing`, `call.filterResponse` | `call.FuzzHeaderFilter` |
 | Path and query of a brokered call, written by a caller | `call.parseTarget` | `call.FuzzTarget` |
 | Query of the return of a consent, written by whoever reaches the address | `call.parseReturn` | `call.FuzzParseReturn` |
 | Address a name resolved to | `egress.Classify` | `egress.FuzzClassify` |
