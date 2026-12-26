@@ -17,7 +17,8 @@ Four experiments were run again on the same machine after changes to what they m
 the calls that read what is not cached were given a turn
 ([ADR 0110](../adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)), with `cold-start` once more at
 `67c2b6b9b8efe6c5e949f08c64d376e3edf5ced9`. Of `three-instances`, the rate of 100 calls a second and the memory of the
-counter store are of `c9f280c1b0d266ee2102a2ca6f7fa8765d654bc0`. The figures of `many-tenants`, `far-key-service` and
+counter store are of `c9f280c1b0d266ee2102a2ca6f7fa8765d654bc0`. The exact limit over three instances was measured
+at `53165c9fbcfe73d3f944cfc669740fb3710cf1d1`, before that change. The figures of `many-tenants`, `far-key-service` and
 `counter-load` in section 5 are from before that change.
 
 Pandokos had two CPUs (`GOMAXPROCS=2`), everything else the other two. PostgreSQL 16 committed durably.
@@ -253,6 +254,10 @@ PostgreSQL uses the space of the old rows again only after a vacuum. Have 0.7 ti
 and more than twice its size for the write-ahead log if an archive or a replica holds it back. With 10 million
 records the p99 of the other tenant went from 2.5 to 4.5 ms in the first run, and from 2.0 to 4.2 ms in the second.
 
+**A restore** of 1 million records, with the steps of the [backup guide](backup-and-restore.md): 55 s for the data and under half a second for
+each other step. A dump took 16 to 20 s. This was run on 2026-12-26 at `1be0d23` with other cases of the restore drill at the same
+time, so it is indicative, unlike the other figures of this page.
+
 **Records of one tenant**, in batches of 500 (`one-tenant-writers`): 5,200 a second with one writer, 10,200 with four, 10,600
 with eight. With an event destination 4,900, 8,000 and 8,500. The writers of one tenant take turns on its event log, so
 more than four gain nothing.
@@ -342,7 +347,7 @@ What Pandokos does when something **fails** is in the [failure reference](../ref
 | The time of the rollup from nothing | A new worker catches up by itself; how long it takes is not known |
 | More than 5,000 streams, or 5,000 at 20 events a second within the target | The machine was the limit |
 | Autoscaling and calls a second on Kubernetes | The chart is tested, its speed is not |
-| The restore of a large database, the move of a large organization, the rotation of the key over 10,000 tenants | Rehearse them with your data |
+| The restore of more than a million records, the move of a large organization, the rotation of the key over 10,000 tenants | Rehearse them with your data |
 | Ten million events in the log | One million were |
 | As many slow receivers of events as slots | A test proves that the others get their turn; how long they wait depends on the settings (section 7) |
 | Many callers that retry a refused call at once | Clients should wait for `Retry-After` |

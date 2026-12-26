@@ -50,6 +50,10 @@ sprint; `main` is not touched until the maintainer says so. The decisions taken 
   restoration of streamed answers) measured with the rest; the recognizer stopped or slow among the injected failures.
 - Published benchmark method and figures.
 
+As built, beyond the plan: migration `0047` for the claim of the event relay, a turn for the calls that read what is
+not cached, and fewer round trips to the database ([section 18](10.1-performance-and-resilience/sprint.md#18-as-built)).
+The schema is at version 47: the next migration is `0048`, and the next decision record 0111.
+
 Requirements: GW-17, OPS-11 (tested), both at the organization level too.
 
 ### 10.2 Independent security assessment
@@ -116,6 +120,7 @@ Requirements: ORG-28 (removal), OPS-13.
 - Every link-local address forbidden for every class of endpoint (O-3 of 12.2).
 - A strict switch for a key file readable by others (O-2 of 2.1). HSTS when a listener serves TLS itself (4.2).
 - The fuzz target of the header filter of the brokered call.
+- The cache of the token path keeps no read that an invalidation overtook, as the cache of the keys does since 10.1.
 - The check of authentication strength and freshness on sensitive operations, optional (IAM-17).
 - Reload of the listener certificates without a restart (O-7 of 8.2). A warning before a certificate authority of a
   trusted issuer expires (O-5 of 8.4).

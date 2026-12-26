@@ -1,6 +1,6 @@
 # 0109. Load targets, how they are judged, and what was changed for them
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-26
 
 The design of [sprint 10.1](../../planning/epics/10-hardening/10.1-performance-and-resilience/sprint.md). The figures and
@@ -82,3 +82,4 @@ What the measures and the failure suite changed in the code:
 - 2026-12-26: more first calls than the database serves made the calls that succeed fall towards zero, because every call
   went forward together under the bound of 5 s. [ADR 0110](0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)
   gives such calls a turn.
+- 2026-12-26: accepted with the merge of sprint 10.1, for release v1.0.0. The maintainer confirmed the target of 50 ms of point 5.

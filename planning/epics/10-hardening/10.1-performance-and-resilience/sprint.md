@@ -542,12 +542,20 @@ Figures have no test: a table of `performance.md` cites its experiment and the r
 
 ## 16. Consequences
 
-- **10.5**: T-2320 is the pattern for a bound on a new read of the path. **10.2**: the assessor gets the failure suite; F-1 and F-2 touch
-  authentication and the ledger, and are named to it.
-- **10.3**: `performance.md` in the index; the notes of §11; the drill on the candidate has two cases more. The figures
-  are taken again on the candidate only if the path changed.
-- **Every later sprint** that adds a dependency adds its modes to `test/failures` (T-R231), and one that adds a read on the path gives it a bound.
-- **After 1.0**: the proposals of §9.
+- **Numbers for the sprints that follow.** The schema is at version 47, the next migration is `0048` and the probe is
+  `test/probe/sql/0048_probe.sql`. The next decision record is 0111. There are 109 metric instruments; the next one is M112.
+- **10.5**: T-2320 is the pattern for a bound on a new read of the path. A new read that admits a call or opens its credential is made in the
+  stage of the call and in its turn (`internal/kernel/lookup`), and a read that calls share needs no place. The cache of the
+  token path has no guard against a read that an invalidation overtook, as the cache of the keys now has: the same guard goes there.
+- **10.2**: the assessor gets the failure suite. What touches authentication, the wall between tenants and the ledger is
+  named to it: the bound of the reads (F-1), the transaction of one statement (A-13), the shared reads of a key and their epoch, the turn
+  ([ADR 0110](../../../../docs/adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)), the ledger writer (F-2) and the
+  claim of the event relay (`0047`).
+- **10.3**: `performance.md` in the index; the notes on load and failure are in the draft of the release page, §11 is replaced by them;
+  the drill on the candidate has two cases more. The figures are taken again on the candidate only if the path changed.
+- **Every later sprint** that adds a dependency adds its modes to `test/failures` (T-R231), and one that adds a read on the path gives it a bound
+  and a turn.
+- **After 1.0**: the proposals of §18.4.
 
 ## 17. Risks
 
@@ -565,4 +573,119 @@ Figures have no test: a table of `performance.md` cites its experiment and the r
 
 ## 18. As built
 
-Written at the end: the runs, the corrections, the proposals of issues, what was not done.
+Written on 2026-12-26 after a verification by someone who wrote none of the parts. Verified at commit `1be0d23`.
+The figures are in the [performance guide](../../../../docs/operations/performance.md); this section has what is not there.
+
+### 18.1 What differs from the design
+
+- **The front matter and §11 say that nothing is added to the schema and the instruments. That is no longer so.** Migration
+  `0047_relay_claim_in_turn` adds one column and rolls from schema 46. The counter `pandokos.gateway.first_reads.refused` (M111)
+  is new. No API operation, permission, configuration key or log line is added.
+- **Two decision records, not one**: [0109](../../../../docs/adr/0109-load-targets-and-what-was-changed-for-them.md) for the targets and
+  what was changed for them, [0110](../../../../docs/adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md) for the turn.
+- **F-1 is two deadlines** (A-1), in a package of its own, `internal/kernel/lookup` (A-11).
+- **The transaction of one statement in one round trip** was a proposal of §9 and was built (A-13). It touches the wall between
+  tenants, so it had a review of its own.
+- **Four corrections are larger than the rule of §9 allows**, in lines or in what they change: that transaction, the shared reads of
+  what is not cached, the slots of the event relay, and the turn. Each was made because calls were refused or tenants waited for
+  others in a run, and each has its own tests.
+- **O-3 was decided by its own rule.** One slow receiver made the others wait 179 s, over the minute that O-3 names, so
+  the relay was corrected here and not after 1.0.
+- **X-1 missed its criterion.** Sent direct, the calls had a p99 of 2.58 ms at 500 a second and 3.99 ms at 1,000, against 2 ms, and over 1% of
+  them left late from 2,000 a second. The rates were used all the same, and the guide says what of each figure is the tool.
+- **X-8**: the delay of 1 ms was put on each way. A round trip was measured at 2.5 ms, and that is what is published. The first tables had a
+  wrong window for the records written; they were computed again from the reports of the same runs.
+- **X-9**: one process has every role and two are gateways, with 20 server connections in the pooler: with the 4 of the test suite the
+  pooler was what was measured. The rates of the design (1,000 a second) are above what the bench serves, so 100 to 1,000 were
+  run. The memory of the store is 0.4 to 0.55 of the formula and not within 30%: the replicas guide keeps the formula, which is on
+  the safe side, and gives what was measured beside it.
+- **X-13** gave each tenant 200 records in the month, not 100,000. The load of a large month is measured in `year-of-usage`
+  (690,000 records).
+- **X-16** (a) used 10,000 tenants with one destination each. (c) used one million events.
+- **F-4** also makes the missing streams (A-9).
+- **The plan names `TestRestoreLogical` for X-18.** The number of records is read by `TestFiguresAndReport`, and that is what was run.
+
+### 18.2 The runs
+
+Each on a machine that did nothing else, load under 0.5 at the start, 4 shared CPUs of an Intel Xeon at 2.10 GHz. "Before" is the harness
+on the product without the corrections of performance (F-2, F-3 and after), at `4e6d8d7`. The reports are JSON files in `local/load/`, which is not in git.
+
+| Report | Commit | Experiments |
+|---|---|---|
+| `20261225T165004` | `4e6d8d7` | `harness` |
+| `20261225T165824` | `4e6d8d7` | `many-tenants`, before |
+| `20261225T174653` | `ef93b1a` | `many-tenants`, with F-2 alone |
+| `20261225T201953` | `b18c7b8` | `many-tenants`, published |
+| `20261225T204729`, `20261225T210652` | `4e6d8d7`, `b18c7b8` | `added-latency`, before and published |
+| `20261225T212805` | `4e6d8d7` | `protected-call`, before |
+| `20261225T221804` | `b18c7b8` | `limits`, `streams`, `organization`, `brokered-call`, `protected-call`, published |
+| `20261226T000929` | `b18c7b8` | `certificate-binding`, `far-key-service`, `counter-load`, published; `cold-start`, before the shared reads |
+| `20261226T002841`, `20261226T005252` | `4e6d8d7`, `b18c7b8` | `year-of-usage`, one million records, before and after the period of the report |
+| `20261226T003609` | `b18c7b8` | `one-tenant-writers`, `audit-chain`, published; `event-relay`, before the slots |
+| `20261226T010008` | `b18c7b8` | `year-of-usage`, 10 million records, before the compilation was turned off |
+| `20261226T033857`, `20261226T034120` | `f14e49f` | `cold-start` with the shared reads; `event-relay`, published |
+| `20261226T035238` | `9ec85d8` | `year-of-usage`, 10 million records, published |
+| `20261226T042419` | `53165c9` | `three-instances`, before the turn |
+| `20261226T061828` | `c9f280c` | `three-instances` with the turn: 100 calls a second and the memory, published |
+| `20261226T073716`, `T074047`, `T074317` | `67c2b6b` | `cold-start` with the turn, published |
+| `20261226T084525`, `T091312` | `b7451a0` | `three-instances` from 200 to 1,000 a second, published |
+
+The reports of `three-instances` with the turn, and those of `T074047` and `T074317`, say that their tree was not clean, and
+do not say what was not committed. That a limit is exact over three processes was measured at `53165c9`, before the turn, and gave the same
+at `b18c7b8` and `f14e49f`. Two other runs of `three-instances` (`20261226T014544`, started by force, and `20261226T030500`) are not
+used: the first had the pooler of the test suite, and both only the rate of 1,000 a second.
+
+**X-18, a restore of one million records**, ran on 2026-12-26 at `1be0d23` with the whole drill, four cases at a time, so the machine was not
+quiet and the times are indicative, as in the drill records. All the cases passed in 9 minutes. The case with 1,000,108 records and 10,199
+audit rows: the dumps of the two backups took 20 and 16 s, and the backups are 250 MiB together; restoring the data took 55 s; every other step took less
+than half a second.
+
+### 18.3 The corrections, before and after
+
+| Correction | Measured | Before | After |
+|---|---|---|---|
+| F-1, the bound of the reads | A silent database: the longest call | no answer after 40 s (§4.3) | 6 s for a new call, 12 s for one under way (test) |
+| F-2, up to four tenants at once | 1,000 tenants at 500 a second, near: records written a second; empty after | 315; 24 s | 493; 1.5 s |
+| | The same with 2.5 ms to the database | 34 | 124 |
+| One round trip for each single statement, on top of F-2 | The first call of a tenant | 39 round trips | 22 |
+| | 200 a second with 2.5 ms: refused; records written a second | 7%; 112 | none; 203 |
+| | 500 a second with 2.5 ms: refused; records written a second | 47%; 124 | 7%; 339 |
+| F-3, plain letters | Six kinds, 6,000 characters: CPU of 1,000 calls; median | 7.8 s; 11.11 ms | 5.8 s; 9.47 ms |
+| | 20 expressions and 2,000 terms, 6,000 characters: the same | 14.1 s; 16.68 ms | 11.6 s; 14.32 ms |
+| The report reads its period only | A month and a year of one million records, by model | 400 and 740 ms | 293 and 435 ms |
+| No just-in-time compilation | A month and a year of 10 million records, by model | 4.9 and 5.2 s | 32 and 309 ms |
+| | The first call that loads the counters of 690,000 records | 2.08 s | 0.23 s |
+| Shared reads of what is not cached | 200 calls at once with one key: lookups; p50 and p99 | 200; 395 and 469 ms | 1; 119 and 154 ms |
+| The slots of the event relay | The oldest event of the others, with one receiver of 5 s | 179 s | 1.3 s |
+| | A claim that finds nothing among 10,000 destinations | 824 ms | 249 ms |
+| The turn | Three processes, 10,000 tenants: succeeded a second at 400 offered | 20 to 29 | 94 to 133 |
+| Latency of a plain call, all together | 500 a second: p50 and p99 | 0.67 and 4.51 ms | 0.69 and 4.70 ms |
+
+- **F-2 is kept** by the rule of §9: more than 20% in both setups. The p99 of the plain call is 4% higher, under the 20% of R-4.
+- The figures of F-3 are of the whole tree, with every correction up to `b18c7b8`. With a text of 200 characters nothing is gained at the
+  median with six kinds. The benchmark of the scan alone was run on a machine at work, so its times are not given; it allocates 6,300 times instead
+  of 8,300 for 20,000 characters.
+- With 1,000 tenants at 1,000 a second the turn changed little: there the counter store does not answer in time on a machine that is full.
+- F-4 has no figure: its tests show that a puller misses nothing after a restore.
+
+### 18.4 Proposals for after 1.0
+
+| Proposal | Figure | What it changes, and its risk |
+|---|---|---|
+| **Read the access and the limits of a tenant in one statement each** | A first call makes 22 round trips, and two CPUs of database serve 100 to 140 first calls a second | Fewer round trips for each new tenant. The statements decide what a tenant may do, so it needs a review of its own |
+| **Roll up only the tenants with new records, one worker at a time** | 10,000 tenants and three workers keep 2.3 to 2.4 CPUs at work with no traffic | The job of the rollup and that of the organizations. A tenant that is skipped wrongly has reports that are late, never wrong |
+| **A cheaper path for the limits of the shared store** | Nine limits: p99 33.10 ms, against 6.41 in memory | The script and the calls of the counter store. Limits must stay exact over several instances |
+| **Keep the folded terms beside the compiled policy** (O-2) | A policy with 2,000 terms adds 8.6 ms at the median and 6 ms of CPU | The terms of a tenant stay in memory for as long as the policy does. It needs a size, and to be emptied with the data key |
+| **A claim of the relay that does not visit every destination** | 0.25 s for 10,000 destinations when nothing is due | A list of the destinations with work, kept by the writes. An event that is missed there is not delivered |
+| **Partitions by day for the event log** | Retention removed 500,000 events of a million in 3.1 s | Retention drops a partition. A migration of a large table |
+| **Lifetimes of the caches with a random part, and no emptying of a whole map at 10,000 entries** | With 1,000 tenants, the calls that read come back together every 30 s | The tests that hold the lifetime to the instant; the lifetime may only become shorter |
+| **Seal the log of a deleted tenant again in steps** | 59 s in one transaction for 100,000 rows | The proof that the chain is whole while it is sealed in parts |
+
+### 18.5 What was not done
+
+- **The coulds**: X-19 (a storm of retries), X-20 (the move of a large organization), X-21 (the rotation over 10,000 tenants), a restore of 10 million
+  records and the retention of 10 million events. The machine had no time left. The guide lists them as not measured.
+- The time of the rollup of a year from nothing (X-14) was not caught: it had ended before the experiment looked.
+- The waits for the pool in X-12: the product does not show them.
+- As many slow receivers as slots: a test proves the turn, no run measures the wait.
+- A machine that is not shared, a host for each part, and calls a second on Kubernetes (O-4, §2).

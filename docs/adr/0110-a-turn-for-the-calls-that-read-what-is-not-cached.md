@@ -1,6 +1,6 @@
 # 0110. A turn for the calls that read what is not cached
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-26
 
 It adds to [ADR 0109](0109-load-targets-and-what-was-changed-for-them.md), which bounded what a call waits for its reads.
@@ -104,3 +104,4 @@ So a process at its limit must end the calls it has begun, and refuse the others
 ## History
 
 - 2026-12-26: proposed.
+- 2026-12-26: accepted with the merge of sprint 10.1, for release v1.0.0.
