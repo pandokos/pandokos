@@ -15,8 +15,8 @@ Four experiments were run again on the same machine after changes to what they m
 `f14e49f00f88e3e1f9974998cd3b8ff7e1b3f211`, `year-of-usage` with 10 million records at
 `9ec85d8b764705ca9fb89eef0e709703a66a19d8`, and `three-instances` at `c9f280c1b0d266ee2102a2ca6f7fa8765d654bc0`, after
 the calls that read what is not cached were given a turn
-([ADR 0110](../adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)). The figures of `many-tenants`,
-`cold-start`, `far-key-service` and `counter-load` in section 5 are from before that change.
+([ADR 0110](../adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)), with `cold-start` once more at
+`67c2b6b9b8efe6c5e949f08c64d376e3edf5ced9`. The figures of `many-tenants`, `far-key-service` and `counter-load` in section 5 are from before that change.
 
 Pandokos had two CPUs (`GOMAXPROCS=2`), everything else the other two. PostgreSQL 16 committed durably.
 
@@ -200,11 +200,12 @@ limits and no call in flight, and 2,600 to 4,100 for each of 1,000, where the
 
 | Calls at once | p50 | p99 |
 |---|---|---|
-| 200, all with one key | 119 ms | 154 ms |
-| 500, each of another tenant | 2.5 s | 2.6 s |
+| 200, all with one key | 122 ms | 169 ms |
+| 500, each of another tenant | 2.1 s | 3.5 s |
 
 Calls that need the same thing at once share one read of it, so 200 calls with one key looked it up once. Calls of different
-tenants share nothing, and wait for the connections of the pool.
+tenants share nothing, and read in their turn, ten at a time: the first are answered early and the last late. Before
+the calls had a turn they all ended together, with a p50 of 2.5 s and a p99 of 2.6 s.
 
 ## 6. Large data
 
