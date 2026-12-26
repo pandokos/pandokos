@@ -191,7 +191,7 @@ func threeInstances(t *testing.T, x *experiment) {
 			s.before = func() {
 				logged = logged[:0]
 				for _, p := range append([]*instance.Process{w.proc}, w.more...) {
-					logged = append(logged, len(p.Stderr.String()))
+					logged = append(logged, len(p.Stdout.String()))
 				}
 				sampled = sampleValkeyCPU(t, store)
 			}
@@ -216,7 +216,7 @@ func threeInstances(t *testing.T, x *experiment) {
 				keys := float64(valkeyKeyBytes(t, store)) / float64(size)
 				var why refusals
 				for i, p := range append([]*instance.Process{w.proc}, w.more...) {
-					why.add(p.Stderr.String()[logged[i]:])
+					why.add(p.Stdout.String()[logged[i]:])
 				}
 				x.table(t, "memory", header, []string{strconv.Itoa(size), strconv.FormatFloat(rate, 'f', 0, 64), strconv.Itoa(run + 1),
 					fmt.Sprintf("%.0f", float64(r.Calls.Measured-r.Calls.Failed)/duration.Seconds()), strconv.FormatInt(r.Calls.Failed, 10),
