@@ -1303,3 +1303,14 @@ conversion when it never ran. It refuses nothing. Both migrations re-create the 
 
 **Failures.** A failure of `0045` leaves the schema at 44. A failure of `0046` leaves it at 45, where no binary starts:
 run `migrate` again. There is no down migration; to go back, restore a backup taken before.
+
+## 38. Migration 0047: the claim of the event relay in turn
+
+v1.0.0 also adds `0047_relay_claim_in_turn` (kernel), and its schema ends at 47. The file declares `compatible-from 46`, so by
+itself it rolls. An upgrade from v0.7 applies it in the same `migrate` as `0045` and `0046`, which do not.
+
+It adds the column `claimed_at` to `event_destination_directory`: when the destination was last claimed, null for one that never was.
+Only the claim writes it. It replaces the function `outbox_relay_claim`, with the same signature and the same rights: the
+destination claimed longest ago comes first, over all the tenants, so one that always has work behind a slow receiver does not
+come back before those that wait ([events guide](events.md#3-delivery-retries-dead-letters-replay-and-rewind)). No runtime role gets a new right,
+and no row is converted. A failure leaves the schema at 46: run `migrate` again.
