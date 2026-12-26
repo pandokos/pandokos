@@ -138,6 +138,8 @@ var wantCatalogue = []want{
 	{"M109", "pandokos.pseudonymization.export.calls", "C", "{request}", nil, "pandokos_pseudonymization_export_calls_total"},
 	{"M110", "pandokos.pseudonymization.export.dropped", "C", "{request}", []string{"pandokos.pseudonymization.export.reason"}, "pandokos_pseudonymization_export_dropped_total"},
 	{"M111", "pandokos.gateway.first_reads.refused", "OC", "{request}", nil, "pandokos_gateway_first_reads_refused_total"},
+	{"M112", "pandokos.listener.certificate.expiry", "G", "s", []string{"pandokos.listener"}, "pandokos_listener_certificate_expiry_seconds"},
+	{"M113", "pandokos.listener.certificate.reloads", "OC", "{reload}", []string{"pandokos.listener", "pandokos.result"}, "pandokos_listener_certificate_reloads_total"},
 }
 
 // wantByName indexes wantCatalogue.
@@ -234,6 +236,12 @@ func fullSources() telemetry.Sources {
 		Hashes:      func() telemetry.HashStats { return telemetry.HashStats{Active: 2, Waiting: 6} },
 		Idempotency: func() int64 { return 8 },
 		FirstReads:  func() int64 { return 6 },
+		ListenerCertificates: func() map[string]telemetry.ListenerCertificateStats {
+			return map[string]telemetry.ListenerCertificateStats{
+				"inference": {NotAfter: fixtureNow.Add(time.Hour), Reloaded: 3, Failed: 2},
+				"admin":     {NotAfter: fixtureNow.Add(-time.Minute), Reloaded: 1},
+			}
+		},
 		Admin: func() telemetry.AdminStats {
 			return telemetry.AdminStats{GrantsRefused: 4, SupportOpened: 6, SupportEnded: map[string]int64{"closed": 3, "ended": 2}}
 		},

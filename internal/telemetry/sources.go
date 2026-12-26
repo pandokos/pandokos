@@ -171,6 +171,23 @@ func registerSources(k *maker, o MetricsOptions) {
 		}, refused)
 	}
 
+	if s.ListenerCertificates != nil {
+		expiry := k.float64ObservableGauge("pandokos.listener.certificate.expiry")
+		reloads := k.int64ObservableCounter("pandokos.listener.certificate.reloads")
+		register(func(_ context.Context, ob metric.Observer) error {
+			certificates := s.ListenerCertificates()
+			for _, listener := range sortedKeys(certificates) {
+				c := certificates[listener]
+				if !c.NotAfter.IsZero() {
+					ob.ObserveFloat64(expiry, c.NotAfter.Sub(o.Now()).Seconds(), attr("pandokos.listener", listener))
+				}
+				ob.ObserveInt64(reloads, c.Reloaded, attr("pandokos.listener", listener, "pandokos.result", "ok"))
+				ob.ObserveInt64(reloads, c.Failed, attr("pandokos.listener", listener, "pandokos.result", "failed"))
+			}
+			return nil
+		}, expiry, reloads)
+	}
+
 	if s.Admin != nil {
 		grants := k.int64ObservableCounter("pandokos.authz.grants_refused")
 		opened := k.int64ObservableCounter("pandokos.support_actions.opened")

@@ -6,7 +6,7 @@ Every metric Pandokos exports, with its OpenTelemetry name, kind, unit, attribut
 
 The metrics follow the OpenTelemetry semantic conventions **1.41.0**, pinned by the import path `go.opentelemetry.io/otel/semconv/v1.41.0` and by the schema URL of the meter. Version 1.41.0 is the last that the Go semantic-convention packages ship with the GenAI conventions, which are in Development: names, units and attributes of `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `gen_ai.client.token.usage` and `http.server.request.duration` come from that package. A change of version is a change of the import path and a line in the release notes. The instruments of the `pandokos.` namespace are the product's own.
 
-The set is closed: 109 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
+The set is closed: 111 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
 
 ## Instruments
 
@@ -123,6 +123,8 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.pseudonymization.export.calls` | M109 | C | `{request}` | none | `pandokos_pseudonymization_export_calls_total` | Each protected call whose text the export destination of its tenant took. |
 | `pandokos.pseudonymization.export.dropped` | M110 | C | `{request}` | `pandokos.pseudonymization.export.reason` | `pandokos_pseudonymization_export_dropped_total` | Each protected call whose text was to be exported and is lost: `full` (the queue was at a bound), `destination` (it did not take it, or had just failed), `settings` (the setting could not be read), `stopped` (the process stopped). |
 | `pandokos.gateway.first_reads.refused` | M111 | OC | `{request}` | none | `pandokos_gateway_first_reads_refused_total` | Read at collection: calls answered `503 unavailable` before they read what was not cached of their key or tenant, because more such calls arrived than the database serves, and calls whose time ended while they waited for their turn ([ADR 0110](../adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)). |
+| `pandokos.listener.certificate.expiry` | M112 | G | `s` | `pandokos.listener` | `pandokos_listener_certificate_expiry_seconds` | Read at collection: seconds until the certificate that a listener serves expires, negative after its end; absent for a listener in clear text. |
+| `pandokos.listener.certificate.reloads` | M113 | OC | `{reload}` | `pandokos.listener`, `pandokos.result` | `pandokos_listener_certificate_reloads_total` | Read at collection: `ok`, the certificate of a listener was replaced by the one its changed files hold; `failed`, a look at changed files, once a minute, found no pair that is valid now, and the listener keeps the certificate it serves. Files that stay wrong are counted at every look. Absent for a listener in clear text. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 

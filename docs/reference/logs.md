@@ -107,6 +107,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `msg` | string | The message. |
 | `name` | string | The name of an OpenTelemetry scope. |
 | `newest_version` | integer | The latest version of the transit key. |
+| `not_after` | string | The end of the validity of a certificate, in RFC 3339. |
 | `oldest_version` | integer | The oldest version of the transit key that still decrypts. |
 | `on_store_failure` | string | The setting limits.on_store_failure. |
 | `on_unknown_price` | string | The setting limits.on_unknown_price. |
@@ -1232,6 +1233,20 @@ Level: warn
 Fields: none
 
 A message of the Go HTTP server (a bad handshake or a malformed request, for example), written with the prefix `http:`; it holds nothing of a request.
+
+### `listener certificate not reloaded`
+
+Level: warn
+Fields: `listener`, `error_class`
+
+The certificate files of a listener changed and three looks in a row, one a minute, found no pair to serve; the listener keeps the certificate it has, and the files are read again every minute. Written once for each change of the files. `error_class` is `unreadable` (a file is missing, cannot be read or is larger than 1 MiB), `invalid_pair` (a file is not complete PEM, or the key is not the certificate's), `expired`, `not_yet_valid`, or `changing` (the files changed while they were read). Write a valid pair to the two files before the served certificate expires (`pandokos.listener.certificate.expiry`).
+
+### `listener certificate reloaded`
+
+Level: info
+Fields: `listener`, `not_after`
+
+The certificate files of a listener changed and hold a valid pair: new connections get it, and open ones keep the certificate they began with. `not_after` is the end of the new certificate. Needs no action.
 
 ### `listening`
 

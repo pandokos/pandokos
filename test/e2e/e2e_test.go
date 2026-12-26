@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1077,7 +1078,7 @@ func tableCount(t *testing.T, d *dbtest.Database, table string) int {
 func TestServeWithTLS(t *testing.T) {
 	t.Parallel()
 	up := fakeprovider.New(t)
-	p := startBinary(t, opts{level: "debug", up: up, tls: true})
+	p := startBinary(t, opts{level: "debug", up: up, tls: true, metricsPrometheus: true})
 	platform := p.bootstrap(t)
 	if code, out, errs := p.cli(t, platform, "whoami"); code != 0 || !strings.Contains(out, "principal_type: platform") {
 		t.Fatalf("whoami over TLS: %d %s %s", code, out, errs)
@@ -1091,6 +1092,22 @@ func TestServeWithTLS(t *testing.T) {
 	status, text := exchangeWith(t, p.client, "POST", p.url("/openai/v1/chat/completions"), authHeader(key), chatBody("fake-basic", false, fixtures.CanaryPrompt))
 	if status != 200 {
 		t.Fatalf("inference over TLS: %d\n%s", status, text)
+	}
+	// Each listener reports the end of its certificate, which the test made for an hour.
+	platformKey, _ := os.ReadFile(platform)
+	status, scrape := exchangeWith(t, p.client, "GET", "https://"+p.adminAddr+"/metrics", authHeader(strings.TrimSpace(string(platformKey))), nil)
+	if status != 200 {
+		t.Fatalf("GET /metrics over TLS: %d", status)
+	}
+	for _, l := range []string{"inference", "admin"} {
+		m := regexp.MustCompile(`(?m)^pandokos_listener_certificate_expiry_seconds\{[^}]*pandokos_listener="` + l + `"[^}]*\} (\S+)$`).FindStringSubmatch(scrape)
+		if m == nil {
+			t.Errorf("no expiry of the certificate of the %s listener in the scrape", l)
+			continue
+		}
+		if left, err := strconv.ParseFloat(m[1], 64); err != nil || left <= 0 || left > 3600 {
+			t.Errorf("%s: the certificate expires in %s s, want at most an hour", l, m[1])
+		}
 	}
 	if code := p.stop(t); code != 0 {
 		t.Fatalf("exit code %d", code)

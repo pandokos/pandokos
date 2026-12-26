@@ -20,6 +20,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/server"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -98,7 +99,9 @@ type process struct {
 	reg     *registrar      // what the modules registered
 	// signals are the meter and the traces, stored once both exist: after the modules are registered.
 	signals atomic.Pointer[processSignals]
-	base    *admin.Base // the kit of the administration API; nil without the admin role
+	// server is stored once it exists, after the metrics whose sources read it.
+	server atomic.Pointer[server.Server]
+	base   *admin.Base // the kit of the administration API; nil without the admin role
 
 	mu       sync.Mutex
 	bound    bool            // bind was called

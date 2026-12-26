@@ -225,6 +225,8 @@ var catalogue = []InstrumentSpec{
 	spec(nameExportCalls, "C", "{request}", "Protected calls whose text the destination of their tenant took."),
 	spec(nameExportDropped, "C", "{request}", "Protected calls whose text was not exported and is lost, by reason.", AttrPseudonymizationExportReason),
 	spec("pandokos.gateway.first_reads.refused", "OC", "{request}", "Requests refused before they read what was not cached: more of them than the database serves."),
+	spec("pandokos.listener.certificate.expiry", "G", "s", "Seconds until the certificate a listener serves expires; negative after its end.", "pandokos.listener"),
+	spec("pandokos.listener.certificate.reloads", "OC", "{reload}", "Readings of the changed certificate files of a listener by result: ok, failed.", "pandokos.listener", "pandokos.result"),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.

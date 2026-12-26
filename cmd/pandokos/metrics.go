@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sync/atomic"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/account"
@@ -18,6 +19,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/reports"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/resolver"
+	"github.com/pandokos/pandokos/internal/server"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -62,6 +64,22 @@ func ledgerSource(w *ledger.Writer) func() telemetry.LedgerStats {
 
 func egressSource(g *egress.Guard) func() telemetry.EgressStats {
 	return func() telemetry.EgressStats { return telemetry.EgressStats{Blocked: g.Stats().Blocked} }
+}
+
+// listenerCertificatesSource reads the certificates of the listeners from the server, which is made after the
+// metrics: before that there is nothing to report.
+func listenerCertificatesSource(srv *atomic.Pointer[server.Server]) func() map[string]telemetry.ListenerCertificateStats {
+	return func() map[string]telemetry.ListenerCertificateStats {
+		s := srv.Load()
+		if s == nil {
+			return nil
+		}
+		out := map[string]telemetry.ListenerCertificateStats{}
+		for name, c := range s.Certificates() {
+			out[name] = telemetry.ListenerCertificateStats(c)
+		}
+		return out
+	}
 }
 
 func authnSource(a *authn.Authenticator) func() telemetry.AuthnStats {

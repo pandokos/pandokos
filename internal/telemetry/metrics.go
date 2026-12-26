@@ -64,6 +64,9 @@ type Sources struct {
 	Cell func() (otherTenants int64, ok bool)
 	// Recognizer is the state of the recognizer (M90); nil without one.
 	Recognizer func() RecognizerStats
+	// ListenerCertificates is the certificate of each listener that serves TLS, by listener: "inference", "admin"
+	// (M112, M113); nil in a process with no such listener.
+	ListenerCertificates func() map[string]ListenerCertificateStats
 }
 
 // InstrumentSpec describes one instrument of the catalogue (the table of the metrics reference).
