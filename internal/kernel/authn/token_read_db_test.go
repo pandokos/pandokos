@@ -318,3 +318,41 @@ func TestReadsOfTheTokenPathAreShared(t *testing.T) {
 		})
 	}
 }
+
+// TestIgnoredPayloadDuringAReadOfTheTokenPath: a notification that says nothing of what the token path keeps, arriving
+// while it reads, leaves the result cached; one about the issuers does not. Without a lifetime nothing is cached.
+func TestIgnoredPayloadDuringAReadOfTheTokenPath(t *testing.T) {
+	for _, held := range []string{"issuer_resolve", "identity_lookup"} {
+		for _, ttl := range []time.Duration{time.Minute, 0} {
+			for _, payload := range []string{"catalog", "limits:x", "vault:x", "pseudonymization:x", "probe:x", "issuers"} {
+				t.Run(fmt.Sprintf("%s, %s, %s", held, ttl, payload), func(t *testing.T) {
+					t.Parallel()
+					d := dbtest.NewMigrated(t)
+					f := newFixture(t, d, "acme")
+					r := newTokenRig(t, d, ttl)
+					issuer := newTenantIssuer(t, d, f.tenant, r.idp, "aud-x")
+					mapping := mapSubject(t, d, f.tenant, issuer, "someone", f.sa)
+					token := r.token(t, "ES256", "someone", "aud-x")
+					h := holdReads(t, d, held, "", "")
+					first := authenticateAsync(ctx(t), r.auth, token)
+					h.wait(1)
+					r.auth.Invalidate(payload)
+					h.release()
+					if got := <-first; got.err != nil {
+						t.Fatal(got.err)
+					}
+					// Nobody tells the authenticator of this change: only a cached result still accepts the token.
+					if held == "issuer_resolve" {
+						exec(t, d, "UPDATE pandokos.organization_issuer SET enabled = false WHERE id = $1::uuid", issuer)
+					} else {
+						exec(t, d, "DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid", mapping)
+					}
+					_, err := r.auth.Authenticate(ctx(t), token)
+					if cached := ttl > 0 && payload != "issuers"; (err == nil) != cached {
+						t.Errorf("the next call: %v; cached: %v", err, cached)
+					}
+				})
+			}
+		}
+	}
+}

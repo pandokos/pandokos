@@ -106,7 +106,10 @@ func without131(t *testing.T, doc []byte) []byte {
 			delete(p, "Description")
 		}
 	}
-	d.Roles = slices.DeleteFunc(d.Roles, func(r map[string]any) bool { n, _ := r["Name"].(string); return slices.Contains(sprint131Roles, n) })
+	d.Roles = slices.DeleteFunc(d.Roles, func(r map[string]any) bool {
+		n, _ := r["Name"].(string)
+		return slices.Contains(sprint131Roles, n) || n == "platform-metrics" // added in v1.0: it reads the metrics only
+	})
 	for _, r := range d.Roles {
 		if n, _ := r["Name"].(string); n == "credential-manager" {
 			delete(r, "Description")
