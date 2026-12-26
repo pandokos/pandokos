@@ -242,7 +242,7 @@ completion waits two minutes after the start for exactly this case.
 ## 8. Limits
 
 - **A large tenant takes time and disk.** The step that pseudonymizes the ledger took 2 min 20 s for 1 million records and
-  about 19 minutes for 10 million, on a small machine; the database grew by 3 GiB and wrote 14.5 GiB of write-ahead log for the
+  19 minutes for 10 million in one run and more than 20 in another, on a small machine; the database grew by 3 GiB and wrote 14.5 GiB of write-ahead log for the
   10 million ([performance guide](performance.md#6-large-data)). The calls of another tenant went on, none failed. Make the
   room before you request it, and run it when the archive or the replicas can take that log.
 - **The kept ledger has no reader.** Nobody reads a deleted tenant's records through the product; they leave

@@ -113,5 +113,5 @@ later (open point O-1); the epic and the data model keep them under the retentio
 - 2026-12-17: changed by [ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md), sprint 13.4: the kept records of a deleted tenant move with their organization, and a release removes them at the source.
 - 2026-12-23: amended by [ADR 0101](0101-records-export-and-oversight-of-connections.md) (sprint 15.4): the deletion of a tenant with connections of every kind and many records of calls is proved through the built binary (a sealed value copied before does not open after); and a module's records may have a retention of their own, as the records of calls do (`credential-broker.call.record_retention`).
 - 2026-12-26: the trigger on the insert path is inside the measured rates of the ledger, and was not measured alone. The deletion
-  of a tenant with 10 million records took 19 minutes and one with 100,000 audit rows sealed them in 59 s
+  of a tenant with 10 million records took 19 minutes in one run and more than 20 in another, and one with 100,000 audit rows sealed them in 59 s
   ([performance guide](../operations/performance.md#6-large-data)).

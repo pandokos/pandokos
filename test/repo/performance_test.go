@@ -64,8 +64,8 @@ func TestPerformanceGuide(t *testing.T) {
 
 	// Each of the experiments with a figure is named, so that a reader can repeat it, and nothing else is.
 	for name := range experiments {
-		// The cost of the tool is the direct column of the others; the start with many calls has no figure yet.
-		if name != "harness" && name != "cold-start" && !strings.Contains(doc, "`"+name+"`") {
+		// The cost of the tool is the direct column of the others.
+		if name != "harness" && !strings.Contains(doc, "`"+name+"`") {
 			t.Errorf("the guide does not name the experiment %s", name)
 		}
 	}

@@ -4,12 +4,16 @@ What Pandokos adds to a call, what each feature costs, how to size an installati
 
 **Read the figures as orders of magnitude, not as a promise.** They were taken on 25 and 26 December 2026, on a virtual
 machine of a shared host, with Pandokos, PostgreSQL, the counter store, the provider and the program that makes the calls
-all on it, and at one commit. The provider is a mock that answers at once: a real model takes hundreds of milliseconds,
+all on it. The provider is a mock that answers at once: a real model takes hundreds of milliseconds,
 which are not here. No figure comes from a dedicated machine or from a real provider.
 
 ```
 Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, 15.7 GiB, kernel 6.18.44-fc-v5705, virtualised; CPUs pinned; commit b18c7b827550f9f7feb5627ed0ae82c9df801c86
 ```
+
+Three experiments were run again on the same machine after changes to what they measure: `cold-start` and `event-relay` at commit
+`f14e49f00f88e3e1f9974998cd3b8ff7e1b3f211`, `year-of-usage` with 10 million records at
+`9ec85d8b764705ca9fb89eef0e709703a66a19d8`.
 
 Pandokos had two CPUs (`GOMAXPROCS=2`), everything else the other two. PostgreSQL 16 committed durably.
 
@@ -164,16 +168,32 @@ the gateway and the worker in processes of their own: 58 ms, 2.6 s (3.5 s) and 2
 **A limit is exact over several instances.** With three instances and one shared store, a rule of 200 calls a day and one of
 200 a minute admitted exactly 200 calls in each of six runs, with about 500 sent (`three-instances`).
 
+**After a start** nothing is cached (`cold-start`, three runs each, no call failed):
+
+| Calls at once | p50 | p99 |
+|---|---|---|
+| 200, all with one key | 119 ms | 154 ms |
+| 500, each of another tenant | 2.5 s | 2.6 s |
+
+Calls that need the same thing at once share one read of it, so 200 calls with one key looked it up once. Calls of different
+tenants share nothing, and wait for the connections of the pool.
+
 ## 6. Large data
 
 **Disk.** A record of usage takes about 690 bytes with its indexes: 659 MiB for 1 million records, 6.4 GiB for 10 million
 (`year-of-usage`). The events of the calls and the write-ahead log come on top.
 
-**Reports** over a tenant with 1 million records in a year, at the median: 0.29 s for a month, 0.44 to 0.45 s for the
-year (`year-of-usage`).
+**Reports** over a tenant with 10 million records in a year (`year-of-usage`):
 
-**The counter of a month** at the first call after a start: 0.22 s with 69,000 records in the month, 2.1 s with 687,000,
-and 21 ms at the call after it.
+| Report | p50 | p95 |
+|---|---|---|
+| A month, by model | 32 ms | 35 ms |
+| A month, by caller | 38 ms | 39 ms |
+| The year, by model | 309 ms | 316 ms |
+| The year, by caller | 360 ms | 372 ms |
+
+**The counter of a month** at the first call after a start: 0.23 s with 690,000 records in the month, and 21 ms at the call
+after it.
 
 **Deleting a tenant** (`year-of-usage`), beside 100 calls a second of another tenant, none of which failed:
 
@@ -181,11 +201,12 @@ and 21 ms at the call after it.
 |---|---|---|---|
 | 1 million | 2 min 26 s | 763 to 1,212 MiB | 1.4 GiB |
 | 10 million | 18 min 49 s | 6.5 to 9.5 GiB | 14.5 GiB |
+| 10 million, a second run | more than 20 min: the experiment stops there | not known | not known |
 
 The database **grows** during a deletion: the ledger is pseudonymized and stays until retention removes it, and
 PostgreSQL uses the space of the old rows again only after a vacuum. Have 0.7 times the size of the tenant's ledger free,
-and more than twice its size for the write-ahead log if an archive or a replica holds it back. The p99 of the other tenant went from 2.5
-to 4.5 ms.
+and more than twice its size for the write-ahead log if an archive or a replica holds it back. With 10 million
+records the p99 of the other tenant went from 2.5 to 4.5 ms in the first run, and from 2.0 to 4.2 ms in the second.
 
 **Records of one tenant**, in batches of 500 (`one-tenant-writers`): 5,200 a second with one writer, 10,200 with four, 10,600
 with eight. With an event destination 4,900, 8,000 and 8,500. The writers of one tenant take turns on its event log, so
@@ -206,11 +227,13 @@ tenant seals its log again in one transaction: 59 s for 100,000 rows, with no ca
 
 | Case | Oldest event that waited, of a tenant whose receiver is fast |
 |---|---|
-| Every receiver fast | 12 s |
-| One receiver takes 5 s to answer | 179 s, at the end of a run of 180 s |
+| Every receiver fast | 1.1 s |
+| One receiver takes 5 s to answer | 1.3 s |
 
-**One slow receiver holds back the events of every tenant.** The next section says what to do. Finding the destinations
-that have something to send took 9 ms among 10,000 when all of them had, and 0.8 s when none had. The retention of events removed
+**A slow receiver holds back its own events, not those of the others.** It receives fewer than are written: its oldest event had
+waited 173 s at the end of a run of 180 s. As many slow receivers as there are slots do make the others wait, which was not
+measured; the next section says what to do. Finding the destinations that have something to send took 11 ms among 10,000 when all
+of them had, and 0.25 s when none had. The retention of events removed
 500,000 of a million in 3.1 s.
 
 ## 7. Sizing
@@ -239,8 +262,10 @@ tenants:
 - raise `reports.rollup_interval` (1 minute by default, up to 1 hour). Reports and limits stay exact: they read from the
   ledger what the rollup does not have yet, and take longer. The interval of the organization job is fixed.
 
-**A slow receiver of events.** Raise `events.relay.workers` (4 by default, up to 64) and lower
-`events.delivery.timeout` (10 s by default, down to 1 s), so that one receiver holds less. Watch `pandokos.events.lag`. A receiver
+**Slow receivers of events.** Each occupies one slot of `events.relay.workers` (4 by default, up to 64), for at most 10 seconds
+of starts and one `events.delivery.timeout` (10 s by default, down to 1 s) in a round. With as many slow receivers as slots,
+over all the workers, the other destinations wait that long for a slot: raise the first setting above the number of slow
+receivers you expect, and lower the second ([events guide](events.md#12-limits-of-this-version)). Watch `pandokos.events.lag`. A receiver
 should store the event, answer, and work afterwards.
 
 ## 8. Measure your own
@@ -268,11 +293,10 @@ What Pandokos does when something **fails** is in the [failure reference](../ref
 | A dedicated machine, a host for each part, a real network | Every figure above has everything on one host |
 | A real provider | Its own time is not Pandokos's, and is much larger |
 | Three instances under 1,000 calls a second, and the memory of the counter store with 10,000 active tenants | No figure yet. The [replicas guide](replicas.md#2-the-counter-store) has a formula for the memory |
-| Many first calls of one key at once, after a start | No figure yet |
-| Reports over 10 million records | No figure yet; the other figures of section 6 with 10 million records hold |
 | The time of the rollup from nothing | A new worker catches up by itself; how long it takes is not known |
 | More than 5,000 streams, or 5,000 at 20 events a second within the target | The machine was the limit |
 | Autoscaling and calls a second on Kubernetes | The chart is tested, its speed is not |
 | The restore of a large database, the move of a large organization, the rotation of the key over 10,000 tenants | Rehearse them with your data |
 | Ten million events in the log | One million were |
+| As many slow receivers of events as slots | A test proves that the others get their turn; how long they wait depends on the settings (section 7) |
 | Many callers that retry a refused call at once | Clients should wait for `Retry-After` |
