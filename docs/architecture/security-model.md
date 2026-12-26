@@ -543,9 +543,9 @@ group gave through an identity provider lasts until the user's next sign-in.
 (ADR 0022): production use should prefer an identity provider or a private administration network. A
 session is a bearer credential until it ends. An operator of the database reads user records (display
 names, e-mail addresses, usernames, hashes). A throttle row is a digest of a typed username and lives for
-at most the window plus the lock. New passwords are not checked against a list of breached passwords (the
-one unmet row of the ASVS 4.0.3 chapters V2 and V3 table of the sprint design, which a reviewer reads
-against the code). Concurrent attempts that passed the throttle together are all verified. What a group
+at most the window plus the lock. New passwords are checked against an
+embedded list of commonly used ones, not against current breaches (row V2.1.7 of the ASVS 4.0.3 table: met with a fixed
+list). Concurrent attempts that passed the throttle together are all verified. What a group
 gave lasts until the next sign-in.
 
 A principal that issues a first password cannot use it for what the account gains later. When an account that a tenant

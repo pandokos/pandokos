@@ -318,5 +318,7 @@ Signals worth an alert:
 | `pandokos_vault_provider_token_ttl_seconds` (M62) | it falls and is not renewed: the token of the key service is about to expire (absent for a token that never expires) |
 | `pandokos_listener_certificate_expiry_seconds` (M112) | below 604800 (7 days; less when your renewal leaves less): the served certificate was not renewed, or its new files were not taken |
 | `pandokos_listener_certificate_reloads_total{pandokos_result="failed"}` (M113) | it grows by 3 or more in 10 minutes: the files hold no valid pair, and the old certificate is served until it expires. A single failure can be a renewal seen between its two files |
+| `max by (pandokos_issuer_scope) (pandokos_issuers_authorities{pandokos_authority_state="expiring"})` (M114) | above zero: an issuer has an authority for client certificates that ends within 30 days; add the new one beside it ([certificate-bound tokens](certificate-bound-tokens.md)). Every worker reports the whole installation: take the maximum, not the sum |
+| the same with `pandokos_authority_state="expired"` | above zero: tokens bound to certificates of an authority that ended are refused |
 | `pandokos_telemetry_export_failures_total` (M40) | it grows: the collector is not reached |
 | `pandokos_log_redactions_total` (M41) | above zero: a secret reached the log by mistake, a bug to report |

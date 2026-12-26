@@ -173,8 +173,11 @@ the other rows of that log after `retention.audit_months`, 24 by default ([audit
   or the concurrency for a small installation; the server refuses lower values.
 - **Policy.** At least `auth.local.password_min_length` characters (12 by default, 8 to 128; below 12
   warns) and at most 256 characters and 1024 bytes; no composition rule; any Unicode, never truncated;
-  not equal to the username; a new password differs from the current one. A password is **not** checked
-  against a list of breached passwords (the one unmet row of the ASVS table).
+  not equal to the username; a new password differs from the current one. It is also
+  not one of a list of commonly used passwords, compared without regard to letter case and in no other form
+  (`must not be a commonly used password`). The list is in the binary, nothing is sent anywhere, and it does not change
+  between releases: it is a floor. An identity provider is the place for a check against current breaches. The password of an
+  existing account keeps working, and generated passwords are not checked.
 - **Generated passwords** (first password, reset): 24 characters of `a-z2-7`, 120 bits, shown once in the
   response or on standard output, never stored or logged. The account must change it at the next
   sign-in, and it expires after `auth.local.generated_password_ttl`. For an account that a tenant manages it also stops
@@ -530,8 +533,8 @@ used again. A replay writes no audit row.
 ## 13. What is not built
 
 Multi-factor authentication, recovery by e-mail, self-registration, password history, social login
-(all excluded by [ADR 0022](../adr/0022-local-accounts-and-sessions.md)); a check of passwords against
-breached-password lists; provider-initiated logout, refresh tokens and step-up authentication; more than
+(all excluded by [ADR 0022](../adr/0022-local-accounts-and-sessions.md)); a live check of passwords against
+breaches; provider-initiated logout, refresh tokens and step-up authentication; more than
 more than one identity provider for an organization, or one per tenant; a bearer token that acts as a user; deleting a user; a page
 served by the binary; sessions in the CLI (it uses keys).
 

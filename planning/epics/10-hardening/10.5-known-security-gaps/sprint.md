@@ -606,7 +606,8 @@ keep and for what they refuse.
   read more, as for keys.
 - Without a cache lifetime there is no cache and nothing changes. The bound stays `cache.principal_ttl` when no
   notification arrives.
-- Reads are not shared between callers here, as they are for keys: that is a matter of load, and none was measured.
+- Calls that need the same entry at the same moment share one read, as for keys, unless an invalidation came between them.
+  (Corrected on 2026-12-26: the frozen text said that these reads are not shared.)
 
 **Tests.** T-2560 to T-2563. **Documents.** One sentence in `tokens.md` and in the table of caches of `overview.md`; a history
 line in ADR 0030; the entry of the notes on the key path gains "and tokens".
@@ -744,7 +745,7 @@ O-1 and the item of §6.14 were confirmed by the maintainer. The rest was decide
 | O-4 | No field |
 | O-5 | After 1.0 |
 | O-6 | The three limits are documented. Flagged to the maintainer |
-| O-7 | Only if the licence of the list is confirmed as MIT at a pinned commit; else nothing is added |
+| O-7 | Built. The list is `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` of SecLists at commit `fb76c72892199e11223550a5fd9b61905b007c79`; the licence is MIT, as SecLists declares it for its repository. The terms of the original list of the NCSC could not be read: its address answers 404. The provenance is in `internal/kernel/password/common.source` |
 | O-8 | Off by default |
 | O-9 | Accepted as recommended |
 | O-10, O-11 | After 1.0 |
