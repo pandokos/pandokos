@@ -295,8 +295,8 @@ events removed half of it in 3.1 s; a log of ten million was not measured.
   it, divided by the slots. Raise `events.relay.workers` or run more workers when `pandokos.events.lag` grows.
 - A claim gives the destination claimed longest ago first, and passes over those that have nothing to receive until it
   has found enough. It reads the destinations of one tenant after the other, so when few have events its cost grows with the
-  number of tenants that have a destination: with none to deliver to among 10,000 destinations it cost the database 0.71 s of
-  CPU when each was of another tenant, and 0.12 s when they were of 1,250 tenants
+  number of tenants that have a destination: with none to deliver to among 10,000 destinations it took 0.62 s of the CPU of
+  the database when each was of another tenant, and 0.10 s when they were of 1,250 tenants
   ([performance guide](performance.md#6-large-data)). While nothing is due each worker makes one claim in each
   `events.relay.interval` (1 s by default): with thousands of such tenants raise it, up to 1 minute, which
   a new event may then wait, and run no more workers than you need.

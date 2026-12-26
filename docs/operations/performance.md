@@ -11,8 +11,8 @@ which are not here. No figure comes from a dedicated machine or from a real prov
 Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, 15.7 GiB, kernel 6.18.44-fc-v5705, virtualised; CPUs pinned; commit b18c7b827550f9f7feb5627ed0ae82c9df801c86
 ```
 
-Four experiments were run again on the same machine after changes to what they measure: `cold-start` and `event-relay` at commit
-`f14e49f00f88e3e1f9974998cd3b8ff7e1b3f211`, `year-of-usage` with 10 million records at
+Four experiments were run again on the same machine after changes to what they measure: `cold-start` at commit
+`f14e49f00f88e3e1f9974998cd3b8ff7e1b3f211`, `event-relay` at `350d1f7a0dd019dfdf0909020da4a459ffad93dd`, `year-of-usage` with 10 million records at
 `9ec85d8b764705ca9fb89eef0e709703a66a19d8`, and `three-instances` at `b7451a07ee9767024162388d4d92843556ba9af4`, after
 the calls that read what is not cached were given a turn
 ([ADR 0110](../adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)), with `cold-start` once more at
@@ -278,22 +278,21 @@ tenant seals its log again in one transaction: 59 s for 100,000 rows, with no ca
 | Case | Oldest event that waited, of a tenant whose receiver is fast |
 |---|---|
 | Every receiver fast | 1.1 s |
-| One receiver takes 5 s to answer | 1.3 s |
+| One receiver takes 5 s to answer | 1.2 s |
 
 **A slow receiver holds back its own events, not those of the others.** It receives fewer than are written: its oldest event had
-waited 173 s at the end of a run of 180 s. As many slow receivers as there are slots do make the others wait, which was not
+waited 172 s at the end of a run of 180 s. As many slow receivers as there are slots do make the others wait, which was not
 measured; the next section says what to do. The retention of events removed 500,000 of a million in 3.1 s.
 
 **Finding the destinations that have something to send**, a claim of four among 10,000 destinations:
 
 | State of the destinations | 10,000 tenants with one each | 1,250 tenants with eight each |
 |---|---|---|
-| All have events | 16 ms | 11 ms |
-| None has a new event | 0.71 s | 0.12 s |
-| Ten have events and were claimed last | 0.75 s | 0.13 s |
+| All have events | 14 ms | 10 ms |
+| None has a new event | 0.62 s | 0.10 s |
+| Ten have events and were claimed last | 0.62 s | 0.10 s |
 
-These are medians of the CPU time of the database for one claim, taken apart from the experiment while the machine did
-other work; `event-relay` times the same states. The cost grows with the tenants that have a destination, and hardly
+These are medians of the time of one claim, nearly all of it CPU of the database. The cost grows with the tenants that have a destination, and hardly
 with the destinations of each. While few of many tenants have events, each claim costs about as much as one that finds
 nothing, and a worker makes one whenever slots are free and there may be work left ([events
 guide](events.md#12-limits-of-this-version)).

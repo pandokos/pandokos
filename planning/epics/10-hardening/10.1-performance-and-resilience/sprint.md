@@ -3,7 +3,7 @@ id: SPRINT-10.1
 title: Performance and resilience
 epic: EPIC-10
 release: v1.0
-status: in-progress
+status: done
 design: proposed 2026-12-25
 ---
 
@@ -623,7 +623,9 @@ on the product without the corrections of performance (F-2, F-3 and after), at `
 | `20261226T002841`, `20261226T005252` | `4e6d8d7`, `b18c7b8` | `year-of-usage`, one million records, before and after the period of the report |
 | `20261226T003609` | `b18c7b8` | `one-tenant-writers`, `audit-chain`, published; `event-relay`, before the slots |
 | `20261226T010008` | `b18c7b8` | `year-of-usage`, 10 million records, before the compilation was turned off |
-| `20261226T033857`, `20261226T034120` | `f14e49f` | `cold-start` with the shared reads; `event-relay`, published |
+| `20261226T033857`, `20261226T034120` | `f14e49f` | `cold-start` with the shared reads, published; `event-relay`, before the claim by tenant |
+| `20261226T121557` | `350d1f7` | `event-relay` with the claim by tenant, published |
+| `20261226T122714` | `350d1f7` | `added-latency` on the final tree, a check: at 500 a second p50 0.72 ms and p99 4.67 ms through Pandokos, 0.25 and 2.68 ms direct |
 | `20261226T035238` | `9ec85d8` | `year-of-usage`, 10 million records, published |
 | `20261226T042419` | `53165c9` | `three-instances`, before the turn |
 | `20261226T061828` | `c9f280c` | `three-instances` with the turn: 100 calls a second and the memory, published |
