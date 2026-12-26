@@ -85,7 +85,11 @@ creates one only with `--secrets-out`, [declarative guide](declarative.md)) and 
 The relay of the worker role works destination by destination, not event by event. A destination is **claimed**
 with a lease (the longer of 60 s and six delivery timeouts), so that one worker holds it at a time even when
 several workers run; its events after the cursor are read, sent with up to four requests at a time, and the cursor
-is moved past what was settled. A delivery succeeds on a `2xx` answer. Every other outcome fails:
+is moved past what was settled. A worker delivers to `events.relay.workers` destinations at once, each in a slot of
+its own: it claims a destination when a slot is free, the one that was claimed longest ago first over all the tenants,
+and a slow receiver occupies its own slot only. A round starts requests for 10 seconds and then ends, so with the
+requests in flight it keeps the slot for 10 seconds and one delivery timeout (a test request adds one); what it did
+not send stays for the next claim, in order. A delivery succeeds on a `2xx` answer. Every other outcome fails:
 
 | Outcome (`pandokos.delivery.outcome`) | When |
 |---|---|
@@ -232,7 +236,7 @@ All keys are read by `serve` only; see the [configuration reference](configurati
 |---|---|---|
 | `events.source` | `urn:pandokos` | The `source` of every event: one value for the installation |
 | `events.retention` | `168h` | How long events are kept, and how far back a destination can be rewound |
-| `events.relay.interval` | `1s` | Time between two passes of the relay; a pass repeats at once while a batch was full |
+| `events.relay.interval` | `1s` | Time between two claims of the relay when nothing is due; while there is more to send it claims as soon as a slot is free |
 | `events.relay.workers` | `4` | Destinations this process delivers to at once |
 | `events.relay.batch_size` | `100` | Events read for one destination in one round |
 | `events.delivery.timeout` | `10s` | Time allowed to one request |
@@ -251,7 +255,7 @@ The seven instruments of [metrics](../reference/metrics.md) carry no tenant, des
 | `pandokos.events.lag` | above your tolerance (minutes) for a sustained time | An enabled destination has not settled the oldest event: a receiver is down or slower than the traffic. The age of the oldest unsettled event, 0 when none |
 | `pandokos.events.dead_letters` | any increase | Events were parked: a receiver refused them ten times |
 | `pandokos.events.expired` | any increase | Events were removed before an enabled destination received them: raise `events.retention`, fix the receiver, or pull |
-| `pandokos.events.relay.passes` with `pandokos.result=failed` | a run of failures | The database, or the key file or key service, is unavailable to the worker |
+| `pandokos.events.relay.passes` with `pandokos.result=failed` | a run of failures | The database, or the key file or key service, is unavailable to the worker. A pass is one claim and the rounds it started, counted when the last of them ends; passes overlap, and under load there are more of them, each with fewer rounds |
 | `pandokos.events.destinations` with `pandokos.destination.state=failing` | not zero for long | Receivers that fail |
 
 `pandokos.events.deliveries` by outcome and `pandokos.events.delivery.duration` show what failures are made of.
@@ -284,10 +288,13 @@ a log of ten million events is sprint 10.1.
 
 - No platform webhook, no destination kind other than a webhook, no batching of events in one request, no
   automatic disabling of a failing destination.
+- Slow receivers share the slots with the others: with more of them than `events.relay.workers`, over all the workers,
+  every destination waits for its turn, a round of up to 10 seconds and one delivery timeout for each slow one before
+  it, divided by the slots. Raise `events.relay.workers` or run more workers when `pandokos.events.lag` grows.
+- A claim looks at the destinations one by one until it has found enough, so its cost grows with their number when
+  few have events to receive: a claim that finds nothing among 10,000 destinations took about half a second of
+  one database connection on a development machine. While nothing is due each worker makes one in each interval.
 - A destination's signing secret is in no document: `apply` writes it once to a file with `--secrets-out`.
-- The next claim of the relay waits for the slowest round of a pass: a receiver that answers slowly, though it
-  succeeds, holds back the destinations of other tenants until its round ends (a round's own time is bounded:
-  no request starts after half the lease, counted from the start of that round). Sprint 10.1 measures it.
 
 ## The webhook of an organization
 
@@ -324,6 +331,8 @@ pandokos organization events export --organization acme-corp --after 0 --limit 5
   **skipped**: delivery moves on to the next one, the webhook's `skipped_events` and `last_skipped_seq` grow, the worker logs
   `organization event skipped` and M82 (`pandokos_organization_events_total{outcome="skipped"}`) counts it. **A skipped event is not
   delivered again.** There are no dead letters, no replay, no rewind, no test request and no filter by type.
+- **A slow webhook** occupies its own slot only, as a tenant's destination does (section 3): the same number of slots, apart from
+  theirs, one request at a time, and requests for 10 seconds in a round.
 - **Recovery is the export.** `organization events export --after <last_skipped_seq - 1>` (or `GET …/events/export?after=N`) returns
   the events the log still holds with a greater sequence, oldest first, one CloudEvents document per line (at most 1000 per call;
   ask again with the `sequence` of the last line). A receiver that was down for longer than `events.retention` has lost what the

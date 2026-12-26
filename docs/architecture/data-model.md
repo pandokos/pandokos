@@ -490,7 +490,7 @@ in the transaction of the fact ([ADR 0070](../adr/0070-the-outbox-as-a-log-relay
 | `outbox_dead_letter` | tenant | An event parked by a destination after its attempts: destination, `seq`, event ID, type, attempts, last outcome and status, state `dead` or `replay` |
 | `platform_outbox_event` | global, restricted | The platform's log, written only by `platform_outbox_append`; read by the admin role in platform scope |
 | `platform_outbox_stream` | global | The platform's last `seq` |
-| `event_destination_directory` | global | Which tenants have destinations (identifiers only): what the claim walks |
+| `event_destination_directory` | global | Which tenants have destinations (identifiers, and when each was last claimed): what the claim walks |
 
 `outbox_delivery`, a row for each delivery, never existed: the log is the queue and each destination has a
 **cursor** in it; a delivery that succeeds writes no row and an outage writes nothing.
@@ -504,7 +504,8 @@ that every transaction takes the two in one order; a transaction that writes a t
 must do the same (lock the chain first). Isolation lint L-23 keeps the two ledger triggers present and enabled.
 
 **Readers and rights.** The worker claims destinations with `outbox_relay_claim` (a definer function in platform
-scope that answers identifiers, `FOR UPDATE SKIP LOCKED`, a lease) and reads installation-wide counts with
+scope that answers identifiers, the destination claimed longest ago first, `FOR UPDATE SKIP LOCKED`, a lease), for its
+free slots only, and reads installation-wide counts with
 `outbox_relay_state`; retention is `tenant_outbox_retention`, executable by the worker in the tenant's session. The
 worker holds no `UPDATE` on a destination's `url`, `event_types`, `enabled` or secret, so it cannot redirect a
 tenant's events; the admin role holds no `SELECT` on the two sealed secret columns and no `UPDATE` on the delivery
