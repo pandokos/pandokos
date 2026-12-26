@@ -546,7 +546,7 @@ Figures have no test: a table of `performance.md` cites its experiment and the r
   `test/probe/sql/0048_probe.sql`. The next decision record is 0111. There are 109 metric instruments; the next one is M112.
 - **10.5**: T-2320 is the pattern for a bound on a new read of the path. A new read that admits a call or opens its credential is made in the
   stage of the call and in its turn (`internal/kernel/lookup`), and a read that calls share needs no place. The cache of the
-  token path has no guard against a read that an invalidation overtook, as the cache of the keys now has: the same guard goes there.
+  token path gets the guard that the cache of the keys has since this sprint.
 - **10.2**: the assessor gets the failure suite. What touches authentication, the wall between tenants and the ledger is
   named to it: the bound of the reads (F-1), the transaction of one statement (A-13), the shared reads of a key and their epoch, the turn
   ([ADR 0110](../../../../docs/adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)), the ledger writer (F-2) and the

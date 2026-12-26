@@ -113,7 +113,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0105](0105-protection-inside-the-gateway-and-the-restoring-of-answers.md) | Protection inside the gateway and the restoring of answers | accepted |
 | [0106](0106-the-text-of-protected-calls-over-otlp.md) | The text of protected calls over OTLP | accepted |
 | [0107](0107-the-canary-of-personal-values-and-the-vault-in-the-export.md) | The canary of personal values, and the vault in the export | accepted |
-| [0108](0108-the-removal-of-what-v0-5-deprecated.md) | The removal of what v0.5 deprecated: the first migration that does not roll and its check | proposed |
+| [0108](0108-the-removal-of-what-v0-5-deprecated.md) | The removal of what v0.5 deprecated: the first migration that does not roll and its check | accepted |
 | [0109](0109-load-targets-and-what-was-changed-for-them.md) | Load targets, how they are judged, and what was changed for them | accepted |
 | [0110](0110-a-turn-for-the-calls-that-read-what-is-not-cached.md) | A turn for the calls that read what is not cached: places, the bounded wait and the refusal at once | accepted |
 

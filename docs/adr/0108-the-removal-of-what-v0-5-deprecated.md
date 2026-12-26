@@ -1,6 +1,6 @@
 # 0108. The removal of what v0.5 deprecated: the first migration that does not roll and its check
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-25
 
 The design of [sprint 10.4](../../planning/epics/10-hardening/10.4-removal-of-v05-deprecations/sprint.md). The steps for

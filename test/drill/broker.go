@@ -293,7 +293,7 @@ func (w *World) issuedNow() string {
 	return Fingerprint(issued[len(issued)-1])
 }
 
-// Status is the status of a connection as the administration shows it.
+// ConnectionStatus is the status of a connection as the administration shows it.
 func (r *Restored) ConnectionStatus(tenant, connection string) string {
 	r.W.T.Helper()
 	tn := r.W.Tenants[tenant]
