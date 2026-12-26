@@ -41,7 +41,8 @@ What the measures and the failure suite changed in the code:
 | A database that accepts and never answers held a call for as long as its caller waited | The reads that admit a call have 5 s in all, those that open its credential 5 s more. The bound is a constant |
 | The ledger wrote one tenant after the other, in four round trips each. With 1,000 tenants calling, the buffer filled at 500 calls a second with the database near, and at 200 with 2.5 ms between them | A batch writes up to four tenants at once, on no more than half of the pool, and each in one round trip |
 | The first call of a tenant made 39 round trips to the database | The reads of one statement are one round trip each, setting of the tenant included: 22 in all |
-| Calls that need the same thing not yet cached each read it | They share one read |
+| Calls that need the same thing not yet cached each read it | They share one read. A read that an invalidation overtook is neither kept nor given to a call that comes after it, so a key that is revoked stops as soon as the notification arrives |
+| One slow receiver of events held back those of every tenant: 179 s in a run of 180 | It occupies its own slot only, for at most 10 s of starts and one delivery timeout in a round, and the destination claimed longest ago goes first (migration `0047`): 1.3 s ([ADR 0070](0070-the-outbox-as-a-log-relay-by-destination-and-retention.md)) |
 | The usage report read the whole ledger of the tenant for the part that the rollup does not have | It reads only its period |
 | PostgreSQL compiled the queries of the reports for longer than it ran them | The just-in-time compilation is off in the transactions of the reports, the counters and the rollup |
 | The search of a protected text took the long way for every letter | Plain letters take a short one |
@@ -55,8 +56,9 @@ What the measures and the failure suite changed in the code:
   the distance of the database.
 - A database that is slow, not silent, can make a caller of whom nothing is cached wait up to about 15 s, or be refused
   and come back. Waiting without a bound was worse.
-- Two costs stay, and are documented: one slow receiver of events delays the events of all tenants, and each worker
-  passes over every tenant once a minute even without traffic.
+- One cost stays, and is documented: each worker passes over every tenant once a minute even without traffic.
+- As many slow receivers of events as there are slots still make the others wait for a slot. The settings
+  `events.relay.workers` and `events.delivery.timeout` say for how long.
 - The job `sentinel` of the CI takes about six minutes more. No job is added and the names of the jobs do not change.
 
 ## Alternatives considered
