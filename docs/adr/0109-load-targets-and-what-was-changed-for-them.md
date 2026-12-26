@@ -79,3 +79,6 @@ What the measures and the failure suite changed in the code:
 ## History
 
 - 2026-12-26: proposed with sprint 10.1.
+- 2026-12-26: more first calls than the database serves made the calls that succeed fall towards zero, because every call
+  went forward together under the bound of 5 s. [ADR 0110](0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)
+  gives such calls a turn.

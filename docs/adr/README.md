@@ -115,6 +115,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0107](0107-the-canary-of-personal-values-and-the-vault-in-the-export.md) | The canary of personal values, and the vault in the export | accepted |
 | [0108](0108-the-removal-of-what-v0-5-deprecated.md) | The removal of what v0.5 deprecated: the first migration that does not roll and its check | proposed |
 | [0109](0109-load-targets-and-what-was-changed-for-them.md) | Load targets, how they are judged, and what was changed for them | proposed |
+| [0110](0110-a-turn-for-the-calls-that-read-what-is-not-cached.md) | A turn for the calls that read what is not cached: places, the bounded wait and the refusal at once | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 
@@ -136,6 +137,6 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | 16. Audit retention and immutability | 0013 |
 | 17, 18. Events for external systems | 0014, 0070, 0071, 0072, 0094 |
 | 19. Kubernetes topologies and silos | 0016, 0084, 0085, 0095, 0079 (replicas behind a load balancer), 0081, 0082, 0083 (separate roles, the rolling upgrade, the Helm chart) |
-| 20. Service-level objectives | Targets in requirement GW-17; 0109 and the [performance guide](../operations/performance.md) |
+| 20. Service-level objectives | Targets in requirement GW-17; 0109, 0110 and the [performance guide](../operations/performance.md) |
 | 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, 0097, data model; the restore is drilled ([record](../operations/restore-drill-2026-12c.md)) |
 | 22. Trust boundaries and threats | [Security model](../architecture/security-model.md), [review record](../architecture/threat-model-review-2026-11.md), 0074 |
