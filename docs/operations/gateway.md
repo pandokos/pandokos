@@ -241,6 +241,7 @@ so are the other settings of its `plugins`, which act only when `model` names th
 reference gives for one of them only is refused in the other too. Portkey and Requesty take their
 fallbacks from a header or from a policy that is named in `model`, not from a member of the body. A policy, a preset or a list of
 models that `model` itself names is what the catalogue entry of that model means: price and allow it as such.
+
 ## 4. Errors
 
 | Code | Status | Raised when |

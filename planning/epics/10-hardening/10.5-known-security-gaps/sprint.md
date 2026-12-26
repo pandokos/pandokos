@@ -810,9 +810,9 @@ Negative tests are marked **(−)**. For the parts that are built, the name of t
 | T-2406 | (−) a password issued under a support action: `admin.TestFirstPasswordGivenUnderASupportActionExpiresWithAPromotion` |
 | T-2407 | after the invalidation a reset is checked against what the account holds now: `admin.TestFirstPasswordResetRacingAGain`, `account.TestInvalidatePending` |
 | T-R240 | among built-in roles only `platform-admin` holds `user:write` and only `organization-admin` holds `organization_user:write`, and each holds every permission of its scope; the writers of `membership_role` and of a role's permissions are the known ones: `authz.TestOneRoleIssuesPasswordsOfPlatformAndOrganizationUsers`, `repo.TestWritersOfRolesAndRolePermissionsAreKnown` |
-| T-2410 | a key of an account with `platform-metrics` reads `/metrics` (200) |
-| T-2411 | (−) the same key: `403` on a sample of every other platform route (tenants, users, keys, issuers, support, audit, `/v1/me`); a person cannot be given the role (`400`); a tenant cannot name a custom role `platform-metrics` |
-| T-R241 | the golden file of roles has the line; the permission reference is regenerated |
+| T-2410 | a key of an account with `platform-metrics` reads `/metrics` (200): `server.TestScrapeByRole`, `admin.TestRoleMatrix` |
+| T-2411 | (−) the same key: `403` on a sample of every other platform route (tenants, users, keys, issuers, support, audit, `/v1/me`); a person cannot be given the role (`400`); a tenant cannot name a custom role `platform-metrics`: `admin.TestAssignableRoles`, `admin.TestRoles` |
+| T-R241 | the golden file of roles has the line; the permission reference is regenerated: `authz.TestBuiltinRolesGolden` |
 | T-2420, T-2424 | `import` writes `destination.transit_key`, and `verify` in a receipt it writes again: `move.TestReceiptSaysWhatTheDestinationCallsTheTransitKey` |
 | T-2421 to T-2423 | (−) `release --destroy-transit-key` with equal names, on or off at the destination, and with a receipt that says nothing: refused, nothing released, the key still in the service; with different names the key is destroyed: `move.TestReleaseAndTheDestinationsTransitKey` |
 | T-2425 | a key that existed is recorded as `organization_kek.transit_adopt`, a new one as `transit_create`: `vault.TestOrganizationTransitKeyAdoption` |
@@ -820,54 +820,54 @@ Negative tests are marked **(−)**. For the parts that are built, the name of t
 | T-2432, T-2433 | (−) each transport refuses the dial with `forbidden_address`, also of a name that resolves there: `egress.TestNoTransportDialsLinkLocal`, `egress.TestNameResolvingToLinkLocal` |
 | T-2434 | (−) the four places that check a literal when it is saved refuse one: `outbox.TestValidateURLRefusesLinkLocal`, `destination.TestAllowedRefusesLinkLocal`, `admin.TestCheckSigninIssuerRefusesForbiddenAddresses`, the address test of `connection` |
 | T-2435 | (−) a forbidden proxy literal is a problem at load; a forbidden network in a list is a warning: `config.TestProxyAtForbiddenAddress`, `config.TestForbiddenNetworkWarnings` |
-| T-2440 | strict off: the two warnings as today, nothing else |
-| T-2441 | (−) strict on: each file of the list at `0644` is a problem naming its key; `0640` and `0440` pass |
-| T-2442 | a link to a file `0440` passes; the mode is the target's |
-| T-2443 | chart: the rendered configuration has the key on and every Secret volume `0440` |
+| T-2440 | strict off: the two warnings as today, nothing else: `config.TestStrictSecretFilesOff` |
+| T-2441 | (−) strict on: each file of the list at `0644` is a problem naming its key; `0640` and `0440` pass: `config.TestStrictSecretFiles` |
+| T-2442 | a link to a file `0440` passes; the mode is the target's: `config.TestStrictSecretFilesFollowLinks` |
+| T-2443 | chart: the rendered configuration has the key on and every Secret volume `0440`: `chart.TestStrictSecretFiles` |
 | T-2444 | (−) the files of the key service's login, at the start and read again: one that others can access is not taken, nothing of it is sent, the token in use stays and the line has the class `open_to_others`: `vault.TestLoginFilesOpenToOthers`, `main.TestKeyProviderRefusesFilesOpenToOthers` |
-| T-2450 | with a certificate: the header on a `200`, a `401` and a `404`; `max-age` follows the key; `0` sends `max-age=0` |
-| T-2451 | (−) no header in clear text, for `Host: localhost`, for an address literal, on the inference listener |
-| T-2460 | `FuzzHeaderFilter`, seeds pass, 30 s locally |
-| T-2461 | `FuzzParseState` |
-| T-2490 | a new valid pair is served to a new connection within two ticks; an open connection keeps the old |
-| T-2491 | (−) a key that does not match, an expired leaf, a truncated file: the old certificate is served, `failed` is counted |
-| T-2492 | a link swap, as a Secret does it, is seen |
-| T-2493 | the gauge of expiry follows the served leaf |
-| T-2500 | the function returns no identifier and is not executable by the gateway or the admin role (−) |
-| T-2501 | the counts: an authority at 29 days, at 31, expired, a disabled issuer, a bundle that does not parse |
-| T-2510 | (−) a listed password, in any letter case, is refused with the message; a random 12-character one is not |
-| T-2511 | header, body digest, count and `common.source` agree; the build has no network step |
-| T-2512 | a generated password is never refused (10,000 draws) |
+| T-2450 | with a certificate: the header on a `200`, a `401` and a `404`; `max-age` follows the key; `0` sends `max-age=0`: `server.TestHSTSOnTheAdministrationListener` |
+| T-2451 | (−) no header in clear text, for `Host: localhost`, for an address literal, on the inference listener: `server.TestHSTSIsNotSent` |
+| T-2460 | `FuzzHeaderFilter`, seeds pass, 30 s locally: `call.FuzzHeaderFilter` |
+| T-2461 | `FuzzParseState`: `oauth.FuzzParseState` |
+| T-2490 | a new valid pair is served to a new connection within two ticks; an open connection keeps the old: `server.TestListenerCertificateReload` |
+| T-2491 | (−) a key that does not match, an expired leaf, a truncated file: the old certificate is served, `failed` is counted: `server.TestListenerCertificateNotReloaded` |
+| T-2492 | a link swap, as a Secret does it, is seen: `server.TestListenerCertificateLinkSwap` |
+| T-2493 | the gauge of expiry follows the served leaf: `server.TestListenerCertificateReload`, `telemetry.TestSourceValues` |
+| T-2500 | the function returns no identifier and is not executable by the gateway or the admin role (−): `isolation.TestIssuerAuthorityBundles` |
+| T-2501 | the counts: an authority at 29 days, at 31, expired, a disabled issuer, a bundle that does not parse: `authn.TestAuthorityWatch` |
+| T-2510 | (−) a listed password, in any letter case, is refused with the message; a random 12-character one is not: `password.TestCommonPasswords` |
+| T-2511 | header, body digest, count and `common.source` agree; the build has no network step: `password.TestCommonPasswordData` |
+| T-2512 | a generated password is never refused (10,000 draws): `password.TestGenerate` |
 | T-2520 | (−) each member of the lists, in each family: `400 invalid_request`, the message names the member as the list writes it, the provider receives nothing, no reservation, no credential opened: `gateway.TestOtherModelMemberIsRefused` |
 | T-2521 | a listed member whose value is `null` is forwarded unchanged: `gateway.TestOtherModelMemberUnsetIsForwarded` |
 | T-2522, T-2523 | (−) every occurrence and every letter case, in both families: `anthropic.TestOtherModelMembers`, `openai.TestOtherModelMembers` |
 | T-2524 | a member `model` that is content, or that names no answering model, is accepted: `TestOtherModelMembersAccepted` in both packages |
 | T-2525 | (−) a tool defined inside the messages: `anthropic.TestToolDefinedInline` |
 | T-2526, T-2527 | (−) every operation of the family; a stream is refused before any byte; the refusal comes before the protection of the call: `gateway.TestOtherModelMemberIsRefused`, `gateway.TestOtherModelRefusedBeforeProtection` |
-| T-2528 | an accepted body has no listed member with a value, checked by a second reader in the fuzz targets of the two parsers |
+| T-2528 | an accepted body has no listed member with a value, checked by a second reader in the fuzz targets of the two parsers: `anthropic.FuzzAnthropicParseRequest`, `openai.FuzzParseRequest` |
 | T-2529 | `BenchmarkParseOperation` of the two families, against the base in the same run |
 | T-R243 | the marked rows of the text tables, the lists and the guide name the same members: `repo.TestMembersThatNameAnotherModel` |
 | T-2540, T-2545 | an export longer than the bound of a plain call, and one to a slow pipe, end whole: `cli.TestExportLongerThanTheRequestBound`, `cli.TestExportToASlowPipe`, `adminapi.TestStreamSlowReader` |
 | T-2541 to T-2544 | (−) a stream that stalls, never answers or is cut: exit 1, the message, what is left behind: `cli.TestExportBroken`, `cli.TestExportWithoutAnAnswer`, `adminapi.TestStreamStalled`, `adminapi.TestStreamCut` |
 | T-2546 | (−) `audit verify` and `tenant-export` on a broken stream, and a later request that fails: `cli.TestVerifyBroken`, `cli.TestTenantExportBroken`, `cli.TestTenantDeletionVerifyBroken`, `cli.TestUsageExportLaterWindow`, `cli.TestTenantExportLaterRead` |
 | T-2547 | (−) the bounds of a plain call and of the handshake, and their values as shipped: `cli.TestPlainCallBound`, `cli.TestTLSHandshakeBound`, `cli.TestBoundsAsShipped`, `adminapi.TestClientTimeout`; the values of a vault keep theirs: `pseudonymization.TestValuesSilenceLimit` |
-| T-2550 | nothing set: both values are 24 and both keys are in `Unset`; the bounds and the warning below 12 months are as before |
-| T-2551 | what counts as set, for each key alone and for both: a value in the file, `24` in the file, `0` in the file, the variable, the file and the variable; and what does not: a key with no value in the file, an empty variable, an empty file, a file without `retention` |
-| T-2552 | the fingerprint of the settings is the same for a key that is not set and for `24` |
-| T-2553 | the line `retention default in force`: once at start, with the values and the keys that are not set; none when both are set, to `0` or to `24` |
-| T-2554 | db: with the defaults, rows of the month 24 months back stay and rows of the month before it go, in the ledger, the rollup, the limit events and the four logs; the chains verify; (−) with `0` nothing goes |
-| T-2555 | end to end: a process with no retention key starts, writes the line once and removes nothing of a new installation; `config check` does not write it |
+| T-2550 | nothing set: both values are 24 and both keys are in `Unset`; the bounds and the warning below 12 months are as before: `config.TestReportsRetentionKeys` |
+| T-2551 | what counts as set, for each key alone and for both: a value in the file, `24` in the file, `0` in the file, the variable, the file and the variable; and what does not: a key with no value in the file, an empty variable, an empty file, a file without `retention`: `config.TestRetentionKeysThatAreNotSet` |
+| T-2552 | the fingerprint of the settings is the same for a key that is not set and for `24`: `config.TestRetentionUnsetIsNotInTheFingerprint` |
+| T-2553 | the line `retention default in force`: once at start, with the values and the keys that are not set; none when both are set, to `0` or to `24`: `reports.TestRetentionSaysThatTheDefaultIsInForce` |
+| T-2554 | db: with the defaults, rows of the month 24 months back stay and rows of the month before it go, in the ledger, the rollup, the limit events and the four logs; the chains verify; (−) with `0` nothing goes: `reports.TestRetentionDefaultsAtTheBoundary` |
+| T-2555 | end to end: a process with no retention key starts, writes the line once and removes nothing of a new installation; `config check` does not write it: `e2e.TestRetentionDefaultEndToEnd` |
 | T-2556 | db: (−) with the clock of the database and the worker's more than a day apart nothing is removed by months, in either direction, and the line has the class `clock`; a day less, and it is removed: `reports.TestRetentionWithClocksThatDiffer`, `orgjob.TestJobWithClocksThatDiffer`, `outbox.TestJanitorWithClocksThatDiffer` |
-| T-R244 | the default of the two keys is the same number in `Keys()`, in the configuration reference, in the comments of `values.yaml` and of `compose.yaml`; the notes of 1.0 and the upgrade guide show both keys with `0`; no living document says that retention is off by default |
-| T-2560 | (−) a mapping, an account, a role and an issuer change while the token path is reading: the call after the invalidation reads again and gets the new answer. One case for each payload (`issuers`, `platform`, `tenant:<id>`) and for a flush |
-| T-2561 | (−) the same for a refusal: an identity mapped while its refusal was being read is accepted at the next call |
-| T-2562 | a payload that the cache ignores does not keep a result from being cached |
-| T-2563 | without an invalidation the second call reads nothing; with the cache off nothing changes; `-race` |
-| T-R245 | the reader of SQL functions on a table of texts: the three forms, a comment and a quoted text that hold a tag, a `;` or `RETURN`, two functions of which the first has no tag, a default argument with parentheses; (−) a definition with no body fails; on the migrations it finds as many functions as there are headers |
-| T-2570 | a member that the organization manages has its username in the list and by itself; one that signs in through the provider has none; `must_change_password` and `locked_until` stay absent |
-| T-2571 | the filter finds the organization's user by its username; two members with one name are both listed |
-| T-2572 | (−) the username of a user of the organization that is no member of the tenant, and of a user of another organization: an empty list; a tenant's session still cannot read `organization_local_account` |
-| T-2573 | (−) the CLI refuses a name that two members have, and changes nothing |
+| T-R244 | the default of the two keys is the same number in `Keys()`, in the configuration reference, in the comments of `values.yaml` and of `compose.yaml`; the notes of 1.0 and the upgrade guide show both keys with `0`; no living document says that retention is off by default: `repo.TestRetentionDefaultIsOneText` |
+| T-2560 | (−) a mapping, an account, a role and an issuer change while the token path is reading: the call after the invalidation reads again and gets the new answer. One case for each payload (`issuers`, `platform`, `tenant:<id>`) and for a flush: `authn.TestChangeDuringAReadOfTheTokenPath` |
+| T-2561 | (−) the same for a refusal: an identity mapped while its refusal was being read is accepted at the next call: the same |
+| T-2562 | a payload that the cache ignores does not keep a result from being cached: **no test in the repository, §16.4** |
+| T-2563 | without an invalidation the second call reads nothing; with the cache off nothing changes; `-race`: `authn.TestTokenCacheInvalidation`, `authn.TestReadsOfTheTokenPathAreShared` |
+| T-R245 | the reader of SQL functions on a table of texts: the three forms, a comment and a quoted text that hold a tag, a `;` or `RETURN`, two functions of which the first has no tag, a default argument with parentheses; (−) a definition with no body fails; on the migrations it finds as many functions as there are headers: `repo.TestReaderOfSQLFunctions` |
+| T-2570 | a member that the organization manages has its username in the list and by itself; one that signs in through the provider has none; `must_change_password` and `locked_until` stay absent: `admin.TestMemberUsernameOfAnOrganizationUser` |
+| T-2571 | the filter finds the organization's user by its username; two members with one name are both listed: the same |
+| T-2572 | (−) the username of a user of the organization that is no member of the tenant, and of a user of another organization: an empty list; a tenant's session still cannot read `organization_local_account`: `isolation.TestMembersUsernameOfOrganizationUsers` |
+| T-2573 | (−) the CLI refuses a name that two members have, and changes nothing: `cli.TestMemberNameOfTwoMembers` |
 
 **Changed tests of earlier sprints.** Built parts: the egress tables that expected `private` for a link-local address; the
 receipts of the move (the destination of T-1607 has a prefix of its own); every test that pins the message of
@@ -935,4 +935,130 @@ receipts of the move (the destination of T-1607 has a prefix of its own); every 
 - Built before this text was frozen: §6.1, §6.3, §6.4, §6.12, §6.13, with the documents of the last two. The documents of
   the first three are part H.
 
-The rest of this section is written by part V.
+Verified on commit `6693eac`, by an agent that wrote none of the parts.
+
+### 16.1 What was built
+
+Every item of §6 except IAM-17. Three parts went further than the plan, and the text of §6 says so in its notes of
+2026-12-26: the lists of §6.12 (every block of the conversation, the routers and proxies, both families), the check of the clock
+before anything is removed by months (§6.14, T-2556), and the shared reads of §6.15. Two more are added by the build:
+
+- **§6.5** also covers `auth.oidc.client_secret_file`, and what is read again while the process runs: the files of the key
+  service's login (T-2444) and a renewed listener key. A file that others can access is then not taken, and what is in use stays.
+- **§6.1** An invalidated password is refused whatever the clock of the process says (`account.TestInvalidatedPasswordAndAClockBehind`).
+
+Choices the design left open, as built:
+
+- §6.6: `hsts_max_age` is a whole number of seconds; a fraction is refused.
+- §6.9: a certificate that is not valid yet is not taken, as at the start. Every failed look counts, so a renewal seen between
+  its two files counts one: an alert asks for several. Files written again with the same content are no reload.
+- §6.10: an issuer with one authority that ended and one near its end is counted in both states. Issuers of suspended
+  organizations count. Each worker counts the whole installation, so an alert takes the maximum.
+- §6.11: letter case is folded and nothing else: `password1234!` is accepted.
+
+### 16.2 What moved
+
+| What | Where |
+|---|---|
+| IAM-17 (§6.8) | after 1.0: E-7 of [decisions.md](../decisions.md) |
+| O-2, O-5, O-10, O-11, O-12 | after 1.0, on demand: one line in [decisions.md](../decisions.md) |
+
+**O-7: built.** The condition of D-20 was met: MIT, as SecLists declares it for its repository, at the commit of §11.2. The terms of
+the original list of the NCSC were not read, because its address answers 404. `common.source` holds the address, the commit and
+the digests; `common.bin` has 46,483 entries in 371,880 bytes.
+
+### 16.3 Changed tests of earlier sprints
+
+| Test | What changed |
+|---|---|
+| `egress.TestClassify`, `TestClassifyMetadata`, `FuzzClassify` | link-local addresses, `168.63.129.16` and the last address of `64:ff9b:1::/48` are forbidden; they were private |
+| T-1607: `transit.TestReleaseDestroysTheTransitKey`, and the import helper of the move's tests | the destination has a prefix of its own; the import gets the configuration |
+| `family.TestErrorCodes`, `openai/errors_test.go`, `gateway/pipeline_test.go` | the message of `invalid_request` ends with `or let another model answer.` |
+| `gateway.TestWhatThePortIsTold`, `openai/text_rows_test.go`, `gateway/export_left_out_test.go` | a request with `fallbacks` or `models` does not reach the protection: the assertion that the port is told of it went, `gateway.TestOtherModelRefusedBeforeProtection` is in its place |
+| `openai`, `anthropic` adapter tests, `test/wire/families` | `ParseRequest` takes the headers |
+| Counts and lists of roles in `authz`, `admin`, `permdoc`, `gwadmin`, `test/e2e/roles_test.go` | sixteen, were fifteen; `platform-metrics` is a third holder of `metrics:read` and a role that no person holds |
+| `test/e2e/metrics_test.go` | the scrape is also made with a key of `platform-metrics`; the keys of the two other roles still scrape |
+| `config_test.go`, `reports_test.go` (T-972) | the defaults of the two months are 24, were 0; the two new keys |
+| `server_test.go`, `request_client_cert_test.go` | the listener takes the pair from its holder; no assertion changed |
+| `password.TestPolicy` | sample passwords that are on the list are replaced |
+| `test/chart/autoscaling134_test.go` | the block `security.strict_secret_files` is taken out before the comparison with the chart of before, and must be there |
+| `test/topology/binding_change_test.go` | one more case: resumed TLS sessions |
+| `test/repo/contract_test.go`, `governance_test.go` | the reader of §6.16 in place of the expression |
+| `test/repo/recognizer_test.go` | the product's image also carries the licence of the password list |
+| `test/repo/telemetry_test.go`, `internal/telemetry` | 112 instruments, were 109 |
+| `module`, `credentialbroker/migrations`, `move.TestOrganizationMoveAfterTheRemoval`, `test/e2e`, `test/container` | schema 48, probe `0049`; were 47 and `0048` |
+| `store/queries` | 322 statements, were 318; `OrganizationUsersAmong` gives the username too |
+| `test/isolation/platform_test.go`, `spec.go` | the function of `0048` |
+
+No test was skipped or weakened.
+
+### 16.4 Open findings
+
+The sprint stays `in-progress` until the first is closed.
+
+1. **A test of an earlier sprint fails**, every time: `perm.TestCatalogueOfV04` (T-1385, `internal/modules/llmgateway/perm/catalogue_v04_test.go`)
+   compares the roles with those of v0.4 less a list of known differences, and `platform-metrics` is not on it. The product is
+   right. *Correction expected:* the role joins the differences that the function `without131` takes out, with its line of comment; tried on a
+   copy, where the package then passes. It is not made here, because part V corrects no code and no test.
+2. **T-2562 has no test**: a payload that the cache ignores, arriving during a read of the token path. The behaviour was proved on a copy of the
+   tree, in 24 cases: `catalog`, `limits:`, `vault:`, `pseudonymization:` and `probe:` leave the result of the read cached, `issuers` does not, and
+   without a cache lifetime each call reads. *Correction expected:* the same cases in `internal/kernel/authn/token_read_db_test.go`.
+
+### 16.5 The attempts of part V
+
+- **§6.1.** A member that is disabled, gains a role and is enabled again; a role that gains permissions while it is inactive and is
+  then activated; two roles changed for one; an account created while its role gains a permission, sixty times over both
+  orders. The first password was refused each time that the account gained something after the password was issued. A built-in role
+  that gets a permission with a new release ends no pending password: they live 72 hours. Stated here as a limit.
+- **§6.4.** IPv4-compatible, IPv4-translated and 6to4 forms, zones, and decimal, hexadecimal, octal and short forms of a host: none is
+  dialled on any of the four transports. Not decoded: an IPv4 address inside Teredo or ISATAP addresses.
+- **§6.14.** `0` as an alias, in flow form, in hexadecimal, as `0.0`, `-0` and after a byte order mark keeps everything and counts as set;
+  `null` is not set and gives 24. A quoted number, `off`, a section written twice and a blank variable are refused. A variable given twice
+  whose second value is empty gives 24 and is named as not set.
+- **By hand.** A running `pandokos serve` with both listeners in TLS and strict files on, one process for seven minutes. A link
+  swap on the administration listener was served within a minute. On the inference listener a certificate without its key was not taken,
+  with one warning after three looks (`invalid_pair`); nor was the pair while the key had mode `0644`; after `chmod 0640` it was
+  served, and so was a third pair put in place by rename. HSTS came from the administration listener by name, and neither by address nor from
+  the inference listener. The line `retention default in force` named both keys.
+
+### 16.6 What was run, and what was not
+
+Run on a machine of 4 CPUs that other work shared:
+
+- build, format, `tidy`, vet with every build tag and in `test/sdk`, `generate-check`, `secrets`, `vuln`; the pinned linter: 0 issues (its first
+  run met the time limit of 5 minutes under load, the second had 40);
+- `go test -race -count=1` of every package, on PostgreSQL 16 for the kernel and `cmd`, on PostgreSQL 19 for the rest, `limits` by itself on 16:
+  all pass but finding 1; nothing had to be run again for load. Without `-race`, `account`, `admin`, `authn`, `store`, `move`, `orgjob` and `outbox` on
+  PostgreSQL 19 as well;
+- the upgrade from v0.7.0 to schema 48 and the three synthetic releases above it; the failure suite; `make fuzz FUZZTIME=30s`: 55 targets, no finding;
+- the chart with Helm 4 and Helm 3; the key service with OpenBao and with HashiCorp Vault; Sentinel; the identity providers (Keycloak, Hydra,
+  Authentik); the browser; the restore drill; the smoke test of the load harness; the official SDKs in Go, Python and TypeScript.
+
+Not run: `docker build`, which cannot reach the module proxy from this machine, and with it `test/container`, `test/compose`,
+`test/recognizer` and the cluster suite; PostgreSQL 17 and 18; the load test. The workflows of `.github/workflows` run what
+is not the load test, and none of them has run on this commit.
+
+Of the list "Not verified" in §15: the release of a move (§6.3) was run against both key services; the licence is read (O-7); one pass
+of retention over 10,000 tenants with nothing to remove took 19 to 42 seconds (part U). What a provider does with the members of
+§6.12, and whether somebody has a service on a link-local address, stay unknown.
+
+### 16.7 What 10.2 reads first
+
+1. The table of §1 and §11.1, and D-5: the limits that were accepted and are to be challenged.
+2. §6.12 and the lists of [gateway.md](../../../../docs/operations/gateway.md#3b-what-the-provider-does-on-the-callers-word). They were
+   read in references and never tried against a provider.
+3. The writers of roles that `repo.TestWritersOfRolesAndRolePermissionsAreKnown` lists, for §6.1.
+4. Part C of the address table: what `64:ff9b:1::/48` does not decode, and the forms above.
+5. O-6, to state in the record. F-20, F-33, the pending password and O-3 of 12.2 are closed by this sprint.
+
+### 16.8 Expected values
+
+| What | Value |
+|---|---|
+| Schema version; probe | 48 (`0048` kernel, rolls from 47); `test/probe/sql/0049_probe.sql` |
+| Operations of the administration API | 313 |
+| Instruments | 112 (M112 to M114 are new) |
+| Built-in roles | 16 |
+| Configuration keys added | `security.strict_secret_files`, `listeners.admin.tls.hsts_max_age` |
+| Tests | to T-2573 and T-R245 |
+| ADR | none new; the last is 0110 |

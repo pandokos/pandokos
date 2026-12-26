@@ -307,8 +307,9 @@ secrets of its roles are required and read:
 ## Secret files
 
 There is no key that holds a secret value: a key such as `vault.kek.local.key: ...` is an unknown key and
-fails. A secret file is read once, at start, and changing it needs a restart. The exception is the key file of a
-listener, which is read again with its certificate ([TLS guide](tls.md#the-listeners)).
+fails. A secret file is read once, at start, and changing it needs a restart. The exceptions are the key file of a
+listener, which is read again with its certificate ([TLS guide](tls.md#the-listeners)), and the files of the key
+service's login, which are read again when it needs a new token ([external key guide](external-key.md)).
 
 - Leading and trailing white space (including the final newline) is removed.
 - The file must not be larger than 8192 bytes, must not be empty after trimming, and must not
