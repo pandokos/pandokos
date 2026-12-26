@@ -474,6 +474,9 @@ func TestEveryStatement(t *testing.T) {
 		// Sprint 15.3: the secrets of an organization that modules own.
 		organizationSecretStatements(c, t, d, called)
 
+		// What the worker reads of the certificate authorities of the issuers.
+		authorityStatements(c, t, d, called)
+
 		// The kernel's statements, and nothing was prepared on the server.
 		var names []string
 		typ := reflect.TypeOf(&queries.Queries{})

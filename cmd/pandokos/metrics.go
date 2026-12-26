@@ -82,6 +82,21 @@ func listenerCertificatesSource(srv *atomic.Pointer[server.Server]) func() map[s
 	}
 }
 
+// issuerAuthoritiesSource reads the numbers of issuers whose certificate authorities end: numbers of the whole
+// installation by scope, never of an organization.
+func issuerAuthoritiesSource(w *authn.AuthorityWatch) func() map[telemetry.IssuerAuthorityKey]int64 {
+	return func() map[telemetry.IssuerAuthorityKey]int64 {
+		s, ok := w.Stats()
+		if !ok {
+			return nil
+		}
+		return map[telemetry.IssuerAuthorityKey]int64{
+			{Scope: "platform", State: "expiring"}: s.Platform.Expiring, {Scope: "platform", State: "expired"}: s.Platform.Expired,
+			{Scope: "organization", State: "expiring"}: s.Organization.Expiring, {Scope: "organization", State: "expired"}: s.Organization.Expired,
+		}
+	}
+}
+
 func authnSource(a *authn.Authenticator) func() telemetry.AuthnStats {
 	return func() telemetry.AuthnStats {
 		src := a.Stats().Attempts

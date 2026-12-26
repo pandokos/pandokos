@@ -45,6 +45,10 @@ type ListenerCertificateStats struct {
 	Reloaded, Failed int64
 }
 
+// IssuerAuthorityKey says which issuers are counted: those of a scope (platform, organization) with an authority in a
+// state (expiring, expired).
+type IssuerAuthorityKey struct{ Scope, State string }
+
 // SignInStats counts sign-ins by method (password, oidc) and result.
 type SignInStats struct {
 	Attempts map[SignInKey]int64

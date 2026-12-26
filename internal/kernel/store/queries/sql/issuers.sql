@@ -101,3 +101,8 @@ SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorith
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
        i.created_at, i.updated_at
   FROM i;
+
+-- name: ListIssuerAuthorityBundles :many
+-- The worker, in platform scope: the certificate authorities of each enabled issuer that has any, with its scope and
+-- without its name.
+SELECT b.scope::text AS scope, b.bundle::text AS bundle FROM pandokos.issuer_authority_bundles() b;

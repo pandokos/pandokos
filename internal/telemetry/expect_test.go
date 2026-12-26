@@ -140,6 +140,7 @@ var wantCatalogue = []want{
 	{"M111", "pandokos.gateway.first_reads.refused", "OC", "{request}", nil, "pandokos_gateway_first_reads_refused_total"},
 	{"M112", "pandokos.listener.certificate.expiry", "G", "s", []string{"pandokos.listener"}, "pandokos_listener_certificate_expiry_seconds"},
 	{"M113", "pandokos.listener.certificate.reloads", "OC", "{reload}", []string{"pandokos.listener", "pandokos.result"}, "pandokos_listener_certificate_reloads_total"},
+	{"M114", "pandokos.issuers.authorities", "G", "{issuer}", []string{"pandokos.issuer.scope", "pandokos.authority.state"}, "pandokos_issuers_authorities"},
 }
 
 // wantByName indexes wantCatalogue.
@@ -240,6 +241,12 @@ func fullSources() telemetry.Sources {
 			return map[string]telemetry.ListenerCertificateStats{
 				"inference": {NotAfter: fixtureNow.Add(time.Hour), Reloaded: 3, Failed: 2},
 				"admin":     {NotAfter: fixtureNow.Add(-time.Minute), Reloaded: 1},
+			}
+		},
+		IssuerAuthorities: func() map[telemetry.IssuerAuthorityKey]int64 {
+			return map[telemetry.IssuerAuthorityKey]int64{
+				{Scope: "platform", State: "expiring"}: 1, {Scope: "platform", State: "expired"}: 0,
+				{Scope: "organization", State: "expiring"}: 4, {Scope: "organization", State: "expired"}: 2,
 			}
 		},
 		Admin: func() telemetry.AdminStats {

@@ -113,6 +113,8 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `on_unknown_price` | string | The setting limits.on_unknown_price. |
 | `operation` | string | The operation of the administration API, or of the gateway route. |
 | `organization` | string | The ID of an organization. |
+| `organization_expired` | integer | Enabled issuers of organizations with a certificate authority that has ended or cannot be read. |
+| `organization_expiring` | integer | Enabled issuers of organizations with a certificate authority that ends within 30 days. |
 | `other_tenants` | integer | How many tenants and organizations the database holds outside the pin of the cell, in any state. |
 | `outage_ms` | integer | How long the counter store was unreachable, in milliseconds. |
 | `outage_seconds` | integer | The seconds the key service did not answer. |
@@ -122,6 +124,8 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `partitions` | integer | Usage partitions dropped by a retention run, in total over the installation. |
 | `phase` | string | `start` while the process waits for the key service before it listens, `run` once it serves. |
 | `platform_audit_events` | integer | Rows of the platform audit log removed by a retention run. |
+| `platform_expired` | integer | Enabled issuers of the platform with a certificate authority that has ended or cannot be read. |
+| `platform_expiring` | integer | Enabled issuers of the platform with a certificate authority that ends within 30 days. |
 | `policy` | string | The eviction policy (`maxmemory-policy`) of the counter store. |
 | `principal_id` | string | The ID of a platform principal. Only on the lines marked as platform identities. |
 | `principal_type` | string | The kind of platform principal: platform or user. |
@@ -1416,6 +1420,20 @@ Fields: none
 The limit rules could not be loaded; the policy of `limits.on_store_failure` applies until they can.
 
 ## Authn
+
+### `issuer authorities near expiry`
+
+Level: warn
+Fields: `platform_expiring`, `platform_expired`, `organization_expiring`, `organization_expired`
+
+Enabled token issuers have a certificate authority for client certificates that ends within 30 days, or one that has ended: a token bound to a certificate that an expired authority signed is refused. Written by each worker once an hour while one of the four numbers is not zero (`pandokos.issuers.authorities`); it names no issuer and no organization. The platform reads `not_after` of its own issuers in the administration API, an organization that of its own. Add the new authority beside the old one before the old one ends.
+
+### `issuer authority check failing`
+
+Level: warn
+Fields: `error_class`
+
+The worker could not read the certificate authorities of the token issuers, so the numbers of `pandokos.issuers.authorities` are those of the last reading. Written at each failure; the worker tries again within a minute. Check the database.
 
 ### `lookup cache flushed`
 

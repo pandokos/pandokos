@@ -237,6 +237,37 @@ func (q *Queries) GetPlatformIssuerForAuth(ctx context.Context, id string) (GetP
 	return i, err
 }
 
+const listIssuerAuthorityBundles = `-- name: ListIssuerAuthorityBundles :many
+SELECT b.scope::text AS scope, b.bundle::text AS bundle FROM pandokos.issuer_authority_bundles() b
+`
+
+type ListIssuerAuthorityBundlesRow struct {
+	Scope  string
+	Bundle string
+}
+
+// The worker, in platform scope: the certificate authorities of each enabled issuer that has any, with its scope and
+// without its name.
+func (q *Queries) ListIssuerAuthorityBundles(ctx context.Context) ([]ListIssuerAuthorityBundlesRow, error) {
+	rows, err := q.db.Query(ctx, listIssuerAuthorityBundles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIssuerAuthorityBundlesRow{}
+	for rows.Next() {
+		var i ListIssuerAuthorityBundlesRow
+		if err := rows.Scan(&i.Scope, &i.Bundle); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlatformIssuers = `-- name: ListPlatformIssuers :many
 SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
        i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,

@@ -188,6 +188,16 @@ func registerSources(k *maker, o MetricsOptions) {
 		}, expiry, reloads)
 	}
 
+	if s.IssuerAuthorities != nil {
+		authorities := k.int64ObservableGauge("pandokos.issuers.authorities")
+		register(func(_ context.Context, ob metric.Observer) error {
+			for key, n := range s.IssuerAuthorities() {
+				ob.ObserveInt64(authorities, n, attr("pandokos.issuer.scope", key.Scope, "pandokos.authority.state", key.State))
+			}
+			return nil
+		}, authorities)
+	}
+
 	if s.Admin != nil {
 		grants := k.int64ObservableCounter("pandokos.authz.grants_refused")
 		opened := k.int64ObservableCounter("pandokos.support_actions.opened")

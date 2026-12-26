@@ -353,6 +353,7 @@ var definerCalls = map[string]definerCall{
 	"organization_tenant_grants":    {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_tenant_grants() r`},
 	"organization_usage_for_limits": {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_usage_for_limits(now() - interval '1 day', now(), now()) r`},
 	"organization_usage_report":     {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_usage_report(now() - interval '1 day', now(), 'day') r`},
+	"issuer_authority_bundles":      {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.issuer_authority_bundles() r`, platform: true},
 	"organization_webhooks_due":     {sql: `SELECT r, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_webhooks_due(10) r`},
 	"platform_grant_revoke":         {sql: `SELECT pandokos.platform_grant_revoke('0192f0f0-5555-7000-8000-000000000009'::uuid, '0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
 	"platform_usage_report":         {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.platform_usage_report(now() - interval '1 day', now(), 'day', NULL::uuid) r`},

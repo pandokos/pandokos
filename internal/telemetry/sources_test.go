@@ -77,6 +77,11 @@ func TestSourceValues(t *testing.T) {
 	expectValue(t, snap, "pandokos.listener.certificate.reloads", 1, "pandokos.listener", "admin", "pandokos.result", "ok")
 	expectValue(t, snap, "pandokos.listener.certificate.reloads", 0, "pandokos.listener", "admin", "pandokos.result", "failed")
 
+	expectValue(t, snap, "pandokos.issuers.authorities", 1, "pandokos.issuer.scope", "platform", "pandokos.authority.state", "expiring")
+	expectValue(t, snap, "pandokos.issuers.authorities", 0, "pandokos.issuer.scope", "platform", "pandokos.authority.state", "expired")
+	expectValue(t, snap, "pandokos.issuers.authorities", 4, "pandokos.issuer.scope", "organization", "pandokos.authority.state", "expiring")
+	expectValue(t, snap, "pandokos.issuers.authorities", 2, "pandokos.issuer.scope", "organization", "pandokos.authority.state", "expired")
+
 	expectValue(t, snap, "pandokos.authz.grants_refused", 4)
 	expectValue(t, snap, "pandokos.support_actions.opened", 6)
 	expectValue(t, snap, "pandokos.support_actions.ended", 3, "pandokos.support.cause", "closed")

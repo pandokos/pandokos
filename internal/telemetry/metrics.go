@@ -67,6 +67,9 @@ type Sources struct {
 	// ListenerCertificates is the certificate of each listener that serves TLS, by listener: "inference", "admin"
 	// (M112, M113); nil in a process with no such listener.
 	ListenerCertificates func() map[string]ListenerCertificateStats
+	// IssuerAuthorities is the number of enabled issuers with a certificate authority near its end or after it (M114);
+	// nil without the worker role, and a nil map before the first count: the instrument is then left out.
+	IssuerAuthorities func() map[IssuerAuthorityKey]int64
 }
 
 // InstrumentSpec describes one instrument of the catalogue (the table of the metrics reference).

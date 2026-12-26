@@ -1,6 +1,8 @@
 package isolation
 
 import (
+	"encoding/pem"
+	"slices"
 	"strings"
 	"testing"
 
@@ -149,6 +151,80 @@ func TestIssuerBindingColumns(t *testing.T) {
 		afterP := scalar(t, super, `SELECT to_jsonb(p)::text FROM pandokos.platform_issuer p WHERE id = $1::uuid`, pid)
 		if afterP != beforeP && !strings.Contains(afterP, "taken") {
 			t.Errorf("the platform registration changed in a way the platform scope did not make")
+		}
+	})
+}
+
+// TestIssuerAuthorityBundles: the function that gives the worker the authorities of the issuers returns a scope and a
+// bundle, and nothing that says whose they are; the gateway and the admin role cannot call it, the worker can in the
+// platform scope only, and the tables of the issuers stay closed to the worker.
+func TestIssuerAuthorityBundles(t *testing.T) {
+	t.Parallel()
+	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
+		a := d.SeedTenant(t, "tenant-a")
+		orgA, orgB := d.OrganizationOf(t, a), dbtest.NewOrganization(t, d)
+		super := d.Super(t)
+		bundle := func(body string) string {
+			return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte(body)}))
+		}
+		set := func(table, id, body string, enabled bool) {
+			t.Helper()
+			text := ""
+			if body != "" {
+				text = bundle(body)
+			}
+			if _, err := super.Exec(ctx(t), `UPDATE pandokos.`+table+` SET client_certificate_authorities = $2, enabled = $3 WHERE id = $1::uuid`, id, text, enabled); err != nil {
+				t.Fatal(err)
+			}
+		}
+		set("organization_issuer", d.SeedOrganizationIssuer(t, orgA).ID, "AAA", true)
+		set("organization_issuer", d.SeedOrganizationIssuer(t, orgB).ID, "BBB", true)
+		set("organization_issuer", d.SeedOrganizationIssuer(t, orgB).ID, "DIS", false) // disabled
+		set("organization_issuer", d.SeedOrganizationIssuer(t, orgB).ID, "", true)     // no authority
+		set("platform_issuer", d.SeedPlatformIssuer(t, "bundles-on"), "PLA", true)
+		set("platform_issuer", d.SeedPlatformIssuer(t, "bundles-off"), "OFF", false)
+		set("platform_issuer", d.SeedPlatformIssuer(t, "bundles-none"), "", true)
+
+		var result string
+		if err := super.QueryRow(ctx(t), `SELECT pg_catalog.pg_get_function_result('pandokos.issuer_authority_bundles()'::regprocedure)`).Scan(&result); err != nil {
+			t.Fatal(err)
+		}
+		if result != "TABLE(scope text, bundle text)" {
+			t.Errorf("the function returns %s, want a scope and a bundle", result)
+		}
+
+		const all = `SELECT b.scope || ' ' || b.bundle FROM pandokos.issuer_authority_bundles() b`
+		platform := []setting{{"app.scope", "platform"}}
+		worker := d.Connect(t, "worker")
+		rows, _, err := attempt(t, worker, platform, all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(rows)
+		want := []string{"organization " + bundle("AAA"), "organization " + bundle("BBB"), "platform " + bundle("PLA")}
+		if !slices.Equal(rows, want) {
+			t.Errorf("the worker reads %q, want %q", rows, want)
+		}
+
+		for name, settings := range map[string][]setting{
+			"no scope": nil, "a tenant": {{"app.tenant_id", a.String()}}, "an organization": orgSession(orgA),
+		} {
+			if _, _, err := attempt(t, worker, settings, all); sqlstate(err) != insufficientPrivilege {
+				t.Errorf("the worker in the session of %s: %v, want %s", name, err, insufficientPrivilege)
+			}
+		}
+		for _, role := range []string{"gateway", "admin"} {
+			conn := d.Connect(t, role)
+			for name, settings := range map[string][]setting{"the platform": platform, "an organization": orgSession(orgA)} {
+				if _, _, err := attempt(t, conn, settings, all); sqlstate(err) != insufficientPrivilege {
+					t.Errorf("the %s role in the session of %s: %v, want %s", role, name, err, insufficientPrivilege)
+				}
+			}
+		}
+		for _, table := range []string{"organization_issuer", "platform_issuer"} {
+			if _, _, err := attempt(t, worker, platform, `SELECT client_certificate_authorities FROM pandokos.`+table); sqlstate(err) != insufficientPrivilege {
+				t.Errorf("the worker's SELECT of %s: %v, want %s", table, err, insufficientPrivilege)
+			}
 		}
 	})
 }

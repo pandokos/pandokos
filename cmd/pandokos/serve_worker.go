@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
+	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/lifecycle"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/orgjob"
@@ -25,6 +26,7 @@ type workerParts struct {
 	rollup        *reports.Rollup
 	rewrapper     *vault.Rewrapper
 	organizations *orgjob.Job
+	authorities   *authn.AuthorityWatch
 	deleter       *lifecycle.Deleter
 	retention     *reports.Retention
 	eventRelay    *outbox.Relay
@@ -64,6 +66,7 @@ func (p *process) setupWorker() error {
 			_, err := p.keys.DestroyOrganizationTransitKeys(ctx, 50)
 			return errors.Join(nerr, err)
 		}}
+	w.authorities = &authn.AuthorityWatch{DB: db, Logger: logger}
 	w.deleter = &lifecycle.Deleter{DB: db, Interval: time.Duration(cfg.TenantDeletion.Interval), Logger: logger, Erasers: erasers(p.modules)}
 	w.retention = &reports.Retention{DB: db, UsageMonths: cfg.Retention.UsageMonths, AuditMonths: cfg.Retention.AuditMonths, Unset: cfg.Retention.Unset, Logger: logger}
 	relayKeys := p.keys
@@ -115,6 +118,7 @@ func (p *process) setupWorker() error {
 	}
 	p.sources.Events = eventsSource(w.eventRelay, w.eventJanitor)
 	p.sources.Lifecycle = lifecycleSource(w.deleter, w.rewrapper)
+	p.sources.IssuerAuthorities = issuerAuthoritiesSource(w.authorities)
 	return nil
 }
 
@@ -145,6 +149,7 @@ func (p *process) startWorker() {
 	p.run(jobWorker, "Retention", w.retention.Run)
 	p.run(jobWorker, "Re-wrap", w.rewrapper.Run)
 	p.run(jobWorker, "Organizations", w.organizations.Run)
+	p.run(jobWorker, "Issuer authorities", w.authorities.Run)
 	logger.Info("event relay ready", "interval", time.Duration(cfg.Events.Relay.Interval).String(), "workers", cfg.Events.Relay.Workers,
 		"batch_size", cfg.Events.Relay.BatchSize, "max_attempts", cfg.Events.Delivery.MaxAttempts, "retention", time.Duration(cfg.Events.Retention).String())
 	p.run(jobWorker, "Event relay", w.eventRelay.Run)

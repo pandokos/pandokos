@@ -227,6 +227,7 @@ var catalogue = []InstrumentSpec{
 	spec("pandokos.gateway.first_reads.refused", "OC", "{request}", "Requests refused before they read what was not cached: more of them than the database serves."),
 	spec("pandokos.listener.certificate.expiry", "G", "s", "Seconds until the certificate a listener serves expires; negative after its end.", "pandokos.listener"),
 	spec("pandokos.listener.certificate.reloads", "OC", "{reload}", "Readings of the changed certificate files of a listener by result: ok, failed.", "pandokos.listener", "pandokos.result"),
+	spec("pandokos.issuers.authorities", "G", "{issuer}", "Enabled issuers with a certificate authority that expires within 30 days or has expired.", "pandokos.issuer.scope", "pandokos.authority.state"),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.
