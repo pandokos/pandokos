@@ -41,7 +41,8 @@ func EndStage(ctx context.Context) {
 // is shared by the callers and must not be changed.
 //
 // The read has a stage of its own (Start) and does not end with the caller that started it: it is cancelled when
-// nobody waits for it any more. A caller waits until its context ends or what is left of its stage is spent (Bound),
+// nobody waits for it any more. It needs no place of a Gate: each caller takes its own before it waits (Take), and
+// gives it back when the read says EndStage. A caller waits until its context ends or what is left of its stage is spent (Bound),
 // and gets the error of its context then. A panic of read is one of each caller.
 //
 // read looks in the cache again before it reads, since the read before it may have ended after the caller's own look,
@@ -51,11 +52,17 @@ func (s *Shared[K, V]) Do(ctx context.Context, key K, read func(ctx context.Cont
 	if err := ctx.Err(); err != nil {
 		return none, err
 	}
+	// The caller takes its place before a read is started for it: a call that is refused starts none.
+	wctx, done := Bound(ctx)
+	defer done()
+	if err := Take(wctx); err != nil {
+		return none, err
+	}
 	s.mu.Lock()
 	f := s.flights[key]
 	if f == nil {
 		f = &flight[V]{done: make(chan struct{}), unstaged: make(chan struct{})}
-		rctx := context.WithValue(Start(context.WithoutCancel(ctx)), endStageKey{}, sync.OnceFunc(func() { close(f.unstaged) }))
+		rctx := context.WithValue(Start(WithoutPlace(context.WithoutCancel(ctx))), endStageKey{}, sync.OnceFunc(func() { close(f.unstaged) }))
 		rctx, f.cancel = context.WithCancel(rctx)
 		if s.flights == nil {
 			s.flights = map[K]*flight[V]{}
@@ -66,8 +73,6 @@ func (s *Shared[K, V]) Do(ctx context.Context, key K, read func(ctx context.Cont
 	f.waiting++
 	s.mu.Unlock()
 
-	wctx, done := Bound(ctx)
-	defer done()
 	select {
 	case <-f.done:
 	case <-wctx.Done():
@@ -75,6 +80,7 @@ func (s *Shared[K, V]) Do(ctx context.Context, key K, read func(ctx context.Cont
 		return none, wctx.Err()
 	case <-f.unstaged:
 		done()
+		Pause(ctx) // what is left is no read of the database
 		select {
 		case <-f.done:
 		case <-ctx.Done():
