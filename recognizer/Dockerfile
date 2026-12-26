@@ -6,7 +6,7 @@
 #   --build-context model=local/recognizer/model --build-context deps=local/recognizer/deps
 # Such a context replaces the whole stage of its name, and its files are at the root of it.
 
-FROM --platform=$BUILDPLATFORM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS tools
+FROM --platform=$BUILDPLATFORM python:3.15-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS tools
 
 FROM tools AS source
 ADD --checksum=sha256:6b9d5bdd4a194d40fb40c53fdc302e225514cd7940d97f657c4082454ee7e91b https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B/resolve/c21b36ac2784f837737a408be9f5273ea48847e4/config.json /src/config.json
