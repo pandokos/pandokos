@@ -47,7 +47,7 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - ../db/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
       - ../../local/load/userlist.txt:/etc/pgbouncer/userlist.txt:ro
     ports:
       - "127.0.0.1:56532:6432"

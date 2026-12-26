@@ -3,7 +3,7 @@
 package load_test
 
 // Three processes of Pandokos that share one Valkey and reach PostgreSQL through PgBouncer, with a driver that goes
-// round them: whether a limit holds exactly across them, what 1,000 calls a second take of each, and what the counters
+// round them. One has every role and two have the gateway role, which serves inference. It measures whether a limit holds exactly across them, what 1,000 calls a second take of each, and what the counters
 // of an active tenant weigh in Valkey.
 
 import (
@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -38,6 +39,22 @@ func nineCounters() (rules []ruleSpec, windows, periods int) {
 		{"tenant", "requests_per_day", many}, {"tenant", "requests_per_month", many}, {"tenant", "tokens_per_day", manyTokens},
 		{"tenant", "tokens_per_month", manyTokens}, {"key", "requests_per_day", many}, {"key", "requests_per_month", many}}
 	return rules, 2, 6
+}
+
+// poolSize is default_pool_size of the PgBouncer of the bench, from its configuration file.
+func poolSize(t *testing.T, root string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, "test", "load", "pgbouncer.ini"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(b)) {
+		if name, value, ok := strings.Cut(line, "="); ok && strings.TrimSpace(name) == "default_pool_size" {
+			return strings.TrimSpace(value)
+		}
+	}
+	t.Fatal("the configuration of PgBouncer has no default_pool_size")
+	return ""
 }
 
 // ruleSpec is one limit rule to give to every tenant: on the tenant, its service account or its key.
@@ -86,6 +103,8 @@ func threeInstances(t *testing.T, x *experiment) {
 	if x.short {
 		exactDay, exactMinute = 1, 1
 	}
+	// The first sweep of the worker over the active tenants takes longer than the wait of the other experiments.
+	w.quietWait = 10 * time.Minute
 	tenants := w.seed(t, exactDay+exactMinute+1+large, w.localKeys(t))
 	exact, warm, active := tenants[:exactDay+exactMinute], tenants[exactDay+exactMinute], tenants[exactDay+exactMinute+1:]
 	rules, windows, periods := nineCounters()
@@ -98,12 +117,13 @@ func threeInstances(t *testing.T, x *experiment) {
 		t.Fatal("no PgBouncer: make load-up")
 	}
 	// Behind a pooler in transaction mode the listener of notifications needs the server itself.
-	w.inst.Env = append(w.inst.Env, "PANDOKOS_DATABASE_ADDRESS="+pooler,
+	// The rollup of usage is run at the longest interval it may have: it is not part of this measure.
+	w.inst.Env = append(w.inst.Env, "PANDOKOS_REPORTS_ROLLUP_INTERVAL=1h", "PANDOKOS_DATABASE_ADDRESS="+pooler,
 		"PANDOKOS_DATABASE_DIRECT_ADDRESS="+net.JoinHostPort(w.db.Host, strconv.Itoa(w.db.Port)))
 	w.restart(t)
 	processes := []string{w.through()}
 	for range 2 {
-		p := w.inst.Serve(t)
+		p := w.inst.Serve(t, "--role", "gateway")
 		p.Ready(t)
 		w.more = append(w.more, p)
 		processes = append(processes, p.Scheme+"://"+p.Inference+"/openai/v1/chat/completions")
@@ -112,7 +132,10 @@ func threeInstances(t *testing.T, x *experiment) {
 	for _, address := range processes {
 		w.awaitStatus(t, address, warm.key)
 	}
-	config := map[string]string{"limits.store.kind": "valkey", "instances": "3", "pooler": "PgBouncer, transactions, default_pool_size 4"}
+	config := map[string]string{"limits.store.kind": "valkey",
+		"instances":               "3: one with every role (gateway, admin, worker), two with --role gateway",
+		"reports.rollup_interval": "1h",
+		"pooler":                  "PgBouncer, transactions, default_pool_size " + poolSize(t, x.root)}
 
 	// The calls that a rule admits, over the three processes. The rate is over a sliding minute, and the run is shorter.
 	sh := calls(100, 5*time.Second)

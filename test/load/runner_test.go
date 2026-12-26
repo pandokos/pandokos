@@ -8,6 +8,7 @@ package load_test
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -159,6 +160,8 @@ type world struct {
 	files   *[]string // the reports of the experiment
 	// more are the processes of the installation beside proc.
 	more []*instance.Process
+	// quietWait is how long a run waits for a machine that does nothing else: 3 minutes when 0.
+	quietWait time.Duration
 }
 
 type worldOptions struct {
@@ -513,7 +516,7 @@ func (w *world) finish(t *testing.T, d driver) {
 // cannot say it between two runs, as it holds what the earlier run did. With FORCE=1 nothing is waited for.
 func (w *world) quiet(t *testing.T) float64 {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Minute)
+	deadline := time.Now().Add(cmp.Or(w.quietWait, 3*time.Minute))
 	for {
 		busy := busyCPUs(t, time.Second)
 		if busy <= 0.5 || w.force {
