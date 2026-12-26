@@ -118,8 +118,28 @@ to case would read the member the gateway did not look at. Case is ignored in th
 (Unicode simple folding, upper casing and lower casing), so letters such as the dotless `ı`, the
 dotted `İ`, the long `ſ` and the Kelvin sign `K` count as the ASCII letter they stand for. The refusal is the same `invalid_request`; the
 operator's log has `invalid_reason: member_case` and never the name or the value (section 10). The body
-is not rewritten to repair it: the caller removes the extra member. Members the gateway does not read are
-not looked at.
+is not rewritten to repair it: the caller removes the extra member.
+
+**A request cannot name another model.** The model of `model` is the one that is checked against the tenant's
+and the key's access, limited, budgeted and priced, so a body that lets another model answer is refused with
+`invalid_request`, before the model check, the limits and the credential. The members, by family:
+
+| Family | Operations | Member | Named in the refusal |
+|---|---|---|---|
+| `anthropic` | messages and token counting | a tool of `tools` with a member `model` (such as the advisor tool) | `tools[].model` |
+| `anthropic` | messages and token counting, when a value of `Anthropic-Beta` starts with `inline-tools-` | a tool with a `model` defined inside `messages` or `system`: what `tool` or `definition` holds, or an element of an array there, in a block of any type and at any depth | `messages[].content[].tool.definition.model`, wherever it was found |
+| both | all | top-level `models`, `fallbacks`, `preset`, `context_window_fallbacks`, `context_window_fallback_dict`, `content_policy_fallbacks`, `user_config` | the member |
+| both | all | inside an object or a list: `router_settings_override.fallbacks`, `router_settings_override.context_window_fallbacks`, `router_settings_override.content_policy_fallbacks`, `providerOptions.gateway.models`, `plugins[].model`, `plugins[].analysis_models`, `extra_body.model`, `extra_body.models`, `extra_body.fallbacks` | the path |
+| `openai` | all three | a tool of `tools` whose `type` is not `function` or `custom`, with a `model`, or with a `model` or `analysis_models` in its `parameters` (such as `openrouter:advisor`, `openrouter:subagent`, `openrouter:fusion`); also when it is one of the `tools` of such a tool | `tools[].model`, `tools[].parameters.model`, `tools[].parameters.analysis_models` |
+| `openai` | responses | the same, in the `tools` of an item of `input` | the same after `input[].` |
+
+A member whose value is `null` means "not set" and is forwarded. Every occurrence of a member is checked, and
+case is ignored as above. Nothing else is looked at: a member `model` in the schema or the examples of a tool, in what a function or a custom tool holds, in
+the input of a tool call, in the tools that a tool server listed or in a `fallback` block of `messages` is content. The message ends with the member, for example
+`The member is fallbacks.`; the log has `invalid_reason: other_model`. No setting turns the refusal off: send
+the request without the member, and, to fall back to another model, send a second call that names it.
+
+Other members the gateway does not read are not looked at.
 
 The provider sees the tenant's credential, the allow-listed headers and the body. It never sees the
 virtual key, the caller's other headers, the caller metadata, the caller's address or the tenant's
@@ -175,6 +195,53 @@ bound without one), 10,000 entries in a scope; the first three are the `pseudony
 second of prose and 1,000 of JSON**; a cold prompt of 50,000 characters takes 35 to 50 s and passes after retries. See
 [long texts](protected-calls.md#6-long-texts-the-time-limit-and-retries).
 
+## 3b. What the provider does on the caller's word
+
+Pandokos checks, limits and prices the model of `model`, and refuses the members that name another one
+(section 3). Nothing else of the body is checked. The following is forwarded as sent, and is the scope of this
+release.
+
+| What | Members | What it means for you |
+|---|---|---|
+| **Another model**: refused | `tools[].model`, `messages[].content[].tool.definition.model` (`anthropic`); `tools[].model`, `tools[].parameters.model`, `tools[].parameters.analysis_models` of a tool that is not a function or a custom one, also in `input[].tools` (`openai`); `models`, `fallbacks`, `preset`, `context_window_fallbacks`, `context_window_fallback_dict`, `content_policy_fallbacks`, `user_config`, `router_settings_override.fallbacks`, `router_settings_override.context_window_fallbacks`, `router_settings_override.content_policy_fallbacks`, `providerOptions.gateway.models`, `plugins[].model`, `plugins[].analysis_models`, `extra_body.model`, `extra_body.models`, `extra_body.fallbacks` (both) | section 3 |
+| **Another price for the same model**: forwarded | `speed`, `service_tier`, `inference_geo` (`anthropic`); `service_tier` (`openai`) | the call is priced, and counted by a budget, at the standard rate ([catalogue guide](catalogue.md#9-limits)) |
+| **Tools that the provider runs**: forwarded | `anthropic`: web search and fetch, code execution and `container`, computer and browser tools, memory, `mcp_servers` and MCP toolsets. `openai`: web search, file search, code interpreter, image generation (with its own image model, named or not), shell, MCP, computer use, and the tools of a router that name no model | they reach the network from the provider, not through Pandokos. What the provider charges for them (searches, containers, images, tool servers) is in no cost and no budget of Pandokos; `web_search_requests` is kept in `other_units`, unpriced |
+| **State that the provider holds**: forwarded | `previous_response_id`, `conversation`, `thread`, a container or a file by identifier | the state belongs to the provider credential: tenants that share a credential share it |
+
+`moderation.model` of the `openai` family names a model that scores and does not answer, and the model of an image tool
+(`image_generation`, `openrouter:image_generation`) makes images; both are forwarded. A tool of a router that names no model runs on
+what the router chooses: its default, the model of the call or, for `openrouter:advisor`, the one that the answering model asks for.
+The request does not say which, so there is nothing to refuse; the control is at the router.
+
+The control for what is forwarded is at the provider (the settings and the spend limit of the workspace or
+project) and in who owns the credential.
+
+The members were read on 2026-12-25 in the request references and guides of the providers:
+[Messages API](https://platform.claude.com/docs/en/api/beta/messages/create),
+[server-side fallback](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/requests),
+[advisor tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool),
+[Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create),
+[Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
+[model fallbacks of a router](https://openrouter.ai/docs/guides/routing/model-fallbacks).
+
+The members of the routers and proxies that serve the two families, and the places where a tool can be defined inside
+`messages`, were read on 2026-12-26:
+
+| Reference | Members |
+|---|---|
+| [Tools defined in a message](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages) and the [Messages API](https://platform.claude.com/docs/en/api/beta/messages/create) | `tool.definition` of a `tool_addition` block, in `messages[].content` and in `tool_changes` of a `compaction` block |
+| OpenRouter: [model fallbacks](https://openrouter.ai/docs/guides/routing/model-fallbacks), [presets](https://openrouter.ai/docs/guides/features/presets), [API description](https://openrouter.ai/openapi.json) | `models`, `preset`; `models` and `fallbacks` in its Messages API too |
+| OpenRouter tools: [advisor](https://openrouter.ai/docs/guides/features/server-tools/advisor), [subagent](https://openrouter.ai/docs/guides/features/server-tools/subagent), [fusion](https://openrouter.ai/docs/guides/features/server-tools/fusion), [fusion router](https://openrouter.ai/docs/guides/routing/routers/fusion-router) | `model` and `analysis_models` in the `parameters` of a tool of `tools` or of `input[].tools`, and in an entry of `plugins`. In its Messages API the advisor is a tool with a `model` |
+| LiteLLM: [client-side fallbacks](https://docs.litellm.ai/docs/proxy/client_side_fallbacks), [models of the caller](https://docs.litellm.ai/docs/proxy/clientside_auth), [input parameters](https://docs.litellm.ai/docs/completion/input) | `fallbacks`, `user_config`, `context_window_fallback_dict` |
+| LiteLLM: source of the proxy at commit `0525817` ([route_llm_request.py](https://github.com/BerriAI/litellm/blob/052581721e3d2b08cf530c594a4ebdc43927bc77/litellm/proxy/route_llm_request.py), [auth_utils.py](https://github.com/BerriAI/litellm/blob/052581721e3d2b08cf530c594a4ebdc43927bc77/litellm/proxy/auth/auth_utils.py)) | `context_window_fallbacks`, `content_policy_fallbacks`, `router_settings_override`, `extra_body` |
+| Vercel AI Gateway: [model fallbacks](https://vercel.com/docs/ai-gateway/models-and-providers/model-fallbacks), [provider options](https://vercel.com/docs/ai-gateway/models-and-providers/provider-options) | `providerOptions.gateway.models`, in its Messages API too |
+
+`provider` and `route` of OpenRouter choose among the providers of the models that are named, so they are forwarded;
+so are the other settings of its `plugins`, which act only when `model` names the router. One list serves both families: a member that a
+reference gives for one of them only is refused in the other too. Portkey and Requesty take their
+fallbacks from a header or from a policy that is named in `model`, not from a member of the body. A policy, a preset or a list of
+models that `model` itself names is what the catalogue entry of that model means: price and allow it as such.
+
 ## 4. Errors
 
 | Code | Status | Raised when |
@@ -185,7 +252,7 @@ second of prose and 1,000 of JSON**; a cold prompt of 50,000 characters takes 35
 | `model_not_allowed` | 403 | the model is not available to this tenant |
 | `endpoint_not_supported` | 404 | the provider or operation is not served |
 | `no_credential` | 409 | the tenant has no usable credential for the provider |
-| `invalid_request` | 400 | the body is not one JSON object with one string member `model`, a `responses` request asks for background processing, or the scope name of a protected call is not allowed |
+| `invalid_request` | 400 | the body is not one JSON object with one string member `model`, a `responses` request asks for background processing, the body names another model (section 3), or the scope name of a protected call is not allowed |
 | `request_timeout` | 408 | the body was not received within `limits.request_body_read_timeout` |
 | `request_too_large` | 413 | the body is over `limits.max_request_body_bytes` |
 | `upstream_unreachable` | 502 | the provider could not be reached, the egress guard refused the connection, or the provider answered with a redirect |
@@ -223,7 +290,12 @@ and a body in the family's shape:
 ```
 
 A response with `X-Pandokos-Error` comes from Pandokos. A provider's error passes unchanged and never
-carries that header. Messages are constants; none holds a model name, a provider name, an address or
+carries that header. The message of `invalid_request` is:
+
+> Pandokos: the request body is not accepted: it must be a JSON object with one string member "model", and must not ask for background processing or let another model answer.
+
+A refusal of a member that names another model adds `The member is <member>.`, with the member as section 3
+writes it. Messages are constants; none holds a model name, a provider name, an address or
 the text of an underlying error.
 
 A request that reaches no family (an unknown, disabled or malformed provider, or a refusal while the
@@ -332,14 +404,13 @@ made by one component, with two classes of endpoint:
 The class of the address is checked when connecting, after name resolution, on the address about to
 be used, so a name that resolves somewhere else later is refused. Forbidden addresses are refused
 for both classes, so a private endpoint, a private webhook host or a private token source cannot be put
-on a metadata address. An address is on the list only after the cloud's own documentation names it as an
-instance or pod credential service.
+on one, and no setting opens them. A service that you run needs a routable or a loopback address.
 
 | Class | Addresses |
 |---|---|
-| forbidden | `0.0.0.0/8`, `::`, `224.0.0.0/4`, `ff00::/8`, `240.0.0.0/4`, and the instance and pod credential addresses `169.254.169.254` (the shared metadata address of the large clouds), `169.254.170.2` (Amazon ECS), `169.254.170.23` and `fd00:ec2::23` (the Amazon EKS Pod Identity agent), `100.100.100.200` (Alibaba Cloud), `fd00:ec2::254` (Amazon, IPv6), `fd20:ce::254` (Google Compute Engine, IPv6) and `fe80::a9fe:a9fe` (OpenStack, IPv6; the one address that leaves `fe80::/10`); the deprecated IPv4-compatible `::/96` and IPv4-translated `::ffff:0:0:0/96` ranges (`::1` stays loopback) |
-| private | `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fe80::/10`, `fc00::/7`, `fec0::/10`, `192.0.0.0/24`, `198.18.0.0/15`, `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`, `2001::/32`, `64:ff9b:1::/48` |
-| embedded | `64:ff9b::/96` and `2002::/16` take the class of the IPv4 address they embed; IPv4-mapped addresses are unmapped first |
+| forbidden | `0.0.0.0/8`, `::`, `224.0.0.0/4`, `ff00::/8`, `240.0.0.0/4`; every link-local address, `169.254.0.0/16` and `fe80::/10`, where clouds serve metadata and credentials (`169.254.169.254`, `169.254.170.2` and others); the instance and pod credential addresses outside those ranges: `100.100.100.200` (Alibaba Cloud), `fd00:ec2::254` (Amazon, IPv6), `fd00:ec2::23` (the Amazon EKS Pod Identity agent) and `fd20:ce::254` (Google Compute Engine, IPv6); `168.63.129.16` (the platform address of Microsoft Azure); the deprecated IPv4-compatible `::/96` and IPv4-translated `::ffff:0:0:0/96` ranges (`::1` stays loopback) |
+| private | `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `fc00::/7`, `fec0::/10`, `192.0.0.0/24`, `198.18.0.0/15`, `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`, `2001::/32`, `64:ff9b:1::/48` |
+| embedded | `64:ff9b::/96` and `2002::/16` take the class of the IPv4 address they embed; IPv4-mapped addresses are unmapped first. An address of `64:ff9b:1::/48` is forbidden when the IPv4 address in its last 32 bits, or at the `/48` position of RFC 6052, is forbidden; no other position is read |
 | public | everything else |
 
 Redirects are never followed and never passed on: a provider that answers with a redirect is
@@ -349,7 +420,8 @@ A refusal by the guard logs a warning `egress blocked` with `request_id`, `provi
 `reason` (`scheme`, `user_info`, `private_address`, `forbidden_address`, ...) and `address`. The
 address is in the operator's log only, never in a response. A `private_address` refusal on a
 provider you run yourself means the endpoint should be marked private
-(`pandokos endpoint update --private <provider> <endpoint>`).
+(`pandokos endpoint update --private <provider> <endpoint>`). A `forbidden_address` refusal has no such remedy: give the
+service another address. A private endpoint with a forbidden address is not refused when it is saved, only when it is called.
 
 ## 7. TLS and proxy
 
@@ -401,7 +473,7 @@ The `request` line of the [container guide](container.md) also has these fields:
 | `trace_id` | the request has a trace | 32 hexadecimal characters |
 | `limit_state` | always | whether the limits were evaluated, and their result |
 | `limits_unverified` | the request was admitted although its counters could not be verified (`limits.on_store_failure` `allow`) | `true` |
-| `invalid_reason` | the body was refused as invalid | the reason: `not_object`, `model_missing`, `model_duplicate`, `model_not_string`, `member_case` (a member that differs only in case from one the gateway reads), `background_not_supported` |
+| `invalid_reason` | the body was refused as invalid | the reason: `not_object`, `model_missing`, `model_duplicate`, `model_not_string`, `member_case` (a member that differs only in case from one the gateway reads), `background_not_supported`, `other_model` (the body names another model) |
 | `upstream_error`, `egress_reason` | the provider could not be reached, or the egress guard refused it | the class of the failure |
 | `usage_reader` | the reader gave up | `failed` |
 | `ledger` | step 3a refused the request | `full` (written `ledger: full` in this guide) |

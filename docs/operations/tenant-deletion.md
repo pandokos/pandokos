@@ -96,8 +96,9 @@ destinations joins the completion record; counts of events do not.
 price imports, platform keys, the platform's users and role assignments, the platform's issuers (only the
 tenant's entries go), `signin_throttle` and `oidc_login` (they expire by themselves) and the platform's
 log. A **user the platform manages** (a federated user, or one the platform created) is not deleted: it
-loses the membership and stays a user; in the tenant's kept log its ID is a pseudonym like any other. Deleting
-such users, and the name the platform's log keeps, is a decision of epic 10.
+loses the membership and stays a user; in the tenant's kept log its ID is a pseudonym like any other. Such a user is
+disabled, not deleted ([sign-in guide](sign-in.md#4-what-is-stored-about-a-person)), and the rows of the platform's log that name it
+go with `retention.audit_months`.
 
 A tenant's organization may request the deletion of its tenant (`organization_tenant:delete`) and cancel one it
 requested; the platform's request is cancelled only by the platform. Deleting the last tenant of a deleting organization
@@ -136,8 +137,11 @@ needs.
   `pandokos tenant deletion audit-head` and `audit-export` ([audit guide](audit.md#9-the-log-of-a-deleted-tenant)).
 - **Retention.** `retention.usage_months` and `retention.audit_months` apply: a third pass of the retention
   job, for deleted tenants, removes the rows older than the cut and records it in the platform's log
-  (`tenant.records_retention`, with no usage figure). With both keys at `0`, nothing is ever removed. An
-  operator who must erase everything sets them.
+  (`tenant.records_retention`, with no usage figure). The default of both is 24 months. With both keys at `0`, nothing is ever
+  removed. The completion record is a row of the platform's log and goes with it: after that `tenant deletion verify`
+  answers `record_missing`. Verify, and keep what it prints, before.
+- **The name of the tenant** stays in the `tenant` row, which retention does not remove, and in the completion record.
+  Do not put the name of a person in the name of a tenant.
 
 ## 4. How fast access ends
 
@@ -165,6 +169,13 @@ platform's chain is `completion_seq`.
 pandokos tenant deletion verify acme
 deletion of 8a1f… verified: record at seq 412, 912 audit rows kept, head 5c0e…
 ```
+
+**Time.** `tenant deletion audit-export`, and `tenant deletion verify` when it reads the two logs, have no total
+time at the client; they give up when the server sends nothing for 90 seconds (the server's own limit is 15 minutes).
+A stream that stalls or is cut ends with exit 1: `audit-export` says `error: the export is incomplete: CAUSE; FILE was
+not written` (`FILE.partial` is removed) or `…; standard output holds a part of it`, and `verify` says
+`error: the export is incomplete: CAUSE` and nothing is verified. `CAUSE` is `the server sent nothing for 1m30s`,
+`the server closed the stream before its end`, or what the connection reported.
 
 It needs `tenant:read` and `platform_audit:read`. It reads the deletion (it must be `completed`), reads the
 platform's row and checks that its `seq` is `completion_seq` and that its detail equals the deletion's

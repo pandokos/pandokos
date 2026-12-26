@@ -351,7 +351,7 @@ func (a *app) verifyDeletion(args []string) error {
 	res := auditchain.Verify(rows, ph, nil)
 	_ = body.Body.Close()
 	if *readErr != nil && !errors.Is(*readErr, errStop) {
-		return fmt.Errorf("invalid export of the platform log: %w", *readErr)
+		return incomplete(fmt.Errorf("invalid export of the platform log: %w", *readErr), "")
 	}
 	for _, b := range res.Breaks {
 		fail(reasonPlatformBreak, "seq %d: %s", b.Seq, b.Reason)
@@ -402,7 +402,7 @@ func (a *app) verifyDeletion(args []string) error {
 	}
 	_ = body.Body.Close()
 	if *readErr != nil && !errors.Is(*readErr, errStop) {
-		return fmt.Errorf("invalid export of the kept log: %w", *readErr)
+		return incomplete(fmt.Errorf("invalid export of the kept log: %w", *readErr), "")
 	}
 	for _, b := range kres.Breaks {
 		reason := reasonTenantBreak

@@ -171,7 +171,7 @@ func messagesTable() family.Table {
 		"exclude_tools": family.Definition(), "clear_tool_inputs": family.Definition(),
 	})
 
-	return family.NewTable(rows{
+	return family.NewTable(family.WithRouterModelMembers(rows{
 		"model": word,
 		"messages": family.List(family.Object(rows{
 			"role": word, "content": content, "name": family.ParticipantName("messages[].name"),
@@ -200,5 +200,5 @@ func messagesTable() family.Table {
 			"model": word, "speed": word, "thinking": family.Object(words("display")),
 			"output_config": family.Object(rows{"effort": word, "format": family.Definition()}),
 		}))),
-	})
+	}))
 }

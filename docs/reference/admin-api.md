@@ -104,6 +104,8 @@ The users that the platform manages are `listUsers`, `createUser`, `getUser`, `u
 `disableUser`, `enableUser`, `unlockUser`, `resetUserPassword` and `revokeUserSessions`; the members
 of a tenant are `listMembers`, `createMember`, `getMember`, `updateMember`, `deleteMember`,
 `disableMember`, `enableMember`, `unlockMember`, `resetMemberPassword` and `revokeMemberSessions`.
+A member that an organization manages carries the `username` of its account there, so the `username` filter of
+`listMembers` can give two members.
 Every operation that answers 201 takes an `Idempotency-Key` header.
 
 A user is global, with one sign-in method and one managing side. The platform operations show the
@@ -121,7 +123,7 @@ The behaviour that the schemas cannot say, and the settings behind it, are in th
 ## Roles and support actions (sprint 4.3)
 
 Sixteen operations are added. `listPermissions` (`GET /v1/permissions`) and `listBuiltinRoles`
-(`GET /v1/roles`) return the catalogue and the fifteen built-in roles to any authenticated caller
+(`GET /v1/roles`) return the catalogue and the sixteen built-in roles to any authenticated caller
 (`identity:read`). A tenant's custom roles are `listRoles`, `getRole` (`role:read`), `createRole`,
 `updateRole`, `deactivateRole`, `activateRole` (`role:write`) and `deleteRole` (`role:delete`), under
 `/v1/tenants/{tenant}/roles`, a role addressed by its name. `deleteRole` answers `204` and
@@ -445,7 +447,7 @@ answer `404` for an organization or a tenant that is not `active` or `suspended`
   (the detail names the host of the issuer, the client ID, the count of rules, `enabled` and whether the secret changed, never the secret),
   `organization_signin_provider.reseal` (both logs), `auth.sign_in` with `method: oidc` and `user.create` with `source: idp` in the organization's log,
   `identity.federated_adopt` (both logs); in the platform's log `organization.export_for_move`, `organization.move_in`, `organization.move_out`,
-  `organization_kek.transit_create` and `organization_kek.transit_destroy`; in the organization's log `organization.move_in` and in each tenant's
+  `organization_kek.transit_create`, `organization_kek.transit_adopt` and `organization_kek.transit_destroy`; in the organization's log `organization.move_in` and in each tenant's
   `tenant.move_in`. `startOidcSignIn` takes the query parameter `organization` (the provider of that organization; absent, the platform's);
   `getAuthMethods?organization=` also answers `oidc` with the provider's display name and `start_path` when the organization has an enabled provider;
   `OrganizationUser` gains `sign_in` (`local` or `oidc`) and its `username` is optional. No new problem code. The CLI commands are
@@ -569,7 +571,8 @@ error, so the document cannot state a rule the generated code does not enforce.
 
 Every operation has one CLI command that only calls the generated client, except the public
 operations and the operations on the caller's own session: the CLI authenticates with a key.
-`TENANT` and `SERVICE_ACCOUNT` accept an ID or a name; a user or a member also a username. A
+`TENANT` and `SERVICE_ACCOUNT` accept an ID or a name; a user or a member also a username (refused when two
+members have it: give the ID). A
 deleted tenant keeps its name and a new tenant may take it again: a name that more than one tenant
 holds is refused with the IDs and states of those tenants, and the command is given the ID. The
 commands that return a generated password print it once on standard output, or write it with

@@ -232,8 +232,8 @@ func TestRoles(t *testing.T) {
 		{perm.RoleInference, authz.ScopeTenant, []string{perm.ModelInvoke, perm.CredentialUse}},
 	}
 	roles := authz.Roles()
-	if len(roles) != 15 {
-		t.Fatalf("%d roles, want 15 (the three of sprint 1.3, the seven of sprint 4.3, the three of sprint 13.1, connection-user and pseudonymization-user)", len(roles))
+	if len(roles) != 16 {
+		t.Fatalf("%d roles, want 16 (the three of sprint 1.3, the seven of sprint 4.3, the three of sprint 13.1, connection-user, pseudonymization-user and platform-metrics)", len(roles))
 	}
 	byName := map[string]authz.Role{}
 	for _, r := range roles {
@@ -618,7 +618,7 @@ func TestSettingDescriptions(t *testing.T) {
 }
 
 // TestMetricsPermission is T-926: metrics:read is a platform permission without attributes, held by
-// platform-admin and platform-auditor only; a tenant principal of any role is refused; a platform key
+// platform-admin, platform-auditor and platform-metrics only, the last of which holds nothing else; a tenant principal of any role is refused; a platform key
 // can be scoped to it.
 func TestMetricsPermission(t *testing.T) {
 	p, ok := authz.Lookup(authz.MetricsRead)
@@ -637,7 +637,7 @@ func TestMetricsPermission(t *testing.T) {
 			}
 		}
 	}
-	if want := []string{authz.RolePlatformAdmin, authz.RolePlatformAuditor}; !equalSets(holders, want) {
+	if want := []string{authz.RolePlatformAdmin, authz.RolePlatformAuditor, authz.RolePlatformMetrics}; !equalSets(holders, want) {
 		t.Errorf("the roles holding metrics:read are %v, want %v only", holders, want)
 	}
 
@@ -653,7 +653,15 @@ func TestMetricsPermission(t *testing.T) {
 			t.Errorf("a tenant principal with the role %s may read the metrics of its tenant", r.Name)
 		}
 	}
-	for _, role := range []string{authz.RolePlatformAdmin, authz.RolePlatformAuditor} {
+	scraper := authz.Principal{Kind: authz.KindPlatform, ID: "p", Roles: []string{authz.RolePlatformMetrics}}
+	for _, other := range authz.Catalogue() {
+		for _, target := range []authz.Target{{}, {TenantID: a}} {
+			if other.Name != authz.MetricsRead && authz.Decide(scraper, other.Name, target) == authz.Allow {
+				t.Errorf("platform-metrics may do %s", other.Name)
+			}
+		}
+	}
+	for _, role := range []string{authz.RolePlatformAdmin, authz.RolePlatformAuditor, authz.RolePlatformMetrics} {
 		if d := authz.Decide(authz.Principal{Kind: authz.KindPlatform, ID: "p", Roles: []string{role}}, authz.MetricsRead, authz.Target{}); d != authz.Allow {
 			t.Errorf("%s: %v, want Allow", role, d)
 		}

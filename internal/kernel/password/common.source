@@ -1,0 +1,10 @@
+list: the 100,000 most used passwords, of the UK National Cyber Security Centre, as the SecLists repository carries them (99,840 lines)
+source: https://raw.githubusercontent.com/danielmiessler/SecLists/fb76c72892199e11223550a5fd9b61905b007c79/Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt
+commit: fb76c72892199e11223550a5fd9b61905b007c79
+retrieved: 2026-12-26
+sha256: c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0
+license: MIT
+license_sha256: 3dbdc93d5f8829de0941744841730a09c106d0732e5ae0e98ca1d77be7ded66c
+filter: 8 characters or more, in lower case, without repeats
+form: the first 8 bytes of the SHA-256 of each, sorted
+entries: 46483

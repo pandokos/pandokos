@@ -316,3 +316,27 @@ func bodyReason(in any) string {
 	}
 	return ""
 }
+
+// T-2573: a member of the organization may have the username of one that the tenant manages; a command that names
+// the username changes neither.
+func TestMemberNameOfTwoMembers(t *testing.T) {
+	r := newRig(t)
+	one := adminapi.Member{UserID: uid, Username: "grace.hopper", ManagedBy: adminapi.ManagedByOrganization}
+	two := adminapi.Member{UserID: uid2, Username: "grace.hopper", ManagedBy: adminapi.ManagedByTenant}
+	r.f.out["listMembers"] = &adminapi.MemberList{Items: []adminapi.Member{one, two}}
+	for _, args := range [][]string{
+		{"update", "--role", "tenant-admin"}, {"remove"}, {"disable"}, {"enable"}, {"unlock"}, {"revoke-sessions"},
+		{"reset-password", "--reason", "lost the device"}, {"get"},
+	} {
+		r.f.got = map[string][]any{}
+		code, _, errs := r.run(t, append(append([]string{"member"}, args...), "--tenant", tid, "grace.hopper")...)
+		if code == 0 || !strings.Contains(errs, `several members are named "grace.hopper": use the user ID`) {
+			t.Errorf("member %s: exit %d, stderr %q", args[0], code, errs)
+		}
+		for id := range r.f.got {
+			if id != "listMembers" {
+				t.Errorf("member %s calls %s", args[0], id)
+			}
+		}
+	}
+}

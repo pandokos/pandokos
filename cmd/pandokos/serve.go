@@ -336,6 +336,7 @@ func (p *process) serve(ctx context.Context) int {
 	if err != nil {
 		return p.fail(err)
 	}
+	p.server.Store(srv)
 	for _, db := range p.pools {
 		srv.Health().AddCheck("database-"+string(db.Role()), db.Ready)
 	}
@@ -592,6 +593,9 @@ func (p *process) setupCounters() error {
 func (p *process) registerSources() {
 	s := &p.sources
 	s.Egress = egressSource(p.guard)
+	if l := &p.cfg.Listeners; l.Inference.TLS.Certificate != nil || l.Admin.TLS.Certificate != nil {
+		s.ListenerCertificates = listenerCertificatesSource(&p.server)
+	}
 	if p.counters != nil {
 		s.Store = p.counters.source()
 	}

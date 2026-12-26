@@ -239,7 +239,7 @@ date, please open an issue.
 | [v0.5.0](docs/releases/v0.5.0.md) | The security kernel, and organizations that run their own tenants |
 | [v0.6.0](docs/releases/v0.6.0.md) | The credential broker |
 | **[v0.7.0](docs/releases/v0.7.0.md)** | **Pseudonymization: the current release** |
-| v1.0.0 | Hardening: an independent security assessment, measured performance, checks of how strongly a person signed in |
+| v1.0.0 | Hardening: an independent security assessment, measured performance, stricter defaults |
 
 Upgrading from v0.6? Read the [breaking changes and the upgrade notes](docs/releases/v0.7.0.md) first. The plan is in the
 [roadmap](planning/roadmap.md).

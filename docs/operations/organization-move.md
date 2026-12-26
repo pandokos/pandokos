@@ -32,7 +32,8 @@ elsewhere).
 - **Two cells, at the same version and the same schema.** The manifest carries the migration ledger of the source
   and the import refuses a ledger that differs in any row (`schema differs: upgrade both cells to the same version`):
   upgrade the older cell first. A bundle exported by v0.7 is therefore refused by v1.0.0: import it on v0.7, then
-  upgrade. Both cells have completed the upgrade. The cells of a pair also share the catalogue's identifiers (providers, endpoints and models that the
+  upgrade. Keep both on one version until the release: an earlier version does not read a receipt written by this one
+  (`the receipt of the bundle is not valid`). Both cells have completed the upgrade. The cells of a pair also share the catalogue's identifiers (providers, endpoints and models that the
   organization uses have the same IDs in both).
 - **Direct access** to both databases: the address of PostgreSQL itself (`database.direct_address` when
   `database.address` is a pooler).
@@ -40,6 +41,12 @@ elsewhere).
   files (or the two configurations that name them); with a key service, a token for each. An organization whose
   keys are wrapped by its own key in the key service needs the source configuration to enable
   `vault.kek.transit.organization_keys`.
+- **The same retention, or none, until the release.** Each cell applies its own `retention.usage_months` and
+  `retention.audit_months` (24 by default), also to the rows that a move brought. When the destination keeps fewer months than
+  the source, its hourly pass removes the older rows, and `verify` then reports `the cell's rows (N) are not the bundle's (M)`
+  for `usage_record` and `audit_event`. Give the destination at least the values of the source, or `0` at both until the
+  release: a month that begins between the `export` and the `release` also moves the cut, and `release` refuses a source whose
+  rows are no longer those of the bundle.
 - **The transfer user**, created by the database administrator for the length of the move, never by Pandokos: a role
   that is a member of `pandokos_owner`, has `BYPASSRLS`, and may set `session_replication_role`
   (`GRANT SET ON PARAMETER session_replication_role TO <user>`). Every command checks the three and refuses, with the
@@ -204,12 +211,20 @@ elsewhere).
    (`transit_key`). It is destroyed only with `--destroy-transit-key`; without the flag it stays in the key service, and
    the report says so, so that you delete it there when the bundle is no longer needed to go back.
 
-   **Not when the two cells share the key.** The key is named `<prefix><organization ID>`, and the organization keeps
-   its ID. A destination that also gives its organizations keys of their own, in the same key service, namespace and
-   mount and with the same prefix, wraps the imported organization's key with **that same key** at its next pass. There,
-   never pass `--destroy-transit-key` and never delete the key in the service after the move: it is the destination's
-   now, and without it nothing of the organization opens any more. Nothing in the tool tells the two cases apart. Give
-   each cell a prefix (or a mount) of its own before either makes a key, and the source's key is the source's alone
+   **Not when the two cells may share the key.** The key is named `<prefix><organization ID>`, and the organization keeps
+   its ID. A destination with the same key service, namespace, mount and prefix wraps the imported organization's key
+   with **that same key**. So the receipt says what the destination calls the organization's key, and with
+   `--destroy-transit-key` the release changes nothing and exits 3 when
+
+   - the receipt does not say it, as one of an earlier version: `the receipt does not say which key the destination uses`;
+   - the name is the one that the source recorded: `the destination names the organization's key the same, so it may be
+     using it`.
+
+   Only the names are compared. Two cells with the same prefix are refused also when their key services differ, or when
+   the destination has `organization_keys` off. No flag overrides it: release without `--destroy-transit-key`, and
+   delete the key in the source's key service by hand only after checking that the destination does not use it. Do
+   not change `organization_keys` or its prefix at the destination between `import` and `release`: the receipt holds what was
+   configured at the import. Give each cell a prefix (or a mount) of its own before either makes a key
    ([external key guide, section 13](external-key.md#13-a-transit-key-for-each-organization)).
 
 ## 5. Exit codes and output

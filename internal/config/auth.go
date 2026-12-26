@@ -235,9 +235,9 @@ func loadOIDCSecret(c *Config) []Problem {
 	if c.Auth.OIDC.ClientSecretFile == "" {
 		return []Problem{{Key: key, Message: "must be set when auth.oidc.enabled is true"}}
 	}
-	s, err := secret.ReadFile(c.Auth.OIDC.ClientSecretFile)
-	if err != nil {
-		return []Problem{{Key: key, Message: err.Error()}}
+	s, ps := c.readSecret(key, c.Auth.OIDC.ClientSecretFile)
+	if len(ps) > 0 {
+		return ps
 	}
 	if len(s.Reveal()) < minClientSecretBytes {
 		return []Problem{{Key: key, Message: "the client secret must be at least 16 bytes"}}

@@ -1,6 +1,8 @@
 package openai
 
-import "github.com/pandokos/pandokos/internal/modules/llmgateway/family"
+import (
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
+)
 
 // The closed tables of the request bodies: what each path holds. A path without a row is text.
 
@@ -74,7 +76,7 @@ func chatTable() family.Table {
 		"reasoning": apart(nil), "reasoning_content": apart(nil), "reasoning_details": apart(nil),
 		"thinking_blocks": apart(nil),
 	})
-	return family.NewTable(rows{
+	return family.NewTable(family.WithRouterModelMembers(rows{
 		"model":             word,
 		"messages":          family.List(message),
 		"user":              family.Str(),
@@ -104,9 +106,7 @@ func chatTable() family.Table {
 		"modalities":             family.List(word),
 		"audio":                  family.Object(rows{"voice": family.Choice(), "format": word}),
 		"prompt_cache_retention": word,
-		"models":                 family.OtherModels(nil),
-		"fallbacks":              family.OtherModels(nil),
-	})
+	}))
 }
 
 // item makes the row of an item of the input: what identifies it and says how it went is structure.
@@ -273,7 +273,7 @@ func responsesTable() family.Table {
 		"video_metadata_call_output": apart(outputs),
 	}
 
-	return family.NewTable(rows{
+	return family.NewTable(family.WithRouterModelMembers(rows{
 		"model":             word,
 		"instructions":      family.Str(),
 		"input":             family.Items(items, untypedItem),
@@ -298,8 +298,5 @@ func responsesTable() family.Table {
 		"previous_response_id": family.Held(word),
 		"conversation":         family.Held(family.Choice()),
 		"prompt":               family.Held(family.Object(rows{"id": word, "version": word})),
-
-		"models":    family.OtherModels(nil),
-		"fallbacks": family.OtherModels(nil),
-	})
+	}))
 }

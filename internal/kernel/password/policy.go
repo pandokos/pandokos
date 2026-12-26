@@ -13,7 +13,7 @@ const (
 )
 
 // Check returns the rule that pw breaks, or "" when it is acceptable: too short, too long, the
-// username, in this order. There is no composition rule and nothing is truncated.
+// username, a commonly used password, in this order. There is no composition rule and nothing is truncated.
 func Check(pw secret.Secret, username string, minLength int) (violation string) {
 	v := pw.Reveal()
 	n := utf8.RuneCountInString(v)
@@ -24,6 +24,8 @@ func Check(pw secret.Secret, username string, minLength int) (violation string) 
 		return "must have at most 256 characters"
 	case username != "" && strings.EqualFold(v, username):
 		return "must not be the username"
+	case isCommon(v):
+		return "must not be a commonly used password"
 	}
 	return ""
 }

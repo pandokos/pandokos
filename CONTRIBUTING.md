@@ -87,7 +87,9 @@ minor release (from `main`) and a patch release (from the maintenance branch, af
    threat model exists for the release (`docs/architecture/threat-model-review-YYYY-MM.md`, with a letter after the month for a second one
    in a month, a short one when nothing changed; see [Reviews](docs/architecture/security-model.md#reviews) in the security model)
    and that the page links it and the drill record in force (`docs/operations/restore-drill-YYYY-MM.md`; a
-   page that relies on the previous record says so),
+   page that relies on the previous record says so), that, for a minor release, the request references of the two
+   provider families were read again for a member that names another model (the lists are in
+   `internal/modules/llmgateway/family/anthropic/other_models.go` and `internal/modules/llmgateway/family/openai/request.go`),
    then, on the commit that holds the page: `git tag -s -a vX.Y.Z -m "vX.Y.Z"` (signed with a key of
    `.github/allowed_signers`: the release workflow verifies the signature and refuses any other) and
    `git push origin vX.Y.Z`. Between the merge and the push the quick start names a tag that does not

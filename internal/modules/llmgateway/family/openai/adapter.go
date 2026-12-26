@@ -42,7 +42,7 @@ func (adapter) AllowResponseHeader(canonicalName string) bool {
 	return AllowResponseHeader(canonicalName)
 }
 
-func (adapter) ParseRequest(op family.Operation, body []byte) (family.Request, error) {
+func (adapter) ParseRequest(op family.Operation, body []byte, _ http.Header) (family.Request, error) {
 	r, err := ParseOperation(op.Name, body)
 	if err != nil {
 		return nil, err

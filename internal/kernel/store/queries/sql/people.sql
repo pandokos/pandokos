@@ -86,8 +86,17 @@ SELECT a.user_id::uuid AS user_id
  WHERE a.username = sqlc.arg(username)::text;
 
 -- name: OrganizationUsersAmong :many
--- Platform scope: which of the users belong to an organization; a tenant's session cannot read organization_user,
--- and the rows of its members that an organization manages carry no mark of it.
-SELECT ou.user_id::text AS user_id
+-- Platform scope: which of the users belong to an organization, each with the username of its account there (empty
+-- when it signs in through the provider of the organization). A tenant's session reads neither table, and the rows
+-- of its members that an organization manages carry no mark of it.
+SELECT ou.user_id::text AS user_id, COALESCE(a.username, '')::text AS username
   FROM pandokos.organization_user ou
+  LEFT JOIN pandokos.organization_local_account a ON a.user_id = ou.user_id
  WHERE ou.user_id = ANY(sqlc.arg(user_ids)::uuid[]);
+
+-- name: GetTenantOrganizationUserIDByUsername :one
+-- Platform scope: the user of the tenant's organization that has the username, a member of the tenant or not.
+SELECT a.user_id::text AS user_id
+  FROM pandokos.organization_tenant t
+  JOIN pandokos.organization_local_account a ON a.organization_id = t.organization_id
+ WHERE t.tenant_id = sqlc.arg(tenant_id)::uuid AND a.username = sqlc.arg(username)::text;

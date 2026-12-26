@@ -78,7 +78,9 @@ type Adapter interface {
 	AttachCredential(h http.Header, secret string)
 	RequestHeaders() []string
 	AllowResponseHeader(canonicalName string) bool
-	ParseRequest(op Operation, body []byte) (Request, error) // wraps ErrInvalidRequest
+	// ParseRequest reads a request body. h is the header of the request: a family reads in it what the caller
+	// switched on that changes where the body may name a model. An error wraps ErrInvalidRequest.
+	ParseRequest(op Operation, body []byte, h http.Header) (Request, error)
 	ReadUsage(op Operation, body []byte) (Usage, bool, error)
 	NewStreamReader(op Operation, strip bool) StreamReader
 	// RestoreBody returns a whole answer with its texts restored, every other byte as it came. It fails on a
@@ -105,7 +107,7 @@ type Adapter interface {
 var ErrInvalidRequest = errors.New("family: invalid request")
 
 // invalid is a refusal of ParseRequest with the reason that names the row of the contract.
-type invalid struct{ reason string }
+type invalid struct{ reason, member string }
 
 func (e invalid) Error() string { return "family: invalid request" }
 
@@ -114,6 +116,21 @@ func (e invalid) Unwrap() error { return ErrInvalidRequest }
 
 // Invalid returns a refusal of ParseRequest with a reason such as "model_missing".
 func Invalid(reason string) error { return invalid{reason: reason} }
+
+// InvalidMember returns the member a refusal of ParseRequest is about, named as the family writes it and never
+// by the caller; "" when err is about no member.
+func InvalidMember(err error) string {
+	var e invalid
+	if errors.As(err, &e) {
+		return e.member
+	}
+	return ""
+}
+
+// OtherModel returns the refusal of a request that names another model than "model" in member, which is a
+// constant of the family and never bytes of the body. The model of a call is the one that is checked, limited
+// and priced.
+func OtherModel(member string) error { return invalid{reason: "other_model", member: member} }
 
 // InvalidReason returns the reason of a refusal of ParseRequest ("" when err is not one).
 func InvalidReason(err error) string {

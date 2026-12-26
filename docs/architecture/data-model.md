@@ -446,7 +446,7 @@ Migration 0015 ([database guide](../operations/database.md#20-grants-of-migratio
 - **`usage_record_recorded_idx`** on `(tenant_id, recorded_at)` serves the rollup.
 - **`metadata_key_policy`** is a tenant's list of the caller metadata keys it accepts (no row: every key
   of the format); the gateway reads it with the tenant's catalogue view.
-- **Retention** (`usage_months`, `audit_months`, both off by default): usage by dropping monthly
+- **Retention** (`usage_months`, `audit_months`, both 24 by default; `0` keeps everything): usage by dropping monthly
   partitions and removing a tenant's rollup and default-partition rows; audit by removing the oldest rows of
   a chain and moving its anchor. Two audited functions of the database do it, run by the worker; see the
   audit section.

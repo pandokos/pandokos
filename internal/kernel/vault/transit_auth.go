@@ -16,6 +16,9 @@ const (
 	transitBackoffMin  = time.Second
 	transitBackoffMax  = 60 * time.Second
 	transitPollEvery   = 20 * time.Millisecond // the lifecycle polls an injected clock
+
+	// classOpenToOthers is the class of a file of the login that others can access, when that is refused.
+	classOpenToOthers = "open_to_others"
 )
 
 // errNotExtendable is the attempt of a token that nothing can extend: the lifecycle warns.
@@ -83,13 +86,37 @@ func (p *TransitProvider) adopt(tok secret.Secret, g grant, fresh bool) {
 	}
 }
 
+// readFile reads a file of the login for operation. When it must not be open to others the mode is that of the
+// file that is read, and the refusal has a class of its own.
+func (p *TransitProvider) readFile(operation, path string) (secret.Secret, error) {
+	f, err := secret.Open(path)
+	if err != nil {
+		return secret.Secret{}, err
+	}
+	defer func() { _ = f.Close() }()
+	if p.opts.StrictSecretFiles && secret.OpenToOthers(f) {
+		return secret.Secret{}, &TransitError{Operation: operation, Class: classOpenToOthers}
+	}
+	return secret.Read(f)
+}
+
+// readTokenAgain reads the token file while the process runs: a file that cannot be taken is an error with a class.
+func (p *TransitProvider) readTokenAgain() (secret.Secret, error) {
+	tok, err := p.readFile("lookup", p.opts.TokenFile)
+	var te *TransitError
+	if err != nil && !errors.As(err, &te) {
+		err = &TransitError{Operation: "lookup", Class: "rejected"}
+	}
+	return tok, err
+}
+
 // authenticate obtains the token at start: it reads it from its file and looks it up, or logs in
 // with the AppRole.
 func (p *TransitProvider) authenticate(ctx context.Context) error {
 	if p.opts.AuthMethod == "approle" {
 		return p.login(ctx)
 	}
-	tok, err := secret.ReadFile(p.opts.TokenFile)
+	tok, err := p.readFile("lookup", p.opts.TokenFile)
 	if err != nil {
 		return err
 	}
@@ -128,11 +155,11 @@ func (p *TransitProvider) renew(ctx context.Context) error {
 
 // login makes the AppRole login, reading both files again, and adopts the token it grants.
 func (p *TransitProvider) login(ctx context.Context) error {
-	roleID, err := secret.ReadFile(p.opts.RoleIDFile)
+	roleID, err := p.readFile("login", p.opts.RoleIDFile)
 	if err != nil {
 		return err
 	}
-	secretID, err := secret.ReadFile(p.opts.SecretIDFile)
+	secretID, err := p.readFile("login", p.opts.SecretIDFile)
 	if err != nil {
 		return err
 	}
@@ -187,9 +214,9 @@ func (p *TransitProvider) refresh(ctx context.Context) error {
 		}
 		return p.login(ctx)
 	}
-	cand, err := secret.ReadFile(p.opts.TokenFile)
+	cand, err := p.readTokenAgain()
 	if err != nil {
-		return &TransitError{Operation: "lookup", Class: "rejected"}
+		return err
 	}
 	if !p.currentToken().Equal(cand.Reveal()) {
 		return p.lookup(ctx, cand)
@@ -406,9 +433,9 @@ func (p *TransitProvider) reauthOnce(ctx context.Context, refused secret.Secret)
 	if p.opts.AuthMethod == "approle" {
 		return p.login(ctx)
 	}
-	cand, err := secret.ReadFile(p.opts.TokenFile)
+	cand, err := p.readTokenAgain()
 	if err != nil {
-		return &TransitError{Operation: "lookup", Class: "rejected"}
+		return err
 	}
 	if refused.Equal(cand.Reveal()) {
 		return errNotExtendable

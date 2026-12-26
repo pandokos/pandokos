@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,8 +29,8 @@ func TestReportsRetentionKeys(t *testing.T) {
 	t.Run("the keys, their environment names, types and defaults", func(t *testing.T) {
 		want := map[string]struct{ env, typ, def string }{
 			rollupKey: {"PANDOKOS_REPORTS_ROLLUP_INTERVAL", "duration", "1m"},
-			usageKey:  {"PANDOKOS_RETENTION_USAGE_MONTHS", "integer", "0"},
-			auditKey:  {"PANDOKOS_RETENTION_AUDIT_MONTHS", "integer", "0"},
+			usageKey:  {"PANDOKOS_RETENTION_USAGE_MONTHS", "integer", "24"},
+			auditKey:  {"PANDOKOS_RETENTION_AUDIT_MONTHS", "integer", "24"},
 		}
 		found := 0
 		for _, k := range Keys() {
@@ -49,8 +50,11 @@ func TestReportsRetentionKeys(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if time.Duration(c.Reports.RollupInterval) != time.Minute || c.Retention.UsageMonths != 0 || c.Retention.AuditMonths != 0 {
+		if time.Duration(c.Reports.RollupInterval) != time.Minute || c.Retention.UsageMonths != 24 || c.Retention.AuditMonths != 24 {
 			t.Errorf("defaults: %+v %+v", c.Reports, c.Retention)
+		}
+		if want := []string{auditKey, usageKey}; !slices.Equal(c.Retention.Unset, want) {
+			t.Errorf("not set: %v, want %v", c.Retention.Unset, want)
 		}
 		for _, w := range ws {
 			if w.Key == rollupKey || w.Key == usageKey || w.Key == auditKey {
@@ -162,4 +166,67 @@ func TestReportsRetentionKeys(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A key of retention that nobody wrote is told from one that was written with the default's own value.
+func TestRetentionKeysThatAreNotSet(t *testing.T) {
+	const (
+		usage = "retention.usage_months"
+		audit = "retention.audit_months"
+	)
+	both := []string{audit, usage}
+	for _, c := range []struct {
+		name string
+		file string // "" for no file
+		env  []string
+		want []string
+	}{
+		{name: "nothing", want: both},
+		{name: "an empty file", file: "\n", want: both},
+		{name: "a file without retention", file: "log:\n  level: info\n", want: both},
+		{name: "an empty section", file: "retention:\n", want: both},
+		{name: "a key with no value", file: "retention:\n  usage_months:\n  audit_months: ~\n", want: both},
+		{name: "an empty variable", env: []string{"PANDOKOS_RETENTION_USAGE_MONTHS=", "PANDOKOS_RETENTION_AUDIT_MONTHS="}, want: both},
+		{name: "usage in the file", file: "retention:\n  usage_months: 36\n", want: []string{audit}},
+		{name: "audit in the file", file: "retention:\n  audit_months: 36\n", want: []string{usage}},
+		{name: "usage, the default's value", file: "retention:\n  usage_months: 24\n", want: []string{audit}},
+		{name: "audit, zero", file: "retention:\n  audit_months: 0\n", want: []string{usage}},
+		{name: "both, the default's value", file: "retention:\n  usage_months: 24\n  audit_months: 24\n"},
+		{name: "both, zero", file: "retention:\n  usage_months: 0\n  audit_months: 0\n"},
+		{name: "usage variable", env: []string{"PANDOKOS_RETENTION_USAGE_MONTHS=24"}, want: []string{audit}},
+		{name: "audit variable", env: []string{"PANDOKOS_RETENTION_AUDIT_MONTHS=0"}, want: []string{usage}},
+		{name: "both variables", env: []string{"PANDOKOS_RETENTION_USAGE_MONTHS=0", "PANDOKOS_RETENTION_AUDIT_MONTHS=0"}},
+		{name: "a file and a variable", file: "retention:\n  usage_months: 36\n", env: []string{"PANDOKOS_RETENTION_AUDIT_MONTHS=12"}},
+		{name: "the same key in both", file: "retention:\n  usage_months: 36\n", env: []string{"PANDOKOS_RETENTION_USAGE_MONTHS=12"}, want: []string{audit}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			src := validSource(t)
+			src.Environ = append(src.Environ, c.env...)
+			if c.file != "" {
+				src.File = writeFile(t, c.file)
+			}
+			cfg, _ := mustLoad(t, src)
+			if !slices.Equal(cfg.Retention.Unset, c.want) {
+				t.Errorf("not set: %v, want %v", cfg.Retention.Unset, c.want)
+			}
+		})
+	}
+}
+
+// Writing the default's value changes nothing that the instances compare.
+func TestRetentionUnsetIsNotInTheFingerprint(t *testing.T) {
+	unset, _ := mustLoad(t, validSource(t))
+	src := validSource(t)
+	src.File = writeFile(t, "retention:\n  usage_months: 24\n  audit_months: 24\n")
+	written, _ := mustLoad(t, src)
+	// The key files differ between the two sources and are not what is compared here.
+	a, b := Fingerprint(unset), Fingerprint(written)
+	for _, k := range []string{"retention.usage_months", "retention.audit_months"} {
+		if a[k] == "" || a[k] != b[k] {
+			t.Errorf("%s: %q and %q", k, a[k], b[k])
+		}
+	}
+	if len(a) != len(b) {
+		t.Errorf("%d and %d entries", len(a), len(b))
+	}
 }

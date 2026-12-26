@@ -161,7 +161,8 @@ The two sides can have different sources. When an `anthropic` stream ends after 
 A status that is not 2xx is recorded without usage: a refused request generated nothing Pandokos
 observed, and a provider does not bill it. Failed provider calls therefore show no consumption.
 
-**Anthropic normalization.** Totals are inclusive: `input_tokens` is the provider's `input_tokens` plus `cache_creation_input_tokens` plus `cache_read_input_tokens`; the cache read and write figures are kept apart; `output_tokens` includes thinking, as the provider counts it; the 1-hour cache write (`cache_creation.ephemeral_1h_input_tokens`) is priced as `cache_write_1h`; `server_tool_use.web_search_requests` is kept in `other_units` and is not priced. In a stream `message_start` reports the input side and each `message_delta` replaces the members it carries (cumulative counts). A negative or non-integer count makes the usage unusable and the request is estimated.
+**Anthropic normalization.** Totals are inclusive: `input_tokens` is the provider's `input_tokens` plus `cache_creation_input_tokens` plus `cache_read_input_tokens`; the cache read and write figures are kept apart; `output_tokens` includes thinking, as the provider counts it; the 1-hour cache write (`cache_creation.ephemeral_1h_input_tokens`) is priced as `cache_write_1h`; `server_tool_use.web_search_requests` is kept in `other_units` and is not priced. In a stream `message_start` reports the input side and each `message_delta` replaces the members it carries (cumulative counts). A negative or non-integer count makes the usage unusable and the request is estimated. `usage.iterations` is not read: a request that would be served by another model
+is refused (see [What the provider does on the caller's word](gateway.md#3b-what-the-provider-does-on-the-callers-word)).
 
 **The estimates are coarse by design** (no tokenizer; ADR 0010). For the `openai` and `anthropic` families: input is
 the request body size in bytes divided by four, rounded up; output is one token per content event
@@ -269,16 +270,16 @@ should send traffic elsewhere.
   the default partition`: the hourly job is not running or fell behind. Rows in the default
   partition stay readable and counted like any other (the rollup and the reports read them) and are
   removed by retention with their month.
-- **Retention.** With the default `retention.usage_months: 0` no partition is ever dropped and no
-  record is removed. With a value of 2 to 120 the worker keeps the current UTC month and that many
-  full months before it: it runs at start, after the partitions are ensured, and then every hour, and
+- **Retention.** The worker keeps the current UTC month and the `retention.usage_months` full months before
+  it: 24 by default, 2 to 120. With `0` no partition is ever dropped and no record is removed. It runs at start, after the partitions are ensured, and then every hour, and
   drops each monthly partition that ends at or before the cut (`DROP TABLE`, under the advisory lock of
   `ensure_usage_partitions`), removes the rollup rows and the default-partition rows of each tenant
   before the cut (the partitions first: when that fails the tenants' pass is skipped and tried again at
   the next run, so the rollup of a month never goes before its ledger), and records `usage.retention` in the platform's log and in each tenant's log. It is
-  one installation-wide setting, not per tenant. Only the two retention functions of migration 0015
+  one installation-wide setting, not per tenant. The limit events of the same months are removed by another job of the worker. Only the two retention functions of migration 0015
   delete from the ledger ([database guide](database.md#20-grants-of-migration-0015)); a removal cannot
-  be undone, take a backup or an export first. Log lines: `retention ready`, `retention applied`,
+  be undone, take a backup or an export first. Check the clock of the database, which decides what is old: while it differs
+  from the worker's by more than a day nothing is removed ([audit guide](audit.md#6-retention-of-the-logs)). Log lines: `retention ready`, `retention applied`,
   `retention failing` ([log reference](../reference/logs.md)).
 - Partitions carry forced row-level security and no grants of their own: reach rows through
   `pandokos.usage_record`.
@@ -431,6 +432,14 @@ permission `usage:read`) streams the tenant's records of a window, oldest first 
   ([log reference](../reference/logs.md)); `pandokos_exports_total{result="aborted"}` counts it
   ([metrics reference](../reference/metrics.md)). Retry the window.
 
+- **The CLI's bounds.** `usage export`, `organization usage export` and `platform usage export` have no total time
+  at the client. They give up when the server sends nothing for 90 seconds, and exit 1 with `error: the export is
+  incomplete: CAUSE; FILE was not written` (`FILE.partial` is removed) or `…; standard output holds a part of it`.
+  `CAUSE` is `the server sent nothing for 1m30s`, `the server closed the stream before its end`, or what the
+  connection reported. When `usage export` has already written a part and a later window of the split is refused or
+  cannot be asked for, it says the same, with that failure as `CAUSE`. A window that the server cannot send in 15 minutes is taken in narrower ones (`--from`,
+  `--to`).
+
 ## 13. Rollup
 
 Reports and the limit counters do not sum raw rows; the worker keeps a rollup per tenant
@@ -478,7 +487,7 @@ the tenant's catalogue notification (ADR 0030).
 ## 15. The ledger of a deleted tenant
 
 When a tenant is deleted ([deletion guide](tenant-deletion.md)) its usage records are **kept**, not
-removed, until the installation's retention removes them (`retention.usage_months`; with `0`, never). A
+removed, until the installation's retention removes them (`retention.usage_months`, 24 months by default; with `0`, never). A
 batch step of the deletion replaces `principal_id` and `key_id` by pseudonyms (a UUID-shaped value made
 with a salt that is destroyed at the end, equal for equal identifiers inside the tenant and not
 recomputable) and `metadata` by `{}`. Every other column stays: times, provider, model, outcome, tokens,

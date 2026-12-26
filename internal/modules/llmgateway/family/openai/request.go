@@ -2,6 +2,7 @@ package openai
 
 import (
 	"bytes"
+	"slices"
 
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
@@ -28,6 +29,10 @@ var ReadMembers = []string{
 	memberModel, memberStream, memberStreamOptions, memberBackground,
 	memberMaxOutputTokens, memberMaxCompletionTokens, memberMaxTokens, memberN,
 }
+
+// OtherModelMembers is the closed list of the members that let another model answer. The tools that name one are
+// read by otherModel.
+var OtherModelMembers = family.RouterModelMembers
 
 // ReadStreamOptions is the set of members of the object stream_options that this family reads.
 var ReadStreamOptions = []string{memberIncludeUsage}
@@ -123,7 +128,7 @@ type Request struct {
 
 // Parse reads a chat completions request body. Every error wraps family.ErrInvalidRequest and
 // carries a reason (family.InvalidReason): not_object, member_case, model_missing,
-// model_duplicate or model_not_string. The body is not modified and is kept by the Request.
+// model_duplicate, model_not_string or other_model. The body is not modified and is kept by the Request.
 func Parse(body []byte) (*Request, error) { return ParseOperation(OperationChatCompletions, body) }
 
 // ParseOperation reads the request body of an operation of the family. Every error wraps
@@ -140,6 +145,9 @@ func ParseOperation(operation string, body []byte) (*Request, error) {
 	}
 	model, mm, err := family.ParseModel(body, members)
 	if err != nil {
+		return nil, err
+	}
+	if err := otherModel(operation, body, members); err != nil {
 		return nil, err
 	}
 	var e *edit
@@ -229,4 +237,14 @@ func (r *Request) Texts() (family.RequestTexts, error) {
 // WithTexts returns the body with its texts replaced.
 func (r *Request) WithTexts(protected []string) ([]byte, error) {
 	return requestTables[r.operation].Write(r.body, protected)
+}
+
+// OtherModelRows returns the paths that the text tables of the family mark as letting other models answer.
+func OtherModelRows() []string {
+	var out []string
+	for _, table := range requestTables {
+		out = append(out, table.OtherModelRows()...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

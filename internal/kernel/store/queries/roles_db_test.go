@@ -95,6 +95,10 @@ func roleStatements(c context.Context, t *testing.T, d *dbtest.Database, admin *
 		if h, err := q.CountRoleHolders(c, "reader-230"); err != nil || h.Members != 0 || h.ServiceAccounts != 1 {
 			t.Errorf("CountRoleHolders: %+v %v", h, err)
 		}
+		mark("LockTenantRoleHolders")
+		if h, err := q.LockTenantRoleHolders(c, "reader-230"); err != nil || len(h) != 0 {
+			t.Errorf("LockTenantRoleHolders of a role that no account holds: %v %v", h, err)
+		}
 		mark("GetServiceAccountGrant")
 		g, err := q.GetServiceAccountGrant(c, serviceAccountID)
 		if err != nil || !reflect.DeepEqual(g.Granted, []string{"member:read"}) {

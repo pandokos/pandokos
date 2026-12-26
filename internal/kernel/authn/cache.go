@@ -1,11 +1,13 @@
 package authn
 
 import (
+	"context"
 	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 )
 
@@ -188,7 +190,7 @@ func (c *cache) sizes() (positive, negative int) {
 // reason of the refusal, for five seconds. Positive entries are indexed by tenant, so that the payload tenant:<id>
 // drops exactly the principals of that tenant; the payloads issuers (an issuer or a mapping changed) and platform (a
 // service account of the platform changed) drop every entry and every refusal: what a token is depends on both
-// sides of them. A nil *lookupCache caches nothing.
+// sides of them. A nil *lookupCache caches nothing, and nothing is shared through it.
 type lookupCache[V any] struct {
 	mu       sync.Mutex
 	now      func() time.Time
@@ -198,6 +200,24 @@ type lookupCache[V any] struct {
 	pos      map[string]lookupEntry[V]
 	neg      map[string]negativeEntry
 	byTenant map[string]map[string]bool
+	epoch    uint64 // bumped by every invalidation, so a read that raced one is neither kept nor joined after it
+
+	reads lookup.Shared[lookupRead, found[V]] // the reads of what is not cached
+}
+
+// lookupRead names the read of what a lookupCache does not hold.
+type lookupRead struct {
+	key   string
+	epoch uint64 // of the cache
+}
+
+// found is the answer of a lookup, before anything of the token is judged: callers share it and do not change it.
+// It is a value, or the reason of a refusal.
+type found[V any] struct {
+	v        V
+	reason   string // "" for a value
+	tenantID string // of the account of a tenant, or of the mapping that a refusal is about; "" for anything else
+	passing  bool   // a refusal that is not remembered
 }
 
 type lookupEntry[V any] struct {
@@ -207,9 +227,9 @@ type lookupEntry[V any] struct {
 }
 
 type negativeEntry struct {
-	reason  string
-	detail  string // what the failure names besides the reason: the tenant of a mapping that is missing
-	expires time.Time
+	reason   string
+	tenantID string // what the failure names besides the reason: the tenant of a mapping that is missing
+	expires  time.Time
 }
 
 func newLookupCache[V any](kind string, now func() time.Time, ttl time.Duration, log *slog.Logger) *lookupCache[V] {
@@ -224,22 +244,48 @@ func (c *lookupCache[V]) resetLocked() {
 	c.byTenant = map[string]map[string]bool{}
 }
 
-func (c *lookupCache[V]) get(key string) (V, bool) {
-	var zero V
+// find is the answer for key, from the cache or from read. Callers that need the same answer at once, when it is not
+// cached, share one read, unless an invalidation came between them. Without a cache nothing is shared: nothing would
+// tell a caller that comes after a change from one that came before it.
+func (c *lookupCache[V]) find(ctx context.Context, key string, read func(context.Context) (found[V], error)) (found[V], error) {
 	if c == nil {
-		return zero, false
+		return read(ctx)
 	}
+	start := c.now() // the lifetime of what is cached counts from here, before the reads
+	f, epoch, ok := c.cached(key)
+	if ok {
+		return f, nil
+	}
+	return c.reads.Do(ctx, lookupRead{key: key, epoch: epoch}, func(ctx context.Context) (found[V], error) {
+		if f, _, ok := c.cached(key); ok {
+			return f, nil
+		}
+		f, err := read(ctx)
+		if err == nil && !f.passing && ctx.Err() == nil {
+			c.keep(key, f, epoch, start)
+		}
+		return f, err
+	})
+}
+
+// cached returns what is held for key, a refusal first, and the epoch that a read after a miss is kept under.
+func (c *lookupCache[V]) cached(key string) (f found[V], epoch uint64, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	e, ok := c.pos[key]
-	if !ok {
-		return zero, false
+	now := c.now()
+	if e, held := c.neg[key]; held {
+		if now.Before(e.expires) {
+			return found[V]{reason: e.reason, tenantID: e.tenantID}, c.epoch, true
+		}
+		delete(c.neg, key)
 	}
-	if !c.now().Before(e.expires) {
+	if e, held := c.pos[key]; held {
+		if now.Before(e.expires) {
+			return found[V]{v: e.v, tenantID: e.tenantID}, c.epoch, true
+		}
 		c.removeLocked(key)
-		return zero, false
 	}
-	return e.v, true
+	return f, c.epoch, false
 }
 
 func (c *lookupCache[V]) removeLocked(key string) {
@@ -256,57 +302,38 @@ func (c *lookupCache[V]) removeLocked(key string) {
 	}
 }
 
-// putAt caches v for the lifetime counted from start, the moment the lookup began.
-func (c *lookupCache[V]) putAt(key, tenantID string, v V, start time.Time) {
-	if c == nil {
-		return
-	}
+// keep caches the answer of a read that began at start in the given epoch: a value for the lifetime counted from
+// start, a refusal for five seconds from it. A read that an invalidation overtook is not cached: it may carry what
+// the invalidation was sent for.
+func (c *lookupCache[V]) keep(key string, f found[V], epoch uint64, start time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	switch {
+	case c.epoch != epoch:
+	case f.reason != "":
+		if _, exists := c.neg[key]; !exists && len(c.neg) >= maxEntries {
+			c.neg = map[string]negativeEntry{}
+			c.log.Debug("lookup cache flushed", "cache", c.kind, "reason", "full")
+		}
+		c.neg[key] = negativeEntry{reason: f.reason, tenantID: f.tenantID, expires: start.Add(negativeTTL)}
+	default:
+		c.putLocked(key, f, start)
+	}
+}
+
+func (c *lookupCache[V]) putLocked(key string, f found[V], start time.Time) {
 	if _, exists := c.pos[key]; !exists && len(c.pos) >= maxEntries {
 		c.resetLocked()
 		c.log.Debug("lookup cache flushed", "cache", c.kind, "reason", "full")
 	}
 	c.removeLocked(key)
-	c.pos[key] = lookupEntry[V]{v: v, tenantID: tenantID, expires: start.Add(c.ttl)}
-	if tenantID != "" {
-		if c.byTenant[tenantID] == nil {
-			c.byTenant[tenantID] = map[string]bool{}
+	c.pos[key] = lookupEntry[V]{v: f.v, tenantID: f.tenantID, expires: start.Add(c.ttl)}
+	if f.tenantID != "" {
+		if c.byTenant[f.tenantID] == nil {
+			c.byTenant[f.tenantID] = map[string]bool{}
 		}
-		c.byTenant[tenantID][key] = true
+		c.byTenant[f.tenantID][key] = true
 	}
-}
-
-// putNegativeAt remembers a refusal for five seconds from start.
-func (c *lookupCache[V]) putNegativeAt(key, reason, detail string, start time.Time) {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if _, exists := c.neg[key]; !exists && len(c.neg) >= maxEntries {
-		c.neg = map[string]negativeEntry{}
-		c.log.Debug("lookup cache flushed", "cache", c.kind, "reason", "full")
-	}
-	c.neg[key] = negativeEntry{reason: reason, detail: detail, expires: start.Add(negativeTTL)}
-}
-
-// negative returns the reason remembered for key, and its detail.
-func (c *lookupCache[V]) negative(key string) (reason, detail string, ok bool) {
-	if c == nil {
-		return "", "", false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	e, found := c.neg[key]
-	if !found {
-		return "", "", false
-	}
-	if !c.now().Before(e.expires) {
-		delete(c.neg, key)
-		return "", "", false
-	}
-	return e.reason, e.detail, true
 }
 
 func (c *lookupCache[V]) flush(reason string) {
@@ -315,6 +342,7 @@ func (c *lookupCache[V]) flush(reason string) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.epoch++
 	c.resetLocked()
 	c.log.Debug("lookup cache flushed", "cache", c.kind, "reason", reason)
 }
@@ -333,11 +361,13 @@ func (c *lookupCache[V]) invalidate(payload string) {
 	case payload == "issuers", payload == "platform":
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		c.epoch++
 		c.resetLocked()
 	case strings.HasPrefix(payload, "tenant:") && len(payload) > len("tenant:"):
 		id := strings.TrimPrefix(payload, "tenant:")
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		c.epoch++
 		for key := range c.byTenant[id] {
 			delete(c.pos, key)
 		}

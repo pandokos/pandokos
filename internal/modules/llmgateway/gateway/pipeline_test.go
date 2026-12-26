@@ -515,8 +515,8 @@ func TestInvalidRequest(t *testing.T) {
 			h := newHarness(t, nil)
 			r := h.sendAuthed(t, route, []byte(c.body))
 			assertContract(t, c.name, r, family.CodeInvalidRequest)
-			if !strings.Contains(string(r.body), "must not ask for background processing") {
-				t.Errorf("the message of invalid_request is not the one of sprint 3.2: %s", r.body)
+			if !strings.Contains(string(r.body), "must not ask for background processing or let another model answer") {
+				t.Errorf("not the message of invalid_request: %s", r.body)
 			}
 			line := h.awaitOutcome(t, "pandokos_error")
 			if line["invalid_reason"] != c.reason || line["error_code"] != "invalid_request" || line["status"] != float64(400) {

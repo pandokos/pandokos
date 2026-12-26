@@ -197,23 +197,22 @@ served on the inference listener, and it is not part of the OpenAPI document. `H
 
 **It always requires a credential.** The request carries `Authorization: Bearer` with a platform key
 (or, when `tokens.admin_listener` is on, a token of a platform-level issuer), and the principal must
-hold the platform permission `metrics:read`, which `platform-admin` and `platform-auditor` hold. A
+hold the platform permission `metrics:read`, which `platform-admin`, `platform-auditor` and
+`platform-metrics` hold. A
 tenant principal of any role and a session cookie are refused (401 `unauthenticated`, 403
 `forbidden`; 503 `unavailable` when the credential cannot be verified). A platform key has the roles of its service
-account, so the scraper gets a key of an account with the narrower role:
+account, so the scraper gets a key of an account with the role that reads metrics and nothing else:
 
 ```sh
-pandokos platform-service-account create prometheus --role platform-auditor
+pandokos platform-service-account create prometheus --role platform-metrics
 pandokos platform-key create --service-account prometheus --description "prometheus" --key-out ./scraper.key
 ```
 
 A key made without `--service-account` gets an account of its own with `platform-admin`, which is more than a scraper
-needs. The auditor role is
-narrower, not narrow: because platform keys carry no scopes, the scraper key can also read tenants,
-users, platform keys, token issuers and support actions through the administration API. Protect it as
-an auditor credential (a file the Prometheus user alone can read, no copy elsewhere, revoked and
-replaced like any platform key), and keep the administration listener off the networks that do not
-need it. A scope on platform keys, or a dedicated scraper role, is a follow-up. Give the file to
+needs. The role `platform-metrics` opens the scrape endpoint only: every operation of the administration API refuses the
+key, `GET /v1/me` included. A key of `platform-auditor` still scrapes, but it also reads tenants, users, platform keys,
+token issuers and support actions: replace it with a key of the new role, then revoke it. Keep the administration
+listener off the networks that do not need it. Give the file to
 Prometheus (mode 0600, readable by the Prometheus user), and its CA if the listener's certificate is
 not public:
 
@@ -232,8 +231,7 @@ scrape_configs:
 gateway run with `--role gateway`) has no `/metrics` there. `listeners.health.address` opens a plain-HTTP listener for
 the platform that starts and watches the process, and with `listeners.health.metrics_token_file` (a file with a
 bearer token of at least 32 bytes) it serves `GET /metrics` on it, with the same text and the same names. The token
-opens `/metrics` and nothing else, so it is the narrow credential for a scraper that the platform key above is not:
-the request must carry `Authorization: Bearer <token>`; without a token file the path answers 404, and a wrong or
+opens `/metrics` and nothing else, and it is no platform key: the request must carry `Authorization: Bearer <token>`; without a token file the path answers 404, and a wrong or
 missing token gets `401` with `WWW-Authenticate: Bearer` and the line `authentication failed` (`listener: "health"`).
 The listener is plain HTTP and the token travels in clear: bind it to a private network and allow the scraper only
 (the chart's network policies do, [Kubernetes guide](kubernetes.md#6-probes-the-health-listener-and-the-scrape-token)).
@@ -318,5 +316,9 @@ Signals worth an alert:
 | `pandokos_egress_blocked_total` (M16) | it grows: a provider endpoint or issuer resolves to a refused address |
 | `pandokos_vault_provider_up` (M61) | it is 0: the key service is being refused after repeated failures; calls that need an unwrap and have nothing cached get `503` (absent without a transit provider) |
 | `pandokos_vault_provider_token_ttl_seconds` (M62) | it falls and is not renewed: the token of the key service is about to expire (absent for a token that never expires) |
+| `pandokos_listener_certificate_expiry_seconds` (M112) | below 604800 (7 days; less when your renewal leaves less): the served certificate was not renewed, or its new files were not taken |
+| `pandokos_listener_certificate_reloads_total{pandokos_result="failed"}` (M113) | it grows by 3 or more in 10 minutes: the files hold no valid pair, and the old certificate is served until it expires. A single failure can be a renewal seen between its two files |
+| `max by (pandokos_issuer_scope) (pandokos_issuers_authorities{pandokos_authority_state="expiring"})` (M114) | above zero: an issuer has an authority for client certificates that ends within 30 days; add the new one beside it ([certificate-bound tokens](certificate-bound-tokens.md)). Every worker reports the whole installation: take the maximum, not the sum |
+| the same with `pandokos_authority_state="expired"` | above zero: tokens bound to certificates of an authority that ended are refused |
 | `pandokos_telemetry_export_failures_total` (M40) | it grows: the collector is not reached |
 | `pandokos_log_redactions_total` (M41) | above zero: a secret reached the log by mistake, a bug to report |

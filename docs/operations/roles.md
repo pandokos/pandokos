@@ -1,7 +1,7 @@
 # Roles, custom roles and support actions
 
 Pandokos decides every request by permissions, and a role is a list of permissions. This page is for
-the operator and for a tenant's administrator: the fifteen built-in roles, the first owner, custom roles
+the operator and for a tenant's administrator: the sixteen built-in roles, the first owner, custom roles
 that a tenant writes itself, the rule that stops anybody from handing out a permission they do not
 hold, what `GET /v1/me` tells a client, the support actions through which the platform acts inside a
 tenant, how to recover a tenant that lost its administrators, the nine operations that need a reason,
@@ -13,9 +13,9 @@ The tables of permissions and roles are generated from the code and are in the
 [administration API reference](../reference/admin-api.md); the settings are in the
 [configuration reference](configuration.md).
 
-## 1. The fifteen roles
+## 1. The sixteen roles
 
-Ten roles are for a tenant, two for the platform and three for an organization. The organization roles are held by
+Ten roles are for a tenant, three for the platform and three for an organization. The organization roles are held by
 keys and accounts of an organization: `organization-admin` (every permission of the scope: its tenants, keys and audit
 log), `organization-auditor` (every read of it) and `organization-billing` (usage totals, ceilings and the read of
 grants); see the [organizations guide](organizations.md). The
@@ -23,7 +23,7 @@ rule against escalation (section 4) applies to them: whoever creates an organiza
 roles it gives. The platform roles no longer hold `tenant:write`: a platform administrator creates no tenant.
 
 The roles are defined in code and cannot be changed. A person can hold every role of a tenant and of the platform
-but `inference`, `connection-user` and `pseudonymization-user`, the three roles of programs, and every one of those also
+but `inference`, `connection-user`, `pseudonymization-user` and `platform-metrics`, the four roles of programs, and every one of those also
 holds `identity:read`;
 every tenant role can be given to a service account.
 
@@ -54,6 +54,7 @@ guide](connections.md#5b-oversight-by-the-platform-and-by-an-organization)).
 | `pseudonymization-user` | tenant | Protects texts and registers the people in them: `pseudonymization:protect`. It restores and erases nothing, but can learn whether a value it already guesses is in a scope ([guide](pseudonymization.md#1-what-it-does-and-what-it-does-not-protect-from)). A workload role; a person cannot hold it |
 | `platform-admin` | platform | Administers the installation: every platform permission |
 | `platform-auditor` | platform | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions, the platform's audit log (`platform_audit:read`) and the usage totals per organization (`platform_usage:read`); reads no credential of a tenant and no usage of a tenant |
+| `platform-metrics` | platform | Reads the metrics of the installation at the scrape endpoint: `metrics:read` and nothing else. The role of a scraper; a person cannot hold it |
 | `organization-admin` | organization | Administers one organization: every permission of the organization scope. Held by keys of the organization (`pdk_o…`) only |
 | `organization-auditor` | organization | Reads what an organization holds: every `:read` permission of its scope |
 | `organization-billing` | organization | Billing of the organization: reads its tenants' usage totals (`organization_usage:read`), reads grants, reads and writes its ceilings (`organization_limit:read`, `:write`, `:delete`); no other permission. `organization_event:write` and `organization_grant:write` are `organization-admin`'s alone |
@@ -109,7 +110,7 @@ permission or an unknown name is refused (`400 invalid_request` on `permissions`
 | Rule | Value |
 |---|---|
 | Name | `^[a-z][a-z0-9-]{0,62}$`, unique in the tenant, immutable |
-| Reserved | the fifteen built-in names and anything starting with `platform-` or `pandokos-` |
+| Reserved | the sixteen built-in names and anything starting with `platform-` or `pandokos-` |
 | Permissions | 1 to 64 tenant permissions, stored sorted and without duplicates |
 | Number | at most 100 per tenant (`409 conflict` beyond) |
 
@@ -224,13 +225,17 @@ refusal is logged without a tenant, role or permission).
 - **An unknown role is still `400`.** `escalation_refused` is the answer for a role that exists and that
   the caller may not hand out.
 - **A password is a grant.** A new password gives the caller a sign-in as that person, so a reset is refused with
-  `403 escalation_refused` when the person holds a permission that the caller does not. A platform user is a member of no
-  tenant, so this is about the roles of the platform. The user's own recovery is the host command
-  `pandokos user reset-password`, run by whoever operates the host. **Known gap:** the check is made when the password is
-  issued. A role that the user gains while a platform-issued password (from `resetUserPassword` or `createUser`) is still
-  pending, until it is changed or expires, is not checked; whoever received that password could sign in with what was
-  gained. It is to be closed in sprint 10.2. Until then, give a role to a platform user only after its platform-issued
-  password has been changed.
+  `403 escalation_refused` when the person holds a permission that the caller does not. The user's own recovery is the
+  host command `pandokos user reset-password`, run by whoever operates the host.
+- **A generated password that nobody changed ends when the account gains something.** Whoever issued it held everything
+  that the account held then. So when an account that a tenant manages gains a role, or a custom role it holds gains a
+  permission or is activated, its pending password stops working and its sessions end, in the same transaction. The answer of the
+  operation does not say so. The tenant's log does, with one `user.password_invalidated` row for each account, whose
+  `detail.cause` is `member.update`, `role.update` or `role.activate`. Reset the password again: the reset is
+  checked against what the account holds now. Removing a role or a permission ends no password. **Give a role only to an
+  account whose owner has confirmed that they signed in:** the rule ends a password that nobody changed, and it cannot
+  tell who chose one that was changed. The users of the platform and of an organization need no such rule: one role alone
+  issues their passwords (`platform-admin`, `organization-admin`), and it holds every permission of its scope.
 - **Token mappings are grants.** A subject mapping gives a subject every role of a service account, so
   a principal cannot map a subject to an account stronger than itself. To give a token less, put a
   custom role on a dedicated service account. For the same reason, changing what an issuer trusts is a
@@ -249,7 +254,7 @@ reports and what it enforces cannot differ. A suspended tenant is listed with it
 permissions the member would have: the state is what blocks, and the client sees both. For a platform
 principal `support_actions` lists its open support actions (tenant, permissions, expiry); `permissions`
 at the top level is what the caller holds outside any tenant. `GET /v1/permissions` (`listPermissions`)
-and `GET /v1/roles` (`listBuiltinRoles`) return the catalogue and the fifteen roles to any authenticated
+and `GET /v1/roles` (`listBuiltinRoles`) return the catalogue and the sixteen roles to any authenticated
 caller, which is what a client needs to draw a role editor.
 
 A client uses `permissions` to decide what to show: a button for creating a role appears when

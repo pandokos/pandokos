@@ -3,6 +3,7 @@ package reports
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,9 +25,11 @@ const (
 // statement that deletes, and with both months 0 it calls no function.
 type Retention struct {
 	DB          *store.DB
-	UsageMonths int // 0 keeps everything, otherwise 2 to 120
-	AuditMonths int // 0 keeps everything, otherwise 1 to 1200
+	UsageMonths int      // 0 keeps everything, otherwise 2 to 120
+	AuditMonths int      // 0 keeps everything, otherwise 1 to 1200
+	Unset       []string // the configuration keys of the months that nobody set
 	Logger      *slog.Logger
+	Now         func() time.Time // the clock of the process; nil is time.Now
 
 	mu         sync.Mutex
 	stats      RetentionStats
@@ -49,10 +52,14 @@ func (r *Retention) logger() *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
 
-// Run says that retention is ready, then runs a pass at once and every hour until ctx ends; with
-// both months 0 it returns after the line.
+// Run says that retention is ready and, when a key was not set, that the default is in force; then it
+// runs a pass at once and every hour until ctx ends; with both months 0 it returns after the lines.
 func (r *Retention) Run(ctx context.Context) {
 	r.logger().Info("retention ready", "usage_months", r.UsageMonths, "audit_months", r.AuditMonths)
+	if len(r.Unset) > 0 {
+		r.logger().Info("retention default in force", "usage_months", r.UsageMonths, "audit_months", r.AuditMonths,
+			"hint", "not set: "+strings.Join(r.Unset, ", ")+"; older rows are removed for good; set a key to 0 to keep everything")
+	}
 	if r.UsageMonths == 0 && r.AuditMonths == 0 {
 		return
 	}
@@ -72,10 +79,17 @@ func (r *Retention) Run(ctx context.Context) {
 // each tenant in its own session. A tenant that fails is counted and logged and the others go on;
 // when the platform pass fails the tenant pass does not run, because it removes the rollup of the
 // months whose ledger the platform pass could not drop, and a report of those months would be
-// partial. The error returned is the first failure.
+// partial. The error returned is the first failure. The functions cut by the clock of the database, so a pass
+// removes nothing and fails while that clock and the process's are more than a day apart.
 func (r *Retention) Pass(ctx context.Context) error {
 	if r.UsageMonths == 0 && r.AuditMonths == 0 {
 		return nil
+	}
+	if err := r.DB.CheckClock(ctx, r.Now); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return r.finish(err, nil)
 	}
 	var first error
 	note := func(err error) {

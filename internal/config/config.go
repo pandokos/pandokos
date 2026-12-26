@@ -65,6 +65,7 @@ type Config struct {
 	CredentialBroker CredentialBroker `yaml:"credential-broker"`
 
 	Pseudonymization Pseudonymization `yaml:"pseudonymization"`
+	Security         Security         `yaml:"security"`
 }
 
 // Reports configures the usage rollup that the worker keeps (ADR 0064). Only serve reads and
@@ -81,11 +82,14 @@ type TenantDeletion struct {
 	Interval    Duration `yaml:"interval"`
 }
 
-// Retention configures how long usage and audit rows are kept, in months; 0 keeps everything
-// (ADR 0064, ADR 0065). Only serve reads and validates these settings.
+// Retention configures how long usage and audit rows are kept, in months, 24 by default; 0 keeps
+// everything (ADR 0064, ADR 0065). Only serve reads and validates these settings.
 type Retention struct {
 	UsageMonths int `yaml:"usage_months"`
 	AuditMonths int `yaml:"audit_months"`
+	// Unset holds the names of the two keys that neither the file nor the environment set, sorted: those run with
+	// the default, which the worker says once.
+	Unset []string `yaml:"-"`
 }
 
 // Tokens configures the validation of tokens of trusted issuers on the inference listener. Only
@@ -188,15 +192,22 @@ type Listener struct {
 
 // AdminListener configures the listener of the administration API.
 type AdminListener struct {
-	Address           string      `yaml:"address"`
-	ReadHeaderTimeout Duration    `yaml:"read_header_timeout"`
-	IdleTimeout       Duration    `yaml:"idle_timeout"`
-	MaxHeaderBytes    int         `yaml:"max_header_bytes"`
-	TLS               ListenerTLS `yaml:"tls"`
-	AllowPlaintext    bool        `yaml:"allow_plaintext"`
+	Address           string   `yaml:"address"`
+	ReadHeaderTimeout Duration `yaml:"read_header_timeout"`
+	IdleTimeout       Duration `yaml:"idle_timeout"`
+	MaxHeaderBytes    int      `yaml:"max_header_bytes"`
+	TLS               AdminTLS `yaml:"tls"`
+	AllowPlaintext    bool     `yaml:"allow_plaintext"`
 	// TrustedProxies are the CIDR prefixes of the proxies in front of the listener whose
 	// X-Forwarded-For header is believed (sprint 4.2: the source of a sign-in).
 	TrustedProxies []string `yaml:"trusted_proxies"`
+}
+
+// AdminTLS is the TLS of the administration listener: that of any listener, and the header that browsers read.
+type AdminTLS struct {
+	ListenerTLS `yaml:",inline"`
+	// HSTSMaxAge is the max-age of Strict-Transport-Security; zero tells a browser to forget the host.
+	HSTSMaxAge Duration `yaml:"hsts_max_age"`
 }
 
 // ListenerTLS configures native TLS on a listener.
@@ -493,7 +504,7 @@ func Defaults() *Config {
 				ReadHeaderTimeout: Duration(10 * time.Second),
 				IdleTimeout:       Duration(120 * time.Second),
 				MaxHeaderBytes:    65536,
-				TLS:               ListenerTLS{MinVersion: "TLS1.2"},
+				TLS:               AdminTLS{ListenerTLS: ListenerTLS{MinVersion: "TLS1.2"}, HSTSMaxAge: Duration(8760 * time.Hour)},
 				TrustedProxies:    []string{},
 			},
 		},
@@ -555,6 +566,7 @@ func Defaults() *Config {
 		},
 		Auth:        authDefaults(),
 		Idempotency: Idempotency{Retention: Duration(24 * time.Hour)},
+		Retention:   Retention{UsageMonths: 24, AuditMonths: 24},
 		Events:      eventsDefaults(),
 
 		CredentialBroker: CredentialBroker{Networks: []string{}, Call: defaultBrokerCall(), OAuth: defaultBrokerOAuth()},

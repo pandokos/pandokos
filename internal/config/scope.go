@@ -62,6 +62,7 @@ var scopes = map[string]string{
 	"pseudonymization.gateway.recognizer_concurrency": ScopeInstance, // the shape of one process
 	"reports.":         ScopeInstallation, // a job of the worker, as tenant_deletion.interval
 	"retention.":       ScopeInstallation,
+	"security.":        ScopeInstance, // about the files of one process
 	"shutdown.":        ScopeInstance,
 	"support.":         ScopeInstallation,
 	"telemetry.":       ScopeInstance,

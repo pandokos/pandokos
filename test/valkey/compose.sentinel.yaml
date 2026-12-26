@@ -10,7 +10,7 @@
 # would give each one an address the test cannot reach). Each service writes its own configuration and the
 # ACL file at start from the two password files; no password is part of this file or of a command line.
 x-valkey: &valkey
-  image: valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+  image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
   network_mode: host
   read_only: true
   tmpfs: [/tmp]

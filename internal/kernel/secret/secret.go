@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"runtime"
 	"strings"
 )
 
@@ -57,15 +58,35 @@ func (s Secret) MarshalJSON() ([]byte, error) { return []byte(`"` + Redacted + `
 // ReadFile reads a secret from a file. Leading and trailing ASCII white space is removed.
 // Errors never contain file content.
 func ReadFile(path string) (Secret, error) {
-	if path == "" {
-		return Secret{}, errors.New("no file path given")
-	}
-	f, err := os.Open(path) //nolint:gosec // the path is operator configuration
+	f, err := Open(path)
 	if err != nil {
-		return Secret{}, fmt.Errorf("cannot read secret file: %w", err)
+		return Secret{}, err
 	}
 	defer f.Close()
 	return Read(f)
+}
+
+// Open opens a secret file, with the errors of ReadFile, for a caller that looks at the file before it reads it
+// with Read.
+func Open(path string) (*os.File, error) {
+	if path == "" {
+		return nil, errors.New("no file path given")
+	}
+	f, err := os.Open(path) //nolint:gosec // the path is operator configuration
+	if err != nil {
+		return nil, fmt.Errorf("cannot read secret file: %w", err)
+	}
+	return f, nil
+}
+
+// OpenToOthers reports whether users other than the owner and the group can access the open file. It is never so on
+// Windows, whose files have no such mode.
+func OpenToOthers(f *os.File) bool {
+	if runtime.GOOS == "windows" {
+		return false
+	}
+	fi, err := f.Stat()
+	return err != nil || fi.Mode().Perm()&0o007 != 0
 }
 
 // Read reads a secret from r, with the rules of ReadFile. Errors never contain what was read.

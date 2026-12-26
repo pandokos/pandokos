@@ -180,7 +180,7 @@ SOW 0.1; *new* marks requirements added in this revision.
 | IAM-14 | The first platform admin is created by an explicit initialization command: an expiring admin key and, from R2, a local account whose generated password must be changed at first sign-in. There are no default credentials. Pandokos warns while the bootstrap key is still active | M | R1 | SEC-CP-03, SEC-CP-04 |
 | IAM-15 | The inference listener can request a client certificate and verify it against the certificate authorities registered on a trusted issuer. A certificate is never a credential on its own: it binds tokens (IAM-16) | S | R4 | AUTH-S-04 |
 | IAM-16 | Access tokens of a trusted issuer can be bound to the client certificate (RFC 8705): a bound token is accepted only on a connection that proved possession of that certificate, and a registration can require binding | S | R4 | AUTH-S-03 |
-| IAM-17 | Sensitive administrative operations can require a minimum authentication strength or freshness asserted by the IdP | C | R8 | AUTH-H-09 |
+| IAM-17 | Sensitive administrative operations can require a minimum authentication strength or freshness asserted by the IdP | C | after 1.0 | AUTH-H-09 |
 | IAM-18 | Pandokos keeps local accounts, a username and a password, so that people can sign in without an IdP. Accounts are created by an administrator. The mechanism is on by default and can be switched off when an IdP is configured | M | R2 | AUTH-H-08 |
 | IAM-19 | Passwords are stored only as a memory-hard salted hash. A minimum length applies. A generated or reset password must be changed at the next sign-in. A password is reset by an administrator or from the host CLI; there is no self-registration and no recovery by email | M | R2 | new |
 | IAM-20 | Failed sign-ins are throttled per account and per source and are audited. The response does not reveal whether the username exists | M | R2 | AUD-01, new |
@@ -248,7 +248,7 @@ SOW 0.1; *new* marks requirements added in this revision.
 | GW-03 | Streaming responses are forwarded event by event, without buffering the whole response | M | R1 | PROXY-02, PROXY-03 |
 | GW-04 | When the caller disconnects the upstream request is cancelled. Timeouts are configurable. Nothing stays reserved or locked afterwards | M | R1 | API-04, NFR-AV-04 |
 | GW-05 | Requests go only to destinations in the catalogue. The caller cannot influence host or URL, redirects are not followed, and a provider credential is sent only to the host it is registered for | M | R1 | PROXY-05, PROXY-06, PROXY-07 |
-| GW-06 | Outbound connections to private, loopback and link-local addresses are refused unless the endpoint is explicitly marked private, and the check is made on the address actually dialled | M | R1 | SEC-DP-07, new |
+| GW-06 | Outbound connections to private and loopback addresses are refused unless the endpoint is explicitly marked private; link-local and the other forbidden addresses are refused for every endpoint. The check is made on the address actually dialled | M | R1 | SEC-DP-07, new |
 | GW-07 | Request headers are forwarded from an allow-list. Inbound credentials and hop-by-hop headers are removed. HTTP parsing is strict | M | R1 | PROXY-07, SEC-DP-07 |
 | GW-08 | The provider credential is injected by the proxy and never reaches the caller, including through errors and echoed headers | M | R1 | PROXY-08 |
 | GW-09 | Each API family exposes an allow-list of endpoints that Pandokos can meter. Other paths are rejected with a clear error | M | R1 | new |
@@ -457,7 +457,7 @@ sprints of epic 13. The usage totals amend [ADR 0054](../adr/0054-usage-data-is-
 | BRK-02 | The credential of a connection is written, replaced and revoked, never read back (principle 5). It is kept in the module's table, encrypted in the key domain (`credential-broker`, connection credentials), bound to its tenant, record and key version | M | R6 | §9.1, K-8, P-3, P-8 |
 | BRK-03 | A program calls through a connection with its own key or token and names the connection; the tenant derives from the credential (TEN-02). The call is refused unless its account holds the permission to use that connection. A connection of another tenant answers as one that does not exist (TEN-08). Service accounts of an organization or of the platform make no brokered call; they oversee the connections of the tenants below them: metadata, disabling and revoking, with a reason | M | R6 | §9.1, AZ-01, ORG-10 |
 | BRK-04 | The credential is opened only after the call is authenticated and authorized, for the time of the call plus a bounded cache lifetime, and injected into the outgoing request according to the connection's scheme. Inbound credentials are removed. The credential never reaches the caller, including through errors and echoed headers | M | R6 | §9.1, GW-08, VLT-06 |
-| BRK-05 | A brokered call goes only to the connection's address, through the egress guard: the caller cannot change host or base path, redirects are not followed, and private, loopback and link-local addresses are refused unless the connection is explicitly marked private, checked on the address actually dialled | M | R6 | §9.1, GW-05, GW-06 |
+| BRK-05 | A brokered call goes only to the connection's address, through the egress guard: the caller cannot change host or base path, redirects are not followed, private and loopback addresses are refused unless the connection is explicitly marked private, and link-local and the other forbidden addresses are always refused, checked on the address actually dialled | M | R6 | §9.1, GW-05, GW-06 |
 | BRK-06 | What the external API answers is returned unchanged except for sensitive headers. Errors raised by Pandokos have a documented shape and a stable code. Timeouts are configurable and the caller's disconnect cancels the call | M | R6 | §11.3 |
 | BRK-07 | Every change to a connection or its credential is audited (AUD-01), and every brokered call is attributable to request, tenant, caller and connection. Metrics of brokered calls carry no secret and no tenant identifier as a label (OBS-07). Canary tests search every output for the credential (VLT-14) | M | R6 | §11.3, VLT-15 |
 | BRK-08 | Connections are managed through the administration API, with permissions declared by the module, and are a declarative kind without their secrets (CAT-10) | M | R6 | §11.3, K-10 |
@@ -654,7 +654,7 @@ privacy; SSRF protections under proxy and security. Each is now stated once.
 | A key-encryption key of the organization held by the customer in its own key service, a price list of the organization, provider credentials of the organization, a control plane above cells (an organization across cells), silos of single tenants inside an organization, a tenant issuer delegated by the organization | Not before 1.0 (after 1.0, not planned in detail) | The three-level key hierarchy (ORG-25) and the one-cell rule (ORG-26) leave room for the first and the fourth; the others need a demand that does not exist yet |
 | Pricing plans, discounts and a vendor billing adapter in the core (BILL-13, BILLING-07) | Out of scope. Pandokos meters every call and publishes usage events (EVT-01 to EVT-04) | Anything more is a billing system |
 | Opt-in storage of content (implied by "by default" in USAGE-02, OTEL-07) | No such option (principle 8) | An archive of conversations changes the product's risk class |
-| Step-up authentication as a general requirement (AUTH-H-09) | Could-have, limited to checking IdP claims (IAM-17) | Step-up is performed by the IdP |
+| Step-up authentication as a general requirement (AUTH-H-09) | Could-have, after 1.0, limited to checking IdP claims (IAM-17) | Step-up is performed by the IdP |
 
 **Added.** Compatibility with stock SDKs through native authentication headers (GW-02); an
 allow-list of metered endpoints (GW-09); errors in the shape of the called API (GW-10); an
@@ -682,7 +682,8 @@ becomes R8; IAM-17, GW-17, SEC-09 and the removal of ORG-28 move with it. On 202
 maintainer amended PSN-12 and the criteria of R7: names were measured at a lower end of 93.2%, under the target of
 95%, and are accepted at 90% or more; and PSN-10, to the form in which the export was built. On 2026-12-26 GW-17 got the
 loads at which its targets are judged, which it had not named, and a p99 of 50 ms instead of 20 for nine limits in the
-shared store, where 33 was measured ([ADR 0109](../adr/0109-load-targets-and-what-was-changed-for-them.md)).
+shared store, where 33 was measured ([ADR 0109](../adr/0109-load-targets-and-what-was-changed-for-them.md)). On the same day the
+maintainer moved IAM-17 after 1.0.
 
 **Rescoped.** The fifteen named providers became three tiers by API family (CAT-02): supporting
 the OpenAI wire protocol covers most of the list with one adapter. The unified OpenAI-compatible

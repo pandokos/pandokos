@@ -107,11 +107,14 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `msg` | string | The message. |
 | `name` | string | The name of an OpenTelemetry scope. |
 | `newest_version` | integer | The latest version of the transit key. |
+| `not_after` | string | The end of the validity of a certificate, in RFC 3339. |
 | `oldest_version` | integer | The oldest version of the transit key that still decrypts. |
 | `on_store_failure` | string | The setting limits.on_store_failure. |
 | `on_unknown_price` | string | The setting limits.on_unknown_price. |
 | `operation` | string | The operation of the administration API, or of the gateway route. |
 | `organization` | string | The ID of an organization. |
+| `organization_expired` | integer | Enabled issuers of organizations with a certificate authority that has ended or cannot be read. |
+| `organization_expiring` | integer | Enabled issuers of organizations with a certificate authority that ends within 30 days. |
 | `other_tenants` | integer | How many tenants and organizations the database holds outside the pin of the cell, in any state. |
 | `outage_ms` | integer | How long the counter store was unreachable, in milliseconds. |
 | `outage_seconds` | integer | The seconds the key service did not answer. |
@@ -121,6 +124,8 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `partitions` | integer | Usage partitions dropped by a retention run, in total over the installation. |
 | `phase` | string | `start` while the process waits for the key service before it listens, `run` once it serves. |
 | `platform_audit_events` | integer | Rows of the platform audit log removed by a retention run. |
+| `platform_expired` | integer | Enabled issuers of the platform with a certificate authority that has ended or cannot be read. |
+| `platform_expiring` | integer | Enabled issuers of the platform with a certificate authority that ends within 30 days. |
 | `policy` | string | The eviction policy (`maxmemory-policy`) of the counter store. |
 | `principal_id` | string | The ID of a platform principal. Only on the lines marked as platform identities. |
 | `principal_type` | string | The kind of platform principal: platform or user. |
@@ -689,7 +694,7 @@ maximum lifetime).
 Level: error
 Fields: `kek_provider`, `auth_method`, `error_class`, `failures`
 
-A login, a renewal or the token in use was refused by the key service; written every 30 s at most. Check the token or the AppRole files and the policy.
+A login, a renewal or the token in use was refused by the key service; written every 30 s at most. Check the token or the AppRole files and the policy. `error_class` is `open_to_others` when `security.strict_secret_files` is on and other users can access a file of the login: the file is not taken, the token in use stays while it is valid, and the file is read again at the next attempt.
 
 ### `key provider no longer needed`
 
@@ -766,6 +771,13 @@ Level: info
 Fields: `kek_version`, `rewrapped`
 
 A replaced key-encryption key version wraps no data key any more and was retired; `rewrapped` counts the keys this process re-wrapped for it. Its key file may now be removed from `vault.kek.local.unwrap_key_files` once no backup that holds credentials sealed under it is to be restored.
+
+### `organization transit key adopted`
+
+Level: warn
+Fields: none
+
+The first key wrapped for an organization here found its transit key already in the key service, so another installation may hold the same one (the platform's log has the row `organization_kek.transit_adopt`, with the organization). It can also follow a first wrap that made the key and then failed. See [the key service guide](../operations/external-key.md#13-a-transit-key-for-each-organization). The line names neither the organization nor the key.
 
 ### `organization transit key not destroyed`
 
@@ -1055,6 +1067,13 @@ Fields: `usage_months`, `audit_months`
 
 Written at start with the worker role: the configured retention. With both values 0 nothing is removed and the job ends.
 
+### `retention default in force`
+
+Level: info
+Fields: `usage_months`, `audit_months`, `hint`
+
+Written once at start with the worker role, after `retention ready`, when `retention.usage_months` or `retention.audit_months` is not set in the file or in the environment: the values in force, and in `hint` the keys that are not set. Rows older than the values are removed for good; set a key to 0 to keep everything.
+
 ### `retention applied`
 
 Level: info
@@ -1067,7 +1086,7 @@ A retention run removed something; the numbers are totals over the installation,
 Level: warn
 Fields: `error_class`, `sqlstate`, `failures`
 
-A retention run failed in the whole or in part; the next run tries again. At most once an hour.
+A retention run failed in the whole or in part; the next run tries again. At most once an hour. With `error_class` `clock` the clock of the database and the clock of the worker differ by more than a day: nothing was removed, and nothing will be until they agree. Check both clocks.
 
 ## Lifecycle
 
@@ -1225,6 +1244,20 @@ Level: warn
 Fields: none
 
 A message of the Go HTTP server (a bad handshake or a malformed request, for example), written with the prefix `http:`; it holds nothing of a request.
+
+### `listener certificate not reloaded`
+
+Level: warn
+Fields: `listener`, `error_class`
+
+The certificate files of a listener changed and three looks in a row, one a minute, found no pair to serve; the listener keeps the certificate it has, and the files are read again every minute. Written once for each change of the files. `error_class` is `unreadable` (a file is missing, cannot be read or is larger than 1 MiB), `invalid_pair` (a file is not complete PEM, or the key is not the certificate's), `expired`, `not_yet_valid`, `open_to_others` (users other than the owner and the group can access the key file, and `security.strict_secret_files` is on), or `changing` (the files changed while they were read). Write a valid pair to the two files before the served certificate expires (`pandokos.listener.certificate.expiry`).
+
+### `listener certificate reloaded`
+
+Level: info
+Fields: `listener`, `not_after`
+
+The certificate files of a listener changed and hold a valid pair: new connections get it, and open ones keep the certificate they began with. `not_after` is the end of the new certificate. Needs no action.
 
 ### `listening`
 
@@ -1387,6 +1420,20 @@ Fields: none
 The limit rules could not be loaded; the policy of `limits.on_store_failure` applies until they can.
 
 ## Authn
+
+### `issuer authorities near expiry`
+
+Level: warn
+Fields: `platform_expiring`, `platform_expired`, `organization_expiring`, `organization_expired`
+
+Enabled token issuers have a certificate authority for client certificates that ends within 30 days, or one that has ended: a token bound to a certificate that an expired authority signed is refused. Written by each worker once an hour while one of the four numbers is not zero (`pandokos.issuers.authorities`); it names no issuer and no organization. The platform reads `not_after` of its own issuers in the administration API, an organization that of its own. Add the new authority beside the old one before the old one ends.
+
+### `issuer authority check failing`
+
+Level: warn
+Fields: `error_class`
+
+The worker could not read the certificate authorities of the token issuers, so the numbers of `pandokos.issuers.authorities` are those of the last reading. Written at each failure; the worker tries again within a minute. Check the database.
 
 ### `lookup cache flushed`
 

@@ -165,3 +165,4 @@ holds the model itself.
 - 2026-11-25: sprint 12.3: the threat model is reviewed at every release as part of the upgrade policy ([ADR 0075](0075-upgrade-policy-and-the-tested-upgrade.md)).
 - 2026-11-26: accepted by the maintainer after review.
 - 2026-11-26: O-2 done: the maintainer's public signing key is in `.github/allowed_signers` and `check-tag` runs `git verify-tag` against it.
+- 2026-12-26: O-3 is decided: every link-local address is forbidden for every class. The platform address of Microsoft Azure, `168.63.129.16`, left out by decision 3, is confirmed by [the page of the vendor](https://learn.microsoft.com/en-us/azure/virtual-network/what-is-ip-address-168-63-129-16) and forbidden.

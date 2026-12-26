@@ -925,6 +925,10 @@ the [replicas guide](replicas.md#2-the-counter-store).
 
 ## 16. What is not there yet
 
+A budget counts a call that asks for another price variant (`speed`, `service_tier`, `inference_geo`) at the
+standard price, and counts nothing that the provider charges for the tools it runs: see
+[What the provider does on the caller's word](gateway.md#3b-what-the-provider-does-on-the-callers-word).
+
 | Missing | Sprint |
 |---|---|
 | A cheaper path for the budgets of the shared store | not planned |

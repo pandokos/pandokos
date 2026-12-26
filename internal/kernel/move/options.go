@@ -84,6 +84,9 @@ type ImportOptions struct {
 	// Provider is the destination's key provider. When it is set, the preflight unwraps every data key of
 	// the bundle with it; the command sets it from the configuration.
 	Provider vault.KeyProvider
+	// Config is the destination's configuration. The receipt says what this cell calls the organization's key in
+	// the key service; nothing is asked of the service. Without it the receipt does not say.
+	Config *config.Config
 }
 
 // ImportReport is what Import did.
@@ -100,6 +103,8 @@ type VerifyOptions struct {
 	Parts     []Part
 	BundleDir string
 	Version   string // the version of this binary, for a receipt that verify writes again
+	// Config is the cell's configuration, for a receipt that verify writes again, as in ImportOptions.
+	Config *config.Config
 }
 
 // VerifyReport is what Verify found: Differences is empty when the cell's copy is the bundle.

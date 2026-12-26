@@ -138,7 +138,8 @@ the job. Returns the YAML of the file.
 {{- $managed = mergeOverwrite $managed (dict "listeners" (dict "inference" (dict "address" "0.0.0.0:8080") "admin" (dict "address" "0.0.0.0:8081") "health" (dict "address" "0.0.0.0:8082"))) -}}
 {{- end -}}
 {{- /* Defaults the chart derives; the user's config wins over all of them. */ -}}
-{{- $derived := dict -}}
+{{- /* Every Secret is mounted 0440, so a secret file that others can access is a mistake of the values. */ -}}
+{{- $derived := dict "security" (dict "strict_secret_files" true) -}}
 {{- if and $v.ingress.admin.enabled $v.ingress.admin.hosts -}}
 {{- $derived = mergeOverwrite $derived (dict "auth" (dict "public_origin" (printf "https://%s" (first $v.ingress.admin.hosts).host))) -}}
 {{- end -}}

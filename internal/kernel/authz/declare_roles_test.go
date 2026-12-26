@@ -258,9 +258,11 @@ func withoutConnections(line string) string {
 func TestNothingVisibleMoved(t *testing.T) {
 	t.Parallel()
 	was, is := goldenLines(t, "roles.v05.golden"), goldenLines(t, "roles.golden")
-	if len(was) != 13 || len(is) != 15 {
-		t.Fatalf("%d lines of v0.5 and %d now, want 13 and 15", len(was), len(is))
+	if len(was) != 13 || len(is) != 16 {
+		t.Fatalf("%d lines of v0.5 and %d now, want 13 and 16", len(was), len(is))
 	}
+	// platform-metrics is new and stands beside the other roles of the platform: the ones of v0.5 keep their order.
+	is = slices.DeleteFunc(is, func(line string) bool { return strings.HasPrefix(line, "platform-metrics\tplatform\tno\t") })
 	for i, w := range was {
 		got := withoutConnections(is[i])
 		if strings.HasPrefix(w, "inference\t") {
@@ -292,7 +294,7 @@ func TestNothingVisibleMoved(t *testing.T) {
 		{"organization-auditor", "organization", "Reads everything of the organization that can be read", false},
 		{"organization-billing", "organization", "Reads the organization's usage totals and grants; sets the ceilings of its tenants", false},
 	}
-	roles := authz.Roles()
+	roles := slices.DeleteFunc(authz.Roles(), func(r authz.Role) bool { return r.Name == authz.RolePlatformMetrics })
 	if len(roles) < len(v05) {
 		t.Fatalf("%d roles", len(roles))
 	}

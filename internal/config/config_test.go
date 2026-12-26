@@ -231,6 +231,8 @@ func TestDefaults(t *testing.T) {
 		{"telemetry.metrics.export_interval", time.Duration(d.Telemetry.Metrics.ExportInterval), 60 * time.Second},
 		{"telemetry.metrics.prometheus", d.Telemetry.Metrics.Prometheus, false},
 		{"telemetry.resource.attributes", d.Telemetry.Resource.Attributes, ""},
+		{"listeners.admin.tls.hsts_max_age", time.Duration(d.Listeners.Admin.TLS.HSTSMaxAge), 8760 * time.Hour},
+		{"security.strict_secret_files", d.Security.StrictSecretFiles, false},
 	}
 	for _, c := range checks {
 		if !reflect.DeepEqual(c.got, c.want) {
@@ -255,10 +257,12 @@ var wantKeys = []string{
 	"listeners.admin.tls.cert_file",
 	"listeners.admin.tls.key_file",
 	"listeners.admin.tls.min_version",
+	"listeners.admin.tls.hsts_max_age",
 	"listeners.admin.allow_plaintext",
 	"listeners.admin.trusted_proxies",
 	"listeners.health.address",
 	"listeners.health.metrics_token_file",
+	"security.strict_secret_files",
 	"limits.max_request_body_bytes",
 	"limits.request_body_read_timeout",
 	"limits.max_request_duration",
@@ -432,7 +436,7 @@ var wantKeys = []string{
 }
 
 var wantDefaultText = []string{"info", "0.0.0.0:8080", "10s", "120s", "65536", "", "", "TLS1.2",
-	"127.0.0.1:8081", "10s", "120s", "65536", "", "", "TLS1.2", "false", "", "", "",
+	"127.0.0.1:8081", "10s", "120s", "65536", "", "", "TLS1.2", "8760h", "false", "", "", "", "false",
 	"10485760", "30s", "10m", "4096", "UTC", "refuse", "refuse", "5m",
 	"memory", "", "", "", "", "", "verify-full", "", "pandokos", "100ms", "2s",
 	"10s", "", "", "30s", "0s", "30s", "30s", "5m", "30s", "30s",
@@ -444,13 +448,17 @@ var wantDefaultText = []string{"info", "0.0.0.0:8080", "10s", "120s", "65536", "
 	"true", "8192", "60s", "24h", "", "5s", "15m", "10s", "6h",
 	"false", "", "true", "12", "72h", "10", "15m", "15m", "50", "65536", "3", "1", "4", "30m", "12h", "10",
 	"false", "", "", "", "basic", "openid profile email", "RS256 ES256", "Single sign-on", "name", "email", "groups", "", "false", "", "/", "true", "", "24h", "true", "1h", "", "false", "60s", "5m", "10485760", "128", "32", "2160h", "10s", "", "168h", "1m", "", "", "", "", "", "10s", "262144", "", "20s", "1000000", "2000", "2", "67108864",
-	"1m", "0", "0",
+	"1m", "24", "24",
 	"urn:pandokos", "168h", "1s", "4", "100", "10s", "10", "15m", ""}
 
 func leafKeys(t reflect.Type, prefix string, out *[]string) {
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
-		tag, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+		tag, opts, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+		if f.Anonymous && opts == "inline" {
+			leafKeys(f.Type, prefix, out)
+			continue
+		}
 		if tag == "" || tag == "-" {
 			continue
 		}
@@ -548,7 +556,9 @@ func keyCases(t *testing.T) []keyCase {
 		{key: "listeners.admin.tls.cert_file", a: admCert, b: infCert, tlsFile: true},
 		{key: "listeners.admin.tls.key_file", a: admKey, b: infKey, tlsFile: true},
 		{key: "listeners.admin.tls.min_version", a: "TLS1.3", b: "TLS1.2"},
+		{key: "listeners.admin.tls.hsts_max_age", a: "1h0m0s", b: "2h0m0s"},
 		{key: "listeners.admin.allow_plaintext", a: "true", b: "false", yamlBool: true},
+		{key: "security.strict_secret_files", a: "true", b: "false", yamlBool: true},
 		{key: "cache.principal_ttl", a: "11s", b: "12s"},
 		{key: "cache.credential_ttl", a: "13s", b: "14s"},
 		{key: "cache.data_key_ttl", a: "3m", b: "4m"},
@@ -639,6 +649,10 @@ func field(c *Config, key string) string {
 		return c.Listeners.Admin.TLS.KeyFile
 	case "listeners.admin.tls.min_version":
 		return c.Listeners.Admin.TLS.MinVersion
+	case "listeners.admin.tls.hsts_max_age":
+		return time.Duration(c.Listeners.Admin.TLS.HSTSMaxAge).String()
+	case "security.strict_secret_files":
+		return strconv.FormatBool(c.Security.StrictSecretFiles)
 	case "listeners.admin.allow_plaintext":
 		return strconv.FormatBool(c.Listeners.Admin.AllowPlaintext)
 	case "cache.principal_ttl":
@@ -1420,7 +1434,7 @@ func TestListenerTLS(t *testing.T) {
 		}
 		listener := func(c *Config) ListenerTLS {
 			if l == "admin" {
-				return c.Listeners.Admin.TLS
+				return c.Listeners.Admin.TLS.ListenerTLS
 			}
 			return c.Listeners.Inference.TLS
 		}

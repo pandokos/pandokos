@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode/utf8"
 )
 
 // Member is one member of a JSON object: its key and the byte range of its value.
@@ -79,8 +80,73 @@ func CaseConflict(ms []Member, read ...string) bool {
 	return false
 }
 
+// SameName reports whether name is known, or would be taken for it by a reader that ignores case (as CaseConflict
+// compares).
+func SameName(name, known string) bool { return name == known || sameIgnoringCase(name, known) }
+
 func sameIgnoringCase(a, b string) bool {
+	// Each comparison maps one character to one character, so names of different lengths are never the same, and for
+	// ASCII names the three are one. A body can hold very many names: these ways out allocate nothing.
+	if len(a) > utf8.UTFMax*len(b) || len(b) > utf8.UTFMax*len(a) {
+		return false
+	}
+	if isASCII(a) && isASCII(b) {
+		return len(a) == len(b) && strings.EqualFold(a, b)
+	}
+	if utf8.RuneCountInString(a) != utf8.RuneCountInString(b) {
+		return false
+	}
 	return strings.EqualFold(a, b) || strings.ToUpper(a) == strings.ToUpper(b) || strings.ToLower(a) == strings.ToLower(b) //nolint:staticcheck // SA6005: the explicit upper and lower comparisons are the point, they differ from simple folding
+}
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// MembersNamed returns every member of ms whose name is name, or would be taken for it by a reader that
+// ignores case (as CaseConflict compares): all occurrences, in order.
+func MembersNamed(ms []Member, name string) []Member {
+	var out []Member
+	for _, m := range ms {
+		if SameName(m.Key, name) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// ScanArray returns the byte ranges of the elements of the JSON array in b, in order; their Key is empty. It
+// fails if b is not exactly one JSON array.
+func ScanArray(b []byte) ([]Member, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '[' {
+		return nil, errors.New("not a JSON array")
+	}
+	var elements []Member
+	for dec.More() {
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return nil, err
+		}
+		end := int(dec.InputOffset())
+		elements = append(elements, Member{Start: end - len(raw), End: end})
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("data after the JSON array")
+	}
+	return elements, nil
 }
 
 // ParseModel applies the model rules of sprint 3.1 section 5.8 to the members of a request body:
@@ -138,6 +204,9 @@ func PositiveInt(body []byte, ms []Member, key string, maxDigits int) (int64, bo
 func IsLiteral(body []byte, m Member, lit string) bool {
 	return bytes.Equal(body[m.Start:m.End], []byte(lit))
 }
+
+// IsNull reports whether the value of m is the literal null, which client libraries send for "not set".
+func IsNull(body []byte, m Member) bool { return IsLiteral(body, m, "null") }
 
 // Splice returns a copy of b with b[start:end] replaced by ins.
 func Splice(b []byte, start, end int, ins string) []byte {

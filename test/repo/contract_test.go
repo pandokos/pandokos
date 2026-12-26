@@ -416,12 +416,14 @@ func TestMigrationsPerOwner(t *testing.T) {
 		for name, version := range sharedShrunk {
 			// A shared function created again names the tables of both owners, as it did (T-R193).
 			if version == f.version && f.owner == "kernel" {
-				sql = reFunction.ReplaceAllStringFunc(sql, func(body string) string {
-					if reFunction.FindStringSubmatch(body)[1] == name {
-						return ""
+				shrunk := f
+				shrunk.sql = sql
+				// From the last, so that the positions before it stay.
+				for _, fn := range slices.Backward(functionsOf(t, shrunk)) {
+					if fn.name == name {
+						sql = sql[:fn.start] + sql[fn.end:]
 					}
-					return body
-				})
+				}
 			}
 		}
 		for _, g := range reTableRef.FindAllStringSubmatch(sql, -1) {
@@ -783,8 +785,6 @@ var sharedFunctions = []string{
 	"tenant_erasure_configuration", "tenant_erasure_secrets", "tenant_outbox_retention", "tenant_retention",
 }
 
-var reFunction = regexp.MustCompile(`(?is)CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+pandokos\.([a-z_][a-z0-9_]*)\s*\(.*?\$([a-z_]*)\$(.*?)\$([a-z_]*)\$`)
-
 // mixedFunctions returns the functions that the migrations up to version max (or all, when max is 0) leave and
 // whose body names tables of the kernel and of a module.
 func mixedFunctions(t *testing.T, m *ownership.Map, files []contractMigration, from, to int) []string {
@@ -795,8 +795,8 @@ func mixedFunctions(t *testing.T, m *ownership.Map, files []contractMigration, f
 		if f.version < from || f.version > to {
 			continue
 		}
-		for _, g := range reFunction.FindAllStringSubmatch(f.sql, -1) {
-			body[g[1]] = g[3]
+		for _, fn := range functionsOf(t, f) {
+			body[fn.name] = fn.body
 		}
 	}
 	var out []string
@@ -962,23 +962,20 @@ var moduleDropsOfOthers = []string{"organization_time_zones"}
 func TestModulesDropTheirOwnFunctions(t *testing.T) {
 	files := contractReadMigrations(t, contractMap(t))
 	slices.SortStableFunc(files, func(a, b contractMigration) int { return a.version - b.version })
-	// Only the header: reFunction takes the body too, and can run over the next definition.
-	reCreate := regexp.MustCompile(`(?i)CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+pandokos\.([a-z_][a-z0-9_]*)`)
 	reDrop := regexp.MustCompile(`(?i)DROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?pandokos\.([a-z_][a-z0-9_]*)`)
 	reComment := regexp.MustCompile(`--[^\n]*`)
 	creator := map[string]string{}
 	var used []string
 	for _, f := range files {
-		sql := reComment.ReplaceAllString(f.sql, "")
-		for _, g := range reCreate.FindAllStringSubmatch(sql, -1) {
-			if creator[g[1]] == "" {
-				creator[g[1]] = f.owner
+		for _, fn := range functionsOf(t, f) {
+			if creator[fn.name] == "" {
+				creator[fn.name] = f.owner
 			}
 		}
 		if f.owner == "kernel" || f.version <= 20 {
 			continue
 		}
-		for _, g := range reDrop.FindAllStringSubmatch(sql, -1) {
+		for _, g := range reDrop.FindAllStringSubmatch(reComment.ReplaceAllString(f.sql, ""), -1) {
 			name := g[1]
 			if creator[name] == f.owner {
 				continue
@@ -1012,8 +1009,8 @@ func TestSharedFunctionsShrink(t *testing.T) {
 	before := map[string]string{}
 	for _, f := range files {
 		if f.version <= 20 {
-			for _, g := range reFunction.FindAllStringSubmatch(f.sql, -1) {
-				before[g[1]] = g[3]
+			for _, fn := range functionsOf(t, f) {
+				before[fn.name] = fn.body
 			}
 		}
 	}
@@ -1024,8 +1021,8 @@ func TestSharedFunctionsShrink(t *testing.T) {
 		if f.version <= 20 {
 			continue
 		}
-		for _, g := range reFunction.FindAllStringSubmatch(f.sql, -1) {
-			name := g[1]
+		for _, fn := range functionsOf(t, f) {
+			name := fn.name
 			if !slices.Contains(sharedFunctions, name) {
 				continue
 			}
@@ -1035,7 +1032,7 @@ func TestSharedFunctionsShrink(t *testing.T) {
 			}
 			again[name] = true
 			was := tables(before[name])
-			for table := range tables(g[3]) {
+			for table := range tables(fn.body) {
 				if !was[table] {
 					t.Errorf("%s/%s: %s names %s, which its body of 0001 to 0020 does not", f.dir, f.name, name, table)
 				}

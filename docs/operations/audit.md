@@ -112,6 +112,20 @@ chain get consecutive numbers in commit order, and a row that is not inserted le
   order of their time and ID. A chain therefore starts at the upgrade as far as proof goes: it shows
   nothing about whether those rows were intact before.
 
+**How long an export may take.** The CLI sets no total time on an export, nor on the export that `audit verify`
+reads: the server's limit of 15 minutes is the bound, and you can interrupt the command. It gives up when the server
+sends nothing for 90 seconds (there is no flag; connecting and the TLS handshake have 10 seconds each). An export
+that stalls or is cut ends with exit 1 and one of these messages:
+
+| The export goes to | Standard error | What is left |
+|---|---|---|
+| `--out FILE` | `error: the export is incomplete: CAUSE; FILE was not written` | nothing: `FILE.partial` is removed, and a file cannot be resumed |
+| standard output | `error: the export is incomplete: CAUSE; standard output holds a part of it` | the part already written: discard it |
+
+`CAUSE` is `the server sent nothing for 1m30s`, `the server closed the stream before its end` (its 15 minutes are
+over, for example), or what the connection reported. An export that the server cannot finish in 15 minutes is taken
+in ranges, with `--from-seq` and `--to-seq`. The same holds for `pandokos organization audit export`.
+
 ## 4. `audit verify`
 
 ```sh
@@ -147,7 +161,11 @@ Output: `verified <n> rows, seq <a>..<b>, head <hash>` and exit 0; or one line p
 | `head_mismatch` | the log ends before the head, or goes past it with rows that do not continue it |
 | `expected_head_mismatch` | the last row is not the head given with `--expect-head` |
 
-A malformed or truncated input is exit 1 with `invalid export: <what>`; a usage error is exit 2.
+A malformed or truncated input is exit 1 with `invalid export: <what>`; a usage error is exit 2. When the export
+read from the server stalls or is cut (section 3), the command prints the breaks found in the rows that arrived, then
+`error: the export is incomplete: CAUSE`, and exits 1: the end of the log was not reached, so it says nothing of the
+head and never says `verified`. A chain that the server cannot send in 15 minutes is verified in ranges: take each
+with `audit export --from-seq N --to-seq M --out FILE` and check it with `audit verify --file FILE`.
 
 ## 5. Withheld details
 
@@ -161,7 +179,7 @@ detail. The export has the same rule.
 
 ## 6. Retention of the logs
 
-`retention.audit_months` (default `0`: keep everything; 1 to 1200, a value below 12 is a start-up
+`retention.audit_months` (default `24`; `0` keeps everything; 1 to 1200, a value below 12 is a start-up
 warning) keeps the audit rows written since the start of the current UTC month minus that many months.
 The worker runs the job at start and then every hour. For each tenant it removes the rows of the chain
 **from its start** up to the last one before the cut, moves the anchor to the last removed row and writes
@@ -170,7 +188,15 @@ The worker runs the job at start and then every hour. For each tenant it removes
 unique keys of the unlimited-traffic rows, and the chain needs an anchor in any case), so retention
 deletes rows through a function of the database that alone sets the switch `append_only` looks for
 ([database guide](database.md#20-grants-of-migration-0015)). Removal is for good: export and keep the
-log first when it must be kept. The setting is installation-wide, not per tenant.
+log first when it must be kept. The setting is installation-wide, not per tenant. A worker that runs with a value that nobody set
+writes `retention default in force` once at its start.
+
+**The clock.** What is old is decided by the clock of the database: check it. While it differs from the clock of the worker by more
+than a day, nothing is removed by months, in the usage records, the limit events and the logs, and the worker writes `retention failing` with
+`error_class` `clock`. A wrong clock that both share, as on one machine, cannot be seen this way.
+
+**People in the platform's log.** The platform's chain is never rewritten, so a name in it stays until retention removes its row. If
+you have a duty to remove personal data, choose the value for it, above all before you set `0`.
 
 ## 6b. An organization that moved between cells
 
@@ -260,4 +286,5 @@ closed chain takes no row). A log that retention has emptied verifies as empty w
 
 **What a rewritten log does not hold:** the platform's own chain is not rewritten, so it still names the
 people who acted on the tenant (a user the platform manages is never deleted by a tenant's deletion);
-audit retention bounds how long. Deleting such users is a decision of the privacy review of epic 10.
+audit retention bounds how long, 24 months by default. Such a user is disabled, not deleted
+([sign-in guide](sign-in.md#4-what-is-stored-about-a-person)).

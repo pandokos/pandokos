@@ -2,14 +2,17 @@ package queries_test
 
 import (
 	"context"
+	"encoding/pem"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/test/dbtest"
 )
 
 // issuerStatements is the part of T-230 (and T-393) that covers the statements of the issuers of the platform and
@@ -139,5 +142,23 @@ func setJSON(t *testing.T, field any, text string) {
 		*f = &text
 	default:
 		t.Fatalf("the required_claims parameter is a %T", field)
+	}
+}
+
+// authorityStatements exercises the worker's reading of the issuers' certificate authorities.
+func authorityStatements(c context.Context, t *testing.T, d *dbtest.Database, called map[string]bool) {
+	called["ListIssuerAuthorityBundles"] = true
+	bundle := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("statement")}))
+	if _, err := d.Super(t).Exec(c, `UPDATE pandokos.platform_issuer SET client_certificate_authorities = $2 WHERE id = $1::uuid`, d.SeedPlatformIssuer(t, "authority-statement"), bundle); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Open(t, store.RoleWorker).Platform(c, func(c context.Context, tx store.Tx) error {
+		rows, err := queries.New(tx).ListIssuerAuthorityBundles(c)
+		if err == nil && !slices.Contains(rows, queries.ListIssuerAuthorityBundlesRow{Scope: "platform", Bundle: bundle}) {
+			t.Errorf("ListIssuerAuthorityBundles: %+v, want the bundle of the platform's issuer", rows)
+		}
+		return err
+	}); err != nil {
+		t.Errorf("ListIssuerAuthorityBundles: %v", err)
 	}
 }

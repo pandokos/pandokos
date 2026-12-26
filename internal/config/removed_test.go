@@ -74,4 +74,9 @@ func TestRemovedKeys(t *testing.T) {
 			t.Errorf("Load: %v", err)
 		}
 	})
+	t.Run("a role that no person holds is no target", func(t *testing.T) {
+		if got, ok := problemMessage(load(t, "platform:platform-metrics=scrapers"), "auth.oidc.group_mappings"); !ok || !strings.Contains(got, "a role that a user cannot hold") {
+			t.Errorf("problem under auth.oidc.group_mappings is %q (%v)", got, ok)
+		}
+	})
 }

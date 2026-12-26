@@ -92,8 +92,10 @@ SELECT u.id, u.sign_in, u.tenant_id, u.state
 
 -- name: LockLocalAccount :one
 -- Locks the user and its local account, in this order, and returns the state and the hash as they
--- are now: a sign-in or a change of password that verified a hash earlier checks them again.
-SELECT u.state, a.password_hash
+-- are now: a sign-in or a change of password that verified a hash earlier checks them again. password_expired is
+-- told by the clock of the database, as it is once the lock is held: ExpirePendingPasswords writes that clock.
+SELECT u.state, a.password_hash, a.password_expires_at,
+       COALESCE(a.password_expires_at <= clock_timestamp(), false)::boolean AS password_expired
   FROM pandokos.app_user u JOIN pandokos.local_account a ON a.user_id = u.id
  WHERE u.id = sqlc.arg(id)::uuid
    FOR UPDATE OF u, a;
@@ -146,6 +148,13 @@ UPDATE pandokos.local_account
    SET password_hash = sqlc.arg(password_hash)::text, must_change = sqlc.arg(must_change)::boolean,
        password_expires_at = sqlc.narg(password_expires_at)::timestamptz, password_changed_at = now()
  WHERE user_id = sqlc.arg(user_id)::uuid;
+
+-- name: ExpirePendingPasswords :many
+-- Makes the generated passwords that still work, and that nobody changed, stop working now.
+UPDATE pandokos.local_account SET password_expires_at = now()
+ WHERE user_id = ANY(sqlc.arg(user_ids)::uuid[]) AND must_change
+   AND (password_expires_at IS NULL OR password_expires_at > now())
+RETURNING user_id;
 
 -- name: UpgradePasswordHash :execrows
 -- Rehash with the current parameters; a concurrent change of the password wins.
@@ -208,7 +217,9 @@ SELECT m.id, m.user_id, m.source, m.created_at, m.updated_at,
   FROM pandokos.membership m
   JOIN pandokos.app_user u ON u.id = m.user_id
   LEFT JOIN pandokos.local_account a ON a.user_id = m.user_id
- WHERE (sqlc.arg(username)::text = '' OR a.username = sqlc.arg(username)::text)
+ WHERE (sqlc.arg(username)::text = '' OR a.username = sqlc.arg(username)::text
+        -- The account of an organization's user is not read here: the caller names the user that has the username.
+        OR m.user_id = sqlc.narg(organization_user_id)::uuid)
    AND (NOT sqlc.arg(after)::boolean OR CASE sqlc.arg(sort)::text
             WHEN 'created_at'  THEN m.id > sqlc.arg(after_id)::uuid
             WHEN '-created_at' THEN m.id < sqlc.arg(after_id)::uuid
