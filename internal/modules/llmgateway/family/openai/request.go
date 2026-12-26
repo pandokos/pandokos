@@ -3,6 +3,7 @@ package openai
 import (
 	"bytes"
 	"slices"
+	"strings"
 
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
@@ -22,8 +23,6 @@ const (
 	memberMaxTokens           = "max_tokens"
 	memberN                   = "n"
 	memberIncludeUsage        = "include_usage"
-	memberModels              = "models"
-	memberFallbacks           = "fallbacks"
 )
 
 // ReadMembers is the set of top-level members of a request body that this family reads.
@@ -32,9 +31,25 @@ var ReadMembers = []string{
 	memberMaxOutputTokens, memberMaxCompletionTokens, memberMaxTokens, memberN,
 }
 
-// OtherModelMembers is the closed list of the top-level members of a request body that let another model than
-// "model" answer. A request that sets one is refused.
-var OtherModelMembers = []string{memberModels, memberFallbacks}
+// OtherModelMembers is the closed list of the members of a request body that let another model than "model"
+// answer, in the request references of the providers and of the routers and proxies that speak this family. A dot
+// goes into an object. A request that sets one is refused.
+var OtherModelMembers = []string{
+	"models",
+	"fallbacks",
+	"preset",
+	"context_window_fallbacks",
+	"context_window_fallback_dict",
+	"content_policy_fallbacks",
+	"user_config",
+	"router_settings_override.fallbacks",
+	"router_settings_override.context_window_fallbacks",
+	"router_settings_override.content_policy_fallbacks",
+	"providerOptions.gateway.models",
+	"extra_body.model",
+	"extra_body.models",
+	"extra_body.fallbacks",
+}
 
 // ReadStreamOptions is the set of members of the object stream_options that this family reads.
 var ReadStreamOptions = []string{memberIncludeUsage}
@@ -169,14 +184,31 @@ func ParseOperation(operation string, body []byte) (*Request, error) {
 // otherModel refuses a body that names another model: every occurrence of a member of OtherModelMembers whose
 // value is not null.
 func otherModel(body []byte, members []family.Member) error {
-	for _, name := range OtherModelMembers {
-		for _, m := range family.MembersNamed(members, name) {
-			if !family.IsNull(body, m) {
-				return family.OtherModel(name)
-			}
+	for _, path := range OtherModelMembers {
+		if isSet(body, members, path) {
+			return family.OtherModel(path)
 		}
 	}
 	return nil
+}
+
+// isSet reports whether an occurrence of the member at path holds a value other than null. A value on the way
+// that is not an object holds nothing.
+func isSet(body []byte, members []family.Member, path string) bool {
+	name, below, nested := strings.Cut(path, ".")
+	for _, m := range family.MembersNamed(members, name) {
+		if !nested {
+			if !family.IsNull(body, m) {
+				return true
+			}
+			continue
+		}
+		value := body[m.Start:m.End]
+		if inner, _, err := family.ScanObject(value); err == nil && isSet(value, inner, below) {
+			return true
+		}
+	}
+	return false
 }
 
 // maxBoundDigits is the longest integer read as an output limit; maxChoices the largest n.

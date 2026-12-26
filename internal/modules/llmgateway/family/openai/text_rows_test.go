@@ -1,17 +1,26 @@
 package openai
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
 
 // The places of the request bodies where a text is read, and which of them are not exported with a call. A member
 // that a table gains shows here: whether its text may leave the installation is decided with it.
 var textRows = map[string]string{
 	"chat.completions": `
-.fallbacks
+.content_policy_fallbacks (not exported)
+.context_window_fallback_dict (not exported)
+.context_window_fallbacks (not exported)
+.extra_body.fallbacks (not exported)
+.extra_body.model (not exported)
+.extra_body.models (not exported)
+.fallbacks (not exported)
 .logit_bias.*
 .messages[].annotations (not exported)
 .messages[].content
@@ -28,21 +37,33 @@ var textRows = map[string]string{
 .messages[].tool_calls[]{custom}.custom.input
 .messages[].tool_calls[]{function}.function.arguments
 .metadata.*
-.models
+.models (not exported)
 .prediction.content
 .prediction.content{file}.file.filename (not exported)
 .prediction.content{refusal}.refusal
 .prediction.content{text}.text
+.preset (not exported)
+.providerOptions.gateway.models (not exported)
+.router_settings_override.content_policy_fallbacks (not exported)
+.router_settings_override.context_window_fallbacks (not exported)
+.router_settings_override.fallbacks (not exported)
 .safety_identifier
 .stop
 .user
+.user_config (not exported)
 `,
 	"embeddings": `
 .input
 .user
 `,
 	"responses": `
-.fallbacks
+.content_policy_fallbacks (not exported)
+.context_window_fallback_dict (not exported)
+.context_window_fallbacks (not exported)
+.extra_body.fallbacks (not exported)
+.extra_body.model (not exported)
+.extra_body.models (not exported)
+.fallbacks (not exported)
 .input
 .input{apply_patch_call_output}.output
 .input{apply_patch_call}.operation
@@ -111,9 +132,15 @@ var textRows = map[string]string{
 .input{web_search_call} (not exported)
 .instructions
 .metadata.*
-.models
+.models (not exported)
+.preset (not exported)
+.providerOptions.gateway.models (not exported)
+.router_settings_override.content_policy_fallbacks (not exported)
+.router_settings_override.context_window_fallbacks (not exported)
+.router_settings_override.fallbacks (not exported)
 .safety_identifier
 .user
+.user_config (not exported)
 `,
 }
 
@@ -143,11 +170,16 @@ func TestUnknownMemberIsProtectedAndNotExported(t *testing.T) {
 }
 
 // The request is refused before the table is read; the rows that say other models may answer are the second line.
+// A name that is not one of a member, as with capitals, is refused by the table itself.
 func TestTableSaysOtherModels(t *testing.T) {
-	for _, member := range []string{`"fallbacks":["n"]`, `"models":["n"]`} {
-		read, err := requestTables[OperationChatCompletions].Read([]byte(`{"model":"m",` + member + `}`))
-		if err != nil || !read.Fallbacks {
-			t.Errorf("%s: other models %v (%v)", member, read.Fallbacks, err)
+	for _, path := range OtherModelMembers {
+		names := strings.Split(path, ".")
+		body := `{"model":"m","` + strings.Join(names, `":{"`) + `":["n"]` + strings.Repeat("}", len(names))
+		for _, op := range []string{OperationChatCompletions, OperationResponses} {
+			read, err := requestTables[op].Read([]byte(body))
+			if !errors.Is(err, family.ErrNotProtectable) && !read.Fallbacks {
+				t.Errorf("%s: %s: other models %v (%v)", op, body, read.Fallbacks, err)
+			}
 		}
 	}
 }

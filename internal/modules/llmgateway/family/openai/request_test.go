@@ -325,6 +325,8 @@ func FuzzParseRequest(f *testing.F) {
 	f.Add([]byte(`{"model":"m","models":null,"fallbacks":null}`), uint8(0))
 	f.Add([]byte(`{"model":"m","Models":["n"]}`), uint8(1))
 	f.Add([]byte(`{"model":"m","fall\u0062acks":["n"]}`), uint8(2))
+	f.Add([]byte(`{"model":"m","providerOptions":{"gateway":{"Models":null}}}`), uint8(0))
+	f.Add([]byte(`{"model":"m","extra_body":{"model":"n"}}`), uint8(1))
 	f.Fuzz(func(t *testing.T, in []byte, which uint8) {
 		op := []string{OperationChatCompletions, OperationResponses, OperationEmbeddings}[int(which)%3]
 		orig := append([]byte(nil), in...)
@@ -372,15 +374,30 @@ func FuzzParseRequest(f *testing.F) {
 	})
 }
 
-// checkOtherModels is the invariant of an accepted body, read the slow way: no member whose name is one of
+// checkOtherModels is the invariant of an accepted body, read the slow way: no member at a path of
 // OtherModelMembers, case ignored, holds a value other than null.
 func checkOtherModels(t *testing.T, members map[string]json.RawMessage) {
 	t.Helper()
-	for k, v := range members {
-		for _, name := range OtherModelMembers {
-			if sameIgnoringCase(k, name) && string(bytes.TrimSpace(v)) != "null" {
-				t.Fatalf("accepted with %q: %s", k, v)
+	for _, path := range OtherModelMembers {
+		at := []map[string]json.RawMessage{members}
+		names := strings.Split(path, ".")
+		for i, name := range names {
+			var inside []map[string]json.RawMessage
+			for _, object := range at {
+				for k, v := range object {
+					if !sameIgnoringCase(k, name) || string(bytes.TrimSpace(v)) == "null" {
+						continue
+					}
+					if i == len(names)-1 {
+						t.Fatalf("accepted with %q: %s", path, v)
+					}
+					var next map[string]json.RawMessage
+					if json.Unmarshal(v, &next) == nil {
+						inside = append(inside, next)
+					}
+				}
 			}
+			at = inside
 		}
 	}
 }

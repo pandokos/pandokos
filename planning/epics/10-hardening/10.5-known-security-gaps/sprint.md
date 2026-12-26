@@ -477,6 +477,12 @@ own (O-11). A refusal is one rule, applied before anything is spent.
    the caller's words; the message of `invalid_request` changes for every cause to end with `or let another model answer.`
    The operator's log has `invalid_reason: other_model`. A stream is refused the same way, before any byte.
 5. *No configuration.* No setting turns the refusal off. To fall back, a caller sends another call that names the model.
+   *Note of 2026-12-26.* Two rows of the table are wider. Inside the conversation, every block of `messages` and `system` is
+   read, whatever its type and depth: a tool is what a member `tool` or `definition` holds, or an element of an array
+   there. The arguments of a call, the schema and the examples of a tool and the tools that a tool server listed are
+   content. The body is read once more, only with the beta. For the `openai` family the list also holds the members that the
+   references of OpenRouter, LiteLLM and the Vercel AI Gateway give, read on that day; a dot goes into an object. The
+   list, with the references, is in [gateway.md](../../../../docs/operations/gateway.md#3-what-pandokos-changes-in-a-request).
 6. *Pseudonymization.* The marked rows of the text tables stay as the second line; T-R243 keeps them and the lists in step.
 7. *Cost.* No measurable change for a request that does not need the messages to be read (T-2529).
 

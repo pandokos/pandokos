@@ -60,12 +60,18 @@ func TestOtherModelMemberIsRefused(t *testing.T) {
 			"tools[].model", []string{"advisor-tool-2026-03-01"}},
 		{"tool defined inline", anthropicRoute, inlineTool(inlineAddition), "messages[].content[].tool.definition.model",
 			[]string{inlineBeta}},
+		{"tool defined in the system prompt", anthropicRoute,
+			`{"model":"fake-basic","max_tokens":16,"system":[{"type":"tool_definition","definition":{"model":"` + otherModel + `"}}],` + msg + `}`,
+			"messages[].content[].tool.definition.model", []string{inlineBeta}},
 		{"token counting", countRoute, `{"model":"fake-basic","fallbacks":"default",` + msg + `}`, "fallbacks", nil},
 		{"a stream", anthropicRoute, `{"model":"fake-basic","max_tokens":16,"stream":true,"fallbacks":"default",` + msg + `}`, "fallbacks", nil},
 		{"chat models", openaiChatRoute, `{"model":"fake-basic","models":["` + otherModel + `"],` + msg + `}`, "models", nil},
 		{"chat fallbacks, a stream", openaiChatRoute, `{"model":"fake-basic","stream":true,"fallbacks":["` + otherModel + `"],` + msg + `}`,
 			"fallbacks", nil},
 		{"responses models", openaiResponsesRoute, `{"model":"fake-basic","input":"hi","models":["` + otherModel + `"]}`, "models", nil},
+		{"chat preset", openaiChatRoute, `{"model":"fake-basic","preset":"@preset/` + otherModel + `",` + msg + `}`, "preset", nil},
+		{"chat gateway options", openaiChatRoute,
+			`{"model":"fake-basic","providerOptions":{"gateway":{"models":["` + otherModel + `"]}},` + msg + `}`, "providerOptions.gateway.models", nil},
 		{"embeddings fallbacks", openaiEmbeddings, `{"model":"fake-basic","input":"hi","fallbacks":["` + otherModel + `"]}`, "fallbacks", nil},
 	}
 	for _, c := range cases {
