@@ -13,10 +13,12 @@ Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, 15.7 GiB, kernel 6.18.44-fc-v5705,
 
 Four experiments were run again on the same machine after changes to what they measure: `cold-start` and `event-relay` at commit
 `f14e49f00f88e3e1f9974998cd3b8ff7e1b3f211`, `year-of-usage` with 10 million records at
-`9ec85d8b764705ca9fb89eef0e709703a66a19d8`, and `three-instances` at `c9f280c1b0d266ee2102a2ca6f7fa8765d654bc0`, after
+`9ec85d8b764705ca9fb89eef0e709703a66a19d8`, and `three-instances` at `b7451a07ee9767024162388d4d92843556ba9af4`, after
 the calls that read what is not cached were given a turn
 ([ADR 0110](../adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md)), with `cold-start` once more at
-`67c2b6b9b8efe6c5e949f08c64d376e3edf5ced9`. The figures of `many-tenants`, `far-key-service` and `counter-load` in section 5 are from before that change.
+`67c2b6b9b8efe6c5e949f08c64d376e3edf5ced9`. Of `three-instances`, the rate of 100 calls a second and the memory of the
+counter store are of `c9f280c1b0d266ee2102a2ca6f7fa8765d654bc0`. The figures of `many-tenants`, `far-key-service` and
+`counter-load` in section 5 are from before that change.
 
 Pandokos had two CPUs (`GOMAXPROCS=2`), everything else the other two. PostgreSQL 16 committed durably.
 
@@ -178,19 +180,33 @@ its process and reads everything. Three runs of 30 seconds at each rate:
 | Calls a second offered | Succeeded a second, in each run | p50 and p99 of those | Refused with `503` |
 |---|---|---|---|
 | 100 | 101, 99, 101 | 95 ms, 833 ms | none |
-| 200 | 122, 140, 124 | 2.6 s, 3.5 s | 35% |
-| 400 | 139, 90, 118 | 2.8 s, 3.7 s | 71% |
+| 200 | 131, 141, 123 | 2.6 s, 3.5 s | 34% |
+| 400 | 133, 94, 121 | 2.8 s, 3.9 s | 71% |
 
 This database serves 100 to 140 such calls a second, and above that rate the calls that succeed stay there. They read in
 their turn, as many at once as the pool has connections, and each has waited for its turn: up to about 2.5 s. The others
-are refused within milliseconds with `503 unavailable` and `Retry-After: 5`, before they read anything, and
-`pandokos.gateway.first_reads.refused` counts them. Before the calls had a turn, 35 to 130 a second succeeded at 200
-offered and 20 to 29 at 400: all of them went forward together, and almost none ended within its 5 seconds.
+are refused at once, in under 100 ms, with `503 unavailable` and `Retry-After: 5`, before they read anything, and
+`pandokos.gateway.first_reads.refused` counts them: all but 3 of the 31,500 refused calls of these runs. Before the
+calls had a turn, 35 to 130 a second succeeded at 200 offered and 20 to 29 at 400: all of them went forward together,
+and almost none ended within its 5 seconds.
 
-With 1,000 tenants a tenant comes back to a process while its data is cached, and reads again when the 30 seconds end:
-167 to 183 calls a second succeeded of 200 offered, 315 to 418 of 500 and 201 to 246 of 1,000, with a median of 224,
-5 and 50 ms and a p99 of 3.4 to 4.4 s. The rest were refused with `503`. These rates are above what this machine serves
-with everything on it, and here the turn changed little: 179 to 202, 280 to 350 and 210 to 264 before.
+With 1,000 tenants a tenant comes back to a process while its data is cached, and reads again when the 30 seconds end.
+The calls that succeeded had a median of 303, 5 and 54 ms and a p99 of 4.0 to 4.7 s:
+
+| Calls a second offered | Succeeded a second, in each run | Refused at once, before any read | Refused after a wait | Refused at the limits |
+|---|---|---|---|---|
+| 200 | 190, 162, 193 | 332, 1,012, 193 | none | none |
+| 500 | 379, 363, 384 | 3,753, 4,005, 3,332 | none | none |
+| 1,000 | 322, 213, 341 | 7,783, 8,111, 5,536 | 514, 562, 104 | 12,208, 14,926, 14,009 |
+
+Up to 500 calls a second every refusal is one of the turn, at once. At 1,000 most are not. This machine, with the
+driver, three processes, the database and Valkey on four CPUs, is full there: calls to the counter store get no answer
+within `limits.store.valkey.timeout` (100 ms), the process stops asking the store for some seconds, and with
+`limits.on_store_failure: refuse` every call with a limit gets `503 unavailable` meanwhile
+([replicas guide](replicas.md#2-the-counter-store)). Such a call has read what admits it, and may have waited for its
+turn first: 2.2 to 2.6 s in the calls that were looked at. It is not a refusal of the turn and the counter of the turn
+does not count it: `pandokos.limits.store.mode_changes` and the line `counter store unreachable` show it. Before the
+calls had a turn the same rates gave 179 to 202, 280 to 350 and 210 to 264 calls a second.
 
 The counters of the shared store took 2,200 to 2,400 bytes of `used_memory` for each of 10,000 active tenants with nine
 limits and no call in flight, and 2,600 to 4,100 for each of 1,000, where the
@@ -277,6 +293,7 @@ These start from the figures above. Leave a margin, then measure your own.
 | File descriptors | two for each call or stream in flight (10,015 sockets with 5,000 streams), and some hundreds |
 | Distance of the database | under 1 ms for a round trip. A pool takes `free connections / (22 x round trip)` first calls a second ([database guide](database.md#3-configuration)) |
 | Gateway pool | `database.gateway.max_connections`: 10 by default. Raise it when many tenants call: more first calls at once, and more records written, up to four tenants at a time and half of the pool. It is also how many calls of a process read at once what is not cached; the others wait for their turn or are refused (section 5) |
+| Counter store | Valkey used 0.08 to 0.31 of a CPU here, and what stopped its answers was a host with no CPU left, not its own work. Give it CPU that the processes of Pandokos and the database do not take. `limits.store.valkey.timeout` (100 ms, 10 ms to 5 s) is how long a call waits for it: raise it only when the store is known to answer late, as every call then may wait that long. Watch `pandokos.limits.store.mode_changes` and `pandokos.limits.store.duration` |
 | Pooler | the sum of the pools of all processes, for each role ([database guide](database.md#how-large-the-pooler-must-be)). Too small, it shows as `503 unavailable` |
 | Buffer of the ledger | `ledger.buffer_size`: 10,000 by default. It rides out peaks; it does not help when more records come than can be written |
 | Disk | 7 GB for each 10 million records, the events and the write-ahead log on top; free space for the deletion of the largest tenant (section 6) |

@@ -40,10 +40,15 @@ So a process at its limit must end the calls it has begun, and refuse the others
 4. **Oldest first.** The queue is served in the order of arrival. A burst that the database can serve within the bound
    is served whole, as before.
 5. **A place is held only while a call reads what admits it.** A call gives it back while its caller sends the body,
-   while a key service opens its data key, while the keys of its token's issuer are fetched, and for good before its
-   texts are protected and it is forwarded: a slow recognizer, a stream or a long answer holds none. What a protected
-   call reads and writes for its texts takes no turn, as before. A call that gave its place back and reads again has a place before the calls that
-   wait for their first: what it has read is not lost.
+   while a key service opens its data key, while the keys of its token's issuer are fetched, while its counters are
+   loaded and reserved, and for good before its texts are protected and it is forwarded: a slow recognizer, a stream or
+   a long answer holds none. What a protected call reads and writes for its texts takes no turn, as before. A call that
+   gave its place back and reads again has a place before the calls that wait for their first: what it has read is not
+   lost.
+   The load of the period counters of a tenant waits for a worker, for the load that another call started or for the
+   lock of the tenant, and reads the ledger under that lock. It is made without a place and asks for none. So a call
+   never waits for a lock, a shared read or a worker while it holds a place, and never asks for a place while it holds
+   a lock that calls with a place wait for.
 6. **A read that calls share needs no place.** Each caller takes its own before the read is started for it or before it
    joins, and the read runs without. So a read never waits for a place that one of its callers holds, and no call needs
    two places at once. The catalogue, which is one for all tenants and which every call waits for when it is reloaded,
@@ -57,11 +62,15 @@ So a process at its limit must end the calls it has begun, and refuse the others
 ## Consequences
 
 - Above what the database serves, the calls that succeed stay near that figure instead of falling to nothing, and a
-  refusal takes milliseconds. Under such a load a call that succeeds has waited for its turn: up to about 2.5 s. In the
-  experiment, 122 to 140 a second succeeded at 200 offered and 90 to 139 at 400, and at 100 offered none failed, as
-  before.
+  refusal of the turn takes under 100 ms. Under such a load a call that succeeds has waited for its turn: up to about
+  2.5 s. In the experiment, 123 to 141 a second succeeded at 200 offered and 94 to 133 at 400, and at 100 offered none
+  failed, as before.
 - With 1,000 tenants, whose data is cached most of the time and read again every 30 seconds, the same experiment
-  changed little: its rates are above what the machine of the bench serves, and what bounds it there was not found.
+  changed little. Up to 500 calls a second every refusal was one of the turn, at once. At 1,000 the machine of the
+  bench is full and most refusals are not of the turn: the counter store did not answer within its 100 ms, the process
+  left it for some seconds, and under `limits.on_store_failure: refuse` 12,200 to 14,900 calls of a run were refused at
+  the limits, some after they had waited for their turn; 5,500 to 8,100 were refused by the turn. The turn does not
+  bound that case and this decision does not change it.
 - No reads are cancelled in flight because of the queue, so the pool keeps its connections.
 - **Fairness is the order of arrival, and no more.** A tenant with many keys or many callers of which nothing is cached
   takes the share of the places that its share of such calls is, as it took that share of the pool before. It cannot
