@@ -115,7 +115,7 @@ Requirements: ORG-28 (removal), OPS-13.
 
 ### 10.5 Known security gaps
 
-Status: in progress. Design: [10.5](10.5-known-security-gaps/sprint.md).
+Status: done. Design: [10.5](10.5-known-security-gaps/sprint.md).
 
 - The pending password of 4.3: a tenant's own account that gains a role or a permission loses it. For users of the platform
   and of an organization a test holds that one role alone issues their passwords and holds every permission of the scope.

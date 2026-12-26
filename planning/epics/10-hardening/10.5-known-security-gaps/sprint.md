@@ -3,7 +3,7 @@ id: SPRINT-10.5
 title: Known security gaps
 epic: EPIC-10
 release: v1.0
-status: in-progress
+status: done
 design: proposed 2026-12-25, frozen 2026-12-26
 ---
 
@@ -861,7 +861,7 @@ Negative tests are marked **(−)**. For the parts that are built, the name of t
 | T-R244 | the default of the two keys is the same number in `Keys()`, in the configuration reference, in the comments of `values.yaml` and of `compose.yaml`; the notes of 1.0 and the upgrade guide show both keys with `0`; no living document says that retention is off by default: `repo.TestRetentionDefaultIsOneText` |
 | T-2560 | (−) a mapping, an account, a role and an issuer change while the token path is reading: the call after the invalidation reads again and gets the new answer. One case for each payload (`issuers`, `platform`, `tenant:<id>`) and for a flush: `authn.TestChangeDuringAReadOfTheTokenPath` |
 | T-2561 | (−) the same for a refusal: an identity mapped while its refusal was being read is accepted at the next call: the same |
-| T-2562 | a payload that the cache ignores does not keep a result from being cached: **no test in the repository, §16.4** |
+| T-2562 | a payload that the cache ignores does not keep a result from being cached: `authn.TestIgnoredPayloadDuringAReadOfTheTokenPath` |
 | T-2563 | without an invalidation the second call reads nothing; with the cache off nothing changes; `-race`: `authn.TestTokenCacheInvalidation`, `authn.TestReadsOfTheTokenPathAreShared` |
 | T-R245 | the reader of SQL functions on a table of texts: the three forms, a comment and a quoted text that hold a tag, a `;` or `RETURN`, two functions of which the first has no tag, a default argument with parentheses; (−) a definition with no body fails; on the migrations it finds as many functions as there are headers: `repo.TestReaderOfSQLFunctions` |
 | T-2570 | a member that the organization manages has its username in the list and by itself; one that signs in through the provider has none; `must_change_password` and `locked_until` stay absent: `admin.TestMemberUsernameOfAnOrganizationUser` |
@@ -992,17 +992,13 @@ the digests; `common.bin` has 46,483 entries in 371,880 bytes.
 
 No test was skipped or weakened.
 
-### 16.4 Open findings
+### 16.4 What part V found
 
-The sprint stays `in-progress` until the first is closed.
+Both were in the tests and are corrected; the product was right.
 
-1. **A test of an earlier sprint fails**, every time: `perm.TestCatalogueOfV04` (T-1385, `internal/modules/llmgateway/perm/catalogue_v04_test.go`)
-   compares the roles with those of v0.4 less a list of known differences, and `platform-metrics` is not on it. The product is
-   right. *Correction expected:* the role joins the differences that the function `without131` takes out, with its line of comment; tried on a
-   copy, where the package then passes. It is not made here, because part V corrects no code and no test.
-2. **T-2562 has no test**: a payload that the cache ignores, arriving during a read of the token path. The behaviour was proved on a copy of the
-   tree, in 24 cases: `catalog`, `limits:`, `vault:`, `pseudonymization:` and `probe:` leave the result of the read cached, `issuers` does not, and
-   without a cache lifetime each call reads. *Correction expected:* the same cases in `internal/kernel/authn/token_read_db_test.go`.
+1. `perm.TestCatalogueOfV04` (T-1385) compares the roles with those of v0.4 less a list of known differences, and the role
+   `platform-metrics` was not on it. It is now.
+2. T-2562 had no test. `authn.TestIgnoredPayloadDuringAReadOfTheTokenPath` holds it in 24 cases.
 
 ### 16.5 The attempts of part V
 
