@@ -65,7 +65,7 @@ func (p *process) setupWorker() error {
 			return errors.Join(nerr, err)
 		}}
 	w.deleter = &lifecycle.Deleter{DB: db, Interval: time.Duration(cfg.TenantDeletion.Interval), Logger: logger, Erasers: erasers(p.modules)}
-	w.retention = &reports.Retention{DB: db, UsageMonths: cfg.Retention.UsageMonths, AuditMonths: cfg.Retention.AuditMonths, Logger: logger}
+	w.retention = &reports.Retention{DB: db, UsageMonths: cfg.Retention.UsageMonths, AuditMonths: cfg.Retention.AuditMonths, Unset: cfg.Retention.Unset, Logger: logger}
 	relayKeys := p.keys
 	if p.tp != nil {
 		// The relay opens the same secrets again and again: through a cache of unwrapped keys.

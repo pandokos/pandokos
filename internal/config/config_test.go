@@ -448,7 +448,7 @@ var wantDefaultText = []string{"info", "0.0.0.0:8080", "10s", "120s", "65536", "
 	"true", "8192", "60s", "24h", "", "5s", "15m", "10s", "6h",
 	"false", "", "true", "12", "72h", "10", "15m", "15m", "50", "65536", "3", "1", "4", "30m", "12h", "10",
 	"false", "", "", "", "basic", "openid profile email", "RS256 ES256", "Single sign-on", "name", "email", "groups", "", "false", "", "/", "true", "", "24h", "true", "1h", "", "false", "60s", "5m", "10485760", "128", "32", "2160h", "10s", "", "168h", "1m", "", "", "", "", "", "10s", "262144", "", "20s", "1000000", "2000", "2", "67108864",
-	"1m", "0", "0",
+	"1m", "24", "24",
 	"urn:pandokos", "168h", "1s", "4", "100", "10s", "10", "15m", ""}
 
 func leafKeys(t reflect.Type, prefix string, out *[]string) {

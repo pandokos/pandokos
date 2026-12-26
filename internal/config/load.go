@@ -44,8 +44,10 @@ func Load(src Source) (*Config, []Warning, error) {
 	cfg := Defaults()
 	var problems []Problem
 
+	var file []byte
 	if src.File != "" {
-		problems = append(problems, loadFile(cfg, src.File)...)
+		b, ps := loadFile(cfg, src.File)
+		file, problems = b, append(problems, ps...)
 	}
 
 	env := parseEnviron(src.Environ)
@@ -61,6 +63,8 @@ func Load(src Source) (*Config, []Warning, error) {
 			}
 		}
 	}
+
+	cfg.Retention.Unset = unsetRetention(file, env)
 
 	problems = append(problems, removedProblems(cfg, src.Environ)...)
 	problems = append(problems, validate(cfg, src.Purpose, src.Roles)...)
@@ -135,24 +139,45 @@ var (
 	reLine         = regexp.MustCompile(`^line (\d+): `)
 )
 
-func loadFile(cfg *Config, path string) []Problem {
+// loadFile applies the file to the configuration and returns its bytes.
+func loadFile(cfg *Config, path string) ([]byte, []Problem) {
 	b, err := os.ReadFile(path) //nolint:gosec // the path is operator configuration
 	if err != nil {
-		return []Problem{{Key: "file", Message: "cannot read the configuration file: " + err.Error()}}
+		return nil, []Problem{{Key: "file", Message: "cannot read the configuration file: " + err.Error()}}
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	if err := dec.Decode(cfg); err != nil {
 		if errors.Is(err, io.EOF) {
-			return nil // an empty file is valid
+			return b, nil // an empty file is valid
 		}
-		return yamlProblems(err)
+		return b, yamlProblems(err)
 	}
 	var next yaml.Node
 	if err := dec.Decode(&next); !errors.Is(err, io.EOF) {
-		return []Problem{{Key: "file", Message: "the file must contain one YAML document"}}
+		return b, []Problem{{Key: "file", Message: "the file must contain one YAML document"}}
 	}
-	return nil
+	return b, nil
+}
+
+// unsetRetention returns the names of the keys of retention that have no value in the file and no variable in env,
+// sorted. A key written with no value is not set.
+func unsetRetention(file []byte, env map[string]string) []string {
+	var written struct {
+		Retention struct {
+			UsageMonths *int `yaml:"usage_months"`
+			AuditMonths *int `yaml:"audit_months"`
+		} `yaml:"retention"`
+	}
+	_ = yaml.Unmarshal(file, &written) // the strict decoding of loadFile reports what is wrong with the file
+	var unset []string
+	if written.Retention.AuditMonths == nil && env["PANDOKOS_RETENTION_AUDIT_MONTHS"] == "" {
+		unset = append(unset, "retention.audit_months")
+	}
+	if written.Retention.UsageMonths == nil && env["PANDOKOS_RETENTION_USAGE_MONTHS"] == "" {
+		unset = append(unset, "retention.usage_months")
+	}
+	return unset
 }
 
 // yamlProblems turns decoder errors into problems that never quote a value: type-mismatch

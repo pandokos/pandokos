@@ -134,6 +134,10 @@ single:
 # A consent of a person returns to <public_origin>/-/oauth/callback on the inference listener: without the key no
 # consent can be started. Publish that path to browsers and nothing else under /-/.
 #         public_origin: https://api.example.com
+# Usage and audit rows older than this many months are removed for good (default 24 each; 0 keeps everything):
+#     retention:
+#       usage_months: 24
+#       audit_months: 24
 # The chart sets security.strict_secret_files to true: a process does not start when a secret file can be accessed
 # by users other than its owner and group. The chart mounts its Secrets 0440; give a Secret mounted with
 # extraVolumes defaultMode 0440 too. To turn the check off:

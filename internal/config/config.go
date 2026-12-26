@@ -82,11 +82,14 @@ type TenantDeletion struct {
 	Interval    Duration `yaml:"interval"`
 }
 
-// Retention configures how long usage and audit rows are kept, in months; 0 keeps everything
-// (ADR 0064, ADR 0065). Only serve reads and validates these settings.
+// Retention configures how long usage and audit rows are kept, in months, 24 by default; 0 keeps
+// everything (ADR 0064, ADR 0065). Only serve reads and validates these settings.
 type Retention struct {
 	UsageMonths int `yaml:"usage_months"`
 	AuditMonths int `yaml:"audit_months"`
+	// Unset holds the names of the two keys that neither the file nor the environment set, sorted: those run with
+	// the default, which the worker says once.
+	Unset []string `yaml:"-"`
 }
 
 // Tokens configures the validation of tokens of trusted issuers on the inference listener. Only
@@ -563,6 +566,7 @@ func Defaults() *Config {
 		},
 		Auth:        authDefaults(),
 		Idempotency: Idempotency{Retention: Duration(24 * time.Hour)},
+		Retention:   Retention{UsageMonths: 24, AuditMonths: 24},
 		Events:      eventsDefaults(),
 
 		CredentialBroker: CredentialBroker{Networks: []string{}, Call: defaultBrokerCall(), OAuth: defaultBrokerOAuth()},

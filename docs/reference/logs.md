@@ -1063,6 +1063,13 @@ Fields: `usage_months`, `audit_months`
 
 Written at start with the worker role: the configured retention. With both values 0 nothing is removed and the job ends.
 
+### `retention default in force`
+
+Level: info
+Fields: `usage_months`, `audit_months`, `hint`
+
+Written once at start with the worker role, after `retention ready`, when `retention.usage_months` or `retention.audit_months` is not set in the file or in the environment: the values in force, and in `hint` the keys that are not set. Rows older than the values are removed for good; set a key to 0 to keep everything.
+
 ### `retention applied`
 
 Level: info
