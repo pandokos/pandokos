@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -87,5 +88,52 @@ func TestPerformanceGuide(t *testing.T) {
 	}
 	if !strings.Contains(read(t, "README.md"), performanceGuide) {
 		t.Error("README.md does not link the performance guide")
+	}
+}
+
+// TestFailureSuiteIsCited is T-R231: the failure reference has a row for each dependency, with a test that fails it, and
+// cites every test of the failure suite.
+func TestFailureSuiteIsCited(t *testing.T) {
+	doc := read(t, "docs/reference/failure-behaviour.md")
+	rows := map[string]string{ // what a first cell starts with, and a test that its rows must cite
+		"PostgreSQL: inference": "TestDatabaseSilent", "PostgreSQL: slow": "TestDatabaseSlow", "PostgreSQL: administration": "TestDatabaseRefusedAdministration",
+		"PostgreSQL: brokered calls": "TestBrokeredCallFails", "Slow or silent": "TestCounterStoreSilentAndSlow",
+		"Key service: inference, nothing cached": "TestKeyServiceSilent", "Identity provider: token keys": "TestIdentityProviderSilent",
+		"Collector": "TestCollectorSlow", "Provider": "TestProviderFails", "Event destination": "TestEventReceiverSilent",
+		"External API of a brokered call: refused": "TestBrokeredCallFails", "External API of a brokered call: silent or slow": "TestBrokeredCallFails",
+		"External API of a brokered call: cut": "TestBrokeredCallFails",
+		"Recognizer: down":                     "TestRecognizerStopped", "Recognizer: slow or silent": "TestRecognizerSlowAndSilent",
+		"Worker not running: counters in the store": "TestNoWorkerWithOrganizationCeilings",
+	}
+	for subject, test := range rows {
+		found := false
+		for line := range strings.SplitSeq(doc, "\n") {
+			if strings.HasPrefix(line, "| "+subject) {
+				found = true
+				if !strings.Contains(line, "`"+test+"`") {
+					t.Errorf("the row %q does not cite %s", subject, test)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("the failure reference has no row %q", subject)
+		}
+	}
+	files, err := filepath.Glob(filepath.Join(root(t), "test/failures/*_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, f := range files {
+		for _, m := range regexp.MustCompile(`(?m)^func (Test\w+)\(`).FindAllStringSubmatch(read(t, relPath(t, f)), -1) {
+			n++
+			// It counts the round trips of a call, and nothing fails in it.
+			if m[1] != "TestColdCallRoundTrips" && !strings.Contains(doc, "`"+m[1]+"`") {
+				t.Errorf("no row of the failure reference cites %s", m[1])
+			}
+		}
+	}
+	if n < 15 {
+		t.Errorf("read %d tests in test/failures", n)
 	}
 }
