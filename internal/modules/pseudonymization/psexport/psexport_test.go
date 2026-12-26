@@ -105,6 +105,8 @@ func newDestination(t *testing.T) *destination {
 			select {
 			case <-hold:
 			case <-r.Context().Done():
+				// The sender gave up: an answer could still arrive before its connection is closed, and count as sent.
+				panic(http.ErrAbortHandler)
 			}
 		}
 		if status == 307 {
