@@ -137,3 +137,24 @@ func TestFailureSuiteIsCited(t *testing.T) {
 		t.Errorf("read %d tests in test/failures", n)
 	}
 }
+
+// TestLoadAndFailuresInCI is T-R233: the CI runs the smoke test of the load harness and the failure suite once each, in one
+// job, and never makes a figure.
+func TestLoadAndFailuresInCI(t *testing.T) {
+	ci := read(t, ".github/workflows/ci.yml")
+	job := jobBlock(t, "ci.yml", ci, "sentinel")
+	for _, command := range []string{"make load-smoke", "make test-failures"} {
+		re := regexp.MustCompile(`(?m)^\s+run: ` + command + `$`)
+		if n := len(re.FindAllString(ci, -1)); n != 1 || !re.MatchString(job) {
+			t.Errorf("ci.yml runs %q %d times, want once, in the job sentinel", command, n)
+		}
+	}
+	if !strings.Contains(job, "test/valkey/up.sh") {
+		t.Error("the job sentinel does not start the Valkey that the failure suite needs")
+	}
+	for name, text := range workflows(t) {
+		if regexp.MustCompile(`make load(-data|-up)?(\s|$)`).MatchString(text) {
+			t.Errorf("%s makes figures: the machine of the CI is shared", name)
+		}
+	}
+}

@@ -1116,8 +1116,8 @@ func TestValkeyTestInfra(t *testing.T) {
 			t.Fatal("ci.yml has no job sentinel")
 		}
 		sentinel := jobBlock(t, "ci.yml", ci, "sentinel")
-		if strings.Contains(sentinel, "continue-on-error") || !strings.Contains(sentinel, "make test-sentinel") || !strings.Contains(sentinel, "timeout-minutes: 15") {
-			t.Errorf("the job sentinel must run make test-sentinel for at most 15 minutes, without continue-on-error:\n%s", sentinel)
+		if strings.Contains(sentinel, "continue-on-error") || !strings.Contains(sentinel, "make test-sentinel") || !strings.Contains(sentinel, "timeout-minutes: 22") {
+			t.Errorf("the job sentinel must run make test-sentinel for at most 22 minutes, without continue-on-error:\n%s", sentinel)
 		}
 		if image := jobBlock(t, "ci.yml", ci, "image"); !strings.Contains(image, "TestReplicas") {
 			t.Error("the job image does not run the replicas Compose cases (TestReplicas)")
