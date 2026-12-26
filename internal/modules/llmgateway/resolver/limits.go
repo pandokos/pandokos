@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/lookup"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
@@ -229,6 +230,12 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 	if err != nil {
 		return nil, nil, gateway.LimitStateUnverified, err
 	}
+	// The counters are loaded and reserved without a place among the calls that read the database. Their load waits
+	// for a worker, for the load of another call or for the lock of the tenant: a call that waited so with a place
+	// would hold back the calls of every tenant, and one that asked for a place under the lock would wait for the
+	// calls that wait for its lock.
+	lookup.Pause(ctx)
+	ctx = lookup.WithoutPlace(ctx)
 	q := limits.Query{ServiceAccountID: p.ID, KeyID: p.KeyID, ProviderID: e.ProviderID, ModelID: e.ModelID, Provider: e.Provider, Model: e.Model, Start: e.Start}
 
 	// The organization's counters first, then the tenant's: a reservation is held at the parent before the child is asked.
