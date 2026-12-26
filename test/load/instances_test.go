@@ -157,11 +157,14 @@ func threeInstances(t *testing.T, x *experiment) {
 	info := func(section, field string) float64 { return valkeyInfo(t, store, section, field) }
 	memory := info("memory", "used_memory")
 	dataset := info("memory", "used_memory_dataset")
-	header := []string{"Active tenants", "Run", "Calls a second, in total", "Failed", "CPU of Valkey (s of CPU a second)",
+	header := []string{"Active tenants", "Calls a second offered", "Run", "Calls a second that succeeded", "Failed", "CPU of Valkey (s of CPU a second)",
 		"used_memory without active tenants", "used_memory", "Bytes of used_memory for each active tenant", "of used_memory_dataset",
 		"Bytes of its keys for each active tenant", "Formula (w, p, r)", "used_memory over formula", "Keys over formula"}
 	// With no call in flight there is no reservation.
 	formula := baseBytes + windowBytes*windows + periodBytes*periods
+	// A process keeps what it read of a tenant for 30 seconds. With the larger number of tenants and three processes, a
+	// tenant comes back to a process later than that at every rate here: each call reads everything again.
+	rates := map[int][]float64{small: {200, 500, 1000}, large: {100, 200, 400}}
 	for _, size := range []int{small, large} {
 		// Each tenant at each process in turn: three times the tenants, as their number is not a multiple of three.
 		c := make([]drive.Caller, 3*size)
@@ -171,42 +174,44 @@ func threeInstances(t *testing.T, x *experiment) {
 		if r := burst(t, nil, c[:size], 32); r.failed() > 0 {
 			t.Errorf("the first call of each of %d tenants: %v", size, r.failures)
 		}
-		setups := []setup{{variant: fmt.Sprintf("through three instances, %d active tenants", size), config: config}}
-		if size == small {
-			direct := seededCallers(body, active[:size], w.direct())
-			setups = append([]setup{{variant: "direct", callers: same(direct)}}, setups...)
+		for _, rate := range rates[size] {
+			setups := []setup{{variant: fmt.Sprintf("through three instances, %d active tenants", size), config: config}}
+			if size == small {
+				direct := seededCallers(body, active[:size], w.direct())
+				setups = append([]setup{{variant: "direct", callers: same(direct)}}, setups...)
+			}
+			load := calls(rate, 30*time.Second)
+			var sampled func() []report.Reading
+			s := &setups[len(setups)-1]
+			s.callers = same(c)
+			s.before = func() { sampled = sampleValkeyCPU(t, store) }
+			duration := w.scaled(load).duration
+			s.after = func(run int, reports []string) {
+				used, data := info("memory", "used_memory"), info("memory", "used_memory_dataset")
+				readings := sampled()
+				if len(reports) != 1 {
+					return
+				}
+				r, err := report.Read(reports[0])
+				if err != nil {
+					t.Fatal(err)
+				}
+				from, to, err := r.LoadWindow()
+				if err != nil {
+					t.Fatal(err)
+				}
+				busy := report.PerSecond(readings, from, to)
+				each := (used - memory) / float64(size)
+				// What only the keys of this installation weigh: nothing of the connections or of other users of the server.
+				keys := float64(valkeyKeyBytes(t, store)) / float64(size)
+				x.table(t, "memory", header, []string{strconv.Itoa(size), strconv.FormatFloat(rate, 'f', 0, 64), strconv.Itoa(run + 1),
+					fmt.Sprintf("%.0f", float64(r.Calls.Measured-r.Calls.Failed)/duration.Seconds()), strconv.FormatInt(r.Calls.Failed, 10),
+					fmt.Sprintf("%.3f", busy), fmt.Sprintf("%.0f", memory), fmt.Sprintf("%.0f", used), fmt.Sprintf("%.0f", each),
+					fmt.Sprintf("%.0f", (data-dataset)/float64(size)), fmt.Sprintf("%.0f", keys), fmt.Sprintf("%d (%d, %d, 0)", formula, windows, periods),
+					fmt.Sprintf("%.2f", each/float64(formula)), fmt.Sprintf("%.2f", keys/float64(formula))})
+			}
+			w.measure(t, load, setups...)
 		}
-		load := calls(1000, 30*time.Second)
-		var sampled func() []report.Reading
-		s := &setups[len(setups)-1]
-		s.callers = same(c)
-		s.before = func() { sampled = sampleValkeyCPU(t, store) }
-		duration := w.scaled(load).duration
-		s.after = func(run int, reports []string) {
-			used, data := info("memory", "used_memory"), info("memory", "used_memory_dataset")
-			readings := sampled()
-			if len(reports) != 1 {
-				return
-			}
-			r, err := report.Read(reports[0])
-			if err != nil {
-				t.Fatal(err)
-			}
-			from, to, err := r.LoadWindow()
-			if err != nil {
-				t.Fatal(err)
-			}
-			busy := report.PerSecond(readings, from, to)
-			each := (used - memory) / float64(size)
-			// What only the keys of this installation weigh: nothing of the connections or of other users of the server.
-			keys := float64(valkeyKeyBytes(t, store)) / float64(size)
-			x.table(t, "memory", header, []string{strconv.Itoa(size), strconv.Itoa(run + 1),
-				fmt.Sprintf("%.0f", float64(r.Calls.Measured-r.Calls.Failed)/duration.Seconds()), strconv.FormatInt(r.Calls.Failed, 10),
-				fmt.Sprintf("%.3f", busy), fmt.Sprintf("%.0f", memory), fmt.Sprintf("%.0f", used), fmt.Sprintf("%.0f", each),
-				fmt.Sprintf("%.0f", (data-dataset)/float64(size)), fmt.Sprintf("%.0f", keys), fmt.Sprintf("%d (%d, %d, 0)", formula, windows, periods),
-				fmt.Sprintf("%.2f", each/float64(formula)), fmt.Sprintf("%.2f", keys/float64(formula))})
-		}
-		w.measure(t, load, setups...)
 	}
 }
 
