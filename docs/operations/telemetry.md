@@ -316,5 +316,7 @@ Signals worth an alert:
 | `pandokos_egress_blocked_total` (M16) | it grows: a provider endpoint or issuer resolves to a refused address |
 | `pandokos_vault_provider_up` (M61) | it is 0: the key service is being refused after repeated failures; calls that need an unwrap and have nothing cached get `503` (absent without a transit provider) |
 | `pandokos_vault_provider_token_ttl_seconds` (M62) | it falls and is not renewed: the token of the key service is about to expire (absent for a token that never expires) |
+| `pandokos_listener_certificate_expiry_seconds` (M112) | below 604800 (7 days; less when your renewal leaves less): the served certificate was not renewed, or its new files were not taken |
+| `pandokos_listener_certificate_reloads_total{pandokos_result="failed"}` (M113) | it grows by 3 or more in 10 minutes: the files hold no valid pair, and the old certificate is served until it expires. A single failure can be a renewal seen between its two files |
 | `pandokos_telemetry_export_failures_total` (M40) | it grows: the collector is not reached |
 | `pandokos_log_redactions_total` (M41) | above zero: a secret reached the log by mistake, a bug to report |

@@ -15,8 +15,31 @@ Both listeners can serve TLS themselves, or run behind a proxy that terminates i
 
 Set both files of a listener to turn TLS on; setting one without the other is an error. At start
 `serve` checks that the files are readable, form a pair and are valid now, and warns 14 days before
-the certificate expires. Certificates are read once, at start: a renewed certificate needs a
-restart. The cipher suites are those of the Go standard library.
+the certificate expires. The cipher suites are those of the Go standard library.
+
+**A renewed certificate needs no restart.** Once a minute each listener looks at its two files, links followed. When they
+changed it serves the new pair to new connections; open connections keep the certificate they began with. The new pair must
+match and be valid now, as at the start. Otherwise the listener keeps the certificate it serves, tries again every minute, and
+logs `listener certificate not reloaded` after three failed looks. So the two files can be written one after the
+other. There is no signal and no endpoint, and the interval is not a setting.
+
+| File or setting | Read again while the process runs |
+|---|---|
+| `cert_file` and `key_file` of `listeners.inference.tls` and `listeners.admin.tls` | yes, every minute |
+| `upstream.tls.ca_file`, `database.tls.ca_file`, the authority files of the key service, of Valkey and of the recognizer | no: a rolling restart |
+| `min_version`, `request_client_certificate` and the paths themselves | no: a rolling restart |
+
+- **Keep the files readable while the process runs.** Files that were removed after the start, or that the process cannot read, are
+  a failed look every minute; the served certificate stays. With `security.strict_secret_files` on, so is a new key file that other
+  users can access.
+- **Kubernetes** replaces a Secret mounted as a volume, as the chart mounts it, by changing a link, and the listener sees it. A `subPath`
+  mount is never updated by Kubernetes. The kubelet can take a minute or more to bring a changed Secret to the pod.
+- **A single file mounted into a container**, as the Compose installation does with its secrets, follows the file and not its name:
+  write the new content into the existing file, or restart the container.
+- **A client that resumes a TLS session** is not sent the certificate again. A monitor that must see the new one opens a full
+  handshake.
+- **What to watch:** `pandokos.listener.certificate.expiry` and `pandokos.listener.certificate.reloads`
+  ([telemetry guide](telemetry.md)).
 
 **Client certificates.** With `listeners.inference.tls.request_client_certificate` (or `listeners.admin.tls.request_client_certificate`, which also needs `tokens.admin_listener`) the
 listener asks callers for a client certificate and requires none: a caller without one connects as before. The

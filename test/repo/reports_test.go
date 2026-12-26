@@ -444,6 +444,10 @@ func TestRetentionDefaultIsOneText(t *testing.T) {
 			t.Errorf("configuration.md does not give %s the default %s", key, n)
 		}
 	}
+	for _, doc := range []string{"docs/releases/v1.0.0-draft.md", "docs/operations/upgrade.md"} {
+		mentionsAll(t, doc, read(t, doc), "usage_months: 0", "audit_months: 0",
+			"PANDOKOS_RETENTION_USAGE_MONTHS=0", "PANDOKOS_RETENTION_AUDIT_MONTHS=0")
+	}
 	values := read(t, "deploy/helm/pandokos/values.yaml")
 	compose := read(t, "deploy/compose/compose.yaml")
 	for name, c := range map[string]struct {

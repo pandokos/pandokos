@@ -402,7 +402,8 @@ values.yaml --set migration.enabled=false --wait` (the same values with the old 
 no job. `migrate` itself stays strict: an old binary never migrates a schema newer than its own.
 
 **A changed ConfigMap or Secret.** A change of the values that changes `R-config` rolls every Deployment (a
-`checksum/config` annotation changes). A change of a **Secret** does not: restart the pods that must read it,
+`checksum/config` annotation changes). A change of a **Secret** does not. The certificate and the key of a listener are read
+again without a restart ([TLS guide](tls.md#the-listeners)); for any other Secret, restart the pods that must read it,
 
 ```sh
 kubectl -n pandokos rollout restart deployment --selector app.kubernetes.io/instance=pandokos

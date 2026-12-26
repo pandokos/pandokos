@@ -145,12 +145,26 @@ upgraded.
 
 ### The upgrade to v1.0.0
 
-1. Do [the steps above](#before-v100) on v0.7, then steps 1 to 4 of the procedure above: read the release page, back up,
+1. **Decide how long usage and audit rows are kept.** Rows older than 24 months are now removed by default, for good. Nothing is removed
+   at the upgrade: the first public release is of 17 November 2026, so the first rows that can go are those of November
+   2026, on 1 December 2028 (UTC). To keep everything, as before, set both keys before the first start of v1.0.0:
+
+   ```yaml
+   retention:
+     usage_months: 0
+     audit_months: 0
+   ```
+
+   or `PANDOKOS_RETENTION_USAGE_MONTHS=0` and `PANDOKOS_RETENTION_AUDIT_MONTHS=0`. An installation that sets them already
+   changes nothing.
+2. **Look for link-local addresses** in what is configured: they are never dialled. The
+   [release page](../releases/v1.0.0-draft.md#outbound-connections) lists the addresses and the commands.
+3. Do [the steps above](#before-v100) on v0.7, then steps 1 to 4 of the procedure above: read the release page, back up,
    check the configuration with the new binary and stop every instance of v0.7.
-2. `pandokos migrate` with the v1.0.0 binary. It either refuses with the list above, or applies `0045`, `0046` and
+4. `pandokos migrate` with the v1.0.0 binary. It either refuses with the list above, or applies `0045`, `0046` and
    `0047` and says `schema is at version 47`.
-3. Start v1.0.0, then check as in step 7 of the procedure.
-4. **Run `pandokos upgrade complete`.** It records the completion; nothing is left to convert. The gauge
+5. Start v1.0.0, then check as in step 7 of the procedure.
+6. **Run `pandokos upgrade complete`.** It records the completion; nothing is left to convert. The gauge
    `pandokos_upgrade_pending` (M78) is 1 until then. `pandokos upgrade status` prints the schema version, the completed
    upgrade, the data keys still in the installation form and the custom roles that have the name of a built-in role.
 

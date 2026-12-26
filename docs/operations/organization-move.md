@@ -41,6 +41,12 @@ elsewhere).
   files (or the two configurations that name them); with a key service, a token for each. An organization whose
   keys are wrapped by its own key in the key service needs the source configuration to enable
   `vault.kek.transit.organization_keys`.
+- **The same retention, or none, until the release.** Each cell applies its own `retention.usage_months` and
+  `retention.audit_months` (24 by default), also to the rows that a move brought. When the destination keeps fewer months than
+  the source, its hourly pass removes the older rows, and `verify` then reports `the cell's rows (N) are not the bundle's (M)`
+  for `usage_record` and `audit_event`. Give the destination at least the values of the source, or `0` at both until the
+  release: a month that begins between the `export` and the `release` also moves the cut, and `release` refuses a source whose
+  rows are no longer those of the bundle.
 - **The transfer user**, created by the database administrator for the length of the move, never by Pandokos: a role
   that is a member of `pandokos_owner`, has `BYPASSRLS`, and may set `session_replication_role`
   (`GRANT SET ON PARAMETER session_replication_role TO <user>`). Every command checks the three and refuses, with the

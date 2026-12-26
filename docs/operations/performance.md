@@ -324,6 +324,11 @@ tenants:
 - raise `reports.rollup_interval` (1 minute by default, up to 1 hour). Reports and limits stay exact: they read from the
   ledger what the rollup does not have yet, and take longer. The interval of the organization job is fixed.
 
+Once an hour each worker also visits every tenant for retention, one short transaction each, whether or not a row is old. A pass
+over 10,000 tenants with nothing to remove took 19 to 42 seconds (three passes), on a development machine of four CPUs that other
+work was loading: it is not the figure of a quiet machine. With `retention.usage_months` and `retention.audit_months` both at
+`0` there is no pass.
+
 **Slow receivers of events.** Each occupies one slot of `events.relay.workers` (4 by default, up to 64), for at most 10 seconds
 of starts and one `events.delivery.timeout` (10 s by default, down to 1 s) in a round. With as many slow receivers as slots,
 over all the workers, the other destinations wait that long for a slot: raise the first setting above the number of slow

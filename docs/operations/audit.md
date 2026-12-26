@@ -179,7 +179,7 @@ detail. The export has the same rule.
 
 ## 6. Retention of the logs
 
-`retention.audit_months` (default `0`: keep everything; 1 to 1200, a value below 12 is a start-up
+`retention.audit_months` (default `24`; `0` keeps everything; 1 to 1200, a value below 12 is a start-up
 warning) keeps the audit rows written since the start of the current UTC month minus that many months.
 The worker runs the job at start and then every hour. For each tenant it removes the rows of the chain
 **from its start** up to the last one before the cut, moves the anchor to the last removed row and writes
@@ -188,7 +188,11 @@ The worker runs the job at start and then every hour. For each tenant it removes
 unique keys of the unlimited-traffic rows, and the chain needs an anchor in any case), so retention
 deletes rows through a function of the database that alone sets the switch `append_only` looks for
 ([database guide](database.md#20-grants-of-migration-0015)). Removal is for good: export and keep the
-log first when it must be kept. The setting is installation-wide, not per tenant.
+log first when it must be kept. The setting is installation-wide, not per tenant. A worker that runs with a value that nobody set
+writes `retention default in force` once at its start.
+
+**People in the platform's log.** The platform's chain is never rewritten, so a name in it stays until retention removes its row. If
+you have a duty to remove personal data, choose the value for it, above all before you set `0`.
 
 ## 6b. An organization that moved between cells
 
@@ -278,4 +282,5 @@ closed chain takes no row). A log that retention has emptied verifies as empty w
 
 **What a rewritten log does not hold:** the platform's own chain is not rewritten, so it still names the
 people who acted on the tenant (a user the platform manages is never deleted by a tenant's deletion);
-audit retention bounds how long. Deleting such users is a decision of the privacy review of epic 10.
+audit retention bounds how long, 24 months by default. Such a user is disabled, not deleted
+([sign-in guide](sign-in.md#4-what-is-stored-about-a-person)).

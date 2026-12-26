@@ -150,6 +150,16 @@ platform scope cannot write: they are written in a second transaction right afte
 change itself, so a crash in between leaves the change without its row in the tenant's log (the host
 commands then report it). Everything else is written in the transaction of the change.
 
+**A user that the platform manages is not deleted.** When the person leaves, disable the user and clear what names them:
+
+```sh
+pandokos platform-user disable USERNAME
+pandokos platform-user update USERNAME --display-name "" --email ""
+```
+
+The username stays in the record. The row of the change in the platform's log holds the old name and the old address, and goes with
+the other rows of that log after `retention.audit_months`, 24 by default ([audit guide](audit.md#6-retention-of-the-logs)).
+
 ## 5. Passwords
 
 - **Storage.** Argon2id (version 19), 16 random bytes of salt, a 32-byte output, one PHC string that

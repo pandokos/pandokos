@@ -180,11 +180,15 @@ expected `configuration warning` about the permissions of `vault.kek.local.key_f
 Leave `security.strict_secret_files` off, as it is by default: with it on, these files are refused at the start. The same holds for
 the secrets of Docker Swarm, unless you set their mode.
 
+Usage and audit rows are kept for 24 months, the default. `compose.yaml` shows both settings as comments; to keep everything, set
+`PANDOKOS_RETENTION_USAGE_MONTHS` and `PANDOKOS_RETENTION_AUDIT_MONTHS` to `"0"`.
+
 ## Operating it
 
 - **Replace the certificate.** The generated one is self-signed and for these names. To serve other
   hosts, replace `secrets/tls_cert` and `secrets/tls_key` with a certificate of a real authority, publish
-  the ports on another address in `compose.yaml` and restart. Clients then need no `SSL_CERT_FILE`.
+  the ports on another address in `compose.yaml` and restart. Clients then need no `SSL_CERT_FILE`. PostgreSQL uses the same pair
+  and copies it at its start, so a renewal of these files needs a restart too.
 - **Back up.** The `pgdata` volume holds the database; `secrets/pandokos_kek` is the key that opens the
   credentials in it. Keep the key apart from the database backup ([vault guide](vault.md)): the
   database without the key cannot be read, and the key without the database is useless. Losing the key

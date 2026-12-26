@@ -270,14 +270,13 @@ should send traffic elsewhere.
   the default partition`: the hourly job is not running or fell behind. Rows in the default
   partition stay readable and counted like any other (the rollup and the reports read them) and are
   removed by retention with their month.
-- **Retention.** With the default `retention.usage_months: 0` no partition is ever dropped and no
-  record is removed. With a value of 2 to 120 the worker keeps the current UTC month and that many
-  full months before it: it runs at start, after the partitions are ensured, and then every hour, and
+- **Retention.** The worker keeps the current UTC month and the `retention.usage_months` full months before
+  it: 24 by default, 2 to 120. With `0` no partition is ever dropped and no record is removed. It runs at start, after the partitions are ensured, and then every hour, and
   drops each monthly partition that ends at or before the cut (`DROP TABLE`, under the advisory lock of
   `ensure_usage_partitions`), removes the rollup rows and the default-partition rows of each tenant
   before the cut (the partitions first: when that fails the tenants' pass is skipped and tried again at
   the next run, so the rollup of a month never goes before its ledger), and records `usage.retention` in the platform's log and in each tenant's log. It is
-  one installation-wide setting, not per tenant. Only the two retention functions of migration 0015
+  one installation-wide setting, not per tenant. The limit events of the same months are removed by another job of the worker. Only the two retention functions of migration 0015
   delete from the ledger ([database guide](database.md#20-grants-of-migration-0015)); a removal cannot
   be undone, take a backup or an export first. Log lines: `retention ready`, `retention applied`,
   `retention failing` ([log reference](../reference/logs.md)).
@@ -487,7 +486,7 @@ the tenant's catalogue notification (ADR 0030).
 ## 15. The ledger of a deleted tenant
 
 When a tenant is deleted ([deletion guide](tenant-deletion.md)) its usage records are **kept**, not
-removed, until the installation's retention removes them (`retention.usage_months`; with `0`, never). A
+removed, until the installation's retention removes them (`retention.usage_months`, 24 months by default; with `0`, never). A
 batch step of the deletion replaces `principal_id` and `key_id` by pseudonyms (a UUID-shaped value made
 with a salt that is destroyed at the end, equal for equal identifiers inside the tenant and not
 recomputable) and `metadata` by `{}`. Every other column stays: times, provider, model, outcome, tokens,

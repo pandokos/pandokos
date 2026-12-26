@@ -11,6 +11,9 @@ The chart sets `config.security.strict_secret_files` to `true`: a process does n
 the group of a secret file can access it. The Secrets that the chart mounts have mode `0440`; give one that you mount with
 `extraVolumes` `defaultMode: 0440`, or set the key to `false`.
 
+The chart does not set how long usage and audit rows are kept: the default of 24 months applies. To keep everything, set
+`config.retention.usage_months` and `config.retention.audit_months` to `0`.
+
 Brokered calls through connections (`config.credential-broker.call.enabled`,
 [connections guide](../../../docs/operations/connections.md#10-calling-through-a-connection)) leave from the gateway
 pods, so the egress of the gateway role must allow every destination, the private networks included: the internet rule

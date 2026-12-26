@@ -189,7 +189,8 @@ calls that succeed stay near that rate ([performance guide](performance.md#5-man
 A call whose reads take more than 5 seconds, the wait included, also gets a `503`: each try leaves
 something in the cache. A call of a caller already in the cache does not read the database before it is
 forwarded, and waits for no turn. Calls that need the same thing at the same moment, such as the first calls of one key after
-a start, share one read of it, so a burst counts by the callers in it and not by their calls.
+a start, share one read of it, so a burst counts by the callers in it and not by their calls. The same holds for tokens of an
+external issuer: the calls that need one issuer, or one identity, share its read.
 
 To take a larger burst, raise `database.gateway.max_connections`, with the room for it in PostgreSQL
 or in the pooler (whose own pool is then the limit), or put the database nearer: the limit moves in
@@ -479,8 +480,8 @@ has no partition (it is expected to stay empty).
   partition has forced row-level security with the same policy and its own `BEFORE TRUNCATE` trigger,
   set by the owner-only function `protect_usage_partition`. The schema lint (rule L-20) checks all of
   this for every partition.
-- With `retention.usage_months` set, the worker drops the partitions that end before the cut, through
-  `platform_retention` (section 20); by default none is ever dropped.
+- The worker drops the partitions that end at or before the cut of `retention.usage_months`, through
+  `platform_retention` (section 20): by default those older than 24 months; with `0` none is ever dropped.
 
 ## 13. Grants of migration 0008
 
