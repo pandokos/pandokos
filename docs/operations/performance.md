@@ -282,9 +282,21 @@ tenant seals its log again in one transaction: 59 s for 100,000 rows, with no ca
 
 **A slow receiver holds back its own events, not those of the others.** It receives fewer than are written: its oldest event had
 waited 173 s at the end of a run of 180 s. As many slow receivers as there are slots do make the others wait, which was not
-measured; the next section says what to do. Finding the destinations that have something to send took 11 ms among 10,000 when all
-of them had, and 0.25 s when none had. The retention of events removed
-500,000 of a million in 3.1 s.
+measured; the next section says what to do. The retention of events removed 500,000 of a million in 3.1 s.
+
+**Finding the destinations that have something to send**, a claim of four among 10,000 destinations:
+
+| State of the destinations | 10,000 tenants with one each | 1,250 tenants with eight each |
+|---|---|---|
+| All have events | 16 ms | 11 ms |
+| None has a new event | 0.71 s | 0.12 s |
+| Ten have events and were claimed last | 0.75 s | 0.13 s |
+
+These are medians of the CPU time of the database for one claim, taken apart from the experiment while the machine did
+other work; `event-relay` times the same states. The cost grows with the tenants that have a destination, and hardly
+with the destinations of each. While few of many tenants have events, each claim costs about as much as one that finds
+nothing, and a worker makes one whenever slots are free and there may be work left ([events
+guide](events.md#12-limits-of-this-version)).
 
 ## 7. Sizing
 
