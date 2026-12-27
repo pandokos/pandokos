@@ -9,12 +9,11 @@ date: 2026-12-27
 ## 0. How to read this document
 
 This is a draft, written with the maintainer in a design conversation on 2026-12-27. The maintainer reviewed it three times, and
-every part of it is now confirmed, except what sections 8 to 10 leave for later. It stays a draft until the recognizer is designed
-too, because that design can still move a detail of this one.
+sections 1 to 7 are confirmed. Section 10, on what the recognizer answers, is new and is **proposed**. Sections 8, 9 and 11 are for later.
 
 It answers one question: **what does the `pseudonymization` module do alone**, with no recognizer and with no knowledge of a language or of
 a country? What the recognizer adds, and how a language or a country is configured, comes after and is only listed here
-([section 10](#10-not-designed-yet)). When accepted, this document amends the
+([sections 10](#10-what-the-recognizer-answers) and [11](#11-not-designed-yet)). When accepted, this document amends the
 [design of epic 16](pseudonymization-high-level-design.md) and ADRs 0102, 0103 and 0104.
 
 Each part says how firm it is:
@@ -163,7 +162,7 @@ official written form, and rules that lead to it. A name has none: nobody can sa
 deluca" is the right one. What can be removed with certainty, in every language, is little, and v0.7 already removes it: capitals,
 the spaces, the two shapes of the apostrophe. Everything beyond that needs to know how names are made in a language: which word is a
 title, which is a particle, whether the surname comes first, whether "J." can stand for "John". That is knowledge of a language, so
-by B-1 it is work for the recognizer. Section 10 says which library is a candidate for it.
+by B-1 it is work for the recognizer. Section 10.4 says which library is a candidate for it.
 
 One case stands between the two halves: accents. **Decided:** names are compared without their accents, so that "Nicolo" finds
 "Nicolò". In v0.7 they are two values, and in a chat the accent is left out very often. It is a rule on characters, the same in every
@@ -245,7 +244,7 @@ gone.
 
 *Second note.* The country is the first setting of localization, and it is a value, not code. How a call names it (a member of the
 direct API, a header of a model call), and whether a scope can have one of its own, is decided together with the rest of localization
-(section 10). The language of the texts and the country of the documents are two different things, and this one is the country.
+(section 11). The language of the texts and the country of the documents are two different things, and this one is the country.
 
 ### 4.5 Typing errors
 
@@ -333,7 +332,7 @@ in Italian. The correction is that Pandokos never decides it:
 
 - for a declared name, **the application says it** (section 4.2). It has the information: its records have a field for the first name
   and one for the surname;
-- for a name found by the recognizer, **the recognizer says it**, if it can (section 10);
+- for a name found by the recognizer, **the recognizer says it**, if it can (section 10.3);
 - where nobody says it, the word is a `NAME`. This happens only with a recognizer that does not make the distinction.
 
 Without a recognizer the module finds names only among the declared values, so every name it writes has the label that the application gave.
@@ -458,13 +457,170 @@ and a test of the repository fails if one comes back; with no recognizer configu
 want of it; the same tests pass on texts in several languages and scripts; the vaults and the tokens of v0.7 are restored in the
 upgrade test; requirements, guides, contract and release page say the same thing.
 
-## 10. Not designed yet
+## 10. What the recognizer answers
+
+**Proposed.** This is the first of the steps that the earlier versions listed as "not designed yet". It is the contract between the two
+components, and v1.0.0 freezes it, so it comes first.
+
+### 10.1 Today, and why it changes
+
+In v0.7 the recognizer is a model behind an HTTP call. Pandokos sends texts and receives, for each, a list of *spans*: "from character
+5 to character 18 there is a person, with score 0.999". The scores go down to 0.05, and the contract says why: "low scores are returned
+on purpose: the rules of Pandokos use them". The model proposes, and Pandokos judges with its Italian rules and lists: it keeps a weak
+span if a title comes before it, it extends a surname over its particle, it decides that a span is an address because it starts with
+"via".
+
+With the boundary of section 2 that judging is knowledge of a language, and it leaves Pandokos. So the first rule of the new contract
+is this: **the recognizer gives final answers.** It says "this is a person, this is an address, this is a tax code", and Pandokos applies
+what it is told without judging it. Scores leave the contract: how sure the model has to be is a setting inside the recognizer,
+where the knowledge to choose it is.
+
+### 10.2 What happens inside the recognizer
+
+The maintainer described the division of the work in the last review, and the proposal follows it. Inside the recognizer a text goes through four
+steps, and only the first is a statistical model:
+
+1. **The model reads the text and says where there is a person or an address.** It works from the context, which is what a model is good
+   at and rules are not.
+2. **The rules of the language correct the model**, as the rules of Pandokos do today: titles that announce a name, the particles of
+   surnames, the parts of an address.
+3. **The rules of the country find the national codes**: tax code, VAT number, and whatever a country has.
+4. **A library for names divides each person found into its components**, with the lists and rules of the language.
+
+The fourth step is new. v0.7 knows two components, first name and surname. A name can have more, and the maintainer listed them: a
+title ("dott."), one or more first names, middle names, initials ("M."), one or more surnames, a suffix ("Jr."), a nickname. Telling
+them apart is the work of a library such as `nameparser` (section 10.4): the model says "a person is here", the library says what each
+word of that person is.
+
+### 10.3 The answer, and what Pandokos does with it
+
+For the text "Buongiorno, sono il dott. Mario De Luca, codice fiscale RSSMRA80A01H501U" the recognizer would answer, in substance:
+
+```json
+{"findings": [
+  {"start": 20, "end": 39, "kind": "person", "parts": [
+     {"start": 20, "end": 25, "role": "title"},
+     {"start": 26, "end": 31, "role": "given"},
+     {"start": 32, "end": 39, "role": "family"}]},
+  {"start": 56, "end": 72, "kind": "tax_code"}]}
+```
+
+A finding is a place in the text and a kind. A person also has its parts, each with a role. "De Luca" is one part: where a surname
+begins and ends is decided here, by who knows the language, and Pandokos no longer needs the list of particles.
+
+**The contract carries every component; Pandokos uses a few.** The roles of the contract are the ones a library for names gives. What
+Pandokos does with each is a separate choice, and the proposal is to keep the tokens as few as they are today:
+
+| Role | Example | What Pandokos writes | Why |
+|---|---|---|---|
+| `given`, `middle` | Mario, Anna Maria | `<NAME_n>`, one for each word | they are first names |
+| `family` | De Luca | `<SURNAME_n>` | |
+| `nickname` | Betta | `<NAME_n>` | it names a person as a first name does |
+| `title` | dott., sig.ra | left in clear | it is not personal data, and it helps the model: it tells the gender and the courtesy to use |
+| `suffix` | Jr. | left in clear | the same |
+| an initial | M. | left in clear | one letter identifies nobody, and beside `<SURNAME_n>` it lets the model see who is meant |
+| no role known | | `<NAME_n>` | the word is protected all the same |
+
+This is what v0.7 already does with titles, which stay in clear. The rule that never changes: **every word that the recognizer marks
+as part of a person and that is not in the three rows "left in clear" gets a token.** A role decides the label, never whether a word
+is protected.
+
+### 10.4 The library for names
+
+`nameparser` is the candidate, on the maintainer's indication; the earlier prototype used it. Read on 2026-12-27 (version 3.2.2, licence
+LGPL 2.1 or later, Python 3.11 or later): it divides a written name into title, first name, middle names, surname, suffix and nickname,
+using the words of each language (titles, particles, conjunctions). Its default vocabulary covers several languages and scripts at once;
+a "locale pack" is asked for by name where a tradition needs rules of its own (Spanish double surnames, Russian patronymics, Chinese and
+Japanese names written without spaces), and a pack of one's own can be written without changing the library. There is no pack for
+Italian; the default vocabulary knows the Italian particles.
+
+It is Python and it is knowledge of languages, so its place is the recognizer, as the maintainer supposed. Two things have to be said
+plainly before it is chosen.
+
+- **It was measured for v0.7, and alone it was not enough.** A library of this kind goes mainly by position: the last word is the
+  surname. On invented Italian names the version of then labelled "Mario Rossi" right in 98.6% of the cases, and "Rossi Mario" and
+  "Rossi" alone in none. The rule that v0.7 adopted, position together with the lists of Italian first names and surnames, reached
+  99.8% and 96.9% on the same two cases. The library has changed much since, and the lists move to the recognizer anyway, so the
+  natural design is **the library for the structure and the lists for the doubt**: the library knows titles, particles, suffixes and
+  the traditions of other languages; the lists say that "Rossi" is a surname wherever it stands. It is measured again on the same
+  names before it is chosen.
+- **The licence** is LGPL. In a Python image that we distribute it is usually compatible with ours, and has to be checked.
+
+### 10.5 Two questions that Pandokos asks
+
+Sections 4.3 and 4.5 leave two judgments to the recognizer. Both are about a word that Pandokos already has in its hands, so the request
+can name places of the text and ask about them:
+
+- **"Is there a name at this place?"** The recognizer answers from the context. It can afford to be less demanding than when it searches on
+  its own, because somebody already suspects a name there.
+- **"Does this word exist on its own in the language?"** It answers from its lists: a first name, a surname, an ordinary word, or none.
+
+With "Rosa" declared and the text "una rosa rossa": the word is ordinary, and there is no name at that place, so a tenant that asked
+for the finer behaviour leaves it in clear. With "Giovanni" declared and "Giovani" in the text: Pandokos finds that it is one slip away,
+and asks. If there is a name at that place and the word does not exist on its own, it is a slip. "Giovanna" exists on its own, and
+"a marzo" has no name at that place: neither is taken for a slip.
+
+The recognizer keeps nothing: it learns nothing of the scope, it only answers about the text it is given.
+
+### 10.6 Language, country, and what a recognizer declares
+
+A request can say the **language** of the texts and the **country**, when the caller or the tenant knows them (section 4.4 for the
+country). The recognizer declares, in its description, the languages and the countries it knows and what it does when it is told
+nothing. Which values exist and who sets them is the matter of localization (section 11); the contract only has to have the place for
+them from its first version.
+
+The description also lists **the kinds this recognizer finds**: person, address, and each national code with the word to write in its
+token. It is from here that Pandokos knows which kinds can be written in a policy on this installation (section 6).
+
+### 10.7 The same person over time
+
+The maintainer asked to look again at a decision of v0.7: whether Pandokos should recognise that the "Mario" of yesterday and the "Mario
+Rossi" of today are one person, and build up what it knows of that person message after message, as the earlier prototype did.
+
+**What the prototype did.** It kept one record for each person of a conversation, found by the first name. The first "Mario" created
+`<PERSON_1>`; when "Mario Rossi" arrived, the same record took the surname, and the token said which parts were written:
+`<PERSON_1:first_name last_name>`. The aim is right: the model must be able to tell that it is the same person.
+
+**Its defect** is in the assumption "same first name, same person". When a Mario Bianchi enters the same conversation he is the same
+record: the surname is overwritten, and an answer about the first Mario comes back with the name of the second. The review of the
+prototype for v0.7 listed it among the defects not to inherit.
+
+**How v0.7 reaches the same aim.** Each word has its token, and the same word always has the same one:
+
+| Written | The model receives |
+|---|---|
+| Mario arriva alle 5 | `<NAME_1>` arriva alle 5 |
+| Sono Mario Rossi | Sono `<NAME_1> <SURNAME_2>` |
+| Viene anche Mario Bianchi | Viene anche `<NAME_1> <SURNAME_3>` |
+
+The model sees in the tokens exactly what it would see in the names: that the first two lines share a word and may be one person, and
+that the third is somebody else with the same first name. **Who is who is left to the model, which reads the whole conversation and is
+good at it, and Pandokos asserts nothing that could be false.** The measures of v0.7 on two models: 92.9% of right answers with a token
+for each word, 99.0% when the application had also declared the people, and in no answer one person in place of another.
+
+**What the new design changes, and what it does not.** The components now come from the recognizer and are richer, and that improves the
+linking: "M. Rossi" becomes `M. <SURNAME_2>`, "dott. Rossi" becomes `dott. <SURNAME_2>`, and both point at the same word. The
+principle does not need to change, and the proposal is to **confirm it: Pandokos never deduces who is who.** A person exists only when the
+application declares it.
+
+**What stays unlinked**, so that it is decided knowingly: a short form that shares no word with the name ("Betta" for Elisabetta) is
+linked only if the application declares it. A list of short forms of a language could suggest the link; it would be an assertion about
+people that can be wrong, so it is left out for now. The contract can take it later without breaking.
+
+### 10.8 Consequences
+
+- **The contract changes in a way that is not compatible**, so it becomes version 2. Pandokos 1.0 speaks version 2 only: the
+  recognizer of v0.7 does not work with it, and the two images are released together as today.
+- **Another engine has more to do.** In v0.7 a replacement only had to return spans. Now it has to return final answers with their
+  parts. It is the cost of putting the knowledge of a language in one place.
+- **The figures are measured again.** Those published for v0.7 are of the model and the rules of Pandokos together; after the move the
+  same measure is repeated on the recognizer alone.
+
+## 11. Not designed yet
 
 To be discussed after this document, in this order.
 
-1. **What the recognizer answers.** Today it returns uncertain results on purpose, for the Italian rules of Pandokos to judge. With this
-   boundary it returns final ones ("from here to here, this kind"), plus the three things of section 3: the role of a name word, the
-   confirmation of an ordinary word, the confirmations of a typing error. The contract changes before 1.0 freezes its version 1.
+1. **What the recognizer answers.** Designed in section 10.
 2. **Where the knowledge that leaves Pandokos goes.** The rules are written in Go and the recognizer in Python. The figures published
    for v0.7 were measured on model and rules together, so they are measured again after the move.
 3. **The international default**: which multilingual model, with which quality and at what cost in memory. Measured before choosing.
@@ -472,25 +628,17 @@ To be discussed after this document, in this order.
    where (installation, tenant, policy, scope or request).
 5. **The plan**: sprints, and the new place of v1.0.0 in the roadmap.
 
-**A candidate for the names: `nameparser`.** The maintainer's earlier prototype used this Python library, and asked to evaluate it again.
-Read on 2026-12-27 (version 3.2.2, licence LGPL 2.1 or later, Python 3.11 or later): it divides a written name into title, first name,
-middle names, surname and suffix, using the words of each language (titles, particles, conjunctions). Its default vocabulary covers
-several languages and scripts at once; a "locale pack" is asked for by name where a tradition needs rules of its own (Spanish double
-surnames, Russian patronymics, Chinese and Japanese names without spaces); a pack of one's own can be written without changing the
-library. There is no pack for Italian; the default vocabulary knows the Italian particles. It also has a function that says whether two
-writings can be the name of one person ("John A. Smith" and "J. Smith").
+## 12. What is left to confirm
 
-It is knowledge of languages, in Python: by B-1 and by its language it can only be in the recognizer, as the maintainer supposed. There
-it is a candidate for three of the things this document moves out of Pandokos: saying which word of a found name is the first name and
-which the surname (section 5); dividing a name that the application declared as one text; and recognising a name written in another
-order or with initials. **Decided:** it is evaluated inside the recognizer. It has to be measured against the rule of v0.7 on the same invented names before it is chosen, and its licence
-has to be checked for an image that we distribute.
+Sections 1 to 7 are confirmed. Section 10 is new, and these are its points:
 
-## 11. What is left to confirm
+| # | Section | Question |
+|---|---|---|
+| 1 | 10.1 | The recognizer gives final answers; scores and the judging leave Pandokos |
+| 2 | 10.3 | The contract carries every component of a name; Pandokos writes `NAME` and `SURNAME`, and leaves titles, suffixes and initials in clear |
+| 3 | 10.4 | `nameparser` for the structure of a name and the lists for the doubt, measured before it is chosen |
+| 4 | 10.5 | The two questions that Pandokos asks about a word |
+| 5 | 10.7 | Pandokos never deduces who is who: the decision of v0.7 is confirmed |
+| 6 | 10.8 | The contract becomes version 2, and Pandokos 1.0 speaks only that |
 
-Nothing in sections 1 to 7. The maintainer confirmed the last four points on 2026-12-27: the language of the words inside the tokens
-stays (5); names are compared without their accents (4.2); nothing more than today for addresses (7); `nameparser` is evaluated inside
-the recognizer (10).
-
-Still to settle, and marked so where they stand: the values stored by v0.7 (section 8), the two lists of section 9, and the whole of
-section 10.
+Still to settle: the values stored by v0.7 (section 8), the two lists of section 9, and section 11.
