@@ -24,12 +24,15 @@ It is one self-hosted service between your platform and the outside: model calls
 go through it, and every one of them belongs to a tenant. The wall between two tenants is in the database, not in a
 `WHERE` that someone has to remember. All of it is Apache 2.0: **there is no enterprise edition.**
 
+It is for a SaaS vendor that gives its customers models or integrations, for a company with one tenant for each department, and for a service
+provider that runs one installation for several organizations.
+
 > [!WARNING]
-> **Young software, not for production yet.** The current release is v0.7.0. No independent security
-> assessment has been made. Before v1.0 the code is assessed by an automated reviewer that wrote none of the code; no
-> person and no firm outside the project has assessed Pandokos, and one area, identity and sessions, was not completed
-> ([what that covers](docs/architecture/threat-model-review-2026-12e.md#limitation)). Local accounts have no second factor: for
-> people, use your identity provider and its own.
+> **Read this before you rely on it.** Pandokos 1.0 was assessed by an automated reviewer that wrote none of the code. No person
+> and no firm outside the project has assessed it. Identity and sessions were not assessed at all, and three limits above low severity, one of them high,
+> are accepted ([what that covers](docs/architecture/threat-model-review-2026-12e.md#limitation),
+> [the limits](docs/releases/v1.0.0.md#the-security-assessment-and-its-limits)). Local accounts have no second factor: for people, use your
+> identity provider and its own. If your organization needs an independent assessment first, wait for one or make one.
 
 ## Three things it does
 
@@ -100,10 +103,10 @@ https://github.com/user-attachments/assets/eb59d47f-a988-45dd-bb48-637374107999
 **1. Get the deployment files of the latest release.**
 
 ```bash
-git clone --depth 1 --branch v0.7.0 https://github.com/pandokos/pandokos.git && cd pandokos/deploy/compose
+git clone --depth 1 --branch v1.0.0 https://github.com/pandokos/pandokos.git && cd pandokos/deploy/compose
 ```
 
-**2. Run the guided setup.** It starts Pandokos (`ghcr.io/pandokos/pandokos:0.7`) and PostgreSQL, creates an organization
+**2. Run the guided setup.** It starts Pandokos (`ghcr.io/pandokos/pandokos:1.0`) and PostgreSQL, creates an organization
 with a tenant, stores your OpenAI key in the tenant's vault and writes a virtual key to `quickstart.key`. It explains each
 step and waits for Enter (`--yes` does not wait). Your OpenAI key is asked for without echo and never written to disk.
 
@@ -157,13 +160,14 @@ A security claim without a test is an opinion. These are the claims, and what fa
 | **The model never sees what was protected** | Planted personal values are searched for in logs, metrics, traces, events, audit, dumps and what the provider received |
 | **The audit log cannot be rewritten quietly** | A hash chain for each tenant, checked by `pandokos audit verify` ([audit](docs/operations/audit.md)) |
 | **A backup brings you back** | A [restore drill](docs/operations/restore-drill-2026-12c.md) of 26 cases in CI, the loss of the encryption key included |
-| **An upgrade does not stop you** | The upgrade from the previous minor, run under traffic on every change ([policy](docs/operations/upgrade.md)) |
+| **Within 1.x an upgrade does not stop you** | A rolling upgrade, run under traffic on every change. [From v0.7 to v1.0.0](docs/operations/upgrade.md#the-upgrade-to-v100-step-by-step) you stop, migrate and start |
+| **What you build on stays** | Within 1.x, a minor version removes and renames nothing that [what 1.x keeps stable](docs/reference/stability.md) lists. A test holds the names. The same page says how long each version gets corrections |
 | **We know what can go wrong** | A [threat model](docs/architecture/security-model.md) of 158 threats, each with its control and its proof, [reviewed for every release](docs/architecture/threat-model-review-2026-12e.md) |
-| **The image is ours** | Signed, with SBOM and provenance ([verify a release](docs/operations/container.md#verifying-a-release)) |
+| **What you run is what we built** | Images and chart are signed, with provenance, and the images with an SBOM ([verify a release](docs/operations/container.md#verifying-a-release)) |
 
 The reviews are ours. The assessment before 1.0 was made by an automated reviewer that wrote none of the code, not by an
 independent party ([record](docs/architecture/threat-model-review-2026-12e.md#limitation)), and the known limits are written on
-every [release page](docs/releases/v0.7.0.md#known-limits).
+every [release page](docs/releases/v1.0.0.md#known-limits).
 
 ## How it compares
 
@@ -206,29 +210,28 @@ date, please open an issue.
 
 | You want to | Start from |
 |---|---|
-| **Try it** | [Docker Compose](docs/operations/compose.md) · [one container](docs/operations/container.md) |
-| **Build on it** | [Gateway](docs/operations/gateway.md) · [connections](docs/operations/connections-integration.md) · [protected calls](docs/operations/pseudonymization-integration.md) · [administration API](docs/reference/admin-api.md) |
-| **Run it** | [Deploying](docs/operations/deployment.md) · [configuration](docs/operations/configuration.md) · [Kubernetes](docs/operations/kubernetes.md) · [several instances](docs/operations/replicas.md) · [telemetry](docs/operations/telemetry.md) · [performance and sizing](docs/operations/performance.md) |
-| **Govern it** | [Organizations](docs/operations/organizations.md) · [roles](docs/operations/roles.md) · [limits](docs/operations/limits.md) · [catalogue and prices](docs/operations/catalogue.md) · [audit](docs/operations/audit.md) |
-| **Keep it alive** | [Upgrade](docs/operations/upgrade.md) · [backup and restore](docs/operations/backup-and-restore.md) · [vault](docs/operations/vault.md) · [external key](docs/operations/external-key.md) · [behaviour on failure](docs/reference/failure-behaviour.md) |
-| **Judge it** | [Security model](docs/architecture/security-model.md) · [data flows](docs/reference/data-flows.md) · [requirements](docs/requirements/README.md) · [decision records](docs/adr/README.md) · [history](docs/history/README.md) |
+| **Install** | [Which configuration](docs/operations/deployment.md) · [Docker Compose](docs/operations/compose.md) · [one container](docs/operations/container.md) · [Kubernetes](docs/operations/kubernetes.md) · [configuration](docs/operations/configuration.md) · [performance and sizing](docs/operations/performance.md) |
+| **Operate** | [Organizations](docs/operations/organizations.md) · [roles](docs/operations/roles.md) · [limits](docs/operations/limits.md) · [catalogue and prices](docs/operations/catalogue.md) · [telemetry](docs/operations/telemetry.md) · [upgrade](docs/operations/upgrade.md) · [backup and restore](docs/operations/backup-and-restore.md) |
+| **Integrate** | [Gateway](docs/operations/gateway.md) · [connections](docs/operations/connections-integration.md) · [protected calls](docs/operations/pseudonymization-integration.md) · [events](docs/operations/events.md) · [administration API](docs/reference/admin-api.md) |
+| **Secure** | [Security model](docs/architecture/security-model.md) · [who assessed it](docs/architecture/threat-model-review-2026-12e.md) · [vault](docs/operations/vault.md) · [external key](docs/operations/external-key.md) · [TLS](docs/operations/tls.md) · [audit](docs/operations/audit.md) · [data flows](docs/reference/data-flows.md) |
+| **Look up** | [What 1.x keeps stable](docs/reference/stability.md) · [permissions](docs/reference/permissions.md) · [metrics](docs/reference/metrics.md) · [logs](docs/reference/logs.md) · [behaviour on failure](docs/reference/failure-behaviour.md) · [requirements](docs/requirements/README.md) · [decision records](docs/adr/README.md) · [history](docs/history/README.md) |
 
 <details>
 <summary><b>Every guide</b></summary>
 
-- **Identity:** [keys, `init` and revocation](docs/operations/keys.md), [trusted issuers and tokens](docs/operations/tokens.md),
-  [tokens bound to client certificates](docs/operations/certificate-bound-tokens.md), [signing people in](docs/operations/sign-in.md),
-  [roles and support actions](docs/operations/roles.md), [permissions](docs/reference/permissions.md).
-- **Modules:** [gateway](docs/operations/gateway.md), [providers](docs/operations/providers.md),
+- **Install:** [database](docs/operations/database.md), [several instances](docs/operations/replicas.md),
+  [load balancer](docs/operations/load-balancer.md), [cells](docs/operations/cells.md),
+  [moving an organization](docs/operations/organization-move.md), [recognizer](docs/operations/recognizer.md).
+- **Operate:** [keys, `init` and revocation](docs/operations/keys.md), [signing people in](docs/operations/sign-in.md),
+  [declarative configuration](docs/operations/declarative.md), [usage and reports](docs/operations/usage.md),
+  [tenant export](docs/operations/tenant-export.md), [deleting a tenant](docs/operations/tenant-deletion.md).
+- **Integrate:** [providers](docs/operations/providers.md), [trusted issuers and tokens](docs/operations/tokens.md),
   [connections](docs/operations/connections.md), [pseudonymization](docs/operations/pseudonymization.md),
-  [protected model calls](docs/operations/protected-calls.md), [recognizer](docs/operations/recognizer.md).
-- **Installation:** [database](docs/operations/database.md), [TLS](docs/operations/tls.md),
-  [load balancer](docs/operations/load-balancer.md), [performance](docs/operations/performance.md), [cells](docs/operations/cells.md),
-  [moving an organization](docs/operations/organization-move.md), [declarative configuration](docs/operations/declarative.md).
-- **Data:** [usage and reports](docs/operations/usage.md), [events](docs/operations/events.md) and their
-  [reference](docs/reference/events.md), [tenant export](docs/operations/tenant-export.md),
-  [deleting a tenant](docs/operations/tenant-deletion.md), [data model](docs/architecture/data-model.md).
-- **Signals:** [metrics](docs/reference/metrics.md), [logs](docs/reference/logs.md).
+  [protected model calls](docs/operations/protected-calls.md).
+- **Secure:** [tokens bound to client certificates](docs/operations/certificate-bound-tokens.md),
+  [restore drill](docs/operations/restore-drill-2026-12c.md).
+- **Reference:** [events](docs/reference/events.md), [contract of the recognizer](docs/reference/recognizer-contract.md),
+  [notices](docs/reference/notices.md), [architecture overview](docs/architecture/overview.md), [data model](docs/architecture/data-model.md).
 
 </details>
 
@@ -242,10 +245,10 @@ date, please open an issue.
 | [v0.4.0](docs/releases/v0.4.0.md) | Several instances, Kubernetes, cells |
 | [v0.5.0](docs/releases/v0.5.0.md) | The security kernel, and organizations that run their own tenants |
 | [v0.6.0](docs/releases/v0.6.0.md) | The credential broker |
-| **[v0.7.0](docs/releases/v0.7.0.md)** | **Pseudonymization: the current release** |
-| v1.0.0 | Hardening: a security assessment by an automated reviewer that wrote none of the code, measured performance, stricter defaults |
+| [v0.7.0](docs/releases/v0.7.0.md) | Pseudonymization |
+| **[v1.0.0](docs/releases/v1.0.0.md)** | **Hardening: the current release.** An assessment by an automated reviewer that wrote none of the code, measured performance, stricter defaults, a chart in the registry |
 
-Upgrading from v0.6? Read the [breaking changes and the upgrade notes](docs/releases/v0.7.0.md) first. The plan is in the
+Upgrading from v0.7? Start from [the checklist](docs/operations/upgrade.md#the-upgrade-to-v100-step-by-step). The plan is in the
 [roadmap](planning/roadmap.md).
 
 ## The name

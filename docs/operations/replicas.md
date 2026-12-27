@@ -31,7 +31,7 @@ to be ([load balancer guide](load-balancer.md#the-ten-requirements)).
 
 **The version.** Several instances with a shared store need v0.4 or later. v0.3 ignores the `PANDOKOS_LIMITS_STORE_*`
 variables (it only warns of unknown ones) and counts per instance. The Compose reference in `deploy/compose/replicas/`
-runs the image `ghcr.io/pandokos/pandokos:0.7` by default.
+runs the image `ghcr.io/pandokos/pandokos:1.0` by default.
 
 Counters live in **Valkey**, which every instance reaches. PostgreSQL stays the truth: Valkey can lose all it
 holds at any moment (section 6) and the instances notice, rebuild what the ledger can rebuild, and start empty
@@ -52,7 +52,7 @@ and one leg on 8 on every change, every major every night, and a major in each p
 only commands that Redis 6.2 has, so a server that speaks the protocol is expected to work, but only Valkey is
 tested and supported.
 
-**The reference runs the latest.** `deploy/compose/replicas` runs PostgreSQL 19 and Valkey 9 (9.2.1), the latest majors
+**The reference runs the latest.** `deploy/compose/replicas` runs PostgreSQL 19 and Valkey 9 (9.2.2), the latest majors
 the tests run, as the single-instance reference does. A replicas installation started from `main` before v0.4.0 may
 still run PostgreSQL 18: move its database with the
 [procedure of the Compose guide](compose.md#moving-an-installation-from-postgresql-18-to-19) before you pull the new

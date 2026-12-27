@@ -331,7 +331,7 @@ config:
 ```
 
 The throttle of the sign-in counts failures against the source address
-([sign-in guide](sign-in.md#8-auth-public-origin-reverse-proxies-and-hsts)). Without the setting every browser has the
+([sign-in guide](sign-in.md#8-authpublic_origin-reverse-proxies-and-hsts)). Without the setting every browser has the
 controller's address, and the failed sign-ins of one person lock the sign-in of everybody for a time. Whoever connects
 from inside the network can write the address of the client, and clients inside it are counted as one, so do not name a
 wider one than needed. The controller itself must see the client's address: behind a Service that hides it (`externalTrafficPolicy: Cluster` of a load balancer) every

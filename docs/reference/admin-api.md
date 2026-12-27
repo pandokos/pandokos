@@ -374,7 +374,7 @@ Removed in sprint 13.2: `createTokenIssuer`, `updateTokenIssuer`, `deleteTokenIs
 v1.0.0: `listTenantPlatformIssuers`, `listPlatformIssuerTenants`, `deletePlatformIssuerTenant`, `convertPlatformIssuer`
 and `listLegacyIdentities` (`404 not_found`), the member `role` of a platform key and of its creation body, the member
 for the tenant claim and `tenant_count` of a platform issuer, the member `legacy` of the four issuer and mapping schemas
-and the codes `issuer_legacy` and `issuer_not_convertible` ([release page](../releases/v1.0.0-draft.md)). A request that
+and the codes `issuer_legacy` and `issuer_not_convertible` ([release page](../releases/v1.0.0.md)). A request that
 sends a removed member is `400 invalid_request`.
 
 **Organization** (under `/v1/organizations/{organization}`; an organization principal that names another organization,

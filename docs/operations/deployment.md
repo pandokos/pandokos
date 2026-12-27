@@ -3,8 +3,8 @@
 This page helps you choose how to run Pandokos, from the simplest configuration to the most involved, and points to the
 guide that has the detail of each. Every configuration runs the same image (or the same binary), needs the same
 PostgreSQL, and is configured with the same [configuration reference](configuration.md); what changes is how many
-instances run, where they run and what is put in front of them. Pandokos is not ready for production yet (see the
-[README](../../README.md)): every configuration below is for a trial, an evaluation or a pilot.
+instances run, where they run and what is put in front of them. Before you rely on
+one, read [who assessed Pandokos and what was not assessed](../releases/v1.0.0.md#the-security-assessment-and-its-limits).
 
 | | [1. One container](#1-a-single-container) | [2. Docker Compose, one instance](#2-docker-compose-one-instance) | [3. Docker Compose, several instances](#3-docker-compose-several-instances-behind-a-load-balancer) | [4. Kubernetes](#4-kubernetes) |
 |---|---|---|---|---|
@@ -87,7 +87,7 @@ the [load balancer guide](load-balancer.md). The instances share the counters of
 for the installation and not for each instance; PostgreSQL stays the source of truth, and Valkey can lose what it
 holds ([several instances](replicas.md)).
 
-**It needs the image of v0.4 or later**, which the reference's default (`ghcr.io/pandokos/pandokos:0.7`) is. The image
+**It needs the image of v0.4 or later**, which the reference's default (`ghcr.io/pandokos/pandokos:1.0`) is. The image
 of v0.3 counts per instance and ignores the settings of the store without saying so
 ([Compose guide](compose.md#three-replicas-behind-a-load-balancer)).
 
@@ -116,13 +116,13 @@ Deployments; `topology: single` runs `serve` with every role, as in the previous
 
 **What you need.** Kubernetes 1.35, 1.36 or 1.37, Helm 3 or 4, PostgreSQL 16 to 19 and Valkey 8 or 9 outside the
 chart, an ingress controller that meets the [ten requirements](load-balancer.md#1-the-ten-requirements), and the
-Secrets of the [Kubernetes guide](kubernetes.md#3-secrets). The chart is not published in a registry yet: install it
-from a checkout of the repository. Everything else is in the [Kubernetes guide](kubernetes.md).
+Secrets of the [Kubernetes guide](kubernetes.md#3-secrets). The chart is published with each release
+at `oci://ghcr.io/pandokos/charts/pandokos`: install it by digest. Everything else is in the [Kubernetes guide](kubernetes.md).
 
 ## 5. For developers: build and run from source
 
 This section is for **development and evaluation**: reading the code, changing it, or running it against a throwaway
-database. It is not a supported way to deploy Pandokos. Releases publish the container image only, not binaries for a
+database. It is not a supported way to deploy Pandokos. Releases publish the container images and the Helm chart, not binaries for a
 host; for anything you keep, use one of the configurations above.
 
 **What you need.**

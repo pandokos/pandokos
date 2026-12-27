@@ -16,6 +16,10 @@ export PANDOKOS_DATA=https://pandokos.example.com
 A request with a body sends `Content-Type: application/json`. Keep keys and secrets out of command lines, shell
 histories and logs in real use: the examples read them from variables to stay short.
 
+**Ask the operator first whether calls are on.** They are off by default, in the Compose reference too: a call then gets
+`404 endpoint_not_supported` ([turning it on](connections.md#turning-it-on)). A consent also needs
+`credential-broker.oauth.public_origin`; without it, starting one gets `409 invalid_state`.
+
 ## 1. What Pandokos holds, and what you still hold
 
 A **connection** is a tenant's definition of one external API. Pandokos keeps the API's credential, sealed, and puts it

@@ -11,6 +11,9 @@ The chart has the version of the release of Pandokos that it runs. It is publish
 `oci://ghcr.io/pandokos/charts/pandokos`, signed, with its digest on the release page; how to verify it is in the
 [container guide](https://github.com/pandokos/pandokos/blob/main/docs/operations/container.md#verifying-a-release).
 
+The names and the meaning of the values, the names of the objects and the selectors are stable within 1.x:
+[what 1.x keeps stable](https://github.com/pandokos/pandokos/blob/main/docs/reference/stability.md).
+
 The chart sets `config.security.strict_secret_files` to `true`: a process does not start when users other than the owner and
 the group of a secret file can access it. The Secrets that the chart mounts have mode `0440`; give one that you mount with
 `extraVolumes` `defaultMode: 0440`, or set the key to `false`.
