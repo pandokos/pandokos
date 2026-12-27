@@ -173,8 +173,25 @@ chart's notes print the same command. Then create a tenant, a credential and a v
 [keys guide](keys.md) says, through the administration Service or an ingress (section 7).
 
 `pandokos config check --role gateway` (or `admin`, `worker`) validates a configuration as that process would, and the
-chart's tests give the configuration of every `ci/` values file to it. To check yours, mount your files at the
-paths of `/run/pandokos/secrets` or use the dry run of the cluster: a pod that cannot start says why in its log.
+chart's tests give the configuration of every `ci/` values file to it.
+
+<a id="checking-with-a-new-version"></a>
+**Checking the configuration of a cluster with a new version**, while the present one serves: copy a pod of the role, with the new
+image and the check in place of `serve`, then read the log of the copy and delete it.
+
+```sh
+POD=$(kubectl -n pandokos get pod -l app.kubernetes.io/instance=pandokos,app.kubernetes.io/component=admin -o name | head -n 1)
+kubectl -n pandokos debug "$POD" --copy-to=pandokos-config-check --profile=restricted --container=pandokos \
+  --set-image=pandokos=ghcr.io/pandokos/pandokos@sha256:<digest> --attach -- /pandokos config check --role admin
+kubectl -n pandokos logs pandokos-config-check --container pandokos
+kubectl -n pandokos delete pod pandokos-config-check
+```
+
+Do it again with `gateway` and with `worker` in the two places. With `topology: single` the component is `single`, and there is no `--role`.
+**The log must say `configuration OK`**; read its warnings too. `--attach` waits for the copy, but it can print nothing, and the exit status of
+`kubectl debug` is not the one of the check. The copy has the mounts and the environment of the pod and none of its labels, so no Service sends it a call. The
+check opens no connection. Kubernetes starts it again and again until you delete it. It reads the ConfigMap of the present chart: what the new
+chart writes is in `helm template`.
 
 ## 5. Topologies: split and single, replicas, two workers
 
