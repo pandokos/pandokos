@@ -467,7 +467,7 @@ comes with the advisories.
 ## Privacy decisions
 
 Three limits on personal data stay. No code stands behind them beyond retention. They were put before the maintainer in
-sprint 10.5 and again with this record. No acceptance of them is recorded yet.
+sprint 10.5 and again with this record. The maintainer accepted them on 2026-12-27.
 
 - **A user that the platform manages is not deleted.** It is disabled, and its display name and e-mail address are cleared by
   hand. The username stays ([sign-in guide](../operations/sign-in.md#4-what-is-stored-about-a-person)).

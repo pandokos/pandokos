@@ -586,8 +586,9 @@ Not run:
 
 ### 20.6 The open points
 
-All nine are as the table under §15 decides; the candidate of O-8 is still to be pushed. The maintainer has not reviewed these decisions. The words of O-1 and the three
-privacy limits of O-5 wait for an answer.
+All nine are as the table under §15 decides; the candidate of O-8 is still to be pushed. The maintainer has not reviewed these decisions. The words of O-1 wait
+for an answer. The three privacy limits of O-5 were accepted by the maintainer on 2026-12-27, after the design was frozen, and the release
+page says so.
 
 ### 20.7 Proposals for 1.1
 

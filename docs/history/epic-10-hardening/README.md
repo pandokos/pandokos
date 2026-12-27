@@ -43,6 +43,7 @@ What differs from a design is the "As built" section of its `sprint.md`.
 | 2026-12-26 | Three findings above low are accepted: F-57, F-59 and F-60 |
 | 2026-12-26 | 1.0 goes out with identity and sessions not assessed, and declared so |
 | 2026-12-26 | The two high findings that are withheld are corrected on the normal branch, and their advisories are published with 1.0 |
+| 2026-12-27 | The three limits on personal data are accepted |
 
 The decisions taken without the maintainer, the open points of 10.3 among them, are in
 [decisions.md](../../../planning/epics/10-hardening/decisions.md) and wait for review.
@@ -69,7 +70,7 @@ The decisions taken without the maintainer, the open points of 10.3 among them, 
 
 - No independent assessment. Identity and sessions were not assessed. The three accepted limits and the counts of the withheld
   findings are on the [release page](../../releases/v1.0.0.md#the-security-assessment-and-its-limits).
-- Three limits on personal data have no recorded acceptance ([release page](../../releases/v1.0.0.md#known-limits)).
+- Three limits on personal data, accepted by the maintainer on 2026-12-27 ([release page](../../releases/v1.0.0.md#known-limits)).
 - The release workflow has not run with the chart; only a release candidate shows it.
 - The tests call no real provider. Speed was not measured on Kubernetes, on a dedicated machine or on a real network.
 - The stability test holds names, not their meaning.
