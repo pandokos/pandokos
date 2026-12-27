@@ -3,7 +3,7 @@ id: SPRINT-10.3
 title: Documentation and 1.0
 epic: EPIC-10
 release: v1.0
-status: in-progress
+status: done
 design: frozen 2026-12-27
 ---
 
@@ -504,3 +504,92 @@ minor should roll: a migration whose header is its own version needs a line on t
 
 ## 20. As built
 
+Written on 2026-12-27, on the branch of the sprint, before its pull request was opened.
+
+### 20.1 What was built
+
+- **The drill** (§5): the cases O1 to O4, in the [record](../../../../docs/operations/restore-drill-2026-12d.md): 31 cases, all passed,
+  645 s, schema 55, tree `f33b1db`.
+- **The upgrade** (§6.1, §6.2): `TestUpgradeWithConnectionsAndOrganizationKeys`, and `TestChartUpgradeThatDoesNotRoll` (T-2713) in the
+  cluster suite.
+- **The checklist** (§6.3), the [promise](../../../../docs/reference/stability.md) with ADR 0112, the chart in the registry and the
+  script of the tags (§7), the completeness of the reference and the stable names (§10), the [release page](../../../../docs/releases/v1.0.0.md),
+  the README, and the [short record](../../../../docs/architecture/threat-model-review-2026-12f.md), with no new finding.
+- **Pins:** the Go of the lint job and of the oldest leg of the tests 1.26.12; Helm 4.3.3 and 3.22.2. kubectl and cosign stay.
+- **ADR 0112** is accepted, and ADR 0080 has its history line. The maintainer reviews both in the pull request.
+
+### 20.2 What differs from the design
+
+- **§7.1:** `check-tag` compares the tag with `Chart.yaml` too, before any image is pushed. In the job `chart` alone, a wrong version
+  would be refused only after both images were published and `X.Y` and `latest` had moved.
+- **§5:** the cases run in the order O1, O2, O4, O3, because O3 destroys the key service. In O2 nothing had been sealed for the
+  platform, so the script's counts for it are zero. The guides got three additions.
+- **§6.2:** the case of the cluster was built, in the job of the cluster suite. The token renewals of the upgrade tests are forced with
+  tokens that live one second.
+- **§8:** some cells of the promise are narrower than the table of the design, where the wider words were not true:
+  - a Kubernetes version can be dropped before its own project ends it, since the range is three minor versions;
+  - delivery of an event at least once holds within the configured attempts and retention;
+  - the published schema of a `.v1` event type gets the new members;
+  - outside `internal`, the Go code is commands, examples, experiments and tests, and none of it is made to be imported;
+  - the scripts of `deploy/postgres` belong to the version they come with;
+  - a move needs both cells on the same schema.
+- **§10:** the counts of the design were too high. 4 commands were in no guide, not 14, and `values.yaml` lacked 33 values, not 35.
+- **§11:** criterion 3 of R8 is met in part, and the release page says so.
+- **The walk by hand** from v0.7.0 passed. It led to seven corrections of the guides.
+
+### 20.3 Changed tests
+
+None is removed without another in its place, and none is skipped.
+
+| Test | Expected before | Expected now |
+|---|---|---|
+| `TestReleaseR1` | the README has "not for production" | not asked of the README; `TestReadmeWarning` asks for the stronger words and refuses the old ones |
+| `TestLatestReleaseIsPinned` | the workflow pushes `${IMAGE}:${VERSION%.*}` | the workflow pushes the tags that `release-tags.sh` prints |
+| `TestLatestNamesTheHighestVersion` | the steps of `check-tag` and of the image jobs; `X.Y` for every final version | the script, alone and from its steps; `X.Y` only for the highest patch of its minor version; more cases, drafts and two pages of releases included |
+| `TestCheckTagNeedsTheSignedName` | a tag signed under another name is refused | also candidates: a number with a leading zero is refused |
+| `TestReleaseVerifiesWhatItPublishes` | every command names the digest of one of the two images | the digest of one of the images or of the chart, which has its three commands |
+| `TestReleaseWorkflowShape` | the jobs up to `verify` | also `chart` and `verify-chart` |
+| `TestReleasePipelineHasNoChart` | no release workflow names Helm or the chart | gone; `TestReleasePublishesTheChart` asks for the opposite, with the pinned Helm and the scripts that CI runs |
+| `TestThreatModelReview` | the newest record, with one reviewed commit, and a row for every identifier | the assessment's record and the newest one, each with its commit; a record that continues another has rows for what it read again, and may say that it found nothing |
+| `TestAssessmentRecord`, `TestAssessmentLinks` | the newest record is the assessment's | the assessment's record, by its name |
+| `TestRetentionDefaultIsOneText` | the texts are in the draft page | in the release page |
+| `TestAutoscalerOffIsTheChartOfBefore` | the whole render equals that of before | the image tag of then is set, and the label with the chart's version is left out of both |
+| `TestFiguresAndReport` (drill) | 17 cases awaited | also O1 to O4 |
+| the restore assertions (drill) | the audit chains of a fixed list of tenants | of the tenants of the world of the case |
+
+The doubles of the key service's neighbours moved to `test/brokerstub`, and the cluster suite's `upgrade` takes flags. Neither changes
+what a test expects.
+
+### 20.4 The review
+
+- **The release workflow** (part C), a reader of its own: two rounds. The first had 5 findings (1 high, 1 medium, 3 low), all corrected.
+  The second had none.
+- **The documents:** one round when this was written, with 8 findings (2 medium, 6 low), all in documents and corrected.
+
+### 20.5 What was run, and what was not
+
+Run: the drill, all 31 cases; the walk by hand from v0.7.0 with Compose; by hand, the chart of 1.0 installed by digest from a local
+registry on the newest Kubernetes; T-2713 on the oldest and the newest Kubernetes, with an image put together from the binary of the
+tree.
+
+Not run:
+
+- **The release workflow.** Only a candidate shows the permission to create the chart's package, the login of Helm and the provenance of
+  a chart.
+- **By hand:** the oldest Kubernetes; step D1 of the checklist (the image by digest, which does not exist yet); the refusal of
+  `migrate` of step E4; the lines for things that the installation of the walk did not have.
+- The images of the two Dockerfiles were not built or scanned on this machine; CI does both.
+- A run of every suite on the final tree and the CI of the pull request: not done when this was written.
+- **A gap of the drill:** no case verifies the audit chain of an organization after a restore.
+
+### 20.6 The open points
+
+All nine were built as the table under §15 decides. The maintainer has not reviewed these decisions. The words of O-1 and the three
+privacy limits of O-5 wait for an answer.
+
+### 20.7 Proposals for 1.1
+
+- A nightly scan of the older minor version that is still supported.
+- A comparison of the OpenAPI documents, member by member (O-6).
+- Move `X.Y` and `latest` after the images are verified (O-7).
+- A case of the drill that verifies the audit chain of an organization.

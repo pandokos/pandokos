@@ -1,6 +1,6 @@
 # 0112. What 1.0 keeps stable
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-27
 
 Amends [ADR 0075](0075-upgrade-policy-and-the-tested-upgrade.md) (points 1 and 3) and point 4 of
@@ -54,3 +54,4 @@ anybody seeing it. The project has one maintainer, so what is promised has a cos
 ## History
 
 - 2026-12-27: proposed, for release v1.0.0.
+- 2026-12-27: accepted at the close of sprint 10.3. The maintainer reviews it in the pull request.

@@ -87,3 +87,4 @@ to a directory and a dependency, so one file cannot hold a floor that must not m
 - 2026-12-02: the reference deployments move to PostgreSQL 19 for v0.4.0 (point 7), with the guide in the Compose
   guide; the Valkey of the replicas reference was already 9.
 - 2026-12-02: the cluster suite of sprint 8.2 ([ADR 0083](0083-the-helm-chart-and-the-supported-kubernetes-versions.md)) runs the latest majors of PostgreSQL and Valkey; its legs are unchanged.
+- 2026-12-27: point 4 amended by sprint 10.3 ([ADR 0112](0112-what-1-0-keeps-stable.md)): a major is not dropped while its own project supports it, and the minor before the one that drops it announces it.

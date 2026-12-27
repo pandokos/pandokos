@@ -14,6 +14,7 @@ change afterwards.
 | 5 — Limits and budgets | v0.2 | 2026-11-19 | [epic-05-limits-and-budgets](epic-05-limits-and-budgets/README.md) |
 | 6 — Observability, reports and lifecycle | v0.2 (6.1–6.3), v0.3 (6.4) | 2026-11-23 | [epic-06-observability-reports-lifecycle](epic-06-observability-reports-lifecycle/README.md) |
 | 8 — Scale-out and deployment | v0.4 | 2026-12-05 (record written 2026-12-23, after the release) | [epic-08-scale-out](epic-08-scale-out/README.md) |
+| 10 — Hardening | v1.0 | 2026-12-27 | [epic-10-hardening](epic-10-hardening/README.md) |
 | 12 — Operability | v0.3 | 2026-11-25 | [epic-12-operability](epic-12-operability/README.md) |
 | 13 — Organizations | v0.5 | 2026-12-18 | [epic-13-organizations](epic-13-organizations/README.md) |
 | 14 — Kernel boundary | v0.5 | 2026-12-11 | [epic-14-kernel-boundary](epic-14-kernel-boundary/README.md) |

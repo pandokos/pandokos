@@ -1,7 +1,7 @@
 ---
 id: EPIC-10
 title: Hardening
-status: in-progress
+status: done
 release: v1.0
 depends_on: [EPIC-8, EPIC-13, EPIC-15, EPIC-16]
 ---
@@ -32,13 +32,17 @@ them; **numbers are identifiers, and the sprints run in the order of this table*
 | 4 | [10.2 Security assessment](#102-security-assessment) | Reads the code that will be released | `sprint/hardening-s2` |
 | 5 | [10.3 Documentation and 1.0](#103-documentation-and-10) | Drill, upgrade test and documents on the candidate | `sprint/hardening-s3` |
 
-The work happens on the branch `epic/hardening`, with one branch and one pull request into it for each
-sprint; `main` is not touched until the maintainer says so. The decisions taken on the way are in
-[decisions.md](decisions.md).
+The work went by a branch and a pull request for each sprint into `main`: 10.4
+[#242](https://github.com/pandokos/pandokos/pull/242), 10.1 [#243](https://github.com/pandokos/pandokos/pull/243), 10.5
+[#249](https://github.com/pandokos/pandokos/pull/249), 10.2 [#260](https://github.com/pandokos/pandokos/pull/260), and 10.3 with the
+pull request that closes this epic. The decisions taken on the way are in [decisions.md](decisions.md), and the record of the epic is in
+[docs/history](../../../docs/history/epic-10-hardening/README.md).
 
 ## Sprints
 
 ### 10.1 Performance and resilience
+
+Status: done. Design: [10.1](10.1-performance-and-resilience/sprint.md).
 
 - Load-test harness with a mock provider that streams at realistic rates.
 - Measurement against the targets of GW-17: added latency, concurrent streams, memory. Profiling
@@ -89,6 +93,8 @@ Requirements: SEC-09 (with the limitation above); SEC-05 (reviewed again, the tw
 
 ### 10.3 Documentation and 1.0
 
+Status: done. Design: [10.3](10.3-documentation-and-1.0/sprint.md).
+
 - The restore drill and the upgrade test of sprint 12.3, repeated on the release candidate, with the data
   of `credential-broker` and `pseudonymization` (connections and their credentials, the token vault)
   restored and upgraded.
@@ -104,9 +110,14 @@ Requirements: SEC-09 (with the limitation above); SEC-05 (reviewed again, the tw
 - A second run of the release workflow of an older patch moves the tag `X.Y` back to that patch (F-69). It is left until after
   1.0. The maintainer decides here whether the limit is accepted.
 
+As built: F-69 is corrected. The chart is published by the release workflow, which only a release candidate can try.
+[What 1.x keeps stable](../../../docs/reference/stability.md) is in force with 1.0. The tags are still the maintainer's.
+
 Requirements: OPS-10 (tested, repeated), OPS-13 (in force).
 
 ### 10.4 Removal of what v0.5 deprecated
+
+Status: done. Design: [10.4](10.4-removal-of-v05-deprecations/sprint.md).
 
 The list of the [upgrade guide](../../../docs/operations/upgrade.md#deprecated-in-v05), whole:
 
@@ -139,7 +150,8 @@ Status: done. Design: [10.5](10.5-known-security-gaps/sprint.md).
 Requirements: SEC-05; GW-06 and BRK-05 reworded. IAM-17, the check of authentication strength and freshness, moves after 1.0
 (maintainer, 2026-12-26).
 
-Exit for the epic: the acceptance criteria of R8 in the requirements.
+Exit for the epic: the acceptance criteria of R8 in the requirements. The
+[release page](../../../docs/releases/v1.0.0.md#acceptance-of-r8) goes through them: criterion 3 is met in part.
 
 ## Open points carried from epic 8
 

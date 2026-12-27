@@ -1,6 +1,7 @@
 # Draft — the presentation of Pandokos in the README (target: v1.0.0)
 
-**Status: draft, to be reviewed by the maintainer before sprint 10.3.** It is an attachment of
+**Status: used in sprint 10.3.** The README of 1.0 was rewritten before that sprint, so it took from this draft only what was not there
+([10.3, section 9](10.3-documentation-and-1.0/sprint.md#9-readme-index-and-requirements)). The draft stays as it was written. It is an attachment of
 [epic 10](epic.md), sprint 10.3, and follows the accepted
 [kernel and modules proposal](../../proposals/kernel-and-modules-high-level-design.md) (section 3.1).
 
