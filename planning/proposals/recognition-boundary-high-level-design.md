@@ -8,8 +8,9 @@ date: 2026-12-27
 
 ## 0. How to read this document
 
-This is a draft, written with the maintainer in a design conversation on 2026-12-27. It is the third version: the maintainer reviewed
-the first two, and this one takes in both reviews.
+This is a draft, written with the maintainer in a design conversation on 2026-12-27. The maintainer reviewed it three times, and
+every part of it is now confirmed, except what sections 8 to 10 leave for later. It stays a draft until the recognizer is designed
+too, because that design can still move a detail of this one.
 
 It answers one question: **what does the `pseudonymization` module do alone**, with no recognizer and with no knowledge of a language or of
 a country? What the recognizer adds, and how a language or a country is configured, comes after and is only listed here
@@ -164,9 +165,11 @@ the spaces, the two shapes of the apostrophe. Everything beyond that needs to kn
 title, which is a particle, whether the surname comes first, whether "J." can stand for "John". That is knowledge of a language, so
 by B-1 it is work for the recognizer. Section 10 says which library is a candidate for it.
 
-One case stands between the two halves and is **open**: accents. In v0.7 "Nicolò" and "Nicolo" are two values, and in a chat the accent
-is left out very often. Comparing names without their accents is a rule on characters, the same in every language, so it could be in
-Pandokos; the price is that two different names which differ only by an accent become one.
+One case stands between the two halves: accents. **Decided:** names are compared without their accents, so that "Nicolo" finds
+"Nicolò". In v0.7 they are two values, and in a chat the accent is left out very often. It is a rule on characters, the same in every
+language, so it is in Pandokos. The price is accepted: two different names that differ only by an accent become one value. What is
+restored is the name as it was declared or first written, with its accents. The rule applies in the normalized comparison, not in
+the exact one.
 
 Two details for the design of the sprint, not decided here. In v0.7 a token `<PERSON_1>` without words restores nothing; with the first
 case of the table it restores the full name. And whether the call that declares people can already express the third case has to be
@@ -338,7 +341,7 @@ Without a recognizer the module finds names only among the declared values, so e
 Tokens written by v0.7 keep working: they are read and restored for the whole of 1.x, whatever their label and in both languages of the
 labels. Callers keep texts with tokens in their own archives, where nobody can rewrite them.
 
-**The language of the words inside the tokens. Proposed:** it stays as it is in v0.7. The first draft was unclear here, so the whole
+**The language of the words inside the tokens. Decided:** it stays as it is in v0.7. The first draft was unclear here, so the whole
 matter is explained.
 
 A token is made of a word and a number: `<PHONE_1>`. v0.7 lets a policy choose in which language that word is written, with the member
@@ -421,7 +424,7 @@ the order of the parts in each country. The library of reference is `libpostal` 
 for Go and Python). It does what is asked, at a price: its data are about 2 GB on disk, and a server built on it is documented at about
 4 GB of memory, against the 600 MB of today's recognizer. Part of it is a statistical model trained on public maps, so it is not a
 set of certain rules as the numbering plans are. It is therefore not for Pandokos, and it is too large for the default recognizer; it
-stays a candidate for a larger, optional variant, when somebody needs it. **Proposed:** nothing more than today for addresses in this
+stays a candidate for a larger, optional variant, when somebody needs it. **Decided:** nothing more than today for addresses in this
 work.
 
 Without a recognizer, then, these are **not found**: a name or an address that nobody declared; a tax code or a VAT number that
@@ -480,18 +483,14 @@ writings can be the name of one person ("John A. Smith" and "J. Smith").
 It is knowledge of languages, in Python: by B-1 and by its language it can only be in the recognizer, as the maintainer supposed. There
 it is a candidate for three of the things this document moves out of Pandokos: saying which word of a found name is the first name and
 which the surname (section 5); dividing a name that the application declared as one text; and recognising a name written in another
-order or with initials. It has to be measured against the rule of v0.7 on the same invented names before it is chosen, and its licence
+order or with initials. **Decided:** it is evaluated inside the recognizer. It has to be measured against the rule of v0.7 on the same invented names before it is chosen, and its licence
 has to be checked for an image that we distribute.
 
 ## 11. What is left to confirm
 
-Confirmed in the second review, and now marked as decided in their sections: the finer behaviour for ordinary words as a choice of the
-tenant (4.3); national phones found in a text when there is a country, only where the policy lists `phone` (4.4); typing errors (4.5);
-a policy always lists its kinds (6).
+Nothing in sections 1 to 7. The maintainer confirmed the last four points on 2026-12-27: the language of the words inside the tokens
+stays (5); names are compared without their accents (4.2); nothing more than today for addresses (7); `nameparser` is evaluated inside
+the recognizer (10).
 
-| # | Section | Question |
-|---|---|---|
-| 1 | 5 | The language of the words inside the tokens (`labels`) stays as it is in v0.7 |
-| 2 | 4.2 | Names are compared without their accents ("Nicolo" finds "Nicolò"), or accents keep counting as in v0.7 |
-| 3 | 7 | Nothing more than today for addresses; `libpostal` stays a candidate for a larger variant of the recognizer |
-| 4 | 10 | `nameparser` is evaluated inside the recognizer, measured against the rule of v0.7 |
+Still to settle, and marked so where they stand: the values stored by v0.7 (section 8), the two lists of section 9, and the whole of
+section 10.
