@@ -570,6 +570,39 @@ func TestReadOfOneMoment(t *testing.T) {
 	}
 }
 
+// A scope that changes at every try of a read is written without what a read gives: the plan is computed under the
+// lock, on what the scope holds, and a plan with nothing new writes nothing.
+func TestWriteWithoutARead(t *testing.T) {
+	t.Parallel()
+	b := newBed(t)
+	s := b.store()
+	tid := b.tenant("unread")
+	w := word()
+	out := b.protect(s, tid, "contact-1", w)
+	s.afterRows = func() { b.exec(`UPDATE pandokos.pseudonymization_scope SET version = version + 1`) }
+	if _, _, err := s.Read(b.ctx, tid, "contact-1"); !errors.Is(err, ErrBusy) {
+		t.Fatalf("the read of a scope that keeps changing: %v", err)
+	}
+	for _, c := range []struct {
+		text string
+		made int
+	}{{w, 0}, {w + sep + word(), 1}} {
+		view := decode(t, c.text)
+		var repl [][]jsontext.Replacement
+		p, meta, err := s.Write(b.ctx, tid, "contact-1", Meta{}, true, func(state *scope.State, _ Meta) (p scope.Plan, err error) {
+			repl, p, _, err = state.Protect([]scope.Text{{View: view}}, [][]scope.Found{findings(view)})
+			return p, err
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := view.Rewrite(repl[0])
+		if err != nil || !strings.HasPrefix(got, out) || len(p.Entries) != c.made || meta.ID == "" {
+			t.Errorf("%d new values: %d made, the token of the scope kept: %t, %v", c.made, len(p.Entries), strings.HasPrefix(got, out), err)
+		}
+	}
+}
+
 // An entry deleted between the read and the touch: a protect with nothing new is told, a restore starts again.
 func TestDeletedBeforeTheTouch(t *testing.T) {
 	t.Parallel()

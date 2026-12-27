@@ -262,16 +262,10 @@ func (x *call) apply(ctx context.Context) (string, error) {
 	}
 }
 
-// write reads the scope of a name, computes the call on it and writes what it adds.
+// write reads the scope of a name, computes the call on it and writes what it adds. A scope that others changed at
+// every try of the read is computed under its lock alone, where the call waits for its turn.
 func (x *call) write(ctx context.Context, name string) (string, error) {
 	store, t := x.g.store, x.c.Tenant
-	state, meta, err := store.Read(ctx, t, name)
-	if err != nil {
-		return "", err
-	}
-	if err := meta.Retired(); err != nil {
-		return "", err
-	}
 	limited := func(state *scope.State, meta psstore.Meta) (scope.Plan, error) {
 		if err := meta.Retired(); err != nil {
 			return scope.Plan{}, err
@@ -287,15 +281,23 @@ func (x *call) write(ctx context.Context, name string) (string, error) {
 		}
 		return x.out.plan, nil
 	}
-	p, err := limited(state, meta)
-	if err != nil {
+	state, meta, err := store.Read(ctx, t, name)
+	switch {
+	case errors.Is(err, psstore.ErrBusy):
+		meta = psstore.Meta{}
+	case err != nil:
 		return "", err
-	}
-	if !p.Changes() {
-		if len(p.Used) == 0 {
-			return meta.ID, nil
+	default:
+		p, err := limited(state, meta)
+		if err != nil {
+			return "", err
 		}
-		return meta.ID, store.TouchUsed(ctx, t, meta, p.Used)
+		if !p.Changes() {
+			if len(p.Used) == 0 {
+				return meta.ID, nil
+			}
+			return meta.ID, store.TouchUsed(ctx, t, meta, p.Used)
+		}
 	}
 	// Protecting writes no audit row.
 	_, written, err := store.Write(ctx, t, name, meta, true, limited, nil)
