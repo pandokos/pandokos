@@ -43,7 +43,7 @@ func (d *Database) SeedOrganizationIssuer(tb testing.TB, org organization.ID) Or
 func (d *Database) SeedTenantIdentityMapping(tb testing.TB, org organization.ID, issuerID string, tid tenant.ID, serviceAccountID, subject string) string {
 	tb.Helper()
 	return d.seedScalar(tb, "seed tenant identity mapping", `INSERT INTO pandokos.identity_mapping (organization_id, issuer_id, subject, tenant_id, service_account_id)
-		VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::uuid) RETURNING id::text`, org.String(), issuerID, subject, tid.String(), serviceAccountID)
+		SELECT $1::uuid, $2::uuid, $3, $4::uuid, $5::uuid FROM set_config('app.tenant_id', $4::text, true) RETURNING id::text`, org.String(), issuerID, subject, tid.String(), serviceAccountID)
 }
 
 // SeedOrganizationIdentityMapping maps the subject of the organization issuer onto a service account of the
@@ -51,7 +51,8 @@ func (d *Database) SeedTenantIdentityMapping(tb testing.TB, org organization.ID,
 func (d *Database) SeedOrganizationIdentityMapping(tb testing.TB, org organization.ID, issuerID, organizationServiceAccountID, subject string) string {
 	tb.Helper()
 	return d.seedScalar(tb, "seed organization identity mapping", `INSERT INTO pandokos.identity_mapping (organization_id, issuer_id, subject, organization_service_account_id)
-		VALUES ($1::uuid, $2::uuid, $3, $4::uuid) RETURNING id::text`, org.String(), issuerID, subject, organizationServiceAccountID)
+		SELECT $1::uuid, $2::uuid, $3, $4::uuid FROM set_config('app.scope', 'organization', true) s, set_config('app.organization_id', $1::text, true) o
+		RETURNING id::text`, org.String(), issuerID, subject, organizationServiceAccountID)
 }
 
 // SeedPlatformServiceAccount inserts an active service account of the platform with the roles (platform-admin when

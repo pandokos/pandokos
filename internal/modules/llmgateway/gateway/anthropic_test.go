@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -701,7 +703,7 @@ func TestAnthropicUsageRecord(t *testing.T) {
 		if r.InputSource != usage.SourceProvider || r.OutputSource != usage.SourceEstimated {
 			t.Fatalf("sources %q %q", r.InputSource, r.OutputSource)
 		}
-		wantOut := countDeltas(got)
+		wantOut := streamedMessage(got)
 		if r.Usage.InputTokens != 12 || r.Usage.OutputTokens != 0 || r.Estimated.InputTokens != 0 || r.Estimated.OutputTokens != wantOut {
 			t.Errorf("usage %+v estimated %+v, want provider input 12 and estimated output %d", r.Usage, r.Estimated, wantOut)
 		}
@@ -711,7 +713,7 @@ func TestAnthropicUsageRecord(t *testing.T) {
 		sameCost(t, r.Cost, costAt(t, h, fakeprovider.ModelCutAfterStart, family.Usage{InputTokens: 12, OutputTokens: wantOut}))
 	})
 
-	t.Run("a stream cancelled after two deltas: the estimate counts the deltas delivered", func(t *testing.T) {
+	t.Run("a stream cancelled after two deltas: the estimate counts the text delivered", func(t *testing.T) {
 		h := newFamilies(t, nil)
 		h.up.GateEachEvent()
 		t.Cleanup(h.up.Release)
@@ -735,10 +737,10 @@ func TestAnthropicUsageRecord(t *testing.T) {
 			t.Fatal("the provider did not see the cancellation")
 		}
 		r := h.settle(t, 1)[0]
-		if r.Outcome != usage.OutcomeCancelled || r.InputSource != usage.SourceProvider || r.OutputSource != usage.SourceEstimated || r.Usage.InputTokens != 12 || r.Estimated.OutputTokens != 2 {
+		if r.Outcome != usage.OutcomeCancelled || r.InputSource != usage.SourceProvider || r.OutputSource != usage.SourceEstimated || r.Usage.InputTokens != 12 || r.Estimated.OutputTokens != 7 {
 			t.Errorf("record %q %q %q usage %+v estimated %+v", r.Outcome, r.InputSource, r.OutputSource, r.Usage, r.Estimated)
 		}
-		sameCost(t, r.Cost, costAt(t, h, "fake-basic", family.Usage{InputTokens: 12, OutputTokens: 2}))
+		sameCost(t, r.Cost, costAt(t, h, "fake-basic", family.Usage{InputTokens: 12, OutputTokens: 7})) // 27 bytes of text
 	})
 
 	t.Run("an error event in a 200 stream keeps what was reported before it", func(t *testing.T) {
@@ -748,7 +750,7 @@ func TestAnthropicUsageRecord(t *testing.T) {
 			t.Fatalf("the stream: %v", err)
 		}
 		r := h.oneRecord(t)
-		if r.Outcome != usage.OutcomeOK || r.InputSource != usage.SourceProvider || r.OutputSource != usage.SourceEstimated || r.Usage.InputTokens != 12 || r.Estimated.OutputTokens != 2 {
+		if r.Outcome != usage.OutcomeOK || r.InputSource != usage.SourceProvider || r.OutputSource != usage.SourceEstimated || r.Usage.InputTokens != 12 || r.Estimated.OutputTokens != 7 {
 			t.Errorf("record %q %q %q usage %+v estimated %+v", r.Outcome, r.InputSource, r.OutputSource, r.Usage, r.Estimated)
 		}
 	})
@@ -764,7 +766,7 @@ func TestAnthropicUsageRecord(t *testing.T) {
 			wantIn := (*r.RequestBytes + 3) / 4
 			wantOut := (*r.ResponseBytes + 3) / 4
 			if stream {
-				wantOut = countDeltas(got)
+				wantOut = streamedMessage(got)
 			}
 			if r.Estimated.InputTokens != wantIn || r.Estimated.OutputTokens != wantOut {
 				t.Errorf("stream %v: estimate %+v, want %d/%d", stream, r.Estimated, wantIn, wantOut)
@@ -809,15 +811,26 @@ func TestAnthropicUsageRecord(t *testing.T) {
 	})
 }
 
-// countDeltas counts the complete content_block_delta events of a Messages stream.
-func countDeltas(stream []byte) int64 {
-	var n int64
+// messagesText is one string that a content_block_delta event of the fake provider carries.
+var messagesText = regexp.MustCompile(`"(?:text|thinking|partial_json)":("(?:[^"\\]|\\.)*")`)
+
+// streamedMessage is the estimate of the output of a Messages stream: the larger of the complete content_block_delta
+// events and a quarter of the bytes of their text, rounded up.
+func streamedMessage(stream []byte) int64 {
+	var n, text int64
 	for _, ev := range splitEvents(stream) {
-		if complete(ev) && bytes.Contains(ev, []byte(`"type":"content_block_delta"`)) {
-			n++
+		if !complete(ev) || !bytes.Contains(ev, []byte(`"type":"content_block_delta"`)) {
+			continue
+		}
+		n++
+		for _, m := range messagesText.FindAllSubmatch(ev, -1) {
+			var s string
+			if json.Unmarshal(m[1], &s) == nil {
+				text += int64(len(s))
+			}
 		}
 	}
-	return n
+	return max(n, (text+3)/4)
 }
 
 // TestAnthropicNoBuffering is T-534: with the gate, event n+1 is not sent by the provider until

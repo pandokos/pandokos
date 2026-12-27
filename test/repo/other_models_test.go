@@ -43,7 +43,10 @@ func TestMembersThatNameAnotherModel(t *testing.T) {
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
 	names := slices.Concat(anthropic.OtherModelMembers, openai.OtherModelMembers,
-		[]string{anthropic.ToolModel, anthropic.InlineToolModel, openai.ToolModel, openai.ToolSettingModel, openai.ToolSettingsModels})
+		[]string{anthropic.ToolModel, anthropic.InlineToolModel}, openai.ToolPlaces)
+	for _, member := range openai.ToolModels {
+		names = append(names, "tools[]."+member)
+	}
 	for _, name := range names {
 		if !strings.Contains(section, "`"+name+"`") {
 			t.Errorf("the section %q does not name `%s`", title, name)

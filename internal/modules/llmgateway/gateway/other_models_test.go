@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family/openai"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/test/fixtures"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -132,6 +134,82 @@ func TestOtherModelMemberIsRefused(t *testing.T) {
 			testutil.AssertNoCanary(t, "the logs", h.logs.String())
 			testutil.AssertAbsent(t, "the response", got.dump(), otherModel)
 			testutil.AssertAbsent(t, "the logs", h.logs.String(), otherModel)
+		})
+	}
+}
+
+// openaiToolPlaces are the places of the other family, written here and not read from the product: a place that leaves its
+// list is noticed.
+var openaiToolPlaces = []string{
+	"tools[]",
+	"tool_choice.tools[]",
+	"tool_choice.allowed_tools.tools[]",
+	"input[].tools[]",
+	"input[].tools.add[].definition",
+	"input[].tools.replace[].definition",
+}
+
+// anthropicToolPlaces are the places where the request types of the provider let a tool be defined, and the value of
+// Anthropic-Beta that each needs. The check of that family goes into every block, so it holds no list of its own.
+var anthropicToolPlaces = []struct{ place, beta, named string }{
+	{"tools[]", "", "tools[].model"},
+	{"messages[].content[].tool.definition", inlineBeta, "messages[].content[].tool.definition.model"},
+	{"messages[].content[].tool_changes[].tool.definition", inlineBeta, "messages[].content[].tool.definition.model"},
+	{"messages[].content[].tool_changes[].tool.definition", "compact-2026-09-04", "messages[].content[].tool.definition.model"},
+}
+
+// toolAt is a request body with the tool at the place.
+func toolAt(place, tool string) string {
+	names := strings.Split(place, ".")
+	for i := len(names) - 1; i >= 0; i-- {
+		name, list := strings.CutSuffix(names[i], "[]")
+		if list {
+			tool = `[` + tool + `]`
+		}
+		tool = `"` + name + `":` + tool
+		if i > 0 {
+			tool = `{` + tool + `}`
+		}
+	}
+	return `{"model":"fake-basic","max_tokens":16,` + tool + `}`
+}
+
+// TestToolPlaces: at every place where a tool may be defined or listed, one that names another model is refused and
+// one that names none is forwarded as it came.
+func TestToolPlaces(t *testing.T) {
+	t.Parallel()
+	if got, want := slices.Sorted(slices.Values(openai.ToolPlaces)), slices.Sorted(slices.Values(openaiToolPlaces)); !slices.Equal(got, want) {
+		t.Errorf("the product looks for a tool at %v, want %v", got, want)
+	}
+	type call struct{ path, place, beta, named string }
+	var calls []call
+	for _, place := range openaiToolPlaces {
+		calls = append(calls, call{openaiResponsesRoute, place, "", place + ".model"})
+		if !strings.HasPrefix(place, "input") {
+			calls = append(calls, call{openaiChatRoute, place, "", place + ".model"})
+		}
+	}
+	for _, p := range anthropicToolPlaces {
+		calls = append(calls, call{anthropicRoute, p.place, p.beta, p.named}, call{countRoute, p.place, p.beta, p.named})
+	}
+	for _, c := range calls {
+		t.Run(c.path+" "+c.place+" "+c.beta, func(t *testing.T) {
+			header := familyHeader(c.path)
+			if c.beta != "" {
+				header = familyHeader(c.path, c.beta)
+			}
+			h := newFamilies(t, nil)
+			got := h.send(t, http.MethodPost, c.path, []byte(toolAt(c.place, `{"type":"some_tool","name":"t","model":"`+otherModel+`"}`)), header)
+			if got.status != 400 || !strings.Contains(string(got.body), " The member is "+c.named+".") || len(h.up.Requests()) != 0 {
+				t.Errorf("status %d, %d requests upstream: %s", got.status, len(h.up.Requests()), got.body)
+			}
+
+			h = newFamilies(t, nil)
+			body := toolAt(c.place, `{"type":"some_tool","name":"t"}`)
+			got = h.send(t, http.MethodPost, c.path, []byte(body), header)
+			if reqs := h.up.Requests(); got.status != 200 || len(reqs) != 1 || string(reqs[0].Body) != body {
+				t.Errorf("status %d, %d requests upstream: %s", got.status, len(reqs), got.body)
+			}
 		})
 	}
 }

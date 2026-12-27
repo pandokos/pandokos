@@ -281,6 +281,7 @@ func TestRetentionEndToEnd(t *testing.T) {
 	}
 	partition := d.OldPartition(t, month(6))
 	d.SeedUsage(t, tid, dbtest.UsageRow{StartedAt: month(6), Cost: "1", Currency: "EUR"}, dbtest.UsageRow{StartedAt: month(10), Cost: "2", Currency: "EUR"}, dbtest.UsageRow{StartedAt: now})
+	d.AgeAuditLogs(t, month(6))
 	for _, back := range []int{5, 3} {
 		d.SealedRow(t, tid, month(back), "old.row")
 		d.SealedPlatformRow(t, month(back), "old.row")
@@ -337,7 +338,7 @@ func TestRetentionDefaultEndToEnd(t *testing.T) {
 	testutil.Eventually(t, 20*time.Second, "the line about the default", func() bool { return len(completeLines(p.stdout, "retention default in force")) > 0 })
 	const hint = "not set: retention.audit_months, retention.usage_months; older rows are removed for good; set a key to 0 to keep everything"
 	lines := completeLines(p.stdout, "retention default in force")
-	if len(lines) != 1 || lines[0]["level"] != "info" && lines[0]["level"] != "INFO" || lines[0]["hint"] != hint ||
+	if len(lines) != 1 || lines[0]["level"] != "warn" && lines[0]["level"] != "WARN" || lines[0]["hint"] != hint ||
 		lines[0]["usage_months"] != float64(24) || lines[0]["audit_months"] != float64(24) {
 		t.Errorf("the line about the default: %v", lines)
 	}

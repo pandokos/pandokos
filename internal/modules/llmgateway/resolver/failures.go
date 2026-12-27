@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"sync"
@@ -14,8 +15,6 @@ import (
 )
 
 const (
-	bucketCapacity = 60
-	bucketRate     = 1.0 // tokens per second
 	suppressWindow = 10 * time.Minute
 	maxSeen        = 4096
 	recordTimeout  = 2 * time.Second
@@ -23,16 +22,17 @@ const (
 
 // FailureAuditor implements gateway.FailureRecorder: it writes authentication failures of the inference listener to
 // the audit log of the tenant of the key or of the identity, and those of a token whose identity is no tenant's to the
-// log of the issuer's organization or of the platform, at a bounded rate.
+// log of the issuer's organization or of the platform, at a bounded rate in which each tenant, and each organization for
+// the tokens of its issuers, has a share.
 type FailureAuditor struct {
 	db  *store.DB
 	log *slog.Logger
 	now func() time.Time
 
-	mu     sync.Mutex
-	tokens float64
-	last   time.Time
-	seen   map[string]time.Time
+	limiter *audit.FailureLimiter
+
+	mu   sync.Mutex
+	seen map[string]time.Time
 }
 
 // NewFailureAuditor returns a recorder that writes through db.
@@ -40,30 +40,22 @@ func NewFailureAuditor(db *store.DB, log *slog.Logger, now func() time.Time) *Fa
 	if now == nil {
 		now = time.Now
 	}
-	return &FailureAuditor{db: db, log: log, now: now, tokens: bucketCapacity, last: now(), seen: map[string]time.Time{}}
+	return &FailureAuditor{db: db, log: log, now: now, limiter: audit.NewFailureLimiter(now), seen: map[string]time.Time{}}
 }
 
-// allow takes the suppression and the bucket decisions, and reserves the key: a concurrent
-// identical failure is suppressed while the record is being written. It consumes a token only
-// when the failure is not suppressed.
-func (a *FailureAuditor) allow(key string) bool {
+// allow takes the suppression and the rate decisions, and reserves the key: a concurrent
+// identical failure is suppressed while the record is being written. It takes a place of whose
+// share only when the failure is not suppressed.
+func (a *FailureAuditor) allow(key, whose string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	t := a.now()
 	if at, ok := a.seen[key]; ok && t.Sub(at) < suppressWindow {
 		return false
 	}
-	if d := t.Sub(a.last).Seconds(); d > 0 {
-		a.tokens += d * bucketRate
-		if a.tokens > bucketCapacity {
-			a.tokens = bucketCapacity
-		}
-		a.last = t
-	}
-	if a.tokens < 1 {
+	if !a.limiter.Allow(whose) {
 		return false
 	}
-	a.tokens--
 	if len(a.seen) >= maxSeen {
 		clear(a.seen)
 	}
@@ -80,7 +72,7 @@ func (a *FailureAuditor) release(key string) {
 }
 
 // Record reports whether a record was written. It writes only a failure that names a tenant or the registration of
-// a token, not repeated for the same key and reason in the last ten minutes, within the rate of the bucket; the write
+// a token, not repeated for the same key and reason in the last ten minutes, within the rate and the share; the write
 // does not depend on the context of the request.
 func (a *FailureAuditor) Record(ctx context.Context, f gateway.AuthFailure) bool {
 	tid, err := tenant.ParseID(f.TenantID)
@@ -91,7 +83,7 @@ func (a *FailureAuditor) Record(ctx context.Context, f gateway.AuthFailure) bool
 	if f.IssuerID != "" {
 		key = "token\x00" + f.IssuerID + "\x00" + f.Subject + "\x00" + f.Reason
 	}
-	if !a.allow(key) {
+	if !a.allow(key, cmp.Or(f.OrganizationID, f.TenantID, f.IssuerID)) {
 		return false
 	}
 	// The record is no read that admits the call: it waits for no place among the calls that read the database.

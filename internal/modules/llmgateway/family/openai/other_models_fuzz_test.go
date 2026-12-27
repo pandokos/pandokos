@@ -38,7 +38,14 @@ func setAt(v []byte, path string) []json.RawMessage {
 	name, list := strings.CutSuffix(name, "[]")
 	found := set(v, name)
 	if !nested {
-		return found
+		if !list {
+			return found
+		}
+		var out []json.RawMessage
+		for _, inner := range found {
+			out = append(out, entries(inner)...)
+		}
+		return out
 	}
 	var out []json.RawMessage
 	for _, inner := range found {
@@ -62,20 +69,16 @@ func checkOtherModels(t *testing.T, operation string, in []byte) {
 			t.Fatalf("accepted with %q: %s", path, in)
 		}
 	}
-	places := []string{"tools"}
-	if operation == OperationResponses {
-		places = append(places, "input[].tools")
-	}
-	for _, path := range places {
-		for _, tools := range setAt(in, path) {
-			checkTools(t, tools)
+	for _, place := range ToolPlaces {
+		if operation == OperationResponses || !strings.HasPrefix(place, "input") {
+			checkTools(t, setAt(in, place))
 		}
 	}
 }
 
-func checkTools(t *testing.T, tools []byte) {
+func checkTools(t *testing.T, tools []json.RawMessage) {
 	t.Helper()
-	for _, tool := range entries(tools) {
+	for _, tool := range tools {
 		ran, images := false, true
 		for _, v := range set(tool, "type") {
 			var name string
@@ -95,10 +98,8 @@ func checkTools(t *testing.T, tools []byte) {
 				}
 			}
 		}
-		for _, path := range []string{"tools", "parameters.tools"} {
-			for _, inner := range setAt(tool, path) {
-				checkTools(t, inner)
-			}
+		for _, path := range []string{"tools[]", "parameters.tools[]"} {
+			checkTools(t, setAt(tool, path))
 		}
 	}
 }

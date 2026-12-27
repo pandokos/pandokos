@@ -244,7 +244,11 @@ WHERE n.nspname = 'pandokos' AND a.attname = 'tenant_id' AND NOT a.attisdropped
 ```
 
 After a completed deletion only `usage_record`, `audit_event`, `audit_chain`, `tenant_deletion` and
-`tenant_closed` may show rows (the ledger and the log are kept; the `tenant` row has `id`, not `tenant_id`).
+`tenant_closed` may show rows (the ledger and the log are kept; the `tenant` row has `id`, not `tenant_id`), and three
+tables that are not the tenant's: `organization_outbox_event`, the events of its organization about the tenant, until
+the [retention of events](events.md#6-retention-and-the-bound-of-evt-03) removes them; `platform_outbox_event`, the events of the
+platform about it, which are kept; and `organization_tenant`, the link of the `tenant` row to its organization, for as long as
+that row is kept. The database refuses to delete the rows of these three by hand.
 Anything else is a row left behind by a transaction that was open across the closing: it holds no secret
 (no data key can be created for a closed tenant) and can be deleted by the database administrator.
 **Do not hold a transaction open against a tenant for longer than the bounds of the product allow**; the

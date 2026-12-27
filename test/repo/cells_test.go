@@ -243,6 +243,23 @@ func TestBridgeReference(t *testing.T) {
 			t.Errorf("%s holds what looks like a secret: %q", f, m)
 		}
 	}
+	// The two frontends reach the inference entry point of a cell: the guide and the three files say that administration
+	// has an entry of its own, on port 8081 of the cell.
+	for _, f := range []string{cellsGuide, bridgeDir + "/haproxy.cfg", bridgeDir + "/hosts.map", bridgeDir + "/README.md"} {
+		text := strings.Join(strings.Fields(strings.ReplaceAll(read(t, f), "\n#", "\n")), " ")
+		if !strings.Contains(text, "carry inference only") || !strings.Contains(text, "8081") {
+			t.Errorf("%s does not say that the frontends of the reference carry inference only and that administration enters a cell at 8081", f)
+		}
+	}
+	// Behind the edge there are two proxies: a cell believes both, or each person has the address of the edge.
+	for f, want := range map[string]string{
+		cellsGuide:                         "`listeners.admin.trusted_proxies` names the network of the cell's load balancer **and** the address of the edge",
+		"docs/operations/load-balancer.md": "with more than one proxy in a row, name every proxy in the chain",
+	} {
+		if !strings.Contains(strings.Join(strings.Fields(read(t, f)), " "), want) {
+			t.Errorf("%s does not say %q", f, want)
+		}
+	}
 	entries, err := os.ReadDir(filepath.Join(root(t), bridgeDir))
 	if err != nil {
 		t.Fatalf("%s: %v", bridgeDir, err)

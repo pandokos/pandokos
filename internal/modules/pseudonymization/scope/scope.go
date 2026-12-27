@@ -238,12 +238,17 @@ type Key struct {
 
 // Selector says what to erase: People, Values, Tokens or All. Keys are what Keys gave in the scopes of the group:
 // they are erased as values, but with People what an active person of this scope has is spared.
+//
+// Holding finds the known values that a text holds, as the text writes them. With it, the entries of token-shaped input that hold an erased value go
+// too; without it, as for an erasure by age, which knows no value, they stay.
 type Selector struct {
 	People []string
 	Values []Value
 	Tokens []string
 	Keys   []Key
 	All    bool
+
+	Holding func(Known) func(text string) []string
 }
 
 // EraseReport is what erasing reports. Unmatched are the positions, in People, Values or Tokens, of what matched

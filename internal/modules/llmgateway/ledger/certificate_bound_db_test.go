@@ -39,7 +39,7 @@ func TestCertificateBoundColumn(t *testing.T) {
 		}
 		go w.Run(context.Background())
 		for _, r := range recs {
-			if !w.Admit() {
+			if w.Admit(r.TenantID) != nil {
 				t.Fatal("Admit refused")
 			}
 			w.Record(r)

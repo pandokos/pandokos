@@ -284,6 +284,9 @@ func validatePlatformIssuers(_ *Document, v any) error {
 		if err := checkBinding("platform issuer", i.Name, i.RequireCertificateBinding, i.ClientCertificateAuthorities); err != nil {
 			return err
 		}
+		if err := checkAlgorithms("platform issuer "+i.Name, i.Algorithms); err != nil {
+			return err
+		}
 		if i.TenantClaim != "" {
 			return Invalidf("platform issuer %s: tenant_claim was removed in v1.0.0: a platform issuer authenticates service accounts of the platform; "+
 				"an organization registers the issuers of its tenants (token_issuers of a document of kind organization)", i.Name)
@@ -566,7 +569,7 @@ func planServiceAccounts(p *Planner, st *State, v any) error {
 			body.ValidUntil = adminapi.Value(ParseInstant(a.ValidUntil))
 			changed = append(changed, "valid_until")
 		}
-		if len(a.Roles) > 0 && !SameSet(a.Roles, cur.Roles) {
+		if a.Roles != nil && !SameSet(a.Roles, cur.Roles) {
 			body.Roles = adminapi.Some(a.Roles)
 			changed = append(changed, "roles")
 		}
@@ -1038,10 +1041,17 @@ func planEventWebhook(p *Planner, st *State, v any) error {
 // ---- sign-in provider (organization document)
 
 func validateSigninProvider(_ *Document, v any) error {
-	if d := v.(*SigninProvider); d != nil && (d.Issuer == "" || d.ClientID == "") {
+	d := v.(*SigninProvider)
+	if d == nil {
+		return nil
+	}
+	if d.Issuer == "" || d.ClientID == "" {
 		return Invalidf("the sign-in provider needs an issuer and a client_id")
 	}
-	return nil
+	if d.Scopes != nil && len(d.Scopes) == 0 {
+		return Invalidf("the sign-in provider: scopes must name at least one scope: openid is always one")
+	}
+	return checkAlgorithms("the sign-in provider", d.Algorithms)
 }
 
 func readSigninProvider(ctx context.Context, c *adminapi.Client, st *State) error {

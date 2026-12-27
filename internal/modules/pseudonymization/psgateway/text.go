@@ -27,13 +27,18 @@ const (
 	// maxTold bounds the distinct tokens left, near misses included, that are told apart. The model can write any
 	// number of them, so past this one a new one is counted each time it is written and nothing of it is kept.
 	maxTold = 256
+	// maxRestored bounds the distinct tokens restored that are told apart. The model can write any number of them, with
+	// persons of its own or other words together, so past this one a new one is counted each time it is written and only
+	// its words are kept, which the call issued.
+	maxRestored = 10_000
 )
 
 // errTooMuchHeld is the refusal to hold more of a document. It holds no text.
 var errTooMuchHeld = errors.New("psgateway: the documents of the call are too large to hold")
 
-// Report counts what one call protected and restored. A token counts once, however often the answer says it; one
-// that is left does so only among the first maxTold distinct ones. It holds tokens and never a value.
+// Report counts what one call protected and restored. A token counts once, however often the answer says it: one that is
+// restored among the first maxRestored distinct ones, one that is left among the first maxTold. It holds tokens and never
+// a value.
 type Report struct {
 	ValuesProtected     int
 	Restored            int      // tokens in brackets
@@ -49,8 +54,9 @@ type Session struct {
 	issued map[scope.Ref]scope.Shown
 	labels map[string]bool // those of the issued values of no reserved kind
 	held   int             // bytes of documents held by all texts
-	seen   map[string]bool // the tokens counted, by what they name
-	told   int             // the near misses among them
+	seen   map[string]bool // the tokens counted, by what they name, and the words of those restored past maxRestored
+	left   int             // the distinct tokens left among them
+	back   int             // the distinct tokens restored among them
 	report Report
 
 	state   string
@@ -189,21 +195,27 @@ func (s *Session) count(found token.Token, written string, o outcome) {
 	if s.seen[string(key)] {
 		return
 	}
-	switch {
-	case !left:
+	told, most := &s.back, maxRestored
+	if left {
+		told, most = &s.left, maxTold
+	}
+	kept := *told < most
+	if kept {
+		*told++
 		s.seen[string(key)] = true
-	case s.told < maxTold:
-		s.seen[string(key)] = true
-		s.told++
 	}
 	switch o {
-	case restored:
-		s.report.Restored++
-		s.written = append(s.written, found.String())
-		return
-	case bare:
-		s.report.Bare++
-		s.written = append(s.written, found.String())
+	case restored, bare:
+		if o == bare {
+			s.report.Bare++
+		} else {
+			s.report.Restored++
+		}
+		if kept {
+			s.written = append(s.written, found.String())
+		} else {
+			s.writeWords(found.Words)
+		}
 		return
 	case unknown, altered:
 		s.report.Unknown++
@@ -212,6 +224,16 @@ func (s *Session) count(found token.Token, written string, o outcome) {
 	}
 	if len(s.report.NotRestored) < maxListed {
 		s.report.NotRestored = append(s.report.NotRestored, strings.Clone(written)) // not to keep the text
+	}
+}
+
+// writeWords gives the audit each word of a restored token as a token of its own, once.
+func (s *Session) writeWords(words []token.Word) {
+	for _, w := range words {
+		if key := fmt.Sprint("word ", scope.RefOf(w)); !s.seen[key] {
+			s.seen[key] = true
+			s.written = append(s.written, token.Token{Words: []token.Word{w}}.String())
+		}
 	}
 }
 

@@ -349,7 +349,7 @@ hold a name, which is a built-in role or a custom role of the tenant. A tenant d
 tenant permissions of the catalogue ([roles guide](../operations/roles.md#2-custom-roles)); they are not
 possible for the platform. The attribute *in tenant* marks a platform permission whose operations read or
 change one tenant; *support* marks a tenant permission that a support action can carry, a closed list of
-eleven that includes no permission that reads usage, prices, limits or secrets.
+twelve that includes no permission that reads usage, prices, limits or secrets.
 
 
 ## Decision

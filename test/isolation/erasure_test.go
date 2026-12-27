@@ -762,6 +762,7 @@ func TestErasureResealsAuditChain(t *testing.T) {
 	now := time.Now().UTC()
 
 	// A chain whose anchor has moved: an old row, then retention.
+	d.AgeAuditLogs(t, now.AddDate(0, -41, 0))
 	d.SealedRow(t, tid, now.AddDate(0, -40, 0), "old.first")
 	if err := inSession(t, worker, tenantSession(tid), func(c context.Context, tx pgx.Tx) error {
 		var u, r, a int64

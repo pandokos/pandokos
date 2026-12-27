@@ -5,9 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -445,8 +442,6 @@ func TestCheck(t *testing.T) {
 	})
 }
 
-var rePsqlVar = regexp.MustCompile(`(^|[^:]):('?)[A-Za-z_][A-Za-z0-9_]*('?)`)
-
 // TestLostKeyRecovery is T-329.
 func TestLostKeyRecovery(t *testing.T) {
 	t.Parallel()
@@ -631,35 +626,9 @@ func TestLostKeyRecovery(t *testing.T) {
 			t.Fatalf("the seeded rows of the credential broker: %v, want %v", s, brokerWhole)
 		}
 	}
-	// recoverVersion runs the script for a version and returns its report.
-	recoverVersion := func(src, version string) (map[string]string, error) {
-		t.Helper()
-		results, err := w.d.Super(t).PgConn().Exec(ctx(t), strings.ReplaceAll(src, ":'kek_version'", "'"+version+"'")).ReadAll()
-		if err != nil {
-			return nil, err
-		}
-		report := map[string]string{}
-		for _, row := range results[len(results)-1].Rows {
-			report[string(row[0])] = string(row[1])
-		}
-		return report, nil
-	}
-
-	// The script, with its one variable replaced by a quoted literal.
-	script, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "deploy", "postgres", "recover-lost-kek.sql"))
-	if err != nil {
-		t.Fatalf("the recovery script: %v", err)
-	}
-	src := string(script)
-	if !strings.Contains(src, ":'kek_version'") {
-		t.Fatal("the script does not use the variable :'kek_version'")
-	}
-	for _, m := range rePsqlVar.FindAllStringSubmatch(strings.ReplaceAll(src, ":'kek_version'", "''"), -1) {
-		t.Errorf("the script uses a psql variable besides kek_version: %q", m[0])
-	}
 	// A version that does not exist changes nothing.
 	lostBefore := destState(dLost)
-	if _, err := w.d.Super(t).Exec(ctx(t), strings.ReplaceAll(src, ":'kek_version'", "'local-ffffffffffffffff'")); err != nil {
+	if _, err := w.d.RecoverLostKEK(t, "local-ffffffffffffffff"); err != nil {
 		t.Fatalf("the script for an unknown version failed: %v", err)
 	}
 	if got := destState(dLost); got != lostBefore || destState(dKept) != keptBefore {
@@ -668,7 +637,7 @@ func TestLostKeyRecovery(t *testing.T) {
 	if got := brokerState(orgLost.String(), tOrgLost); got != brokerWhole {
 		t.Errorf("a run for a version that does not exist changed the rows of the credential broker: %v", got)
 	}
-	report, err := recoverVersion(src, lostVersion)
+	report, err := w.d.RecoverLostKEK(t, lostVersion)
 	if err != nil {
 		t.Fatalf("the script failed: %v", err)
 	}
@@ -718,7 +687,7 @@ func TestLostKeyRecovery(t *testing.T) {
 	}
 	// The script run twice changes nothing more.
 	afterOnce := destState(dLost)
-	again, err := recoverVersion(src, lostVersion)
+	again, err := w.d.RecoverLostKEK(t, lostVersion)
 	if err != nil {
 		t.Fatalf("the second run of the script failed: %v", err)
 	}
@@ -824,7 +793,7 @@ func TestLostKeyRecovery(t *testing.T) {
 	only := activeVersion(t, w2.prov)
 	tid2 := w2.d.SeedTenant(t, "lost-active")
 	w2.createCredential(t, w2.sealer, tid2, "openai", "main", "synthetic-secret-lost-3")
-	if _, err := w2.d.Super(t).Exec(ctx(t), strings.ReplaceAll(src, ":'kek_version'", "'"+only+"'")); err != nil {
+	if _, err := w2.d.RecoverLostKEK(t, only); err != nil {
 		t.Fatalf("the script failed on the active version: %v", err)
 	}
 	if n := count(t, w2, `SELECT count(*) FROM pandokos.kek_version WHERE state = 'active'`); n != 0 {
@@ -832,5 +801,23 @@ func TestLostKeyRecovery(t *testing.T) {
 	}
 	if got := w2.d.ActivateKEK(t, keptVersion); got != "activated" {
 		t.Errorf("the activation of the new key after the recovery answered %q, want activated", got)
+	}
+}
+
+// The recovery script stops at the first error with a status that is not zero, and changes nothing.
+func TestLostKeyRecoveryStopsAtTheFirstError(t *testing.T) {
+	t.Parallel()
+	w := newVWorld(t)
+	version := activeVersion(t, w.prov)
+	id := w.createCredential(t, w.sealer, w.d.SeedTenant(t, "stops"), "openai", "main", "synthetic-secret-stops")
+	// A schema of another release: the last table the script works on is not there.
+	if _, err := w.d.Super(t).Exec(ctx(t), `ALTER TABLE pandokos.organization_kek RENAME TO organization_kek_other`); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := w.d.RecoverLostKEK(t, version); err == nil {
+		t.Errorf("the script ended without an error: %v", report)
+	}
+	if n := count(t, w, `SELECT count(*) FROM pandokos.provider_credential WHERE id = $1::uuid AND state = 'active'`, id); n != 1 {
+		t.Error("a script that failed changed a credential")
 	}
 }

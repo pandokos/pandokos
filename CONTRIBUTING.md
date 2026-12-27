@@ -56,7 +56,7 @@ Significant design choices are recorded as short Architecture Decision Records i
 - **Development happens on `main`.** Every change, including each sprint of the plan, is a short-lived branch created from `main` (`feat/...`, `fix/...`, `docs/...`) and merged back with a pull request, normally squashed. Nobody pushes to `main` directly.
 - **A release is a tag, not a branch.** When `main` meets the acceptance criteria of a release, the commit that was verified gets a signed, annotated tag `vMAJOR.MINOR.PATCH` (for example `v0.1.0`), following [Semantic Versioning](https://semver.org/). Release candidates are tagged `v0.1.0-rc.1` on `main` and the final tag goes on the same commit that passed. Tags are never moved or deleted; a bad release is replaced by a new version. Before 1.0, minor versions may break compatibility, and only the latest minor version is supported.
 - **Maintenance branches.** When a minor version is released, `release/0.1` (and so on) is created from its `v0.1.0` tag. A fix for a released version is merged into `main` first, then cherry-picked onto the maintenance branch through a pull request, and tagged `v0.1.1`.
-- **Protection.** `main`, `release/*` and `v*` tags cannot be pushed to, force-pushed or deleted; changes enter only through pull requests.
+- **Protection.** `main`, `release/*` and `v*` tags cannot be pushed to, force-pushed or deleted; changes enter only through pull requests. Only the people who release create a `v*` tag. These are settings of the repository, which the maintainer makes on GitHub (Settings, Rules, Rulesets): two rulesets hold `v*`, because a bypass list holds for a whole ruleset. `Protect version tags` has the rules **Restrict updates**, **Restrict deletions** and **Block force pushes** and an empty bypass list, so that nobody moves or deletes a tag. `Restrict the creation of version tags` has the rule **Restrict creations** (`creation`) alone, with only the people who release in its bypass list; a token used by automation belongs to an account that is not in that list. The job `settings` of `scheduled.yml` reads the rulesets every night. A run that is red only in its step `The creation of version tags is restricted` asks for that setting: it does not hold back a pull request, and a release waits for it (step 4 of Releasing).
 
 ### Releasing
 
@@ -89,9 +89,11 @@ minor release (from `main`) and a patch release (from the maintenance branch, af
    and that the page links it and the drill record in force (`docs/operations/restore-drill-YYYY-MM.md`; a
    page that relies on the previous record says so), that, for a minor release, the request references of the two
    provider families were read again for a member that names another model (the lists are in
-   `internal/modules/llmgateway/family/anthropic/other_models.go` and `internal/modules/llmgateway/family/openai/request.go`),
+   `internal/modules/llmgateway/family/anthropic/other_models.go` and `internal/modules/llmgateway/family/openai/request.go`,
+   and the places of a tool in `other_models.go` beside the latter),
    then, on the commit that holds the page: `git tag -s -a vX.Y.Z -m "vX.Y.Z"` (signed with a key of
-   `.github/allowed_signers`: the release workflow verifies the signature and refuses any other) and
+   `.github/allowed_signers`: the release workflow verifies the signature, compares the name inside the signed tag with
+   the name it was pushed as, and refuses any other) and
    `git push origin vX.Y.Z`. Between the merge and the push the quick start names a tag that does not
    exist yet, so the two are done together.
 5. **The release workflow does the rest** (`release.yml`): it checks the tag and runs the CI, then

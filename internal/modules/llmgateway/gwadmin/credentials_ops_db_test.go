@@ -3,6 +3,7 @@ package gwadmin_test
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -948,6 +949,63 @@ func TestValidationUsesTheCatalogue(t *testing.T) {
 		problemWith(t, bare.do(t, "POST", bare.path(), bare.admin, map[string]any{"provider": "openai", "label": "x", "secret": fixtures.CanaryCredential, "validate": true}), 400, adminapi.ProblemCodeInvalidRequest, "validate")
 		if n := len(second.Requests()) + len(first.Requests()) + len(claude.Requests()); n != before {
 			t.Errorf("%d requests were made", n-before)
+		}
+	})
+
+	t.Run("a provider whose address changes during the validation: nothing is stored", func(t *testing.T) {
+		var name string
+		var replaced adminapi.Credential
+		slow := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+			w.pointAt(t, name, "main", first) // the platform changes the address while the provider answers
+			rw.Header().Set("Content-Type", "application/json")
+			_, _ = rw.Write([]byte(`{"object":"list","data":[]}`))
+		}))
+		t.Cleanup(slow.Close)
+		name = w.newProvider(t, "openai", slow.URL, true)
+		ok(t, w.do(t, "POST", w.path(), w.admin, map[string]any{"provider": name, "label": "kept", "secret": fixtures.CanaryCredential}), 201, &replaced)
+		for what, call := range map[string]func() *apitest.Response{
+			"create": func() *apitest.Response { return create(name) },
+			"replace": func() *apitest.Response {
+				return w.do(t, "PUT", w.path()+"/"+replaced.ID+"/secret", w.admin, map[string]any{"secret": fixtures.CanaryCredential + "-new", "validate": true})
+			},
+		} {
+			if r := w.do(t, "PATCH", "/v1/providers/"+name+"/endpoints/main", w.api.PlatformKey(), map[string]any{"base_url": slow.URL, "private": true}); r.Status != 200 {
+				t.Fatalf("%s: the endpoint: %d %s", what, r.Status, r.Body)
+			}
+			expect(t, call(), 502, adminapi.ProblemCodeValidationUnavailable)
+		}
+		var list adminapi.CredentialList
+		ok(t, w.do(t, "GET", w.path()+"?provider="+name, w.admin, nil), 200, &list)
+		if len(list.Items) != 1 || list.Items[0].Fingerprint != replaced.Fingerprint || list.Items[0].BaseURL != slow.URL {
+			t.Errorf("stored: %+v", list.Items)
+		}
+	})
+
+	t.Run("the metadata has the address the secret was entered for", func(t *testing.T) {
+		name := w.newProvider(t, "openai", second.URL(), true)
+		var c adminapi.Credential
+		ok(t, w.do(t, "POST", w.path(), w.admin, map[string]any{"provider": name, "label": "addressed", "secret": fixtures.CanaryCredential}), 201, &c)
+		read := func() (got adminapi.Credential) {
+			t.Helper()
+			ok(t, w.do(t, "GET", w.path()+"/"+c.ID, w.admin, nil), 200, &got)
+			return got
+		}
+		if c.BaseURL != second.URL() || !c.Private || read().BaseURL != second.URL() {
+			t.Errorf("created: %q %v", c.BaseURL, c.Private)
+		}
+		w.pointAt(t, name, "main", first)
+		ok(t, w.do(t, "PATCH", w.path()+"/"+c.ID, w.admin, map[string]any{"description": "still for the same address"}), 200, nil)
+		if got := read(); got.BaseURL != second.URL() || !got.Private {
+			t.Errorf("after a change of the provider's address and of the description: %q %v", got.BaseURL, got.Private)
+		}
+		var again adminapi.Credential
+		ok(t, w.do(t, "PUT", w.path()+"/"+c.ID+"/secret", w.admin, map[string]any{"secret": fixtures.CanaryCredential}), 200, &again)
+		if again.BaseURL != first.URL() || !again.Private {
+			t.Errorf("replaced: %q %v", again.BaseURL, again.Private)
+		}
+		r := w.do(t, "POST", w.path(), w.admin, map[string]any{"provider": noEndpoint, "label": "nowhere", "secret": fixtures.CanaryCredential})
+		if r.Status != 201 || strings.Contains(string(r.Body), "base_url") {
+			t.Errorf("a credential of a provider without an endpoint: %d %s", r.Status, r.Body)
 		}
 	})
 

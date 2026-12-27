@@ -289,6 +289,9 @@ func TestErase(t *testing.T) {
 	}
 	w.erase(t, "c", obj{"all": true})
 	unknown(4)
+	if n := w.count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_scope WHERE tenant_id = $1::uuid AND name IS NOT NULL`, w.tid); n != 0 {
+		t.Errorf("after all, %d scopes keep a clear name", n)
+	}
 	for tbl, n := range rows(t, w.d, w.tid) {
 		if n != 0 && tbl != "pseudonymization_settings" && tbl != "pseudonymization_scope" && tbl != "pseudonymization_counter" {
 			t.Errorf("after all, %s holds %d rows", tbl, n)

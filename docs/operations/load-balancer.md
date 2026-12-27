@@ -27,9 +27,13 @@ Compose test per load balancer runs them (CI only).
 | 7 | The load balancer's own stop lets requests finish for the drain time | `hard-stop-after 45s`, the soft stop signal `SIGUSR1` | `lifeCycle.requestAcceptGraceTimeout: 5s`, `graceTimeOut: 45s` |
 | 8 | The administration API on its own entry point and port, on an internal network only, with its own backend to the instances' administration listener (8081) | a second `frontend` and `backend` bound to the internal address | a second entry point and router |
 | 9 | No session affinity of any kind | no `cookie`, no `stick-table` | no `sticky`, no `hrw` |
-| 10 | Pass `X-Forwarded-For`; the client's `Authorization` and the body untouched; no access log of headers or bodies | defaults, `option forwardfor` | defaults |
+| 10 | Pass `X-Forwarded-For`; the client's `Authorization` and the body untouched; no access log of the query, headers or bodies | defaults, `option forwardfor`, `log-format` with `%HPO` | defaults, no access log |
 
 **Why each one.**
+
+The instances put no bound on the number of connections that a listener holds open: one that sends no request ends with the time for the headers or the idle time.
+Set the bound in the load balancer (`maxconn` in HAProxy, in all and for each source where you can), and let the
+processes open more files than that. The limits of Pandokos count requests that are authenticated, not connections.
 
 1. **Fewest in flight.** A request here can last minutes. Round robin hands every third request to each instance
    whatever it is doing, and one instance ends up with all the long streams. Limits do not depend on the balance
@@ -56,16 +60,18 @@ Compose test per load balancer runs them (CI only).
    time (45 s in the reference) and a stop grace above it.
 8. **The administration API on its own entry point.** The administration listener holds the platform's controls and
    is not for the same audience as inference. Give it its own address on a network that only operators reach, and set
-   `listeners.admin.trusted_proxies` to the network the load balancer reaches the instances from, so that the source of a
-   sign-in, which its throttle counts failures against ([sign-in guide](sign-in.md)), is the client's address and
-   not the load balancer's. (No audit row stores an address.)
+   `listeners.admin.trusted_proxies` to the network the load balancer reaches the instances from (with more than one
+   proxy in a row, name every proxy in the chain), so that the source of a sign-in, which its throttle counts failures
+   against ([sign-in guide](sign-in.md)), is the client's address and not a proxy's. (No audit row stores an address.)
 9. **No affinity.** Pandokos holds no state that a second request needs from the same instance: every cache is
    refreshed from PostgreSQL, counters are shared, and a test sends consecutive requests of one client connection
    through the load balancer and sees more than one instance answer. Affinity would only make the balance worse and
    a drain slower.
 10. **Forwarded headers and logs.** The client's address reaches the instance in `X-Forwarded-For` (believed only from
     `trusted_proxies`). The `Authorization` header carries the inference key and bodies carry prompts: an access log
-    with headers or bodies on the load balancer is a leak of both. Log the line, not the content.
+    with headers or bodies on the load balancer is a leak of both. The query is content too: it carries the code and the state
+    of a [consent](connections.md) and what a program asks an external API through a connection. Log the method and the path,
+    not the query, the headers or the body.
 
 ## 2. The reference
 
@@ -113,7 +119,7 @@ matters for your traffic, use HAProxy.
   published. Reach it from a host on that network, or through a tunnel; the command line's `cli.server` points at it.
 - **What not to enable.** Buffering of requests or responses, compression of event streams, session affinity or
   stickiness of any kind, retries of requests that reached an instance (a retry on a 5xx or on a timeout of the
-  response), access logs that record headers or bodies, a dashboard or an API of the load balancer on a published
+  response), access logs that record the query, headers or bodies, a dashboard or an API of the load balancer on a published
   port, the Docker socket given to the load balancer.
 
 ### Passthrough, for certificate-bound tokens

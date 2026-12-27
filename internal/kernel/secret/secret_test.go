@@ -3,10 +3,12 @@ package secret_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -63,6 +65,41 @@ func TestSecretNeverPrints(t *testing.T) {
 	}
 }
 
+// TestUnexportedFieldNeverPrints holds structs that keep a Secret in a field that is not exported, where fmt calls
+// none of its methods.
+func TestUnexportedFieldNeverPrints(t *testing.T) {
+	type inner struct{ s secret.Secret }
+	type outer struct {
+		name string
+		in   inner
+		list []secret.Secret
+		by   map[string]secret.Secret
+		p    *secret.Secret
+		any  any
+	}
+	s := secret.New(value)
+	o := outer{"n", inner{s}, []secret.Secret{s}, map[string]secret.Secret{"k": s}, &s, s}
+	hexed := fmt.Sprintf("%x", value)
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%X", "%d"} {
+		for name, op := range map[string]any{"field": inner{s}, "nested": o, "pointer": &o, "slice": []inner{{s}}, "map": map[string]inner{"k": {s}}} {
+			out := fmt.Sprintf(verb, op)
+			if strings.Contains(out, value) || strings.Contains(strings.ToLower(out), hexed) {
+				t.Errorf("%s of a struct with a secret in a field that is not exported (%s) prints the value", verb, name)
+			}
+		}
+	}
+	for name, err := range map[string]error{"wrapped": fmt.Errorf("call: %v", o), "joined": errors.Join(fmt.Errorf("%+v", inner{s}))} {
+		if strings.Contains(err.Error(), value) {
+			t.Errorf("an error (%s) holds the value", name)
+		}
+	}
+	var buf bytes.Buffer
+	slog.New(slog.NewTextHandler(&buf, nil)).Info("m", slog.Any("h", o))
+	if strings.Contains(buf.String(), value) {
+		t.Error("a log line holds the value")
+	}
+}
+
 func TestRevealAndEqual(t *testing.T) {
 	s := secret.New(value)
 	if s.Reveal() != value {
@@ -70,6 +107,12 @@ func TestRevealAndEqual(t *testing.T) {
 	}
 	if !s.Equal(value) || s.Equal(value+"x") || s.Equal("") || s.Equal(value[:len(value)-1]) {
 		t.Error("Equal")
+	}
+	if !reflect.DeepEqual(s, secret.New(value)) || reflect.DeepEqual(s, secret.New(value+"x")) {
+		t.Error("two secrets are deeply equal when their values are")
+	}
+	if (secret.Secret{}).Reveal() != "" || !(secret.Secret{}).Equal("") || (secret.Secret{}).Equal("x") {
+		t.Error("the zero Secret is not the empty one")
 	}
 	if s.IsZero() || !(secret.Secret{}).IsZero() || !secret.New("").IsZero() {
 		t.Error("IsZero")

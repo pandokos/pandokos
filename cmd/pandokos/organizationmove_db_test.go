@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,6 +43,16 @@ func (c *moveCell) run(t *testing.T, outs *[][]byte, args ...string) (int, strin
 	return code, out, errs
 }
 
+// digestOf is the SHA-256 digest of a file.
+func digestOf(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
 // TestOrganizationMoveCommand is T-1311 as it is for an organization: the flags of the five commands, the exit codes (0 done, 1 failed with
 // nothing changed, 2 usage, 3 refused with each reason on a line), the report as JSON with -o json, the password
 // only from a file, and no secret in any output.
@@ -73,7 +85,9 @@ func TestOrganizationMoveCommand(t *testing.T) {
 			"import without --manifest-sha256":  {"organization-move", "import", "--config", dst.w.ConfigFile(), "--user", deUser, "--password-file", deFile, "--bundle", bundle},
 			"rewrap without --manifest-sha256":  {"organization-move", "rewrap", "--from-config", src.w.ConfigFile(), "--config", dst.w.ConfigFile(), "--bundle", bundle},
 			"a digest that is not one":          {"organization-move", "rewrap", "--from-config", src.w.ConfigFile(), "--config", dst.w.ConfigFile(), "--bundle", bundle, "--manifest-sha256", "abc"},
-			"release without --confirm":         {"organization-move", "release", "--config", src.w.ConfigFile(), "--user", suUser, "--password-file", suFile, "--bundle", bundle},
+			"release without --confirm":         {"organization-move", "release", "--config", src.w.ConfigFile(), "--user", suUser, "--password-file", suFile, "--bundle", bundle, "--receipt-sha256", digest},
+			"release without --receipt-sha256":  {"organization-move", "release", "--config", src.w.ConfigFile(), "--user", suUser, "--password-file", suFile, "--bundle", bundle, "--confirm", tn.Organization},
+			"a receipt digest that is not one":  {"organization-move", "release", "--config", src.w.ConfigFile(), "--user", suUser, "--password-file", suFile, "--bundle", bundle, "--receipt-sha256", "abc", "--confirm", tn.Organization},
 			"rewrap without --from-config":      {"organization-move", "rewrap", "--config", dst.w.ConfigFile(), "--bundle", bundle, "--manifest-sha256", digest},
 			"an unknown flag":                   {"organization-move", "verify", "--nonsense"},
 		} {
@@ -131,6 +145,7 @@ func TestOrganizationMoveCommand(t *testing.T) {
 	src.w.CLI(src.w.Inst.PlatformKey, "organization", "suspend", "--reason", "move", tn.Organization)
 	src.w.Stop(p)
 
+	var receipt string // the digest that release is given
 	t.Run("the five commands, exit 0, with -o json", func(t *testing.T) {
 		report := func(c *moveCell, args ...string) map[string]any {
 			t.Helper()
@@ -187,11 +202,22 @@ func TestOrganizationMoveCommand(t *testing.T) {
 			}
 		}
 		says("after import")
+		if s, _ := imp["receipt_sha256"].(string); s != digestOf(t, filepath.Join(bundle, "receipt.json")) {
+			t.Errorf("import says the digest of the receipt is %q, and it is another", s)
+		}
 		if err := os.Remove(filepath.Join(bundle, "receipt.json")); err != nil {
 			t.Fatal(err)
 		}
-		report(dst, "organization-move", "verify", "--config", dst.w.ConfigFile(), "--user", deUser, "--password-file", deFile, "--bundle", bundle)
+		again := report(dst, "organization-move", "verify", "--config", dst.w.ConfigFile(), "--user", deUser, "--password-file", deFile, "--bundle", bundle)
 		says("after verify wrote it again")
+		if receipt, _ = again["receipt_sha256"].(string); receipt != digestOf(t, filepath.Join(bundle, "receipt.json")) {
+			t.Errorf("verify says the digest of the receipt it wrote is %q, and it is another", receipt)
+		}
+		// Another digest is exit 3 before a configuration or a password is read: here there is none to read.
+		if code, out, errs := src.run(t, &outs, "organization-move", "release", "--config", absent, "--user", suUser, "--password-file", absent, "--bundle", bundle,
+			"--receipt-sha256", digest, "--confirm", tn.Organization); code != 3 || !strings.Contains(errs, "refused: the receipt does not have the digest given") {
+			t.Errorf("release with another digest: exit %d, want 3 and its reason\n%s%s", code, out, errs)
+		}
 		// Text output is the default and is not JSON.
 		code, out, _ := dst.run(t, &outs, "organization-move", "verify", "--config", dst.w.ConfigFile(), "--user", deUser, "--password-file", deFile, "--bundle", bundle)
 		if code != 0 || json.Valid([]byte(out)) {
@@ -200,7 +226,7 @@ func TestOrganizationMoveCommand(t *testing.T) {
 	})
 
 	t.Run("release refuses a wrong name with exit 3, and then releases", func(t *testing.T) {
-		rel := []string{"organization-move", "release", "--config", src.w.ConfigFile(), "--user", suUser, "--password-file", suFile, "--bundle", bundle}
+		rel := []string{"organization-move", "release", "--config", src.w.ConfigFile(), "--user", suUser, "--password-file", suFile, "--bundle", bundle, "--receipt-sha256", receipt}
 		code, out, errs := src.run(t, &outs, append(rel, "--confirm", tn.Organization+"x")...)
 		if code != 3 {
 			t.Errorf("a wrong name: exit %d, want 3\n%s%s", code, out, errs)

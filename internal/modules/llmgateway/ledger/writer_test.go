@@ -133,7 +133,7 @@ func start(t *testing.T, buffer, batch int, flush time.Duration, fs *fakeStore) 
 // admitRecord takes a slot and hands the writer a valid record of tenant tid.
 func (r *rig) admitRecord(t *testing.T, tid tenant.ID, mutate ...func(*usage.Record)) usage.Record {
 	t.Helper()
-	if !r.w.Admit() {
+	if r.w.Admit(tid) != nil {
 		t.Fatal("Admit refused")
 	}
 	rec := testutil.ValidRecord(tid)
@@ -184,13 +184,14 @@ func TestNew(t *testing.T) {
 func TestAdmission(t *testing.T) {
 	t.Run("BufferSize admissions, then false", func(t *testing.T) {
 		r := start(t, 3, 10, 5*time.Millisecond, &fakeStore{})
+		tid := tenantID(t)
 		for i := 0; i < 3; i++ {
-			if !r.w.Admit() {
+			if r.w.Admit(tid) != nil {
 				t.Fatalf("admission %d refused", i)
 			}
 		}
 		for i := 0; i < 2; i++ {
-			if r.w.Admit() {
+			if r.w.Admit(tid) == nil {
 				t.Fatal("a fourth admission was granted")
 			}
 		}
@@ -215,7 +216,7 @@ func TestAdmission(t *testing.T) {
 		if s := r.w.Stats(); s.Written != 3 || s.Queued != 0 || s.Rejected != 0 {
 			t.Errorf("after the write: %+v", s)
 		}
-		if !r.w.Admit() {
+		if r.w.Admit(tid) != nil {
 			t.Error("a freed slot is not admitted again")
 		}
 	})
@@ -225,14 +226,14 @@ func TestAdmission(t *testing.T) {
 		r := start(t, 4, 1, time.Millisecond, fs)
 		tid := tenantID(t)
 		for i := 0; i < 4; i++ {
-			if !r.w.Admit() {
+			if r.w.Admit(tid) != nil {
 				t.Fatal("Admit refused")
 			}
 		}
 		if err := r.w.Ready(context.Background()); err != nil {
 			t.Fatalf("Ready fails with a full buffer and no refusal: %v", err)
 		}
-		if r.w.Admit() {
+		if r.w.Admit(tid) == nil {
 			t.Fatal("the fifth admission was granted")
 		}
 		err := r.w.Ready(context.Background())
@@ -255,7 +256,7 @@ func TestAdmission(t *testing.T) {
 		if err := r.w.Ready(context.Background()); err != nil {
 			t.Errorf("Ready with two slots of four in use: %v", err)
 		}
-		if !r.w.Admit() {
+		if r.w.Admit(tid) != nil {
 			t.Error("Admit refused after readiness came back")
 		}
 	})
@@ -265,9 +266,9 @@ func TestAdmission(t *testing.T) {
 		r := start(t, 4, 1, time.Millisecond, fs)
 		tid := tenantID(t)
 		for i := 0; i < 4; i++ {
-			r.w.Admit()
+			_ = r.w.Admit(tid)
 		}
-		r.w.Admit() // refused
+		_ = r.w.Admit(tid) // refused
 		r.w.Record(testutil.ValidRecord(tid))
 		r.wait(t, "one slot freed", func() bool { return r.w.Stats().InUse == 3 })
 		if r.w.Ready(context.Background()) == nil {
@@ -367,7 +368,7 @@ func TestRetryableStates(t *testing.T) {
 	oldInitial, oldMax := backoffInitial, backoffMax
 	backoffInitial, backoffMax = 5*time.Millisecond, 20*time.Millisecond
 	t.Cleanup(func() { backoffInitial, backoffMax = oldInitial, oldMax })
-	for _, state := range []string{"40001", "40P01", "55P03", "25006"} {
+	for _, state := range []string{"40001", "40P01", "25006"} {
 		t.Run(state, func(t *testing.T) {
 			fs := &fakeStore{}
 			var down atomic.Bool
@@ -560,7 +561,7 @@ func TestCloseWithFake(t *testing.T) {
 	go func() { w.Run(context.Background()); close(runDone) }()
 	tid := tenantID(t)
 	for i := 0; i < 2; i++ {
-		if !w.Admit() {
+		if w.Admit(tid) != nil {
 			t.Fatal("refused")
 		}
 	}
@@ -576,7 +577,7 @@ func TestCloseWithFake(t *testing.T) {
 	// never holds a slot.
 	extra := 0
 	testutil.Eventually(t, 2*time.Second, "Admit refused after Close started", func() bool {
-		if w.Admit() {
+		if w.Admit(tid) == nil {
 			w.Record(testutil.ValidRecord(tid))
 			extra++
 			return false
@@ -605,7 +606,7 @@ func TestCloseWithFake(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Error("Run did not return")
 	}
-	if w.Admit() {
+	if w.Admit(tid) == nil {
 		t.Error("Admit after Close")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -630,7 +631,7 @@ func TestCloseAtDeadline(t *testing.T) {
 	tid := tenantID(t)
 	var ids []string
 	for i := 0; i < 3; i++ {
-		w.Admit()
+		_ = w.Admit(tid)
 		rec := testutil.ValidRecord(tid)
 		rec.Metadata = map[string]string{"note": fixtures.CanaryCompletion}
 		ids = append(ids, rec.ID)
@@ -712,13 +713,14 @@ func TestConcurrency(t *testing.T) {
 					return
 				default:
 				}
-				if !w.Admit() {
+				tid := tenants[(g+i)%len(tenants)]
+				if w.Admit(tid) != nil {
 					refused.Add(1)
 					runtime.Gosched()
 					continue
 				}
 				admitted.Add(1)
-				rec := testutil.ValidRecord(tenants[(g+i)%len(tenants)])
+				rec := testutil.ValidRecord(tid)
 				if i%17 == 0 {
 					rec.Operation = "bad-op"
 				}
@@ -789,11 +791,12 @@ func TestRecordAfterCloseOmitsFailedFields(t *testing.T) {
 // granted admission is not counted.
 func TestStatsRefused(t *testing.T) {
 	r := start(t, 2, 10, 5*time.Millisecond, &fakeStore{gate: make(chan struct{})})
+	tid := tenantID(t)
 	if got := r.w.Stats().Refused; got != 0 {
 		t.Fatalf("Refused = %d before any refusal", got)
 	}
 	for i := 0; i < 2; i++ {
-		if !r.w.Admit() {
+		if r.w.Admit(tid) != nil {
 			t.Fatalf("admission %d refused", i)
 		}
 	}
@@ -801,7 +804,7 @@ func TestStatsRefused(t *testing.T) {
 		t.Errorf("Refused = %d after two granted admissions", got)
 	}
 	for i := 1; i <= 3; i++ {
-		if r.w.Admit() {
+		if r.w.Admit(tid) == nil {
 			t.Fatal("an admission beyond the buffer was granted")
 		}
 		if got := r.w.Stats().Refused; got != int64(i) {
@@ -814,7 +817,7 @@ func TestStatsRefused(t *testing.T) {
 	defer cancel()
 	r.fs.setGate(nil)
 	r.w.Close(ctx)
-	if r.w.Admit() {
+	if r.w.Admit(tid) == nil {
 		t.Fatal("a closed writer admitted")
 	}
 	if got := r.w.Stats().Refused; got != 4 {

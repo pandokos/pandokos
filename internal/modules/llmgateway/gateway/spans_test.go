@@ -373,11 +373,10 @@ func TestPropagation(t *testing.T) {
 		if m[2] != client.SpanContext().SpanID().String() || m[2] == callerSpan {
 			t.Errorf("span ID %s, want the client span's %s (not the caller's %s)", m[2], client.SpanContext().SpanID(), callerSpan)
 		}
-		if ts := reqs[0].Header.Get("Tracestate"); ts != "vendor=value" {
-			t.Errorf("tracestate %q", ts)
-		}
-		if v := reqs[0].Header.Values("Baggage"); len(v) != 0 {
-			t.Errorf("baggage reached the provider: %v", v)
+		for _, k := range []string{"Tracestate", "Baggage"} {
+			if v := reqs[0].Header.Values(k); len(v) != 0 {
+				t.Errorf("the provider received the caller's %s: %v", k, v)
+			}
 		}
 	})
 

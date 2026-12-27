@@ -78,7 +78,7 @@ var reportCommands = []command{
 		if a.output == "json" {
 			return a.printJSON(rep)
 		}
-		fmt.Fprintf(a.stdout, "from: %s\nto: %s\nperiod: %s\ntime_zone: %s\n", rep.From.Format(time.RFC3339), rep.To.Format(time.RFC3339), rep.Period, rep.TimeZone)
+		fmt.Fprintf(a.stdout, "from: %s\nto: %s\nperiod: %s\ntime_zone: %s\n", rep.From.Format(time.RFC3339), rep.To.Format(time.RFC3339), visible(string(rep.Period)), visible(rep.TimeZone))
 		a.printTable(toAny(rep.Rows))
 		return nil
 	}},

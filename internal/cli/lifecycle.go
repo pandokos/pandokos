@@ -293,12 +293,12 @@ func (a *app) verifyDeletion(args []string) error {
 	}
 	finish := func() error {
 		for _, f := range failures {
-			fmt.Fprintln(a.stdout, f)
+			fmt.Fprintln(a.stdout, visible(f))
 		}
 		return errBreaks
 	}
 	if d.State != adminapi.TenantDeletionStateCompleted || d.Audit == nil || d.CompletionSeq == 0 {
-		fmt.Fprintf(a.stdout, "the deletion of %s is %s, not completed: there is nothing to check yet\n", tid, d.State)
+		fmt.Fprintf(a.stdout, "the deletion of %s is %s, not completed: there is nothing to check yet\n", tid, visible(string(d.State)))
 		return errBreaks
 	}
 
@@ -417,7 +417,7 @@ func (a *app) verifyDeletion(args []string) error {
 	if len(failures) > 0 {
 		return finish()
 	}
-	fmt.Fprintf(a.stdout, "deletion of %s verified: record at seq %d, %d audit rows kept, head %s\n", tid, d.CompletionSeq, kres.Rows, d.Audit.ResealedHead)
+	fmt.Fprintf(a.stdout, "deletion of %s verified: record at seq %d, %d audit rows kept, head %s\n", tid, d.CompletionSeq, kres.Rows, visible(d.Audit.ResealedHead))
 	return nil
 }
 

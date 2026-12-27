@@ -29,6 +29,7 @@ type organizationMove struct {
 	pin      []string
 	bundle   string
 	digest   string // of the manifest, as the last export or rewrap printed it
+	receipt  string // of the receipt, as the import printed it
 	outputs  [][]byte
 }
 
@@ -75,12 +76,16 @@ func (m *organizationMove) rewrap() string {
 
 func (m *organizationMove) importIn() (int, string, string) {
 	user, pw := m.user(m.to)
-	return m.run(m.to, m.pin, "import", "--config", m.to.ConfigFile(), "--user", user, "--password-file", pw, "--bundle", m.bundle, "--manifest-sha256", m.digest)
+	code, out, errs := m.run(m.to, m.pin, "import", "--config", m.to.ConfigFile(), "--user", user, "--password-file", pw, "--bundle", m.bundle, "--manifest-sha256", m.digest)
+	if code == 0 {
+		m.receipt = PrintedReceipt(m.t, out)
+	}
+	return code, out, errs
 }
 
 func (m *organizationMove) release(name string) string {
 	user, pw := m.user(m.from)
-	return m.must(m.from, nil, "release", "--config", m.from.ConfigFile(), "--user", user, "--password-file", pw, "--bundle", m.bundle, "--confirm", name, "-o", "json")
+	return m.must(m.from, nil, "release", "--config", m.from.ConfigFile(), "--user", user, "--password-file", pw, "--bundle", m.bundle, "--receipt-sha256", m.receipt, "--confirm", name, "-o", "json")
 }
 
 // suspend stops the organization and its tenants at the cell, as the guide says.

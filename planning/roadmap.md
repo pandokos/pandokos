@@ -138,10 +138,10 @@ flowchart LR
 | 16.5 | Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch; a guide for applications that mark their texts | done |
 | | **v1.0.0 — Hardening** | | |
 | **10** | **[Hardening](epics/10-hardening/epic.md)** | Extended to `credential-broker` and `pseudonymization`; re-estimated on 2026-12-25. The sprints are listed in the order they run; the numbers are identifiers | in progress |
-| 10.4 | Removal of what v0.5 deprecated | The deprecated keys, issuers, memberships and members of the API refused; the first migration that does not roll drops the tables of v0.4, after a check that nothing unconverted is lost; the upgrade from v0.7 tested | |
-| 10.1 | Performance and resilience | Load tests against the targets, the organization level included; failure injection for every dependency; published figures | |
-| 10.5 | Known security gaps | What the reviews left open is closed: pending passwords, a role for metrics only, link-local addresses, the transit key of a move, strict key files, reload of certificates, the model a request names, a default retention | |
-| 10.2 | Security assessment | An assessment by a reviewer that wrote none of the code, with its limitation stated, covering the organization scope and the two new modules, and fixes | |
+| 10.4 | Removal of what v0.5 deprecated | The deprecated keys, issuers, memberships and members of the API refused; the first migration that does not roll drops the tables of v0.4, after a check that nothing unconverted is lost; the upgrade from v0.7 tested | done |
+| 10.1 | Performance and resilience | Load tests against the targets, the organization level included; failure injection for every dependency; published figures | done |
+| 10.5 | Known security gaps | What the reviews left open is closed: pending passwords, a role for metrics only, link-local addresses, the transit key of a move, strict key files, reload of certificates, the model a request names, a default retention | done |
+| 10.2 | Security assessment | An assessment by a reviewer that wrote none of the code, with its limitation stated, covering the organization scope and the two new modules, and fixes | done |
 | 10.3 | Documentation and 1.0 | The restore drill and the upgrade test repeated, the two new modules included; complete documentation; the presentation of Pandokos rewritten for 1.0; what 1.0 promises; release | |
 
 **Next.** Epic 10, hardening, in progress. What is left for the maintainer around the tag of v0.7.0 is on the
@@ -216,7 +216,7 @@ of it is scheduled, and the plan to 1.0 above is unchanged.
   are the cases they must serve. If either proves too large for its release, it is split into a
   release of its own rather than dropped.
 - **Organizations come before hardening on purpose**: the load tests, the failure injection and the
-  independent security assessment of epic 10 must cover the organization level. Every sprint of epic 13
+  security assessment of epic 10 must cover the organization level. Every sprint of epic 13
   is high risk (authorization, isolation, migration of existing data), and isolation is first so that a
   wrong model surfaces in 13.1. Sprint 13.2 is the largest and may be split in two (people; programs and
   issuers); its sign-in provider per organization is the first item to cut. The same holds for the two

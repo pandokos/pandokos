@@ -66,8 +66,8 @@ type peerFailure struct{ reason string }
 
 func (f *peerFailure) Error() string { return "peerFailure: " + f.reason }
 func (f *peerFailure) Unwrap() error { return authz.ErrUnauthenticated }
-func (f *peerFailure) Detail() struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string } {
-	return struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string }{Reason: f.reason}
+func (f *peerFailure) Detail() struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject, OrganizationID string } {
+	return struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject, OrganizationID string }{Reason: f.reason}
 }
 
 func clientLeaf(t *testing.T, ca *testcert.CA) *x509.Certificate {

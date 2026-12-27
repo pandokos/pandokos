@@ -98,7 +98,7 @@ func runKEKCheck(ctx context.Context, args []string, stdout, stderr io.Writer, e
 	if path == "" {
 		path = config.FileFromEnviron(environ)
 	}
-	cfg, _, err := config.Load(config.Source{File: path, Environ: environ})
+	cfg, warnings, err := config.Load(config.Source{File: path, Environ: environ})
 	if err != nil {
 		var ve *config.ValidationError
 		if errors.As(err, &ve) {
@@ -109,6 +109,9 @@ func runKEKCheck(ctx context.Context, args []string, stdout, stderr io.Writer, e
 			fmt.Fprintf(stderr, "error: %v\n", err)
 		}
 		return 1
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(stderr, "warning: %s: %s\n", w.Key, w.Message)
 	}
 	if *orgKeys && !cfg.Vault.KEK.Transit.OrganizationKeys.Enabled {
 		fmt.Fprintln(stderr, "error: --organization-keys needs vault.kek.transit.organization_keys.enabled")

@@ -3,6 +3,9 @@
 package chart
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
@@ -103,4 +106,54 @@ func TestIngress(t *testing.T) {
 			t.Errorf("allow_plaintext %v without an administration TLS Secret, want true (TLS ends at the ingress)", at(without, "listeners", "admin", "allow_plaintext"))
 		}
 	})
+}
+
+// notes returns the text that helm prints after an installation. helm template leaves it out, so a copy of the chart
+// renders it inside an object, with Helm 4 and with Helm 3.
+func notes(t *testing.T, valuesFile string, set ...string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "pandokos")
+	if err := os.CopyFS(dir, os.DirFS(Dir(t))); err != nil {
+		t.Fatal(err)
+	}
+	text := string(mustRead(t, filepath.Join(dir, "templates", "NOTES.txt")))
+	object := `{{ define "notes.text" }}` + text + "{{ end }}\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: notes}\ndata:\n  text: {{ include \"notes.text\" . | toJson }}\n"
+	if err := os.WriteFile(filepath.Join(dir, "templates", "notes.yaml"), []byte(object), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return str(find(t, RenderWith(t, Options{Chart: dir, Values: valuesFile, Set: set}), "ConfigMap", "notes").Doc, "data", "text")
+}
+
+// TestAdministrationIngressNamesItsProxies: with the administration Ingress, listeners.admin.trusted_proxies tells the
+// clients apart. The example of the chart sets it, and the notes ask for it when it is missing; the chart renders
+// either way.
+func TestAdministrationIngressNamesItsProxies(t *testing.T) {
+	t.Parallel()
+	const asks = "config.listeners.admin.trusted_proxies"
+	if got := list(configOf(t, Render(t, "ingress.yaml")), "listeners", "admin", "trusted_proxies"); len(got) == 0 {
+		t.Error("ci/ingress.yaml has the administration Ingress and no listeners.admin.trusted_proxies")
+	}
+	admin := []string{"ingress.admin.enabled=true", "ingress.admin.hosts[0].host=admin.only.test", "ingress.admin.hosts[0].paths[0].path=/", "ingress.admin.hosts[0].paths[0].pathType=Prefix"}
+	for _, c := range []struct {
+		name, values string
+		set          []string
+		want         bool
+	}{
+		{"no Ingress", "split.yaml", nil, false},
+		{"the inference Ingress alone", "ingress.yaml", []string{"ingress.admin.enabled=false", "config.listeners.admin.trusted_proxies=null"}, false},
+		{"the administration Ingress, no proxies", "split.yaml", admin, true},
+		{"the administration Ingress, another key of the listener", "split.yaml", append([]string{"config.listeners.admin.allow_plaintext=true"}, admin...), true},
+		{"the administration Ingress and its proxies", "ingress.yaml", nil, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			text := notes(t, c.values, c.set...)
+			if !strings.Contains(text, "is installed as") {
+				t.Fatalf("these are not the notes of the chart: %s", text)
+			}
+			if got := strings.Contains(text, asks); got != c.want {
+				t.Errorf("the notes name %s: %v, want %v\n%s", asks, got, c.want, text)
+			}
+		})
+	}
 }

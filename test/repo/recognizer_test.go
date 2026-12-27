@@ -210,6 +210,34 @@ func TestRecognizerPipeline(t *testing.T) {
 		if !regexp.MustCompile(`image:[^\n]*RECOGNIZER_IMAGE[^\n]*@[^\n]*RECOGNIZER_DIGEST`).MatchString(jobBlock(t, "release.yml", release, verifying)) {
 			t.Errorf("the job %s does not scan the recognizer's image by digest", verifying)
 		}
+
+		// What the job compares before anything is published: the scan fails as the image's does, both platforms are
+		// there, and the model is the one of the lock file.
+		job := jobBlock(t, "release.yml", release, verifying)
+		main := scanOf(jobBlock(t, "ci.yml", read(t, ".github/workflows/ci.yml"), "image"))
+		scan := stepBlock(t, job, "Scan the published recognizer image")
+		for key, value := range map[string]string{"fail-build": "true", "severity-cutoff": "", "only-fixed": ""} {
+			re := regexp.MustCompile(key + `:\s*(\S+)`)
+			a, b := re.FindStringSubmatch(main), re.FindStringSubmatch(scan)
+			if a == nil || b == nil || a[1] != b[1] || value != "" && b[1] != value {
+				t.Errorf("the scan of the published recognizer image does not have the %s of the image's: %v and %v", key, b, a)
+			}
+		}
+		if strings.Contains(job, "continue-on-error") {
+			t.Errorf("the job %s has continue-on-error", verifying)
+		}
+		for step, wants := range map[string][]string{
+			"Verify the platforms of the recognizer": {"imagetools inspect " + ref + " > platforms-recognizer.txt",
+				"grep -q 'linux/amd64' platforms-recognizer.txt", "grep -q 'linux/arm64' platforms-recognizer.txt"},
+			"Verify the model of the recognizer": {"recognizer/model.lock", ref, `["model"]["digest"]`, `test "$got" = "$want"`},
+		} {
+			block := stepBlock(t, job, step)
+			for _, want := range wants {
+				if !strings.Contains(block, want) {
+					t.Errorf("the step %q does not have %q", step, want)
+				}
+			}
+		}
 	})
 
 	t.Run("scheduled.yml", func(t *testing.T) {

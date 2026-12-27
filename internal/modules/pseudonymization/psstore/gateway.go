@@ -40,6 +40,9 @@ func rowsOf(tokens []string) (out [][]string) {
 	return out
 }
 
+// RestorationRows is how many rows RecordRestoration writes for these tokens.
+func RestorationRows(tokens []string) int { return len(rowsOf(tokens)) }
+
 // RecordRestoration writes the rows of a restoration in one transaction; with no token it writes none.
 func (s *Store) RecordRestoration(ctx context.Context, t tenant.ID, r Restoration) error {
 	rows := rowsOf(r.Tokens)

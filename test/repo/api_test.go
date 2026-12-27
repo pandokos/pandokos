@@ -951,6 +951,16 @@ func TestVaultGuide(t *testing.T) {
 	if sealed < 9 {
 		t.Errorf("%d tables with sealed rows were found, want at least 9", sealed)
 	}
+	// It stops at the first error, and takes two variables of psql alone: the version, and whether the keys of the
+	// organizations in the key service are lost too.
+	if !strings.Contains(statements, `\set ON_ERROR_STOP on`) {
+		t.Error("recover-lost-kek.sql does not stop at the first error")
+	}
+	for _, m := range regexp.MustCompile(`(?:^|[^:]):'?([A-Za-z_][A-Za-z0-9_]*)`).FindAllStringSubmatch(statements, -1) {
+		if m[1] != "kek_version" && m[1] != "organization_keys_lost" {
+			t.Errorf("recover-lost-kek.sql uses the variable %q", m[1])
+		}
+	}
 	if last := script[strings.LastIndex(script, "COMMIT;"):]; !strings.Contains(last, "SELECT") {
 		t.Error("recover-lost-kek.sql does not end with a SELECT that reports the number of credentials revoked and of destinations disabled")
 	}

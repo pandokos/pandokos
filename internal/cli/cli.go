@@ -19,9 +19,12 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
@@ -99,24 +102,24 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, environ [
 	}
 	var ue *usageError
 	if errors.As(err, &ue) {
-		fmt.Fprintf(stderr, "pandokos: %s\n", ue.msg)
+		fmt.Fprintf(stderr, "pandokos: %s\n", visibleLines(ue.msg))
 		return 2
 	}
 	var pe *adminapi.ProblemError
 	if errors.As(err, &pe) {
-		fmt.Fprintf(stderr, "error: %s: %s (request %s)\n", pe.Problem.Code, pe.Problem.Detail, pe.Problem.RequestID)
+		fmt.Fprintf(stderr, "error: %s: %s (request %s)\n", visible(string(pe.Problem.Code)), visible(pe.Problem.Detail), visible(pe.Problem.RequestID))
 		for _, f := range pe.Problem.Errors {
-			fmt.Fprintf(stderr, "  %s: %s\n", f.Field, f.Message)
+			fmt.Fprintf(stderr, "  %s: %s\n", visible(f.Field), visible(f.Message))
 		}
 		// The one member of a problem that a program goes on with: the scope that a retired one gave way to.
 		if pe.Problem.Successor != "" {
-			fmt.Fprintf(stdout, "successor: %s\n", pe.Problem.Successor)
+			fmt.Fprintf(stdout, "successor: %s\n", visible(pe.Problem.Successor))
 		}
 		return 1
 	}
 	msg := err.Error()
 	msg = strings.TrimPrefix(msg, "adminapi: ")
-	fmt.Fprintf(stderr, "error: %s\n", msg)
+	fmt.Fprintf(stderr, "error: %s\n", visibleLines(msg))
 	return 1
 }
 
@@ -268,8 +271,10 @@ func (a *app) connect() error {
 	transport := &http.Transport{Proxy: nil, TLSClientConfig: tlsCfg,
 		DialContext: newDialer().DialContext, TLSHandshakeTimeout: connectTimeout}
 	a.client = &adminapi.Client{
-		BaseURL:    strings.TrimSuffix(u.String(), "/"),
-		HTTP:       &http.Client{Transport: transport},
+		BaseURL: strings.TrimSuffix(u.String(), "/"),
+		// The key and the body go to the address that was given, never to one that an answer names.
+		HTTP: &http.Client{Transport: transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		Timeout:    requestTimeout,
 		StreamIdle: streamIdle,
 		Key:        key.Reveal, // the one place where the key leaves its type: the Authorization header
@@ -354,6 +359,33 @@ func (a *app) resolveServiceAccount(tenantID, v string) (string, error) {
 
 type pair struct{ k, v string }
 
+// visible writes each control character of a text as an escape (\n, \x1b, \u009b): a value that the server sends is one
+// value on its line or in its cell, and moves nothing on a terminal.
+func visible(s string) string {
+	if strings.IndexFunc(s, unicode.IsControl) < 0 {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			q := strconv.QuoteRune(r)
+			b.WriteString(q[1 : len(q)-1])
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// visibleLines is visible for a message that may have several lines.
+func visibleLines(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = visible(l)
+	}
+	return strings.Join(lines, "\n")
+}
+
 // fields returns the members of a JSON object in document order, scalars as text.
 func fields(v any) []pair {
 	b, err := json.Marshal(v)
@@ -379,7 +411,10 @@ func fields(v any) []pair {
 	return out
 }
 
-func scalar(raw json.RawMessage) string {
+// scalar is a value as the text output writes it.
+func scalar(raw json.RawMessage) string { return visible(plain(raw)) }
+
+func plain(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		return s
@@ -403,14 +438,24 @@ func scalar(raw json.RawMessage) string {
 	return string(raw)
 }
 
-func (a *app) printJSON(v any) error {
+var reHighControl = regexp.MustCompile(`[\x{7f}-\x{9f}]`)
+
+// WriteJSON writes the value as indented JSON and a line break, with every control character as an escape.
+func WriteJSON(w io.Writer, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(a.stdout, "%s\n", b)
+	// The encoder escapes the control characters below U+0020 and leaves the others, which only a string can hold.
+	text := reHighControl.ReplaceAllStringFunc(string(b), func(s string) string {
+		r, _ := utf8.DecodeRuneInString(s)
+		return fmt.Sprintf(`\u%04x`, r)
+	})
+	_, err = fmt.Fprintf(w, "%s\n", text)
 	return err
 }
+
+func (a *app) printJSON(v any) error { return WriteJSON(a.stdout, v) }
 
 // printResource prints a resource as name: value lines, or as JSON.
 func (a *app) printResource(v any) error {
@@ -428,7 +473,7 @@ func (a *app) printResource(v any) error {
 		info = r.ClientCertificateAuthorityInfo
 	}
 	for _, i := range info { // one line per authority: who, which certificate, until when
-		fmt.Fprintf(a.stdout, "client_certificate_authority: %s sha256=%s not_after=%s\n", i.Subject, i.Sha256, i.NotAfter.UTC().Format(time.RFC3339))
+		fmt.Fprintf(a.stdout, "client_certificate_authority: %s sha256=%s not_after=%s\n", visible(i.Subject), visible(i.Sha256), i.NotAfter.UTC().Format(time.RFC3339))
 	}
 	return nil
 }

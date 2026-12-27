@@ -10,6 +10,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/jwks"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/telemetry"
@@ -163,6 +164,38 @@ func exec(t *testing.T, d *dbtest.Database, sql string, args ...any) {
 	t.Helper()
 	if _, err := d.Super(t).Exec(ctx(t), sql, args...); err != nil {
 		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+// execInTenant and execInOrganization run a statement in a session of the tenant or of the organization, as the product
+// does: the database tells the caches whose rows changed by the session.
+func execInTenant(t *testing.T, d *dbtest.Database, tid tenant.ID, sql string, args ...any) {
+	t.Helper()
+	execIn(t, d, []string{"app.tenant_id", tid.String()}, sql, args...)
+}
+
+func execInOrganization(t *testing.T, d *dbtest.Database, org organization.ID, sql string, args ...any) {
+	t.Helper()
+	execIn(t, d, []string{"app.scope", "organization", "app.organization_id", org.String()}, sql, args...)
+}
+
+func execIn(t *testing.T, d *dbtest.Database, settings []string, sql string, args ...any) {
+	t.Helper()
+	tx, err := d.Super(t).Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx(t)) }()
+	for i := 0; i < len(settings); i += 2 {
+		if _, err := tx.Exec(ctx(t), `SELECT set_config($1, $2, true)`, settings[i], settings[i+1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.Exec(ctx(t), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	if err := tx.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -86,6 +86,10 @@ func (s *server) GetCapability(ctx context.Context, in adminapi.GetCapabilityInp
 			out.Reasons = append(out.Reasons, "credential_revoked")
 		default:
 			out.Checks.Credential = adminapi.CredentialAvailabilityActive
+			// As the gateway: the credential is sent to the address it was entered for and to no other.
+			if ep, ok := snap.DefaultEndpoint(in.Provider); ok && (def.BaseUrl != ep.BaseURL || def.Private != ep.Private) {
+				out.Reasons = append(out.Reasons, "credential_address")
+			}
 		}
 	} else {
 		out.Reasons = append(out.Reasons, "no_credential")

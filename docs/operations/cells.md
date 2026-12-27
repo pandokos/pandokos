@@ -158,6 +158,15 @@ it (`haproxy -c`) and that, in each frontend, a host of the map reaches its back
   which asks for client certificates. The handshake is with the cell's gateway, which is why certificate-bound tokens
   can use it (section 6); the port of the `https` backends would not do, because TLS ends at the cell's load balancer
   there.
+- The two frontends carry inference only, because the port of their backends is the inference entry point of a cell. An
+  administration host that reaches them finds no administration API there. The administration API enters a cell at 8081,
+  on an internal network ([requirement 8](load-balancer.md#1-the-ten-requirements)): give the edge a third frontend, bound to an
+  address of the internal network, that looks the host up in the same map and adds a suffix, as `passthrough` does (for example
+  `-admin`), and one backend with that suffix for each cell, to its port 8081. Do not add the administration backends to
+  the frontend `https`: it is open to the callers of inference. In each cell, `listeners.admin.trusted_proxies` names the
+  network of the cell's load balancer **and** the address of the edge, exact and nothing wider. With the first alone every
+  person has the edge's address, and the failed sign-ins of one lock everybody.
+- The log holds the method and the path of a request, and not its query.
 - No certificate or key is in the directory: the configuration names the paths of two files that you mount, the
   edge's certificate with its key and the certificate authority of the cells' certificates.
 

@@ -1,6 +1,7 @@
 package outbox
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -24,14 +25,23 @@ const (
 )
 
 // Key is a signing key of a destination: 32 bytes. It prints nothing but the redaction marker on
-// every formatting path.
-type Key struct{ b [keyLen]byte }
+// every formatting path; in a field that is not exported, where fmt cannot call its methods, it prints an address.
+// Copies of a key share its bytes, so clearing one clears them all.
+type Key struct{ b *[keyLen]byte } // nil for the zero key, which stands for 32 zero bytes
+
+// bytes returns the 32 bytes of the key.
+func (k Key) bytes() []byte {
+	if k.b == nil {
+		return make([]byte, keyLen)
+	}
+	return k.b[:]
+}
 
 var errKey = errors.New("outbox: not a signing secret of the form the Standard Webhooks specification gives")
 
 // NewKey returns a key of 32 random bytes.
 func NewKey() (Key, error) {
-	var k Key
+	k := Key{b: new([keyLen]byte)}
 	if _, err := io.ReadFull(rand.Reader, k.b[:]); err != nil {
 		return Key{}, fmt.Errorf("outbox: no random bytes: %w", err)
 	}
@@ -52,18 +62,20 @@ func ParseKey(text secret.Secret) (Key, error) {
 	if err != nil || len(raw) != keyLen || base64.StdEncoding.EncodeToString(raw) != rest {
 		return Key{}, errKey
 	}
-	var k Key
-	copy(k.b[:], raw)
-	return k, nil
+	return Key{b: (*[keyLen]byte)(bytes.Clone(raw))}, nil
 }
 
 // Clear zeroes the 32 bytes of the key. The text form it was read from is a Go string, which cannot
 // be zeroed: only these bytes, and the buffers the vault and ParseKey clear themselves, are.
-func (k *Key) Clear() { clear(k.b[:]) }
+func (k *Key) Clear() {
+	if k.b != nil {
+		clear(k.b[:])
+	}
+}
 
 // Text returns the text form of the key.
 func (k Key) Text() secret.Secret {
-	return secret.New(keyPrefix + base64.StdEncoding.EncodeToString(k.b[:]))
+	return secret.New(keyPrefix + base64.StdEncoding.EncodeToString(k.bytes()))
 }
 
 // String returns the redaction marker.
@@ -92,7 +104,7 @@ func Sign(id string, at time.Time, body []byte, keys ...Key) (timestamp, signatu
 	timestamp = strconv.FormatInt(at.Unix(), 10)
 	sigs := make([]string, 0, len(keys))
 	for _, k := range keys {
-		m := hmac.New(sha256.New, k.b[:])
+		m := hmac.New(sha256.New, k.bytes())
 		m.Write([]byte(id + "." + timestamp + "."))
 		m.Write(body)
 		sigs = append(sigs, "v1,"+base64.StdEncoding.EncodeToString(m.Sum(nil)))

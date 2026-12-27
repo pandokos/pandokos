@@ -251,14 +251,14 @@ type lossyRecorder struct {
 	lost  atomic.Int64
 }
 
-func (l *lossyRecorder) Admit() bool { return true }
+func (l *lossyRecorder) Admit(tenant.ID) error { return nil }
 
 func (l *lossyRecorder) Record(r usage.Record) {
 	if l.n > 0 && l.seen.Add(1)%int64(l.n) == 0 {
 		l.lost.Add(1)
 		return
 	}
-	if l.inner.Admit() {
+	if l.inner.Admit(r.TenantID) == nil {
 		l.inner.Record(r)
 	}
 }

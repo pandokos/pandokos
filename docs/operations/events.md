@@ -191,6 +191,8 @@ receiver with both, then drop the old one. Rotating twice within the window drop
 ([ADR 0038](../adr/0038-egress-guard-upstream-tls-and-proxy.md)): `https`, public addresses checked on the address
 dialled, TLS 1.2 or later with verification, the outbound proxy when one is configured, **no redirect followed**,
 one deadline, and a response body read up to 64 KiB and discarded; nothing of the answer but the status is kept.
+**With `upstream.proxy.url` set, the proxy must refuse internal destinations:** the address that Pandokos checks is then
+the proxy's, and it cannot see the one that the proxy connects to ([gateway guide](gateway.md#7-tls-and-proxy)).
 A host listed in `events.webhook.private_hosts` may be `http` and may resolve to private addresses (a receiver
 inside your network, a test). List only hosts you control: a tenant administrator can point a destination at any
 listed host.

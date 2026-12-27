@@ -9,6 +9,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/ledger"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
@@ -99,7 +100,7 @@ func TestInferenceRefusesAClosedTenant(t *testing.T) {
 // static catalogue, which name no row of the database.
 type catalogueFree struct{ w *ledger.Writer }
 
-func (c catalogueFree) Admit() bool { return c.w.Admit() }
+func (c catalogueFree) Admit(t tenant.ID) error { return c.w.Admit(t) }
 
 func (c catalogueFree) Record(r usage.Record) {
 	r.ModelID, r.CredentialID = "", ""

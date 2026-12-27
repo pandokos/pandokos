@@ -181,7 +181,7 @@ func TestTokenFailureAuditor(t *testing.T) {
 		}
 	})
 
-	t.Run("keys and tokens share the bucket and not the suppression key", func(t *testing.T) {
+	t.Run("keys and tokens of a tenant have one share and not the suppression key", func(t *testing.T) {
 		au := newAuditor()
 		clock.t = clock.t.Add(time.Hour)
 		before := n()
@@ -194,21 +194,21 @@ func TestTokenFailureAuditor(t *testing.T) {
 		if n() != before+2 {
 			t.Errorf("%d rows", n()-before)
 		}
-		// 60 distinct failures of either kind empty the bucket.
+		// 45 distinct failures of either kind take what one tenant can have at once.
 		clock.t = clock.t.Add(time.Hour)
 		au = newAuditor()
 		before = n()
-		for i := 0; i < 60; i++ {
+		for i := 0; i < 45; i++ {
 			f := tokenFailure(700+i, issuerA, "organization", "subject_not_mapped", fmt.Sprintf("s%d", i))
 			if i%2 == 1 {
 				f = gateway.AuthFailure{RequestID: requestIDFor(700 + i), Reason: "wrong_secret", KeyID: keyIDFor(5000 + i), TenantID: a.String()}
 			}
 			if !au.Record(ctx(t), f) {
-				t.Fatalf("failure %d was refused before the bucket was empty", i)
+				t.Fatalf("failure %d was refused before the tenant had its places", i)
 			}
 		}
-		if au.Record(ctx(t), tokenFailure(800, issuerA, "organization", "subject_not_mapped", "one-more")) || n() != before+60 {
-			t.Error("the 61st failure within the same second was recorded")
+		if au.Record(ctx(t), tokenFailure(800, issuerA, "organization", "subject_not_mapped", "one-more")) || n() != before+45 {
+			t.Error("the 46th failure within the same second was recorded")
 		}
 		clock.t = clock.t.Add(time.Second)
 		if !au.Record(ctx(t), tokenFailure(801, issuerA, "organization", "subject_not_mapped", "one-more")) {

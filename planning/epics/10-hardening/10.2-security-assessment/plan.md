@@ -109,7 +109,8 @@ each finding `claim.md` and `proof/` — **not** the assessor's notes or coverag
 For each finding, the five questions of §5.3, in order, and `refutation.md` with: the verdict; what was run and its
 output; the severity by the table, with the row and the column; the class released or unreleased, and how it was
 shown; for a stated limit, the sentence that states it and whether it is honest about the size. Then the orchestrator
-gives the finding its number (from F-57, in the order of the verdicts, refuted claims excluded) and writes the index.
+gives the finding its number (from F-57, refuted claims excluded; *amended on 2026-12-27:* in the order of §7.2, which is random for the
+withheld ones) and writes the index.
 
 A suspicion gets the same reading once: `shown` (it becomes a finding), `excluded` (with what excluded it) or
 `not shown`.

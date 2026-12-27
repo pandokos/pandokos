@@ -2,12 +2,14 @@ package psgateway_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -136,6 +138,125 @@ func TestMarkers(t *testing.T) {
 		if _, err := g.Begin(context.Background(), c); code(t, err) != "content_not_protectable" {
 			t.Errorf("%s: code %q", name, code(t, err))
 		}
+	}
+}
+
+// jsonString is s as a string of JSON, with < and > written as escapes, as the encoder of Go writes them.
+func jsonString(t *testing.T, s string) string {
+	t.Helper()
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestMarkersWrittenWithEscapes: a text that is left as it is holds no marker of the call, however deep in
+// strings of JSON it is written; one that does refuses the call. Another code, and what is no marker, is text.
+func TestMarkersWrittenWithEscapes(t *testing.T) {
+	g := gatewayOf(t, with(func(p *policy.Policy) { p.Analyse = "marked" }), nil)
+	deep := func(levels int) string {
+		s := part("Zanzibar")
+		for range levels {
+			s = `{"to":` + jsonString(t, s) + `}`
+		}
+		return s
+	}
+	written := func(s string) string { return strings.Trim(jsonString(t, s), `"`) }
+	for name, c := range map[string]struct {
+		text    string
+		refused bool
+	}{
+		"in an object":                          {deep(1), true},
+		"in an object in a string":              {deep(2), true},
+		"in four objects":                       {deep(4), true},
+		"in prose":                              {"see " + written(part("Zanzibar")), true},
+		"after a backslash":                     {`C:\\` + written(part("Zanzibar")), true},
+		"in capital digits":                     {strings.NewReplacer("003c", "003C", "003e", "003E").Replace(written(part("Zanzibar"))), true},
+		"the letters of the word":               {`<<\u0070andokos:` + mark + `:protect>>Zanzibar<<\u0070andokos:` + mark + `:end>>`, true},
+		"the one that opens":                    {written("<<pandokos:"+mark+":protect>>") + "Zanzibar", true},
+		"the one that ends":                     {"Zanzibar" + written("<<pandokos:"+mark+":end>>"), true},
+		"beside a part whose marker is written": {part("Quokka") + written(part("Zanzibar")), true},
+		"another code":                          {written("<<pandokos:other:protect>>Zanzibar<<pandokos:other:end>>"), false},
+		"other escapes":                         {`{"a":"\u003cb\u003e \\n pandokos:` + mark + `"}`, false},
+	} {
+		in := call("s1", part("Quokka"), c.text)
+		in.Marker = mark
+		s, err := g.Begin(context.Background(), in)
+		if !c.refused {
+			if err != nil || s.Texts()[1] != c.text {
+				t.Errorf("%s: refused or changed (%v)", name, err)
+			}
+			continue
+		}
+		var r *psgateway.Refusal
+		if !errors.As(err, &r) || r.Code != "content_not_protectable" || r.Reason != "marker" {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// What is written with the characters themselves is protected in a document too.
+	in := call("s1", `{"to":"`+part("Zanzibar")+`"}`)
+	in.Marker = mark
+	if got := begin(t, g, in).Texts()[0]; strings.Contains(got, "Zanzibar") || !json.Valid([]byte(got)) {
+		t.Error("a marked part of a document is not protected")
+	}
+}
+
+// TestMarkersWhereNoneIsRead: a marker of the call in a part that is never changed refuses the call, written with its
+// characters or with escapes. Without one, and with another code, such a part goes as it is.
+func TestMarkersWhereNoneIsRead(t *testing.T) {
+	g := gatewayOf(t, with(func(p *policy.Policy) { p.Analyse = "marked" }), nil)
+	places := map[string]func(*psgateway.Call, string){
+		"readable reasoning": func(c *psgateway.Call, s string) { c.Searched, c.Reasoning = []string{"x", s}, true },
+		"a metadata header":  func(c *psgateway.Call, s string) { c.Metadata = []string{"x", s} },
+		"the name of a participant": func(c *psgateway.Call, s string) {
+			c.Identifiers = []psgateway.Identifier{{Member: "messages[].name", Value: s}}
+		},
+	}
+	for name, put := range places {
+		for text, refused := range map[string]bool{
+			part("Zanzibar"):                            true,
+			"<<pandokos:" + mark + ":end>>":             true,
+			strings.Trim(jsonString(t, part("Z")), `"`): true,
+			"Qorvel": false,
+			"<<pandokos:other:protect>>Qorvel<<pandokos:other:end>>": false,
+		} {
+			in := call("s1", part("Quokka"))
+			in.Marker = mark
+			put(&in, text)
+			_, err := g.Begin(context.Background(), in)
+			var r *psgateway.Refusal
+			if refused != (errors.As(err, &r) && r.Code == "content_not_protectable" && r.Reason == "marker") || !refused && err != nil {
+				t.Errorf("%s, %q: %v", name, text, err)
+			}
+		}
+	}
+}
+
+// BenchmarkMarkedParts is a call of 900,000 characters of which one part is marked: plain text, and a document
+// written in strings of JSON three deep.
+func BenchmarkMarkedParts(b *testing.B) {
+	g := psgateway.New(psgateway.Options{Store: with(func(p *policy.Policy) { p.Analyse = "marked" }), Lists: names.Load()})
+	nested := strings.Repeat(`{"line":"a \"word\" and\nanother"},`, 100)
+	for range 2 {
+		out, err := json.Marshal(nested)
+		if err != nil {
+			b.Fatal(err)
+		}
+		nested = string(out)
+	}
+	for name, text := range map[string]string{"plain": "Il signor Rossi abita in via Roma. ", "escaped": nested} {
+		c := call("", part("Quokka"), strings.Repeat(text, 900_000/len(text)))
+		c.Marker = mark
+		b.Run(name, func(b *testing.B) {
+			b.SetBytes(int64(len(c.Texts[1].Value)))
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := g.Begin(context.Background(), c); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
 

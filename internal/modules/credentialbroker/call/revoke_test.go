@@ -13,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/call"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/oauth"
+	"github.com/pandokos/pandokos/test/testutil"
 )
 
 func (w *appWorld) sender(t *testing.T, mutate ...func(*call.RevokerOptions)) *call.Revoker {
@@ -199,10 +200,9 @@ func TestRevocationSenders(t *testing.T) {
 	w.exec(t, `UPDATE pandokos.connection_revocation SET lease_until = now() - interval '1 second'`)
 	pass(t, one, 1)
 
-	for _, name := range []string{"e", "f"} {
-		conn, _ := w.connected(t, name)
-		w.revoke(t, w.tid, conn, "queued")
-	}
+	conn, _ := w.connected(t, "e")
+	w.revoke(t, w.tid, conn, "queued")
+	conn, _ = w.connected(t, "f")
 	w.idp.SetRevokeDelay(time.Minute)
 	stuck := make(chan struct{})
 	go func() { defer close(stuck); _, _ = one.Pass(dbCtx(t)) }()
@@ -211,8 +211,76 @@ func TestRevocationSenders(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	w.idp.SetRevokeDelay(0)
+	w.revoke(t, w.tid, conn, "queued")
 	pass(t, two, 1)
 	<-stuck
+}
+
+// While a service does not answer, two revocations of its organization are in flight, through whatever tenants, and
+// one of another organization that is queued then is sent. A sender that is told to stop takes nothing more and ends
+// what it sent.
+func TestRevocationShare(t *testing.T) {
+	t.Parallel()
+	w := newAppWorld(t)
+	hold := func(tid tenant.ID, app string) (string, pair) {
+		conn, p := w.consented(t, tid, "crm", app), w.signIn(t)
+		w.store(t, tid, conn, p, 3600)
+		return conn, p
+	}
+	for i := range 6 {
+		tid := w.d.SeedOrganizationTenant(t, w.org, "one-"+string(rune('a'+i)))
+		conn, _ := hold(tid, w.app)
+		w.revoke(t, tid, conn, "queued")
+	}
+	other := w.d.SeedTenant(t, "elsewhere")
+	w.org = w.d.OrganizationOf(t, other)
+	if err := w.adminKeys.EnsureOrganizationKey(dbCtx(t), w.org); err != nil {
+		t.Fatal(err)
+	}
+	conn, p := hold(other, w.newApplication(t, "elsewhere-app"))
+
+	w.idp.SetRevokeDelay(6 * time.Second)
+	sender := w.sender(t, func(o *call.RevokerOptions) {
+		o.OAuth = oauth.NewClient(w.public.Transport(false), w.public.Within(loopback), 30*time.Second,
+			func(context.Context, string, string, int, time.Duration) oauth.Report { return nil })
+	})
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); sender.Run(ctx) }()
+	sent := func() (one, elsewhere int) {
+		for _, f := range w.idp.RevokeRequests() {
+			if f.Get("token") == p.refresh {
+				elsewhere++
+			} else {
+				one++
+			}
+		}
+		return one, elsewhere
+	}
+	testutil.Eventually(t, 5*time.Second, "two are sent", func() bool { one, _ := sent(); return one == 2 })
+	w.revoke(t, other, conn, "queued")
+	testutil.Eventually(t, 3*time.Second, "the other organization's is sent", func() bool { _, elsewhere := sent(); return elsewhere == 1 })
+	stop()
+	select {
+	case <-stopped:
+		t.Error("the sender stopped before the answers")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if one, _ := sent(); one != 2 {
+		t.Errorf("%d of one organization are in flight, want 2", one)
+	}
+	select {
+	case <-stopped:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the sender does not stop")
+	}
+	if one, elsewhere := sent(); one != 2 || elsewhere != 1 || w.ended(t, "revoked", 1) != 3 || w.queued(t) != 4 {
+		t.Errorf("%d and %d requests, %d ended, %d queued; want 2, 1, 3, 4", one, elsewhere, w.ended(t, "revoked", 1), w.queued(t))
+	}
+	if n := w.d.Count(t, `SELECT count(*)::int FROM pandokos.connection_revocation WHERE lease_until IS NOT NULL`); n != 0 {
+		t.Errorf("%d rows were taken and not sent", n)
+	}
 }
 
 // T-1833: what sends nothing: a change of settings, the tenant's erasure (rows deleted unsent), the application's

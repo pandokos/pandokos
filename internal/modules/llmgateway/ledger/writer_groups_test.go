@@ -69,7 +69,7 @@ func queueOne(t *testing.T, w *Writer, base time.Time, tids ...tenant.ID) []usag
 	t.Helper()
 	recs := make([]usage.Record, len(tids))
 	for i, tid := range tids {
-		if !w.Admit() {
+		if w.Admit(tid) != nil {
 			t.Fatal("Admit refused")
 		}
 		recs[i] = testutil.ValidRecord(tid)
@@ -86,6 +86,19 @@ func queuedIDs(w *Writer) []string {
 	var out []string
 	for i := range w.queue {
 		out = append(out, w.queue[i].ID)
+	}
+	return out
+}
+
+// heldIDs is what queuedIDs is for a tenant that waits for a lock.
+func heldIDs(w *Writer, tid tenant.ID) []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out []string
+	if h := w.holds[tid]; h != nil {
+		for i := range h.records {
+			out = append(out, h.records[i].ID)
+		}
 	}
 	return out
 }
@@ -294,9 +307,10 @@ func TestCloseEndsTheGroupsUnderWay(t *testing.T) {
 
 // plan is how the sink of the model answers for one tenant.
 type plan struct {
-	gone   error           // every call finds no database
+	gone   error           // every call finds no database, or a lock
 	bad    map[string]bool // records that the database refuses
-	goneAt string          // alone, this record finds no database; with others, the group is refused
+	goneAt string          // alone, this record finds no database, or a lock; with others, the group is refused
+	atErr  error           // what goneAt finds
 }
 
 func (p plan) answer(ids []string) error {
@@ -304,7 +318,7 @@ func (p plan) answer(ids []string) error {
 		return p.gone
 	}
 	if len(ids) == 1 && ids[0] == p.goneAt {
-		return errGone
+		return p.atErr
 	}
 	for _, id := range ids {
 		if p.bad[id] || id == p.goneAt {
@@ -315,11 +329,11 @@ func (p plan) answer(ids []string) error {
 }
 
 // outcome is what a group written alone leaves: the calls it makes, the records written and
-// rejected, and whether it found no database. It is the model the writer is compared with.
+// rejected, and whether it found no database or a lock. It is the model the writer is compared with.
 type outcome struct {
 	calls             [][]string
 	written, rejected []string
-	gone              bool
+	gone, locked      bool
 }
 
 func (p plan) model(ids []string) (o outcome) {
@@ -330,6 +344,8 @@ func (p plan) model(ids []string) (o outcome) {
 	switch err := call(ids); {
 	case err == nil:
 		o.written = ids
+	case isLocked(err):
+		o.locked = true
 	case retryable(err):
 		o.gone = true
 	case len(ids) == 1:
@@ -339,6 +355,9 @@ func (p plan) model(ids []string) (o outcome) {
 			switch err := call(ids[i : i+1]); {
 			case err == nil:
 				o.written = append(o.written, ids[i])
+			case isLocked(err):
+				o.locked = true
+				return o
 			case retryable(err):
 				o.gone = true
 				return o
@@ -351,7 +370,7 @@ func (p plan) model(ids []string) (o outcome) {
 }
 
 // TestGroupsAgainstModel: random batches and random answers of the sink. Each group that is
-// written does what it would do alone; the queue holds the rest, in order.
+// written does what it would do alone; the queue holds the rest, in order, without the tenants that met a lock.
 func TestGroupsAgainstModel(t *testing.T) {
 	seed := rand.Uint64()
 	rng := rand.New(rand.NewPCG(seed, 1))
@@ -417,7 +436,7 @@ func TestGroupsAgainstModel(t *testing.T) {
 			case 1, 2:
 				p.bad[pick()], p.bad[pick()] = true, true
 			case 3:
-				p.goneAt = pick()
+				p.goneAt, p.atErr = pick(), gone[rng.IntN(len(gone))]
 				p.bad[pick()] = true
 			}
 			plans[tid] = p
@@ -428,7 +447,7 @@ func TestGroupsAgainstModel(t *testing.T) {
 
 		// The groups written are the first ones in the order of the batch; all of them unless one
 		// found no database.
-		settled := map[string]bool{}
+		settled, locked := map[string]bool{}, map[tenant.ID]bool{}
 		var written, rejected int
 		var refused []string
 		wantRetry, skipped := false, false
@@ -454,14 +473,27 @@ func TestGroupsAgainstModel(t *testing.T) {
 			written += len(o.written)
 			rejected += len(o.rejected)
 			wantRetry = wantRetry || o.gone
+			locked[tid] = o.locked
 		}
 		if skipped && !wantRetry {
 			t.Fatalf("trial %d: a group was not written and the database answered", trial)
 		}
 		var want []string
+		wantHeld, left := map[tenant.ID][]string{}, 0
 		for _, r := range recs {
-			if !settled[r.ID] {
+			switch {
+			case settled[r.ID]:
+				continue
+			case locked[r.TenantID]:
+				wantHeld[r.TenantID] = append(wantHeld[r.TenantID], r.ID)
+			default:
 				want = append(want, r.ID)
+			}
+			left++
+		}
+		for _, tid := range all {
+			if got := heldIDs(w, tid); !slices.Equal(got, wantHeld[tid]) {
+				t.Fatalf("trial %d: held %v, want %v", trial, got, wantHeld[tid])
 			}
 		}
 		if got := queuedIDs(w); !slices.Equal(got, want) {
@@ -471,8 +503,8 @@ func TestGroupsAgainstModel(t *testing.T) {
 			t.Fatalf("trial %d: retry %v, want %v", trial, retry, wantRetry)
 		}
 		st := w.Stats()
-		if st.Written != int64(written) || st.Rejected != int64(rejected) || st.Queued != len(want) || st.InUse != len(want) {
-			t.Fatalf("trial %d: %+v, want written %d, rejected %d, %d left", trial, st, written, rejected, len(want))
+		if st.Written != int64(written) || st.Rejected != int64(rejected) || st.Queued != left || st.InUse != left {
+			t.Fatalf("trial %d: %+v, want written %d, rejected %d, %d left", trial, st, written, rejected, left)
 		}
 		var lines []string
 		for _, line := range logs.Find(t, "usage record rejected") {

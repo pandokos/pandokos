@@ -417,7 +417,7 @@ func Verify(ctx context.Context, o VerifyOptions) (*VerifyReport, error) {
 	}
 	rep := &VerifyReport{Tables: c.counts, Differences: c.diffs}
 	if lost != nil && len(c.diffs) == 0 {
-		if err := writeReceipt(o.BundleDir, lost); err != nil {
+		if rep.ReceiptSHA256, err = writeReceipt(o.BundleDir, lost); err != nil {
 			return nil, fmt.Errorf("the receipt could not be written again: %w", err)
 		}
 		rep.ReceiptWritten = true

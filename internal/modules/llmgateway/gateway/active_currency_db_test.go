@@ -92,10 +92,12 @@ func (w *priceWorld) stack(t *testing.T, tn tenant.ID, o priceOptions) *priceSta
 		t.Fatal(err)
 	}
 	o.newH = func(t *testing.T, mutate func(*gateway.Options)) *harness {
-		return newHarnessWith(t, w.up, testutil.TestGuard(t), func(g *gateway.Options) {
+		h := newHarnessWith(t, w.up, testutil.TestGuard(t), func(g *gateway.Options) {
 			mutate(g)
 			g.Catalogue = resolver.NewCatalogue(cat, quiet) // the targets come from the database, with the tenant's currency and prices
 		})
+		h.creds.Address = gateway.Address{BaseURL: w.up.URL(), Private: true} // the credential was entered for that endpoint
+		return h
 	}
 	s := &priceStack{quotaStack: newQuotaStack(t, w.d, tn, o.stackOptions), cat: cat}
 	if o.listener {

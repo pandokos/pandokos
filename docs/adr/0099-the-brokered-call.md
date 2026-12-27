@@ -69,8 +69,8 @@ for the platform is that the credential of a tenant leaves the process towards a
      `Authentication-Info`, `Alt-Svc`.
    - Prefixes: `Proxy-`, `X-Pandokos-`.
    - And every header that `Connection` names, every trailer, and **every header that echoes the credential**: one whose
-     value contains the secret or the injected value (the base64 text of `basic`), as it is or percent-encoded as a path
-     or a query writes it, with either case of the hexadecimal digits, or whose name contains it; for a value shorter
+     value contains the secret or the injected value (the base64 text of `basic`), as it is or percent-encoded, whichever
+     bytes the encoder escaped and with either case of the hexadecimal digits, or whose name contains it; for a value shorter
      than 8 bytes, a header equal to it, alone or after `Bearer` or `Basic`.
 
    Pandokos adds `X-Pandokos-Request-Id` and nothing else.
@@ -176,3 +176,4 @@ data key; a data-plane handler needs components that do not exist when `Register
 - 2026-12-23: accepted by the maintainer after review, for release v0.6.0.
 - 2026-12-23: amended by decision of the maintainer, before v0.6.0 (finding F-43 of the [threat model review](../architecture/threat-model-review-2026-12c.md)): a share of the places for each tenant (points 3, 8 and 9) and the mark that refuses a call that comes back (points 3, 5 and 8).
 - 2026-12-23: amended by decision of the maintainer, before v0.6.0: `PROPFIND` and `REPORT` are forwarded too (point 1), so that a program can read an external CalDAV calendar; migration `0038` admits them in the record of a call. Permissions, the order of the checks, limits and header rules do not change.
+- 2026-12-26: a percent-encoded echo of the credential is recognised whichever bytes were escaped (point 6): the text of the answer is decoded before the credential is looked for.

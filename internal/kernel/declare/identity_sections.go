@@ -75,7 +75,8 @@ func planAccounts(p *Planner, docs []ServiceAccount, held []accountHeld,
 	}
 }
 
-// validateAccounts checks the service accounts of a level: a name, the roles of the scope of the level, no validity.
+// validateAccounts checks the service accounts of a level: a name, the roles of the scope of the level (one at least, when the
+// document names them), no validity.
 func validateAccounts(v any, scope authz.Scope, what string) error {
 	once := Once()
 	for _, a := range v.([]ServiceAccount) {
@@ -87,6 +88,9 @@ func validateAccounts(v any, scope authz.Scope, what string) error {
 		}
 		if a.ValidFrom != "" || a.ValidUntil != "" {
 			return Invalidf("service account %s: valid_from and valid_until belong to a service account of a tenant", a.Name)
+		}
+		if a.Roles != nil && len(a.Roles) == 0 {
+			return Invalidf("service account %s: roles must name at least one role: %s always has one", a.Name, what)
 		}
 		for _, r := range a.Roles {
 			if role, ok := authz.RoleByName(r); !ok || role.Scope != scope {
@@ -329,6 +333,9 @@ func validateOrganizationIssuers(_ *Document, v any) error {
 			return err
 		}
 		if err := checkBinding("token issuer", i.Name, i.RequireCertificateBinding, i.ClientCertificateAuthorities); err != nil {
+			return err
+		}
+		if err := checkAlgorithms("token issuer "+i.Name, i.Algorithms); err != nil {
 			return err
 		}
 	}

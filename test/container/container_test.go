@@ -95,7 +95,7 @@ func TestImage(t *testing.T) {
 
 	// The image creates the schema with its migrate command.
 	migrateArgs := append(append([]string{"run", "--rm"}, hardened...), dbEnv...)
-	if out := docker(t, append(migrateArgs, image, "migrate")...); !strings.Contains(out, "schema is at version 48") {
+	if out := docker(t, append(migrateArgs, image, "migrate")...); !strings.Contains(out, "schema is at version 55") {
 		t.Fatalf("migrate output: %q", out)
 	}
 
@@ -178,7 +178,10 @@ func TestImage(t *testing.T) {
 	// container (host networking), marked private; the model exists; the tenant has a credential.
 	cli("platform.key", "endpoint", "update", "--base-url", up.URL(), "--private", "openai", "default")
 	cli("platform.key", "model", "create", "--availability", "all", "openai/"+fakeprovider.ModelBasic)
-	cli("admin.key", "credential", "create", "--provider", "openai", "--secret-file", "/run/secrets/provider_secret", "container-credential")
+	cred := regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`).FindStringSubmatch(cli("admin.key", "credential", "create", "--provider", "openai", "--secret-file", "/run/secrets/provider_secret", "container-credential"))
+	if cred == nil {
+		t.Fatal("credential create printed no ID")
+	}
 
 	call := func() (int, string, string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -225,9 +228,11 @@ func TestImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	cli("platform.key", "endpoint", "update", "--base-url", "https://localhost:"+upURL.Port(), "--private=false", "openai", "default")
+	// The credential is entered again for the new address: one entered for another address is not sent.
+	cli("admin.key", "credential", "replace", "--secret-file", "/run/secrets/provider_secret", cred[1])
 	testutil.Eventually(t, 20*time.Second, "the refusal of a private address on a public endpoint", func() bool {
 		status, code, body = call()
-		return status != 200
+		return status != 200 && status != 409
 	})
 	if status != 502 || code != "upstream_unreachable" {
 		t.Fatalf("call to a private address through a public endpoint: %d %q %q", status, code, body)

@@ -162,7 +162,8 @@ func (c *cache) flush(reason string) {
 func (c *cache) invalidate(payload string) {
 	switch {
 	case payload == "platform", payload == "issuers", strings.HasPrefix(payload, "probe:"), strings.HasPrefix(payload, "vault:"),
-		payload == "catalog", strings.HasPrefix(payload, "catalog:"), payload == "limits", strings.HasPrefix(payload, "limits:"), strings.HasPrefix(payload, "pseudonymization:"):
+		payload == "catalog", strings.HasPrefix(payload, "catalog:"), payload == "limits", strings.HasPrefix(payload, "limits:"), strings.HasPrefix(payload, "pseudonymization:"),
+		strings.HasPrefix(payload, "organization:"): // a key is of a tenant: what stops its organization stops the tenant too
 		return
 	case strings.HasPrefix(payload, "tenant:") && len(payload) > len("tenant:"):
 		id := strings.TrimPrefix(payload, "tenant:")
@@ -187,20 +188,22 @@ func (c *cache) sizes() (positive, negative int) {
 // lookupCache is the cache of the token path (section 5.6), used twice: for the registration
 // selected by an issuer and audiences, and for the principal of a subject. Positive entries live
 // for the configured lifetime counted from the start of the lookup; negative ones, which carry the
-// reason of the refusal, for five seconds. Positive entries are indexed by tenant, so that the payload tenant:<id>
-// drops exactly the principals of that tenant; the payloads issuers (an issuer or a mapping changed) and platform (a
-// service account of the platform changed) drop every entry and every refusal: what a token is depends on both
-// sides of them. A nil *lookupCache caches nothing, and nothing is shared through it.
+// reason of the refusal, for five seconds. Positive entries are indexed by whose they are, so that the payload tenant:<id>
+// drops exactly the principals of that tenant, and organization:<id> the accounts and the registrations of issuers of that
+// organization, which are no tenant's. Both drop every refusal: one that says that an issuer or an identity is not known
+// is nobody's, and what they tell of may be that it is now. The payloads issuers (an issuer of the platform or its
+// mappings changed) and platform (a service account of the platform changed) drop every entry and every refusal: what a
+// token is depends on both sides of them. A nil *lookupCache caches nothing, and nothing is shared through it.
 type lookupCache[V any] struct {
-	mu       sync.Mutex
-	now      func() time.Time
-	ttl      time.Duration
-	log      *slog.Logger
-	kind     string // "registration" or "token principal", for the log
-	pos      map[string]lookupEntry[V]
-	neg      map[string]negativeEntry
-	byTenant map[string]map[string]bool
-	epoch    uint64 // bumped by every invalidation, so a read that raced one is neither kept nor joined after it
+	mu      sync.Mutex
+	now     func() time.Time
+	ttl     time.Duration
+	log     *slog.Logger
+	kind    string // "registration" or "token principal", for the log
+	pos     map[string]lookupEntry[V]
+	neg     map[string]negativeEntry
+	byOwner map[string]map[string]bool // the keys of the entries, by the payload that drops them
+	epoch   uint64                     // bumped by every invalidation, so a read that raced one is neither kept nor joined after it
 
 	reads lookup.Shared[lookupRead, found[V]] // the reads of what is not cached
 }
@@ -214,15 +217,30 @@ type lookupRead struct {
 // found is the answer of a lookup, before anything of the token is judged: callers share it and do not change it.
 // It is a value, or the reason of a refusal.
 type found[V any] struct {
-	v        V
-	reason   string // "" for a value
-	tenantID string // of the account of a tenant, or of the mapping that a refusal is about; "" for anything else
-	passing  bool   // a refusal that is not remembered
+	v              V
+	reason         string // "" for a value
+	tenantID       string // of the account of a tenant, or of the mapping that a refusal is about; "" for anything else
+	organizationID string // of the account or of the issuer of an organization; "" for anything else
+	passing        bool   // a refusal that is not remembered
+}
+
+// owner is the payload that drops the entry of the value: of its tenant, or of the organization whose account or issuer
+// it is.
+// It is "" for a value that is neither's.
+func (f found[V]) owner() string {
+	switch {
+	case f.tenantID != "":
+		return "tenant:" + f.tenantID
+	case f.organizationID != "":
+		return "organization:" + f.organizationID
+	}
+	return ""
 }
 
 type lookupEntry[V any] struct {
 	v        V
 	tenantID string // "" for an entry that is not the account of a tenant
+	owner    string
 	expires  time.Time
 }
 
@@ -241,7 +259,7 @@ func newLookupCache[V any](kind string, now func() time.Time, ttl time.Duration,
 func (c *lookupCache[V]) resetLocked() {
 	c.pos = map[string]lookupEntry[V]{}
 	c.neg = map[string]negativeEntry{}
-	c.byTenant = map[string]map[string]bool{}
+	c.byOwner = map[string]map[string]bool{}
 }
 
 // find is the answer for key, from the cache or from read. Callers that need the same answer at once, when it is not
@@ -294,10 +312,10 @@ func (c *lookupCache[V]) removeLocked(key string) {
 		return
 	}
 	delete(c.pos, key)
-	if set := c.byTenant[e.tenantID]; set != nil {
+	if set := c.byOwner[e.owner]; set != nil {
 		delete(set, key)
 		if len(set) == 0 {
-			delete(c.byTenant, e.tenantID)
+			delete(c.byOwner, e.owner)
 		}
 	}
 }
@@ -327,12 +345,13 @@ func (c *lookupCache[V]) putLocked(key string, f found[V], start time.Time) {
 		c.log.Debug("lookup cache flushed", "cache", c.kind, "reason", "full")
 	}
 	c.removeLocked(key)
-	c.pos[key] = lookupEntry[V]{v: f.v, tenantID: f.tenantID, expires: start.Add(c.ttl)}
-	if f.tenantID != "" {
-		if c.byTenant[f.tenantID] == nil {
-			c.byTenant[f.tenantID] = map[string]bool{}
+	owner := f.owner()
+	c.pos[key] = lookupEntry[V]{v: f.v, tenantID: f.tenantID, owner: owner, expires: start.Add(c.ttl)}
+	if owner != "" {
+		if c.byOwner[owner] == nil {
+			c.byOwner[owner] = map[string]bool{}
 		}
-		c.byTenant[f.tenantID][key] = true
+		c.byOwner[owner][key] = true
 	}
 }
 
@@ -347,9 +366,9 @@ func (c *lookupCache[V]) flush(reason string) {
 	c.log.Debug("lookup cache flushed", "cache", c.kind, "reason", reason)
 }
 
-// invalidate applies a notification payload: tenant:<id> drops the entries of that tenant, issuers and platform
-// everything; the payloads of the other caches change nothing; a payload nobody knows flushes, organization:<id>
-// among them (ADR 0030).
+// invalidate applies a notification payload: tenant:<id> and organization:<id> drop the entries of that tenant or
+// organization and every refusal, issuers and platform everything; the payloads of the other caches change nothing; a
+// payload nobody knows flushes (ADR 0030).
 func (c *lookupCache[V]) invalidate(payload string) {
 	if c == nil {
 		return
@@ -363,15 +382,16 @@ func (c *lookupCache[V]) invalidate(payload string) {
 		defer c.mu.Unlock()
 		c.epoch++
 		c.resetLocked()
-	case strings.HasPrefix(payload, "tenant:") && len(payload) > len("tenant:"):
-		id := strings.TrimPrefix(payload, "tenant:")
+	case strings.HasPrefix(payload, "tenant:") && len(payload) > len("tenant:"),
+		strings.HasPrefix(payload, "organization:") && len(payload) > len("organization:"):
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		c.epoch++
-		for key := range c.byTenant[id] {
+		for key := range c.byOwner[payload] {
 			delete(c.pos, key)
 		}
-		delete(c.byTenant, id)
+		delete(c.byOwner, payload)
+		c.neg = map[string]negativeEntry{}
 	default:
 		c.flush("unknown_payload")
 	}

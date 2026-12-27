@@ -34,8 +34,8 @@ func TestGovernanceOwnership(t *testing.T) {
 			continue
 		}
 		for _, fn := range functionsOf(t, f) {
-			if sharedShrunk[fn.name] == f.version {
-				continue // a function of both owners since before, created again without what was removed (T-R193)
+			if sharedAgain[fn.name] == f.version {
+				continue // a function of both owners since before, created again (T-R193)
 			}
 			if strings.Contains(fn.body, "io.pandokos.organization") {
 				t.Errorf("%s/%s: the function %s names the literal io.pandokos.organization", f.dir, f.name, fn.name)

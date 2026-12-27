@@ -621,6 +621,7 @@ func TestAuditRetention(t *testing.T) {
 			}
 		}
 	}
+	d.AgeAuditLogs(t, month(30))
 	seal(false)
 	seal(true)
 	d.SealedRow(t, b, month(30), "other.tenant")

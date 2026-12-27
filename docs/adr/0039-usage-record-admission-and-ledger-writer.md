@@ -34,7 +34,8 @@ row-level security and to create partitions with roles that own nothing.
 5. The writer groups waiting records by tenant and inserts each group in a transaction of
    that tenant; the gateway role holds `INSERT` only. Record IDs are made by the gateway and
    the insert ignores conflicts, so a repeated batch writes each row once. A record the
-   database refuses is logged and dropped without holding up the others.
+   database refuses is logged and dropped without holding up the others. The records of a tenant whose row another
+   transaction holds wait apart, in their order, while the others are written (amended on 2026-12-27).
 6. On shutdown the writer flushes under its own deadline after the drain; records it cannot
    write are logged in full.
 7. The table is partitioned by UTC month with a default partition. A `SECURITY DEFINER`
@@ -49,7 +50,8 @@ row-level security and to create partitions with roles that own nothing.
 ## Consequences
 
 The buffer size is also the number of requests an instance admits at once. A request refused
-for a full buffer is the one authenticated request without a record. Failed provider calls
+for a full buffer, or because its tenant holds its share of the buffer (amended on 2026-12-26), is the one
+authenticated request without a record. Failed provider calls
 show no consumption. Estimates are coarse and marked. A process that is killed loses the
 records in memory, as ADR 0013 states.
 
@@ -72,3 +74,5 @@ partition would reject records); metadata in one JSON header (parsing ambiguity)
 - 2026-11-20: point 6 is superseded: records the writer cannot write at shutdown are lost and counted, never logged; a refused record is logged with its request ID and the failure only ([ADR 0055](0055-operational-telemetry-holds-no-tenant-data.md)).
 - 2026-11-23: sprint 6.2: an index of the ledger by `recorded_at`; partitions dropped by retention ([ADR 0064](0064-usage-rollup-reports-and-exports.md))
 - 2026-11-23: sprint 6.4 gives the table a statement trigger that writes one event for each record actually inserted; the writer's statement does not change ([ADR 0070](0070-the-outbox-as-a-log-relay-by-destination-and-retention.md)).
+- 2026-12-26: one tenant holds at most nine tenths of the slots; the rest is for the others. A share and no new setting: it is fixed, because a slot cannot be taken back from a request in flight, and large, because an installation can have one tenant. A tenant that holds its share gets `rate_limited` (429), not `unavailable`: too many of its requests are in flight, the instance is ready for the others, and a proxy that ejects an instance after 5xx answers must not do it for one tenant. No new code.
+- 2026-12-27: a tenant that another transaction holds waits apart. An insert waits at most half a second for a lock; then the records of that tenant are set aside in their order and tried again at growing waits of up to 5 s, and the other tenants are written as before. The lock of one tenant is not taken for a database that is away. The slots stay taken, so the share of the tenant bounds what it holds. `ledger records held` is logged when a lock lasts 5 seconds or more ([usage guide](../operations/usage.md#6-the-writer)).

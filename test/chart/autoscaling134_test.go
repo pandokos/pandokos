@@ -21,6 +21,8 @@ var configChecksum = regexp.MustCompile(`checksum/config: [0-9a-f]{64}`)
 
 const strictSecretFilesBlock = "    security:\n      strict_secret_files: true\n"
 
+const sharedRangeException = "              - 100.64.0.0/10\n"
+
 // TestAutoscalerOffIsTheChartOfBefore is T-1639: with the autoscaler off (the default) the rendered output is byte for
 // byte the one of the chart before sprint 13.4, for the values files that stand for a pool, a single process and a
 // silo, with each Helm of the suite (testdata/before-13.4 holds what that chart rendered).
@@ -44,6 +46,11 @@ func TestAutoscalerOffIsTheChartOfBefore(t *testing.T) {
 				if !strings.Contains(rendered, strictSecretFilesBlock) {
 					t.Fatalf("%s: the render of %s does not turn strict secret files on", name, values)
 				}
+				// The internet rule now excepts the shared range of carriers too: one line in each policy that has the rule.
+				if !strings.Contains(rendered, sharedRangeException) {
+					t.Fatalf("%s: the internet rule of %s does not except 100.64.0.0/10", name, values)
+				}
+				rendered = strings.ReplaceAll(rendered, sharedRangeException, "")
 				rendered = configChecksum.ReplaceAllString(strings.ReplaceAll(rendered, strictSecretFilesBlock, ""), "checksum/config: -")
 				old = configChecksum.ReplaceAllString(old, "checksum/config: -")
 				if values == "silo" {

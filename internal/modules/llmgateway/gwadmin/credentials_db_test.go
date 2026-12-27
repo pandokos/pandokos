@@ -72,7 +72,7 @@ func decodeCred(t *testing.T, r *apitest.Response) adminapi.Credential {
 // credentialMembers are the members of the schema Credential: nothing else is ever returned.
 var credentialMembers = map[string]bool{
 	"id": true, "tenant_id": true, "provider": true, "label": true, "description": true, "owner": true, "state": true, "is_default": true,
-	"fingerprint": true, "hint": true, "expires_at": true, "validated_at": true, "rotated_at": true, "state_changed_at": true,
+	"fingerprint": true, "hint": true, "base_url": true, "private": true, "expires_at": true, "validated_at": true, "rotated_at": true, "state_changed_at": true,
 	"state_changed_by": true, "state_reason": true, "created_at": true,
 }
 

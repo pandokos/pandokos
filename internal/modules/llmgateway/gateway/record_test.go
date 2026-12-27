@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
@@ -481,12 +482,47 @@ func TestRecordFields(t *testing.T) {
 	})
 }
 
+// TestTenantShareRefused: a tenant that holds its share of the ledger is told to come back, right after authentication
+// and before any other work. It is no refusal of a limit rule and no failure of the instance.
+func TestTenantShareRefused(t *testing.T) {
+	t.Parallel()
+	rec := &testutil.MemoryRecorder{Capacity: 1, Refusal: usage.ErrTenantShare}
+	_ = rec.Admit(tenant.ID{})
+	h := newHarness(t, func(o *gateway.Options) { o.Recorder = rec })
+	spy := &readSpy{t: t}
+	req := httptest.NewRequest(http.MethodPost, route, spy)
+	req.ContentLength = 10
+	req.Header = authed()
+	w := httptest.NewRecorder()
+	h.handler.ServeHTTP(w, req)
+	res := w.Result()
+	b, _ := io.ReadAll(res.Body)
+	assertContract(t, "a tenant with its share", captured{status: res.StatusCode, header: res.Header, body: b}, family.CodeRateLimited)
+	if got := res.Header.Get("Retry-After"); got != "5" {
+		t.Errorf("Retry-After %q, want 5", got)
+	}
+	for name := range res.Header {
+		if strings.HasPrefix(name, "X-Pandokos-Limit") {
+			t.Errorf("the answer has %s: no rule refused the call", name)
+		}
+	}
+	if spy.read.Load() || h.cat.Resolves.Load() != 0 || len(h.creds.Calls()) != 0 || len(h.up.Requests()) != 0 {
+		t.Error("the call was worked on")
+	}
+	if n := len(rec.Records()); n != 0 {
+		t.Errorf("%d records", n)
+	}
+	if line := h.lastRequestLine(t); line["ledger"] != "tenant_share" || line["error_code"] != "rate_limited" {
+		t.Errorf("request line: %v", line)
+	}
+}
+
 // TestAdmissionRefused is T-487: with no room in the ledger the request is refused with 503
 // right after authentication and before any other work.
 func TestAdmissionRefused(t *testing.T) {
 	t.Parallel()
 	full := &testutil.MemoryRecorder{Capacity: 1}
-	full.Admit()
+	_ = full.Admit(tenant.ID{})
 	spy := &readSpy{t: t}
 	h := newHarness(t, func(o *gateway.Options) { o.Recorder = full })
 	req := httptest.NewRequest(http.MethodPost, route, spy)

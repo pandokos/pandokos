@@ -195,6 +195,7 @@ func (r *brokenReader) Usage() (family.Usage, family.Parts) {
 }
 func (r *brokenReader) Failed() bool  { return r.real.Failed() }
 func (r *brokenReader) Deltas() int64 { return r.real.Deltas() }
+func (r *brokenReader) Text() int64   { return r.real.Text() }
 
 // TestReaderFailsSoft is T-490.
 func TestReaderFailsSoft(t *testing.T) {
@@ -375,8 +376,8 @@ func TestStreamEdgeCasesThroughTheGateway(t *testing.T) {
 					t.Errorf("outcome %q, want %q", r.Outcome, wantOutcome)
 				}
 				if wantSource == usage.SourceEstimated && model != fakeprovider.ModelBigEvent {
-					if wantOut := contentEvents(m.op, got); r.Estimated.OutputTokens != wantOut {
-						t.Errorf("estimated output %d, want the %d content events delivered", r.Estimated.OutputTokens, wantOut)
+					if wantOut := streamedOutput(m.op, got); r.Estimated.OutputTokens != wantOut {
+						t.Errorf("estimated output %d, want %d", r.Estimated.OutputTokens, wantOut)
 					}
 				}
 				if r.ResponseBytes == nil || *r.ResponseBytes != int64(len(got)) {
@@ -432,7 +433,7 @@ func TestCancellation(t *testing.T) {
 			t.Fatal("the provider did not see the cancellation within 2 s")
 		}
 		r := h.settle(t, 1)[0]
-		if r.Outcome != usage.OutcomeCancelled || r.InputSource != usage.SourceNone || r.OutputSource != usage.SourceNone || r.UpstreamStatus != 0 {
+		if r.Outcome != usage.OutcomeCancelled || r.InputSource != usage.SourceEstimated || r.OutputSource != usage.SourceEstimated || r.UpstreamStatus != 0 {
 			t.Errorf("record: %q sources %q %q status %d", r.Outcome, r.InputSource, r.OutputSource, r.UpstreamStatus)
 		}
 		if n := h.rec.Admits() - len(h.rec.Records()); n != 0 {

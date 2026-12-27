@@ -105,16 +105,24 @@ func TestOrganizationManifest(t *testing.T) {
 		return m["organization"].(map[string]any)["files"].([]any)[0].(map[string]any)
 	}
 	refused := map[string]func(m map[string]any){
-		"another format":                 func(m map[string]any) { m["format"] = "something-else" },
-		"another version":                func(m map[string]any) { m["version"] = 2 },
-		"an unknown field":               func(m map[string]any) { m["extra"] = true },
-		"no organization ID":             func(m map[string]any) { m["organization_id"] = "" },
-		"an organization ID that is not": func(m map[string]any) { m["organization_id"] = "acme" },
-		"no organization name":           func(m map[string]any) { m["organization_name"] = "" },
-		"a tenant ID that is not one":    func(m map[string]any) { m["tenants"].([]any)[0].(map[string]any)["tenant_id"] = "acme" },
-		"a short digest":                 func(m map[string]any) { orgFile(m)["sha256"] = "abc" },
-		"an absolute path":               func(m map[string]any) { orgFile(m)["file"] = "/etc/passwd" },
-		"a path out":                     func(m map[string]any) { orgFile(m)["file"] = "organization/tables/../../x.copy" },
+		"another format":                                    func(m map[string]any) { m["format"] = "something-else" },
+		"another version":                                   func(m map[string]any) { m["version"] = 2 },
+		"an unknown field":                                  func(m map[string]any) { m["extra"] = true },
+		"no organization ID":                                func(m map[string]any) { m["organization_id"] = "" },
+		"an organization ID that is not":                    func(m map[string]any) { m["organization_id"] = "acme" },
+		"no organization name":                              func(m map[string]any) { m["organization_name"] = "" },
+		"an organization name with a control character":     func(m map[string]any) { m["organization_name"] = "acme\x1b[2J" },
+		"an organization name with a line break at the end": func(m map[string]any) { m["organization_name"] = "acme\n" },
+		"an organization name in capitals":                  func(m map[string]any) { m["organization_name"] = "Acme" },
+		"an organization name of 64 characters":             func(m map[string]any) { m["organization_name"] = strings.Repeat("a", 64) },
+		"no tenant name":                                    func(m map[string]any) { m["tenants"].([]any)[0].(map[string]any)["tenant_name"] = "" },
+		"a tenant name with a control character": func(m map[string]any) {
+			m["tenants"].([]any)[0].(map[string]any)["tenant_name"] = "acme\u009b31m"
+		},
+		"a tenant ID that is not one": func(m map[string]any) { m["tenants"].([]any)[0].(map[string]any)["tenant_id"] = "acme" },
+		"a short digest":              func(m map[string]any) { orgFile(m)["sha256"] = "abc" },
+		"an absolute path":            func(m map[string]any) { orgFile(m)["file"] = "/etc/passwd" },
+		"a path out":                  func(m map[string]any) { orgFile(m)["file"] = "organization/tables/../../x.copy" },
 		"a tenant's path for the organization": func(m map[string]any) {
 			orgFile(m)["file"] = "tables/organization.copy"
 		},

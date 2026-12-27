@@ -29,10 +29,12 @@ type ResponsesStreamReader struct {
 	usage    family.Usage
 	hasUsage bool
 	deltas   int64
+	text     int64
 }
 
 type responsesEvent struct {
-	Type     string `json:"type"`
+	Type     string          `json:"type"`
+	Delta    json.RawMessage `json:"delta"`
 	Response *struct {
 		Usage json.RawMessage `json:"usage"`
 	} `json:"response"`
@@ -74,6 +76,10 @@ func (r *ResponsesStreamReader) inspect(ev []byte) {
 	}
 	if strings.HasSuffix(e.Type, ".delta") {
 		r.deltas++
+		var text string
+		if !strings.HasSuffix(e.Type, "audio.delta") && json.Unmarshal(e.Delta, &text) == nil {
+			r.text += int64(len(text))
+		}
 	}
 	switch e.Type {
 	case "response.completed", "response.incomplete", "response.failed":
@@ -98,3 +104,6 @@ func (r *ResponsesStreamReader) Failed() bool { return r.Framing.Failed() }
 
 // Deltas counts the events whose type ends in .delta.
 func (r *ResponsesStreamReader) Deltas() int64 { return r.deltas }
+
+// Text counts the bytes of the text of those events; audio is not text.
+func (r *ResponsesStreamReader) Text() int64 { return r.text }

@@ -72,7 +72,7 @@ func verifyClientCertificate(leaf *x509.Certificate, presented []*x509.Certifica
 // It reports whether the token was bound and proven. peer is unverified and is never kept or described.
 func (a *Authenticator) binding(r registration, v verified, peer []*x509.Certificate, tid tenant.ID) (bool, error) {
 	fail := func(reason string) error {
-		return &Failure{Reason: reason, IssuerID: r.ID, IssuerScope: r.Scope, TenantID: tid, Subject: v.Subject}
+		return &Failure{Reason: reason, IssuerID: r.ID, IssuerScope: r.Scope, OrganizationID: r.OrganizationID, TenantID: tid, Subject: v.Subject}
 	}
 	if !v.Bound {
 		if r.RequireBinding {

@@ -594,6 +594,7 @@ func TestOpenerCache(t *testing.T) {
 			{payload: "limits:"},
 			{payload: "probe:0123456789abcdef"},
 			{payload: "probe:"},
+			{payload: "organization:" + b.String()},
 			{payload: "something:else", dropA: true, dropB: true},
 			{payload: "", dropA: true, dropB: true},
 			{payload: "vault:", dropA: true, dropB: true},

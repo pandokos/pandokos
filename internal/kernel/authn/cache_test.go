@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 )
@@ -114,7 +115,8 @@ func TestCache(t *testing.T) {
 		c, _ := newTestCache(time.Minute)
 		c.put("ta1", tenantA, &entry{})
 		c.putNegative("tunknown")
-		for _, p := range []string{"platform", "probe:0123456789abcdef", "probe:", "vault:" + tenantA, "vault:" + tenantB, "vault:", "issuers", "limits", "limits:" + tenantA, "limits:" + tenantB, "limits:"} {
+		for _, p := range []string{"platform", "probe:0123456789abcdef", "probe:", "vault:" + tenantA, "vault:" + tenantB, "vault:", "issuers", "limits", "limits:" + tenantA, "limits:" + tenantB, "limits:",
+			"organization:" + tenantA} {
 			c.invalidate(p)
 		}
 		if pos, neg := c.sizes(); pos != 1 || neg != 1 {
@@ -252,4 +254,55 @@ func TestCache(t *testing.T) {
 			t.Error("the negative map was not emptied when it was full")
 		}
 	})
+}
+
+// The payload organization:<id> says that an account or an issuer of that organization changed: it drops the entries of
+// the organization that are no tenant's, and none of a tenant or of another organization. It drops the refusals, whose
+// they are is not known, and so does tenant:<id>: an identity that was not mapped may be now.
+func TestLookupCacheOrganizationPayload(t *testing.T) {
+	t.Parallel()
+	const one, two, tenantID = "0192f0f0-0000-7000-8000-0000000000a1", "0192f0f0-0000-7000-8000-0000000000a2", "0192f0f0-0000-7000-8000-0000000000b1"
+	clk := &clock{t: time.Unix(1_700_000_000, 0)}
+	c := newLookupCache[string]("test", clk.now, time.Minute, slog.New(slog.DiscardHandler))
+	entries := map[string]found[string]{
+		"account of one":         {v: "a", organizationID: one},
+		"account of two":         {v: "b", organizationID: two},
+		"account of a tenant":    {v: "c", tenantID: tenantID},
+		"account of no one's":    {v: "d"},
+		"refusal of an identity": {reason: ReasonSubjectNotMapped},
+	}
+	keep := func() {
+		_, epoch, _ := c.cached("none")
+		for key, f := range entries {
+			c.keep(key, f, epoch, clk.now())
+		}
+	}
+	held := func() (keys []string) {
+		for key := range entries {
+			if _, _, ok := c.cached(key); ok {
+				keys = append(keys, key)
+			}
+		}
+		slices.Sort(keys)
+		return keys
+	}
+	for payload, gone := range map[string]string{"organization:" + one: "account of one", "organization:" + two: "account of two", "tenant:" + tenantID: "account of a tenant"} {
+		keep()
+		c.invalidate(payload)
+		if got := held(); len(got) != len(entries)-2 || slices.Contains(got, gone) || slices.Contains(got, "refusal of an identity") {
+			t.Errorf("after %s: %q are held, want all but %q and the refusal", payload, got, gone)
+		}
+	}
+	keep()
+	_, epoch, _ := c.cached("none")
+	c.invalidate("organization:" + one)
+	c.keep("late", found[string]{v: "x", organizationID: one}, epoch, clk.now())
+	if _, _, ok := c.cached("late"); ok {
+		t.Error("a read that began before the payload is kept")
+	}
+	keep()
+	c.invalidate("something-else")
+	if got := held(); len(got) != 0 {
+		t.Errorf("after a payload that nobody knows: %q are held", got)
+	}
 }

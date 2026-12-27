@@ -217,10 +217,37 @@ What a client sees:
 | The hasher is busy | `503 unavailable` with `Retry-After: 1` |
 | Local accounts are off, or the origin is unknown ([section 8](#8-auth-public-origin-reverse-proxies-and-hsts)) | `403 sign_in_disabled` |
 
+**Sign-ins through an identity provider.** A start needs no credential, so what is under way is bounded. A sign-in is under
+way from its start until the browser comes back from the provider, whatever the outcome, or for ten minutes. One source, by
+the same address prefix, can have 500 under way, through the provider of the platform and those of the organizations
+together; one more start gets `429 too_many_attempts` with `Retry-After`. The others are not concerned: a source that starts
+sign-ins without end does not stop a person at another address. A sign-in that has come back no longer counts, so many people
+can share an address, as those of an office do. The numbers are fixed.
+
+What remains:
+
+- **Many sources.** The installation has at most 10 000 sign-ins under way. Twenty sources at their share fill it, or ten that
+  start again as soon as the ten minutes of their count have passed, and then every start through a provider, of the
+  platform and of every organization, gets `429` until some end. One client with a large IPv6 network has many sources, because a
+  source is a /64. Passwords and open sessions keep working. Keep the administration listener on a private network and limit there
+  who reaches it.
+- **People at the address of a flood** wait with it, for at most ten minutes after it stops.
+- **A proxy without `listeners.admin.trusted_proxies`** ([section 8](#8-auth-public-origin-reverse-proxies-and-hsts)): everybody
+  has the proxy's address, so the share of one source is the share of all, 500 sign-ins under way, and one
+  client that floods stops the sign-in through a provider for all. Set it.
+
 A row of the throttle exists for a typed username whether or not an account has it, so an unknown
 username is delayed and locked exactly like a real one; the row is a digest of what was typed and lives
-at most the window plus the lock. Each failure is an `auth.failure` audit row (within the existing cap
-of 60 a minute per instance); the lock is one `user.lock` row, written outside the cap. Be aware of two
+at most the window plus the lock. Each failure is an `auth.failure` audit row, within the caps below; the lock is one `user.lock` row,
+written outside them.
+
+An instance writes at most 60 rows a minute of refused credentials and sign-ins that name nobody (a malformed credential, an unknown key
+or username, a sign-in through a provider that ended before the person was known), and as many, apart, of those
+that name an existing key or account. Of the second, each tenant, each organization, and each key, account or issuer of the platform has a
+share: 15 at once and one more every four seconds, always; beyond it, what the others leave above the last 15 places.
+A flood about one therefore does not keep the failures about another out of the log. What remains: four or more of
+them flooded at the same time can use all of it, and inside one tenant the keys and accounts have one share. A failure without a row
+is in the log of the process as `authentication failed` with `audited: false`: count those lines. Be aware of two
 limits: concurrent attempts that passed the check together are all verified (up to
 `max_concurrent_hashes` minus one guesses can exceed a threshold), and anyone who can reach the
 listener can lock a **known username** out for the lock duration. The ways round are `pandokos user
@@ -273,7 +300,8 @@ what the `Origin` header of every state-changing browser request must equal.
 `listeners.admin.trusted_proxies` lists the CIDR prefixes of the proxies whose `X-Forwarded-For` is
 believed: for a peer in the list the source of a sign-in (for the throttle) is the right-most entry
 that is not itself trusted; for any other peer the header is ignored. Without the setting every browser
-behind the proxy shares the proxy's address and the **source** threshold would lock them all, so set it.
+behind the proxy shares the proxy's address and the **source** threshold would lock them all, so set it. The share of the
+sign-ins under way through an identity provider ([section 6](#6-throttling-and-locks)) is counted against the same source.
 
 **HSTS.** When the administration listener serves TLS itself (`listeners.admin.tls.cert_file`), it sends
 `Strict-Transport-Security: max-age=31536000` on every answer, without `includeSubDomains` or `preload`. It does not send
@@ -444,7 +472,9 @@ with the transaction, never read from the callback request, so the callback addr
 missing organization, no provider, a disabled one, a suspended or closing organization and a provider that cannot be
 reached all give the one redirect of a provider outage (`?sign_in_error=unavailable`), whatever the cause; the callback
 gives `sign_in_failed` or `unavailable` and never says why: the reason is in the audit log of the organization
-(`auth.failure`, method `oidc`).
+(`auth.failure`, method `oidc`). A name that no organization has is answered as an
+organization without a usable provider is, by the methods and by the start, after the same number of statements; the
+refused start is recorded in the platform's log (reason `unknown_organization`), as a password for such a name is.
 
 **The people it makes.** The identity of a person is the triple (organization, issuer, subject): the same subject at the
 same issuer in two organizations is two users. An unknown identity is created (a user of the organization with
@@ -551,6 +581,7 @@ expose it to the public internet.
 | `403 csrf_rejected` from a page | missing `X-Pandokos-Csrf: 1`, `Origin` not equal to `auth.public_origin`, or a cross-site request |
 | Sign-in works but the next request is `401` | the cookie was not kept: the page is not on the origin of `auth.public_origin`, or it is served over plain HTTP outside loopback |
 | `429 too_many_attempts` for the right password | the account or the source is locked; wait, or `pandokos user unlock USERNAME`; check `listeners.admin.trusted_proxies` |
+| `429 too_many_attempts` at the start of a sign-in through a provider | the source has 500 sign-ins under way, or the installation 10 000 ([section 6](#6-throttling-and-locks)); check `listeners.admin.trusted_proxies`, and look in the log of the proxy for who starts them |
 | Everybody behind a proxy locked at once | the proxy's address is the source: set `listeners.admin.trusted_proxies` |
 | `503 unavailable` at sign-in under load | the hasher is busy: raise `auth.local.max_concurrent_hashes` if memory allows |
 | `?sign_in_error=sign_in_failed` after the provider | check the redirect URI at the provider, the client secret, the algorithms, and the audit log for the reason (`unmapped_subject`: link the subject or add a group rule) |

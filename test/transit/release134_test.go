@@ -67,10 +67,11 @@ func TestReleaseDestroysTheTransitKey(t *testing.T) {
 			if _, err := move.Rewrap(ctx, move.RewrapOptions{Parts: parts, From: src.config(t), To: dst.config(t), FromCell: "source", ToCell: "destination", BundleDir: dir, ManifestSHA256: manifestDigest(t, dir)}); err != nil {
 				t.Fatalf("rewrap: %v", err)
 			}
-			if _, err := move.Import(ctx, move.ImportOptions{Parts: parts, Target: dstTarget, BundleDir: dir, ManifestSHA256: manifestDigest(t, dir), Version: "test", Config: dst.config(t)}); err != nil {
+			imported, err := move.Import(ctx, move.ImportOptions{Parts: parts, Target: dstTarget, BundleDir: dir, ManifestSHA256: manifestDigest(t, dir), Version: "test", Config: dst.config(t)})
+			if err != nil {
 				t.Fatalf("import: %v", err)
 			}
-			rep, err := move.Release(ctx, move.ReleaseOptions{Parts: parts, Target: srcTarget, BundleDir: dir, Confirm: orgName, Config: src.config(t), DestroyTransitKey: destroy})
+			rep, err := move.Release(ctx, move.ReleaseOptions{Parts: parts, Target: srcTarget, BundleDir: dir, ReceiptSHA256: imported.ReceiptSHA256, Confirm: orgName, Config: src.config(t), DestroyTransitKey: destroy})
 			if err != nil {
 				t.Fatalf("release: %v", err)
 			}

@@ -25,14 +25,14 @@ func TestWriterRejectsAClosedTenant(t *testing.T) {
 	}
 	go w.Run(context.Background())
 	for i := 0; i < 4; i++ { // two records of each tenant, interleaved
-		if !w.Admit() {
+		tid := open
+		if i%2 == 0 {
+			tid = closed
+		}
+		if w.Admit(tid) != nil {
 			t.Fatal("Admit refused")
 		}
-		if i%2 == 0 {
-			w.Record(testutil.ValidRecord(closed))
-		} else {
-			w.Record(testutil.ValidRecord(open))
-		}
+		w.Record(testutil.ValidRecord(tid))
 	}
 	testutil.Eventually(t, 10*time.Second, "every slot is settled", func() bool { return w.Stats().InUse == 0 })
 	if s := w.Stats(); s.Rejected != 2 || s.Written != 2 {

@@ -6,8 +6,6 @@ package pseudonymization_test
 import (
 	"bytes"
 	"context"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -220,11 +218,7 @@ func TestRecoveryKeepsWhatIsNotLost(t *testing.T) {
 		VALUES ($1::uuid, $2::uuid, 2, 0, $3::uuid), ($1::uuid, $2::uuid, 2, 1, $4::uuid)`, tid, seed.who, second, seed.family)
 	// Only the two given names are left under the lost data key, version 1.
 	d.SuperExecReplica(t, "another key", `UPDATE pandokos.pseudonymization_entry SET key_version = 2 WHERE tenant_id = $1::uuid AND id NOT IN ($2::uuid, $3::uuid)`, tid, seed.given, second)
-	script, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "deploy", "postgres", "recover-lost-kek.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.Super(t).PgConn().Exec(ctxFor(t), strings.ReplaceAll(string(script), ":'kek_version'", "'"+d.KEKVersion(t)+"'")).ReadAll(); err != nil {
+	if _, err := d.RecoverLostKEK(t, d.KEKVersion(t)); err != nil {
 		t.Fatalf("the recovery script: %v", err)
 	}
 	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_entry WHERE tenant_id = $1::uuid AND id IN ($2::uuid, $3::uuid)`, tid, seed.family, seed.phone); n != 2 || rows(t, d, tid)["pseudonymization_entry"] != 2 {

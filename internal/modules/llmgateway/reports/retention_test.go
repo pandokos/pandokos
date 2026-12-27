@@ -29,6 +29,7 @@ func newRetentionWorld(t *testing.T) *retentionWorld {
 		return time.Date(now.Year(), now.Month()-time.Month(back), 15, 12, 0, 0, 0, time.UTC)
 	}
 	w := &retentionWorld{d: d, a: d.SeedTenant(t, "ret-a"), b: d.SeedTenant(t, "ret-b")}
+	d.AgeAuditLogs(t, month(6))
 	for _, tid := range []tenant.ID{w.a, w.b} {
 		for _, back := range []int{5, 3, 0} {
 			d.SealedRow(t, tid, month(back), "old.row")

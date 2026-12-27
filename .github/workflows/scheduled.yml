@@ -16,7 +16,7 @@ jobs:
   fuzz:
     if: github.repository == 'pandokos/pandokos'
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -233,3 +233,35 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/rulesets" --jq '.[] | "\(.target) \(.enforcement) \(.name)"' | tee rulesets.txt
           grep -qxF 'branch active Protect main and release branches' rulesets.txt
           grep -qxF 'tag active Protect version tags' rulesets.txt
+      # Two rulesets hold the version tags, because a bypass list holds for a whole ruleset: nobody may move or delete a
+      # tag, and the people who release may create one. The bypass list is read when the API shows it to this token.
+      - name: No one is exempt from the protection of version tags
+        run: |
+          set -eu
+          id=$(gh api "repos/$GITHUB_REPOSITORY/rulesets" --jq '.[] | select(.target == "tag" and .enforcement == "active" and .name == "Protect version tags") | .id')
+          gh api "repos/$GITHUB_REPOSITORY/rulesets/$id" --jq '
+            (.conditions.ref_name | select(.include == ["refs/tags/v*"] and .exclude == []) | "every version tag"),
+            (.rules[] | "rule \(.type)"),
+            (if .bypass_actors == null then "bypass not shown" else "bypass \(.bypass_actors | length)" end)' > protect.txt
+          cat protect.txt
+          for want in 'every version tag' 'rule deletion' 'rule non_fast_forward' 'rule update' 'bypass (0|not shown)'; do
+            if ! grep -qxE "$want" protect.txt; then
+              echo "::error::the ruleset 'Protect version tags' needs the target v*, the rules 'Restrict updates', 'Restrict deletions' and 'Block force pushes', and an empty bypass list: see Protection in CONTRIBUTING.md"
+              exit 1
+            fi
+          done
+      - name: The creation of version tags is restricted
+        run: |
+          set -eu
+          id=$(gh api "repos/$GITHUB_REPOSITORY/rulesets" --jq '.[] | select(.target == "tag" and .enforcement == "active" and .name == "Restrict the creation of version tags") | .id')
+          : > create.txt
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/rulesets/$id" --jq '
+              (.conditions.ref_name | select(.include == ["refs/tags/v*"] and .exclude == []) | "every version tag"),
+              (.rules[] | "rule \(.type)")' > create.txt
+          fi
+          cat create.txt
+          if ! grep -qxF 'every version tag' create.txt || ! grep -qxF 'rule creation' create.txt; then
+            echo "::error::version tags need an active ruleset 'Restrict the creation of version tags' with the target v* and the rule 'Restrict creations': see Protection in CONTRIBUTING.md"
+            exit 1
+          fi

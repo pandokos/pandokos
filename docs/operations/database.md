@@ -355,9 +355,11 @@ connection is recommended.
 
 ## 7. Inspecting data
 
-Row-level security is **forced** on every tenant table: it applies to the owner too, and the owner
-has no policy that shows rows. Connecting as `pandokos_owner` and finding every table empty is
-therefore expected. To inspect data, use a superuser, and treat that access as the infrastructure
+Row-level security is **forced** on every tenant table: it applies to the owner too. Most tables show
+the owner no row, so finding one empty when connected as `pandokos_owner` is expected. Some show it the
+rows of every tenant, through a policy that the functions which run as the owner need (the
+accounts of people, the identity mappings and the grants of models are examples). Hold the password of the owner as you
+hold the data. To inspect data, use a superuser, and treat that access as the infrastructure
 operator's, outside the security boundary the product enforces.
 
 ## 8. Unsupported
@@ -377,9 +379,11 @@ Migration `0002_identity_audit` adds role assignments, virtual keys, platform ke
 tables. The gateway reads `role_assignment` and `virtual_key` and can call the key lookup function;
 it holds no privilege on `platform_key`, the directory of key IDs or the audit tables. The admin
 role writes them with column-level grants (a key can only be revoked, once; audit rows can only be
-inserted, and their ID and time are the database's). Nobody, the owner included, can change or
-remove an audit row: triggers refuse it. Forced row-level security hides audit rows from the
-owner too. `DELETE` on `service_account` is revoked: service accounts are disabled, never deleted.
+inserted, and their ID and time are the database's). No runtime role can change or remove an audit
+row, and triggers refuse it to the owner as well. For the owner they stop a mistake, not a person: the retention of
+the log and the erasure of a tenant run as the owner and pass them, and whoever holds that role can do the same, or drop
+a trigger. This holds wherever this guide says that a trigger binds the owner. What detects such a change is an
+anchor of the chain kept elsewhere ([audit guide](audit.md#8-what-the-chain-proves-and-what-not)). `DELETE` on `service_account` is revoked: service accounts are disabled, never deleted.
 If `database.address` is a pooler in transaction mode, set `database.direct_address` (see
 [keys](keys.md)).
 
@@ -516,7 +520,8 @@ policy), `platform_issuer` with the list of the tenants of each platform issuer 
   tenant, as that tenant's session, and restores the caller's tenant setting; the caller passes all
   tenants, which its platform session lists.
 - Notifications: a change to a tenant's registration or mapping sends `tenant:<id>`; a change to
-  `platform_issuer` or to its list of tenants sends `issuers`. The gateway empties its registration
+  `platform_issuer` or to its list of tenants sends `issuers` (for the issuers of an organization see
+  [section 40](#40-migration-0049-whom-a-changed-issuer-or-identity-is-told-to)). The gateway empties its registration
   and token-principal caches on them; the vault and catalogue caches ignore `issuers`.
 - `required_claims` is limited to 4096 bytes of stored size by a check constraint.
 
@@ -541,7 +546,7 @@ Migration `0009_limit_rules` adds the two tables of the limit rules ([limits gui
   subject or metric). The worker role holds nothing. Rules are written through the administration API
   and the CLI (migration 0010 and [limits guide](limits.md)); nothing is seeded.
 - Notifications on `pandokos_cache`: a change to `limit_rule`, or to a platform ceiling row that has a tenant, sends `limits:<tenant id>`; a change to a platform default (a row without a
-  tenant) sends `limits`. The gateway's rule cache drops that tenant on `limits:<id>` and on
+  tenant) sends `limits` (for an organization's see [section 43](#43-migration-0052-whom-a-changed-ceiling-is-told-to)). The gateway's rule cache drops that tenant on `limits:<id>` and on
   `tenant:<id>`, and every tenant on `limits`; the other caches ignore both payloads. The cache
   lifetime is `cache.limits_ttl`, the bound on how long a change takes when no notification arrives.
 
@@ -1322,7 +1327,7 @@ and no row is converted. A failure leaves the schema at 46: run `migrate` again.
 
 ## 39. Migration 0048: the authorities of the issuers, for the worker
 
-v1.0.0 also adds `0048_issuer_authority_bundles` (kernel), and its schema ends at 48. The file declares `compatible-from 47`, so by
+v1.0.0 also adds `0048_issuer_authority_bundles` (kernel). The file declares `compatible-from 47`, so by
 itself it rolls. An upgrade from v0.7 applies it in the same `migrate` as the others.
 
 It adds the function `issuer_authority_bundles()`, which the worker calls in platform scope and no other runtime role may call. For each
@@ -1331,3 +1336,77 @@ certificates, which are public: no identifier, name or address of an issuer or o
 issuers have an authority near its end (`pandokos.issuers.authorities` in the [metrics reference](../reference/metrics.md)); it still
 cannot read the tables of the issuers. Nothing that existed is changed and no row is converted. A failure leaves the schema at 47: run
 `migrate` again.
+
+## 40. Migration 0049: whom a changed issuer or identity is told to
+
+v1.0.0 also adds `0049_identity_notifications` (kernel). The file declares `compatible-from 48`, as all those after it do, so by itself
+it rolls: a binary of schema 48 works on the schema of v1.0.0. An upgrade from v0.7 applies them in the same `migrate` as the others.
+
+It replaces the body of the trigger function `notify_issuers`. A change of an issuer of an organization, or of an identity that it
+maps, sends `tenant:<id>` or `organization:<id>` on `pandokos_cache`, by the session that makes it, where it sent `issuers`. A
+change of the platform's issuers or of their mappings, and one made in no session of a tenant or an organization, stays `issuers`
+([ADR 0030](../adr/0030-keys-format-storage-lookup.md)). A gateway of schema 48 does not know `organization:<id>` and empties
+its caches of principals and issuers when it receives it, so it sees the change at once too. A failure leaves the schema at 48: run `migrate` again.
+
+## 41. Migration 0050: the retention of the logs in the order of the chain
+
+v1.0.0 also adds `0050_audit_retention_in_order` (kernel). It replaces the functions `platform_retention`, `tenant_retention`,
+`deleted_tenant_retention` and `organization_retention`, with the same signatures and the same rights: each removes the rows of a log
+before the first one that is not old, and nothing after it ([audit guide](audit.md#6-retention-of-the-logs)). No table is
+changed. A failure leaves the schema at 49: run `migrate` again.
+
+## 42. Migration 0051: the address of a provider credential
+
+v1.0.0 also adds `0051_credential_address` (llm-gateway). The file declares
+`compatible-from 48`, so by itself it rolls. An upgrade from v0.7 applies it in the same `migrate` as the others.
+
+It adds `base_url` and `private` to `provider_credential`: the address the credential is for
+([ADR 0111](../adr/0111-a-provider-credential-belongs-to-an-address.md)). The credentials that exist take the address of the
+default endpoint their provider has at that moment; one whose provider has no endpoint takes none and is not usable until
+its secret is replaced. The rows are written once, in one statement: the table is locked meanwhile, for a time that depends on the
+number of credentials. `updated_at` does not change.
+
+From then on the trigger `provider_credential_guard` writes the two columns when a credential is created or its secret is replaced,
+also for a process of schema 48, and keeps them otherwise. What a statement gives for them is not taken, and no runtime role has the
+right to write them. The admin role may read them, and the view `provider_credential_metadata` shows them. A failure leaves the
+schema at 50: run `migrate` again.
+
+To list the providers whose credentials are for another address than the one of now, as the database superuser:
+
+```sql
+SELECT c.provider, count(*) FROM pandokos.provider_credential c
+  JOIN pandokos.provider p ON p.name = c.provider
+  LEFT JOIN pandokos.provider_endpoint e ON e.provider_id = p.id AND e.is_default
+ WHERE c.state <> 'revoked' AND (c.base_url, c.private) IS DISTINCT FROM (e.base_url, e.private)
+ GROUP BY c.provider;
+```
+
+## 43. Migration 0052: whom a changed ceiling is told to
+
+v1.0.0 also adds `0052_limit_notifications` (llm-gateway). It replaces the trigger function `notify_limits`: a change of the ceilings
+or of the time zone of an organization sends `limits:<tenant id>` for each of its tenants, and a change of what holds for every
+organization `limits`. An organization with many tenants sends as many notifications in one transaction. The function
+runs with the rights of its owner, to read the tenants of the organization, and only the triggers call it. A failure leaves
+the schema at 51: run `migrate` again.
+
+## 44. Migration 0053: the queued revocations by organization
+
+v1.0.0 also adds `0053_revocations_by_organization` (credential-broker). The file declares
+`compatible-from 48`, so by itself it rolls. An upgrade from v0.7 applies it in the same `migrate` as the others.
+
+It replaces the function `connection_revocation_take`, with the same signature and the same rights: it gives no row of an
+organization that has two revocations on their way, and visits the organizations in random order
+([connections guide](connections.md#revoking-a-consent)). No runtime role gets a new right, and no table is changed. A failure leaves
+the schema at 52: run `migrate` again.
+
+## 45. Migration 0054: the started consents past their time
+
+v1.0.0 also adds `0054_expired_consents` (credential-broker). It replaces the function `connection_hygiene`, with the same signature and
+the same rights: the worker's job, which runs every five minutes, also deletes the rows of `connection_consent` whose ten minutes
+have passed. It does not count them in its answer. A failure leaves the schema at 53: run `migrate` again.
+
+## 46. Migration 0055: the check of the restored tokens
+
+v1.0.0 also adds `0055_restoration_tokens` (pseudonymization), and its schema ends at 55. It replaces the function
+`pseudonymization_record_gateway_restoration`, with the same signature and the same rights: it accepts and refuses the same tokens
+and checks them with one match for the whole list. A failure leaves the schema at 54: run `migrate` again.

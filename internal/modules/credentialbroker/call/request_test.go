@@ -21,6 +21,28 @@ import (
 
 var nine = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "PROPFIND", "REPORT"}
 
+// The trailers of a caller's request, which come after a body without a length, do not reach the API.
+func TestRequestTrailers(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	b := newBroker(t, api)
+	got := make(chan http.Header, 1)
+	api.script(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		got <- r.Trailer
+	})
+	req := b.request(context.Background(), t, "POST", "/-/connections/crm", struct{ io.Reader }{strings.NewReader("x")})
+	req.Trailer = http.Header{"X-Custom": {"v"}, "Cookie": {"session=synthetic"}}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if trailer := <-got; resp.StatusCode != 200 || len(trailer) != 0 {
+		t.Errorf("%d, the API got the trailers %v", resp.StatusCode, trailer)
+	}
+}
+
 // T-1715: the nine methods arrive as sent, the others are refused; no upgrade and no interim answer is passed.
 func TestMethods(t *testing.T) {
 	t.Parallel()

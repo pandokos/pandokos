@@ -2,6 +2,7 @@ package openai_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -287,6 +288,17 @@ func TestNoWayToPassUnseen(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			families.NoLeak(t, openai.Adapter(), families.Operation(t, openai.Adapter(), c.operation), []byte(c.body), c.planted...)
 		})
+	}
+	// A value that a bad byte breaks is none that a detector looks for: the body is refused whole.
+	const broken = "PLANTED\xff-ONE"
+	for operation, body := range map[string]string{
+		"chat.completions": user(`,"note":"` + broken + `"`),
+		"responses":        `{"model":"m","input":"` + broken + `"}`,
+	} {
+		_, err := families.Parse(t, openai.Adapter(), operation, body).Texts()
+		if !errors.Is(err, family.ErrNotProtectable) {
+			t.Errorf("%s: a value broken by a byte that is not UTF-8 is not refused: %v", operation, err)
+		}
 	}
 }
 

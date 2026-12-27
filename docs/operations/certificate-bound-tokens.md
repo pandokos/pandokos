@@ -112,7 +112,9 @@ The permission is the issuer's own write permission (`organization_issuer:write`
 permission. A change of either member is audited as `organization_issuer.update` or `platform_issuer.update` with the member
 names and the SHA-256 fingerprints of the authorities, and takes effect within `cache.principal_ttl`.
 
-Loosening the binding (`require_certificate_binding` set to `false`) or adding an authority to an organization issuer is a trust change like the others: the caller must hold the permissions of the service accounts mapped to the issuer. Requiring the binding and removing authorities are not.
+Loosening the binding (`require_certificate_binding` set to `false`) or adding an authority to an organization issuer needs
+`organization_issuer:write` and no permission of the service accounts mapped to the issuer. The change is recorded in the
+organization's audit log. The audit log of a tenant whose accounts are mapped to the issuer has no row of it.
 
 ## 4. What is checked on each request
 

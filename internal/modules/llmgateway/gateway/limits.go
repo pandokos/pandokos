@@ -18,13 +18,18 @@ func seconds(d time.Duration) int64 {
 	return int64((d + time.Second - 1) / time.Second)
 }
 
+// requestEstimate is the estimate of a request before it is sent.
+func (h *Handler) requestEstimate(st *reqState) LimitEstimate {
+	return estimateOf(st.adapter, st.op, st.bound, int64(st.requestBytes), st.target, h.defaultOut, st.start)
+}
+
 // reserve runs step 7b: the estimate is reserved against the limits that apply to the principal
 // before the credential is opened. It answers and returns false when the request is refused.
-func (h *Handler) reserve(st *reqState, bound family.OutputBound) bool {
+func (h *Handler) reserve(st *reqState) bool {
 	if h.limits == nil {
 		return true
 	}
-	e := estimateOf(st.adapter, st.op, bound, int64(st.requestBytes), st.target, h.defaultOut, st.start)
+	e := h.requestEstimate(st)
 	e.RequestID = st.id
 	res, ref, state, err := h.limits.Reserve(st.callerCx, *st.principal, e)
 	if state != "" {

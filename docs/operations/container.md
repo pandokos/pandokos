@@ -12,7 +12,8 @@ is not built yet is in [Limits of this pre-release](#limits-of-this-pre-release)
 ## The image
 
 - Name: `ghcr.io/pandokos/pandokos`. Tags on release: the version without `v` (`0.7.0`); for a
-  release that is not a pre-release also `0.7` and `latest`.
+  release that is not a pre-release also `0.7`, and `latest` when no higher version was released: `latest` names the
+  highest version, not the newest release.
 - Platforms: `linux/amd64` and `linux/arm64`, one image index.
 - Base: `gcr.io/distroless/static-debian13:nonroot`. The image holds the binary, `/pandokos`, and the
   notices of the data embedded in it, under `/licenses` ([notices](../reference/notices.md)). No shell and no package manager.
@@ -227,7 +228,8 @@ the drain ends the process at once and loses them too.
 ## Verifying a release
 
 Releases are built only by the release workflow, from an annotated tag on `main` or a release
-branch (the maintainer signs the tag; the workflow checks that it is annotated and that its commit is on one of those branches). Each release publishes one image index and its digest. The artefacts are the image, its
+branch (the maintainer signs the tag; the workflow checks the signature, that the signed name is the name of the
+release, and that the commit is on one of those branches). Each release publishes one image index and its digest. The artefacts are the image, its
 SPDX SBOM and the API description; no binary is released. The image is signed with cosign
 (keyless), and carries an SPDX SBOM and a SLSA provenance attestation. All of them are made on the
 digest, not on a tag: a tag can be moved after the release, a digest cannot.
@@ -255,7 +257,8 @@ cosign verify-attestation ghcr.io/pandokos/pandokos@sha256:<digest> --type spdxj
   --certificate-identity "https://github.com/pandokos/pandokos/.github/workflows/release.yml@refs/tags/v<version>" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
-gh attestation verify oci://ghcr.io/pandokos/pandokos@sha256:<digest> --repo pandokos/pandokos
+gh attestation verify oci://ghcr.io/pandokos/pandokos@sha256:<digest> --repo pandokos/pandokos \
+  --cert-identity "https://github.com/pandokos/pandokos/.github/workflows/release.yml@refs/tags/v<version>"
 ```
 
 For the recognizer, take its digest from the same page and verify it with the same identity:
@@ -269,7 +272,8 @@ cosign verify-attestation ghcr.io/pandokos/pandokos-recognizer@sha256:<digest> -
   --certificate-identity "https://github.com/pandokos/pandokos/.github/workflows/release.yml@refs/tags/v<version>" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
-gh attestation verify oci://ghcr.io/pandokos/pandokos-recognizer@sha256:<digest> --repo pandokos/pandokos
+gh attestation verify oci://ghcr.io/pandokos/pandokos-recognizer@sha256:<digest> --repo pandokos/pandokos \
+  --cert-identity "https://github.com/pandokos/pandokos/.github/workflows/release.yml@refs/tags/v<version>"
 ```
 
 **Run by digest in production.** Name the image `ghcr.io/pandokos/pandokos@sha256:<digest>` in the
@@ -291,10 +295,11 @@ The SBOM is generated from the amd64 variant and attested against the image inde
 dependencies are the same on both platforms.
 
 **What the pipeline verified before it published.** The workflow refuses a tag that is not an
-annotated tag, runs the whole test suite, builds the image, and then checks the pushed digest: the
+annotated tag signed by the maintainer under its own name, runs the whole test suite, builds the image, and then checks the pushed digest: the
 signature, the SBOM attestation, the provenance, both platforms, the version the binary reports, and a
 scan of that digest (a fixed vulnerability of severity high or above fails the release). The release
-page is created only after all of them passed. The recognizer's image passes the same checks, with one in place of the
+page is created only after all of them passed. The tags move when the image is pushed, before these checks: a version
+without a release page did not pass them or is still being checked, whatever tag names it. The recognizer's image passes the same checks, with one in place of the
 version: started without a network, it reports the model digest of `recognizer/model.lock`. The same scan runs again every night
 against the image that `latest` names, together with a check of the Go vulnerability database over the
 repository, so that a vulnerability published after a release is seen without a new push.

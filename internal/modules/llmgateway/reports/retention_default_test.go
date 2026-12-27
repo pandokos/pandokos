@@ -47,7 +47,7 @@ func TestRetentionSaysThatTheDefaultIsInForce(t *testing.T) {
 				}
 				return
 			}
-			if len(got) != 1 || got[0]["level"] != "INFO" || got[0]["hint"] != c.hint ||
+			if len(got) != 1 || got[0]["level"] != "WARN" || got[0]["hint"] != c.hint ||
 				got[0]["usage_months"] != float64(c.usage) || got[0]["audit_months"] != float64(c.audit) {
 				t.Errorf("the line: %v", got)
 			}
@@ -79,6 +79,7 @@ func TestRetentionDefaultsAtTheBoundary(t *testing.T) {
 			living, deleted := d.SeedTenant(t, "bound-a"), d.SeedTenant(t, "bound-b")
 			org := d.NewOrganization(t)
 			partitionKept, partitionOld := d.OldPartition(t, month(24)), ""
+			d.AgeAuditLogs(t, month(26))
 			for _, back := range []int{25, 24} {
 				for _, id := range []tenant.ID{living, deleted} {
 					d.SealedRow(t, id, month(back), "age."+ageName(back))

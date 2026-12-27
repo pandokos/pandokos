@@ -162,6 +162,8 @@ func TestOrganizationMoveWithVaults(t *testing.T) {
 	}))
 	t.Cleanup(echo.Close)
 	p.Silo.CLI(p.Silo.Inst.PlatformKey, "endpoint", "update", "--base-url", echo.URL, "--private", "openai", "default")
+	p.Silo.Tenants.ReenterCredential(alpha)
+	p.Silo.Tenants.ReenterCredential(beta)
 	// From here on the commands of each vault go to the destination.
 	if n := p.Pool.DB.Count(t, `SELECT count(*)::int FROM pandokos.`+vaultseed.OrganizationTable); n != 0 {
 		t.Errorf("the source holds %d destinations of organizations", n)

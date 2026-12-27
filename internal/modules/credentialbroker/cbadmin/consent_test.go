@@ -152,6 +152,28 @@ func TestStartConsent(t *testing.T) {
 		t.Errorf("%d audit rows of starts, want 2", starts)
 	}
 
+	// The state is the tenant followed by 256 random bits: no byte of those is the same from start to start.
+	const stateBytes, tenantBytes = 48, 16
+	var seen [stateBytes]map[byte]bool
+	for range 12 {
+		_, q := start(nil)
+		raw, err := base64.RawURLEncoding.DecodeString(q.Get("state"))
+		if err != nil || len(raw) != stateBytes {
+			t.Fatalf("the state: %d bytes, %v", len(raw), err)
+		}
+		for i, v := range raw {
+			if seen[i] == nil {
+				seen[i] = map[byte]bool{}
+			}
+			seen[i][v] = true
+		}
+	}
+	for i := tenantBytes; i < stateBytes; i++ {
+		if len(seen[i]) < 2 {
+			t.Errorf("byte %d of the state is the same in 12 starts", i)
+		}
+	}
+
 	w.exec(t, `DELETE FROM pandokos.connection_consent`)
 	nothing := func() {
 		t.Helper()

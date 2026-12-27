@@ -210,7 +210,7 @@ addresses. Measured on a recognizer of two CPUs, for all callers together:
   200,000 need about ten or more. The OpenAI and Anthropic SDKs retry twice by default: raise `max_retries`, or send
   long documents in parts over several turns.
 
-**`413 protection_limit`** means: more than 1,000,000 characters in one call; more than 2,000 new values added to a
+**`413 protection_limit`** means: more than 1,000,000 characters in one call, the names of participants included; more than 2,000 new values added to a
 scope by one call (send a long document in parts; a call without a scope has no such bound); one very large text under a policy with many expressions (at 200
 compiled instructions, about 180,000 characters; less with backslashes); or a scope that holds 10,000 entries, which
 the administrator [retires](pseudonymization.md#8-retired-scopes) into a new one. A conversation that passed once is
@@ -237,6 +237,7 @@ With a policy that refuses what it cannot read (`unreadable: refuse`, the defaul
 | a reasoning block with readable text that holds a known value, or a value the policy's patterns find | 422 |
 | `embeddings` without a scope, or with token numbers (whatever `unreadable` says) | 400, 422 |
 | the `name` of a participant (`messages[].name`, `input[].name`) that holds a known value, a term, what the policy's patterns find, or a name (or, with `address`, an address) of the lists | 422: a provider takes no token there |
+| a whole JSON number, in a member that the gateway does not know, that holds a known value or a value the policy's patterns find | 422: no token can stand in its place ([numbers](#numbers)) |
 | `X-Pandokos-Metadata-*` with a known value or a value the patterns find | 422 |
 | a JSON object with a member given twice, a body that is not UTF-8, or member names that are not lower-case letters, digits and `_` where the gateway does not know them | 422 |
 | batches, files, audio, images, moderation, fine-tuning, assistants | not routed for anyone: 404 |
@@ -247,6 +248,26 @@ identifiers (`tool_call_id`, `call_id`, `id`); the members that hold a word of t
 `timezone` of a location; the `name` of a message of a tool or a function; the readable summary
 of a reasoning item that also carries `encrypted_content`; a participant's name that no list, rule or known value finds; and
 a name not known yet inside a readable reasoning block.
+
+### Numbers
+
+A value written as a JSON number (`3951234567`, without quotes) is treated by where it stands:
+
+| Where | What happens |
+|---|---|
+| the arguments, the input or the result of a tool | replaced, as a text is ([texts with JSON inside](pseudonymization.md#10-texts-with-json-inside)) |
+| a member that the gateway does not know, also inside its arrays and objects: `chat_template_kwargs`, a member of your own in a message, an attribute of a file search result | searched and never changed: a known value, a term, or what the policy's patterns find refuses the call; any other number passes as you wrote it |
+| a member that takes a text, such as `prompt_cache_key` | in `prompt_cache_key`, searched in the same way; in `user`, `metadata`, a message and the other places where a text is expected, refused as unreadable (searched, with `unreadable: allow`) |
+| a parameter that the provider reads as a number: `max_tokens`, `temperature`, `seed`, an index, a score, a coordinate | **not searched** |
+| a definition of a tool or a schema | **not searched** |
+
+A whole number is searched by its digits, however it is written: `3951234567`, `-3951234567`, `3951234567.0` and
+`3.951234567e9` are the same. A number with a fraction, such as `0.82312` or `3951234567.5`, is **not searched**, and
+neither is one that an exponent makes longer than any identifier (more than 64 zeros added). A number that only looks
+like a value refuses the call too: ten digits that start with 3, or `800000`, can look like a phone. Send it as a
+string, which gets a token. An array of numbers in a member that the gateway does not know cannot be read: it is refused
+under `unreadable: refuse`, and its numbers are searched under `allow`. Under `analyse: marked` these numbers are not
+searched: like what you do not mark, they leave in clear.
 
 **In the operator's traces:** a `tracestate` header that you send is exported with the spans of the call as you wrote
 it, for every account. Put no personal data in it.
@@ -265,6 +286,28 @@ call, in `X-Pandokos-Marker`, and write it around the parts:
 X-Pandokos-Scope: contact-4711
 X-Pandokos-Marker: k7f3q9
 "content": "Riassumi: <<pandokos:k7f3q9:protect>>Anna, anna@example.com<<pandokos:k7f3q9:end>>"
+```
+
+**Write the signs of a marker as they are, `<` and `>`, also inside the arguments, the input or the result of a tool.** Some
+encoders of JSON write them as `\u003c` and `\u003e`. In a plain message that changes nothing; in a JSON document that a
+call carries they stay so, and a marker is not read there. When a part that is not marked holds the start of a marker of
+your code (`<<pandokos:k7f3q9:`) once its escapes are read, at any depth, the call is refused
+(422 `content_not_protectable`) and nothing is sent.
+
+**A marker works only in a text that a policy protects.** In a part that is searched and never changed it refuses the call in the
+same way: readable reasoning, the name of a participant, a metadata header. In the description or the schema of a tool, and in
+an identifier such as `tool_call_id`, it has no effect and is sent as it is: write nothing personal there, marked or not.
+
+| Language | How to write the JSON of a tool |
+|---|---|
+| Go | `json.Marshal` escapes the signs: use an encoder with `SetEscapeHTML(false)`, for the document of the tool and for the body that holds it |
+| Python, JavaScript | nothing to do: `json.dumps` and `JSON.stringify` leave the signs as they are |
+
+```go
+var document bytes.Buffer
+encoder := json.NewEncoder(&document)
+encoder.SetEscapeHTML(false)
+err := encoder.Encode(arguments)
 ```
 
 The markers are removed before the provider sees the text. **What you do not mark leaves in clear**, images and files

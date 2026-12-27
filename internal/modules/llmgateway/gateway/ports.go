@@ -9,6 +9,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
@@ -23,6 +24,7 @@ type Target struct {
 	UpstreamModel      string // what the provider receives as model
 	BaseURL            *url.URL
 	Private            bool
+	Address            Address           // BaseURL and Private as the catalogue has them, to compare with a credential's
 	Prices             []pricing.Version // the model's price versions, from the snapshot that resolved it; read-only
 	StreamUsage        bool              // the provider's stream_usage_option is "add"
 	MaxOutputTokens    int64             // the model's max_output_tokens; 0 when the catalogue has none
@@ -40,6 +42,13 @@ type Target struct {
 	MetadataKeys map[string]bool
 }
 
+// Address is where a provider is reached: the base URL of an endpoint, as the catalogue writes it, and whether the
+// endpoint is private. A credential is sent to the address it was entered for and to no other.
+type Address struct {
+	BaseURL string // "" for a credential entered while the provider had no endpoint; no endpoint has it
+	Private bool
+}
+
 // PriceList is the price list of the tenant for the model: its currency, the catalogue's versions
 // and its own.
 func (t Target) PriceList() pricing.List {
@@ -48,9 +57,9 @@ func (t Target) PriceList() pricing.List {
 
 // Recorder receives the usage record of every admitted request.
 type Recorder interface {
-	// Admit reserves room for the record of one request. When it returns false the request
-	// is refused and Record is not called.
-	Admit() bool
+	// Admit reserves room for the record of one request of a tenant. When it returns an error, usage.ErrBufferFull or
+	// usage.ErrTenantShare, the request is refused and Record is not called.
+	Admit(t tenant.ID) error
 	// Record takes the record of an admitted request. It does not block.
 	Record(r usage.Record)
 }
@@ -193,9 +202,10 @@ type Reservation interface {
 
 // Credential is an opened provider credential.
 type Credential struct {
-	ID     string
-	Pinned bool
-	Secret secret.Secret
+	ID      string
+	Pinned  bool
+	Address Address // what the secret was entered for
+	Secret  secret.Secret
 }
 
 // Credentials opens the credential a call is made with.
@@ -209,7 +219,7 @@ type Credentials interface {
 // IssuerScope ("organization", "platform") and Subject are set for a token only; Subject only when its signature was
 // verified; TenantID is empty when the identity of the token is no tenant's.
 type AuthFailure struct {
-	RequestID, Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string
+	RequestID, Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject, OrganizationID string
 }
 
 // FailureRecorder records authentication failures; it reports whether a record was written.
@@ -258,7 +268,7 @@ type ProtectedCall struct {
 	Unreadable      int                 // parts that cannot be read: images, audio, files
 	KeptAtProvider  bool                // the request points at text that the provider holds
 	Reasoning       bool                // the request holds a reasoning block of any kind
-	Searched        []string            // texts never changed but searched: readable reasoning
+	Searched        []string            // never changed but searched: readable reasoning, and numbers in members nobody knows
 	Metadata        []string            // the values of the metadata headers, searched like Searched
 	Identifiers     []family.Identifier // values that cannot be replaced, searched for names too
 	Fallbacks       bool                // the request lets other models than the one it names answer

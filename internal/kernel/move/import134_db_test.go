@@ -3,6 +3,7 @@ package move_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -64,6 +65,14 @@ func TestOrganizationImport(t *testing.T) {
 		if before[table] != after[table] {
 			t.Errorf("%s differs at the destination", table)
 		}
+	}
+	// A credential of a provider stays for the address it was entered for at the source, where the destination's provider
+	// has another.
+	const addresses = `SELECT count(*)::int FROM pandokos.provider_credential c JOIN pandokos.provider p ON p.name = c.provider
+		JOIN pandokos.provider_endpoint e ON e.provider_id = p.id AND e.is_default
+		WHERE c.base_url <> '' AND (c.base_url, c.private) IS DISTINCT FROM (e.base_url, e.private)`
+	if held, here := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.provider_credential`), dst.w.DB.Count(t, addresses); held == 0 || here != held || src.w.DB.Count(t, addresses) != 0 {
+		t.Errorf("%d of %d credentials of the source have another address than the destination's provider: want all", here, held)
 	}
 	if before["organization_kek"] == after["organization_kek"] || before["tenant_data_key"] == after["tenant_data_key"] {
 		t.Error("the keys are wrapped as the source wrapped them: they must be wrapped by the destination's")
@@ -384,7 +393,8 @@ func TestOrganizationImportWorks(t *testing.T) {
 
 	// The worker, the gateway and the administration of the destination.
 	pr := dst.w.Start("admin,worker,gateway")
-	dst.w.CLI(dst.w.Inst.PlatformKey, "endpoint", "update", "--base-url", dst.w.Provider.URL(), "--private", "openai", "default")
+	// The provider of the destination is at the address of the source, for which the credentials were entered.
+	dst.w.CLI(dst.w.Inst.PlatformKey, "endpoint", "update", "--base-url", src.w.Provider.URL(), "--private", "openai", "default")
 	var credentials []string
 	for _, tn := range org.Tenants {
 		credentials = append(credentials, tn.Credential)
@@ -406,6 +416,25 @@ func TestOrganizationImportWorks(t *testing.T) {
 			status, _ := pr.Call(t, tn.Key, fakeprovider.ModelBasic)
 			return status == http.StatusOK
 		})
+	}
+	// At another address nothing is sent until the tenant enters the credential again.
+	dst.w.CLI(dst.w.Inst.PlatformKey, "endpoint", "update", "--base-url", dst.w.Provider.URL(), "--private", "openai", "default")
+	answers := func(name, key string, want int) {
+		t.Helper()
+		testutil.Eventually(t, time.Minute, fmt.Sprintf("the call of %s to be answered %d", name, want), func() bool {
+			status, _ := pr.Call(t, key, fakeprovider.ModelBasic)
+			return status == want
+		})
+	}
+	for _, tn := range org.Tenants {
+		answers(tn.Name, tn.Key, http.StatusConflict)
+	}
+	if n := len(dst.w.Provider.Requests()); n != 0 {
+		t.Errorf("the provider at the other address received %d requests", n)
+	}
+	for _, tn := range org.Tenants {
+		dst.w.Tenants.ReenterCredential(tn)
+		answers(tn.Name, tn.Key, http.StatusOK)
 	}
 	body := map[string]any{"organization": org.Name, "username": org.User.Username, "password": org.User.Password}
 	if r := apitest.NewBrowserAt(pr.Scheme+"://"+pr.Admin, http.DefaultTransport).Do(t, http.MethodPost, "/v1/auth/sign-in", body, nil); r.Status != http.StatusOK {

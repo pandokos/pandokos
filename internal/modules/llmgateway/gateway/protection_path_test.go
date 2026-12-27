@@ -498,4 +498,32 @@ func TestCanaryOfTheOutputs(t *testing.T) {
 			}
 		}
 	}
+	// A protection that panics with the value in hand, and a call that ends before its metadata were searched.
+	r := wireRoutes[0]
+	for name, c := range map[string]struct {
+		port     gateway.Pseudonymizer
+		change   func(*gateway.Options)
+		metadata string
+	}{
+		"a panic": {port: &counted{inner: protecting(), panicsAt: "text"}},
+		"an early end": {port: protecting(), metadata: plantedValue, change: func(o *gateway.Options) {
+			credentials := testutil.StaticCredentials(map[string]string{"openai": "k-1"})
+			credentials.Err = gateway.ErrNoCredential
+			o.Credentials = credentials
+		}},
+	} {
+		h := over(t, &provider{answer: []byte(r.answer("hi " + plantedToken))}, c.port, c.change)
+		hdr := r.header()
+		if c.metadata != "" {
+			hdr.Set("X-Pandokos-Metadata-Who", c.metadata)
+		}
+		h.send(t, http.MethodPost, r.path, []byte(r.body("m-1", plantedValue, false)), hdr)
+		record := fmt.Sprintf("%+v", h.oneRecord(t))
+		h.requestLines(t, 1)
+		for where, text := range map[string]string{"log": h.logs.String(), "usage record": record} {
+			if strings.Contains(text, plantedValue) {
+				t.Errorf("%s: the planted value is in the %s", name, where)
+			}
+		}
+	}
 }

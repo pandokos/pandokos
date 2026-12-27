@@ -57,7 +57,7 @@ func TestWriterLostAnswerWritesOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i := range records {
-			if !w.Admit() {
+			if w.Admit(tids[i%len(tids)]) != nil {
 				t.Fatal("Admit refused")
 			}
 			w.Record(testutil.ValidRecord(tids[i%len(tids)]))

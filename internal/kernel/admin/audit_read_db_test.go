@@ -389,11 +389,12 @@ func TestAuditHead(t *testing.T) {
 	old := func(back int) time.Time {
 		return time.Date(now.Year(), now.Month()-time.Month(back), 10, 12, 0, 0, 0, time.UTC)
 	}
+	w.api.DB.AgeAuditLogs(t, old(5))
 	for _, back := range []int{4, 3} {
 		w.api.DB.SealedRow(t, w.idA, old(back), "old.row")
 	}
-	// Sealed rows go to the end of the chain: the ones before them (the world's) are younger than the cut
-	// only when they were written after it, so the prefix that goes is everything up to the last old row.
+	// Sealed rows go to the end of the chain, after the world's, which are older: the prefix that goes is everything up
+	// to the last old row.
 	before := auditPages(t, w, w.ka, auditPath(w.a), "")
 	lastOld := 0
 	for _, e := range before {

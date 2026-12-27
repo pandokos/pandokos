@@ -30,6 +30,11 @@
     await call("signOut", "POST", "/v1/auth/sign-out", {});
     await call("meAfter", "GET", "/v1/me");
   }
+  // The cross-site test goes on to the other site in the same run of the browser: a new run has no session.
+  if (params.get("next")) {
+    location = params.get("next");
+    return;
+  }
   document.getElementById("result").textContent = JSON.stringify(out);
 })();
 </script>

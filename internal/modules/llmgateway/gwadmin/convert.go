@@ -15,7 +15,7 @@ func credentialOut(r credRow) adminapi.Credential {
 	return adminapi.Credential{
 		ID: r.ID, TenantID: r.TenantID, Provider: r.Provider, Label: r.Label, Description: r.Description,
 		Owner: adminapi.CredentialOwnerTenant, State: adminapi.CredentialState(r.State), IsDefault: r.IsDefault,
-		Fingerprint: r.Fingerprint, Hint: r.Hint, ExpiresAt: admin.UTCPtr(r.ExpiresAt), ValidatedAt: admin.UTCPtr(r.ValidatedAt), RotatedAt: admin.UTCPtr(r.RotatedAt),
+		Fingerprint: r.Fingerprint, Hint: r.Hint, BaseURL: r.BaseUrl, Private: r.Private, ExpiresAt: admin.UTCPtr(r.ExpiresAt), ValidatedAt: admin.UTCPtr(r.ValidatedAt), RotatedAt: admin.UTCPtr(r.RotatedAt),
 		StateChangedAt: r.StateChangedAt.UTC(), StateChangedBy: adminapi.CredentialActor(r.StateChangedBy), StateReason: r.StateReason,
 		CreatedAt: r.CreatedAt.UTC(),
 	}

@@ -5,19 +5,21 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 )
 
 // selected is what a selector means in this scope.
 type selected struct {
+	keys      map[Key]bool // of the people and of Selector.Keys
 	entries   map[Ref]bool
 	people    map[string]bool
 	unmatched []int
 }
 
 // Erase deletes what the selector means in this scope, with what a deleted entry takes with it: the declared names
-// that hold it and the words taken for it.
+// that hold it, the words taken for it and the token-shaped input that holds it.
 func (s *State) Erase(sel Selector) (Plan, EraseReport, error) {
 	m := s.selected(sel)
 	// The words taken for a deleted word go with it.
@@ -31,6 +33,9 @@ func (s *State) Erase(sel Selector) (Plan, EraseReport, error) {
 		if ref.Kind == canon.Name && gone[e.aliasOf] {
 			m.entries[ref] = true
 		}
+	}
+	if sel.Holding != nil && !sel.All {
+		s.selectTexts(sel, &m)
 	}
 	var p Plan
 	p.Deleted = s.deletion(m.entries, m.people, &p.Links)
@@ -64,8 +69,8 @@ func (s *State) selected(sel Selector) selected {
 		}
 		return m
 	}
-	keys := s.selectedKeys(sel, &m)
-	s.selectValues(sel.Values, keys, &m)
+	m.keys = s.selectedKeys(sel, &m)
+	s.selectValues(sel.Values, m.keys, &m)
 	s.selectTokens(sel.Tokens, &m)
 	return m
 }
@@ -111,11 +116,8 @@ func (s *State) selectedKeys(sel Selector, m *selected) map[Key]bool {
 func (s *State) selectValues(values []Value, keys map[Key]bool, m *selected) {
 	wanted := map[Key][]int{}
 	for i, v := range values {
-		for kind := range kindOrder {
-			if v.Kind == "" || v.Kind == kind {
-				k := Key{Kind: kind, Label: v.Label, Key: keyOf(kind, s.Options.Restore, v.Text)}
-				wanted[k] = append(wanted[k], i)
-			}
+		for k := range s.keysOf(v) {
+			wanted[k] = append(wanted[k], i)
 		}
 	}
 	matched := make([]bool, len(values))
@@ -136,6 +138,77 @@ func (s *State) selectValues(values []Value, keys map[Key]bool, m *selected) {
 			m.unmatched = append(m.unmatched, i)
 		}
 	}
+}
+
+// selectTexts takes the entries of token-shaped input that hold what is erased, whether the scope has an entry of it or
+// not. A value that is found there alone is matched. Each text is read once, however much is erased.
+func (s *State) selectTexts(sel Selector, m *selected) {
+	texts := map[Ref]string{}
+	for ref, e := range s.entries {
+		if ref.Kind == canon.Text && !m.entries[ref] {
+			texts[ref] = e.key
+		}
+	}
+	if len(texts) == 0 {
+		return
+	}
+	keys := maps.Clone(m.keys)
+	for ref := range m.entries {
+		if e := s.entries[ref]; !e.part {
+			keys[Key{Kind: ref.Kind, Label: ref.Label, Key: e.key}] = true
+		}
+	}
+	asked := map[Key][]int{}
+	for i, v := range sel.Values {
+		v.Label = ""
+		for k := range s.keysOf(v) {
+			keys[k], asked[k] = true, append(asked[k], i)
+		}
+	}
+	holding := sel.Holding(s.knownOf(keys))
+	matched := map[int]bool{}
+	for ref, text := range texts {
+		held := holding(text)
+		// A number written on to the label is no word of its own: it is read without the label too.
+		if rest := strings.TrimLeftFunc(text[1:], unicode.IsLetter); rest != "" && unicode.IsDigit(rune(rest[0])) {
+			held = append(held, holding(rest)...)
+		}
+		for _, written := range held {
+			m.entries[ref] = true
+			for k := range s.keysOf(Value{Text: written}) {
+				for _, i := range asked[k] {
+					matched[i] = true
+				}
+			}
+		}
+	}
+	if len(sel.Values) > 0 {
+		m.unmatched = slices.DeleteFunc(m.unmatched, func(i int) bool { return matched[i] })
+	}
+}
+
+// keysOf are the keys that a value to erase can have here.
+func (s *State) keysOf(v Value) map[Key]bool {
+	keys := map[Key]bool{}
+	for kind := range kindOrder {
+		if v.Kind == "" || v.Kind == kind {
+			keys[Key{Kind: kind, Label: v.Label, Key: keyOf(kind, s.Options.Restore, v.Text)}] = true
+		}
+	}
+	return keys
+}
+
+// knownOf is what to look for to find these keys.
+func (s *State) knownOf(keys map[Key]bool) Known {
+	k := Known{Mode: s.Options.Restore}
+	for key := range keys {
+		if key.Kind == canon.Name {
+			k.Names = append(k.Names, key.Key)
+		} else {
+			k.Values = append(k.Values, KnownValue{Ref: Ref{Kind: key.Kind, Label: key.Label}, Key: key.Key})
+		}
+	}
+	return k
 }
 
 // selectTokens takes the values the tokens name, in every entry that has them.

@@ -12,6 +12,8 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/egress"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeidp"
@@ -27,6 +29,12 @@ type Config struct {
 	PublicOnly bool
 	// UpgradePending leaves the upgrade of the installation incomplete (the organizations are made as v0.4.1 left them).
 	UpgradePending bool
+	// Database is where the API runs; a new one when nil.
+	Database *dbtest.Database
+	// Pin is the organization of a cell that serves one only.
+	Pin tenant.Pin
+	// Admin changes the options of the API, last.
+	Admin func(*admin.Options)
 }
 
 // World is an administration API with the sign-in of organizations on, and the fake providers it trusts.
@@ -70,10 +78,21 @@ func NewWorld(tb testing.TB, cfg Config, idps ...*fakeidp.Server) *World {
 		hosts = []string{"localhost"}
 	}
 	w := &World{Config: cfg, Guard: guard}
-	w.API = apitest.NewPeople(tb, apitest.PeopleConfig{Admin: func(o *admin.Options) {
+	if cfg.Database == nil {
+		cfg.Database = dbtest.NewMigrated(tb)
+	}
+	w.API = apitest.NewPeopleOn(tb, cfg.Database, apitest.PeopleConfig{Admin: func(o *admin.Options) {
 		o.Origin.Public = apitest.PublicOrigin
 		o.Auth.PostSignInPath = "/console"
+		if cfg.Pin.Pinned() {
+			apitest.WithBase(func(b *admin.BaseOptions) {
+				b.Pin, b.DB = cfg.Pin, cfg.Database.OpenPinned(tb, store.RoleAdmin, cfg.Pin, nil)
+			})(o)
+		}
 		o.OrganizationOIDC = admin.OrganizationOIDCOptions{Enabled: !cfg.Disabled, PrivateHosts: hosts, Guard: guard}
+		if cfg.Admin != nil {
+			cfg.Admin(o)
+		}
 	}})
 	w.API.PublicOrigin = apitest.PublicOrigin
 	w.DB = w.API.DB

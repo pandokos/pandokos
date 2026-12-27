@@ -354,11 +354,7 @@ func TestRecoveryFromALostKey(t *testing.T) {
 	tid := d.SeedTenant(t, "lost").String()
 	d.SeedDataKey(t, tid)
 	seedVault(t, d, tid)
-	script, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "deploy", "postgres", "recover-lost-kek.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	results, err := d.Super(t).PgConn().Exec(ctxFor(t), strings.ReplaceAll(string(script), ":'kek_version'", "'"+d.KEKVersion(t)+"'")).ReadAll()
+	report, err := d.RecoverLostKEK(t, d.KEKVersion(t))
 	if err != nil {
 		t.Fatalf("the recovery script: %v", err)
 	}
@@ -374,8 +370,8 @@ func TestRecoveryFromALostKey(t *testing.T) {
 	}
 	// The report prints how many erased scopes it deleted.
 	told := false
-	for _, row := range results[len(results)-1].Rows {
-		if strings.Contains(string(row[0]), "scope") && string(row[1]) == "1" {
+	for what, n := range report {
+		if strings.Contains(what, "scope") && n == "1" {
 			told = true
 		}
 	}
@@ -590,18 +586,14 @@ func TestRecoveryMarksThePolicies(t *testing.T) {
 	if _, err := s.SetBinding(ctx, id, account, psstore.Target{Policy: "main"}, true, nil); err != nil {
 		t.Fatal(err)
 	}
-	script, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "deploy", "postgres", "recover-lost-kek.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	run := func() (told string) {
-		results, err := d.Super(t).PgConn().Exec(ctx, strings.ReplaceAll(string(script), ":'kek_version'", "'"+d.KEKVersion(t)+"'")).ReadAll()
+		report, err := d.RecoverLostKEK(t, d.KEKVersion(t))
 		if err != nil {
 			t.Fatalf("the recovery script: %v", err)
 		}
-		for _, row := range results[len(results)-1].Rows {
-			if strings.Contains(string(row[0]), "policies") {
-				told = string(row[1])
+		for what, n := range report {
+			if strings.Contains(what, "policies") {
+				told = n
 			}
 		}
 		return told

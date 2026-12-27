@@ -1368,9 +1368,9 @@ func TestKubernetesServiceVariables(t *testing.T) {
 
 // TestDatabaseWarnings is T-116.
 func TestDatabaseWarnings(t *testing.T) {
-	warn := func(addr string, tlsMode string) (string, bool) {
+	warn := func(addr string, tlsMode string, more ...string) (string, bool) {
 		src := validSource(t)
-		src.Environ = without(src.Environ, "PANDOKOS_DATABASE_ADDRESS", "PANDOKOS_DATABASE_TLS_MODE")
+		src.Environ = append(without(src.Environ, "PANDOKOS_DATABASE_ADDRESS", "PANDOKOS_DATABASE_TLS_MODE"), more...)
 		src.Environ = append(src.Environ, "PANDOKOS_DATABASE_ADDRESS="+addr, "PANDOKOS_DATABASE_TLS_MODE="+tlsMode)
 		_, ws := mustLoad(t, src)
 		for _, w := range ws {
@@ -1393,6 +1393,16 @@ func TestDatabaseWarnings(t *testing.T) {
 	}
 	if m, ok := warn("db.example.test:5432", "verify-full"); ok {
 		t.Errorf("verify-full warned: %s", m)
+	}
+	// database.direct_address is judged in the same way.
+	const pooler = "127.0.0.1:6432"
+	if m, ok := warn(pooler, "disable", "PANDOKOS_DATABASE_DIRECT_ADDRESS=db.example.test:5432"); !ok || m != "the database connection is not encrypted" {
+		t.Errorf("disable with a remote direct address: %q %v", m, ok)
+	}
+	for _, v := range [][2]string{{"disable", "127.0.0.1:5432"}, {"verify-full", "db.example.test:5432"}} {
+		if m, ok := warn(pooler, v[0], "PANDOKOS_DATABASE_DIRECT_ADDRESS="+v[1]); ok {
+			t.Errorf("%s with the direct address %s warned: %s", v[0], v[1], m)
+		}
 	}
 }
 

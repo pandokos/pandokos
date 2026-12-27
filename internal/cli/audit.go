@@ -404,7 +404,7 @@ func (a *app) verifyStream(r io.Reader, scope string, head *auditchain.Head, exp
 			})
 		}
 		for _, b := range res.Breaks {
-			fmt.Fprintf(a.stdout, "break at seq %d: %s\n", b.Seq, b.Reason)
+			fmt.Fprintf(a.stdout, "break at seq %d: %s\n", b.Seq, visible(b.Reason))
 		}
 		if broken != nil {
 			return incomplete(readErr, "")
@@ -412,7 +412,7 @@ func (a *app) verifyStream(r io.Reader, scope string, head *auditchain.Head, exp
 		return fmt.Errorf("invalid export: %w", readErr)
 	}
 	for _, b := range res.Breaks {
-		fmt.Fprintf(a.stdout, "break at seq %d: %s\n", b.Seq, b.Reason)
+		fmt.Fprintf(a.stdout, "break at seq %d: %s\n", b.Seq, visible(b.Reason))
 	}
 	if len(res.Breaks) > 0 {
 		return errBreaks

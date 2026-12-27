@@ -166,3 +166,5 @@ holds the model itself.
 - 2026-11-26: accepted by the maintainer after review.
 - 2026-11-26: O-2 done: the maintainer's public signing key is in `.github/allowed_signers` and `check-tag` runs `git verify-tag` against it.
 - 2026-12-26: O-3 is decided: every link-local address is forbidden for every class. The platform address of Microsoft Azure, `168.63.129.16`, left out by decision 3, is confirmed by [the page of the vendor](https://learn.microsoft.com/en-us/azure/virtual-network/what-is-ip-address-168-63-129-16) and forbidden.
+- 2026-12-26: `check-tag` compares the name inside the signed tag with the name it was pushed as, and the nightly reading of the rulesets asks for a ruleset of its own that restricts the creation of version tags, beside the one that nobody bypasses.
+- 2026-12-27: sprint 10.2: the assessment before 1.0 was made by an automated reviewer that wrote none of the code, not by an independent party; its [record](../architecture/threat-model-review-2026-12e.md#limitation) says what it did not cover. A weakness that it found in a released version has a number and a severity in the record and is described only with its advisory.

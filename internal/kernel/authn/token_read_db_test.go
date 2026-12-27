@@ -3,11 +3,13 @@ package authn_test
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeidp"
 )
@@ -115,6 +117,7 @@ type tokenWorld struct {
 	d                               *dbtest.Database
 	idp                             *fakeidp.Server
 	organization                    organization.ID
+	tenant                          tenant.ID
 	issuer, organizationAccount     string // of the organization
 	mapping, account                string // of the tenant
 	platformIssuer, platformAccount string
@@ -132,13 +135,13 @@ func TestChangeDuringAReadOfTheTokenPath(t *testing.T) {
 		platform = "platform"
 	)
 	disableIssuer := func(t *testing.T, w *tokenWorld) {
-		exec(t, w.d, `UPDATE pandokos.organization_issuer SET enabled = false WHERE id = $1::uuid`, w.issuer)
+		execInOrganization(t, w.d, w.organization, `UPDATE pandokos.organization_issuer SET enabled = false WHERE id = $1::uuid`, w.issuer)
 	}
 	disableAccount := func(t *testing.T, w *tokenWorld) {
 		exec(t, w.d, `UPDATE pandokos.service_account SET state = 'disabled' WHERE id = $1::uuid`, w.account)
 	}
 	unmap := func(t *testing.T, w *tokenWorld) {
-		exec(t, w.d, `DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid`, w.mapping)
+		execInTenant(t, w.d, w.tenant, `DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid`, w.mapping)
 	}
 	for name, c := range map[string]struct {
 		subject         string // whose account the token is: tenants, ofOrg or platform
@@ -158,7 +161,7 @@ func TestChangeDuringAReadOfTheTokenPath(t *testing.T) {
 			before: authn.ReasonSubjectNotMapped, after: authn.ReasonIssuerDisabled},
 		"an issuer whose trust is narrowed": {subject: tenants, function: "organization_issuer_registration",
 			change: func(t *testing.T, w *tokenWorld) {
-				exec(t, w.d, `UPDATE pandokos.organization_issuer SET required_claims = '{"env":"prod"}' WHERE id = $1::uuid`, w.issuer)
+				execInOrganization(t, w.d, w.organization, `UPDATE pandokos.organization_issuer SET required_claims = '{"env":"prod"}' WHERE id = $1::uuid`, w.issuer)
 			}, after: authn.ReasonRequiredClaimMissing},
 		"an identity that is mapped": {subject: tenants, function: "identity_lookup", without: "mapping",
 			change: func(t *testing.T, w *tokenWorld) { w.mapSubject(t) }, before: authn.ReasonSubjectNotMapped},
@@ -195,7 +198,7 @@ func TestChangeDuringAReadOfTheTokenPath(t *testing.T) {
 				d := dbtest.NewMigrated(t)
 				f := newFixture(t, d, "acme")
 				r := newTokenRig(t, d, time.Minute)
-				w := &tokenWorld{d: d, idp: r.idp, organization: d.OrganizationOf(t, f.tenant), account: f.sa}
+				w := &tokenWorld{d: d, idp: r.idp, organization: d.OrganizationOf(t, f.tenant), tenant: f.tenant, account: f.sa}
 				w.mapSubject = func(t *testing.T) { w.mapping = mapSubject(t, d, f.tenant, w.issuer, "someone", f.sa) }
 				a, role, aud := r.auth, "pandokos_gateway", audience
 				if c.subject != tenants {
@@ -234,6 +237,9 @@ func TestChangeDuringAReadOfTheTokenPath(t *testing.T) {
 				} else {
 					if len(told) == 0 {
 						t.Fatal("the database sent nothing for the change")
+					}
+					if c.subject != platform && slices.Contains(told, "issuers") {
+						t.Errorf("the database told everybody of a change of one organization: %q", told)
 					}
 					for _, p := range told {
 						a.Invalidate(p)

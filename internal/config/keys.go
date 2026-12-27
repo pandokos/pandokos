@@ -331,7 +331,7 @@ var keyTable = []keyDef{
 		setDuration(func(c *Config) *Duration { return &c.Ledger.FlushInterval })),
 	serveDef("ledger.batch_size", "integer", "500", "Most usage records written in one transaction; 1 to 5000",
 		setInt(func(c *Config) *int { return &c.Ledger.BatchSize })),
-	serveDef("ledger.buffer_size", "integer", "10000", "Usage records held in memory, admitted requests included; when it is full the gateway answers 503; 100 to 1000000, at least ledger.batch_size",
+	serveDef("ledger.buffer_size", "integer", "10000", "Usage records held in memory, admitted requests included, of which one tenant holds at most nine tenths; when it is full the gateway answers 503; 100 to 1000000, at least ledger.batch_size",
 		setInt(func(c *Config) *int { return &c.Ledger.BufferSize })),
 	serveDef("ledger.shutdown_flush_timeout", "duration", "10s", "Time allowed to write the records still in memory when the process stops; 1s to 5m",
 		setDuration(func(c *Config) *Duration { return &c.Ledger.ShutdownFlushTimeout })),

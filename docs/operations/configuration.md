@@ -71,7 +71,7 @@ replaced by `_`.
 | `limits.store.valkey.connect_timeout` | `PANDOKOS_LIMITS_STORE_VALKEY_CONNECT_TIMEOUT` | duration | `2s` | Time allowed to connect to the counter store: the first contact at start, and each probe after a failure; 100ms to 30s | `instance` |
 | `upstream.connect_timeout` | `PANDOKOS_UPSTREAM_CONNECT_TIMEOUT` | duration | `10s` | TCP connect timeout, and separately TLS handshake timeout, towards the provider | `instance` |
 | `upstream.tls.ca_file` | `PANDOKOS_UPSTREAM_TLS_CA_FILE` | path | none | PEM file whose certificates are added to the system roots for every outbound TLS connection of the server (providers, validation, price download, an `https` proxy); read by `serve` only | `instance` |
-| `upstream.proxy.url` | `PANDOKOS_UPSTREAM_PROXY_URL` | URL | none | Proxy for provider calls to public endpoints, credential validation and the price download; private endpoints go direct; `HTTPS_PROXY` and similar variables are never read; read by `serve` only | `instance` |
+| `upstream.proxy.url` | `PANDOKOS_UPSTREAM_PROXY_URL` | URL | none | Proxy for provider calls to public endpoints, credential validation, the price download and the public addresses of token issuers, event destinations and connections; private endpoints go direct; the proxy must refuse internal destinations, because Pandokos cannot see the address it connects to; `HTTPS_PROXY` and similar variables are never read; read by `serve` only | `instance` |
 | `shutdown.drain_timeout` | `PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT` | duration | `30s` | Time in-flight requests get to finish after a termination signal | `instance` |
 | `shutdown.readiness_delay` | `PANDOKOS_SHUTDOWN_READINESS_DELAY` | duration | `0s` | Time after a termination signal during which /readyz answers 503 and the listeners keep accepting, before the drain starts, so that a load balancer stops sending new requests first; up to 60s | `instance` |
 | `cache.principal_ttl` | `PANDOKOS_CACHE_PRINCIPAL_TTL` | duration | `30s` | Lifetime of a cached principal in the gateway: the upper bound on the time a revocation or a suspension takes to reach the inference listener (1s to 60s) | `instance` |
@@ -138,7 +138,7 @@ replaced by `_`.
 | `retention.usage_months` | `PANDOKOS_RETENTION_USAGE_MONTHS` | integer | `24` | Months of usage kept besides the current UTC month: `0` keeps everything, otherwise 2 to 120; older monthly partitions are dropped and the rollup and default-partition rows of the tenants removed, for good; `serve` only ([usage guide](usage.md#7-partitions)) | `installation` |
 | `retention.audit_months` | `PANDOKOS_RETENTION_AUDIT_MONTHS` | integer | `24` | Months of audit rows kept besides the current UTC month: `0` keeps everything, otherwise 1 to 1200; older rows are removed from the start of each chain and the anchor moves; a value below 12 is a start-up warning; `serve` only ([audit guide](audit.md#6-retention-of-the-logs)) | `installation` |
 | `database.address` | `PANDOKOS_DATABASE_ADDRESS` | `host:port` | none, required | Address of PostgreSQL, or of the connection pooler in front of it | `installation` |
-| `database.direct_address` | `PANDOKOS_DATABASE_DIRECT_ADDRESS` | `host:port` | none | Address of PostgreSQL itself, used only by the notification listener. Set it when `database.address` is a pooler in transaction mode | `installation` |
+| `database.direct_address` | `PANDOKOS_DATABASE_DIRECT_ADDRESS` | `host:port` | none | Address of PostgreSQL itself, used by the notification listener and by `pandokos organization-move`. Set it when `database.address` is a pooler in transaction mode | `installation` |
 | `database.name` | `PANDOKOS_DATABASE_NAME` | name | `pandokos` | Database name | `installation` |
 | `database.tls.mode` | `PANDOKOS_DATABASE_TLS_MODE` | `verify-full`, `disable` | `verify-full` | `verify-full`: TLS with verification of the certificate chain and of the host name. `disable`: no TLS | `instance` |
 | `database.tls.ca_file` | `PANDOKOS_DATABASE_TLS_CA_FILE` | path | none | PEM file with the certificate authorities to trust; when empty the system roots are used | `instance` |
@@ -208,7 +208,7 @@ replaced by `_`.
 | `pricing.refresh.interval` | `PANDOKOS_PRICING_REFRESH_INTERVAL` | duration | `24h` | Time between downloads (1h to 720h) | `installation` |
 | `ledger.flush_interval` | `PANDOKOS_LEDGER_FLUSH_INTERVAL` | duration | `50ms` | Longest time a usage record waits in memory before it is written (1ms to 10s) | `instance` |
 | `ledger.batch_size` | `PANDOKOS_LEDGER_BATCH_SIZE` | integer | `500` | Most usage records written in one transaction (1 to 5000) | `instance` |
-| `ledger.buffer_size` | `PANDOKOS_LEDGER_BUFFER_SIZE` | integer | `10000` | Usage records held in memory, admitted requests included; when it is full the gateway answers 503 (100 to 1000000, at least `ledger.batch_size`) | `instance` |
+| `ledger.buffer_size` | `PANDOKOS_LEDGER_BUFFER_SIZE` | integer | `10000` | Usage records held in memory, admitted requests included, of which one tenant holds at most nine tenths; when it is full the gateway answers 503 (100 to 1000000, at least `ledger.batch_size`) | `instance` |
 | `ledger.shutdown_flush_timeout` | `PANDOKOS_LEDGER_SHUTDOWN_FLUSH_TIMEOUT` | duration | `10s` | Time allowed to write the records still in memory when the process stops (1s to 5m) | `instance` |
 | `telemetry.otlp.endpoint` | `PANDOKOS_TELEMETRY_OTLP_ENDPOINT` | URL | none | Base URL of the OTLP/HTTP collector; `/v1/traces` and `/v1/metrics` are appended to its path; empty means no export | `instance` |
 | `telemetry.otlp.protocol` | `PANDOKOS_TELEMETRY_OTLP_PROTOCOL` | `http/protobuf` | `http/protobuf` | Export protocol; only `http/protobuf` exists | `instance` |
@@ -437,7 +437,7 @@ All problems are reported together, not only the first. Each is attached to a ke
 ## Warnings
 
 Warnings are printed by `config check` and logged by `serve` (message `configuration warning`);
-they do not prevent start.
+they do not prevent start. The other commands that load a configuration print them on standard error.
 
 | Key | Condition | Message |
 |---|---|---|
@@ -445,6 +445,7 @@ they do not prevent start.
 | `telemetry.resource.attributes` | `OTEL_RESOURCE_ATTRIBUTES` is set in the environment (`serve` only) | `OTEL_RESOURCE_ATTRIBUTES` is set in the environment: the OpenTelemetry SDK adds its attributes to the resource; they never replace those Pandokos sets. The value is never shown |
 | `telemetry.otlp.endpoint` | `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set in the environment and the key is not (`serve` only) | `<VARIABLE>` is set in the environment and is not used; set telemetry.otlp.endpoint to export traces |
 | `telemetry.otlp.endpoint` | `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set in the environment and the key is not (`serve` only) | `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set in the environment and is not used; set telemetry.otlp.endpoint to export metrics |
+| `telemetry.otlp.headers_file` | it is set, and `telemetry.otlp.endpoint` is an `http` address whose host is not a loopback address or `localhost` (`serve` only) | telemetry.otlp.endpoint is an http address: the headers are sent without encryption |
 | `telemetry.metrics.export_interval` | `OTEL_METRIC_EXPORT_INTERVAL` is set in the environment (`serve` only) | `OTEL_METRIC_EXPORT_INTERVAL` is set in the environment and is ignored; set telemetry.metrics.export_interval |
 | `telemetry.otlp.timeout` | `OTEL_METRIC_EXPORT_TIMEOUT` is set in the environment (`serve` only) | `OTEL_METRIC_EXPORT_TIMEOUT` is set in the environment and is ignored; set telemetry.otlp.timeout |
 | `telemetry.metrics.export_interval` | the interval is not the default while no OTLP export runs (no endpoint, or `telemetry.metrics.otlp` false) | has no effect without telemetry.otlp.endpoint and telemetry.metrics.otlp |
@@ -452,7 +453,7 @@ they do not prevent start.
 | `listeners.admin.address` | no TLS, host not loopback, `allow_plaintext` true | the administration API is served without TLS; keys travel in clear text unless TLS ends in front of it |
 | `listeners.admin.allow_plaintext` | true while TLS is configured or the host is loopback | has no effect |
 | `listeners.<l>.tls.cert_file` | the certificate expires in less than 14 days | the certificate expires on `<date>` |
-| `database.tls.mode` | the mode is `disable` and the host of `database.address` is not a loopback address or `localhost` | the database connection is not encrypted |
+| `database.tls.mode` | the mode is `disable` and the host of `database.address` or of `database.direct_address` is not a loopback address or `localhost` | the database connection is not encrypted |
 | `limits.store.valkey.tls.mode` | the mode is `disable`, `limits.store.kind` is `valkey`, the process has the gateway or worker role, and the host of an address in `limits.store.valkey.addresses` is not a loopback address or `localhost` (`serve` only) | the connection to the counter store is not encrypted |
 | `limits.store.valkey.*` | a key under it is set while `limits.store.kind` is `memory` | is set but unused: the counters live in this process; set `limits.store.kind` to `valkey` to use it |
 | `limits.on_store_failure` | `allow` | requests are admitted when their quota and budget counters cannot be verified, because the ledger or the counter store is unavailable |

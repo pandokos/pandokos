@@ -422,7 +422,7 @@ HashiCorp Vault's snapshot is its own documented procedure and is not drilled. W
 
 **The key or a version lost.** A key deleted in the service, or a version trimmed, is the lost-key case of
 the [vault guide](vault.md#5-what-its-loss-means): every credential wrapped under that version can never be
-opened. Run `deploy/postgres/recover-lost-kek.sql` with the lost version, activate a new key (a new version
+opened. Run [`deploy/postgres/recover-lost-kek.sql`](../../deploy/postgres/recover-lost-kek.sql) with the lost version, activate a new key (a new version
 in the service, or `pandokos kek generate`), and every tenant enters its credentials again, those of its connections
 included, once its organization has set its OAuth applications again. Nothing else is lost. The key is protected in the service by `deletion_allowed: false`; keep it that way.
 
@@ -433,6 +433,31 @@ and a token), and **a snapshot older than a rotation** restored while the databa
 replaced by …`). Run the script for every version the database names, start Pandokos on the service, and every
 tenant enters its credentials again, rotates its destinations' signing secrets and brings its connections back (steps
 6.3 and 6.3s of the [backup guide](backup-and-restore.md#step-6-3)).
+
+<a id="lost-organization-keys"></a>
+**With a transit key for each organization** (section 13), the key of an organization does not depend on the
+installation's key. The script keeps the organizations whose key has the form `0x05`: their credentials and their secrets
+open again after the start, with nothing to enter, and the worker writes the new version's name on them. It prints
+`organization keys kept, under a transit key of their own`. What was not yet converted to that form is lost with the
+installation's key.
+
+Whether the organizations' own keys are there, only the service knows. The script cannot ask it, so you tell it:
+
+| The organizations' own keys (`<prefix><organization ID>`) | Do |
+|---|---|
+| All there: the installation's key alone was deleted | run the script as above |
+| All lost: the service is lost with no snapshot | add `-v organization_keys_lost=yes`: every organization key that carries the version is treated as lost, whatever wraps it |
+| Some lost: a snapshot older than the first key of an organization | run the script as above and start Pandokos. After a pass of the worker (one minute), `pandokos.vault.rewraps` counts what did not open. Check that the service answers and which keys it has, then run the script once more for the same lost version with `-v organization_keys_lost=yes`: only what the worker could not open still carries that version |
+
+**`organization_keys_lost=yes` destroys the wrapped keys: it cannot be undone.** Without it, a key that is lost all the same stays,
+with credentials that read `active` and do not open, and the worker's pass reports a failure every minute until the second run.
+
+```sh
+psql -U postgres -d <database> -v kek_version=<transit-version> -v organization_keys_lost=yes -f deploy/postgres/recover-lost-kek.sql
+```
+
+If `serve` still says that the configured version was replaced, rotate the installation's key in the service and start again:
+a version that a kept key names never becomes active again.
 
 **The token or the secret ID leaked.** With the database, it unwraps every data key while it lives.
 
@@ -525,7 +550,11 @@ does not open what they wrapped. Give its token no `delete` on the keys of the p
 
 **When the organization is erased** the worker destroys its key and records it (`organization_transit_key.destroyed_at`;
 the audit action `organization_kek.transit_destroy` of the platform log); a service that is away is retried at every pass,
-and no copy of the database taken before the erasure opens the organization afterwards.
+and a copy of the database that holds the organization's key in the converted form (`0x05`) does not open the organization
+afterwards. A copy taken before the conversion still opens with the installation's key: one from before the setting was
+turned on, or from a time when it was off, and, after a move, the bundle and a copy of the destination taken before its
+worker converted the key. To make those unreadable, rotate the installation's key and trim the old version (section 8).
+A snapshot of the key service taken before the erasure still holds the destroyed key.
 
 **`pandokos kek check --organization-keys`** makes a key named `<prefix>check-<16 hex>`, wraps a random value with it,
 opens it, proves that other associated data does not open it and destroys the key, printing a line for each step. It
@@ -533,8 +562,9 @@ fails, and leaves no key behind, with the gateway's policy. `pandokos kek list -
 organization's key and its state: `in use`, `unused` or `destroyed`.
 
 **What it costs.** A token that can make and delete keys under a prefix (the policy of the administration and the worker),
-one more object in the service for each organization in the service's backup, and, in return, erasure in backups at once:
-destroying an organization's key makes every copy of its wrapped keys unreadable, whatever the age of the copy. Moving an
+one more object in the service for each organization in the service's backup, and, in return, erasure at once in the
+backups made since the conversion: destroying an organization's key makes every copy wrapped under it unreadable. Older
+copies follow the rule of section 8. Moving an
 organization between cells ([move guide](organization-move.md)) re-wraps its key to the destination's installation key, and
 the source's key is destroyed only with `release --destroy-transit-key`.
 

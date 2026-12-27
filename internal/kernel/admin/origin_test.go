@@ -34,6 +34,7 @@ func request(remote string, headers ...string) *http.Request {
 func TestSourceAddress(t *testing.T) {
 	t.Parallel()
 	trusted := OriginOptions{TrustedProxies: prefixes(t, "10.0.0.0/8", "2001:db8:ffff::/48")}
+	chain := OriginOptions{TrustedProxies: prefixes(t, "10.0.0.0/8", "192.0.2.9/32")}
 	none := OriginOptions{}
 	cases := []struct {
 		name string
@@ -53,6 +54,8 @@ func TestSourceAddress(t *testing.T) {
 		{"several header lines: the last entry of the last", request("10.1.2.3:4444", "X-Forwarded-For", "1.2.3.4", "X-Forwarded-For", "5.6.7.8, 198.51.100.7"), trusted, "198.51.100.7"},
 		{"IPv6 entries", request("10.1.2.3:4444", "X-Forwarded-For", "2001:db8:1::5"), trusted, "2001:db8:1::5"},
 		{"an IPv6 proxy", request("[2001:db8:ffff::9]:4444", "X-Forwarded-For", "198.51.100.7"), trusted, "198.51.100.7"},
+		{"two proxies in a row, both named: the client", request("10.1.2.3:4444", "X-Forwarded-For", "198.51.100.7, 192.0.2.9"), chain, "198.51.100.7"},
+		{"two proxies in a row, the nearest named: the other proxy", request("10.1.2.3:4444", "X-Forwarded-For", "198.51.100.7, 192.0.2.9"), trusted, "192.0.2.9"},
 		{"every entry a proxy: the peer", request("10.1.2.3:4444", "X-Forwarded-For", "10.4.4.4, 10.5.5.5"), trusted, "10.1.2.3"},
 		{"a malformed entry: the peer", request("10.1.2.3:4444", "X-Forwarded-For", "garbage"), trusted, "10.1.2.3"},
 		{"a malformed right-most entry: the peer", request("10.1.2.3:4444", "X-Forwarded-For", "198.51.100.7, garbage"), trusted, "10.1.2.3"},

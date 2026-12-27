@@ -8,3 +8,9 @@ import "testing"
 func TestOrganizationKeysReal(t *testing.T) {
 	RunOrganizationKeys(t, newRealTarget(t))
 }
+
+// TestRecoveryKeepsTheKeysOfOrganizationsReal is the recovery after the loss of the installation's key against the service
+// started by make transit-up.
+func TestRecoveryKeepsTheKeysOfOrganizationsReal(t *testing.T) {
+	runRecovery(t, newRealTarget(t))
+}

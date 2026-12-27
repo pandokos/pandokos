@@ -41,11 +41,18 @@ func (s *server) GetAuthMethods(ctx context.Context, in adminapi.GetAuthMethodsI
 	return m, nil
 }
 
-// oidcStateTTL is how long a sign-in transaction lives; maxOidcLogins bounds the live ones.
+// oidcStateTTL is how long a sign-in transaction lives; maxOidcLogins bounds the live ones, and startsOfOneSource those
+// that one source address started and has not come back from, for the platform and the organizations together: whoever
+// starts sign-ins without end holds a twentieth of them, a tenth where two windows meet, and the people at other
+// addresses sign in.
 const (
-	oidcStateTTL  = 10 * time.Minute
-	maxOidcLogins = 10000
+	oidcStateTTL      = account.SignInStartWindow
+	maxOidcLogins     = 10000
+	startsOfOneSource = 500
 )
+
+// errTooManyStarts is told to a source that has its share of the transactions, and to everybody when all are taken.
+var errTooManyStarts = &retryError{code: adminapi.ProblemCodeTooManyAttempts, after: time.Minute}
 
 // StartOidcSignIn sends the browser to the identity provider (section 5.8): one transaction row, the
 // seed in a cookie that binds the flow to this browser, and a 303 to the authorization endpoint.
@@ -63,7 +70,7 @@ func (s *server) StartOidcSignIn(ctx context.Context, in adminapi.StartOidcSignI
 		return nil, err
 	}
 	if live >= maxOidcLogins {
-		return nil, &retryError{code: adminapi.ProblemCodeTooManyAttempts, after: time.Minute}
+		return nil, errTooManyStarts
 	}
 	rp, org := s.oidc, organization.ID{}
 	if in.Organization != "" {
@@ -87,6 +94,13 @@ func (s *server) StartOidcSignIn(ctx context.Context, in adminapi.StartOidcSignI
 		orgRef = &id
 	}
 	err = s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		counted, err := account.CountSignInStart(ctx, tx, stateOf(ctx).source, startsOfOneSource)
+		if err != nil {
+			return err
+		}
+		if !counted {
+			return errTooManyStarts
+		}
 		return queries.New(tx).CreateOidcLogin(ctx, queries.CreateOidcLoginParams{StateHash: hash[:], ExpiresAt: s.now().Add(oidcStateTTL), OrganizationID: orgRef})
 	})
 	if err != nil {
@@ -129,8 +143,11 @@ func (s *server) CompleteOidcSignIn(ctx context.Context, in adminapi.CompleteOid
 		if errors.Is(err, store.ErrNoRows) {
 			return nil
 		}
-		taken = err == nil
-		return err
+		if err != nil {
+			return err
+		}
+		taken = true
+		return account.ReturnSignInStart(ctx, tx, st.source)
 	})
 	if err != nil {
 		return s.oidcUnavailable(st, err), nil
@@ -248,7 +265,7 @@ func ruleSkipped(log *slog.Logger, position int, requestID string) {
 // when the ID token was valid (section 5.8, step 4); before that it is not the provider's word.
 func (s *server) oidcFailed(ctx context.Context, st *reqState, reason, userID, subject string, tid tenant.ID) {
 	audited := false
-	if s.limiter.allow() {
+	if s.limiter.allow(personOf(organization.ID{}, tid, userID, subject)) {
 		audited = s.recordAuthFailure(ctx, st, "oidc", reason, userID, subject, tid) == nil
 		if !audited {
 			s.log.Debug("authentication failure not recorded", "request_id", st.id)
@@ -284,7 +301,7 @@ func (s *server) SignIn(ctx context.Context, in adminapi.SignInInput) (*adminapi
 // row names the user when the account exists and never the username that was typed.
 func (s *server) signInFailed(ctx context.Context, st *reqState, r *account.Refusal) {
 	audited := false
-	if s.limiter.allow() {
+	if s.limiter.allow(personOf(r.OrganizationID, r.TenantID, r.UserID, "")) {
 		audited = s.recordSignInFailure(ctx, st, r) == nil
 		if !audited {
 			s.log.Debug("authentication failure not recorded", "request_id", st.id)

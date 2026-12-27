@@ -139,7 +139,7 @@ func TestIdentityCachesFollowNotifications(t *testing.T) {
 	}
 	mapping := d.SeedOrganizationIdentityMapping(t, org, issuerID, account, "s1")
 	eventually("a mapping that is created", "", "s1")
-	exec(t, d, `DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid`, mapping)
+	execInOrganization(t, d, org, `DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid`, mapping)
 	eventually("a mapping that is deleted", authn.ReasonSubjectNotMapped, "s1")
 
 	d.SeedTenantIdentityMapping(t, org, issuerID, tid, tenantAccount, "s2")
@@ -150,8 +150,17 @@ func TestIdentityCachesFollowNotifications(t *testing.T) {
 	exec(t, d, `UPDATE pandokos.organization_service_account SET state = 'disabled' WHERE id = $1::uuid`, account)
 	eventually("an account that is disabled", authn.ReasonServiceAccountDisabled, "s3")
 
-	exec(t, d, `UPDATE pandokos.organization_issuer SET enabled = false WHERE id = $1::uuid`, issuerID)
+	// Nothing is read again before the notification: the clock of the caches stands still.
+	execInOrganization(t, d, org, `UPDATE pandokos.organization_issuer SET enabled = false WHERE id = $1::uuid`, issuerID)
 	eventually("an issuer that is disabled", authn.ReasonIssuerDisabled, "s2")
+	execInOrganization(t, d, org, `UPDATE pandokos.organization_issuer SET enabled = true WHERE id = $1::uuid`, issuerID)
+	eventually("an issuer that is enabled again", "", "s2")
+	execInOrganization(t, d, org, `UPDATE pandokos.organization_issuer SET audience = 'aud-other' WHERE id = $1::uuid`, issuerID)
+	eventually("an issuer with another audience", authn.ReasonUnknownIssuer, "s2")
+	execInOrganization(t, d, org, `UPDATE pandokos.organization_issuer SET audience = 'aud-cache' WHERE id = $1::uuid`, issuerID)
+	eventually("an issuer that has the audience again", "", "s2")
+	execInTenant(t, d, tid, `DELETE FROM pandokos.identity_mapping WHERE subject = 's2'`)
+	eventually("a tenant mapping that is deleted", authn.ReasonSubjectNotMapped, "s2")
 
 	// The same for an issuer of the platform and its mappings.
 	pissuer := newPlatformIssuer(t, d, idp, "aud-cache-platform")
@@ -224,7 +233,8 @@ func TestBoundTokenOnAdminListener(t *testing.T) {
 func newOrganizationIssuer(t *testing.T, d *dbtest.Database, org organization.ID, srv *fakeidp.Server, audience string) string {
 	t.Helper()
 	var id string
-	if err := d.Super(t).QueryRow(ctx(t), `INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience) VALUES ($1::uuid, $2, $3, $4) RETURNING id::text`,
+	if err := d.Super(t).QueryRow(ctx(t), `INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience)
+		SELECT $1::uuid, $2, $3, $4 FROM set_config('app.scope', 'organization', true) s, set_config('app.organization_id', $1::text, true) o RETURNING id::text`,
 		org.String(), "idp-"+testutil.RandomUUID()[24:], srv.Issuer(), audience).Scan(&id); err != nil {
 		t.Fatalf("organization issuer: %v", err)
 	}

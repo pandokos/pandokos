@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,6 +29,13 @@ func (g trailerGuard) end(err error) {
 func (st *reqState) noteFirstByte(n int) {
 	if n > 0 && st.firstByte.IsZero() {
 		st.firstByte = st.now()
+	}
+}
+
+// notePlainEnd notes that the provider ended its plain answer, and did not only stop.
+func (st *reqState) notePlainEnd(err error) {
+	if errors.Is(err, io.EOF) {
+		st.plainEnded = true
 	}
 }
 
@@ -174,6 +182,7 @@ type teeBody struct {
 func (b *teeBody) Read(p []byte) (int, error) {
 	n, err := b.src.Read(p)
 	b.st.noteFirstByte(n)
+	b.st.notePlainEnd(err)
 	b.trailers.end(err)
 	b.bytes += int64(n)
 	if n > 0 && !b.overflowed {
@@ -212,6 +221,7 @@ type countBody struct {
 func (b *countBody) Read(p []byte) (int, error) {
 	n, err := b.src.Read(p)
 	b.st.noteFirstByte(n)
+	b.st.notePlainEnd(err)
 	b.trailers.end(err)
 	b.bytes += int64(n)
 	return n, err

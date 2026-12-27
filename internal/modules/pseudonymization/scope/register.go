@@ -139,8 +139,10 @@ func (d *draft) declarations(p Person) (map[slot]Ref, error) {
 		{canon.TaxCode, ".tax_codes", p.TaxCodes}, {canon.IBAN, ".ibans", p.IBAN},
 	} {
 		for i, w := range v.written {
-			// A phone of too few digits would never be found in a text.
-			if v.kind == canon.Phone && digits(keyOf(canon.Phone, canon.Normalized, w)) < canon.MinPhoneDigits {
+			// A phone of too few digits would never be found in a text. One is known by its digits, so other words in it
+			// would come back to whoever writes the digits alone.
+			if v.kind == canon.Phone && (!canon.WrittenAsPhone(w) ||
+				digits(keyOf(canon.Phone, canon.Normalized, w)) < canon.MinPhoneDigits) {
 				return nil, at(&Error{Code: codeInvalid}, v.member, i)
 			}
 			ref, err := d.declaredValue(v.kind, "", w, maxValue)

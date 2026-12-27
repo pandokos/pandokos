@@ -26,8 +26,10 @@ go through it, and every one of them belongs to a tenant. The wall between two t
 
 > [!WARNING]
 > **Young software, not for production yet.** The current release is v0.7.0. No independent security
-> assessment has been made: it is the work of [v1.0](#roadmap). Local accounts have no second factor: for people, use
-> your identity provider and its own.
+> assessment has been made. Before v1.0 the code is assessed by an automated reviewer that wrote none of the code; no
+> person and no firm outside the project has assessed Pandokos, and one area, identity and sessions, was not completed
+> ([what that covers](docs/architecture/threat-model-review-2026-12e.md#limitation)). Local accounts have no second factor: for
+> people, use your identity provider and its own.
 
 ## Three things it does
 
@@ -156,10 +158,12 @@ A security claim without a test is an opinion. These are the claims, and what fa
 | **The audit log cannot be rewritten quietly** | A hash chain for each tenant, checked by `pandokos audit verify` ([audit](docs/operations/audit.md)) |
 | **A backup brings you back** | A [restore drill](docs/operations/restore-drill-2026-12c.md) of 26 cases in CI, the loss of the encryption key included |
 | **An upgrade does not stop you** | The upgrade from the previous minor, run under traffic on every change ([policy](docs/operations/upgrade.md)) |
-| **We know what can go wrong** | A [threat model](docs/architecture/security-model.md) of 151 threats, each with its control and its proof, [reviewed for every release](docs/architecture/threat-model-review-2026-12d.md) |
+| **We know what can go wrong** | A [threat model](docs/architecture/security-model.md) of 158 threats, each with its control and its proof, [reviewed for every release](docs/architecture/threat-model-review-2026-12e.md) |
 | **The image is ours** | Signed, with SBOM and provenance ([verify a release](docs/operations/container.md#verifying-a-release)) |
 
-The review is ours, not independent, and the known limits are written on every [release page](docs/releases/v0.7.0.md#known-limits).
+The reviews are ours. The assessment before 1.0 was made by an automated reviewer that wrote none of the code, not by an
+independent party ([record](docs/architecture/threat-model-review-2026-12e.md#limitation)), and the known limits are written on
+every [release page](docs/releases/v0.7.0.md#known-limits).
 
 ## How it compares
 
@@ -239,7 +243,7 @@ date, please open an issue.
 | [v0.5.0](docs/releases/v0.5.0.md) | The security kernel, and organizations that run their own tenants |
 | [v0.6.0](docs/releases/v0.6.0.md) | The credential broker |
 | **[v0.7.0](docs/releases/v0.7.0.md)** | **Pseudonymization: the current release** |
-| v1.0.0 | Hardening: an independent security assessment, measured performance, stricter defaults |
+| v1.0.0 | Hardening: a security assessment by an automated reviewer that wrote none of the code, measured performance, stricter defaults |
 
 Upgrading from v0.6? Read the [breaking changes and the upgrade notes](docs/releases/v0.7.0.md) first. The plan is in the
 [roadmap](planning/roadmap.md).

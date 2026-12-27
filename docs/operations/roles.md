@@ -203,15 +203,19 @@ refusal is logged without a tenant, role or permission).
 | `createPlatformServiceAccount`, `updatePlatformServiceAccount` | each platform role that is added or removed |
 | `createOrganizationServiceAccount`, `updateOrganizationServiceAccount` | each organization role that is added or removed |
 | `createOrganizationUser`, `updateOrganizationUser` | each organization role that is added or removed |
-| `putOrganizationUserMembership` | the roles given in the tenant |
 | `createOrganizationKey` | the roles of the account the key is for |
 | `createPlatformSubjectMapping`, `createOrganizationSubjectMapping` | the permissions of the account the identity will act as |
-| `openOrganizationSupportAction` | the permissions of the action |
 | `createPlatformKey` | the roles of the account the key is for |
 | `createVirtualKey` | what the key will be able to do: the permissions of the service account, intersected with the key's scope list |
 | `createSubjectMapping` | the permissions of the service account the subject will act as |
 | `updateOrganizationIssuer` | when it changes `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim` or `required_claims`, or enables the issuer: the permissions of every service account mapped under it |
 | `resetMemberPassword`, `resetUserPassword` | the permissions of the person whose password is reset; for `resetUserPassword`, its platform roles and its permissions in every tenant it is a member of |
+
+**An organization in its tenants is the exception.** An administrator of an organization acts in its tenants as their owner
+does. It gives one of its users any role in a tenant (`putOrganizationUserMembership`) and opens a support action with any
+permission of the closed list (`openOrganizationSupportAction`) without holding the permissions there: the rule does not
+bind these two operations. Their own permissions, `organization_user:write` and `organization_support:open`, are what they need, and
+`organization-admin` alone holds them. Each writes a row in the tenant's log.
 
 - **Roles that stay are not checked.** `roles` replaces the whole set; only the difference with the
   current set is conferred or removed by the caller, so an administrator can edit a member that also

@@ -49,7 +49,8 @@ SELECT c.id, c.name, COALESCE(c.base_url, a.base_url, '')::text AS base_url, c.p
        COALESCE(a.token_url, '')::text AS application_token_url,
        COALESCE(a.client_id, '')::text AS application_client_id,
        COALESCE(a.client_auth, '')::text AS application_client_auth,
-       COALESCE(a.client_refused, false)::boolean AS application_client_refused
+       COALESCE(a.client_refused, false)::boolean AS application_client_refused,
+       COALESCE(CASE WHEN a.id IS NOT NULL THEN pandokos.tenant_organization_id() END::text, '')::text AS application_organization_id
   FROM pandokos.connection c
   LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
   LEFT JOIN pandokos.connection_credential k ON k.connection_id = c.id
@@ -59,47 +60,48 @@ SELECT c.id, c.name, COALESCE(c.base_url, a.base_url, '')::text AS base_url, c.p
 `
 
 type GetConnectionForCallRow struct {
-	ID                       string
-	Name                     string
-	BaseUrl                  string
-	Private                  bool
-	Scheme                   string
-	HeaderName               *string
-	Username                 *string
-	Enabled                  bool
-	UseAll                   bool
-	TokenUrl                 *string
-	ClientID                 *string
-	ClientAuth               *string
-	Scopes                   []string
-	SettingsVersion          int32
-	CredentialID             *string
-	KeyVersion               *int32
-	Sealed                   []byte
-	GrantSettingsVersion     *int32
-	GrantKeyVersion          *int32
-	AccessID                 *string
-	AccessSealed             []byte
-	AccessObtainedAt         *time.Time
-	AccessExpiresAt          *time.Time
-	GrantScope               *string
-	Failure                  *string
-	FailedAt                 *time.Time
-	Failures                 *int32
-	RetryAt                  *time.Time
-	LeaseUntil               *time.Time
-	RefreshID                *string
-	RefreshSealed            []byte
-	DbNow                    time.Time
-	ApplicationID            string
-	ApplicationName          string
-	ApplicationEnabled       bool
-	ApplicationVersion       int32
-	ApplicationSecretVersion int32
-	ApplicationTokenUrl      string
-	ApplicationClientID      string
-	ApplicationClientAuth    string
-	ApplicationClientRefused bool
+	ID                        string
+	Name                      string
+	BaseUrl                   string
+	Private                   bool
+	Scheme                    string
+	HeaderName                *string
+	Username                  *string
+	Enabled                   bool
+	UseAll                    bool
+	TokenUrl                  *string
+	ClientID                  *string
+	ClientAuth                *string
+	Scopes                    []string
+	SettingsVersion           int32
+	CredentialID              *string
+	KeyVersion                *int32
+	Sealed                    []byte
+	GrantSettingsVersion      *int32
+	GrantKeyVersion           *int32
+	AccessID                  *string
+	AccessSealed              []byte
+	AccessObtainedAt          *time.Time
+	AccessExpiresAt           *time.Time
+	GrantScope                *string
+	Failure                   *string
+	FailedAt                  *time.Time
+	Failures                  *int32
+	RetryAt                   *time.Time
+	LeaseUntil                *time.Time
+	RefreshID                 *string
+	RefreshSealed             []byte
+	DbNow                     time.Time
+	ApplicationID             string
+	ApplicationName           string
+	ApplicationEnabled        bool
+	ApplicationVersion        int32
+	ApplicationSecretVersion  int32
+	ApplicationTokenUrl       string
+	ApplicationClientID       string
+	ApplicationClientAuth     string
+	ApplicationClientRefused  bool
+	ApplicationOrganizationID string
 }
 
 // The brokered call of the credential broker: what the gateway role reads of a connection and writes of a call, and
@@ -152,6 +154,7 @@ func (q *Queries) GetConnectionForCall(ctx context.Context, name string) (GetCon
 		&i.ApplicationClientID,
 		&i.ApplicationClientAuth,
 		&i.ApplicationClientRefused,
+		&i.ApplicationOrganizationID,
 	)
 	return i, err
 }
@@ -170,7 +173,8 @@ SELECT c.id, c.name, COALESCE(c.base_url, a.base_url, '')::text AS base_url, c.p
        COALESCE(a.token_url, '')::text AS application_token_url,
        COALESCE(a.client_id, '')::text AS application_client_id,
        COALESCE(a.client_auth, '')::text AS application_client_auth,
-       COALESCE(a.client_refused, false)::boolean AS application_client_refused
+       COALESCE(a.client_refused, false)::boolean AS application_client_refused,
+       COALESCE(CASE WHEN a.id IS NOT NULL THEN pandokos.tenant_organization_id() END::text, '')::text AS application_organization_id
   FROM pandokos.connection c
   LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
   LEFT JOIN pandokos.connection_credential k ON k.connection_id = c.id
@@ -185,47 +189,48 @@ type GetConnectionForConsentParams struct {
 }
 
 type GetConnectionForConsentRow struct {
-	ID                       string
-	Name                     string
-	BaseUrl                  string
-	Private                  bool
-	Scheme                   string
-	HeaderName               *string
-	Username                 *string
-	Enabled                  bool
-	UseAll                   bool
-	TokenUrl                 *string
-	ClientID                 *string
-	ClientAuth               *string
-	Scopes                   []string
-	SettingsVersion          int32
-	CredentialID             *string
-	KeyVersion               *int32
-	Sealed                   []byte
-	GrantSettingsVersion     *int32
-	GrantKeyVersion          *int32
-	AccessID                 *string
-	AccessSealed             []byte
-	AccessObtainedAt         *time.Time
-	AccessExpiresAt          *time.Time
-	GrantScope               *string
-	Failure                  *string
-	FailedAt                 *time.Time
-	Failures                 *int32
-	RetryAt                  *time.Time
-	LeaseUntil               *time.Time
-	RefreshID                *string
-	RefreshSealed            []byte
-	DbNow                    time.Time
-	ApplicationID            string
-	ApplicationName          string
-	ApplicationEnabled       bool
-	ApplicationVersion       int32
-	ApplicationSecretVersion int32
-	ApplicationTokenUrl      string
-	ApplicationClientID      string
-	ApplicationClientAuth    string
-	ApplicationClientRefused bool
+	ID                        string
+	Name                      string
+	BaseUrl                   string
+	Private                   bool
+	Scheme                    string
+	HeaderName                *string
+	Username                  *string
+	Enabled                   bool
+	UseAll                    bool
+	TokenUrl                  *string
+	ClientID                  *string
+	ClientAuth                *string
+	Scopes                    []string
+	SettingsVersion           int32
+	CredentialID              *string
+	KeyVersion                *int32
+	Sealed                    []byte
+	GrantSettingsVersion      *int32
+	GrantKeyVersion           *int32
+	AccessID                  *string
+	AccessSealed              []byte
+	AccessObtainedAt          *time.Time
+	AccessExpiresAt           *time.Time
+	GrantScope                *string
+	Failure                   *string
+	FailedAt                  *time.Time
+	Failures                  *int32
+	RetryAt                   *time.Time
+	LeaseUntil                *time.Time
+	RefreshID                 *string
+	RefreshSealed             []byte
+	DbNow                     time.Time
+	ApplicationID             string
+	ApplicationName           string
+	ApplicationEnabled        bool
+	ApplicationVersion        int32
+	ApplicationSecretVersion  int32
+	ApplicationTokenUrl       string
+	ApplicationClientID       string
+	ApplicationClientAuth     string
+	ApplicationClientRefused  bool
+	ApplicationOrganizationID string
 }
 
 // The gateway role, at the return of a consent: the same read, of the connection at the version the consent was
@@ -275,6 +280,7 @@ func (q *Queries) GetConnectionForConsent(ctx context.Context, arg GetConnection
 		&i.ApplicationClientID,
 		&i.ApplicationClientAuth,
 		&i.ApplicationClientRefused,
+		&i.ApplicationOrganizationID,
 	)
 	return i, err
 }

@@ -20,7 +20,7 @@ import (
 var requestLineFields = []string{
 	"time", "level", "msg",
 	"request_id", "method", "route", "status", "outcome", "error_code", "limit_state", "limits_unverified",
-	"invalid_reason", "duration_ms", "provider", "endpoint", "stream", "usage_injected", "upstream_status",
+	"invalid_reason", "credential_reason", "duration_ms", "provider", "endpoint", "stream", "usage_injected", "upstream_status",
 	"ttfb_ms", "upstream_error", "egress_reason", "ledger", "trace_id", "usage_reader",
 }
 

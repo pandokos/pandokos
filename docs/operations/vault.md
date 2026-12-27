@@ -21,6 +21,10 @@ and erasure in backups). With a key service (OpenBao or HashiCorp Vault) in plac
 The values of [pseudonymization](pseudonymization.md) are sealed under the tenant's data key too, and are opened by the
 administration role.
 
+Beside the secret, in clear, is the address it is for: the base URL of the provider's endpoint when the secret was
+entered, and whether it is private. The gateway sends the secret to that address and to no other
+([ADR 0111](../adr/0111-a-provider-credential-belongs-to-an-address.md)).
+
 The database therefore never holds anything it can open by itself. A fingerprint and a four
 character hint of each secret are kept in clear to tell credentials apart; the secret is never
 returned by any API operation, logged or audited.
@@ -140,7 +144,11 @@ Procedure after the loss of the key file:
    worker makes a new key for the organization; a data key is judged by the organization key it names, so one
    whose organization key was already wrapped again by another version is kept and takes that version's label), removes the data keys and the version, and prints how many
    credentials it revoked, destinations it disabled, previous secrets it dropped, organization keys it
-   destroyed and data keys it relabelled. Of the connections it **removes** the credentials, tokens, started consents and
+   destroyed and data keys it relabelled. An organization key that is wrapped by the organization's own key in the key
+   service ([external key guide](external-key.md#13-a-transit-key-for-each-organization)) is **kept**, with what is under
+   it: it does not depend on the lost version. The script prints how many it kept; when those keys are lost too, it needs to be
+   told ([how](external-key.md#lost-organization-keys)). It stops at the first error, changes nothing then and exits with a
+   status that is not zero. Of the connections it **removes** the credentials, tokens, started consents and
    queued revocations sealed under it (the connections stay), and it **disables the OAuth applications** whose client
    secret is lost; it prints each number. It writes no audit row: it is an act of the database administrator outside the
    product, so record it in your own log. Run for every lost version; run again it changes nothing. For the vault of

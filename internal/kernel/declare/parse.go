@@ -304,6 +304,14 @@ func checkBinding(kind, name string, require *bool, bundle *string) error {
 	return nil
 }
 
+// checkAlgorithms refuses an empty list of signature algorithms: what is named always has one. A list that is left out is nil.
+func checkAlgorithms(what string, algorithms []string) error {
+	if algorithms != nil && len(algorithms) == 0 {
+		return Invalidf("%s: algorithms must name at least one algorithm", what)
+	}
+	return nil
+}
+
 func hasCertificates(bundle string) bool {
 	ders, _ := certbundle.Split(bundle)
 	return len(ders) > 0

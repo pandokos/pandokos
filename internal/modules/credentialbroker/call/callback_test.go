@@ -229,7 +229,14 @@ func TestConsentBinding(t *testing.T) {
 			t.Errorf("%s: a grant was stored, or no audit row", what)
 		}
 	}
-	ends("expired", "expired", w.start(t, w.tid, conn, returnAddress, -1), w.tid, conn)
+	for _, denied := range []bool{false, true} {
+		past := w.start(t, w.tid, conn, returnAddress, -1).query
+		if denied {
+			past.Del("code")
+			past.Set("error", "access_denied")
+		}
+		unknown("a start whose time has passed", comeBack(h, past.Encode()))
+	}
 	s = w.start(t, w.tid, conn, returnAddress, 600)
 	w.exec(t, `UPDATE pandokos.organization_oauth_application SET scopes = '{read,write}'`)
 	ends("a changed application", "connection_changed", s, w.tid, conn)
@@ -320,39 +327,102 @@ func TestConsentFailures(t *testing.T) {
 	}
 }
 
-// T-1797: sixteen returns held by a slow provider, the next is 503 at once; the goroutines return.
-func TestConsentCap(t *testing.T) {
+// T-1797: the exchanges of one organization, through any of its tenants, hold at most its share of the places. One
+// more return of it is 503 at once and keeps its state, and a person of another organization completes a consent
+// meanwhile.
+func TestConsentShare(t *testing.T) {
 	t.Parallel()
 	w := newAppWorld(t)
-	h := w.callback(t, &outcomes{})
+	m := &outcomes{}
+	h := w.callback(t, m)
+	second, _ := w.tenantOfOrganization(t, "second")
 	var queries []string
-	for i := range 17 {
+	for i := range 5 {
+		tid := w.tid
+		if i%2 == 1 {
+			tid = second
+		}
 		name := "crm-" + string(rune('a'+i))
-		queries = append(queries, w.start(t, w.tid, w.consented(t, w.tid, name, w.app), returnAddress, 600).query.Encode())
+		queries = append(queries, w.start(t, tid, w.consented(t, tid, name, w.app), returnAddress, 600).query.Encode())
 	}
+	elsewhere := w.d.SeedTenant(t, "elsewhere")
+	own := w.org
+	w.org = w.d.OrganizationOf(t, elsewhere)
+	if w.org == own {
+		t.Fatal("the two tenants are of one organization")
+	}
+	if err := w.adminKeys.EnsureOrganizationKey(dbCtx(t), w.org); err != nil {
+		t.Fatal(err)
+	}
+	app := w.newApplication(t, "elsewhere-app")
+	w.org = own
+	other := w.consented(t, elsewhere, "crm", app)
+
 	arrived, release := w.idp.HoldTokens()
-	done := make(chan int, 16)
-	for _, q := range queries[:16] {
-		go func() { done <- comeBack(h, q).Code }()
-	}
-	for i := range 16 {
+	reached := func(what string, done <-chan int) {
+		t.Helper()
 		select {
 		case <-arrived:
 		case code := <-done:
-			t.Fatalf("a held return ended with %d", code)
+			t.Fatalf("%s ended with %d", what, code)
 		case <-time.After(20 * time.Second):
-			t.Fatalf("%d returns reached the provider, want 16", i)
+			t.Fatalf("%s did not reach the provider", what)
 		}
 	}
-	start := time.Now()
-	rec := comeBack(h, queries[16])
-	if rec.Code != 503 || rec.Header().Get("Retry-After") != "1" || !strings.Contains(rec.Body.String(), `"unavailable"`) || time.Since(start) > time.Second {
-		t.Errorf("the seventeenth: %d %s", rec.Code, rec.Body)
+	done, met := make(chan int, 4), make(chan int, 1)
+	for _, q := range queries[:4] {
+		go func() { done <- comeBack(h, q).Code }()
 	}
+	for range 4 {
+		reached("a held return", done)
+	}
+	start := time.Now()
+	rec := comeBack(h, queries[4])
+	if rec.Code != 503 || rec.Header().Get("Retry-After") != "1" || rec.Header().Get("Location") != "" ||
+		!strings.Contains(rec.Body.String(), `"unavailable"`) || m.last() != "unavailable" || time.Since(start) > time.Second {
+		t.Errorf("one more of the organization: %d %s", rec.Code, rec.Body)
+	}
+	q := w.start(t, elsewhere, other, returnAddress, 600).query.Encode()
+	go func() { met <- comeBack(h, q).Code }()
+	reached("the return of another organization", met)
 	release()
-	for range 16 {
+	for range 4 {
 		if code := <-done; code != 303 {
 			t.Errorf("a held return: %d", code)
+		}
+	}
+	if code := <-met; code != 303 || w.grants(t, other) != 1 {
+		t.Errorf("the return of another organization: %d", code)
+	}
+	returned(t, "the refused return, sent again", comeBack(h, queries[4]), "")
+}
+
+// The returns that are read at once are bounded in the process: while the database keeps sixteen waiting, one more is
+// 503 at once.
+func TestConsentsReadAtOnce(t *testing.T) {
+	t.Parallel()
+	w := newAppWorld(t)
+	h := w.callback(t, &outcomes{})
+	tx, err := w.d.Super(t).Begin(dbCtx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(dbCtx(t), `LOCK TABLE pandokos.connection_consent IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int, 17)
+	for range 17 {
+		go func() { done <- comeBack(h, "state="+stateOf(w.tid)+"&code=c").Code }()
+	}
+	if code := <-done; code != 503 {
+		t.Errorf("one more than sixteen: %d", code)
+	}
+	if err := tx.Rollback(dbCtx(t)); err != nil {
+		t.Fatal(err)
+	}
+	for range 16 {
+		if code := <-done; code != 400 {
+			t.Errorf("an unknown state: %d", code)
 		}
 	}
 }

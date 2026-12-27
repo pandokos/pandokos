@@ -18,7 +18,8 @@ SELECT c.id, c.name, COALESCE(c.base_url, a.base_url, '')::text AS base_url, c.p
        COALESCE(a.token_url, '')::text AS application_token_url,
        COALESCE(a.client_id, '')::text AS application_client_id,
        COALESCE(a.client_auth, '')::text AS application_client_auth,
-       COALESCE(a.client_refused, false)::boolean AS application_client_refused
+       COALESCE(a.client_refused, false)::boolean AS application_client_refused,
+       COALESCE(CASE WHEN a.id IS NOT NULL THEN pandokos.tenant_organization_id() END::text, '')::text AS application_organization_id
   FROM pandokos.connection c
   LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
   LEFT JOIN pandokos.connection_credential k ON k.connection_id = c.id
@@ -42,7 +43,8 @@ SELECT c.id, c.name, COALESCE(c.base_url, a.base_url, '')::text AS base_url, c.p
        COALESCE(a.token_url, '')::text AS application_token_url,
        COALESCE(a.client_id, '')::text AS application_client_id,
        COALESCE(a.client_auth, '')::text AS application_client_auth,
-       COALESCE(a.client_refused, false)::boolean AS application_client_refused
+       COALESCE(a.client_refused, false)::boolean AS application_client_refused,
+       COALESCE(CASE WHEN a.id IS NOT NULL THEN pandokos.tenant_organization_id() END::text, '')::text AS application_organization_id
   FROM pandokos.connection c
   LEFT JOIN LATERAL pandokos.tenant_oauth_application(c.application_id) a ON true
   LEFT JOIN pandokos.connection_credential k ON k.connection_id = c.id

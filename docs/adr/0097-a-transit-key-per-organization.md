@@ -44,7 +44,9 @@ would be the one thing an attacker with the host wants; that decision is the one
    completion of the upgrade.
 5. **Destruction follows the erasure, is recorded and is retried (D-13).** After `organization_erase` the worker destroys the key
    and records it (`organization_transit_key.destroyed_at`; the audit action `organization_kek.transit_destroy` in the platform's
-   log); a service that is away is retried at every pass. From then on no copy of the database opens the organization.
+   log); a service that is away is retried at every pass. From then on no copy of the database that holds the
+   organization's key in the converted form opens the organization (amended on 2026-12-26: what follows for older copies is in
+   the consequences).
 6. **A release destroys the source's key only when asked (D-14, O-6).** `organization-move release --destroy-transit-key`; without
    it the report names the key, so that going back stays possible until the bundle is not needed.
 
@@ -52,8 +54,11 @@ would be the one thing an attacker with the host wants; that decision is the one
 
 - A token with create and delete under a prefix exists: its worst case is the destruction of the keys of organizations of that
   installation, which the policy bounds to the prefix and which a restore of the key service's snapshot repairs.
-- One more object in the service's backup for each organization, and erasure in backups at once: destroying the key makes every
-  copy of the organization's wrapped keys unreadable.
+- One more object in the service's backup for each organization, and erasure at once in the backups made since the
+  conversion: destroying the key makes every copy wrapped under it unreadable. A copy that holds the installation's form (from
+  before the setting was turned on, from a time when it was off, a move bundle, a copy of the destination of a move from before
+  its worker converted the key) opens with the installation's key until that key is rotated and its old version trimmed. A
+  snapshot of the key service taken before the destruction still holds the key.
 - A gateway with the gateway's policy cannot make or change a key; a start check is therefore `pandokos kek check
   --organization-keys`, run by an operator, never by `serve`.
 - Pandokos sends more kinds of request to the service than the seven of ADR 0073; the client of the transit package is the only
@@ -70,3 +75,5 @@ would be the one thing an attacker with the host wants; that decision is the one
 
 - 2026-12-17: proposed with sprint 13.4.
 - 2026-12-18: accepted by the maintainer after review, for release v0.5.0.
+- 2026-12-26: point 5 and the consequences say which copies of the database the destruction of the key makes unreadable, and
+  which follow the rotation of the installation's key. Nothing changes in the product.

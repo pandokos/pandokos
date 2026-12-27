@@ -303,6 +303,7 @@ func TestPersonalFailures(t *testing.T) {
 	wk := w.Start("worker")
 	a := w.AddTenant("failures")
 	w.CLI(w.Inst.PlatformKey, "endpoint", "update", "--base-url", provider.srv.URL, "--private", "openai", "default")
+	w.Tenants.ReenterCredential(a)
 	client := &http.Client{Timeout: 30 * time.Second}
 	req, _ := http.NewRequest(http.MethodPut, "http://"+adm.Admin+"/v1/tenants/"+a.ID+"/pseudonymization/policies/main",
 		strings.NewReader(`{"default":true}`))

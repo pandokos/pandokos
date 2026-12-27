@@ -56,7 +56,7 @@ VALUES ($1::uuid, $2::uuid, $3::text, $4::text,
         $10::timestamptz,
         CASE WHEN $11::boolean THEN now() END)
 RETURNING tenant_id, id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at,
-          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at
+          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at, base_url, private
 `
 
 type CreateCredentialParams struct {
@@ -92,6 +92,8 @@ type CreateCredentialRow struct {
 	StateReason    string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	BaseUrl        string
+	Private        bool
 }
 
 func (q *Queries) CreateCredential(ctx context.Context, arg CreateCredentialParams) (CreateCredentialRow, error) {
@@ -128,6 +130,8 @@ func (q *Queries) CreateCredential(ctx context.Context, arg CreateCredentialPara
 		&i.StateReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaseUrl,
+		&i.Private,
 	)
 	return i, err
 }
@@ -148,7 +152,7 @@ func (q *Queries) DeleteCredential(ctx context.Context, id string) (int64, error
 const getCredential = `-- name: GetCredential :one
 SELECT m.tenant_id, m.id, m.provider, m.label, m.description, m.state, m.is_default, m.key_version, m.fingerprint,
        m.hint, m.expires_at, m.validated_at, m.rotated_at, m.state_changed_at, m.state_changed_by, m.state_reason,
-       m.created_at, m.updated_at
+       m.created_at, m.updated_at, m.base_url, m.private
   FROM pandokos.provider_credential_metadata m
  WHERE m.id = $1::uuid
 `
@@ -175,12 +179,14 @@ func (q *Queries) GetCredential(ctx context.Context, id string) (PandokosProvide
 		&i.StateReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaseUrl,
+		&i.Private,
 	)
 	return i, err
 }
 
 const getCredentialForUse = `-- name: GetCredentialForUse :one
-SELECT c.id, c.provider, c.label, c.state, c.key_version, c.secret, c.fingerprint
+SELECT c.id, c.provider, c.label, c.state, c.key_version, c.secret, c.fingerprint, c.base_url, c.private
   FROM pandokos.provider_credential c
  WHERE c.id = $1::uuid
 `
@@ -193,6 +199,8 @@ type GetCredentialForUseRow struct {
 	KeyVersion  int32
 	Secret      []byte
 	Fingerprint string
+	BaseUrl     string
+	Private     bool
 }
 
 func (q *Queries) GetCredentialForUse(ctx context.Context, id string) (GetCredentialForUseRow, error) {
@@ -206,12 +214,14 @@ func (q *Queries) GetCredentialForUse(ctx context.Context, id string) (GetCreden
 		&i.KeyVersion,
 		&i.Secret,
 		&i.Fingerprint,
+		&i.BaseUrl,
+		&i.Private,
 	)
 	return i, err
 }
 
 const getDefaultCredentialForUse = `-- name: GetDefaultCredentialForUse :one
-SELECT c.id, c.provider, c.label, c.state, c.key_version, c.secret, c.fingerprint
+SELECT c.id, c.provider, c.label, c.state, c.key_version, c.secret, c.fingerprint, c.base_url, c.private
   FROM pandokos.provider_credential c
  WHERE c.provider = $1::text
    AND c.is_default
@@ -225,6 +235,8 @@ type GetDefaultCredentialForUseRow struct {
 	KeyVersion  int32
 	Secret      []byte
 	Fingerprint string
+	BaseUrl     string
+	Private     bool
 }
 
 func (q *Queries) GetDefaultCredentialForUse(ctx context.Context, provider string) (GetDefaultCredentialForUseRow, error) {
@@ -238,6 +250,8 @@ func (q *Queries) GetDefaultCredentialForUse(ctx context.Context, provider strin
 		&i.KeyVersion,
 		&i.Secret,
 		&i.Fingerprint,
+		&i.BaseUrl,
+		&i.Private,
 	)
 	return i, err
 }
@@ -245,7 +259,7 @@ func (q *Queries) GetDefaultCredentialForUse(ctx context.Context, provider strin
 const listCredentials = `-- name: ListCredentials :many
 SELECT m.tenant_id, m.id, m.provider, m.label, m.description, m.state, m.is_default, m.key_version, m.fingerprint,
        m.hint, m.expires_at, m.validated_at, m.rotated_at, m.state_changed_at, m.state_changed_by, m.state_reason,
-       m.created_at, m.updated_at
+       m.created_at, m.updated_at, m.base_url, m.private
   FROM pandokos.provider_credential_metadata m
  WHERE ($1::text = '' OR m.state = $1::text)
    AND ($2::text = '' OR m.provider = $2::text)
@@ -302,6 +316,8 @@ func (q *Queries) ListCredentials(ctx context.Context, arg ListCredentialsParams
 			&i.StateReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BaseUrl,
+			&i.Private,
 		); err != nil {
 			return nil, err
 		}
@@ -371,7 +387,7 @@ UPDATE pandokos.provider_credential
  WHERE id = $7::uuid
    AND state <> 'revoked'
 RETURNING tenant_id, id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at,
-          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at
+          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at, base_url, private
 `
 
 type ReplaceCredentialSecretParams struct {
@@ -403,6 +419,8 @@ type ReplaceCredentialSecretRow struct {
 	StateReason    string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	BaseUrl        string
+	Private        bool
 }
 
 func (q *Queries) ReplaceCredentialSecret(ctx context.Context, arg ReplaceCredentialSecretParams) (ReplaceCredentialSecretRow, error) {
@@ -435,6 +453,8 @@ func (q *Queries) ReplaceCredentialSecret(ctx context.Context, arg ReplaceCreden
 		&i.StateReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaseUrl,
+		&i.Private,
 	)
 	return i, err
 }
@@ -446,7 +466,7 @@ UPDATE pandokos.provider_credential
        state_reason     = $3::text
  WHERE id = $4::uuid
 RETURNING tenant_id, id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at,
-          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at
+          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at, base_url, private
 `
 
 type SetCredentialStateParams struct {
@@ -475,6 +495,8 @@ type SetCredentialStateRow struct {
 	StateReason    string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	BaseUrl        string
+	Private        bool
 }
 
 func (q *Queries) SetCredentialState(ctx context.Context, arg SetCredentialStateParams) (SetCredentialStateRow, error) {
@@ -504,6 +526,8 @@ func (q *Queries) SetCredentialState(ctx context.Context, arg SetCredentialState
 		&i.StateReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaseUrl,
+		&i.Private,
 	)
 	return i, err
 }
@@ -513,7 +537,7 @@ UPDATE pandokos.provider_credential
    SET is_default = true
  WHERE id = $1::uuid
 RETURNING tenant_id, id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at,
-          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at
+          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at, base_url, private
 `
 
 type SetDefaultCredentialRow struct {
@@ -535,6 +559,8 @@ type SetDefaultCredentialRow struct {
 	StateReason    string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	BaseUrl        string
+	Private        bool
 }
 
 func (q *Queries) SetDefaultCredential(ctx context.Context, id string) (SetDefaultCredentialRow, error) {
@@ -559,6 +585,8 @@ func (q *Queries) SetDefaultCredential(ctx context.Context, id string) (SetDefau
 		&i.StateReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaseUrl,
+		&i.Private,
 	)
 	return i, err
 }
@@ -570,7 +598,7 @@ UPDATE pandokos.provider_credential
        expires_at  = CASE WHEN $5::boolean THEN $6::timestamptz ELSE expires_at END
  WHERE id = $7::uuid
 RETURNING tenant_id, id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at,
-          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at
+          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at, base_url, private
 `
 
 type UpdateCredentialParams struct {
@@ -602,6 +630,8 @@ type UpdateCredentialRow struct {
 	StateReason    string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	BaseUrl        string
+	Private        bool
 }
 
 func (q *Queries) UpdateCredential(ctx context.Context, arg UpdateCredentialParams) (UpdateCredentialRow, error) {
@@ -634,6 +664,8 @@ func (q *Queries) UpdateCredential(ctx context.Context, arg UpdateCredentialPara
 		&i.StateReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaseUrl,
+		&i.Private,
 	)
 	return i, err
 }

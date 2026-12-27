@@ -9,6 +9,11 @@ a platform: one inference host and one administration host for each organization
 | `haproxy.cfg` | Two frontends. `https` ends TLS (keys and tokens): it looks the `Host` header up in `hosts.map` and sends the request to the backend the map names, to the backend `pool` when the host is not there, in TLS again to the cell's load balancer (port 8080), whose certificate it verifies with the cells' authority and the cell's name. `passthrough` is in TCP mode: it reads the server name of the TLS hello and sends the connection, untouched, to the backend of that name with the suffix `-tls`, which names the cell's passthrough entry (port 9443, a port of its own), so the handshake, and the client certificate, reach the cell's gateway |
 | `hosts.map` | One `host backend` pair a line. The backends are the ones of `haproxy.cfg` |
 
+The two frontends carry inference only. `hosts.map` names the administration hosts too, because it says which cell holds
+an organization, but the administration API enters a cell at an entry point of its own (8081, on an internal network):
+add a frontend for it, bound to an address of the internal network, and one backend for each cell to that port. The guide
+says how.
+
 Rules the reference keeps: the edge decides by host name only; it reads no credential and no header that the caller
 sets to choose a cell; a wrong route ends in a `401` at the cell, which says nothing about which cell would have
 accepted the credential. No request crosses a hop in clear: `https` ends the caller's TLS and opens its own TLS

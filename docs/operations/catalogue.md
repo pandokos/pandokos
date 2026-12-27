@@ -17,9 +17,9 @@ needs a platform key; model access for a tenant needs a key of that tenant.
 |---|---|---|
 | Provider | A company or service that sells models, such as `openai` | `name` is the first path segment of the inference route, fixed at creation, lower case letters, digits and hyphens; `healthz`, `readyz` and `v1` are reserved. Has an API family and can be disabled |
 | API family | The wire format the provider speaks: `openai` or `anthropic` | Fixed per provider at creation; the list is in the program |
-| Endpoint | A base URL of a provider, such as `https://api.openai.com` | A provider has one default endpoint, which the gateway uses; `private` marks one that may use `http` or a private address |
+| Endpoint | A base URL of a provider, such as `https://api.openai.com` | A provider has one default endpoint, which the gateway uses; `private` marks one that may use `http` or a private address. A change of address has consequences for tenants (section 2a) |
 | Model | What callers name: `provider/name` | `name` (public, fixed), `upstream_id` (what is sent to the provider, defaults to the name), status `active`, `deprecated` or `retired`, availability `all` or `selected`, and optionally `context_window`, `max_output_tokens` and `default_output_tokens` |
-| Credential | A tenant's secret for a provider, kept in the [vault](vault.md) | The credential names the provider; the provider must be in the catalogue |
+| Credential | A tenant's secret for a provider, kept in the [vault](vault.md) | The credential names the provider; the provider must be in the catalogue. It is for the address the provider had when it was entered (section 2a) |
 
 A model is always referred to as `provider/name`, split at the first `/` (a model name may contain more
 slashes, such as `meta-llama/Llama-3-70b`; a provider name never does).
@@ -85,6 +85,44 @@ Pandokos add the usage option to a chat stream whose caller did not ask for usag
 - `--dataset-provider ID` on a provider tells the price importer which provider of the price dataset
   holds its prices. Without it the provider's models are never priced by an import (you can set an
   override, section 6).
+
+## 2a. Changing the address of a provider
+
+A tenant's credential belongs to the address it was entered for: the base URL of the provider's default endpoint at
+that moment, and whether the endpoint is private ([ADR 0111](../adr/0111-a-provider-credential-belongs-to-an-address.md)).
+**After a change of address the calls of every tenant to that provider are answered `409 no_credential`, and nothing is
+sent, until the tenant replaces its credential.** These are changes of address:
+
+- `endpoint update` with another `--base-url`, or with another value of `--private`;
+- `endpoint update --default`, or `endpoint create --default`, when the new default has another base URL or `private`;
+- deleting the last endpoint and creating one with another address.
+
+When the default endpoint has the old address and the old `private` again, the credentials entered for it work again,
+without a tenant doing anything. A credential entered while the provider has no endpoint is for no address and is not usable until it is
+replaced.
+
+The answer and the audit row of the change do not say how many tenants it concerns: a platform session sees no tenant's
+rows. The tenant sees the address in `base_url` and `private` of its credential (`pandokos credential get`), the capability check
+gives the reason `credential_address`, and the operator's log of a refused call has `credential_reason: other_address`.
+
+**With no interruption**, leave the provider as it is and create a second one for the new address:
+
+1. `pandokos provider create NAME-2 --family ...`, its endpoint and its models, with their prices and grants.
+2. Tell the tenants the new address, and why. Each enters its credential for the new provider
+   (`pandokos credential create --provider NAME-2 ...`) and moves its callers to the path `/NAME-2/...` when it wants.
+3. Disable the old provider when its usage has ended.
+
+**In place**, when a short interruption is acceptable:
+
+1. Tell the tenants the new address, why it changes and when, before the change: each must be able to judge whether it
+   gives its key to that address.
+2. Change the endpoint.
+3. Each tenant replaces the secret of **every** credential of the provider, the pinned ones included:
+   `pandokos credential replace --secret-file FILE CREDENTIAL`. The same secret may be given again. Its calls work as soon as that is done.
+4. Check with `pandokos credential list --provider NAME` that `base_url` is the new one.
+
+A replacement made before step 2 is for the old address. Where Pandokos has to reach the provider through a proxy, use
+`upstream.proxy.url`, which changes no address ([gateway guide](gateway.md#7-tls-and-proxy)).
 
 ## 3. Who may use a model
 

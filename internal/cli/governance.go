@@ -216,7 +216,7 @@ var governanceCommands = []command{
 		if a.output == "json" {
 			return a.printJSON(rep)
 		}
-		fmt.Fprintf(a.stdout, "from: %s\nto: %s\nperiod: %s\n", rep.From.Format(time.RFC3339), rep.To.Format(time.RFC3339), rep.Period)
+		fmt.Fprintf(a.stdout, "from: %s\nto: %s\nperiod: %s\n", rep.From.Format(time.RFC3339), rep.To.Format(time.RFC3339), visible(string(rep.Period)))
 		a.printTable(toAny(rep.Rows))
 		return nil
 	}},
@@ -399,7 +399,7 @@ var governanceCommands = []command{
 		if a.output == "json" {
 			return a.printJSON(rep)
 		}
-		fmt.Fprintf(a.stdout, "from: %s\nto: %s\nperiod: %s\n", rep.From.Format(time.RFC3339), rep.To.Format(time.RFC3339), rep.Period)
+		fmt.Fprintf(a.stdout, "from: %s\nto: %s\nperiod: %s\n", rep.From.Format(time.RFC3339), rep.To.Format(time.RFC3339), visible(string(rep.Period)))
 		a.printTable(toAny(rep.Rows))
 		return nil
 	}},

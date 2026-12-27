@@ -33,7 +33,7 @@ func TestStreamUsageOption(t *testing.T) {
 		if r.InputSource != usage.SourceEstimated || r.OutputSource != usage.SourceEstimated || r.Outcome != usage.OutcomeOK {
 			t.Errorf("record %q %q %q", r.Outcome, r.InputSource, r.OutputSource)
 		}
-		if want := contentEvents(opChat, c.body); r.Estimated.OutputTokens != want || want == 0 {
+		if want := streamedOutput(opChat, c.body); r.Estimated.OutputTokens != want || want == 0 {
 			t.Errorf("estimated output %d, want the %d content events delivered", r.Estimated.OutputTokens, want)
 		}
 		if line := h.lastRequestLine(t); line["usage_injected"] != false {

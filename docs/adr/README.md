@@ -116,6 +116,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0108](0108-the-removal-of-what-v0-5-deprecated.md) | The removal of what v0.5 deprecated: the first migration that does not roll and its check | accepted |
 | [0109](0109-load-targets-and-what-was-changed-for-them.md) | Load targets, how they are judged, and what was changed for them | accepted |
 | [0110](0110-a-turn-for-the-calls-that-read-what-is-not-cached.md) | A turn for the calls that read what is not cached: places, the bounded wait and the refusal at once | accepted |
+| [0111](0111-a-provider-credential-belongs-to-an-address.md) | A provider credential belongs to the address it was entered for: the comparison before sending, and the address written by the database | accepted |
 
 ## Questions from SOW 0.1 and where they were decided
 

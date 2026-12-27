@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/secret"
@@ -38,10 +39,12 @@ var (
 	revocationTimes = []time.Duration{time.Minute, 4 * time.Minute}
 )
 
-// The bounds of a pass.
+// The bounds of a sender. An organization has two rows in flight at most, of all senders: the statement that takes a
+// row passes it over then (migration 0053), so it never holds all the places.
 const (
-	revocationBatch = 16
-	revocationEvery = 15 * time.Second
+	revocationBatch  = 16 // rows of a pass
+	revocationPlaces = 8  // rows in flight
+	revocationEvery  = 15 * time.Second
 )
 
 // RevokerOptions are the arguments of NewRevoker.
@@ -54,19 +57,24 @@ type RevokerOptions struct {
 	Every        time.Duration // between two passes; 15 s
 }
 
-// Revoker sends the queued revocations.
-type Revoker struct{ o RevokerOptions }
+// Revoker sends the queued revocations, several at once.
+type Revoker struct {
+	o       RevokerOptions
+	places  chan struct{} // one per row in flight
+	sending sync.WaitGroup
+}
 
 // NewRevoker returns a sender of revocations.
 func NewRevoker(o RevokerOptions) *Revoker {
 	if o.Every <= 0 {
 		o.Every = revocationEvery
 	}
-	return &Revoker{o: o}
+	return &Revoker{o: o, places: make(chan struct{}, revocationPlaces)}
 }
 
-// Run makes a pass every o.Every until ctx ends.
+// Run makes a pass every o.Every until ctx ends, then waits for what is in flight.
 func (r *Revoker) Run(ctx context.Context) {
+	defer r.sending.Wait()
 	tick := time.NewTicker(r.o.Every)
 	defer tick.Stop()
 	for {
@@ -81,40 +89,77 @@ func (r *Revoker) Run(ctx context.Context) {
 
 // run makes one pass and keeps the sender alive whatever happens in it.
 func (r *Revoker) run(ctx context.Context) {
-	defer func() {
-		if rec := recover(); rec != nil {
-			r.o.Logger.Error("panic recovered", "panic_type", fmt.Sprintf("%T", rec), "stack", string(debug.Stack()))
-		}
-	}()
-	if _, err := r.Pass(ctx); err != nil && ctx.Err() == nil {
+	defer r.recovered()
+	if _, err := r.pass(ctx); err != nil && ctx.Err() == nil {
 		r.o.Logger.Warn("the queued revocations cannot be read", "error", err.Error())
 	}
 }
 
-// Pass takes and finishes the due rows one after the other, at most sixteen, and returns how many it took. A row
-// is leased by the statement that takes it; one that cannot be finished is taken again when its lease ends.
+// recovered ends a panic of the sender with a line of the log.
+func (r *Revoker) recovered() {
+	if rec := recover(); rec != nil {
+		r.o.Logger.Error("panic recovered", "panic_type", fmt.Sprintf("%T", rec), "stack", string(debug.Stack()))
+	}
+}
+
+// Pass makes one pass, waits for what it sent and returns how many rows it took.
 func (r *Revoker) Pass(ctx context.Context) (int, error) {
-	n := 0
-	for ; n < revocationBatch && ctx.Err() == nil; n++ {
-		var row queries.TakeConnectionRevocationRow
-		err := r.o.DB.Unscoped(ctx, func(ctx context.Context, tx store.Tx) (err error) {
-			row, err = queries.New(tx).TakeConnectionRevocation(ctx)
-			return err
-		})
-		if errors.Is(err, store.ErrNoRows) {
+	defer r.sending.Wait()
+	return r.pass(ctx)
+}
+
+// pass takes the due rows, at most sixteen, each when there is a place to send it from, and returns how many it took. A
+// row is leased by the statement that takes it; one that cannot be finished is taken again when its lease ends.
+func (r *Revoker) pass(ctx context.Context) (int, error) {
+	ended := make(chan struct{}, revocationBatch) // one for each row of this pass that is no longer in flight
+	n, flying := 0, 0
+	for n < revocationBatch {
+		select {
+		case <-ctx.Done():
+			return n, nil
+		case r.places <- struct{}{}:
+		}
+		tid, row, err := r.take(ctx)
+		if err == nil {
+			n++
+			flying++
+			r.sending.Go(func() {
+				defer func() { <-r.places; ended <- struct{}{} }()
+				defer r.recovered()
+				// A row that is taken is finished also when the process is told to stop: the request has its own time.
+				r.send(context.WithoutCancel(ctx), tid, row.ID, row.LeaseUntil)
+			})
+			continue
+		}
+		<-r.places
+		if !errors.Is(err, store.ErrNoRows) {
+			return n, err
+		}
+		if flying == 0 {
 			return n, nil
 		}
-		if err != nil {
-			return n, err
+		// What is left may be of an organization with two in flight, and another row can become due meanwhile.
+		select {
+		case <-ctx.Done():
+			return n, nil
+		case <-ended:
+			flying--
+		case <-time.After(r.o.Every):
 		}
-		tid, err := tenant.ParseID(row.TenantID)
-		if err != nil {
-			return n, err
-		}
-		// A row that is taken is finished also when the process is told to stop: the request has its own time.
-		r.send(context.WithoutCancel(ctx), tid, row.ID, row.LeaseUntil)
 	}
 	return n, nil
+}
+
+// take leases one due row.
+func (r *Revoker) take(ctx context.Context) (tid tenant.ID, row queries.TakeConnectionRevocationRow, err error) {
+	err = r.o.DB.Unscoped(ctx, func(ctx context.Context, tx store.Tx) (err error) {
+		row, err = queries.New(tx).TakeConnectionRevocation(ctx)
+		return err
+	})
+	if err == nil {
+		tid, err = tenant.ParseID(row.TenantID)
+	}
+	return tid, row, err
 }
 
 // taken is a row that this sender holds: the end of the lease it took tells it from a later holder of the row.

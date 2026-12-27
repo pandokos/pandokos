@@ -106,6 +106,13 @@ func (ts *Tenants) equip(t *Tenant, name string) *Tenant {
 	return t
 }
 
+// ReenterCredential replaces the secret of the tenant's credential with the same value, as a tenant does after the
+// provider got another address: the credential is then for the address of now.
+func (ts *Tenants) ReenterCredential(t *Tenant) {
+	ts.TB.Helper()
+	ts.CLI(t.Admin, "credential", "replace", "--tenant", t.ID, "--secret-file", testutil.WriteSecret(ts.TB, "provider-secret-again", t.Credential), t.CredentialID)
+}
+
 // SetLimit makes a limit rule of the tenant (metric as the API names it) and returns its ID.
 func (ts *Tenants) SetLimit(t *Tenant, metric string, value int) string {
 	ts.TB.Helper()

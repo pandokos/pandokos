@@ -18,21 +18,33 @@ const Redacted = "[REDACTED]"
 
 const maxFileBytes = 8192
 
-// Secret holds a sensitive string. Every formatting, logging and marshalling path yields Redacted.
-type Secret struct{ v string }
+// Secret holds a sensitive string. Every formatting, logging and marshalling path yields Redacted. In a field that is not
+// exported fmt cannot call these methods: it prints an address, never the value. Compare the value with Equal, not two
+// Secrets with ==, which compares addresses.
+type Secret struct{ v *string } // nil when empty
 
 // New returns a Secret holding v.
-func New(v string) Secret { return Secret{v: v} }
+func New(v string) Secret {
+	if v == "" {
+		return Secret{}
+	}
+	return Secret{v: &v}
+}
 
 // Reveal returns the value. It is the only way to obtain it.
-func (s Secret) Reveal() string { return s.v }
+func (s Secret) Reveal() string {
+	if s.v == nil {
+		return ""
+	}
+	return *s.v
+}
 
 // IsZero reports whether the secret is empty.
-func (s Secret) IsZero() bool { return s.v == "" }
+func (s Secret) IsZero() bool { return s.v == nil }
 
 // Equal compares the secret with candidate in constant time (it compares SHA-256 digests).
 func (s Secret) Equal(candidate string) bool {
-	a := sha256.Sum256([]byte(s.v))
+	a := sha256.Sum256([]byte(s.Reveal()))
 	b := sha256.Sum256([]byte(candidate))
 	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
 }
@@ -107,5 +119,5 @@ func Read(r io.Reader) (Secret, error) {
 			return Secret{}, errors.New("secret file contains a control character")
 		}
 	}
-	return Secret{v: v}, nil
+	return New(v), nil
 }

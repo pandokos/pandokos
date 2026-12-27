@@ -104,6 +104,7 @@ type Server struct {
 	weak        bool
 	fault       Fault
 	discJWKSURI *string // overrides the jwks_uri member of the discovery document
+	discToken   string  // overrides the token_endpoint member, unless empty
 	srv         *http.Server
 	running     bool
 
@@ -246,6 +247,13 @@ func (s *Server) WithWeakKeys(on bool) {
 func (s *Server) SetDiscoveryJWKSURI(uri string) {
 	s.mu.Lock()
 	s.discJWKSURI = &uri
+	s.mu.Unlock()
+}
+
+// SetDiscoveryTokenURL makes the discovery document name uri as the token endpoint.
+func (s *Server) SetDiscoveryTokenURL(uri string) {
+	s.mu.Lock()
+	s.discToken = uri
 	s.mu.Unlock()
 }
 
@@ -635,17 +643,20 @@ func (s *Server) JWKS() []byte {
 // Discovery returns the discovery document as it is served now (without a fault).
 func (s *Server) Discovery() []byte {
 	s.mu.Lock()
-	override := s.discJWKSURI
+	override, token := s.discJWKSURI, s.discToken
 	s.mu.Unlock()
 	uri := s.JWKSURI()
 	if override != nil {
 		uri = *override
 	}
+	if token == "" {
+		token = s.TokenURL()
+	}
 	b, err := json.Marshal(map[string]any{
 		"issuer":                                s.Issuer(),
 		"jwks_uri":                              uri,
 		"authorization_endpoint":                s.AuthorizeURL(),
-		"token_endpoint":                        s.TokenURL(),
+		"token_endpoint":                        token,
 		"response_types_supported":              []string{"code"},
 		"code_challenge_methods_supported":      []string{"S256"},
 		"token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post"},

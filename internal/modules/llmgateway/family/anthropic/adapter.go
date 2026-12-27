@@ -64,6 +64,10 @@ func (adapter) EstimateUsage(op family.Operation, e family.Evidence) family.Usag
 
 func (adapter) WriteError(w http.ResponseWriter, code family.ErrorCode) { WriteError(w, code) }
 
+func (adapter) WriteErrorMessage(w http.ResponseWriter, code family.ErrorCode, message string) {
+	writeError(w, code, message)
+}
+
 func (adapter) WriteRefusal(w http.ResponseWriter, code family.ErrorCode, member string) {
 	writeError(w, code, code.MessageAbout(member))
 }

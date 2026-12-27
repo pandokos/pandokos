@@ -75,7 +75,9 @@ indistinguishable on purpose. Which provider names are served can be learned wit
 - A model that the tenant may use, named as in the catalogue (`model_not_allowed` otherwise).
 - A credential of the tenant for the provider. If the key is pinned to a credential of this
   provider, that credential is used; otherwise the tenant's default credential for the provider.
-  Nothing else is tried. No credential, or one that is disabled or revoked, is `no_credential`.
+  Nothing else is tried. No credential, or one that is disabled or revoked, is `no_credential`. So is one that was
+  entered for another address than the provider's endpoint has now: nothing is sent, and the credential has to be
+  replaced ([catalogue guide](catalogue.md#2a-changing-the-address-of-a-provider)).
 
 ## 3. What Pandokos changes in a request
 
@@ -88,7 +90,7 @@ Dropped, and never reaching the provider: `Authorization` (replaced by the tenan
 (compression is not requested, so that usage can be read), `Idempotency-Key` (the outbound request
 is never replayed by the transport), `X-Stainless-*`, `Traceparent`, `Tracestate`, and every
 hop-by-hop header (`Connection`, `Keep-Alive`, `Proxy-Connection`, `Te`, `Trailer`,
-`Transfer-Encoding`, `Upgrade`). `Host` is the endpoint's host; the URL is the endpoint's base URL plus
+`Transfer-Encoding`, `Upgrade`), and every trailer that the caller sends after the body. `Host` is the endpoint's host; the URL is the endpoint's base URL plus
 the native path, without the caller's query.
 
 For the `anthropic` family the forwarded headers are `Accept`, `Content-Type`, `User-Agent`,
@@ -127,11 +129,11 @@ and the key's access, limited, budgeted and priced, so a body that lets another 
 | Family | Operations | Member | Named in the refusal |
 |---|---|---|---|
 | `anthropic` | messages and token counting | a tool of `tools` with a member `model` (such as the advisor tool) | `tools[].model` |
-| `anthropic` | messages and token counting, when a value of `Anthropic-Beta` starts with `inline-tools-` | a tool with a `model` defined inside `messages` or `system`: what `tool` or `definition` holds, or an element of an array there, in a block of any type and at any depth | `messages[].content[].tool.definition.model`, wherever it was found |
+| `anthropic` | messages and token counting, when a value of `Anthropic-Beta` starts with `inline-tools-` or `compact-` | a tool with a `model` defined inside `messages` or `system`: what `tool` or `definition` holds, or an element of an array there, in a block of any type and at any depth | `messages[].content[].tool.definition.model`, wherever it was found |
 | both | all | top-level `models`, `fallbacks`, `preset`, `context_window_fallbacks`, `context_window_fallback_dict`, `content_policy_fallbacks`, `user_config` | the member |
 | both | all | inside an object or a list: `router_settings_override.fallbacks`, `router_settings_override.context_window_fallbacks`, `router_settings_override.content_policy_fallbacks`, `providerOptions.gateway.models`, `plugins[].model`, `plugins[].analysis_models`, `extra_body.model`, `extra_body.models`, `extra_body.fallbacks` | the path |
-| `openai` | all three | a tool of `tools` whose `type` is not `function` or `custom`, with a `model`, or with a `model` or `analysis_models` in its `parameters` (such as `openrouter:advisor`, `openrouter:subagent`, `openrouter:fusion`); also when it is one of the `tools` of such a tool | `tools[].model`, `tools[].parameters.model`, `tools[].parameters.analysis_models` |
-| `openai` | responses | the same, in the `tools` of an item of `input` | the same after `input[].` |
+| `openai` | all three | a tool of `tools[]`, `tool_choice.tools[]` or `tool_choice.allowed_tools.tools[]` whose `type` is not `function` or `custom`, with a `model`, or with a `model` or `analysis_models` in its `parameters` (such as `openrouter:advisor`, `openrouter:subagent`, `openrouter:fusion`); also when it is one of the `tools` of such a tool | the place of the tool, then `.model`, `.parameters.model` or `.parameters.analysis_models`, such as `tools[].model` |
+| `openai` | responses | the same, for a tool of an item of `input`: `input[].tools[]`, `input[].tools.add[].definition`, `input[].tools.replace[].definition` | the same, such as `input[].tools[].model` |
 
 A member whose value is `null` means "not set" and is forwarded. Every occurrence of a member is checked, and
 case is ignored as above. Nothing else is looked at: a member `model` in the schema or the examples of a tool, in what a function or a custom tool holds, in
@@ -144,16 +146,29 @@ Other members the gateway does not read are not looked at.
 The provider sees the tenant's credential, the allow-listed headers and the body. It never sees the
 virtual key, the caller's other headers, the caller metadata, the caller's address or the tenant's
 identity (PRV-02; see [data flows](../reference/data-flows.md)). The one exception to the rule on
-`Traceparent` and `Tracestate`: with `telemetry.traces.propagate` on, Pandokos sets them itself from
-its own span ([telemetry guide](telemetry.md)); the caller's are never copied.
+`Traceparent`: with `telemetry.traces.propagate` on, Pandokos sets it itself from its own span, with the
+trace ID of the caller when the caller began the trace ([telemetry guide](telemetry.md#5-propagation)). `Tracestate` is
+never sent.
 
 Response headers pass through an allow-list per family; status and body pass unchanged, apart from the restored answers of
-protected calls (section 3a).
+protected calls (section 3a) and from the tenant's credential, which an answer never gives back.
 
 | Family | Passed response headers |
 |---|---|
 | `openai` | `Content-Type`, `Content-Length`, `Retry-After`, `X-Request-Id`, `X-Ratelimit-*`, `Openai-*` |
 | `anthropic` | `Content-Type`, `Content-Length`, `Retry-After`, `Request-Id`, `X-Should-Retry`, `Anthropic-*` |
+
+**An answer that repeats the credential.** Some providers write the key they were sent in an error. A header of the list
+whose name or value holds the credential of the call is dropped, and each occurrence in the body is replaced with as
+many asterisks, so that no length changes; this holds for every status, for streams and for both families. A stream is
+not delayed: only bytes at the end of a read that may begin the credential wait for the next ones. The credential is
+looked for as it was sent. Not recognised are:
+
+- the credential in another encoding, such as base64, percent-encoding or the escapes of JSON;
+- the credential inside a compressed answer: Pandokos asks for no compression, so a provider that compresses does so
+  unasked;
+- the credential in parts, with other bytes between them, such as the text of a model divided between two events of a
+  stream.
 
 The provider's request ID (`X-Request-Id` for `openai`, `Request-Id` for `anthropic`) is logged as
 `upstream_request_id`.
@@ -190,7 +205,7 @@ with events bounded at 16 MiB and the arguments of tools held until complete (at
 one token at most (120 characters). Other answers pass as they came. Reasoning is never restored, and positions that a
 provider reports are of the text with tokens. A compressed answer of the provider cannot be restored.
 
-**Bounds of one call:** 20 s to protect it, 1,000,000 analysed characters, 2,000 new values added to a scope (no
+**Bounds of one call:** 20 s to protect it, 1,000,000 analysed characters (names of participants included), 2,000 new values added to a scope (no
 bound without one), 10,000 entries in a scope; the first three are the `pseudonymization.gateway.*` keys. **Throughput of new text of one recognizer of two CPUs, for all callers together: about 1,300 characters a
 second of prose and 1,000 of JSON**; a cold prompt of 50,000 characters takes 35 to 50 s and passes after retries. See
 [long texts](protected-calls.md#6-long-texts-the-time-limit-and-retries).
@@ -203,7 +218,7 @@ release.
 
 | What | Members | What it means for you |
 |---|---|---|
-| **Another model**: refused | `tools[].model`, `messages[].content[].tool.definition.model` (`anthropic`); `tools[].model`, `tools[].parameters.model`, `tools[].parameters.analysis_models` of a tool that is not a function or a custom one, also in `input[].tools` (`openai`); `models`, `fallbacks`, `preset`, `context_window_fallbacks`, `context_window_fallback_dict`, `content_policy_fallbacks`, `user_config`, `router_settings_override.fallbacks`, `router_settings_override.context_window_fallbacks`, `router_settings_override.content_policy_fallbacks`, `providerOptions.gateway.models`, `plugins[].model`, `plugins[].analysis_models`, `extra_body.model`, `extra_body.models`, `extra_body.fallbacks` (both) | section 3 |
+| **Another model**: refused | `tools[].model`, `messages[].content[].tool.definition.model` (`anthropic`); `tools[].model`, `tools[].parameters.model`, `tools[].parameters.analysis_models` of a tool of `tools[]` that is not a function or a custom one, also at `tool_choice.tools[]`, `tool_choice.allowed_tools.tools[]`, `input[].tools[]`, `input[].tools.add[].definition` and `input[].tools.replace[].definition` (`openai`); `models`, `fallbacks`, `preset`, `context_window_fallbacks`, `context_window_fallback_dict`, `content_policy_fallbacks`, `user_config`, `router_settings_override.fallbacks`, `router_settings_override.context_window_fallbacks`, `router_settings_override.content_policy_fallbacks`, `providerOptions.gateway.models`, `plugins[].model`, `plugins[].analysis_models`, `extra_body.model`, `extra_body.models`, `extra_body.fallbacks` (both) | section 3 |
 | **Another price for the same model**: forwarded | `speed`, `service_tier`, `inference_geo` (`anthropic`); `service_tier` (`openai`) | the call is priced, and counted by a budget, at the standard rate ([catalogue guide](catalogue.md#9-limits)) |
 | **Tools that the provider runs**: forwarded | `anthropic`: web search and fetch, code execution and `container`, computer and browser tools, memory, `mcp_servers` and MCP toolsets. `openai`: web search, file search, code interpreter, image generation (with its own image model, named or not), shell, MCP, computer use, and the tools of a router that name no model | they reach the network from the provider, not through Pandokos. What the provider charges for them (searches, containers, images, tool servers) is in no cost and no budget of Pandokos; `web_search_requests` is kept in `other_units`, unpriced |
 | **State that the provider holds**: forwarded | `previous_response_id`, `conversation`, `thread`, a container or a file by identifier | the state belongs to the provider credential: tenants that share a credential share it |
@@ -251,14 +266,14 @@ models that `model` itself names is what the catalogue entry of that model means
 | `forbidden` | 403 | the key lacks `model:invoke` or `credential:use`, or the credential cannot be used |
 | `model_not_allowed` | 403 | the model is not available to this tenant |
 | `endpoint_not_supported` | 404 | the provider or operation is not served |
-| `no_credential` | 409 | the tenant has no usable credential for the provider |
+| `no_credential` | 409 | the tenant has no usable credential for the provider: none, one that is disabled or revoked, or one entered for another address than the provider has now, which the message says |
 | `invalid_request` | 400 | the body is not one JSON object with one string member `model`, a `responses` request asks for background processing, the body names another model (section 3), or the scope name of a protected call is not allowed |
 | `request_timeout` | 408 | the body was not received within `limits.request_body_read_timeout` |
 | `request_too_large` | 413 | the body is over `limits.max_request_body_bytes` |
 | `upstream_unreachable` | 502 | the provider could not be reached, the egress guard refused the connection, or the provider answered with a redirect |
 | `upstream_timeout` | 504 | the provider did not answer headers within `limits.max_request_duration` |
 | `unavailable` | 503 | the catalogue, the key or the credential could not be verified, the keys of a token's issuer could not be obtained (the answer carries `Retry-After: 5`, as it does whenever authentication is unavailable, the database included), the limit rules of the tenant could not be read and none are cached (the answer carries `Retry-After: 5`; the log line has `limit rules unavailable`), or the usage ledger buffer is full (the log line has `ledger: full`; no usage record is written for that request) |
-| `rate_limited` | 429 | a limit of Pandokos was reached (requests or tokens per minute, or requests in flight); the answer carries `Retry-After` and the `X-Pandokos-Limit*` headers ([limits guide](limits.md)). The usage record has outcome `rejected_limit` |
+| `rate_limited` | 429 | a limit of Pandokos was reached (requests or tokens per minute, or requests in flight); the answer carries `Retry-After` and the `X-Pandokos-Limit*` headers ([limits guide](limits.md)). The usage record has outcome `rejected_limit`. Also, with `Retry-After: 5`, no `X-Pandokos-Limit*` header and no usage record: the requests of the tenant hold its share of the usage ledger buffer (step 3a below; the log line has `ledger: tenant_share`) |
 | `quota_exceeded` | 429 | a quota or budget of Pandokos was reached (requests, tokens or cost per day or month); the answer carries `Retry-After`, the `X-Pandokos-Limit*` headers, `X-Pandokos-Limit-Scope` and `X-Pandokos-Limit-Level`, and for a budget `X-Pandokos-Limit-Currency`. The usage record has outcome `rejected_limit` |
 | `no_price` | 409 | a budget applies to the call and the model has no price the budget can be measured with (`limits.on_unknown_price` is `refuse`); there is no `Retry-After`, waiting does not help. The usage record has outcome `rejected_limit` |
 | `scope_required` | 400 | the account's pseudonymization policy (by default), or the operation, requires a scope and the header `X-Pandokos-Scope` is absent |
@@ -306,7 +321,7 @@ depends on this: the status, the code and the message do not, so a caller still 
 unknown provider from an unsupported path ([ADR 0041](../adr/0041-anthropic-api-family.md)).
 
 SDKs retry 408, 409 and 429 by default. `request_timeout` and `no_credential` can therefore be retried
-by the client; the second one will keep failing until a credential exists. A `rate_limited` answer
+by the client; the second one will keep failing until a credential exists, or until it is replaced for the address of now. A `rate_limited` answer
 is retried after the time in `Retry-After`; a request whose estimate is larger than the limit itself
 keeps failing ([limits guide](limits.md)).
 
@@ -333,9 +348,17 @@ and flushed before the next read, with no timer or buffer of Pandokos's in betwe
   changes nothing.
 
 If the usage reader fails (an event over its bound, a malformed answer, an internal error) it is
-abandoned: the rest of the stream is forwarded unchanged, the usage of the request is estimated, and
-`usage reader failed` is logged without data. In strip mode the bytes of an incomplete event it held
+abandoned: the rest of the stream is forwarded unchanged, the usage of the request is estimated from what
+was read before that point, and `usage reader failed` is logged without data. What follows, and a usage that the provider reports
+at the end, is not counted, neither in the record nor in the limits. In strip mode the bytes of an incomplete event it held
 are lost.
+
+**A caller that goes away** ends the call at the provider. What was used until then is recorded and counts toward the
+limits: from the stream what was seen of it, and before the first header of any answer an estimate, which for an answer
+that is not streamed holds all of the reserved output, until the provider ends it. A client whose own timeout is shorter than the provider's
+answer pays that for each attempt; streaming avoids it. What the provider made of a stream and had not sent, hidden
+reasoning among it, or makes after the close, is in no record; the bound for a caller who leaves streams on purpose is
+a limit on requests ([limits guide](limits.md#7-how-a-request-ends)).
 
 **`ttfb_ms`** is the time from the start of the request to the first byte of the provider's response
 body, for streams and plain answers alike; it is absent when no body byte arrived.
@@ -372,6 +395,14 @@ under `ledger.shutdown_flush_timeout` ([usage guide](usage.md)).
 When the ledger buffer (`ledger.buffer_size`) is full, the instance answers 503 `unavailable` to new
 authenticated requests and `/readyz` fails with the check `ledger`, until the slots in use fall to half
 of the buffer.
+
+One tenant holds at most nine tenths of the buffer of an instance, 9 000 slots by default: the last tenth is
+for the other tenants, so that slow calls of one leave them places. A request of a tenant that holds its share
+is answered 429 `rate_limited` with `Retry-After: 5`, before its body is read. The answer is the tenant's
+alone: the others are served, the instance stays ready, and a proxy that counts 5xx answers does not take
+the instance for a broken one. The share is the same whether the others ask or not, because a slot cannot be taken back from a
+request in flight. To let one tenant have more requests in flight, raise `ledger.buffer_size`; to let it have fewer,
+give it a limit on `concurrent_requests` ([limits guide](limits.md)).
 
 ### Step 7b: limits
 
@@ -433,9 +464,11 @@ service another address. A private endpoint with a forbidden address is not refu
 - The variables `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` are ignored. When one is set
   and `upstream.proxy.url` is not, `serve` logs a configuration warning that names the variable (not
   its value).
-- Through a proxy the connection that is checked is the one to the proxy. Address literals in the
-  target are still classified; target names are resolved by the proxy, so the proxy is the control
-  point for them. Neither the caller's headers nor a credential is in the `CONNECT` request.
+- **The proxy must refuse internal destinations.** Through a proxy the connection that is checked is the one
+  to the proxy: Pandokos cannot see the address that the proxy connects to. Of a target, only an address written in
+  its full form (`192.0.2.1`, `[2001:db8::1]`) is classified before; a name, and any other spelling that a
+  resolver can read as an address, is the proxy's to resolve and to refuse. This matters for the
+  addresses that tenants and organizations register: event destinations, token issuers and connections. Neither the caller's headers nor a credential is in the `CONNECT` request.
 - Private endpoints never use the proxy.
 
 ## 8. Authentication failures
@@ -444,7 +477,10 @@ Every failure is logged as `authentication failed` (warn) with the reason and th
 secret, the key, the tenant, the registration or the subject ([ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md)). A failure
 that names a key of a tenant (wrong secret, revoked, expired, service account disabled or not valid)
 is also recorded in that tenant's audit log as `auth.failure` (`detail.listener` `inference`). The
-record is bounded: at most one per key and reason in ten minutes and 60 a minute per instance.
+record is bounded: at most one per key and reason in ten minutes and 60 a minute per instance. Each tenant has a share
+of the 60, and each organization one for the tokens of its issuers: 15 at once and one more every four seconds, always;
+beyond it, what the others leave above the last 15 places. The refusals of one do not keep those of another out of its log, unless
+four or more have as many at the same time. The log line of a failure that has no row for this has `audited: false`.
 Failures that name no tenant (malformed, unknown key, kind not accepted) are logged only. The answer
 to the caller is the same whether or not a row was written.
 
@@ -474,9 +510,10 @@ The `request` line of the [container guide](container.md) also has these fields:
 | `limit_state` | always | whether the limits were evaluated, and their result |
 | `limits_unverified` | the request was admitted although its counters could not be verified (`limits.on_store_failure` `allow`) | `true` |
 | `invalid_reason` | the body was refused as invalid | the reason: `not_object`, `model_missing`, `model_duplicate`, `model_not_string`, `member_case` (a member that differs only in case from one the gateway reads), `background_not_supported`, `other_model` (the body names another model) |
+| `credential_reason` | the credential was not used | `other_address`: it was entered for another address than the endpoint of the provider has ([catalogue guide](catalogue.md#2a-changing-the-address-of-a-provider)) |
 | `upstream_error`, `egress_reason` | the provider could not be reached, or the egress guard refused it | the class of the failure |
 | `usage_reader` | the reader gave up | `failed` |
-| `ledger` | step 3a refused the request | `full` (written `ledger: full` in this guide) |
+| `ledger` | step 3a refused the request | `full` (written `ledger: full` in this guide): the buffer is full; `tenant_share`: the tenant holds its share of it |
 
 **The line is operational and holds nothing of the tenant** ([ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md)).
 It names no tenant, service account, key, token registration or subject, no model, credential or

@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -9,6 +10,20 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
 )
+
+// notAdmitted answers a request that the ledger has no room for. A full buffer is a state of the instance: 503. A tenant
+// that holds its share has too many requests in flight, and the instance serves the others: 429, which no proxy in front
+// takes for a failure of the instance.
+func (h *Handler) notAdmitted(st *reqState, err error) {
+	if errors.Is(err, usage.ErrTenantShare) {
+		st.ledgerRefusal = "tenant_share"
+		st.sw.Header().Set("Retry-After", unavailableRetryAfter)
+		h.fail(st, family.CodeRateLimited)
+		return
+	}
+	st.ledgerRefusal = "full"
+	h.fail(st, family.CodeUnavailable)
+}
 
 // outcomeOf applies the table of sprint.md section 5.5, first match wins. logOutcome is the
 // outcome of the request log line.
@@ -53,7 +68,7 @@ func (h *Handler) providerUsage(st *reqState) (u family.Usage, parts family.Part
 		u, parts, gaveUp = st.restored.usage, st.restored.parts, st.restored.unread
 	case st.streamBody != nil:
 		r := st.streamBody.reader
-		h.soft(st, func() { st.deltas = r.Deltas() })
+		h.soft(st, func() { st.deltas, st.text = r.Deltas(), r.Text() })
 		h.soft(st, func() { u, parts = r.Usage() })
 		h.soft(st, func() { gaveUp = r.Failed() })
 		// A reader that gave up cannot vouch for what it saw afterwards.
@@ -159,9 +174,13 @@ func (h *Handler) recordOf(st *reqState, logOutcome string) usage.Record {
 		r.ResponseBytes = &n
 	}
 
-	// Usage and its sources (section 5.4): only a 2xx answer carries any, and an operation
-	// without usage none at all.
-	if st.answered && st.upstreamStatus >= 200 && st.upstreamStatus < 300 && !st.op.NoUsage {
+	// Usage and its sources (section 5.4): only a 2xx answer carries any, and a call that its caller left while the
+	// provider was working on it is estimated; an operation without usage has none at all.
+	switch {
+	case st.op.NoUsage:
+	case logOutcome == "client_cancelled" && !st.answered && st.sent.Load():
+		h.estimateUnanswered(st, &r)
+	case st.answered && st.upstreamStatus >= 200 && st.upstreamStatus < 300:
 		u, parts, gaveUp := h.providerUsage(st)
 		st.readerFailed = st.readerFailed || gaveUp
 		r.InputSource, r.OutputSource = usage.SourceEstimated, usage.SourceEstimated
@@ -179,7 +198,7 @@ func (h *Handler) recordOf(st *reqState, logOutcome string) usage.Record {
 		if parts != family.PartsAll {
 			evidence := family.Evidence{
 				RequestBytes: st.bytesSent(), ResponseBytes: st.bytesProvided(),
-				Deltas: st.deltas, Stream: st.streamBody != nil,
+				Deltas: st.deltas, Text: st.text, Stream: st.streamBody != nil,
 			}
 			e := st.adapter.EstimateUsage(st.op, evidence)
 			if r.InputSource == usage.SourceEstimated {
@@ -187,6 +206,10 @@ func (h *Handler) recordOf(st *reqState, logOutcome string) usage.Record {
 				st.costUsage.InputTokens = e.InputTokens
 			}
 			if r.OutputSource == usage.SourceEstimated {
+				if logOutcome == "client_cancelled" && st.streamBody == nil && !st.plainEnded {
+					// What the provider had made of a plain answer that its caller left is not known, as before its header.
+					e.OutputTokens = max(e.OutputTokens, h.leftOutput(st))
+				}
 				r.Estimated.OutputTokens = e.OutputTokens
 				st.costUsage.OutputTokens = e.OutputTokens
 			}
@@ -208,6 +231,29 @@ func (h *Handler) recordOf(st *reqState, logOutcome string) usage.Record {
 	r.Duration = st.now().Sub(st.start)
 	st.protectionCounts(&r)
 	return r
+}
+
+// estimateUnanswered fills the usage of a call that the caller left after the whole request was sent and before the
+// provider answered. The headers of a plain answer come when it is complete, so its whole output may have been
+// made (leftOutput); those of a stream come before its first event.
+func (h *Handler) estimateUnanswered(st *reqState, r *usage.Record) {
+	r.InputSource, r.OutputSource = usage.SourceEstimated, usage.SourceEstimated
+	r.Estimated.InputTokens = st.adapter.EstimateUsage(st.op, family.Evidence{RequestBytes: st.bytesSent()}).InputTokens
+	if !st.stream {
+		r.Estimated.OutputTokens = h.leftOutput(st)
+	}
+	st.costUsage = family.Usage{InputTokens: r.Estimated.InputTokens, OutputTokens: r.Estimated.OutputTokens}
+}
+
+// leftOutput is the output that is settled for a plain answer that its caller left: what was reserved. When the catalogue
+// has no maximum for the model, nothing but the caller's word bounds that, and a caller can ask for any number and leave:
+// it is then at most the installation's default for each choice.
+func (h *Handler) leftOutput(st *reqState) int64 {
+	output := h.requestEstimate(st).OutputTokens
+	if st.target.MaxOutputTokens == 0 {
+		output = min(output, h.defaultOut*max(st.bound.Choices, 1))
+	}
+	return output
 }
 
 // minimalRecord is what is recorded when building the record failed: attribution and an

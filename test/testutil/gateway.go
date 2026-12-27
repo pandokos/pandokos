@@ -18,6 +18,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/egress"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
@@ -84,6 +85,8 @@ type Credentials struct {
 	Err error
 	// Pinned is the value of Pinned of the credentials Open returns.
 	Pinned bool
+	// Address is the address of the credentials Open returns; the targets of this package have the zero value.
+	Address gateway.Address
 
 	mu    sync.Mutex
 	calls []CredentialCall
@@ -107,7 +110,7 @@ func (c *Credentials) Open(_ context.Context, _ authz.Principal, requestID, prov
 	if !ok {
 		return gateway.Credential{}, gateway.ErrNoCredential
 	}
-	return gateway.Credential{ID: "synthetic-credential-" + provider, Pinned: c.Pinned, Secret: secret.New(s)}, nil
+	return gateway.Credential{ID: "synthetic-credential-" + provider, Pinned: c.Pinned, Address: c.Address, Secret: secret.New(s)}, nil
 }
 
 // Calls returns the calls of Open, in order.
@@ -259,6 +262,8 @@ func ConnectProxy(tb testing.TB) (proxyURL *url.URL, requests func() []*http.Req
 type MemoryRecorder struct {
 	// Capacity is the number of admissions; zero means no limit. Set it before use.
 	Capacity int
+	// Refusal is what a refused admission returns; nil means usage.ErrBufferFull. Set it before use.
+	Refusal error
 
 	mu      sync.Mutex
 	records []usage.Record
@@ -266,14 +271,17 @@ type MemoryRecorder struct {
 }
 
 // Admit takes a slot while Capacity allows.
-func (m *MemoryRecorder) Admit() bool {
+func (m *MemoryRecorder) Admit(tenant.ID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.Capacity > 0 && m.admits >= m.Capacity {
-		return false
+		if m.Refusal != nil {
+			return m.Refusal
+		}
+		return usage.ErrBufferFull
 	}
 	m.admits++
-	return true
+	return nil
 }
 
 // Record keeps the record.

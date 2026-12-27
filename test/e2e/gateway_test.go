@@ -244,6 +244,7 @@ func TestEgressAttacks(t *testing.T) {
 
 	t.Run("(a) a public endpoint named localhost", func(t *testing.T) {
 		p.mustCLI(t, boot, "endpoint", "update", "--base-url", "https://localhost:"+f.port, "--private=false", "openai", "default")
+		p.reenterCredential(t, tn.adminFile, "openai", fixtures.CanaryCredential)
 		p.waitStatus(t, tn.key, 502)
 		status, text := p.chatCall(t, tn.key, fakeprovider.ModelBasic, false)
 		assertPandokosError(t, "localhost", status, text, 502, "upstream_unreachable")
@@ -271,6 +272,7 @@ func TestEgressAttacks(t *testing.T) {
 		t.Cleanup(internal.Close)
 		up.RedirectTo(internal.URL + "/metadata")
 		p.useFakeProvider(t, boot, "openai", up)
+		p.reenterCredential(t, tn.adminFile, "openai", fixtures.CanaryCredential)
 		p.waitStatus(t, tn.key, 200)
 		status, text := p.chatCall(t, tn.key, fakeprovider.ModelRedirect, false)
 		assertPandokosError(t, "redirect", status, text, 502, "upstream_unreachable")
@@ -284,6 +286,7 @@ func TestEgressAttacks(t *testing.T) {
 
 	t.Run("(c) an endpoint on the metadata address, marked private", func(t *testing.T) {
 		p.mustCLI(t, boot, "endpoint", "update", "--base-url", "http://169.254.169.254", "--private", "openai", "default")
+		p.reenterCredential(t, tn.adminFile, "openai", fixtures.CanaryCredential)
 		p.waitStatus(t, tn.key, 502)
 		status, text := p.chatCall(t, tn.key, fakeprovider.ModelBasic, false)
 		assertPandokosError(t, "metadata", status, text, 502, "upstream_unreachable")
@@ -353,8 +356,10 @@ func TestGatewayCanaries(t *testing.T) {
 			up.Accept(fixtures.CanaryCredential)
 			// An egress block.
 			p.mustCLI(t, boot, "endpoint", "update", "--base-url", "http://169.254.169.254", "--private", "openai", "default")
+			p.reenterCredential(t, admin, "openai", fixtures.CanaryCredential)
 			testutil.Eventually(t, 10*time.Second, "the egress block", func() bool { return call("egress block", key, fakeprovider.ModelBasic, false) == 502 })
 			p.useFakeProvider(t, boot, "openai", up)
+			p.reenterCredential(t, admin, "openai", fixtures.CanaryCredential)
 			p.waitStatus(t, key, 200)
 			// A validation.
 			secretFile := testutil.WriteSecret(t, "validate-secret", fixtures.CanaryCredential)
@@ -432,6 +437,7 @@ func TestUpstreamCAAndProxy(t *testing.T) {
 		tn := p.newCaller(t, "proxied")
 		boot := p.bootstrap(t)
 		p.mustCLI(t, boot, "endpoint", "update", "--base-url", "https://localhost:"+f.port, "--private=false", "openai", "default")
+		p.reenterCredential(t, tn.adminFile, "openai", fixtures.CanaryCredential)
 		p.waitStatus(t, tn.key, 200)
 		var connects []string
 		for _, r := range requests() {
@@ -505,11 +511,13 @@ func TestUpstreamCAAndProxy(t *testing.T) {
 		endpoint, direct := listen()
 		value := "http://" + l.Addr().String()
 		p := startBinary(t, opts{level: "info", up: up, env: []string{"HTTPS_PROXY=" + value, "HTTP_PROXY=" + value}})
-		key := p.inferenceKey(t)
+		tn := p.newCaller(t, "unproxied")
+		key := tn.key
 		if status, text := p.chatCall(t, key, fakeprovider.ModelBasic, false); status != 200 {
 			t.Fatalf("a call with HTTPS_PROXY in the environment: %d\n%s", status, text)
 		}
 		p.mustCLI(t, p.bootstrap(t), "endpoint", "update", "--base-url", "http://"+endpoint.Addr().String(), "--private", "openai", "default")
+		p.reenterCredential(t, tn.adminFile, "openai", fixtures.CanaryCredential)
 		testutil.Eventually(t, 15*time.Second, "the call to go to the endpoint", func() bool {
 			status, _ := p.chatCall(t, key, fakeprovider.ModelBasic, false)
 			return status == 502

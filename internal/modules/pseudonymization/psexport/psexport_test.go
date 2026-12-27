@@ -446,6 +446,33 @@ func TestOneTenantDoesNotTakeTheExport(t *testing.T) {
 	}
 }
 
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestOneSendHasTenSeconds: the time that one export may take when none is set, which is how the product runs.
+func TestOneSendHasTenSeconds(t *testing.T) {
+	left := make(chan time.Duration, 1)
+	r := newRig(t, roundTrip(func(req *http.Request) (*http.Response, error) {
+		deadline, ok := req.Context().Deadline()
+		if !ok {
+			deadline = time.Now().Add(time.Hour)
+		}
+		left <- time.Until(deadline)
+		return nil, errors.New("not sent")
+	}), func(o *psexport.Options) { o.Timeout = 0 })
+	r.settings.set(one, setting{true, "https://collector.example.com", nil})
+	r.Export(call(one, "a"))
+	select {
+	case d := <-left:
+		if d <= 8*time.Second || d > 10*time.Second {
+			t.Error("a send has", d)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("never sent")
+	}
+}
+
 // TestTenantsInTurn: the one with most to send does not go first again while another waits.
 func TestTenantsInTurn(t *testing.T) {
 	d := newDestination(t)

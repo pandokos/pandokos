@@ -58,7 +58,7 @@ func TestDatabaseDownAcrossTenants(t *testing.T) {
 	}
 	ids := map[string]bool{}
 	for i := range records {
-		if !w.Admit() {
+		if w.Admit(tids[i%tenants]) != nil {
 			t.Fatal("Admit refused")
 		}
 		rec := testutil.ValidRecord(tids[i%tenants])

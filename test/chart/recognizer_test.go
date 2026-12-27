@@ -125,6 +125,16 @@ func TestRecognizerSidecar(t *testing.T) {
 				if got := addressOf(t, objs, main); got != "http://127.0.0.1:8090" {
 					t.Errorf("the address: %q", got)
 				}
+				// The API has no authentication over http: the sidecar listens to its own pod only.
+				var listens []string
+				for _, e := range list(side, "env") {
+					if str(e, "name") == "RECOGNIZER_ADDRESS" {
+						listens = append(listens, str(e, "value"))
+					}
+				}
+				if !slices.Equal(listens, []string{"127.0.0.1:8090"}) {
+					t.Errorf("the sidecar listens on %v, want 127.0.0.1:8090", listens)
+				}
 			}
 			err := RenderErr(t, f, "recognizer.enabled=true", "config.pseudonymization.recognizer.address=http://elsewhere:8090")
 			if !strings.Contains(err.Error(), "config.pseudonymization.recognizer.address is set by the chart") {

@@ -133,6 +133,18 @@ func TestOrganizationReadsNoDetail(t *testing.T) {
 			}
 		}
 	}
+	// The routes of the usage records that exist: the tenant's owner reads them, so a refusal of the others is not the
+	// answer of an address that does not exist.
+	owner := w.api.Owner(t, w.a)
+	for _, p := range []string{"/usage-records", "/usage-report" + reportQuery, "/usage-records/export?from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00Z"} {
+		path := "/v1/tenants/" + w.a + p
+		status(t, "the owner at "+path, owner.Do(t, http.MethodGet, path, nil, nil), http.StatusOK)
+		for _, c := range []*apitest.Caller{w.org.Admin, billing} {
+			if r := c.Do(t, http.MethodGet, path, nil, nil); r.Status != http.StatusForbidden && r.Status != http.StatusNotFound {
+				t.Errorf("%s at %s: %d, want 403 or 404", c.Name, path, r.Status)
+			}
+		}
+	}
 	rep := w.org.Do(t, http.MethodGet, "/usage-report"+reportQuery, nil, nil)
 	for _, member := range []string{"principal", "key_id", "metadata", "request_id", "limit_event", "price"} {
 		if strings.Contains(string(rep.Body), `"`+member+`"`) {
@@ -293,8 +305,18 @@ func TestOrganizationWebhookCanary(t *testing.T) {
 			}
 		}
 	}
-	if snap := w.api.Snapshot(t); strings.Contains(snap, secret) || strings.Contains(snap, next) {
+	snap := w.api.Snapshot(t)
+	if strings.Contains(snap, secret) || strings.Contains(snap, next) {
 		t.Error("a secret is in clear in the database")
+	}
+	for _, sec := range []string{secret, next} { // a column of bytes prints as hex: the text search does not see it
+		forms := [][]byte{[]byte(sec), []byte(strings.TrimPrefix(sec, "whsec_"))}
+		if raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(sec, "whsec_")); err == nil {
+			forms = append(forms, raw)
+		}
+		if apitest.StoredInClear(snap, forms...) {
+			t.Error("a secret is in clear in the database")
+		}
 	}
 }
 

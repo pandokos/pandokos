@@ -28,6 +28,20 @@ ON CONFLICT (key) DO UPDATE SET
                              THEN now() + sqlc.arg(lock_duration)::interval ELSE t.locked_until END
 RETURNING failures, (locked_until IS NOT NULL AND locked_until = now() + sqlc.arg(lock_duration)::interval) AS locked_now;
 
+-- name: CountSignInStart :execrows
+-- One start of a browser sign-in for one source; the window restarts when it has passed. No row when the source has
+-- reached its share, and then nothing is counted.
+INSERT INTO pandokos.signin_throttle AS t (key, kind, failures, window_started_at, last_failure_at)
+VALUES (sqlc.arg(key), 'source', 1, now(), now())
+ON CONFLICT (key) DO UPDATE SET
+    failures          = CASE WHEN t.window_started_at <= now() - sqlc.arg(start_window)::interval THEN 1 ELSE t.failures + 1 END,
+    window_started_at = CASE WHEN t.window_started_at <= now() - sqlc.arg(start_window)::interval THEN now() ELSE t.window_started_at END,
+    last_failure_at   = now()
+  WHERE t.failures < sqlc.arg(share)::integer OR t.window_started_at <= now() - sqlc.arg(start_window)::interval;
+
+-- name: ReturnSignInStart :exec
+UPDATE pandokos.signin_throttle SET failures = failures - 1 WHERE key = sqlc.arg(key)::bytea AND failures > 0;
+
 -- name: PurgeThrottle :execrows
 DELETE FROM pandokos.signin_throttle
  WHERE last_failure_at <= now() - sqlc.arg(keep)::interval AND (locked_until IS NULL OR locked_until <= now());

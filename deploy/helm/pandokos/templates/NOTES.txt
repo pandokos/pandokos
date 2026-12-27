@@ -11,3 +11,11 @@ First installation: create the owner of the administration API and print its key
   kubectl --namespace {{ .Release.Namespace }} exec deploy/{{ if eq .Values.topology "single" }}{{ include "pandokos.fullname" . }}{{ else }}{{ include "pandokos.componentName" (dict "root" . "component" "admin") }}{{ end }} -- /pandokos init
 
 A change of a Secret does not roll the pods: kubectl --namespace {{ .Release.Namespace }} rollout restart deployment -l app.kubernetes.io/instance={{ .Release.Name }}
+{{- $proxies := false }}
+{{- with .Values.config.listeners }}{{ with .admin }}{{ with .trusted_proxies }}{{ $proxies = true }}{{ end }}{{ end }}{{ end }}
+{{- if and .Values.ingress.admin.enabled (not $proxies) }}
+
+WARNING: the administration API has an Ingress and config.listeners.admin.trusted_proxies is not set. Set it to the network
+that the controller's pods connect from. Without it every browser has the controller's address, and the failed sign-ins of
+one count against all: docs/operations/kubernetes.md, section 7.
+{{- end }}

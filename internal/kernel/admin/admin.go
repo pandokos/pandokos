@@ -4,6 +4,7 @@ package admin
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/x509"
 	"errors"
@@ -107,7 +108,7 @@ type AuthOptions struct {
 type server struct {
 	*Base
 	auth    *authn.Authenticator
-	limiter *failureLimiter
+	limiter failureLimits
 	sealer  *vault.Sealer
 	keys    *vault.Keyring
 	// The services and settings of sprint 4.2; each may be nil or zero when the listener has no
@@ -210,7 +211,7 @@ func New(o Options) (*Handler, error) {
 	if s.deletionGrace = defaultDeletionGrace; o.TenantDeletionGrace != nil {
 		s.deletionGrace = *o.TenantDeletionGrace
 	}
-	s.limiter = newFailureLimiter(s.now)
+	s.limiter = failureLimits{nobody: audit.NewFailureLimiter(s.now), named: audit.NewFailureLimiter(s.now)}
 	routes := []adminapi.Routes{adminapi.KernelRoutes(s)}
 	for _, p := range o.Parts {
 		routes = append(routes, p.Routes)
@@ -634,7 +635,7 @@ func (s *server) organizationOwns(ctx context.Context, id organization.ID, tid t
 func (s *server) authFailed(ctx context.Context, st *reqState, f *authn.Failure) {
 	d := f.Detail()
 	audited := false
-	if s.limiter.allow() {
+	if s.limiter.allow(f.Whose()) {
 		audited = s.recordFailure(ctx, st, f) == nil
 		if !audited {
 			s.log.Debug("authentication failure not recorded", "request_id", st.id)
@@ -643,6 +644,32 @@ func (s *server) authFailed(ctx context.Context, st *reqState, f *authn.Failure)
 	// The line says why, never who: the key and the tenant go to the audit log only (ADR 0055).
 	attrs := []any{"listener", "admin", "request_id", st.id, "reason", d.Reason, "audited", audited}
 	s.log.Warn("authentication failed", attrs...)
+}
+
+// failureLimits bound the rows of refused credentials and sign-ins: one limit for those that name nobody, which cost whoever
+// sends them nothing, and one for those that name an existing key or account, with a share for each tenant, organization
+// and account or key of the platform.
+type failureLimits struct{ nobody, named *audit.FailureLimiter }
+
+func (l failureLimits) allow(whose string) bool {
+	if whose == "" {
+		return l.nobody.Allow("")
+	}
+	return l.named.Allow(whose)
+}
+
+// personOf is whom a refused sign-in is about, for its share: the organization or the tenant of the person, or a person
+// of the platform by the user or the verified subject; empty when no person is known.
+func personOf(org organization.ID, tid tenant.ID, userID, subject string) string {
+	switch {
+	case userID == "" && subject == "":
+		return ""
+	case !org.IsZero():
+		return org.String()
+	case !tid.IsZero():
+		return tid.String()
+	}
+	return cmp.Or(userID, subject)
 }
 
 // errNoAuditLog says that a failure names no log to be written to.

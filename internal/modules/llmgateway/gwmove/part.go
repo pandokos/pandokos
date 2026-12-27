@@ -31,7 +31,8 @@ var credentialDomain = func() vault.Domain {
 // the import check them against the catalogue, so that a migration that changes the table cannot slip past
 // the offline step.
 var columnsCredential = []string{"tenant_id", "id", "provider", "label", "description", "state", "is_default", "key_version", "secret",
-	"fingerprint", "hint", "expires_at", "validated_at", "rotated_at", "state_changed_at", "state_changed_by", "state_reason", "created_at", "updated_at"}
+	"fingerprint", "hint", "expires_at", "validated_at", "rotated_at", "state_changed_at", "state_changed_by", "state_reason", "created_at", "updated_at",
+	"base_url", "private"}
 
 const (
 	// The first and the last month of the tenant's usage.

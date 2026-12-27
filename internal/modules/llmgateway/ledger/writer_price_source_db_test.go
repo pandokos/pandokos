@@ -44,7 +44,7 @@ func TestWriterPriceSource(t *testing.T) {
 		done := make(chan struct{})
 		go func() { w.Run(context.Background()); close(done) }()
 		for _, r := range recs {
-			if !w.Admit() {
+			if w.Admit(r.TenantID) != nil {
 				t.Fatal("Admit refused")
 			}
 			w.Record(r)

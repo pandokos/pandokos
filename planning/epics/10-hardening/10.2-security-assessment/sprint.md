@@ -3,7 +3,7 @@ id: SPRINT-10.2
 title: Security assessment
 epic: EPIC-10
 release: v1.0
-status: in-progress
+status: done
 design: proposed 2026-12-26
 ---
 
@@ -12,7 +12,7 @@ design: proposed 2026-12-26
 - Epic: [10 — Hardening](../epic.md), sprint 10.2 (the fourth of the five, after 10.4, 10.1 and 10.5). Decisions of the
   epic: [decisions.md](../decisions.md).
 - Implementation plan: [plan.md](plan.md). "§n" refers to this document.
-- Base: the branch `sprint/hardening-s2`, the tree of the finished sprints 10.4, 10.1 and 10.5, read at `6693eac` on
+- Base: the branch `sprint/hardening-s2`, the tree of the finished sprints 10.4, 10.1 and 10.5, read on
   2026-12-26. The assessed commit is fixed by part P of the plan. Counts of §4.2 were made on that commit with the
   commands of part P; a file can have moved, the names are what counts.
 - Risk class: **high**. The sprint looks for weaknesses in a product that people run (v0.7.0), in a public repository,
@@ -234,6 +234,10 @@ A correction starts from its proof: the proof becomes the test, is seen to fail,
 reader of the finding runs the original proof again on the corrected tree. Then the assessor of the area looks once
 for the same mistake elsewhere ("one more path"); what it finds is a new finding.
 
+*Amended on 2026-12-26, decision of the maintainer:* some limits above low are accepted, as an explicit exception to
+the table. The record writes such a finding as `accepted`, with "accepted by the maintainer on" and the date in
+"Accepted by". `deferred` stays for low only.
+
 ## 6. Public and private
 
 The repository is public and v0.7.0 is in use. A weakness of a released version that is described before a corrected
@@ -264,6 +268,9 @@ Until its advisory is published, nothing in the repository describes it:
 After the advisory is published, the first commit fills in the withheld rows (decision, test, description), and the
 record says in its header that this was done and when.
 
+*Amended on 2026-12-26, decision of the maintainer:* the two high findings that are withheld are corrected on the normal branch,
+in neutral words, and their advisories are published with 1.0. The rest of this section holds for them.
+
 ### 6.3 Why two tracks (D-9)
 
 A commit is public even when its words are neutral: the diff shows what changed. For a medium or low finding the
@@ -293,7 +300,8 @@ closes in January the file is `threat-model-review-2027-01.md`.
 
 ### 7.2 Its form
 
-Header: `Date`, `Reviewed commit` (the assessed commit), `Closing commit` (the last public commit of the corrections),
+Header: `Date`, `Reviewed commit` (the assessed commit), `Closing commit` (the last public commit of the corrections;
+*amended on 2026-12-27:* or, in these words, "the commit that merges sprint 10.2 into `main`", whose hash the record cannot hold),
 `Reviewed by`, `Risk`, and a new line `Withheld`.
 
 Sections, in this order:
@@ -312,13 +320,26 @@ Sections, in this order:
    second reader.
 4. **What was attacked.** One table for each area: each question of §4.2 and the ones the assessor added, with
    `held` (how it was tried), `broken` (the finding) or `not tried` (why). This is the part a reader can check.
+   *Amended on 2026-12-26, decision of the maintainer:* a question whose only honest answer is a withheld finding has
+   no row. The section says once, for all areas together and naming none, "Questions left out until the advisories: N".
+   The line is there exactly when a finding is withheld. The rows come back when the advisories are out.
+   *Amended on 2026-12-27:* while a finding is withheld there is no table by area. The section has the totals over all the
+   areas (held, broken by a described finding, not tried, left out), the areas that were assessed with no figures for each,
+   and the reason: the questions of §4.2 are public, and a row that is missing would tell where to look. The tables are
+   required again when no finding is withheld.
 5. **Findings.** `| Finding | Decision | Severity | Released | Shown by | Deferred to | Accepted by | What was found |`,
    numbered from F-57 with no hole, withheld rows included. Decisions: the six of the earlier records and `withheld`.
+   *Amended on 2026-12-27:* the described findings come first and the withheld ones after them, each by severity; the
+   withheld ones of one severity are in a random order, so a number says nothing of the area or the time.
    Then one line for each refuted claim and each stated limit that names no weakness of a released version.
+   *Amended on 2026-12-26, decision of the maintainer:* a finding above low is `accepted` only with "accepted by the
+   maintainer on" and the date in "Accepted by" (§5.4).
 6. **Status of every identifier.** One row for each of the 173 identifiers and each new row, with how the proof was
    checked: `run without the control`, `read`, `not runnable here` (§7.3).
 7. **Residual exposures.** Every exposure the earlier records accepted, restated, each with what the challenge found:
    as stated, narrower, or wider (then a finding).
+   *Amended on 2026-12-27:* while a finding is withheld every exposure has the same word, and the limits of 10.5 have no
+   table: their number, and one sentence for all. What was found for each comes with the advisories.
 8. **Privacy decisions** (§9). **Fuzzing** (§8). **Supply chain.** **Restore drill in force.** **Results of the
    checks**, with the machine.
 9. **Not assessed.** The list of §2, what a run could not start in the sandbox, every "not tried", every row whose
@@ -516,10 +537,10 @@ known; for a withheld finding the pairing of finding and test is in the private 
 | T-2603 | `call.FuzzSchemeMembers` (could) |
 | T-R250 | the newest record has a section "Limitation" before its outcome, with the fixed phrase; `Reviewed by` holds it too |
 | T-R251 | (−) a row with the decision `withheld` has a severity and nothing in "Shown by" and "What was found"; the header line `Withheld` counts the rows and names what ends the wait |
-| T-R252 | every finding has a severity of the closed set; (−) no critical, high or medium finding is `accepted` or `deferred` |
+| T-R252 | every finding has a severity of the closed set; (−) no critical, high or medium finding is `deferred`, or `accepted` without "accepted by the maintainer on" and a date |
 | T-R253 | the status table has the column of how the proof was checked, from its closed set |
 | T-R254 | README, the requirements, the security model and the draft of the release page hold the fixed phrase and a link to the record's limitation |
-| T-R255 | the record has a section "Not assessed" (the existing check of "Not reviewed" accepts either name) and a section "What was attacked" with one table for each of the sixteen areas |
+| T-R255 | the record has a section "Not assessed" (the existing check of "Not reviewed" accepts either name) and a section "What was attacked": with one table for each of the sixteen areas when no finding is withheld; (−) with no such table, and with the totals, while one is (amended on 2026-12-27) |
 | existing | `TestThreatModelTraceability`, `TestThreatModelReview` (with the new reviewed commit), `TestNetworkParsersAreFuzzed`, the test of the release pages: unchanged in what they ask |
 
 **Changed tests.** `test/repo/threatmodel_test.go`: the reviewed commit, the decision set, the sections. Every other
@@ -583,4 +604,103 @@ test that a correction changes is listed in §18 with its old and new expectatio
 
 ## 18. As built
 
-Written by the verification part of the plan.
+Written on 2026-12-27. The result is the [record](../../../../docs/architecture/threat-model-review-2026-12e.md); this section says
+what was done against the design. The assessed commit is `d845e53`.
+
+While findings are withheld, §18.1, §18.3 and §18.4 are not complete: what would point to a correction of a withheld finding is left
+out. It comes with the advisories.
+
+### 18.1 What was built
+
+- **The assessment.** Fifteen of the sixteen areas, each blind, with a second reader for the claims. 71 findings, F-57 to F-127: 3 high,
+  21 medium, 47 low, none critical. 15 are described in the record and 56 are withheld.
+- **The threat model.** Seven new rows, TM-152 to TM-158, and a status for each of the 180 identifiers. For 176 a control was removed and
+  a test failed; 3 were read, and 1 could not be run here. The rows that D-12 calls a must were all run.
+- **Three fuzz targets**: `detect.FuzzFind`, `psgateway.FuzzRestoreInPieces` and `psgateway.FuzzCutAndJoin`. `make fuzz` has 58 targets, were 55.
+- **The form of the record**, held by `repo.TestAssessmentRecord` and `repo.TestAssessmentLinks` (T-R250 to T-R255).
+- **The documents** of §7.5, §9 and §10. No living document promises an independent assessment.
+- **The corrections.** Those of the described findings are in the record, each with its test. What an operator notices is on the release page.
+
+### 18.2 What moved
+
+| What | Where |
+|---|---|
+| Area A1, identity and sessions | after 1.0, by a person first ([decisions.md](../decisions.md)) |
+| An independent assessment (O-6) | after 1.0; it stays wanted, with no date |
+| F-69, the tag `X.Y` moved by a second run of an older release | the correction after 1.0; in 10.3 the maintainer decides whether the limit is accepted |
+| `call.FuzzSchemeMembers` (could) | not written, not planned |
+| The withheld rows, the tables by area and the table of the limits of 10.5 | the first commit after the advisories |
+| The record of the range after the closing commit (O-9) | 10.3 |
+
+### 18.3 Changed tests of earlier sprints
+
+| Test | What changed |
+|---|---|
+| `test/repo/threatmodel_test.go` | the newest record and its reviewed commit; the decision `withheld`; the sections of §7.2 |
+| `repo` and `openai`, the tests of a request that names another model | they walk the one list of the places where a tool can stand (F-62) |
+| `test/repo/move_test.go` | `.gitleaks.toml` is among the files that may name an old path, because the scan reads the history (F-63) |
+| `chart.TestNetworkPolicies` | every private range is looked for by name, `100.64.0.0/10` included; the number of ranges was counted (F-71) |
+| `test/chart/autoscaling134_test.go` | the line of that range is taken out before the comparison with the chart of before, and must be there (F-71) |
+| The tests that F-70 names in the record | they notice a control that is removed; twenty-two gaps |
+
+**This list is not complete until the advisories.** The other tests that changed, most of them because a behaviour, a
+signature or a count changed, are not named here.
+
+### 18.4 Deviations
+
+- **A1 was not assessed.** Two attempts were made. A safety filter of the tool stopped each one after the reading, before any
+  experiment. No result is claimed.
+- **Three findings above low are accepted and not corrected**, F-57, F-59 and F-60, by the maintainer on 2026-12-26 (§5.4, amended).
+- **D-9 was not followed**: there are no private patches (§6.2, amended). So nothing was run "on the tree with the private patches".
+- **The record has totals and no tables by area** until the advisories (§7.2, amended).
+- **A16 was done twice**: the first report claimed runs that had not been made and was rejected. In A4, A7 and A9 a second
+  reviewer finished what the first left open.
+- **Four corrections were not read again by a separate reader**, as far as the notes show. The review of all the corrections
+  together came after them.
+- **The identifiers T-2600 to T-2602 are in no comment of the code.** The targets have the names of §8.
+- **The plan wants the verification and this section from somebody who wrote none of the parts.** The verification was made by who
+  merged the parts, and this section was written by who wrote the record. The review was made by a separate reader.
+- **Two steps of part V were made after the others**, by a reader that wrote none of the parts. Ten answers "held", drawn at
+  random, were tried again: all ten hold. Each correction with a product part was taken away, or the log of an earlier run without
+  it was read, and its test failed; for some the test only reads a document or a template. One test did not notice four of its
+  places (F-62): it walked the product's own list. The list is now written in the test, and each of the four, taken away, makes
+  it fail.
+
+### 18.5 The review
+
+Five rounds, by a reader that wrote none of the corrections. The first found two defects in the corrections; both are corrected. The
+others found only words, in the record and in the documents.
+
+### 18.6 What was run, and what was not
+
+On the whole tree, `main` included, on a machine of 4 CPUs that other work shared:
+
+- the full suite with the databases and the pooler: one failure, a test that holds a list of migrations and had not been
+  brought up to date. It is corrected and passes. `limits` was run by itself and passes;
+- build, vet, format, `tidy`, `generate-check`, `test/repo`, the suite of the official Go SDKs and `govulncheck`: ok;
+- the pinned linter, golangci-lint v2.5.0: 0 issues;
+- the race detector on `ledger`, `gateway`, `store`, `admin`, `move`, the broker, `audit`, `egress` and `authn`: no race and no failure;
+- every one of the 58 fuzz targets for 30 seconds: no failure.
+
+Not run here: the containers, a cluster, Compose, and the workflows. The CI of the pull request runs them, and it has not run on this
+commit. What the assessors themselves did not run is in "Not assessed" of the record.
+
+### 18.7 The definition of done
+
+| §15 | Result |
+|---|---|
+| Every area has its coverage table; every question has an answer | **Not met for A1.** Met for the other fifteen; the tables are private until the advisories |
+| Every finding has a proof, a verdict and a severity | Met, but that some limits and gaps of words or of tests were shown by reading |
+| No critical, high or medium finding is open | **Met only with the exception of §5.4**: F-57, F-59 and F-60 are accepted and not corrected |
+| Every low finding is corrected or accepted with a date | **Not met.** F-69 is left until after 1.0, and the maintainer was asked and has not answered yet. Most of the withheld ones are corrected; which ones stay as limits comes with the advisories |
+| Every correction has a test that failed before it | **Not met as written.** Some corrections change only words, and not all of these have a test. See the last point of §18.4 |
+| No existing test was weakened | Met as far as the review saw. Expectations changed where the behaviour did |
+| The record in its form; a status for each identifier; the must rows of D-12 run | Met |
+| No living document promises an independent assessment; the limitation is in the four places | Met, held by a test |
+| Nothing public describes a withheld finding | Read in each round of the review; what it found was corrected |
+| The private directory holds everything and was handed to the maintainer | **Not finished** when this was written: every withheld finding above low has the draft of its advisory, and the last hand-over comes after the merge |
+| No file names a product or a model of an assessor | Met |
+| The checks pass; the CI of the pull request is green | §18.6; **the CI has not run yet** |
+
+Of the open points, two wait for the maintainer in 10.3: the three privacy limits (O-5), on which the maintainer was asked and has not answered yet, and the words
+"not for production" of the README (O-4).

@@ -48,6 +48,13 @@ where it is not marked. A call
 with no marked part, no header, or a marker without its other one is refused (422)
 ([details](protected-calls.md#8-protecting-only-what-you-mark)).
 
+A marker in readable reasoning, in the name of a participant or in a metadata header refuses the call too, because nothing is
+replaced there. In the description of a tool and in identifiers it has no effect.
+
+Inside the JSON of a tool, write `<` and `>` as they are and not as `\u003c` and `\u003e`: a call with a marker of your
+code written with escapes there is refused (422). In Go, use an encoder with `SetEscapeHTML(false)` for that JSON and for the
+body; Python's `json.dumps` and JavaScript's `JSON.stringify` need nothing.
+
 ## 4. Read what was not restored
 
 The answer comes back with the values. A token that the model changed or invented is left as it is, and reported:
@@ -83,5 +90,8 @@ end in `503`; the retry goes on from where it was, so raise `max_retries` of the
 - The definitions of tools, `mcp_servers`, the keys of `metadata`, identifiers and names of tools and functions go to
   the provider as written ([what leaves in clear](pseudonymization.md#16-what-the-provider-sees)).
 - A participant's `name` that holds something Pandokos finds refuses the call: put no person's name there.
+- A whole number that holds something Pandokos finds, in a member that it does not know (`chat_template_kwargs`, one of
+  your own), refuses the call: write such a value as a string, which gets a token. The parameters of the provider that
+  are numbers, such as `seed`, are not searched ([numbers](protected-calls.md#numbers)).
 - Images, audio, files and conversations kept at the provider are refused, unless the policy allows the unreadable
   ([what does not work](protected-calls.md#7-what-does-not-work)).

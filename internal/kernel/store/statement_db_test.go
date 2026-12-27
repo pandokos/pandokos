@@ -962,3 +962,52 @@ func TestStatementRowNotScanned(t *testing.T) {
 		}
 	})
 }
+
+// TestStatementLockWait: a statement with a bound on its wait for a lock gives up with 55P03 and writes nothing, and the
+// bound does not stay on the connection.
+func TestStatementLockWait(t *testing.T) {
+	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
+		id := d.SeedTenant(t, "lock-wait")
+		db := d.OpenSized(t, store.RoleAdmin, 1)
+		show := func(c context.Context, q store.Statement) (v string, err error) {
+			err = q.QueryRow(c, "SELECT pg_catalog.current_setting('lock_timeout')").Scan(&v)
+			return v, err
+		}
+		insert := func(name string) func(context.Context, store.Statement) error {
+			return func(c context.Context, q store.Statement) error {
+				_, err := q.Exec(c, "INSERT INTO pandokos.service_account (tenant_id, name) VALUES ($1::uuid, $2)", id.String(), name)
+				return err
+			}
+		}
+		for wait, want := range map[time.Duration]string{0: "1ms", time.Microsecond: "1ms", 250 * time.Millisecond: "250ms"} {
+			var got string
+			if err := db.TenantStatementLockWait(ctx(t), id, wait, func(c context.Context, q store.Statement) (err error) {
+				got, err = show(c, q)
+				return err
+			}); err != nil || got != want {
+				t.Errorf("a wait of %s: the setting is %q (%v), want %q", wait, got, err, want)
+			}
+		}
+		hold, err := d.Super(t).Begin(ctx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = hold.Rollback(context.WithoutCancel(t.Context())) }()
+		if _, err := hold.Exec(ctx(t), "SELECT 1 FROM pandokos.tenant WHERE id = $1::uuid FOR UPDATE", id.String()); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.TenantStatementLockWait(ctx(t), id, 50*time.Millisecond, insert("bounded")); sqlstate(err) != "55P03" || store.IsUnavailable(err) {
+			t.Errorf("behind a lock: %v, want SQLSTATE 55P03", err)
+		}
+		if err := hold.Rollback(ctx(t)); err != nil {
+			t.Fatal(err)
+		}
+		var after string
+		var rows int
+		if err := db.TenantStatement(ctx(t), id, func(c context.Context, q store.Statement) (err error) {
+			return q.QueryRow(c, "SELECT pg_catalog.current_setting('lock_timeout'), (SELECT count(*) FROM pandokos.service_account WHERE name = 'bounded')").Scan(&after, &rows)
+		}); err != nil || after != "0" || rows != 0 {
+			t.Errorf("the next statement: lock_timeout %q, %d rows (%v), want 0 and none", after, rows, err)
+		}
+	})
+}

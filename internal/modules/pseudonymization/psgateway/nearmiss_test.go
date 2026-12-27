@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
@@ -113,5 +115,32 @@ func TestUnknownTokensRememberedHaveABound(t *testing.T) {
 	s.NewText(false).Whole(text.String())
 	if r := s.Report(); r.Unknown != maxTold+100 || len(s.seen) != maxTold {
 		t.Errorf("%d unknown, %d remembered", r.Unknown, len(s.seen))
+	}
+}
+
+// The tokens restored that are told apart have a bound. Past it each is counted when it is written, and only the words
+// of it are kept for the audit, which are those the call issued.
+func TestRestoredTokensRememberedHaveABound(t *testing.T) {
+	const bound, more = 10_000, 3_000
+	s := newSession(map[scope.Ref]scope.Shown{{Kind: canon.Name, Number: 1}: {Text: "Mario"}, {Kind: canon.Name, Number: 2}: {Text: "Rossi"}})
+	write := func(from, to int) {
+		var text strings.Builder
+		for i := from; i <= to; i++ {
+			text.WriteString("<PERSON_" + strconv.Itoa(i) + ":NAME_1 SURNAME_2> ")
+		}
+		s.NewText(false).Whole(text.String())
+	}
+	write(1, bound)
+	write(1, bound)
+	if r := s.Report(); r.Restored != bound || len(s.written) != bound {
+		t.Fatalf("%d restored, %d for the audit", r.Restored, len(s.written))
+	}
+	write(bound+1, bound+more)
+	write(bound+1, bound+more)
+	if r := s.Report(); r.Restored != bound+2*more || len(s.seen) != bound+2 || len(s.written) != bound+2 {
+		t.Errorf("%d restored, %d remembered, %d for the audit", r.Restored, len(s.seen), len(s.written))
+	}
+	if words := s.written[min(bound, len(s.written)-1):]; !slices.Equal(words, []string{"<NAME_1>", "<SURNAME_2>"}) {
+		t.Errorf("past the bound the audit is given %q...", words[:min(3, len(words))])
 	}
 }

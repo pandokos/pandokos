@@ -16,6 +16,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/lookup"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -92,6 +93,8 @@ type entry struct {
 	all      bool
 	accounts map[string]struct{}
 	expires  time.Time
+	// application is the organization whose application the connection names; "" for one that names none.
+	application string
 }
 
 func (e entry) admits(account string) bool {
@@ -182,7 +185,7 @@ func (r *Resolver) Resolve(ctx context.Context, p authz.Principal, requestID, na
 	case err != nil:
 		return Resolved{}, fmt.Errorf("%w: %w", vault.ErrUnavailable, err)
 	}
-	e = entry{all: row.UseAll, accounts: make(map[string]struct{}, len(accounts)), expires: start.Add(r.ttl)}
+	e = entry{all: row.UseAll, accounts: make(map[string]struct{}, len(accounts)), expires: start.Add(r.ttl), application: row.ApplicationOrganizationID}
 	for _, a := range accounts {
 		e.accounts[a] = struct{}{}
 	}
@@ -283,7 +286,8 @@ func (r *Resolver) keep(tid tenant.ID, name string, e entry, epoch uint64) {
 }
 
 // Invalidate applies a notification payload of the channel pandokos_cache: the payloads of other caches are
-// ignored, "vault:" and "tenant:" drop what is kept of the tenant, anything else drops everything.
+// ignored, "vault:" and "tenant:" drop what is kept of the tenant, "organization:" the connections of that
+// organization's applications, anything else everything.
 func (r *Resolver) Invalidate(payload string) {
 	switch {
 	case payload == "platform", payload == "issuers", strings.HasPrefix(payload, "probe:"), payload == "catalog",
@@ -300,8 +304,31 @@ func (r *Resolver) Invalidate(payload string) {
 			delete(r.tenants, tid)
 			return
 		}
+	case strings.HasPrefix(payload, "organization:"):
+		if org, err := organization.ParseID(strings.TrimPrefix(payload, "organization:")); err == nil {
+			r.dropApplications(org.String())
+			return
+		}
 	}
 	r.Flush()
+}
+
+// dropApplications drops what is kept of the connections that name an application of the organization.
+func (r *Resolver) dropApplications(org string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.epoch++
+	for tid, entries := range r.tenants {
+		for name, e := range entries {
+			if e.application == org {
+				delete(entries, name)
+				r.n--
+			}
+		}
+		if len(entries) == 0 {
+			delete(r.tenants, tid)
+		}
+	}
 }
 
 // Flush empties the cache; the listener calls it each time it connects, because notifications may have been missed.

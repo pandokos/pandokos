@@ -93,6 +93,7 @@ elsewhere).
 5. **Re-wrap** with both configurations (step 2 of section 4), on a host that holds both key-encryption keys and no
    database connection, giving it the digest of the export. Write down the digest it prints: it is a new one.
 6. **Import** at the destination (step 3 of section 4), giving it the digest of the re-wrap. The organization and its tenants arrive suspended.
+   Write down the digest of the receipt it prints (`receipt …`), apart from the bundle: the release asks for it.
 7. **Verify** (step 4 of section 4), at the destination, as often as you like.
 8. **Edge**: point the hosts of the organization's tenants at the destination (the [bridge](cells.md#5-the-bridge):
    the map of the edge, or DNS).
@@ -100,7 +101,8 @@ elsewhere).
 10. **Check**: one request through the edge with one key of each tenant, the administration API for the
     organization, the usage report for a period that spans the move, `audit verify` for the organization and each
     tenant.
-11. **Release** at the source (step 5 of section 4), once the destination serves the organization and you are sure.
+11. **Release** at the source (step 5 of section 4), giving it the digest of the receipt, once the destination serves the
+    organization and you are sure.
 12. **Destroy the bundle** (it holds the organization's data and its wrapped keys) and **drop the transfer user** on
     both databases.
 
@@ -157,7 +159,8 @@ elsewhere).
    a user of the tenant or of the organization (a bundle that breaks either is refused with exit 3), and the cell's rows are exported again and compared with the manifest: **a
    difference rolls the whole transaction back**. With the triggers on again, `organization.move_in` and one
    `tenant.move_in` per tenant continue the moved audit chains, and `organization.move_in` is written in the
-   platform's log as well; `receipt.json` is written in the bundle. The organization and its tenants are still
+   platform's log as well; `receipt.json` is written in the bundle, and the command prints its digest (`receipt …`, or `receipt_sha256`
+   with `-o json`): the release asks for it. The organization and its tenants are still
    suspended: resume them when you have checked them. There is no import without the secrets: a destination that
    cannot open the organization's keys cannot hold the organization.
 4. **Verify**, at either cell, as often as wanted:
@@ -172,17 +175,31 @@ elsewhere).
    If an import committed and the write of `receipt.json` failed (the command exits 1 and says so), run `verify` at
    the destination with the same bundle, before the organization is resumed: when the bundle has no receipt, the
    platform's log holds the `organization.move_in` row of this manifest, the organization's log its own row and the
-   comparison passes, `verify` writes the receipt again (marked `"recreated": true`), and `release` works.
+   comparison passes, `verify` writes the receipt again (marked `"recreated": true`) and prints its digest, which is the one for `release`.
+
+   The same way gives the digest when the output of the import was lost: move `receipt.json` out of the bundle, then run
+   `verify` at the destination before the organization is resumed. Do not compute the digest from the bundle.
 5. **Release**, at the source, once the destination serves the organization:
 
    ```
    pandokos organization-move release --config source.yaml --user transfer --password-file ./pw \
-       --bundle ./bundle --confirm acme [--discard-platform-events] [--destroy-transit-key]
+       --bundle ./bundle --receipt-sha256 <the digest that import printed> --confirm acme \
+       [--discard-platform-events] [--destroy-transit-key]
    ```
 
-   Release is the only command that deletes, and it is guarded exactly: the bundle has the receipt of the import and
+   A bundle with no receipt, or whose receipt has another digest, is refused (exit 3) before a configuration, a password, a
+   key or the database is read.
+
+   Release is the only command that deletes, and it is guarded exactly: the bundle has the receipt of the import, with the digest you give, and
    it names this manifest; the organization is still suspended and links the tenants of the manifest; `--confirm` is
-   the organization's name; and every record file still equals the cell's rows (the audit logs as prefixes). The
+   the organization's name; and every record file still equals the cell's rows (the audit logs as prefixes). It holds the
+   organization and its tenants from before the comparison until it ends: a process that changes them or writes in their audit logs meanwhile
+   waits, and gets an error when the release has removed them. A gateway of the source that still has usage records of these tenants, of calls that ended just
+   before, sets them aside and goes on writing those of the other organizations
+   ([usage guide](usage.md#6-the-writer)); when the release has ended it refuses them with `usage record rejected`, because the
+   tenant is no longer there, and when the release changed nothing it writes them. Stop the callers of the organization
+   first, and let the buffers drain before the export: records that are set aside keep their slots, so two tenants that are held can
+   fill the buffer of a gateway. `ledger records held` in the log of a gateway during the release says that some were left. The
    audit rows written after the manifest's heads are saved in `bundle/tail`. Then, in one transaction, the rows of
    each tenant and then the organization's are deleted table by table in the reverse of the inventories' order by
    constant statements, every table that has a `tenant_id` or an `organization_id` column is counted for the
@@ -234,7 +251,7 @@ elsewhere).
 | 0 | done |
 | 1 | failed; what was changed, if anything, is said (a transaction that rolled back changed nothing) |
 | 2 | usage: a missing or unknown flag, an organization that is not an ID, a digest that is not 64 hexadecimal digits |
-| 3 | refused, by a preflight or because the manifest does not have the digest given, with each reason on a line that starts with `refused:` |
+| 3 | refused, by a preflight or because the manifest or the receipt does not have the digest given, with each reason on a line that starts with `refused:` |
 
 `-o json` prints the report as one JSON object, with the members `organization` and `tenants` beside the command's own.
 A wrong or missing password file is exit 1. The former `tenant-move` command exits 2 and names `organization-move`.
@@ -357,6 +374,12 @@ organization like the webhook's secret: the secret is never in clear in the bund
   authenticates in the new cell), credentials, issuers, mappings, rules, roles, members, destinations and every
   ledger and audit row keep their IDs. Model and provider IDs are kept through the dependencies, so limit rules and
   period counters that name a model still mean it.
+- **Provider credentials.** A credential stays for the address it was entered for at the source. An endpoint that exists at the
+  destination is not changed by the import, so where the destination's provider has another address, or another `private`, the tenant's
+  calls to it are answered `409 no_credential` and nothing is sent until the tenant replaces the credential at the destination
+  (`pandokos credential replace`). Compare the default endpoints of the two cells before the move (`pandokos endpoint list
+  PROVIDER` at each) and tell the tenants
+  ([catalogue guide](catalogue.md#2a-changing-the-address-of-a-provider)).
 - **Counters.** Nothing of the counter store moves: the destination loads the tenant's period counters from the
   ledger it now holds, at the tenant's first request. Concurrency and rate windows start empty.
 - **Ceilings and grants.** The organization's ceilings and its grants of models move with it; the models, providers and
@@ -397,7 +420,12 @@ connection sends its credential to. `rewrap` and `import` therefore take the dig
 from the output of the command before, into your notes or the ticket of the move, and never compute it from the
 bundle (`sha256sum manifest.json`) or keep it in the same directory. The digest of the export is also in the source's
 platform audit log (`organization.export_for_move`), if the output was lost. What it does not cover: a host where the
-command itself runs under somebody else's control, and what `release` reads, which it compares with the source's own rows.
+command itself runs under somebody else's control.
+
+`release` takes the digest of the receipt in the same way, with `--receipt-sha256`. The receipt says that the import was done
+and what the destination calls the organization's key, and the source cannot check either by itself: the digest says that
+the receipt is the one the import wrote. The digest of the receipt is in no audit log. Everything else that `release` reads
+in the bundle is compared with the manifest that the receipt names and with the source's own rows.
 
 ## 9. The audit rows of both sides
 
@@ -426,9 +454,25 @@ same key service, namespace and mount under the same prefix: the destination the
   export's for `rewrap`; the re-wrap's for `import` and for another `rewrap`). If you did, the bundle was changed after that
   command: do not import it, destroy it, find out who could write the directory, and export again. The same for a file that
   "does not have the digest the manifest gives it".
-- **Before the release**, to go back: resume the organization and its tenants at the source, point the edge back, and
-  remove nothing; the destination's copy can be released the same way (a move in the other direction) or deleted with
-  the [deletion](tenant-deletion.md) procedure.
+- **"The receipt does not have the digest given"**: check that you gave the digest that the import printed, or the one of
+  the last `verify` that wrote the receipt again. If you did, the receipt was changed: do not release. Find out who could
+  write the directory, check the destination, and take the receipt again with `verify` there, before the organization is resumed.
+- **Before the release at the source, to go back**: point the edge back, then take the copy out of the destination, before the
+  organization is resumed there, by running `release` **at the destination**, with its configuration, its transfer user, the same
+  bundle and the same digest of the receipt:
+
+  ```
+  pandokos organization-move release --config destination.yaml --user transfer --password-file ./pw \
+      --bundle ./bundle --receipt-sha256 <the digest that import printed> --confirm acme
+  ```
+
+  **Never with `--destroy-transit-key` here**: the key may be the one that the source uses. Then resume the organization and its
+  tenants at the source. An import at the source is refused, because the organization is there.
+  - Do not use the [deletion](tenant-deletion.md) procedure for the copy when the two cells share the key service, namespace,
+    mount and prefix of the organizations' keys: erasing the organization at one cell destroys its key, which the other uses
+    ([external key guide, section 13](external-key.md#13-a-transit-key-for-each-organization)).
+  - Once the organization was resumed at the destination its rows are no longer those of the bundle, and `release` is refused
+    there. What it wrote since is only at the destination: finish the move, and move it back as below.
 - **After the release** the organization can be exported from the destination and moved back by the same steps; the
   rows saved in `bundle/tail` are the source's last words about it.
 - A release that was refused changed nothing. A release that failed rolled back; one whose key could not be destroyed

@@ -7,6 +7,9 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -484,4 +487,27 @@ func (d *Database) SeedExemptDay(tb testing.TB, tenantID, account string) {
 	tb.Helper()
 	d.superExec(tb, "seed: exempt day", `INSERT INTO pandokos.pseudonymization_exempt_day (tenant_id, account, provider, model, day)
 		VALUES ($1::uuid, $2, 'openai', 'gpt-4o', CURRENT_DATE)`, tenantID, account)
+}
+
+// RecoverLostKEK runs deploy/postgres/recover-lost-kek.sql for a version with psql, as the guide of the lost key does, with
+// more arguments of psql if any. It returns the report the script prints, by its words, or an error with what psql printed.
+func (d *Database) RecoverLostKEK(tb testing.TB, version string, args ...string) (map[string]string, error) {
+	tb.Helper()
+	cfg := d.Super(tb).Config()
+	full := append([]string{"-X", "-q", "-At", "-h", cfg.Host, "-p", strconv.Itoa(int(cfg.Port)), "-U", cfg.User, "-d", cfg.Database,
+		"-v", "kek_version=" + version}, args...)
+	full = append(full, "-f", filepath.Join(testutil.RepoRoot(tb), "deploy", "postgres", "recover-lost-kek.sql"))
+	cmd := exec.CommandContext(context.Background(), "psql", full...) //nolint:gosec // the arguments are the test's own
+	cmd.Env = append(os.Environ(), "PGPASSWORD="+cfg.Password)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("psql: %w: %s", err, out)
+	}
+	report := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		if what, n, ok := strings.Cut(line, "|"); ok {
+			report[what] = n
+		}
+	}
+	return report, nil
 }

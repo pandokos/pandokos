@@ -162,6 +162,8 @@ func TestVaultColumnPrivileges(t *testing.T) {
 				{sql: `DELETE FROM ` + pc + ` WHERE secret IS NULL`, want: denied},
 				{sql: `DELETE FROM ` + pc + ` WHERE id = $1::uuid RETURNING secret`, args: []any{credA}, want: denied},
 				{sql: `COPY ` + pc + ` (secret) TO STDOUT`, copy: true, want: denied},
+				{sql: `UPDATE ` + pc + ` SET base_url = 'https://other.example.test' WHERE id = $1::uuid`, args: []any{credA}, want: denied},
+				{sql: `UPDATE ` + pc + ` SET private = true WHERE id = $1::uuid`, args: []any{credA}, want: denied},
 				{sql: `COPY ` + pc + ` TO STDOUT`, copy: true, want: denied},
 				{sql: `COPY (SELECT secret FROM ` + pc + `) TO STDOUT`, copy: true, want: denied},
 				{sql: `SELECT secret FROM pandokos.provider_credential_metadata`, want: noColumn},
@@ -182,7 +184,7 @@ VALUES ($1::uuid, 'openai', 'ret-' || substr(md5(random()::text), 1, 8), 1, deco
 
 			// The positive controls: the same role reads, locks and changes everything else.
 			for _, p := range []try{
-				{sql: `SELECT id, tenant_id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at, validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at FROM ` + pc, want: allowed},
+				{sql: `SELECT id, tenant_id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at, validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at, base_url, private FROM ` + pc, want: allowed},
 				{sql: `SELECT id FROM ` + pc + ` WHERE id = $1::uuid FOR UPDATE`, args: []any{credA}, want: allowed},
 				{sql: `UPDATE ` + pc + ` SET description = 'changed' WHERE id = $1::uuid RETURNING id, state`, args: []any{credA}, want: allowed},
 				{sql: `SELECT * FROM pandokos.provider_credential_metadata`, want: allowed},
@@ -204,8 +206,8 @@ VALUES ($1::uuid, 'openai', 'ret-' || substr(md5(random()::text), 1, 8), 1, deco
 					t.Error("the view has a column secret")
 				}
 			}
-			if len(cols) != 18 {
-				t.Errorf("the view has %d columns (%v), want the 18 of the metadata", len(cols), cols)
+			if len(cols) != 20 {
+				t.Errorf("the view has %d columns (%v), want the 20 of the metadata", len(cols), cols)
 			}
 		})
 

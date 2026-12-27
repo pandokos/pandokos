@@ -233,7 +233,9 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"organization_usage_for_limits": "TABLE(minute bigint, provider_id text, model_id text, currency text, requests bigint, tokens numeric, cost numeric)",
 				"organization_usage_report":     "TABLE(tenant_id uuid, period_start timestamp with time zone, provider text, model text, currency text, requests bigint, input_tokens bigint, output_tokens bigint, cost numeric, unpriced_requests bigint, complete_until timestamp with time zone)",
 				// The bundles of public certificates of the enabled issuers, with the scope of each and no identifier.
-				"issuer_authority_bundles":                     "TABLE(scope text, bundle text)",
+				"issuer_authority_bundles": "TABLE(scope text, bundle text)",
+				// The trigger of the limits: it names the tenants of an organization in the notifications of its ceilings.
+				"notify_limits":                                "trigger",
 				"organization_webhooks_due":                    "SETOF uuid",
 				"platform_grant_revoke":                        "integer",
 				"pseudonymization_organization_export_changed": "trigger",

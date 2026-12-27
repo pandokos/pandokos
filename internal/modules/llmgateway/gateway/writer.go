@@ -1,38 +1,31 @@
 package gateway
 
-import (
-	"net/http"
-
-	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
-)
+import "net/http"
 
 // statusWriter records the first status written to the caller.
 type statusWriter struct {
 	http.ResponseWriter
-	requestID string
-	code      int
-	// protection is the value of the header of protection, "" for a call that no policy applies to.
-	protection string
+	code int
+	own  http.Header // what the gateway set before the proxy ran
 }
 
-// protect sets the header of protection, also against the clearing that an informational response does.
-func (w *statusWriter) protect(value string) {
-	w.protection = value
-	w.ResponseWriter.Header().Set(headerProtection, value)
-}
+// keep notes the headers set until now: they are on the answer whatever the proxy does with the header map, which it
+// clears after an informational response.
+func (w *statusWriter) keep() { w.own = w.Header().Clone() }
 
 // WriteHeader drops informational (1xx) responses: a provider must not get headers to the
-// caller around the allow-list. The request ID is set again before the final status, because
-// the proxy clears the header map after an informational response.
+// caller around the allow-list.
 func (w *statusWriter) WriteHeader(code int) {
 	if code < 200 {
 		return
 	}
 	if w.code == 0 {
 		w.code = code
-		w.ResponseWriter.Header().Set(family.HeaderRequestID, w.requestID)
-		if w.protection != "" {
-			w.ResponseWriter.Header().Set(headerProtection, w.protection)
+		h := w.Header()
+		for name, values := range w.own {
+			if _, ok := h[name]; !ok {
+				h[name] = values
+			}
 		}
 	}
 	w.ResponseWriter.WriteHeader(code)
@@ -40,8 +33,7 @@ func (w *statusWriter) WriteHeader(code int) {
 
 func (w *statusWriter) Write(p []byte) (int, error) {
 	if w.code == 0 {
-		w.code = http.StatusOK
-		w.ResponseWriter.Header().Set(family.HeaderRequestID, w.requestID)
+		w.WriteHeader(http.StatusOK)
 	}
 	return w.ResponseWriter.Write(p)
 }

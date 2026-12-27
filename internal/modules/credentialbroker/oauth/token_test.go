@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -332,12 +333,34 @@ func TestClasses(t *testing.T) {
 		if err != nil && strings.Contains(err.Error(), canary) {
 			t.Errorf("%s: the description is in the error", what)
 		}
+		if cause := errors.Unwrap(err); cause != nil && strings.Contains(cause.Error(), canary) {
+			t.Errorf("%s: the description is in the cause of the error", what)
+		}
 		if last, _ := o.last(); last != (observation{"client_credentials", row.class, row.status}) {
 			t.Errorf("%s: observed %+v", what, last)
 		}
 	}
 	s.reply(200, `{"access_token":"a","pad":"`+strings.Repeat("p", MaxAnswer+100)+`"}`)
 	wantClass(t, "a body over the limit", request(endpoint(s.url, "basic")), ClassAnswer, 200)
+
+	// A body that goes on is not read to its end.
+	var sent atomic.Int64
+	s.mu.Lock()
+	s.next = func(w http.ResponseWriter, r *http.Request) {
+		piece := bytes.Repeat([]byte(" "), 64<<10)
+		for r.Context().Err() == nil && sent.Load() < 256<<20 {
+			n, err := w.Write(piece)
+			sent.Add(int64(n))
+			if err != nil {
+				return
+			}
+		}
+	}
+	s.mu.Unlock()
+	wantClass(t, "a body that goes on", request(endpoint(s.url, "basic")), ClassAnswer, 200)
+	if n := sent.Load(); n > 32<<20 {
+		t.Errorf("%d bytes of an endless body were taken", n)
+	}
 
 	// Nothing answers in time.
 	release := make(chan struct{})

@@ -134,6 +134,12 @@ func (s *server) validate(ctx context.Context, provider string, t *credentials.V
 	return errValidationUnavailable
 }
 
+// validatedElsewhere reports whether the provider that accepted a secret was at another address than the one the
+// credential was just written for: the catalogue changed in between, and the write is not made.
+func validatedElsewhere(t *credentials.ValidationTarget, c credRow) bool {
+	return t != nil && (t.BaseURL != c.BaseUrl || t.Private != c.Private)
+}
+
 // credentialSide is who a credential operation is made for: the tenant itself, the platform (any tenant, which
 // must exist) or an organization (a tenant of its own, named under the organization of the path).
 type credentialSide struct {
@@ -300,6 +306,9 @@ func (s *server) CreateCredential(ctx context.Context, in adminapi.CreateCredent
 				return err
 			}
 			out = credRow(row)
+			if validatedElsewhere(v, out) {
+				return errValidationUnavailable
+			}
 			if err := admin.RecordDataKey(ctx, tx, tid, sealed); err != nil {
 				return err
 			}
@@ -457,6 +466,9 @@ func (s *server) ReplaceCredentialSecret(ctx context.Context, in adminapi.Replac
 			return err
 		}
 		out = credRow(row)
+		if validatedElsewhere(v, out) {
+			return errValidationUnavailable
+		}
 		if err := admin.RecordDataKey(ctx, tx, tid, sealed); err != nil {
 			return err
 		}

@@ -658,7 +658,8 @@ func listenerAndURLWarnings(c *Config) []Warning {
 			ws = append(ws, Warning{Key: "listeners." + l.name + ".tls.cert_file", Message: "the certificate expires on " + l.tls.Certificate.Leaf.NotAfter.UTC().Format(time.RFC3339)})
 		}
 	}
-	if c.Database.TLS.Mode == "disable" && c.Database.Host != "" && !isLoopback(c.Database.Host) {
+	d := c.Database
+	if d.TLS.Mode == "disable" && (d.Host != "" && !isLoopback(d.Host) || d.DirectHost != "" && !isLoopback(d.DirectHost)) {
 		ws = append(ws, Warning{Key: "database.tls.mode", Message: "the database connection is not encrypted"})
 	}
 	ws = append(ws, keyFileWarning(c)...)

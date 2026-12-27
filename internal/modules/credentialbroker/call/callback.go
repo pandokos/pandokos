@@ -17,6 +17,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/secret"
@@ -45,25 +46,29 @@ const (
 	consentConnected      = "connected"
 	consentDenied         = "denied"
 	consentProviderError  = "provider_error"
-	consentExpired        = "expired"
 	consentChanged        = "connection_changed"
 	consentExchangeFailed = "exchange_failed"
 	consentUnavailable    = "unavailable"
 )
 
 // ConsentOutcomes are how a return ends once its state is known.
-var ConsentOutcomes = []string{consentConnected, consentDenied, consentProviderError, consentExpired, consentChanged,
-	consentExchangeFailed, consentUnavailable}
+var ConsentOutcomes = []string{consentConnected, consentDenied, consentProviderError, consentChanged, consentExchangeFailed,
+	consentUnavailable}
 
 // consentInvalid is what a return whose state is not known is counted as.
 const consentInvalid = "invalid_request"
 
 // The bounds of a return.
 const (
-	callbackSlots = 16 // returns in flight in the process
+	callbackSlots = 16 // returns whose state is being read, in the process
+	exchangeMax   = 64 // returns whose state is known, in the process: they wait for a provider
+	exchangeShare = 4  // of these, those of one organization
 	maxQuery      = 4096
 	maxCode       = 2048
 )
+
+// errNoPlace is a return that has no place among those that wait for a provider.
+var errNoPlace = errors.New("no place for the exchange")
 
 // callbackPath is the path of the return on the inference listener.
 const callbackPath = "/-/oauth/callback"
@@ -87,13 +92,14 @@ type CallbackOptions struct {
 }
 
 type callback struct {
-	o     CallbackOptions
-	slots chan struct{}
+	o         CallbackOptions
+	slots     chan struct{}
+	exchanges *places[string] // by organization: a slow provider of one leaves places to the others
 }
 
 // NewCallback returns the handler of the return of a consent.
 func NewCallback(o CallbackOptions) http.Handler {
-	return &callback{o: o, slots: make(chan struct{}, callbackSlots)}
+	return &callback{o: o, slots: make(chan struct{}, callbackSlots), exchanges: newPlaces[string](exchangeMax, exchangeShare)}
 }
 
 // returnQuery is what is read of the query of a return.
@@ -159,9 +165,10 @@ func (c *callback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
+	leave := sync.OnceFunc(func() { <-c.slots })
 	select {
 	case c.slots <- struct{}{}:
-		defer func() { <-c.slots }()
+		defer leave()
 	default:
 		c.count(r.Context(), consentUnavailable)
 		retry(st, retryBusy)
@@ -184,7 +191,7 @@ func (c *callback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// The state is spent by the first statement and the code by the exchange: what follows does not end with a
 	// browser that leaves.
-	c.consent(context.WithoutCancel(r.Context()), st, q, tid, hash)
+	c.consent(context.WithoutCancel(r.Context()), st, q, tid, hash, leave)
 }
 
 // refuse answers a return that names no started consent: it is never redirected.
@@ -200,9 +207,18 @@ func (c *callback) count(ctx context.Context, outcome string) {
 }
 
 // consent runs the steps from the one that finds the started consent, in the tenant that the state names. A tenant
-// that does not exist, one that is not active and a state that is not stored are answered alike.
-func (c *callback) consent(ctx context.Context, st *state, q returnQuery, tid tenant.ID, hash [32]byte) {
+// that does not exist, one that is not active, a state that is not stored and one whose time has passed, which this
+// spends, are answered alike. A return whose
+// organization holds its share of the places keeps its state: it can be sent again. leave gives back the place among
+// the returns that are being read.
+func (c *callback) consent(ctx context.Context, st *state, q returnQuery, tid tenant.ID, hash [32]byte, leave func()) {
 	var row queries.TakeConnectionConsentRow
+	var organization string // whose place is held, "" for none
+	defer func() {
+		if organization != "" {
+			c.exchanges.giveBack(organization)
+		}
+	}()
 	err := c.bounded(ctx, func(ctx context.Context) error {
 		return c.o.DB.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 			of, err := kqueries.New(tx).GetTenant(ctx, tid.String())
@@ -212,12 +228,29 @@ func (c *callback) consent(ctx context.Context, st *state, q returnQuery, tid te
 			if tenant.State(of.State) != tenant.StateActive {
 				return store.ErrNoRows
 			}
-			row, err = queries.New(tx).TakeConnectionConsent(ctx, hash[:])
-			return err
+			if row, err = queries.New(tx).TakeConnectionConsent(ctx, hash[:]); err != nil {
+				return err
+			}
+			if row.Expired {
+				return nil
+			}
+			owner, err := kqueries.New(tx).GetTenantOrganization(ctx)
+			if err != nil {
+				return err
+			}
+			if c.exchanges.take(owner.ID) != placeTaken {
+				return errNoPlace
+			}
+			organization = owner.ID
+			return nil
 		})
 	})
 	switch {
-	case errors.Is(err, store.ErrNoRows) || errors.Is(err, store.ErrTenantNotPinned):
+	case errors.Is(err, errNoPlace):
+		c.count(ctx, consentUnavailable)
+		retry(st, retryBusy)
+		return
+	case errors.Is(err, store.ErrNoRows) || errors.Is(err, store.ErrTenantNotPinned) || err == nil && row.Expired:
 		c.refuse(ctx, st, http.StatusBadRequest)
 		return
 	case err != nil:
@@ -226,6 +259,7 @@ func (c *callback) consent(ctx context.Context, st *state, q returnQuery, tid te
 		retry(st, retryUnavailable)
 		return
 	}
+	leave()
 	outcome, recorded := c.complete(ctx, st.id, tid, row, q)
 	if !recorded {
 		c.record(ctx, st.id, tid, row.ConnectionID, outcome)
@@ -238,8 +272,6 @@ func (c *callback) consent(ctx context.Context, st *state, q returnQuery, tid te
 func (c *callback) complete(ctx context.Context, requestID string, tid tenant.ID, row queries.TakeConnectionConsentRow, q returnQuery,
 ) (outcome string, recorded bool) {
 	switch {
-	case row.Expired:
-		return consentExpired, false
 	case q.hasProblem && q.problem == "access_denied":
 		return consentDenied, false
 	case q.hasProblem || !q.hasCode:

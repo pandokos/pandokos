@@ -204,6 +204,39 @@ func TestChartFiles(t *testing.T) {
 	})
 }
 
+// TestKubernetesGuideNamesTheProxies: the Kubernetes guide, the values and the example of the administration Ingress name
+// listeners.admin.trusted_proxies, which the operator sets and the chart does not derive.
+func TestKubernetesGuideNamesTheProxies(t *testing.T) {
+	guide := read(t, "docs/operations/kubernetes.md")
+	row := regexp.MustCompile(`(?m)^\| 8 \|.*$`).FindString(guide)
+	if !strings.Contains(row, "`config.listeners.admin.trusted_proxies`") {
+		t.Errorf("the row of requirement 8 does not name the setting: %q", row)
+	}
+	_, section, ok := strings.Cut(guide, "**The administration entry point.**")
+	if section, _, _ = strings.Cut(section, "\n\n**Certificate-bound tokens.**"); !ok || !strings.Contains(section, "`config.listeners.admin.trusted_proxies`") ||
+		!strings.Contains(section, "externalTrafficPolicy") {
+		t.Error("the administration entry point does not say which proxies to trust, and that the controller must see the client's address")
+	}
+	for _, f := range []string{"values.yaml", "ci/ingress.yaml"} {
+		if !strings.Contains(read(t, "deploy/helm/pandokos/"+f), "trusted_proxies") {
+			t.Errorf("%s does not name trusted_proxies", f)
+		}
+	}
+}
+
+// TestKeyEncryptionKeyPerRole: the guide, the values and the template say how the values of a role meet the common ones:
+// field by field, so a common secret of another kind stays mounted.
+func TestKeyEncryptionKeyPerRole(t *testing.T) {
+	for _, f := range []string{"docs/operations/kubernetes.md", "deploy/helm/pandokos/values.yaml", "deploy/helm/pandokos/templates/_secrets.tpl"} {
+		text := strings.Join(strings.Fields(strings.ReplaceAll(read(t, f), " # ", " ")), " ")
+		for _, want := range []string{"field by field", "a common secret of another kind stays mounted"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s does not say %q of kek.perRole", f, want)
+			}
+		}
+	}
+}
+
 // TestSupportedKubernetes is T-R111: ADR 0083, the guide, kubeVersion, the CI matrix and the lock name the same
 // minors; the node images are pinned by digest.
 func TestSupportedKubernetes(t *testing.T) {

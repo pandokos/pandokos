@@ -413,7 +413,7 @@ func TestMigrationsPerOwner(t *testing.T) {
 			continue
 		}
 		sql := f.sql
-		for name, version := range sharedShrunk {
+		for name, version := range sharedAgain {
 			// A shared function created again names the tables of both owners, as it did (T-R193).
 			if version == f.version && f.owner == "kernel" {
 				shrunk := f
@@ -851,8 +851,8 @@ func TestSharedHistory(t *testing.T) {
 		t.Errorf("the functions of 0001 to 0020 that name tables of both owners are %v, want %v", got, sharedFunctions)
 	}
 	if got := slices.DeleteFunc(mixedFunctions(t, m, files, 21, 1<<30), func(f string) bool {
-		// The shared functions that shrank are still of both owners (T-R193).
-		return moduleEventWriters[f] || moduleKernelAccess[f] != "" || sharedShrunk[f] != 0
+		// The shared functions that are created again are still of both owners (T-R193).
+		return moduleEventWriters[f] || moduleKernelAccess[f] != "" || sharedAgain[f] != 0
 	}); len(got) != 0 {
 		t.Errorf("a migration above 0020 defines %v, which name tables of two owners", got)
 	}
@@ -947,9 +947,11 @@ func TestTheContractRecord(t *testing.T) {
 	}
 }
 
-// sharedShrunk are the shared functions that a migration above 0020 creates again without the tables that went,
-// each with the version of that migration.
-var sharedShrunk = map[string]int{"tenant_erasure_access": 45, "tenant_erasure_configuration": 46}
+// sharedAgain are the shared functions that a migration above 0020 creates again, each with the version of that
+// migration: the two of the erasure without the tables that went, and the three of the retention, which name the same
+// tables and stop at another row.
+var sharedAgain = map[string]int{"tenant_erasure_access": 45, "tenant_erasure_configuration": 46,
+	"platform_retention": 50, "tenant_retention": 50, "deleted_tenant_retention": 50}
 
 // moduleDropsOfOthers are the functions that a migration of a module drops although the module did not create
 // them. organization_time_zones is a function of the kernel: its only caller was governance_convert, which 0046 runs
@@ -993,7 +995,7 @@ func TestModulesDropTheirOwnFunctions(t *testing.T) {
 	}
 }
 
-// TestSharedFunctionsShrink is T-R193: the two shared functions of sharedShrunk are created again in their
+// TestSharedFunctionsShrink is T-R193: the shared functions of sharedAgain are created again in their
 // migration with a body that names a subset of the tables of 0001 to 0020; seven shared functions exist; no other
 // migration above 0020 creates one again.
 func TestSharedFunctionsShrink(t *testing.T) {
@@ -1026,7 +1028,7 @@ func TestSharedFunctionsShrink(t *testing.T) {
 			if !slices.Contains(sharedFunctions, name) {
 				continue
 			}
-			if sharedShrunk[name] != f.version {
+			if sharedAgain[name] != f.version {
 				t.Errorf("%s/%s creates the shared function %s again", f.dir, f.name, name)
 				continue
 			}
@@ -1039,12 +1041,12 @@ func TestSharedFunctionsShrink(t *testing.T) {
 			}
 		}
 		for _, name := range sharedFunctions {
-			if regexp.MustCompile(`(?i)DROP\s+FUNCTION\s+(IF\s+EXISTS\s+)?pandokos\.`+name+`\b`).MatchString(f.sql) && sharedShrunk[name] == 0 {
+			if regexp.MustCompile(`(?i)DROP\s+FUNCTION\s+(IF\s+EXISTS\s+)?pandokos\.`+name+`\b`).MatchString(f.sql) && sharedAgain[name] == 0 {
 				dropped[name] = true
 			}
 		}
 	}
-	for name, version := range sharedShrunk {
+	for name, version := range sharedAgain {
 		if !again[name] {
 			t.Errorf("the migration of version %d does not create %s again", version, name)
 		}

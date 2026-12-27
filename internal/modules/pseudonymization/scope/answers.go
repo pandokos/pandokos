@@ -87,13 +87,18 @@ func Bare(views []jsontext.View, near func(string) bool) (out []string) {
 	return out
 }
 
-// Shown gives what the token of a stored entry is replaced with.
+// Shown gives what the token of a stored entry is replaced with in the answer of a call. A phone that is known by its
+// digits is given without the other words that it may have been stored with.
 func (s *State) Shown(ref Ref) (Shown, bool) {
 	e := s.entries[ref]
 	if e == nil {
 		return Shown{}, false
 	}
-	return Shown{Text: e.shown, AsNumber: e.asNumber}, true
+	text := e.shown
+	if ref.Kind == canon.Phone && !canon.WrittenAsPhone(text) && e.key == canon.Key(canon.Phone, canon.Normalized, text) {
+		text = canon.PhoneOf(text)
+	}
+	return Shown{Text: text, AsNumber: e.asNumber}, true
 }
 
 // With gives what is looked for by k and by more: what a call learns beside what its scope holds.

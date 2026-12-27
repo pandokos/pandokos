@@ -18,6 +18,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       prerelease: ${{ steps.v.outputs.prerelease }}
+      latest: ${{ steps.latest.outputs.latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,11 +47,29 @@ jobs:
           if ! git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag "$TAG"; then
             echo "the tag is not signed by a key of .github/allowed_signers: $TAG"; exit 1
           fi
+          # The signature covers the name inside the tag object: it is the name of the release.
+          named=$(git cat-file tag "refs/tags/$TAG" | sed -n '/^$/q; s/^tag //p')
+          if [ "$named" != "$TAG" ]; then echo "the signed tag names $named, not $TAG"; exit 1; fi
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
           case "$TAG" in
             *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
             *)   echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
           esac
+      # latest names the highest version that was released: a patch of an older minor does not take it.
+      - id: latest
+        env:
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ steps.v.outputs.prerelease }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          latest=false
+          if [ "$PRERELEASE" = false ]; then
+            released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.prerelease | not) | .tag_name')
+            highest=$(printf '%s\n' "$released" "$TAG" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+            if [ "$highest" = "$TAG" ]; then latest=true; fi
+          fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
   ci:
     needs: check-tag
@@ -71,6 +90,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -80,6 +101,7 @@ jobs:
         env:
           VERSION: ${{ needs.check-tag.outputs.version }}
           PRERELEASE: ${{ needs.check-tag.outputs.prerelease }}
+          LATEST: ${{ needs.check-tag.outputs.latest }}
         run: |
           set -eu
           {
@@ -87,6 +109,8 @@ jobs:
             echo "${IMAGE}:${VERSION}"
             if [ "$PRERELEASE" = false ]; then
               echo "${IMAGE}:${VERSION%.*}"
+            fi
+            if [ "$LATEST" = true ]; then
               echo "${IMAGE}:latest"
             fi
             echo "EOF"
@@ -117,19 +141,6 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
-      - name: SBOM
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
-          format: spdx-json
-          output-file: sbom.spdx.json
-          artifact-name: sbom.spdx.json
-          upload-artifact: true
-          upload-release-assets: false
-      - name: Attest the SBOM
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: cosign attest --yes --type spdxjson --predicate sbom.spdx.json "${IMAGE}@${DIGEST}"
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -154,6 +165,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -163,6 +176,7 @@ jobs:
         env:
           VERSION: ${{ needs.check-tag.outputs.version }}
           PRERELEASE: ${{ needs.check-tag.outputs.prerelease }}
+          LATEST: ${{ needs.check-tag.outputs.latest }}
         run: |
           set -eu
           {
@@ -170,6 +184,8 @@ jobs:
             echo "${RECOGNIZER_IMAGE}:${VERSION}"
             if [ "$PRERELEASE" = false ]; then
               echo "${RECOGNIZER_IMAGE}:${VERSION%.*}"
+            fi
+            if [ "$LATEST" = true ]; then
               echo "${RECOGNIZER_IMAGE}:latest"
             fi
             echo "EOF"
@@ -199,19 +215,6 @@ jobs:
         env:
           RECOGNIZER_DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}"
-      - name: SBOM
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          image: ${{ env.RECOGNIZER_IMAGE }}@${{ steps.build.outputs.digest }}
-          format: spdx-json
-          output-file: sbom-recognizer.spdx.json
-          artifact-name: sbom-recognizer.spdx.json
-          upload-artifact: true
-          upload-release-assets: false
-      - name: Attest the SBOM
-        env:
-          RECOGNIZER_DIGEST: ${{ steps.build.outputs.digest }}
-        run: cosign attest --yes --type spdxjson --predicate sbom-recognizer.spdx.json "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}"
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -219,8 +222,73 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
+  # The SBOMs of the two published digests, made with permissions to read only; attest-sbom signs them.
+  sbom:
+    needs: [image, recognizer-image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+      RECOGNIZER_DIGEST: ${{ needs.recognizer-image.outputs.digest }}
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.IMAGE }}@${{ env.DIGEST }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          artifact-name: sbom.spdx.json
+          upload-artifact: true
+          upload-release-assets: false
+      - name: SBOM of the recognizer
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.RECOGNIZER_IMAGE }}@${{ env.RECOGNIZER_DIGEST }}
+          format: spdx-json
+          output-file: sbom-recognizer.spdx.json
+          artifact-name: sbom-recognizer.spdx.json
+          upload-artifact: true
+          upload-release-assets: false
+
+  attest-sbom:
+    needs: [image, recognizer-image, sbom]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+      RECOGNIZER_DIGEST: ${{ needs.recognizer-image.outputs.digest }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+      - run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name sbom.spdx.json
+      - run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name sbom-recognizer.spdx.json
+      - name: Attest the SBOM
+        run: cosign attest --yes --type spdxjson --predicate sbom.spdx.json "${IMAGE}@${DIGEST}"
+      - name: Attest the SBOM of the recognizer
+        run: cosign attest --yes --type spdxjson --predicate sbom-recognizer.spdx.json "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}"
+
   verify:
-    needs: [check-tag, image, recognizer-image]
+    needs: [check-tag, image, recognizer-image, attest-sbom]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -252,7 +320,7 @@ jobs:
       - name: Verify the build provenance
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh attestation verify "oci://${IMAGE}@${DIGEST}" --repo "$GITHUB_REPOSITORY"
+        run: gh attestation verify "oci://${IMAGE}@${DIGEST}" --repo "$GITHUB_REPOSITORY" --cert-identity "$IDENTITY"
       - name: Scan the published image
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
@@ -280,7 +348,7 @@ jobs:
       - name: Verify the build provenance of the recognizer
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh attestation verify "oci://${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" --repo "$GITHUB_REPOSITORY"
+        run: gh attestation verify "oci://${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" --repo "$GITHUB_REPOSITORY" --cert-identity "$IDENTITY"
       - name: Scan the published recognizer image
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
@@ -325,6 +393,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
       PRERELEASE: ${{ needs.check-tag.outputs.prerelease }}
+      LATEST: ${{ needs.check-tag.outputs.latest }}
       DIGEST: ${{ needs.image.outputs.digest }}
       RECOGNIZER_DIGEST: ${{ needs.recognizer-image.outputs.digest }}
     steps:
@@ -341,6 +410,6 @@ jobs:
           digest=$(awk '$1 == "digest" {print $2}' recognizer/model.lock)
           notes=$(printf 'Image: `%s`.\nRecognizer image: `%s`, model `%s` (`%s`).\nVerification: docs/operations/container.md.' \
             "${IMAGE}@${DIGEST}" "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" "$model" "$digest")
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" $flag \
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" $flag --latest="$LATEST" \
             --notes "$notes" \
             sbom.spdx.json sbom-recognizer.spdx.json api/openapi/admin.v1.yaml

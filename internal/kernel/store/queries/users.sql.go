@@ -117,6 +117,32 @@ func (q *Queries) CountPlatformRoleHolders(ctx context.Context, role string) (in
 	return holders, err
 }
 
+const countSignInStart = `-- name: CountSignInStart :execrows
+INSERT INTO pandokos.signin_throttle AS t (key, kind, failures, window_started_at, last_failure_at)
+VALUES ($1, 'source', 1, now(), now())
+ON CONFLICT (key) DO UPDATE SET
+    failures          = CASE WHEN t.window_started_at <= now() - $2::interval THEN 1 ELSE t.failures + 1 END,
+    window_started_at = CASE WHEN t.window_started_at <= now() - $2::interval THEN now() ELSE t.window_started_at END,
+    last_failure_at   = now()
+  WHERE t.failures < $3::integer OR t.window_started_at <= now() - $2::interval
+`
+
+type CountSignInStartParams struct {
+	Key         []byte
+	StartWindow pgtype.Interval
+	Share       int32
+}
+
+// One start of a browser sign-in for one source; the window restarts when it has passed. No row when the source has
+// reached its share, and then nothing is counted.
+func (q *Queries) CountSignInStart(ctx context.Context, arg CountSignInStartParams) (int64, error) {
+	result, err := q.db.Exec(ctx, countSignInStart, arg.Key, arg.StartWindow, arg.Share)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createLocalAccount = `-- name: CreateLocalAccount :exec
 INSERT INTO pandokos.local_account (user_id, username, password_hash, must_change, password_expires_at)
 VALUES ($1::uuid, $2::text, $3::text,
@@ -917,6 +943,15 @@ func (q *Queries) RemovePlatformRole(ctx context.Context, arg RemovePlatformRole
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const returnSignInStart = `-- name: ReturnSignInStart :exec
+UPDATE pandokos.signin_throttle SET failures = failures - 1 WHERE key = $1::bytea AND failures > 0
+`
+
+func (q *Queries) ReturnSignInStart(ctx context.Context, key []byte) error {
+	_, err := q.db.Exec(ctx, returnSignInStart, key)
+	return err
 }
 
 const setMembershipSource = `-- name: SetMembershipSource :execrows

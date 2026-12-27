@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
+	"github.com/pandokos/pandokos/internal/cli"
 	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/move"
@@ -33,10 +34,11 @@ const organizationMoveUsage = `usage:
   pandokos organization-move rewrap  --config FILE --from-config FILE --bundle DIR --manifest-sha256 DIGEST [-o json]
   pandokos organization-move import  --config FILE --user USER --password-file FILE --bundle DIR --manifest-sha256 DIGEST [-o json]
   pandokos organization-move verify  --config FILE --user USER --password-file FILE --bundle DIR [-o json]
-  pandokos organization-move release --config FILE --user USER --password-file FILE --bundle DIR --confirm NAME
+  pandokos organization-move release --config FILE --user USER --password-file FILE --bundle DIR --receipt-sha256 DIGEST --confirm NAME
                                  [--discard-platform-events] [--destroy-transit-key] [-o json]
 
-DIGEST is the manifest's, as the command before printed it: export for rewrap, rewrap for import.
+DIGEST is what the command before printed: the manifest's from export for rewrap and from rewrap for import, the
+receipt's from import for release.
 `
 
 // moveFlags are the flags of the five subcommands; each subcommand declares the ones it takes.
@@ -50,6 +52,7 @@ type moveFlags struct {
 	out          string
 	bundle       string
 	digest       string
+	receipt      string
 	confirm      string
 	discard      bool
 	destroyKey   bool
@@ -91,6 +94,7 @@ func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.W
 	case "release":
 		database()
 		f.fs.StringVar(&f.bundle, "bundle", "", "the bundle directory")
+		f.fs.StringVar(&f.receipt, "receipt-sha256", "", "the digest of the receipt that import printed (or verify, when it wrote the receipt again)")
 		f.fs.StringVar(&f.confirm, "confirm", "", "the name of the organization, to confirm the release")
 		f.fs.BoolVar(&f.discard, "discard-platform-events", false, "remove the platform's events that name the organization's tenants (they are saved in the bundle first)")
 		f.fs.BoolVar(&f.destroyKey, "destroy-transit-key", false, "destroy the organization's key in the source's key service")
@@ -129,11 +133,16 @@ func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.W
 		}
 	}
 
-	if sub == "rewrap" || sub == "import" {
-		// Before a configuration, a key or a password is read.
-		if err := move.CheckManifestDigest(f.bundle, f.digest); err != nil {
-			return moveError(sub, err, stderr)
-		}
+	// Before a configuration, a key or a password is read.
+	var digestErr error
+	switch sub {
+	case "rewrap", "import":
+		digestErr = move.CheckManifestDigest(f.bundle, f.digest)
+	case "release":
+		digestErr = move.CheckReceiptDigest(f.bundle, f.receipt)
+	}
+	if digestErr != nil {
+		return moveError(sub, digestErr, stderr)
 	}
 
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
@@ -179,7 +188,7 @@ func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.W
 		case "verify":
 			report, err = move.Verify(ctx, move.VerifyOptions{Parts: parts, Target: target, BundleDir: f.bundle, Version: buildinfo.Version, Config: cfg})
 		case "release":
-			report, err = move.Release(ctx, move.ReleaseOptions{Parts: parts, Target: target, BundleDir: f.bundle, Confirm: f.confirm, DiscardPlatformEvents: f.discard,
+			report, err = move.Release(ctx, move.ReleaseOptions{Parts: parts, Target: target, BundleDir: f.bundle, ReceiptSHA256: f.receipt, Confirm: f.confirm, DiscardPlatformEvents: f.discard,
 				DestroyTransitKey: f.destroyKey, Config: cfg})
 		}
 	}
@@ -215,24 +224,24 @@ func (f *moveFlags) missing(sub string) string {
 		}
 		return ""
 	}
-	digest := func() string {
-		if f.digest != "" && !move.ValidDigest(f.digest) {
-			return "--manifest-sha256 is the 64 hexadecimal digits that the command before printed"
+	digest := func(name, value string) string {
+		if value != "" && !move.ValidDigest(value) {
+			return "--" + name + " is the 64 hexadecimal digits that the command before printed"
 		}
-		return need("manifest-sha256", f.digest)
+		return need(name, value)
 	}
 	var checks []string
 	switch sub {
 	case "export":
 		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("organization", f.organization), need("out", f.out)}
 	case "rewrap":
-		checks = []string{need("config", f.config), need("from-config", f.fromConfig), need("bundle", f.bundle), digest()}
+		checks = []string{need("config", f.config), need("from-config", f.fromConfig), need("bundle", f.bundle), digest("manifest-sha256", f.digest)}
 	case "import":
-		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("bundle", f.bundle), digest()}
+		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("bundle", f.bundle), digest("manifest-sha256", f.digest)}
 	case "verify":
 		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("bundle", f.bundle)}
 	case "release":
-		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("bundle", f.bundle), need("confirm", f.confirm)}
+		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("bundle", f.bundle), digest("receipt-sha256", f.receipt), need("confirm", f.confirm)}
 	}
 	for _, c := range checks {
 		if c != "" {
@@ -247,7 +256,7 @@ func loadMoveConfig(file string, environ []string, stderr io.Writer) (*config.Co
 	if file == "" {
 		file = config.FileFromEnviron(environ)
 	}
-	cfg, _, err := config.Load(config.Source{File: file, Environ: environ, Purpose: config.PurposeServe})
+	cfg, warnings, err := config.Load(config.Source{File: file, Environ: environ, Purpose: config.PurposeServe})
 	if err != nil {
 		var ve *config.ValidationError
 		if errors.As(err, &ve) {
@@ -258,6 +267,9 @@ func loadMoveConfig(file string, environ []string, stderr io.Writer) (*config.Co
 			fmt.Fprintf(stderr, "error: %v\n", err)
 		}
 		return nil, moveFailed
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(stderr, "warning: %s: %s\n", w.Key, w.Message)
 	}
 	return cfg, moveDone
 }
@@ -313,10 +325,8 @@ func printMoveReport(sub string, report any, bundle, output string, stdout, stde
 		if err == nil && org != nil {
 			members["organization"], members["tenants"] = org, tenants
 		}
-		enc := json.NewEncoder(stdout)
-		enc.SetIndent("", "  ")
 		if err == nil {
-			err = enc.Encode(members)
+			err = cli.WriteJSON(stdout, members)
 		}
 		if err != nil {
 			fmt.Fprintf(stderr, "pandokos: organization-move %s: %v\n", sub, err)
@@ -344,6 +354,7 @@ func printMoveReport(sub string, report any, bundle, output string, stdout, stde
 		}
 	case *move.ImportReport:
 		fmt.Fprintf(stdout, "imported: manifest %s, audit head %d\n", r.ManifestSHA256, r.AuditHead.Seq)
+		fmt.Fprintf(stdout, "receipt %s\n", r.ReceiptSHA256)
 		tables(r.Tables)
 		for k, n := range r.Dropped {
 			fmt.Fprintf(stdout, "dropped %s: %d (the user does not exist in this cell)\n", k, n)
@@ -357,6 +368,7 @@ func printMoveReport(sub string, report any, bundle, output string, stdout, stde
 		}
 		if r.ReceiptWritten {
 			fmt.Fprintln(stdout, "receipt written again: the bundle had none and this cell holds the move_in row of its manifest")
+			fmt.Fprintf(stdout, "receipt %s\n", r.ReceiptSHA256)
 		}
 		tables(r.Tables)
 	case *move.ReleaseReport:

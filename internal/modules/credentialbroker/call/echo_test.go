@@ -5,6 +5,7 @@ package call
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/textproto"
 	"net/url"
@@ -98,6 +99,38 @@ func TestEchoEncoded(t *testing.T) {
 			if got := filterResponse(h, password, injected); n == 0 || got != n || len(h) != 1 {
 				t.Errorf("%s, %d bytes: %d of %d encoded echoes removed, %v left", c.scheme.Type, len(password), got, n, h)
 			}
+		}
+	}
+}
+
+// An echo is found whichever bytes its writer escaped, and with whatever digits: encoders differ in both.
+func TestEchoByAnyEncoder(t *testing.T) {
+	const password = "tok/en +with$chars 55d0"
+	every := ""
+	for i := range len(password) {
+		every += fmt.Sprintf("%%%02x", password[i])
+	}
+	for what, echo := range map[string]string{
+		"only the space, as in an address": "tok/en%20+with$chars%2055d0",
+		"all but the slash":                "tok/en%20%2Bwith%24chars%2055d0",
+		"a form":                           "tok%2Fen+%2Bwith%24chars+55d0",
+		"digits of either case":            "tok%2fen%20%2Bwith%24chars%2055d0",
+		"a letter too":                     "%74ok%2Fen%20%2Bwith%24chars%2055d0",
+		"every byte":                       every,
+	} {
+		h := http.Header{"X-Echo": {"clean", "https://api.example.test/cb?v=" + echo + "&x=100%"}, "X-Kept": {"100%", "a%2", "a%zz%20b"}}
+		if got := filterResponse(h, password, "Bearer "+password); got != 1 || len(h) != 1 {
+			t.Errorf("%s: %d removed, %v left", what, got, h)
+		}
+	}
+	h := http.Header{"X-Tok%2fen%20%2bwith%24chars%2055d0": {"1"}}
+	if got := filterResponse(h, password, "Bearer "+password); got != 1 {
+		t.Errorf("a name: %v left", h)
+	}
+	// A short one is found as the whole value, escaped or not, and not inside another.
+	for echo, removed := range map[string]int{"%6b9q": 1, "Bearer%20k9q": 1, "k9q": 1, "key=k9q": 0, "key%3Dk9q": 0} {
+		if got := filterResponse(http.Header{"X-Echo": {echo}}, "k9q", "Bearer k9q"); got != removed {
+			t.Errorf("%s: %d removed, want %d", echo, got, removed)
 		}
 	}
 }

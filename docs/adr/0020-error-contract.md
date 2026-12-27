@@ -88,3 +88,4 @@ transparency principle.
 - 2026-12-22: sprint 15.3 adds the code `renewal_failed` (`502`) of a brokered call ([ADR 0100](0100-credentials-that-renew-themselves.md)).
 - 2026-12-23: sprint 15.3 adds the code `consent_required` (`409`) of a brokered call ([ADR 0100](0100-credentials-that-renew-themselves.md)).
 - 2026-12: invalid_request also covers a request that names another model than `model`, and its message says so.
+- 2026-12-26: `no_credential` also covers a credential entered for another address than the provider has now, with a message of its own ([ADR 0111](0111-a-provider-credential-belongs-to-an-address.md)).

@@ -107,6 +107,11 @@ v1.0.0 upgrades from **v0.7** only, and only when `pandokos upgrade complete` of
    old settings.
 3. **Change what calls the API.** Remove the removed members from declarative documents, and the removed operations,
    commands and flags from scripts: the [release page](../releases/v1.0.0-draft.md) lists each with what to use.
+4. **Behind a proxy, set `listeners.admin.trusted_proxies`** to the addresses of every proxy between the browsers and
+   the administration listener, on every process with the administration role (v0.7 takes it already). v1.0.0 counts the sign-ins through an identity
+   provider that are under way by source address, and one address has at most 500. Without the setting everybody has the
+   proxy's address, so 500 sign-ins that were started and not finished within ten minutes stop the sign-in through a provider for all.
+   The proxy must send `X-Forwarded-For` ([sign-in guide](sign-in.md#6-throttling-and-locks)).
 
 `pandokos migrate` of v1.0.0 checks the database before it changes anything. When something is left, it **refuses and
 changes nothing**: the schema stays at 44 and v0.7 runs on it as before. The message is
@@ -162,12 +167,18 @@ upgraded.
    [release page](../releases/v1.0.0-draft.md#outbound-connections) lists the addresses and the commands.
 3. Do [the steps above](#before-v100) on v0.7, then steps 1 to 4 of the procedure above: read the release page, back up,
    check the configuration with the new binary and stop every instance of v0.7.
-4. `pandokos migrate` with the v1.0.0 binary. It either refuses with the list above, or applies `0045`, `0046`,
-   `0047` and `0048` and says `schema is at version 48`.
+4. `pandokos migrate` with the v1.0.0 binary. It either refuses with the list above, or applies `0045` to
+   `0055` and says `schema is at version 55`. From here on each provider credential belongs to the address its provider
+   has at this moment: check the endpoints first (`pandokos provider list`, `pandokos endpoint list PROVIDER`), and correct
+   one that is wrong on v0.7, before you stop it.
 5. Start v1.0.0, then check as in step 7 of the procedure.
 6. **Run `pandokos upgrade complete`.** It records the completion; nothing is left to convert. The gauge
    `pandokos_upgrade_pending` (M78) is 1 until then. `pandokos upgrade status` prints the schema version, the completed
    upgrade, the data keys still in the installation form and the custom roles that have the name of a built-in role.
+
+Scripts that move organizations: `organization-move release` now needs `--receipt-sha256`, the digest that `import` prints
+([move guide](organization-move.md#4-the-five-commands)). Both cells are at one version during a move, so finish a move that has
+begun before upgrading, or start it again after.
 
 What can go wrong:
 
@@ -175,7 +186,7 @@ What can go wrong:
   every instance and run it again. A deadlock (SQLSTATE `40P01`) is possible for the same reason, with the same
   outcome: nothing changes; stop the old instance and run `migrate` again.
 - A failure of `0046` after `0045` was applied (a lost connection, a lock) leaves the schema at 45, where no binary
-  starts. Run `pandokos migrate` again: it applies `0046`, `0047` and `0048`.
+  starts. Run `pandokos migrate` again: it applies `0046` to `0055`.
 - `pandokos migrate --rolling-only`, which the Helm chart runs on an upgrade, exits 3 and applies nothing: follow the
   [Kubernetes guide](kubernetes.md#9-upgrading) for a minor that does not roll.
 - Going back is a restore of the backup taken before `migrate` (section 6).
@@ -363,8 +374,9 @@ With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-re
 4. **Migrations `0045` and `0046` (v1.0.0) do not roll.** Each declares its own version, so only a binary of v1.0.0
    runs on that schema: see [the upgrade to v1.0.0](#the-upgrade-to-v100). They remove what v0.5 deprecated, and `0045`
    refuses, changing nothing, while something is left ([Before v1.0.0](#before-v100)). Migration `0047`, of the same version,
-   rolls from schema 46 ([database guide](database.md#38-migration-0047-the-claim-of-the-event-relay-in-turn)), and `0048` from
-   schema 47 ([database guide](database.md#39-migration-0048-the-authorities-of-the-issuers-for-the-worker)).
+   rolls from schema 46 ([database guide](database.md#38-migration-0047-the-claim-of-the-event-relay-in-turn)), `0048` from
+   schema 47 ([database guide](database.md#39-migration-0048-the-authorities-of-the-issuers-for-the-worker)), and `0049` to
+   `0055` from schema 48 ([database guide](database.md#40-migration-0049-whom-a-changed-issuer-or-identity-is-told-to) and the sections after it).
 
 5. **Migrations `0019` and `0020` (sprints 8.3 and 8.4) do not roll.** `0020` drops what `0019` created and declares
    `compatible-from 20`, so only binaries that embed it run on that schema; v0.3.0 is stopped, the schema is migrated

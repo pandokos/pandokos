@@ -110,8 +110,10 @@ func TestNetworkPolicies(t *testing.T) {
 			if open != wantInternet {
 				t.Errorf("%s: egress to the internet on 443 is %v, want %v", name, open, wantInternet)
 			}
-			if open && len(except) < 4 {
-				t.Errorf("%s: the internet rule excepts %v, want the private ranges", name, except)
+			for _, private := range []any{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16"} {
+				if open && !slices.Contains(except, private) {
+					t.Errorf("%s: the internet rule excepts %v, want %v among them", name, except, private)
+				}
 			}
 		}
 		// Nothing reaches a port that is not listed: the ports of every egress rule are 53, 443, or given.
@@ -123,6 +125,14 @@ func TestNetworkPolicies(t *testing.T) {
 					}
 				}
 			}
+		}
+		// A destination in an excepted range is opened by a rule that names it, as the Kubernetes guide writes it.
+		named := Render(t, "split.yaml", append(peers,
+			"networkPolicy.egress.extra.gateway[0].to[0].ipBlock.cidr=100.64.10.0/24", "networkPolicy.egress.extra.gateway[0].ports[0]=443")...)
+		if !slices.ContainsFunc(list(find(t, named, "NetworkPolicy", "pandokos-gateway").Doc, "spec", "egress"), func(r any) bool {
+			return slices.Equal(rulePorts(r), []int{443}) && slices.ContainsFunc(list(r, "to"), func(to any) bool { return str(to, "ipBlock", "cidr") == "100.64.10.0/24" })
+		}) {
+			t.Error("pandokos-gateway: no egress on 443 to the network that extra.gateway names")
 		}
 		job := find(t, objs, "NetworkPolicy", "pandokos-migrate")
 		for _, r := range list(job.Doc, "spec", "egress") {
