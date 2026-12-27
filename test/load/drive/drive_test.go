@@ -119,22 +119,24 @@ func TestCallsCountsAndFailuresByKind(t *testing.T) {
 }
 
 func TestStreams(t *testing.T) {
-	const streams = 40
-	m := mock.New(mock.Options{FirstEvent: 20 * time.Millisecond, Period: 50 * time.Millisecond, Events: 20, Size: 8192})
+	// A stream lasts three seconds, much longer than the ramp: on a machine that stalls, the last one still opens before
+	// the first ends, and all of them are open at once.
+	const streams, events = 40, 60
+	m := mock.New(mock.Options{FirstEvent: 20 * time.Millisecond, Period: 50 * time.Millisecond, Events: events, Size: 8192})
 	srv := httptest.NewServer(m)
 	defer srv.Close()
 	callers := []Caller{{URL: srv.URL + "/v1/chat/completions", Body: `{"model":"m","stream":true}`},
 		{URL: srv.URL + "/v1/messages", Body: `{"model":"m","stream":true}`}}
-	o := StreamsOptions{Callers: callers, Streams: streams, Ramp: 200 * time.Millisecond, Plateau: 500 * time.Millisecond, Seed: 1, SameHost: true}
+	o := StreamsOptions{Callers: callers, Streams: streams, Ramp: 200 * time.Millisecond, Plateau: time.Second, Seed: 1, SameHost: true}
 	r, err := Streams(t.Context(), o)
 	if err != nil || r.Failed != 0 {
 		t.Fatalf("%v %v", err, r.Failures)
 	}
-	if r.Sent != streams || r.Events != streams*20 || r.Events != m.Stats().Events || r.PeakOpen != streams || r.FirstEvent.Count() != streams {
+	if r.Sent != streams || r.Events != streams*events || r.Events != m.Stats().Events || r.PeakOpen != streams || r.FirstEvent.Count() != streams {
 		t.Errorf("%+v, mock %+v", r, m.Stats())
 	}
-	// Only events of the plateau: about 10 for each stream.
-	if n := r.Delay.Count(); n < streams*5 || n > streams*11 {
+	// Only events of the plateau: about 20 for each stream, and the few of the ramp when a stall delivers them late.
+	if n := r.Delay.Count(); n < streams*5 || n > streams*25 {
 		t.Errorf("%d delays of the plateau", n)
 	}
 	o.SameHost, o.Plateau = false, 5*time.Second
