@@ -175,9 +175,9 @@ func TestGatewayColdConversation(t *testing.T) {
 func TestGatewayFairShares(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
-	// A batch takes a second and a half: long against what the chat message needs to reach the queue, also on a machine
-	// at work. The batches that start before it is there are not ahead of it.
-	g.ai.slow(500 * time.Microsecond)
+	// A batch takes three seconds: long against what the chat message needs to reach the queue, also on a machine at
+	// work. The batches that start before it is there are not ahead of it.
+	g.ai.slow(time.Millisecond)
 	a := g.bound(t, withNames())
 
 	other := &gw{world: worldOn(t, g.d, g.server), ai: g.ai, up: g.up, proc: g.proc, client: g.client}
@@ -201,7 +201,8 @@ func TestGatewayFairShares(t *testing.T) {
 			}
 		}()
 	}
-	testutil.Eventually(t, 15*time.Second, "the first batches", func() bool { return len(g.ai.asked()) >= 3 })
+	// Both places have just been taken again: the next batch starts when one of these two ends.
+	testutil.Eventually(t, 15*time.Second, "the first batches", func() bool { return len(g.ai.asked()) >= 4 })
 	start := time.Now()
 	r := other.call(t, b, chatPath, bodyFor(chatPath, "messaggio-del-secondo", false))
 	g.ai.slow(0) // the rest of the documents

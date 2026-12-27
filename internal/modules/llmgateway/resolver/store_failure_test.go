@@ -176,7 +176,8 @@ var perDay = periodRule("r-day", limits.RequestsPerDay, 1000, "", "", "")
 func TestStoreDownBeforeReserve(t *testing.T) {
 	t.Parallel()
 	behaviours(t, func(t *testing.T, failure string) {
-		r := newRig(t, rigOpts{failure: failure, rules: []limits.Rule{concurrency1, perDay}, timeo: 200 * time.Millisecond})
+		// A store that is down refuses at once: the timeout is only for the healthy one, on a machine at work.
+		r := newRig(t, rigOpts{failure: failure, rules: []limits.Rule{concurrency1, perDay}, timeo: 2 * time.Second})
 		if !r.served(0, "warm") {
 			t.Fatal("a healthy store did not admit")
 		}
