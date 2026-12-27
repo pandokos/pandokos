@@ -262,6 +262,9 @@ func TestRevocationStalledSender(t *testing.T) {
 		said := reports{make(chan bool, 8)}
 		stalled := w.sender(t, func(o *call.RevokerOptions) {
 			o.OAuth = oauth.NewClient(w.public.Transport(false), w.public.Within(loopback), 30*time.Second, said.observe)
+			// It does not look at the queue again while its request is in flight: it would take back the row whose lease
+			// is made to end here before the other sender does.
+			o.Every = time.Minute
 		})
 		sent := len(w.idp.RevokeRequests())
 		w.idp.SetRevokeStatus(c.stalled)
