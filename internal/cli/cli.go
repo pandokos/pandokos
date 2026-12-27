@@ -585,6 +585,17 @@ func (a *app) printSecretCreated(what string, text func() error, full any, secre
 	return nil
 }
 
+// Commands returns the words of every command, joined by spaces and sorted: what the help, the guides and the
+// list of stable names are held to.
+func Commands() []string {
+	var out []string
+	for _, c := range append(slices.Clone(commands), composites...) {
+		out = append(out, strings.Join(c.words, " "))
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // Groups returns the first word of every command, sorted and once each: the words the binary must
 // hand to Run.
 func Groups() []string {

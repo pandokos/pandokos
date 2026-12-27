@@ -33,6 +33,10 @@ Commands:
   organization limits list|create|get|update|delete
   organization platform-limits list
   organization usage report|export [--from T --to T] [--period P]
+  organization key list|create|revoke
+  organization audit list|head|export
+  organization signin-provider show|set|delete
+  organization pseudonymization-export get|set|delete
   organization events export [--after N] [--limit N] [--out FILE]
   organization webhook show|set|rotate-secret|delete
   service-account list|create|get|update|disable|enable
@@ -46,6 +50,8 @@ Commands:
   pseudonymization protect|restore|check|register|remove|erase|retire [--file FILE]
   pseudonymization scope list|describe|configure
   pseudonymization settings get|update
+  pseudonymization policy list|get|content|apply|delete
+  pseudonymization account list|get|bind|exempt|clear
   provider list|create|get|update|delete
   endpoint list|create|get|update|delete
   model list|create|get|update|delete|grants|grant|revoke
@@ -75,7 +81,9 @@ Commands:
   organization-connection list|get|disable|revoke
   organization oauth-application list|get|set|delete|connections
   limit list|create|get|update|delete|organization|events|usage
-  platform-limit list|create|get|update|delete|time-zone show|set --organization ORG
+  limit time-zone get|set --tenant T
+  platform-limit list|create|get|update|delete
+  platform-limit time-zone show|set --organization ORG
   platform usage report|export [--organization ORG] [--from T --to T] [--period P]
   platform-user list|create|get|update|disable|enable|reset-password|unlock|revoke-sessions
   member list|add|get|update|remove|disable|enable|reset-password|unlock|revoke-sessions

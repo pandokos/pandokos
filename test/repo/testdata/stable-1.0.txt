@@ -1,0 +1,1668 @@
+# The names that 1.x keeps: none of them is removed or renamed before 2.0 (docs/reference/stability.md).
+# TestStableNames fails when a line of this file is not in the code. It holds names, not their meaning.
+# A new minor adds its names with: go test ./test/repo/ -run TestStableNames -update-stable
+# Lines are never removed or edited before 2.0.
+#
+# Not promised, so not listed:
+#   config credential-broker.private_networks: deprecated from its first release
+#   variable PANDOKOS_CREDENTIAL_BROKER_PRIVATE_NETWORKS: deprecated from its first release
+code admin cell_pinned
+code admin conflict
+code admin credential_rejected
+code admin csrf_rejected
+code admin escalation_refused
+code admin forbidden
+code admin idempotency_in_progress
+code admin idempotency_key_reused
+code admin idempotency_response_lost
+code admin identity_already_mapped
+code admin internal
+code admin invalid_request
+code admin invalid_state
+code admin issuer_in_use
+code admin json_not_preserved
+code admin model_not_granted
+code admin not_found
+code admin organization_has_tenants
+code admin organization_state
+code admin organization_suspended
+code admin password_change_required
+code admin policy_in_use
+code admin policy_limit_reached
+code admin policy_unusable
+code admin price_dataset_invalid
+code admin price_source_unavailable
+code admin recognizer_not_configured
+code admin recognizer_timeout
+code admin recognizer_too_large
+code admin recognizer_unavailable
+code admin request_too_large
+code admin role_in_use
+code admin scope_busy
+code admin scope_limit_reached
+code admin scope_retired
+code admin sign_in_disabled
+code admin support_disabled
+code admin suspended_by_platform
+code admin tenant_limit_reached
+code admin tenant_scope_limit_reached
+code admin tenant_suspended
+code admin tokens_not_restored
+code admin too_many_attempts
+code admin unauthenticated
+code admin unavailable
+code admin unsupported_media_type
+code admin upgrade_pending
+code admin validation_unavailable
+code admin weakening_refused
+code brokered connection_disabled
+code brokered connection_not_found
+code brokered consent_required
+code brokered destination_not_allowed
+code brokered forbidden
+code brokered internal
+code brokered invalid_request
+code brokered no_credential
+code brokered not_found
+code brokered renewal_failed
+code brokered request_too_large
+code brokered tenant_suspended
+code brokered unauthenticated
+code brokered unavailable
+code brokered upstream_timeout
+code brokered upstream_unreachable
+code model content_not_protectable
+code model endpoint_not_supported
+code model forbidden
+code model internal
+code model invalid_request
+code model model_not_allowed
+code model no_credential
+code model no_price
+code model protection_limit
+code model protection_unavailable
+code model quota_exceeded
+code model rate_limited
+code model request_timeout
+code model request_too_large
+code model restoration_failed
+code model scope_required
+code model tenant_suspended
+code model unauthenticated
+code model unavailable
+code model upstream_timeout
+code model upstream_unreachable
+command apply
+command audit export
+command audit head
+command audit list
+command audit verify
+command capability check
+command config check
+command connection applications
+command connection calls
+command connection consent
+command connection create
+command connection delete
+command connection get
+command connection list
+command connection revoke-consent
+command connection revoke-credential
+command connection set-credential
+command connection update
+command credential create
+command credential delete
+command credential disable
+command credential enable
+command credential get
+command credential list
+command credential replace
+command credential revoke
+command credential set-default
+command credential update
+command endpoint create
+command endpoint delete
+command endpoint get
+command endpoint list
+command endpoint update
+command event export
+command event schema
+command event-destination create
+command event-destination dead-letters
+command event-destination delete
+command event-destination get
+command event-destination list
+command event-destination replay
+command event-destination rewind
+command event-destination rotate-secret
+command event-destination test
+command event-destination update
+command export
+command help
+command import-prices
+command init
+command kek check
+command kek generate
+command kek list
+command kek rotate
+command kek-version list
+command key create
+command key get
+command key list
+command key revoke
+command limit create
+command limit delete
+command limit events
+command limit get
+command limit list
+command limit organization
+command limit time-zone get
+command limit time-zone set
+command limit update
+command limit usage
+command member add
+command member disable
+command member enable
+command member get
+command member list
+command member remove
+command member reset-password
+command member revoke-sessions
+command member unlock
+command member update
+command metadata-keys clear
+command metadata-keys get
+command metadata-keys set
+command migrate
+command migrate status
+command model create
+command model delete
+command model get
+command model grant
+command model grants
+command model list
+command model revoke
+command model update
+command model-restriction clear
+command model-restriction get
+command model-restriction set
+command organization administrator
+command organization audit export
+command organization audit head
+command organization audit list
+command organization create
+command organization delete
+command organization events export
+command organization get
+command organization grants grant
+command organization grants list
+command organization grants revoke
+command organization key create
+command organization key list
+command organization key revoke
+command organization limits create
+command organization limits delete
+command organization limits get
+command organization limits list
+command organization limits update
+command organization list
+command organization oauth-application connections
+command organization oauth-application delete
+command organization oauth-application get
+command organization oauth-application list
+command organization oauth-application set
+command organization platform-limits list
+command organization pseudonymization-export delete
+command organization pseudonymization-export get
+command organization pseudonymization-export set
+command organization reactivate
+command organization signin-provider delete
+command organization signin-provider set
+command organization signin-provider show
+command organization suspend
+command organization update
+command organization usage export
+command organization usage report
+command organization webhook delete
+command organization webhook rotate-secret
+command organization webhook set
+command organization webhook show
+command organization-connection disable
+command organization-connection get
+command organization-connection list
+command organization-connection revoke
+command organization-credential disable
+command organization-credential get
+command organization-credential list
+command organization-credential revoke
+command organization-issuer create
+command organization-issuer delete
+command organization-issuer get
+command organization-issuer list
+command organization-issuer update
+command organization-move export
+command organization-move import
+command organization-move release
+command organization-move rewrap
+command organization-move verify
+command organization-service-account create
+command organization-service-account disable
+command organization-service-account enable
+command organization-service-account get
+command organization-service-account list
+command organization-service-account update
+command organization-subject-mapping create
+command organization-subject-mapping delete
+command organization-subject-mapping get
+command organization-subject-mapping list
+command organization-support close
+command organization-support get
+command organization-support list
+command organization-support open
+command organization-user create
+command organization-user disable
+command organization-user enable
+command organization-user get
+command organization-user list
+command organization-user remove-membership
+command organization-user reset-password
+command organization-user revoke-sessions
+command organization-user set-membership
+command organization-user unlock
+command organization-user update
+command permission list
+command platform usage export
+command platform usage report
+command platform-audit export
+command platform-audit head
+command platform-audit list
+command platform-audit verify
+command platform-event export
+command platform-issuer create
+command platform-issuer delete
+command platform-issuer get
+command platform-issuer list
+command platform-issuer update
+command platform-key create
+command platform-key get
+command platform-key list
+command platform-key revoke
+command platform-limit create
+command platform-limit delete
+command platform-limit get
+command platform-limit list
+command platform-limit time-zone set
+command platform-limit time-zone show
+command platform-limit update
+command platform-service-account create
+command platform-service-account disable
+command platform-service-account enable
+command platform-service-account get
+command platform-service-account list
+command platform-service-account update
+command platform-subject-mapping create
+command platform-subject-mapping delete
+command platform-subject-mapping get
+command platform-subject-mapping list
+command platform-user create
+command platform-user disable
+command platform-user enable
+command platform-user get
+command platform-user list
+command platform-user reset-password
+command platform-user revoke-sessions
+command platform-user unlock
+command platform-user update
+command price clear-override
+command price delete
+command price list
+command price override
+command price-import get
+command price-import list
+command price-import run
+command price-list currency get
+command price-list currency set
+command price-list delete
+command price-list get
+command price-list list
+command price-list lists
+command price-list set
+command provider create
+command provider delete
+command provider get
+command provider list
+command provider update
+command pseudonymization account bind
+command pseudonymization account clear
+command pseudonymization account exempt
+command pseudonymization account get
+command pseudonymization account list
+command pseudonymization check
+command pseudonymization erase
+command pseudonymization policy apply
+command pseudonymization policy content
+command pseudonymization policy delete
+command pseudonymization policy get
+command pseudonymization policy list
+command pseudonymization protect
+command pseudonymization register
+command pseudonymization remove
+command pseudonymization restore
+command pseudonymization retire
+command pseudonymization scope configure
+command pseudonymization scope describe
+command pseudonymization scope list
+command pseudonymization settings get
+command pseudonymization settings update
+command role activate
+command role builtin
+command role create
+command role deactivate
+command role delete
+command role get
+command role list
+command role update
+command serve
+command service-account create
+command service-account disable
+command service-account enable
+command service-account get
+command service-account list
+command service-account update
+command subject-mapping create
+command subject-mapping delete
+command subject-mapping get
+command subject-mapping list
+command support-action end
+command support-action get
+command support-action list
+command tenant create
+command tenant delete
+command tenant deletion audit-export
+command tenant deletion audit-head
+command tenant deletion cancel
+command tenant deletion get
+command tenant deletion list
+command tenant deletion verify
+command tenant get
+command tenant list
+command tenant reactivate
+command tenant suspend
+command tenant update
+command tenant-connection disable
+command tenant-connection get
+command tenant-connection list
+command tenant-connection revoke
+command tenant-credential disable
+command tenant-credential get
+command tenant-credential list
+command tenant-credential revoke
+command tenant-export
+command tenant-export schema
+command tenant-model list
+command tenant-support close
+command tenant-support get
+command tenant-support list
+command tenant-support open
+command token-issuer get
+command token-issuer list
+command upgrade complete
+command upgrade status
+command usage export
+command usage list
+command usage report
+command user reset-password
+command user unlock
+command version
+command whoami
+config auth.local.argon2.iterations
+config auth.local.argon2.memory_kib
+config auth.local.argon2.parallelism
+config auth.local.enabled
+config auth.local.failure_window
+config auth.local.generated_password_ttl
+config auth.local.lock_duration
+config auth.local.max_concurrent_hashes
+config auth.local.max_failures
+config auth.local.password_min_length
+config auth.local.source_max_failures
+config auth.oidc.algorithms
+config auth.oidc.auto_provision
+config auth.oidc.client_auth
+config auth.oidc.client_id
+config auth.oidc.client_secret_file
+config auth.oidc.display_name
+config auth.oidc.email_claim
+config auth.oidc.enabled
+config auth.oidc.group_mappings
+config auth.oidc.groups_claim
+config auth.oidc.issuer
+config auth.oidc.name_claim
+config auth.oidc.post_sign_in_path
+config auth.oidc.private_hosts
+config auth.oidc.scopes
+config auth.organization_oidc.enabled
+config auth.organization_oidc.private_hosts
+config auth.public_origin
+config auth.session.absolute_lifetime
+config auth.session.idle_timeout
+config auth.session.max_per_user
+config cache.catalog_ttl
+config cache.credential_ttl
+config cache.data_key_ttl
+config cache.limits_ttl
+config cache.principal_ttl
+config credential-broker.call.enabled
+config credential-broker.call.max_concurrent
+config credential-broker.call.max_concurrent_per_tenant
+config credential-broker.call.max_duration
+config credential-broker.call.max_request_body_bytes
+config credential-broker.call.record_retention
+config credential-broker.call.timeout
+config credential-broker.oauth.public_origin
+config credential-broker.oauth.token_timeout
+config database.address
+config database.admin.max_connections
+config database.admin.password_file
+config database.admin.user
+config database.connect_timeout
+config database.direct_address
+config database.gateway.max_connections
+config database.gateway.password_file
+config database.gateway.user
+config database.name
+config database.owner.password_file
+config database.owner.user
+config database.tls.ca_file
+config database.tls.mode
+config database.worker.max_connections
+config database.worker.password_file
+config database.worker.user
+config events.delivery.backoff_max
+config events.delivery.max_attempts
+config events.delivery.timeout
+config events.relay.batch_size
+config events.relay.interval
+config events.relay.workers
+config events.retention
+config events.source
+config events.webhook.private_hosts
+config idempotency.retention
+config ledger.batch_size
+config ledger.buffer_size
+config ledger.flush_interval
+config ledger.shutdown_flush_timeout
+config limits.default_output_tokens
+config limits.max_request_body_bytes
+config limits.max_request_duration
+config limits.on_store_failure
+config limits.on_unknown_price
+config limits.reconcile_interval
+config limits.request_body_read_timeout
+config limits.store.kind
+config limits.store.valkey.addresses
+config limits.store.valkey.connect_timeout
+config limits.store.valkey.key_prefix
+config limits.store.valkey.password_file
+config limits.store.valkey.sentinel.master_name
+config limits.store.valkey.sentinel.password_file
+config limits.store.valkey.timeout
+config limits.store.valkey.tls.ca_file
+config limits.store.valkey.tls.mode
+config limits.store.valkey.username
+config limits.time_zone
+config listeners.admin.address
+config listeners.admin.allow_plaintext
+config listeners.admin.idle_timeout
+config listeners.admin.max_header_bytes
+config listeners.admin.read_header_timeout
+config listeners.admin.tls.cert_file
+config listeners.admin.tls.hsts_max_age
+config listeners.admin.tls.key_file
+config listeners.admin.tls.min_version
+config listeners.admin.tls.request_client_certificate
+config listeners.admin.trusted_proxies
+config listeners.health.address
+config listeners.health.metrics_token_file
+config listeners.inference.address
+config listeners.inference.idle_timeout
+config listeners.inference.max_header_bytes
+config listeners.inference.read_header_timeout
+config listeners.inference.tls.cert_file
+config listeners.inference.tls.key_file
+config listeners.inference.tls.min_version
+config listeners.inference.tls.request_client_certificate
+config log.level
+config pricing.default_currency
+config pricing.import_at_start
+config pricing.refresh.enabled
+config pricing.refresh.interval
+config pricing.refresh.url
+config pseudonymization.gateway.max_characters
+config pseudonymization.gateway.max_new_values
+config pseudonymization.gateway.protect_timeout
+config pseudonymization.gateway.recognizer_cache
+config pseudonymization.gateway.recognizer_concurrency
+config pseudonymization.recognizer.address
+config pseudonymization.recognizer.local_networks
+config pseudonymization.recognizer.max_request_bytes
+config pseudonymization.recognizer.model_digest
+config pseudonymization.recognizer.request_timeout
+config pseudonymization.recognizer.tls.ca_file
+config pseudonymization.recognizer.tls.client_cert_file
+config pseudonymization.recognizer.tls.client_key_file
+config reports.rollup_interval
+config retention.audit_months
+config retention.usage_months
+config security.strict_secret_files
+config shutdown.drain_timeout
+config shutdown.readiness_delay
+config support.enabled
+config support.max_duration
+config telemetry.metrics.export_interval
+config telemetry.metrics.otlp
+config telemetry.metrics.prometheus
+config telemetry.otlp.endpoint
+config telemetry.otlp.headers_file
+config telemetry.otlp.protocol
+config telemetry.otlp.timeout
+config telemetry.resource.attributes
+config telemetry.traces.propagate
+config telemetry.traces.sample_ratio
+config tenancy.cell_name
+config tenancy.pinned_organization
+config tenant_deletion.grace_period
+config tenant_deletion.interval
+config tokens.admin_listener
+config tokens.clock_skew
+config tokens.enabled
+config tokens.jwks.fetch_timeout
+config tokens.jwks.max_stale
+config tokens.jwks.min_refetch_interval
+config tokens.jwks.refresh_interval
+config tokens.max_lifetime
+config tokens.max_token_bytes
+config tokens.private_hosts
+config upstream.connect_timeout
+config upstream.proxy.url
+config upstream.tls.ca_file
+config vault.kek.local.key_file
+config vault.kek.local.unwrap_key_files
+config vault.kek.provider
+config vault.kek.transit.address
+config vault.kek.transit.allow_exportable_key
+config vault.kek.transit.auth.approle.mount
+config vault.kek.transit.auth.approle.role_id_file
+config vault.kek.transit.auth.approle.secret_id_file
+config vault.kek.transit.auth.method
+config vault.kek.transit.auth.token_file
+config vault.kek.transit.key_name
+config vault.kek.transit.max_concurrent_requests
+config vault.kek.transit.mount
+config vault.kek.transit.namespace
+config vault.kek.transit.organization_keys.enabled
+config vault.kek.transit.organization_keys.prefix
+config vault.kek.transit.request_timeout
+config vault.kek.transit.start_timeout
+config vault.kek.transit.tls.ca_file
+event io.pandokos.connection.renewal_failed.v1
+event io.pandokos.destination.test.v1
+event io.pandokos.kek.version_activated.v1
+event io.pandokos.kek.version_retired.v1
+event io.pandokos.limit.exhausted.v1
+event io.pandokos.limit.threshold_reached.v1
+event io.pandokos.organization.limit_exhausted.v1
+event io.pandokos.organization.limit_threshold_reached.v1
+event io.pandokos.organization.tenant_created.v1
+event io.pandokos.organization.tenant_deleted.v1
+event io.pandokos.organization.tenant_deletion_cancelled.v1
+event io.pandokos.organization.tenant_deletion_requested.v1
+event io.pandokos.organization.tenant_reactivated.v1
+event io.pandokos.organization.tenant_suspended.v1
+event io.pandokos.tenant.deleted.v1
+event io.pandokos.tenant.deletion_cancelled.v1
+event io.pandokos.tenant.deletion_requested.v1
+event io.pandokos.usage.recorded.v1
+log a consent cannot be recorded
+log a consent cannot be stored
+log a queued revocation cannot be read
+log a queued revocation cannot be recorded
+log a refused access token cannot be marked
+log a refused client cannot be marked
+log a return of a consent cannot be read
+log an expired access token cannot be recorded
+log authentication failed
+log bootstrap key active
+log cache invalidation unavailable
+log cache listener disconnected
+log clock differs from the counter store
+log configuration error
+log configuration warning
+log connection call retention failing
+log connection hygiene failed
+log counter load request dropped
+log counter store heartbeat failed
+log counter store may evict keys
+log counter store restarted
+log counter store unreachable
+log credential cannot be opened
+log credential cannot be sealed
+log egress blocked
+log endpoint unusable
+log event deliveries failing
+log event relay failing
+log event retention failing
+log export aborted
+log export of a call failed
+log export of the text of calls failed
+log export of the text of calls panicked
+log governance job failing
+log grant refused
+log group rule skipped
+log groups claim has an unexpected shape: no group is read
+log http: *
+log idempotency response not stored
+log installation settings differ
+log internal error
+log issuer authorities near expiry
+log issuer authority check failing
+log issuer keys not fetched
+log issuer metadata not fetched
+log key provider authentication failing
+log key provider configuration weak
+log key provider token expiring
+log key provider unavailable
+log key rewrap failing
+log ledger closed with records lost
+log ledger records held
+log ledger write failing
+log limit counters unavailable
+log limit event not recorded
+log limit events not recorded
+log limit reconciliation could not refresh the members
+log limit reconciliation failed
+log limit reservation expired
+log limit reservations could not be swept
+log limit reservations expired
+log limit rules unavailable
+log limit settle could not be sent
+log limit settle failed
+log limit settles dropped
+log listener certificate not reloaded
+log metric export failing
+log metrics observation failed
+log migration refused
+log no user with a platform role exists
+log no worker is running
+log organization event relay failing
+log organization event skipped
+log organization job failing
+log organization transit key adopted
+log organization transit key not destroyed
+log organization webhook delivery failed
+log organization webhook secret cannot be opened
+log panic recovered
+log pinned cell holds other tenants
+log price import failed
+log price import failure not recorded
+log pseudonymization entry unreadable
+log pseudonymization export stopped
+log pseudonymization policy unusable
+log pseudonymization refused
+log pseudonymization retention failing
+log pseudonymization write repeated
+log purge failed
+log readiness check failed
+log recognizer model changed
+log recognizer request failed
+log recognizer unavailable
+log restoration failed
+log restoration not audited
+log retention default in force
+log retention failing
+log session count failed
+log shutdown complete
+log sign-in through the identity provider unavailable
+log startup failed
+log telemetry error
+log tenant deletion failing
+log tenant refused by the cell pin
+log the queued revocations cannot be read
+log throttle row not removed after a password reset
+log token endpoint failed
+log token endpoint not reached
+log token request
+log trace export failing
+log transaction ended by a deadlock
+log usage partitions not ensured
+log usage reader failed
+log usage record failed
+log usage record not written
+log usage record rejected
+log usage record without admission
+log usage records in the default partition
+log usage rollup failing
+log waiting for a worker
+metric gen_ai.client.operation.duration s
+metric gen_ai.client.operation.time_to_first_chunk s
+metric gen_ai.client.token.usage {token}
+metric http.server.request.duration s
+metric pandokos.account.locks {lock}
+metric pandokos.authn.attempts {attempt}
+metric pandokos.authz.grants_refused {request}
+metric pandokos.broker.call.duration s
+metric pandokos.broker.calls.active {call}
+metric pandokos.broker.consents {consent}
+metric pandokos.broker.echo_removed {header}
+metric pandokos.broker.errors {call}
+metric pandokos.broker.token.duration s
+metric pandokos.cell.other_tenants {tenant}
+metric pandokos.cell.refusals {refusal}
+metric pandokos.database.schema.versions_ahead {version}
+metric pandokos.egress.blocked {connection}
+metric pandokos.events.dead_letters {event}
+metric pandokos.events.deliveries {delivery}
+metric pandokos.events.delivery.duration s
+metric pandokos.events.destinations {destination}
+metric pandokos.events.expired {event}
+metric pandokos.events.lag s
+metric pandokos.events.relay.passes {pass}
+metric pandokos.exports {export}
+metric pandokos.gateway.first_reads.refused {request}
+metric pandokos.gateway.requests {request}
+metric pandokos.gen_ai.client.cost {cost}
+metric pandokos.gen_ai.client.cost_unknown {request}
+metric pandokos.gen_ai.client.estimated_tokens {token}
+metric pandokos.idempotency.replays {request}
+metric pandokos.installation.settings_mismatch {setting}
+metric pandokos.issuers.authorities {issuer}
+metric pandokos.jwks.fetches {fetch}
+metric pandokos.jwks.sources {source}
+metric pandokos.jwks.staleness s
+metric pandokos.ledger.admission_refused {request}
+metric pandokos.ledger.buffer.limit {record}
+metric pandokos.ledger.buffer.usage {record}
+metric pandokos.ledger.records {record}
+metric pandokos.limits.admitted_unpriced {request}
+metric pandokos.limits.counters {counter}
+metric pandokos.limits.cut_lag s
+metric pandokos.limits.estimate_ratio 1
+metric pandokos.limits.events {event}
+metric pandokos.limits.load.duration s
+metric pandokos.limits.load.served {request}
+metric pandokos.limits.reconciliation.last_duration s
+metric pandokos.limits.reconciliations {run}
+metric pandokos.limits.refusals {request}
+metric pandokos.limits.reservations {reservation}
+metric pandokos.limits.reservations_expired {reservation}
+metric pandokos.limits.rule_loads {load}
+metric pandokos.limits.store.calls {call}
+metric pandokos.limits.store.clock_skew s
+metric pandokos.limits.store.deferred {settle}
+metric pandokos.limits.store.degraded 1
+metric pandokos.limits.store.duration s
+metric pandokos.limits.store.generation_changes {change}
+metric pandokos.limits.store.members {instance}
+metric pandokos.limits.store.mode_changes {change}
+metric pandokos.limits.unlimited_traffic {row}
+metric pandokos.limits.workers {worker}
+metric pandokos.listener.certificate.expiry s
+metric pandokos.listener.certificate.reloads {reload}
+metric pandokos.log.redactions {value}
+metric pandokos.organization.events {event}
+metric pandokos.password.hashes {hash}
+metric pandokos.provider.rate_limited {response}
+metric pandokos.pseudonymization.duration s
+metric pandokos.pseudonymization.export.calls {request}
+metric pandokos.pseudonymization.export.dropped {request}
+metric pandokos.pseudonymization.findings {finding}
+metric pandokos.pseudonymization.gateway.calls {request}
+metric pandokos.pseudonymization.gateway.held By
+metric pandokos.pseudonymization.gateway.protect.duration s
+metric pandokos.pseudonymization.gateway.recognizer_cache {text}
+metric pandokos.pseudonymization.gateway.refusals {request}
+metric pandokos.pseudonymization.gateway.restoration_records {row}
+metric pandokos.pseudonymization.gateway.stream_errors {stream}
+metric pandokos.pseudonymization.gateway.tokens {token}
+metric pandokos.pseudonymization.gateway.values {token}
+metric pandokos.pseudonymization.lock.wait s
+metric pandokos.pseudonymization.requests {request}
+metric pandokos.pseudonymization.retention.entries {entry}
+metric pandokos.pseudonymization.tokens {token}
+metric pandokos.pseudonymization.values {value}
+metric pandokos.recognizer.duration s
+metric pandokos.recognizer.requests {request}
+metric pandokos.recognizer.up {recognizer}
+metric pandokos.reports.rollup.lag s
+metric pandokos.reports.rollups {run}
+metric pandokos.retention.removed {item}
+metric pandokos.retention.runs {run}
+metric pandokos.sessions.open {session}
+metric pandokos.signin.attempts {attempt}
+metric pandokos.support_actions.ended {action}
+metric pandokos.support_actions.opened {action}
+metric pandokos.telemetry.export_failures {export}
+metric pandokos.telemetry.spans {span}
+metric pandokos.tenant_deletion.open {deletion}
+metric pandokos.tenant_deletion.steps {step}
+metric pandokos.upgrade.pending {upgrade}
+metric pandokos.vault.erasures.pending {deletion}
+metric pandokos.vault.installation_data_keys {key}
+metric pandokos.vault.kek.versions {version}
+metric pandokos.vault.organization_keys_pending {key}
+metric pandokos.vault.provider.request.duration s
+metric pandokos.vault.provider.requests {request}
+metric pandokos.vault.provider.token.ttl s
+metric pandokos.vault.provider.up {provider}
+metric pandokos.vault.rewraps {key}
+operation DELETE /v1/auth/sessions/{session} deleteOwnSession
+operation DELETE /v1/models/{model} deleteModel
+operation DELETE /v1/models/{model}/grants/{organization} revokeModelGrant
+operation DELETE /v1/models/{model}/prices/{price_version} deletePriceVersion
+operation DELETE /v1/organizations/{organization}/event-webhook deleteOrganizationEventWebhook
+operation DELETE /v1/organizations/{organization}/limits/{rule} deleteOrganizationLimit
+operation DELETE /v1/organizations/{organization}/model-grants/{model}/tenants/{tenant} revokeOrganizationModel
+operation DELETE /v1/organizations/{organization}/oauth-applications/{name} deleteOrganizationOAuthApplication
+operation DELETE /v1/organizations/{organization}/pseudonymization/export deleteOrganizationPseudonymizationExport
+operation DELETE /v1/organizations/{organization}/signin-provider deleteOrganizationSigninProvider
+operation DELETE /v1/organizations/{organization}/subject-mappings/{mapping} deleteOrganizationSubjectMapping
+operation DELETE /v1/organizations/{organization}/tenants/{tenant}/deletion cancelOrganizationTenantDeletion
+operation DELETE /v1/organizations/{organization}/token-issuers/{issuer} deleteOrganizationIssuer
+operation DELETE /v1/organizations/{organization}/users/{user}/tenants/{tenant} deleteOrganizationUserMembership
+operation DELETE /v1/platform-issuers/{issuer} deletePlatformIssuer
+operation DELETE /v1/platform-limits/{rule} deletePlatformLimit
+operation DELETE /v1/platform-subject-mappings/{mapping} deletePlatformSubjectMapping
+operation DELETE /v1/providers/{provider} deleteProvider
+operation DELETE /v1/providers/{provider}/endpoints/{endpoint} deleteEndpoint
+operation DELETE /v1/tenants/{tenant}/connections/{connection} deleteConnection
+operation DELETE /v1/tenants/{tenant}/connections/{connection}/consent revokeConnectionConsent
+operation DELETE /v1/tenants/{tenant}/connections/{connection}/credential revokeConnectionCredential
+operation DELETE /v1/tenants/{tenant}/credentials/{credential} deleteCredential
+operation DELETE /v1/tenants/{tenant}/event-destinations/{destination} deleteEventDestination
+operation DELETE /v1/tenants/{tenant}/limits/{rule} deleteLimit
+operation DELETE /v1/tenants/{tenant}/members/{user} deleteMember
+operation DELETE /v1/tenants/{tenant}/metadata-keys clearMetadataKeys
+operation DELETE /v1/tenants/{tenant}/model-restriction clearModelRestriction
+operation DELETE /v1/tenants/{tenant}/prices/{price} deletePriceListVersion
+operation DELETE /v1/tenants/{tenant}/pseudonymization/accounts/{service_account} clearAccountPolicy
+operation DELETE /v1/tenants/{tenant}/pseudonymization/policies/{policy} deletePolicy
+operation DELETE /v1/tenants/{tenant}/roles/{role} deleteRole
+operation DELETE /v1/tenants/{tenant}/subject-mappings/{mapping} deleteSubjectMapping
+operation GET /v1/auth/methods getAuthMethods
+operation GET /v1/auth/oidc/callback completeOidcSignIn
+operation GET /v1/auth/oidc/start startOidcSignIn
+operation GET /v1/auth/sessions listOwnSessions
+operation GET /v1/kek-versions listKEKVersions
+operation GET /v1/me getMe
+operation GET /v1/models listModels
+operation GET /v1/models/{model} getModel
+operation GET /v1/models/{model}/grants listModelGrants
+operation GET /v1/models/{model}/prices listPriceVersions
+operation GET /v1/organization getOwnOrganization
+operation GET /v1/organizations listOrganizations
+operation GET /v1/organizations/{organization} getOrganization
+operation GET /v1/organizations/{organization}/audit/events listOrganizationAuditEvents
+operation GET /v1/organizations/{organization}/audit/export exportOrganizationAudit
+operation GET /v1/organizations/{organization}/audit/head getOrganizationAuditHead
+operation GET /v1/organizations/{organization}/event-webhook getOrganizationEventWebhook
+operation GET /v1/organizations/{organization}/events/export exportOrganizationEvents
+operation GET /v1/organizations/{organization}/key-versions listOrganizationKeyVersions
+operation GET /v1/organizations/{organization}/keys listOrganizationKeys
+operation GET /v1/organizations/{organization}/limit-time-zone getOrganizationLimitTimeZone
+operation GET /v1/organizations/{organization}/limits listOrganizationLimits
+operation GET /v1/organizations/{organization}/limits/{rule} getOrganizationLimit
+operation GET /v1/organizations/{organization}/model-grants listOrganizationModelGrants
+operation GET /v1/organizations/{organization}/oauth-applications listOrganizationOAuthApplications
+operation GET /v1/organizations/{organization}/oauth-applications/{name} getOrganizationOAuthApplication
+operation GET /v1/organizations/{organization}/oauth-applications/{name}/connections listOrganizationOAuthApplicationConnections
+operation GET /v1/organizations/{organization}/platform-limits listOrganizationPlatformLimits
+operation GET /v1/organizations/{organization}/pseudonymization/export getOrganizationPseudonymizationExport
+operation GET /v1/organizations/{organization}/service-accounts listOrganizationServiceAccounts
+operation GET /v1/organizations/{organization}/service-accounts/{service_account} getOrganizationServiceAccount
+operation GET /v1/organizations/{organization}/signin-provider getOrganizationSigninProvider
+operation GET /v1/organizations/{organization}/subject-mappings listOrganizationSubjectMappings
+operation GET /v1/organizations/{organization}/subject-mappings/{mapping} getOrganizationSubjectMapping
+operation GET /v1/organizations/{organization}/tenants listOrganizationTenants
+operation GET /v1/organizations/{organization}/tenants/{tenant} getOrganizationTenant
+operation GET /v1/organizations/{organization}/tenants/{tenant}/connections listOrganizationTenantConnections
+operation GET /v1/organizations/{organization}/tenants/{tenant}/connections/{connection} getOrganizationTenantConnection
+operation GET /v1/organizations/{organization}/tenants/{tenant}/credentials listOrganizationTenantCredentials
+operation GET /v1/organizations/{organization}/tenants/{tenant}/credentials/{credential} getOrganizationTenantCredential
+operation GET /v1/organizations/{organization}/tenants/{tenant}/deletion getOrganizationTenantDeletion
+operation GET /v1/organizations/{organization}/tenants/{tenant}/support-actions listOrganizationSupportActions
+operation GET /v1/organizations/{organization}/tenants/{tenant}/support-actions/{action} getOrganizationSupportAction
+operation GET /v1/organizations/{organization}/token-issuers listOrganizationIssuers
+operation GET /v1/organizations/{organization}/token-issuers/{issuer} getOrganizationIssuer
+operation GET /v1/organizations/{organization}/usage-export exportOrganizationUsage
+operation GET /v1/organizations/{organization}/usage-report getOrganizationUsageReport
+operation GET /v1/organizations/{organization}/users listOrganizationUsers
+operation GET /v1/organizations/{organization}/users/{user} getOrganizationUser
+operation GET /v1/organizations/{organization}/users/{user}/tenants/{tenant} getOrganizationUserMembership
+operation GET /v1/permissions listPermissions
+operation GET /v1/platform-audit-events listPlatformAuditEvents
+operation GET /v1/platform-audit-events/export exportPlatformAuditEvents
+operation GET /v1/platform-audit-head getPlatformAuditHead
+operation GET /v1/platform-events/export exportPlatformEvents
+operation GET /v1/platform-issuers listPlatformIssuers
+operation GET /v1/platform-issuers/{issuer} getPlatformIssuer
+operation GET /v1/platform-keys listPlatformKeys
+operation GET /v1/platform-keys/{key} getPlatformKey
+operation GET /v1/platform-limits listPlatformLimits
+operation GET /v1/platform-limits/{rule} getPlatformLimit
+operation GET /v1/platform-service-accounts listPlatformServiceAccounts
+operation GET /v1/platform-service-accounts/{service_account} getPlatformServiceAccount
+operation GET /v1/platform-subject-mappings listPlatformSubjectMappings
+operation GET /v1/platform-subject-mappings/{mapping} getPlatformSubjectMapping
+operation GET /v1/platform-usage-export exportPlatformUsage
+operation GET /v1/platform-usage-report getPlatformUsageReport
+operation GET /v1/price-imports listPriceImports
+operation GET /v1/price-imports/{price_import} getPriceImport
+operation GET /v1/providers listProviders
+operation GET /v1/providers/{provider} getProvider
+operation GET /v1/providers/{provider}/endpoints listEndpoints
+operation GET /v1/providers/{provider}/endpoints/{endpoint} getEndpoint
+operation GET /v1/roles listBuiltinRoles
+operation GET /v1/tenant-connections/{tenant} listTenantConnections
+operation GET /v1/tenant-connections/{tenant}/{connection} getTenantConnection
+operation GET /v1/tenant-credentials/{tenant} listTenantCredentials
+operation GET /v1/tenant-credentials/{tenant}/{credential} getTenantCredential
+operation GET /v1/tenant-deletions listTenantDeletions
+operation GET /v1/tenant-support/{tenant}/actions listTenantSupportActions
+operation GET /v1/tenant-support/{tenant}/actions/{action} getTenantSupportAction
+operation GET /v1/tenants listTenants
+operation GET /v1/tenants/{tenant} getTenant
+operation GET /v1/tenants/{tenant}/active-currency getActiveCurrency
+operation GET /v1/tenants/{tenant}/audit-events listAuditEvents
+operation GET /v1/tenants/{tenant}/audit-events/export exportAuditEvents
+operation GET /v1/tenants/{tenant}/audit-head getAuditHead
+operation GET /v1/tenants/{tenant}/capability getCapability
+operation GET /v1/tenants/{tenant}/connection-calls listConnectionCalls
+operation GET /v1/tenants/{tenant}/connections listConnections
+operation GET /v1/tenants/{tenant}/connections/{connection} getConnection
+operation GET /v1/tenants/{tenant}/credentials listCredentials
+operation GET /v1/tenants/{tenant}/credentials/{credential} getCredential
+operation GET /v1/tenants/{tenant}/deletion getTenantDeletion
+operation GET /v1/tenants/{tenant}/deletion/audit-events/export exportDeletedTenantAuditEvents
+operation GET /v1/tenants/{tenant}/deletion/audit-head getDeletedTenantAuditHead
+operation GET /v1/tenants/{tenant}/event-destinations listEventDestinations
+operation GET /v1/tenants/{tenant}/event-destinations/{destination} getEventDestination
+operation GET /v1/tenants/{tenant}/event-destinations/{destination}/dead-letters listEventDeadLetters
+operation GET /v1/tenants/{tenant}/events/export exportEvents
+operation GET /v1/tenants/{tenant}/limit-events listLimitEvents
+operation GET /v1/tenants/{tenant}/limits listLimits
+operation GET /v1/tenants/{tenant}/limits/{rule} getLimit
+operation GET /v1/tenants/{tenant}/limits/{rule}/usage getLimitUsage
+operation GET /v1/tenants/{tenant}/members listMembers
+operation GET /v1/tenants/{tenant}/members/{user} getMember
+operation GET /v1/tenants/{tenant}/metadata-keys getMetadataKeys
+operation GET /v1/tenants/{tenant}/model-restriction getModelRestriction
+operation GET /v1/tenants/{tenant}/models listTenantModels
+operation GET /v1/tenants/{tenant}/oauth-applications listTenantOAuthApplications
+operation GET /v1/tenants/{tenant}/organization-limits listTenantOrganizationLimits
+operation GET /v1/tenants/{tenant}/price-lists listPriceLists
+operation GET /v1/tenants/{tenant}/prices listPriceListVersions
+operation GET /v1/tenants/{tenant}/prices/{price} getPriceListVersion
+operation GET /v1/tenants/{tenant}/pseudonymization/accounts/{service_account} getAccountPolicy
+operation GET /v1/tenants/{tenant}/pseudonymization/bindings listPolicyBindings
+operation GET /v1/tenants/{tenant}/pseudonymization/policies listPolicies
+operation GET /v1/tenants/{tenant}/pseudonymization/policies/{policy} getPolicy
+operation GET /v1/tenants/{tenant}/pseudonymization/policies/{policy}/content getPolicyContent
+operation GET /v1/tenants/{tenant}/pseudonymization/scopes listScopes
+operation GET /v1/tenants/{tenant}/pseudonymization/settings getPseudonymizationSettings
+operation GET /v1/tenants/{tenant}/roles listRoles
+operation GET /v1/tenants/{tenant}/roles/{role} getRole
+operation GET /v1/tenants/{tenant}/service-accounts listServiceAccounts
+operation GET /v1/tenants/{tenant}/service-accounts/{service_account} getServiceAccount
+operation GET /v1/tenants/{tenant}/subject-mappings listSubjectMappings
+operation GET /v1/tenants/{tenant}/subject-mappings/{mapping} getSubjectMapping
+operation GET /v1/tenants/{tenant}/support-actions listSupportActions
+operation GET /v1/tenants/{tenant}/support-actions/{action} getSupportAction
+operation GET /v1/tenants/{tenant}/time-zone getTenantTimeZone
+operation GET /v1/tenants/{tenant}/token-issuers listTokenIssuers
+operation GET /v1/tenants/{tenant}/token-issuers/{issuer} getTokenIssuer
+operation GET /v1/tenants/{tenant}/usage-records listUsageRecords
+operation GET /v1/tenants/{tenant}/usage-records/export exportUsageRecords
+operation GET /v1/tenants/{tenant}/usage-report getUsageReport
+operation GET /v1/tenants/{tenant}/virtual-keys listVirtualKeys
+operation GET /v1/tenants/{tenant}/virtual-keys/{key} getVirtualKey
+operation GET /v1/users listUsers
+operation GET /v1/users/{user} getUser
+operation PATCH /v1/models/{model} updateModel
+operation PATCH /v1/organizations/{organization} updateOrganization
+operation PATCH /v1/organizations/{organization}/limits/{rule} updateOrganizationLimit
+operation PATCH /v1/organizations/{organization}/service-accounts/{service_account} updateOrganizationServiceAccount
+operation PATCH /v1/organizations/{organization}/tenants/{tenant} updateOrganizationTenant
+operation PATCH /v1/organizations/{organization}/token-issuers/{issuer} updateOrganizationIssuer
+operation PATCH /v1/organizations/{organization}/users/{user} updateOrganizationUser
+operation PATCH /v1/platform-issuers/{issuer} updatePlatformIssuer
+operation PATCH /v1/platform-limits/{rule} updatePlatformLimit
+operation PATCH /v1/platform-service-accounts/{service_account} updatePlatformServiceAccount
+operation PATCH /v1/providers/{provider} updateProvider
+operation PATCH /v1/providers/{provider}/endpoints/{endpoint} updateEndpoint
+operation PATCH /v1/tenants/{tenant}/connections/{connection} updateConnection
+operation PATCH /v1/tenants/{tenant}/credentials/{credential} updateCredential
+operation PATCH /v1/tenants/{tenant}/event-destinations/{destination} updateEventDestination
+operation PATCH /v1/tenants/{tenant}/limits/{rule} updateLimit
+operation PATCH /v1/tenants/{tenant}/members/{user} updateMember
+operation PATCH /v1/tenants/{tenant}/pseudonymization/settings updatePseudonymizationSettings
+operation PATCH /v1/tenants/{tenant}/roles/{role} updateRole
+operation PATCH /v1/tenants/{tenant}/service-accounts/{service_account} updateServiceAccount
+operation PATCH /v1/users/{user} updateUser
+operation POST /v1/auth/password changePassword
+operation POST /v1/auth/sign-in signIn
+operation POST /v1/auth/sign-out signOut
+operation POST /v1/models createModel
+operation POST /v1/models/{model}/clear-price-override clearPriceOverride
+operation POST /v1/models/{model}/prices createPriceOverride
+operation POST /v1/organizations createOrganization
+operation POST /v1/organizations/{organization}/administrators createOrganizationAdministrator
+operation POST /v1/organizations/{organization}/deletion requestOrganizationDeletion
+operation POST /v1/organizations/{organization}/event-webhook/rotate-secret rotateOrganizationEventWebhookSecret
+operation POST /v1/organizations/{organization}/key-versions rotateOrganizationKey
+operation POST /v1/organizations/{organization}/keys createOrganizationKey
+operation POST /v1/organizations/{organization}/keys/{key}/revoke revokeOrganizationKey
+operation POST /v1/organizations/{organization}/limits createOrganizationLimit
+operation POST /v1/organizations/{organization}/reactivate reactivateOrganization
+operation POST /v1/organizations/{organization}/service-accounts createOrganizationServiceAccount
+operation POST /v1/organizations/{organization}/service-accounts/{service_account}/disable disableOrganizationServiceAccount
+operation POST /v1/organizations/{organization}/service-accounts/{service_account}/enable enableOrganizationServiceAccount
+operation POST /v1/organizations/{organization}/subject-mappings createOrganizationSubjectMapping
+operation POST /v1/organizations/{organization}/suspend suspendOrganization
+operation POST /v1/organizations/{organization}/tenants createOrganizationTenant
+operation POST /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/disable disableOrganizationTenantConnection
+operation POST /v1/organizations/{organization}/tenants/{tenant}/connections/{connection}/revoke revokeOrganizationTenantConnection
+operation POST /v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}/disable disableOrganizationTenantCredential
+operation POST /v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}/revoke revokeOrganizationTenantCredential
+operation POST /v1/organizations/{organization}/tenants/{tenant}/deletion requestOrganizationTenantDeletion
+operation POST /v1/organizations/{organization}/tenants/{tenant}/reactivate reactivateOrganizationTenant
+operation POST /v1/organizations/{organization}/tenants/{tenant}/support-actions openOrganizationSupportAction
+operation POST /v1/organizations/{organization}/tenants/{tenant}/support-actions/{action}/close closeOrganizationSupportAction
+operation POST /v1/organizations/{organization}/tenants/{tenant}/suspend suspendOrganizationTenant
+operation POST /v1/organizations/{organization}/token-issuers createOrganizationIssuer
+operation POST /v1/organizations/{organization}/users createOrganizationUser
+operation POST /v1/organizations/{organization}/users/{user}/disable disableOrganizationUser
+operation POST /v1/organizations/{organization}/users/{user}/enable enableOrganizationUser
+operation POST /v1/organizations/{organization}/users/{user}/reset-password resetOrganizationUserPassword
+operation POST /v1/organizations/{organization}/users/{user}/revoke-sessions revokeOrganizationUserSessions
+operation POST /v1/organizations/{organization}/users/{user}/unlock unlockOrganizationUser
+operation POST /v1/platform-issuers createPlatformIssuer
+operation POST /v1/platform-keys createPlatformKey
+operation POST /v1/platform-keys/{key}/revoke revokePlatformKey
+operation POST /v1/platform-limits createPlatformLimit
+operation POST /v1/platform-service-accounts createPlatformServiceAccount
+operation POST /v1/platform-service-accounts/{service_account}/disable disablePlatformServiceAccount
+operation POST /v1/platform-service-accounts/{service_account}/enable enablePlatformServiceAccount
+operation POST /v1/platform-subject-mappings createPlatformSubjectMapping
+operation POST /v1/price-imports runPriceImport
+operation POST /v1/providers createProvider
+operation POST /v1/providers/{provider}/endpoints createEndpoint
+operation POST /v1/tenant-connections/{tenant}/{connection}/disable disableTenantConnection
+operation POST /v1/tenant-connections/{tenant}/{connection}/revoke revokeTenantConnection
+operation POST /v1/tenant-credentials/{tenant}/{credential}/disable disableTenantCredential
+operation POST /v1/tenant-credentials/{tenant}/{credential}/revoke revokeTenantCredential
+operation POST /v1/tenant-support/{tenant}/actions openSupportAction
+operation POST /v1/tenant-support/{tenant}/actions/{action}/close closeSupportAction
+operation POST /v1/tenants/{tenant}/connections createConnection
+operation POST /v1/tenants/{tenant}/connections/{connection}/consent startConnectionConsent
+operation POST /v1/tenants/{tenant}/credentials createCredential
+operation POST /v1/tenants/{tenant}/credentials/{credential}/disable disableCredential
+operation POST /v1/tenants/{tenant}/credentials/{credential}/enable enableCredential
+operation POST /v1/tenants/{tenant}/credentials/{credential}/revoke revokeCredential
+operation POST /v1/tenants/{tenant}/credentials/{credential}/set-default setDefaultCredential
+operation POST /v1/tenants/{tenant}/deletion requestTenantDeletion
+operation POST /v1/tenants/{tenant}/deletion/cancel cancelTenantDeletion
+operation POST /v1/tenants/{tenant}/event-destinations createEventDestination
+operation POST /v1/tenants/{tenant}/event-destinations/{destination}/dead-letters/replay replayEventDeadLetters
+operation POST /v1/tenants/{tenant}/event-destinations/{destination}/rewind rewindEventDestination
+operation POST /v1/tenants/{tenant}/event-destinations/{destination}/rotate-secret rotateEventDestinationSecret
+operation POST /v1/tenants/{tenant}/event-destinations/{destination}/test testEventDestination
+operation POST /v1/tenants/{tenant}/limits createLimit
+operation POST /v1/tenants/{tenant}/members createMember
+operation POST /v1/tenants/{tenant}/members/{user}/disable disableMember
+operation POST /v1/tenants/{tenant}/members/{user}/enable enableMember
+operation POST /v1/tenants/{tenant}/members/{user}/reset-password resetMemberPassword
+operation POST /v1/tenants/{tenant}/members/{user}/revoke-sessions revokeMemberSessions
+operation POST /v1/tenants/{tenant}/members/{user}/unlock unlockMember
+operation POST /v1/tenants/{tenant}/prices createPriceListVersion
+operation POST /v1/tenants/{tenant}/pseudonymization/check checkTexts
+operation POST /v1/tenants/{tenant}/pseudonymization/erase eraseValues
+operation POST /v1/tenants/{tenant}/pseudonymization/people/register registerPeople
+operation POST /v1/tenants/{tenant}/pseudonymization/people/remove removePeople
+operation POST /v1/tenants/{tenant}/pseudonymization/protect protectTexts
+operation POST /v1/tenants/{tenant}/pseudonymization/restore restoreTexts
+operation POST /v1/tenants/{tenant}/pseudonymization/scopes/configure configureScope
+operation POST /v1/tenants/{tenant}/pseudonymization/scopes/describe describeScope
+operation POST /v1/tenants/{tenant}/pseudonymization/scopes/retire retireScope
+operation POST /v1/tenants/{tenant}/pseudonymization/values/export exportVaultValues
+operation POST /v1/tenants/{tenant}/reactivate reactivateTenant
+operation POST /v1/tenants/{tenant}/roles createRole
+operation POST /v1/tenants/{tenant}/roles/{role}/activate activateRole
+operation POST /v1/tenants/{tenant}/roles/{role}/deactivate deactivateRole
+operation POST /v1/tenants/{tenant}/service-accounts createServiceAccount
+operation POST /v1/tenants/{tenant}/service-accounts/{service_account}/disable disableServiceAccount
+operation POST /v1/tenants/{tenant}/service-accounts/{service_account}/enable enableServiceAccount
+operation POST /v1/tenants/{tenant}/subject-mappings createSubjectMapping
+operation POST /v1/tenants/{tenant}/support-actions/{action}/end endSupportAction
+operation POST /v1/tenants/{tenant}/suspend suspendTenant
+operation POST /v1/tenants/{tenant}/virtual-keys createVirtualKey
+operation POST /v1/tenants/{tenant}/virtual-keys/{key}/revoke revokeVirtualKey
+operation POST /v1/users createUser
+operation POST /v1/users/{user}/disable disableUser
+operation POST /v1/users/{user}/enable enableUser
+operation POST /v1/users/{user}/reset-password resetUserPassword
+operation POST /v1/users/{user}/revoke-sessions revokeUserSessions
+operation POST /v1/users/{user}/unlock unlockUser
+operation PUT /v1/models/{model}/grants/{organization} grantModel
+operation PUT /v1/organizations/{organization}/event-webhook putOrganizationEventWebhook
+operation PUT /v1/organizations/{organization}/limit-time-zone setOrganizationLimitTimeZone
+operation PUT /v1/organizations/{organization}/model-grants/{model}/tenants/{tenant} grantOrganizationModel
+operation PUT /v1/organizations/{organization}/oauth-applications/{name} putOrganizationOAuthApplication
+operation PUT /v1/organizations/{organization}/pseudonymization/export putOrganizationPseudonymizationExport
+operation PUT /v1/organizations/{organization}/signin-provider putOrganizationSigninProvider
+operation PUT /v1/organizations/{organization}/users/{user}/tenants/{tenant} putOrganizationUserMembership
+operation PUT /v1/tenants/{tenant}/active-currency setActiveCurrency
+operation PUT /v1/tenants/{tenant}/connections/{connection}/credential writeConnectionCredential
+operation PUT /v1/tenants/{tenant}/credentials/{credential}/secret replaceCredentialSecret
+operation PUT /v1/tenants/{tenant}/metadata-keys setMetadataKeys
+operation PUT /v1/tenants/{tenant}/model-restriction setModelRestriction
+operation PUT /v1/tenants/{tenant}/pseudonymization/accounts/{service_account} setAccountPolicy
+operation PUT /v1/tenants/{tenant}/pseudonymization/policies/{policy} putPolicy
+operation PUT /v1/tenants/{tenant}/time-zone setTenantTimeZone
+permission audit:read
+permission catalog:price
+permission catalog:read
+permission catalog:write
+permission connection:delete
+permission connection:read
+permission connection:rotate
+permission connection:use
+permission connection:write
+permission connection_call:read
+permission credential:delete
+permission credential:read
+permission credential:rotate
+permission credential:use
+permission credential:write
+permission event:read
+permission event_destination:delete
+permission event_destination:read
+permission event_destination:write
+permission identity:read
+permission kek:read
+permission kek:rotate
+permission limit:delete
+permission limit:read
+permission limit:write
+permission member:read
+permission member:write
+permission metrics:read
+permission model:invoke
+permission model:read
+permission model:restrict
+permission organization:delete
+permission organization:read
+permission organization:suspend
+permission organization:write
+permission organization_audit:read
+permission organization_connection:read
+permission organization_connection:revoke
+permission organization_credential:read
+permission organization_credential:revoke
+permission organization_event:read
+permission organization_event:write
+permission organization_grant:read
+permission organization_grant:write
+permission organization_issuer:delete
+permission organization_issuer:read
+permission organization_issuer:write
+permission organization_key:read
+permission organization_key:revoke
+permission organization_key:write
+permission organization_limit:delete
+permission organization_limit:read
+permission organization_limit:write
+permission organization_oauth_application:read
+permission organization_oauth_application:write
+permission organization_pseudonymization:manage
+permission organization_service_account:read
+permission organization_service_account:write
+permission organization_signin_provider:read
+permission organization_signin_provider:write
+permission organization_subject_mapping:delete
+permission organization_subject_mapping:read
+permission organization_subject_mapping:write
+permission organization_support:open
+permission organization_support:read
+permission organization_tenant:delete
+permission organization_tenant:read
+permission organization_tenant:suspend
+permission organization_tenant:write
+permission organization_usage:read
+permission organization_user:read
+permission organization_user:write
+permission platform_audit:read
+permission platform_event:read
+permission platform_issuer:delete
+permission platform_issuer:read
+permission platform_issuer:write
+permission platform_key:read
+permission platform_key:revoke
+permission platform_key:write
+permission platform_limit:delete
+permission platform_limit:read
+permission platform_limit:write
+permission platform_organization:read
+permission platform_service_account:read
+permission platform_service_account:write
+permission platform_subject_mapping:delete
+permission platform_subject_mapping:read
+permission platform_subject_mapping:write
+permission platform_usage:read
+permission price_list:delete
+permission price_list:read
+permission price_list:write
+permission pseudonymization:export
+permission pseudonymization:manage
+permission pseudonymization:protect
+permission pseudonymization:restore
+permission pseudonymization_policy:read
+permission pseudonymization_policy:weaken
+permission pseudonymization_policy:write
+permission role:delete
+permission role:read
+permission role:write
+permission service_account:read
+permission service_account:write
+permission session:self
+permission subject_mapping:delete
+permission subject_mapping:read
+permission subject_mapping:write
+permission support_action:end
+permission support_action:read
+permission tenant:delete
+permission tenant:read
+permission tenant:suspend
+permission tenant_connection:read
+permission tenant_connection:revoke
+permission tenant_credential:read
+permission tenant_credential:revoke
+permission tenant_setting:write
+permission tenant_support:open
+permission tenant_support:read
+permission token_issuer:read
+permission usage:read
+permission user:read
+permission user:write
+permission virtual_key:read
+permission virtual_key:revoke
+permission virtual_key:write
+value admin.affinity
+value admin.extraVolumeMounts
+value admin.extraVolumes
+value admin.nodeSelector
+value admin.podAnnotations
+value admin.podLabels
+value admin.replicas
+value admin.resources
+value admin.tolerations
+value admin.topologySpreadConstraints
+value auth.oidcClientSecret.key
+value auth.oidcClientSecret.secret
+value config
+value counterStore.ca.key
+value counterStore.ca.secret
+value counterStore.password.key
+value counterStore.password.secret
+value counterStore.sentinelPassword.key
+value counterStore.sentinelPassword.secret
+value database.ca.configMap
+value database.ca.key
+value database.ca.secret
+value database.passwords.admin.key
+value database.passwords.admin.secret
+value database.passwords.gateway.key
+value database.passwords.gateway.secret
+value database.passwords.owner.key
+value database.passwords.owner.secret
+value database.passwords.worker.key
+value database.passwords.worker.secret
+value gateway.affinity
+value gateway.autoscaling.behavior
+value gateway.autoscaling.enabled
+value gateway.autoscaling.maxReplicas
+value gateway.autoscaling.minReplicas
+value gateway.autoscaling.targetCPUUtilizationPercentage
+value gateway.autoscaling.targetMemoryUtilizationPercentage
+value gateway.extraVolumeMounts
+value gateway.extraVolumes
+value gateway.nodeSelector
+value gateway.podAnnotations
+value gateway.podLabels
+value gateway.replicas
+value gateway.resources
+value gateway.tolerations
+value gateway.topologySpreadConstraints
+value image.digest
+value image.pullPolicy
+value image.repository
+value image.tag
+value imagePullSecrets
+value ingress.admin.annotations
+value ingress.admin.className
+value ingress.admin.enabled
+value ingress.admin.hosts
+value ingress.admin.tls
+value ingress.inference.annotations
+value ingress.inference.className
+value ingress.inference.enabled
+value ingress.inference.hosts
+value ingress.inference.tls
+value kek.local.key
+value kek.local.secret
+value kek.local.unwrapKeys
+value kek.perRole.admin.local.key
+value kek.perRole.admin.local.secret
+value kek.perRole.admin.local.unwrapKeys
+value kek.perRole.admin.transit.approle.roleId.key
+value kek.perRole.admin.transit.approle.roleId.secret
+value kek.perRole.admin.transit.approle.secretId.key
+value kek.perRole.admin.transit.approle.secretId.secret
+value kek.perRole.admin.transit.ca.key
+value kek.perRole.admin.transit.ca.secret
+value kek.perRole.admin.transit.token.key
+value kek.perRole.admin.transit.token.secret
+value kek.perRole.gateway.local.key
+value kek.perRole.gateway.local.secret
+value kek.perRole.gateway.local.unwrapKeys
+value kek.perRole.gateway.transit.approle.roleId.key
+value kek.perRole.gateway.transit.approle.roleId.secret
+value kek.perRole.gateway.transit.approle.secretId.key
+value kek.perRole.gateway.transit.approle.secretId.secret
+value kek.perRole.gateway.transit.ca.key
+value kek.perRole.gateway.transit.ca.secret
+value kek.perRole.gateway.transit.token.key
+value kek.perRole.gateway.transit.token.secret
+value kek.perRole.worker.local.key
+value kek.perRole.worker.local.secret
+value kek.perRole.worker.local.unwrapKeys
+value kek.perRole.worker.transit.approle.roleId.key
+value kek.perRole.worker.transit.approle.roleId.secret
+value kek.perRole.worker.transit.approle.secretId.key
+value kek.perRole.worker.transit.approle.secretId.secret
+value kek.perRole.worker.transit.ca.key
+value kek.perRole.worker.transit.ca.secret
+value kek.perRole.worker.transit.token.key
+value kek.perRole.worker.transit.token.secret
+value kek.transit.approle.roleId.key
+value kek.transit.approle.roleId.secret
+value kek.transit.approle.secretId.key
+value kek.transit.approle.secretId.secret
+value kek.transit.ca.key
+value kek.transit.ca.secret
+value kek.transit.token.key
+value kek.transit.token.secret
+value migration.activeDeadlineSeconds
+value migration.enabled
+value migration.resources
+value migration.rollingOnly
+value networkPolicy.adminFrom
+value networkPolicy.egress.collector
+value networkPolicy.egress.counterStore
+value networkPolicy.egress.database
+value networkPolicy.egress.dns
+value networkPolicy.egress.extra.admin
+value networkPolicy.egress.extra.gateway
+value networkPolicy.egress.extra.worker
+value networkPolicy.egress.internet.admin
+value networkPolicy.egress.internet.except
+value networkPolicy.egress.internet.gateway
+value networkPolicy.egress.internet.worker
+value networkPolicy.egress.keyService
+value networkPolicy.enabled
+value networkPolicy.inferenceFrom
+value networkPolicy.metricsFrom
+value podDisruptionBudget.enabled
+value recognizer.enabled
+value recognizer.env
+value recognizer.image.digest
+value recognizer.image.pullPolicy
+value recognizer.image.repository
+value recognizer.image.tag
+value recognizer.resources
+value service.admin.annotations
+value service.admin.port
+value service.admin.type
+value service.inference.annotations
+value service.inference.port
+value service.inference.type
+value serviceAccount.annotations
+value serviceAccount.create
+value serviceAccount.name
+value shutdown.readinessDelay
+value single.affinity
+value single.extraVolumeMounts
+value single.extraVolumes
+value single.nodeSelector
+value single.podAnnotations
+value single.podLabels
+value single.replicas
+value single.resources
+value single.tolerations
+value single.topologySpreadConstraints
+value startup.allowanceSeconds
+value telemetry.otlpHeaders.key
+value telemetry.otlpHeaders.secret
+value telemetry.scrapeToken.key
+value telemetry.scrapeToken.secret
+value telemetry.serviceMonitor.enabled
+value telemetry.serviceMonitor.interval
+value telemetry.serviceMonitor.labels
+value tls.admin.requestClientCertificate
+value tls.admin.secret
+value tls.inference.requestClientCertificate
+value tls.inference.secret
+value topology
+value worker.affinity
+value worker.extraVolumeMounts
+value worker.extraVolumes
+value worker.nodeSelector
+value worker.podAnnotations
+value worker.podLabels
+value worker.replicas
+value worker.resources
+value worker.tolerations
+value worker.topologySpreadConstraints
+variable PANDOKOS_AUTH_LOCAL_ARGON2_ITERATIONS
+variable PANDOKOS_AUTH_LOCAL_ARGON2_MEMORY_KIB
+variable PANDOKOS_AUTH_LOCAL_ARGON2_PARALLELISM
+variable PANDOKOS_AUTH_LOCAL_ENABLED
+variable PANDOKOS_AUTH_LOCAL_FAILURE_WINDOW
+variable PANDOKOS_AUTH_LOCAL_GENERATED_PASSWORD_TTL
+variable PANDOKOS_AUTH_LOCAL_LOCK_DURATION
+variable PANDOKOS_AUTH_LOCAL_MAX_CONCURRENT_HASHES
+variable PANDOKOS_AUTH_LOCAL_MAX_FAILURES
+variable PANDOKOS_AUTH_LOCAL_PASSWORD_MIN_LENGTH
+variable PANDOKOS_AUTH_LOCAL_SOURCE_MAX_FAILURES
+variable PANDOKOS_AUTH_OIDC_ALGORITHMS
+variable PANDOKOS_AUTH_OIDC_AUTO_PROVISION
+variable PANDOKOS_AUTH_OIDC_CLIENT_AUTH
+variable PANDOKOS_AUTH_OIDC_CLIENT_ID
+variable PANDOKOS_AUTH_OIDC_CLIENT_SECRET_FILE
+variable PANDOKOS_AUTH_OIDC_DISPLAY_NAME
+variable PANDOKOS_AUTH_OIDC_EMAIL_CLAIM
+variable PANDOKOS_AUTH_OIDC_ENABLED
+variable PANDOKOS_AUTH_OIDC_GROUPS_CLAIM
+variable PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS
+variable PANDOKOS_AUTH_OIDC_ISSUER
+variable PANDOKOS_AUTH_OIDC_NAME_CLAIM
+variable PANDOKOS_AUTH_OIDC_POST_SIGN_IN_PATH
+variable PANDOKOS_AUTH_OIDC_PRIVATE_HOSTS
+variable PANDOKOS_AUTH_OIDC_SCOPES
+variable PANDOKOS_AUTH_ORGANIZATION_OIDC_ENABLED
+variable PANDOKOS_AUTH_ORGANIZATION_OIDC_PRIVATE_HOSTS
+variable PANDOKOS_AUTH_PUBLIC_ORIGIN
+variable PANDOKOS_AUTH_SESSION_ABSOLUTE_LIFETIME
+variable PANDOKOS_AUTH_SESSION_IDLE_TIMEOUT
+variable PANDOKOS_AUTH_SESSION_MAX_PER_USER
+variable PANDOKOS_CACHE_CATALOG_TTL
+variable PANDOKOS_CACHE_CREDENTIAL_TTL
+variable PANDOKOS_CACHE_DATA_KEY_TTL
+variable PANDOKOS_CACHE_LIMITS_TTL
+variable PANDOKOS_CACHE_PRINCIPAL_TTL
+variable PANDOKOS_CLI_CA_FILE
+variable PANDOKOS_CLI_KEY_FILE
+variable PANDOKOS_CLI_SERVER
+variable PANDOKOS_CONFIG
+variable PANDOKOS_CREDENTIAL_BROKER_CALL_ENABLED
+variable PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_CONCURRENT
+variable PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_CONCURRENT_PER_TENANT
+variable PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_DURATION
+variable PANDOKOS_CREDENTIAL_BROKER_CALL_MAX_REQUEST_BODY_BYTES
+variable PANDOKOS_CREDENTIAL_BROKER_CALL_RECORD_RETENTION
+variable PANDOKOS_CREDENTIAL_BROKER_CALL_TIMEOUT
+variable PANDOKOS_CREDENTIAL_BROKER_OAUTH_PUBLIC_ORIGIN
+variable PANDOKOS_CREDENTIAL_BROKER_OAUTH_TOKEN_TIMEOUT
+variable PANDOKOS_DATABASE_ADDRESS
+variable PANDOKOS_DATABASE_ADMIN_MAX_CONNECTIONS
+variable PANDOKOS_DATABASE_ADMIN_PASSWORD_FILE
+variable PANDOKOS_DATABASE_ADMIN_USER
+variable PANDOKOS_DATABASE_CONNECT_TIMEOUT
+variable PANDOKOS_DATABASE_DIRECT_ADDRESS
+variable PANDOKOS_DATABASE_GATEWAY_MAX_CONNECTIONS
+variable PANDOKOS_DATABASE_GATEWAY_PASSWORD_FILE
+variable PANDOKOS_DATABASE_GATEWAY_USER
+variable PANDOKOS_DATABASE_NAME
+variable PANDOKOS_DATABASE_OWNER_PASSWORD_FILE
+variable PANDOKOS_DATABASE_OWNER_USER
+variable PANDOKOS_DATABASE_TLS_CA_FILE
+variable PANDOKOS_DATABASE_TLS_MODE
+variable PANDOKOS_DATABASE_WORKER_MAX_CONNECTIONS
+variable PANDOKOS_DATABASE_WORKER_PASSWORD_FILE
+variable PANDOKOS_DATABASE_WORKER_USER
+variable PANDOKOS_EVENTS_DELIVERY_BACKOFF_MAX
+variable PANDOKOS_EVENTS_DELIVERY_MAX_ATTEMPTS
+variable PANDOKOS_EVENTS_DELIVERY_TIMEOUT
+variable PANDOKOS_EVENTS_RELAY_BATCH_SIZE
+variable PANDOKOS_EVENTS_RELAY_INTERVAL
+variable PANDOKOS_EVENTS_RELAY_WORKERS
+variable PANDOKOS_EVENTS_RETENTION
+variable PANDOKOS_EVENTS_SOURCE
+variable PANDOKOS_EVENTS_WEBHOOK_PRIVATE_HOSTS
+variable PANDOKOS_IDEMPOTENCY_RETENTION
+variable PANDOKOS_LEDGER_BATCH_SIZE
+variable PANDOKOS_LEDGER_BUFFER_SIZE
+variable PANDOKOS_LEDGER_FLUSH_INTERVAL
+variable PANDOKOS_LEDGER_SHUTDOWN_FLUSH_TIMEOUT
+variable PANDOKOS_LIMITS_DEFAULT_OUTPUT_TOKENS
+variable PANDOKOS_LIMITS_MAX_REQUEST_BODY_BYTES
+variable PANDOKOS_LIMITS_MAX_REQUEST_DURATION
+variable PANDOKOS_LIMITS_ON_STORE_FAILURE
+variable PANDOKOS_LIMITS_ON_UNKNOWN_PRICE
+variable PANDOKOS_LIMITS_RECONCILE_INTERVAL
+variable PANDOKOS_LIMITS_REQUEST_BODY_READ_TIMEOUT
+variable PANDOKOS_LIMITS_STORE_KIND
+variable PANDOKOS_LIMITS_STORE_VALKEY_ADDRESSES
+variable PANDOKOS_LIMITS_STORE_VALKEY_CONNECT_TIMEOUT
+variable PANDOKOS_LIMITS_STORE_VALKEY_KEY_PREFIX
+variable PANDOKOS_LIMITS_STORE_VALKEY_PASSWORD_FILE
+variable PANDOKOS_LIMITS_STORE_VALKEY_SENTINEL_MASTER_NAME
+variable PANDOKOS_LIMITS_STORE_VALKEY_SENTINEL_PASSWORD_FILE
+variable PANDOKOS_LIMITS_STORE_VALKEY_TIMEOUT
+variable PANDOKOS_LIMITS_STORE_VALKEY_TLS_CA_FILE
+variable PANDOKOS_LIMITS_STORE_VALKEY_TLS_MODE
+variable PANDOKOS_LIMITS_STORE_VALKEY_USERNAME
+variable PANDOKOS_LIMITS_TIME_ZONE
+variable PANDOKOS_LISTENERS_ADMIN_ADDRESS
+variable PANDOKOS_LISTENERS_ADMIN_ALLOW_PLAINTEXT
+variable PANDOKOS_LISTENERS_ADMIN_IDLE_TIMEOUT
+variable PANDOKOS_LISTENERS_ADMIN_MAX_HEADER_BYTES
+variable PANDOKOS_LISTENERS_ADMIN_READ_HEADER_TIMEOUT
+variable PANDOKOS_LISTENERS_ADMIN_TLS_CERT_FILE
+variable PANDOKOS_LISTENERS_ADMIN_TLS_HSTS_MAX_AGE
+variable PANDOKOS_LISTENERS_ADMIN_TLS_KEY_FILE
+variable PANDOKOS_LISTENERS_ADMIN_TLS_MIN_VERSION
+variable PANDOKOS_LISTENERS_ADMIN_TLS_REQUEST_CLIENT_CERTIFICATE
+variable PANDOKOS_LISTENERS_ADMIN_TRUSTED_PROXIES
+variable PANDOKOS_LISTENERS_HEALTH_ADDRESS
+variable PANDOKOS_LISTENERS_HEALTH_METRICS_TOKEN_FILE
+variable PANDOKOS_LISTENERS_INFERENCE_ADDRESS
+variable PANDOKOS_LISTENERS_INFERENCE_IDLE_TIMEOUT
+variable PANDOKOS_LISTENERS_INFERENCE_MAX_HEADER_BYTES
+variable PANDOKOS_LISTENERS_INFERENCE_READ_HEADER_TIMEOUT
+variable PANDOKOS_LISTENERS_INFERENCE_TLS_CERT_FILE
+variable PANDOKOS_LISTENERS_INFERENCE_TLS_KEY_FILE
+variable PANDOKOS_LISTENERS_INFERENCE_TLS_MIN_VERSION
+variable PANDOKOS_LISTENERS_INFERENCE_TLS_REQUEST_CLIENT_CERTIFICATE
+variable PANDOKOS_LOG_LEVEL
+variable PANDOKOS_PRICING_DEFAULT_CURRENCY
+variable PANDOKOS_PRICING_IMPORT_AT_START
+variable PANDOKOS_PRICING_REFRESH_ENABLED
+variable PANDOKOS_PRICING_REFRESH_INTERVAL
+variable PANDOKOS_PRICING_REFRESH_URL
+variable PANDOKOS_PSEUDONYMIZATION_GATEWAY_MAX_CHARACTERS
+variable PANDOKOS_PSEUDONYMIZATION_GATEWAY_MAX_NEW_VALUES
+variable PANDOKOS_PSEUDONYMIZATION_GATEWAY_PROTECT_TIMEOUT
+variable PANDOKOS_PSEUDONYMIZATION_GATEWAY_RECOGNIZER_CACHE
+variable PANDOKOS_PSEUDONYMIZATION_GATEWAY_RECOGNIZER_CONCURRENCY
+variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS
+variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_LOCAL_NETWORKS
+variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MAX_REQUEST_BYTES
+variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST
+variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_REQUEST_TIMEOUT
+variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_TLS_CA_FILE
+variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_TLS_CLIENT_CERT_FILE
+variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_TLS_CLIENT_KEY_FILE
+variable PANDOKOS_REPORTS_ROLLUP_INTERVAL
+variable PANDOKOS_RETENTION_AUDIT_MONTHS
+variable PANDOKOS_RETENTION_USAGE_MONTHS
+variable PANDOKOS_SECURITY_STRICT_SECRET_FILES
+variable PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT
+variable PANDOKOS_SHUTDOWN_READINESS_DELAY
+variable PANDOKOS_SUPPORT_ENABLED
+variable PANDOKOS_SUPPORT_MAX_DURATION
+variable PANDOKOS_TELEMETRY_METRICS_EXPORT_INTERVAL
+variable PANDOKOS_TELEMETRY_METRICS_OTLP
+variable PANDOKOS_TELEMETRY_METRICS_PROMETHEUS
+variable PANDOKOS_TELEMETRY_OTLP_ENDPOINT
+variable PANDOKOS_TELEMETRY_OTLP_HEADERS_FILE
+variable PANDOKOS_TELEMETRY_OTLP_PROTOCOL
+variable PANDOKOS_TELEMETRY_OTLP_TIMEOUT
+variable PANDOKOS_TELEMETRY_RESOURCE_ATTRIBUTES
+variable PANDOKOS_TELEMETRY_TRACES_PROPAGATE
+variable PANDOKOS_TELEMETRY_TRACES_SAMPLE_RATIO
+variable PANDOKOS_TENANCY_CELL_NAME
+variable PANDOKOS_TENANCY_PINNED_ORGANIZATION
+variable PANDOKOS_TENANT_DELETION_GRACE_PERIOD
+variable PANDOKOS_TENANT_DELETION_INTERVAL
+variable PANDOKOS_TOKENS_ADMIN_LISTENER
+variable PANDOKOS_TOKENS_CLOCK_SKEW
+variable PANDOKOS_TOKENS_ENABLED
+variable PANDOKOS_TOKENS_JWKS_FETCH_TIMEOUT
+variable PANDOKOS_TOKENS_JWKS_MAX_STALE
+variable PANDOKOS_TOKENS_JWKS_MIN_REFETCH_INTERVAL
+variable PANDOKOS_TOKENS_JWKS_REFRESH_INTERVAL
+variable PANDOKOS_TOKENS_MAX_LIFETIME
+variable PANDOKOS_TOKENS_MAX_TOKEN_BYTES
+variable PANDOKOS_TOKENS_PRIVATE_HOSTS
+variable PANDOKOS_UPSTREAM_CONNECT_TIMEOUT
+variable PANDOKOS_UPSTREAM_PROXY_URL
+variable PANDOKOS_UPSTREAM_TLS_CA_FILE
+variable PANDOKOS_VAULT_KEK_LOCAL_KEY_FILE
+variable PANDOKOS_VAULT_KEK_LOCAL_UNWRAP_KEY_FILES
+variable PANDOKOS_VAULT_KEK_PROVIDER
+variable PANDOKOS_VAULT_KEK_TRANSIT_ADDRESS
+variable PANDOKOS_VAULT_KEK_TRANSIT_ALLOW_EXPORTABLE_KEY
+variable PANDOKOS_VAULT_KEK_TRANSIT_AUTH_APPROLE_MOUNT
+variable PANDOKOS_VAULT_KEK_TRANSIT_AUTH_APPROLE_ROLE_ID_FILE
+variable PANDOKOS_VAULT_KEK_TRANSIT_AUTH_APPROLE_SECRET_ID_FILE
+variable PANDOKOS_VAULT_KEK_TRANSIT_AUTH_METHOD
+variable PANDOKOS_VAULT_KEK_TRANSIT_AUTH_TOKEN_FILE
+variable PANDOKOS_VAULT_KEK_TRANSIT_KEY_NAME
+variable PANDOKOS_VAULT_KEK_TRANSIT_MAX_CONCURRENT_REQUESTS
+variable PANDOKOS_VAULT_KEK_TRANSIT_MOUNT
+variable PANDOKOS_VAULT_KEK_TRANSIT_NAMESPACE
+variable PANDOKOS_VAULT_KEK_TRANSIT_ORGANIZATION_KEYS_ENABLED
+variable PANDOKOS_VAULT_KEK_TRANSIT_ORGANIZATION_KEYS_PREFIX
+variable PANDOKOS_VAULT_KEK_TRANSIT_REQUEST_TIMEOUT
+variable PANDOKOS_VAULT_KEK_TRANSIT_START_TIMEOUT
+variable PANDOKOS_VAULT_KEK_TRANSIT_TLS_CA_FILE
