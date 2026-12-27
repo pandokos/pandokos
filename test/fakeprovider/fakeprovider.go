@@ -403,7 +403,7 @@ func (s *Server) WaitCancelled(d time.Duration) bool {
 	}
 }
 
-// InFlight returns the number of handlers currently running.
+// InFlight returns the number of handlers currently running that have read their whole request.
 func (s *Server) InFlight() int { return int(s.inflight.Load()) }
 
 // splitEvents splits a stream into events, each with its terminating blank line (LF or CRLF).
@@ -435,10 +435,11 @@ func writeJSON(w http.ResponseWriter, status int, body []byte) {
 }
 
 func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	// Counted from here: a call that ends while its body is still on the way is not one that a test holds.
 	s.inflight.Add(1)
 	defer s.inflight.Add(-1)
 
-	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()
 	s.requests = append(s.requests, Request{
 		Method: r.Method, Path: r.URL.Path, EscapedPath: r.URL.EscapedPath(), RawQuery: r.URL.RawQuery, Proto: r.Proto, Host: r.Host,
