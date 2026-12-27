@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -170,6 +171,18 @@ func (w *World) KeepCounterGeneration() {
 // request. It runs the command of the guide in the container of the store.
 func (w *World) DropCounterGeneration() {
 	w.T.Helper()
+	w.dropCounterGeneration("1")
+}
+
+// dropCounterGenerationIfAny is the same step for a restore that follows another: the guide says that an answer of 0
+// means that there is nothing to do, the instances of the restore before having stopped long enough ago.
+func (w *World) dropCounterGenerationIfAny() {
+	w.T.Helper()
+	w.dropCounterGeneration("0", "1")
+}
+
+func (w *World) dropCounterGeneration(answers ...string) {
+	w.T.Helper()
 	w.Step(Step44a, func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -178,8 +191,8 @@ func (w *World) DropCounterGeneration() {
 		if err != nil {
 			w.T.Fatalf("step %s: %v\n%s", Step44a, err, w.redact(out))
 		}
-		if got := strings.TrimSpace(out); got != "1" {
-			w.T.Fatalf("step %s deleted %q keys, want 1: the store holds no generation", Step44a, got)
+		if got := strings.TrimSpace(out); !slices.Contains(answers, got) {
+			w.T.Fatalf("step %s deleted %q keys, want %s: the store holds no generation", Step44a, got, strings.Join(answers, " or "))
 		}
 	})
 }

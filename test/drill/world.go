@@ -45,10 +45,18 @@ const (
 
 // Options of a world.
 type Options struct {
-	Service     bool   // the key-encryption key is in a key service (OpenBao), not in a file
-	GracePeriod string // tenant_deletion.grace_period, "0s" by default
-	LedgerRows  int    // the figure case: ledger rows written by SQL before B1 (0: none)
-	AuditRows   int    // the figure case: audit rows made by administration calls before B1 (0: none)
+	Service bool // the key-encryption key is in a key service (OpenBao), not in a file
+	// OrganizationKeys gives each organization a transit key of its own (needs Service): the two policies of
+	// deploy/transit, one token for the administration and the worker and one for the gateway, which then runs as a
+	// process of its own.
+	OrganizationKeys bool
+	// TextExport turns on the export of the text of protected calls: tenant a to a destination of its own, tenant b
+	// to the destination of its organization.
+	TextExport  bool
+	Tenants     []string // the tenants made at the start, the four of worldTenants by default
+	GracePeriod string   // tenant_deletion.grace_period, "0s" by default
+	LedgerRows  int      // the figure case: ledger rows written by SQL before B1 (0: none)
+	AuditRows   int      // the figure case: audit rows made by administration calls before B1 (0: none)
 	// LogStatements makes the source log every statement with its parameters, and count them in pg_stat_statements.
 	LogStatements bool
 	// Counters makes every instance of the world keep its counters in the test Valkey, under a prefix of the
@@ -148,6 +156,8 @@ type RestoreSpec struct {
 	// CounterStep, when set, runs step 4.4a of the guide: after the keys (4.4) and the checks of the database,
 	// before the instance starts (4.5).
 	CounterStep func()
+	// Snapshot names the snapshot of the key service that is restored (S1), instead of the one of the backup.
+	Snapshot string
 	// Sequences runs the script for the event sequences of step 5.f before the instance starts.
 	Sequences bool
 	// HoldServe ends the restore before step 4.5: the case starts serve itself.
@@ -194,6 +204,10 @@ type World struct {
 	currentVersion string          // the active version of the source's key-encryption key now
 	requested      map[string]bool // deletions requested: the tenant is suspended
 	baseTaken      bool
+	names          []string                                // the tenants that a backup describes, in the order they were made
+	gateways       map[*instance.Process]*instance.Process // the gateway process that goes with a process (organization keys)
+	metricsToken   string                                  // the file with the bearer token of GET /metrics
+	textExports    *textExports
 	restored       *Restored
 	reported       int
 	finalScans     int

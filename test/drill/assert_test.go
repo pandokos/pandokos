@@ -50,7 +50,7 @@ func assertRestored(t *testing.T, r *Restored, b *Backup, wantActivation string,
 	if code, out := r.AuditVerify("", b.Heads.Platform); code != 0 {
 		t.Errorf("the platform's chain against the head kept at %s: exit %d\n%s", b.Point, code, out)
 	}
-	for _, name := range worldTenants {
+	for _, name := range w.names {
 		if code, out := r.AuditVerify(name, b.Heads.Tenants[name]); code != 0 {
 			t.Errorf("the chain of tenant %s against the head kept at %s: exit %d\n%s", name, b.Point, code, out)
 		}

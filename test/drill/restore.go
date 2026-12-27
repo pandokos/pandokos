@@ -46,6 +46,8 @@ type Restored struct {
 	svc     *service // the key service the restore reaches, for the cases of a service
 	cutoff  string   // the time of the server just before serve started: what was recorded before it is the restored ledger
 	env     []string // the environment of serve
+	// organizationKeysLost tells the recovery script that the organizations' own keys are lost too.
+	organizationKeysLost bool
 }
 
 // teardown stops the process of a restore and destroys its server: the next restore of the same
@@ -56,11 +58,14 @@ func (r *Restored) teardown() {
 		select {
 		case <-r.Proc.Exited():
 		default:
-			r.Proc.Stop(t)
+			r.W.stopServe(r.Proc)
 		}
 	}
 	r.W.shareBackup()
 	r.W.P.Remove(t, r.service)
+	if r.svc != nil && r.svc.name == OpenBaoTarget {
+		r.W.P.Remove(t, OpenBaoTarget) // a later restore of the key service starts from an empty server again
+	}
 }
 
 // Restore executes the guide's steps 4.1 to 4.5 on an empty server for the spec and returns the
@@ -159,7 +164,7 @@ func (w *World) TryRestore(s RestoreSpec) (*Restored, string, error) {
 		r.NotRun = fmt.Sprintf("serve exited %d on the later major: %s", r.ServeCode, firstLine(w.redact(r.ServeLog)))
 	}
 	w.T.Logf("restored on PostgreSQL %s", w.sql(service, "postgres", `SHOW server_version`))
-	for _, name := range worldTenants {
+	for _, name := range w.names {
 		if !w.deleted[name] && w.Out.EventHeads[name] > 0 && r.Proc != nil {
 			w.T.Logf("O-3: tenant %s: the event log of the restored database is at %d, it was at %d when the source was lost", name, r.EventHead(name), w.Out.EventHead(name))
 		}

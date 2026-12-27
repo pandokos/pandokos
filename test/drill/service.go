@@ -52,7 +52,7 @@ type service struct {
 	addr      string // http://127.0.0.1:port
 	root      string // the root token of this server, never printed
 	share     string // the unseal share of the service's data (the first server's, after a restore)
-	tokenFile string // the token of Pandokos's policy
+	tokenFile string // the token of Pandokos's policy (with organization keys, of the administration and the worker)
 	version   string
 	snaps     map[string]string
 	client    *http.Client
@@ -173,7 +173,32 @@ func (s *service) setup() {
 		s.w.T.Fatal(err)
 	}
 	s.must(http.MethodPut, "sys/policies/acl/pandokos", s.root, map[string]string{"policy": string(policy)})
-	out := s.must(http.MethodPost, "auth/token/create", s.root, map[string]any{"policies": []string{"pandokos"}, "no_default_policy": true, "no_parent": true, "period": "24h"})
+	s.tokenFile = filepath.Join(s.w.dir, "secrets", "transit-token-"+s.name)
+	if !s.w.Opts.OrganizationKeys {
+		s.issue(s.tokenFile, "pandokos")
+		return
+	}
+	// The external key guide's section 13: the administration and the worker add the first file to the policy they
+	// have; the gateway adds the second, which only decrypts.
+	s.writePolicy("pandokos-organization-keys", "pandokos-organization-keys-policy.hcl")
+	s.writePolicy("pandokos-organization-keys-gateway", "pandokos-organization-keys-gateway-policy.hcl")
+	s.issue(s.tokenFile, "pandokos", "pandokos-organization-keys")
+	s.issue(gatewayTokenFile(s.tokenFile), "pandokos", "pandokos-organization-keys-gateway")
+}
+
+func (s *service) writePolicy(name, file string) {
+	s.w.T.Helper()
+	policy, err := os.ReadFile(filepath.Join(testutil.RepoRoot(s.w.T), "deploy", "transit", file))
+	if err != nil {
+		s.w.T.Fatal(err)
+	}
+	s.must(http.MethodPut, "sys/policies/acl/"+name, s.root, map[string]string{"policy": string(policy)})
+}
+
+// issue makes a periodic token with the policies and keeps it in the file.
+func (s *service) issue(file string, policies ...string) {
+	s.w.T.Helper()
+	out := s.must(http.MethodPost, "auth/token/create", s.root, map[string]any{"policies": policies, "no_default_policy": true, "no_parent": true, "period": "24h"})
 	var doc struct {
 		Auth struct {
 			Token string `json:"client_token"`
@@ -182,8 +207,7 @@ func (s *service) setup() {
 	if err := json.Unmarshal(out, &doc); err != nil || doc.Auth.Token == "" {
 		s.w.T.Fatalf("the token of Pandokos's policy was not issued")
 	}
-	s.tokenFile = filepath.Join(s.w.dir, "secrets", "transit-token-"+s.name)
-	if err := os.WriteFile(s.tokenFile, []byte(s.w.reg(doc.Auth.Token)+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(s.w.reg(doc.Auth.Token)+"\n"), 0o600); err != nil {
 		s.w.T.Fatal(err)
 	}
 }
@@ -284,6 +308,9 @@ func (s *service) restoreConf(w *World, r *Restored, spec RestoreSpec) keyConf {
 		label := "after-rotation"
 		if spec.Keys == S4c || spec.Backup.Point == B1 {
 			label = "before-rotation"
+		}
+		if spec.Snapshot != "" {
+			label = spec.Snapshot
 		}
 		file, ok := s.snaps[label]
 		if !ok {

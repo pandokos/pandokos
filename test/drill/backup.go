@@ -36,7 +36,7 @@ func (w *World) readHead(p *instance.Process, key string, args ...string) HeadRe
 func (w *World) readHeads(p *instance.Process) Heads {
 	w.T.Helper()
 	h := Heads{Platform: w.readHead(p, w.platform, "platform-audit", "head"), Tenants: map[string]HeadRef{}}
-	for _, name := range worldTenants {
+	for _, name := range w.names {
 		if w.deleted[name] {
 			continue
 		}
@@ -114,7 +114,7 @@ func (w *World) newBackup(pt Point) *Backup {
 	w.T.Helper()
 	w.settle()
 	b := &Backup{Point: pt, Heads: w.readHeads(w.proc), KEKVersion: w.activeVersion(w.proc), Ledger: map[string]int64{}, ConnectionCalls: map[string]int64{}}
-	for _, name := range worldTenants {
+	for _, name := range w.names {
 		if !w.deleted[name] {
 			b.Ledger[name] = w.rowsToday(Source, w.Tenants[name].ID)
 			b.ConnectionCalls[name] = w.connectionCalls(Source, w.Tenants[name].ID)
@@ -131,7 +131,7 @@ func (w *World) newBackup(pt Point) *Backup {
 func (w *World) pending() {
 	w.T.Helper()
 	w.Receiver.Hold(true)
-	for _, name := range worldTenants {
+	for _, name := range w.names {
 		if !w.deleted[name] {
 			w.call(w.proc, name)
 		}
@@ -257,7 +257,7 @@ func (w *World) Disaster() {
 	w.Out.Heads[X] = w.readHeads(w.proc)
 	w.Out.CompletedDeletion = w.completedDeletions(w.proc)
 	w.Out.PulledDeletions = w.deletionEvents(w.proc)
-	for _, name := range worldTenants {
+	for _, name := range w.names {
 		if !w.deleted[name] {
 			w.Out.EventHeads[name] = w.count(Source, w.db, fmt.Sprintf(`SELECT COALESCE(max(last_seq), 0) FROM pandokos.outbox_stream WHERE tenant_id = '%s'::uuid`, w.Tenants[name].ID))
 		}
@@ -267,7 +267,7 @@ func (w *World) Disaster() {
 	testutil.Eventually(w.T, 60*time.Second, "the relay to deliver every event of the source", func() bool {
 		return w.count(Source, w.db, `SELECT count(*) FROM pandokos.event_destination d JOIN pandokos.outbox_stream s ON s.tenant_id = d.tenant_id WHERE d.enabled AND d.cursor_seq < s.last_seq`) == 0
 	})
-	if code := w.proc.Stop(w.T); code != 0 {
+	if code := w.stopServe(w.proc); code != 0 {
 		w.T.Fatalf("serve of the source exited with %d", code)
 	}
 	if w.baseTaken {

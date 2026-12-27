@@ -81,7 +81,7 @@ func NewWorld(t *testing.T, o Options) *World {
 	defer func() { t.Logf("phase NewWorld: %s", time.Since(start).Round(100*time.Millisecond)) }()
 	w := &World{T: t, Opts: o, P: NewProject(t), Canaries: &instance.Canaries{}, Bin: instance.Build(t),
 		Tenants: map[string]*Tenant{}, db: "pandokos", logins: map[string]login{}, sent: map[string]int{}, deleted: map[string]bool{}, requested: map[string]bool{},
-		vaults: map[string]*drillVault{}}
+		vaults: map[string]*drillVault{}, gateways: map[*instance.Process]*instance.Process{}}
 	w.Bin = w.Bin.WithCanaries(w.Canaries)
 	w.Upstream = fakeprovider.New(t)
 	w.Receiver = NewReceiver(t)
@@ -98,8 +98,12 @@ func NewWorld(t *testing.T, o Options) *World {
 	t.Cleanup(w.finalCheck)
 
 	switch {
-	case o.Service:
+	case o.Service || o.OrganizationKeys:
 		w.startService()
+	}
+	// A gateway that runs without the worker needs the shared counter store.
+	if o.OrganizationKeys {
+		o.Counters, w.Opts.Counters = true, true
 	}
 	if o.Counters {
 		w.startCounters()
@@ -143,19 +147,27 @@ func NewWorld(t *testing.T, o Options) *World {
 	w.mustCLI(w.platform, "endpoint", "update", "--base-url", w.Upstream.URL(), "--private", "openai", "default")
 	w.mustCLI(w.platform, "model", "create", "--availability", "all", modelRef)
 
-	for _, name := range worldTenants {
+	names := o.Tenants
+	if names == nil {
+		names = worldTenants
+	}
+	for _, name := range names {
 		w.addTenant(name)
+		w.names = append(w.names, name)
 		w.addConnections(name)
 		w.addVault(name)
+	}
+	if o.TextExport {
+		w.addTextExports()
 	}
 	// The dataset of the figure case is written before the destinations exist: a destination starts at
 	// the head of its log and receives what is recorded after it, so the events of the bulk are not
 	// delivered to the receiver of the test.
 	w.dataset()
-	for _, name := range worldTenants {
+	for _, name := range w.names {
 		w.addDestination(name)
 	}
-	for _, name := range worldTenants {
+	for _, name := range w.names {
 		for range 3 {
 			w.call(w.proc, name)
 		}
@@ -239,6 +251,9 @@ func (w *World) env(addr string, k keyConf) []string {
 		if len(k.files) > 1 {
 			env = append(env, "PANDOKOS_VAULT_KEK_LOCAL_UNWRAP_KEY_FILES="+strings.Join(k.files[1:], ","))
 		}
+	}
+	if w.Opts.OrganizationKeys {
+		env = append(env, "PANDOKOS_VAULT_KEK_TRANSIT_ORGANIZATION_KEYS_ENABLED=true")
 	}
 	if w.Opts.Counters {
 		env = append(env, w.counterEnv()...)
@@ -387,7 +402,7 @@ func (w *World) waitRotation(version string) {
 // restartSource stops serve of the source and starts it again with another key configuration.
 func (w *World) restartSource(conf keyConf) {
 	w.T.Helper()
-	if code := w.proc.Stop(w.T); code != 0 {
+	if code := w.stopServe(w.proc); code != 0 {
 		w.T.Fatalf("serve of the source exited with %d at the restart", code)
 	}
 	w.startSource(conf)
@@ -399,6 +414,9 @@ func (w *World) restartSource(conf keyConf) {
 // process exits (a refusal), which it returns as a nil process with the exit code and what it printed.
 func (w *World) startServe(env []string) (*instance.Process, int, string) {
 	w.T.Helper()
+	if w.Opts.OrganizationKeys {
+		return w.startSplit(env)
+	}
 	var args []string
 	if w.roles != "" {
 		args = []string{"--role", w.roles}
@@ -573,7 +591,7 @@ func (w *World) addDestination(name string) {
 	// The command line takes a destination by its ID: Destination is the ID.
 	tn.Destination = destinationID(t, w.mustCLI(tn.AdminKeyFile, "event-destination", "list", "--tenant", tn.ID, "-o", "json"), "hook")
 	var secrets []string
-	for _, n := range worldTenants {
+	for _, n := range w.names {
 		if x := w.Tenants[n]; x != nil && x.Secret != "" {
 			secrets = append(secrets, x.Secret)
 		}

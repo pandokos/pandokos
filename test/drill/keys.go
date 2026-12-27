@@ -24,6 +24,9 @@ func (r *Restored) RecoverLostKey(version string) string {
 	}
 	var out string
 	w.Step(step, func() {
+		if r.organizationKeysLost {
+			cmd = ScriptOrganizationKeysLost
+		}
 		out = w.run(r.service, withDatabase(strings.NewReplacer("<version>", version, "<transit-version>", version).Replace(cmd), w.db))
 	})
 	if r.Proc != nil {
