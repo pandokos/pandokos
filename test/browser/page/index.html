@@ -30,9 +30,10 @@
     await call("signOut", "POST", "/v1/auth/sign-out", {});
     await call("meAfter", "GET", "/v1/me");
   }
-  // The cross-site test goes on to the other site in the same run of the browser: a new run has no session.
-  if (params.get("next")) {
-    location = params.get("next");
+  // The cross-site test goes on to the other site in the same run of the browser: a new run has no session. The server
+  // writes the address of that site here: the page takes none from its own address.
+  if (params.get("goon") === "1") {
+    location = "{{OTHER_SITE}}";
     return;
   }
   document.getElementById("result").textContent = JSON.stringify(out);

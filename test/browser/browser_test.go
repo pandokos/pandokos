@@ -152,7 +152,8 @@ func startWorld(t *testing.T) *world {
 			return
 		}
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = rw.Write(index)
+		// The address of the other site is written in the page by the server, not passed in its address.
+		_, _ = io.WriteString(rw, strings.Replace(string(index), "{{OTHER_SITE}}", html.EscapeString(w.attacker+"/"), 1))
 	})
 	api := testutil.FullDuplex(proxy)
 	mux.HandleFunc("/v1/", func(rw http.ResponseWriter, r *http.Request) {
@@ -352,7 +353,7 @@ func TestCrossSite(t *testing.T) {
 	// One run of the victim's browser: it signs in on the page of the origin, stays signed in (signout=0) and goes on
 	// to the other site. The session cookie ends with the browser, so a second run would have none.
 	browse(t, t.TempDir(), w.origin+"/#username=root.admin&password="+url.QueryEscape(w.root)+
-		"&create=victim.session&signout=0&next="+url.QueryEscape(w.attacker+"/"))
+		"&create=victim.session&signout=0&goon=1")
 	await(t, w.visited, "the visit to the other site")
 	if n := w.d.Count(t, "SELECT count(*) FROM pandokos.local_account WHERE username = 'victim.session'"); n != 1 {
 		t.Fatal("the victim could not sign in and act")
