@@ -244,7 +244,7 @@ func (w *World) env(addr string, k keyConf) []string {
 		env = append(env, w.counterEnv()...)
 	}
 	env = append(env, w.recognizer.Env())
-	return append(env, w.broker.env()...)
+	return append(env, w.broker.Env()...)
 }
 
 // ---- keys

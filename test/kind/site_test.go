@@ -217,10 +217,10 @@ func (s *site) install(valuesFile string) {
 }
 
 // upgrade runs helm upgrade to the image of the environment variable and returns the output and the error.
-func (s *site) upgrade(valuesFile, imageEnv string) (string, error) {
+func (s *site) upgrade(valuesFile, imageEnv string, flags ...string) (string, error) {
 	s.t.Helper()
-	return s.c.Helm(append([]string{"upgrade", release, s.chart, "-n", s.ns, "-f", valuesFile, "--wait", "--timeout", "8m",
-		"--set", "image.repository=" + imageRepo(s.t, imageEnv), "--set", "image.tag=" + imageTag(s.t, imageEnv)}, verbose...)...)
+	return s.c.Helm(append(append([]string{"upgrade", release, s.chart, "-n", s.ns, "-f", valuesFile, "--wait", "--timeout", "8m",
+		"--set", "image.repository=" + imageRepo(s.t, imageEnv), "--set", "image.tag=" + imageTag(s.t, imageEnv)}, verbose...), flags...)...)
 }
 
 // forward keeps a kubectl port-forward to a Service and returns the local address; it ends with the test.

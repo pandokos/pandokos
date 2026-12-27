@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/examples/webhook-receiver/receiver"
+	"github.com/pandokos/pandokos/test/brokerstub"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/instance"
 	"github.com/pandokos/pandokos/test/vaultseed"
@@ -181,7 +182,7 @@ type World struct {
 	conf           keyConf // what the source's serve reads to reach its key
 	keys           []*keyInfo
 	service        *service // the key service, when the case has one
-	broker         *brokerWorld
+	broker         *brokerstub.Stub
 	recognizer     *vaultseed.Recognizer
 	vaults         map[string]*drillVault // by tenant (personal.go)
 	tokens         [2]int                 // how many access and refresh tokens of the provider were registered as secrets
