@@ -164,6 +164,16 @@ func TestQuickstartScript(t *testing.T) {
 	fake := fakeprovider.NewOn(t, "0.0.0.0:0")
 	fake.Accept(fixtures.CanaryCredential)
 	s.pdk(boot, "", "endpoint", "update", "--base-url", fmt.Sprintf("http://host.docker.internal:%d", fake.Port()), "--private", "openai", "default")
+	// The credential is entered again for the new address: one entered for another address is not sent.
+	var creds struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(s.pdk(demo, "", "credential", "list", "-o", "json")), &creds); err != nil || len(creds.Items) != 1 {
+		t.Fatalf("%d credentials of the tenant demo, want 1 (%v)", len(creds.Items), err)
+	}
+	s.pdk(demo, fixtures.CanaryCredential, "credential", "replace", "--secret-file", "/dev/stdin", creds.Items[0].ID)
 	s.pdk(boot, "", "model", "update", "--upstream-id", fakeprovider.ModelBasic, "openai/gpt-4o-mini")
 
 	readmeWorks := func(t *testing.T) {
