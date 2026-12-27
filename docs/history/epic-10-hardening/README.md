@@ -9,7 +9,7 @@ Version 1.0: measured, assessed, restored and upgraded in tests, with a stated p
 
 - What v0.5 deprecated is removed. The upgrade from v0.7 does not roll, checks before it drops anything, and has
   [one checklist](../../operations/upgrade.md#the-upgrade-to-v100-step-by-step).
-- Load and failure were measured, and four corrections of performance changed the product
+- Load and failure were measured, and the product was corrected where the figures asked for it
   ([performance guide](../../operations/performance.md), [failure behaviour](../../reference/failure-behaviour.md)).
 - An automated reviewer that wrote none of the code assessed the code. **No person and no firm outside the project did, and identity
   and sessions were not assessed at all** ([record](../../architecture/threat-model-review-2026-12e.md#limitation)).
@@ -63,8 +63,7 @@ The decisions taken without the maintainer, the open points of 10.3 among them, 
 [0109](../../adr/0109-load-targets-and-what-was-changed-for-them.md) (load targets),
 [0110](../../adr/0110-a-turn-for-the-calls-that-read-what-is-not-cached.md) (a turn for the reads),
 [0111](../../adr/0111-a-provider-credential-belongs-to-an-address.md) (a credential belongs to an address) and
-[0112](../../adr/0112-what-1-0-keeps-stable.md) (what 1.0 keeps stable). ADR 0112 was accepted at the close of the epic, and the
-maintainer reviews it in the pull request.
+[0112](../../adr/0112-what-1-0-keeps-stable.md) (what 1.0 keeps stable). ADR 0112 is accepted with the merge of sprint 10.3.
 
 ## Known limits
 

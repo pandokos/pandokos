@@ -39,7 +39,8 @@ of the chart and in the tag of the images only.
 **Controls were removed one at a time in a scratch copy**, and the tests of the row were run. The table says which.
 
 **What comes after the reviewed commit, in the same pull request:** the tests of the restore drill and of the upgrade, the documents of the
-release, and the pins of the section [Supply chain](#supply-chain). The tests change no code of the product. The pins were moved by the reviewer,
+release, the version numbers of the release (the default images of the Compose files, the version that the recognizer reports), and the
+pins of the section [Supply chain](#supply-chain). The tests change no code of the product, and the recognizer changes in that number only. The pins were moved by the reviewer,
 after the reading, and nobody else had read them when this record was written.
 
 ## Findings

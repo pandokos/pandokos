@@ -54,4 +54,4 @@ anybody seeing it. The project has one maintainer, so what is promised has a cos
 ## History
 
 - 2026-12-27: proposed, for release v1.0.0.
-- 2026-12-27: accepted at the close of sprint 10.3. The maintainer reviews it in the pull request.
+- 2026-12-27: accepted with the merge of sprint 10.3, for release v1.0.0.

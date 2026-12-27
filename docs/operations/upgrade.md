@@ -87,7 +87,11 @@ export PANDOKOS_IMAGE=$NEW
 docker compose run --rm migrate                                                           # step 5
 docker compose up -d --wait                                                               # step 6
 docker compose run --rm migrate migrate status                                            # step 7
+echo "PANDOKOS_IMAGE=$NEW" >> .env                                                        # at the end; keep one such line
 ```
+
+Compose reads `.env` in this directory, so a later `docker compose up` from another shell keeps the new image. Without that line it
+starts the image that the files name: with the files of v0.7 that is v0.7, which does not run on the new schema.
 
 `upgrade status` and `upgrade complete` run in the container that serves: `docker compose exec pandokos /pandokos upgrade status`.
 

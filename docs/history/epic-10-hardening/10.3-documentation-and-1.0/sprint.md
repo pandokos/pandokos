@@ -516,7 +516,7 @@ Written on 2026-12-27, on the branch of the sprint, before its pull request was 
   script of the tags (§7), the completeness of the reference and the stable names (§10), the [release page](../../../releases/v1.0.0.md),
   the README, and the [short record](../../../architecture/threat-model-review-2026-12f.md), with no new finding.
 - **Pins:** the Go of the lint job and of the oldest leg of the tests 1.26.12; Helm 4.3.3 and 3.22.2. kubectl and cosign stay.
-- **ADR 0112** is accepted, and ADR 0080 has its history line. The maintainer reviews both in the pull request.
+- **ADR 0112** is accepted with the merge of this sprint, and ADR 0080 has its history line.
 
 ### 20.2 What differs from the design
 
@@ -534,7 +534,8 @@ Written on 2026-12-27, on the branch of the sprint, before its pull request was 
   - the scripts of `deploy/postgres` belong to the version they come with;
   - a move needs both cells on the same schema.
 - **§10:** the counts of the design were too high. 4 commands were in no guide, not 14, and `values.yaml` lacked 33 values, not 35.
-- **§11:** criterion 3 of R8 is met in part, and the release page says so.
+- **§11:** criterion 3 of R8 is met in part, and the release page says so. The page also links the short record, for what changed after
+  the assessment and for the base image of the recognizer. The assessment stays the record of the release.
 - **The walk by hand** from v0.7.0 passed. It led to seven corrections of the guides.
 
 ### 20.3 Changed tests
@@ -564,13 +565,14 @@ what a test expects.
 
 - **The release workflow** (part C), a reader of its own: two rounds. The first had 5 findings (1 high, 1 medium, 3 low), all corrected.
   The second had none.
-- **The documents:** one round when this was written, with 8 findings (2 medium, 6 low), all in documents and corrected.
+- **The documents and the tests:** two rounds. The first had 8 findings (2 medium, 6 low), the second 6 (1 medium, 5 low), all in documents
+  and corrected.
 
 ### 20.5 What was run, and what was not
 
 Run: the drill, all 31 cases; the walk by hand from v0.7.0 with Compose; by hand, the chart of 1.0 installed by digest from a local
 registry on the newest Kubernetes; T-2713 on the oldest and the newest Kubernetes, with an image put together from the binary of the
-tree.
+tree; the commands that check a configuration in a cluster, on the newest Kubernetes, with v0.7.0 installed by its own chart.
 
 Not run:
 
@@ -584,7 +586,7 @@ Not run:
 
 ### 20.6 The open points
 
-All nine were built as the table under §15 decides. The maintainer has not reviewed these decisions. The words of O-1 and the three
+All nine are as the table under §15 decides; the candidate of O-8 is still to be pushed. The maintainer has not reviewed these decisions. The words of O-1 and the three
 privacy limits of O-5 wait for an answer.
 
 ### 20.7 Proposals for 1.1
