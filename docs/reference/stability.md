@@ -94,4 +94,6 @@ Which versions these are today is in [SECURITY.md](../../SECURITY.md#supported-v
 
 A test of the repository, `TestStableNames`, has a list of the names of 1.0: operations and their paths, error codes, permissions, configuration keys
 and variables, metrics with their units, log messages from `warn`, commands, chart values and event types. It fails when one of them is gone from the
-code. **It holds names, not meaning.** That a name still means the same is for the review of each change.
+code. **It holds names, not meaning**, and not every name: the built-in roles, the paths and headers of model and brokered calls,
+the flags and exit codes, the attributes of metrics and the fields of log lines are not in it. These, and that a name still means the
+same, are for the review of each change.
