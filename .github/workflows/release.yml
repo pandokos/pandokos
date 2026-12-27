@@ -7,9 +7,17 @@ on:
 permissions:
   contents: read
 
+# Two releases wait for each other: each asks which version is the highest before it moves a tag. GitHub keeps one waiting
+# run and cancels the one before it, so one tag is pushed at a time.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 env:
   IMAGE: ghcr.io/pandokos/pandokos
   RECOGNIZER_IMAGE: ghcr.io/pandokos/pandokos-recognizer
+  # helm push adds the name of the chart to the path.
+  CHART: ghcr.io/pandokos/charts/pandokos
 
 jobs:
   check-tag:
@@ -17,8 +25,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.v.outputs.version }}
-      prerelease: ${{ steps.v.outputs.prerelease }}
-      latest: ${{ steps.latest.outputs.latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,25 +57,6 @@ jobs:
           named=$(git cat-file tag "refs/tags/$TAG" | sed -n '/^$/q; s/^tag //p')
           if [ "$named" != "$TAG" ]; then echo "the signed tag names $named, not $TAG"; exit 1; fi
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-          case "$TAG" in
-            *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
-            *)   echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
-          esac
-      # latest names the highest version that was released: a patch of an older minor does not take it.
-      - id: latest
-        env:
-          TAG: ${{ github.ref_name }}
-          PRERELEASE: ${{ steps.v.outputs.prerelease }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          latest=false
-          if [ "$PRERELEASE" = false ]; then
-            released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.prerelease | not) | .tag_name')
-            highest=$(printf '%s\n' "$released" "$TAG" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
-            if [ "$highest" = "$TAG" ]; then latest=true; fi
-          fi
-          echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
   ci:
     needs: check-tag
@@ -99,20 +86,14 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: tags
         env:
-          VERSION: ${{ needs.check-tag.outputs.version }}
-          PRERELEASE: ${{ needs.check-tag.outputs.prerelease }}
-          LATEST: ${{ needs.check-tag.outputs.latest }}
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          tags=$(sh .github/scripts/release-tags.sh)
           {
             echo "tags<<EOF"
-            echo "${IMAGE}:${VERSION}"
-            if [ "$PRERELEASE" = false ]; then
-              echo "${IMAGE}:${VERSION%.*}"
-            fi
-            if [ "$LATEST" = true ]; then
-              echo "${IMAGE}:latest"
-            fi
+            for tag in $tags; do echo "${IMAGE}:${tag}"; done
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       - id: build
@@ -174,20 +155,14 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: tags
         env:
-          VERSION: ${{ needs.check-tag.outputs.version }}
-          PRERELEASE: ${{ needs.check-tag.outputs.prerelease }}
-          LATEST: ${{ needs.check-tag.outputs.latest }}
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          tags=$(sh .github/scripts/release-tags.sh)
           {
             echo "tags<<EOF"
-            echo "${RECOGNIZER_IMAGE}:${VERSION}"
-            if [ "$PRERELEASE" = false ]; then
-              echo "${RECOGNIZER_IMAGE}:${VERSION%.*}"
-            fi
-            if [ "$LATEST" = true ]; then
-              echo "${RECOGNIZER_IMAGE}:latest"
-            fi
+            for tag in $tags; do echo "${RECOGNIZER_IMAGE}:${tag}"; done
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       # No build cache: what is released is built from what the Dockerfile names and checks.
@@ -383,8 +358,99 @@ jobs:
           echo "$got"
           test "$got" = "$want"
 
+  # The chart runs the two images of this release, so it is published after they were verified. It is text of this
+  # repository and has no SBOM; what it runs has its own.
+  chart:
+    needs: [check-tag, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      TAG: ${{ github.ref_name }}
+      # The pinned Helm, not the one of the runner.
+      HELM: local/tools/helm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the chart tools (checksums verified)
+        run: make chart-tools
+      # The registry accepts a second push over a version: this is what protects a published one.
+      - name: Refuse a published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh .github/scripts/release-tags.sh
+      - name: Package the chart
+        run: sh .github/scripts/package-chart.sh package
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: push
+        run: |
+          set -eu
+          digest=$(sh .github/scripts/push-chart.sh "package/pandokos-${TAG#v}.tgz" "oci://${CHART%/*}")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+      - name: Sign the chart
+        env:
+          CHART_DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "${CHART}@${CHART_DIGEST}"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.CHART }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  verify-chart:
+    needs: chart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
+    env:
+      TAG: ${{ github.ref_name }}
+      HELM: local/tools/helm
+      CHART_DIGEST: ${{ needs.chart.outputs.digest }}
+      IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
+      ISSUER: https://token.actions.githubusercontent.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the chart tools (checksums verified)
+        run: make chart-tools
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+      - name: Verify the signature of the chart
+        run: cosign verify "${CHART}@${CHART_DIGEST}" --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" > /dev/null
+      - name: Verify the build provenance of the chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify "oci://${CHART}@${CHART_DIGEST}" --repo "$GITHUB_REPOSITORY" --cert-identity "$IDENTITY"
+      - name: Verify the version of the chart and the images it runs
+        run: sh .github/scripts/check-chart.sh "oci://${CHART}@${CHART_DIGEST}" pulled
+
   publish:
-    needs: [check-tag, image, recognizer-image, verify]
+    needs: [check-tag, image, recognizer-image, verify, chart, verify-chart]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -392,24 +458,27 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
-      PRERELEASE: ${{ needs.check-tag.outputs.prerelease }}
-      LATEST: ${{ needs.check-tag.outputs.latest }}
       DIGEST: ${{ needs.image.outputs.digest }}
       RECOGNIZER_DIGEST: ${{ needs.recognizer-image.outputs.digest }}
+      CHART_DIGEST: ${{ needs.chart.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name sbom.spdx.json
       - run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name sbom-recognizer.spdx.json
-      - run: |
+      - name: Create the release
+        run: |
           set -eu
+          tags=$(sh .github/scripts/release-tags.sh)
+          latest=false
+          if printf '%s\n' "$tags" | grep -qx latest; then latest=true; fi
           flag=""
-          if [ "$PRERELEASE" = true ]; then flag="--prerelease"; fi
+          case "$TAG" in *-*) flag="--prerelease" ;; esac
           model=$(awk '$1 == "name" {print $2}' recognizer/model.lock)
           digest=$(awk '$1 == "digest" {print $2}' recognizer/model.lock)
-          notes=$(printf 'Image: `%s`.\nRecognizer image: `%s`, model `%s` (`%s`).\nVerification: docs/operations/container.md.' \
-            "${IMAGE}@${DIGEST}" "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" "$model" "$digest")
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" $flag --latest="$LATEST" \
+          notes=$(printf 'Image: `%s`.\nRecognizer image: `%s`, model `%s` (`%s`).\nChart: `oci://%s`.\nVerification: docs/operations/container.md.' \
+            "${IMAGE}@${DIGEST}" "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" "$model" "$digest" "${CHART}@${CHART_DIGEST}")
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" $flag --latest="$latest" \
             --notes "$notes" \
             sbom.spdx.json sbom-recognizer.spdx.json api/openapi/admin.v1.yaml

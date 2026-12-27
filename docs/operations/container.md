@@ -6,14 +6,14 @@ tokens, people and automation use the administration API, and each tenant's prov
 stored sealed in the database under a key-encryption key ([gateway guide](gateway.md),
 [vault guide](vault.md)). Both listeners can serve TLS ([TLS guide](tls.md)). The image needs a
 PostgreSQL 16 or later database (16 to 19 are supported and tested), and nothing else: see the [database guide](database.md) to prepare it. What
-is not built yet is in [Limits of this pre-release](#limits-of-this-pre-release); the
+is not built yet is in [Limits](#limits); the
 [Compose reference](compose.md) is the quickest first trial, and [Deploying Pandokos](deployment.md) compares the configurations.
 
 ## The image
 
-- Name: `ghcr.io/pandokos/pandokos`. Tags on release: the version without `v` (`0.7.0`); for a
-  release that is not a pre-release also `0.7`, and `latest` when no higher version was released: `latest` names the
-  highest version, not the newest release.
+- Name: `ghcr.io/pandokos/pandokos`. Tags on release: the version without `v` (`X.Y.Z`); for a
+  release that is not a pre-release also `X.Y`, when no higher patch of that minor version was released, and `latest`, when
+  no higher version was released: `latest` names the highest version, not the newest release.
 - Platforms: `linux/amd64` and `linux/arm64`, one image index.
 - Base: `gcr.io/distroless/static-debian13:nonroot`. The image holds the binary, `/pandokos`, and the
   notices of the data embedded in it, under `/licenses` ([notices](../reference/notices.md)). No shell and no package manager.
@@ -230,7 +230,7 @@ the drain ends the process at once and loses them too.
 Releases are built only by the release workflow, from an annotated tag on `main` or a release
 branch (the maintainer signs the tag; the workflow checks the signature, that the signed name is the name of the
 release, and that the commit is on one of those branches). Each release publishes one image index and its digest. The artefacts are the image, its
-SPDX SBOM and the API description; no binary is released. The image is signed with cosign
+SPDX SBOM, the Helm chart and the API description; no binary is released. The image is signed with cosign
 (keyless), and carries an SPDX SBOM and a SLSA provenance attestation. All of them are made on the
 digest, not on a tag: a tag can be moved after the release, a digest cannot.
 
@@ -276,9 +276,23 @@ gh attestation verify oci://ghcr.io/pandokos/pandokos-recognizer@sha256:<digest>
   --cert-identity "https://github.com/pandokos/pandokos/.github/workflows/release.yml@refs/tags/v<version>"
 ```
 
+The [Helm chart](kubernetes.md) is published at `oci://ghcr.io/pandokos/charts/pandokos`, with the version of the release and
+no other tag. The page states `Chart: oci://ghcr.io/pandokos/charts/pandokos@sha256:<digest>`. It is signed and has a build
+provenance; it has no SBOM, because it is text of the repository and the images it runs have their own. Verify it with the
+same identity:
+
+```
+cosign verify ghcr.io/pandokos/charts/pandokos@sha256:<digest> \
+  --certificate-identity "https://github.com/pandokos/pandokos/.github/workflows/release.yml@refs/tags/v<version>" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+gh attestation verify oci://ghcr.io/pandokos/charts/pandokos@sha256:<digest> --repo pandokos/pandokos \
+  --cert-identity "https://github.com/pandokos/pandokos/.github/workflows/release.yml@refs/tags/v<version>"
+```
+
 **Run by digest in production.** Name the image `ghcr.io/pandokos/pandokos@sha256:<digest>` in the
 container command, the Compose file or the manifest, so that what runs is what you verified. The
-tags (`0.7.0`, `0.7`, `latest`) are for a first trial: `0.7` moves at each patch release, which is
+tags (`X.Y.Z`, `X.Y`, `latest`) are for a first trial: `X.Y` moves at each patch release, which is
 what the [Compose reference](compose.md) follows on purpose.
 
 **The attested SBOM is the authoritative one.** The SBOM file on the release page is an unsigned copy
@@ -300,11 +314,14 @@ signature, the SBOM attestation, the provenance, both platforms, the version the
 scan of that digest (a fixed vulnerability of severity high or above fails the release). The release
 page is created only after all of them passed. The tags move when the image is pushed, before these checks: a version
 without a release page did not pass them or is still being checked, whatever tag names it. The recognizer's image passes the same checks, with one in place of the
-version: started without a network, it reports the model digest of `recognizer/model.lock`. The same scan runs again every night
+version: started without a network, it reports the model digest of `recognizer/model.lock`. The chart is published after both
+images passed. It is then pulled by digest, and its signature, its provenance, its version and the images it names are checked
+before the release page is created. Each job that publishes first reads the list of releases, and stops when this version is
+already published or the list cannot be read. The same scan runs again every night
 against the image that `latest` names, together with a check of the Go vulnerability database over the
 repository, so that a vulnerability published after a release is seen without a new push.
 
-## Limits of this pre-release
+## Limits
 
 The inference listener forwards chat completions, responses and embeddings of the `openai` family and messages of the `anthropic` family with the tenant's stored
 credential; see the [gateway guide](gateway.md) for what a call needs and what reaches the provider. Both

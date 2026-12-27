@@ -365,26 +365,74 @@ func TestKindInfra(t *testing.T) {
 	}
 }
 
-// TestReleasePipelineHasNoChart is T-R113: no release workflow names Helm or the chart's directory (the chart's
-// checks are in ci.yml, which the release workflow already calls).
-func TestReleasePipelineHasNoChart(t *testing.T) {
-	files, _ := filepath.Glob(filepath.Join(root(t), ".github", "workflows", "release*.yml"))
-	if len(files) == 0 {
-		t.Fatal("no release workflow")
-	}
-	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		low := strings.ToLower(string(b))
-		for _, bad := range []string{"helm", "deploy/helm", "kind load", "kubeconform"} {
-			if strings.Contains(low, bad) {
-				t.Errorf("%s names %q: the release pipeline does not publish the chart", filepath.Base(f), bad)
+// TestReleasePublishesTheChart: the release packages the chart of the tree with the pinned Helm and the scripts that CI
+// runs against a registry of its own, and the guide installs it from where the release puts it.
+func TestReleasePublishesTheChart(t *testing.T) {
+	release := workflows(t)["release.yml"]
+	for job, wants := range map[string][]string{
+		"chart":        {"run: make chart-tools", "HELM: local/tools/helm", "package-chart.sh", "push-chart.sh"},
+		"verify-chart": {"run: make chart-tools", "HELM: local/tools/helm", "check-chart.sh"},
+	} {
+		text := jobBlock(t, "release.yml", release, job)
+		for _, want := range wants {
+			if !strings.Contains(text, want) {
+				t.Errorf("the job %s of release.yml does not have %q", job, want)
 			}
 		}
 	}
-	if ci := workflows(t)["ci.yml"]; !strings.Contains(ci, "chart") {
-		t.Error("ci.yml has no chart job: the release workflow calls ci.yml, so the chart would not gate a release")
+	ci := jobBlock(t, "ci.yml", workflows(t)["ci.yml"], "chart")
+	if !strings.Contains(ci, "sh test/chart/registry.sh") {
+		t.Error("the job chart of ci.yml does not publish the chart to a registry of its own (test/chart/registry.sh)")
+	}
+	for _, bad := range []string{"secrets.", "permissions:", "login"} {
+		if strings.Contains(ci, bad) {
+			t.Errorf("the job chart of ci.yml has %q: it runs for a fork, with permission to read only", bad)
+		}
+	}
+	rehearsal := read(t, "test/chart/registry.sh")
+	for _, script := range []string{"package-chart.sh", "push-chart.sh", "check-chart.sh"} {
+		if !strings.Contains(rehearsal, script) {
+			t.Errorf("test/chart/registry.sh does not run %s, which the release runs", script)
+		}
+	}
+	var c struct {
+		Services map[string]struct{ Ports []string }
+	}
+	if err := yaml.Unmarshal([]byte(read(t, "test/chart/compose.yaml")), &c); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Services) != 1 {
+		t.Errorf("test/chart/compose.yaml has %d services, want the registry", len(c.Services))
+	}
+	for name, service := range c.Services {
+		for _, p := range service.Ports {
+			if !strings.HasPrefix(p, "127.0.0.1:") {
+				t.Errorf("the service %s publishes %s: the registry is on the loopback address only", name, p)
+			}
+		}
+	}
+
+	var v map[string]any
+	if err := yaml.Unmarshal([]byte(read(t, "deploy/helm/pandokos/Chart.yaml")), &v); err != nil {
+		t.Fatal(err)
+	}
+	if v["version"] != v["appVersion"] {
+		t.Errorf("the chart has version %v and appVersion %v: both are the version of the release", v["version"], v["appVersion"])
+	}
+	guide := read(t, "docs/operations/kubernetes.md")
+	for _, want := range []string{"helm install pandokos oci://ghcr.io/pandokos/charts/pandokos@sha256:<digest>", "helm upgrade pandokos oci://ghcr.io/pandokos/charts/pandokos@sha256:<digest>",
+		"oci://ghcr.io/pandokos/charts/pandokos --version <version>"} {
+		if !strings.Contains(guide, want) {
+			t.Errorf("the Kubernetes guide does not have %q", want)
+		}
+	}
+	if strings.Contains(guide, "not published") {
+		t.Error("the Kubernetes guide still says that the chart is not published")
+	}
+	// In the package a relative link leads nowhere.
+	for _, m := range regexp.MustCompile(`\]\(([^)]*)\)`).FindAllStringSubmatch(read(t, "deploy/helm/pandokos/README.md"), -1) {
+		if !strings.HasPrefix(m[1], "https://") {
+			t.Errorf("the README of the chart has the relative link %s", m[1])
+		}
 	}
 }

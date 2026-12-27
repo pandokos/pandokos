@@ -1,13 +1,14 @@
 # Running Pandokos on Kubernetes
 
-This page is for an operator who runs a cluster and installs Pandokos with the Helm chart in `deploy/helm/pandokos`:
+This page is for an operator who runs a cluster and installs Pandokos with its Helm chart:
 what the chart installs and what you bring, the Secrets, the values, the three roles as separate Deployments or one,
 probes and metrics, the ingress, network policies, upgrades, and what to do when a role is not running. The decisions
 are in [ADR 0081](../adr/0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md),
 [ADR 0082](../adr/0082-rolling-minor-upgrades-the-mechanism.md) and
-[ADR 0083](../adr/0083-the-helm-chart-and-the-supported-kubernetes-versions.md). The chart is **not published** in a
-registry by this version of the project: install it from a checkout of the repository. Pandokos is not ready for
-production yet (see the [README](../../README.md)); what follows is for a trial, an evaluation or a pilot.
+[ADR 0083](../adr/0083-the-helm-chart-and-the-supported-kubernetes-versions.md). Each release
+publishes the chart at `oci://ghcr.io/pandokos/charts/pandokos`, with the version of the release; its source is
+`deploy/helm/pandokos`. Before you rely on Pandokos, read who assessed it and what was not assessed
+([limitation of the assessment](../architecture/threat-model-review-2026-12e.md#limitation)).
 
 ## 1. What the chart installs, and what it does not
 
@@ -138,8 +139,15 @@ schema of the other values is `deploy/helm/pandokos/values.schema.json`, which `
 commented in `values.yaml`. Then:
 
 ```sh
-helm install pandokos ./deploy/helm/pandokos --namespace pandokos --values values.yaml --wait --timeout 10m
+helm install pandokos oci://ghcr.io/pandokos/charts/pandokos@sha256:<digest> \
+  --namespace pandokos --values values.yaml --wait --timeout 10m
 ```
+
+**Which chart.** The chart has the version of the release that it runs: chart 1.2.3 runs the images 1.2.3. Take its digest
+from the release page and verify it first ([container guide](container.md#verifying-a-release)). In place of the digest you can
+name an exact version, `oci://ghcr.io/pandokos/charts/pandokos --version <version>`; the digest names one content, a version is a
+tag. Without either, Helm takes the highest version that is not a pre-release. The second way is a checkout of the signed tag of the
+release: `./deploy/helm/pandokos` in place of the address, here and in every command below.
 
 **Run by digest.** Without `image.digest` the chart names the image by the tag of its `appVersion`, and a tag can be
 moved. In production take the digest from the release page, verify it as the [container guide](container.md#verifying-a-release)
@@ -393,7 +401,8 @@ this binary` and stay ready; then the Deployments roll one pod at a time. The re
 its upgrade rolls.
 
 ```sh
-helm upgrade pandokos ./deploy/helm/pandokos --namespace pandokos --values values.yaml --wait --timeout 15m
+helm upgrade pandokos oci://ghcr.io/pandokos/charts/pandokos@sha256:<digest> \
+  --namespace pandokos --values values.yaml --wait --timeout 15m
 ```
 
 Read the release page, take the backups of the [upgrade guide](upgrade.md), and run `pandokos config check` with the new
@@ -405,7 +414,8 @@ Deployments to zero, upgrade with the flag off, and the Deployments come back at
 
 ```sh
 kubectl -n pandokos scale deployment --selector app.kubernetes.io/instance=pandokos --replicas=0
-helm upgrade pandokos ./deploy/helm/pandokos -n pandokos -f values.yaml --set migration.rollingOnly=false --wait
+helm upgrade pandokos oci://ghcr.io/pandokos/charts/pandokos@sha256:<digest> \
+  -n pandokos -f values.yaml --set migration.rollingOnly=false --wait
 ```
 
 The upgrades from v0.3 to v0.4 and from v0.7 to v1.0.0 are this one (for v1.0.0 do the
@@ -421,8 +431,8 @@ Past a migration that did not roll, going back is a restore of the backup, as th
 
 **Going back with `helm upgrade` (a GitOps revert).** An upgrade to the old image runs the migration job with the
 **old** binary, whose `migrate` is strict: it finds a ledger longer than its own, exits 1 and the upgrade fails at the
-hook, changing no pod. Turn the job off for that upgrade, `helm upgrade pandokos ./deploy/helm/pandokos -n pandokos -f
-values.yaml --set migration.enabled=false --wait` (the same values with the old image), or use `helm rollback`, which runs
+hook, changing no pod. Turn the job off for that upgrade, `helm upgrade` with the chart and the
+values of before and `--set migration.enabled=false --wait`, or use `helm rollback`, which runs
 no job. `migrate` itself stays strict: an old binary never migrates a schema newer than its own.
 
 **A changed ConfigMap or Secret.** A change of the values that changes `R-config` rolls every Deployment (a
@@ -457,6 +467,8 @@ newest supported minor) and kubeconform, and the two node images by digest. `mak
 which downloads each into `local/tools` and refuses one whose checksum differs; `make chart-lint` renders and lints the
 chart with both Helms and validates every render against the Kubernetes schemas of the oldest and the newest supported
 minor; `make test-kind K8S=oldest` (or `newest`) runs the cluster suite and needs the images of `make image next-image`.
+`sh test/chart/registry.sh` publishes the chart as the release does, to a registry on the loopback address
+(`docker compose -f test/chart/compose.yaml up -d --wait`), pulls it by digest and compares its render with that of the directory.
 CI runs the chart job and the cluster job with the two legs. No GitHub Action is added for them: the same script serves
 CI and a developer.
 

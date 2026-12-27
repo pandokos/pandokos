@@ -274,6 +274,7 @@ func TestReleaseWorkflowShape(t *testing.T) {
 	for _, want := range []string{
 		"cosign sign", "cosign attest", "actions/attest-build-provenance",
 		"linux/amd64", "linux/arm64", "\n  verify:", "cosign verify ", "cosign verify-attestation",
+		"\n  chart:", "\n  verify-chart:",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("release.yml lacks %q", want)

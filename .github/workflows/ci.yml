@@ -540,6 +540,11 @@ jobs:
         run: make chart-tools
       - name: Render and lint the chart with Helm 4 and Helm 3
         run: make chart-lint
+      # The scripts of the release, against a registry on the loopback address of the runner.
+      - name: Start the registry
+        run: docker compose -f test/chart/compose.yaml up -d --wait
+      - name: Package, push, pull by digest and render the chart, as a candidate and as a final version
+        run: sh test/chart/registry.sh
 
   kind:
     runs-on: ubuntu-24.04

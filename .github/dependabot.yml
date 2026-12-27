@@ -34,6 +34,11 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: docker-compose
+    # The registry that the chart's checks publish to.
+    directory: /test/chart
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
     # The installation that the load harness measures. New majors come with those of the reference deployments.
     directory: /test/load
     schedule:

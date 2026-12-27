@@ -87,6 +87,21 @@ on, the gateway's Deployment carries no `replicas` and the disruption budget cou
 topology, an inverted range and a target without its request. The chart still installs no metrics server. With it off the render is
 byte for byte the chart of before. The supported Kubernetes versions are not changed.
 
+## Amendment (sprint 10.3)
+
+Point 11 ends: from release v1.0.0 the release workflow publishes the chart at `oci://ghcr.io/pandokos/charts/pandokos`.
+
+- **One version.** `version` and `appVersion` are the version of the release; the numbers 0.x of the chart end. The workflow refuses a tag
+  that differs from `Chart.yaml`; for a candidate it compares the part before the `-` and packages with the version of the tag. A change of
+  the chart alone is a patch release. Two numbers would have to be explained and mapped.
+- **After the images.** The chart names the images of its `appVersion`, so it is pushed after they were verified, by a job of its own, and
+  read back by digest by a job that cannot write.
+- **Signature and provenance, no SBOM.** Both are on the digest, as those of the images. The chart is text of this repository, and what it runs
+  has its own SBOM.
+- **No tag that moves.** The registry accepts a second push over a version, so each job that pushes first reads the list of releases and stops when the
+  version is already published.
+- `image.digest` stays empty in `values.yaml`: the operator sets it, as the guide says.
+
 ## History
 
 - 2026-12-02: proposed with sprint 8.2.
@@ -94,3 +109,4 @@ byte for byte the chart of before. The supported Kubernetes versions are not cha
 - 2026-12-05: sprint 8.4: `tls.inference.requestClientCertificate` sets the listener key that asks for a client certificate and mounts nothing; `ci/bound-tokens.yaml`; the chart is version 0.6.0 ([ADR 0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)).
 - 2026-12-10: accepted by the maintainer after review, for release v0.4.0.
 - 2026-12-17: sprint 13.4: the autoscaler values of the gateway, off by default; the chart still installs no metrics server ([ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md)).
+- 2026-12-27: sprint 10.3: the release publishes the chart, with the version of the release.

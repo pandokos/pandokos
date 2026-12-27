@@ -17,7 +17,10 @@ func helmName() string {
 	return "helm"
 }
 
-var configChecksum = regexp.MustCompile(`checksum/config: [0-9a-f]{64}`)
+var (
+	configChecksum = regexp.MustCompile(`checksum/config: [0-9a-f]{64}`)
+	chartLabel     = regexp.MustCompile(`helm\.sh/chart: pandokos-\S+`)
+)
 
 const strictSecretFilesBlock = "    security:\n      strict_secret_files: true\n"
 
@@ -36,6 +39,8 @@ func TestAutoscalerOffIsTheChartOfBefore(t *testing.T) {
 				t.Fatal(err)
 			}
 			for name, set := range map[string][]string{"by default": nil, "off explicitly": {"gateway.autoscaling.enabled=false"}} {
+				// The image of then: the chart now has the version of the release.
+				set = append(set, "image.tag=0.7.0")
 				got, err := template(t, Options{Values: values + ".yaml", Set: set})
 				if err != nil {
 					t.Fatalf("%s: helm template: %v", name, err)
@@ -53,6 +58,9 @@ func TestAutoscalerOffIsTheChartOfBefore(t *testing.T) {
 				rendered = strings.ReplaceAll(rendered, sharedRangeException, "")
 				rendered = configChecksum.ReplaceAllString(strings.ReplaceAll(rendered, strictSecretFilesBlock, ""), "checksum/config: -")
 				old = configChecksum.ReplaceAllString(old, "checksum/config: -")
+				// The label with the version of the chart, in both.
+				rendered = chartLabel.ReplaceAllString(rendered, "helm.sh/chart: -")
+				old = chartLabel.ReplaceAllString(old, "helm.sh/chart: -")
 				if values == "silo" {
 					// The silo's values file of then pinned a tenant and today's pins an organization (v1.0.0): that
 					// line, and with it the checksum of the configuration, are the only differences.
