@@ -110,3 +110,4 @@ Point 11 ends: from release v1.0.0 the release workflow publishes the chart at `
 - 2026-12-10: accepted by the maintainer after review, for release v0.4.0.
 - 2026-12-17: sprint 13.4: the autoscaler values of the gateway, off by default; the chart still installs no metrics server ([ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md)).
 - 2026-12-27: sprint 10.3: the release publishes the chart, with the version of the release.
+- 2026-12-27: sprint 10.3: the tests use Helm 4.3.3 and 3.22.2, the newest patches; the rest of the lock does not change.

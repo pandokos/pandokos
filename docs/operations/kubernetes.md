@@ -48,7 +48,7 @@ you turn it on, and needs the Prometheus Operator's definition), and there is no
 | | |
 |---|---|
 | Kubernetes | The three newest minors: **1.35, 1.36 and 1.37**. The chart's `kubeVersion` is `>=1.35.0-0` and it uses only APIs that are `v1` in all three (`apps/v1`, `batch/v1`, `networking.k8s.io/v1`, `policy/v1`) |
-| Helm | **4** (4.3.2 is the version the tests install with) and **3** (3.22.1, which the tests lint and render with, not install with) |
+| Helm | **4** (4.3.3 is the version the tests install with) and **3** (3.22.2, which the tests lint and render with, not install with) |
 | What CI runs | The chart's render and lint tests on Helm 4 and Helm 3, and the cluster suite on kind with the oldest and the newest node image (1.35 and 1.37). 1.36 lies between the two and has no cluster of its own |
 
 The tools and the node images are pinned in `test/kind/tools.lock` with checksums and digests, and
