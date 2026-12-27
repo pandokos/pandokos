@@ -40,7 +40,8 @@ other way ([stability](../reference/stability.md#how-something-is-removed)): the
 
 ## 4. The procedure of a minor upgrade
 
-A minor upgrade is **stop, migrate, start** unless the release says it rolls (the rolling procedure follows this one;
+Up to v1.0.0 a minor upgrade is **stop, migrate, start** unless the release says it rolls. From v1.0.0 on it rolls unless the
+release says that it does not (the rolling procedure follows this one;
 the upgrades from v0.3 to v0.4 and from v0.7 to v1.0.0 are stop, migrate, start; instances of one minor may run
 together, section 5). In this procedure there is no window in which two minors run together, and
 the installation does not serve between the stop and the start. On the machine of the test (one instance, a local database, small
@@ -134,7 +135,7 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 | C4 | Scripts of the command line: replace the commands and flags that are removed. Give `--server` the final address, because redirects are not followed. Give `organization-move release` the digest of the receipt with `--receipt-sha256`. Take a text of several lines from `-o json`. A script that installs Pandokos sets the endpoint of a provider before the credentials | operator, developer | [release page](../releases/v1.0.0.md#command-line) |
 | C5 | Programs that call with a token: a tenant's program needs an issuer of its organization and a mapping in its tenant. An issuer of the platform serves the platform's accounts only | operator, organization | [release page](../releases/v1.0.0.md#authentication), [tokens guide](tokens.md) |
 | C6 | Declarative documents: remove the members that are refused. Look for `roles: []`, which takes every role away from an account of a tenant, and `capabilities: []`, which clears those of a model | operator, organization, tenant | [release page](../releases/v1.0.0.md#declarative-documents), [declarative guide](declarative.md#3-apply-and-its-rules) |
-| C7 | Dashboards and alerts: remove `pandokos.identity.legacy` and `pandokos.authn.legacy_tokens` | operator | [release page](../releases/v1.0.0.md#metrics) |
+| C7 | Dashboards and alerts: remove `pandokos.identity.legacy` and `pandokos.authn.legacy_tokens`. An alert on the rate of `pandokos.events.relay.passes` needs a new value | operator | [release page](../releases/v1.0.0.md#metrics) |
 | C8 | Programs that read a tenant export: do not expect the file `platform_issuers.ndjson` | developer | [release page](../releases/v1.0.0.md#tenant-export-moves-and-backups) |
 | C9 | Programs that start a person's consent: start a new one when none comes back in ten minutes. `expired` is not an `error` of the return | developer | [connections guide](connections.md#the-return) |
 | C10 | Programs whose own timeout is shorter than the answer of the provider: raise it, set an output limit, or stream. A call that its caller leaves is counted. Set `max_output_tokens` on every model | developer, operator | [limits guide](limits.md#7-how-a-request-ends) |
@@ -157,8 +158,8 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 | E1 | Back up the database, the keys and the configuration, and keep the heads of the audit chains with their `seq`. What is written after the backup is lost if you go back: with a longer window, take the backup of the database after E2 | operator | [backup guide](backup-and-restore.md#1-what-to-back-up) |
 | E2 | Stop **every** instance of v0.7. On Kubernetes, scale the Deployments to zero | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [Kubernetes guide](kubernetes.md#9-upgrading) |
 | E3 | Run `pandokos migrate` of v1.0.0. It must end with `schema is at version 55`. With the chart, the upgrade does it when `migration.rollingOnly` is `false` | operator | [what it changes](../releases/v1.0.0.md#database), [Kubernetes guide](kubernetes.md#9-upgrading) |
-| E4 | If `migrate` refuses with a list, nothing was changed: start v0.7 again, resolve each item, run `pandokos upgrade complete` of v0.7, and repeat from E1. For any other error, read "What can go wrong" | operator | [each item](#before-v100), [what can go wrong](#the-upgrade-to-v100) |
-| E5 | Start v1.0.0 with the configuration of D2 | operator | [section 4](#4-the-procedure-of-a-minor-upgrade) |
+| E4 | If `migrate` refuses with a list, nothing was changed: start v0.7 again, resolve each item, run `pandokos upgrade complete` of v0.7, and repeat from E1. For any other error, read "What can go wrong" | operator | [each item](#before-v100), [what can go wrong](#the-upgrade-to-v100), [on Kubernetes](kubernetes.md#9-upgrading) |
+| E5 | Start v1.0.0 with the configuration of D2. On Kubernetes with the gateway's autoscaler, scale the gateway to `minReplicas` | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [on Kubernetes](kubernetes.md#9-upgrading) |
 | E6 | Run `pandokos upgrade complete`. It records that the upgrade is finished; there is nothing left to convert | operator | [the upgrade to v1.0.0](#the-upgrade-to-v100) |
 | E7 | Do the checks of step 7 of the procedure: `migrate status`, `/readyz`, `vault ready`, a call with a tenant's key, both audit chains | operator | [section 4](#4-the-procedure-of-a-minor-upgrade) |
 
@@ -171,7 +172,7 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 | F3 | On the first day, look in the log for `retention default in force` (A1 was not decided), `invalid_reason: other_model` (C1), `credential_reason: other_address` (B4), `ledger: tenant_share` and `ledger records held` | operator | [logs](../reference/logs.md), [gateway guide](gateway.md#5-limits) |
 | F4 | Before the first `apply` of each declarative document, run it with `--dry-run` and read what it would change | operator, organization, tenant | [declarative guide](declarative.md#3-apply-and-its-rules) |
 | F5 | From now on, plan a change of a provider's address with its tenants. After it, a tenant's calls to that provider are refused until the tenant replaces its credential | operator | [catalogue guide](catalogue.md#2a-changing-the-address-of-a-provider) |
-| F6 | Add to your restore procedure the script `advance-event-sequences.sql`, before the first start | operator | [backup guide](backup-and-restore.md#step-5-f) |
+| F6 | Add to your restore procedure the script `advance-event-sequences.sql`, before the first start. Use the scripts of `deploy/postgres` of the version that you run | operator | [backup guide](backup-and-restore.md#step-5-f) |
 | F7 | New, if you want it: the role `platform-metrics` for the key of a scraper, and `security.strict_secret_files`, which the chart already turns on | operator | [telemetry guide](telemetry.md#10-the-scrape-endpoint), [secret files](configuration.md#secret-files) |
 
 ### Before v1.0.0

@@ -75,10 +75,11 @@ minor or a major release (from `main`) and a patch release (from the maintenance
 3. **Align the documents in the same pull request**: the README (the status paragraph and the quick
    start, which clones the tag `vX.Y.Z` and names the image), `docs/operations/compose.md`,
    `SECURITY.md` (supported versions), `info.version` of `api/openapi/admin.v1.yaml` (the version of
-   the release; the file is attached to it) and, for a new minor version, the Compose default image
-   (`ghcr.io/pandokos/pandokos:X.Y`, the moving tag of the minor version, so that a patch release
-   reaches an installation without a change of the files), and `version` and `appVersion` of the chart. `TestLatestReleaseIsPinned`
-   (`test/repo/release_test.go`) compares them with the newest page of `docs/releases` and fails
+   the release; the file is attached to it), `version` and `appVersion` of the chart (the release workflow refuses a tag that
+   differs), the version of the recognizer (`recognizer/app/server.py`, `docs/reference/recognizer-contract.md`) and, for a
+   new minor version, the Compose default images (`ghcr.io/pandokos/pandokos:X.Y`, the moving tag of the minor version, so that a
+   patch release reaches an installation without a change of the files). `TestLatestReleaseIsPinned` and
+   `TestEveryPlaceNamesTheRelease` compare them with the newest page of `docs/releases` and fail
    when one still names another version (`info.version` may be ahead of the newest page while the
    next release is in development, never behind it). Open the same change against `main`, so that it does not
    lose the page.

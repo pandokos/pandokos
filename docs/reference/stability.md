@@ -51,8 +51,8 @@ move between cells that run the same version ([move guide](../operations/organiz
 
 - **The database schema.** Only Pandokos writes it. The scripts of `deploy/postgres` belong to the version they come with. A query of your
   own, or one that a guide shows to look at a table, can stop working with any minor version.
-- **The Go code.** No package is made to be imported, also where the compiler allows it: what is outside of `internal` is commands, examples
-  and tests.
+- **The Go code.** No package is made to be imported, also where the compiler allows it: what is outside of `internal` is commands, examples,
+  experiments and tests.
 - `credential-broker.private_networks`. It is deprecated from its first release, and a minor version can replace it
   ([configuration](../operations/configuration.md)).
 
@@ -95,5 +95,6 @@ Which versions these are today is in [SECURITY.md](../../SECURITY.md#supported-v
 A test of the repository, `TestStableNames`, has a list of the names of 1.0: operations and their paths, error codes, permissions, configuration keys
 and variables, metrics with their units, log messages from `warn`, commands, chart values and event types. It fails when one of them is gone from the
 code. **It holds names, not meaning**, and not every name: the built-in roles, the paths and headers of model and brokered calls,
-the flags and exit codes, the attributes of metrics and the fields of log lines are not in it. These, and that a name still means the
+the members of the administration API, of events and of files, the flags and exit codes, the kinds and attributes of metrics, the
+fields of log lines and the names of the objects of the chart are not in it. These, and that a name still means the
 same, are for the review of each change.
