@@ -179,6 +179,11 @@ func TestUnlimitedAuditor(t *testing.T) {
 		release := lockLog(t)
 		aud.Note(a, today, "UTC", "openai", "gpt-4o", reqID(1)) // the write waits for the lock and times out after 2 s
 		testutil.Eventually(t, 10*time.Second, "the failure to be logged", func() bool { return aud.lines("unlimited traffic", "DEBUG") >= 1 })
+		// The driver cancels the statement after it gave up, on a connection of its own: a lock released before that would
+		// let the first write end, and its row would look like an attempt of the requests below.
+		testutil.Eventually(t, 10*time.Second, "the server to end the first write", func() bool {
+			return d.Count(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) == 0
+		})
 		release()
 		// Within 10 s of the failure no request starts another attempt.
 		clk.advance(5 * time.Second)
