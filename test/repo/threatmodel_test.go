@@ -6,10 +6,12 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -132,10 +134,13 @@ func testFunctions(t *testing.T) map[string][]string {
 	return out
 }
 
-const (
-	modelFile      = "docs/architecture/security-model.md"
-	reviewedCommit = "d845e53c35ea3ef05eef62a2cdb95c8b7038bfaf" // the commit the assessment of sprint 10.2 (December 2026, the fifth record of the month) read
-)
+const modelFile = "docs/architecture/security-model.md"
+
+// reviewedCommits holds the commit that a review record read, for the records that TestThreatModelReview reads.
+var reviewedCommits = map[string]string{
+	"threat-model-review-2026-12e.md": "d845e53c35ea3ef05eef62a2cdb95c8b7038bfaf", // the assessment of sprint 10.2
+	"threat-model-review-2026-12f.md": "3483e1f3306c4336413144edf1d8e07e4f338645", // the short record of sprint 10.3
+}
 
 // newestReview returns the path of the newest review record (the lexically greatest file name of
 // docs/architecture/threat-model-review-*.md), relative to the root.
@@ -427,189 +432,308 @@ var (
 // closingWords names a closing commit that the record is part of.
 var closingWords = regexp.MustCompile("^the commit that merges sprint \\d+\\.\\d+ into `main`$")
 
-// TestThreatModelReview is T-R90 (sprint 12.2, section 5.4): the dated record has its header
-// fields; one status row per identifier of the model and none more, from the closed set; one row
-// per finding with a decision from the closed set, a test that exists for every `fixed` and `test
-// added` (every test named in "Shown by" must exist, once), a sprint or an issue for every `deferred` and an acceptance with a date for every
-// `accepted`. The placeholder `pending (plan F5)` counts as empty, so the test is red until the
-// maintainer has decided.
-func TestThreatModelReview(t *testing.T) {
-	path := newestReview(t)
-	text := read(t, path)
-	tests := testFunctions(t)
+// noFindingsRE is the line of a record that continues another and found nothing.
+var noFindingsRE = regexp.MustCompile(`(?m)^Findings: none\.?$`)
 
-	t.Run("the header", func(t *testing.T) {
-		field := func(name string) string {
-			for _, l := range strings.Split(text, "\n") {
-				if v, ok := strings.CutPrefix(l, "- "+name+":"); ok {
-					return strings.TrimSpace(v)
-				}
-			}
-			t.Errorf("%s has no line \"- %s: ...\"", path, name)
-			return ""
-		}
-		if v := field("Date"); !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`).MatchString(v) {
-			t.Errorf("Date %q is not a date", v)
-		}
-		if v := strings.Trim(field("Reviewed commit"), "` "); v != reviewedCommit {
-			t.Errorf("Reviewed commit %q, want %s", v, reviewedCommit)
-		}
-		// A record that is merged with what it records cannot hold the hash of that commit: it names it in fixed words.
-		if v := field("Closing commit"); !hex40.MatchString(strings.Trim(v, "` ")) && !closingWords.MatchString(v) {
-			t.Errorf("Closing commit %q is neither a 40-digit commit hash nor \"the commit that merges sprint N.N into `main`\"", v)
-		}
-		for _, name := range []string{"Reviewed by", "Risk"} {
-			if v := field(name); len(v) < 10 || strings.Contains(strings.ToLower(v), "pending") {
-				t.Errorf("%s is %q", name, v)
-			}
-		}
-		for _, h := range []string{"Method", "Findings", "Residual exposures", "Supply chain", "Not (reviewed|assessed)"} {
-			if !regexp.MustCompile(`(?m)^#{2,3} .*` + h).MatchString(text) {
-				t.Errorf("%s has no section about %q", path, h)
-			}
-		}
-	})
-
-	t.Run("one status per identifier of the model", func(t *testing.T) {
-		boundaries, statements, threats, _ := modelIdentifiers(t)
-		want := map[string]bool{}
-		for _, rows := range [][][]string{boundaries, statements, threats} {
-			for _, r := range rows {
-				if len(r) > 0 {
-					want[r[0]] = true
-				}
-			}
-		}
-		_, rows := tableOf(text, "ID", "Status")
-		if len(rows) == 0 {
-			t.Fatalf("%s has no table | ID | Status | ... |", path)
-		}
-		got := map[string]bool{}
-		for _, r := range rows {
-			if len(r) < 2 {
-				continue
-			}
-			if got[r[0]] {
-				t.Errorf("%s: two rows", r[0])
-			}
-			got[r[0]] = true
-			if !want[r[0]] {
-				t.Errorf("%s: a row for an identifier the model does not have", r[0])
-			}
-			if !reviewStatusSet.MatchString(strings.Trim(r[1], " ")) {
-				t.Errorf("%s: the status %q is not one of proved, proved (wording corrected), test added, fixed, each optionally followed by \"; residual accepted\"", r[0], r[1])
-			}
-		}
-		for id := range want {
-			if !got[id] {
-				t.Errorf("%s: no row in the record", id)
-			}
-		}
-	})
-
-	t.Run("the findings", func(t *testing.T) {
-		header, rows := tableOf(text, "Finding", "Decision")
-		if len(rows) == 0 {
-			t.Fatalf("%s has no table | Finding | Decision | ... |", path)
-		}
-		col := map[string]int{}
-		for i, h := range header {
-			col[h] = i
-		}
-		for _, name := range []string{"Shown by", "Deferred to", "Accepted by"} {
-			if _, ok := col[name]; !ok {
-				t.Fatalf("the findings table has no column %q (header %v)", name, header)
-			}
-		}
-		cell := func(r []string, name string) string {
-			if col[name] < len(r) {
-				return strings.TrimSpace(r[col[name]])
-			}
-			return ""
-		}
-		empty := func(s string) bool {
-			s = strings.ToLower(strings.TrimSpace(s))
-			return s == "" || s == "-" || s == "n/a" || strings.Contains(s, "pending")
-		}
-		seen := map[string]bool{}
-		for _, r := range rows {
-			id := r[0]
-			if !regexp.MustCompile(`^F-\d+$`).MatchString(id) {
-				t.Errorf("a finding row with the identifier %q", id)
-				continue
-			}
-			seen[id] = true
-			decision := cell(r, "Decision")
-			if !reviewDecisionSet[decision] {
-				t.Errorf("%s: the decision %q is not one of fixed, test added, wording, accepted, deferred, maintainer action, withheld", id, decision)
-			}
-			shown := cell(r, "Shown by")
-			// A withheld row shows nothing until its advisory is published (TestAssessmentRecord).
-			if empty(shown) && decision != "withheld" {
-				t.Errorf("%s: nothing shows the decision", id)
-			}
-			switch decision {
-			case "fixed", "test added":
-				named := 0
-				for _, b := range backticked(shown) {
-					if !proofRE.MatchString(b) {
-						continue
-					}
-					named++
-					if len(tests[b]) != 1 {
-						t.Errorf("%s: %q names %s, which resolves to %d test functions, not exactly one", id, decision, b, len(tests[b]))
-					}
-				}
-				if named == 0 {
-					t.Errorf("%s: %q is shown by no test (package.TestName in back quotes)", id, decision)
-				}
-			case "deferred":
-				if to := cell(r, "Deferred to"); !regexp.MustCompile(`sprint \d+\.\d+|#\d+`).MatchString(to) {
-					t.Errorf("%s: deferred to %q, which is neither a sprint nor an issue", id, to)
-				}
-			case "accepted":
-				by := cell(r, "Accepted by")
-				if empty(by) || !isoDate.MatchString(by) {
-					t.Errorf("%s: accepted, and the acceptance %q has no maintainer and no date (the placeholder pending (plan F5) is empty)", id, by)
-				}
-			}
-		}
-		// Findings are numbered across records: the newest record's run on, with no hole, from the last
-		// finding of the record before it, so that an F- identifier names one finding of one review.
-		first := lastFinding(t) + 1
-		for n := first; n < first+len(seen); n++ {
-			if id := "F-" + strconv.Itoa(n); !seen[id] {
-				t.Errorf("the record has no row for %s: its findings run from F-%d with no hole", id, first)
-			}
-		}
-	})
-}
-
-// lastFinding returns the greatest F- number of the review record before the newest one, or 0 when the
-// newest is the first.
-func lastFinding(t *testing.T) int {
+// reviewRecords returns the text of every review record by its file name.
+func reviewRecords(t *testing.T) map[string]string {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(root(t), "docs", "architecture", "threat-model-review-*.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sort.Strings(files)
-	if len(files) < 2 {
-		return 0
+	records := map[string]string{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		records[filepath.Base(f)] = string(b)
 	}
-	b, err := os.ReadFile(files[len(files)-2])
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, rows := tableOf(string(b), "Finding", "Decision")
-	last := 0
-	for _, r := range rows {
-		if n, err := strconv.Atoi(strings.TrimPrefix(r[0], "F-")); err == nil && n > last {
-			last = n
+	return records
+}
+
+// TestThreatModelReview is T-R90 (sprint 12.2, section 5.4) and T-R272 (sprint 10.3): the record of the assessment and
+// the newest record, when it is another, have the form that reviewProblems checks and name the commit they read.
+func TestThreatModelReview(t *testing.T) {
+	boundaries, statements, threats, _ := modelIdentifiers(t)
+	var identifiers []string
+	for _, rows := range [][][]string{boundaries, statements, threats} {
+		for _, r := range rows {
+			if len(r) > 0 {
+				identifiers = append(identifiers, r[0])
+			}
 		}
 	}
-	if last == 0 {
-		t.Fatalf("%s has no finding F-n", files[len(files)-2])
+	records, tests := reviewRecords(t), testFunctions(t)
+	names := []string{filepath.Base(assessmentRecord(t)), filepath.Base(newestReview(t))}
+	for _, name := range slices.Compact(names) {
+		t.Run(name, func(t *testing.T) {
+			for _, p := range reviewProblems(name, records, identifiers, tests) {
+				t.Error(p)
+			}
+			if want := reviewedCommits[name]; !hex40.MatchString(want) {
+				t.Errorf("reviewedCommits does not name the commit that %s read", name)
+			} else if !strings.Contains(records[name], "\n- Reviewed commit: `"+want+"`\n") {
+				t.Errorf("Reviewed commit is not %s", want)
+			}
+		})
+	}
+}
+
+// TestReviewFormRefuses runs reviewProblems on two small records, a full one and one that continues it, each broken in
+// one way at a time.
+func TestReviewFormRefuses(t *testing.T) {
+	const full, short = "threat-model-review-2026-01.md", "threat-model-review-2026-02.md"
+	good := map[string]string{full: read(t, "test/repo/testdata/review/full.md"), short: read(t, "test/repo/testdata/review/short.md")}
+	identifiers := []string{"TB-1", "TS-1", "TM-01", "TM-02"}
+	tests := map[string][]string{"repo.TestThreatModelReview": {"threatmodel_test.go"}}
+	for name := range good {
+		if p := reviewProblems(name, good, identifiers, tests); len(p) != 0 {
+			t.Fatalf("the good record %s: %v", name, p)
+		}
+	}
+	const (
+		continues = "- Continues: [the full record](" + full + ")\n"
+		found     = "| Finding | Decision | Shown by | Deferred to | Accepted by | What was found |\n|---|---|---|---|---|---|\n"
+	)
+	for _, c := range []struct{ name, changed, old, new, checked, want string }{
+		{"an identifier in neither", full, "| TM-01 | fixed | - |\n", "", short, "TM-01"},
+		{"an identifier that a full record lacks", full, "| TM-01 | fixed | - |\n", "", full, "TM-01"},
+		{"a full record that a newer one completes", full, "| TM-02 | proved; residual accepted | - |\n", "", full, "TM-02"},
+		{"no line on the record it continues", short, continues, "", short, "TM-01"},
+		{"a record that does not exist", short, "](" + full + ")", "](threat-model-review-2025-01.md)", short, "threat-model-review-2025-01.md"},
+		{"no link to a record", short, "[the full record](" + full + ")", "the full record", short, "Continues"},
+		{"a record that continues itself", short, "](" + full + ")", "](" + short + ")", short, "older"},
+		{"a record that continues another one", full, "- Reviewed by:", "- Continues: [r](threat-model-review-2025-01.md)\n- Reviewed by:", short, "full record"},
+		{"no row at all", short, "| TM-02 | proved; residual accepted | - |\n", "", short, "Status"},
+		{"an unknown identifier", short, "| TM-02 |", "| TM-03 |", short, "TM-03"},
+		{"an unknown status", short, "| proved; residual accepted |", "| as before |", short, "TM-02"},
+		{"no findings and no line that says so", short, "Findings: none", "Nothing.", short, "Findings: none"},
+		{"the line and a finding", short, "Findings: none", "Findings: none\n\n" + found + "| F-3 | accepted | A sentence | - | 2026-02-10 | A limit |", short, "Findings: none"},
+		{"a full record with no findings", full, "## Findings\n", "## Findings\n\nFindings: none\n", full, "Findings: none"},
+		{"a finding with a number that is taken", short, "Findings: none", found + "| F-2 | accepted | A sentence | - | 2026-02-10 | A limit |", short, "F-3"},
+		{"no supply chain", short, "## Supply chain", "## Parts", short, "Supply chain"},
+		{"no commit", short, "`0123456789012345678901234567890123456789`", "the last one", short, "Reviewed commit"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if !strings.Contains(good[c.changed], c.old) {
+				t.Fatalf("the good record does not hold %q", c.old)
+			}
+			records := maps.Clone(good)
+			records[c.changed] = strings.Replace(good[c.changed], c.old, c.new, 1)
+			if problems := reviewProblems(c.checked, records, identifiers, tests); !strings.Contains(strings.Join(problems, "\n"), c.want) {
+				t.Errorf("problems %q, want one about %q", problems, c.want)
+			}
+		})
+	}
+	t.Run("a finding of a record that continues another", func(t *testing.T) {
+		records := maps.Clone(good)
+		records[short] = strings.Replace(good[short], "Findings: none", found+"| F-3 | accepted | A sentence | - | 2026-02-10 | A limit |", 1)
+		if p := reviewProblems(short, records, identifiers, tests); len(p) != 0 {
+			t.Errorf("refused: %v", p)
+		}
+	})
+}
+
+// reviewProblems says what the record called name lacks of its form. It has its header fields and its sections; one status
+// row for each identifier of the model and none more, from the closed set; one row for each finding with a decision from
+// the closed set, a test that exists for every `fixed` and `test added` (every test named in "Shown by" must exist, once),
+// a sprint or an issue for every `deferred` and an acceptance with a date for every `accepted`. The placeholder `pending
+// (plan F5)` counts as empty, so the test is red until the maintainer has decided.
+//
+// A record with the line "- Continues: [...](record)" has rows only for the identifiers that it read again: the full
+// record that it continues has the others. It says "Findings: none" when it has none.
+func reviewProblems(name string, records map[string]string, identifiers []string, tests map[string][]string) (problems []string) {
+	bad := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
+	text := records[name]
+	field := func(text, field string) (string, bool) {
+		for _, l := range strings.Split(text, "\n") {
+			if v, ok := strings.CutPrefix(l, "- "+field+":"); ok {
+				return strings.TrimSpace(v), true
+			}
+		}
+		return "", false
+	}
+	needed := func(name string) string {
+		v, ok := field(text, name)
+		if !ok {
+			bad("no line \"- %s: ...\"", name)
+		}
+		return v
+	}
+	statuses := func(text string) (ids, status []string) {
+		_, rows := tableOf(text, "ID", "Status")
+		for _, r := range rows {
+			if len(r) >= 2 {
+				ids, status = append(ids, r[0]), append(status, r[1])
+			}
+		}
+		return ids, status
+	}
+
+	if v := needed("Date"); !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`).MatchString(v) {
+		bad("Date %q is not a date", v)
+	}
+	if v := strings.Trim(needed("Reviewed commit"), "` "); !hex40.MatchString(v) {
+		bad("Reviewed commit %q is not a 40-digit commit hash", v)
+	}
+	// A record that is merged with what it records cannot hold the hash of that commit: it names it in fixed words.
+	if v := needed("Closing commit"); !hex40.MatchString(strings.Trim(v, "` ")) && !closingWords.MatchString(v) {
+		bad("Closing commit %q is neither a 40-digit commit hash nor \"the commit that merges sprint N.N into `main`\"", v)
+	}
+	for _, name := range []string{"Reviewed by", "Risk"} {
+		if v := needed(name); len(v) < 10 || strings.Contains(strings.ToLower(v), "pending") {
+			bad("%s is %q", name, v)
+		}
+	}
+	for _, h := range []string{"Method", "Findings", "Residual exposures", "Supply chain", "Not (reviewed|assessed)"} {
+		if !regexp.MustCompile(`(?m)^#{2,3} .*` + h).MatchString(text) {
+			bad("no section about %q", h)
+		}
+	}
+
+	// The full record that this one continues, and the identifiers that have their row there.
+	line, short := field(text, "Continues")
+	elsewhere := map[string]bool{}
+	if short {
+		link := mdLinkRE.FindStringSubmatch(line)
+		if link == nil {
+			bad("Continues %q does not link a record", line)
+		} else if base, ok := records[link[1]]; !ok {
+			bad("Continues %s, which does not exist", link[1])
+		} else if link[1] >= name {
+			bad("Continues %s, which is not an older record", link[1])
+		} else if _, again := field(base, "Continues"); again {
+			bad("Continues %s, which is not a full record: it continues another", link[1])
+		} else {
+			ids, _ := statuses(base)
+			for _, id := range ids {
+				elsewhere[id] = true
+			}
+		}
+	}
+
+	ids, status := statuses(text)
+	if len(ids) == 0 {
+		bad("no table | ID | Status | ... | with a row")
+	}
+	got := map[string]bool{}
+	for i, id := range ids {
+		if got[id] {
+			bad("%s: two rows", id)
+		}
+		got[id] = true
+		if !slices.Contains(identifiers, id) {
+			bad("%s: a row for an identifier the model does not have", id)
+		}
+		if !reviewStatusSet.MatchString(status[i]) {
+			bad("%s: the status %q is not one of proved, proved (wording corrected), test added, fixed, each optionally followed by \"; residual accepted\"", id, status[i])
+		}
+	}
+	for _, id := range identifiers {
+		if !got[id] && !elsewhere[id] {
+			bad("%s: no row in the record, nor in a full record that it continues", id)
+		}
+	}
+
+	header, rows := tableOf(text, "Finding", "Decision")
+	switch none := noFindingsRE.MatchString(text); {
+	case none && (!short || len(rows) > 0):
+		bad("the line \"Findings: none\" is for a record that continues another and has no finding")
+	case none:
+		return problems
+	case len(rows) == 0:
+		bad("no table | Finding | Decision | ... |; a record that continues another and has no finding says \"Findings: none\"")
+		return problems
+	}
+	col := map[string]int{}
+	for i, h := range header {
+		col[h] = i
+	}
+	for _, name := range []string{"Shown by", "Deferred to", "Accepted by"} {
+		if _, ok := col[name]; !ok {
+			bad("the findings table has no column %q (header %v)", name, header)
+			return problems
+		}
+	}
+	cell := func(r []string, name string) string {
+		if col[name] < len(r) {
+			return strings.TrimSpace(r[col[name]])
+		}
+		return ""
+	}
+	empty := func(s string) bool {
+		s = strings.ToLower(strings.TrimSpace(s))
+		return s == "" || s == "-" || s == "n/a" || strings.Contains(s, "pending")
+	}
+	seen := map[string]bool{}
+	for _, r := range rows {
+		id := r[0]
+		if !regexp.MustCompile(`^F-\d+$`).MatchString(id) {
+			bad("a finding row with the identifier %q", id)
+			continue
+		}
+		seen[id] = true
+		decision := cell(r, "Decision")
+		if !reviewDecisionSet[decision] {
+			bad("%s: the decision %q is not one of fixed, test added, wording, accepted, deferred, maintainer action, withheld", id, decision)
+		}
+		shown := cell(r, "Shown by")
+		// A withheld row shows nothing until its advisory is published (TestAssessmentRecord).
+		if empty(shown) && decision != "withheld" {
+			bad("%s: nothing shows the decision", id)
+		}
+		switch decision {
+		case "fixed", "test added":
+			named := 0
+			for _, b := range backticked(shown) {
+				if !proofRE.MatchString(b) {
+					continue
+				}
+				named++
+				if len(tests[b]) != 1 {
+					bad("%s: %q names %s, which resolves to %d test functions, not exactly one", id, decision, b, len(tests[b]))
+				}
+			}
+			if named == 0 {
+				bad("%s: %q is shown by no test (package.TestName in back quotes)", id, decision)
+			}
+		case "deferred":
+			if to := cell(r, "Deferred to"); !regexp.MustCompile(`sprint \d+\.\d+|#\d+`).MatchString(to) {
+				bad("%s: deferred to %q, which is neither a sprint nor an issue", id, to)
+			}
+		case "accepted":
+			by := cell(r, "Accepted by")
+			if empty(by) || !isoDate.MatchString(by) {
+				bad("%s: accepted, and the acceptance %q has no maintainer and no date (the placeholder pending (plan F5) is empty)", id, by)
+			}
+		}
+	}
+	// Findings are numbered across records: those of a record run on, with no hole, from the last finding of the records
+	// before it, so that an F- identifier names one finding of one review.
+	first := lastFinding(name, records) + 1
+	for n := first; n < first+len(seen); n++ {
+		if id := "F-" + strconv.Itoa(n); !seen[id] {
+			bad("no row for %s: the findings run from F-%d with no hole", id, first)
+		}
+	}
+	return problems
+}
+
+// lastFinding returns the greatest F- number of the records older than the one called name, or 0 when there is none.
+func lastFinding(name string, records map[string]string) int {
+	last := 0
+	for other, text := range records {
+		if other >= name {
+			continue
+		}
+		_, rows := tableOf(text, "Finding", "Decision")
+		for _, r := range rows {
+			if n, err := strconv.Atoi(strings.TrimPrefix(r[0], "F-")); err == nil && n > last {
+				last = n
+			}
+		}
 	}
 	return last
 }
