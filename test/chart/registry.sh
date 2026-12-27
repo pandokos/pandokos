@@ -5,7 +5,7 @@
 set -eu
 
 cd "$(dirname "$0")/../.."
-address=oci://127.0.0.1:55000/pandokos/charts
+address=oci://127.0.0.1:25000/pandokos/charts
 chart=deploy/helm/pandokos
 version=$(sed -n 's/^version: *//p' "$chart/Chart.yaml")
 work=$(mktemp -d)

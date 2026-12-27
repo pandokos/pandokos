@@ -19,7 +19,7 @@ The commands are written as the drill runs them: the PostgreSQL tools as a super
 | **The key file of every version that is `active` or `retiring`** (`pandokos kek-version list`) | Copy the file (and every file of `vault.kek.local.unwrap_key_files`) when it is generated and at every rotation | **separately from the database**, in a store that the database's administrators cannot read |
 | **With a key service: its snapshot, its unseal shares and a way to authenticate** | The service is backed up by its own storage snapshot (`GET sys/storage/raft/snapshot` in OpenBao), taken **after every rotation of the key and before Pandokos is restarted** to use the new version; keep with each snapshot the **unseal shares** it needs and a token of the original service that can administer it (an AppRole comes back with the snapshot). The Pandokos token or AppRole files are with the configuration's secrets ([external key guide](external-key.md#10-backups)). The transit engine's own key-backup endpoint is not the procedure: it needs an exportable key, which Pandokos refuses. With a transit key for each organization, take a snapshot after new organizations too: an organization made after the last one has no key in it ([lost organization keys](external-key.md#lost-organization-keys)) | the same separate store |
 | **The configuration** | The YAML file and the environment, without the secrets that live in files | with your deployment's configuration |
-| **Outside the database: the heads of the audit chains, with their `seq`** | `pandokos audit head --tenant T -o json` for every tenant and `pandokos platform-audit head -o json`, appended to a store that only appends ([audit guide](audit.md#7-anchoring-the-head-elsewhere)). Keep the `seq` with each hash: the check of step 4.6 needs both | a host that is not the installation |
+| **Outside the database: the heads of the audit chains, with their `seq`** | `pandokos audit head --tenant T -o json` for every tenant, `pandokos organization audit head -o json` with a key of each organization and `pandokos platform-audit head -o json`, appended to a store that only appends ([audit guide](audit.md#7-anchoring-the-head-elsewhere)). Keep the `seq` with each hash: the check of step 4.6 needs both | a host that is not the installation |
 | **Outside the database: the list of completed deletions** | `pandokos tenant deletion list --state completed -o json`, kept with the date; or the platform's events: `pandokos platform-event export --type io.pandokos.tenant.deleted.v1` | the same store |
 
 <a id="step-1-a"></a>
@@ -208,12 +208,14 @@ Then:
 
 - `vault ready` in the log names the **expected** `kek_version` (the version of the key that wraps, 4.4) and its
   `kek_activation`.
-- The chains, for every tenant and for the platform, against the heads you kept, **with their `seq`**. Export
+- The chains, for every tenant, for every organization and for the platform, against the heads you kept, **with their `seq`**. Export
   the chain up to that `seq` and verify the export against the hash: the whole log may have rows after your
   head (a start that activates a key writes `kek.activate` and `kek.retire` rows to the platform's chain), and a
   head kept after the backup's time shows the rows the restore lost. The commands are above; `--file`
   needs the tenant's ID, and for a tenant whose deletion is complete in the restored database there is no chain
-  any more: run `pandokos tenant deletion verify <tenant ID>`.
+  any more: run `pandokos tenant deletion verify <tenant ID>`. An organization's chain is read with a key of the
+  organization: `pandokos organization audit export --to-seq <seq> --out organization.ndjson`, then
+  `pandokos audit verify --organization <organization ID> --file organization.ndjson --expect-head <hash>`.
 - A call with a tenant's key reaches the provider with that tenant's own credential (the credential opens),
   and a quota refuses at the count that the restored ledger gives.
 - `pandokos kek-version list` shows the versions and their state.

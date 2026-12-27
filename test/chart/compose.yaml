@@ -4,7 +4,7 @@ services:
   registry:
     image: registry:3.1.5@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
     ports:
-      - "127.0.0.1:55000:5000"
+      - "127.0.0.1:25000:5000"
     tmpfs:
       - /var/lib/registry
     healthcheck:

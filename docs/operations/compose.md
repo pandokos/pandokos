@@ -193,8 +193,9 @@ Usage and audit rows are kept for 24 months, the default. `compose.yaml` shows b
   credentials in it. Keep the key apart from the database backup ([vault guide](vault.md)): the
   database without the key cannot be read, and the key without the database is useless. Losing the key
   loses every stored credential.
-- **Upgrade.** This reference runs PostgreSQL 19 from v0.4.0. An installation made with an earlier one runs 18 (or 16), and its database must be moved first, before `docker compose up`: [from 18 to 19](#moving-an-installation-from-postgresql-18-to-19), [from 16](#moving-an-installation-from-postgresql-16-to-18). Use the new image (`PANDOKOS_IMAGE`) and run `docker compose up -d --wait`: `migrate`
-  runs first and `pandokos` starts after it.
+- **Upgrade.** This reference runs PostgreSQL 19 from v0.4.0. An installation made with an earlier one runs 18 (or 16), and its database must be moved first, before `docker compose up`: [from 18 to 19](#moving-an-installation-from-postgresql-18-to-19), [from 16](#moving-an-installation-from-postgresql-16-to-18). Back up first. Then use the new image (`PANDOKOS_IMAGE`) and run `docker compose up -d --wait`:
+  Compose stops `pandokos`, `migrate` runs, and `pandokos` starts after it. The steps of a release, `upgrade complete`
+  at the end included, are in the [upgrade guide](upgrade.md).
 - **Stop.** `docker compose stop` drains requests and writes the ledger; `docker compose start` resumes.
 - **Remove everything.** `docker compose down -v` removes the containers and the volumes: the
   database and the CLI keys are destroyed.

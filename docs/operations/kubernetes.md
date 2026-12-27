@@ -430,9 +430,13 @@ kubectl -n pandokos scale deployment pandokos-gateway --replicas=<n>
 The upgrades from v0.3 to v0.4 and from v0.7 to v1.0.0 are this one (for v1.0.0 do the
 [steps before it](upgrade.md#before-v100) first). The cluster suite runs this path from the
 chart and the image of the previous release. Afterwards check `kubectl get deployment`: each Deployment has its
-`replicas` again. **With `gateway.autoscaling.enabled` the gateway stays at zero**: the chart sets no `replicas` for it, and an
-autoscaler does not act on a Deployment at zero. Scale it to your `minReplicas`; the cluster suite does not run this path with
-the autoscaler.
+`replicas` again, but for a gateway with the [autoscaler](#autoscaling-the-gateway). The chart writes no `replicas` for it, and an
+autoscaler does nothing while a Deployment is at zero, so `helm upgrade` succeeds with no gateway pod. Start it yourself, with your
+`minReplicas`:
+
+```sh
+kubectl -n pandokos scale deployment pandokos-gateway --replicas=2
+```
 
 The commands `upgrade status` and `upgrade complete` of the guide run in a pod of the administration role, before the
 Deployments are scaled to zero and again after the upgrade:

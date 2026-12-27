@@ -237,6 +237,7 @@ installation**:
 ```sh
 # daily, from a host that is not the installation, appending to a store that only appends
 pandokos audit head --tenant T -o json >> /archive/audit-heads-T.jsonl
+pandokos organization audit head -o json >> /archive/audit-heads-ORG.jsonl     # with a key of the organization
 pandokos platform-audit head -o json >> /archive/audit-heads-platform.jsonl
 
 # at the audit: the chain from the start must pass through the head you kept
