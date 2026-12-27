@@ -8,11 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 type change = func(*psgateway.Call)
@@ -283,6 +285,32 @@ func TestStablePrefix(t *testing.T) {
 		if changes != 1 {
 			t.Errorf("scope %q: the beginning changed %d times, want once", scopeName, changes)
 		}
+	}
+}
+
+// busyStore is a store whose scopes change at every try of a read without the lock.
+type busyStore struct{ *memStore }
+
+func (busyStore) Read(context.Context, tenant.ID, string) (*scope.State, psstore.Meta, error) {
+	return nil, psstore.Meta{}, psstore.ErrBusy
+}
+
+// TestScopeThatKeepsChanging: a scope that others write at the same moment does not refuse the call, which is
+// computed under the lock, on what the scope holds then.
+func TestScopeThatKeepsChanging(t *testing.T) {
+	s := with(nil)
+	first := begin(t, gatewayOf(t, s, nil), call("contact-1", "mario@example.com")).Texts()[0]
+	g := gatewayOf(t, s, func(o *psgateway.Options) { o.Store = busyStore{s} })
+	for name, text := range map[string]string{"nothing new": "", "a new value": " anna@example.com"} {
+		got := begin(t, g, call("contact-1", "mario@example.com"+text)).Texts()[0]
+		tokens := tokenInText.FindAllString(got, -1)
+		if strings.Contains(got, "@") || len(tokens) == 0 || tokens[0] != first {
+			t.Errorf("%s: the call is not protected with the tokens of the scope", name)
+		}
+	}
+	s.retired = map[string]string{"contact-0": "contact-1"}
+	if got := begin(t, g, call("contact-0", "mario@example.com")).Texts()[0]; got != first {
+		t.Error("a retired scope is not followed to its successor")
 	}
 }
 
