@@ -8,8 +8,8 @@ date: 2026-12-27
 
 ## 0. How to read this document
 
-This is a draft, written with the maintainer in a design conversation on 2026-12-27. It is the second version: the first was reviewed
-by the maintainer, and this one takes in the review.
+This is a draft, written with the maintainer in a design conversation on 2026-12-27. It is the third version: the maintainer reviewed
+the first two, and this one takes in both reviews.
 
 It answers one question: **what does the `pseudonymization` module do alone**, with no recognizer and with no knowledge of a language or of
 a country? What the recognizer adds, and how a language or a country is configured, comes after and is only listed here
@@ -157,13 +157,24 @@ A scope already chooses between exact and normalized (its setting `restore`), an
 reads `<PERSON_1:NAME_2 SURNAME_3>` and not `<PERSON_1:NAME_1 SURNAME_1>`. It stays so: the tokens of v0.7 are in the archives of the
 callers and must keep their meaning.
 
+**Is there a normalized form of a name, as there is of a phone?** The maintainer asked, and the answer has two halves. A phone has one
+official written form, and rules that lead to it. A name has none: nobody can say which of "De Luca Mario", "M. De Luca" and "mario
+deluca" is the right one. What can be removed with certainty, in every language, is little, and v0.7 already removes it: capitals,
+the spaces, the two shapes of the apostrophe. Everything beyond that needs to know how names are made in a language: which word is a
+title, which is a particle, whether the surname comes first, whether "J." can stand for "John". That is knowledge of a language, so
+by B-1 it is work for the recognizer. Section 10 says which library is a candidate for it.
+
+One case stands between the two halves and is **open**: accents. In v0.7 "Nicolò" and "Nicolo" are two values, and in a chat the accent
+is left out very often. Comparing names without their accents is a rule on characters, the same in every language, so it could be in
+Pandokos; the price is that two different names which differ only by an accent become one.
+
 Two details for the design of the sprint, not decided here. In v0.7 a token `<PERSON_1>` without words restores nothing; with the first
 case of the table it restores the full name. And whether the call that declares people can already express the third case has to be
 checked on the API.
 
 ### 4.3 A declared word that is also an ordinary word
 
-**Decided** for the module alone; the part with the recognizer is **proposed**.
+**Decided**, the part with the recognizer included (confirmed in the second review).
 
 "Rosa" is a first name and a flower. If the application declares Rosa, what happens to "una rosa rossa"?
 
@@ -186,7 +197,7 @@ which words are ordinary in a language. That knowledge is a list, and it lives w
 
 ### 4.4 Phones
 
-**Decided** in the review, in the form below; the two notes at the end are **proposed**.
+**Decided**, the two notes at the end included (second review).
 
 A phone number has one certain written form, the international one: `+`, the country, the number (`+393420001234`). Any other writing
 of the same number can be brought to it by rules, not by guesses. The rules are the numbering plans of all countries, which are public
@@ -195,35 +206,49 @@ data, kept up to date and used everywhere through the library `libphonenumber`. 
 evaluated in the sprint. The maintainer's earlier prototype normalized phones in this way.
 
 One thing these data cannot know: **in which country a number without prefix was written.** "342 000 1234" is an Italian mobile if the
-text comes from Italy, and something else, or nothing, elsewhere. So there is one parameter, the **default country**:
+text comes from Italy, and something else, or nothing, elsewhere. So there is one parameter, the **country**.
 
-| | With a default country (say `IT`) | Without |
+**The country can be given with each request, and the tenant has a default.** The maintainer's example is a messaging service that
+answers customers all over the world: each message comes from a different country, and only the application knows which. So a call
+can say its country, and when it says nothing the default of the tenant is used. When there is neither, there is no country. Because
+what is stored is always the international form, a number keeps its token whichever country the calls name: "342 000 1234" in a call
+with `IT` and "+39 342 000 1234" in a call from anywhere are one value.
+
+One consequence is stated here so that it is accepted with open eyes. The country a call gives changes what is found: with a wrong
+country, the national numbers of the right one are not recognised. Numbers with a prefix and declared numbers are found all the same.
+The caller is trusted with it, as it is trusted with the name of the scope, because it is the only one that knows where a message
+comes from.
+
+| | With a country (say `IT`) | Without |
 |---|---|---|
 | "+39 342 000 1234" in a text | found; stored as `+393420001234` | the same |
 | "342 000 1234" declared | stored as `+393420001234`: **the same value and the same token** as the line above | stored as its digits; a value of its own |
 | "342 000 1234" in a text, not declared | found, as a valid Italian number (see the first note) | not found |
 
-Without a default country the module does not guess: a number without prefix is compared by its digits, whatever the spaces and the signs
+Without a country the module does not guess: a number without prefix is compared by its digits, whatever the spaces and the signs
 between them, and it is another value than the same number written with the prefix.
 
 **There is no "similar" for phones.** The maintainer asked what is known about it. In a number every digit carries information and
 nothing is redundant: a number with one digit changed is as a rule the valid number of somebody else, so tolerance to one error would
 join two people. The practice of matching records treats phones as identifiers: they are normalized and then compared for equality. The
 only looser comparison in use is on the form, not on the digits: with or without the prefix of the country, with or without the leading
-zero. `libphonenumber` offers exactly that, and it is what the default country gives here.
+zero. `libphonenumber` offers exactly that, and it is what the country gives here.
 
-*First note.* With a default country, the numbering plan also says whether a group of digits in a text is a valid number of that
-country, so national numbers can be found even when nobody declared them, without a recognizer. How many groups of digits that are not
-phones (order numbers, amounts) it takes has to be measured; v0.7 used Italian announcing words to decide, and those are gone.
+*First note.* With a country, the numbering plan also says whether a group of digits in a text is a valid number of that country, so
+national numbers can be found even when nobody declared them, without a recognizer. **Only where the policy lists `phone`**: the country
+says how a number is read, and the policy says whether phones are looked for at all (section 6). How many groups of digits that are
+not phones (order numbers, amounts) are taken has to be measured first; v0.7 used Italian announcing words to decide, and those are
+gone.
 
-*Second note.* The default country is the first setting of localization, and it is a value, not code. Where it is set (the
-installation, the tenant, the policy, the scope) is decided together with the rest of localization (section 10). The language of the
-texts and the country of the documents are two different things, and this one is the country.
+*Second note.* The country is the first setting of localization, and it is a value, not code. How a call names it (a member of the
+direct API, a header of a model call), and whether a scope can have one of its own, is decided together with the rest of localization
+(section 10). The language of the texts and the country of the documents are two different things, and this one is the country.
 
 ### 4.5 Typing errors
 
-**Decided**: the requirement stays. The first draft proposed to remove the function, and the maintainer refused: in messages that come
-from a chat, full of slips, a pseudonymizer that needs the exact spelling protects little. **Proposed**: the division of the work below.
+**Decided**: the requirement stays, with the division of the work below (confirmed in the second review). The first draft proposed to
+remove the function, and the maintainer refused: in messages that come from a chat, full of slips, a pseudonymizer that needs the exact
+spelling protects little.
 
 **What it is.** The application declared Giovanni. In a message somebody writes "Giovani". Without tolerance, two things go wrong. The
 first is privacy: the module alone finds names only by comparing them with the declared ones, so "Giovani" is not found and
@@ -253,7 +278,7 @@ then a *decision* from the context. The third row is its known limit: the distan
 almost equal (Mario and Maria, Giovanni and Giovanna); only knowledge of the language can. The maintainer's remark that the two aspects
 are intertwined is the second row: an error is confirmed or denied by what the context says.
 
-**Proposal.**
+**The division.**
 
 - The algorithm stays in Pandokos, with the guards that need no language: one slip, five letters or more, one candidate only, and the
   word is not itself another declared value of the scope.
@@ -313,12 +338,23 @@ Without a recognizer the module finds names only among the declared values, so e
 Tokens written by v0.7 keep working: they are read and restored for the whole of 1.x, whatever their label and in both languages of the
 labels. Callers keep texts with tokens in their own archives, where nobody can rewrite them.
 
-The language of the labels (`labels: en` or `it` in a policy) is a table of nine words, has nothing to do with recognition, and works.
-**Proposed:** it is left as it is. The first draft removed it without need.
+**The language of the words inside the tokens. Proposed:** it stays as it is in v0.7. The first draft was unclear here, so the whole
+matter is explained.
+
+A token is made of a word and a number: `<PHONE_1>`. v0.7 lets a policy choose in which language that word is written, with the member
+`labels`. With `labels: en`, the default, the model reads `<NAME_1>`, `<SURNAME_2>`, `<PHONE_1>`, `<ADDRESS_1>`; with `labels: it` it
+reads `<NOME_1>`, `<COGNOME_2>`, `<TELEFONO_1>`, `<INDIRIZZO_1>`. The reason is the model: in a conversation held in Italian, a
+placeholder in Italian reads more naturally to it. Nothing else changes: the values, the numbers and the restoring are the same, and a
+token is read back in either language.
+
+Inside Pandokos this is a small table that pairs each English word with its Italian one. It finds nothing in a text and judges nothing,
+so it is not part of the problem this document solves. The first draft took the option away only because it had the word "Italian" in
+it. The better choice is to leave it alone: it works, somebody may use it, and another language is one more column of the table, to be
+added when somebody asks.
 
 ## 6. Policies say what is looked for
 
-The review found this part of the first draft contradictory, so it is written again from the start. **Proposed**, to be read with care.
+**Decided** (second review). The first review found this part of the first draft contradictory, so it was written again from the start.
 
 **The context.** A policy is a document that the administrator of a tenant writes. Its member `kinds` lists the kinds of data to look
 for: `email`, `phone`, `iban`, `card`, and, with a recognizer, names, addresses and the national codes. A policy is then bound to
@@ -352,6 +388,15 @@ searched for names and addresses, so the call fails without a recognizer.
 national code to the policies that should have them. It is one more action, and an explicit one: what a tenant protects is written in
 its policy and can be read there, on every installation, without knowing what is installed.
 
+**How an administrator knows which kinds can be written.** The maintainer asked, rightly: a policy that must list its kinds cannot be
+written by somebody who has to read the code to know them. Three things answer, and the first exists today:
+
+- the guide has the table of the kinds, each with the rule by which it is found, and the description of the API lists them;
+- the kinds are no longer the same on every installation, since some come with the recognizer. So Pandokos has to say which are
+  available **here**: a command and an operation of the administration API list the kinds this installation can find, and for each
+  whether Pandokos finds it alone or the recognizer does;
+- the error that refuses a policy names the kind that cannot be found and lists the ones that can.
+
 Two consequences for the design of the sprint: the parameter `detect` of the direct API, which today chooses between "everything" and
 "known values only", loses its purpose; and the rule on weakening, which today counts "no policy" as a policy of names and addresses,
 counts it as a policy with no kinds.
@@ -366,8 +411,18 @@ counts it as a policy with no kinds.
 | Rules on titles, street words, particles; the thresholds on the model's answers | `rules/` | with the recognizer |
 | The choice between first name and surname | `role/` | the application, or the recognizer (section 5) |
 | Italian tax code and VAT number | `pattern/` | with the recognizer |
-| Italian numbering of phones, announcing words | `pattern/`, `canon/` | replaced by international data and a default country (section 4.4) |
+| Italian numbering of phones, announcing words | `pattern/`, `canon/` | replaced by international data and a country, of the call or of the tenant (section 4.4) |
 | The two Italian guards of typing errors | `scope/` | confirmations asked of the recognizer (section 4.5) |
+
+**Addresses, and whether they can be normalized.** The maintainer asked to look for a library that normalizes addresses, as one does
+for phones. A declared address is compared today after removing capitals, spaces and punctuation, which is certain in every
+language, and that stays in Pandokos. More than that ("v. Roma 1" and "via Roma, 1" as one address) means knowing the abbreviations and
+the order of the parts in each country. The library of reference is `libpostal` (C, MIT licence, more than 60 languages, with bindings
+for Go and Python). It does what is asked, at a price: its data are about 2 GB on disk, and a server built on it is documented at about
+4 GB of memory, against the 600 MB of today's recognizer. Part of it is a statistical model trained on public maps, so it is not a
+set of certain rules as the numbering plans are. It is therefore not for Pandokos, and it is too large for the default recognizer; it
+stays a candidate for a larger, optional variant, when somebody needs it. **Proposed:** nothing more than today for addresses in this
+work.
 
 Without a recognizer, then, these are **not found**: a name or an address that nobody declared; a tax code or a VAT number that
 nobody declared and no pattern of the tenant describes. The guide says so in its first lines.
@@ -390,7 +445,7 @@ way that needs no opening: the key of v0.7 can be computed from the new form, an
 
 For who uses v0.7, as things stand in this draft:
 
-- tax codes, VAT numbers, and phones without prefix where no default country is set, need the recognizer, a pattern or a declaration;
+- tax codes, VAT numbers, and phones without prefix where no country is given, need the recognizer, a pattern or a declaration;
 - every policy lists its kinds;
 - a declared name that is also an ordinary word is replaced everywhere, unless the tenant asks otherwise and has a recognizer;
 - a declared name given as one text is looked for whole.
@@ -414,12 +469,29 @@ To be discussed after this document, in this order.
    where (installation, tenant, policy, scope or request).
 5. **The plan**: sprints, and the new place of v1.0.0 in the roadmap.
 
+**A candidate for the names: `nameparser`.** The maintainer's earlier prototype used this Python library, and asked to evaluate it again.
+Read on 2026-12-27 (version 3.2.2, licence LGPL 2.1 or later, Python 3.11 or later): it divides a written name into title, first name,
+middle names, surname and suffix, using the words of each language (titles, particles, conjunctions). Its default vocabulary covers
+several languages and scripts at once; a "locale pack" is asked for by name where a tradition needs rules of its own (Spanish double
+surnames, Russian patronymics, Chinese and Japanese names without spaces); a pack of one's own can be written without changing the
+library. There is no pack for Italian; the default vocabulary knows the Italian particles. It also has a function that says whether two
+writings can be the name of one person ("John A. Smith" and "J. Smith").
+
+It is knowledge of languages, in Python: by B-1 and by its language it can only be in the recognizer, as the maintainer supposed. There
+it is a candidate for three of the things this document moves out of Pandokos: saying which word of a found name is the first name and
+which the surname (section 5); dividing a name that the application declared as one text; and recognising a name written in another
+order or with initials. It has to be measured against the rule of v0.7 on the same invented names before it is chosen, and its licence
+has to be checked for an image that we distribute.
+
 ## 11. What is left to confirm
+
+Confirmed in the second review, and now marked as decided in their sections: the finer behaviour for ordinary words as a choice of the
+tenant (4.3); national phones found in a text when there is a country, only where the policy lists `phone` (4.4); typing errors (4.5);
+a policy always lists its kinds (6).
 
 | # | Section | Question |
 |---|---|---|
-| 1 | 4.3 | With a recognizer, the finer behaviour for ordinary words stays a choice of the tenant, and replacing always is the default |
-| 2 | 4.4 | With a default country, national numbers are found in a text even if not declared, after measuring the mistakes |
-| 3 | 4.5 | Typing errors: the algorithm in Pandokos, the two confirmations from the recognizer, off by default, measured first |
-| 4 | 5 | The language of the labels stays as it is |
-| 5 | 6 | A policy always lists its kinds; without a policy the direct API replaces only what the scope knows |
+| 1 | 5 | The language of the words inside the tokens (`labels`) stays as it is in v0.7 |
+| 2 | 4.2 | Names are compared without their accents ("Nicolo" finds "Nicolò"), or accents keep counting as in v0.7 |
+| 3 | 7 | Nothing more than today for addresses; `libpostal` stays a candidate for a larger variant of the recognizer |
+| 4 | 10 | `nameparser` is evaluated inside the recognizer, measured against the rule of v0.7 |
