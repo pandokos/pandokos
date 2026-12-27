@@ -316,8 +316,8 @@ page is created only after all of them passed. The tags move when the image is p
 without a release page did not pass them or is still being checked, whatever tag names it. The recognizer's image passes the same checks, with one in place of the
 version: started without a network, it reports the model digest of `recognizer/model.lock`. The chart is published after both
 images passed. It is then pulled by digest, and its signature, its provenance, its version and the images it names are checked
-before the release page is created. Each job that publishes first reads the list of releases, and stops when this version is
-already published or the list cannot be read. The same scan runs again every night
+before the release page is created. Each job that pushes an image or the chart, and the one that creates the
+release, first reads the list of releases, and stops when this version is already published or the list cannot be read. The same scan runs again every night
 against the image that `latest` names, together with a check of the Go vulnerability database over the
 repository, so that a vulnerability published after a release is seen without a new push.
 

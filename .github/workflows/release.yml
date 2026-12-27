@@ -36,7 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          if ! printf '%s' "$TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'; then
+          if ! printf '%s' "$TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z][0-9A-Za-z]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z][0-9A-Za-z]*))*)?$'; then
             echo "not a semantic version tag: $TAG"; exit 1
           fi
           kind=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.type)
@@ -57,6 +57,11 @@ jobs:
           named=$(git cat-file tag "refs/tags/$TAG" | sed -n '/^$/q; s/^tag //p')
           if [ "$named" != "$TAG" ]; then echo "the signed tag names $named, not $TAG"; exit 1; fi
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      # Here, before anything is pushed; the job chart checks it again when it packages.
+      - name: The chart has the version of the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: sh .github/scripts/chart-version.sh
 
   ci:
     needs: check-tag

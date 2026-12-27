@@ -98,18 +98,25 @@ func TestCheckTagNeedsTheSignedName(t *testing.T) {
 	s.must("dev", "git", "-c", "user.signingkey="+filepath.Join(s.dir, "signer"), "tag", "-s", "-a", "v1.2.3", "-m", "v1.2.3")
 	s.must("dev", "git", "push", "-q", "origin", "main", "v1.2.3")
 	s.must("dev", "git", "push", "-q", "origin", s.must("dev", "git", "rev-parse", "refs/tags/v1.2.3")+":refs/tags/v1.3.0")
+	// The other names are signed as they are pushed. A number of a pre-release has no leading zero.
+	for _, tag := range []string{"v1.2.3-rc.1", "v1.2.3-rc.0", "v1.2.3-0a.1", "v1.2.3-rc.01", "v1.2.3-00"} {
+		s.must("dev", "git", "-c", "user.signingkey="+filepath.Join(s.dir, "signer"), "tag", "-s", "-a", tag, "-m", tag)
+		s.must("dev", "git", "push", "-q", "origin", tag)
+	}
 
-	for tag, accepted := range map[string]bool{"v1.2.3": true, "v1.3.0": false} {
+	for tag, says := range map[string]string{"v1.2.3": "", "v1.3.0": "names v1.2.3, not v1.3.0", "v1.2.3-rc.1": "", "v1.2.3-rc.0": "", "v1.2.3-0a.1": "",
+		"v1.2.3-rc.01": "not a semantic version tag", "v1.2.3-00": "not a semantic version tag"} {
+		accepted := says == ""
 		dir := "run-" + tag
 		s.must(".", "git", "clone", "-q", "origin.git", dir)
 		sha := s.must(dir, "git", "rev-parse", "refs/tags/"+tag+"^{commit}")
 		out, err := s.run(dir, []string{"TAG=" + tag, "GITHUB_SHA=" + sha, "GITHUB_REPOSITORY=p/p", "GITHUB_OUTPUT=" + filepath.Join(s.dir, tag)},
 			"bash", "-e", "-c", script)
 		if (err == nil) != accepted {
-			t.Errorf("the tag signed as v1.2.3, pushed as %s: accepted %v, want %v\n%s", tag, err == nil, accepted, out)
+			t.Errorf("the tag pushed as %s: accepted %v, want %v\n%s", tag, err == nil, accepted, out)
 		}
-		if !accepted && !strings.Contains(out, "names v1.2.3, not v1.3.0") {
-			t.Errorf("the refusal does not say which name was signed:\n%s", out)
+		if !strings.Contains(out, says) {
+			t.Errorf("the refusal of %s does not say %q:\n%s", tag, says, out)
 		}
 	}
 }
@@ -231,7 +238,8 @@ package)
     shift
   done
   mkdir -p "$d"; : > "$d/pandokos-$v.tgz" ;;
-push) cat "$SANDBOX/push-says"; exit "$(cat "$SANDBOX/push-exits")" ;;
+lint) [ -f "$3" ] || { echo "Error: no file $3" >&2; exit 1; } ;;
+push) [ -f "$2" ] || { echo "Error: no file $2" >&2; exit 1; }; cat "$SANDBOX/push-says"; exit "$(cat "$SANDBOX/push-exits")" ;;
 esac
 `, 0o755)
 	s.write("push-says", "Pushed: ghcr.io/pandokos/charts/pandokos:x\nDigest: "+chartDigest+"\n", 0o644)
@@ -285,6 +293,7 @@ func TestLatestNamesTheHighestVersion(t *testing.T) {
 		{"the first release", "v1.0.0", []string{releases()}, []string{"1.0.0", "1.0", "latest"}},
 		{"a candidate", "v1.2.0-rc.1", []string{releases("v1.1.0")}, []string{"1.2.0-rc.1"}},
 		{"a candidate, first of all", "v1.0.0-rc.1", []string{releases()}, []string{"1.0.0-rc.1"}},
+		{"a candidate with a letter after a zero", "v1.2.0-0a.0", []string{releases()}, []string{"1.2.0-0a.0"}},
 		{"a final version after its candidate", "v1.0.0", []string{releases("v1.0.0-rc.1!pre", "v0.7.0")}, []string{"1.0.0", "1.0", "latest"}},
 		{"a higher version on the second page", "v1.0.1", []string{releases("v1.0.0"), releases("v1.1.0")}, []string{"1.0.1", "1.0"}},
 		{"a higher version that is a draft", "v1.0.1", []string{releases("v1.0.0", "v1.1.0!draft")}, []string{"1.0.1", "1.0", "latest"}},
@@ -357,6 +366,8 @@ func TestPublishedReleaseIsNotPushedAgain(t *testing.T) {
 		{"no version", "main", []string{releases()}, "not a version"},
 		{"a version without a patch", "v1.0", []string{releases()}, "not a version"},
 		{"a version with a leading zero", "v1.01.0", []string{releases()}, "not a version"},
+		{"a candidate with a leading zero", "v1.0.0-rc.01", []string{releases()}, "not a version"},
+		{"a candidate that is a number with a leading zero", "v1.0.0-01", []string{releases()}, "not a version"},
 		{"a version and a line", "v1.0.0\nlatest", []string{releases()}, "not a version"},
 		{"a version and a command", "v1.0.0-$(id)", []string{releases()}, "not a version"},
 		{"nothing", "", []string{releases()}, "TAG"},
@@ -383,7 +394,8 @@ func TestPublishedReleaseIsNotPushedAgain(t *testing.T) {
 // without a digest stop the job, and nothing is signed.
 func TestChartIsReleasedAsTheTreeSays(t *testing.T) {
 	t.Parallel()
-	job := jobBlock(t, "release.yml", read(t, ".github/workflows/release.yml"), "chart")
+	release := read(t, ".github/workflows/release.yml")
+	job, check := jobBlock(t, "release.yml", release, "chart"), jobBlock(t, "release.yml", release, "check-tag")
 	// The tools are downloaded by make, which has its own checks.
 	steps := []string{"- name: Refuse a published release", "- name: Package the chart", "- id: push", "- name: Sign the chart"}
 	last := -1
@@ -435,6 +447,11 @@ func TestChartIsReleasedAsTheTreeSays(t *testing.T) {
 		}
 		if failed != c.fails {
 			t.Errorf("%s: the step that fails is %q, want %q\n%s", c.name, failed, c.fails, said)
+		}
+		// The job check-tag refuses the same trees, before anything is pushed.
+		early := stepScript(t, check, "- name: The chart has the version of the tag")
+		if out, err := s.run(".", env, "bash", "-e", "-c", early); (err != nil) != (c.fails == "- name: Package the chart") {
+			t.Errorf("%s: check-tag refuses it: %v\n%s", c.name, err != nil, out)
 		}
 		calls, version := s.text("calls"), strings.TrimPrefix(c.tag, "v")
 		if c.fails != "" {
@@ -495,7 +512,7 @@ func TestPublishedChartIsCheckedByWhatItHolds(t *testing.T) {
 case "$1 $2" in
 "show chart") cat shown ;;
 "template pandokos") cat images ;;
-"pull "*) mkdir -p "$4"; : > "$4/c.tgz" ;;
+"pull "*) [ -d "$4" ] || { echo "Error: stat $4: no such file or directory" >&2; exit 1; }; : > "$4/c.tgz" ;;
 *) echo "helm: not expected: $*" >&2; exit 2 ;;
 esac
 `, 0o755)

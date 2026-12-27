@@ -15,10 +15,12 @@ fail() {
 
 : "${TAG:?}" "${GITHUB_REPOSITORY:?}"
 number='(0|[1-9][0-9]*)'
+# A part of a pre-release: a number, which has no leading zero, or a word with a letter.
+part='(0|[1-9][0-9]*|[0-9]*[A-Za-z][0-9A-Za-z]*)'
 case "$TAG" in
 *[!0-9A-Za-z.-]*) fail "not a version: $TAG" ;;
 esac
-printf '%s\n' "$TAG" | grep -Eqx "v$number\.$number\.$number(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?" || fail "not a version: $TAG"
+printf '%s\n' "$TAG" | grep -Eqx "v$number\.$number\.$number(-$part(\.$part)*)?" || fail "not a version: $TAG"
 version=${TAG#v}
 
 # One line "page" for each page, so that no answer differs from an empty list; then "final <tag>" or "candidate <tag>" for

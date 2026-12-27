@@ -92,14 +92,14 @@ byte for byte the chart of before. The supported Kubernetes versions are not cha
 Point 11 ends: from release v1.0.0 the release workflow publishes the chart at `oci://ghcr.io/pandokos/charts/pandokos`.
 
 - **One version.** `version` and `appVersion` are the version of the release; the numbers 0.x of the chart end. The workflow refuses a tag
-  that differs from `Chart.yaml`; for a candidate it compares the part before the `-` and packages with the version of the tag. A change of
+  that differs from `Chart.yaml` before it pushes anything; for a candidate it compares the part before the `-` and packages with the version of the tag. A change of
   the chart alone is a patch release. Two numbers would have to be explained and mapped.
 - **After the images.** The chart names the images of its `appVersion`, so it is pushed after they were verified, by a job of its own, and
   read back by digest by a job that cannot write.
 - **Signature and provenance, no SBOM.** Both are on the digest, as those of the images. The chart is text of this repository, and what it runs
   has its own SBOM.
-- **No tag that moves.** The registry accepts a second push over a version, so each job that pushes first reads the list of releases and stops when the
-  version is already published.
+- **No tag that moves.** The registry accepts a second push over a version, so each job that pushes an image or the chart, and the one that
+  creates the release, first reads the list of releases and stops when the version is already published.
 - `image.digest` stays empty in `values.yaml`: the operator sets it, as the guide says.
 
 ## History

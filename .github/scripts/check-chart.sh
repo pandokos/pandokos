@@ -1,6 +1,6 @@
 #!/bin/sh
 # check-chart.sh <oci://chart@sha256:digest> <directory> [option of helm pull...]: pulls the chart by digest into the
-# directory, which must be empty, and checks that its version and its appVersion are those of the release $TAG and that it
+# directory, which is made here or empty, and checks that its version and its appVersion are those of the release $TAG and that it
 # runs the two images of that release and no other. Needs TAG and HELM, the path of Helm.
 set -eu
 
@@ -19,6 +19,8 @@ oci://*@sha256:*) ;;
 *) fail "not a reference by digest: $reference" ;;
 esac
 
+# Helm does not make the directory.
+mkdir -p "$directory"
 "$HELM" pull "$reference" --destination "$directory" "$@"
 set -- "$directory"/*.tgz
 if [ $# -ne 1 ] || [ ! -f "$1" ]; then fail "$directory does not hold one package"; fi

@@ -20,7 +20,6 @@ for released in "$version-rc.1" "$version"; do
 	for tool in helm helm3; do
 		HELM=local/tools/$tool
 		pulled=$work/$released-$tool
-		mkdir "$pulled"
 		sh .github/scripts/check-chart.sh "$address/pandokos@$digest" "$pulled" --plain-http
 		for values in "$chart"/ci/*.yaml; do
 			"$HELM" template pandokos "$pulled"/*.tgz --namespace pandokos -f "$values" >"$work/pulled.yaml"
