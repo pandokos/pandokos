@@ -466,7 +466,7 @@ func (d *Database) SuperExecReplica(tb testing.TB, what, sql string, args ...any
 	tb.Helper()
 	ctx, cancel := ctx30()
 	defer cancel()
-	err := pgx.BeginFunc(ctx, d.Super(tb), func(tx pgx.Tx) error {
+	err := d.superTx(ctx, tb, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
 			return err
 		}

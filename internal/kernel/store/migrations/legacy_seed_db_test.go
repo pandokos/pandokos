@@ -3,6 +3,7 @@ package migrations_test
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,7 +20,9 @@ func insertReturning(tb testing.TB, d *dbtest.Database, sql string, args ...any)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var id string
-	if err := d.Super(tb).QueryRow(ctx, sql, args...).Scan(&id); err != nil {
+	var err error
+	d.WithSuper(tb, func(_ context.Context, c *dbtest.SuperConn) { err = c.QueryRow(ctx, sql, args...).Scan(&id) })
+	if err != nil {
 		tb.Fatalf("seed: %v\n%s", err, sql)
 	}
 	return id
@@ -29,17 +32,19 @@ func execSeed(tb testing.TB, d *dbtest.Database, sql string, args ...any) {
 	tb.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := d.Super(tb).Exec(ctx, sql, args...); err != nil {
+	var err error
+	d.WithSuper(tb, func(_ context.Context, c *dbtest.SuperConn) { _, err = c.Exec(ctx, sql, args...) })
+	if err != nil {
 		tb.Fatalf("seed: %v\n%s", err, sql)
 	}
 }
 
-var legacySeeds int
+// legacySeeds numbers the names; parallel subtests take them at once.
+var legacySeeds atomic.Int64
 
 func legacyName(tb testing.TB) string {
 	tb.Helper()
-	legacySeeds++
-	return fmt.Sprintf("legacy-%d", legacySeeds)
+	return fmt.Sprintf("legacy-%d", legacySeeds.Add(1))
 }
 
 // seedTrustedIssuer writes an issuer of one tenant and returns its ID.

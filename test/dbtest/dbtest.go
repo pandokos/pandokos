@@ -519,8 +519,8 @@ type SuperConn = pgx.Conn
 
 // WithSuper calls fn with a superuser connection to this database (always direct) and closes the
 // connection when fn returns. Super keeps its connection until the test ends, which is too long
-// for a helper that a test calls in a polling loop: thousands of calls would hold thousands of
-// connections of a server that has a few hundred.
+// for a helper that a test calls in a polling loop, and for one that writes a seed: the packages
+// share one server, and their parallel tests used up its connections (SQLSTATE 53300).
 func (d *Database) WithSuper(tb testing.TB, fn func(ctx context.Context, c *SuperConn)) {
 	tb.Helper()
 	ctx, cancel := ctx30()
@@ -533,6 +533,14 @@ func (d *Database) WithSuper(tb testing.TB, fn func(ctx context.Context, c *Supe
 	}
 	defer func() { _ = conn.Close(ctx) }()
 	fn(ctx, conn)
+}
+
+// superTx runs fn in a transaction of the superuser on a connection of its own, closed when fn returns.
+func (d *Database) superTx(ctx context.Context, tb testing.TB, fn func(tx pgx.Tx) error) error {
+	tb.Helper()
+	var err error
+	d.WithSuper(tb, func(_ context.Context, c *SuperConn) { err = pgx.BeginFunc(ctx, c, fn) })
+	return err
 }
 
 // CreateLogin creates one more login user "<database>_<suffix>" with the given attribute

@@ -90,9 +90,14 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: docker
+    # The Python that builds and tests the recognizer is the one of its final image, distroless/python3-debian13
+    # (3.13): a newer one would test what is not shipped. It moves with that image; digest updates still come.
     directory: /recognizer
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: pip
     directory: /recognizer
     schedule:
