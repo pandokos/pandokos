@@ -317,7 +317,7 @@ func TestNoTextReachable(t *testing.T) {
 // Near the end of the time of a call no batch is started that could not be answered: what was asked is kept, and
 // each call asks for something new, so calls made again get to the end.
 func TestNoBatchThatWouldBeCutOff(t *testing.T) {
-	const batch = 60 * time.Millisecond
+	const batch = 200 * time.Millisecond // long against a pause of a machine at work
 	var cutOff, answered int
 	s := &scripted{digest: "d1", before: func(ctx context.Context, _ int) error {
 		select {
@@ -351,11 +351,15 @@ func TestNoBatchThatWouldBeCutOff(t *testing.T) {
 	}
 }
 
+// atItsDeadline is a context with no time left that has not ended yet.
+type atItsDeadline struct{ context.Context }
+
+func (atItsDeadline) Deadline() (time.Time, bool) { return time.Now(), true }
+
 // The first batch of a call is asked for whatever time is left, so that a slow batch before does not stop all.
 func TestFirstBatchIsAlwaysAsked(t *testing.T) {
 	s := &scripted{digest: "d1"}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
-	defer cancel()
+	ctx := atItsDeadline{context.Background()}
 	if _, err := over(s, RecognizerOptions{}).Of(tenant.ID{1}).Analyze(ctx, []string{"x"}); err != nil || len(s.batches) != 1 {
 		t.Errorf("%d batches, %v", len(s.batches), err)
 	}
