@@ -72,7 +72,7 @@ func (d *Database) CompleteUpgrade(tb testing.TB) string {
 	ctx, cancel := ctx30()
 	defer cancel()
 	var out string
-	err := pgx.BeginFunc(ctx, d.Super(tb), func(tx pgx.Tx) error {
+	err := d.superTx(ctx, tb, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_catalog.set_config('app.scope', 'platform', true)`); err != nil {
 			return err
 		}
@@ -176,7 +176,9 @@ func (d *Database) SuperQueryRow(tb testing.TB, sql string, dest any, args ...an
 	tb.Helper()
 	ctx, cancel := ctx30()
 	defer cancel()
-	if err := d.Super(tb).QueryRow(ctx, sql, args...).Scan(dest); err != nil {
+	var err error
+	d.WithSuper(tb, func(_ context.Context, c *SuperConn) { err = c.QueryRow(ctx, sql, args...).Scan(dest) })
+	if err != nil {
 		tb.Fatalf("query: %v\n%s", err, sql)
 	}
 }

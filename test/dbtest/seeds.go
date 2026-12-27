@@ -23,7 +23,9 @@ func (d *Database) seedExec(tb testing.TB, what, sql string, args ...any) {
 	tb.Helper()
 	ctx, cancel := ctx30()
 	defer cancel()
-	if _, err := d.Super(tb).Exec(ctx, sql, args...); err != nil {
+	var err error
+	d.WithSuper(tb, func(_ context.Context, c *SuperConn) { _, err = c.Exec(ctx, sql, args...) })
+	if err != nil {
 		tb.Fatalf("%s: %v", what, err)
 	}
 }
@@ -33,7 +35,9 @@ func (d *Database) seedScalar(tb testing.TB, what, sql string, args ...any) stri
 	ctx, cancel := ctx30()
 	defer cancel()
 	var v string
-	if err := d.Super(tb).QueryRow(ctx, sql, args...).Scan(&v); err != nil {
+	var err error
+	d.WithSuper(tb, func(_ context.Context, c *SuperConn) { err = c.QueryRow(ctx, sql, args...).Scan(&v) })
+	if err != nil {
 		tb.Fatalf("%s: %v", what, err)
 	}
 	return v
@@ -185,7 +189,7 @@ func (d *Database) SeedTenantPrice(tb testing.TB, id tenant.ID, currency, provid
 	ctx, cancel := ctx30()
 	defer cancel()
 	var vid string
-	err := pgx.BeginFunc(ctx, d.Super(tb), func(tx pgx.Tx) error {
+	err := d.superTx(ctx, tb, func(tx pgx.Tx) error {
 		var from any
 		if !validFrom.IsZero() {
 			from = validFrom.UTC()
@@ -232,7 +236,7 @@ func (d *Database) SetTenantCurrency(tb testing.TB, id tenant.ID, currency, prev
 	tb.Helper()
 	ctx, cancel := ctx30()
 	defer cancel()
-	err := pgx.BeginFunc(ctx, d.Super(tb), func(tx pgx.Tx) error {
+	err := d.superTx(ctx, tb, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_catalog.set_config('app.scope', 'platform', true)`); err != nil {
 			return err
 		}
@@ -266,7 +270,7 @@ func (d *Database) SetTenantZone(tb testing.TB, id tenant.ID, zone, previous str
 	tb.Helper()
 	ctx, cancel := ctx30()
 	defer cancel()
-	err := pgx.BeginFunc(ctx, d.Super(tb), func(tx pgx.Tx) error {
+	err := d.superTx(ctx, tb, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_catalog.set_config('app.scope', 'platform', true)`); err != nil {
 			return err
 		}
@@ -391,7 +395,7 @@ func (d *Database) SeedTenantPriceStarted(tb testing.TB, id tenant.ID, currency,
 	ctx, cancel := ctx30()
 	defer cancel()
 	var vid string
-	err := pgx.BeginFunc(ctx, d.Super(tb), func(tx pgx.Tx) error {
+	err := d.superTx(ctx, tb, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
 			return err
 		}
