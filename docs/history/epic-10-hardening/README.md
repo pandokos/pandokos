@@ -44,9 +44,9 @@ What differs from a design is the "As built" section of its `sprint.md`.
 | 2026-12-26 | 1.0 goes out with identity and sessions not assessed, and declared so |
 | 2026-12-26 | The two high findings that are withheld are corrected on the normal branch, and their advisories are published with 1.0 |
 | 2026-12-27 | The three limits on personal data are accepted |
+| 2026-12-27 | The decisions taken without the maintainer are confirmed: the words of the README, what 1.x keeps stable and the periods of support, the decision records 0108 to 0112, the changed requirements |
 
-The decisions taken without the maintainer, the open points of 10.3 among them, are in
-[decisions.md](../../../planning/epics/10-hardening/decisions.md) and wait for review.
+All of them, with those taken without the maintainer, are in [decisions.md](../../../planning/epics/10-hardening/decisions.md).
 
 ## What was measured
 

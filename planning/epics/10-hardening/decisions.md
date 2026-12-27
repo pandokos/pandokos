@@ -2,7 +2,8 @@
 
 Taken without the maintainer present, on the mandate of 2026-12-25 ("proceed autonomously, record the decisions, we
 review them together"). Each can be reversed; the last column says at what cost. The maintainer's own decisions are
-marked **M**. Decisions inside a sprint are in section 12 of its `sprint.md`; the ones worth a review are repeated here.
+marked **M**. The maintainer reviewed the others, with the decision records 0108 to 0112 and the changed requirements, and confirmed
+them on 2026-12-27. Decisions inside a sprint are in section 12 of its `sprint.md`; the ones worth a review are repeated here.
 
 | # | Decision | Why | To reverse it |
 |---|---|---|---|
@@ -19,7 +20,7 @@ marked **M**. Decisions inside a sprint are in section 12 of its `sprint.md`; th
 | 10.5 D-1 | An account of a tenant that gains a role or a permission loses its pending first password; the gain is not refused | A refusal leaves the person who gives the role with nothing to do. The next reset is checked against what the account holds now | The call in the two operations |
 | 10.5 D-6, O-3 | Link-local addresses and the platform address of Azure are refused for every endpoint, with **no setting that opens them** | Nothing that Pandokos calls lives there; one setting would open them for the whole installation | A setting is compatible later |
 | 10.5 D-22 | A request that names another model than the checked one is refused; it is not resolved | To check, limit and price several models in one call is a feature of its own | The list becomes the place where such a member is read |
-| 10.5 O-6 | The privacy decisions of epic 6 (a user the platform manages, the platform's chain, the name of a deleted tenant) are documented limits, without code. **To review** | Each has a procedure or a retention; none is made harder by 1.0 | A later minor |
+| 10.5 O-6 | The privacy decisions of epic 6 (a user the platform manages, the platform's chain, the name of a deleted tenant) are documented limits, without code. **Accepted by the maintainer on 2026-12-27** | Each has a procedure or a retention; none is made harder by 1.0 | A later minor |
 | 10.5 O-7, O-8 | The list of common passwords is added only if its licence is confirmed as MIT at a pinned commit: it was, and the list is built. `security.strict_secret_files` is off by default, on in the chart | No data of unclear origin in the repository. The default would stop the Compose installation of the project | A later minor; for the switch, a breaking change |
 | 10.5 O-2, O-5, O-10, O-11, O-12 | After 1.0, on demand: a destination that refuses a transit key it did not create, a notice to an organization whose issuer's authority is about to end, a switch for the tools that a provider runs, a call that several models serve, flags for the bounds of the CLI | Each is an addition, and the limit that it would lift is in the guides | A later minor |
 | 10.4 D-3 | `pandokos migrate` of v1.0.0 refuses an installation with anything of v0.4 not converted, names each item, changes nothing, and has **no flag to accept a loss** | Every item can be resolved on v0.7, where the change is audited | A flag |
@@ -52,13 +53,13 @@ marked **M**. Decisions inside a sprint are in section 12 of its `sprint.md`; th
 | 10.2 | While a finding is withheld the record has totals for all the areas together, no table by area, no table of the limits of 10.5, and one wording for every exposure that stays (2026-12-27) | The questions and the limits are public lists: what is missing from a table would say what is withheld | The tables come back with the advisories |
 | 10.2 D-8 | A withheld finding has a number and a severity in the record and nothing else | The count keeps the record honest | The advisories |
 | 10.2 D-12 | The proofs of the model were run without their control for all rows but four | The earlier records say that this was never done | — |
-| 10.2 | F-69, the tag `X.Y` moved by a second run of an older release, is left until after 1.0. **To review: the maintainer was asked and has not answered yet** | Only who may run a workflow again can do it, and the digest does not move | A check in the workflow |
+| 10.2 | F-69, the tag `X.Y` moved by a second run of an older release, is left until after 1.0. Replaced by 10.3 D-4 | Only who may run a workflow again can do it, and the digest does not move | A check in the workflow |
 | **M** 10.2 | The two high findings that are withheld are corrected on the normal branch, in neutral words, and their advisories are published with 1.0 (2026-12-26). It replaces D-9 for them | The CI runs on the corrections | — |
 | E-9 | As built: each sprint is one branch and one pull request into `main`. It replaces the first row and E-3, and extends E-8 | The first row held while v0.7.0 was being released | — |
-| 10.3 D-4, O-4 | F-69 is corrected: each job that pushes, and the one that creates the release, stops when the version is published. It replaces the row of 10.2 that left it until after 1.0. **To review** | The chart needs the same check, because a push over a version succeeds | The check in the script |
-| 10.3 O-1 | The words "not for production" (O-4 of 10.2) are replaced by those of the README: who assessed the code, and that identity and sessions were not assessed. **To be confirmed by the maintainer** | They say more than the old words. The maintainer decided on 2026-12-26 that 1.0 goes out with that area declared as not assessed | The text of the README |
-| 10.3 O-2 | The minor version before the newest gets corrections of security for 90 days. **To review** | Longer costs a branch and its CI; none leaves operators one day | A longer period is compatible; a shorter one is not |
-| 10.3 O-3 | v0.7 ends with 1.0.0. **To review** | The rule before 1.0 says so | A patch of v0.7 |
+| 10.3 D-4, O-4 | F-69 is corrected: each job that pushes, and the one that creates the release, stops when the version is published. It replaces the row of 10.2 that left it until after 1.0. **Confirmed by the maintainer on 2026-12-27** | The chart needs the same check, because a push over a version succeeds | The check in the script |
+| 10.3 O-1 | The words "not for production" (O-4 of 10.2) are replaced by those of the README: who assessed the code, and that identity and sessions were not assessed. **Confirmed by the maintainer on 2026-12-27** | They say more than the old words. The maintainer decided on 2026-12-26 that 1.0 goes out with that area declared as not assessed | The text of the README |
+| 10.3 O-2 | The minor version before the newest gets corrections of security for 90 days. **Confirmed by the maintainer on 2026-12-27** | Longer costs a branch and its CI; none leaves operators one day | A longer period is compatible; a shorter one is not |
+| 10.3 O-3 | v0.7 ends with 1.0.0. **Confirmed by the maintainer on 2026-12-27** | The rule before 1.0 says so | A patch of v0.7 |
 | 10.3 O-5 | The three privacy limits of 10.5 (O-6) are limits of 1.0. **M**: accepted on 2026-12-27 | Nothing in 1.0 makes a later correction harder | A later minor |
 | 10.3 O-6 | The promise is held on names only. A comparison of the OpenAPI documents is a proposal for 1.1 | Enough for 1.0 | Additive |
 | 10.3 O-7 | `X.Y` and `latest` still move when an image is pushed, before it is verified. After 1.0 | A change of how both images are published does not belong in the week of the release | A later minor |
