@@ -419,9 +419,17 @@ helm upgrade pandokos oci://ghcr.io/pandokos/charts/pandokos@sha256:<digest> \
 ```
 
 The upgrades from v0.3 to v0.4 and from v0.7 to v1.0.0 are this one (for v1.0.0 do the
-[steps before it](upgrade.md#before-v100) first). The cluster suite does not run this path (it runs the refusal and the
-rolling upgrade): afterwards check `kubectl get deployment` and scale each Deployment to its `replicas` value if Helm
-left it at zero.
+[steps before it](upgrade.md#before-v100) first). The cluster suite runs this path from the
+chart and the image of the previous release. Afterwards check `kubectl get deployment`: each Deployment has its
+`replicas` again.
+
+The commands `upgrade status` and `upgrade complete` of the guide run in a pod of the administration role, before the
+Deployments are scaled to zero and again after the upgrade:
+
+```sh
+kubectl -n pandokos exec deploy/pandokos-admin -- /pandokos upgrade status
+kubectl -n pandokos exec deploy/pandokos-admin -- /pandokos upgrade complete
+```
 
 **Going back.** `helm rollback pandokos <revision>` rolls the Deployments to the old image and runs **no** migration
 job (the hooks are `pre-install` and `pre-upgrade`). Inside a rolling window that is a complete way back: the old

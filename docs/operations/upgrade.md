@@ -112,6 +112,9 @@ does not concern your installation is done when you have checked that it does no
 
 #### B. Change on v0.7, while it serves
 
+On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod of the administration role: the
+[Kubernetes guide](kubernetes.md#9-upgrading) has them.
+
 | | What to do | Who | Detail |
 |---|---|---|---|
 | B1 | Run `pandokos upgrade status`. It must say `completed upgrade: schema version 44`, and 0 for everything that is left to convert. If it does not, resolve what it lists, run `pandokos upgrade complete` and look again | operator | [Before v1.0.0](#before-v100) |
