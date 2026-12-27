@@ -26,7 +26,7 @@ What happens after a report:
 - Triage (confirmed or not, severity, affected versions) is done within 10 working days.
 - The fix is prepared in a private fork attached to a GitHub security advisory, with a test that
   reproduces the problem.
-- The fix is released as a new version from `main` and, for the supported minor version, from its
+- The fix is released as a new version from `main` and, for each supported minor version, from its
   maintenance branch (see [CONTRIBUTING.md](CONTRIBUTING.md)). Tags are never moved.
 - The advisory is published with the release, and a CVE is requested through GitHub when the
   problem affects released versions. The reporter is credited unless they prefer otherwise.
@@ -47,4 +47,12 @@ Keys issued by Pandokos have a recognizable format; a leaked key matches the pat
 
 ## Supported versions
 
-Pandokos is not yet at 1.0, so only the latest minor version is supported (see [CONTRIBUTING.md](CONTRIBUTING.md)): today that is `0.7`, released as `v0.7.0` and maintained on the branch `release/0.7` (created from the tag). `0.6` (`v0.6.0`, branch `release/0.6`), `0.5` (`v0.5.0`, branch `release/0.5`), `0.4` (`v0.4.0` and its fix release `v0.4.1`, branch `release/0.4`), `0.3` (`v0.3.0`, branch `release/0.3`), `0.2` (`v0.2.0`, branch `release/0.2`) and `0.1` (`v0.1.1`, branch `release/0.1`) are no longer supported: upgrade to `0.7` as its [release page](docs/releases/v0.7.0.md#upgrade-notes) says (from v0.6.x directly, by a rolling upgrade; from an older minor go through each minor in turn, as the [upgrade guide](docs/operations/upgrade.md) states). The `main` branch holds the development of the next version. A fix for the supported version is released as a new patch version of its maintenance branch.
+What each version gets, and for how long, is on [the page on stability](docs/reference/stability.md#supported-versions). Today:
+
+| Version | Newest release | Maintained on |
+|---|---|---|
+| `1.0` | `v1.0.0` | the branch `release/1.0`, created from the tag |
+
+`0.7` (`v0.7.0`) and earlier are not supported from the release of `v1.0.0` on. Upgrade from any patch of `0.7` with [the checklist](docs/operations/upgrade.md#the-upgrade-to-v100-step-by-step) of the upgrade guide; from an older minor version go through each minor version in turn, as the [upgrade guide](docs/operations/upgrade.md) states.
+
+The `main` branch holds the development of the next version. A fix for a supported version is merged into `main` first and released as a new patch version from its maintenance branch.

@@ -1,6 +1,8 @@
 # Contributing to Pandokos
 
-Thank you for your interest. The project is in an early design phase, so the most useful contributions right now are feedback on requirements, architecture and security assumptions.
+Thank you for your interest. Reports of what does not work, corrections, documentation and reviews of the security assumptions are all welcome.
+
+From 1.0 on, some names cannot be removed or changed before 2.0: paths, configuration keys, metrics, commands and others. Before you change one, read [what 1.x keeps stable](docs/reference/stability.md); a test holds the list.
 
 ## Before you start
 
@@ -24,13 +26,13 @@ Significant design choices are recorded as short Architecture Decision Records i
 - `make test-failures` runs the built binary while each thing it depends on is refused, cut, silent or slow (`make db-up` and `make valkey-up` first; about four minutes). `make load-smoke` checks the load harness with a few calls: it compares counts and asserts no time (`make db-up` first). Both are steps of the CI job `sentinel`. A new test of a failure is cited by its row in the [failure reference](docs/reference/failure-behaviour.md). The figures of the [performance guide](docs/operations/performance.md) come from `make load` and `make load-data` on a machine that does nothing else, never from CI ([load harness](test/load/README.md)).
 - `make test-upgrade` upgrades the previous release (pinned in `test/upgrade/PREVIOUS`, built by `make previous-binary`) to this tree under traffic (`make db-up` and `make previous-binary` first); CI has the job `upgrade`.
 - `make test-drill` runs the restore drill: it starts and destroys its own PostgreSQL servers and key service and executes the backup guide step by step (it needs Docker only); CI has the job `drill`.
-- `internal/kernel/adminapi/adminapi.gen.go`, `internal/kernel/store/queries/*.go` and `internal/modules/llmgateway/queries/*.go` are generated (`make generate`: the API generator and `sqlc`). Never edit a generated file; change `api/openapi/admin.v1.yaml` or a query file under `internal/kernel/store/queries/sql/` (the kernel's tables) or `internal/modules/llmgateway/queries/sql/` (the gateway's) and run `make generate`. CI fails when the committed code is not current.
-- A new Go package under `internal/` or `cmd/`, and a new table, need an owner in [`docs/architecture/ownership.yaml`](docs/architecture/ownership.yaml): the kernel, a module (`llm-gateway`, `credential-broker`) or (packages only) the runtime shell. An import from the kernel into a module, or from one module into another, fails the tests and the linter ([ADR 0088](docs/adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md)). A kernel package lives under `internal/kernel/`, a gateway package under `internal/modules/llmgateway/`; the place and the owner must agree.
+- `internal/kernel/adminapi/adminapi.gen.go`, `internal/kernel/store/queries/*.go` and `internal/modules/llmgateway/queries/*.go`, with those of the other modules, are generated (`make generate`: the API generator and `sqlc`). Never edit a generated file; change `api/openapi/admin.v1.yaml` or a query file under `internal/kernel/store/queries/sql/` (the kernel's tables) or `internal/modules/llmgateway/queries/sql/` (the gateway's) and run `make generate`. CI fails when the committed code is not current.
+- A new Go package under `internal/` or `cmd/`, and a new table, need an owner in [`docs/architecture/ownership.yaml`](docs/architecture/ownership.yaml): the kernel, a module (`llm-gateway`, `credential-broker`, `pseudonymization`) or (packages only) the runtime shell. An import from the kernel into a module, or from one module into another, fails the tests and the linter ([ADR 0088](docs/adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md)). A kernel package lives under `internal/kernel/`, a package of a module under the directory of the module, such as `internal/modules/llmgateway/`; the place and the owner must agree.
 - Describe what changed and why.
 
 ## Modules
 
-**Adding to a module** (`llm-gateway`, `internal/modules/llmgateway`, and `credential-broker`, `internal/modules/credentialbroker`; the examples name the gateway's packages, and the kernel is the same with its own directories):
+**Adding to a module** (there are three: `llm-gateway`, `internal/modules/llmgateway`; `credential-broker`, `internal/modules/credentialbroker`; and `pseudonymization`, `internal/modules/pseudonymization`; the examples name the gateway's packages, and the kernel is the same with its own directories):
 
 - A handler of the administration API: give the operation a tag whose `x-pandokos-owner` is the owner in `api/openapi/admin.v1.yaml`, run `make generate`, and write the handler in the owner's package (`internal/kernel/admin` or `internal/modules/llmgateway/gwadmin`).
 - A permission: declare it in the owner's permission package (`perm` for a module, `authz` for the kernel) with its rank, and never by position in a list that mixes owners. It names a role of the kernel or of its own module, never another module's.
@@ -54,15 +56,15 @@ Significant design choices are recorded as short Architecture Decision Records i
 ## Branches and releases
 
 - **Development happens on `main`.** Every change, including each sprint of the plan, is a short-lived branch created from `main` (`feat/...`, `fix/...`, `docs/...`) and merged back with a pull request, normally squashed. Nobody pushes to `main` directly.
-- **A release is a tag, not a branch.** When `main` meets the acceptance criteria of a release, the commit that was verified gets a signed, annotated tag `vMAJOR.MINOR.PATCH` (for example `v0.1.0`), following [Semantic Versioning](https://semver.org/). Release candidates are tagged `v0.1.0-rc.1` on `main` and the final tag goes on the same commit that passed. Tags are never moved or deleted; a bad release is replaced by a new version. Before 1.0, minor versions may break compatibility, and only the latest minor version is supported.
-- **Maintenance branches.** When a minor version is released, `release/0.1` (and so on) is created from its `v0.1.0` tag. A fix for a released version is merged into `main` first, then cherry-picked onto the maintenance branch through a pull request, and tagged `v0.1.1`.
+- **A release is a tag, not a branch.** When `main` meets the acceptance criteria of a release, the commit that was verified gets a signed, annotated tag `vMAJOR.MINOR.PATCH` (for example `v1.1.0`), following [Semantic Versioning](https://semver.org/). Release candidates are tagged `v1.1.0-rc.1` on `main` and the final tag goes on the same commit that passed. Tags are never moved or deleted; a bad release is replaced by a new version. What a minor version may change, and for how long a version gets corrections, is on [the page on stability](docs/reference/stability.md).
+- **Maintenance branches.** When a minor version is released, `release/1.0` (and so on) is created from its `v1.0.0` tag. A fix for a released version is merged into `main` first, then cherry-picked onto the maintenance branch through a pull request, and tagged `v1.0.1`.
 - **Protection.** `main`, `release/*` and `v*` tags cannot be pushed to, force-pushed or deleted; changes enter only through pull requests. Only the people who release create a `v*` tag. These are settings of the repository, which the maintainer makes on GitHub (Settings, Rules, Rulesets): two rulesets hold `v*`, because a bypass list holds for a whole ruleset. `Protect version tags` has the rules **Restrict updates**, **Restrict deletions** and **Block force pushes** and an empty bypass list, so that nobody moves or deletes a tag. `Restrict the creation of version tags` has the rule **Restrict creations** (`creation`) alone, with only the people who release in its bypass list; a token used by automation belongs to an account that is not in that list. The job `settings` of `scheduled.yml` reads the rulesets every night. A run that is red only in its step `The creation of version tags is restricted` asks for that setting: it does not hold back a pull request, and a release waits for it (step 4 of Releasing).
 
 ### Releasing
 
 The documents are aligned with a release **before** its tag exists, because a tag is never moved and
 the tagged commit is the one the release workflow builds and the readers clone. The same steps serve a
-minor release (from `main`) and a patch release (from the maintenance branch, after the fix is on
+minor or a major release (from `main`) and a patch release (from the maintenance branch, after the fix is on
 `main`):
 
 1. **The fix or the content is on the branch to tag**: `main` for a new minor version, `release/X.Y`
@@ -75,39 +77,54 @@ minor release (from `main`) and a patch release (from the maintenance branch, af
    `SECURITY.md` (supported versions), `info.version` of `api/openapi/admin.v1.yaml` (the version of
    the release; the file is attached to it) and, for a new minor version, the Compose default image
    (`ghcr.io/pandokos/pandokos:X.Y`, the moving tag of the minor version, so that a patch release
-   reaches an installation without a change of the files). `TestLatestReleaseIsPinned`
+   reaches an installation without a change of the files), and `version` and `appVersion` of the chart. `TestLatestReleaseIsPinned`
    (`test/repo/release_test.go`) compares them with the newest page of `docs/releases` and fails
    when one still names another version (`info.version` may be ahead of the newest page while the
    next release is in development, never behind it). Open the same change against `main`, so that it does not
    lose the page.
-4. **Merge, then tag immediately.** Check that the CI and the code scanning of the branch are green,
-   that the last run of the `scheduled` workflow is green (the suite on every supported major of PostgreSQL and Valkey, fuzzing, the vulnerability checks of the
-   repository and of the released image, the repository's rulesets), that the `upgrade`, `drill` and `sentinel` jobs
-   are green on the commit, that a review record of the
-   threat model exists for the release (`docs/architecture/threat-model-review-YYYY-MM.md`, with a letter after the month for a second one
-   in a month, a short one when nothing changed; see [Reviews](docs/architecture/security-model.md#reviews) in the security model)
-   and that the page links it and the drill record in force (`docs/operations/restore-drill-YYYY-MM.md`; a
-   page that relies on the previous record says so), that, for a minor release, the request references of the two
-   provider families were read again for a member that names another model (the lists are in
-   `internal/modules/llmgateway/family/anthropic/other_models.go` and `internal/modules/llmgateway/family/openai/request.go`,
-   and the places of a tool in `other_models.go` beside the latter),
-   then, on the commit that holds the page: `git tag -s -a vX.Y.Z -m "vX.Y.Z"` (signed with a key of
-   `.github/allowed_signers`: the release workflow verifies the signature, compares the name inside the signed tag with
-   the name it was pushed as, and refuses any other) and
-   `git push origin vX.Y.Z`. Between the merge and the push the quick start names a tag that does not
-   exist yet, so the two are done together.
-5. **The release workflow does the rest** (`release.yml`): it checks the tag and runs the CI, then
-   builds and signs the image, attaches the SBOM and the provenance, verifies them, and creates the
-   GitHub release with the SBOM and the administration API description. Verify the image by its digest
-   with the commands of [docs/operations/container.md](docs/operations/container.md#verifying-a-release) and
-   paste or link the release page as the release text.
-6. **Move the pin of the upgrade test**: in the first pull request on `main` after a release, and after each
-   patch release of the minor before the one in development, `test/upgrade/PREVIOUS` moves to that release
-   (`version`, `commit` the tag points to, and `image` by digest: `git ls-remote --tags origin`,
-   `docker buildx imagetools inspect ghcr.io/pandokos/pandokos:X.Y.Z`); run `make previous-binary` and
-   `make test-upgrade` ([upgrade guide](docs/operations/upgrade.md)).
-7. **A release that fails is not retried with the same tag**: fix forward with the next patch
-   (`v0.1.2`), or the next candidate (`v0.2.0-rc.2`).
+4. **Merge, then check the commit.** On the merge commit, all of this is green: the CI and the code scanning of the branch; a run of the
+   `scheduled` workflow, started by hand on that commit for a minor or a major release (the suite on every supported major of PostgreSQL and
+   Valkey, fuzzing, the vulnerability checks of the repository and of the released image, the repository's rulesets); the `upgrade`, `drill` and
+   `sentinel` jobs. No advisory of a dependency is open. Check also that
+   - a review record of the threat model exists for the release (`docs/architecture/threat-model-review-YYYY-MM.md`, with a letter after the month
+     for a second one in a month, a short one when nothing changed; see [Reviews](docs/architecture/security-model.md#reviews) in the security
+     model), and that the page links it and the drill record in force (`docs/operations/restore-drill-YYYY-MM.md`; a page that relies on the
+     previous record says so);
+   - for a minor or a major release, the request references of the two provider families were read again for a member that names another model
+     (the lists are in `internal/modules/llmgateway/family/anthropic/other_models.go` and
+     `internal/modules/llmgateway/family/openai/request.go`, and the places of a tool in `other_models.go` beside the latter);
+   - nothing that [the page on stability](docs/reference/stability.md) lists was removed or got another meaning, and what is deprecated is in its
+     table. If the **next** minor version will not roll, the page of this release says so.
+5. **For a minor or a major release, tag a candidate first**, `vX.Y.0-rc.1`, on that commit. It is done when `release.yml` is green to the end.
+   A tag is made with `git tag -s -a vX.Y.Z -m "vX.Y.Z"` (signed with a key of `.github/allowed_signers`: the release workflow verifies the
+   signature, compares the name inside the signed tag with the name it was pushed as, and refuses any other) and `git push origin vX.Y.Z`.
+6. **Try what the candidate published.** Verify the images and the chart by digest with the commands of the
+   [container guide](docs/operations/container.md#verifying-a-release), install the chart from the registry in a test cluster, and upgrade a copy
+   of an installation. A package of the registry that is new is private: make it public, once. If something fails, correct it with a pull request
+   and tag `rc.2` on the new commit.
+7. **Put the final tag on the same commit** as the candidate that passed. A patch release has no candidate: its tag goes on the commit of step 4.
+   Steps 7 to 9 are done on one day. From step 4 until this tag is pushed the quick start names a tag that does not exist: keep that time short.
+8. **Verify again by digest, then paste the release page** as the text of the release. The digests are those that the run printed.
+9. **If findings were withheld until this release, publish their advisories now**: after the images of the corrected version are public, never
+   before.
+10. **The first commit after the advisories completes the record of the assessment** that withheld them: its rows, its tables by area and the line
+    that says what is withheld. The same commit updates the counts of the release page and the links. `TestAssessmentRecord` passes in its form for
+    published advisories.
+11. **For a minor or a major release, create the branch `release/X.Y`** from the tag, with the commit of step 10 if there is one. The rulesets cover it.
+12. **The first pull request of the next version** has its draft page and moves the pin of the upgrade test. `test/upgrade/PREVIOUS` moves after
+    each minor release, and after each patch release of the minor before the one in development (`version`, `commit` the tag points to, and
+    `image` by digest: `git ls-remote --tags origin`, `docker buildx imagetools inspect ghcr.io/pandokos/pandokos:X.Y.Z`). Run
+    `make previous-binary` and `make test-upgrade` ([upgrade guide](docs/operations/upgrade.md)).
+
+**What the release workflow does** (`release.yml`): it checks the tag and runs the CI, builds and signs the two images, attaches the SBOM and the
+provenance, and verifies them by digest. Then it packages the Helm chart with the version of the release, pushes it to
+`oci://ghcr.io/pandokos/charts/pandokos`, signs it, and verifies it by digest in a job that cannot write. Last, it creates the GitHub release with the
+SBOM and the description of the administration API. The chart has the version of the release, so a correction of the chart alone is a patch release.
+
+**One tag at a time.** Push the next tag when the run of the one before has ended: GitHub keeps one waiting run and cancels the one that waited
+before it. Do not run the workflow of a published release again. A run that failed before the release was published can be run again.
+
+**A tag is never used twice.** What was wrong is corrected in the next candidate (`v1.1.0-rc.2`) or in the next patch (`v1.1.1`).
 
 ## Sign-off
 
