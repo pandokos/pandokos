@@ -392,7 +392,7 @@ The key service is backed up by its own **storage snapshot**, not by the transit
 one needs an exportable key, which Pandokos refuses); the procedure is the service's and Pandokos cannot see it. For OpenBao with integrated storage it is `GET sys/storage/raft/snapshot` (`bao operator raft snapshot
 save`), restored into an empty, initialised server with `POST sys/storage/raft/snapshot-force`, then unsealed
 with the **original** unseal share: the original root token and the token or AppRole of Pandokos work again, and
-the tokens of the new server do not. The restore is drilled with OpenBao ([record](restore-drill-2026-12c.md));
+the tokens of the new server do not. The restore is drilled with OpenBao ([record](restore-drill-2026-12d.md));
 HashiCorp Vault's snapshot is its own documented procedure and is not drilled. What matters here:
 
 - **A database backup needs the key versions that wrapped its data keys** (since v0.5, its organization keys, which the
@@ -428,7 +428,7 @@ included, once its organization has set its OAuth applications again. Nothing el
 
 There are three forms of the loss, and the recovery is the same for each: the key **deleted** in the service (create
 it again; Pandokos's policy cannot), the service **lost with no snapshot** (install it again with a new key, the policy
-and a token), and **a snapshot older than a rotation** restored while the database backup was taken after the re-wrap
+and a token, and with a key for each organization the two policies of section 13), and **a snapshot older than a rotation** restored while the database backup was taken after the re-wrap
 (the service holds only the older version and `serve` refuses with `the configured key-encryption key version … was
 replaced by …`). Run the script for every version the database names, start Pandokos on the service, and every
 tenant enters its credentials again, rotates its destinations' signing secrets and brings its connections back (steps
@@ -458,6 +458,13 @@ psql -U postgres -d <database> -v kek_version=<transit-version> -v organization_
 
 If `serve` still says that the configured version was replaced, rotate the installation's key in the service and start again:
 a version that a kept key names never becomes active again.
+
+**Some lost, with the installation's key still there** (the restored snapshot is only older than the key of an organization):
+`serve` starts, the calls of that organization's tenants are answered `503 unavailable` (`credential cannot be opened`), and
+the others work. The last row of the table applies, with the active version as `<transit-version>` (`pandokos kek-version
+list`). The start after the first run then refuses the version as replaced, so rotate the installation's key and start again.
+After the second run the organization and its tenants enter their secrets again, as in step
+[6.3](backup-and-restore.md#step-6-3).
 
 **The token or the secret ID leaked.** With the database, it unwraps every data key while it lives.
 

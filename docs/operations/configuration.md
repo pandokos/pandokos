@@ -496,7 +496,7 @@ default), including reading the secret files, and opens no socket or database co
 |---|---|
 | 0 | the configuration is valid |
 | 1 | the configuration is invalid |
-| 2 | wrong command line, including a `--for` value other than `serve` or `migrate` |
+| 2 | wrong command line, including a `--for` value other than `serve`, `migrate` or `init` |
 
 ## Example
 

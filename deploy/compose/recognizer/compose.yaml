@@ -5,7 +5,7 @@
 # publishes no port. PANDOKOS_RECOGNIZER_SUBNET moves that network when the default collides with another.
 services:
   recognizer:
-    image: ${PANDOKOS_RECOGNIZER_IMAGE:-ghcr.io/pandokos/pandokos-recognizer:0.7}
+    image: ${PANDOKOS_RECOGNIZER_IMAGE:-ghcr.io/pandokos/pandokos-recognizer:1.0}
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

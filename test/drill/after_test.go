@@ -160,7 +160,7 @@ func TestEventsAfterRestore(t *testing.T) {
 func TestConnectionsAfterRestore(t *testing.T) {
 	t.Parallel()
 	w := NewWorld(t, Options{})
-	w.broker.idp.SetRotateRefresh(true)
+	w.broker.IdP.SetRotateRefresh(true)
 	b1 := w.BackupLogical(B1)
 	a := w.Tenants[TenantA]
 	before := a.staticCredential

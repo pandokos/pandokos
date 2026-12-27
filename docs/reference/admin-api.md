@@ -91,6 +91,20 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `idempotency_key_reused` | 422 | the `Idempotency-Key` was used with another request |
 | `idempotency_in_progress` | 409 | the first request with the key is still running (`Retry-After`) |
 | `idempotency_response_lost` | 409 | the first request succeeded and its response was not kept |
+| `scope_busy` | 503 | another write holds the scope of the token vault, or it kept changing; nothing was written, repeat the request (`Retry-After`) |
+| `scope_retired` | 409 | a write in a scope that was retired into another; the member `successor` names the scope to use |
+| `scope_limit_reached` | 409 | the scope, or a scope with those retired into it, holds its maximum of entries, people or numbers ([limits](../operations/pseudonymization.md#12-limits-and-errors)) |
+| `tenant_scope_limit_reached` | 409 | a new scope when the tenant holds its maximum number of scopes, erased ones included |
+| `tokens_not_restored` | 409 | `restoreTexts` with `strict` and a token that cannot be restored: nothing is restored, `errors` gives the positions |
+| `json_not_preserved` | 422 | a document inside the texts cannot be kept valid; nothing was written |
+| `recognizer_not_configured` | 409 | the recognizer is needed (detection of `all`, or a policy that lists `name`) and this installation has no recognizer address |
+| `recognizer_unavailable` | 503 | the recognizer is down, overloaded or answered wrongly; nothing was protected |
+| `recognizer_timeout` | 504 | the recognizer did not answer in time; nothing was protected |
+| `recognizer_too_large` | 413 | the recognizer refused the size of the texts; nothing was protected |
+| `weakening_refused` | 403 | a change of a policy or of a binding that protects less, by a caller without `pseudonymization_policy:weaken`; nothing was changed |
+| `policy_in_use` | 409 | `deletePolicy` for a policy to which service accounts are bound |
+| `policy_limit_reached` | 409 | a new policy when the tenant holds its maximum number of policies |
+| `policy_unusable` | 409 | the content of the account's policy cannot be opened, was lost with a key, or holds an expression this release does not accept: write the policy again |
 | `internal` | 500 | an unexpected failure |
 | `unavailable` | 503 | the database cannot be reached, or it ended the transaction to resolve a deadlock: nothing was written, repeat the request |
 
@@ -360,7 +374,7 @@ Removed in sprint 13.2: `createTokenIssuer`, `updateTokenIssuer`, `deleteTokenIs
 v1.0.0: `listTenantPlatformIssuers`, `listPlatformIssuerTenants`, `deletePlatformIssuerTenant`, `convertPlatformIssuer`
 and `listLegacyIdentities` (`404 not_found`), the member `role` of a platform key and of its creation body, the member
 for the tenant claim and `tenant_count` of a platform issuer, the member `legacy` of the four issuer and mapping schemas
-and the codes `issuer_legacy` and `issuer_not_convertible` ([release page](../releases/v1.0.0-draft.md)). A request that
+and the codes `issuer_legacy` and `issuer_not_convertible` ([release page](../releases/v1.0.0.md)). A request that
 sends a removed member is `400 invalid_request`.
 
 **Organization** (under `/v1/organizations/{organization}`; an organization principal that names another organization,

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -345,6 +346,288 @@ func TestSBOMsAreMadeWithoutWritePermissions(t *testing.T) {
 	}
 }
 
+// releaseStep and releaseJob are what the tests read of release.yml.
+type releaseStep struct {
+	ID, Name, Uses, Run string
+	If                  string
+	With                map[string]any
+	Env                 map[string]string
+	ContinueOnError     any `yaml:"continue-on-error"`
+}
+
+// title is what a test calls a step: its name, or its id, or what it runs.
+func (s releaseStep) title() string {
+	for _, v := range []string{s.Name, s.ID, s.Uses} {
+		if v != "" {
+			return v
+		}
+	}
+	return s.Run
+}
+
+type releaseJob struct {
+	Needs           any
+	If              string
+	Uses            string
+	RunsOn          string `yaml:"runs-on"`
+	Permissions     map[string]string
+	Timeout         int `yaml:"timeout-minutes"`
+	ContinueOnError any `yaml:"continue-on-error"`
+	Outputs         map[string]string
+	Env             map[string]string
+	Steps           []releaseStep
+}
+
+// needs lists the jobs that the job waits for.
+func (j releaseJob) needs() []string {
+	if one, ok := j.Needs.(string); ok {
+		return []string{one}
+	}
+	list, _ := j.Needs.([]any)
+	out := make([]string, 0, len(list))
+	for _, n := range list {
+		s, _ := n.(string)
+		out = append(out, s)
+	}
+	return out
+}
+
+// TestReleaseJobsAndTheirPermissions: only a version tag of this repository starts the release; each job has the
+// permissions of a closed list; the chart is pushed after the images were verified and the release is created after the
+// chart was; two releases wait for each other; a value from outside reaches a script through its environment.
+func TestReleaseJobsAndTheirPermissions(t *testing.T) {
+	var w struct {
+		Name        string
+		On          map[string]any `yaml:"on"`
+		Permissions map[string]string
+		Concurrency struct {
+			Group  string
+			Cancel any `yaml:"cancel-in-progress"`
+		}
+		Env  map[string]string
+		Jobs map[string]releaseJob
+	}
+	// A member that this test does not know, such as a shell or a directory of its own, is refused.
+	decoder := yaml.NewDecoder(strings.NewReader(read(t, ".github/workflows/release.yml")))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&w); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"push": map[string]any{"tags": []any{"v*"}}}; !reflect.DeepEqual(w.On, want) {
+		t.Errorf("the release starts on %v, want %v and nothing else", w.On, want)
+	}
+	if w.Concurrency.Group != "release" || w.Concurrency.Cancel != false {
+		t.Errorf("the concurrency group is %+v, want one group \"release\" for every tag, which cancels no run", w.Concurrency)
+	}
+	if want := map[string]string{"IMAGE": "ghcr.io/pandokos/pandokos", "RECOGNIZER_IMAGE": "ghcr.io/pandokos/pandokos-recognizer",
+		"CHART": "ghcr.io/pandokos/charts/pandokos"}; !reflect.DeepEqual(w.Env, want) {
+		t.Errorf("the release publishes at %v, want %v", w.Env, want)
+	}
+
+	reads := map[string]string{"contents": "read"}
+	publishes := map[string]string{"contents": "read", "packages": "write", "id-token": "write", "attestations": "write"}
+	verifies := map[string]string{"contents": "read", "packages": "read", "attestations": "read"}
+	want := map[string]map[string]string{
+		"check-tag": reads, "ci": reads,
+		"image": publishes, "recognizer-image": publishes, "chart": publishes,
+		"sbom":        {"contents": "read", "packages": "read"},
+		"attest-sbom": {"contents": "read", "actions": "read", "packages": "write", "id-token": "write"},
+		"verify":      verifies, "verify-chart": verifies,
+		"publish": {"contents": "write", "actions": "read"},
+	}
+	for name, job := range w.Jobs {
+		permissions := job.Permissions
+		if permissions == nil {
+			permissions = w.Permissions
+		}
+		if !reflect.DeepEqual(permissions, want[name]) {
+			t.Errorf("the job %s has the permissions %v, want %v", name, permissions, want[name])
+		}
+		if name == "check-tag" {
+			if job.If != "github.repository == 'pandokos/pandokos'" {
+				t.Errorf("check-tag runs if %q", job.If)
+			}
+		} else if job.If != "" || !slices.Contains(job.needs(), "check-tag") && name != "sbom" && name != "attest-sbom" && name != "verify-chart" {
+			t.Errorf("the job %s runs if %q and needs %v: it must wait for check-tag and have no condition of its own", name, job.If, job.needs())
+		}
+		if job.ContinueOnError != nil {
+			t.Errorf("the job %s has continue-on-error", name)
+		}
+		for _, step := range job.Steps {
+			if step.If != "" || step.ContinueOnError != nil {
+				t.Errorf("a step of the job %s has a condition or continue-on-error: %+v", name, step)
+			}
+			if strings.Contains(step.Run, "${{") {
+				t.Errorf("a script of the job %s holds an expression, which becomes part of its text; give it through env:\n%s", name, step.Run)
+			}
+		}
+	}
+	if len(w.Jobs) != len(want) {
+		t.Errorf("release.yml has %d jobs, want %d", len(w.Jobs), len(want))
+	}
+	for job, needs := range map[string][]string{
+		"image": {"ci"}, "recognizer-image": {"ci"}, "sbom": {"image", "recognizer-image"}, "attest-sbom": {"sbom"},
+		"verify": {"image", "recognizer-image", "attest-sbom"}, "chart": {"verify"}, "verify-chart": {"chart"},
+		"publish": {"image", "recognizer-image", "chart", "verify", "verify-chart"},
+	} {
+		for _, other := range needs {
+			if !slices.Contains(w.Jobs[job].needs(), other) {
+				t.Errorf("the job %s does not need %s", job, other)
+			}
+		}
+	}
+	for _, job := range []string{"chart", "verify-chart"} {
+		if w.Jobs[job].Timeout == 0 {
+			t.Errorf("the job %s has no timeout", job)
+		}
+	}
+	// What is signed, attested, verified and named on the page is what this run pushed.
+	if got := w.Jobs["chart"].Outputs["digest"]; got != "${{ steps.push.outputs.digest }}" {
+		t.Errorf("the digest of the job chart is %q, not the one of its push", got)
+	}
+	const (
+		tag, token              = "${{ github.ref_name }}", "${{ github.token }}"
+		image, recognizer       = "${{ needs.image.outputs.digest }}", "${{ needs.recognizer-image.outputs.digest }}"
+		pushedChart, built      = "${{ needs.chart.outputs.digest }}", "${{ steps.build.outputs.digest }}"
+		identity                = "https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}"
+		issuer                  = "https://token.actions.githubusercontent.com"
+		helm, identified, quiet = "local/tools/helm", ` --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER"`, " > /dev/null"
+	)
+	for name, want := range map[string]map[string]string{
+		"check-tag": nil, "ci": nil, "image": nil, "recognizer-image": nil,
+		"sbom":         {"DIGEST": image, "RECOGNIZER_DIGEST": recognizer},
+		"attest-sbom":  {"DIGEST": image, "RECOGNIZER_DIGEST": recognizer, "GH_TOKEN": token},
+		"verify":       {"DIGEST": image, "RECOGNIZER_DIGEST": recognizer, "VERSION": "${{ needs.check-tag.outputs.version }}", "IDENTITY": identity, "ISSUER": issuer},
+		"chart":        {"TAG": tag, "HELM": helm},
+		"verify-chart": {"TAG": tag, "HELM": helm, "CHART_DIGEST": pushedChart, "IDENTITY": identity, "ISSUER": issuer},
+		"publish":      {"TAG": tag, "GH_TOKEN": token, "DIGEST": image, "RECOGNIZER_DIGEST": recognizer, "CHART_DIGEST": pushedChart},
+	} {
+		if got := w.Jobs[name].Env; !reflect.DeepEqual(got, want) {
+			t.Errorf("the job %s has the environment %v, want %v", name, got, want)
+		}
+	}
+
+	// Every step with an environment of its own, and every step that signs, attests or verifies: its environment and
+	// the whole of what it runs. "" stands for a script that other tests run.
+	type step struct {
+		run string
+		env map[string]string
+	}
+	tagged := map[string]string{"TAG": tag, "GH_TOKEN": token}
+	withToken := map[string]string{"GH_TOKEN": token}
+	wantSteps := map[string]step{
+		"check-tag/v": {"", tagged},
+		"check-tag/The chart has the version of the tag": {"sh .github/scripts/chart-version.sh", map[string]string{"TAG": tag}},
+		"image/tags":                                            {"", tagged},
+		"image/Sign the image":                                  {`cosign sign --yes "${IMAGE}@${DIGEST}"`, map[string]string{"DIGEST": built}},
+		"recognizer-image/tags":                                 {"", tagged},
+		"recognizer-image/Sign the image":                       {`cosign sign --yes "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}"`, map[string]string{"RECOGNIZER_DIGEST": built}},
+		"attest-sbom/Attest the SBOM":                           {`cosign attest --yes --type spdxjson --predicate sbom.spdx.json "${IMAGE}@${DIGEST}"`, nil},
+		"attest-sbom/Attest the SBOM of the recognizer":         {`cosign attest --yes --type spdxjson --predicate sbom-recognizer.spdx.json "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}"`, nil},
+		"verify/Verify the signature":                           {`cosign verify "${IMAGE}@${DIGEST}"` + identified + quiet, nil},
+		"verify/Verify the SBOM attestation":                    {`cosign verify-attestation "${IMAGE}@${DIGEST}" --type spdxjson` + identified + quiet, nil},
+		"verify/Verify the build provenance":                    {`gh attestation verify "oci://${IMAGE}@${DIGEST}" --repo "$GITHUB_REPOSITORY" --cert-identity "$IDENTITY"`, withToken},
+		"verify/Verify the signature of the recognizer":         {`cosign verify "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}"` + identified + quiet, nil},
+		"verify/Verify the SBOM attestation of the recognizer":  {`cosign verify-attestation "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" --type spdxjson` + identified + quiet, nil},
+		"verify/Verify the build provenance of the recognizer":  {`gh attestation verify "oci://${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" --repo "$GITHUB_REPOSITORY" --cert-identity "$IDENTITY"`, withToken},
+		"chart/Refuse a published release":                      {"sh .github/scripts/release-tags.sh", withToken},
+		"chart/Sign the chart":                                  {`cosign sign --yes "${CHART}@${CHART_DIGEST}"`, map[string]string{"CHART_DIGEST": "${{ steps.push.outputs.digest }}"}},
+		"verify-chart/Verify the signature of the chart":        {`cosign verify "${CHART}@${CHART_DIGEST}"` + identified + quiet, nil},
+		"verify-chart/Verify the build provenance of the chart": {`gh attestation verify "oci://${CHART}@${CHART_DIGEST}" --repo "$GITHUB_REPOSITORY" --cert-identity "$IDENTITY"`, withToken},
+	}
+	got := map[string]step{}
+	runs := map[string][]string{}
+	for name, job := range w.Jobs {
+		for _, s := range job.Steps {
+			key := name + "/" + s.title()
+			if s.Env != nil || strings.Contains(s.Run, "cosign") || strings.Contains(s.Run, "gh attestation") {
+				if _, twice := got[key]; twice {
+					t.Errorf("two steps are called %s", key)
+				}
+				one := step{s.Run, s.Env}
+				if want, ok := wantSteps[key]; ok && want.run == "" {
+					one.run = ""
+				}
+				got[key] = one
+			}
+			if s.Run != "" {
+				runs[name] = append(runs[name], s.Run)
+			}
+		}
+	}
+	for key, want := range wantSteps {
+		if !reflect.DeepEqual(got[key], want) {
+			t.Errorf("the step %s is\n%+v, want\n%+v", key, got[key], want)
+		}
+	}
+	for key := range got {
+		if _, ok := wantSteps[key]; !ok {
+			t.Errorf("a step that signs, verifies or has an environment is not in the list of this test: %s: %+v", key, got[key])
+		}
+	}
+	// The two jobs of the chart run this and nothing else.
+	for name, want := range map[string][]string{
+		"chart": {"make chart-tools", "sh .github/scripts/release-tags.sh", "sh .github/scripts/package-chart.sh package",
+			"set -eu\ndigest=$(sh .github/scripts/push-chart.sh \"package/pandokos-${TAG#v}.tgz\" \"oci://${CHART%/*}\")\necho \"digest=$digest\" >> \"$GITHUB_OUTPUT\"\n",
+			wantSteps["chart/Sign the chart"].run},
+		"verify-chart": {"make chart-tools", wantSteps["verify-chart/Verify the signature of the chart"].run,
+			wantSteps["verify-chart/Verify the build provenance of the chart"].run, `sh .github/scripts/check-chart.sh "oci://${CHART}@${CHART_DIGEST}" pulled`},
+	} {
+		if !reflect.DeepEqual(runs[name], want) {
+			t.Errorf("the job %s runs\n%q, want\n%q", name, runs[name], want)
+		}
+	}
+	attested := map[string]string{}
+	for name, job := range w.Jobs {
+		for _, step := range job.Steps {
+			if strings.HasPrefix(step.Uses, "actions/attest-build-provenance@") {
+				subject, _ := step.With["subject-name"].(string)
+				digest, _ := step.With["subject-digest"].(string)
+				attested[name] = subject + " " + digest
+				if step.With["push-to-registry"] != true {
+					t.Errorf("the job %s does not push its provenance to the registry", name)
+				}
+			}
+		}
+	}
+	if want := map[string]string{
+		"image":            "${{ env.IMAGE }} ${{ steps.build.outputs.digest }}",
+		"recognizer-image": "${{ env.RECOGNIZER_IMAGE }} ${{ steps.build.outputs.digest }}",
+		"chart":            "${{ env.CHART }} ${{ steps.push.outputs.digest }}",
+	}; !reflect.DeepEqual(attested, want) {
+		t.Errorf("the provenance is of %v, want %v", attested, want)
+	}
+
+	// A job that pushes asks for the tags itself and before: the outputs of an earlier job are those of the first run
+	// when a job is run again.
+	pushes := regexp.MustCompile(`\bpush\b|imagetools create|gh release (create|upload|edit)|cosign (copy|attach|upload)`)
+	comment := regexp.MustCompile(`(?m)^\s*#.*$`)
+	pushing := map[string]int{}
+	for name, job := range w.Jobs {
+		asked := false
+		for _, step := range job.Steps {
+			asked = asked || strings.Contains(step.Run, "release-tags.sh")
+			n := len(pushes.FindAllString(comment.ReplaceAllString(step.Run, ""), -1))
+			if v, ok := step.With["push"]; ok && v != false {
+				n++
+			}
+			if n == 0 {
+				continue
+			}
+			pushing[name] += n
+			if !asked {
+				t.Errorf("the job %s pushes before it has run release-tags.sh", name)
+			}
+			if tags, ok := step.With["tags"]; ok && tags != "${{ steps.tags.outputs.tags }}" {
+				t.Errorf("the job %s pushes the tags %v, not those of the script", name, tags)
+			}
+		}
+	}
+	if want := map[string]int{"image": 1, "recognizer-image": 1, "chart": 1, "publish": 1}; !reflect.DeepEqual(pushing, want) {
+		t.Errorf("the jobs push so many times: %v, want %v", pushing, want)
+	}
+}
+
 // dependabotEntries returns the (ecosystem, directory) pairs of dependabot.yml, of an entry's
 // directory or of each item of its directories.
 func dependabotEntries(t *testing.T) map[[2]string]bool {
@@ -436,7 +719,7 @@ func TestDependabotCoverage(t *testing.T) {
 var verifyCommandRE = regexp.MustCompile(`(?m)\b(cosign (sign|verify|verify-attestation|attest)|gh attestation (verify|download))\b[^\n]*`)
 
 // TestReleaseVerifiesWhatItPublishes is T-R95: release.yml checks the object type of the tag, every
-// cosign and gh attestation command names ${IMAGE}@${DIGEST}, verify scans that reference with the
+// cosign and gh attestation command names the digest of one of the two images or of the chart, verify scans that reference with the
 // thresholds of ci.yml and publish needs verify; each command of "Verifying a release" in the
 // container guide names @sha256: and none names a tag alone; each verification of the workflow has
 // its command in the guide; ADR 0018 no longer says that binaries are signed.
@@ -483,13 +766,15 @@ func TestReleaseVerifiesWhatItPublishes(t *testing.T) {
 		if len(commands) < 4 {
 			t.Errorf("%d cosign and gh attestation commands in release.yml", len(commands))
 		}
-		second := 0
+		second, third := 0, 0
 		for _, c := range commands {
 			// The recognizer's image is the second one the release publishes (sprint 16.1).
 			if strings.Contains(c, "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}") {
 				second++
+			} else if strings.Contains(c, "${CHART}@${CHART_DIGEST}") {
+				third++
 			} else if !strings.Contains(c, "${IMAGE}@${DIGEST}") {
-				t.Errorf("a command that does not name ${IMAGE}@${DIGEST}: %s", c)
+				t.Errorf("a command that does not name the digest of one of the images or of the chart: %s", c)
 			}
 		}
 		// An attestation counts when this workflow made it, at this tag.
@@ -500,6 +785,10 @@ func TestReleaseVerifiesWhatItPublishes(t *testing.T) {
 		}
 		if second < 4 {
 			t.Errorf("%d commands of release.yml name ${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}: it is signed, attested and verified", second)
+		}
+		// The signature is made and verified, and the provenance is verified; the chart has no SBOM.
+		if third != 3 {
+			t.Errorf("%d commands of release.yml name ${CHART}@${CHART_DIGEST}, want 3", third)
 		}
 	})
 
@@ -544,12 +833,15 @@ func TestReleaseVerifiesWhatItPublishes(t *testing.T) {
 		}
 		// A command can continue on the next lines with a backslash.
 		section = regexp.MustCompile(`\\\n\s*`).ReplaceAllString(section, " ")
-		got, recognizer := map[string]bool{}, map[string]bool{}
+		got, recognizer, chart := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		for _, c := range verifyCommandRE.FindAllStringSubmatch(section, -1) {
 			head := c[1]
 			got[head] = true
 			if strings.Contains(c[0], "pandokos-recognizer@sha256:") {
 				recognizer[head] = true
+			}
+			if strings.Contains(c[0], "ghcr.io/pandokos/charts/pandokos@sha256:") {
+				chart[head] = true
 			}
 			if !strings.Contains(c[0], "@sha256:") {
 				t.Errorf("a command of the guide that does not name @sha256: %s", c[0])
@@ -567,6 +859,9 @@ func TestReleaseVerifiesWhatItPublishes(t *testing.T) {
 			}
 			if strings.Contains(c[0], "RECOGNIZER_IMAGE") && !recognizer[c[1]] {
 				t.Errorf("the workflow runs %q on the recognizer's image and the guide has no such command for it", c[1])
+			}
+			if strings.Contains(c[0], "${CHART}") && !chart[c[1]] {
+				t.Errorf("the workflow runs %q on the chart and the guide has no such command for it", c[1])
 			}
 		}
 	})

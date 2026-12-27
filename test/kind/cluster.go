@@ -166,6 +166,17 @@ func (c *Cluster) Load(image string) {
 func (c *Cluster) thirdParty(tb testing.TB, rel string) string {
 	tb.Helper()
 	pinned := ComposeImage(tb, rel)
+	local, err := c.loadPinned(pinned)
+	if err != nil {
+		tb.Logf("the cluster downloads %s itself: %v", pinned, err)
+		return pinned
+	}
+	return local
+}
+
+// loadPinned downloads an image that is pinned by digest and loads it into the node under a local name, which it
+// returns.
+func (c *Cluster) loadPinned(pinned string) (string, error) {
 	local := "pandokos-kind:" + sha256Hex(pinned)[:16]
 	docker := func(args ...string) (string, error) {
 		out, err := exec.Command("docker", args...).CombinedOutput()
@@ -188,15 +199,13 @@ func (c *Cluster) thirdParty(tb testing.TB, rel string) string {
 			}
 		}
 		if err != nil {
-			tb.Logf("the cluster downloads %s itself: %v: %s", pinned, err, out)
-			return pinned
+			return "", fmt.Errorf("%w: %s", err, out)
 		}
 	}
 	if out, err := c.run("", "kind", "load", "docker-image", local, "--name", c.Name); err != nil {
-		tb.Logf("the cluster downloads %s itself: %v: %s", pinned, err, out)
-		return pinned
+		return "", fmt.Errorf("%w: %s", err, out)
 	}
-	return local
+	return local, nil
 }
 
 // Namespace creates a namespace for one test and returns its name; its pods' logs are collected at cleanup.

@@ -5,6 +5,9 @@ in [protected model calls](protected-calls.md) and [pseudonymization](pseudonymi
 personal data, and not everything is found: read [what the provider sees](pseudonymization.md#16-what-the-provider-sees)
 first. All data here is invented.
 
+**Calls are protected only under a policy.** The tenant's administrator [turns it on](protected-calls.md#1-turn-it-on) for your
+service account. Without one a call works, and its text goes to the provider in clear, with or without a scope.
+
 ## 1. Choose a scope
 
 A scope keeps the same token for the same value from call to call. Use one for each conversation, contact or case, and

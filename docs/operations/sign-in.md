@@ -215,7 +215,7 @@ What a client sees:
 | Unknown username, wrong password, disabled user, expired generated password | `401 unauthenticated`, the same body and headers in all four cases |
 | Delayed or locked (account or source) | `429 too_many_attempts` with `Retry-After`; no password is checked |
 | The hasher is busy | `503 unavailable` with `Retry-After: 1` |
-| Local accounts are off, or the origin is unknown ([section 8](#8-auth-public-origin-reverse-proxies-and-hsts)) | `403 sign_in_disabled` |
+| Local accounts are off, or the origin is unknown ([section 8](#8-authpublic_origin-reverse-proxies-and-hsts)) | `403 sign_in_disabled` |
 
 **Sign-ins through an identity provider.** A start needs no credential, so what is under way is bounded. A sign-in is under
 way from its start until the browser comes back from the provider, whatever the outcome, or for ten minutes. One source, by
@@ -232,7 +232,7 @@ What remains:
   source is a /64. Passwords and open sessions keep working. Keep the administration listener on a private network and limit there
   who reaches it.
 - **People at the address of a flood** wait with it, for at most ten minutes after it stops.
-- **A proxy without `listeners.admin.trusted_proxies`** ([section 8](#8-auth-public-origin-reverse-proxies-and-hsts)): everybody
+- **A proxy without `listeners.admin.trusted_proxies`** ([section 8](#8-authpublic_origin-reverse-proxies-and-hsts)): everybody
   has the proxy's address, so the share of one source is the share of all, 500 sign-ins under way, and one
   client that floods stops the sign-in through a provider for all. Set it.
 
@@ -272,7 +272,7 @@ unlock`, `pandokos user reset-password`, `init --recover` and the identity provi
   completes. A bad or expired cookie answers `401 unauthenticated` and clears the cookie.
 - **Replay.** A session is a bearer credential until it ends: whoever holds the cookie value can use it.
   The cookie is not readable by scripts and travels over TLS only, which is why TLS must reach the
-  browser ([section 8](#8-auth-public-origin-reverse-proxies-and-hsts)).
+  browser ([section 8](#8-authpublic_origin-reverse-proxies-and-hsts)).
 - Every response of the listener carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 

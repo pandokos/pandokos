@@ -23,7 +23,7 @@ sends the ID of its own request in `X-Pandokos-Request-Id`; it is written to the
 
 ```json
 {"contract": "1.0",
- "engine": {"name": "pandokos-recognizer", "version": "0.7.0"},
+ "engine": {"name": "pandokos-recognizer", "version": "1.0.0"},
  "model": {"name": "rizzo-pii-0.3b-it-q8", "digest": "sha256:<64 hex>"},
  "languages": ["it"],
  "kinds": ["person", "address", "other"],

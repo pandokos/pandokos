@@ -995,7 +995,7 @@ user** of [`pandokos organization-move`](organization-move.md) is created by you
 Privilege roles are cluster-wide: a role created for a move in one cell's cluster exists for every database of the
 cluster, so create it with a name of its own and drop it (the `REVOKE` first) when the move is over. Two cells in one
 PostgreSQL cluster also share `pandokos_gateway`, `pandokos_admin`, `pandokos_worker` and `pandokos_owner`
-([cells guide](cells.md#4-how-a-silo-gets-its-tenant)).
+([cells guide](cells.md#4-how-a-silo-gets-its-organization)).
 
 ## 23. Migration 0020: certificate-bound tokens
 

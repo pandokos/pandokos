@@ -24,7 +24,7 @@ import engine  # noqa: E402
 import limits  # noqa: E402
 
 CONTRACT = "1.0"
-ENGINE = {"name": "pandokos-recognizer", "version": "0.7.0"}
+ENGINE = {"name": "pandokos-recognizer", "version": "1.0.0"}
 MODEL_DIR = "/model"
 # The model.lock of the build, copied beside this file: the name of the model and its digest.
 LOCK_FILE = os.path.join(_HERE, "model.lock")

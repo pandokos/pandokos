@@ -381,7 +381,7 @@ met again for the three modules: each row of the security model has a status in 
 | OPS-01 | Pandokos ships as one multi-architecture container image that runs without an orchestrator. PostgreSQL is the only mandatory dependency | M | R1 | DEP-03, NFR-MAINT-03 |
 | OPS-02 | A supported Docker Compose setup runs a single instance with PostgreSQL | M | R1 | DEP-01 |
 | OPS-03 | A supported Docker Compose setup runs several replicas behind a load balancer | S | R4; tested (sprint 8.1) | DEP-01 |
-| OPS-04 | A supported Kubernetes deployment covers configuration, secrets, probes and rolling updates | S | R4; tested (sprint 8.2) | DEP-02 |
+| OPS-04 | A supported Kubernetes deployment covers configuration, secrets, probes and rolling updates. From v1.0 the chart is published, signed, in the registry of the images | S | R4; tested (sprint 8.2) | DEP-02 |
 | OPS-05 | Gateway, administration and background work can run in one process or separately. The API contract does not depend on the topology | M | R1 (one process), R4 (separate); tested (sprint 8.2) | DEP-05 |
 | OPS-06 | Isolation tiers: *pool* (shared cell, the default), *silo* (a cell that serves exactly one tenant, from R5 exactly one organization, and refuses any other), *bridge* (a platform with both). The API contract is the same in every tier. Delivered in sprint 13.4: the pin names an organization, the bridge reference routes by organization ([ADR 0095](../adr/0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md)) | S | R4 (tenant), R5 (organization) | §5.3 |
 | OPS-07 | Moving a tenant (from R5, an organization with all its tenants) between pool and silo is a documented operator procedure. Delivered in sprint 13.4: `pandokos organization-move` and its guide; `tenant-move` is removed ([ADR 0095](../adr/0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md)) | C | R4 (tenant), R5 (organization) | §5.3 |
@@ -390,7 +390,7 @@ met again for the three modules: each row of the security model has a status in 
 | OPS-10 | Backup and restore, including keys, are documented, and a restore is tested | M | R2 (documented), R3 (tested); tested (sprint 12.3) | NFR-AV-05 |
 | OPS-11 | Behaviour on failure of each dependency is defined. If authorization or the credential cannot be verified the request is not forwarded | M | R2 | NFR-PERF-05, NFR-AV-01, NFR-AV-02 |
 | OPS-12 | On shutdown, in-flight streams are drained up to a configurable deadline | M | R1 | new |
-| OPS-13 | Releases follow semantic versioning with upgrade notes, and upgrading from the previous minor version is supported (the policy: [upgrade guide](../operations/upgrade.md); the path is tested on every pull request) | S | R3 | NFR-MAINT-05 |
+| OPS-13 | Releases follow semantic versioning with upgrade notes, and upgrading from the previous minor version is supported (the policy: [upgrade guide](../operations/upgrade.md); the path is tested on every pull request). In force from v1.0 with [what 1.x keeps stable](../reference/stability.md); the step from v0.7 to v1.0 does not roll and has [its checklist](../operations/upgrade.md#the-upgrade-to-v100-step-by-step) | S | R3 | NFR-MAINT-05 |
 | OPS-14 | Several instances scale horizontally with consistent authentication, limits, usage and revocation | M | R4; tested (sprint 8.1) | NFR-PERF-04 |
 
 ### 5.15 Privacy

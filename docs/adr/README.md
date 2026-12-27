@@ -117,6 +117,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0109](0109-load-targets-and-what-was-changed-for-them.md) | Load targets, how they are judged, and what was changed for them | accepted |
 | [0110](0110-a-turn-for-the-calls-that-read-what-is-not-cached.md) | A turn for the calls that read what is not cached: places, the bounded wait and the refusal at once | accepted |
 | [0111](0111-a-provider-credential-belongs-to-an-address.md) | A provider credential belongs to the address it was entered for: the comparison before sending, and the address written by the database | accepted |
+| [0112](0112-what-1-0-keeps-stable.md) | What 1.0 keeps stable, how something is removed, and how long a version is supported | accepted |
 
 ## Questions from SOW 0.1 and where they were decided
 
@@ -139,5 +140,5 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | 17, 18. Events for external systems | 0014, 0070, 0071, 0072, 0094 |
 | 19. Kubernetes topologies and silos | 0016, 0084, 0085, 0095, 0079 (replicas behind a load balancer), 0081, 0082, 0083 (separate roles, the rolling upgrade, the Helm chart) |
 | 20. Service-level objectives | Targets in requirement GW-17; 0109, 0110 and the [performance guide](../operations/performance.md) |
-| 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, 0097, data model; the restore is drilled ([record](../operations/restore-drill-2026-12c.md)) |
+| 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, 0097, data model; the restore is drilled ([record](../operations/restore-drill-2026-12d.md)) |
 | 22. Trust boundaries and threats | [Security model](../architecture/security-model.md), [review record](../architecture/threat-model-review-2026-11.md), 0074 |

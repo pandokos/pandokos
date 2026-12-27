@@ -2,17 +2,22 @@
 
 How a Pandokos installation moves to a newer version, what is promised, and what is checked before every
 release (OPS-13). Decisions: [ADR 0075](../adr/0075-upgrade-policy-and-the-tested-upgrade.md), with
-[ADR 0026](../adr/0026-schema-migrations.md), and [ADR 0082](../adr/0082-rolling-minor-upgrades-the-mechanism.md) for the rolling upgrade.
+[ADR 0026](../adr/0026-schema-migrations.md), [ADR 0082](../adr/0082-rolling-minor-upgrades-the-mechanism.md) for the rolling upgrade, and
+[ADR 0112](../adr/0112-what-1-0-keeps-stable.md) for what 1.x keeps stable.
+
+**You run v0.7 and want v1.0.0?** Start from [the checklist](#the-upgrade-to-v100-step-by-step).
 
 ## 1. Versions
 
-Pandokos follows semantic versioning. Before 1.0 a minor version may break compatibility, and only the latest
-minor is supported ([SECURITY.md](../../SECURITY.md)). Every release page has "Breaking changes", each with what
-to do, and "Upgrade notes": read the page of the version you go to before you start.
+Pandokos follows semantic versioning. Within 1.x a minor version removes and renames nothing of what
+[the page on stability](../reference/stability.md) lists. The same page says how something is removed, and for how long a version gets
+corrections. Every release page has "Breaking changes", each with what to do, and "Upgrade notes": read the page of the version you
+go to before you start.
 
 ## 2. The supported upgrade
 
-The supported upgrade is from **any patch of the previous minor** to the new minor: v0.2.x to v0.3.y. It is
+The supported upgrade is from **any patch of the previous minor** to the new minor: v0.2.x to v0.3.y, v0.7.x to v1.0.0, and
+v1.0.x to v1.1.y. From v1.0.0 on, the upgrade to the next minor rolls ([stability](../reference/stability.md#upgrades)). It is
 tested on every pull request, from the newest patch of the previous minor, whose version, commit and image are
 pinned in `test/upgrade/PREVIOUS`: a binary built from that commit is upgraded under traffic, and the released
 image runs once through the same path.
@@ -30,13 +35,15 @@ together, so it is not supported.
 A patch release (v0.3.0 to v0.3.1) contains no migration, removes or renames no configuration key, changes no
 default in a way that changes behaviour, and has no breaking change. It is installed by replacing the binary
 and undone by putting the previous patch back. Every patch of a minor therefore has the same schema, which is
-what makes "any patch" in section 2 true.
+what makes "any patch" in section 2 true. The one exception to "no breaking change" is the correction of a weakness that has no
+other way ([stability](../reference/stability.md#how-something-is-removed)): the page of the patch says it first.
 
 ## 4. The procedure of a minor upgrade
 
-A minor upgrade is **stop, migrate, start** unless the release says it rolls (the rolling procedure follows this one;
+Up to v1.0.0 a minor upgrade is **stop, migrate, start** unless the release says it rolls. From v1.0.0 on it rolls unless the
+release says that it does not (the rolling procedure follows this one;
 the upgrades from v0.3 to v0.4 and from v0.7 to v1.0.0 are stop, migrate, start; instances of one minor may run
-together, section 5): there is no window in which two minors run together, and
+together, section 5). In this procedure there is no window in which two minors run together, and
 the installation does not serve between the stop and the start. On the machine of the test (one instance, a local database, small
 data) the interval from the signal to the old instance to the readiness of the new one, with the migration of
 v0.2.0 to v0.3.0 in between, was **1.0 s** (stop 0.6 s, `migrate` 0.1 s, start 0.4 s): labelled indicative, it
@@ -44,7 +51,8 @@ grows with the number of migrations and with the size of what they rewrite.
 
 1. **Read** the release page: breaking changes, upgrade notes.
 2. **Back up** the database, the key file of every `active` or `retiring` version (or, with a key service, its
-   snapshot) and the configuration, and keep the heads of the audit chains with their `seq`
+   snapshot) and the configuration, and keep the heads of the audit chains (the platform's, each organization's, each
+   tenant's) with their `seq`
    ([backup and restore guide](backup-and-restore.md)). The backup is also how you go back (section 6).
 3. **Check the configuration with the new binary**: `pandokos config check` run with the **new** binary against
    the **current** configuration must exit 0. A removed or renamed key is named here, before anything stops.
@@ -62,13 +70,30 @@ grows with the number of migrations and with the size of what they rewrite.
    ```
 
 6. **Start** the new version with the same configuration.
-7. **Check:** `pandokos migrate status` exits 0; `/readyz` answers 200 on both listeners; `vault ready` in the log
+7. **Check:** `pandokos migrate status`, run with the owner's user as in step 5, exits 0; `/readyz` answers 200 on both listeners; `vault ready` in the log
    names the same `kek_version` with `kek_activation: unchanged` (an upgrade re-wraps no data key); a call with a
-   tenant's key reaches the provider; both audit chains verify, and the export up to a kept `seq` verifies
+   tenant's key reaches the provider; the audit chains verify, and the export up to a kept `seq` verifies
    against the head you kept.
 
-A Compose installation does the same with `docker compose stop`, a one-off `migrate` container and
-`docker compose up -d` ([container guide](container.md)).
+With the [Compose reference](compose.md), in its directory, the steps are these. Take the audit heads before the stop:
+they are read from the running installation.
+
+```sh
+NEW=ghcr.io/pandokos/pandokos@sha256:<digest>
+PANDOKOS_IMAGE=$NEW docker compose run --rm --no-deps pandokos config check               # step 3
+docker compose exec -T postgres pg_dump -U postgres -d pandokos -Fc > pandokos.dump       # step 2, with a copy of secrets/
+docker compose stop pandokos                                                              # step 4
+export PANDOKOS_IMAGE=$NEW
+docker compose run --rm migrate                                                           # step 5
+docker compose up -d --wait                                                               # step 6
+docker compose run --rm migrate migrate status                                            # step 7
+echo "PANDOKOS_IMAGE=$NEW" >> .env                                                        # at the end; keep one such line
+```
+
+Compose reads `.env` in this directory, so a later `docker compose up` from another shell keeps the new image. Without that line it
+starts the image that the files name: with the files of v0.7 that is v0.7, which does not run on the new schema.
+
+`upgrade status` and `upgrade complete` run in the container that serves: `docker compose exec pandokos /pandokos upgrade status`.
 
 ### The rolling procedure
 
@@ -90,30 +115,104 @@ that stops sending to an instance whose `/readyz` fails ([load balancer guide](l
 The counter layout is shared by the two versions during the roll-out (a minor that changes it says so, section 5), so
 limits hold across it; a test holds that a quota admits exactly its value while the processes are replaced.
 
+### The upgrade to v1.0.0, step by step
+
+From any patch of **v0.7**. The upgrade does **not roll**: you stop every instance, migrate and start. Do the phases in this order. A line that
+does not concern your installation is done when you have checked that it does not. "Operator" is who runs the installation,
+"organization" and "tenant" are their administrators, "developer" is who writes the programs that call Pandokos.
+
+#### A. Decide, any day before
+
+| | What to do | Who | Detail |
+|---|---|---|---|
+| A1 | **Decide how long usage and audit rows are kept.** v1.0.0 deletes rows older than 24 months, for good, unless you say otherwise. To keep everything, write `retention.usage_months: 0` and `retention.audit_months: 0` in the configuration before the first start of v1.0.0 (v0.7 takes them already). With the chart they go under `config.retention` | operator, with who answers for the data | [release page](../releases/v1.0.0.md#usage-and-audit-rows-are-kept-for-24-months-by-default), [how to write it](#the-upgrade-to-v100) |
+| A2 | Read what was assessed before this release, what was not, and the limits that are known. Decide if you accept them | who answers for the risk | [release page](../releases/v1.0.0.md#the-security-assessment-and-its-limits) |
+| A3 | Plan a window without service, and tell the people and the programs that call Pandokos. The way back is a restore of the backup | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [section 6](#6-going-back) |
+
+#### B. Change on v0.7, while it serves
+
+On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod of the administration role: the
+[Kubernetes guide](kubernetes.md#9-upgrading) has them.
+
+| | What to do | Who | Detail |
+|---|---|---|---|
+| B1 | Run `pandokos upgrade status`. It must say `completed upgrade: schema version 44`, and 0 for everything that is left to convert. If it does not, resolve what it lists, run `pandokos upgrade complete` and look again | operator | [Before v1.0.0](#before-v100) |
+| B2 | Remove the `tenant:` targets of `auth.oidc.group_mappings`: the group rules of an organization's own sign-in provider take their place. Replace the pin of a cell to a tenant by `tenancy.pinned_organization` | operator, organization | [release page](../releases/v1.0.0.md#configuration), [sign-in guide](sign-in.md#9b-the-provider-of-an-organization) |
+| B3 | Behind a proxy, set `listeners.admin.trusted_proxies` on every process with the administration role | operator | [Before v1.0.0](#before-v100) |
+| B4 | Read the endpoints of every provider (`pandokos provider list`, `pandokos endpoint list PROVIDER`) and correct a wrong one. At the migration, each provider credential is tied to the address that its provider has at that moment. A provider that has credentials needs an endpoint | operator | [release page](../releases/v1.0.0.md#changing-the-address-of-a-provider), [catalogue guide](catalogue.md#2a-changing-the-address-of-a-provider) |
+| B5 | Look for link-local addresses, and names that resolve to them, in everything that is configured. v1.0.0 never connects to them. Give the service a routable or a loopback address | operator, organization, tenant | [release page, with the commands](../releases/v1.0.0.md#outbound-connections) |
+| B6 | Finish every move of an organization: import the bundles that v0.7 exported, and release them | operator | [release page](../releases/v1.0.0.md#tenant-export-moves-and-backups), [move guide](organization-move.md) |
+
+#### C. Change what calls Pandokos
+
+| | What to do | Who | Detail |
+|---|---|---|---|
+| C1 | In programs, and in the settings of their SDKs, find the members that let another model answer, such as `fallbacks` and `models`. Remove them | developer | [release page](../releases/v1.0.0.md#model-calls), [gateway guide](gateway.md#3-what-pandokos-changes-in-a-request) |
+| C2 | For accounts with a pseudonymization policy: write the JSON of tools with an encoder that leaves `<` and `>` as they are, put markers in texts only, send as strings the numbers that look like a personal value, and declare phones without words in them | developer | [release page](../releases/v1.0.0.md#protected-calls), [protected calls](protected-calls.md#8-protecting-only-what-you-mark) |
+| C3 | Clients of the administration API: stop using the operations, members and codes that are removed | developer | [release page](../releases/v1.0.0.md#administration-api) |
+| C4 | Scripts of the command line: replace the commands and flags that are removed. Give `--server` the final address, because redirects are not followed. Give `organization-move release` the digest of the receipt with `--receipt-sha256`. Take a text of several lines from `-o json`. A script that installs Pandokos sets the endpoint of a provider before the credentials | operator, developer | [release page](../releases/v1.0.0.md#command-line) |
+| C5 | Programs that call with a token: a tenant's program needs an issuer of its organization and a mapping in its tenant. An issuer of the platform serves the platform's accounts only | operator, organization | [release page](../releases/v1.0.0.md#authentication), [tokens guide](tokens.md) |
+| C6 | Declarative documents: remove the members that are refused. Look for `roles: []`, which takes every role away from an account of a tenant, and `capabilities: []`, which clears those of a model | operator, organization, tenant | [release page](../releases/v1.0.0.md#declarative-documents), [declarative guide](declarative.md#3-apply-and-its-rules) |
+| C7 | Dashboards and alerts: remove `pandokos.identity.legacy` and `pandokos.authn.legacy_tokens`. An alert on the rate of `pandokos.events.relay.passes` needs a new value | operator | [release page](../releases/v1.0.0.md#metrics) |
+| C8 | Programs that read a tenant export: do not expect the file `platform_issuers.ndjson` | developer | [release page](../releases/v1.0.0.md#tenant-export-moves-and-backups) |
+| C9 | Programs that start a person's consent: start a new one when none comes back in ten minutes. `expired` is not an `error` of the return | developer | [connections guide](connections.md#the-return) |
+| C10 | Programs whose own timeout is shorter than the answer of the provider: raise it, set an output limit, or stream. A call that its caller leaves is counted. Set `max_output_tokens` on every model | developer, operator | [limits guide](limits.md#7-how-a-request-ends) |
+
+#### D. Prepare v1.0.0, without applying it
+
+| | What to do | Who | Detail |
+|---|---|---|---|
+| D1 | Get the image by digest and verify it. In a script of your own, `gh attestation verify` needs `--cert-identity` | operator | [container guide](container.md#verifying-a-release) |
+| D2 | Run `pandokos config check` of v1.0.0 against the current configuration. It must exit 0. Read its warnings too. On Kubernetes, run it in a copy of a pod of each role | operator | [configuration](configuration.md#checking-a-configuration), [Kubernetes guide](kubernetes.md#checking-with-a-new-version) |
+| D3 | With the chart, render v1.0.0 with your values (`helm template`). An egress rule needs `to`, with at least one peer. The rule for the internet leaves out `100.64.0.0/10`. Secrets that you mount need `defaultMode: 0440`. With the administration Ingress, set `config.listeners.admin.trusted_proxies` | operator | [release page](../releases/v1.0.0.md#helm-chart), [Kubernetes guide](kubernetes.md#8-network-policies), [secret files](configuration.md#secret-files) |
+| D4 | Compare the pools with `max_connections` of PostgreSQL and with the pooler. The ledger can use up to four connections of the gateway pool, and never more than half: look at a `database.gateway.max_connections` below 8 | operator | [database guide](database.md#how-large-the-pooler-must-be) |
+| D5 | If the administration listener serves TLS itself and the same host name also serves plain HTTP, set `listeners.admin.tls.hsts_max_age: 0s` | operator | [sign-in guide](sign-in.md#8-authpublic_origin-reverse-proxies-and-hsts) |
+| D6 | Look at what stands beside Pandokos. The proxy of `upstream.proxy.url` must refuse internal destinations. The access log of your load balancer must not hold the query of a request; the HAProxy references leave it out, so a program that reads their lines needs a change | operator | [gateway guide](gateway.md#7-tls-and-proxy), [load balancer guide](load-balancer.md#1-the-ten-requirements) |
+
+#### E. The window
+
+| | What to do | Who | Detail |
+|---|---|---|---|
+| E1 | Back up the database, the keys and the configuration, and keep the heads of the audit chains (platform, organizations, tenants) with their `seq`. What is written after the backup is lost if you go back: with a longer window, take the backup of the database after E2 | operator | [backup guide](backup-and-restore.md#1-what-to-back-up) |
+| E2 | Stop **every** instance of v0.7. On Kubernetes, scale the Deployments to zero | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [Kubernetes guide](kubernetes.md#9-upgrading) |
+| E3 | Run `pandokos migrate` of v1.0.0. It must end with `schema is at version 55`. With the chart, the upgrade does it when `migration.rollingOnly` is `false` | operator | [what it changes](../releases/v1.0.0.md#database), [Kubernetes guide](kubernetes.md#9-upgrading) |
+| E4 | If `migrate` refuses with a list, nothing was changed: start v0.7 again, resolve each item, run `pandokos upgrade complete` of v0.7, and repeat from E1. For any other error, read "What can go wrong" | operator | [each item](#before-v100), [what can go wrong](#the-upgrade-to-v100), [on Kubernetes](kubernetes.md#9-upgrading) |
+| E5 | Start v1.0.0 with the configuration of D2. With the chart, the upgrade has done it, but for a gateway with the autoscaler: scale it up from zero yourself | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [Kubernetes guide](kubernetes.md#9-upgrading) |
+| E6 | Run `pandokos upgrade complete`. It records that the upgrade is finished; there is nothing left to convert | operator | [the upgrade to v1.0.0](#the-upgrade-to-v100) |
+| E7 | Do the checks of step 7 of the procedure: `migrate status`, `/readyz`, `vault ready`, a call with a tenant's key, the audit chains. `migrate status` needs the owner's user, as `migrate` does; with the chart only the migration job has it, and `upgrade status` says the schema version | operator | [section 4](#4-the-procedure-of-a-minor-upgrade) |
+
+#### F. After
+
+| | What to do | Who | Detail |
+|---|---|---|---|
+| F1 | Going back stays possible for as long as you have the backup of E1, its keys and the v0.7 image. It is a restore, and it loses everything that was written since. Decide from which hour you correct v1.0.0 instead | operator | [section 6](#6-going-back) |
+| F2 | On the first day, watch the metrics `pandokos.upgrade.pending` (0 after E6), `pandokos.egress.blocked` with the reason `forbidden_address`, `pandokos.gateway.first_reads.refused` and `pandokos.pseudonymization.gateway.refusals` | operator | [metrics](../reference/metrics.md) |
+| F3 | On the first day, look in the log for `retention default in force` (A1 was not decided), `invalid_reason: other_model` (C1), `credential_reason: other_address` (B4), `ledger: tenant_share` and `ledger records held` | operator | [logs](../reference/logs.md), [gateway guide](gateway.md#5-limits) |
+| F4 | Before the first `apply` of each declarative document, run it with `--dry-run` and read what it would change | operator, organization, tenant | [declarative guide](declarative.md#3-apply-and-its-rules) |
+| F5 | From now on, plan a change of a provider's address with its tenants. After it, a tenant's calls to that provider are refused until the tenant replaces its credential | operator | [catalogue guide](catalogue.md#2a-changing-the-address-of-a-provider) |
+| F6 | Add to your restore procedure the script `advance-event-sequences.sql`, before the first start. Use the scripts of `deploy/postgres` of the version that you run | operator | [backup guide](backup-and-restore.md#step-5-f) |
+| F7 | New, if you want it: the role `platform-metrics` for the key of a scraper, and `security.strict_secret_files`, which the chart already turns on | operator | [telemetry guide](telemetry.md#10-the-scrape-endpoint), [secret files](configuration.md#secret-files) |
+
 ### Before v1.0.0
 
-v1.0.0 upgrades from **v0.7** only, and only when `pandokos upgrade complete` of v0.7 is recorded. The upgrade does
-**not roll**: it removes what v0.5 deprecated ([the list](#removed-in-v100),
-[ADR 0108](../adr/0108-the-removal-of-what-v0-5-deprecated.md)). Do these things **while v0.7 still runs**.
+This is the detail of phase B of [the checklist](#the-upgrade-to-v100-step-by-step): what must be true **while v0.7 still runs**.
+v1.0.0 upgrades from v0.7 only, and only when `pandokos upgrade complete` of v0.7 is recorded. It removes what v0.5 deprecated
+([the list](#removed-in-v100), [ADR 0108](../adr/0108-the-removal-of-what-v0-5-deprecated.md)).
 
-1. **Check the state.** `pandokos upgrade status` of v0.7 must print `completed upgrade: schema version 44` and 0 on the
-   lines `tenants without an organization`, `mirrored issuers`, `legacy platform issuers`, `identities in several
-   tenants`, `federated members` and `users to split`. Resolve what is not 0 with the table below. A local user still to
-   split is converted by v0.7, or by `migrate` itself; a split makes one account for each organization, so tell the
-   person. `migrate` also converts what v0.7 could convert and has not yet, such as a platform issuer that lists the
-   tenants of one organization and has no platform mapping, and writes the same audit events.
-2. **Change the configuration.** Remove the `tenant:` targets of `auth.oidc.group_mappings`, and replace the pin of a
-   cell to a tenant by `tenancy.pinned_organization` (v0.7 takes it already). v1.0.0 does not start with either of the
-   old settings.
-3. **Change what calls the API.** Remove the removed members from declarative documents, and the removed operations,
-   commands and flags from scripts: the [release page](../releases/v1.0.0-draft.md) lists each with what to use.
-4. **Behind a proxy, set `listeners.admin.trusted_proxies`** to the addresses of every proxy between the browsers and
-   the administration listener, on every process with the administration role (v0.7 takes it already). v1.0.0 counts the sign-ins through an identity
-   provider that are under way by source address, and one address has at most 500. Without the setting everybody has the
-   proxy's address, so 500 sign-ins that were started and not finished within ten minutes stop the sign-in through a provider for all.
-   The proxy must send `X-Forwarded-For` ([sign-in guide](sign-in.md#6-throttling-and-locks)).
+**The state.** `pandokos upgrade status` of v0.7 must print `completed upgrade: schema version 44` and 0 on the
+lines `tenants without an organization`, `mirrored issuers`, `legacy platform issuers`, `identities in several
+tenants`, `federated members` and `users to split`. Resolve what is not 0 with the table below. A local user still to
+split is converted by v0.7, or by `migrate` itself; a split makes one account for each organization, so tell the
+person. `migrate` also converts what v0.7 could convert and has not yet, such as a platform issuer that lists the
+tenants of one organization and has no platform mapping, and writes the same audit events.
 
-`pandokos migrate` of v1.0.0 checks the database before it changes anything. When something is left, it **refuses and
+**The proxies of the administration listener.** `listeners.admin.trusted_proxies` holds the addresses of every proxy between the browsers and
+the administration listener (v0.7 takes it already). v1.0.0 counts the sign-ins through an identity
+provider that are under way by source address, and one address has at most 500. Without the setting everybody has the
+proxy's address, so 500 sign-ins that were started and not finished within ten minutes stop the sign-in through a provider for all.
+The proxy must send `X-Forwarded-For` ([sign-in guide](sign-in.md#6-throttling-and-locks)).
+
+**The refusal.** `pandokos migrate` of v1.0.0 checks the database before it changes anything. When something is left, it **refuses and
 changes nothing**: the schema stays at 44 and v0.7 runs on it as before. The message is
 
 ```
@@ -150,35 +249,31 @@ upgraded.
 
 ### The upgrade to v1.0.0
 
-1. **Decide how long usage and audit rows are kept.** Rows older than 24 months are now removed by default, for good. Nothing is removed
-   at the upgrade: the first public release is of 17 November 2026, so the first rows that can go are those of November
-   2026, on 1 December 2028 (UTC). To keep everything, as before, set both keys before the first start of v1.0.0:
+The detail of phases A and E of [the checklist](#the-upgrade-to-v100-step-by-step).
 
-   ```yaml
-   retention:
-     usage_months: 0
-     audit_months: 0
-   ```
+**The rows that are kept.** Nothing is removed at the upgrade: the first public release is of 17 November 2026, so the first rows
+that can go are those of November 2026, on 1 December 2028 (UTC). To keep everything, set both keys before the first start of v1.0.0:
 
-   or `PANDOKOS_RETENTION_USAGE_MONTHS=0` and `PANDOKOS_RETENTION_AUDIT_MONTHS=0`. An installation that sets them already
-   changes nothing. Check the clock of the database: it decides what is old
-   ([audit guide](audit.md#6-retention-of-the-logs)).
-2. **Look for link-local addresses** in what is configured: they are never dialled. The
-   [release page](../releases/v1.0.0-draft.md#outbound-connections) lists the addresses and the commands.
-3. Do [the steps above](#before-v100) on v0.7, then steps 1 to 4 of the procedure above: read the release page, back up,
-   check the configuration with the new binary and stop every instance of v0.7.
-4. `pandokos migrate` with the v1.0.0 binary. It either refuses with the list above, or applies `0045` to
-   `0055` and says `schema is at version 55`. From here on each provider credential belongs to the address its provider
-   has at this moment: check the endpoints first (`pandokos provider list`, `pandokos endpoint list PROVIDER`), and correct
-   one that is wrong on v0.7, before you stop it.
-5. Start v1.0.0, then check as in step 7 of the procedure.
-6. **Run `pandokos upgrade complete`.** It records the completion; nothing is left to convert. The gauge
-   `pandokos_upgrade_pending` (M78) is 1 until then. `pandokos upgrade status` prints the schema version, the completed
-   upgrade, the data keys still in the installation form and the custom roles that have the name of a built-in role.
+```yaml
+retention:
+  usage_months: 0
+  audit_months: 0
+```
 
-Scripts that move organizations: `organization-move release` now needs `--receipt-sha256`, the digest that `import` prints
-([move guide](organization-move.md#4-the-five-commands)). Both cells are at one version during a move, so finish a move that has
-begun before upgrading, or start it again after.
+or `PANDOKOS_RETENTION_USAGE_MONTHS=0` and `PANDOKOS_RETENTION_AUDIT_MONTHS=0`. An installation that sets them already
+changes nothing. Check the clock of the database: it decides what is old
+([audit guide](audit.md#6-retention-of-the-logs)).
+
+**The migration.** `pandokos migrate` of v1.0.0 either refuses with [the list above](#before-v100), or applies `0045` to
+`0055` and says `schema is at version 55`. From here on each provider credential belongs to the address that its provider
+has at this moment.
+
+**The completion.** `pandokos upgrade complete` records that the upgrade is finished; nothing is left to convert. The gauge
+`pandokos_upgrade_pending` (M78) is 1 until then. `pandokos upgrade status` prints the schema version, the completed
+upgrade, the data keys still in the installation form and the custom roles that have the name of a built-in role.
+
+**Moves.** Both cells are at one version during a move, so finish a move that has begun before upgrading, or start it again after
+([move guide](organization-move.md#4-the-five-commands)).
 
 What can go wrong:
 
@@ -211,7 +306,7 @@ With them go:
 - the API operations `convertPlatformIssuer`, `listLegacyIdentities`, `listTenantPlatformIssuers`,
   `listPlatformIssuerTenants` and `deletePlatformIssuerTenant`, the members `role`, `tenant_claim`, `legacy` and
   `tenant_count`, the problem codes `issuer_legacy` and `issuer_not_convertible`, the matching CLI commands and flags,
-  and the metrics M80 and M81 ([release page](../releases/v1.0.0-draft.md));
+  and the metrics M80 and M81 ([release page](../releases/v1.0.0.md));
 - the tables `trusted_issuer`, `subject_mapping`, `platform_issuer_tenant`, `platform_limit_rule` and
   `governance_state`, the columns `platform_issuer.tenant_claim` and `platform_key.role`, the marks of the mirrors of
   v0.4, the functions of the conversion and the owner's policies that served them ([database guide](database.md));
@@ -409,11 +504,12 @@ the upgrade fails at the hook; pass `--set migration.enabled=false` for that upg
 
 ## 7. Formats that leave the installation
 
-These are versioned by themselves and grow by addition within their version: the declarative document
+What 1.x keeps of them is on [the page on stability](../reference/stability.md#files). They are versioned by themselves and grow by
+addition within their version: the declarative document
 (`pandokos: v1`), the tenant export (`v1`), the events (`.v1` types), the audit encoding (`pandokos-audit-v1`)
 and the administration API (`/v1`). A document written by the previous minor is accepted by the new one.
 
-v1.0.0 is the exception: it removes what v0.5 deprecated from the declarative document, the tenant export and the API
+v1.0.0 itself removes what v0.5 deprecated from the declarative document, the tenant export and the API
 ([Removed in v1.0.0](#removed-in-v100)). A document of v0.7 that holds nothing of it is accepted.
 
 ## 8. PostgreSQL
@@ -422,7 +518,7 @@ The minimum is PostgreSQL 16, and every major from 16 to the latest stable, 19, 
 ([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)): CI runs the whole suite on 16 and on 19 on
 every change, and on 17 and 18 every night and in each pull request that updates them. A move to a later major is the database's own procedure; the audit
 chains stay verifiable across it (the drill restores a dump of 16 into the latest major and verifies both; the
-[drill record](restore-drill-2026-12c.md) names the majors it ran on). The Compose reference deployment runs
+[drill record](restore-drill-2026-12d.md) names the majors it ran on). The Compose reference deployment runs
 PostgreSQL 19 from v0.4.0 (18 in v0.3, 16 before). **An installation made with an earlier reference must move its
 database before `docker compose up` with the new files**: from 18, the
 [procedure of the Compose guide](compose.md#moving-an-installation-from-postgresql-18-to-19); from 16, the

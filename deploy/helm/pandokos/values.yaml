@@ -198,8 +198,67 @@ kek:
       key: ca.crt
   # For one role (gateway, admin or worker): the same fields as above, replacing the common ones for that role, field
   # by field, so that each role holds its own token. As a move to the key service needs, a common secret of another kind
-  # stays mounted: clear it when the move is over.
+  # stays mounted: clear it when the move is over. A field that is left out is the common one above; the block below
+  # names every field with the default of the common one.
   perRole: {}
+  # perRole:
+  #   gateway:
+  #     local:
+  #       secret: ""
+  #       key: kek
+  #       unwrapKeys: []
+  #     transit:
+  #       token:
+  #         secret: ""
+  #         key: token
+  #       approle:
+  #         roleId:
+  #           secret: ""
+  #           key: role-id
+  #         secretId:
+  #           secret: ""
+  #           key: secret-id
+  #       ca:
+  #         secret: ""
+  #         key: ca.crt
+  #   admin:
+  #     local:
+  #       secret: ""
+  #       key: kek
+  #       unwrapKeys: []
+  #     transit:
+  #       token:
+  #         secret: ""
+  #         key: token
+  #       approle:
+  #         roleId:
+  #           secret: ""
+  #           key: role-id
+  #         secretId:
+  #           secret: ""
+  #           key: secret-id
+  #       ca:
+  #         secret: ""
+  #         key: ca.crt
+  #   worker:
+  #     local:
+  #       secret: ""
+  #       key: kek
+  #       unwrapKeys: []
+  #     transit:
+  #       token:
+  #         secret: ""
+  #         key: token
+  #       approle:
+  #         roleId:
+  #           secret: ""
+  #           key: role-id
+  #         secretId:
+  #           secret: ""
+  #           key: secret-id
+  #       ca:
+  #         secret: ""
+  #         key: ca.crt
 
 # The counter store (Valkey). Required for a gateway without the worker role.
 counterStore:

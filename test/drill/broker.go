@@ -4,26 +4,20 @@ package drill
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/test/fakeidp"
+	"github.com/pandokos/pandokos/test/brokerstub"
 	"github.com/pandokos/pandokos/test/instance"
-	"github.com/pandokos/pandokos/test/testcert"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -39,82 +33,21 @@ const (
 	connMachine = "machine"
 	connPerson  = "person"
 
-	drillOrigin = "https://broker.example.test"
-	drillApp    = "drill-app"
+	drillApp = "drill-app"
 )
 
 var drillConnections = []string{connStatic, connMachine, connPerson}
 
-// brokerWorld is what the connections of a world call: an external API, the authorization server that issues the
-// tokens, and the proxy through which the public addresses of an application are reached.
-type brokerWorld struct {
-	idp     *fakeidp.Server
-	private string // the external API on loopback, for the connections marked private
-	public  string // the same API with TLS, for the application
-	proxy   string
-	caFile  string
-
-	mu   sync.Mutex
-	seen map[string]string // the Authorization header each call arrived with, by its path
-}
-
+// startBroker starts what the connections of the world call (test/brokerstub).
 func (w *World) startBroker() {
-	t := w.T
-	t.Helper()
-	b := &brokerWorld{idp: fakeidp.Start(t, fakeidp.Options{}), seen: map[string]string{}}
-	b.idp.RegisterRedirectURI(drillOrigin + "/-/oauth/callback")
-	b.idp.SignInAs("person")
-	w.reg(b.idp.ClientSecret())
-	proxy, _ := testutil.ConnectProxy(t)
-	b.proxy = proxy.String()
-
-	api := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		b.mu.Lock()
-		b.seen[r.URL.Path] = strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		b.mu.Unlock()
-		_, _ = io.WriteString(rw, "ok")
-	})
-	plain := httptest.NewServer(api)
-	t.Cleanup(plain.Close)
-	b.private = plain.URL
-
-	ca, err := testcert.NewCA(24 * time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, key, err := ca.Issue([]string{"localhost"}, []net.IP{net.ParseIP("127.0.0.1")}, time.Now().Add(-time.Minute), time.Now().Add(24*time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	pair, err := tls.X509KeyPair(cert, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	secure := httptest.NewUnstartedServer(api)
-	secure.TLS = &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}
-	secure.StartTLS()
-	t.Cleanup(secure.Close)
-	b.public = "https://localhost:" + portOf(secure.URL)
-
-	bundle, err := os.ReadFile(b.idp.CAFile())
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.caFile = filepath.Join(w.dir, "secrets", "upstream-ca.pem")
-	if err := os.WriteFile(b.caFile, append(bundle, ca.CertPEM()...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	w.broker = b
-}
-
-func (b *brokerWorld) env() []string {
-	return append(instance.BrokerEnv(), "PANDOKOS_CREDENTIAL_BROKER_OAUTH_PUBLIC_ORIGIN="+drillOrigin,
-		"PANDOKOS_UPSTREAM_PROXY_URL="+b.proxy, "PANDOKOS_UPSTREAM_TLS_CA_FILE="+b.caFile)
+	w.T.Helper()
+	w.broker = brokerstub.Start(w.T, filepath.Join(w.dir, "secrets"))
+	w.reg(w.broker.IdP.ClientSecret())
 }
 
 // registerTokens registers every token issued so far as a secret: none may be in a log, an output or a backup.
 func (w *World) registerTokens() {
-	issued, refresh := w.broker.idp.Issued(), w.broker.idp.IssuedRefresh()
+	issued, refresh := w.broker.IdP.Issued(), w.broker.IdP.IssuedRefresh()
 	for _, token := range issued[w.tokens[0]:] {
 		w.reg(token)
 	}
@@ -139,11 +72,11 @@ func (w *World) addConnections(name string) {
 	create := func(connection string, flags ...string) {
 		w.mustCLI(tn.AdminKeyFile, append(append([]string{"connection", "create", "--tenant", tn.ID, "--all-service-accounts"}, flags...), connection)...)
 	}
-	create(connStatic, "--base-url", b.private, "--private", "--scheme", "bearer")
+	create(connStatic, "--base-url", b.Private, "--private", "--scheme", "bearer")
 	w.setCredential(w.proc, name, connStatic, w.reg("synthetic-drill-connection-"+name+"-"+randomHex(t, 6)))
-	create(connMachine, "--base-url", b.private, "--private", "--scheme", "oauth2_client_credentials",
-		"--token-url", b.idp.LoopbackTokenURL(), "--client-id", b.idp.ClientID(), "--scope", "read")
-	w.setCredential(w.proc, name, connMachine, b.idp.ClientSecret())
+	create(connMachine, "--base-url", b.Private, "--private", "--scheme", "oauth2_client_credentials",
+		"--token-url", b.IdP.LoopbackTokenURL(), "--client-id", b.IdP.ClientID(), "--scope", "read")
+	w.setCredential(w.proc, name, connMachine, b.IdP.ClientSecret())
 	w.setApplication(w.proc, name)
 	create(connPerson, "--scheme", "oauth2_authorization_code", "--application", drillApp)
 	w.consent(w.proc, name)
@@ -183,12 +116,10 @@ func (w *World) setApplication(p *instance.Process, tenant string) {
 	w.T.Helper()
 	tn, b := w.Tenants[tenant], w.broker
 	file := filepath.Join(w.dir, "secrets", tenant+"-application")
-	if err := os.WriteFile(file, []byte(b.idp.ClientSecret()), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(b.IdP.ClientSecret()), 0o600); err != nil {
 		w.T.Fatal(err)
 	}
-	w.mustCLIOn(p, tn.OrgKeyFile, "organization", "oauth-application", "set", "--base-url", b.public, "--authorization-url", b.idp.AuthorizeURL(),
-		"--token-url", b.idp.TokenURL(), "--revocation-url", b.idp.RevocationURL(), "--client-id", b.idp.ClientID(), "--scope", "read",
-		"--client-secret-file", file, tn.Organization, drillApp)
+	w.mustCLIOn(p, tn.OrgKeyFile, b.ApplicationArgs(tn.Organization, drillApp, file)...)
 }
 
 // consent starts a consent as the tenant's administrator and plays the person at the provider and the return to
@@ -203,12 +134,8 @@ func (w *World) consent(p *instance.Process, tenant string) {
 	if err := json.Unmarshal([]byte(out), &s); err != nil || s.AuthorizationURL == "" {
 		w.T.Fatalf("connection consent of tenant %s returned no address: %v", tenant, err)
 	}
-	_, location := w.broker.idp.Authorize(s.AuthorizationURL)
-	back, err := url.Parse(location)
-	if err != nil || !strings.HasPrefix(location, drillOrigin+"/-/oauth/callback?") {
-		w.T.Fatalf("the provider did not send the person back to Pandokos")
-	}
-	if status, _, body := w.brokerGet(p, back.RequestURI(), ""); status != 200 || !strings.Contains(body, `"connected"`) {
+	back := w.broker.Consent(w.T, s.AuthorizationURL)
+	if status, _, body := w.brokerGet(p, back, ""); status != 200 || !strings.Contains(body, `"connected"`) {
 		w.T.Fatalf("the return of the consent of tenant %s: %d %s", tenant, status, w.redact(body))
 	}
 	w.registerTokens()
@@ -240,9 +167,7 @@ func (w *World) connectionCall(p *instance.Process, tenant, connection string) (
 	w.T.Helper()
 	path := fmt.Sprintf("/drill-call-%d", callSeq.Add(1))
 	status, code, _ = w.brokerGet(p, "/-/connections/"+connection+path, w.Tenants[tenant].ConnectionKey)
-	w.broker.mu.Lock()
-	defer w.broker.mu.Unlock()
-	if got, ok := w.broker.seen[path]; ok {
+	if got, ok := w.broker.Received(path); ok {
 		seen = Fingerprint(got)
 	}
 	return status, code, seen
@@ -289,7 +214,7 @@ func (w *World) awaitConnection(p *instance.Process, tenant, connection, what st
 
 // issuedNow is the fingerprint of the newest access token of the provider.
 func (w *World) issuedNow() string {
-	issued := w.broker.idp.Issued()
+	issued := w.broker.IdP.Issued()
 	return Fingerprint(issued[len(issued)-1])
 }
 
@@ -368,7 +293,7 @@ func assertBrokerRecovered(t *testing.T, r *Restored, name string) {
 	if seen := w.awaitConnection(proc, name, connStatic, "after its credential was written again", 200, ""); seen != Fingerprint(fresh) {
 		t.Errorf("tenant %s: the call through %s did not arrive with the credential written again", name, connStatic)
 	}
-	w.setCredential(proc, name, connMachine, w.broker.idp.ClientSecret())
+	w.setCredential(proc, name, connMachine, w.broker.IdP.ClientSecret())
 	if seen := w.awaitConnection(proc, name, connMachine, "after its client secret was written again", 200, ""); seen != w.issuedNow() {
 		t.Errorf("tenant %s: the call through %s did not arrive with a new token", name, connMachine)
 	}

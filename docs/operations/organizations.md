@@ -40,6 +40,7 @@ With its key an organization creates and administers its tenants:
 export PANDOKOS_CLI_KEY_FILE=./acme-org.key
 pandokos tenant create acme --organization acme-org --admin-key-out ./acme-admin.key
 pandokos tenant list --organization acme-org
+pandokos tenant update acme --organization acme-org --display-name "Acme"
 pandokos tenant suspend acme --organization acme-org --reason "contract paused"
 pandokos tenant delete acme --organization acme-org --reason "contract ended" --confirm-name acme
 ```

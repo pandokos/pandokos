@@ -67,7 +67,12 @@ caller cannot supply one, and it is never shown again.
 - **Change.** `update` changes the name, description, URL, types or `enabled`. Enabling a disabled destination
   clears its failure state; it resumes at its cursor. Disabling stops delivery; the log keeps growing and the
   destination catches up when it is enabled again, within the retention.
-- **Delete** removes the destination with its dead letters. The events stay in the log.
+- **List.** `pandokos event-destination list --tenant acme` shows the destinations of the tenant.
+- **Delete** removes the destination with its dead letters (`pandokos event-destination delete billing --tenant acme`).
+  The events stay in the log.
+- **Rewind.** `pandokos event-destination rewind billing --tenant acme --after 1000` delivers again every event after
+  a sequence number; `--since TIME` (RFC 3339) takes a time in its place. Events that retention removed are not
+  delivered again.
 - **Test.** `pandokos event-destination test billing --wait` asks the worker to send one signed event of type
   `io.pandokos.destination.test.v1`, to a disabled destination too. The administration only records the request
   (it answers `202`); the **worker** makes the request, within a relay interval, and the outcome appears as
