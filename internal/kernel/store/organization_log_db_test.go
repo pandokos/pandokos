@@ -416,6 +416,37 @@ func TestOrganizationRetention(t *testing.T) {
 	wantDBError(t, "the platform scope", err, stateInsufficientPrivilege, "")
 }
 
+// TestOrganizationRetentionStopsAtTheFirstRowToKeep: retention removes the rows before the first one that is not old. An
+// old row after it stays with every row before it, and goes when they are old too.
+func TestOrganizationRetentionStopsAtTheFirstRowToKeep(t *testing.T) {
+	t.Parallel()
+	e := newOrgEnv(t)
+	super := e.d.Super(t)
+	org := dbtest.NewOrganization(t, e.d)
+	now := time.Now().UTC()
+	for _, back := range []int{40, 30, 5, 36, 0} { // months; the fourth row has the time of a clock that was years behind
+		e.d.SealedOrganizationRow(t, org, time.Date(now.Year(), now.Month()-time.Month(back), 1, 0, 0, 0, 0, time.UTC), "a.row")
+	}
+	for _, step := range []struct {
+		months  int32
+		removed int64
+		first   int64
+	}{{24, 2, 3}, {24, 0, 3}, {2, 2, 5}} {
+		var n int64
+		err := e.inOrg(e.worker, org, func(c context.Context, _ store.Tx, q *queries.Queries) (err error) {
+			n, err = q.OrganizationRetention(c, step.months)
+			return err
+		})
+		if err != nil || n != step.removed {
+			t.Fatalf("retention of %d months: %d rows, %v, want %d", step.months, n, err, step.removed)
+		}
+		rows, head := orgChain(t, super, org)
+		if res := verifyChain(rows, head); rows[0].Seq != step.first || head.AnchorSeq != step.first || len(res.Breaks) != 0 {
+			t.Errorf("after %d months: the first row is %d, the anchor %d, want %d; %+v", step.months, rows[0].Seq, head.AnchorSeq, step.first, res)
+		}
+	}
+}
+
 // TestOrganizationLogPlatformWrites is T-1418: the platform scope inserts into an organization's log (what it does
 // to an organization is in both logs) and selects no row of it; an organization reads its own log and no other.
 func TestOrganizationLogPlatformWrites(t *testing.T) {

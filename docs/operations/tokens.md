@@ -90,9 +90,10 @@ token and a key of one account do the same things.
 
 Creating a mapping is a grant: the principal that creates it must hold every permission of the service
 account the subject will act as, else `403 escalation_refused` ([roles guide](roles.md#4-the-rule-against-escalation)).
-Changing what a registration trusts (issuer, audience, key set, algorithms, subject or required claims)
-or enabling it again is a grant to every account mapped under it, guarded the same way; renaming,
-describing and disabling it are not. There are no scopes per mapping; to give a token less than an account's administrator role, map it to a
+Changing what a registration trusts (issuer, audience, key set, algorithms, subject or required claims) or enabling
+it again needs the registration's write permission alone, although it bears on every account mapped under it; the
+change of an organization's issuer is recorded in the organization's audit log, not in a tenant's. There are no
+scopes per mapping; to give a token less than an account's administrator role, map it to a
 dedicated service account that holds a custom role with only what the workload needs.
 
 An organization registers an issuer once, for all its tenants, and tenants only map. A mapping whose issuer is the
@@ -305,7 +306,8 @@ no address literals, no wildcards, at most 32). The private transport is used fo
 document, key set) whose host is listed, so list the host of both. The transport stays `https`-only and addresses that are forbidden stay unreachable. Because the
 list widens what tenant administrators can make the gateway fetch, `serve` warns at start naming the
 hosts. Public issuers use the proxy of `upstream.proxy.url` when it is set; listed private hosts
-always connect directly.
+always connect directly. **With a proxy, the proxy must refuse internal destinations:** Pandokos cannot see the
+address it connects to ([gateway guide](gateway.md#7-tls-and-proxy)).
 
 ## 7. When the identity provider is down
 
@@ -377,7 +379,8 @@ is not built.
   names a tenant, in the **organization's** log when the issuer is an organization's and the identity is no tenant's (an
   unmapped subject, an account of the organization, an account refused on the inference listener), and in the
   **platform's** log for a platform issuer on the administration listener. It is bounded: at most one row per
-  registration, reason and subject in ten minutes, 60 a minute per instance. Failures at checks 1 to 3
+  registration, reason and subject in ten minutes, 60 a minute per instance, in which the organization of the issuer has a
+  share ([gateway guide](gateway.md#8-authentication-failures)). Failures at checks 1 to 3
   name no registration and are logged only. A platform issuer is audited only for a verified subject.
 - Changes are audited: `organization_issuer.create|update|delete` and `organization_subject_mapping.create|delete` in
   the organization's log, `subject_mapping.create|delete` in the tenant's, `platform_issuer.create|update|delete`

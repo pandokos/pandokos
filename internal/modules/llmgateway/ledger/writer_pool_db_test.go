@@ -47,10 +47,11 @@ func TestWriterLeavesConnectionsToReaders(t *testing.T) {
 			w.sink = s
 			const tenants = 8
 			for i := range tenants {
-				if !w.Admit() {
+				tid := d.SeedTenant(t, fmt.Sprintf("pool-%d", i))
+				if w.Admit(tid) != nil {
 					t.Fatal("Admit refused")
 				}
-				w.Record(testutil.ValidRecord(d.SeedTenant(t, fmt.Sprintf("pool-%d", i))))
+				w.Record(testutil.ValidRecord(tid))
 			}
 			lock, err := d.Super(t).Begin(ctx30(t))
 			if err != nil {

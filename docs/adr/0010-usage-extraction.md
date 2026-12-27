@@ -29,8 +29,9 @@ response, one for a stream of server-sent events.
   stream so the caller sees exactly what it would have seen. This is the only body modification
   the proxy makes, and it is documented (GW-14).
 - When the provider reports nothing (an error before generation, a cancelled stream, a server that
-  does not implement usage), Pandokos **estimates**: input from the request size, output from the
-  bytes streamed so far. The record marks each value as `provider` or `estimated`.
+  does not implement usage), Pandokos **estimates**: input from the request size, output from what
+  came back: the size of a plain answer; of a stream, the larger of the number of content events and
+  a quarter of the bytes of their text. The record marks each value as `provider` or `estimated`.
 - The same request-side estimate is what the limiter reserves before forwarding
   ([ADR 0012](0012-limits-and-budget-reservation.md)): input estimated from the body size, output
   from the request's output-token limit or a per-model default.
@@ -64,3 +65,5 @@ bills.
 
 - 2026-11: sprint 3.2 estimates only for a 2xx answer without readable usage, stores the provider's counters as a flat map of integers, and makes the forwarder independent of the reader's output when nothing is removed ([ADR 0039](0039-usage-record-admission-and-ledger-writer.md)).
 - 2026-11: sprint 3.3: a stream reader reports which totals it read; a record can have provider input and estimated output ([ADR 0041](0041-anthropic-api-family.md)).
+- 2026-12-26: a call without an answer is estimated too when its caller left after the whole request was sent ([ADR 0012](0012-limits-and-budget-reservation.md)).
+- 2026-12-26: the estimate of a streamed output is the larger of the number of content events and the bytes of the text they carry over four, in both families, so that an answer in a few large events is estimated as one that comes whole. The text is measured, not the frame of the event. Usage that a provider reports is taken as it is: limits rest on its word.

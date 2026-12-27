@@ -345,6 +345,30 @@ func (s failingSealer) Seal(ctx context.Context, tx store.Tx, id tenant.ID, reco
 	return s.Sealer.Seal(ctx, tx, id, record, plaintext)
 }
 
+// The result of a holder whose lease was taken over does not replace what its successor stored.
+func TestLateResultIsNotStored(t *testing.T) {
+	t.Parallel()
+	w := newRenewWorld(t)
+	for name, renewal := range map[string]bool{"late-first": false, "late-next": true} {
+		conn := w.connection(t, name, "", true)
+		if renewal {
+			w.token(t, w.renewing(t), name)
+			w.move(t, conn, -3600, -1)
+		}
+		arrived, release := w.idp.HoldNextAnswer()
+		first := w.async(dbCtx(t), w.renewing(t), name)
+		await(t, arrived, "the first request")
+		w.exec(t, `UPDATE pandokos.connection_grant SET lease_until = now() - interval '1 second' WHERE connection_id = $1::uuid`, conn)
+		w.token(t, w.renewing(t), name)
+		stored := w.grant(t, conn).access
+		release()
+		res := await(t, first, "the first call")
+		if g := w.grant(t, conn); stored == "" || g.access != stored || res.err != nil || res.got.GrantID != stored {
+			t.Errorf("%s: the late result replaced the stored one: %v", name, res.err)
+		}
+	}
+}
+
 // T-1781: a holder that never settles is replaced after lease_until; a failed settle is tried again; a caller's
 // context ending does not stop the settle; a lease held elsewhere without a token answers after the wait.
 func TestLease(t *testing.T) {

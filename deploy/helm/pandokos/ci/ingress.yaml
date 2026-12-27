@@ -39,6 +39,9 @@ telemetry:
     enabled: true
     labels: {release: prometheus}
 config:
+  listeners:
+    # The network that the pods of the administration Ingress's controller connect from, and nothing wider.
+    admin: {trusted_proxies: [10.244.7.0/24]}
   database: {address: postgres.example.internal:5432, name: pandokos}
   limits:
     store:

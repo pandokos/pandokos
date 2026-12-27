@@ -132,7 +132,7 @@ Requirements are assigned to the release that first delivers them.
 | **R5 — v0.5** | Kernel and organizations | Let a customer administer its own tenants: the platform creates an organization with its first administrator, and the organization creates its tenants, registers its token issuers, sets ceilings, reads usage totals and audits its own work; an organization has a key-encryption key of its own and lives in one cell. Inside, the code is a security kernel with the gateway as its first module, `llm-gateway`, with no change for installations |
 | **R6 — v0.6** | Credential broker | Let a tenant's programs call external APIs through Pandokos without holding their credentials: the tenant defines connections, Pandokos injects the credential and sends the call only to the connection's address |
 | **R7 — v0.7** | Pseudonymization | Keep the personal data a tenant chooses from leaving in clear: replaced with tokens before a model call and restored in the answer, streaming included, or protected and restored directly through an API; a person's entries erased on request |
-| **R8 — v1.0** | Hardening | Rely on an independent security assessment and measured performance, organization level and the three modules included |
+| **R8 — v1.0** | Hardening | Rely on a security assessment and measured performance, organization level and the three modules included. The assessment is by an automated reviewer that wrote none of the code, not by an independent party |
 
 **Unscheduled.** More providers (Gemini and Azure OpenAI as tier 2 of CAT-02, tenant-supplied endpoints in CAT-03,
 model aliases CAT-07 and the unified endpoint GW-15) were taken out of the plan to 1.0 on 2026-12-10 by the
@@ -198,7 +198,7 @@ SOW 0.1; *new* marks requirements added in this revision.
 | AZ-05 | A role that is still assigned cannot be deleted; roles can be deactivated | S | R2 | RBAC-07 |
 | AZ-06 | Platform roles are separate from tenant roles and imply no tenant membership: platform admin, platform auditor, and from R5 any role a platform service account holds. No platform role reads the usage or the costs of a tenant; totals per organization are read with a permission of their own (ORG-22) | M | R1 (admin), R2 (others) | SYS-01, SYS-13 |
 | AZ-07 | The platform admin manages the organization lifecycle (from R5; the tenant lifecycle before), the provider and model catalogue and the platform's ceilings (on organizations from R5) | M | R1; reworked R5 | SYS-02, SYS-04 to SYS-07 |
-| AZ-08 | No platform role can read, export or replace a tenant's secret. A platform admin can see credential metadata and can disable or revoke a tenant credential, with a reason, on the audit record | M | R1 | SYS-08, SYS-09, SYS-10 |
+| AZ-08 | No platform role can read, export or replace a tenant's secret. A platform admin can see credential metadata and can disable or revoke a tenant credential, with a reason, on the audit record. A change of the catalogue sends no stored credential to an address its tenant did not enter it for | M | R1 | SYS-08, SYS-09, SYS-10 |
 | AZ-09 | A platform admin acting inside a tenant (its users, roles or keys) performs an explicit support action that requires a reason, is audited in the tenant's log and can be disabled by configuration | S | R2 | SYS-03, SYS-11, SYS-12 |
 | AZ-10 | Managing credentials, managing identities and viewing costs can be granted separately | M | R2 | §7.2 |
 | AZ-11 | The administration API tells a signed-in user who they are, which tenants they belong to and which permissions they hold in each, so that a client can offer only what is allowed. Hiding a function in a client is never the control: the API checks every request | M | R2 | new |
@@ -209,7 +209,7 @@ SOW 0.1; *new* marks requirements added in this revision.
 |---|---|---|---|---|
 | VLT-01 | A tenant can register several labelled credentials per provider. Exactly one is the default for each provider; a virtual key can be pinned to a specific credential. Pandokos never chooses between credentials on its own | M | R1 | VAULT-01, new |
 | VLT-03 | A credential can be created, validated, replaced, disabled, revoked and deleted without recreating the tenant or its permissions | M | R1 | VAULT-03, VAULT-07 |
-| VLT-04 | No API returns a secret after it is written. Only metadata is readable: provider, label, fingerprint, status, owner, timestamps of creation, validation and rotation, expiry if known | M | R1 | VAULT-05, VAULT-10 |
+| VLT-04 | No API returns a secret after it is written. Only metadata is readable: provider, label, fingerprint, status, owner, the provider address it is for, timestamps of creation, validation and rotation, expiry if known | M | R1 | VAULT-05, VAULT-10 |
 | VLT-05 | A credential can be checked against the provider when it is written, without being logged | S | R1 | VAULT-06 |
 | VLT-06 | A secret is decrypted only by the data plane, only after the request is authenticated and authorized, and only for the time needed to call the provider plus a bounded cache lifetime | M | R1 | VAULT-04, SEC-DP-04 |
 | VLT-07 | A credential cannot be used for another tenant: it is bound to its tenant cryptographically and by row-level security | M | R1 | VAULT-11 |
@@ -247,10 +247,10 @@ SOW 0.1; *new* marks requirements added in this revision.
 | GW-02 | Stock provider SDKs work by changing only the base URL and the API key. The Pandokos credential is accepted in the authentication header native to each API family | M | R1 | new |
 | GW-03 | Streaming responses are forwarded event by event, without buffering the whole response | M | R1 | PROXY-02, PROXY-03 |
 | GW-04 | When the caller disconnects the upstream request is cancelled. Timeouts are configurable. Nothing stays reserved or locked afterwards | M | R1 | API-04, NFR-AV-04 |
-| GW-05 | Requests go only to destinations in the catalogue. The caller cannot influence host or URL, redirects are not followed, and a provider credential is sent only to the host it is registered for | M | R1 | PROXY-05, PROXY-06, PROXY-07 |
+| GW-05 | Requests go only to destinations in the catalogue. The caller cannot influence host or URL, redirects are not followed, and a provider credential is sent only to the address (base URL, private or not) its tenant entered it for | M | R1 | PROXY-05, PROXY-06, PROXY-07 |
 | GW-06 | Outbound connections to private and loopback addresses are refused unless the endpoint is explicitly marked private; link-local and the other forbidden addresses are refused for every endpoint. The check is made on the address actually dialled | M | R1 | SEC-DP-07, new |
 | GW-07 | Request headers are forwarded from an allow-list. Inbound credentials and hop-by-hop headers are removed. HTTP parsing is strict | M | R1 | PROXY-07, SEC-DP-07 |
-| GW-08 | The provider credential is injected by the proxy and never reaches the caller, including through errors and echoed headers | M | R1 | PROXY-08 |
+| GW-08 | The provider credential is injected by the proxy and never reaches the caller, including through errors, echoed headers and the body of an answer: a header that holds it is dropped, and each occurrence in a body is replaced with as many asterisks. Not recognised: the credential in another encoding, in a compressed answer, or divided between two events of a stream | M | R1 | PROXY-08 |
 | GW-09 | Each API family exposes an allow-list of endpoints that Pandokos can meter. Other paths are rejected with a clear error | M | R1 | new |
 | GW-10 | Provider errors are returned unchanged, except for sensitive headers. Errors raised by Pandokos use the error shape of the API family being called, plus a stable machine-readable code in a response header | M | R1 | PROXY-04, API-05, RATE-12 |
 | GW-11 | Pandokos does not retry, fall back, or balance across providers, models or credentials | M | R1 | §4.2 |
@@ -360,7 +360,7 @@ export remain the record. The requirement keeps its text.
 | SEC-06 | The build produces a minimal, non-root image, with pinned dependencies, vulnerability scanning, an SBOM, and signed artefacts with verifiable provenance | M | R1 | SEC-SC-02 to 05 |
 | SEC-07 | A vulnerability disclosure policy and a response process exist | M | R1 | SEC-SC-06 |
 | SEC-08 | High-impact administrative operations require a reason | S | R2 | SEC-CP-02 |
-| SEC-09 | An independent security review takes place before 1.0 | S | R8 | §22 |
+| SEC-09 | A security assessment takes place before 1.0, by a reviewer that wrote none of the code. *Amended on 2026-12-25: the row asked for an independent review. No person and no firm outside the project was available; the assessment was made by an automated reviewer that wrote none of the code, and 1.0 states the limitation. An independent assessment stays wanted.* | S | R8 | §22 |
 
 **Delivered (sprint 12.2).** SEC-05 is met as "reviewed" for R3: the [security model](../architecture/security-model.md)
 names code and proof for every boundary, statement and threat, a repository test holds it, and the first
@@ -368,6 +368,11 @@ names code and proof for every boundary, statement and threat, a repository test
 cover ([ADR 0074](../adr/0074-threat-model-review-and-continuous-fuzzing.md)). The record was written by the
 authors of the code: SEC-09 (the independent review) stays with R8 (v1.0). SEC-06 gains the checks of the release
 by digest and the nightly scans of the same ADR.
+
+**Delivered (sprint 10.2).** SEC-09 is met as amended, in part: an automated reviewer that wrote none of the code assessed
+fifteen of sixteen areas, and the [record](../architecture/threat-model-review-2026-12e.md#limitation) states the limitation, the
+findings and what was not assessed. Area A1, identity and sessions, was not completed; no result is claimed for it. SEC-05 is
+met again for the three modules: each row of the security model has a status in the same record.
 
 ### 5.14 Deployment and operations
 
@@ -605,8 +610,9 @@ when enabled. The documentation states what detection does not catch.
 
 **R8 — v1.0.** Published performance figures meet the targets or the targets are revised, and the
 load tests and the failure injection cover the organization level and the three modules; the
-independent security assessment covers the organization scope, `credential-broker` and
-`pseudonymization`, and has no open high-severity finding; the restore drill and the upgrade test
+security assessment, made by an automated reviewer that wrote none of the code, covers the organization scope,
+`credential-broker` and `pseudonymization`, and has no open finding of critical, high or medium severity but the three limits
+that the maintainer accepted on 2026-12-26 (F-57, F-59 and F-60); the restore drill and the upgrade test
 include the data of the two new modules; what R5 deprecated is removed.
 
 ## 8. Reference integration scenario
@@ -683,7 +689,9 @@ maintainer amended PSN-12 and the criteria of R7: names were measured at a lower
 95%, and are accepted at 90% or more; and PSN-10, to the form in which the export was built. On 2026-12-26 GW-17 got the
 loads at which its targets are judged, which it had not named, and a p99 of 50 ms instead of 20 for nine limits in the
 shared store, where 33 was measured ([ADR 0109](../adr/0109-load-targets-and-what-was-changed-for-them.md)). On the same day the
-maintainer moved IAM-17 after 1.0.
+maintainer moved IAM-17 after 1.0. On 2026-12-25 SEC-09 and R8 were amended: the assessment before 1.0 is made by an
+automated reviewer that wrote none of the code, not by an independent party. On 2026-12-26 the maintainer accepted three
+limits above low as an exception to the criteria of R8.
 
 **Rescoped.** The fifteen named providers became three tiers by API family (CAT-02): supporting
 the OpenAI wire protocol covers most of the list with one adapter. The unified OpenAI-compatible

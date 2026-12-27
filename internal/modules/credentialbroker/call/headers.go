@@ -5,6 +5,7 @@ package call
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"net/http"
 	"net/textproto"
 	"net/url"
@@ -171,6 +172,31 @@ func lowerEscapes(s string) string {
 	return string(b)
 }
 
+// readings are a text of an answer as it is, and with its escapes decoded as a path and as a query reads them:
+// encoders differ in the bytes that they escape.
+func readings(text string) []string {
+	if !strings.ContainsAny(text, "%+") {
+		return []string{text}
+	}
+	return []string{text, unescaped(text), unescaped(strings.ReplaceAll(text, "+", " "))}
+}
+
+// unescaped decodes every well-formed %XX and leaves the rest, which can be no escape, as it is.
+func unescaped(s string) string {
+	b := make([]byte, 0, len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) {
+			if d, err := hex.DecodeString(s[i+1 : i+3]); err == nil {
+				b = append(b, d[0])
+				i += 2
+				continue
+			}
+		}
+		b = append(b, s[i])
+	}
+	return string(b)
+}
+
 func lowerByte(c byte) byte {
 	if c >= 'A' && c <= 'Z' {
 		return c + 'a' - 'A'
@@ -188,10 +214,16 @@ func filterResponse(h http.Header, secret, injected string) (removed int) {
 			delete(h, name)
 			continue
 		}
+		var texts []string
+		for _, v := range values {
+			texts = append(texts, readings(v)...)
+		}
+		names := readings(name)
 		if slices.ContainsFunc(credentials, func(c string) bool {
 			// A name holds it too; without case, because the library rewrites the case of the names it reads.
-			return len(c) >= minEchoSubstring && strings.Contains(strings.ToLower(name), strings.ToLower(c)) ||
-				slices.ContainsFunc(values, func(v string) bool { return echoes(v, c) })
+			return len(c) >= minEchoSubstring && slices.ContainsFunc(names, func(n string) bool {
+				return strings.Contains(strings.ToLower(n), strings.ToLower(c))
+			}) || slices.ContainsFunc(texts, func(t string) bool { return echoes(t, c) })
 		}) {
 			delete(h, name)
 			removed++

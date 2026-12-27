@@ -134,7 +134,11 @@ func (a *Authenticator) readRegistration(ctx context.Context, iss string, auds [
 	if errors.Is(err, store.ErrNoRows) { // deleted since it was resolved
 		return found[registration]{reason: ReasonUnknownIssuer, passing: true}, nil
 	}
-	return found[registration]{v: r}, err
+	f := found[registration]{v: r}
+	if r.Scope == "organization" {
+		f.organizationID = r.OrganizationID.String()
+	}
+	return f, err
 }
 
 // loadRegistration reads the row the resolution pointed at: of an organization's issuer through the function that
@@ -205,7 +209,7 @@ func (a *Authenticator) loadRegistration(ctx context.Context, d queries.ResolveI
 // failure from here on names the registration and the subject.
 func (a *Authenticator) tokenPrincipal(ctx context.Context, r registration, v verified) (authz.Principal, error) {
 	fail := func(reason string, tid tenant.ID) error {
-		return &Failure{Reason: reason, IssuerID: r.ID, IssuerScope: r.Scope, TenantID: tid, Subject: v.Subject}
+		return &Failure{Reason: reason, IssuerID: r.ID, IssuerScope: r.Scope, OrganizationID: r.OrganizationID, TenantID: tid, Subject: v.Subject}
 	}
 	key := r.ID + "\x00" + v.Subject
 	f, err := a.principals.find(ctx, key, func(ctx context.Context) (found[principalEntry], error) { return a.loadPrincipal(ctx, r, v.Subject) })
@@ -328,7 +332,7 @@ func (a *Authenticator) loadOrganizationAccount(ctx context.Context, r registrat
 	if organization.State(org.State) == organization.StateDeleted {
 		return found[principalEntry]{reason: ReasonUnknownIssuer}, nil
 	}
-	return found[principalEntry]{v: principalEntry{program: &programAccount{
+	return found[principalEntry]{organizationID: r.OrganizationID.String(), v: principalEntry{program: &programAccount{
 		MappingID: m.ID, AccountID: acct.ServiceAccountID, Name: acct.ServiceAccountName, State: acct.ServiceAccountState, Roles: acct.Roles,
 		Organization: r.OrganizationID, OrganizationName: org.Name, OrganizationState: organization.State(org.State),
 	}}}, nil

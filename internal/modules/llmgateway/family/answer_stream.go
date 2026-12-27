@@ -150,6 +150,9 @@ func (s *AnswerStream) Failed() bool { return s.usage.Failed() }
 // Deltas counts the content events of the provider.
 func (s *AnswerStream) Deltas() int64 { return s.usage.Deltas() }
 
+// Text counts the bytes of their text, as the provider sent it.
+func (s *AnswerStream) Text() int64 { return s.usage.Text() }
+
 // Report implements StreamRestorer.
 func (s *AnswerStream) Report(left func() []string) { s.left = left }
 

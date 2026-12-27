@@ -28,12 +28,15 @@ type Failure struct {
 	// was selected; Subject is the verified subject, set only for failures after the signature
 	// was verified. All are empty for a key.
 	IssuerID, IssuerScope, Subject string
+	// OrganizationID is the organization of an organization key that exists, or of an organization's registration; zero
+	// for everything else.
+	OrganizationID organization.ID
 }
 
 // FailureDetail is what a failure tells the log and the audit record. It is an alias of an
 // unnamed struct so that the gateway, which does not import this package, can read it through an
 // interface of its own.
-type FailureDetail = struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string }
+type FailureDetail = struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject, OrganizationID string }
 
 // Error returns "authn: " and the reason.
 func (f *Failure) Error() string { return "authn: " + f.Reason }
@@ -48,7 +51,32 @@ func (f *Failure) Detail() FailureDetail {
 	if !f.TenantID.IsZero() {
 		d.TenantID = f.TenantID.String()
 	}
+	if !f.OrganizationID.IsZero() {
+		d.OrganizationID = f.OrganizationID.String()
+	}
 	return d
+}
+
+// Whose returns whom a failure is about, for the share it has among the rows of the audit logs: the organization of the
+// issuer or of the key, or the tenant, or else the platform's issuer or key itself. It is empty when the credential names
+// nobody: it is malformed, or its key does not exist, or it is a token of the platform's issuer without a verified subject.
+func (f *Failure) Whose() string {
+	d := f.Detail()
+	switch {
+	case d.IssuerID != "" && !authz.FailureAuditable(d.TenantID, d.IssuerID, d.IssuerScope, d.Subject):
+		return ""
+	case d.OrganizationID != "":
+		return d.OrganizationID
+	case d.TenantID != "":
+		return d.TenantID
+	case d.IssuerID != "":
+		return d.IssuerID
+	}
+	switch f.Reason {
+	case ReasonMalformed, ReasonKindNotAccepted, ReasonUnknownKey:
+		return ""
+	}
+	return d.KeyID
 }
 
 // Options configure an Authenticator.
@@ -284,13 +312,13 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 	case organization.State(org.State) == organization.StateDeleted:
 		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
 	case subtle.ConstantTimeCompare(key.SecretHash, hash[:]) != 1:
-		return authz.Principal{}, &Failure{Reason: ReasonWrongSecret, KeyID: keyID}
+		return authz.Principal{}, &Failure{Reason: ReasonWrongSecret, KeyID: keyID, OrganizationID: oid}
 	case key.RevokedAt != nil:
-		return authz.Principal{}, &Failure{Reason: ReasonRevoked, KeyID: keyID}
+		return authz.Principal{}, &Failure{Reason: ReasonRevoked, KeyID: keyID, OrganizationID: oid}
 	case key.ExpiresAt != nil && !key.ExpiresAt.After(now):
-		return authz.Principal{}, &Failure{Reason: ReasonExpired, KeyID: keyID}
+		return authz.Principal{}, &Failure{Reason: ReasonExpired, KeyID: keyID, OrganizationID: oid}
 	case acct.ServiceAccountState != "active":
-		return authz.Principal{}, &Failure{Reason: ReasonServiceAccountDisabled, KeyID: keyID}
+		return authz.Principal{}, &Failure{Reason: ReasonServiceAccountDisabled, KeyID: keyID, OrganizationID: oid}
 	}
 	return authz.Principal{
 		Kind: authz.KindServiceAccount, ID: acct.ServiceAccountID, ServiceAccountID: acct.ServiceAccountID, Name: acct.ServiceAccountName,

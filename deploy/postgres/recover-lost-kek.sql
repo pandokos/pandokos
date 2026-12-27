@@ -1,6 +1,7 @@
 -- Recovery after the loss of a key-encryption key (docs/operations/vault.md). Run as a
 -- superuser, in the Pandokos database, with the lost version:
 --   psql -v kek_version=local-0123456789abcdef -f recover-lost-kek.sql
+-- It stops at the first error, changes nothing then, and psql exits with a status that is not zero.
 -- Credentials sealed under data keys of that version can never be opened again: they are
 -- revoked, the data keys and the version are removed, and tenants register credentials again.
 -- Since v0.5 an organization key sits between the version and the data keys: an organization key
@@ -10,6 +11,15 @@
 -- organization), and treats those data keys like the data keys of the lost version. A data key that
 -- carries the lost label while its organization key was already wrapped again by another version stays,
 -- and takes that version's label.
+-- An organization key that the organization's own transit key wraps (vault.kek.transit.organization_keys; the first
+-- byte of the wrapped key is 0x05) does not depend on the lost version, whose name it carries as a label only. The
+-- script keeps it, with the data keys and the secrets under it, and prints how many it kept. The version then stays as
+-- retired, and the worker gives those rows the label of the new version. Only when the transit keys of the
+-- organizations are lost too, as when the key service is lost with no snapshot, add
+--   -v organization_keys_lost=yes
+-- and every organization key that carries the version is treated as lost, whatever wraps it. This cannot be undone. When
+-- only some of those keys are lost, run the script without it, start Pandokos and wait for a pass of the worker: what
+-- can be opened takes the label of the new version. A run with it for the lost version then concerns the others only.
 -- The signing secret of an event destination is sealed under the same data keys. A destination
 -- whose current secret was sealed under a data key of that version is disabled (its URL, its types
 -- and its cursor stay, so the events the log still holds are delivered when it is enabled again),
@@ -53,29 +63,47 @@
 -- It ends by printing the number of credentials revoked, of destinations disabled, of previous
 -- secrets dropped, of connection credentials, connection tokens, started consents and queued revocations removed, of
 -- OAuth applications disabled, of organization webhooks disabled, of their previous secrets dropped, of organization
--- sign-in providers disabled, of organization key versions destroyed, of data keys relabelled, of entries of
+-- sign-in providers disabled, of organization key versions destroyed and kept, of data keys relabelled, of entries of
 -- pseudonymization removed, of policies of pseudonymization that lost their content and of erased scopes of pseudonymization deleted, of text exports turned
 -- off and of export destinations of organizations removed. Run for a version
 -- that does not exist, or run again, it changes nothing. It needs the schema of its release: run `pandokos migrate`
 -- first on an older backup.
 -- After it, no version may be active, and the next start of `serve` activates the new key.
+\set ON_ERROR_STOP on
+\if :{?organization_keys_lost}
+\else
+  \set organization_keys_lost no
+\endif
 BEGIN;
 CREATE TEMPORARY TABLE IF NOT EXISTS pg_temp.lost_kek_report (what text PRIMARY KEY, n bigint NOT NULL);
 DELETE FROM pg_temp.lost_kek_report;
+-- The organization keys that cannot be opened any more: the lost version wraps them, or carries their label while the
+-- organization's own transit key, which wraps them (first byte 0x05), is lost too.
+CREATE TEMPORARY TABLE IF NOT EXISTS pg_temp.lost_organization_key (organization_id uuid NOT NULL, version integer NOT NULL, PRIMARY KEY (organization_id, version));
+DELETE FROM pg_temp.lost_organization_key;
+INSERT INTO pg_temp.lost_organization_key
+SELECT k.organization_id, k.version FROM pandokos.organization_kek k
+ WHERE k.kek_version = :'kek_version'
+   AND (:'organization_keys_lost'::boolean OR substring(k.wrapped_key FROM 1 FOR 1) <> '\x05'::bytea);
+INSERT INTO pg_temp.lost_kek_report
+SELECT 'organization keys kept, under a transit key of their own', count(*) FROM pandokos.organization_kek k
+ WHERE k.kek_version = :'kek_version'
+   AND NOT EXISTS (SELECT 1 FROM pg_temp.lost_organization_key o WHERE o.organization_id = k.organization_id AND o.version = k.version);
 -- The data keys that cannot be opened any more. A data key in the installation form is lost when the lost
 -- version wraps it. A data key in the organization form (its first bytes name an organization key version) is
--- lost when the organization key it names is wrapped by the lost version, or has no key any more; its own label
+-- lost when the organization key it names is lost, or has no key any more; its own label
 -- only records the installation version that wrapped that organization key at the last move, and the re-wrap
 -- pass changes the key and the label in separate transactions, so the label alone proves nothing.
 CREATE TEMPORARY TABLE IF NOT EXISTS pg_temp.lost_data_key (tenant_id uuid NOT NULL, version integer NOT NULL, PRIMARY KEY (tenant_id, version));
 DELETE FROM pg_temp.lost_data_key;
 INSERT INTO pg_temp.lost_data_key
 SELECT d.tenant_id, d.version FROM pandokos.tenant_data_key d
-  LEFT JOIN LATERAL (SELECT k.kek_version FROM pandokos.organization_tenant l
+  LEFT JOIN LATERAL (SELECT k.kek_version, x.version IS NOT NULL AS lost FROM pandokos.organization_tenant l
                        JOIN pandokos.organization_kek k ON k.organization_id = l.organization_id
+                       LEFT JOIN pg_temp.lost_organization_key x ON x.organization_id = k.organization_id AND x.version = k.version
                       WHERE l.tenant_id = d.tenant_id AND k.version = pandokos.data_key_organization_version(d.wrapped_key)) o ON true
  WHERE CASE WHEN pandokos.data_key_organization_version(d.wrapped_key) IS NULL THEN d.kek_version = :'kek_version'
-            ELSE (d.kek_version = :'kek_version' OR o.kek_version = :'kek_version') AND (o.kek_version IS NULL OR o.kek_version = :'kek_version')
+            ELSE coalesce(o.lost, false) OR (d.kek_version = :'kek_version' AND o.kek_version IS NULL)
        END;
 WITH revoked AS (
     UPDATE pandokos.provider_credential c
@@ -223,56 +251,62 @@ WITH relabelled AS (
 INSERT INTO pg_temp.lost_kek_report SELECT 'data keys relabelled', count(*) FROM relabelled;
 SET LOCAL session_replication_role = origin;
 DELETE FROM pandokos.tenant_data_key d WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key l WHERE l.tenant_id = d.tenant_id AND l.version = d.version);
--- The webhook of an organization whose secret is sealed under an organization key that the lost version wraps:
+-- The webhook of an organization whose secret is sealed under a lost organization key:
 -- disabled; a previous secret sealed under such a key: dropped (the guard of the table clears it when its expiry
 -- is null). This comes before the organization keys are retired, which is what makes them unreadable.
 WITH disabled AS (
     UPDATE pandokos.organization_event_webhook w SET enabled = false
      WHERE w.enabled
-       AND EXISTS (SELECT 1 FROM pandokos.organization_kek k
-                    WHERE k.organization_id = w.organization_id AND k.version = w.secret_key_version AND k.kek_version = :'kek_version')
+       AND EXISTS (SELECT 1 FROM pg_temp.lost_organization_key k
+                    WHERE k.organization_id = w.organization_id AND k.version = w.secret_key_version)
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'organization webhooks disabled', count(*) FROM disabled;
 WITH dropped AS (
     UPDATE pandokos.organization_event_webhook w SET previous_secret_expires_at = NULL
      WHERE w.previous_secret_key_version IS NOT NULL
-       AND EXISTS (SELECT 1 FROM pandokos.organization_kek k
-                    WHERE k.organization_id = w.organization_id AND k.version = w.previous_secret_key_version AND k.kek_version = :'kek_version')
+       AND EXISTS (SELECT 1 FROM pg_temp.lost_organization_key k
+                    WHERE k.organization_id = w.organization_id AND k.version = w.previous_secret_key_version)
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'organization webhook previous secrets dropped', count(*) FROM dropped;
--- The sign-in provider of an organization whose client secret is sealed under an organization key that the lost
--- version wraps: disabled, so that no sign-in is started that could not be completed. Before the keys are retired.
+-- The sign-in provider of an organization whose client secret is sealed under a lost organization key:
+-- disabled, so that no sign-in is started that could not be completed. Before the keys are retired.
 WITH disabled AS (
     UPDATE pandokos.organization_signin_provider p SET enabled = false
      WHERE p.enabled
-       AND EXISTS (SELECT 1 FROM pandokos.organization_kek k
-                    WHERE k.organization_id = p.organization_id AND k.version = p.client_secret_key_version AND k.kek_version = :'kek_version')
+       AND EXISTS (SELECT 1 FROM pg_temp.lost_organization_key k
+                    WHERE k.organization_id = p.organization_id AND k.version = p.client_secret_key_version)
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'organization sign-in providers disabled', count(*) FROM disabled;
--- The OAuth applications of an organization whose client secret is sealed under an organization key that the lost
--- version wraps: disabled, so that no consent is started that could not be completed. Before the keys are retired.
+-- The OAuth applications of an organization whose client secret is sealed under a lost organization key:
+-- disabled, so that no consent is started that could not be completed. Before the keys are retired.
 WITH disabled AS (
     UPDATE pandokos.organization_oauth_application a SET enabled = false
      WHERE a.enabled
        AND EXISTS (SELECT 1 FROM pandokos.organization_secret s
-                     JOIN pandokos.organization_kek k ON k.organization_id = s.organization_id AND k.version = s.key_version
-                    WHERE s.organization_id = a.organization_id AND s.id = a.id AND k.kek_version = :'kek_version')
+                     JOIN pg_temp.lost_organization_key k ON k.organization_id = s.organization_id AND k.version = s.key_version
+                    WHERE s.organization_id = a.organization_id AND s.id = a.id)
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'OAuth applications disabled', count(*) FROM disabled;
--- The export destinations of organizations whose record is sealed under an organization key that the lost version
--- wraps: the record is removed, and the destination with it. Before the keys are retired.
+-- The export destinations of organizations whose record is sealed under a lost organization key:
+-- the record is removed, and the destination with it. Before the keys are retired.
 WITH removed AS (
     DELETE FROM pandokos.organization_secret s
-     USING pandokos.organization_kek k, pandokos.pseudonymization_organization_export e
+     USING pg_temp.lost_organization_key k, pandokos.pseudonymization_organization_export e
      WHERE e.organization_id = s.organization_id AND e.id = s.id
-       AND k.organization_id = s.organization_id AND k.version = s.key_version AND k.kek_version = :'kek_version'
+       AND k.organization_id = s.organization_id AND k.version = s.key_version
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'pseudonymization export destinations of organizations removed', count(*) FROM removed;
--- The organization keys that the lost version wraps: retired (the guard of the table removes the wrapped key
+-- The organization keys that are lost: retired (the guard of the table removes the wrapped key
 -- and the label); the version is not deleted, the audit and the usage counts keep naming it.
 WITH retired AS (
-    UPDATE pandokos.organization_kek SET state = 'retired' WHERE kek_version = :'kek_version' RETURNING 1)
+    UPDATE pandokos.organization_kek k SET state = 'retired'
+      FROM pg_temp.lost_organization_key x WHERE x.organization_id = k.organization_id AND x.version = k.version
+ RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'organization keys destroyed', count(*) FROM retired;
-DELETE FROM pandokos.kek_version WHERE id = :'kek_version';
+-- The version goes, unless a kept row carries its label: then it stays as retired, which no start asks the key for.
+DELETE FROM pandokos.kek_version v WHERE v.id = :'kek_version'
+   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_kek k WHERE k.kek_version = v.id)
+   AND NOT EXISTS (SELECT 1 FROM pandokos.tenant_data_key d WHERE d.kek_version = v.id);
+UPDATE pandokos.kek_version SET state = 'retired', retired_at = now() WHERE id = :'kek_version' AND state <> 'retired';
 COMMIT;
 SELECT what, n FROM pg_temp.lost_kek_report ORDER BY what;

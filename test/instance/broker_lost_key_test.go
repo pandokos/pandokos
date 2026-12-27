@@ -1,12 +1,7 @@
 package instance_test
 
 import (
-	"context"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/pandokos/pandokos/test/testutil"
 )
@@ -37,13 +32,7 @@ func TestBrokerLostKeyRecovery(t *testing.T) {
 
 	// The loss: the installation stops, the script runs for the version, and serve starts with a new key.
 	b.proc.Stop(t)
-	script, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "deploy", "postgres", "recover-lost-kek.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	if _, err := b.db.Super(t).Exec(ctx, strings.ReplaceAll(string(script), ":'kek_version'", "'"+b.db.KEKVersion(t)+"'")); err != nil {
+	if _, err := b.db.RecoverLostKEK(t, b.db.KEKVersion(t)); err != nil {
 		t.Fatalf("the recovery script: %v", err)
 	}
 	b.proc = b.serve(append(b.extra, "PANDOKOS_VAULT_KEK_LOCAL_KEY_FILE="+testutil.WriteKEK(t))...)

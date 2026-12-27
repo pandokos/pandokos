@@ -8,15 +8,18 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
 
-// inlineToolsBeta starts the value of Anthropic-Beta under which a tool can be defined inside the conversation.
-const inlineToolsBeta = "inline-tools-"
+// inlineToolsBetas start the values of Anthropic-Beta under which a tool can be defined inside the conversation: in a
+// block of its own, or among the changes of tools that a compaction block holds.
+var inlineToolsBetas = []string{"inline-tools-", "compact-"}
 
-// definesToolsInline reports whether the caller switched that on, in any line and any entry of the header.
+// definesToolsInline reports whether the caller switched one on, in any line and any entry of the header.
 func definesToolsInline(h http.Header) bool {
 	for _, line := range h.Values("Anthropic-Beta") {
 		for v := range strings.SplitSeq(line, ",") {
 			v = strings.TrimSpace(v)
-			if len(v) >= len(inlineToolsBeta) && strings.EqualFold(v[:len(inlineToolsBeta)], inlineToolsBeta) {
+			if slices.ContainsFunc(inlineToolsBetas, func(beta string) bool {
+				return len(v) >= len(beta) && strings.EqualFold(v[:len(beta)], beta)
+			}) {
 				return true
 			}
 		}

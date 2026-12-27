@@ -5,9 +5,12 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -484,6 +487,43 @@ func TestReplicasCompose(t *testing.T) {
 		}
 	})
 
+	t.Run("the store's user: the prefix's keys and the scripts' commands only, the default user off", func(t *testing.T) {
+		script := read(t, replicasDir+"/setup.sh")
+		_, block, _ := strings.Cut(script, `if [ ! -e "$dir/valkey_acl" ]; then`)
+		_, block, _ = strings.Cut(block, "{\n")
+		block, _, ok := strings.Cut(block, `} > "$dir/valkey_acl"`)
+		// The test of the file's absence and the one write of it: nothing else adds a user.
+		if !ok || strings.Count(script, `"$dir/valkey_acl"`) != 2 {
+			t.Fatal("setup.sh does not write the ACL file once, from one block")
+		}
+		lines := strings.Split(strings.TrimSpace(block), "\n")
+		if len(lines) != 2 || strings.TrimSpace(lines[0]) != `echo "user default off"` {
+			t.Fatalf("setup.sh writes %d lines, want the default user turned off and the store's user", len(lines))
+		}
+		rules, ok := strings.CutPrefix(strings.TrimSpace(lines[1]), `echo "user pandokos on #$hash ~pandokos:* resetchannels -@all `)
+		if !ok {
+			t.Fatalf("the store's user is not limited to the prefix's keys, no channel and no command first: %s", lines[1])
+		}
+		commands := strings.Fields(strings.TrimSuffix(rules, `"`))
+		for _, c := range commands {
+			if !strings.HasPrefix(c, "+") || strings.HasPrefix(c, "+@") {
+				t.Errorf("setup.sh: %q is not one command added", c)
+			}
+		}
+		// The tests run the scripts as the test server's user, and the guide is what operators copy.
+		for f, re := range map[string]string{
+			"test/valkey/up.sh":           `(?m)^\s+'(\+[^']*)'$`,
+			"docs/operations/replicas.md": `(?m)^ACL SETUSER pandokos on '#<sha256 of the password>' '~pandokos:\*' resetchannels -@all (\+.*)$`,
+		} {
+			m := regexp.MustCompile(re).FindStringSubmatch(read(t, f))
+			if m == nil {
+				t.Errorf("%s has no ACL of the expected shape", f)
+			} else if !slices.Equal(strings.Fields(m[1]), commands) {
+				t.Errorf("%s gives the user other commands than setup.sh", f)
+			}
+		}
+	})
+
 	t.Run("images are pinned and covered by Dependabot", func(t *testing.T) {
 		for f := range files {
 			images := composeImages(t)[replicasDir+"/"+f]
@@ -577,6 +617,24 @@ func TestReplicasCompose(t *testing.T) {
 		want := delay + configDefault(t, "shutdown.drain_timeout") + configDefault(t, "ledger.shutdown_flush_timeout")
 		if got := parseDur(t, grace.Value); got < want {
 			t.Errorf("stop_grace_period is %v, want at least %v (readiness delay + drain + ledger flush)", got, want)
+		}
+	})
+
+	// The words searched for below are also in the comments of the file: the settings are its directives.
+	t.Run("Valkey's directives", func(t *testing.T) {
+		got := directives(t, read(t, replicasDir+"/valkey/valkey.conf"))
+		want := map[string]string{
+			"port": "0", "tls-port": "6379", "tls-auth-clients": "no",
+			"tls-cert-file": "/run/secrets/tls_cert", "tls-key-file": "/run/secrets/tls_key", "tls-ca-cert-file": "/run/secrets/tls_cert",
+			"aclfile": "/run/secrets/valkey_acl", "save": `""`, "appendonly": "no", "maxmemory-policy": "noeviction",
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("Valkey's directives are %v, want %v", got, want)
+		}
+		// An argument of the command line would override the file.
+		command := scalars(mapGet(mapGet(mapGet(base, "services"), "valkey"), "command"))
+		if !slices.Equal(command, []string{"valkey-server", "/etc/valkey/valkey.conf"}) {
+			t.Errorf("Valkey's command is %v, want the server with the file only", command)
 		}
 	})
 
@@ -739,6 +797,55 @@ func TestReplicasCompose(t *testing.T) {
 }
 
 // ---- the documents --------------------------------------------------------------------------------
+
+// TestLoadBalancersLogNoQuery: the log of every HAProxy reference holds the method and the path of a request and not its
+// query, the Traefik reference has no access log, and requirement 10 of the guide names the query.
+func TestLoadBalancersLogNoQuery(t *testing.T) {
+	cmd := exec.Command("git", "ls-files", "deploy")
+	cmd.Dir = root(t)
+	listed, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	configs := 0
+	for _, f := range strings.Fields(string(listed)) {
+		if !strings.HasSuffix(f, "haproxy.cfg") {
+			continue
+		}
+		configs++
+		cfg := regexp.MustCompile(`(?m)^\s*#.*$`).ReplaceAllString(read(t, f), "")
+		formats := regexp.MustCompile(`(?m)^\s*log-format\s+(.*)$`).FindAllStringSubmatch(cfg, -1)
+		if len(formats) == 0 {
+			t.Errorf("%s has no log-format", f)
+		}
+		for _, m := range formats {
+			if !strings.Contains(m[1], "%HM") || !strings.Contains(m[1], "%HPO") {
+				t.Errorf("%s: the format does not hold the method (%%HM) and the path without the query (%%HPO): %s", f, m[1])
+			}
+			// The request line, the address with its query, the query, the captured headers, and what a sample can fetch.
+			if no := regexp.MustCompile(`%(\{[^}]*\})?((r|HU|HQ|hr|hrl|hs|hsl)\b|\[)`).FindString(m[1]); no != "" {
+				t.Errorf("%s: the format holds %s: a query, a header or a value taken from the request", f, no)
+			}
+		}
+		if no := regexp.MustCompile(`option\s+https?log|error-log-format|\bcapture\b`).FindString(cfg); no != "" {
+			t.Errorf("%s has %q: it logs more than the method and the path", f, no)
+		}
+	}
+	if configs < 2 {
+		t.Errorf("%d HAProxy references: the test would prove nothing", configs)
+	}
+	if strings.Contains(regexp.MustCompile(`(?m)#.*$`).ReplaceAllString(read(t, replicasDir+"/traefik/traefik.yaml"), ""), "accessLog") {
+		t.Error("the Traefik reference has an access log")
+	}
+	guide := read(t, "docs/operations/load-balancer.md")
+	row := regexp.MustCompile(`(?m)^\| 10 \|.*$`).FindString(guide)
+	why := regexp.MustCompile(`(?ms)^10\. \*\*.*?\n\n`).FindString(guide)
+	for name, text := range map[string]string{"the table": row, "the reason": why} {
+		if !strings.Contains(text, "query") {
+			t.Errorf("requirement 10 does not name the query in %s: %q", name, text)
+		}
+	}
+}
 
 // TestReplicaDocuments is T-R107: the two new guides exist with the sections of plan E; the limits guide no
 // longer says each instance counts alone; the failure reference has section 1a with tests that exist; the
@@ -1138,4 +1245,23 @@ func TestValkeyTestInfra(t *testing.T) {
 			t.Error("test/valkeytest/gate_test.go does not test the gate in CI")
 		}
 	})
+}
+
+// directives reads a configuration of one directive per line, without its comments. A directive given twice fails.
+func directives(t *testing.T, text string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		name, value, _ := strings.Cut(line, " ")
+		name = strings.ToLower(name)
+		if _, ok := out[name]; ok {
+			t.Errorf("the directive %s is given twice", name)
+		}
+		out[name] = strings.TrimSpace(value)
+	}
+	return out
 }

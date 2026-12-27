@@ -15,7 +15,8 @@ import (
 const hygieneEvery = 5 * time.Minute
 
 // hygiene deletes, on the worker's pool, what no other process is left to delete: the queued revocations that no
-// sender took in time, and the grants whose application changed.
+// sender took in time, the grants whose application changed and the started consents past their time, which it does not
+// count.
 type hygiene struct {
 	db  *store.DB
 	log *slog.Logger

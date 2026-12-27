@@ -139,7 +139,7 @@ has no Pandokos credential.
     key, because the answer holds the state. The state is the tenant's identifier and 32 random bytes, kept hashed
     as a whole, valid once and ten minutes of the database's clock, replaced by the next start. The return reads the
     identifier, works in the session of that tenant only and deletes the started consent by its hash, in one
-    indexed statement; a tenant that does not exist or is not active gives the answer of an unknown state. The
+    indexed statement; a tenant that does not exist or is not active, and a state whose time has passed, give the answer of an unknown state. The
     identifier is opaque and opens nothing. *Refused:* a definer function that looks for the hash tenant by tenant,
     which does that work for a request nobody authenticates. The PKCE verifier (`S256`) is random and sealed, not derived from the state. The
     return is `GET /-/oauth/callback` on the inference listener, served by the gateway role where brokered calls are
@@ -168,8 +168,8 @@ has no Pandokos credential.
 23. **Revocation** (D-30). Revoking a consent, or deleting its connection, destroys the grant and a started consent
     at the commit. When the application has a `revocation_url`, the sealed refresh token (the access token without
     one) moves to `connection_revocation` in the same transaction, without being opened, and the gateway role sends
-    it (RFC 7009) from a job that runs every 15 seconds, one row at a time: three attempts, the second no sooner
-    than one minute and the third no sooner than four minutes after it was queued, then `gave_up`. `200` is
+    it (RFC 7009) from a job that runs every 15 seconds, up to eight rows at a time and two of one organization in all
+    the gateways (migration `0053`): three attempts, the second no sooner than one minute and the third no sooner than four minutes after it was queued, then `gave_up`. `200` is
     `revoked`; another answer that is not `429` or `5xx` is `refused`. A sender
     puts a row back or ends it only on the lease it took, so a stalled one counts and ends nothing for the next. Every ending that a sender reaches deletes the
     row and writes the audit row. A consent that starts or completes deletes the tenant's queued revocations for the
@@ -191,7 +191,7 @@ The lists, name for name. Scheme types: `api_key_header`, `bearer`, `basic`, `oa
 `internal`, `renewal_failed`, `consent_required`. Parameters of an authorization address that an application may not
 set: `response_type`, `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge`, `code_challenge_method`,
 `response_mode`, `request`, `request_uri`, `nonce`, `client_secret`, `code`, `code_verifier`, `grant_type`,
-`refresh_token`. Outcomes of a return: `connected`, `denied`, `provider_error`, `expired`, `connection_changed`,
+`refresh_token`. Outcomes of a return: `connected`, `denied`, `provider_error`, `connection_changed`,
 `exchange_failed`, `unavailable`. Outcomes of a revocation: `revoked`, `refused`, `gave_up`. What a revocation
 answers (`service_revocation`): `queued`, `not_configured`, `nothing_to_revoke`.
 
@@ -219,7 +219,8 @@ answers (`service_revocation`): `queued`, `not_configured`, `nothing_to_revoke`.
   moment, which it may already have replaced; whether that ends the authorization is the provider's.
 - **The take of a queued revocation and the worker's job go through the tenants** of the organizations that have an
   application, one tenant scope at a time, in background work. With 1000 such tenants and nothing due, on the
-  development machine: `connection_revocation_take`, which each gateway runs every 15 seconds, 29 to 44 ms;
+  development machine: `connection_revocation_take`, which each gateway runs every 15 seconds, 29 to 44 ms
+  (22 to 50 ms since migration `0053`);
   `connection_hygiene`, which the worker runs every 5 minutes, 27 to 29 ms. Both grow with that number. Accepted; the options, and when
   to act, are in [issue 200](https://github.com/pandokos/pandokos/issues/200).
 - The gateway role writes `connection_grant` and seals with the tenant's data key, which the write of the client
@@ -246,8 +247,11 @@ answers (`service_revocation`): `queued`, `not_configured`, `nothing_to_revoke`.
   by the tenant's erasure and by the deletion of the application have no `revoke_service` row in the audit log.
 - **A return spends the state first.** A return answered `unavailable` after that (a database or a key service
   that is away) needs a new start.
-- **The sixteen places of the return are of the process**: a slow token endpoint of one organization delays the
-  returns of the others for up to `oauth.token_timeout`.
+- **The places of the return are shared by organization**: at most four exchanges of one organization and 64 of all are
+  in flight in a process, whatever tenant they are of, and the sixteen places of the process are held only while a
+  return is read. While a token endpoint is slow, for up to `oauth.token_timeout`, a return of its own organization may
+  be refused: `503` at once, with the state unspent. The numbers are constants. The share is of the organization and not of the
+  tenant because an organization makes its own tenants.
 - A `return_url` on `http://` loopback sends the person's browser to its own machine.
 - A compromised gateway role could, with the definer functions, write a completion row that did not happen in a
   tenant's log or mark an application refused; it can already open every credential of the tenants it serves.
@@ -258,7 +262,12 @@ Those of each decision. **The tenant obtaining tokens itself** and writing them 
 client secret in the tenant's program, which is what the broker exists to avoid. **The return on the administration
 listener** would make the administration role open a secret. **A job that renews and checks every consent** keeps
 asking for connections that nobody calls.
+
 ## History
 
+- 2026-12-26: sprint 10.2: a return whose ten minutes have passed is answered as one whose state is unknown, without a redirect; `expired` is no outcome of a return any more.
+- 2026-12-26: sprint 10.2: revocations are sent several at once, and an organization has at most two on their way (decision 23, migration `0053`).
+- 2026-12-26: sprint 10.2: the exchanges of a return have a share for each organization, and a return without a place keeps its state (Consequences).
 - 2026-12-23: sprint 15.4 ([ADR 0101](0101-records-export-and-oversight-of-connections.md)) builds what this record left to it: the grant's metadata in the export, the check of the tokens at a move, the organization's declarative member and view of the connections that use an application, and the proofs against a real authorization server. A consent whose return meets a connection stopped from outside stores nothing.
 - 2026-12-23: accepted by the maintainer after review, for release v0.6.0.
+- 2026-12-26: sprint 10.2: a started consent whose ten minutes have passed is deleted, with its sealed verifier, by the worker's job, within five minutes (migration `0054`). Its return was `400` already.

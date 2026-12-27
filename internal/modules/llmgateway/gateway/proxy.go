@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
@@ -90,11 +91,14 @@ func (h *Handler) rewrite(pr *httputil.ProxyRequest) {
 	}
 	st.adapter.AttachCredential(hdr, st.credential.Reveal())
 	if h.propagate {
-		// The context of the client span; the caller's own trace headers are not on the
-		// allow-list and are never copied.
-		h.propagator.Inject(pr.Out.Context(), propagation.HeaderCarrier(hdr))
+		// The context of the client span, without the trace state, which is what the caller wrote; the caller's own
+		// trace headers are not on the allow-list and are never copied.
+		ctx := pr.Out.Context()
+		ctx = trace.ContextWithSpanContext(ctx, trace.SpanContextFromContext(ctx).WithTraceState(trace.TraceState{}))
+		h.propagator.Inject(ctx, propagation.HeaderCarrier(hdr))
 	}
 	pr.Out.Header = hdr
+	pr.Out.Trailer = nil // the caller's trailers are headers too, and none is on the allow-list
 }
 
 func (h *Handler) modifyResponse(resp *http.Response) error {
@@ -108,21 +112,23 @@ func (h *Handler) modifyResponse(resp *http.Response) error {
 		return errRedirect
 	}
 	st.answered = true
-	if id := st.adapter.UpstreamRequestID(resp.Header); id != "" && len(id) <= maxUpstreamRequestID && printableASCII(id) {
-		st.upstreamRequestID = id
-	}
 
 	// A protected answer is read to be restored. The gateway asks for no encoding, so an encoded one cannot be.
 	restore := st.protectionState == ProtectionProtected && !textless[st.op.Name] && resp.StatusCode == http.StatusOK
 	encoding := resp.Header.Get("Content-Encoding")
 
+	credential := st.credential.Reveal()
+	resp.Body = maskBody(resp.Body, credential)
 	allowed := http.Header{}
 	for name, values := range resp.Header {
-		if st.adapter.AllowResponseHeader(http.CanonicalHeaderKey(name)) {
+		if st.adapter.AllowResponseHeader(http.CanonicalHeaderKey(name)) && !holds(name, values, credential) {
 			allowed[name] = values
 		}
 	}
 	resp.Header = allowed
+	if id := st.adapter.UpstreamRequestID(resp.Header); id != "" && len(id) <= maxUpstreamRequestID && printableASCII(id) {
+		st.upstreamRequestID = id
+	}
 	resp.Trailer = nil // provider trailers are dropped; the wrappers drop them again at the end of the body
 
 	contentType := resp.Header.Get("Content-Type")

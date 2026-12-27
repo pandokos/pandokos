@@ -37,7 +37,12 @@ type appWorld struct {
 
 func newAppWorld(t *testing.T) *appWorld {
 	t.Helper()
-	w := &appWorld{renewingWorld: &renewingWorld{d: dbtest.NewMigrated(t)}}
+	return newAppWorldOn(t, dbtest.NewMigrated(t))
+}
+
+func newAppWorldOn(t *testing.T, d *dbtest.Database) *appWorld {
+	t.Helper()
+	w := &appWorld{renewingWorld: &renewingWorld{d: d}}
 	w.org, w.otherOrg = dbtest.NewOrganization(t, w.d), dbtest.NewOrganization(t, w.d)
 	w.d.SeedOrganizationKEK(t, w.org)
 	w.d.SeedOrganizationKEK(t, w.otherOrg)
@@ -597,7 +602,8 @@ func (w *appWorld) create(t *testing.T) string {
 }
 
 // T-1834: the worker's job deletes queued revocations older than fifteen minutes whatever the state of their
-// tenant, without an audit row, and grants of another version of their application; for the worker only.
+// tenant, without an audit row, grants of another version of their application, and the started consents past their time;
+// for the worker only.
 func TestConnectionHygiene(t *testing.T) {
 	t.Parallel()
 	w := newAppWorld(t)
@@ -611,6 +617,9 @@ func TestConnectionHygiene(t *testing.T) {
 	w.must(t, appGrantSQL, w.conn)
 	w.must(t, appGrantSQL, frozenConn)
 	w.must(t, `UPDATE pandokos.connection_grant SET application_version = 0 WHERE connection_id = $1::uuid`, frozenConn)
+	w.must(t, consentSQL, w.conn, "under way", 60)
+	w.must(t, consentSQL, w.consented(t, w.tid, "past", w.app), "past", -1)
+	w.must(t, consentSQL, frozenConn, "past, of a suspended tenant", -1)
 	w.must(t, `UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid`, suspended.String())
 	for _, role := range []string{"admin", "gateway"} {
 		_, err := w.as(t, role, w.tid, `SELECT * FROM pandokos.connection_hygiene()`)
@@ -627,6 +636,9 @@ func TestConnectionHygiene(t *testing.T) {
 	deleted = []int64{r, g}
 	if !slices.Equal(deleted, []int64{2, 1}) || w.count(t, revocations, "true") != 1 || w.grants(t, w.conn) != 1 || w.grants(t, frozenConn) != 0 {
 		t.Errorf("deleted %v", deleted)
+	}
+	if w.count(t, consents, "true") != 1 || w.count(t, consents, "connection_id = $1::uuid", w.conn) != 1 {
+		t.Errorf("%d started consents are left, want the one whose time has not passed", w.count(t, consents, "true"))
 	}
 	if w.d.Count(t, `SELECT count(*)::int FROM pandokos.audit_event`) != audits {
 		t.Error("the job wrote an audit row")

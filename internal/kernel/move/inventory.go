@@ -413,6 +413,7 @@ const (
 	sqlSetConfig           = "SELECT set_config($1, $2, true)"
 	sqlSetReplica          = "SET LOCAL session_replication_role = replica"
 	sqlSetOrigin           = "SET LOCAL session_replication_role = DEFAULT"
+	sqlLockTenantChain     = "SELECT 1 FROM pandokos.audit_chain WHERE " + ByTenant + " FOR UPDATE"
 	sqlLockTenant          = "SELECT 1 FROM pandokos.tenant WHERE " + ByTenantID + " FOR UPDATE"
 	sqlCurrentTenant       = "SELECT (SELECT pandokos.current_tenant_id())::text"
 	sqlCurrentOrganization = "SELECT (SELECT pandokos.current_organization_id())::text"

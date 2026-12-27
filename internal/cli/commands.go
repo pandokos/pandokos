@@ -54,7 +54,7 @@ func (a *app) paged(l *listFlags, fetch func(cursor string) ([]any, string, erro
 		all = append(all, items...)
 		if next == "" || !l.all {
 			if next != "" {
-				defer fmt.Fprintf(a.stderr, "more: --cursor %s\n", next)
+				defer fmt.Fprintf(a.stderr, "more: --cursor %s\n", visible(next))
 			}
 			break
 		}

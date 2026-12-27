@@ -72,7 +72,7 @@ erDiagram
 | Support | `support_action` (global, three policies, a grant to the admin role only) | platform scope and the tenant of the row |
 | People | `app_user`, `local_account`, `user_identity`, `user_session`, `signin_throttle`, `oidc_login`, `idempotency_key` (global, with explicit policies and a grant to the admin role only), `membership_directory` (global, no grant to any runtime role) | global; the gateway and worker roles hold nothing on them |
 | Vault | `tenant_data_key`, `provider_credential` | tenant |
-| Connections (`credential-broker`, migration `0028`) | `connection` (no secret and no ciphertext), `connection_credential` (one per connection, never updated; the admin role cannot read `sealed`, the worker nothing), `connection_service_account` (the access list), `connection_call` (migration `0030`: one row per brokered call, without path, query or outcome; removed after the retention time; migration `0035` adds its index by time and, to `connection`, who stopped it from outside, why and when), `connection_grant` (migration `0032`: the sealed access token of a renewing connection, its failure and lease; migration `0034` adds the sealed refresh token and the application's version; the admin role cannot read the sealed columns), `connection_consent` and `connection_revocation` (migration `0034`: a started consent, its verifier sealed, and a revoked token still to be told to the service) | tenant |
+| Connections (`credential-broker`, migration `0028`) | `connection` (no secret and no ciphertext), `connection_credential` (one per connection, never updated; the admin role cannot read `sealed`, the worker nothing), `connection_service_account` (the access list), `connection_call` (migration `0030`: one row per brokered call, without path, query or outcome; removed after the retention time; migration `0035` adds its index by time and, to `connection`, who stopped it from outside, why and when), `connection_grant` (migration `0032`: the sealed access token of a renewing connection, its failure and lease; migration `0034` adds the sealed refresh token and the application's version; the admin role cannot read the sealed columns), `connection_consent` and `connection_revocation` (migration `0034`: a started consent, its verifier sealed, deleted by the worker once its ten minutes have passed (migration `0054`), and a revoked token still to be told to the service) | tenant |
 | OAuth applications (`credential-broker`, migration `0034`; secrets in the kernel's `organization_secret`, migration `0033`) | `organization_oauth_application` (no secret; `version` voids consents), `organization_secret` (sealed under the organization's key, form `0x04`, the record in the associated data; the admin role cannot read `sealed`, the gateway role reads one record through a definer function) | organization |
 | Policy | `tenant_model_restriction`, `limit_rule` | tenant |
 | Tenant prices | `tenant_price_version`, `tenant_price_rate` | tenant; no policy shows them to the platform scope |
@@ -231,8 +231,8 @@ are granted to the role, so users and passwords can change without a migration. 
 |---|---|---|---|
 | `pandokos_owner` | `migrate` only | Own and alter the schema | Be used at run time |
 | `pandokos_gateway` | gateway | Read identities, catalogue, policy and credentials of the session tenant (not platform keys); call the key lookup function, which crosses the policy for one fact only: the tenant of a key ID; insert usage rows (the triggers write their events); execute `record_auth_failure`, which writes one `auth.failure` audit row in the session tenant | Write identities, catalogue or credentials; hold any privilege on the audit tables (it can only call that function); update or delete usage |
-| `pandokos_admin` | admin API | Read and write the session tenant's configuration; write platform tables when acting as platform; insert audit rows (it cannot read them yet); read usage; read and write the tables of people and sessions (sprint 4.2), and execute the five definer functions of migration 0013 and the two issuer lookups that tokens on the administration listener need | Read the sealed secret of a credential, in any session (it holds no `SELECT` on that column); update or delete usage or audit |
-| `pandokos_worker` | worker | List tenants (in platform scope); run one job for one tenant inside that tenant's session; claim event destinations, deliver, settle and write dead letters; import prices in platform scope (prices, rates, imports and the platform audit rows of the refresh job) | Run a statement over several tenants' data at once |
+| `pandokos_admin` | admin API | Read and write the session tenant's configuration; write platform tables when acting as platform; insert audit rows (it cannot read them yet); read usage; read and write the tables of people and sessions (sprint 4.2), and execute the five definer functions of migration 0013, the key lookup function, because its listener accepts the keys of tenants, and the two issuer lookups that tokens on that listener need | Read the sealed secret of a credential, in any session (it holds no `SELECT` on that column); update or delete usage or audit |
+| `pandokos_worker` | worker | List tenants (in platform scope); run one job for one tenant inside that tenant's session; claim event destinations, deliver, settle and write dead letters; import prices in platform scope (prices, rates, imports and the platform audit rows of the refresh job) | Read the rows of several tenants in one statement; the one exception is the sum of an organization's usage for its ceilings, from the function `organization_usage_for_limits` |
 
 Three details make this hold:
 
@@ -253,11 +253,15 @@ Three details make this hold:
   cannot search all tenants by fingerprint or hint. If incident response needs it, it will come later
   as one audited `SECURITY DEFINER` function (maintainer decision on open point O-1, sprint 2.1).
   `kek_version` stays in the platform group: it is global and readable by every runtime role.
+- **The address of a credential.** `provider_credential.base_url` and `private` are the default endpoint of the provider at the
+  moment the secret was entered or replaced. The trigger of the table writes them from the catalogue and no runtime role may;
+  the gateway sends the credential to an endpoint with the same pair and to no other
+  ([ADR 0111](../adr/0111-a-provider-credential-belongs-to-an-address.md)).
 - **Pinning a key to a credential.** `virtual_key.credential_id` is set when a key is created, can
   only be cleared afterwards (deleting the credential clears it), and is read with the key into the
   principal; a pinned key uses that credential for its provider and the default for any other.
 - **Append-only records.** `usage_record` and `audit_event` are append-only: no runtime role holds
-  `UPDATE`, `DELETE` or `TRUNCATE` on them, and triggers stop the owner too. The gateway role holds
+  `UPDATE`, `DELETE` or `TRUNCATE` on them, and triggers refuse it to the owner too, except in the functions of retention and erasure. The gateway role holds
   `INSERT` on `usage_record` and no `SELECT`; the admin and worker roles read it. Retention is carried out by the
   worker dropping whole expired partitions through a dedicated, audited function.
 
@@ -292,7 +296,8 @@ ordinary policy.
 **Sessions and sign-in state.** `user_session` has one row per open session: the SHA-256 of the token, the
 user, the method, the times (creation, last use, absolute expiry); the token exists only in the browser's
 cookie, and a session ends by deleting the row. `signin_throttle` has one row per digest of a typed
-username and one per digest of a source prefix (failures, window, lock). `oidc_login` holds the SHA-256 of
+username and one per digest of a source prefix (failures, window, lock), and one per digest of a source prefix
+that started a sign-in through a provider (the starts that have not come back, in the count of the failures). `oidc_login` holds the SHA-256 of
 the `state` of a sign-in in progress for ten minutes. `idempotency_key` holds the scope, the operation, a
 salted hash of the request, the commit mark and the stored response of a create operation, without the
 members shown once ([ADR 0059](../adr/0059-idempotency-keys.md)). The admin role purges the expired rows
@@ -361,7 +366,8 @@ Two tables hold the rules that the gateway enforces ([limits guide](../operation
 tenant, a service account, or a key: a virtual key by its key ID, a caller with a token by its subject
 mapping), a metric and a value. The ceilings of the platform and of an organization are
 `platform_organization_limit` and `organization_limit_rule` ([Governance](#governance-sprint-133)). The gateway role
-only reads the rules; the tables notify `pandokos_cache`.
+only reads the rules; the tables notify `pandokos_cache` of the tenants that a change is about, or of all for a ceiling
+of the platform on every organization.
 *Sprint 5.3 replaced the subject by typed identifiers with foreign keys: see "Integrity of limit rules".*
 
 ## Quotas, budgets and limit events (sprint 5.2)
@@ -399,7 +405,7 @@ default partition; the gateway's writer creates no table, the worker's hourly jo
 partitions ahead of time through a definer function ([usage guide](../operations/usage.md),
 [ADR 0039](../adr/0039-usage-record-admission-and-ledger-writer.md)). There is **one row for every
 admitted, that is authenticated, request** (USE-01), whatever its outcome. The one authenticated
-request without a row is the one refused because the writer's buffer is full. The primary key is
+request without a row is the one refused because the writer's buffer is full or its tenant holds its share of it. The primary key is
 `(tenant_id, started_at, id)`; the gateway makes the ID (a UUID version 7) and a repeated insert
 stores the row once. No column holds content, and every text column is format-checked. Columns fall
 into five groups, with provider values and Pandokos's estimates kept apart (USE-04):
@@ -471,7 +477,7 @@ without `price_list:read`.
 
 **Retention as built.** The audit tables are not partitioned. `append_only` lets a `DELETE` through only
 under the setting `pandokos.retention`, which two definer functions alone set (`tenant_retention`,
-`platform_retention`, executable by the worker role): they remove the oldest rows of a chain as a prefix,
+`platform_retention`, executable by the worker role): they remove the oldest rows of a chain as a prefix, up to the first one that is not old,
 move its anchor to the hash of the last removed row and write `audit.retention` in the chain, and the
 second also drops usage partitions and writes `usage.retention`. Sprint 6.3 reuses the switch for tenant
 deletion.

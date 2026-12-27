@@ -514,7 +514,7 @@ type Capability struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
 	Callable bool   `json:"callable"`
-	// Every failing check, in this order: provider_unavailable, model_not_allowed, no_credential, credential_disabled, credential_revoked, no_price, budget_exhausted. Empty when callable.
+	// Every failing check, in this order: provider_unavailable, model_not_allowed, no_credential, credential_disabled, credential_revoked, credential_address (the default credential was entered for another address than the provider has now), no_price, budget_exhausted. Empty when callable.
 	Reasons   []string         `json:"reasons"`
 	Checks    CapabilityChecks `json:"checks"`
 	CheckedAt time.Time        `json:"checked_at"`
@@ -1294,6 +1294,10 @@ type Credential struct {
 	Fingerprint string `json:"fingerprint"`
 	// The last four characters of the secret; empty when the secret is shorter than 16 characters.
 	Hint string `json:"hint"`
+	// The address the secret was entered for: the base URL the default endpoint of the provider had when the secret was stored or last replaced. The secret is sent to this address only; while the provider is at another one, calls answer 409 no_credential until the secret is replaced. Absent when the provider had no endpoint.
+	BaseURL string `json:"base_url,omitempty"`
+	// Whether the endpoint at base_url was private. It is part of the address.
+	Private bool `json:"private,omitempty"`
 	// Expiry as declared by the tenant. Informative.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	// When the provider last accepted the current secret.

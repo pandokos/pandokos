@@ -2,6 +2,7 @@ package signin
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -54,9 +55,22 @@ func TestEgress(t *testing.T) {
 		w := NewWorld(t, Config{}, idp)
 		name := register(w)
 		idp.SetDiscoveryJWKSURI(fmt.Sprintf("https://127.0.0.1:%s/jwks.json", portOf(idp)))
-		t.Cleanup(func() { idp.SetDiscoveryJWKSURI("") })
+		// The provider is shared: the cases that follow need its own address back, not an empty one.
+		t.Cleanup(func() { idp.SetDiscoveryJWKSURI(idp.JWKSURI()) })
 		if ok, _ := sign(w, name); ok {
 			t.Error("the key set at 127.0.0.1 was read although only localhost is listed")
+		}
+	})
+
+	t.Run("the token endpoint is on an address that is not listed", func(t *testing.T) {
+		w := NewWorld(t, Config{}, idp)
+		name := register(w)
+		idp.SetDiscoveryTokenURL(strings.Replace(idp.TokenURL(), idp.Host(), "127.0.0.1:"+portOf(idp), 1))
+		t.Cleanup(func() { idp.SetDiscoveryTokenURL(idp.TokenURL()) })
+		before := idp.TokenRequests()
+		ok, _ := sign(w, name)
+		if n := idp.TokenRequests() - before; ok || n != 0 {
+			t.Errorf("signed in %v; the token endpoint at 127.0.0.1 saw %d requests although only localhost is listed", ok, n)
 		}
 	})
 
@@ -71,9 +85,16 @@ func TestEgress(t *testing.T) {
 			t.Errorf("signed in %v; the target of a redirect of the metadata saw %d discovery and %d key set requests", ok, d1-d0, j1-j0)
 		}
 
+		// A new world: the one above may keep the refused metadata, and then no sign-in reaches the token endpoint.
+		w = NewWorld(t, Config{}, idp, elsewhere)
+		name = register(w)
 		idp.TokenRedirect(elsewhere.TokenURL())
-		t0 := elsewhere.TokenRequests()
+		t0, own := elsewhere.TokenRequests(), idp.TokenRequests()
 		ok, _ = sign(w, name)
+		// Without this the next check passes for a sign-in that stopped before the token endpoint.
+		if n := idp.TokenRequests() - own; n != 1 {
+			t.Errorf("the token endpoint of the provider saw %d requests, want 1", n)
+		}
 		idp.TokenRedirect("")
 		if n := elsewhere.TokenRequests() - t0; ok || n != 0 {
 			t.Errorf("signed in %v; the target of a redirect of the token endpoint saw %d requests", ok, n)

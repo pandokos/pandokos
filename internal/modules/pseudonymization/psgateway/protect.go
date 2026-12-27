@@ -48,6 +48,10 @@ type call struct {
 	searched        []jsontext.View
 	searchedScanned detect.Scanned
 
+	// The identifiers, one view for each, and what Scan found in them.
+	named        []jsontext.View
+	namedScanned detect.Scanned
+
 	out computed
 }
 
@@ -80,6 +84,9 @@ func (g *Gateway) protect(ctx context.Context, c Call, k known) (*Session, error
 	if x.searchedScanned, err = x.pipeline.ScanEach(ctx, x.searched, k.rules); err != nil {
 		return nil, err
 	}
+	if x.namedScanned, err = x.pipeline.ScanEach(ctx, x.named, k.rules); err != nil {
+		return nil, err
+	}
 	// A policy with no kind that the recognizer finds does not ask it.
 	mode := detect.ModeKnown
 	if k.rules.Names || k.rules.Address {
@@ -88,7 +95,7 @@ func (g *Gateway) protect(ctx context.Context, c Call, k known) (*Session, error
 	if x.spans, err = x.pipeline.Recognize(ctx, mode, x.views, recognizer.WithRequestID(c.RequestID)); err != nil {
 		return nil, err
 	}
-	if err := x.identifiers(); err != nil {
+	if err := x.identifiers(ctx); err != nil {
 		return nil, err
 	}
 	scopeID, err := x.apply(ctx)
@@ -118,6 +125,9 @@ func (x *call) divide(marking bool) error {
 	if x.c.Marker == "" {
 		return refuse(codeNotProtectable, "marker")
 	}
+	// A marker is looked for as written, in the texts. One that is there once the escapes of JSON are read, at any
+	// depth, or that stands in a part that is never changed, says that the caller marked what would be sent as it is.
+	ignored := func(s string) bool { return strings.Contains(jsontext.Unescape(s), markerStart(x.c.Marker)) }
 	found := false
 	for i, t := range x.c.Texts {
 		segments, ok := marked(t.Value, x.c.Marker)
@@ -125,12 +135,16 @@ func (x *call) divide(marking bool) error {
 			return refuse(codeNotProtectable, "marker")
 		}
 		found = found || slices.ContainsFunc(segments, func(s segment) bool { return s.protect })
+		if slices.ContainsFunc(segments, func(s segment) bool { return !s.protect && ignored(s.text) }) {
+			return refuse(codeNotProtectable, "marker")
+		}
 		x.inputs[i] = segments
 	}
-	if !found {
+	if !found || slices.ContainsFunc(x.c.Searched, ignored) || slices.ContainsFunc(x.c.Metadata, ignored) ||
+		slices.ContainsFunc(x.c.Identifiers, func(id Identifier) bool { return ignored(id.Value) }) {
 		return refuse(codeNotProtectable, "marker")
 	}
-	// What is not marked is the caller's, its reasoning blocks included.
+	// What is not marked is the caller's, its reasoning blocks and its numbers included.
 	x.c.Searched = nil
 	return nil
 }
@@ -147,6 +161,9 @@ func (x *call) bound() error {
 	}
 	for _, s := range slices.Concat(x.c.Searched, x.c.Metadata) {
 		count(s)
+	}
+	for _, id := range x.c.Identifiers {
+		count(id.Value)
 	}
 	if left < 0 {
 		return refuse(codeLimit, reasonText)
@@ -178,6 +195,13 @@ func (x *call) decode() error {
 			return err
 		}
 	}
+	for _, id := range x.c.Identifiers {
+		v, err := jsontext.Decode(id.Value, false)
+		if err != nil {
+			return refuse(codeNotProtectable, "document")
+		}
+		x.named = append(x.named, v)
+	}
 	return nil
 }
 
@@ -205,7 +229,7 @@ func (x *call) apply(ctx context.Context) (string, error) {
 	if x.c.Scope == "" {
 		// As a scope does by default: a value is known whatever its capitals and spaces.
 		state := &scope.State{Lists: x.g.lists(), Options: scope.Options{Restore: canon.Normalized}}
-		return "", x.compute(state)
+		return "", x.compute(ctx, state)
 	}
 	name, hops := x.c.Scope, 0
 	// follow goes to the successor of a retired scope.
@@ -255,7 +279,7 @@ func (x *call) write(ctx context.Context, name string) (string, error) {
 		if err := ctx.Err(); err != nil {
 			return scope.Plan{}, err
 		}
-		if err := x.compute(state); err != nil {
+		if err := x.compute(ctx, state); err != nil {
 			return scope.Plan{}, err
 		}
 		if len(x.out.plan.Entries) > x.g.maxNewValues {
@@ -283,7 +307,7 @@ func (x *call) write(ctx context.Context, name string) (string, error) {
 
 // compute gives each value of the texts its token on one state of the scope, which it does not change, and checks
 // what is searched against it.
-func (x *call) compute(state *scope.State) error {
+func (x *call) compute(ctx context.Context, state *scope.State) error {
 	state.Lists, state.Options.Labels = x.g.lists(), x.rules.Labels
 	known := state.Known()
 	found, err := x.find(state, known)
@@ -331,21 +355,15 @@ func (x *call) compute(state *scope.State) error {
 			}
 		}
 	}
-	if x.holdsValue(x.searched, x.searchedScanned, known) {
+	if len(x.searched) > 0 && x.firstValue(x.searched, x.searchedScanned, known) >= 0 {
 		return refuse(codeNotProtectable, "searched")
 	}
-	for _, id := range x.c.Identifiers {
-		v, err := jsontext.Decode(id.Value, false)
-		if err != nil {
-			return refuse(codeNotProtectable, "document")
-		}
-		scanned, err := x.pipeline.Scan([]jsontext.View{v}, x.rules)
-		if err != nil {
-			return err
-		}
-		if x.holdsValue([]jsontext.View{v}, scanned, known) {
-			return &Refusal{Code: codeNotProtectable, Reason: "identifier", Member: id.Member}
-		}
+	i, err := x.holds(ctx, known)
+	if err != nil {
+		return err
+	}
+	if i >= 0 {
+		return &Refusal{Code: codeNotProtectable, Reason: "identifier", Member: x.c.Identifiers[i].Member}
 	}
 	x.out = out
 	return nil
@@ -360,22 +378,43 @@ func (x *call) find(state *scope.State, known scope.Known) (detect.Protected, er
 	return detect.Protect(x.pipeline, state, texts, x.spans, x.found, known)
 }
 
-// holdsValue reports whether the views hold a known value or what the rules find, without the recognizer. A token
-// is no value.
-func (x *call) holdsValue(views []jsontext.View, scanned detect.Scanned, known scope.Known) bool {
+// eachSearch is how many identifiers are searched together. What is known is prepared once for each group, and the
+// end of the call is looked at before each.
+const eachSearch = 10_000
+
+// holds gives the first of the identifiers that holds a value, and -1 when none does.
+func (x *call) holds(ctx context.Context, known scope.Known) (int, error) {
+	for from := 0; from < len(x.named); from += eachSearch {
+		if err := ctx.Err(); err != nil {
+			return -1, err
+		}
+		to := min(from+eachSearch, len(x.named))
+		if i := x.firstValue(x.named[from:to], x.namedScanned.Part(from, to), known); i >= 0 {
+			return from + i, nil
+		}
+	}
+	return -1, nil
+}
+
+// firstValue gives the first of the views that holds a known value or what the rules find, without the recognizer, and
+// -1 when none does. A token is no value.
+func (x *call) firstValue(views []jsontext.View, scanned detect.Scanned, known scope.Known) int {
 	found, _, _ := x.pipeline.Find(views, detect.Spans{}, scanned, known, token.NearOf(known.Labels()))
-	return slices.ContainsFunc(found, func(list []scope.Found) bool {
+	return slices.IndexFunc(found, func(list []scope.Found) bool {
 		return slices.ContainsFunc(list, func(f scope.Found) bool { return f.Kind != canon.Text })
 	})
 }
 
 // identifiers refuses a call where an identifier holds a name of the lists, or an address where the policy
 // protects those.
-func (x *call) identifiers() error {
+func (x *call) identifiers(ctx context.Context) error {
 	if !x.rules.Names {
 		return nil
 	}
 	for _, id := range x.c.Identifiers {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		// An identifier joins words with signs: the lists read words.
 		words := strings.Map(func(r rune) rune {
 			if unicode.IsLetter(r) || unicode.Is(unicode.Mn, r) || r == '\'' {

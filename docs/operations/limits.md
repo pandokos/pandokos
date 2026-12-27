@@ -304,7 +304,9 @@ amended in sprint 5.4; [ADR 0053](../adr/0053-tenant-price-lists-and-active-curr
 - **What the platform's ceilings measure.** A ceiling in the tenant's active currency counts the cost
   at **the tenant's price**, one cost per request ([ADR 0048](../adr/0048-reserve-and-settle.md)): where
   the tenant's list prices the model, the tenant's price; otherwise the catalogue's. Under BYOK the tenant
-  pays its provider; a tenant list that is wrong makes the tenant's own figures wrong.
+  pays its provider; a tenant list that is wrong makes the tenant's own figures wrong. **So whoever writes the prices of
+  a tenant moves every cost ceiling set above it**, of the platform and of the organization. To bound a tenant whatever its
+  prices, use ceilings on tokens or requests.
 - **A tenant can step out of its organization's cost ceilings by changing its currency.** From the next
   month the ceilings in the old currency are inactive for it. The organization sees the pending change on
   the tenant (`active_currency`, `active_currency_in_force`, `active_currency_effective_from`;
@@ -405,10 +407,41 @@ limit below what the largest request reserves refuses that request for good ([se
 | 2xx, no usable usage (an estimated record) | settle | counted | the record's estimate | freed |
 | Provider error (4xx, 5xx, its own 429) | settle | counted | 0 | freed |
 | Provider unreachable, egress refusal, redirect, upstream timeout | settle | counted | 0 | freed |
+| The caller goes away after the whole request was sent to the provider and before the provider answered | settle | counted | the record's estimate: the input that was sent and, for an answer that is not streamed, the output that was reserved, within the cap below | freed |
+| The caller goes away after the header of an answer that is not streamed and before its end | settle | counted | the same estimate, or what was received of the answer when that is more | freed |
 | Caller disconnects mid-stream, provider aborts, `limits.max_request_duration`, forced shutdown | settle | counted | what the record holds: provider figures seen so far, else the estimate | freed |
-| The caller goes away, or a panic happens, after the credential was opened but before the call | settle | counted | 0 | freed |
+| The caller goes away, or a panic happens, after the credential was opened and before the whole request was sent | settle | counted | 0 | freed |
 | `messages.count_tokens` | settle | counted | 0 | freed |
 | Settle or release itself fails | recovered, logged at error | | | freed by expiry |
+
+**A caller whose own timeout is shorter than the provider's answer pays for the call.** Pandokos cannot tell a caller
+that gave up on a slow provider from one that cancels on purpose, and the provider was working in both cases. An
+answer that is not streamed usually has no header until it is complete, and one that comes earlier, or a part of the answer,
+does not say how much was made. So its reserved output is settled until the provider ends it: with an
+output limit that limit, without one the default ([section 6](#6-reserve-and-settle-the-estimate)).
+
+**The cap for a model without `max_output_tokens`.** For such a model nothing but the caller's word says how long the answer can be, and a caller
+could ask for a very large number, leave, and use up a limit that others share. So the output that is settled for a call
+that its caller left is then at most `limits.default_output_tokens` (4096 by default) times the number of choices, whatever the
+caller's limit or the model's `default_output_tokens`, and never less than what was received. With `max_output_tokens` it is the reserved output, which
+that figure bounds. What is reserved while the call is under way is the same in both cases. **Set `max_output_tokens` on every
+model**: without it a caller that leaves long answers is counted for less than the provider may charge, and one call can
+hold a whole token limit until it ends.
+
+An SDK that times
+out and retries settles this once for each attempt. Give callers a timeout longer than the longest answer they ask for,
+let them set an output limit, or let them stream: the headers of a stream come at its beginning, and only the input is
+settled before them. While a provider is slow, limits and budgets can therefore be reached sooner; the records say
+`cancelled`, with both sources `estimated`. When the provider refuses or closes the connection, or
+`limits.max_request_duration` ends the call, no tokens are settled.
+
+**A stream that its caller leaves in the middle counts what was seen of it.** That is the input, and the larger of the content
+events that arrived and the bytes of their text divided by four, or the provider's own figures when it had sent them. The
+rest of the reservation is returned: a person who presses stop is not charged for an answer that was not made. Pandokos closes its
+request to the provider at that moment. What the provider made and had not sent, reasoning that it does not show
+among it, and what it makes after the close if it does not stop, is in no record and no counter; the provider may
+charge for it. A caller who leaves streams early on purpose is bounded by limits on requests and on concurrent
+requests, not by those on tokens or cost: set one of them beside a budget.
 
 Settlement uses the figures of the usage record, whatever their source, so the ledger and the
 counters agree. For the two rates, settle corrects the second the request was admitted in while that
@@ -416,10 +449,14 @@ second is still in the window; if it has left, nothing is corrected. For a perio
 corrects the minute of the request's start. Exactly one of settle and release happens per
 reservation, when the request finishes.
 
-A reservation also has an expiry, `limits.max_request_duration` plus one minute, which no request
-outlives. If one expires the instance releases it and logs `limit reservation expired` at level
-error with the request ID and the tenant: that is a defect (a settlement that failed), not a slow
-request.
+A reservation also has an expiry, `limits.max_request_duration` plus one minute, counted from the
+reservation. The request has `limits.max_request_duration` for the provider, and the minute is for what comes
+before it: opening the credential and protecting the call. A request outlives its reservation only when
+those take more than the minute, for example while the key service answers very slowly. If a reservation
+expires the instance releases it and logs `limit reservation expired` at level error with the request ID
+and the tenant. Look first at the key service (`vault.kek.transit`), when there is one: while it is slow the counters of
+the tenant can be low by the requests that expired. With a key service that answers in time the line is a defect (a settlement
+that failed), not a slow request.
 
 ## 8. The 429 and the 409
 
@@ -586,6 +623,17 @@ which is 12288 (taking the input as exact). In the worst minute, four requests i
 produce the maximum: the tokens used in that interval are at most 100000 + 4 x 12288 = 149152. With
 no concurrency limit, *k* is not bounded by a rule and the same arithmetic has no ceiling: that is
 why section 14 asks for one.
+
+**A call that its caller left before the answer, or before the end of an answer that is not streamed,** counts at the estimate of [section 7](#7-how-a-request-ends). What the
+provider made of it is not known: the output that counts is the reservation, capped when the model has no `max_output_tokens`, or what was received when that is more.
+
+**A stream that its caller left in the middle** counts what was seen of it ([section 7](#7-how-a-request-ends)). What the provider
+made unseen, or after the close, is not in what a request "used" above: a limit on requests is the bound for it.
+
+**A provider that reports no usage, or a false one.** What a request used is what the provider says, taken as it is, or the
+estimate of the [usage guide](usage.md#4-sources-estimates-and-cost) when it says nothing. The bounds above hold for the
+figures of the record. For a server whose figures you do not trust, or that gives none, a token or cost limit is an indication: bound its callers with
+requests and concurrent requests too, which do not depend on it.
 
 A changed rule applies to the counts already held: counters are not reset.
 
@@ -764,6 +812,9 @@ deleted rules reach the gateway through the same notification as any deleted rul
 - **Set a concurrency limit next to a token limit, and next to a tight budget.** It bounds *k* in
   the inequality of section 10, so it bounds the overshoot, and with a tight budget a burst of
   requests in flight can overshoot by several full requests.
+- **Set `max_output_tokens` on every model** of the catalogue. It bounds what one request can reserve and, for a call that
+  its caller leaves, what is settled; without it the settled output is capped at `limits.default_output_tokens` for each choice
+  ([section 7](#7-how-a-request-ends)).
 - **Ask callers to set an output limit**, so a request reserves what it is likely to use, or set
   the per-model default (`default_output_tokens`) for a model whose answers are usually short or long.
 - A request limit and a concurrency limit are strict; size them by what the provider and your
@@ -774,7 +825,7 @@ deleted rules reach the gateway through the same notification as any deleted rul
 - Choose the active currency of a tenant once, as you do its zone: a change waits for the next month, and
   the budgets in the old currency stop applying then. Prepare the budgets in the new currency before it
   (section 5). A platform that sets cost ceilings should know that a tenant can leave them by changing its
-  currency; set the ceiling that must hold in tokens.
+  currency, and moves them by its own prices; set the ceiling that must hold in tokens or requests.
 - Choose the zone of a tenant once, where its days and months should turn; a change moves every
   boundary after it takes effect at the start of the next month (section 4). Leave `limits.time_zone` where the
   tenants without a zone of their own should turn. Keep `limits.on_unknown_price` at `refuse` unless unpriced models are expected to be
@@ -810,13 +861,14 @@ settings. No line names a tenant, a body, a header value, a credential or a subj
 | 429 `rate_limited` on `requests_per_minute` (header `X-Pandokos-Limit-Metric`) | the caller's rate against the limit; the subject says whether it is the key, the service account or the tenant |
 | 429 `rate_limited` on `tokens_per_minute` and a small `Remaining` | the output limit the callers set: without one every request reserves the default; an estimate larger than the limit cannot be cured by waiting |
 | 429 `rate_limited` with `limit_metric` `concurrent_requests` | slow or hanging requests; `limits.max_request_duration` ends them |
+| 429 `rate_limited` with no `X-Pandokos-Limit*` header at all and no usage record | no rule: the requests in flight of the tenant hold its share of the ledger buffer of the instance ([gateway guide](gateway.md)). Look for slow or hanging requests |
 | 429 with no `X-Pandokos-Limit` headers | a ceiling of the platform on the organization (level `platform`): the total of the tenants is the organization's, and the answer holds no limit and no remaining ([section 18](#18-the-three-levels)) |
 | 429 `quota_exceeded` | the metric, scope and `Retry-After`: the quota or budget resets at the end of the period in the tenant's time zone; raise the rule or wait. `limit events --kind exhausted` shows when it was first reached |
 | 409 `no_price` | the model has no price in the tenant's **active currency** while a budget or ceiling in it applies. With the tenant's tools: `tenant-model list` (`price`, `tenant_price`, `price_source`), `limit list` (`active`), `price-list currency get`. The tenant adds a price in its active currency, narrows the budget to a scope with prices, or the operator sets `limits.on_unknown_price` to `allow` |
 | A budget that never refuses | `active` in `limit list`: its currency may not be the tenant's active currency (`price-list currency get`), or the change of currency has not taken effect yet (`effective_from`) |
 | 503 `unavailable` and `limit rules unavailable` | the database: the rules of that tenant could not be read and none were cached |
 | 503 `unavailable` and `limit counters unavailable` | the usage ledger could not be read to load a counter and `limits.on_store_failure` is `refuse` |
-| `limit reservation expired` | a defect: report it with the request ID |
+| `limit reservation expired` | the key service was very slow (section 7), or a defect: report it with the request ID |
 | A rule that seems ignored | the subject ID (a key ID, a service account ID, or for a token the mapping ID) and the scope, which the rule holds by identifier: a model recreated with the same name is another model. A rule lasts at most `cache.limits_ttl` in the gateway cache before it applies. A rule that has vanished: look for its `limit.delete` row and its `cause` |
 | Quotas turn at the wrong hour | the tenant's time zone and a pending change: `pandokos limit time-zone get --tenant T` shows `in_force` and `effective_from` |
 | `unlimited` in the usage list (`--limit-state unlimited`) | no rule matched that request: see the row of unlimited traffic below |
@@ -879,6 +931,8 @@ may exceed the parent's.
   billing currency it is, the ones that see it in their list. The organization's cost ceiling on a tenant applies while the tenant's active
   currency is that one, like every cost rule ([section 5](#5-budgets)). A cost ceiling in another currency that an upgrade
   converted keeps working, and the API does not create such a ceiling again.
+- **Prices.** A cost ceiling of any level is computed on the tenant's own prices, so whoever writes the prices of a tenant moves it. To
+  bound a tenant whatever its prices, use ceilings on tokens or requests ([section 5](#5-budgets)).
 - **Time zone.** The days and months of a ceiling of level `platform` start in the organization's own zone, set by the platform
   with `platform-limit time-zone set --organization O --time-zone Europe/Rome` (`organization_limit_time_zone.set`), UTC until
   then. An organization that an upgrade from v0.4 converted has the zone of its first tenant, so that the boundary of a converted

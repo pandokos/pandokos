@@ -73,6 +73,13 @@ func TestSigninCanary(t *testing.T) {
 	}
 	record("organization audit", org.Do(t, "GET", "/audit/events", nil, nil))
 	record("organization audit export", org.Do(t, "GET", "/audit/export", nil, nil))
+	// The tables are also searched now, while the row of the provider holds the secret: the delete below removes it.
+	if n := w.DB.Count(t, "SELECT count(*) FROM pandokos.organization_signin_provider"); n == 0 {
+		t.Fatal("no row holds a provider")
+	}
+	if apitest.StoredInClear(w.API.Snapshot(t), []byte(canary)) {
+		t.Error("a table holds the client secret while the provider exists")
+	}
 	record("delete", org.Admin.Do(t, "DELETE", Path(org), nil, nil))
 	record("get after delete", org.Admin.Do(t, "GET", Path(org), nil, nil))
 

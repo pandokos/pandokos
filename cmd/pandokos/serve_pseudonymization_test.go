@@ -69,12 +69,17 @@ func (p *probedRecognizer) requests() []string {
 // health address and the reader of the metrics text.
 func recognizerServe(t *testing.T, roles string, extra ...string) (*roleProc, string, func() string) {
 	t.Helper()
+	return metricsServe(t, dbtest.NewMigrated(t), roles, extra...)
+}
+
+// metricsServe is recognizerServe on a database of the caller.
+func metricsServe(t *testing.T, d *dbtest.Database, roles string, extra ...string) (*roleProc, string, func() string) {
+	t.Helper()
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
 		t.Fatal(err)
 	}
 	bearer := hex.EncodeToString(b)
-	d := dbtest.NewMigrated(t)
 	env := append(roleEnv(t, d, nil),
 		"PANDOKOS_TELEMETRY_METRICS_PROMETHEUS=true",
 		"PANDOKOS_LISTENERS_HEALTH_METRICS_TOKEN_FILE="+testutil.WriteSecret(t, "scrape", bearer))

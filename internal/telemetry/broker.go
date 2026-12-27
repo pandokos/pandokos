@@ -36,7 +36,7 @@ const (
 const AttrBrokerConsentOutcome = "pandokos.broker.consent.outcome"
 
 // BrokerConsentOutcomes are how a return of a consent ends; "invalid_request" is one whose state is not known.
-var BrokerConsentOutcomes = []string{"connected", "denied", "provider_error", "expired", "connection_changed",
+var BrokerConsentOutcomes = []string{"connected", "denied", "provider_error", "connection_changed",
 	"exchange_failed", "unavailable", "invalid_request"}
 
 // The closed values of the metric of token requests: the grants, and "ok" or the class of the failure.

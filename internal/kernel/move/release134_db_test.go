@@ -2,6 +2,8 @@ package move_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -130,7 +132,7 @@ func TestOrganizationReleaseGuards(t *testing.T) {
 		defer src.w.DB.SuperExecReplica(t, "undo", `DELETE FROM pandokos.organization_transit_key WHERE organization_id = $1::uuid`, org.ID.String())
 		before := src.w.DB.OrganizationDigests(t, org.ID, org.tenantIDs())
 		_, err := move.Release(context.Background(), move.ReleaseOptions{Parts: moveParts(), Target: src.target("source", tenant.Pin{}),
-			BundleDir: dir, Confirm: org.Name, DiscardPlatformEvents: true, DestroyTransitKey: true})
+			BundleDir: dir, ReceiptSHA256: receiptDigest(t, dir), Confirm: org.Name, DiscardPlatformEvents: true, DestroyTransitKey: true})
 		if got := joined(refusal(t, err)); !strings.Contains(got, "--destroy-transit-key") || !strings.Contains(got, "cannot reach") {
 			t.Errorf("the refusal does not say that the key cannot be reached: %s", got)
 		}
@@ -310,11 +312,21 @@ func TestMoveSurvivesEventRetention(t *testing.T) {
 	}
 }
 
+// receiptDigest is the digest of the receipt as it is in the bundle, or one that no receipt has when there is none.
+func receiptDigest(t *testing.T, dir string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, "receipt.json"))
+	if err != nil {
+		return strings.Repeat("0", 64)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
 // releaseOrganization releases the organization at the cell, as the last step of a move.
 func (c *cell) releaseOrganization(t *testing.T, dir, confirm string, discard bool) (*move.ReleaseReport, error) {
 	t.Helper()
 	return move.Release(context.Background(), move.ReleaseOptions{Parts: moveParts(), Target: c.target("source", tenant.Pin{}),
-		BundleDir: dir, Confirm: confirm, DiscardPlatformEvents: discard})
+		BundleDir: dir, ReceiptSHA256: receiptDigest(t, dir), Confirm: confirm, DiscardPlatformEvents: discard})
 }
 
 // movedOrganization exports, re-wraps and imports: the whole way to a destination cell, and returns the bundle.

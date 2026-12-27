@@ -18,6 +18,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -71,7 +73,11 @@ type world struct {
 	d        *dbtest.Database
 	origin   string // the origin of the page and of the API: http://127.0.0.1:port
 	attacker string // another site: http://localhost:port
-	root     string // the password of the administrator
+	// The other site: it is asked for its page, holds the answer until released, and receives what its script saw.
+	visited, release chan struct{}
+	seen             chan []byte
+	forged           atomic.Int64 // the POSTs that reached the API's origin from the other site
+	root             string       // the password of the administrator
 }
 
 func run(t *testing.T, env []string, args ...string) (string, string, error) {
@@ -146,9 +152,16 @@ func startWorld(t *testing.T) *world {
 			return
 		}
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = rw.Write(index)
+		// The address of the other site is written in the page by the server, not passed in its address.
+		_, _ = io.WriteString(rw, strings.Replace(string(index), "{{OTHER_SITE}}", html.EscapeString(w.attacker+"/"), 1))
 	})
-	mux.Handle("/v1/", testutil.FullDuplex(proxy))
+	api := testutil.FullDuplex(proxy)
+	mux.HandleFunc("/v1/", func(rw http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.Header.Get("Origin") == w.attacker {
+			w.forged.Add(1)
+		}
+		api.ServeHTTP(rw, r)
+	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(proxyLn) }()
 	t.Cleanup(func() { _ = srv.Close() })
@@ -165,7 +178,30 @@ func startWorld(t *testing.T) *world {
 	}
 	_, port, _ := net.SplitHostPort(attLn.Addr().String())
 	w.attacker = "http://localhost:" + port
-	att := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+	w.visited, w.release, w.seen = make(chan struct{}, 1), make(chan struct{}), make(chan []byte, 1)
+	att := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/done":
+			b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+			select {
+			case w.seen <- b:
+			default:
+			}
+			return
+		case "/":
+			select {
+			case w.visited <- struct{}{}:
+			default:
+			}
+			select {
+			case <-w.release:
+			case <-r.Context().Done():
+				return
+			}
+		default:
+			http.NotFound(rw, r)
+			return
+		}
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = rw.Write(attackerPage)
 	})}
@@ -248,6 +284,31 @@ func dump(t *testing.T, profile, address string) map[string]any {
 	return res
 }
 
+// browse runs one Chrome headless on the address until the test ends: what happens is seen by the servers.
+func browse(t *testing.T, profile, address string) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	cmd := exec.CommandContext(ctx, chrome(t), "--headless", "--disable-gpu", "--no-sandbox", "--user-data-dir="+profile,
+		"--remote-debugging-port=0", address)
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) } // it ends its processes and leaves the profile
+	cmd.WaitDelay = 10 * time.Second
+	if err := cmd.Start(); err != nil {
+		cancel()
+		t.Fatalf("chrome: %v", err)
+	}
+	t.Cleanup(func() { cancel(); _ = cmd.Wait() })
+}
+
+func await[T any](t *testing.T, ch <-chan T, what string) (v T) {
+	t.Helper()
+	select {
+	case v = <-ch:
+	case <-time.After(60 * time.Second):
+		t.Fatalf("chrome: %s did not happen", what)
+	}
+	return v
+}
+
 func status(res map[string]any, name string) float64 {
 	m, _ := res[name].(map[string]any)
 	s, _ := m["status"].(float64)
@@ -289,16 +350,25 @@ func TestMinimalPage(t *testing.T) {
 // TestCrossSite is T-845: a page of another site, with the victim signed in, changes nothing.
 func TestCrossSite(t *testing.T) {
 	w := startWorld(t)
-	profile := t.TempDir() // the victim's browser: the same profile for both pages
-	// The victim signs in on the page of the origin and stays signed in (signout=0).
-	login := dump(t, profile, w.origin+"/#username=root.admin&password="+url.QueryEscape(w.root)+"&create=victim.session&signout=0")
-	if status(login, "signIn") != 200 {
-		t.Fatalf("the victim could not sign in: %v", login["signIn"])
+	// One run of the victim's browser: it signs in on the page of the origin, stays signed in (signout=0) and goes on
+	// to the other site. The session cookie ends with the browser, so a second run would have none.
+	browse(t, t.TempDir(), w.origin+"/#username=root.admin&password="+url.QueryEscape(w.root)+
+		"&create=victim.session&signout=0&goon=1")
+	await(t, w.visited, "the visit to the other site")
+	if n := w.d.Count(t, "SELECT count(*) FROM pandokos.local_account WHERE username = 'victim.session'"); n != 1 {
+		t.Fatal("the victim could not sign in and act")
 	}
 	users := w.d.Count(t, "SELECT count(*) FROM pandokos.app_user")
 	sessions := w.d.Count(t, "SELECT count(*) FROM pandokos.user_session")
+	close(w.release)
 
-	res := dump(t, profile, w.attacker+"/")
+	var res map[string]any
+	if err := json.Unmarshal(await(t, w.seen, "the end of the attack"), &res); err != nil {
+		t.Fatalf("the result of the other site: %v", err)
+	}
+	if w.forged.Load() == 0 {
+		t.Error("no request of the other site reached the API: nothing was tried")
+	}
 	for _, name := range []string{"json", "simple", "read"} {
 		r, _ := res[name].(map[string]any)
 		// No answer a script of another site can read: an error, or an opaque response.

@@ -55,3 +55,4 @@ principals holding tenant permissions (contradicts ADR 0031); deleting instead o
 - 2026-11-18: recorded as accepted by the maintainer.
 - 2026-11-22: sprint 4.3: the two oversight permissions carry the attribute `InTenant`; they are not behind the support switch ([ADR 0061](0061-support-actions-and-reasons-how-the-platform-acts-inside-a-tenant.md)).
 - 2026-12-23: amended by [ADR 0101](0101-records-export-and-oversight-of-connections.md) (sprint 15.4): the oversight of point 8 extends to the connections of the credential broker, for the platform and, towards its tenants, for an organization: metadata, disabling and revoking with a reason, never a secret; the stop is written on the connection, where the tenant reads it, and the tenant can enable it again.
+- 2026-12-26: refined by [ADR 0111](0111-a-provider-credential-belongs-to-an-address.md): a credential has the address it was entered for, which the database writes, and is sent to no other.

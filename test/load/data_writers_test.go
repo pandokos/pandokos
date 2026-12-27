@@ -136,10 +136,10 @@ func writeAtOnce(ctx context.Context, t *testing.T, w *world, conn *pgx.Conn, re
 		if i == 0 {
 			share += per % n
 		}
-		writers[i] = w.writer(t, w.db.OpenSized(t, store.RoleGateway, 1), share+1, writerBatch, 10*time.Millisecond)
+		writers[i] = w.writer(t, w.db.OpenSized(t, store.RoleGateway, 1), 2*share+1, writerBatch, 10*time.Millisecond)
 		// Queued before the writer runs, so that every batch is full.
 		for range share {
-			if !writers[i].Admit() {
+			if writers[i].Admit(tn.UUID) != nil {
 				t.Fatal("the writer refused a record")
 			}
 			writers[i].Record(usageRecord(t, tn.UUID, tn.SA))

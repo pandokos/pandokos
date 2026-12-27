@@ -92,6 +92,7 @@ type ImportOptions struct {
 // ImportReport is what Import did.
 type ImportReport struct {
 	ManifestSHA256 string         `json:"manifest_sha256"`
+	ReceiptSHA256  string         `json:"receipt_sha256"` // of receipt.json as the import wrote it: release asks for it
 	Tables         []TableCount   `json:"tables"`
 	Dropped        map[string]int `json:"dropped,omitempty"`
 	AuditHead      AuditHead      `json:"audit_head"`
@@ -114,13 +115,18 @@ type VerifyReport struct {
 	// ReceiptWritten is true when the bundle had no receipt, the cell holds the organization.move_in row of this
 	// manifest and the comparison passed: verify wrote receipt.json again.
 	ReceiptWritten bool `json:"receipt_written,omitempty"`
+	// ReceiptSHA256 is the digest of the receipt that verify wrote, empty when it wrote none.
+	ReceiptSHA256 string `json:"receipt_sha256,omitempty"`
 }
 
 // ReleaseOptions are the options of Release.
 type ReleaseOptions struct {
 	Target
-	Parts                 []Part
-	BundleDir             string
+	Parts     []Part
+	BundleDir string
+	// ReceiptSHA256 is the digest that import printed (or verify, when it wrote the receipt again), as the operator
+	// carried it; the receipt must have it.
+	ReceiptSHA256         string
 	Confirm               string // the organization's name
 	DiscardPlatformEvents bool
 	// DestroyTransitKey destroys the organization's key in the source's key service; Config says which service.

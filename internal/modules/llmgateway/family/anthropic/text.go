@@ -2,7 +2,8 @@ package anthropic
 
 import "github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 
-// The closed tables of the request bodies: what each path holds. A path without a row is text.
+// The closed tables of the request bodies: what each path holds. A path without a row is text, and a
+// whole number there is searched: what the provider reads as a number has its row.
 
 // requestTables holds the table of each operation; counting tokens reads the body of a message.
 var requestTables = func() map[string]family.Table {
@@ -15,7 +16,15 @@ type (
 	types = family.Types
 )
 
-var word = family.Word()
+var word, number = family.Word(), family.Number()
+
+// numbers adds to m the members that hold a number.
+func numbers(m rows, names ...string) rows {
+	for _, name := range names {
+		m[name] = number
+	}
+	return m
+}
 
 // apart is a value whose texts are not exported: a file name, or something of a tool server or of a tool the
 // provider runs. They are protected as any other text. Reasoning is not among the texts at all.
@@ -65,17 +74,19 @@ func messagesTable() family.Table {
 		return family.Object(m)
 	}
 	citations := types{
-		"char_location": citation(rows{"cited_text": family.Str(), "document_title": family.Str(), "file_id": word}),
-		"page_location": citation(rows{"cited_text": family.Str(), "document_title": family.Str(), "file_id": word}),
-		"content_block_location": citation(rows{
+		"char_location": citation(numbers(rows{"cited_text": family.Str(), "document_title": family.Str(), "file_id": word},
+			"document_index", "start_char_index", "end_char_index")),
+		"page_location": citation(numbers(rows{"cited_text": family.Str(), "document_title": family.Str(), "file_id": word},
+			"document_index", "start_page_number", "end_page_number")),
+		"content_block_location": citation(numbers(rows{
 			"cited_text": family.Str(), "document_title": family.Str(), "file_id": word,
-		}),
+		}, "document_index", "start_block_index", "end_block_index")),
 		"web_search_result_location": citation(rows{
 			"cited_text": family.Str(), "url": family.Str(), "title": family.Str(), "encrypted_index": word,
 		}),
-		"search_result_location": citation(rows{
+		"search_result_location": citation(numbers(rows{
 			"cited_text": family.Str(), "source": family.Str(), "title": family.Str(),
-		}),
+		}, "search_result_index", "start_block_index", "end_block_index")),
 	}
 
 	sources := types{
@@ -97,7 +108,7 @@ func messagesTable() family.Table {
 	})
 	blocks["browser_state"] = apart(block(rows{"tabs": family.List(family.Object(rows{
 		"title": family.Str(), "url": family.Str(), "tab_id": word,
-	}))}))
+	})), "state_changes": family.List(family.Object(numbers(rows{}, "size_bytes")))}))
 	blocks["container_upload"] = unreadable(rows{"file_id": word})
 
 	// Reasoning is never changed.
@@ -141,18 +152,20 @@ func messagesTable() family.Table {
 	results["web_fetch_result"] = block(rows{"url": family.Str(), "content": content, "retrieved_at": word})
 	results["web_fetch_tool_result_error"] = resultError()
 	for _, kind := range []string{"code_execution_result", "bash_code_execution_result"} {
-		results[kind] = block(rows{"stdout": family.Str(), "stderr": family.Str(), "content": result})
+		results[kind] = block(rows{"stdout": family.Str(), "stderr": family.Str(), "content": result, "return_code": number})
 	}
 	results["encrypted_code_execution_result"] = block(rows{
-		"encrypted_stdout": word, "stderr": family.Str(), "content": result,
+		"encrypted_stdout": word, "stderr": family.Str(), "content": result, "return_code": number,
 	})
 	results["code_execution_output"] = block(rows{"file_id": word})
 	results["bash_code_execution_output"] = block(rows{"file_id": word})
 	results["code_execution_tool_result_error"] = resultError()
 	results["bash_code_execution_tool_result_error"] = resultError()
-	results["text_editor_code_execution_view_result"] = block(rows{"content": family.Str(), "file_type": word})
+	results["text_editor_code_execution_view_result"] = block(numbers(rows{"content": family.Str(), "file_type": word},
+		"num_lines", "start_line", "total_lines"))
 	results["text_editor_code_execution_create_result"] = block(rows{"is_file_update": word})
-	results["text_editor_code_execution_str_replace_result"] = block(rows{"lines": family.List(family.Str())})
+	results["text_editor_code_execution_str_replace_result"] = block(numbers(rows{"lines": family.List(family.Str())},
+		"old_start", "old_lines", "new_start", "new_lines"))
 	results["text_editor_code_execution_tool_result_error"] = block(rows{
 		"error_code": word, "error_message": family.Str(),
 	})
@@ -171,7 +184,7 @@ func messagesTable() family.Table {
 		"exclude_tools": family.Definition(), "clear_tool_inputs": family.Definition(),
 	})
 
-	return family.NewTable(family.WithRouterModelMembers(rows{
+	return family.NewTable(family.WithRouterModelMembers(numbers(rows{
 		"model": word,
 		"messages": family.List(family.Object(rows{
 			"role": word, "content": content, "name": family.ParticipantName("messages[].name"),
@@ -187,11 +200,13 @@ func messagesTable() family.Table {
 		// The tool servers hold addresses and credentials.
 		"mcp_servers": family.Definition(),
 
-		"service_tier":       word,
-		"speed":              word,
-		"inference_geo":      word,
-		"thinking":           family.Object(words("display")),
-		"output_config":      family.Object(rows{"effort": word, "format": family.Definition()}),
+		"service_tier":  word,
+		"speed":         word,
+		"inference_geo": word,
+		"thinking":      family.Object(numbers(words("display"), "budget_tokens")),
+		"output_config": family.Object(rows{
+			"effort": word, "format": family.Definition(), "task_budget": family.Object(numbers(rows{}, "total", "remaining")),
+		}),
 		"container":          family.Choice(),
 		"cache_control":      family.Object(words("ttl")),
 		"context_management": family.Object(rows{"edits": family.List(edit)}),
@@ -200,5 +215,5 @@ func messagesTable() family.Table {
 			"model": word, "speed": word, "thinking": family.Object(words("display")),
 			"output_config": family.Object(rows{"effort": word, "format": family.Definition()}),
 		}))),
-	}))
+	}, "max_tokens", "server_timeout_minutes", "temperature", "top_k", "top_p")))
 }

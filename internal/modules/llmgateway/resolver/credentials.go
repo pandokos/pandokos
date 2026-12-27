@@ -32,5 +32,5 @@ func (c *Credentials) Open(ctx context.Context, p authz.Principal, requestID, pr
 	case err != nil:
 		return gateway.Credential{}, fmt.Errorf("resolver: opening the credential: %w", err)
 	}
-	return gateway.Credential{ID: o.ID, Pinned: o.Pinned, Secret: o.Secret}, nil
+	return gateway.Credential{ID: o.ID, Pinned: o.Pinned, Address: gateway.Address{BaseURL: o.BaseURL, Private: o.Private}, Secret: o.Secret}, nil
 }

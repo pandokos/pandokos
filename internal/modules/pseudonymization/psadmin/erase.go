@@ -9,6 +9,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -18,6 +19,7 @@ const maxErasedValue = 512
 
 // selection checks the selector of an erasure: exactly one of its four.
 func selection(in adminapi.EraseRequest) (sel scope.Selector, kind string, err error) {
+	sel.Holding = detect.Holding
 	n := 0
 	if len(in.People) > 0 {
 		sel.People, kind, n = in.People, "people", n+1
@@ -47,7 +49,8 @@ func selection(in adminapi.EraseRequest) (sel scope.Selector, kind string, err e
 // is read in the named scope alone, since a number means something only there; the values it names are then erased
 // in every scope. A person is looked for in each scope, with its values in the others. unmatched are the positions
 // that matched nothing in any scope.
-func plan(sel scope.Selector, states []*scope.State) (plans []scope.Plan, reports []scope.EraseReport, unmatched []int, err error) {
+// The end of the call is looked at before each scope, since the group is locked meanwhile.
+func plan(ctx context.Context, sel scope.Selector, states []*scope.State) (plans []scope.Plan, reports []scope.EraseReport, unmatched []int, err error) {
 	var keys []scope.Key
 	switch {
 	case len(sel.People) > 0:
@@ -67,12 +70,15 @@ func plan(sel scope.Selector, states []*scope.State) (plans []scope.Plan, report
 	missed := map[int]int{}
 	asked := 0
 	for i, st := range states {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, nil, err
+		}
 		one := sel
 		switch {
 		case len(sel.People) > 0:
 			one.Keys = keys
 		case len(sel.Tokens) > 0 && i > 0:
-			one = scope.Selector{Keys: keys}
+			one = scope.Selector{Keys: keys, Holding: sel.Holding}
 		}
 		p, rep, err := st.Erase(one)
 		if err != nil {
@@ -121,7 +127,7 @@ func eraseSelected(ctx context.Context, g *psstore.Group, sel scope.Selector) (o
 			return nil, nil, err
 		}
 	}
-	plans, reports, unmatched, err := plan(sel, states)
+	plans, reports, unmatched, err := plan(ctx, sel, states)
 	if err != nil {
 		return nil, nil, err
 	}

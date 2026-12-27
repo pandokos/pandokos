@@ -182,7 +182,7 @@ type fakeAuth struct {
 	err        error // when set, the answer to every value
 }
 
-type failureDetail = struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string }
+type failureDetail = struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject, OrganizationID string }
 
 type authFailure struct{ d failureDetail }
 

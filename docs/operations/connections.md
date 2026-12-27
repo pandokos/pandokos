@@ -304,7 +304,8 @@ The browser comes back to `GET /-/oauth/callback` on the inference listener (it 
 With a `return_url` it is sent there (`303`) with `consent=connected`, or `consent=failed&error=<outcome>` added to
 its query, your own parameters kept as you gave them (parameters named `consent` or `error` are replaced); without
 one the answer is `{"status": "connected"}`, or `{"status": "failed", "error": "<outcome>", "detail": "…"}` with `400`
-(`503` for `unavailable`). A return cannot be sent twice: after any failure, start the consent again. The `state`
+(`503` for `unavailable`). A return cannot be sent twice: after any failure, start the consent again. A started consent
+that nobody ends within its ten minutes is deleted by a job of the worker, which runs every five. The `state`
 that the provider sees begins with an internal identifier of the tenant, which opens nothing.
 
 | Outcome | What happened |
@@ -312,12 +313,18 @@ that the provider sees begins with an internal identifier of the tenant, which o
 | `connected` | The tokens are stored |
 | `denied` | The person refused at the provider |
 | `provider_error` | The provider sent another error, or no code |
-| `expired` | More than ten minutes passed |
 | `connection_changed` | The connection, its application or what it holds changed meanwhile: a settings change, a disabled application, a revocation, another consent, a stop by the platform or the organization |
 | `exchange_failed` | The token endpoint refused the code, or was not reached or understood |
 | `unavailable` | The database or the key service is away: start again |
 
-A state that is unknown (used, replaced, revoked, invented, or of a tenant that is suspended or gone) is
+**The return has places.** An organization, with all its tenants, has at most **four** consents whose code is being
+exchanged in one gateway instance, so that a slow provider of one leaves places to the others. One more return of the same
+organization is answered at once `503` with the code `unavailable` and `Retry-After: 1`, also when there is a
+`return_url`. It has spent nothing: the browser can load the same address again while the ten minutes last. The numbers
+are not settings: an instance exchanges at most 64 codes at once and reads at most 16 returns at once, and answers
+one more in the same way.
+
+A state that is unknown (used, replaced, revoked, invented, more than ten minutes old, or of a tenant that is suspended or gone) is
 `400 invalid_request`, never a redirect. A consent
 that fails leaves what the connection already had as it is. **A revocation made while the first consent of a
 connection is being exchanged finds nothing** (`409 invalid_state`) and the consent then completes: revoke again once
@@ -362,6 +369,12 @@ not guaranteed.** A revocation is also dropped, unsent and with no audit record 
 same application starts or completes in the tenant (so that it does not end the new one), when no gateway sent it
 within fifteen minutes, when the application is deleted, or with the tenant. One already on its way when a new consent
 completes may end that consent at the provider.
+
+**A service that does not answer delays its own organization only.** A gateway sends up to eight revocations at the same
+time, and an organization, with all its tenants, has two on their way at once over all the gateways. The others of
+the organization wait for one of these to end, at most `credential-broker.oauth.token_timeout` for each request; those
+of another organization do not. With many revocations and a silent service, the fifteen minutes can end before the last
+is sent.
 
 **Deleting a connection** revokes in the same way. These tell the provider **nothing**: a new consent that replaces a
 working one, a change of settings that discards the consent, a change or a disabling of the application, and deleting a
@@ -713,11 +726,13 @@ API with a key header or a password must send this header instead.
 
 ### The path
 
-The base path of the connection cannot be left. The rest of the path is kept byte for byte and is refused with
+The path of the request line cannot leave the base path of the connection. The rest of it is kept byte for byte and is refused with
 `400 invalid_request` when it has a byte that is not a path character (encode it), an empty segment (`//`), a dot
 segment under any spelling (`..`, `%2e%2e`, `%252e%252e`, `..;x`, `a%2F..%2Fb`) or an encoded control byte. A trailing
 slash, `group%2Fproject` and `items;v=2` pass. `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`,
 `PROPFIND` and `REPORT` are forwarded; other methods are `405`. There is no WebSocket or other protocol upgrade.
+The base path and the list of methods hold for the request line: an API that takes the path or the method from a header
+is a case of its own ([section 11](#11-what-it-does-not-do)).
 
 **Reading a CalDAV calendar.** `PROPFIND` lists the calendars and `REPORT` finds the events of an interval. The XML body
 and `Depth` pass as you send them, and the `207 Multi-Status` comes back as the server wrote it: Pandokos reads neither
@@ -737,7 +752,7 @@ removed where `X-Api-Key` is).
 | Of one hop | `Connection` and every header it names, `Keep-Alive`, `Te`, `Trailer`, `Transfer-Encoding`, `Upgrade`, `Expect`; request trailers |
 | Who the caller is on the network | `Forwarded`, `Via`, `X-Real-Ip`, every name starting with `X-Forwarded-` |
 | Reserved | every name starting with `X-Pandokos-` |
-| Trace context | `Traceparent`, `Tracestate`, `Baggage` |
+| Trace context | `Traceparent`, `Tracestate`, `Baggage`; with `telemetry.traces.propagate` on, Pandokos writes a `Traceparent` of its own span, with the caller's trace ID when the caller began the trace |
 | Set by Pandokos | `Host` (the base address's), `Content-Length` (computed again) |
 
 Then the connection's scheme writes the credential ([section 2](#2-schemes)), and Pandokos adds its own mark,
@@ -759,7 +774,7 @@ Everything else is returned unchanged: `ETag`, `Retry-After`, `Location`, `Link`
 | State and credentials the API gives its client | `Set-Cookie`, `Set-Cookie2`, `Authentication-Info` |
 | About the connection to the API | `Alt-Svc` |
 | Reserved | every name starting with `X-Pandokos-` |
-| An echo of the credential | every header that holds the secret or the injected value, plain or percent-encoded |
+| An echo of the credential | every header that holds the secret or the injected value, plain or percent-encoded by any encoder; for a value shorter than 8 bytes, only a header that is nothing else ([section 11](#11-what-it-does-not-do)) |
 
 Every answer, from either side, carries `X-Pandokos-Request-Id`: keep it, it is how a call is found again.
 
@@ -867,15 +882,19 @@ hour, for active and suspended tenants, so a record can outlive the time by up t
 longer exports them in time ([export guide](tenant-export.md)). The records are also deleted with the tenant.
 
 The operator's log, traces and metrics name no tenant, account, key, connection, host, path or query
-([log reference](../reference/logs.md#credential-broker), [metrics reference](../reference/metrics.md)).
+([log reference](../reference/logs.md#credential-broker), [metrics reference](../reference/metrics.md)). The log of a load
+balancer in front is a separate one: keep the query out of it too
+([requirement 10](load-balancer.md#1-the-ten-requirements)).
 
 ## 11. What it does not do
 
 - **It does not read bodies.** An API that writes the credential it received into the body of an answer (an echo or
   debug endpoint), or that answers with a credential of its own (a token endpoint), gives it to the caller. Do not point
   a connection at such an endpoint, and use the base path to narrow what can be called.
-- **It recognises an echo in a header only** as the secret or the injected value, plain or percent-encoded; another
-  encoding passes. When an answer says `Connection: close`, the other headers its `Connection` names are returned,
+- **It recognises an echo in a header only** as the secret or the injected value, plain or percent-encoded, whichever
+  bytes are escaped; another encoding passes. **A value shorter than 8 bytes is not looked for inside a header**, because
+  ordinary text can hold it by chance: the header is removed when its whole value is that value, alone or after `Bearer`
+  or `Basic`, and `key=` followed by such a secret is returned. Use a credential of 8 bytes or more. When an answer says `Connection: close`, the other headers its `Connection` names are returned,
   because the HTTP library drops that header before Pandokos sees it.
 - **It does not take a header for a credential by its meaning.** A header of another name that the API reads as one
   passes, to the connection's address.
@@ -904,4 +923,9 @@ The operator's log, traces and metrics name no tenant, account, key, connection,
 - A connection with a private address is reached without the proxy, and only inside the listed networks.
 - An API that reads a path in a way Pandokos does not foresee (another character as a separator, say) could be led out
   of the base path inside its own host; the credential still goes to that host only.
+- **It does not know the headers that some services read as an override.** The base path and the list of methods hold
+  for the request line. An API, or a proxy in front of it, that takes the path, the host or the method from a header
+  (`X-Original-URL`, `X-Rewrite-URL`, `X-HTTP-Method-Override` and the like) can be led by any admitted caller to
+  another path or method of its own. Such an API needs its own rule that ignores them, or a credential that can do no
+  more than its callers may.
 

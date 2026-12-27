@@ -341,7 +341,7 @@ var (
 	vkey      = adminapi.VirtualKey{ID: vk, TenantID: tid, ServiceAccountID: sid, Description: "ci", State: adminapi.KeyStateActive, CreatedAt: t0}
 	pkey      = adminapi.PlatformKey{ID: pk, Description: "ops", State: adminapi.KeyStateActive, CreatedAt: t0}
 	cred      = adminapi.Credential{ID: cid, TenantID: tid, Provider: "openai", Label: "main", Description: "the main one", Owner: adminapi.CredentialOwnerTenant,
-		State: adminapi.CredentialStateActive, IsDefault: true, Fingerprint: "0123456789abcdef0123456789abcdef", Hint: "wxyz",
+		State: adminapi.CredentialStateActive, IsDefault: true, Fingerprint: "0123456789abcdef0123456789abcdef", Hint: "wxyz", BaseURL: "https://provider.example.test/v1", Private: true,
 		StateChangedAt: t0, StateChangedBy: adminapi.CredentialActorTenant, CreatedAt: t0}
 )
 

@@ -5,9 +5,6 @@ package pseudonymization_test
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,7 +13,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/test/dbtest"
-	"github.com/pandokos/pandokos/test/testutil"
 )
 
 // T-2073: the address and the headers of the destination of an organization that the gateway reads are of one
@@ -106,17 +102,9 @@ func TestRecoveryOfTheExportFromALostKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	script, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "deploy", "postgres", "recover-lost-kek.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	results, err := d.Super(t).PgConn().Exec(ctx, strings.ReplaceAll(string(script), ":'kek_version'", "'"+d.KEKVersion(t)+"'")).ReadAll()
+	report, err := d.RecoverLostKEK(t, d.KEKVersion(t))
 	if err != nil {
 		t.Fatalf("the recovery script: %v", err)
-	}
-	report := map[string]string{}
-	for _, row := range results[len(results)-1].Rows {
-		report[string(row[0])] = string(row[1])
 	}
 	for _, what := range []string{"pseudonymization exports turned off", "pseudonymization export destinations of organizations removed"} {
 		if report[what] != "1" {

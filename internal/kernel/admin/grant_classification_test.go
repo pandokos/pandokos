@@ -26,7 +26,10 @@ func grantClassification() map[string]kind {
 		// Sprint 13.2: identity. The organization's service accounts, users and memberships, and the platform's service
 		// accounts, give roles: the creation, the change, the reset of a password and the membership confer, the
 		// disabling, the deletion and the end of sessions contain. An issuer or a mapping decides who becomes which
-		// account: the creation of a mapping confers, its deletion contains, a change of an organization issuer confers. Credentials of a tenant, support actions and reads confer nothing.
+		// account: the creation of a mapping confers, its deletion contains, a change of an organization issuer confers.
+		// Credentials of a tenant and reads confer nothing. A membership gives a role in a tenant, and a support action
+		// permissions in one, to or by a caller that holds none there: an organization acts in its tenants as their owner, so the
+		// rule against escalation binds neither, and what bounds them is that organization-admin alone holds their permissions.
 		"listOrganizationServiceAccounts":     grantNone,
 		"createOrganizationServiceAccount":    grantConfers,
 		"getOrganizationServiceAccount":       grantNone,

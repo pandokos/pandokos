@@ -37,7 +37,7 @@ so the alerts are false positives as to credentials. The review found the real p
    Principals of the platform stay named in the `admin request` line: their activity is the
    platform's.
 3. **The request line** holds `request_id`, `trace_id`, method, route, status, outcome, error code,
-   `limit_state`, `limits_unverified`, `invalid_reason`, durations, provider, endpoint, `stream`,
+   `limit_state`, `limits_unverified`, `invalid_reason`, `credential_reason`, durations, provider, endpoint, `stream`,
    `usage_injected`, the upstream status and error, the egress reason, `ledger` and `usage_reader`.
 4. **A failed authentication** is logged with the listener, the request ID, the reason and whether
    it was audited. Key, tenant, registration and subject go to the tenant's audit log only.
@@ -103,3 +103,4 @@ tenant's usage; the conventions do not require them.
 - 2026-12-22: sprint 15.2 adds point 10 ([ADR 0099](0099-the-brokered-call.md)).
 - 2026-12-22: sprint 15.3 adds the line `token request` and the instrument M88, which name no tenant, connection, host or client ([ADR 0100](0100-credentials-that-renew-themselves.md)).
 - 2026-12-23: sprint 15.3 adds the instrument M89 and the log lines of the consent and of the revocations, which name no tenant, organization, connection, application, host, scope or client ([ADR 0100](0100-credentials-that-renew-themselves.md)).
+- 2026-12-26: the request line gains `credential_reason`, a closed word that names no tenant and no address ([ADR 0111](0111-a-provider-credential-belongs-to-an-address.md)).

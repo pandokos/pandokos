@@ -64,7 +64,9 @@ user, session), a usage figure, an ID that is not portable. The signing secret o
 those: a document that holds a `secret` or a `signing_secret` is refused (exit 2). Platform issuers,
 organization token issuers, service accounts and subject mappings of the three levels, destinations and the external reference of a tenant are
 in the document; members, credentials and keys never will be. `apply` never creates a tenant, never deletes and
-never rotates a secret.
+never rotates a secret. A platform document that changes the base URL, `private` or the default of an endpoint changes the address
+of the provider: the tenants replace their credentials afterwards
+([catalogue guide](catalogue.md#2a-changing-the-address-of-a-provider)).
 
 **Destinations and `--secrets-out`.** A destination has a signing secret that is shown once, when it is created.
 `apply` therefore creates a destination only when it is given `--secrets-out DIR`: the secret is written to a
@@ -121,8 +123,12 @@ API, compares it with the document by natural key and plans:
   (a budget may need its price list first), and the destinations last.
 - **Updates.** An **absent** member leaves the stored value unchanged; an **explicitly empty** one clears it. This
   holds for `enabled`, `jwks_uri`, `required_claims` (`required_claims: {}`) and `event_types` (`event_types: []`)
-  of an issuer or a destination, and an empty `description` leaves the stored one. `algorithms` and `subject_claim`
-  are compared only when written. On a **create**, an absent `enabled` creates the item
+  of an issuer or a destination, and for the `roles` of a service account of a tenant (`roles: []` takes every role away
+  from it). A service account of an organization or of the platform always has a role: there `roles: []` is refused.
+  An export leaves `roles` out for an account that has none. `capabilities: []` clears the capabilities of a model, and
+  an export leaves the member out for a model that has none. An issuer and a sign-in provider always have a signature
+  algorithm: `algorithms: []` is refused, and so is `scopes: []` of a sign-in provider, which always asks for `openid`. An empty `description` leaves the stored one. `algorithms`
+  and `subject_claim` are compared only when written. On a **create**, an absent `enabled` creates the item
   **disabled** (the safe default) and absent `required_claims` and `event_types` create it empty; an export always
   writes all of these members, so a document just exported changes nothing and is safe to edit.
 - **Idempotent.** The plan of a document just exported is empty: no write call, `0 changes`.

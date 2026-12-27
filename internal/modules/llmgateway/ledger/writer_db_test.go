@@ -277,7 +277,7 @@ func TestWriterRoundTrip(t *testing.T) {
 		go func() { w.Run(context.Background()); close(runDone) }()
 		for i := 0; i < len(all[0]); i++ { // interleave the tenants
 			for _, recs := range all {
-				if !w.Admit() {
+				if w.Admit(recs[i].TenantID) != nil {
 					t.Fatal("Admit refused")
 				}
 				w.Record(recs[i])
@@ -387,14 +387,14 @@ func TestDatabaseDown(t *testing.T) {
 	d.SetAcceptingConnections(t, false)
 	ids := map[string]bool{}
 	for i := 0; i < 6; i++ {
-		if !w.Admit() {
+		if w.Admit(tid) != nil {
 			t.Fatalf("admission %d refused before the buffer is full", i)
 		}
 		rec := testutil.ValidRecord(tid)
 		ids[rec.ID] = true
 		w.Record(rec)
 	}
-	if w.Admit() {
+	if w.Admit(tid) == nil {
 		t.Fatal("an admission was granted with the buffer full")
 	}
 	if err := w.Ready(context.Background()); err == nil {
@@ -424,7 +424,7 @@ func TestDatabaseDown(t *testing.T) {
 	if n := len(logs.Find(t, "ledger write recovered")); n != 1 {
 		t.Errorf("`ledger write recovered` logged %d times", n)
 	}
-	if !w.Admit() {
+	if w.Admit(tid) != nil {
 		t.Error("Admit refused after the database came back")
 	}
 }
@@ -458,7 +458,7 @@ func TestIdempotentRetry(t *testing.T) {
 	go w.Run(context.Background())
 	ids := map[string]bool{}
 	for i := 0; i < 4; i++ {
-		w.Admit()
+		_ = w.Admit(tid)
 		rec := testutil.ValidRecord(tid)
 		ids[rec.ID] = true
 		w.Record(rec)
@@ -512,7 +512,7 @@ func TestRejectedRecord(t *testing.T) {
 	go w.Run(context.Background())
 	good := map[tenant.ID][]string{}
 	send := func(r usage.Record) {
-		if !w.Admit() {
+		if w.Admit(r.TenantID) != nil {
 			t.Fatal("Admit refused")
 		}
 		w.Record(r)
@@ -576,8 +576,8 @@ func TestClose(t *testing.T) {
 		}
 		runDone := make(chan struct{})
 		go func() { w.Run(context.Background()); close(runDone) }()
-		w.Admit()
-		w.Admit()
+		_ = w.Admit(tid)
+		_ = w.Admit(tid)
 		first, late := testutil.ValidRecord(tid), testutil.ValidRecord(tid)
 		w.Record(first)
 		closed := make(chan int, 1)
@@ -590,7 +590,7 @@ func TestClose(t *testing.T) {
 		// never holds a slot.
 		extra := 0
 		testutil.Eventually(t, 2*time.Second, "Admit refused after Close started", func() bool {
-			if w.Admit() {
+			if w.Admit(tid) == nil {
 				w.Record(testutil.ValidRecord(tid))
 				extra++
 				return false
@@ -620,7 +620,7 @@ func TestClose(t *testing.T) {
 		if len(got) != 2+extra || got[first.ID] != 1 || got[late.ID] != 1 {
 			t.Errorf("rows %v", got)
 		}
-		if w.Admit() {
+		if w.Admit(tid) == nil {
 			t.Error("Admit after Close")
 		}
 	})
@@ -641,7 +641,7 @@ func TestClose(t *testing.T) {
 		t.Cleanup(func() { d.SetAcceptingConnections(t, true) })
 		ids := map[string]bool{}
 		for i := 0; i < 3; i++ {
-			w.Admit()
+			_ = w.Admit(tid)
 			rec := testutil.ValidRecord(tid)
 			rec.Metadata = map[string]string{"note": fixtures.CanaryPrompt}
 			ids[rec.ID] = true
@@ -698,7 +698,7 @@ func TestWriterLimitState(t *testing.T) {
 		done := make(chan struct{})
 		go func() { w.Run(context.Background()); close(done) }()
 		for _, r := range recs {
-			if !w.Admit() {
+			if w.Admit(r.TenantID) != nil {
 				t.Fatal("Admit refused")
 			}
 			w.Record(r)

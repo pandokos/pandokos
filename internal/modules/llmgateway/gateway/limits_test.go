@@ -810,8 +810,8 @@ func bytesReader(b []byte) io.Reader { return strings.NewReader(string(b)) }
 // panicRecorder admits every request and panics when it is handed the record.
 type panicRecorder struct{}
 
-func (panicRecorder) Admit() bool         { return true }
-func (panicRecorder) Record(usage.Record) { panic("recorder failure") }
+func (panicRecorder) Admit(tenant.ID) error { return nil }
+func (panicRecorder) Record(usage.Record)   { panic("recorder failure") }
 
 // cancelAfterOpen opens the credential and then cancels the caller's context: the request ends
 // between the opening of the credential and the call to the provider.

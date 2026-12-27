@@ -134,3 +134,4 @@ first consequence of this record.
 Alternatives recorded: a name with the reserved prefix `pandokos-`, which cannot collide (rejected by the maintainer
 for the sake of the name); the list of roles kept in the kernel with only the new one declared outside (rejected: the
 principle above); role rows in the database (rejected already by this record).
+- 2026-12-27: a change of the issuer of an organization is not held to the rule against escalation, unlike its mappings. It needs `organization_issuer:write` and is recorded in the organization's audit log, not in a tenant's ([ADR 0091](0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md), decision 5).

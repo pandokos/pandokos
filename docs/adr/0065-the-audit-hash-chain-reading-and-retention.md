@@ -57,3 +57,4 @@ functions of the gateway and by migrations; the tables are append-only for every
 - 2026-11-23: sprint 6.4 uses the retention switch for the removal of events and of old limit events ([ADR 0070](0070-the-outbox-as-a-log-relay-by-destination-and-retention.md)).
 - 2026-12-14: sprint 13.1 applies the log a third time, as the audit log of an organization, with the hash scope `organization:<id>` ([ADR 0089](0089-organizations-the-third-scope-of-isolation-and-authorization.md)).
 - 2026-12-26: `retention.audit_months` is 24 by default from v1.0.0; `0` keeps everything.
+- 2026-12-26: retention removes the rows of a chain before the first one that is not old, in the order of the chain (migration `0050`). A row whose time is out of order, from a clock that was wrong, stops the removal until the rows before it are old too; it takes none with it.

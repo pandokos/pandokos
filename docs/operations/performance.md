@@ -311,7 +311,7 @@ These start from the figures above. Leave a margin, then measure your own.
 | Gateway pool | `database.gateway.max_connections`: 10 by default. Raise it when many tenants call: more first calls at once, and more records written, up to four tenants at a time and half of the pool. It is also how many calls of a process read at once what is not cached; the others wait for their turn or are refused (section 5) |
 | Counter store | Valkey used 0.08 to 0.31 of a CPU here, and what stopped its answers was a host with no CPU left, not its own work. Give it CPU that the processes of Pandokos and the database do not take. `limits.store.valkey.timeout` (100 ms, 10 ms to 5 s) is how long a call waits for it: raise it only when the store is known to answer late, as every call then may wait that long. Watch `pandokos.limits.store.mode_changes` and `pandokos.limits.store.duration` |
 | Pooler | the sum of the pools of all processes, for each role ([database guide](database.md#how-large-the-pooler-must-be)). Too small, it shows as `503 unavailable` |
-| Buffer of the ledger | `ledger.buffer_size`: 10,000 by default. It rides out peaks; it does not help when more records come than can be written |
+| Buffer of the ledger | `ledger.buffer_size`: 10,000 by default, of which one tenant holds at most nine tenths. It rides out peaks; it does not help when more records come than can be written |
 | Disk | 7 GB for each 10 million records, the events and the write-ahead log on top; free space for the deletion of the largest tenant (section 6) |
 
 **What the worker costs without traffic.** Each minute the usage rollup passes over every tenant, and another job over

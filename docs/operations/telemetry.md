@@ -107,9 +107,11 @@ provider samples nothing.
 ## 5. Propagation
 
 Off by default. With `telemetry.traces.propagate: true` the request to the provider carries
-`traceparent` and `tracestate` made from Pandokos's own provider span, so a provider that
-understands them can join its work to the trace. The caller's own `traceparent`, `tracestate` and
-`baggage` headers are never copied to the provider, whatever the setting. Leave it off for a
+a `traceparent` made from Pandokos's own provider span, so a provider that understands it can join its
+work to the trace; a brokered call carries one to the external API in the same way. The caller's own
+`traceparent`, `tracestate` and `baggage` headers are never copied, whatever the setting. No `tracestate`
+is sent, because it could only hold what the caller wrote. In a trace that the caller began, the trace ID
+is the caller's: that is what joins the work, and it is an identifier that the caller chose. Leave the setting off for a
 provider outside your control unless you accept that the provider sees a trace ID.
 
 ## 6. The environment rule and its exception
@@ -311,7 +313,7 @@ Signals worth an alert:
 | `pandokos_cell_other_tenants` (M77) | above zero: the database of a silo holds something outside the pin; the cell is not ready |
 | `pandokos_vault_organization_keys_pending` (M83) | it stays above zero: the worker cannot convert organization keys (the key service refuses it, or the policy lacks a right) |
 | `pandokos_ledger_records_total{pandokos_result="lost"}` (M12) | above zero: usage records were lost |
-| `pandokos_ledger_admission_refused_total` (M13) | above zero: the ledger buffer was full and requests were refused |
+| `pandokos_ledger_admission_refused_total` (M13) | above zero: requests were refused because the ledger buffer was full, or because one tenant held its share of it (the `ledger` field of the `request` line says which) |
 | `pandokos_gateway_first_reads_refused_total` (M111) | rising: more first calls of keys and tenants arrive than the database serves, and the rest are refused with `503` at once ([performance guide](performance.md#7-sizing)) |
 | `pandokos_egress_blocked_total` (M16) | it grows: a provider endpoint or issuer resolves to a refused address |
 | `pandokos_vault_provider_up` (M61) | it is 0: the key service is being refused after repeated failures; calls that need an unwrap and have nothing cached get `503` (absent without a transit provider) |

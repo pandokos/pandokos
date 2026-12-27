@@ -5,6 +5,9 @@
 # The unit a bridge routes is the organization: every tenant of an organization is reached through the host of the
 # organization, an inference host and an administration host, and the organization named at sign-in must be one the
 # cell behind the host holds. Two organizations here: acme lives in the pool cell, globex in a silo cell.
+#
+# The map says which cell holds a host. The two frontends of haproxy.cfg carry inference only: an administration host needs
+# a frontend and backends of its own, to port 8081 of the cell.
 acme.api.example pool
 acme.admin.example pool
 globex.api.example silo-globex

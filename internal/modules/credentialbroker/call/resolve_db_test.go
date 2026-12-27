@@ -428,6 +428,7 @@ func TestInvalidation(t *testing.T) {
 			{"vault:" + tid.String(), true}, {"tenant:" + tid.String(), true}, {"something", true}, {"", true}, {"vault:not-an-id", true},
 			{"vault:" + other.String(), false}, {"tenant:" + other.String(), false}, {"platform", false}, {"issuers", false},
 			{"probe:abc", false}, {"catalog", false}, {"catalog:" + tid.String(), false}, {"limits", false}, {"limits:" + tid.String(), false},
+			{"organization:" + w.d.OrganizationOf(t, tid).String(), false}, // the connection names no application
 		} {
 			name := "payload-" + string(rune('a'+i))
 			conn, value := w.create(t, tid, spec{name: name, all: true}), random("value")

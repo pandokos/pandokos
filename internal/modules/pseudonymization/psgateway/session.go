@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 )
 
 // The states of a call.
@@ -16,8 +17,13 @@ const (
 	StateExemptModel   = "exempt_model"
 )
 
-// recordTimeout bounds the writing of the audit row, which the end of the request does not cancel.
-const recordTimeout = 5 * time.Second
+// The time to write the audit rows, which the end of the request does not cancel: recordTimeout for the first and
+// recordEach more for each other one, at most recordMost. The database checks and seals each row.
+const (
+	recordTimeout = 5 * time.Second
+	recordEach    = 500 * time.Millisecond
+	recordMost    = 30 * time.Second
+)
 
 // record is what the audit row of a call says besides its tokens.
 type record struct {
@@ -52,14 +58,16 @@ func (s *Session) End(ctx context.Context, _ bool) (err error) {
 	if len(s.written) == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
+	tokens := slices.Clone(s.written)
+	slices.Sort(tokens)
+	tokens = slices.Compact(tokens)
+	allowed := min(recordTimeout+recordEach*time.Duration(psstore.RestorationRows(tokens)-1), recordMost)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), allowed)
 	defer cancel()
 	defer func() {
 		if recover() != nil { // the value may hold anything: it is dropped
 			err = &Refusal{Code: codeUnavailable, Reason: reasonPanic}
 		}
 	}()
-	tokens := slices.Clone(s.written)
-	slices.Sort(tokens)
-	return r.store.RecordRestoration(ctx, r.tenant, r.requestID, r.account, r.scope, r.operation, slices.Compact(tokens))
+	return r.store.RecordRestoration(ctx, r.tenant, r.requestID, r.account, r.scope, r.operation, tokens)
 }

@@ -125,8 +125,9 @@ func validReportedKey(k string) bool {
 
 // Evidence is what the gateway measured about a request whose provider reported no usage.
 type Evidence struct {
-	RequestBytes, ResponseBytes, Deltas int64
-	Stream                              bool
+	RequestBytes, ResponseBytes int64
+	Deltas, Text                int64 // of a stream: its content events, and the bytes of their text
+	Stream                      bool
 }
 
 // ErrorCode is a stable code of ADR 0020.
@@ -238,6 +239,10 @@ func (c ErrorCode) Message() string {
 		return "Pandokos: internal error."
 	}
 }
+
+// MessageOtherAddress is the message of CodeNoCredential when the tenant has a credential and it is for another address
+// than the provider's.
+const MessageOtherAddress = "Pandokos: the stored credential of this provider was entered for another address than the provider has now; replace the credential to use the provider at its new address."
 
 // MessageAbout is Message followed by the member of the request that it is about, named as the table of the
 // family writes it and never by the caller; Message alone when member is "".

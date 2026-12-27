@@ -223,7 +223,9 @@ names (a capital inside a sentence, a name beside them, a title before them).
  "unknown": [], "incomplete": [], "near": [], "nested": []}
 ```
 
-The phone comes back in the form first stored, not as the message wrote it. What is not restored stays as it was and is
+The phone comes back in the form first stored, not as the message wrote it. In a [protected call](protected-calls.md) a phone
+that was stored with other words comes back without them; here, where the permission to restore is needed, it comes back as it
+was stored. What is not restored stays as it was and is
 listed: `unknown` (not a token of this scope), `incomplete` (`<PERSON_1>` without words), `near` (a token that was
 altered) and `nested` (inside documents deeper than four levels). A list holds each token once, at most 200. With
 `"strict": true`, anything not restored refuses the call with `409 tokens_not_restored` and nothing is restored.
@@ -373,7 +375,9 @@ A caller with records can declare the people of a scope (`register`). A declared
 - A declared name is written as a person when its words are one space apart, in any order for two words, as declared
   for three or more. One word alone is the person only if you declared it alone ("Betta").
 - Two people with the same full name are never told apart.
-- A declared phone needs at least 6 digits.
+- A declared phone needs at least 6 digits, and holds only digits, spaces and the signs `. - / ( ) +`. Anything else, such
+  as `int. 4` or a note, refuses the call with `400 invalid_request` and the place (`people[0].phones[0]`): a phone is known
+  by its digits. Put such words in `others`.
 
 A word is a first name or a surname (`NAME` or `SURNAME`) by its position and by lists of Italian names. The label can
 be wrong for a rare word. The number is what counts: it never changes what is restored.
@@ -455,8 +459,17 @@ retired into it, holds at most 1,000 scopes: a `retire` that would pass that is 
 **Your identifiers must mean the same person in every scope of a group.** If `contact-1998` and `contact-2041` both have
 a person `42` who are two different people, erasing `42` erases both.
 
-`unmatched` gives the positions, from 0, of selectors that matched nothing anywhere. After an erasure the tokens no
-longer restore. Numbers are never issued again. A scope erased whole loses its clear name; a keyed fingerprint of the
+**Texts typed in the shape of a token.** A `<TEXT_n>` entry whose text holds what is erased (`<TELEFONO:3951234567>`) goes
+with it, whichever of the selectors names it, and is counted in `entries`; the whole text goes, and no longer comes back. In
+our measures the search of 1,000,000 of them, in 1,000 scopes, took 2 to 3.5 seconds on a busy machine, after 14 to 17 seconds
+to read them. An erasure that does not end in its [30 seconds](#12-limits-and-errors) answers `503 unavailable` and erases
+nothing: repeat it.
+
+**A value inside another value stays**, such as a name in a stored address (`Via Verdi 3, presso Anna Bianchi`): that address
+still comes back whole. Erase the address or its token too, or the scope with `all`.
+
+`unmatched` gives the positions, from 0, of selectors that matched nothing anywhere. After an erasure the tokens of what was
+erased no longer restore. Numbers are never issued again. A scope erased whole loses its clear name; a keyed fingerprint of the
 name stays, so that using the name again continues its numbers. A group erased whole is taken apart, and each name can
 be used on its own.
 
@@ -494,6 +507,13 @@ number. A JSON document inside a string is handled too, to four levels. Escapes 
 any text. A call that cannot keep a document valid is refused with `422 json_not_preserved`. XML, HTML, YAML and a
 document cut in half are not guaranteed.
 
+That is for the JSON of a tool. A number elsewhere in a request is never replaced: it is searched or left
+([numbers](protected-calls.md#numbers)).
+
+The markers of `analyse: marked` are the exception: inside a JSON document they are written with their own characters, `<` and
+`>`. A call that holds one of its markers written with escapes there is refused
+([how to write them](protected-calls.md#8-protecting-only-what-you-mark)).
+
 ## 11. What is audited
 
 Protecting is counted and not audited, apart from a similar word. `restore`, `register`, `remove`, `erase`, `retire`
@@ -502,7 +522,13 @@ with numbers and counts and never a value or a name of a scope. A restoration th
 
 A model call that restored tokens writes one row the same way (one for each 200 different tokens), with the request,
 the account, the scope, the operation and the tokens; a whole answer is not delivered without it, and a stream writes it
-at its end. A model call to an exempt model writes one row a day for each account and model, and is refused if it
+at its end. The rows of one call have 5 seconds to be written, and half a second more for each row after the first, at
+most 30 seconds. When an answer holds more than 10,000 different tokens, those past that number are named by their words alone
+(`<PERSON_7:NAME_2 SURNAME_3>` as `<NAME_2>` and `<SURNAME_3>`), so what the gateway keeps of an answer to count its
+tokens has a bound. In our measures a stream of 34 MB with 1,500,000 different tokens took about 70 MB more memory than the
+gateway had before it, as one with 200,000 did.
+
+A model call to an exempt model writes one row a day for each account and model, and is refused if it
 cannot. Protecting writes none. The actions are `pseudonymization.restore_gateway` (the restoration of a model call)
 and `pseudonymization.exempt_traffic` (the row of the day for an exempt model). The retention job writes no audit
 row.
@@ -529,6 +555,13 @@ for one tenant is about 300 to 500 a second, and less on a busy server.
 | Scopes of a tenant, erased ones included | 1,000,000 | `409 tenant_scope_limit_reached` |
 | Wait for another write of the same scope | 2 seconds | `503 scope_busy`, with `Retry-After` |
 | Time of an operation | 30 seconds | `503 unavailable` |
+
+**The scopes of a tenant can be used up.** An account with `pseudonymization:protect` can reach the limit, one new scope
+after another. From then on no account of the tenant can make a new scope (`409 tenant_scope_limit_reached`). Erasing or
+retiring a scope that has issued a token does not give its place back, and no other operation does. Pandokos sets no
+limit on the rate of these calls. Give the permission to few accounts (`pseudonymization-user`, `owner`, `tenant-admin`
+and a custom role that holds it have it), disable an account that makes scopes it should not, and if a proxy stands in
+front of the administration API, you can limit the requests there.
 
 The limits are fixed. Other codes:
 
@@ -938,7 +971,15 @@ To read the rows:
   marked mode, only inside a marker).
 - **C-8.** Identifiers such as `tool_call_id`, `call_id` or the `id` of a block, and the names of tools, functions and
   servers, are never changed. Put no personal value there.
+- **Numbers.** A whole JSON number in a member that Pandokos does not know is searched for known values, terms and
+  patterns by its digits, and refuses the call when one is found. These leave in clear: a parameter that the provider
+  reads as a number (`max_tokens`, `seed`, an index, a score), which is not searched; a number with a fraction, which is
+  not searched; and in the mode of the marked parts every number outside a marker
+  ([details](protected-calls.md#numbers)).
 - In the mode of the marked parts, `user`, identifiers of users and `metadata` values are clear outside a marker too.
+  A marker has an effect only in a text: in readable reasoning, the name of a participant or a metadata header it refuses
+  the call, and in the definition of a tool or an identifier it is sent as it is
+  ([details](protected-calls.md#8-protecting-only-what-you-mark)).
 
 ## 17. Audit, core files and swap
 

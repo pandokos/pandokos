@@ -388,7 +388,7 @@ func fuzzReader(t *testing.T, op string, data, cuts []byte, strip bool) {
 	if oka != okb || !reflect.DeepEqual(ua, ub) {
 		t.Fatal("the usage depends on the chunking")
 	}
-	if a.Deltas() != b.Deltas() || a.Failed() != b.Failed() {
+	if a.Deltas() != b.Deltas() || a.Text() != b.Text() || a.Failed() != b.Failed() {
 		t.Fatal("deltas or failure depend on the chunking")
 	}
 

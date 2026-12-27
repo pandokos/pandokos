@@ -195,7 +195,7 @@ func planModels(p *declare.Planner, st *declare.State, v any) error {
 			body.Availability = adminapi.Some(adminapi.ModelAvailability(d.Availability))
 			changed = append(changed, "availability")
 		}
-		if len(d.Capabilities) > 0 && !declare.SameSet(d.Capabilities, cur.Capabilities) {
+		if d.Capabilities != nil && !declare.SameSet(d.Capabilities, cur.Capabilities) {
 			body.Capabilities = adminapi.Some(d.Capabilities)
 			changed = append(changed, "capabilities")
 		}

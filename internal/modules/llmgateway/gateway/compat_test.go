@@ -90,7 +90,7 @@ func TestCompatibleProvider(t *testing.T) {
 						if r.InputSource != usage.SourceEstimated || r.OutputSource != usage.SourceEstimated {
 							t.Errorf("sources %q %q, want estimated", r.InputSource, r.OutputSource)
 						}
-						if want := contentEvents(op, c.body); r.Estimated.OutputTokens != want {
+						if want := streamedOutput(op, c.body); r.Estimated.OutputTokens != want {
 							t.Errorf("estimated output %d, want the %d content events", r.Estimated.OutputTokens, want)
 						}
 					}

@@ -109,7 +109,7 @@ type Call struct {
 	Unreadable      int
 	KeptAtProvider  bool
 	Reasoning       bool
-	Searched        []string // never changed, searched: readable reasoning
+	Searched        []string // never changed, searched: readable reasoning, and numbers in members nobody knows
 	Metadata        []string // the values of the metadata headers, searched as Searched
 	Identifiers     []Identifier
 	Fallbacks       bool // other models than the one named may answer

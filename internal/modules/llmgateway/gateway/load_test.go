@@ -358,7 +358,7 @@ type trackedRecorder struct {
 	t     *inflightTracker
 }
 
-func (r trackedRecorder) Admit() bool { return r.inner.Admit() }
+func (r trackedRecorder) Admit(t tenant.ID) error { return r.inner.Admit(t) }
 
 func (r trackedRecorder) Record(rec usage.Record) {
 	r.inner.Record(rec)

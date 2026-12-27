@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
@@ -426,7 +427,7 @@ func TestPipelineOrder(t *testing.T) {
 	t.Run("Admit comes after Authenticate and before the first Decide", func(t *testing.T) {
 		full := func() *testutil.MemoryRecorder {
 			r := &testutil.MemoryRecorder{Capacity: 1}
-			r.Admit()
+			_ = r.Admit(tenant.ID{})
 			return r
 		}
 		noRole := with(func(p *authz.Principal) { p.Roles = nil })
@@ -1340,7 +1341,7 @@ func TestRequestLogFields(t *testing.T) {
 				t.Errorf("%s = %v, want %v", k, line[k], v)
 			}
 		}
-		forbid(line, "invalid_reason", "upstream_error", "egress_reason", "error_code", "usage_reader", "ledger")
+		forbid(line, "invalid_reason", "credential_reason", "upstream_error", "egress_reason", "error_code", "usage_reader", "ledger")
 	})
 	t.Run("a stream", func(t *testing.T) {
 		h := newHarness(t, nil)

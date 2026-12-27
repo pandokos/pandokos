@@ -159,7 +159,44 @@ func TestSign(t *testing.T) {
 func TestKeyClear(t *testing.T) {
 	k := mustKey(t, secretText(1))
 	k.Clear()
-	if k.b != [keyLen]byte{} {
+	if *k.b != [keyLen]byte{} {
 		t.Errorf("the key still holds its bytes after Clear")
+	}
+}
+
+// TestKeyInAnUnexportedField: fmt cannot call the methods of a key it reaches through a field that is not exported.
+func TestKeyInAnUnexportedField(t *testing.T) {
+	k := mustKey(t, secretText(1))
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secretText(1), keyPrefix))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type one struct{ k Key }
+	type many struct{ keys []Key }
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%X", "%d"} {
+		bytesOf := strings.Trim(fmt.Sprintf(verb, raw), "[]")
+		if verb == "%#v" {
+			bytesOf = strings.TrimSuffix(strings.TrimPrefix(fmt.Sprintf(verb, raw), "[]byte{"), "}")
+		}
+		for name, v := range map[string]any{"field": one{k}, "list": many{[]Key{k}}, "pointer": &many{[]Key{k}}} {
+			if out := fmt.Sprintf(verb, v); strings.Contains(out, bytesOf) {
+				t.Errorf("%s of a struct with a key in a field that is not exported (%s) prints its bytes", verb, name)
+			}
+		}
+	}
+}
+
+// TestZeroKey: the key that comes with an error can be cleared, printed and used without a panic.
+func TestZeroKey(t *testing.T) {
+	var k Key
+	k.Clear()
+	if got := fmt.Sprintf("%v", k); got != secret.Redacted {
+		t.Errorf("the zero key prints %q", got)
+	}
+	if got, want := k.Text().Reveal(), keyPrefix+base64.StdEncoding.EncodeToString(make([]byte, keyLen)); got != want {
+		t.Error("the text of the zero key is not that of 32 zero bytes")
+	}
+	if _, signature := Sign("id", time.Unix(1, 0), nil, k); !strings.HasPrefix(signature, "v1,") {
+		t.Errorf("signature %q", signature)
 	}
 }

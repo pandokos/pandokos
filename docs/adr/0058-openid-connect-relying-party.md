@@ -23,7 +23,7 @@ keys fetched from a registered issuer.
    configuration) and uses PKCE as well.
    - **Start** (`GET /v1/auth/oidc/start`): a 32-byte random seed; `state`, `nonce` and the PKCE
      verifier are HMAC-SHA-256 functions of it, so nothing secret is stored on the server. One row of
-     `oidc_login` holds SHA-256(`state`) for ten minutes (over 10 000 live rows: `429`). The seed goes
+     `oidc_login` holds SHA-256(`state`) for ten minutes (over 10 000 live rows, or 500 of one source address: `429`). The seed goes
      to the browser in `__Host-pandokos_oidc`, `Secure; HttpOnly; SameSite=Lax; Max-Age=600` (`Lax`,
      because the callback is a navigation from the provider's site), and the answer is a `303` to the
      provider.
@@ -80,3 +80,4 @@ reviewed with it; resources can follow if tenants get their own providers.
 - 2026-11-22: proposed with sprint 4.2. Maintainer decisions of 2026-11-21: group rules stay in
   configuration (O-7); Keycloak for the full browser flow and Authentik for the claim shape (O-8).
 - 2026-11-23: accepted by the maintainer after review.
+- 2026-12-26: one source address has at most 500 of the transactions, counted in `signin_throttle` by the address prefix of the password throttle, in the transaction that stores the row; a callback that takes its row gives the place back. The total stays 10 000. No table, no column and no setting is new.

@@ -57,7 +57,7 @@ func (r *Retention) logger() *slog.Logger {
 func (r *Retention) Run(ctx context.Context) {
 	r.logger().Info("retention ready", "usage_months", r.UsageMonths, "audit_months", r.AuditMonths)
 	if len(r.Unset) > 0 {
-		r.logger().Info("retention default in force", "usage_months", r.UsageMonths, "audit_months", r.AuditMonths,
+		r.logger().Warn("retention default in force", "usage_months", r.UsageMonths, "audit_months", r.AuditMonths,
 			"hint", "not set: "+strings.Join(r.Unset, ", ")+"; older rows are removed for good; set a key to 0 to keep everything")
 	}
 	if r.UsageMonths == 0 && r.AuditMonths == 0 {

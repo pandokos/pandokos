@@ -49,7 +49,7 @@ func TestConsentMetric(t *testing.T) {
 	for _, g := range grants {
 		r.m.TokenRequest(context.Background(), g, "ok", time.Millisecond)
 	}
-	outcomes := []string{"connected", "denied", "provider_error", "expired", "connection_changed", "exchange_failed", "unavailable", "invalid_request"}
+	outcomes := []string{"connected", "denied", "provider_error", "connection_changed", "exchange_failed", "unavailable", "invalid_request"}
 	for _, o := range outcomes {
 		r.m.Consent(context.Background(), o)
 	}

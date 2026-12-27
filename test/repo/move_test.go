@@ -190,8 +190,10 @@ func TestTreeMatchesOwners(t *testing.T) {
 }
 
 // staleExceptions are the tracked files that may name a flat path of the moved packages, each with its reason.
-// A file belongs here only when a test must name a path of the previous release's tree (T-R133).
+// A file belongs here only when a test must name a path of the previous release's tree (T-R133), or when it reads the
+// history of the repository.
 var staleExceptions = map[string]string{
+	".gitleaks.toml":                                                      "allows a synthetic value of an old commit, a package name of the flat tree: the scan reads the history",
 	"test/repo/rolling_rule_test.go":                                      "reads the migrations of the previous release, which has the flat tree",
 	"test/fixtures/vault/v0.4-sealed.json":                                "names the tree of v0.4.0",
 	"internal/kernel/vault/golden_test.go":                                "names the tree of v0.4.0",

@@ -10,11 +10,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/http/httputil"
 	"os"
 	"runtime/debug"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel/propagation"
@@ -61,7 +63,7 @@ type Options struct {
 	MaxRequestDuration     time.Duration             // must be positive
 	Recorder               Recorder                  // required: receives the usage record of every admitted request
 	Tracer                 trace.TracerProvider      // required
-	PropagateTrace         bool                      // send traceparent and tracestate to the provider
+	PropagateTrace         bool                      // send traceparent to the provider
 	Limits                 Limits                    // optional: nil enforces no limit
 	Metrics                Metrics                   // optional: nil records nothing
 	DefaultOutputTokens    int64                     // output tokens reserved per choice when the caller sets no limit; positive
@@ -207,18 +209,21 @@ type reqState struct {
 	requestBytes  int
 	invalidReason string
 
-	target       Target
-	resolved     bool
-	credential   secret.Secret
-	credentialID string
-	pinned       bool
-	opened       bool
+	target           Target
+	resolved         bool
+	credentialReason string // why a credential that opens is not sent
+	credential       secret.Secret
+	credentialID     string
+	pinned           bool
+	opened           bool
 
 	errCode     family.ErrorCode
 	clientError bool
 
 	answered          bool
-	delivered         bool // the proxy returned: the answer was copied to the caller completely
+	sent              atomic.Bool // the whole request was written to the provider
+	plainEnded        bool        // the provider ended an answer that is not streamed
+	delivered         bool        // the proxy returned: the answer was copied to the caller completely
 	upstreamStatus    int
 	upstreamErr       string
 	egressReason      string
@@ -226,7 +231,7 @@ type reqState struct {
 
 	// Sprint 3.2: the usage record and the spans of an admitted request.
 	admitted         bool
-	ledgerFull       bool
+	ledgerRefusal    string // why the ledger did not admit the request: full or tenant_share
 	recordID         string
 	traceID          string
 	metadata         map[string]string
@@ -245,11 +250,13 @@ type reqState struct {
 	readerAbandoned bool // a family reader panicked and is no longer called
 	readerFailed    bool // a reader panicked or gave up: logged as usage_reader
 	deltas          int64
+	text            int64        // the bytes of the text of the content events
 	costUsage       family.Usage // the figures the cost was computed on
 	rec             *usage.Record
 
 	// Sprint 5.1: the reservation of step 7b.
 	reservation    Reservation
+	bound          family.OutputBound // the caller's own limit on the output
 	reservedTokens int64
 	reservedCost   pricing.Cost // the estimate's cost, kept for the observation of the estimate
 	refusal        *LimitRefusal
@@ -286,6 +293,10 @@ func (h *Handler) fail(st *reqState, code family.ErrorCode) {
 	st.adapter.WriteError(st.sw, code)
 	st.errCode = code
 }
+
+// credentialOtherAddress is the reason, in the request line, of a call whose credential was entered for another address
+// than the endpoint of the call has.
+const credentialOtherAddress = "other_address"
 
 // unavailable answers 503, unless the caller is gone or the server is being forced down: then
 // the failure is the cancellation, there is nobody to answer and the outcome says so. The
@@ -328,7 +339,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, leave := h.gate.Enter(lookup.Start(r.Context()))
 	r = r.WithContext(ctx)
 	st := &reqState{now: h.now, start: h.now(), id: NewRequestID(), callerCx: r.Context(), method: logMethod(r.Method), adapter: h.def, limitState: LimitStateNotEvaluated}
-	st.sw = &statusWriter{ResponseWriter: w, requestID: st.id}
+	st.sw = &statusWriter{ResponseWriter: w}
 	st.scheme = "http"
 	if r.TLS != nil {
 		st.scheme = "https"
@@ -405,7 +416,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	metadataHeader(st.sw.Header(), st.metadataDropped)
 
 	// Step 7b: the limits.
-	if !h.reserve(st, parsed.OutputBound()) {
+	st.bound = parsed.OutputBound()
+	if !h.reserve(st) {
 		return
 	}
 
@@ -421,6 +433,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		// The key service may be away.
 		h.retryLater(st)
+		return
+	}
+	if cred.Address != target.Address {
+		// The provider is at another address than the one the secret was entered for: nothing is sent there.
+		st.credentialReason = credentialOtherAddress
+		st.adapter.WriteErrorMessage(st.sw, family.CodeNoCredential, family.MessageOtherAddress)
+		st.errCode = family.CodeNoCredential
 		return
 	}
 	st.credential, st.credentialID, st.pinned, st.opened, st.counted = cred.Secret, cred.ID, cred.Pinned, true, true
@@ -451,11 +470,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	outCx, st.client = h.tracer.Start(outCx, st.op.GenAI, trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(st.clientSpanAttributes()...))
 	st.outCx = outCx
+	outCx = httptrace.WithClientTrace(outCx, &httptrace.ClientTrace{WroteRequest: func(i httptrace.WroteRequestInfo) { st.sent.Store(i.Err == nil) }})
 	req := r.WithContext(context.WithValue(outCx, stateKey{}, st))
 	req.Body = io.NopCloser(bytes.NewReader(prepared))
 	req.ContentLength = int64(len(prepared))
 	req.TransferEncoding = nil
 	req.GetBody = nil
+	st.sw.keep()
 	h.proxy.ServeHTTP(st.sw, req)
 	// The proxy aborts the handler by panic when the copy of the answer fails, the caller's side
 	// included: a normal return means the caller was sent the whole answer.
@@ -522,7 +543,7 @@ func (h *Handler) pickErrorShape(r *http.Request, st *reqState) {
 
 // failureDetail is the shape of authn.FailureDetail, which is an alias of this struct: the gateway
 // does not import authn and reads a failure's detail through an interface of its own.
-type failureDetail = struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string }
+type failureDetail = struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject, OrganizationID string }
 
 // refusal is the failure of a request the gateway refuses before any authenticator is asked: it has the shape
 // of an authentication failure, with a reason and nothing else.
@@ -574,7 +595,7 @@ func (h *Handler) authenticate(r *http.Request, st *reqState) bool {
 		if authz.FailureAuditable(detail.TenantID, detail.IssuerID, detail.IssuerScope, detail.Subject) && h.failures != nil {
 			audited := h.failures.Record(r.Context(), AuthFailure{
 				RequestID: st.id, Reason: detail.Reason, KeyID: detail.KeyID, TenantID: detail.TenantID,
-				IssuerID: detail.IssuerID, IssuerScope: detail.IssuerScope, Subject: detail.Subject,
+				IssuerID: detail.IssuerID, IssuerScope: detail.IssuerScope, Subject: detail.Subject, OrganizationID: detail.OrganizationID,
 			})
 			attrs = append(attrs, "audited", audited)
 		}
@@ -584,9 +605,8 @@ func (h *Handler) authenticate(r *http.Request, st *reqState) bool {
 	}
 	st.principal = &p
 	// Step 3a: room in the ledger for this request's usage record.
-	if !h.recorder.Admit() {
-		st.ledgerFull = true
-		h.fail(st, family.CodeUnavailable)
+	if err := h.recorder.Admit(p.TenantID); err != nil {
+		h.notAdmitted(st, err)
 		return false
 	}
 	st.admitted = true
@@ -747,6 +767,9 @@ func (h *Handler) logRequest(st *reqState, outcome string) {
 	if st.invalidReason != "" {
 		attrs = append(attrs, "invalid_reason", st.invalidReason)
 	}
+	if st.credentialReason != "" {
+		attrs = append(attrs, "credential_reason", st.credentialReason)
+	}
 	attrs = append(attrs, "duration_ms", st.now().Sub(st.start).Milliseconds())
 	if st.matched {
 		attrs = append(attrs, "provider", st.provider)
@@ -769,8 +792,8 @@ func (h *Handler) logRequest(st *reqState, outcome string) {
 	if st.egressReason != "" {
 		attrs = append(attrs, "egress_reason", st.egressReason)
 	}
-	if st.ledgerFull {
-		attrs = append(attrs, "ledger", "full")
+	if st.ledgerRefusal != "" {
+		attrs = append(attrs, "ledger", st.ledgerRefusal)
 	}
 	if r := st.rec; r != nil && r.TraceID != "" {
 		attrs = append(attrs, "trace_id", r.TraceID)

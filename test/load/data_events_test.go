@@ -212,7 +212,7 @@ func deliverEvents(ctx context.Context, t *testing.T, x *experiment, slow bool) 
 		case <-tick.C:
 		}
 		for _, id := range ids {
-			if writer.Admit() {
+			if writer.Admit(id) == nil {
 				writer.Record(usageRecord(t, id, account))
 			}
 		}

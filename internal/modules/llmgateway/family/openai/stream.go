@@ -23,6 +23,7 @@ type StreamReader struct {
 	usage    family.Usage
 	hasUsage bool
 	deltas   int64
+	text     int64
 }
 
 // NewStreamReader returns a reader; strip says whether usage-only events are removed.
@@ -78,6 +79,9 @@ func (r *StreamReader) inspect(ev []byte) bool {
 	if len(c.Choices) > 0 {
 		r.deltas++
 	}
+	for _, raw := range c.Choices {
+		r.text += textOf(raw)
+	}
 	if isAbsent(c.Usage) {
 		return false
 	}
@@ -97,3 +101,38 @@ func (r *StreamReader) Failed() bool { return r.Framing.Failed() }
 
 // Deltas counts the chunks with a non-empty choices array seen so far.
 func (r *StreamReader) Deltas() int64 { return r.deltas }
+
+// Text counts the bytes of the text of the choices seen so far.
+func (r *StreamReader) Text() int64 { return r.text }
+
+// argumentsPart holds what a model writes to call a tool.
+type argumentsPart struct {
+	Arguments string `json:"arguments"`
+	Input     string `json:"input"`
+}
+
+// textOf measures what the model wrote in one choice of a chunk: the content, a refusal, the reasoning that compatible
+// servers send and the arguments of tools. A member of another shape counts nothing.
+func textOf(choice json.RawMessage) int64 {
+	var c struct {
+		Delta struct {
+			Content          string        `json:"content"`
+			Refusal          string        `json:"refusal"`
+			Reasoning        string        `json:"reasoning"`
+			ReasoningContent string        `json:"reasoning_content"`
+			FunctionCall     argumentsPart `json:"function_call"`
+			ToolCalls        []struct {
+				Function argumentsPart `json:"function"`
+				Custom   argumentsPart `json:"custom"`
+			} `json:"tool_calls"`
+		} `json:"delta"`
+	}
+	_ = json.Unmarshal(choice, &c) // what has the expected shape is read
+	d := &c.Delta
+	// A server that sends the reasoning under both names sends the same text twice.
+	n := len(d.Content) + len(d.Refusal) + max(len(d.Reasoning), len(d.ReasoningContent)) + len(d.FunctionCall.Arguments)
+	for _, t := range d.ToolCalls {
+		n += len(t.Function.Arguments) + len(t.Custom.Input)
+	}
+	return int64(n)
+}

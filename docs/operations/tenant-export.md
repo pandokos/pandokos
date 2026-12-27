@@ -55,7 +55,7 @@ mode 0600.
 | `settings.json` | one object: time zone (in force and pending), active currency (in force and pending), metadata keys, model restriction | `getTenantTimeZone`, `getActiveCurrency`, `getMetadataKeys`, `getModelRestriction` |
 | `service_accounts.ndjson` | service accounts with their roles | `listServiceAccounts` |
 | `virtual_keys.ndjson` | keys, metadata only | `listVirtualKeys` |
-| `credentials.ndjson` | provider credentials, metadata only (fingerprint, hint; never the secret) | `listCredentials` |
+| `credentials.ndjson` | provider credentials, metadata only (fingerprint, hint, the address the credential is for; never the secret) | `listCredentials` |
 | `token_issuers.ndjson`, `subject_mappings.ndjson` | the registrations of the tenant's organization that the tenant maps identities of (with `require_certificate_binding` and the certificate authorities, which are public certificates) and the tenant's mappings | `listTokenIssuers`, `listSubjectMappings` |
 | `limits.ndjson`, `platform_limits.ndjson`, `limit_events.ndjson` | rules, the ceilings of the organization that apply (the file keeps its name `platform_limits.ndjson`), limit events | `listLimits`, `listTenantOrganizationLimits`, `listLimitEvents` |
 | `price_list_versions.ndjson` | every version of every price list with its rates | `listPriceListVersions` |

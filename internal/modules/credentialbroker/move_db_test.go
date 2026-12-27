@@ -458,7 +458,8 @@ func TestMoveOfAConsentedConnection(t *testing.T) {
 	if rep.SecretsChecked != kernels.SecretsChecked+2 {
 		t.Errorf("the re-wrap opened %d secrets, %d without the module's check: want two more", rep.SecretsChecked, kernels.SecretsChecked)
 	}
-	if _, err := move.Import(ctx, move.ImportOptions{Parts: movedParts(), Target: dst.target("destination"), BundleDir: dir, ManifestSHA256: digestOf(t, dir), Version: "test"}); err != nil {
+	imported, err := move.Import(ctx, move.ImportOptions{Parts: movedParts(), Target: dst.target("destination"), BundleDir: dir, ManifestSHA256: digestOf(t, dir), Version: "test"})
+	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -499,7 +500,7 @@ func TestMoveOfAConsentedConnection(t *testing.T) {
 	}
 
 	if _, err := move.Release(ctx, move.ReleaseOptions{Parts: movedParts(), Target: src.target("source"), BundleDir: dir,
-		Confirm: tn.Organization, DiscardPlatformEvents: true}); err != nil {
+		ReceiptSHA256: imported.ReceiptSHA256, Confirm: tn.Organization, DiscardPlatformEvents: true}); err != nil {
 		t.Fatalf("release: %v", err)
 	}
 	for _, table := range []string{"organization_oauth_application", "organization_secret"} {

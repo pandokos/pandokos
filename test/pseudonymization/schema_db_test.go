@@ -5,6 +5,7 @@ package pseudonymization_test
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"net/http"
 	"reflect"
 	"slices"
@@ -70,9 +71,17 @@ var vaultGrants = map[string]map[string]struct {
 }
 
 // T-1928: migrations 0039 and 0041: each constraint with the write it refuses; forced row-level security; the
-// triggers; the grants column by column as each role; no foreign key cascades; compatible-from 38.
+// triggers; the grants column by column as each role; no foreign key cascades. Every
+// migration of the module, with the schema version it declares itself compatible from.
 func TestSchema(t *testing.T) {
 	t.Parallel()
+	compatibleFrom := map[string]string{
+		"0041_pseudonymization.sql":          "38",
+		"0042_pseudonymization_policies.sql": "38",
+		"0043_pseudonymization_gateway.sql":  "38",
+		"0044_pseudonymization_export.sql":   "38",
+		"0055_restoration_tokens.sql":        "48",
+	}
 	var files []string
 	for _, m := range composition.Declared() {
 		if m.Name() == moduleName && m.Migrations() != nil {
@@ -89,13 +98,13 @@ func TestSchema(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if !strings.Contains(string(b), "-- pandokos:compatible-from 38") {
-					t.Errorf("%s does not declare compatible-from 38", e.Name())
+				if want := "-- pandokos:compatible-from " + compatibleFrom[e.Name()]; !slices.Contains(strings.Split(string(b), "\n"), want) {
+					t.Errorf("%s does not declare %q", e.Name(), want)
 				}
 			}
 		}
 	}
-	if !slices.Equal(files, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql", "0044_pseudonymization_export.sql"}) {
+	if !slices.Equal(files, slices.Sorted(maps.Keys(compatibleFrom))) {
 		t.Fatalf("the module's migrations are %v", files)
 	}
 	d := newDB(t)
@@ -309,6 +318,9 @@ func TestGateOfTheUpgrade(t *testing.T) {
 	for _, op := range operationCalls("contact-1") {
 		refused(t, op.name+" before the completion", w.send(t, op.method, op.sub, op.body), http.StatusConflict, "upgrade_pending")
 	}
+	// An organization's destination has no gate before the export's: a tenant's settings are behind an earlier one too.
+	refused(t, "an organization's text export before the completion", w.api.TenantsOrganization(t).Do(t, http.MethodPut,
+		"/pseudonymization/export", obj{"endpoint": organizationAt}, nil), http.StatusConflict, "upgrade_pending")
 	if t.Failed() {
 		t.FailNow()
 	}

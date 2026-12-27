@@ -87,9 +87,13 @@ var (
 	errNoSigninProvider = errors.New("admin: the organization has no usable sign-in provider")
 )
 
-// organizationNamed resolves a name, in the platform scope: the organization when it exists and its state is active, the
-// zero ID for any other name. known is whether it exists at all.
-func (s *server) organizationNamed(ctx context.Context, name string) (id organization.ID, known bool, err error) {
+// noOrganization is the ID of no organization: the first UUID of version 7, of 1970. It stands for a name that no
+// organization has, so that the reads of an organization run for such a name too.
+var noOrganization, _ = organization.ParseID("00000000-0000-7000-8000-000000000000")
+
+// organizationNamed resolves a name, in the platform scope: the organization, whatever its state, or noOrganization. A cell
+// that serves one organization knows no other.
+func (s *server) organizationNamed(ctx context.Context, name string) (id organization.ID, active bool, err error) {
 	var row queries.PandokosOrganization
 	err = s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		var err error
@@ -97,19 +101,16 @@ func (s *server) organizationNamed(ctx context.Context, name string) (id organiz
 		return err
 	})
 	if IsNoRowsErr(err) {
-		return organization.ID{}, false, nil
+		return noOrganization, false, nil
 	}
 	if err != nil {
 		return organization.ID{}, false, err
 	}
 	id, err = organization.ParseID(row.ID)
-	if err != nil {
-		return organization.ID{}, false, err
+	if err == nil && s.pin.Pinned() && !s.pin.AllowsOrganization(id) {
+		return noOrganization, false, nil
 	}
-	if row.State != string(organization.StateActive) {
-		return id, true, errNoSigninProvider
-	}
-	return id, true, nil
+	return id, row.State == string(organization.StateActive), err
 }
 
 // signinProvider is the provider of an organization at a sign-in: its row, its rules and its relying party.
@@ -120,7 +121,8 @@ type signinProvider struct {
 }
 
 // loadSigninProvider reads the provider of an active organization, enabled, with the upgrade complete, and makes its relying
-// party. withSecret opens the client secret: the start does not need it, and it does not ask the key service for it.
+// party. An organization without one, and noOrganization, take the same statements, so that how long the answer takes does
+// not say which it was. withSecret opens the client secret: the start does not need it, and it does not ask the key service for it.
 func (s *server) loadSigninProvider(ctx context.Context, org organization.ID, withSecret bool) (*signinProvider, error) {
 	complete, err := s.keys.UpgradeComplete(ctx)
 	if err != nil {
@@ -131,19 +133,21 @@ func (s *server) loadSigninProvider(ctx context.Context, org organization.ID, wi
 	}
 	p := &signinProvider{}
 	clientSecret := secret.New("not-needed-to-start")
-	err = s.db.WithOrganization(ctx, org, func(ctx context.Context, tx store.Tx) error {
+	scope := org
+	if org == noOrganization && s.pin.Pinned() {
+		scope = s.pin.Organization() // a cell reads in the scope of its own organization only
+	}
+	err = s.db.WithOrganization(ctx, scope, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
+		// Both are read before either is judged.
 		o, err := q.GetOrganization(ctx, org.String())
-		if err != nil {
+		if err != nil && !IsNoRowsErr(err) {
 			return err
-		}
-		if o.State != string(organization.StateActive) {
-			return errNoSigninProvider
 		}
 		if p.row, err = q.GetOrganizationSigninProvider(ctx, org.String()); err != nil {
 			return err
 		}
-		if !p.row.Enabled {
+		if o.State != string(organization.StateActive) || !p.row.Enabled {
 			return errNoSigninProvider
 		}
 		if !withSecret {
@@ -181,9 +185,6 @@ func (s *server) organizationMethod(ctx context.Context, name string) (adminapi.
 		return none, nil
 	}
 	org, _, err := s.organizationNamed(ctx, name)
-	if errors.Is(err, errNoSigninProvider) || (err == nil && org.IsZero()) {
-		return none, nil
-	}
 	if err != nil {
 		return none, err
 	}
@@ -201,7 +202,7 @@ func (s *server) organizationMethod(ctx context.Context, name string) (adminapi.
 // organizationSigninFailed records a refused sign-in in the log of the organization, within the cap, and logs the reason.
 func (s *server) organizationSigninFailed(ctx context.Context, st *reqState, org organization.ID, reason, userID, subject string) {
 	audited := false
-	if s.limiter.allow() {
+	if s.limiter.allow(personOf(org, tenant.ID{}, userID, subject)) {
 		e := audit.Event{
 			Actor:  audit.Actor{Type: audit.ActorAnonymous},
 			Action: "auth.failure", ResourceType: "user", ResourceID: userID, Outcome: "failure", RequestID: st.id,
@@ -222,20 +223,21 @@ func (s *server) startOrganizationSignIn(ctx context.Context, st *reqState, name
 	if !s.organizationSigninOn() {
 		return nil, organization.ID{}, errSigninOff
 	}
-	org, known, err := s.organizationNamed(ctx, name)
-	if err != nil && !errors.Is(err, errNoSigninProvider) {
-		return nil, org, err
-	}
-	if !known {
-		return nil, org, errNoSigninProvider
-	}
+	org, active, err := s.organizationNamed(ctx, name)
 	if err != nil {
-		s.organizationSigninFailed(ctx, st, org, "organization_inactive", "", "")
 		return nil, org, err
 	}
 	p, err := s.loadSigninProvider(ctx, org, false)
 	if errors.Is(err, errNoSigninProvider) {
-		s.organizationSigninFailed(ctx, st, org, "no_provider", "", "")
+		switch {
+		case org == noOrganization:
+			// The log of the platform, as for a password.
+			s.oidcFailed(ctx, st, "unknown_organization", "", "", tenant.ID{})
+		case !active:
+			s.organizationSigninFailed(ctx, st, org, "organization_inactive", "", "")
+		default:
+			s.organizationSigninFailed(ctx, st, org, "no_provider", "", "")
+		}
 	}
 	if err != nil {
 		return nil, org, err

@@ -121,7 +121,7 @@ and it holds no tenant permission: in a tenant it acts only through a **support 
 users hold, or the credential oversight above. An account of an organization never calls a model (`account_not_for_inference`).
 
 **Support actions.** `openOrganizationSupportAction` records a reason, the permissions (the same closed list of
-eleven as the platform's, [roles guide](roles.md#6-support-actions)) and a lifetime (at most `support.max_duration`), in the
+twelve as the platform's, [roles guide](roles.md#6-support-actions)) and a lifetime (at most `support.max_duration`), in the
 tenant's log and the organization's; the tenant sees it and may end it (`support_action:end`). The organization
 principal then calls the tenant's routes **with the header `X-Pandokos-Support-Action: <action>`**: the header is
 required, so the action is never an ambient right; the request runs in the organization's transaction, bound to the
@@ -152,7 +152,8 @@ The organization governs what its tenants may use and spend, and each level sees
   from an organization takes it back from its tenants. A model of availability `all` reaches every tenant and cannot be withheld.
   Grants, ceilings and the time zone are written only for organizations and tenants that are `active` or `suspended`.
 - **Ceilings** are explained in the [limits guide](limits.md#18-the-three-levels): the order of the checks, the refusal of level
-  `platform` that carries no limit and no remaining, currencies and time zones.
+  `platform` that carries no limit and no remaining, currencies and time zones. A cost ceiling is computed on the tenant's own prices,
+  so whoever writes the prices of a tenant moves it: to bound a tenant whatever its prices, use ceilings on tokens or requests.
 - **Totals** are explained in the [usage guide](usage.md#17-totals-by-level). `organization-billing` reads them, with the ceilings and
   the grants, and writes ceilings; `organization-auditor` reads them and the events; only `organization-admin` writes grants and the webhook.
 - **Events** are explained in the [events guide](events.md#the-webhook-of-an-organization).

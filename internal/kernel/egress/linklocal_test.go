@@ -173,6 +173,9 @@ func TestNameResolvingToLinkLocal(t *testing.T) {
 		_, err := roundTrip(t, rt, "https://metadata.example.test.:9/")
 		check(name, err)
 	}
+	// The recognizer's transport dials http under a rule of its own: the listed networks do not allow a forbidden address.
+	_, err := roundTrip(t, transports["recognizer"], "http://metadata.example.test.:9/")
+	check("recognizer over http", err)
 
 	for _, location := range []string{"http://169.254.1.1:9/latest", "http://metadata.example.test.:9/latest"} {
 		first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

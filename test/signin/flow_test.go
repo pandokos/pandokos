@@ -109,7 +109,12 @@ func TestOrganizationFromTransaction(t *testing.T) {
 		start := w.Start(t, br, a.Name)
 		q, _ := idpA.Authorize(start.Location)
 		q.Set("organization", b.Name)
+		sentB := idpB.TokenRequests()
 		hops := br.Navigate(t, "/v1/auth/oidc/callback?"+q.Encode())
+		// The name in the query changes nothing: A's code goes to A's provider and the sign-in is A's.
+		if n := idpB.TokenRequests() - sentB; n != 0 || !SignedIn(br, hops) {
+			t.Errorf("signed in %v; B's token endpoint got %d requests at A's callback", SignedIn(br, hops), n)
+		}
 		if SignedIn(br, hops) {
 			me := object(t, "me", br.Do(t, "GET", "/v1/me", nil, nil), 200)
 			if o, _ := me["organization"].(map[string]any); o["id"] != a.ID {
@@ -146,6 +151,11 @@ func TestOrganizationFromTransaction(t *testing.T) {
 		br := w.API.NewBrowser()
 		start := w.Start(t, br, a.Name)
 		q, _ := idpA.Authorize(start.Location)
+		// The first callback clears the binding cookie: keep it, so that only the state can refuse the replay.
+		bound := br.Cookie("__Host-pandokos_oidc")
+		if bound == "" {
+			t.Fatal("the start sets no binding cookie")
+		}
 		if hops := br.Navigate(t, "/v1/auth/oidc/callback?"+q.Encode()); !SignedIn(br, hops) {
 			t.Fatalf("the first callback: %+v", Last(hops))
 		}
@@ -154,6 +164,29 @@ func TestOrganizationFromTransaction(t *testing.T) {
 		hops := again.Navigate(t, "/v1/auth/oidc/callback?"+q.Encode())
 		if refused, _ := Refused(again, hops); !refused {
 			t.Errorf("the replay: %+v", Last(hops))
+		}
+		holder := w.API.NewBrowser()
+		holder.SetCookie("__Host-pandokos_oidc", bound)
+		sentA := idpA.TokenRequests()
+		hops = holder.Navigate(t, "/v1/auth/oidc/callback?"+q.Encode())
+		refused, _ := Refused(holder, hops)
+		if n := idpA.TokenRequests() - sentA; n != 0 || !refused {
+			t.Errorf("replay with the binding cookie: refused %v, the token endpoint got %d requests", refused, n)
+		}
+	})
+
+	t.Run("A completes after B has started", func(t *testing.T) {
+		brA, brB := w.API.NewBrowser(), w.API.NewBrowser()
+		startA := w.Start(t, brA, a.Name)
+		w.Start(t, brB, b.Name)
+		q, _ := idpA.Authorize(startA.Location)
+		hops := brA.Navigate(t, "/v1/auth/oidc/callback?"+q.Encode())
+		if !SignedIn(brA, hops) {
+			t.Fatalf("A's callback: %+v", Last(hops))
+		}
+		me := object(t, "me", brA.Do(t, "GET", "/v1/me", nil, nil), 200)
+		if o, _ := me["organization"].(map[string]any); o["id"] != a.ID {
+			t.Errorf("signed in as %v, want A", o)
 		}
 	})
 }

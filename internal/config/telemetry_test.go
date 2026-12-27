@@ -622,3 +622,35 @@ func TestMetricsKeys(t *testing.T) {
 		}
 	})
 }
+
+// A headers file usually holds the key of the collector: the warning says when it leaves the machine without TLS.
+func TestCollectorHeadersWarning(t *testing.T) {
+	envOf := envOfKeys()
+	const endpoint, headers = "telemetry.otlp.endpoint", "telemetry.otlp.headers_file"
+	file := testutil.WriteSecret(t, "headers", "x-tenant: a")
+	for _, c := range []struct {
+		endpoint string
+		headers  bool
+		want     bool
+	}{
+		{"http://collector.example.test:4318", true, true},
+		{"http://10.0.0.5:4318", true, true},
+		{"http://collector.example.test:4318", false, false},
+		{"https://collector.example.test:4318", true, false},
+		{"http://127.0.0.1:4318", true, false},
+		{"http://localhost:4318", true, false},
+	} {
+		src := validSource(t)
+		src.Environ = append(src.Environ, envOf[endpoint]+"="+c.endpoint)
+		if c.headers {
+			src.Environ = append(src.Environ, envOf[headers]+"="+file)
+		}
+		_, ws, err := Load(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m, ok := warningFor(ws, headers); ok != c.want || ok && m != "telemetry.otlp.endpoint is an http address: the headers are sent without encryption" {
+			t.Errorf("%s, headers %v: %q %v", c.endpoint, c.headers, m, ok)
+		}
+	}
+}

@@ -162,7 +162,7 @@ func TestSpans(t *testing.T) {
 			t.Error("a success has the status Error")
 		}
 		got := api.last(t).Header
-		if got.Get("Baggage") != "" || got.Get("Tracestate") != "" && !propagate {
+		if got.Get("Baggage") != "" || got.Get("Tracestate") != "" {
 			t.Errorf("the API got the caller's context: %v", got)
 		}
 		sent := ""

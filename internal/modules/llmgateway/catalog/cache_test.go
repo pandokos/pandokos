@@ -196,7 +196,7 @@ func TestCache(t *testing.T) {
 		c, l, _ := newTestCache(t, time.Minute)
 		_, _ = c.Snapshot(ctx)
 		_, _ = c.Access(ctx, a)
-		for _, p := range []string{"vault:" + a.String(), "vault:", "platform", "probe:0123456789abcdef", "probe:", "issuers", "limits", "limits:" + a.String(), "limits:"} {
+		for _, p := range []string{"vault:" + a.String(), "vault:", "platform", "probe:0123456789abcdef", "probe:", "issuers", "limits", "limits:" + a.String(), "limits:", "organization:" + b.String()} {
 			c.Invalidate(p)
 		}
 		_, _ = c.Snapshot(ctx)

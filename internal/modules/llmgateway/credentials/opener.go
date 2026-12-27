@@ -82,6 +82,10 @@ type Use struct {
 type Opened struct {
 	// ID, Provider, Label and Fingerprint identify the credential.
 	ID, Provider, Label, Fingerprint string
+	// BaseURL and Private are the address the secret was entered for, "" when the provider had none: the secret is
+	// sent to no other.
+	BaseURL string
+	Private bool
 	// Pinned reports whether the credential was chosen by the pin of the key in use.
 	Pinned bool
 	// Secret is the credential to present to the provider.
@@ -120,9 +124,10 @@ const stateActive = "active"
 
 // credRow is what both credential queries return.
 type credRow struct {
-	id, provider, label, state, fingerprint string
-	keyVersion                              int32
-	sealed                                  []byte
+	id, provider, label, state, fingerprint, baseURL string
+	private                                          bool
+	keyVersion                                       int32
+	sealed                                           []byte
 }
 
 type credEntry struct {
@@ -298,7 +303,8 @@ func (o *Opener) read(ctx context.Context, k readKey, start time.Time) (reading,
 		if plain, r.err = o.keys.Unseal(ctx, k.tid, row.id, row.keyVersion, row.sealed); r.err != nil {
 			return r, nil //nolint:nilerr // each call says why in its own log line
 		}
-		r.opened = Opened{ID: row.id, Provider: row.provider, Label: row.label, Fingerprint: row.fingerprint, Secret: plain}
+		r.opened = Opened{ID: row.id, Provider: row.provider, Label: row.label, Fingerprint: row.fingerprint,
+			BaseURL: row.baseURL, Private: row.private, Secret: plain}
 		if ctx.Err() == nil {
 			alias := ""
 			if k.id == "" {
@@ -330,11 +336,11 @@ func (o *Opener) readRow(ctx context.Context, k readKey) (credRow, error) {
 	if k.id != "" {
 		row, err := o.src.credentialByID(ctx, k.tid, k.id)
 		return credRow{id: row.ID, provider: row.Provider, label: row.Label, state: row.State,
-			fingerprint: row.Fingerprint, keyVersion: row.KeyVersion, sealed: row.Secret}, err
+			fingerprint: row.Fingerprint, baseURL: row.BaseUrl, private: row.Private, keyVersion: row.KeyVersion, sealed: row.Secret}, err
 	}
 	row, err := o.src.defaultCredential(ctx, k.tid, k.provider)
 	return credRow{id: row.ID, provider: row.Provider, label: row.Label, state: row.State,
-		fingerprint: row.Fingerprint, keyVersion: row.KeyVersion, sealed: row.Secret}, err
+		fingerprint: row.Fingerprint, baseURL: row.BaseUrl, private: row.Private, keyVersion: row.KeyVersion, sealed: row.Secret}, err
 }
 
 // result is what a call gets of a read: the credential, or why it cannot be used.
@@ -364,7 +370,8 @@ func (o *Opener) opened(op Opened, pinned bool) Opened {
 // Invalidate applies a notification payload of the channel pandokos_cache (section 5.6).
 func (o *Opener) Invalidate(payload string) {
 	switch {
-	case payload == "platform", payload == "issuers", strings.HasPrefix(payload, "probe:"), payload == "catalog", strings.HasPrefix(payload, "catalog:"), payload == "limits", strings.HasPrefix(payload, "limits:"), strings.HasPrefix(payload, "pseudonymization:"):
+	case payload == "platform", payload == "issuers", strings.HasPrefix(payload, "probe:"), payload == "catalog", strings.HasPrefix(payload, "catalog:"), payload == "limits", strings.HasPrefix(payload, "limits:"), strings.HasPrefix(payload, "pseudonymization:"),
+		strings.HasPrefix(payload, "organization:"): // the keyring forgets the keys of an organization; a data key does not change with them
 		return
 	case strings.HasPrefix(payload, "vault:"), strings.HasPrefix(payload, "tenant:"):
 		_, id, _ := strings.Cut(payload, ":")

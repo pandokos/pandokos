@@ -563,6 +563,31 @@ func TestApplicationDisabled(t *testing.T) {
 	}
 }
 
+// A notification about an organization drops the connections of that organization's applications, and no other: not
+// those of another organization, and not the tenant's connections that name no application.
+func TestApplicationNotificationIsOfOneOrganization(t *testing.T) {
+	t.Parallel()
+	w := newAppWorld(t)
+	_, p := w.connected(t, "crm")
+	plain, value := w.create(t, w.tid, spec{name: "plain", all: true}), random("value")
+	w.write(t, w.tid, plain, value)
+	another := w.d.OrganizationOf(t, w.d.SeedTenant(t, "another"))
+	r := w.resolving(t, func(o *call.ResolverOptions) { o.CredentialTTL = time.Minute })
+	who := principalOf(w.tid, w.caller)
+	ready(t, r, who, "crm", p.access)
+	ready(t, r, who, "plain", value)
+	// Changes that send no notification: only a payload can make them seen.
+	w.d.SuperExecReplica(t, "disable the application", `UPDATE pandokos.organization_oauth_application SET enabled = false`)
+	w.d.SuperExecReplica(t, "disable the connection", `UPDATE pandokos.connection SET enabled = false WHERE id = $1::uuid`, plain)
+	r.Invalidate("organization:" + another.String())
+	ready(t, r, who, "crm", p.access)
+	r.Invalidate("organization:" + w.org.String())
+	refusedWith(t, r, who, "crm", call.ErrNoCredential)
+	ready(t, r, who, "plain", value)
+	r.Invalidate("something-else")
+	refusedWith(t, r, who, "plain", call.ErrDisabled)
+}
+
 // T-1826: invalid_client on a renewal marks the application once, the event has the reason and the application's
 // name, the next success clears the mark.
 func TestApplicationRefused(t *testing.T) {

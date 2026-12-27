@@ -4,13 +4,14 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
 
-// The closed tables of the request bodies: what each path holds. A path without a row is text.
+// The closed tables of the request bodies: what each path holds. A path without a row is text, and a
+// whole number there is searched: what the provider reads as a number has its row.
 
 var requestTables = map[string]family.Table{
 	OperationChatCompletions: chatTable(),
 	OperationResponses:       responsesTable(),
 	OperationEmbeddings: family.NewTable(rows{
-		"model": word, "input": family.Strs(), "user": family.Str(), "encoding_format": word,
+		"model": word, "input": family.Strs(), "user": family.Str(), "encoding_format": word, "dimensions": number,
 	}),
 }
 
@@ -19,7 +20,15 @@ type (
 	types = family.Types
 )
 
-var word = family.Word()
+var word, number = family.Word(), family.Number()
+
+// numbers adds to m the members that hold a number.
+func numbers(m rows, names ...string) rows {
+	for _, name := range names {
+		m[name] = number
+	}
+	return m
+}
 
 // apart is a value whose texts are not exported: reasoning, a file name, or something of a tool server or of a
 // tool the provider runs. They are protected as any other text.
@@ -65,7 +74,8 @@ func chatTable() family.Table {
 		"custom":   part(rows{"id": word, "custom": family.Object(rows{"name": word, "input": family.Str()})}),
 	}
 	annotations := types{
-		"url_citation": part(rows{"url_citation": family.Object(rows{"url": family.Str(), "title": family.Str()})}),
+		"url_citation": part(rows{"url_citation": family.Object(numbers(rows{"url": family.Str(), "title": family.Str()},
+			"start_index", "end_index"))}),
 	}
 	message := family.Object(rows{
 		"role": word, "name": family.ParticipantName("messages[].name"), "content": content, "refusal": family.Str(),
@@ -76,7 +86,7 @@ func chatTable() family.Table {
 		"reasoning": apart(nil), "reasoning_content": apart(nil), "reasoning_details": apart(nil),
 		"thinking_blocks": apart(nil),
 	})
-	return family.NewTable(family.WithRouterModelMembers(rows{
+	return family.NewTable(family.WithRouterModelMembers(numbers(rows{
 		"model":             word,
 		"messages":          family.List(message),
 		"user":              family.Str(),
@@ -106,7 +116,8 @@ func chatTable() family.Table {
 		"modalities":             family.List(word),
 		"audio":                  family.Object(rows{"voice": family.Choice(), "format": word}),
 		"prompt_cache_retention": word,
-	}))
+	}, "temperature", "top_p", "n", "seed", "max_tokens", "max_completion_tokens", "presence_penalty",
+		"frequency_penalty", "top_logprobs")))
 }
 
 // item makes the row of an item of the input: what identifies it and says how it went is structure.
@@ -131,10 +142,10 @@ func untypedItem(o family.Obj) string {
 
 func responsesTable() family.Table {
 	annotations := types{
-		"file_citation":           part(rows{"file_id": word, "filename": family.Str()}),
-		"url_citation":            part(rows{"url": family.Str(), "title": family.Str()}),
-		"container_file_citation": part(rows{"container_id": word, "file_id": word, "filename": family.Str()}),
-		"file_path":               part(rows{"file_id": word}),
+		"file_citation":           part(rows{"file_id": word, "filename": family.Str(), "index": number}),
+		"url_citation":            part(numbers(rows{"url": family.Str(), "title": family.Str()}, "start_index", "end_index")),
+		"container_file_citation": part(numbers(rows{"container_id": word, "file_id": word, "filename": family.Str()}, "start_index", "end_index")),
+		"file_path":               part(rows{"file_id": word, "index": number}),
 	}
 	contentParts := types{
 		"input_text": part(rows{"text": family.Str()}),
@@ -147,7 +158,7 @@ func responsesTable() family.Table {
 		"input_file": unreadable(rows{
 			"file_data": word, "file_id": word, "file_url": word, "filename": apart(family.Str()), "detail": word,
 		}),
-		"input_audio":           unreadable(rows{"input_audio": family.Definition()}),
+		"input_audio":           unreadable(rows{"input_audio": family.Definition(), "format": family.Object(numbers(words(), "sample_rate"))}),
 		"input_video_reference": unreadable(rows{"id": word, "video_id": word}),
 	}
 	content := family.Typed(contentParts)
@@ -162,14 +173,15 @@ func responsesTable() family.Table {
 		"find":         part(rows{"url": family.Str(), "pattern": family.Str()}),
 		"find_in_page": part(rows{"url": family.Str(), "pattern": family.Str()}),
 	}
+	point := numbers(rows{}, "x", "y")
 	computerActions := types{
-		"click":        part(rows{"button": word}),
-		"double_click": part(nil),
-		"drag":         part(nil),
+		"click":        part(rows{"button": word, "x": number, "y": number}),
+		"double_click": part(point),
+		"drag":         part(rows{"path": family.List(family.Object(point))}),
 		"keypress":     part(rows{"keys": family.Strs()}),
-		"move":         part(nil),
+		"move":         part(point),
 		"screenshot":   part(nil),
-		"scroll":       part(nil),
+		"scroll":       part(numbers(rows{}, "x", "y", "scroll_x", "scroll_y")),
 		"type":         part(rows{"text": family.Str()}),
 		"wait":         part(nil),
 	}
@@ -181,7 +193,7 @@ func responsesTable() family.Table {
 	screenshots := types{
 		"computer_screenshot": unreadable(rows{"image_url": word, "file_id": word, "detail": word}),
 	}
-	outcomes := types{"exit": part(nil), "timeout": part(nil)}
+	outcomes := types{"exit": part(rows{"exit_code": number}), "timeout": part(nil)}
 	file := part(rows{"path": family.Str(), "diff": family.Str()})
 	patches := types{"create_file": file, "update_file": file, "delete_file": file}
 	safetyChecks := family.List(family.Object(rows{"id": word, "code": word}))
@@ -221,17 +233,20 @@ func responsesTable() family.Table {
 		"function_call_output":    outputs,
 		"custom_tool_call":        item(rows{"name": word, "namespace": word, "input": family.Str(), "caller": caller}),
 		"custom_tool_call_output": outputs,
-		"web_search_call":         apart(item(rows{"action": family.Typed(searchActions)})),
+		"web_search_call": apart(item(rows{
+			"action":  family.Typed(searchActions),
+			"results": family.List(family.Object(numbers(rows{}, "image_height", "image_width", "thumbnail_height", "thumbnail_width"))),
+		})),
 		"file_search_call": apart(item(rows{
 			"queries": family.Strs(),
 			"results": family.List(family.Object(rows{
-				"file_id": word, "filename": family.Str(), "text": family.Str(), "attributes": family.Map(nil),
+				"file_id": word, "filename": family.Str(), "text": family.Str(), "attributes": family.Map(nil), "score": number,
 			})),
 		})),
 		"mcp_list_tools": apart(item(rows{"server_label": word, "tools": family.Definition(), "error": family.Str()})),
 		"mcp_call": apart(item(rows{
 			"server_label": word, "name": word, "arguments": family.Arguments(), "output": family.Str(),
-			"approval_request_id": word,
+			"approval_request_id": word, "error": family.Open(numbers(rows{}, "code")),
 		})),
 		"code_interpreter_call": apart(item(rows{
 			"container_id": word, "code": family.Str(), "outputs": family.List(family.Typed(codeOutputs)),
@@ -243,11 +258,11 @@ func responsesTable() family.Table {
 			"output": family.Typed(screenshots), "acknowledged_safety_checks": safetyChecks,
 		}),
 		"shell_call": apart(item(rows{
-			"action": family.Object(rows{"commands": family.Strs()}), "environment": family.Object(words("container_id")),
+			"action": family.Object(numbers(rows{"commands": family.Strs()}, "timeout_ms", "max_output_length")), "environment": family.Object(words("container_id")),
 		})),
 		"shell_call_output": apart(item(rows{"output": family.List(family.Object(rows{
 			"stdout": family.Str(), "stderr": family.Str(), "outcome": family.Typed(outcomes),
-		}))})),
+		})), "max_output_length": number})),
 		"apply_patch_call":        item(rows{"operation": family.Typed(patches)}),
 		"apply_patch_call_output": item(rows{"output": family.Str()}),
 		"program":                 apart(item(rows{"code": family.Str(), "fingerprint": word})),
@@ -266,14 +281,21 @@ func responsesTable() family.Table {
 		"image_generation_call": apart(item(rows{
 			"revised_prompt": family.Str(), "result": family.Media(),
 			"action": word, "background": word, "output_format": word, "quality": word, "size": word,
+			"svg_usage": family.Object(numbers(rows{}, "input_tokens", "output_tokens", "reasoning_tokens", "total_tokens")),
 		})),
-		"video_read_call":            apart(arguments),
+		"video_read_call": apart(item(numbers(rows{
+			"execution": word,
+			"frames": family.Object(numbers(rows{
+				"crop": family.Object(numbers(rows{}, "x", "y", "height", "width")),
+				"size": family.Object(numbers(rows{}, "height", "width")),
+			}, "fps")),
+		}, "start_seconds", "end_seconds", "compression"))),
 		"video_read_call_output":     apart(outputs),
 		"video_metadata_call":        apart(arguments),
 		"video_metadata_call_output": apart(outputs),
 	}
 
-	return family.NewTable(family.WithRouterModelMembers(rows{
+	return family.NewTable(family.WithRouterModelMembers(numbers(rows{
 		"model":             word,
 		"instructions":      family.Str(),
 		"input":             family.Items(items, untypedItem),
@@ -293,10 +315,10 @@ func responsesTable() family.Table {
 		"service_tier":           word,
 		"prompt_cache_retention": word,
 		"stream_options":         family.Object(rows{"include_usage": word, "include_obfuscation": word}),
-		"context_management":     family.List(family.Object(words())),
+		"context_management":     family.List(family.Object(numbers(words(), "compact_threshold"))),
 
 		"previous_response_id": family.Held(word),
 		"conversation":         family.Held(family.Choice()),
 		"prompt":               family.Held(family.Object(rows{"id": word, "version": word})),
-	}))
+	}, "temperature", "top_p", "top_logprobs", "max_output_tokens", "max_tool_calls")))
 }

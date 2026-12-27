@@ -11,10 +11,10 @@ depends_on: [EPIC-8, EPIC-13, EPIC-15, EPIC-16]
 ## Outcome
 
 Version 1.0: measured, reviewed, recoverable, with a stable upgrade policy. Hardening comes after the
-organizations of epic 13 on purpose: the load tests, the failure injection and the independent security
+organizations of epic 13 on purpose: the load tests, the failure injection and the security
 assessment cover the organization level (the organization scope, the per-organization counters, the
 key-encryption key of each organization), and the release removes what epic 13 deprecated. It also
-comes after the two modules of epics 15 and 16 on purpose: the independent security assessment, the
+comes after the two modules of epics 15 and 16 on purpose: the security assessment, the
 threat model, the fuzzing targets, the restore drill and the upgrade test cover `credential-broker` and
 `pseudonymization` as well as `llm-gateway` and the kernel
 ([kernel and modules proposal](../../proposals/kernel-and-modules-high-level-design.md), section 11.5).
@@ -29,7 +29,7 @@ them; **numbers are identifiers, and the sprints run in the order of this table*
 | 1 | [10.4 Removal of what v0.5 deprecated](#104-removal-of-what-v05-deprecated) | The riskiest: the first migration that drops tables, in authentication, authorization and limits. Nothing should be measured or assessed that is about to go | `sprint/hardening-s4` |
 | 2 | [10.1 Performance and resilience](#101-performance-and-resilience) | Can force changes of the code, so it comes before the assessment | `sprint/hardening-s1` |
 | 3 | [10.5 Known security gaps](#105-known-security-gaps) | What the reviews already know is closed before the assessor reads the code | `sprint/hardening-s5` |
-| 4 | [10.2 Security assessment](#102-independent-security-assessment) | Reads the code that will be released | `sprint/hardening-s2` |
+| 4 | [10.2 Security assessment](#102-security-assessment) | Reads the code that will be released | `sprint/hardening-s2` |
 | 5 | [10.3 Documentation and 1.0](#103-documentation-and-10) | Drill, upgrade test and documents on the candidate | `sprint/hardening-s3` |
 
 The work happens on the branch `epic/hardening`, with one branch and one pull request into it for each
@@ -56,9 +56,11 @@ The schema is at version 47: the next migration is `0048`, and the next decision
 
 Requirements: GW-17, OPS-11 (tested), both at the organization level too.
 
-### 10.2 Independent security assessment
+### 10.2 Security assessment
 
-- Independent security assessment, on top of the review of sprint 12.2; fixes for its findings. The input
+Status: done. Design: [10.2](10.2-security-assessment/sprint.md).
+
+- Security assessment, on top of the review of sprint 12.2; fixes for its findings. The input
   is the review record, [docs/architecture/threat-model-review-2026-11.md](../../../docs/architecture/threat-model-review-2026-11.md):
   identifiers, code and proof of every row, the residual exposures with their dates and the list of what the
   review did not verify. It is a new record when the assessment is done.
@@ -80,6 +82,9 @@ Requirements: GW-17, OPS-11 (tested), both at the organization level too.
 - The privacy decisions that epic 6 left open (users the platform manages, the platform's chain, the name of a
   deleted tenant) are stated.
 
+As built: fifteen of the sixteen areas were assessed. Area A1, identity and sessions, was not completed, and 1.0 states it
+(maintainer, 2026-12-26). The [record](../../../docs/architecture/threat-model-review-2026-12e.md) has the findings F-57 to F-127.
+
 Requirements: SEC-09 (with the limitation above); SEC-05 (reviewed again, the two modules included).
 
 ### 10.3 Documentation and 1.0
@@ -96,6 +101,8 @@ Requirements: SEC-09 (with the limitation above); SEC-05 (reviewed again, the tw
 - The drill also covers an installation with a transit key for each organization.
 - The Helm chart published in a registry by the release workflow (from 8.2).
 - The release page, with the limits of the assessment stated prominently. The tag is the maintainer's.
+- A second run of the release workflow of an older patch moves the tag `X.Y` back to that patch (F-69). It is left until after
+  1.0. The maintainer decides here whether the limit is accepted.
 
 Requirements: OPS-10 (tested, repeated), OPS-13 (in force).
 

@@ -17,6 +17,7 @@ type event struct {
 		Usage json.RawMessage `json:"usage"`
 	} `json:"message"`
 	Usage json.RawMessage `json:"usage"`
+	Delta json.RawMessage `json:"delta"`
 }
 
 // StreamReader reads usage from a Messages event stream, incrementally. It only observes: every
@@ -28,6 +29,7 @@ type StreamReader struct {
 	usage  family.Usage               // cur, normalized
 	parts  family.Parts
 	deltas int64
+	text   int64
 }
 
 // NewStreamReader returns a reader.
@@ -72,6 +74,13 @@ func (r *StreamReader) inspect(ev []byte) {
 	switch e.Type {
 	case "content_block_delta":
 		r.deltas++
+		var d struct {
+			Text        string `json:"text"`
+			Thinking    string `json:"thinking"`
+			PartialJSON string `json:"partial_json"`
+		}
+		_ = json.Unmarshal(e.Delta, &d) // what has the expected shape is read
+		r.text += int64(len(d.Text) + len(d.Thinking) + len(d.PartialJSON))
 	case "message_start":
 		if isAbsent(e.Message.Usage) {
 			r.cur, r.usage, r.parts = nil, family.Usage{}, 0
@@ -124,3 +133,6 @@ func (r *StreamReader) Failed() bool { return r.Framing.Failed() }
 
 // Deltas counts the content_block_delta events seen so far.
 func (r *StreamReader) Deltas() int64 { return r.deltas }
+
+// Text counts the bytes of what the model wrote in them: text, thinking and the input of tools, not a signature.
+func (r *StreamReader) Text() int64 { return r.text }

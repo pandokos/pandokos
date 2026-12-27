@@ -76,7 +76,7 @@ of a secret file can access it. The Secrets that the chart mounts pass. Give a S
 | `database.passwords.gateway`, `.admin`, `.worker` | `password` | the role of the same name |
 | `database.passwords.owner` | `password` | the migration job only |
 | `database.ca` (a Secret or a ConfigMap) | `ca.crt` | every role and the job |
-| `kek.local` (`secret`, `key`; `unwrapKeys` for replaced versions) or `kek.transit` (token, or AppRole's role ID and secret ID, and a CA) | the key file, or the token files | every role; `kek.perRole.<role>` replaces the common one for a role |
+| `kek.local` (`secret`, `key`; `unwrapKeys` for replaced versions) or `kek.transit` (token, or AppRole's role ID and secret ID, and a CA) | the key file, or the token files | every role; `kek.perRole.<role>` replaces the common values for a role, field by field: a common secret of another kind stays mounted, so clear it when a [move](external-key.md#5-moving-to-the-key-service) is over |
 | `counterStore.password`, `.sentinelPassword`, `.ca` | `password`, `ca.crt` | gateway, worker (and `single`) |
 | `tls.inference`, `tls.admin` | `tls.crt`, `tls.key` (a `kubernetes.io/tls` Secret) | gateway, admin |
 | `auth.oidcClientSecret` | `client-secret` | admin |
@@ -274,7 +274,7 @@ On Kubernetes:
 | # | Requirement | What holds it |
 |---|---|---|
 | 2, 6 | An active check on readiness; a drain | The readiness probe, the EndpointSlices that follow it and `shutdown.readinessDelay`. A controller that sends only to ready endpoints (most do) meets both; one that does not needs its own check on `/readyz` |
-| 8 | The administration API on its own entry point and port, internal network only | Two Services, two Ingress objects, and `networkPolicy.adminFrom` (empty allows nobody) |
+| 8 | The administration API on its own entry point and port, internal network only | Two Services, two Ingress objects, and `networkPolicy.adminFrom` (empty allows nobody); and `config.listeners.admin.trusted_proxies`, which **you** set (below) |
 | 9 | No affinity | `sessionAffinity: None` on both Services; do not add an affinity annotation |
 | 1, 3, 4, 5, 7, 10 | Fewest in flight; no buffering; timeouts at least 40 s to read a request and 10 m 30 s to answer; retry only a connection that could not be opened; the controller's own drain; forwarded headers | **The ingress controller's configuration**, which you write. The administration Ingress must not buffer either: the exports stream |
 
@@ -311,6 +311,25 @@ derives `auth.public_origin` from the first host of the administration Ingress w
 and keys travel in clear between the ingress and the pod: the [TLS guide](tls.md) says what that costs. Set
 `tls.admin.secret` to serve TLS from the pod.
 
+Set `config.listeners.admin.trusted_proxies` to the network that the controller's pods connect to the administration pods
+from: the chart cannot know it, and prints a warning after an installation or an upgrade that has the administration
+Ingress without it.
+
+```yaml
+config:
+  listeners:
+    admin:
+      trusted_proxies: [10.244.7.0/24]   # the controller's pods, and nothing wider
+```
+
+The throttle of the sign-in counts failures against the source address
+([sign-in guide](sign-in.md#8-auth-public-origin-reverse-proxies-and-hsts)). Without the setting every browser has the
+controller's address, and the failed sign-ins of one person lock the sign-in of everybody for a time. Whoever connects
+from inside the network can write the address of the client, and clients inside it are counted as one, so do not name a
+wider one than needed. The controller itself must see the client's address: behind a Service that hides it (`externalTrafficPolicy: Cluster` of a load balancer) every
+client is one address again. A Service of type `LoadBalancer` for the administration pods, without an Ingress, must keep
+it too.
+
 **Certificate-bound tokens.** `tls.inference.requestClientCertificate: true` sets
 `listeners.inference.tls.request_client_certificate`, a key the chart manages, in the gateway pods (and the `single`
 pod): the listener asks callers for a client certificate and requires none. The certificate authorities are not chart
@@ -337,9 +356,14 @@ it ignores the objects and offers no isolation. Policies select pods by the char
 
 **The peers you fill in.** An empty `inferenceFrom`, `adminFrom` or `metricsFrom` allows **nobody**: set them to the
 namespace and pods of your ingress controllers and your Prometheus (`NetworkPolicyPeer` lists), and each `egress` list
-to `[{to: [<peers>], ports: [<ports>]}]` for where PostgreSQL, Valkey, the key service and the collector are. The
-default internet rule excludes the private ranges, so a PostgreSQL on a private address needs its `egress.database`
-entry. Example:
+to `[{to: [<peers>], ports: [<ports>]}]` for where PostgreSQL, Valkey, the key service and the collector are. In an egress
+rule `to` is required and names at least one peer: the value schema refuses a rule without it, and a member it does not know. To allow
+every address, write it: `to: [{ipBlock: {cidr: 0.0.0.0/0}}]`. Without `ports` a rule allows every port of its peers. The
+default internet rule excludes the private ranges, `100.64.0.0/10` (the shared range of carriers, which some clusters give to
+pods) and link-local, so a PostgreSQL on such an address needs its `egress.database` entry, and a provider on one an entry in
+`egress.extra.gateway` and, because the administration API checks a credential against the provider, in `egress.extra.admin`:
+`[{to: [{ipBlock: {cidr: 100.64.10.0/24}}], ports: [443]}]`. A list that you set in `egress.internet.except` replaces the
+default one: write these ranges in it too. Example:
 
 ```yaml
 networkPolicy:

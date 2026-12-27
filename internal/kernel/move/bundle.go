@@ -158,6 +158,8 @@ var (
 	reTenantPath = regexp.MustCompile(`^tenants/[0-9a-f-]{36}/tables/[a-z_]+\.copy$`)
 	reTableName  = regexp.MustCompile(`^[a-z_]+$`)
 	reMonth      = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
+	// The names the columns organization.name and tenant.name take.
+	reName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	// The names the column organization_transit_key.name takes.
 	reTransitKeyName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,89}$`)
 )
@@ -221,7 +223,7 @@ func (m *Manifest) validate() error {
 	case m.Version != ManifestVersion:
 		return fmt.Errorf("the manifest has version %d, this version reads %d", m.Version, ManifestVersion)
 	}
-	if id, err := organization.ParseID(m.OrganizationID); err != nil || id.String() != m.OrganizationID || m.OrganizationName == "" {
+	if id, err := organization.ParseID(m.OrganizationID); err != nil || id.String() != m.OrganizationID || !reName.MatchString(m.OrganizationName) {
 		return errors.New("the manifest names no organization")
 	}
 	if err := validateFiles(m.Organization.Files, reOrgPath, OrganizationTablePath); err != nil {
@@ -232,7 +234,7 @@ func (m *Manifest) validate() error {
 	}
 	previous := ""
 	for _, t := range m.Tenants {
-		if id, err := tenant.ParseID(t.TenantID); err != nil || id.String() != t.TenantID || t.TenantName == "" || t.State == "" {
+		if id, err := tenant.ParseID(t.TenantID); err != nil || id.String() != t.TenantID || !reName.MatchString(t.TenantName) || t.State == "" {
 			return errors.New("the manifest names a tenant that is not one")
 		}
 		if t.TenantID <= previous {
@@ -390,21 +392,63 @@ func (m *Manifest) sourceDigest(sum string) string {
 	return sum
 }
 
-// writeReceipt writes DIR/receipt.json.
-func writeReceipt(dir string, r *Receipt) error {
+// writeReceipt writes DIR/receipt.json and returns its SHA-256 digest.
+func writeReceipt(dir string, r *Receipt) (sha256Hex string, err error) {
 	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
-		return errors.New("the receipt cannot be encoded")
+		return "", errors.New("the receipt cannot be encoded")
 	}
-	return writeFileAtomic(filepath.Join(dir, receiptFile), append(b, '\n'))
+	b = append(b, '\n')
+	return sumHex(b), writeFileAtomic(filepath.Join(dir, receiptFile), b)
+}
+
+// CheckReceiptDigest refuses the bundle at dir when it has no receipt, or one that does not have the digest the operator
+// was given. The command asks it before it reads a configuration, a key or a password; Release asks again, of the bytes it
+// uses.
+func CheckReceiptDigest(dir, given string) error {
+	_, err := givenReceipt(dir, given)
+	return err
+}
+
+// givenReceipt reads DIR/receipt.json, which must have the digest given.
+func givenReceipt(dir, given string) (*Receipt, error) {
+	if !ValidDigest(given) {
+		return nil, errors.New("the digest of the receipt, as import printed it, is required")
+	}
+	b, err := readReceiptFile(dir)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil, &Refusal{Reasons: []string{"the bundle has no receipt: the organization was not imported from it (run organization-move import first)"}}
+	case err != nil:
+		return nil, err
+	case sumHex(b) != given:
+		return nil, &Refusal{Reasons: []string{"the receipt does not have the digest given: it is not the one that the import wrote (the digest is the one that import printed, or verify when it wrote the receipt again); if it is, the bundle was changed: do not release before the destination is checked"}}
+	}
+	r, err := decodeReceipt(b)
+	if err != nil {
+		return nil, &Refusal{Reasons: []string{"the receipt of the bundle is not valid"}}
+	}
+	return r, nil
 }
 
 // ReadReceipt reads DIR/receipt.json.
 func ReadReceipt(dir string) (*Receipt, error) {
+	b, err := readReceiptFile(dir)
+	if err != nil {
+		return nil, err
+	}
+	return decodeReceipt(b)
+}
+
+func readReceiptFile(dir string) ([]byte, error) {
 	b, err := os.ReadFile(filepath.Join(dir, receiptFile)) //nolint:gosec // the bundle is the operator's
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the receipt: %w", err)
 	}
+	return b, nil
+}
+
+func decodeReceipt(b []byte) (*Receipt, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	r := new(Receipt)

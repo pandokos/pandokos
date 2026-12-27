@@ -46,6 +46,12 @@ type Scanned struct {
 	address, always bool
 }
 
+// Part is what Scan found in the views from one place to another, to give to Find with those views.
+func (s Scanned) Part(from, to int) Scanned {
+	s.views = s.views[from:to]
+	return s
+}
+
 // scannedView is what one view holds, whatever the scope holds. Find changes none of it.
 type scannedView struct {
 	// read is what the text holds with its escapes decoded, once or once more, as offsets of the view.

@@ -224,6 +224,15 @@ func isToken(s string) bool {
 	return true
 }
 
+// collectorWarnings warns that the headers, which usually hold a key of the collector, leave the machine without TLS.
+func collectorWarnings(c *Config) []Warning {
+	o := c.Telemetry.OTLP
+	if o.HeadersFile == "" || o.ParsedEndpoint == nil || o.ParsedEndpoint.Scheme != "http" || isLoopback(o.ParsedEndpoint.Hostname()) {
+		return nil
+	}
+	return []Warning{{Key: "telemetry.otlp.headers_file", Message: "telemetry.otlp.endpoint is an http address: the headers are sent without encryption"}}
+}
+
 // otelEnvironmentWarnings names the OTEL_* variables that matter and are set, never their value.
 // The SDK adds the attributes of OTEL_RESOURCE_ATTRIBUTES to the resource whatever Pandokos does;
 // the endpoint variables are ignored, which is surprising when the key is empty.

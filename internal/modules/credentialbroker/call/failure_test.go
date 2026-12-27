@@ -5,6 +5,7 @@ package call_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -27,6 +28,13 @@ func noTransportText(t *testing.T, what string, a answer) {
 	for _, w := range []string{"127.0.0.1", "localhost", "x509", "certificate", "refused", "dial", "context", "EOF", "http://", "https://"} {
 		if strings.Contains(string(a.Body), w) {
 			t.Errorf("%s: the answer says %q: %s", what, w, a.Body)
+		}
+	}
+	// Why the guard refused a destination is told to nobody, in the body or in a header.
+	told := fmt.Sprint(a.Header, string(a.Body))
+	for _, reason := range egress.BlockReasons {
+		if strings.Contains(told, reason) {
+			t.Errorf("%s: the answer tells the cause: %s", what, told)
 		}
 	}
 }

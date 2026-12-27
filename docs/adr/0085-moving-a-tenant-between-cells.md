@@ -96,7 +96,16 @@ digest together (findings F-30, F-39 and F-42 of the threat model reviews). `rew
 repeated `rewrap`), and refuse any other manifest before a configuration, a key or the database is opened. The bytes that
 are used are held to the manifest when they are read, so a file replaced while a command runs is refused too. The
 operator carries the digest apart from the bundle; no key is shared between the cells, and a signature, which would need
-one, was not chosen. `verify` and `release` take no digest: they compare the bundle with the rows of the cell.
+one, was not chosen. `verify` takes no digest: it compares the bundle with the rows of the cell.
+`release` compares too, and takes the digest of the receipt (below).
+
+## Amendment (v1.0.0, the digest of the receipt)
+
+`import` prints the digest of `receipt.json`, as does `verify` when it writes a lost receipt again, and `release` requires it
+with `--receipt-sha256`. The receipt says that the import was done and what the destination calls the organization's key; the source
+cannot check either by itself. A receipt with another digest is refused before a configuration, a password, a key or the database
+is read. A `release` that reads the destination's log itself was not chosen: the host of the source would need the
+destination's database and a transfer user on it.
 
 ## History
 
@@ -105,3 +114,4 @@ one, was not chosen. `verify` and `release` take no digest: they compare the bun
 - 2026-12-17: amended by sprint 13.4 ([ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md)): the unit is the organization, `tenant-move` is removed, points 5 to 7.
 - 2026-12-23: amended by decision of the maintainer, before v0.6.0 (finding F-42 of the [threat model review](../architecture/threat-model-review-2026-12c.md)): point 9, the digest of the manifest is required by `rewrap` and `import`.
 - 2026-12-26: amended (finding F-33 of the [threat model review](../architecture/threat-model-review-2026-12b.md)): the receipt names the transit key of the destination, and `release --destroy-transit-key` is refused when the receipt does not name it or names the source's.
+- 2026-12-26: amended for release v1.0.0: `release` requires `--receipt-sha256`, the digest of the receipt that `import` printed.

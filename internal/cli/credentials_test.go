@@ -39,7 +39,7 @@ func TestCredentialCommands(t *testing.T) {
 		if got := r.f.only(t, "createCredential"); !reflect.DeepEqual(got, want) {
 			t.Errorf("create: the API received %+v", got)
 		}
-		for _, line := range []string{"id: " + cid, "provider: openai", "label: main", "state: active", "is_default: true", "fingerprint: " + cred.Fingerprint, "hint: wxyz"} {
+		for _, line := range []string{"id: " + cid, "provider: openai", "label: main", "state: active", "is_default: true", "fingerprint: " + cred.Fingerprint, "hint: wxyz", "base_url: https://provider.example.test/v1", "private: true"} {
 			if !lineWith(out, line) {
 				t.Errorf("the credential is printed as name: value lines; %q is missing:\n%s", line, out)
 			}

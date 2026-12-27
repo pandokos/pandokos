@@ -77,3 +77,4 @@ the only answer that cannot alter a forwarded byte. Members the gateway does not
 - 2026-11: sprint 5.1 adds the reservation between the model check and the credential and the settlement in the handler's finish ([ADR 0048](0048-reserve-and-settle.md)).
 - 2026-11-18: accepted by the maintainer after review.
 - 2026-11-25: amended by sprint 12.2: a member that differs only in case from a member the gateway reads is refused ([ADR 0074](0074-threat-model-review-and-continuous-fuzzing.md)).
+- 2026-12-26: refined by [ADR 0111](0111-a-provider-credential-belongs-to-an-address.md): the opened credential is compared with the endpoint chosen for the call before anything is sent.

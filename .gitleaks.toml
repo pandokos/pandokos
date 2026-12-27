@@ -26,52 +26,59 @@ keywords = ["whsec_"]
 
 # Test values are synthetic and named so (`synthetic-…`, docs/operations/vault.md, plan rule 3);
 # the generic rule of gitleaks flags them in test request bodies. Only that prefix is allowed.
+# Every allowlist with paths below is for one value in the files it names: condition = "AND" asks for both, and any other
+# value in the same file is reported.
 [[allowlists]]
 description = "Synthetic secrets of the test suites"
 regexTarget = "secret"
 regexes = ['''^\s*synthetic-[a-z0-9-]*(\\x07)?[a-z0-9-]*(\\n)?\s*$''']
 
 # False positive: the generic rule reads a list of package names in a repository test as a key
-# (commit 7fcccb6, already in history). Only that file and that statement are allowed.
+# (commit 7fcccb6, already in history). Only that file and that name are allowed.
 [[allowlists]]
+condition = "AND"
 description = "Package list of the people imports test"
 paths = ['''^test/repo/people_test\.go$''']
-regexTarget = "line"
-regexes = ['''^\s*forbidden := \[\]string\{"internal/modules/llmgateway/gateway", "internal/modules/llmgateway/resolver",''']
+regexTarget = "secret"
+regexes = ['''^internal/jwks$''']
 
 # False positive: the generic rule reads the synthetic hash argument of record_auth_failure in an
-# isolation test as a key (commit 8281057, already in history). Only that file and that call.
+# isolation test as a key (commit 8281057, already in history). Only that file and that value.
 [[allowlists]]
+condition = "AND"
 description = "Synthetic hash in the closed-tenant isolation test"
 paths = ['''^test/isolation/tenant_open_test\.go$''']
-regexTarget = "line"
-regexes = ['''pandokos\.record_auth_failure\('tabcdefghijklmnop', 'bad_secret', '0123456789abcdef0123456789abcdef'\)''']
+regexTarget = "secret"
+regexes = ['''^0123456789abcdef0123456789abcdef$''']
 
 # False positive: the generic rule reads the name of an encryption algorithm in the design of sprint 12.1
 # as a key (commit 736fa02, already in history). Only that file, its frozen copy in the history of epic 12,
-# and that statement are allowed.
+# and that name are allowed.
 [[allowlists]]
+condition = "AND"
 description = "Algorithm names in the design of the external key-encryption key"
 paths = [
   '''^planning/epics/12-operability/12\.1-external-key-encryption-key/sprint\.md$''',
   '''^docs/history/epic-12-operability/12\.1-external-key-encryption-key/sprint\.md$''',
 ]
-regexTarget = "line"
-regexes = ['''`chacha20-poly1305` and for a derived key''']
+regexTarget = "secret"
+regexes = ['''^chacha20-poly1305$''']
 
 # False positive: a synthetic signing secret that the fake of the declarative tests returns once, so that a
-# test can prove it reaches the secret sink only (commit eae9526, already in history). Only that file and that constant.
+# test can prove it reaches the secret sink only (commit eae9526, already in history). Only that file and that value.
 [[allowlists]]
+condition = "AND"
 description = "Synthetic signing secret of the declarative fake"
 # The path before sprint 14.2 stays too: the history is scanned and keeps the commits of the old path.
 paths = ['''^internal/(kernel/)?declare/fake_test\.go$''']
-regexTarget = "line"
-regexes = ['''^const canarySigningSecret = "whsec_c3ludGhldGljLWNhbmFyeS1zaWduaW5nLXNlY3JldC0wMDAx="$''']
+regexTarget = "secret"
+regexes = ['''^whsec_c3ludGhldGljLWNhbmFyeS1zaWduaW5nLXNlY3JldC0wMDAx=$''']
 
 # False positive: the generic rule reads the synthetic idempotency key of a replicas test as a key
-# (commit 8048243, already in history). Only that file and that statement are allowed.
+# (commit 8048243, already in history). Only that file and that value are allowed.
 [[allowlists]]
+condition = "AND"
 description = "Synthetic idempotency key of the replicas test"
 paths = ['''^test/replicas/replicas_are_stateless_test\.go$''']
-regexTarget = "line"
-regexes = ['''^\s*req\.Header\.Set\("Idempotency-Key", "replicas-idem-0001"\)$''']
+regexTarget = "secret"
+regexes = ['''^replicas-idem-0001$''']

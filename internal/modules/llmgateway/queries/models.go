@@ -61,6 +61,8 @@ type PandokosProviderCredentialMetadatum struct {
 	StateReason    string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	BaseUrl        string
+	Private        bool
 }
 
 type PandokosProviderEndpoint struct {

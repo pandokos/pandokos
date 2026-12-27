@@ -357,7 +357,7 @@ func verifyJWT(ctx context.Context, keys KeySource, now time.Time, presented, al
 // obtained are an error that wraps authz.ErrUnavailable.
 func (a *Authenticator) validate(ctx context.Context, presented, alg, kid string, r registration) (verified, error) {
 	fail := func(reason string) *Failure {
-		return &Failure{Reason: reason, IssuerID: r.ID, IssuerScope: r.Scope}
+		return &Failure{Reason: reason, IssuerID: r.ID, IssuerScope: r.Scope, OrganizationID: r.OrganizationID}
 	}
 	if !r.Enabled {
 		return verified{}, fail(ReasonIssuerDisabled)

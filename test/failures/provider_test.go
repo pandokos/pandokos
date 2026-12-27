@@ -23,6 +23,7 @@ func TestProviderFails(t *testing.T) {
 	w := newWorld(t)
 	proxy := valkeytest.NewProxy(t, hostOf(t, w.provider.URL()))
 	w.cli(w.inst.PlatformKey, "endpoint", "update", "--base-url", "http://"+proxy.Addr(), "--private", "openai", "default")
+	w.tenants.ReenterCredential(w.second)
 	// One call in flight at a time: a slot that the failed call kept would refuse the next one.
 	w.tenants.SetLimit(w.second, "concurrent_requests", 1)
 	p := w.serve("PANDOKOS_LIMITS_REQUEST_BODY_READ_TIMEOUT=1s", "PANDOKOS_LIMITS_MAX_REQUEST_DURATION="+maxRequest.String())

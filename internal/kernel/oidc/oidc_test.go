@@ -714,6 +714,9 @@ func TestRules(t *testing.T) {
 	if !reflect.DeepEqual(platform, []string{"platform-auditor", "platform-admin"}) {
 		t.Errorf("platform roles %v", platform)
 	}
+	if p := oidc.Grants(rules, []string{"ENG=OPS:TEAM", "eng=ops:team "}); len(p) != 0 {
+		t.Errorf("groups that differ in case or a space: %v", p)
+	}
 	if p := oidc.Grants(rules, nil); len(p) != 0 {
 		t.Errorf("no groups: %v", p)
 	}

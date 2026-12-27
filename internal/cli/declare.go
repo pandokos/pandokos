@@ -116,7 +116,7 @@ var declareCommands = []command{
 			res, err = plan.Apply(a.ctx, a.client)
 		}
 		for _, l := range res.Lines {
-			fmt.Fprintln(a.stdout, l)
+			fmt.Fprintln(a.stdout, visible(l))
 		}
 		if err != nil {
 			return err

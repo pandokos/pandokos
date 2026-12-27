@@ -140,7 +140,7 @@ func refusalCode(c family.ErrorCode) bool {
 // protectedAs keeps the state of a call that a policy applies to and tells the caller.
 func (h *Handler) protectedAs(st *reqState, state ProtectionState) {
 	st.protectionState = state
-	st.sw.protect(strings.ReplaceAll(string(state), "_", "-"))
+	st.sw.Header().Set(headerProtection, strings.ReplaceAll(string(state), "_", "-"))
 }
 
 // refuseProtection answers a call that must not be forwarded. What it was refused for can be a value of a

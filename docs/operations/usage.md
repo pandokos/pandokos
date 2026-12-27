@@ -14,13 +14,16 @@ behaves and what to look for in the log. It applies from sprint 3.2; decisions:
 A request is **admitted** right after it authenticates, by taking a slot of the ledger buffer.
 Every admitted request produces exactly one record, whatever its outcome: a refusal by policy, a
 provider error, a cancellation by the caller, a timeout, a forced shutdown, an internal failure.
-Two cases have no record:
+Three cases have no record:
 
 - The request did not authenticate (no key, a key that cannot be verified). Nothing about an
   anonymous caller is stored, parsed or traced; the failure is logged and audited as before
   ([gateway guide](gateway.md), section 8).
 - The buffer is full. The request is refused with `503 unavailable` and the log field
-  `ledger: full`, before it costs anything. This is the one authenticated request without a record.
+  `ledger: full`, before it costs anything.
+- The tenant holds its share of the buffer, nine tenths. The request is refused with `429 rate_limited` and the
+  log field `ledger: tenant_share`, before it costs anything. These two are the only authenticated requests
+  without a record.
 
 A tenant administrator reads its records with `pandokos usage list` (section 9); inspecting rows with SQL is the operator's alternative.
 
@@ -83,7 +86,7 @@ The caller's own `model` string is stored only once it has resolved to a catalog
 | `limit_state` | `limited`: at least one rule matched and every matching limit was evaluated, whether the request was reserved against them or refused by one (429, or 409 `no_price`). `unlimited`: no rule of the platform, the tenant, the service account or the key matched the request for its provider and model. `unverified`: a matching limit could not be evaluated: the rules could not be read (503), or counters could not be loaded or reserved, so the request was refused (503) or, with `limits.on_store_failure: allow`, admitted without them. `not_evaluated`: the request ended before the limits were consulted (refused for its body, its model or a policy), or the gateway runs without a limiter. Empty (NULL): the row was written before sprint 5.3 ([limits guide](limits.md), section 15) |
 | `protection` | how the personal data of the call were treated: `none` (the account has no policy), `protected`, `exempt_account`, `exempt_model` or `refused` ([protected calls](protected-calls.md)); empty (NULL) for a request that ended before that step and for a record written by an earlier release |
 | `values_protected` | tokens written into the request; only of a protected call |
-| `tokens_restored`, `tokens_not_restored` | distinct tokens of the answer that were put back and that were left in it; only of a protected call |
+| `tokens_restored`, `tokens_not_restored` | distinct tokens of the answer that were put back and that were left in it; only of a protected call. Past 10,000 distinct tokens put back, each writing of a new one counts |
 | `restoration_audited` | `false` when the audit row of a restoration could not be written (a stream already on its way), `true` when it was; empty when nothing was restored |
 
 **Estimated by Pandokos** (empty unless the source is `estimated`)
@@ -151,23 +154,37 @@ What was recorded depends on what happened:
 
 | What happened | Input | Output |
 |---|---|---|
-| Not forwarded (refused before the provider was called, or cancelled before it) | `none` | `none` |
+| Not forwarded (refused before the provider was called, or cancelled before the whole request was sent) | `none` | `none` |
+| The whole request was sent, and the caller went away before the provider answered | `estimated` | `estimated`: the output reserved for the request, with a cap when the model has no `max_output_tokens`, or 0 when the answer would be streamed |
 | Forwarded and no answer (connection error, refusal by the egress guard, timeout before the headers), a redirect, or a status that is not 2xx | `none` | `none` |
 | 2xx and usage was read | `provider` | `provider` |
+| 2xx, and the caller went away before the end of an answer that is not streamed | `estimated` | `estimated`: the same, or the size of what was received when that is more |
 | 2xx and no usage was read: the provider sent none, the stream was cut, cancelled or timed out, or the reader gave up | `estimated` | `estimated` |
+
+The cap is `limits.default_output_tokens` for each choice. Set `max_output_tokens` on every model, so that the output recorded for a
+call that its caller left is the one that was reserved ([limits guide](limits.md#7-how-a-request-ends)).
+
+The record of a stream that its caller left in the middle holds what was seen of it. What the provider made and had not
+sent, hidden reasoning among it, or made after Pandokos closed the request, is in no record, and the provider's invoice can
+be higher by it. Many `cancelled` streams with little output for one key are worth a look; a limit on requests bounds them
+([limits guide](limits.md#7-how-a-request-ends)).
 
 The two sides can have different sources. When an `anthropic` stream ends after `message_start` (cut, cancelled or failed) the record keeps the provider's input figures (`input_source` is `provider`) and an estimated output (`output_source` is `estimated`); the cost is then computed from the provider's input side and the estimated output. The log line has `usage_output_source` only when the two sources differ, and the provider span has `pandokos.usage.output_source` always. An operation without usage, `messages.count_tokens`, is recorded with both sources `none` and `cost_status` `none`: counting tokens consumes nothing.
 
 A status that is not 2xx is recorded without usage: a refused request generated nothing Pandokos
 observed, and a provider does not bill it. Failed provider calls therefore show no consumption.
 
+A caller whose own timeout is shorter than the provider's answer leaves such a `cancelled` record with estimated figures
+for each attempt, those of an SDK's retries included ([limits guide](limits.md#7-how-a-request-ends)). The records have no
+`upstream_status` and no `ttfb_ms`, unless the provider sends its header early: many of them for one provider say that it answers slower than its callers wait.
+
 **Anthropic normalization.** Totals are inclusive: `input_tokens` is the provider's `input_tokens` plus `cache_creation_input_tokens` plus `cache_read_input_tokens`; the cache read and write figures are kept apart; `output_tokens` includes thinking, as the provider counts it; the 1-hour cache write (`cache_creation.ephemeral_1h_input_tokens`) is priced as `cache_write_1h`; `server_tool_use.web_search_requests` is kept in `other_units` and is not priced. In a stream `message_start` reports the input side and each `message_delta` replaces the members it carries (cumulative counts). A negative or non-integer count makes the usage unusable and the request is estimated. `usage.iterations` is not read: a request that would be served by another model
 is refused (see [What the provider does on the caller's word](gateway.md#3b-what-the-provider-does-on-the-callers-word)).
 
 **The estimates are coarse by design** (no tokenizer; ADR 0010). For the `openai` and `anthropic` families: input is
-the request body size in bytes divided by four, rounded up; output is one token per content event
-of a stream, or the response body size divided by four, rounded up, for a plain answer (0 for
-`embeddings`). They are stored in their own columns and marked `estimated`. Use them to see that
+the request body size in bytes divided by four, rounded up; output is, for a stream, the larger of the number of its
+content events and the bytes of their text divided by four, and, for a plain answer, the response body size divided by
+four (0 for `embeddings`). The text is what the model wrote: content, refusal, reasoning and the arguments of tools. The estimates are stored in their own columns and marked `estimated`. Use them to see that
 something was used and roughly how much, never to bill.
 
 **Cost** is computed when the request ends, from the price version in force when it started and the
@@ -224,12 +241,23 @@ One goroutine batches records and writes them to the database with the gateway r
   3. A pool of 1 leaves nothing: calls and writer take turns. A batch ends before the next begins. When one
   group cannot reach the database no other group of the batch is started; those under way end,
   and what they committed is not sent again.
+- **A locked tenant.** An insert waits at most half a second for a lock. When another transaction holds the row of the tenant
+  for longer, the records of that tenant are set aside in their order, those that arrive meanwhile behind them, and tried again
+  after 100 ms, then at growing waits of up to 5 s; the other tenants are written as before. The database is not
+  taken for unavailable. The slots of these records stay taken, so a tenant that is locked for long reaches its share and gets
+  `429 rate_limited`, and the others go on. Each record is written once when the lock ends, or is refused with
+  `usage record rejected` when the tenant is no longer there. The release of an [organization's move](organization-move.md) holds
+  its tenants in this way; so does any long transaction of an operator on the row of a tenant or of its event stream.
 - **The buffer.** `ledger.buffer_size` (default 10 000) counts slots. A slot is taken at admission
   and freed when the row is committed, so the records of admitted requests always fit and memory
   is bounded. **It is also the number of requests an instance admits at once**: size it above the
   concurrency you expect (streams last as long as the generation) and above the writes that can
   pile up while the database is briefly away. At the default each instance admits 10 000
   simultaneous requests.
+- **The share of a tenant.** One tenant holds at most nine tenths of the slots of an instance (9 000 at the default), in
+  flight and waiting to be written together; the last tenth is always for the others. The share is of a tenant and not of an
+  organization: two tenants of one organization can fill the buffer together. An installation with one tenant
+  therefore admits nine tenths of `ledger.buffer_size`: set the key a ninth higher than the requests in flight you want.
 - **The four keys.** `ledger.flush_interval`, `ledger.batch_size`, `ledger.buffer_size` and
   `ledger.shutdown_flush_timeout` (default 10 s); see the [configuration reference](configuration.md).
 - **The loss window.** Records are in memory until written. A process that is killed (SIGKILL, power
@@ -242,7 +270,9 @@ One goroutine batches records and writes them to the database with the gateway r
 **Readiness.** The health check `ledger` fails with `ledger: buffer full` from the moment a request
 is refused for lack of a slot until the slots in use fall to half of the buffer. While it fails,
 `/readyz` answers 503: the instance has stopped serving calls it cannot record, and a load balancer
-should send traffic elsewhere.
+should send traffic elsewhere. A refusal of a tenant that holds its share does not make it fail: the instance serves the
+others. Where one tenant has all the traffic, this check therefore does not take a saturated instance out of the balance; look at
+`pandokos_ledger_admission_refused_total` and `pandokos_ledger_buffer_usage`. With the database away the checks `database-*` fail.
 
 **Log lines of the writer**
 
@@ -250,7 +280,9 @@ should send traffic elsewhere.
 |---|---|---|
 | `ledger write failing` | warn | the database refused or could not be reached; logged when the state begins and once a minute; records stay queued. Look at the `database-*` readiness checks and the database |
 | `ledger write recovered` | info | writing works again |
-| `usage record rejected` | error | one record was refused and dropped; the others are not held up. Either the table refused it (fields: `request_id`, SQLSTATE and constraint name), or the check in Go (`Validate`) refused it before it was sent (fields: `error` naming the column, and `request_id` unless that is the column that failed). The line holds nothing else of the record ([ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md)). The gateway saturates what the caller or the provider can make too large, so this should not happen: it means a bug, or the checks in Go and the table disagree. Report it with the line. States of a busy database (serialization failure, deadlock, lock not available, read-only transaction) are not rejections: the records stay queued and the writer retries |
+| `ledger records held` | warn | a tenant has been locked by another transaction for 5 seconds or more; once a minute while it lasts, with the number of tenants and of records that wait. The others are written. Look for the transaction in `pg_locks` and `pg_stat_activity` |
+| `ledger records released` | info | no tenant waits for a lock any more |
+| `usage record rejected` | error | one record was refused and dropped; the others are not held up. Either the table refused it (fields: `request_id`, SQLSTATE and constraint name), or the check in Go (`Validate`) refused it before it was sent (fields: `error` naming the column, and `request_id` unless that is the column that failed). The line holds nothing else of the record ([ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md)). The gateway saturates what the caller or the provider can make too large, so this should not happen: it means a bug, or the checks in Go and the table disagree. Report it with the line. States of a busy database (serialization failure, deadlock, read-only transaction) and a wait for a lock that ends are not rejections: the records stay queued and the writer retries |
 | `usage partitions not ensured` | warn | creating the monthly partitions failed (at start, which carries on, or in the hourly job); fields `error_class` and `sqlstate`. Rows still go to the default partition; look at the worker role and the database |
 | `usage record not written` | error | a record that arrived after the writer had closed; the line holds nothing of it. It is lost, like the records counted by `ledger closed with records lost` |
 | `ledger closed with records lost` | error | the writer's shutdown deadline ended with records still in memory: `unwritten` gives their number, `missing` the requests admitted that never recorded. Those records are lost: Pandokos does not rebuild them ([ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md)). Give the container the stop grace period of section 8 |
@@ -353,7 +385,7 @@ The usage records, the limit events and the price lists of a tenant are **the te
 - **From v0.5 each level above reads the totals of the level directly below it, and nothing further down**
   ([section 17](#17-totals-by-level), [ADR 0093](../adr/0093-usage-totals-by-level.md)): an organization reads, per tenant,
   provider, model, currency and period, the requests, the token sums and the cost of its tenants; the platform reads the same per
-  organization and nothing per tenant. A tenant reads which organization it belongs to and that the organization reads its
+  organization and nothing per tenant. **For an organization with one tenant the totals are that tenant's.** A tenant reads which organization it belongs to and that the organization reads its
   totals (`pandokos whoami`, `GET /v1/me`).
 - What the platform sees besides are operational indicators of the installation (requests, errors, latency,
   saturation) with no tenant and no cost, and the ceilings it set, not what was counted against them.
@@ -528,7 +560,7 @@ An organization and the platform read **totals**, never records ([ADR 0093](../a
 | Level | Operation (CLI) | Permission | Rows |
 |---|---|---|---|
 | organization | `getOrganizationUsageReport`, `exportOrganizationUsage` (`organization usage report\|export`) | `organization_usage:read` | per tenant, period, provider, model, currency |
-| platform | `getPlatformUsageReport`, `exportPlatformUsage` (`platform usage report\|export`) | `platform_usage:read` | per organization, period, provider, model, currency; **never a tenant** |
+| platform | `getPlatformUsageReport`, `exportPlatformUsage` (`platform usage report\|export`) | `platform_usage:read` | per organization, period, provider, model, currency; **never a tenant**, but for an organization with one tenant the totals are that tenant's |
 
 ```sh
 pandokos organization usage report --organization acme-corp --from 2026-12-01T00:00:00Z --to 2026-12-16T00:00:00Z --period day

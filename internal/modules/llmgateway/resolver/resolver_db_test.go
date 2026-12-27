@@ -150,6 +150,9 @@ func TestCatalogue(t *testing.T) {
 		if got.BaseURL == nil || got.BaseURL.String() != "http://10.1.2.3:8080/api/prefix" {
 			t.Errorf("BaseURL = %v", got.BaseURL)
 		}
+		if got.Address != (gateway.Address{BaseURL: "http://10.1.2.3:8080/api/prefix", Private: true}) {
+			t.Errorf("Address = %+v", got.Address)
+		}
 	})
 
 	t.Run("both refusals map", func(t *testing.T) {
@@ -276,6 +279,36 @@ func TestCredentials(t *testing.T) {
 		w.tenantCall(t, keyB, "POST", "/v1/tenants/"+b.ID+"/credentials/"+bOne.ID+"/revoke", map[string]any{})
 		if _, err := w.credentials(t).Open(ctx(t), principal(t, b.ID, ""), requestID, "openai"); !errors.Is(err, gateway.ErrNoCredential) {
 			t.Errorf("a revoked credential: %v", err)
+		}
+	})
+
+	t.Run("a credential has the address it was entered for, whatever the catalogue says later", func(t *testing.T) {
+		cold := func(provider, pin string) gateway.Address {
+			t.Helper()
+			got, err := w.credentials(t).Open(ctx(t), principal(t, a.ID, pin), requestID, provider)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got.Address
+		}
+		public := gateway.Address{BaseURL: "https://api.openai.com"}
+		w.platform(t, "PATCH", "/v1/providers/openai/endpoints/default", map[string]any{"base_url": "https://moved.example.test/v1"})
+		moved := gateway.Address{BaseURL: "https://moved.example.test/v1"}
+		if got, err := open(principal(t, a.ID, ""), "openai"); err != nil || got.Address != public {
+			t.Errorf("the opened credential: %+v %v", got.Address, err)
+		}
+		if got := cold("openai", ""); got != public {
+			t.Errorf("the default, read again: %+v", got)
+		}
+		if got := cold("openai", two.ID); got != public {
+			t.Errorf("the pinned one, read again: %+v", got)
+		}
+		w.tenantCall(t, keyA, "PUT", "/v1/tenants/"+a.ID+"/credentials/"+two.ID+"/secret", map[string]any{"secret": secretTwo})
+		if got := cold("openai", two.ID); got != moved {
+			t.Errorf("the replaced one: %+v", got)
+		}
+		if got := cold("openai", ""); got != public {
+			t.Errorf("the one that was not replaced: %+v", got)
 		}
 	})
 
@@ -445,17 +478,17 @@ func TestFailureAuditor(t *testing.T) {
 		}
 	})
 
-	t.Run("an exhausted bucket writes nothing", func(t *testing.T) {
+	t.Run("beyond the rate nothing is written", func(t *testing.T) {
 		au := newAuditor()
 		clock.t = clock.t.Add(time.Hour)
 		before := rows()
-		for i := 0; i < 60; i++ {
+		for i := 0; i < 45; i++ { // of 60, fifteen are kept for the others
 			if !au.Record(ctx(t), failure(100+i, keyIDFor(1000+i), "wrong_secret")) {
-				t.Fatalf("failure %d was refused before the bucket was empty", i)
+				t.Fatalf("failure %d was refused before the tenant had its places", i)
 			}
 		}
-		if au.Record(ctx(t), failure(200, keyIDFor(2000), "wrong_secret")) || rows() != before+60 {
-			t.Error("the 61st failure within the same second was recorded")
+		if au.Record(ctx(t), failure(200, keyIDFor(2000), "wrong_secret")) || rows() != before+45 {
+			t.Error("the 46th failure of a tenant within the same second was recorded")
 		}
 		clock.t = clock.t.Add(time.Second)
 		if !au.Record(ctx(t), failure(201, keyIDFor(2001), "wrong_secret")) {

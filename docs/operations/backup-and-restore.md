@@ -368,7 +368,8 @@ and removes those data keys and the version. Since v0.5 the organization keys th
 too: the script retires them (their wrapped key is destroyed), and the data keys they wrap are treated like the
 data keys of the lost version (a data key in the organization form is judged by the organization key it names, not
 by its label: one whose organization key was wrapped again by another version is kept and relabelled); the worker
-makes a new key for each such organization. The signing secret of an organization's webhook is sealed under the
+makes a new key for each such organization. An organization key that is wrapped by the organization's own key in the key
+service is kept, with all that is under it ([when those keys are lost too](external-key.md#lost-organization-keys)). The signing secret of an organization's webhook is sealed under the
 organization key itself, so it is lost with that key: the script disables the webhook (its URL and cursor stay)
 and drops a previous secret, and an administrator of the organization rotates the secret afterwards
 (`pandokos organization webhook rotate-secret`), gives the receiver the new one and enables the webhook again. The
@@ -389,7 +390,8 @@ stay). What brings them back is below.
 The script prints the number of credentials revoked, of destinations disabled, of previous secrets dropped, of
 connection credentials and connection tokens removed, of started consents and queued revocations removed, of OAuth
 applications disabled, of organization webhooks disabled, of their previous secrets dropped, of organization sign-in
-providers disabled, of organization keys destroyed and of data keys relabelled; run again, or for a version that does
+providers disabled, of organization keys destroyed and kept and of data keys relabelled; it stops at the first error,
+with an exit status that is not zero and nothing changed; run again, or for a version that does
 not exist, it changes nothing. It needs the schema of its release: on an older backup run `pandokos migrate` first (step
 4.3).
 The script also removes the values of the [pseudonymization](pseudonymization.md) vault sealed under those data keys,
@@ -453,7 +455,8 @@ worker re-wraps.
 **6.3s The old version trimmed.** The identifier of a version of a key service is `transit-…`; take it from the
 refusal or from `pandokos kek-version list` kept before the loss. Run the script with it, then start Pandokos on
 the service (it already has a newer version): tenants write their policies of pseudonymization again, enter their credentials again and make them the default,
-destinations are rotated and connections are brought back, as in 6.3.
+destinations are rotated and connections are brought back, as in 6.3. An organization with a transit key of its own in the
+form `0x05` keeps all of it and has nothing to enter again.
 
 ```sh
 psql -U postgres -d <database> -v kek_version=<transit-version> -f deploy/postgres/recover-lost-kek.sql
@@ -464,7 +467,9 @@ psql -U postgres -d <database> -v kek_version=<transit-version> -f deploy/postgr
 the policy of Pandokos does not delete or create keys), the service lost with no snapshot (install it again with a
 new key, policy and token), and a snapshot older than a rotation with a database backup taken after the re-wrap
 (the service holds only the older version; `serve` refuses with `the configured key-encryption key version … was
-replaced by …`). In all three, run the script of 6.3s for every version the database names, start Pandokos on
+replaced by …`). With a transit key for each organization, look first at whether those keys are lost too: the script
+keeps what they wrap unless it is told that they are
+([the three cases](external-key.md#lost-organization-keys)). In all three, run the script of 6.3s for every version the database names, start Pandokos on
 the service, and every tenant writes its policies of pseudonymization again, enters its credentials again, makes them the default and brings its connections back, as
 in 6.3.
 

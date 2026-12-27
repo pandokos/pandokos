@@ -132,10 +132,10 @@ func NewService(o Options) *Service {
 	return &Service{o: o}
 }
 
-// Purge removes the throttle rows older than the failure window plus the lock duration and the
-// sign-in transactions that have expired.
+// Purge removes the throttle rows older than the failure window plus the lock duration, and than the window of the
+// starts, and the sign-in transactions that have expired.
 func (s *Service) Purge(ctx context.Context) error {
-	keep := store.Interval(s.o.FailureWindow + s.o.LockDuration)
+	keep := store.Interval(max(s.o.FailureWindow+s.o.LockDuration, SignInStartWindow))
 	return s.o.DB.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		if _, err := q.PurgeThrottle(ctx, keep); err != nil {

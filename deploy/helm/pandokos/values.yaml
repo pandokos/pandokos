@@ -196,8 +196,9 @@ kek:
     ca:
       secret: ""
       key: ca.crt
-  # For one role (gateway, admin or worker): the same fields as above, replacing the common ones for that
-  # role, so that each role holds its own token.
+  # For one role (gateway, admin or worker): the same fields as above, replacing the common ones for that role, field
+  # by field, so that each role holds its own token. As a move to the key service needs, a common secret of another kind
+  # stays mounted: clear it when the move is over.
   perRole: {}
 
 # The counter store (Valkey). Required for a gateway without the worker role.
@@ -278,6 +279,8 @@ ingress:
     hosts: []
     # TLS, as a list of {secretName: <secret>, hosts: [<name>]}.
     tls: []
+  # With this one, set config.listeners.admin.trusted_proxies to the network that the controller's pods connect from: the
+  # chart cannot know it, and a sign-in is counted against the address of the client only with it.
   admin:
     enabled: false
     className: ""
@@ -313,7 +316,8 @@ networkPolicy:
   adminFrom: []
   # Who may reach the health port, for /metrics.
   metricsFrom: []
-  # Egress. database, counterStore, keyService and collector are each a list of {to: [peers], ports: [...]}.
+  # Egress. database, counterStore, keyService and collector are each a list of {to: [peers], ports: [...]}. "to" is
+  # required; every address is {ipBlock: {cidr: 0.0.0.0/0}}, written out.
   egress:
     database: []
     counterStore: []
@@ -326,11 +330,14 @@ networkPolicy:
       gateway: true
       admin: true
       worker: true
-      # Ranges the internet rule excludes.
+      # Ranges the internet rule excludes: the private ones, the shared range of carriers (100.64.0.0/10), which some
+      # clusters give to pods, and link-local. A destination in one of them needs a rule that names it: database,
+      # counterStore, keyService and collector above, extra below for anything else. A list of your own replaces this one.
       except:
         - 10.0.0.0/8
         - 172.16.0.0/12
         - 192.168.0.0/16
+        - 100.64.0.0/10
         - 169.254.0.0/16
     # Extra egress rules per role, in the form of the NetworkPolicy's own.
     extra:

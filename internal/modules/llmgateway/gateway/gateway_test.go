@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
@@ -15,6 +16,7 @@ import (
 	"net/url"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -803,6 +805,37 @@ func TestInformationalResponsesAreDropped(t *testing.T) {
 	}
 }
 
+// TestInformationalResponseKeepsTheHeaders: whatever Pandokos says of a call before it asks the provider is on the
+// answer, also after an informational response.
+func TestInformationalResponseKeepsTheHeaders(t *testing.T) {
+	t.Parallel()
+	own := func(early bool) []string {
+		h := newRaw(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			if early {
+				w.WriteHeader(http.StatusEarlyHints)
+				w.WriteHeader(http.StatusEarlyHints)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{}`))
+		})
+		hdr := authed()
+		hdr.Set("X-Pandokos-Metadata-Bad", "caf\u00e9") // not printable ASCII: not kept
+		resp, err := h.request(ctx5(t), t, http.MethodPost, route, chat("fake-basic", false), hdr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if got := resp.Header.Get("X-Pandokos-Metadata-Dropped"); got != "1" {
+			t.Errorf("an informational response: %v; the dropped metadata: %q, want 1", early, got)
+		}
+		return slices.Sorted(maps.Keys(resp.Header))
+	}
+	if without, with := own(false), own(true); !slices.Equal(without, with) {
+		t.Errorf("the headers are %v, and %v after an informational response", without, with)
+	}
+}
+
 func TestProviderTrailersAreDropped(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"json", "stream", "error"} {
@@ -860,8 +893,8 @@ type reasoned struct{ reason, keyID, tenantID string }
 
 func (r reasoned) Error() string { return "failure: " + r.reason }
 func (r reasoned) Unwrap() error { return authz.ErrUnauthenticated }
-func (r reasoned) Detail() struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string } {
-	return struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string }{Reason: r.reason, KeyID: r.keyID, TenantID: r.tenantID}
+func (r reasoned) Detail() struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject, OrganizationID string } {
+	return struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject, OrganizationID string }{Reason: r.reason, KeyID: r.keyID, TenantID: r.tenantID}
 }
 
 // TestAuthorization is T-267.

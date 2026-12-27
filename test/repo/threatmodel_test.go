@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -133,7 +134,7 @@ func testFunctions(t *testing.T) map[string][]string {
 
 const (
 	modelFile      = "docs/architecture/security-model.md"
-	reviewedCommit = "29707fd52c6c36a4793198438700e0b12b95b56a" // the commit the review of release v0.7.0 (December 2026, the fourth record of the month) read
+	reviewedCommit = "d845e53c35ea3ef05eef62a2cdb95c8b7038bfaf" // the commit the assessment of sprint 10.2 (December 2026, the fifth record of the month) read
 )
 
 // newestReview returns the path of the newest review record (the lexically greatest file name of
@@ -418,10 +419,13 @@ func TestNetworkParsersAreFuzzed(t *testing.T) {
 
 var (
 	reviewStatusSet   = regexp.MustCompile(`^(proved|proved \(wording corrected\)|test added|fixed)(; residual accepted)?$`)
-	reviewDecisionSet = map[string]bool{"fixed": true, "test added": true, "wording": true, "accepted": true, "deferred": true, "maintainer action": true}
+	reviewDecisionSet = map[string]bool{"fixed": true, "test added": true, "wording": true, "accepted": true, "deferred": true, "maintainer action": true, "withheld": true}
 	hex40             = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	isoDate           = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}\b`)
 )
+
+// closingWords names a closing commit that the record is part of.
+var closingWords = regexp.MustCompile("^the commit that merges sprint \\d+\\.\\d+ into `main`$")
 
 // TestThreatModelReview is T-R90 (sprint 12.2, section 5.4): the dated record has its header
 // fields; one status row per identifier of the model and none more, from the closed set; one row
@@ -450,15 +454,16 @@ func TestThreatModelReview(t *testing.T) {
 		if v := strings.Trim(field("Reviewed commit"), "` "); v != reviewedCommit {
 			t.Errorf("Reviewed commit %q, want %s", v, reviewedCommit)
 		}
-		if v := strings.Trim(field("Closing commit"), "` "); !hex40.MatchString(v) {
-			t.Errorf("Closing commit %q is not a 40-digit commit hash", v)
+		// A record that is merged with what it records cannot hold the hash of that commit: it names it in fixed words.
+		if v := field("Closing commit"); !hex40.MatchString(strings.Trim(v, "` ")) && !closingWords.MatchString(v) {
+			t.Errorf("Closing commit %q is neither a 40-digit commit hash nor \"the commit that merges sprint N.N into `main`\"", v)
 		}
 		for _, name := range []string{"Reviewed by", "Risk"} {
 			if v := field(name); len(v) < 10 || strings.Contains(strings.ToLower(v), "pending") {
 				t.Errorf("%s is %q", name, v)
 			}
 		}
-		for _, h := range []string{"Method", "Findings", "Residual exposures", "Supply chain", "Not reviewed"} {
+		for _, h := range []string{"Method", "Findings", "Residual exposures", "Supply chain", "Not (reviewed|assessed)"} {
 			if !regexp.MustCompile(`(?m)^#{2,3} .*` + h).MatchString(text) {
 				t.Errorf("%s has no section about %q", path, h)
 			}
@@ -536,10 +541,11 @@ func TestThreatModelReview(t *testing.T) {
 			seen[id] = true
 			decision := cell(r, "Decision")
 			if !reviewDecisionSet[decision] {
-				t.Errorf("%s: the decision %q is not one of fixed, test added, wording, accepted, deferred, maintainer action", id, decision)
+				t.Errorf("%s: the decision %q is not one of fixed, test added, wording, accepted, deferred, maintainer action, withheld", id, decision)
 			}
 			shown := cell(r, "Shown by")
-			if empty(shown) {
+			// A withheld row shows nothing until its advisory is published (TestAssessmentRecord).
+			if empty(shown) && decision != "withheld" {
 				t.Errorf("%s: nothing shows the decision", id)
 			}
 			switch decision {
@@ -606,4 +612,408 @@ func lastFinding(t *testing.T) int {
 		t.Fatalf("%s has no finding F-n", files[len(files)-2])
 	}
 	return last
+}
+
+// The security assessment has a record with a form of its own. assessmentProblems says what a text
+// lacks of it; the tests below run it on the record and on a small record of testdata that is
+// broken in one way at a time.
+
+func TestAssessmentFormRefuses(t *testing.T) {
+	// The record while a finding is withheld, and the one after the advisories, which has the tables.
+	records := map[bool]string{
+		false: read(t, "test/repo/testdata/assessment/good.md"),
+		true:  read(t, "test/repo/testdata/assessment/good-advisories-out.md"),
+	}
+	for out, text := range records {
+		if p := assessmentProblems(text); len(p) != 0 {
+			t.Fatalf("the good record, advisories out %v: %v", out, p)
+		}
+	}
+	const withheld = "| F-58 | withheld | high | - | - | - | - | - |"
+	type brokenRecord struct{ name, old, new, want string }
+	whileWithheld := []brokenRecord{
+		{"no limitation", "## Limitation", "## Caveat", "Limitation"},
+		{"a section before the limitation", "## Limitation", "## Summary\n\n## Limitation", "first section"},
+		{"other words", "it missed here too", "it may have missed here", "fixed words"},
+		{"the reviewer without the phrase", "- Reviewed by: an automated reviewer that wrote none of the code", "- Reviewed by: a reviewer", "Reviewed by"},
+		{"no outcome", "## Outcome", "## Result", "Outcome"},
+
+		{"a withheld row with a proof", withheld, "| F-58 | withheld | high | - | `repo.TestX` | - | - | - |", "Shown by"},
+		{"a withheld row with a description", withheld, "| F-58 | withheld | high | - | - | - | - | Something |", "What was found"},
+		{"a withheld row with a release", withheld, "| F-58 | withheld | high | yes | - | - | - | - |", "Released"},
+		{"a withheld finding named elsewhere", "A1, the first,", "A1, for F-58,", "F-58"},
+		{"no withheld line", "- Withheld:", "- Kept:", "Withheld"},
+		{"a wrong count", "Withheld: 1 finding", "Withheld: 2 findings", "Withheld"},
+		{"no end of the wait", ", until the advisory published with v1.0.0", "", "until"},
+
+		{"no severity", "| withheld | high |", "| withheld | - |", "severity"},
+		{"an unknown severity", "| fixed | low |", "| fixed | minor |", "severity"},
+		{"a critical finding accepted", "| fixed | low |", "| accepted | critical |", "accepted"},
+		{"a high finding deferred", "| fixed | low |", "| deferred | high |", "deferred"},
+		{"a medium finding accepted", "| fixed | low |", "| accepted | medium |", "accepted"},
+		{"a medium finding accepted with a date only", "| F-59 | accepted | medium | yes | A sentence | - | accepted by the maintainer on 2026-12-26 |", "| F-59 | accepted | medium | yes | A sentence | - | 2026-12-26 |", "F-59"},
+		{"a medium finding accepted with no date", "maintainer on 2026-12-26", "maintainer on that day", "F-59"},
+
+		{"rows left out and not said", "Questions left out until the advisories: 1", "", "left out"},
+		{"rows left out said twice", "Questions left out until the advisories: 1", "Questions left out until the advisories: 1\n\nQuestions left out until the advisories: 1", "left out"},
+		{"no totals", "Totals, for all the areas together:", "Some totals:", "totals"},
+		{"an area that is not listed", "- A7 Area\n", "", "A7"},
+		{"a table of an area", "The areas that were assessed:", "### A2 Second\n\n| Question | Result | How, finding or reason |\n|---|---|---|\n| Can one? | held | read |\n\nThe areas that were assessed:", "no table by area"},
+		{"a heading of an area", "- A3 Area", "### A3 Area", "no table by area"},
+		{"figures of an area", "- A3 Area", "- A3 Area: 4 held", "A3"},
+		{"an exposure with a word of its own", "| Two | TB-2 | 2026-11-24 | stated |", "| Two | TB-2 | 2026-11-24 | wider |", "one word"},
+		{"a table of the limits", "Three limits, for all of them later.", "| Limit | This assessment |\n|---|---|\n| Three | as stated |", "limits"},
+
+		{"no column of the check", "| Proof checked |", "| Checked |", "Proof checked"},
+		{"an unknown check", "| proved | read |", "| proved | seen |", "TB-2"},
+
+		{"no not-assessed section", "## Not assessed", "## Left out", "Not assessed"},
+		{"no attack section", "## What was attacked", "## What was done", "What was attacked"},
+	}
+	advisoriesOut := []brokenRecord{
+		{"rows left out with no withheld finding", "### A1 First", "Questions left out until the advisories: 1\n\n### A1 First", "left out"},
+		{"an area not tried and not named", "- A2: no identity provider here.", "- Nothing.", "A2"},
+		{"an area without a table", "### A16 Area", "### Last", "A16"},
+		{"an unknown result", "| Can two? | broken |", "| Can two? | partly |", "partly"},
+		{"a result with no reason", "| not tried | no identity provider here |", "| not tried | - |", "A2"},
+		{"broken with no finding", "| broken | F-57 |", "| broken | yes |", "broken"},
+	}
+	for out, broken := range map[bool][]brokenRecord{false: whileWithheld, true: advisoriesOut} {
+		good := records[out]
+		for _, c := range broken {
+			t.Run(c.name, func(t *testing.T) {
+				if !strings.Contains(good, c.old) {
+					t.Fatalf("the good record does not hold %q", c.old)
+				}
+				problems := assessmentProblems(strings.Replace(good, c.old, c.new, 1))
+				if !strings.Contains(strings.Join(problems, "\n"), c.want) {
+					t.Errorf("problems %q, want one about %q", problems, c.want)
+				}
+			})
+		}
+	}
+}
+
+// assessmentRecord returns the path of the record of the security assessment. The test is skipped
+// only while there is no such record and no record newer than the one of release v0.7.0.
+func assessmentRecord(t *testing.T) string {
+	t.Helper()
+	const dir = "docs/architecture/"
+	names := []string{"threat-model-review-2026-12e.md", "threat-model-review-2027-01.md"}
+	for _, n := range names {
+		if _, err := os.Stat(filepath.Join(root(t), filepath.FromSlash(dir+n))); err == nil {
+			return dir + n
+		}
+	}
+	if newest := newestReview(t); newest != dir+"threat-model-review-2026-12d.md" {
+		t.Fatalf("%s is a new record, and none of %v exists: the record of the assessment has one of these names", newest, names)
+	}
+	t.Skipf("the record of the security assessment, %s%s, is not written yet", dir, names[0])
+	return ""
+}
+
+// TestAssessmentRecord is T-R250 to T-R253 and T-R255 (sprint 10.2, section 14).
+func TestAssessmentRecord(t *testing.T) {
+	path := assessmentRecord(t)
+	for _, p := range assessmentProblems(read(t, path)) {
+		t.Errorf("%s: %s", path, p)
+	}
+}
+
+// TestAssessmentLinks is T-R254: the documents that promised an assessment say who made it and
+// link the limitation of the record.
+func TestAssessmentLinks(t *testing.T) {
+	t.Run("the check refuses", func(t *testing.T) {
+		const rec = "docs/architecture/record.md"
+		good := "Made by an automated reviewer that\nwrote none of the code ([record](../architecture/record.md#limitation))."
+		if p := linkProblems("docs/releases/page.md", good, rec); len(p) != 0 {
+			t.Errorf("a good text: %v", p)
+		}
+		for name, text := range map[string]string{
+			"no phrase":     "[record](../architecture/record.md#limitation)",
+			"no link":       "an automated reviewer that wrote none of the code",
+			"no anchor":     "an automated reviewer that wrote none of the code [r](../architecture/record.md)",
+			"another place": "an automated reviewer that wrote none of the code [r](record.md#limitation)",
+		} {
+			if len(linkProblems("docs/releases/page.md", text, rec)) == 0 {
+				t.Errorf("%s: accepted", name)
+			}
+		}
+	})
+
+	record := assessmentRecord(t)
+	page := "docs/releases/v1.0.0-draft.md"
+	if _, err := os.Stat(filepath.Join(root(t), filepath.FromSlash(page))); err != nil {
+		page = "docs/releases/v1.0.0.md"
+	}
+	for _, doc := range []string{"README.md", "docs/requirements/README.md", modelFile, page} {
+		for _, p := range linkProblems(doc, read(t, doc), record) {
+			t.Errorf("%s: %s", doc, p)
+		}
+	}
+}
+
+const (
+	// reviewerPhrase takes the place of "independent" wherever the assessment is promised.
+	reviewerPhrase = "an automated reviewer that wrote none of the code"
+	// limitationWords open the record, in these words.
+	limitationWords = "This assessment was made by an automated reviewer that wrote none of the code. It is not an independent " +
+		"assessment: no person and no firm outside the project has assessed Pandokos. The assessor was given the code and " +
+		"what the project promises in public, and not the authors' conclusions. The reviews of the earlier records were " +
+		"made with the same kind of tool; this one differs in what the assessor was given and in having written nothing of " +
+		"what it read, not in kind. What such a reviewer tends to miss, it missed here too. Read \"Not assessed\" before you " +
+		"rely on this record."
+	// assessedAreas is the number of areas of the assessment, A1 to A16.
+	assessedAreas = 16
+)
+
+var (
+	severitySet    = map[string]bool{"critical": true, "high": true, "medium": true, "low": true}
+	proofCheckSet  = map[string]bool{"run without the control": true, "read": true, "not runnable here": true}
+	findingRE      = regexp.MustCompile(`\bF-\d+\b`)
+	findingRangeRE = regexp.MustCompile(`\bF-\d+ to F-\d+\b`)
+	maintainerRE   = regexp.MustCompile(`accepted by the maintainer on \d{4}-\d{2}-\d{2}\b`)
+	leftOutRE      = regexp.MustCompile(`(?m)^Questions left out until the advisories: \d+\.?$`)
+	totalsRE       = regexp.MustCompile(`(?m)^Totals, for all the areas together: \d+ questions held, \d+ broken by a finding that is described below, \d+ not tried\.$`)
+	mdLinkRE       = regexp.MustCompile(`\]\(([^)\s]+)\)`)
+)
+
+// oneLine joins the words of a text, without the marks of a quotation.
+func oneLine(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimPrefix(l, ">")
+	}
+	return strings.Join(strings.Fields(strings.Join(lines, "\n")), " ")
+}
+
+// sectionsOf splits a text at the headings of one level: the titles in order and the text of each.
+func sectionsOf(text, mark string) (titles []string, bodies map[string]string) {
+	bodies = map[string]string{}
+	title := ""
+	for _, l := range strings.Split(text, "\n") {
+		if v, ok := strings.CutPrefix(l, mark+" "); ok {
+			title = strings.TrimSpace(v)
+			titles = append(titles, title)
+			continue
+		}
+		if title != "" {
+			bodies[title] += l + "\n"
+		}
+	}
+	return titles, bodies
+}
+
+// emptyCell says whether a cell of a table holds nothing.
+func emptyCell(s string) bool { return s == "" || s == "-" }
+
+func assessmentProblems(text string) (problems []string) {
+	bad := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
+	header := func(name string) (string, bool) {
+		for _, l := range strings.Split(text, "\n") {
+			if v, ok := strings.CutPrefix(l, "- "+name+":"); ok {
+				return strings.TrimSpace(v), true
+			}
+		}
+		return "", false
+	}
+
+	titles, sections := sectionsOf(text, "##")
+	if len(titles) == 0 || titles[0] != "Limitation" {
+		bad("the first section is not Limitation: %q", titles)
+	}
+	if !strings.Contains(oneLine(sections["Limitation"]), limitationWords) {
+		bad("the section Limitation does not hold its fixed words")
+	}
+	for _, name := range []string{"Outcome", "What was attacked", "Not assessed"} {
+		if strings.TrimSpace(sections[name]) == "" {
+			bad("no section \"## %s\" with a text", name)
+		}
+	}
+	if v, _ := header("Reviewed by"); !strings.Contains(v, reviewerPhrase) {
+		bad("Reviewed by does not say %q", reviewerPhrase)
+	}
+
+	// The findings: a severity for each, none of the grave ones left open, and nothing but the
+	// severity for a withheld one.
+	columns, rows := tableOf(text, "Finding", "Decision")
+	col := map[string]int{}
+	for i, h := range columns {
+		col[h] = i
+	}
+	for _, name := range []string{"Severity", "Released", "Shown by", "What was found"} {
+		if _, ok := col[name]; !ok {
+			bad("the findings table has no column %q", name)
+			return problems
+		}
+	}
+	withheld := map[string]bool{}
+	known := map[string]bool{}
+	for _, r := range rows {
+		if len(r) != len(columns) {
+			bad("a finding row with %d cells, want %d: %q", len(r), len(columns), r)
+			continue
+		}
+		id, decision, severity := r[0], r[col["Decision"]], r[col["Severity"]]
+		known[id] = true
+		if !severitySet[severity] {
+			bad("%s: the severity %q is not one of critical, high, medium, low", id, severity)
+		}
+		if severity != "low" {
+			by := ""
+			if i, ok := col["Accepted by"]; ok {
+				by = r[i]
+			}
+			if decision == "deferred" || decision == "accepted" && !maintainerRE.MatchString(by) {
+				bad("%s: a finding of severity %s is %s", id, severity, decision)
+			}
+		}
+		if decision != "withheld" {
+			continue
+		}
+		withheld[id] = true
+		for i, cell := range r {
+			if i != col["Finding"] && i != col["Decision"] && i != col["Severity"] && !emptyCell(cell) {
+				bad("%s is withheld and has a text in %q", id, columns[i])
+			}
+		}
+	}
+	elsewhere := map[string]int{}
+	for _, id := range findingRE.FindAllString(findingRangeRE.ReplaceAllString(text, ""), -1) {
+		elsewhere[id]++
+	}
+	for _, id := range sortedKeys(withheld) {
+		if elsewhere[id] > 1 {
+			bad("%s is withheld and is named outside its row", id)
+		}
+	}
+
+	if v, ok := header("Withheld"); !ok {
+		bad("no header line \"- Withheld: ...\"")
+	} else {
+		count, _, _ := strings.Cut(v, " ")
+		if n, err := strconv.Atoi(strings.TrimRight(count, ",.")); err != nil || n != len(withheld) {
+			bad("Withheld: %q does not start with the number of withheld rows, %d", v, len(withheld))
+		}
+		if len(withheld) > 0 && !strings.Contains(v, "until the advisory") {
+			bad("Withheld: %q does not say until when (\"until the advisory ...\")", v)
+		}
+	}
+
+	// The status of the identifiers says how each proof was checked.
+	columns, rows = tableOf(text, "ID", "Status")
+	check := -1
+	for i, h := range columns {
+		if h == "Proof checked" {
+			check = i
+		}
+	}
+	if check < 0 {
+		bad("the status table has no column \"Proof checked\"")
+	} else {
+		for _, r := range rows {
+			if check >= len(r) || !proofCheckSet[r[check]] {
+				bad("%s: Proof checked is not one of run without the control, read, not runnable here", r[0])
+			}
+		}
+	}
+
+	// The questions whose answer is a withheld finding have no row; their number is said once,
+	// for all the areas together.
+	said := len(leftOutRE.FindAllString(sections["What was attacked"], -1))
+	switch {
+	case len(withheld) > 0 && said != 1:
+		bad("What was attacked says %d times how many questions were left out, want one line \"Questions left out until the advisories: N\"", said)
+	case len(withheld) == 0 && said > 0:
+		bad("What was attacked says that questions were left out, and no finding is withheld")
+	}
+
+	// While a finding is withheld nothing says where it is: the questions and the limits are public lists, so a table
+	// that lacks some of them, or an exposure with a word of its own, would tell.
+	if len(withheld) > 0 {
+		attacked := sections["What was attacked"]
+		if n := len(totalsRE.FindAllString(attacked, -1)); n != 1 {
+			bad("What was attacked says the totals of all the areas %d times, want one line \"Totals, for all the areas together: ...\"", n)
+		}
+		if titles, _ := sectionsOf(attacked, "###"); len(titles) > 0 || strings.Contains(attacked, "|") {
+			bad("What was attacked has a heading or a table while a finding is withheld: no table by area until the advisories")
+		}
+		for n := 1; n <= assessedAreas; n++ {
+			area := "A" + strconv.Itoa(n)
+			if !regexp.MustCompile(`(?m)^(- ` + area + ` [^\d]*|` + area + `, .* was not assessed\.)$`).MatchString(attacked) {
+				bad("What was attacked does not list %s, or gives figures for it", area)
+			}
+		}
+		if _, table := tableOf(text, "Question", "Result"); len(table) > 0 {
+			bad("a table of questions while a finding is withheld: no table by area until the advisories")
+		}
+		if _, table := tableOf(text, "Limit", "This assessment"); len(table) > 0 {
+			bad("a table of the limits of sprint 10.5 while a finding is withheld")
+		}
+		words := map[string]bool{}
+		_, exposures := tableOf(text, "Exposure", "Where")
+		for _, r := range exposures {
+			words[r[len(r)-1]] = true
+		}
+		if len(words) != 1 {
+			bad("the residual exposures have %d words for what was found, want one word for all while a finding is withheld", len(words))
+		}
+		return problems
+	}
+
+	// One table for each area; an area with a question that was not tried is named in Not assessed.
+	areaTitles, areas := sectionsOf(sections["What was attacked"], "###")
+	for n := 1; n <= assessedAreas; n++ {
+		area := "A" + strconv.Itoa(n)
+		var table [][]string
+		for _, title := range areaTitles {
+			if first, _, _ := strings.Cut(title, " "); strings.TrimRight(first, ".:,") == area {
+				_, table = tableOf(areas[title], "Question", "Result")
+			}
+		}
+		if len(table) == 0 {
+			bad("What was attacked: no heading \"### %s ...\" with a table | Question | Result | ... |", area)
+			continue
+		}
+		for _, r := range table {
+			if len(r) < 3 || emptyCell(r[2]) {
+				bad("%s: the row %q does not say how, which finding or why", area, r)
+				continue
+			}
+			switch r[1] {
+			case "held":
+			case "broken":
+				named := findingRE.FindAllString(r[2], -1)
+				if len(named) == 0 {
+					bad("%s: %q is broken and names no finding", area, r[0])
+				}
+				for _, id := range named {
+					if !known[id] {
+						bad("%s: %q is broken by %s, which has no row (broken)", area, r[0], id)
+					}
+				}
+			case "not tried":
+				if !regexp.MustCompile(`\b` + area + `\b`).MatchString(sections["Not assessed"]) {
+					bad("%s has a question that was not tried and is not named in Not assessed", area)
+				}
+			default:
+				bad("%s: the result %q is not one of held, broken, not tried", area, r[1])
+			}
+		}
+	}
+	return problems
+}
+
+// linkProblems says whether a document says who made the assessment and links the limitation of
+// its record.
+func linkProblems(doc, text, record string) (problems []string) {
+	if !strings.Contains(oneLine(text), reviewerPhrase) {
+		problems = append(problems, fmt.Sprintf("does not say %q", reviewerPhrase))
+	}
+	for _, m := range mdLinkRE.FindAllStringSubmatch(text, -1) {
+		if file, anchor, _ := strings.Cut(m[1], "#"); anchor == "limitation" && path.Join(path.Dir(doc), file) == record {
+			return problems
+		}
+	}
+	return append(problems, fmt.Sprintf("does not link %s#limitation", record))
 }

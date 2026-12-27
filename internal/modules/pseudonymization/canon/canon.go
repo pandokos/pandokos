@@ -202,6 +202,25 @@ const (
 	phoneSeparators = " .-/()+"
 )
 
+// WrittenAsPhone reports whether a text holds digits, spaces and the signs of a phone and nothing else.
+func WrittenAsPhone(text string) bool { return !strings.ContainsFunc(text, noPhone) }
+
+func noPhone(r rune) bool {
+	return !unicode.IsDigit(r) && !unicode.IsSpace(r) && !strings.ContainsRune(phoneSeparators, r)
+}
+
+// PhoneOf is the phone in a text that holds other words too: what WrittenAsPhone allows, from the first digit, with the
+// signs before it, to the last one.
+func PhoneOf(text string) string {
+	var groups []string
+	for _, group := range strings.FieldsFunc(text, func(r rune) bool { return noPhone(r) || unicode.IsSpace(r) }) {
+		if strings.ContainsFunc(group, unicode.IsDigit) {
+			groups = append(groups, group)
+		}
+	}
+	return strings.Join(groups, " ")
+}
+
 // phones are the runs of neighbouring groups of digits that have the digits of a phone, with one separator between
 // two groups, or two different ones such as " (", and the + before them. digits hold until yield returns.
 func phones(text string, yield func(start, end int, plus bool, digits []byte)) {

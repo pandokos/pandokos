@@ -251,7 +251,8 @@ func (p *proc) newCaller2(t *testing.T, boot, name, credential string, keyFlags 
 }
 
 // TestLedgerDatabaseDown is T-509: with the buffer at its minimum and the database stopped, calls
-// succeed from the caches and their records wait; when the buffer is full a call answers 503; the
+// succeed from the caches and their records wait; a tenant that holds nine tenths of the buffer is
+// answered 429 and leaves the rest to another; when the buffer is full a call answers 503; the
 // readiness log names the check ledger; when the database returns every admitted request has one
 // row and /readyz is 200 again.
 func TestLedgerDatabaseDown(t *testing.T) {
@@ -260,21 +261,32 @@ func TestLedgerDatabaseDown(t *testing.T) {
 	p := startBinary(t, opts{level: "info", up: up, ledgerBuffer: 100})
 	key := p.inferenceKey(t)
 	callerID := tenantOfKey(t, p)
+	other := p.newCaller2(t, p.bootstrap(t), "ledger-other", fixtures.CanaryCredential)
 	if status, text := p.chatCall(t, key, fakeprovider.ModelBasic, false); status != 200 {
 		t.Fatalf("before the stop: %d\n%s", status, text)
 	}
+	if status, text := p.chatCall(t, other.key, fakeprovider.ModelBasic, false); status != 200 {
+		t.Fatalf("the other tenant before the stop: %d\n%s", status, text)
+	}
 	waitRows(t, p.db, callerID, 1)
+	waitRows(t, p.db, other.id, 1)
 
 	p.db.SetAcceptingConnections(t, false)
-	admitted := 0
-	for i := 0; i < 100; i++ {
-		status, text := p.chatCall(t, key, fakeprovider.ModelBasic, i%2 == 1)
-		if status != 200 {
-			t.Fatalf("call %d with the database away (the caches should serve it): %d\n%s", i, status, text)
+	calls := func(key string, n int) {
+		t.Helper()
+		for i := range n {
+			status, text := p.chatCall(t, key, fakeprovider.ModelBasic, i%2 == 1)
+			if status != 200 {
+				t.Fatalf("call %d with the database away (the caches should serve it): %d\n%s", i, status, text)
+			}
 		}
-		admitted++
 	}
+	const admitted, ofOther = 90, 10
+	calls(key, admitted)
 	status, text := p.chatCall(t, key, fakeprovider.ModelBasic, false)
+	assertPandokosError(t, "a call of the tenant with its share", status, text, 429, "rate_limited")
+	calls(other.key, ofOther)
+	status, text = p.chatCall(t, other.key, fakeprovider.ModelBasic, false)
 	assertPandokosError(t, "a call with the buffer full", status, text, 503, "unavailable")
 	testutil.Eventually(t, 10*time.Second, "the readiness log names the ledger", func() bool {
 		if _, err := p.client.Get(p.url("/readyz")); err != nil {
@@ -292,6 +304,7 @@ func TestLedgerDatabaseDown(t *testing.T) {
 	}
 
 	p.db.SetAcceptingConnections(t, true)
+	waitRows(t, p.db, other.id, 1+ofOther)
 	rows := waitRows(t, p.db, callerID, 1+admitted)
 	seen := map[any]bool{}
 	for _, r := range rows {

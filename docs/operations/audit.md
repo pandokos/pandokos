@@ -182,18 +182,32 @@ detail. The export has the same rule.
 `retention.audit_months` (default `24`; `0` keeps everything; 1 to 1200, a value below 12 is a start-up
 warning) keeps the audit rows written since the start of the current UTC month minus that many months.
 The worker runs the job at start and then every hour. For each tenant it removes the rows of the chain
-**from its start** up to the last one before the cut, moves the anchor to the last removed row and writes
+**from its start** up to the first one that is not before the cut, which stays with all those after it, moves the anchor to the last removed row and writes
 `audit.retention` in the same chain; the platform's log is treated the same way and writes
 `audit.retention` too. The audit tables are not partitioned (a partitioned table could not keep the
 unique keys of the unlimited-traffic rows, and the chain needs an anchor in any case), so retention
 deletes rows through a function of the database that alone sets the switch `append_only` looks for
 ([database guide](database.md#20-grants-of-migration-0015)). Removal is for good: export and keep the
 log first when it must be kept. The setting is installation-wide, not per tenant. A worker that runs with a value that nobody set
-writes `retention default in force` once at its start.
+writes the warning `retention default in force` once at its start.
 
 **The clock.** What is old is decided by the clock of the database: check it. While it differs from the clock of the worker by more
 than a day, nothing is removed by months, in the usage records, the limit events and the logs, and the worker writes `retention failing` with
 `error_class` `clock`. A wrong clock that both share, as on one machine, cannot be seen this way.
+
+**A row out of order.** The rows of a chain are in the order in which they were written, and their times come from the clock of the
+database. A row written while that clock was wrong stops the removal of its log: nothing that is to be kept goes with it, and
+old rows can stay longer. One with a time years ago stays, with those after it, until every row before it is old. One with a time years ahead
+stays, with those after it, until that time is old too. No command removes them earlier. To see it, ask for the rows before the cut, which is the start of
+the current UTC month minus `retention.audit_months`: after a pass there are none in a log without such a row.
+
+```sh
+pandokos audit list --tenant acme --to 2024-12-01T00:00:00Z      # one tenant's log
+pandokos organization audit list --to 2024-12-01T00:00:00Z       # an organization's, with its key
+pandokos platform-audit list --to 2024-12-01T00:00:00Z           # the platform's
+```
+
+The row that stops the removal is the first one that an `export` of the log gives; compare its `occurred_at` with that of the next rows.
 
 **People in the platform's log.** The platform's chain is never rewritten, so a name in it stays until retention removes its row. If
 you have a duty to remove personal data, choose the value for it, above all before you set `0`.

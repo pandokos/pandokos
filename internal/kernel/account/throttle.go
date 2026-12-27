@@ -53,7 +53,12 @@ func organizationKey(scope, username string) []byte {
 
 // sourceKey is the key of the throttle row of a source address: SHA-256 of "source", a NUL and the
 // address prefix, /32 for IPv4 and /64 for IPv6.
-func sourceKey(a netip.Addr) []byte {
+func sourceKey(a netip.Addr) []byte { return keyOfSource("source", a) }
+
+// startKey is the key of the row that counts the starts of a browser sign-in from a source address, by the same prefix.
+func startKey(a netip.Addr) []byte { return keyOfSource("start", a) }
+
+func keyOfSource(what string, a netip.Addr) []byte {
 	text := "unknown"
 	if a.IsValid() {
 		a = a.WithZone("").Unmap()
@@ -63,8 +68,26 @@ func sourceKey(a netip.Addr) []byte {
 		}
 		text = netip.PrefixFrom(a, bits).Masked().String()
 	}
-	sum := sha256.Sum256([]byte("source\x00" + text))
+	sum := sha256.Sum256([]byte(what + "\x00" + text))
 	return sum[:]
+}
+
+// SignInStartWindow is how long a browser sign-in that was started and has not come back counts against its source: as
+// long as its transaction lives.
+const SignInStartWindow = 10 * time.Minute
+
+// CountSignInStart counts one start of a browser sign-in for its source, inside the transaction that stores it. It is
+// false when the source has share starts that have not come back, and then the start must not be stored.
+func CountSignInStart(ctx context.Context, tx store.Tx, source netip.Addr, share int) (bool, error) {
+	n, err := queries.New(tx).CountSignInStart(ctx, queries.CountSignInStartParams{
+		Key: startKey(source), StartWindow: store.Interval(SignInStartWindow), Share: int32(share), //nolint:gosec // a constant of the caller
+	})
+	return n == 1, err
+}
+
+// ReturnSignInStart takes back one start of a source, inside the transaction that ends it: the browser came back.
+func ReturnSignInStart(ctx context.Context, tx store.Tx, source netip.Addr) error {
+	return queries.New(tx).ReturnSignInStart(ctx, startKey(source))
 }
 
 // delayAfter is the delay that follows n failures in the window: none below three, then one second

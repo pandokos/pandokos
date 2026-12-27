@@ -328,10 +328,10 @@ revocation takes, so these numbers are part of the product's contract (IAM-05, V
 | Cache | Default lifetime | Invalidation |
 |---|---|---|
 | Principal for a virtual key (gateway only; lifetime `cache.principal_ttl`; the admin API does not cache) | 30 s (5 s for unknown keys) | PostgreSQL `NOTIFY` on change, lifetime as upper bound |
-| Registration of a trusted issuer, and the principal of a token (gateway only; lifetime `cache.principal_ttl`; 5 s for "unknown" and "not mapped") | 30 s | `tenant:<id>` for a tenant's registrations and mappings; `issuers` for platform-level ones. As for keys, a read that an invalidation overtook is not kept |
+| Registration of a trusted issuer, and the principal of a token (gateway only; lifetime `cache.principal_ttl`; 5 s for "unknown" and "not mapped") | 30 s | `organization:<id>` for the issuers of an organization and the identities mapped onto its accounts; `tenant:<id>` for those mapped onto a tenant's; `issuers` for the platform's. The first two also drop every "unknown" and "not mapped". As for keys, a read that an invalidation overtook is not kept |
 | Keys of a trusted issuer (JWKS) | refreshed every 15 min (`tokens.jwks.refresh_interval`); used for at most 6 h after the last successful fetch (`tokens.jwks.max_stale`); the issuer's cache headers are not read | Refetch on unknown key ID, at most once per source per 10 s; not by notifications. The administration role keeps a cache of its own, for the configured identity provider and, with `tokens.admin_listener`, for registered issuers |
 | Catalogue (providers, endpoints, models, prices) and each tenant's model access | 30 s (`cache.catalog_ttl`, at most 5 m) | `NOTIFY` (`catalog`, `catalog:<tenant>`) |
-| Limit rules of a tenant (gateway only) | 30 s (`cache.limits_ttl`, 1 s to 5 m) | `NOTIFY` (`limits`, `limits:<tenant>`, `tenant:<tenant>`) |
+| Limit rules of a tenant (gateway only) | 30 s (`cache.limits_ttl`, 1 s to 5 m) | `NOTIFY` (`limits:<tenant>`, `tenant:<tenant>`; `limits` for what holds for every organization) |
 | Unwrapped tenant data key | 5 min | `NOTIFY` on tenant deletion or key rotation |
 | Decrypted provider credential | 60 s | `NOTIFY` on credential change |
 | Connection, its access list and its opened secret or token (gateway only) | `cache.credential_ttl`, 1 s to 60 s | `NOTIFY` (`vault:<tenant>`) on a change of the connection, its credential or its access |

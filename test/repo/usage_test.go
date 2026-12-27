@@ -437,7 +437,7 @@ func usageStatements(t *testing.T) map[string]bool {
 }
 
 // tenantOnly are the helpers that run a function in the session of a tenant.
-var tenantOnly = map[string]bool{"WithTenant": true, "TenantStatement": true, "inTenant": true, "inTenantPath": true, "InTenantPath": true}
+var tenantOnly = map[string]bool{"WithTenant": true, "TenantStatement": true, "TenantStatementLockWait": true, "inTenant": true, "inTenantPath": true, "InTenantPath": true}
 
 // TestUsageStaysWithTheTenant is T-R52: the statements that read usage_record, limit_event or a price
 // table of a tenant (found by their SQL) are called only inside WithTenant, TenantStatement, inTenant or inTenantPath

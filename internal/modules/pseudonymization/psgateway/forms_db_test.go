@@ -51,19 +51,23 @@ func forms() []string {
 	return append(out, longest, " "+longest, "<ABCDEFGHIJKLMNOPQ_1>", "<NAME_1000000>", "<NAME_１>")
 }
 
-// waysBack are the ways a form can come back: prose whole and a byte at a time, and the arguments of a tool.
-var waysBack = map[string]func(s *Session, form string){
-	"prose": func(s *Session, form string) { s.NewText(false).Whole("see " + form + " there") },
-	"stream": func(s *Session, form string) {
+// waysBack are the ways a form can come back: prose whole and a byte at a time, and the arguments of a tool. Each
+// gives the text that goes to the caller.
+var waysBack = map[string]func(s *Session, form string) string{
+	"prose": func(s *Session, form string) string { return s.NewText(false).Whole("see " + form + " there") },
+	"stream": func(s *Session, form string) string {
 		x := s.NewText(false)
+		var out strings.Builder
 		for _, b := range []byte("see " + form + " there") {
-			_, _ = x.Feed(string([]byte{b}))
+			piece, _ := x.Feed(string([]byte{b}))
+			out.WriteString(piece)
 		}
-		x.End()
+		out.WriteString(x.End())
+		return out.String()
 	},
-	"arguments": func(s *Session, form string) {
+	"arguments": func(s *Session, form string) string {
 		escaped := strings.NewReplacer("\t", `\t`, "\n", `\n`).Replace(form)
-		s.NewText(false).Whole(`{"a":"` + escaped + `"}`)
+		return s.NewText(false).Whole(`{"a":"` + escaped + `"}`)
 	},
 }
 
@@ -81,8 +85,12 @@ func TestEveryRestoredFormIsAudited(t *testing.T) {
 	for how, answer := range waysBack {
 		for _, form := range forms() {
 			s := session()
-			answer(s, form)
+			out := answer(s, form)
 			r := s.Report()
+			// Whether a form is restored is read from what goes out, not from the count that is checked.
+			if r.Restored+r.Bare == 0 && (strings.Contains(out, "Zed") || strings.Contains(out, "value")) {
+				t.Errorf("%s of %q is restored and not counted", how, form)
+			}
 			if r.Restored+r.Bare == 0 {
 				continue
 			}

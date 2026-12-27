@@ -222,6 +222,23 @@ func peopleStatements(c context.Context, t *testing.T, d *dbtest.Database, admin
 				t.Errorf("the locked key: %+v", r)
 			}
 		}
+		start := hash("source")
+		for i, want := range []int64{1, 1, 0} { // two starts are the share of the source
+			mark("CountSignInStart")
+			if n, err := q.CountSignInStart(c, queries.CountSignInStartParams{Key: start, StartWindow: interval(time.Minute), Share: 2}); err != nil || n != want {
+				t.Errorf("CountSignInStart %d: %d %v, want %d", i+1, n, err, want)
+			}
+		}
+		mark("ReturnSignInStart")
+		if err := q.ReturnSignInStart(c, start); err != nil {
+			t.Errorf("ReturnSignInStart: %v", err)
+		}
+		if rows, err := q.GetThrottle(c, [][]byte{start}); err != nil || len(rows) != 1 || rows[0].Failures != 1 {
+			t.Errorf("after a start that was given back: %+v %v, want one", rows, err)
+		}
+		if n, err := q.DeleteThrottle(c, start); err != nil || n != 1 {
+			t.Errorf("DeleteThrottle: %d %v", n, err)
+		}
 		mark("DeleteThrottle")
 		if n, err := q.DeleteThrottle(c, k1); err != nil || n != 1 {
 			t.Errorf("DeleteThrottle: %d %v", n, err)

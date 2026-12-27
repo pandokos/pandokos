@@ -255,6 +255,7 @@ func TestDatabaseCutDuringProtectedStream(t *testing.T) {
 	}))
 	t.Cleanup(provider.Close)
 	w.cli(w.inst.PlatformKey, "endpoint", "update", "--base-url", provider.URL, "--private", "openai", "default")
+	w.tenants.ReenterCredential(w.first)
 	p := w.serve()
 	defer p.Stop(t)
 	defer w.postgres.Set(valkeytest.Pass)

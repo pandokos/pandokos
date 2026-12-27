@@ -37,7 +37,11 @@ at scale.
   the estimate when the caller sets no output limit; the overshoot is bounded by the model's
   maximum output for each request in flight when the limit is reached.
 - A request that fails upstream settles at zero unless the provider reports usage. A cancelled
-  stream settles at the usage observed or estimated so far.
+  stream settles at the usage observed or estimated so far. A call that its caller leaves after the
+  whole request was sent, and before the provider answered, settles at the estimated input and,
+  unless the answer would be streamed, the reserved output; so does one that is left before the end of an
+  answer that is not streamed. For a model without `max_output_tokens` the output settled in these two cases is at most
+  `limits.default_output_tokens` for each choice, or what was received when that is more.
 
 **Counter stores**, behind one interface:
 
@@ -82,3 +86,6 @@ guarantees that are hard to state and test.
 - 2026-11: sprint 5.1 fixes the pipeline step, the estimate, the window and the bound, which names input and output ([ADR 0048](0048-reserve-and-settle.md)), and the rules ([ADR 0049](0049-limit-rules.md)); quotas, budgets and the behaviour of a failing store follow in 5.2.
 - 2026-11-18: sprint 5.2 implements periods, budgets, the rebuild of counters from the ledger and the failing store ([ADR 0050](0050-quotas-and-budgets-periods-attribution-currencies.md), [ADR 0051](0051-period-counters-and-the-ledger.md)).
 - 2026-12-01: sprint 8.1 implements the Valkey counters and the failing store as a shared store, with `refuse` and `allow` as point 14 of [ADR 0078](0078-the-shared-counter-store.md), which amends "When the counter store is unreachable".
+- 2026-12-26: a call that its caller leaves between the end of the request and the first header of the answer settles at an estimate: the input sent and, for an answer that is not streamed, the reserved output. The provider holds the whole request then and works on it. *Refused:* the input alone, which leaves out a short prompt that asks for a long answer. The price: a caller that gives up on a slow provider pays too, because the gateway cannot tell the two apart. A failure of the provider, a closed connection and the gateway's own time limits still settle at zero.
+- 2026-12-26: a call that its caller leaves after the header of an answer that is not streamed, and before the provider ended it, settles in the same way: a header that comes early, or white space that keeps the connection open, does not say how much was made. The output is what was received when that is more than the reservation. An answer that the provider ended, or that ends for another reason than its caller, keeps the estimate of its size.
+- 2026-12-27: the output settled for a call that its caller left has a cap when the model has no `max_output_tokens`: `limits.default_output_tokens` for each choice, and never less than what was received. Only the caller's word says how long such an answer can be, and the limit that it is counted on is shared with others. With `max_output_tokens` nothing changes, and neither does what is reserved. The price: a long answer that is left is counted for less than the provider may charge, so the guides advise to set `max_output_tokens` on every model.

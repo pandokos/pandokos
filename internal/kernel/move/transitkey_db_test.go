@@ -161,7 +161,7 @@ func TestReleaseAndTheDestinationsTransitKey(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		return move.Release(ctx, move.ReleaseOptions{Parts: moveParts(), Target: src.target("source", tenant.Pin{}), BundleDir: dir,
+		return move.Release(ctx, move.ReleaseOptions{Parts: moveParts(), Target: src.target("source", tenant.Pin{}), BundleDir: dir, ReceiptSHA256: receiptDigest(t, dir),
 			Confirm: org.Name, Config: cfg, DestroyTransitKey: destroy})
 	}
 	kept := func(what string, org *orgSet, key string, before map[string]string) {

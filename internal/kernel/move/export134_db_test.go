@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/move"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/test/dbtest"
+	"github.com/pandokos/pandokos/test/fixture"
 )
 
 // TestOrganizationExportPreconditions is T-1595: an active organization, a tenant being deleted, a key version that
@@ -93,6 +96,19 @@ func TestOrganizationExportPreconditions(t *testing.T) {
 		}
 		if len(r.Reasons) < len(faults) {
 			t.Errorf("%d reasons, want one for each of the %d faults", len(r.Reasons), len(faults))
+		}
+		noFiles(t)
+	})
+	t.Run("a user without the two rights of a move", func(t *testing.T) {
+		user, file := dbtest.PlainOwnerMember(t, db)
+		o := c.exportOptions(org, out)
+		o.Conn.User, o.Conn.Password = user, secret.New(fixture.ReadTrim(file))
+		_, err := move.Export(context.Background(), o)
+		r := refusal(t, err)
+		for _, want := range []string{"cannot bypass row-level security", "cannot set session_replication_role"} {
+			if !strings.Contains(joined(r), want) {
+				t.Errorf("the refusal %q does not say %q", joined(r), want)
+			}
 		}
 		noFiles(t)
 	})

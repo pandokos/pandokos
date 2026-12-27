@@ -49,7 +49,7 @@ func (u *usageWorld) write(t *testing.T, recs ...usage.Record) {
 	t.Helper()
 	want := u.writer.Stats().Written + int64(len(recs))
 	for _, r := range recs {
-		if !u.writer.Admit() {
+		if u.writer.Admit(r.TenantID) != nil {
 			t.Fatal("the writer refused an admission")
 		}
 		u.writer.Record(r)

@@ -24,6 +24,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: docker
+    # The builder of the images: a new version is copied to the workflows in the same pull request.
+    directory: /.github/buildkit
+    schedule:
+      interval: weekly
   - package-ecosystem: docker-compose
     directory: /test/transit
     schedule:

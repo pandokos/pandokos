@@ -11,7 +11,7 @@ import (
 )
 
 // statementMethods are the methods of store.DB that run a transaction of one statement, and what wraps them.
-var statementMethods = map[string]bool{"TenantStatement": true, "UnscopedStatement": true, "PlatformStatement": true, "OrganizationStatement": true,
+var statementMethods = map[string]bool{"TenantStatement": true, "TenantStatementLockWait": true, "UnscopedStatement": true, "PlatformStatement": true, "OrganizationStatement": true,
 	"tenantStatement": true, "unscopedStatement": true, "platformStatement": true}
 
 // statementMisuses returns one message for each function of the file that takes a store.Statement and does not use

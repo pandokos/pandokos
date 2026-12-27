@@ -1,66 +1,132 @@
 package openai
 
-import "github.com/pandokos/pandokos/internal/modules/llmgateway/family"
+import (
+	"strings"
 
-// How a refusal names the model of a tool that the provider or a router runs. A tool defined in the input of the
-// responses operation has inputPrefix before it. A tool inside a tool is named as the outer one would be.
-const (
-	ToolModel          = "tools[].model"
-	ToolSettingModel   = "tools[].parameters.model"
-	ToolSettingsModels = "tools[].parameters.analysis_models"
-
-	inputPrefix = "input[]."
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
 
-// otherModel refuses a body that names another model than "model": a member of OtherModelMembers, or a tool that is
-// not the caller's own and has a model. Every occurrence of a member is looked at and null means "not set".
-func otherModel(operation string, body []byte, members []family.Member) error {
-	if name := family.RouterModelMember(body, members); name != "" {
-		return family.OtherModel(name)
-	}
-	for _, m := range family.MembersNamed(members, "tools") {
-		if name := toolsModel(family.NewCursor(body[m.Start:m.End])); name != "" {
-			return family.OtherModel(name)
+// ToolPlaces is the closed list of the places of a request body where a tool may be defined or listed, in the request
+// types of the provider. A dot goes into an object and [] into the elements of an array. The places of "input" are of
+// the responses operation.
+var ToolPlaces = []string{
+	"tools[]",
+	"tool_choice.tools[]",
+	"tool_choice.allowed_tools.tools[]",
+	"input[].tools[]",
+	"input[].tools.add[].definition",
+	"input[].tools.replace[].definition",
+}
+
+// How a tool that the provider or a router runs names a model. A refusal names the place of the tool before it. A tool
+// inside a tool is named as the outer one would be.
+const (
+	toolModelMember    = "model"
+	toolSettingModel   = "parameters.model"
+	toolSettingsModels = "parameters.analysis_models"
+)
+
+// ToolModels are the members of a tool that name a model.
+var ToolModels = []string{toolModelMember, toolSettingModel, toolSettingsModels}
+
+// toolNode is a value on the way of ToolPlaces: the paths that begin alike share it.
+type toolNode struct {
+	name  string
+	place string      // of a tool: its path in ToolPlaces
+	elem  *toolNode   // of an array: its elements
+	below []*toolNode // of an object: its members on the way
+}
+
+var toolNodes = func() *toolNode {
+	root := &toolNode{}
+	for _, place := range ToolPlaces {
+		n := root
+		for name := range strings.SplitSeq(place, ".") {
+			name, list := strings.CutSuffix(name, "[]")
+			next := n.member(name)
+			if next == nil {
+				next = &toolNode{name: name}
+				n.below = append(n.below, next)
+			}
+			if n = next; list {
+				if n.elem == nil {
+					n.elem = &toolNode{}
+				}
+				n = n.elem
+			}
 		}
+		n.place = place
 	}
-	if operation != OperationResponses {
-		return nil
-	}
-	for _, m := range family.MembersNamed(members, "input") {
-		if name := inputModel(family.NewCursor(body[m.Start:m.End])); name != "" {
-			return family.OtherModel(inputPrefix + name)
+	return root
+}()
+
+// member returns the node of a member, case ignored, or nil when no place is there.
+func (n *toolNode) member(name string) *toolNode {
+	for _, m := range n.below {
+		if family.SameName(name, m.name) {
+			return m
 		}
 	}
 	return nil
 }
 
-// inputModel returns how a tool of an item of the input names a model, or "".
-func inputModel(c *family.Cursor) string {
-	if c.Next() != '[' {
+// model reads one value and returns how a tool there names a model, or "". A value that has not the shape of a place
+// holds no tool. After a find the rest is not read.
+func (n *toolNode) model(c *family.Cursor) string {
+	if n == nil {
+		c.Skip()
 		return ""
 	}
-	c.Step()
-	for {
-		switch c.Next() {
-		case ']':
-			return ""
-		case '{':
-			c.Step()
-			for c.Next() != '}' {
-				if !family.SameName(c.Text(), "tools") {
-					c.Skip()
-				} else if name := toolsModel(c); name != "" {
-					return name
-				}
-			}
-			c.Step()
-		default:
-			c.Skip()
+	if n.place != "" {
+		if name := toolModel(c); name != "" {
+			return n.place + "." + name
 		}
+		return ""
 	}
+	switch c.Next() {
+	case '[':
+		c.Step()
+		for c.Next() != ']' {
+			if name := n.elem.model(c); name != "" {
+				return name
+			}
+		}
+		c.Step()
+	case '{':
+		c.Step()
+		for c.Next() != '}' {
+			if name := n.member(c.Text()).model(c); name != "" {
+				return name
+			}
+		}
+		c.Step()
+	default:
+		c.Skip()
+	}
+	return ""
 }
 
-// toolsModel reads a list of tools and returns how one of them names a model, or "".
+// otherModel refuses a body that names another model than "model": a member of OtherModelMembers, or a tool at one of
+// ToolPlaces that is not the caller's own and has a model. Every occurrence of a member is looked at and null means
+// "not set".
+func otherModel(operation string, body []byte, members []family.Member) error {
+	if name := family.RouterModelMember(body, members); name != "" {
+		return family.OtherModel(name)
+	}
+	for _, n := range toolNodes.below {
+		if n.name == "input" && operation != OperationResponses {
+			continue
+		}
+		for _, m := range family.MembersNamed(members, n.name) {
+			if name := n.model(family.NewCursor(body[m.Start:m.End])); name != "" {
+				return family.OtherModel(name)
+			}
+		}
+	}
+	return nil
+}
+
+// toolsModel reads the list of the tools of a tool and returns how one of them names a model, or "".
 func toolsModel(c *family.Cursor) string {
 	if c.Next() != '[' {
 		c.Skip()
@@ -104,7 +170,7 @@ func toolModel(c *family.Cursor) string {
 				ran, notImages = true, true
 			}
 		case family.SameName(name, "model") && c.Next() != 'n':
-			keep(&own, ToolModel)
+			keep(&own, toolModelMember)
 			c.Skip()
 		case family.SameName(name, "tools"):
 			keep(&inside, toolsModel(c))
@@ -113,10 +179,10 @@ func toolModel(c *family.Cursor) string {
 			for c.Next() != '}' {
 				switch name := c.Text(); {
 				case family.SameName(name, "model") && c.Next() != 'n':
-					keep(&own, ToolSettingModel)
+					keep(&own, toolSettingModel)
 					c.Skip()
 				case family.SameName(name, "analysis_models") && c.Next() != 'n':
-					keep(&own, ToolSettingsModels)
+					keep(&own, toolSettingsModels)
 					c.Skip()
 				case family.SameName(name, "tools"):
 					keep(&inside, toolsModel(c))

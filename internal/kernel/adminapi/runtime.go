@@ -776,7 +776,7 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 	if resp.StatusCode != want {
 		var p Problem
 		if json.Unmarshal(raw, &p) != nil || p.Code == "" {
-			return fmt.Errorf("adminapi: unexpected response with status %d", resp.StatusCode)
+			return unexpectedStatus(resp)
 		}
 		return &ProblemError{Problem: p}
 	}
@@ -787,6 +787,18 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 		return fmt.Errorf("adminapi: decode the response: %w", err)
 	}
 	return nil
+}
+
+// unexpectedStatus is the error of an answer that is neither the success of the operation nor a problem. For a redirect
+// that the client does not follow it names the address without its query, which may hold a value that is not for a log.
+func unexpectedStatus(resp *http.Response) error {
+	if resp.StatusCode/100 == 3 {
+		if to, err := resp.Location(); err == nil {
+			to = &url.URL{Scheme: to.Scheme, Host: to.Host, Path: to.Path}
+			return fmt.Errorf("adminapi: the server answered with status %d, a redirect to %s: redirects are not followed, give the final address", resp.StatusCode, to)
+		}
+	}
+	return fmt.Errorf("adminapi: unexpected response with status %d", resp.StatusCode)
 }
 
 // GetRaw calls a GET that answers 200 with a JSON object and returns the body as received, without
@@ -841,7 +853,7 @@ func (c *Client) doRedirect(ctx context.Context, method, path string, q url.Valu
 	if resp.StatusCode != http.StatusSeeOther {
 		var p Problem
 		if json.Unmarshal(raw, &p) != nil || p.Code == "" {
-			return "", fmt.Errorf("adminapi: unexpected response with status %d", resp.StatusCode)
+			return "", unexpectedStatus(resp)
 		}
 		return "", &ProblemError{Problem: p}
 	}
@@ -1028,7 +1040,7 @@ func (c *Client) stream(ctx context.Context, method, path string, q url.Values, 
 		}
 		var p Problem
 		if json.Unmarshal(raw, &p) != nil || p.Code == "" {
-			return nil, fmt.Errorf("adminapi: unexpected response with status %d", resp.StatusCode)
+			return nil, unexpectedStatus(resp)
 		}
 		return nil, &ProblemError{Problem: p}
 	}

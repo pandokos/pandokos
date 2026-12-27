@@ -1,9 +1,11 @@
 package anthropic_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family/anthropic"
 	"github.com/pandokos/pandokos/test/wire/families"
 )
@@ -190,6 +192,12 @@ func TestNoWayToPassUnseen(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			families.NoLeak(t, anthropic.Adapter(), families.Operation(t, anthropic.Adapter(), "messages"), []byte(c.body), c.planted...)
 		})
+	}
+	// A value that a bad byte breaks is none that a detector looks for: the body is refused whole.
+	broken := message(`{"type":"text","text":"PLANTED` + "\xff" + `-ONE"}`)
+	_, err := families.Parse(t, anthropic.Adapter(), "messages", broken).Texts()
+	if !errors.Is(err, family.ErrNotProtectable) {
+		t.Errorf("a value broken by a byte that is not UTF-8 is not refused: %v", err)
 	}
 }
 

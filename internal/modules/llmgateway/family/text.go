@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -45,7 +46,7 @@ type RequestTexts struct {
 	Unreadable     int      // parts that cannot be read, a value of the wrong type where a text is expected included
 	KeptAtProvider bool     // the request points at text that the provider holds
 	Reasoning      bool     // any reasoning block
-	Searched       []string // readable reasoning: never changed, searched
+	Searched       []string // never changed, searched: readable reasoning, and the digits of a whole number with no row
 	Identifiers    []Identifier
 	Fallbacks      bool // the request lets other models than the one it names answer
 }
@@ -68,7 +69,7 @@ func (e unprotectable) Unwrap() error { return ErrNotProtectable }
 type ruleKind uint8
 
 const (
-	ruleOpen        ruleKind = iota // no row: every string is text
+	ruleOpen        ruleKind = iota // no row: every string is text, every whole number is searched
 	ruleWord                        // a word of a list, an identifier or an opaque value: a single value, kept
 	ruleDefinition                  // a definition, kept whole and never read
 	ruleText                        // a text is expected
@@ -79,11 +80,12 @@ const (
 	ruleMap                         // an object whose keys the caller chooses
 	ruleParts                       // a text, or parts or items told apart by their type
 	ruleReasoning                   // a reasoning block
+	ruleNumber                      // a number, kept; anything else there is as with no row
 	ruleParticipant                 // the name in a message: an identifier, but in a message of a tool
 )
 
 // Rule is what a table says about the value at one path of a request body. A nil Rule is the path with no row:
-// every string there and below is text.
+// every string there and below is text, and every whole number is searched.
 type Rule struct {
 	kind       ruleKind
 	member     string // of an identifier, as it is told to the caller
@@ -116,6 +118,13 @@ type Types map[string]*Rule
 // Word is a value that is structure: a word of a list, an identifier, or a value only the provider reads.
 func Word() *Rule { return &Rule{kind: ruleWord} }
 
+// Number is a value that the provider reads as a number: it is structure. What is no number there is read as in a
+// member without a row.
+func Number() *Rule { return &Rule{kind: ruleNumber} }
+
+// Open is a value read as in a member without a row, but for the rows that m gives when it is an object.
+func Open(m Members) *Rule { return &Rule{kind: ruleOpen, members: m} }
+
 // Definition is a value that is structure as a whole, with all it holds, and is never read. A string there is
 // not one and cannot be read.
 func Definition() *Rule { return &Rule{kind: ruleDefinition} }
@@ -137,7 +146,7 @@ func Arguments() *Rule { return &Rule{kind: ruleDocument} }
 // searched.
 func ParticipantName(member string) *Rule { return &Rule{kind: ruleParticipant, member: member} }
 
-// Object is an object; a member without a row is text.
+// Object is an object; a member without a row is text, or a whole number that is searched.
 func Object(m Members) *Rule { return &Rule{kind: ruleObject, members: m} }
 
 // List is an array of elem.
@@ -146,7 +155,7 @@ func List(elem *Rule) *Rule { return &Rule{kind: ruleList, elem: elem} }
 // Map is an object whose keys are chosen by the caller and are structure; its values follow elem.
 func Map(elem *Rule) *Rule { return &Rule{kind: ruleMap, elem: elem} }
 
-// NumberMap is a Map whose keys must be numbers.
+// NumberMap is a Map whose keys must be numbers, and whose values are numbers.
 func NumberMap() *Rule { return &Rule{kind: ruleMap, digitKeys: true} }
 
 // Typed is a text, a part or an array of parts. A part of a type with no row cannot be read.
@@ -449,6 +458,10 @@ func (w *walker) walk(n *node, r *Rule) {
 	}
 	switch r.kind {
 	case ruleOpen:
+		if n.kind == jsonObject {
+			w.object(n, r.members)
+			return
+		}
 		w.open(n)
 	case ruleWord:
 		if n.kind == jsonObject || n.kind == jsonArray {
@@ -457,6 +470,13 @@ func (w *walker) walk(n *node, r *Rule) {
 	case ruleDefinition:
 		if n.kind == jsonString && !r.orWord {
 			w.unexpected(n)
+		}
+	case ruleNumber:
+		if n.kind != jsonNumber {
+			outer := w.private
+			w.private = true
+			w.open(n)
+			w.private = outer
 		}
 	case ruleParticipant:
 		if n.kind != jsonString {
@@ -515,6 +535,9 @@ func (w *walker) walk(n *node, r *Rule) {
 			return
 		}
 		for i := range n.members {
+			if r.digitKeys && n.members[i].value.kind == jsonNumber {
+				continue
+			}
 			w.walk(&n.members[i].value, r.elem)
 		}
 	case ruleParts:
@@ -539,6 +562,11 @@ func (w *walker) open(n *node) {
 	switch n.kind {
 	case jsonString:
 		w.text(n, Prose)
+	case jsonNumber:
+		// No token can stand in its place, so it is never a text. A number with a fraction is no identifier.
+		if digits := wholeDigits(string(w.body[n.start:n.end])); digits != "" {
+			w.out.Searched = append(w.out.Searched, digits)
+		}
 	case jsonArray:
 		// An array of numbers where nothing is known of it may be a text already counted in tokens.
 		if slices.ContainsFunc(n.elems, func(e node) bool { return e.kind == jsonNumber }) {
@@ -550,6 +578,39 @@ func (w *walker) open(n *node) {
 	case jsonObject:
 		w.object(n, nil)
 	}
+}
+
+// maxZeros is how many zeros an exponent may add to the digits of a number that is searched.
+const maxZeros = 64
+
+// wholeDigits returns the digits of a JSON number that is whole, without its sign, however it is written:
+// 3951234567, 3951234567.0 and 3.951234567e9 are the same. It returns "" for a number with a fraction, and for
+// one that an exponent makes longer than any identifier.
+func wholeDigits(number string) string {
+	mantissa, exponent, _ := strings.Cut(strings.ToLower(strings.TrimPrefix(number, "-")), "e")
+	whole, fraction, _ := strings.Cut(mantissa, ".")
+	digits := strings.TrimLeft(whole+fraction, "0")
+	if digits == "" {
+		return "0"
+	}
+	zeros := 0
+	if exponent != "" {
+		var err error
+		if zeros, err = strconv.Atoi(exponent); err != nil {
+			return ""
+		}
+	}
+	zeros -= len(fraction)
+	if zeros > maxZeros {
+		return ""
+	}
+	for ; zeros < 0; zeros++ {
+		var ok bool
+		if digits, ok = strings.CutSuffix(digits, "0"); !ok {
+			return ""
+		}
+	}
+	return digits + strings.Repeat("0", zeros)
 }
 
 func (w *walker) object(n *node, rows Members) {

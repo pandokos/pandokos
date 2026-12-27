@@ -19,7 +19,8 @@ import (
 )
 
 // Release removes a moved organization and its tenants at the source (section 5.3). It is guarded exactly: the bundle's
-// receipt names this manifest, the organization is still suspended, the confirmation is its name, the tenants it
+// receipt has the digest that the import printed and names this manifest, the organization is still suspended, the
+// confirmation is its name, the tenants it
 // links are those of the manifest and every record file still equals the cell's rows (the logs as prefixes). Then,
 // in one transaction with the triggers off for it alone, it saves the tail of every chain, deletes the rows of each
 // tenant and then the organization's, table by table in the reverse of the inventories' order, each by a constant
@@ -48,12 +49,10 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 			return nil, errors.New("the manifest names a tenant that is not one")
 		}
 	}
-	receipt, err := ReadReceipt(o.BundleDir)
+	receipt, err := givenReceipt(o.BundleDir, o.ReceiptSHA256)
 	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return nil, &Refusal{Reasons: []string{"the bundle has no receipt: the organization was not imported from it (run organization-move import first)"}}
 	case err != nil:
-		return nil, &Refusal{Reasons: []string{"the receipt of the bundle is not valid"}}
+		return nil, err
 	case receipt.ManifestSHA256 != sum:
 		return nil, &Refusal{Reasons: []string{"the receipt names another manifest: the organization was imported from another bundle"}}
 	}
@@ -96,6 +95,19 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 		return nil, &Refusal{Reasons: []string{"the organization does not exist in this cell: it was released already, or never was here"}}
 	case err != nil:
 		return nil, fmt.Errorf("cannot lock the organization: %w", err)
+	}
+	// Then the row of each tenant, for the tables that point at the tenant alone: the ledger, its audit log, its events.
+	// The head of its audit chain goes first, in the order of a writer of the log, so that neither waits for the other.
+	// A tenant that is not here is a reason of the preflight.
+	for _, id := range tenants {
+		if err := setTenant(ctx, tx, id); err != nil {
+			return nil, err
+		}
+		for _, sql := range []string{sqlLockTenantChain, sqlLockTenant} {
+			if _, err := tx.Exec(ctx, sql); err != nil {
+				return nil, fmt.Errorf("cannot lock a tenant: %w", err)
+			}
+		}
 	}
 	reasons, err = releasePreflight(ctx, tx, o, m, tenants)
 	if err != nil {

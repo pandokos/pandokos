@@ -222,7 +222,7 @@ func TestRuleCache(t *testing.T) {
 	t.Run("payloads of the other caches touch nothing", func(t *testing.T) {
 		c, l, _ := newTestRuleCache(t, time.Minute)
 		_, _ = c.Rules(ctx, a)
-		for _, p := range []string{"catalog", "catalog:" + a.String(), "platform", "issuers", "probe:x", "vault:" + a.String()} {
+		for _, p := range []string{"catalog", "catalog:" + a.String(), "platform", "issuers", "probe:x", "vault:" + a.String(), "organization:" + b.String()} {
 			c.Invalidate(p)
 		}
 		_, _ = c.Rules(ctx, a)

@@ -504,6 +504,10 @@ func TestCallsOfTheKeyService(t *testing.T) {
 	if err := read(); err != nil {
 		t.Errorf("a read with a warm cache opened the data key: %v", err)
 	}
+	vaultStore.Invalidate("organization:" + w.d.OrganizationOf(t, id).String())
+	if err := read(); err != nil {
+		t.Errorf("a notification about an organization dropped the data key of a tenant: %v", err)
+	}
 	vaultStore.Invalidate("vault:" + w.tid)
 	if err := read(); err == nil {
 		t.Error("a read after the invalidation did not open the data key")

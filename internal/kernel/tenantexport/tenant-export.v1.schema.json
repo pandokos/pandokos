@@ -544,6 +544,10 @@
     "Credential": {
       "additionalProperties": false,
       "properties": {
+        "base_url": {
+          "description": "The address the secret was entered for: the base URL the default endpoint of the provider had when the secret was stored or last replaced. The secret is sent to this address only; while the provider is at another one, calls answer 409 no_credential until the secret is replaced. Absent when the provider had no endpoint.",
+          "type": "string"
+        },
         "created_at": {
           "format": "date-time",
           "type": "string"
@@ -576,6 +580,10 @@
         },
         "owner": {
           "$ref": "#/$defs/CredentialOwner"
+        },
+        "private": {
+          "description": "Whether the endpoint at base_url was private. It is part of the address.",
+          "type": "boolean"
         },
         "provider": {
           "$ref": "#/$defs/ProviderName"

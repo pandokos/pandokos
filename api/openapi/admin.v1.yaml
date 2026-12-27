@@ -1413,8 +1413,7 @@ paths:
       tags: [organization-issuers]
       summary: Change, disable or enable a token issuer of the organization
       description: >-
-        Members that are absent are left as they are. required_claims and algorithms replace the whole value. A change of issuer, audience, jwks_uri, algorithms, subject_claim or required_claims, or enabling the issuer, is a grant to the accounts mapped under it.
-        Refused with escalation_refused when it would give or take a permission the caller does not hold.
+        Members that are absent are left as they are. required_claims and algorithms replace the whole value. A change of issuer, audience, jwks_uri, algorithms, subject_claim or required_claims, or enabling the issuer, bears on the accounts mapped under it: it needs no permission of theirs and is recorded in the organization's audit log, not in a tenant's.
       x-pandokos-permission: organization_issuer:write
       requestBody:
         required: true
@@ -8008,7 +8007,7 @@ components:
         callable: {type: boolean}
         reasons:
           type: array
-          description: 'Every failing check, in this order: provider_unavailable, model_not_allowed, no_credential, credential_disabled, credential_revoked, no_price, budget_exhausted. Empty when callable.'
+          description: 'Every failing check, in this order: provider_unavailable, model_not_allowed, no_credential, credential_disabled, credential_revoked, credential_address (the default credential was entered for another address than the provider has now), no_price, budget_exhausted. Empty when callable.'
           items: {type: string}
         checks: {$ref: '#/components/schemas/CapabilityChecks'}
         checked_at: {type: string, format: date-time}
@@ -8563,6 +8562,8 @@ components:
         is_default: {type: boolean, description: Whether calls for the provider use this credential when the key is not pinned to another.}
         fingerprint: {type: string, description: 'Keyed hash of the secret, 32 hexadecimal characters. Equal secrets of one tenant have equal fingerprints; it cannot be computed outside Pandokos.'}
         hint: {type: string, description: 'The last four characters of the secret; empty when the secret is shorter than 16 characters.'}
+        base_url: {type: string, description: 'The address the secret was entered for: the base URL the default endpoint of the provider had when the secret was stored or last replaced. The secret is sent to this address only; while the provider is at another one, calls answer 409 no_credential until the secret is replaced. Absent when the provider had no endpoint.'}
+        private: {type: boolean, description: Whether the endpoint at base_url was private. It is part of the address.}
         expires_at: {type: string, format: date-time, description: Expiry as declared by the tenant. Informative.}
         validated_at: {type: string, format: date-time, description: When the provider last accepted the current secret.}
         rotated_at: {type: string, format: date-time, description: When the secret was last replaced.}

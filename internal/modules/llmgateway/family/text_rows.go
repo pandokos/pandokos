@@ -6,7 +6,8 @@ import (
 )
 
 // TextRows names every place of the table where a text is read, one line each, in order, and says which are not
-// exported. Nothing below such a place is named, and a place that is on the way to itself is named once more, "as
+// exported. A string in the place of a number is not named: it is read as in a member without a row. Nothing below such a
+// place is named, and a place that is on the way to itself is named once more, "as
 // above". A test of a table holds
 // the list, so that a new member is decided there.
 func (t Table) TextRows() []string {

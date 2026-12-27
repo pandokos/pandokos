@@ -242,7 +242,7 @@ var priceListCommands = []command{
 		if len(inactive) > 0 {
 			fmt.Fprintln(a.stdout, "limits that will be inactive:")
 			for _, l := range inactive {
-				fmt.Fprintf(a.stdout, "  %s %s %s %s\n", l.Level, l.RuleID, l.Metric, l.Currency)
+				fmt.Fprintf(a.stdout, "  %s %s %s %s\n", visible(l.Level), visible(l.RuleID), visible(string(l.Metric)), visible(l.Currency))
 			}
 		}
 		return nil

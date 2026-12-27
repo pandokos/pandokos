@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -47,22 +49,33 @@ func complete(ev []byte) bool {
 	return bytes.HasSuffix(ev, []byte("\n\n")) || bytes.HasSuffix(ev, []byte("\r\n\r\n"))
 }
 
-// contentEvents counts the complete content events of a stream of an operation: chunks with a
-// non-empty choices array (chat) and events whose type ends in .delta (responses).
-func contentEvents(op opSpec, stream []byte) int64 {
-	var n int64
+// deltaText is one string that a content event of a stream of the fake provider carries.
+var deltaText = regexp.MustCompile(`"(?:content|arguments|delta)":("(?:[^"\\]|\\.)*")`)
+
+// streamedOutput is the estimate of the output of a stream of an operation: the larger of the complete content events
+// (chunks with a non-empty choices array for chat, events whose type ends in .delta for responses) and a quarter
+// of the bytes of their text, rounded up.
+func streamedOutput(op opSpec, stream []byte) int64 {
+	var n, text int64
 	for _, ev := range splitEvents(stream) {
 		if !complete(ev) {
 			continue
 		}
 		switch {
 		case op.name == opChat.name && bytes.Contains(ev, []byte(`"choices":[{`)):
-			n++
 		case op.name == opResponses.name && bytes.Contains(ev, []byte(`.delta"`)):
-			n++
+		default:
+			continue
+		}
+		n++
+		for _, m := range deltaText.FindAllSubmatch(ev, -1) {
+			var s string
+			if json.Unmarshal(m[1], &s) == nil {
+				text += int64(len(s))
+			}
 		}
 	}
-	return n
+	return max(n, (text+3)/4)
 }
 
 // priced gives every target of the harness the two versions of testutil.TwoPrices, the first in force.
@@ -133,7 +146,7 @@ func TestUsageSources(t *testing.T) {
 		return family.Usage{InputTokens: (*rec.RequestBytes + 3) / 4, OutputTokens: out}
 	}
 	streamEstimate := func(_ *testing.T, c *srcCase, rec usage.Record, received []byte) family.Usage {
-		return family.Usage{InputTokens: (*rec.RequestBytes + 3) / 4, OutputTokens: contentEvents(c.op, received)}
+		return family.Usage{InputTokens: (*rec.RequestBytes + 3) / 4, OutputTokens: streamedOutput(c.op, received)}
 	}
 	defaultDo := func(t *testing.T, h *harness, c *srcCase) (int, []byte) {
 		status, b, _ := h.sendLoose(t, c.op.path, c.op.body(c.model, c.stream))

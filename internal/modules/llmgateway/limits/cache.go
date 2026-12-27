@@ -201,15 +201,16 @@ func (c *RuleCache) Rules(ctx context.Context, id tenant.ID) (RuleSet, error) {
 }
 
 // Invalidate applies a notification payload: limits:<tenant> and tenant:<tenant> drop that
-// tenant's entry; limits drops every entry; platform, issuers, catalog, catalog:…, vault:… and
-// probe:… touch nothing; anything else, a payload this version does not know, flushes everything.
+// tenant's entry; limits drops every entry; platform, issuers, catalog, catalog:…, vault:…,
+// probe:… and organization:… touch nothing; anything else, a payload this version does not know, flushes everything.
 func (c *RuleCache) Invalidate(payload string) {
 	switch {
 	case payload == "limits":
 		c.flush("limits")
 		return
 	case payload == "platform", payload == "issuers", payload == "catalog", strings.HasPrefix(payload, "catalog:"),
-		strings.HasPrefix(payload, "vault:"), strings.HasPrefix(payload, "probe:"), strings.HasPrefix(payload, "pseudonymization:"):
+		strings.HasPrefix(payload, "vault:"), strings.HasPrefix(payload, "probe:"), strings.HasPrefix(payload, "pseudonymization:"),
+		strings.HasPrefix(payload, "organization:"): // a ceiling that changes sends limits
 		return
 	case strings.HasPrefix(payload, "limits:"), strings.HasPrefix(payload, "tenant:"):
 		_, rest, _ := strings.Cut(payload, ":")

@@ -30,6 +30,8 @@ type Object struct {
 type Options struct {
 	// Values is a values file of the chart's ci directory (its name, "split.yaml") or a path.
 	Values string
+	// More is the path of a second values file, over the first.
+	More string
 	// Set are --set arguments ("key=value").
 	Set []string
 	// Upgrade renders as helm upgrade does (--is-upgrade).
@@ -37,6 +39,8 @@ type Options struct {
 	// Helm is the binary of local/tools: "helm" (Helm 4) or "helm3"; empty means the PANDOKOS_CHART_HELM
 	// environment variable, else "helm". make chart-lint runs every render test with each.
 	Helm string
+	// Chart is the directory of the chart; the one of the repository by default.
+	Chart string
 	// Release is the release name; "pandokos" by default.
 	Release string
 }
@@ -82,9 +86,16 @@ func template(tb testing.TB, o Options) ([]byte, error) {
 	if release == "" {
 		release = "pandokos"
 	}
-	args := []string{"template", release, Dir(tb), "--namespace", "pandokos"}
+	chart := o.Chart
+	if chart == "" {
+		chart = Dir(tb)
+	}
+	args := []string{"template", release, chart, "--namespace", "pandokos"}
 	if v := valuesPath(tb, o.Values); v != "" {
 		args = append(args, "-f", v)
+	}
+	if o.More != "" {
+		args = append(args, "-f", o.More)
 	}
 	for _, s := range o.Set {
 		args = append(args, "--set", s)

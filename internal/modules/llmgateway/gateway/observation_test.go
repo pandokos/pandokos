@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family/openai"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
@@ -128,7 +129,7 @@ func TestObservation(t *testing.T) {
 		{name: "a ledger refusal",
 			mutate: func(o *gateway.Options) {
 				r := &testutil.MemoryRecorder{Capacity: 1}
-				r.Admit()
+				_ = r.Admit(tenant.ID{})
 				o.Recorder = r
 			},
 			drive: func(t *testing.T, h *harness) { h.sendAuthed(t, route, chat("fake-basic", false)) },

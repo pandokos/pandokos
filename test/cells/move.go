@@ -42,6 +42,18 @@ func PrintedDigest(tb testing.TB, out string) string {
 	return m[1]
 }
 
+var printedReceipt = regexp.MustCompile(`receipt(?:_sha256": "| )([0-9a-f]{64})`)
+
+// PrintedReceipt is the digest of the receipt in what import printed: the one that release is given.
+func PrintedReceipt(tb testing.TB, out string) string {
+	tb.Helper()
+	m := printedReceipt.FindStringSubmatch(out)
+	if m == nil {
+		tb.Fatalf("no digest of a receipt in %q", out)
+	}
+	return m[1]
+}
+
 // Move runs the commands of the move of the organization of a tenant from one cell to the other, as the built
 // binary, each with its world's configuration file: export at the source, rewrap, import at the destination and,
 // with WithRelease, release at the source. It does not suspend the organization, resume it or change the edge:
@@ -77,10 +89,10 @@ func Move(tb testing.TB, from, to *topology.World, tenantID string, opts ...Move
 		"--organization", organizationID, "--out", res.Bundle))
 	digest = PrintedDigest(tb, step(to, "organization-move", "rewrap", "--from-config", from.ConfigFile(), "--config", to.ConfigFile(), "--bundle", res.Bundle, "--manifest-sha256", digest))
 	toUser, toPW := userOf(to)
-	step(to, "organization-move", "import", "--config", to.ConfigFile(), "--user", toUser, "--password-file", toPW, "--bundle", res.Bundle, "--manifest-sha256", digest)
+	imported := step(to, "organization-move", "import", "--config", to.ConfigFile(), "--user", toUser, "--password-file", toPW, "--bundle", res.Bundle, "--manifest-sha256", digest)
 	if spec.release != "" {
 		step(from, "organization-move", "release", "--config", from.ConfigFile(), "--user", fromUser, "--password-file", fromPW,
-			"--bundle", res.Bundle, "--confirm", spec.release)
+			"--bundle", res.Bundle, "--receipt-sha256", PrintedReceipt(tb, imported), "--confirm", spec.release)
 	}
 	return res
 }

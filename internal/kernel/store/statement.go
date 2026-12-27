@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -54,6 +56,17 @@ var (
 // several round trips, with the same limit of one statement. There a second statement, or an error that fn returns,
 // rolls the first one back; without an action the first one is committed already.
 func (db *DB) TenantStatement(ctx context.Context, id tenant.ID, fn func(ctx context.Context, q Statement) error) error {
+	return db.tenantStatement(ctx, id, fn)
+}
+
+// TenantStatementLockWait is TenantStatement with a bound on each wait for a lock: after wait, rounded to milliseconds and
+// at least one, the statement fails with SQLSTATE 55P03 and nothing is written. The bound ends with the transaction. The
+// work of a support action has none.
+func (db *DB) TenantStatementLockWait(ctx context.Context, id tenant.ID, wait time.Duration, fn func(ctx context.Context, q Statement) error) error {
+	return db.tenantStatement(ctx, id, fn, setting{"lock_timeout", strconv.FormatInt(max(wait.Milliseconds(), 1), 10) + "ms"})
+}
+
+func (db *DB) tenantStatement(ctx context.Context, id tenant.ID, fn func(ctx context.Context, q Statement) error, more ...setting) error {
 	if id.IsZero() {
 		return ErrNoTenant
 	}
@@ -70,7 +83,7 @@ func (db *DB) TenantStatement(ctx context.Context, id tenant.ID, fn func(ctx con
 			return err
 		})
 	}
-	return db.inStatement(ctx, []setting{{settingTenant, id.String()}}, fn)
+	return db.inStatement(ctx, append([]setting{{settingTenant, id.String()}}, more...), fn)
 }
 
 // UnscopedStatement is Unscoped for a transaction of one statement, as TenantStatement says.

@@ -632,6 +632,9 @@ func TestDisableEndsSessions(t *testing.T) {
 			t.Fatalf("disableUser: %d %s", r.Status, r.Body)
 		}
 		dead("disableUser", a, b)
+		if n := d.Count(t, "SELECT count(*) FROM pandokos.user_session WHERE user_id = $1::uuid", u.ID); n != 0 {
+			t.Errorf("disableUser: %d sessions are left", n)
+		}
 		if r := p.platform(t, "POST", "/v1/users/"+u.ID+"/enable", map[string]any{}); r.Status != 200 {
 			t.Fatalf("enableUser: %d", r.Status)
 		}
@@ -648,6 +651,9 @@ func TestDisableEndsSessions(t *testing.T) {
 			t.Fatalf("disableMember: %d %s", r.Status, r.Body)
 		}
 		dead("disableMember", a, b)
+		if n := d.Count(t, "SELECT count(*) FROM pandokos.user_session WHERE user_id = $1::uuid", u.ID); n != 0 {
+			t.Errorf("disableMember: %d sessions are left", n)
+		}
 		if r := p.tenantKey(t, "POST", p.membersPath("/"+u.ID+"/enable"), map[string]any{}); r.Status != 200 {
 			t.Fatalf("enableMember: %d", r.Status)
 		}

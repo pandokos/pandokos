@@ -41,7 +41,7 @@ type Authenticator interface {
 }
 
 // AuthFailure is a failed authentication to audit.
-type AuthFailure struct{ RequestID, Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string }
+type AuthFailure struct{ RequestID, Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject, OrganizationID string }
 
 // FailureRecorder audits a failed authentication.
 type FailureRecorder interface {
@@ -112,7 +112,7 @@ type Handler struct {
 	timeout     time.Duration
 	maxDuration time.Duration
 	maxBody     int64
-	places      *places // one per call in flight
+	places      *places[tenant.ID] // one per call in flight
 	tracer      trace.Tracer
 	propagate   bool
 	metrics     Metrics
@@ -134,7 +134,7 @@ func New(o Options) (*Handler, error) {
 		now = time.Now
 	}
 	h := &Handler{log: o.Logger, auth: o.Authenticator, failures: o.Failures, conns: o.Connections, records: o.Recorder,
-		timeout: o.Timeout, maxDuration: o.MaxDuration, maxBody: o.MaxRequestBodyBytes, places: newPlaces(o.MaxConcurrent, o.MaxConcurrentPerTenant),
+		timeout: o.Timeout, maxDuration: o.MaxDuration, maxBody: o.MaxRequestBodyBytes, places: newPlaces[tenant.ID](o.MaxConcurrent, o.MaxConcurrentPerTenant),
 		tracer:    o.Tracer.Tracer("github.com/pandokos/pandokos", trace.WithInstrumentationVersion(buildinfo.Version)),
 		propagate: o.PropagateTrace, metrics: o.Metrics, now: now, callback: o.Callback}
 	h.proxy = &httputil.ReverseProxy{
@@ -263,7 +263,7 @@ func gone(st *state) {
 }
 
 // failureDetail is the shape of authn.FailureDetail, which is an alias of this struct.
-type failureDetail = struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string }
+type failureDetail = struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject, OrganizationID string }
 
 // bearerCredential returns the value of "Authorization: Bearer <value>", the one place of the caller's credential.
 func bearerCredential(h http.Header) (string, bool) {
@@ -299,7 +299,7 @@ func (h *Handler) authenticate(r *http.Request, st *state) (authz.Principal, boo
 	attrs := []any{"listener", "inference", "request_id", st.id, "reason", detail.Reason}
 	if h.failures != nil && authz.FailureAuditable(detail.TenantID, detail.IssuerID, detail.IssuerScope, detail.Subject) {
 		audited := h.failures.Record(r.Context(), AuthFailure{RequestID: st.id, Reason: detail.Reason, KeyID: detail.KeyID,
-			TenantID: detail.TenantID, IssuerID: detail.IssuerID, IssuerScope: detail.IssuerScope, Subject: detail.Subject})
+			TenantID: detail.TenantID, IssuerID: detail.IssuerID, IssuerScope: detail.IssuerScope, Subject: detail.Subject, OrganizationID: detail.OrganizationID})
 		attrs = append(attrs, "audited", audited)
 	}
 	h.log.Warn("authentication failed", attrs...)
@@ -430,7 +430,9 @@ func (h *Handler) forward(ctx context.Context, w http.ResponseWriter, r *http.Re
 	outCx, st.client = h.tracer.Start(outCx, st.method, trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(attributeMethod(st.method)))
 	if h.propagate {
-		propagation.TraceContext{}.Inject(outCx, propagation.HeaderCarrier(header))
+		// Without the trace state, which is what the caller wrote.
+		own := trace.SpanContextFromContext(outCx).WithTraceState(trace.TraceState{})
+		propagation.TraceContext{}.Inject(trace.ContextWithSpanContext(outCx, own), propagation.HeaderCarrier(header))
 	}
 	st.outCx = outCx
 	st.out = outRequest{url: u, header: header}

@@ -1,11 +1,13 @@
 package repo
 
 import (
+	"crypto/rand"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -60,6 +62,17 @@ func jobBlock(t *testing.T, workflow, text, name string) string {
 		rest = rest[:j[0]]
 	}
 	return text[i[0]:i[1]] + rest
+}
+
+// stepBlock returns the step of that name of a job: from its name to the next step.
+func stepBlock(t *testing.T, job, name string) string {
+	t.Helper()
+	_, rest, ok := strings.Cut(job, "      - name: "+name+"\n")
+	if !ok {
+		t.Fatalf("the job has no step %q", name)
+	}
+	rest, _, _ = strings.Cut(rest, "\n      - ")
+	return rest
 }
 
 // hasJob reports whether the workflow has a job of that name.
@@ -249,6 +262,89 @@ func TestEverythingPinned(t *testing.T) {
 	})
 }
 
+// TestBuilderIsPinned: every workflow that sets up a builder names the image of BuildKit by version and digest, the one
+// of .github/buildkit/Dockerfile, which Dependabot updates.
+func TestBuilderIsPinned(t *testing.T) {
+	m := regexp.MustCompile(`(?m)^FROM (\S+)$`).FindStringSubmatch(read(t, ".github/buildkit/Dockerfile"))
+	if m == nil || !pinnedImageRE.MatchString(m[1]) || !strings.HasPrefix(m[1], "moby/buildkit:v") {
+		t.Fatalf(".github/buildkit/Dockerfile does not name moby/buildkit:v<version>@sha256:<digest>: %v", m)
+	}
+	builders := map[string]int{}
+	for name, text := range workflows(t) {
+		for _, step := range regexp.MustCompile(`(?m)^      - `).Split(text, -1) {
+			if !strings.Contains(step, "uses: docker/setup-buildx-action@") {
+				continue
+			}
+			builders[name]++
+			if image := regexp.MustCompile(`(?m)^          driver-opts: image=(\S+)$`).FindStringSubmatch(step); image == nil || image[1] != m[1] {
+				t.Errorf("%s: a builder without \"driver-opts: image=%s\", the image of .github/buildkit/Dockerfile: %v", name, m[1], image)
+			}
+		}
+	}
+	if builders["release.yml"] < 2 || builders["ci.yml"] == 0 {
+		t.Errorf("the builders of the workflows are %v: the test would prove nothing", builders)
+	}
+}
+
+// TestSBOMsAreMadeWithoutWritePermissions: in release.yml the SBOMs are made in a job that can only read, another job
+// signs them, and what is verified and published waits for both.
+func TestSBOMsAreMadeWithoutWritePermissions(t *testing.T) {
+	var w struct {
+		Permissions map[string]string `yaml:"permissions"`
+		Jobs        map[string]struct {
+			Needs       any `yaml:"needs"`
+			Permissions map[string]string
+			Steps       []struct{ Uses, Run string }
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal([]byte(read(t, ".github/workflows/release.yml")), &w); err != nil {
+		t.Fatal(err)
+	}
+	needs := func(job, other string) bool {
+		list, _ := w.Jobs[job].Needs.([]any)
+		return slices.Contains(list, any(other))
+	}
+	var makers, signers []string
+	made, signed := 0, 0
+	for name, job := range w.Jobs {
+		permissions := job.Permissions
+		if permissions == nil {
+			permissions = w.Permissions
+		}
+		for _, step := range job.Steps {
+			if strings.HasPrefix(step.Uses, "anchore/sbom-action@") {
+				made++
+				makers = append(makers, name)
+				for what, level := range permissions {
+					if level != "read" {
+						t.Errorf("the job %s makes an SBOM and has %s: %s", name, what, level)
+					}
+				}
+			}
+			if strings.Contains(step.Run, "cosign attest --yes --type spdxjson") {
+				signed++
+				signers = append(signers, name)
+			}
+		}
+	}
+	if made != 2 || signed != 2 {
+		t.Fatalf("%d SBOMs made and %d signed, want one of each for each image", made, signed)
+	}
+	for _, signer := range signers {
+		for _, maker := range makers {
+			if !needs(signer, maker) {
+				t.Errorf("the job %s signs an SBOM and does not need %s, which makes it", signer, maker)
+			}
+		}
+		if !needs("verify", signer) {
+			t.Errorf("verify does not need %s", signer)
+		}
+	}
+	if !needs("publish", "verify") {
+		t.Error("publish does not need verify")
+	}
+}
+
 // dependabotEntries returns the (ecosystem, directory) pairs of dependabot.yml, of an entry's
 // directory or of each item of its directories.
 func dependabotEntries(t *testing.T) map[[2]string]bool {
@@ -396,6 +492,12 @@ func TestReleaseVerifiesWhatItPublishes(t *testing.T) {
 				t.Errorf("a command that does not name ${IMAGE}@${DIGEST}: %s", c)
 			}
 		}
+		// An attestation counts when this workflow made it, at this tag.
+		for _, c := range commands {
+			if strings.HasPrefix(c, "gh attestation verify") && !strings.Contains(c, `--cert-identity "$IDENTITY"`) {
+				t.Errorf("a command that does not name the workflow and the tag: %s", c)
+			}
+		}
 		if second < 4 {
 			t.Errorf("%d commands of release.yml name ${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}: it is signed, attested and verified", second)
 		}
@@ -451,6 +553,9 @@ func TestReleaseVerifiesWhatItPublishes(t *testing.T) {
 			}
 			if !strings.Contains(c[0], "@sha256:") {
 				t.Errorf("a command of the guide that does not name @sha256: %s", c[0])
+			}
+			if !regexp.MustCompile(`--cert(ificate)?-identity "https://github\.com/pandokos/pandokos/\.github/workflows/release\.yml@refs/tags/v<version>"`).MatchString(c[0]) {
+				t.Errorf("a command of the guide that does not name the release workflow and the tag: %s", c[0])
 			}
 		}
 		for _, c := range verifyCommandRE.FindAllStringSubmatch(release, -1) {
@@ -509,6 +614,82 @@ func TestSecretShapesAreScanned(t *testing.T) {
 		if re[1] != pattern {
 			t.Errorf("the rule %s is %q, the pattern %s of redact.go is %q", rule, re[1], variable, pattern)
 		}
+	}
+}
+
+// tomlList returns the raw strings of a list of a block of .gitleaks.toml ("paths", "regexes").
+func tomlList(block, name string) []string {
+	m := regexp.MustCompile(`(?ms)^` + name + `\s*=\s*\[(.*?)\]\s*$`).FindStringSubmatch(block)
+	if m == nil {
+		return nil
+	}
+	var out []string
+	for _, v := range regexp.MustCompile(`(?s)'''(.*?)'''`).FindAllStringSubmatch(m[1], -1) {
+		out = append(out, v[1])
+	}
+	return out
+}
+
+// TestAllowlistsNameOneValue: an allowlist of .gitleaks.toml that names files allows one value in them and nothing
+// else, so a key in the same file is reported. The keys are made here, of the form that Pandokos issues.
+func TestAllowlistsNameOneValue(t *testing.T) {
+	made := func(n int) string {
+		const letters = "abcdefghijklmnopqrstuvwxyz234567"
+		b := make([]byte, n)
+		if _, err := rand.Read(b); err != nil {
+			t.Fatal(err)
+		}
+		for i := range b {
+			b[i] = letters[int(b[i])%len(letters)]
+		}
+		return string(b)
+	}
+	issued := regexp.MustCompile(patternOf(t, read(t, "internal/telemetry/redact.go"), "keyPattern"))
+	// The comments go first: they are between the blocks.
+	config := regexp.MustCompile(`(?m)^#.*\n`).ReplaceAllString(read(t, ".gitleaks.toml"), "")
+	withPaths := 0
+	for _, block := range strings.Split(config, "[[allowlists]]")[1:] {
+		description := regexp.MustCompile(`(?m)^description = "(.*)"$`).FindStringSubmatch(block)
+		if description == nil {
+			t.Fatalf("an allowlist without a description:\n%s", block)
+		}
+		paths, regexes := tomlList(block, "paths"), tomlList(block, "regexes")
+		if len(regexes) == 0 {
+			t.Errorf("%s: no regexes: whole files are allowed", description[1])
+		}
+		value := "pdk_p" + made(16) + "_" + made(59)
+		if !issued.MatchString(value) {
+			t.Fatal("the key made here does not have the form that Pandokos issues: the test would prove nothing")
+		}
+		for _, re := range regexes {
+			if regexp.MustCompile(re).MatchString(value) {
+				t.Errorf("%s: %s allows a key of Pandokos", description[1], re)
+			}
+		}
+		if len(paths) == 0 {
+			continue
+		}
+		withPaths++
+		// Without the condition gitleaks takes either of the two: the path alone would be enough.
+		if !regexp.MustCompile(`(?m)^condition = "AND"$`).MatchString(block) {
+			t.Errorf("%s: no condition = \"AND\": the paths alone are allowed, whatever the files hold", description[1])
+		}
+		if !regexp.MustCompile(`(?m)^regexTarget = "secret"$`).MatchString(block) {
+			t.Errorf("%s: regexTarget is not \"secret\": a line that holds another value too is allowed", description[1])
+		}
+		for _, re := range append(append([]string(nil), paths...), regexes...) {
+			if !strings.HasPrefix(re, "^") || !strings.HasSuffix(re, "$") {
+				t.Errorf("%s: %s is not anchored at both ends", description[1], re)
+			}
+		}
+		for _, re := range regexes {
+			if _, literal := regexp.MustCompile(strings.TrimSuffix(strings.TrimPrefix(re, "^"), "$")).LiteralPrefix(); !literal {
+				t.Errorf("%s: %s is not one value", description[1], re)
+			}
+		}
+	}
+	if withPaths == 0 {
+		t.Error("no allowlist with paths: the test would prove nothing")
 	}
 }
 

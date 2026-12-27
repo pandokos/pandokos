@@ -16,19 +16,19 @@ VALUES (sqlc.arg(tenant_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg(provider)::text,
         sqlc.narg(expires_at)::timestamptz,
         CASE WHEN sqlc.arg(validated)::boolean THEN now() END)
 RETURNING tenant_id, id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at,
-          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at;
+          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at, base_url, private;
 
 -- name: GetCredential :one
 SELECT m.tenant_id, m.id, m.provider, m.label, m.description, m.state, m.is_default, m.key_version, m.fingerprint,
        m.hint, m.expires_at, m.validated_at, m.rotated_at, m.state_changed_at, m.state_changed_by, m.state_reason,
-       m.created_at, m.updated_at
+       m.created_at, m.updated_at, m.base_url, m.private
   FROM pandokos.provider_credential_metadata m
  WHERE m.id = sqlc.arg(id)::uuid;
 
 -- name: ListCredentials :many
 SELECT m.tenant_id, m.id, m.provider, m.label, m.description, m.state, m.is_default, m.key_version, m.fingerprint,
        m.hint, m.expires_at, m.validated_at, m.rotated_at, m.state_changed_at, m.state_changed_by, m.state_reason,
-       m.created_at, m.updated_at
+       m.created_at, m.updated_at, m.base_url, m.private
   FROM pandokos.provider_credential_metadata m
  WHERE (sqlc.arg(state)::text = '' OR m.state = sqlc.arg(state)::text)
    AND (sqlc.arg(provider)::text = '' OR m.provider = sqlc.arg(provider)::text)
@@ -53,7 +53,7 @@ UPDATE pandokos.provider_credential
        expires_at  = CASE WHEN sqlc.arg(set_expires_at)::boolean THEN sqlc.narg(expires_at)::timestamptz ELSE expires_at END
  WHERE id = sqlc.arg(id)::uuid
 RETURNING tenant_id, id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at,
-          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at;
+          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at, base_url, private;
 
 -- name: ReplaceCredentialSecret :one
 UPDATE pandokos.provider_credential
@@ -66,7 +66,7 @@ UPDATE pandokos.provider_credential
  WHERE id = sqlc.arg(id)::uuid
    AND state <> 'revoked'
 RETURNING tenant_id, id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at,
-          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at;
+          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at, base_url, private;
 
 -- name: SetCredentialState :one
 UPDATE pandokos.provider_credential
@@ -75,7 +75,7 @@ UPDATE pandokos.provider_credential
        state_reason     = sqlc.arg(reason)::text
  WHERE id = sqlc.arg(id)::uuid
 RETURNING tenant_id, id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at,
-          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at;
+          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at, base_url, private;
 
 -- name: ClearDefaultCredential :one
 UPDATE pandokos.provider_credential
@@ -89,7 +89,7 @@ UPDATE pandokos.provider_credential
    SET is_default = true
  WHERE id = sqlc.arg(id)::uuid
 RETURNING tenant_id, id, provider, label, description, state, is_default, key_version, fingerprint, hint, expires_at,
-          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at;
+          validated_at, rotated_at, state_changed_at, state_changed_by, state_reason, created_at, updated_at, base_url, private;
 
 -- name: CountOtherCredentials :one
 SELECT count(*)::bigint AS n
@@ -103,12 +103,12 @@ DELETE FROM pandokos.provider_credential
  WHERE id = sqlc.arg(id)::uuid;
 
 -- name: GetCredentialForUse :one
-SELECT c.id, c.provider, c.label, c.state, c.key_version, c.secret, c.fingerprint
+SELECT c.id, c.provider, c.label, c.state, c.key_version, c.secret, c.fingerprint, c.base_url, c.private
   FROM pandokos.provider_credential c
  WHERE c.id = sqlc.arg(id)::uuid;
 
 -- name: GetDefaultCredentialForUse :one
-SELECT c.id, c.provider, c.label, c.state, c.key_version, c.secret, c.fingerprint
+SELECT c.id, c.provider, c.label, c.state, c.key_version, c.secret, c.fingerprint, c.base_url, c.private
   FROM pandokos.provider_credential c
  WHERE c.provider = sqlc.arg(provider)::text
    AND c.is_default;

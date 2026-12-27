@@ -8,9 +8,12 @@ type segment struct {
 	protect bool
 }
 
+// markerStart is what the markers of a code start with.
+func markerStart(code string) string { return "<<pandokos:" + code + ":" }
+
 // marked divides a text at the markers of a code and drops them. ok is false for a marker without its other one.
 func marked(text, code string) (out []segment, ok bool) {
-	open, end := "<<pandokos:"+code+":protect>>", "<<pandokos:"+code+":end>>"
+	open, end := markerStart(code)+"protect>>", markerStart(code)+"end>>"
 	for {
 		i := strings.Index(text, open)
 		before := text

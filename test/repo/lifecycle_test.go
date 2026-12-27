@@ -64,9 +64,10 @@ func TestErasureOnlyInTheDatabase(t *testing.T) {
 		// 0034 (the two functions that read the state of a tenant without a session).
 		// Migration 0036 names it too (two functions of 0021 and the erasure of an organization, with other locks).
 		// Migration 0045 names it too (its check reads the tenants and deletes the mirrors of closing ones) and 0046 (the
-		// erasure of a tenant's configuration, created again).
-		if !strings.HasPrefix(base, "0015_") && !strings.HasPrefix(base, "0016_") && !strings.HasPrefix(base, "0017_") && !strings.HasPrefix(base, "0019_") && !strings.HasPrefix(base, "0021_") && !strings.HasPrefix(base, "0022_") && !strings.HasPrefix(base, "0023_") && !strings.HasPrefix(base, "0026_") && !strings.HasPrefix(base, "0027_") && !strings.HasPrefix(base, "0033_") && !strings.HasPrefix(base, "0034_") && !strings.HasPrefix(base, "0036_") && !strings.HasPrefix(base, "0045_") && !strings.HasPrefix(base, "0046_") {
-			t.Errorf("%s names a setting of the erasure: only migrations 0015, 0016, 0017, 0019, 0021, 0022, 0023, 0026, 0027, 0033, 0034, 0036, 0045 and 0046 do", rel)
+		// erasure of a tenant's configuration, created again). The kernel's 0050 replaces the four functions of the retention of the
+		// logs, and the broker's 0053 and 0054 functions of 0034.
+		if !strings.HasPrefix(base, "0015_") && !strings.HasPrefix(base, "0016_") && !strings.HasPrefix(base, "0017_") && !strings.HasPrefix(base, "0019_") && !strings.HasPrefix(base, "0021_") && !strings.HasPrefix(base, "0022_") && !strings.HasPrefix(base, "0023_") && !strings.HasPrefix(base, "0026_") && !strings.HasPrefix(base, "0027_") && !strings.HasPrefix(base, "0033_") && !strings.HasPrefix(base, "0034_") && !strings.HasPrefix(base, "0050_") && !strings.HasPrefix(base, "0053_") && !strings.HasPrefix(base, "0054_") && !strings.HasPrefix(base, "0036_") && !strings.HasPrefix(base, "0045_") && !strings.HasPrefix(base, "0046_") {
+			t.Errorf("%s names a setting of the erasure: only migrations 0015, 0016, 0017, 0019, 0021, 0022, 0023, 0026, 0027, 0033, 0034, 0036, 0045, 0046, 0050, 0053 and 0054 do", rel)
 		}
 		found[base[:4]] = true
 	}

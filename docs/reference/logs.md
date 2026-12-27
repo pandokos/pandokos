@@ -49,6 +49,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `contract` | string | The version of the interface the recognizer declares, major.minor. |
 | `count` | integer | The number of occurrences since the last line. |
 | `created` | integer | Rows created. |
+| `credential_reason` | string | Why the stored provider credential was not used, as a closed word: `other_address`, it was entered for another address than the endpoint of the provider has. |
 | `data_key_version` | integer | The version of a data key. |
 | `deferred` | integer | Settles and releases that waited for the counter store and are being sent. |
 | `detail` | string | A short detail of the failure. |
@@ -89,7 +90,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `key_id` | string | The ID of a platform key. Only on the lines marked as platform identities. |
 | `keys` | integer | The number of keys fetched; on `installation settings differ`, the names (never the values) of the installation settings that differ. |
 | `kind` | string | The kind of a limit event. |
-| `ledger` | string | full when the usage ledger had no room. |
+| `ledger` | string | Why the usage ledger did not admit the request: `full` when it had no room, `tenant_share` when the tenant holds its share of the room. |
 | `level` | string | DEBUG, INFO, WARN or ERROR. |
 | `limit_events` | integer | Limit events removed by a pass of the event janitor, in total over the installation. |
 | `limit_state` | string | How the limits treated the request: not_evaluated, unlimited, limited or unverified. |
@@ -968,7 +969,7 @@ Recording the metrics of a request failed or panicked; the request was not affec
 ### `request`
 
 Level: info, debug
-Fields: `request_id`, `method`, `route`, `status`, `outcome`, `error_code`, `invalid_reason`, `duration_ms`, `provider`, `endpoint`, `stream`, `usage_injected`, `upstream_status`, `ttfb_ms`, `upstream_error`, `egress_reason`, `ledger`, `trace_id`, `usage_reader`, `limit_state`, `limits_unverified`, `protection`, `protection_reason`, `values_protected`, `tokens_restored`, `tokens_not_restored`
+Fields: `request_id`, `method`, `route`, `status`, `outcome`, `error_code`, `invalid_reason`, `credential_reason`, `duration_ms`, `provider`, `endpoint`, `stream`, `usage_injected`, `upstream_status`, `ttfb_ms`, `upstream_error`, `egress_reason`, `ledger`, `trace_id`, `usage_reader`, `limit_state`, `limits_unverified`, `protection`, `protection_reason`, `values_protected`, `tokens_restored`, `tokens_not_restored`
 
 One line for each request of the inference listener, after it ended, with its outcome, status, route, durations and the provider and model when they were resolved; the identifiers are the request's own and never the tenant's. At debug on the health paths of the administration listener.
 
@@ -1069,7 +1070,7 @@ Written at start with the worker role: the configured retention. With both value
 
 ### `retention default in force`
 
-Level: info
+Level: warn
 Fields: `usage_months`, `audit_months`, `hint`
 
 Written once at start with the worker role, after `retention ready`, when `retention.usage_months` or `retention.audit_months` is not set in the file or in the environment: the values in force, and in `hint` the keys that are not set. Rows older than the values are removed for good; set a key to 0 to keep everything.
@@ -1319,6 +1320,20 @@ Fields: `unwritten`, `missing`
 
 The usage ledger closed with records that were not written (`unwritten`, `missing`); they are lost. Look at the lines before it for the cause.
 
+### `ledger records held`
+
+Level: warn
+Fields: `tenants`, `queued`
+
+The records of these tenants have waited for 5 seconds or more because another transaction holds a row that their insert needs. `queued` is how many records wait. The other tenants are written. Written at most once a minute. The release of an organization's move does this; otherwise look for a long transaction.
+
+### `ledger records released`
+
+Level: info
+Fields: none
+
+No tenant waits for a lock any more.
+
 ### `ledger write failing`
 
 Level: warn
@@ -1396,7 +1411,7 @@ A round of reconciliation of the limit counters failed; it is tried again. A cut
 Level: error
 Fields: `request_id`
 
-A reservation of the limits expired without being settled; this should never happen and is a bug: report it with the request ID.
+A reservation of the limits expired without being settled. Look first at the key service: opening a credential must have taken about a minute or more. Otherwise it is a bug: report it with the request ID.
 
 ### `limit rule cache flushed`
 

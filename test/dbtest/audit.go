@@ -82,6 +82,40 @@ func (d *Database) sealed(tb testing.TB, tid string, occurredAt time.Time, actio
 	return seq
 }
 
+// AgeAuditLogs gives every row that the logs of the platform and of the tenants hold the time given, and seals the
+// chains again: what a test wrote on its way then stands before the old rows that it adds. The times of a chain are in
+// its order, as a database writes them; retention stops at a row that is not old.
+func (d *Database) AgeAuditLogs(tb testing.TB, at time.Time) {
+	tb.Helper()
+	d.SuperExecReplica(tb, "older logs", fmt.Sprintf(`DO $do$
+DECLARE
+    v_at timestamptz := '%s';
+    v_hash bytea;
+    c record;
+    r record;
+BEGIN
+    FOR c IN SELECT * FROM pandokos.audit_chain LOOP
+        v_hash := c.anchor_hash;
+        FOR r IN SELECT * FROM pandokos.audit_event e WHERE e.tenant_id = c.tenant_id ORDER BY e.seq LOOP
+            UPDATE pandokos.audit_event e SET occurred_at = v_at, prev_hash = v_hash,
+                   hash = pandokos.audit_row_hash('tenant:' || r.tenant_id::text, r.seq, r.id, v_at, r.actor_type, r.actor_id, r.actor_name, r.key_id, r.action,
+                       r.resource_type, r.resource_id, r.outcome, r.request_id, r.reason, r.support_action_id, r.detail, v_hash)
+             WHERE e.tenant_id = r.tenant_id AND e.seq = r.seq RETURNING e.hash INTO v_hash;
+        END LOOP;
+        UPDATE pandokos.audit_chain a SET hash = v_hash WHERE a.tenant_id = c.tenant_id;
+    END LOOP;
+    SELECT a.anchor_hash INTO v_hash FROM pandokos.platform_audit_chain a;
+    FOR r IN SELECT * FROM pandokos.platform_audit_event e ORDER BY e.seq LOOP
+        UPDATE pandokos.platform_audit_event e SET occurred_at = v_at, prev_hash = v_hash,
+               hash = pandokos.audit_row_hash('platform', r.seq, r.id, v_at, r.actor_type, r.actor_id, r.actor_name, r.key_id, r.action,
+                   r.resource_type, r.resource_id, r.outcome, r.request_id, r.reason, NULL, r.detail, v_hash)
+         WHERE e.seq = r.seq RETURNING e.hash INTO v_hash;
+    END LOOP;
+    UPDATE pandokos.platform_audit_chain a SET hash = v_hash;
+END
+$do$`, at.UTC().Format(time.RFC3339)))
+}
+
 // Tamper runs one statement as the owner with the append-only triggers of the two audit logs
 // disabled, the way someone with write access to the tables would change a row: the chain must
 // notice. It enables the triggers again before it returns.

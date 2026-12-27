@@ -397,7 +397,7 @@ var organizationCommands = []command{
 		}
 		a.printTable(toAny(out.Items))
 		if k := out.TransitKey; k != nil {
-			fmt.Fprintf(a.stdout, "transit key: %s (%s)\n", k.Name, strings.ReplaceAll(string(k.State), "_", " "))
+			fmt.Fprintf(a.stdout, "transit key: %s (%s)\n", visible(k.Name), visible(strings.ReplaceAll(string(k.State), "_", " ")))
 		}
 		return nil
 	}},

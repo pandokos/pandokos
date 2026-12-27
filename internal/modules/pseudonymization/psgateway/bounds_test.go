@@ -4,13 +4,20 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 func addresses(from, to int) []string {
@@ -37,6 +44,8 @@ func TestBounds(t *testing.T) {
 	refused("characters under the default", with(nil), nil, call("s", strings.Repeat("a ", 499_999)), "")
 	characters := func(o *psgateway.Options) { o.MaxCharacters = 10 }
 	refused("characters configured, over several texts", with(nil), characters, call("s", "123456", "789012"), "protection_limit")
+	refused("characters of the names of participants", with(nil), characters, participants(call("s", "12345"), 2), "protection_limit")
+	refused("the last characters of the names", with(nil), characters, participants(call("s", "1234"), 2), "")
 	refused("new values at the default", with(nil), nil, call("s", strings.Join(addresses(0, 2001), " ")), "protection_limit")
 	three := func(o *psgateway.Options) { o.MaxNewValues = 3 }
 	refused("new values configured", with(nil), three, call("s", addresses(0, 4)...), "protection_limit")
@@ -57,11 +66,80 @@ func TestBounds(t *testing.T) {
 	}, call("s", "Ada"), "protection_unavailable")
 }
 
+// participants adds names of three characters to a call.
+func participants(c psgateway.Call, n int) psgateway.Call {
+	for i := range n {
+		c.Identifiers = append(c.Identifiers, psgateway.Identifier{Member: "messages[].name", Value: "q" + strconv.FormatInt(int64(i%1296)+1296, 36)[1:]})
+	}
+	return c
+}
+
+// full gives a store with a scope "full" of 9,900 values.
+func full(t testing.TB) *memStore {
+	t.Helper()
+	s := with(nil)
+	state := s.state("full")
+	var plan scope.Plan
+	for i, a := range addresses(0, 9_900) {
+		plan.Entries = append(plan.Entries, scope.NewEntry{Kind: canon.Email, Number: i + 1, Key: a, Shown: a})
+	}
+	state.Apply(plan)
+	s.scopes = map[string]*scope.State{"full": state}
+	return s
+}
+
+// readStore calls read when the state of a scope was read.
+type readStore struct {
+	*memStore
+	read func()
+}
+
+func (s *readStore) Read(ctx context.Context, t tenant.ID, name string) (*scope.State, psstore.Meta, error) {
+	defer s.read()
+	return s.memStore.Read(ctx, t, name)
+}
+
+// TestManyParticipants: what a scope knows is prepared for all the names of a call together, so that a name costs what
+// its characters cost, and a call that ends stops the reading of them.
+func TestManyParticipants(t *testing.T) {
+	g := gatewayOf(t, full(t), nil)
+	allocated := func(n int) uint64 {
+		var before, after runtime.MemStats
+		c := participants(call("full", "ciao"), n)
+		runtime.ReadMemStats(&before)
+		begin(t, g, c)
+		runtime.ReadMemStats(&after)
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	if one, many := allocated(1), allocated(200); many > 2*one {
+		t.Errorf("a call with one name allocates %d bytes, one with 200 names %d", one, many)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	var ended time.Time
+	leaving := &readStore{memStore: full(t), read: func() {
+		time.AfterFunc(30*time.Millisecond, func() { ended = time.Now(); cancel() })
+	}}
+	_, err := psgateway.New(psgateway.Options{Store: leaving, Lists: names.Load()}).
+		Begin(ctx, participants(call("full", "ciao"), 300_000))
+	if code(t, err) != "protection_unavailable" {
+		t.Fatalf("a call that ended: %v", err)
+	}
+	if took := time.Since(ended); took > 2*time.Second {
+		t.Errorf("the names of a call that ended were read for %s more", took)
+	}
+}
+
 // TestHeldDocuments is T-2033 for the 1 MiB of documents of a call, shared by its texts; prose is not held.
 func TestHeldDocuments(t *testing.T) {
 	s, _ := issued(t, gatewayOf(t, with(nil), nil), "Zanzibar")
 	if _, err := s.NewText(false).Feed(strings.Repeat("a ", 1<<21)); err != nil {
 		t.Error("prose is held")
+	}
+	// What may open a token is held for the length of one token at most.
+	in := "3 < 4 " + strings.Repeat("a ", 200)
+	if out, err := s.NewText(false).Feed(in); err != nil || len(out) < len(in)-token.MaxLen {
+		t.Errorf("%d bytes of %d are given at once, %v", len(out), len(in), err)
 	}
 	half := `{"a":"` + strings.Repeat("a", 600<<10)
 	if _, err := s.NewText(false).Feed(half); err != nil {

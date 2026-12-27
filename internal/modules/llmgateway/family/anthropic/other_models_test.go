@@ -134,6 +134,7 @@ func TestToolDefinedInline(t *testing.T) {
 		"in a list":          {"advisor-tool-2026-03-01, inline-tools-2026-09-15 ,x"},
 		"in a second header": {"advisor-tool-2026-03-01", "inline-tools-2026-09-15"},
 		"another case":       {"Inline-Tools-2027-01-01"},
+		"of a compaction":    {"compact-2026-09-04"},
 	}
 	for name, b := range bodies {
 		t.Run(name, func(t *testing.T) {

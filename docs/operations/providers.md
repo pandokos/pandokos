@@ -38,7 +38,8 @@ pandokos endpoint create ollama default --base-url http://ollama.internal:11434 
   addresses; public endpoints need `https` and public addresses ([gateway guide](gateway.md), section 6).
 - **Credentials.** Credential validation calls `GET <base>/v1/models` with a bearer token. A server that
   needs no key still needs a credential of the tenant (BYOK): store any non-empty placeholder as the
-  secret.
+  secret. A credential is for the address the endpoint has when it is entered, so create the endpoint first; after a change of
+  the address the tenant replaces it ([catalogue guide](catalogue.md#2a-changing-the-address-of-a-provider)).
 - **Models and prices.** Create the models of the provider in the catalogue ([catalogue guide](catalogue.md)).
   A model without a price version is recorded with `cost_status` `unknown` and `cost_reason` `no_price`;
   add a price override to cost it.
@@ -59,8 +60,8 @@ pandokos provider update groq --stream-usage-option omit
 ```
 
 Pandokos then never adds the option. A stream whose caller did not ask for usage is forwarded as the
-server sends it and its usage is **estimated** (input from the request size, output from the number of
-content events), unless the server reports usage anyway, which some do on the last content chunk and
+server sends it and its usage is **estimated** (input from the request size, output from the content events
+and the size of their text), unless the server reports usage anyway, which some do on the last content chunk and
 which the reader takes. The record says `estimated`. A caller that asks for usage itself is unaffected.
 `omit` applies to the provider of the `openai` family only; the administration API refuses it for
 `anthropic`. A change reaches the gateway within `cache.catalog_ttl`.

@@ -93,6 +93,34 @@ func TestCapability(t *testing.T) {
 		}
 	})
 
+	t.Run("a credential of another address: not callable until it is entered again", func(t *testing.T) {
+		p, all, _ := newProvider(t)
+		cred := credentialFor(t, c, p, "main")
+		var eps adminapi.EndpointList
+		ok(t, c.platform(t, "GET", "/v1/providers/"+p+"/endpoints", nil), 200, &eps)
+		if len(eps.Items) != 1 {
+			t.Fatalf("%+v", eps)
+		}
+		was := map[string]any{"base_url": eps.Items[0].BaseURL, "private": eps.Items[0].Private}
+		for what, change := range map[string]map[string]any{
+			"base_url": {"base_url": "https://other.example.test/v1"},
+			"private":  {"private": !eps.Items[0].Private},
+		} {
+			for _, step := range []struct {
+				body map[string]any
+				want string
+			}{{change, "credential_address"}, {was, ""}} {
+				if r := c.platform(t, "PATCH", "/v1/providers/"+p+"/endpoints/"+eps.Items[0].Name, step.body); r.Status != 200 {
+					t.Fatalf("%s: %d %s", what, r.Status, r.Body)
+				}
+				got := capabilityOf(t, c, c.a.ID, c.ka, p, all.Name)
+				if reasons(got) != step.want || got.Callable != (step.want == "") || got.Checks.Credential != adminapi.CredentialAvailabilityActive || got.Checks.CredentialID != cred.ID {
+					t.Errorf("%s %v: %+v, want the reason %q", what, step.body, got, step.want)
+				}
+			}
+		}
+	})
+
 	t.Run("provider unknown, disabled, without a default endpoint: one reason, the model is not evaluated", func(t *testing.T) {
 		p, all, _ := newProvider(t)
 		credentialFor(t, c, p, "main")

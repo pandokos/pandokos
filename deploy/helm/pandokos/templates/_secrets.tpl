@@ -35,7 +35,10 @@ where cfg is the configuration key that names the file and list marks a key that
 {{- end -}}
 {{- end -}}
 {{- if ne $role "migrate" -}}
-{{- /* The key-encryption key: the common values, replaced by the role's own where given. */ -}}
+{{- /*
+The key-encryption key: the common values, replaced field by field by the role's own where given. A move from one kind to
+another needs both, so a common secret of another kind stays mounted.
+*/ -}}
 {{- $kek := deepCopy (omit $v.kek "perRole") -}}
 {{- if and (not $all) (hasKey $v.kek.perRole $role) -}}
 {{- $kek = mergeOverwrite $kek (deepCopy (get $v.kek.perRole $role)) -}}
