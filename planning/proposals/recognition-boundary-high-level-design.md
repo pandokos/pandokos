@@ -568,9 +568,22 @@ Pandokos marks every such word, without choosing among them. It sends positions 
 recognizer reads the text once, as it does anyway, and answers for each position with a verdict: **it is a name here, or it is not**.
 Pandokos applies the verdict as it applies everything else the recognizer says.
 
-How the recognizer reaches a verdict is its own business: the context, read by the model, and its lists, which say that "rosa" is an
-ordinary word and that "Giovanna" is a name in its own right. The table that the earlier form put in Pandokos is now inside the
-recognizer, where the knowledge of the language is.
+**How a verdict is reached, and what the model has to do with it.** The maintainer asked whether a model of this kind can answer such
+questions. It cannot, and it does not have to. A model like the one of v0.7 cannot be asked anything: it receives a text and nothing
+else, and gives back, for every word of it, how likely it is that the word is part of a person's name or of an address. There is no
+way to tell it "look at this word" or "this one is already known".
+
+So the verdict is not given by the model. It is computed by the code of the recognizer that stands around the model, from two things
+it has at hand for the position it was pointed at:
+
+- **the number that the model gave to that word**, which it computed anyway while reading the text. It can be read with a lower bar
+  than the one used for finding names unaided, because here somebody already has a reason to suspect a name;
+- **the lists of the language**, which say whether the word is an ordinary word, a first name, a surname, or unknown.
+
+A fixed rule joins the two, and it is the table below. Nothing here is new as a technique: v0.7 does exactly this for the first three
+rows, inside Pandokos, with the low scores that the model returns and the list of common Italian words. The same rule moves to the
+recognizer. What is new is its use for misspelled words (the last three rows), and for that there is no measure yet: how the model
+scores a name written with a slip has to be measured before the option is offered with a recognizer (section 4.5).
 
 | Word, with the name the scope knows | Mark | Verdict | Result |
 |---|---|---|---|
@@ -592,8 +605,15 @@ wrong would leave names in clear:
 
 The tests of the contract hold both rules, so that another engine cannot pass them with the opposite habit.
 
-**Only names, and only when asked.** Phones, e-mail addresses and codes are never pointed at: they are found by certain rules, and a
-model has nothing to add. And the positions are sent only for the two options of section 4, which are off unless a tenant turns them on:
+**Only names.** The maintainer asked whether Pandokos should also point at every other known value it found (phones, e-mail addresses,
+codes), since it finds them with certainty, and whether that would help the model. It would not help the model, for the reason above:
+the model takes no hint, so it would read the text exactly as before. It could only serve the code around the model, and that code has
+no use for it: a known phone needs no verdict, because nothing about it is in doubt, and when the model marks as a name something
+that lies inside a known value (the "mario.rossi" of a known e-mail address), it is Pandokos that settles the overlap, with the
+rule of v0.7 that a known value wins. So the information would travel and be used by nothing. The contract leaves the door open: a
+later version can add marks without breaking, if a use appears.
+
+**Only when asked.** The positions are sent only for the two options of section 4, which are off unless a tenant turns them on:
 with the finer behaviour for ordinary words off, a known word is replaced without asking anybody (section 4.3); with similar words off,
 no slip is looked for.
 
