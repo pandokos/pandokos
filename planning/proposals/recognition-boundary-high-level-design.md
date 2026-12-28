@@ -8,12 +8,12 @@ date: 2026-12-27
 
 ## 0. How to read this document
 
-This is a draft, written with the maintainer in a design conversation that began on 2026-12-27. Sections 1 to 7 and 10 to 12 are
-confirmed. Section 13, on localization, is new and **proposed**. Sections 8, 9 and 14 are for later.
+This is a draft, written with the maintainer in a design conversation that began on 2026-12-27. Sections 1 to 7 and 10 to 13 are
+confirmed. Sections 8, 9 and 14, written last, are **proposed**.
 
 It answers one question: **what does the `pseudonymization` module do alone**, with no recognizer and with no knowledge of a language or of
 a country? What the recognizer adds, and how a language or a country is configured, comes after and is only listed here
-([sections 10](#10-what-the-recognizer-answers) to [14](#14-not-designed-yet)). When accepted, this document amends the
+([sections 10](#10-what-the-recognizer-answers) to [14](#14-the-plan)). When accepted, this document amends the
 [design of epic 16](pseudonymization-high-level-design.md) and ADRs 0102, 0103 and 0104.
 
 Each part says how firm it is:
@@ -432,31 +432,62 @@ nobody declared and no pattern of the tenant describes. The guide says so in its
 
 ## 8. Values stored by v0.7
 
-**Open**; to be verified when the sprint is designed.
+**Proposed**, after reading the code.
 
-A stored value is found again through a key computed from its normalized form. Two rules of this document change that form: phones
-(section 4.4) and names divided by the Italian particles (section 4.2). The keys cannot be computed again in bulk, because that would
-mean opening every value.
+A stored value is recognised in a new text through a **key**, a form of the value that does not depend on how it was written. This document
+changes that form for phones (section 4.4) and for names (accents and particles, section 4.2). The doubt was whether the values
+stored by v0.7 would still be recognised, since converting them all would mean opening every value of every tenant.
 
-What is certain: **the tokens of v0.7 are always restored**, since restoring goes from the token to the value and does not use the key.
-What has to be verified is whether a value stored by v0.7 is still *found* in a new text, or takes a second token. For phones there is a
-way that needs no opening: the key of v0.7 can be computed from the new form, and looked up beside the new one.
+**No conversion is needed.** At each call Pandokos already opens the values of the scope that the call names, and works out their keys in memory from
+the text to restore. With the new version it works them out with the new rule. The key written in the database serves only to prevent
+two equal rows. So:
+
+- the tokens of v0.7 are restored, as before;
+- a value stored by v0.7 is found again in a new text and keeps its token.
+
+Two cases need a rule.
+
+- **Two old values that become one.** "Nicolò" and "Nicolo" had two tokens, and with names compared without accents they are one value. New texts
+  receive the token with the lower number, and both tokens go on being restored.
+- **Old phones without prefix.** Version 0.7 read every number as Italian. A phone stored by it is therefore read as Italian also by the new
+  version, whatever the country of the request. The stored value carries the version of its format, so old and new can be told
+  apart.
+
+A person declared to v0.7 as one text is stored divided into words, and stays so until the application declares it again.
+
+The upgrade test covers all these cases on a vault made by v0.7.
 
 ## 9. What changes for who uses v0.7, and how we know it is done
 
-**Provisional.** The maintainer asked to evaluate both again once the rest is settled, so they are kept short and will be rewritten.
+**Proposed**, written again now that the rest is settled.
 
-For who uses v0.7, as things stand in this draft:
+### 9.1 What changes
 
-- tax codes, VAT numbers, and phones without prefix where no country is given, need the recognizer, a pattern or a declaration;
-- every policy lists its kinds;
-- a declared name that is also an ordinary word is replaced everywhere, unless the tenant asks otherwise and has a recognizer;
-- a declared name given as one text is looked for whole.
+| Who | What changes | What to do |
+|---|---|---|
+| Everybody | The recognizer of v0.7 does not work with 1.0 | Upgrade the two images together, as always |
+| Who has the recognizer | It uses about 740 MB instead of 350 | Raise the memory limit to 1,000 MB |
+| Who protects Italian texts | Nothing: the upgrade writes `it` and `IT` in the settings | Check them |
+| Who writes policies from a file or a program | A policy without `kinds` is refused | List the kinds. Policies already stored have them listed |
+| Who calls the direct API with no policy | Names are no longer looked for: only known values are replaced | Write a policy with `name` |
+| Who declares a person as one text | The name is looked for whole; the single words no longer | Declare first name and surname apart |
+| Who declares names that are also ordinary words | They are replaced everywhere | Ask for the finer behaviour in the policy, with the recognizer |
+| **Who protects `tax_code` or `vat` without a recognizer** | **These kinds now need it, and calls under such a policy are refused** | **Install the recognizer, or replace the kind with a pattern of one's own, before the upgrade** |
 
-Done means, as things stand: the module is built and tested with no list of words, no rule of a language and no format of one country,
-and a test of the repository fails if one comes back; with no recognizer configured every operation works and nothing fails for
-want of it; the same tests pass on texts in several languages and scripts; the vaults and the tokens of v0.7 are restored in the
-upgrade test; requirements, guides, contract and release page say the same thing.
+The last line is the only one that can stop a service. Letting the call through without looking for the code would be worse: it is what
+Pandokos promises never to do. So a command, to run **before** the upgrade, lists the policies that ask for a kind the installation will not
+find. The checklist of the upgrade starts with it.
+
+### 9.2 Done means
+
+- The module is built and tested with no list of words, no rule of a language and no format of one country, and a test of the repository
+  fails if one comes back.
+- With no recognizer configured, every operation works and nothing fails for want of it, except what a policy asks and only a recognizer
+  can give.
+- Names and addresses are measured in five languages on the published image, and the figures are in the guide, by language.
+- Italian is within one point of v0.7, or the maintainer accepted the difference.
+- A vault, the policies and the settings of v0.7 pass the upgrade test, section 8 included.
+- Requirements, guides, contract, stability page and release page say the same thing.
 
 ## 10. What the recognizer answers
 
@@ -623,7 +654,7 @@ is "another name" and it gets its own token: a right spelling is never bent towa
 
 ### 10.6 Language, country, and what a recognizer declares
 
-*(Section 13.5 proposes to send the language only.)* A request can say the **language** of the texts and the **country**, when the caller
+*(Amended by section 13.5: only the language is sent.)* A request can say the **language** of the texts and the **country**, when the caller
 or the tenant knows them (section 4.4 for the country). The recognizer declares, in its description, the languages and the countries it knows and what it does when it is told
 nothing. Which values exist and who sets them is the matter of localization (section 13); the contract only has to have the place for
 them from its first version.
@@ -895,7 +926,7 @@ The corpus, the code and all the tables are in `experiments/pseudonymization/lan
 
 ## 13. Localization on request
 
-**Proposed.** After the previous sections an installation works in every language with no configuration: Pandokos finds the international
+**Decided on 2026-12-28.** After the previous sections an installation works in every language with no configuration: Pandokos finds the international
 formats, and the recognizer finds names and addresses with the common model. This section says how somebody asks for more, and where.
 
 ### 13.1 Two values, and what each one does
@@ -997,20 +1028,37 @@ use pseudonymization.** They can be read and changed there. New tenants start wi
 | **Language `it`** | no effect | names and addresses found better in Italian texts |
 | **`tax_code` in the policy** | refused, with the reason | found |
 
-## 14. Not designed yet
+## 14. The plan
 
-**The plan**: the sprints, and the new place of v1.0.0 in the roadmap. With it, sections 8 and 9 are written again.
+**Proposed.** The work is a new epic, [17, Recognition boundary](../epics/17-recognition-boundary/epic.md), of five sprints. **v1.0.0 is tagged when it
+is done**: 1.0 promises that names and contracts stay stable, and this work changes them.
+
+| Sprint | What it delivers | Before going on |
+|---|---|---|
+| 17.1 The common model | The new recognizer: multilingual model, final answers, contract version 2 | Quality in five languages, 100 ms, 1,000 MB |
+| 17.2 The Italian module | Italian rules, lists and codes inside it, adapted to the new model | Within one point of v0.7 |
+| 17.3 Pandokos uses it | The new contract, the language, and the Italian knowledge deleted from the binary | |
+| 17.4 The module alone | Declared values, phones with a country, policies that list their kinds | |
+| 17.5 Upgrade, proof and 1.0 | Upgrade from v0.7, figures and load repeated, review, documents | |
+
+**Why this order.** What can fail comes first: if the new model were too slow, or Italian got too much worse, we would know before touching
+Pandokos. In the first two sprints the new recognizer grows beside the old one, and Pandokos goes on using the old one. Sprint 17.3 makes the
+switch. So `main` works after each sprint.
+
+**What of epic 10 has to be done again.** It was closed on a product that now changes. Only what these changes touch is repeated: the upgrade
+test, the load of protected calls, the security review of the module and of the recognizer, and the documents. The rest stands.
+
+Two sprints end with a gate. When a gate is missed the maintainer decides; the implementation does not go on by itself.
 
 ## 15. What is left to confirm
 
-Sections 1 to 7 and 10 to 12 are confirmed. Section 13 is new, and these are its points:
+Sections 1 to 7 and 10 to 13 are confirmed. These points are new:
 
 | # | Section | Question |
 |---|---|---|
-| 1 | 13.1, 13.2 | Two values, language and country: a default of the tenant, and each request can say otherwise |
-| 2 | 13.3 | Every valid language is accepted; without a module the common model works alone, and the settings say so |
-| 3 | 13.4 | One language for a request, with no guessing; a module can add and never takes away an address of the model |
-| 4 | 13.5 | National codes depend on the policy alone; the country serves the phones only |
-| 5 | 13.7 | The upgrade writes `it` and `IT` for the tenants that already use pseudonymization |
+| 1 | 8 | Values of v0.7 are not converted: they are read with the new rules. Of two that become one, the lower number is used |
+| 2 | 9.1 | `tax_code` and `vat` without a recognizer: calls are refused after the upgrade, and a command finds the policies concerned before it |
+| 3 | 14 | Epic 17 with these five sprints in this order, and v1.0.0 after it |
+| 4 | 14 | The gates of 17.1 and 17.2, in the epic |
 
-Still to settle: the values stored by v0.7 (section 8), the two lists of section 9, and the plan (section 14).
+When they are confirmed this document becomes accepted, and the design of sprint 17.1 can start.
