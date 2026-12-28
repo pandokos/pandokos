@@ -8,12 +8,12 @@ date: 2026-12-27
 
 ## 0. How to read this document
 
-This is a draft, written with the maintainer in a design conversation on 2026-12-27. The maintainer reviewed it three times, and
-sections 1 to 7 are confirmed. Section 10, on what the recognizer answers, is confirmed too. Section 11, on where the knowledge that leaves Pandokos goes, is new and **proposed**. Sections 8, 9 and 11 are for later.
+This is a draft, written with the maintainer in a design conversation that began on 2026-12-27. Sections 1 to 7, 10 and 11 are
+confirmed. Section 12, on the international default, is being measured. Sections 8, 9 and 13 are for later.
 
 It answers one question: **what does the `pseudonymization` module do alone**, with no recognizer and with no knowledge of a language or of
 a country? What the recognizer adds, and how a language or a country is configured, comes after and is only listed here
-([sections 10](#10-what-the-recognizer-answers) to [12](#12-not-designed-yet)). When accepted, this document amends the
+([sections 10](#10-what-the-recognizer-answers) to [13](#13-not-designed-yet)). When accepted, this document amends the
 [design of epic 16](pseudonymization-high-level-design.md) and ADRs 0102, 0103 and 0104.
 
 Each part says how firm it is:
@@ -244,7 +244,7 @@ gone.
 
 *Second note.* The country is the first setting of localization, and it is a value, not code. How a call names it (a member of the
 direct API, a header of a model call), and whether a scope can have one of its own, is decided together with the rest of localization
-(section 12). The language of the texts and the country of the documents are two different things, and this one is the country.
+(section 13). The language of the texts and the country of the documents are two different things, and this one is the country.
 
 ### 4.5 Typing errors
 
@@ -625,7 +625,7 @@ is "another name" and it gets its own token: a right spelling is never bent towa
 
 A request can say the **language** of the texts and the **country**, when the caller or the tenant knows them (section 4.4 for the
 country). The recognizer declares, in its description, the languages and the countries it knows and what it does when it is told
-nothing. Which values exist and who sets them is the matter of localization (section 12); the contract only has to have the place for
+nothing. Which values exist and who sets them is the matter of localization (section 13); the contract only has to have the place for
 them from its first version.
 
 The description also lists **the kinds this recognizer finds**: person, address, and each national code with the word to write in its
@@ -677,7 +677,7 @@ people that can be wrong, so it is left out for now. The contract can take it la
 
 ## 11. Where the knowledge that leaves Pandokos goes
 
-**Proposed.** Section 7 lists what leaves Pandokos. This section says where it arrives, in what form, and how we make sure that
+**Decided on 2026-12-28.** Section 7 lists what leaves Pandokos. This section says where it arrives, in what form, and how we make sure that
 nothing is lost on the way.
 
 ### 11.1 What has to move
@@ -724,7 +724,7 @@ one language written, any general form would be a guess. So for now the Italian 
 three questions above; the day a second language is written, what the two have in common will be visible, and can be taken out then.
 
 How many languages one image holds, and which module answers a text, is the matter of the international default and of localization
-(section 12).
+(sections 12 and 13).
 
 ### 11.4 National codes
 
@@ -778,29 +778,46 @@ which is coherent: without it a policy cannot ask for names at all (section 6).
 Pandokos once the two checks of section 11.5 pass. A test of the repository then fails if a list of words or a rule of a language
 comes back (section 9).
 
-## 12. Not designed yet
+## 12. The international default
+
+**Being measured.** This section says what is measured and how the choice is made. It was written before the first measure, so that the
+results cannot bend the criterion; the results are added below when they exist.
+
+The recognizer of v0.7 knows Italian only. The default of 1.0 has to serve who installs Pandokos without configuring any language. The
+rules and the lists exist for Italian alone, so for a text in German or in Spanish this model works **almost by itself**, and that is
+how it is measured.
+
+**What is decided.** Quality is measured, and declared, for five languages: Italian, English, French, German and Spanish. A model may
+cover others, but nothing is promised about a language that was not measured. The memory limit of the recognizer is 600 MB today; it
+may rise to 1,200 MB if a better model needs it.
+
+**The texts.** A new corpus, the same in structure for the five languages: invented chat messages with names of persons (first name
+alone, surname alone, both, surname first, names that are also ordinary words, foreign names, typing errors), postal addresses written
+as each country writes them, and harmless messages full of traps. Four messages in ten are in lower case, as people type. Each language
+has two halves with no name, street or sentence in common: one to choose the threshold of a model, one only to measure.
+
+**What is counted.**
+
+- *Found*: the names, and the addresses, that are covered entirely. A surname left in clear is a miss, even if the first name was found.
+- *Marked by mistake*: harmless words taken for a name or an address, on every hundred harmless words.
+- *Memory* of the running recognizer and *time* for a chat message, with the model reduced to 8 bits as in the product.
+
+**How the choice is made.** A model can always find more by being less careful, so models are compared at the same cost: for each one the
+threshold is set, on the first half, where it marks by mistake at most one harmless word in a hundred over the five languages together.
+At that threshold, on the second half, the best is the one that finds more names **on average over the five languages**, with the worst
+language shown beside the average. Addresses decide between models that are close on names (less than two points). A model above 600 MB
+is preferred to a smaller one only if it finds at least five points more names. The limit of 100 ms for a chat message holds for all.
+For Italian the solution of v0.7 is measured on the same texts, model alone and model with rules and lists.
+
+## 13. Not designed yet
 
 To be discussed after this document, in this order.
 
-1. **What the recognizer answers.** Designed in section 10.
-2. **Where the knowledge that leaves Pandokos goes.** Designed in section 11.
-3. **The international default**: which multilingual model, with which quality and at what cost in memory. Measured before choosing.
-4. **Localization on request**: what is configured (the language of the texts, the country of the documents and of the phones) and
+1. **Localization on request**: what is configured (the language of the texts, the country of the documents and of the phones) and
    where (installation, tenant, policy, scope or request).
-5. **The plan**: sprints, and the new place of v1.0.0 in the roadmap.
+2. **The plan**: sprints, and the new place of v1.0.0 in the roadmap.
 
-## 13. What is left to confirm
+## 14. What is left to confirm
 
-Sections 1 to 7 and section 10 are confirmed; section 10.5 was confirmed on 2026-12-28 in its third form. Section 11 is new, and these
-are its points:
-
-| # | Section | Question |
-|---|---|---|
-| 1 | 11.2 | The move starts from the Python originals of the rules, and the lists go into the recognizer as they are |
-| 2 | 11.3 | An engine, a module for each language, a module for each country; a module is code and data, with no general form of rules until a second language exists |
-| 3 | 11.4 | `python-stdnum` is evaluated for the national codes; the two protective behaviours of v0.7 are kept |
-| 4 | 11.5 | Before the Go code is deleted: the same findings on the recorded answers, then the same figures, and the time measured |
-| 5 | 11.6 | One digest for everything the answers of a recognizer depend on |
-| 6 | 11.6 | The check on the names of things is made by the recognizer, and is not made without it |
-
-Still to settle: the values stored by v0.7 (section 8), the two lists of section 9, and section 12.
+Sections 1 to 7, 10 and 11 are confirmed. Still to settle: the international default (section 12, being measured), the values stored
+by v0.7 (section 8), the two lists of section 9, and section 13.
