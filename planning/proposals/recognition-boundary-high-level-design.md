@@ -9,7 +9,7 @@ date: 2026-12-27
 ## 0. How to read this document
 
 This is a draft, written with the maintainer in a design conversation on 2026-12-27. The maintainer reviewed it three times, and
-sections 1 to 7 are confirmed. Section 10, on what the recognizer answers, is new and is **proposed**. Sections 8, 9 and 11 are for later.
+sections 1 to 7 are confirmed. Section 10, on what the recognizer answers, is confirmed too, except its part 10.5. Sections 8, 9 and 11 are for later.
 
 It answers one question: **what does the `pseudonymization` module do alone**, with no recognizer and with no knowledge of a language or of
 a country? What the recognizer adds, and how a language or a country is configured, comes after and is only listed here
@@ -459,8 +459,8 @@ upgrade test; requirements, guides, contract and release page say the same thing
 
 ## 10. What the recognizer answers
 
-**Proposed.** This is the first of the steps that the earlier versions listed as "not designed yet". It is the contract between the two
-components, and v1.0.0 freezes it, so it comes first.
+**Decided** on 2026-12-28, except section 10.5, which is still **proposed**. This is the first of the steps that the earlier versions
+listed as "not designed yet". It is the contract between the two components, and v1.0.0 freezes it, so it comes first.
 
 ### 10.1 Today, and why it changes
 
@@ -546,21 +546,53 @@ plainly before it is chosen.
   names before it is chosen.
 - **The licence** is LGPL. In a Python image that we distribute it is usually compatible with ours, and has to be checked.
 
-### 10.5 Two questions that Pandokos asks
+### 10.5 Words that Pandokos found by itself
 
-Sections 4.3 and 4.5 leave two judgments to the recognizer. Both are about a word that Pandokos already has in its hands, so the request
-can name places of the text and ask about them:
+**Proposed**; the maintainer asked to have it explained before confirming it. The first version of this section was called "two
+questions that Pandokos asks", and it gave the wrong idea: that Pandokos doubts what the recognizer found and asks it again. It does
+not. What the recognizer finds is accepted as it is (section 10.1).
 
-- **"Is there a name at this place?"** The recognizer answers from the context. It can afford to be less demanding than when it searches on
-  its own, because somebody already suspects a name there.
-- **"Does this word exist on its own in the language?"** It answers from its lists: a first name, a surname, an ordinary word, or none.
+**The doubt is about what Pandokos found by itself.** Pandokos also finds things without the recognizer: the declared values, by
+comparing characters (section 4.2). Comparing characters says that a word *is written like* a declared name. It cannot say that the
+word *is* that name. There are exactly two cases where the difference matters, both decided in section 4, and both are options that are
+off unless a tenant turns them on:
 
-With "Rosa" declared and the text "una rosa rossa": the word is ordinary, and there is no name at that place, so a tenant that asked
-for the finer behaviour leaves it in clear. With "Giovanni" declared and "Giovani" in the text: Pandokos finds that it is one slip away,
-and asks. If there is a name at that place and the word does not exist on its own, it is a slip. "Giovanna" exists on its own, and
-"a marzo" has no name at that place: neither is taken for a slip.
+| Case | What Pandokos found | What it cannot know |
+|---|---|---|
+| A declared word that is also an ordinary word (4.3) | "rosa" in "una rosa rossa", written like the declared "Rosa" | whether here it is the name or the flower |
+| A typing error (4.5) | "Giovani", one slip from the declared "Giovanni" | whether it is a slip, another name, or an ordinary word |
 
-The recognizer keeps nothing: it learns nothing of the scope, it only answers about the text it is given.
+In both, section 4 says that the answer comes from the recognizer. This section says how it arrives.
+
+**It is the same call, not a second one.** When a text is protected, Pandokos first looks for the declared values, then sends the text
+to the recognizer, once, as it does today. If it found words of the two cases above, it adds their positions to that request: "I am
+interested in the word from character 4 to character 8". The recognizer reads the text once and answers once. Beside what it found,
+it says two facts for each position it was given:
+
+- **whether there is a name of a person at that place**, from the context;
+- **whether the word exists on its own in the language**: as a first name, as a surname, as an ordinary word, or not at all.
+
+What Pandokos does with the two facts is written in section 4, and is a simple table:
+
+| Word, with the declared one | A name here? | Exists on its own? | Result |
+|---|---|---|---|
+| "rosa" in "una rosa rossa" (Rosa) | no | yes, ordinary | left in clear |
+| "Rosa" in "ho sentito Rosa ieri" (Rosa) | yes | yes, ordinary | the token of Rosa |
+| "Giovani" in "ha chiamato Giovani" (Giovanni) | yes | no | a slip: the token of Giovanni |
+| "Giovanna" in "ha chiamato Giovanna" (Giovanni) | yes | yes, a first name | another person: a token of her own |
+| "marzo" in "ci vediamo a marzo" (Marco) | no | yes, ordinary | left in clear |
+
+**Why the ordinary findings are not enough.** One could think that the first fact is already in what the recognizer found: if "rosa"
+is not among the people found, it is not a name. That covers half of the need. The second fact cannot be read from the findings: that
+"rosa" is an ordinary word, and that "Giovanna" is a name of its own, is knowledge of the lists, and the recognizer says nothing about
+a word unless somebody points at it. Without it, a rare declared name that the model does not see ("Zorvan") would be treated as
+"rosa" is, and left in clear.
+
+**When nothing is asked.** With the two options off, which is the default, the request carries no positions and the answer is only
+what the recognizer found. Without a recognizer the two options work as section 4 says for the module alone.
+
+The recognizer keeps nothing: it learns nothing of the scope and receives no declared value, only positions in a text it is reading
+anyway.
 
 ### 10.6 Language, country, and what a recognizer declares
 
@@ -630,15 +662,12 @@ To be discussed after this document, in this order.
 
 ## 12. What is left to confirm
 
-Sections 1 to 7 are confirmed. Section 10 is new, and these are its points:
+Sections 1 to 7 and section 10 are confirmed. On 2026-12-28 the maintainer confirmed, for section 10: final answers without scores;
+every component of a name in the contract, with titles, suffixes and initials left in clear; `nameparser` for the structure and the
+lists for the doubt, measured first; Pandokos never deduces who is who; version 2 of the contract.
 
 | # | Section | Question |
 |---|---|---|
-| 1 | 10.1 | The recognizer gives final answers; scores and the judging leave Pandokos |
-| 2 | 10.3 | The contract carries every component of a name; Pandokos writes `NAME` and `SURNAME`, and leaves titles, suffixes and initials in clear |
-| 3 | 10.4 | `nameparser` for the structure of a name and the lists for the doubt, measured before it is chosen |
-| 4 | 10.5 | The two questions that Pandokos asks about a word |
-| 5 | 10.7 | Pandokos never deduces who is who: the decision of v0.7 is confirmed |
-| 6 | 10.8 | The contract becomes version 2, and Pandokos 1.0 speaks only that |
+| 1 | 10.5 | For the words that Pandokos found by itself and cannot judge, the same call to the recognizer carries their positions and brings back two facts for each |
 
 Still to settle: the values stored by v0.7 (section 8), the two lists of section 9, and section 11.
