@@ -9,11 +9,11 @@ date: 2026-12-27
 ## 0. How to read this document
 
 This is a draft, written with the maintainer in a design conversation on 2026-12-27. The maintainer reviewed it three times, and
-sections 1 to 7 are confirmed. Section 10, on what the recognizer answers, is confirmed too, except its part 10.5. Sections 8, 9 and 11 are for later.
+sections 1 to 7 are confirmed. Section 10, on what the recognizer answers, is confirmed too. Section 11, on where the knowledge that leaves Pandokos goes, is new and **proposed**. Sections 8, 9 and 11 are for later.
 
 It answers one question: **what does the `pseudonymization` module do alone**, with no recognizer and with no knowledge of a language or of
 a country? What the recognizer adds, and how a language or a country is configured, comes after and is only listed here
-([sections 10](#10-what-the-recognizer-answers) and [11](#11-not-designed-yet)). When accepted, this document amends the
+([sections 10](#10-what-the-recognizer-answers) to [12](#12-not-designed-yet)). When accepted, this document amends the
 [design of epic 16](pseudonymization-high-level-design.md) and ADRs 0102, 0103 and 0104.
 
 Each part says how firm it is:
@@ -244,7 +244,7 @@ gone.
 
 *Second note.* The country is the first setting of localization, and it is a value, not code. How a call names it (a member of the
 direct API, a header of a model call), and whether a scope can have one of its own, is decided together with the rest of localization
-(section 11). The language of the texts and the country of the documents are two different things, and this one is the country.
+(section 12). The language of the texts and the country of the documents are two different things, and this one is the country.
 
 ### 4.5 Typing errors
 
@@ -460,7 +460,7 @@ upgrade test; requirements, guides, contract and release page say the same thing
 
 ## 10. What the recognizer answers
 
-**Decided** on 2026-12-28, except section 10.5, which is still **proposed**. This is the first of the steps that the earlier versions
+**Decided** on 2026-12-28. This is the first of the steps that the earlier versions
 listed as "not designed yet". It is the contract between the two components, and v1.0.0 freezes it, so it comes first.
 
 ### 10.1 Today, and why it changes
@@ -549,7 +549,7 @@ plainly before it is chosen.
 
 ### 10.5 Words that Pandokos found by itself
 
-**Proposed.** This is the third form of this section. The first two had Pandokos ask the recognizer for two facts about the words it
+**Decided** on 2026-12-28. This is the third form of this section. The first two had Pandokos ask the recognizer for two facts about the words it
 found "doubtful", and then decide with a table of its own. The maintainer objected twice, and rightly: Pandokos has no way to tell which
 word is doubtful, and it should not be the one that decides. The form below is the maintainer's.
 
@@ -625,7 +625,7 @@ is "another name" and it gets its own token: a right spelling is never bent towa
 
 A request can say the **language** of the texts and the **country**, when the caller or the tenant knows them (section 4.4 for the
 country). The recognizer declares, in its description, the languages and the countries it knows and what it does when it is told
-nothing. Which values exist and who sets them is the matter of localization (section 11); the contract only has to have the place for
+nothing. Which values exist and who sets them is the matter of localization (section 12); the contract only has to have the place for
 them from its first version.
 
 The description also lists **the kinds this recognizer finds**: person, address, and each national code with the word to write in its
@@ -675,26 +675,132 @@ people that can be wrong, so it is left out for now. The contract can take it la
 - **The figures are measured again.** Those published for v0.7 are of the model and the rules of Pandokos together; after the move the
   same measure is repeated on the recognizer alone.
 
-## 11. Not designed yet
+## 11. Where the knowledge that leaves Pandokos goes
+
+**Proposed.** Section 7 lists what leaves Pandokos. This section says where it arrives, in what form, and how we make sure that
+nothing is lost on the way.
+
+### 11.1 What has to move
+
+| What | In Pandokos today | Size |
+|---|---|---|
+| The rules that correct the model: titles, particles, streets, the two thresholds | Go, package `rules` | about 780 lines |
+| The lists of Italian first names, surnames, towns and common words | four text files, package `names` | about 1.5 MB |
+| The choice between first name and surname | Go, package `role` | about 100 lines |
+| Italian tax code and VAT number, with their check digits and announcing words | Go, package `pattern` | part of the package |
+| A check on the names of things | Go, in the path of model calls | a few lines; see section 11.6 |
+
+### 11.2 A fortunate fact: the originals are in Python
+
+For epic 16 each of these rules was first written as a prototype in Python, measured, and only then translated into Go for the
+product. The prototypes are still in the repository (`experiments/pseudonymization`): `rules.py`, 160 lines, is the original of the
+780 lines of Go, and the Go package says of itself that it behaves as the prototype does "word for word". A test holds the two
+together: on recorded answers of the model, the findings of the Go rules must be equal to those of the prototype.
+
+The recognizer is written in Python. So this is not a translation into a new language, with the risks of one: it is **a return to the
+originals**, with what the product needs around them (limits, tests, no surprise on strange input). The lists do not have to be built
+again either: the four files of the product go into the recognizer as they are, with their notice of sources and licences, which the
+recognizer's image already carries.
+
+Two parts have no Python original, because they were written directly in Go: the tax code and the VAT number (section 11.4).
+
+### 11.3 The shape inside the recognizer
+
+The recognizer of v0.7 is one thing: a server around a model. The proposal gives it three kinds of parts.
+
+- **The engine**: the server, the model, and the sequence of the four steps of section 10.2. It knows no language.
+- **A module for each language**: the rules that correct the model in that language, its lists, and the settings of the library for
+  names. For Italian it is made of the originals above.
+- **A module for each country**: the national codes of that country.
+
+The engine asks a language module three things, and they are the three things the contract of section 10 needs: *correct what the
+model found in this text*; *say what this word is in the language* (a first name, a surname, an ordinary word, unknown); *divide this
+name into its parts*. It asks a country module one thing: *find the codes of this country in this text*.
+
+**A module is code and data, not a configuration file.** It would be tempting to describe a language with a file of words ("the titles
+are these, the street words are these") read by general rules. The rules themselves differ from one language to another, though, and
+not only their words: in Italian the number follows the street ("via Roma 12"), in English it comes before ("12 Baker Street"). With
+one language written, any general form would be a guess. So for now the Italian module is its own code with its own data, behind the
+three questions above; the day a second language is written, what the two have in common will be visible, and can be taken out then.
+
+How many languages one image holds, and which module answers a text, is the matter of the international default and of localization
+(section 12).
+
+### 11.4 National codes
+
+The tax code and the VAT number exist only in Go. There are two ways to have them in the recognizer.
+
+- **Write them again in Python**, with their tests. They are small, and their behaviour is known.
+- **Use a library.** `python-stdnum` (version 2.2, licence LGPL) checks the official numbers of a great many countries, the Italian
+  tax code and VAT number among them. It is for national codes what `libphonenumber` is for phones: with it, a country module would
+  be mostly a list of which numbers to look for.
+
+The proposal is to evaluate the library, for the same reason as for phones and names: codes of other countries would come without
+writing each by hand. Two behaviours of v0.7 are kept whichever way is chosen, because they protect more: a tax code is taken even
+when its last character, the check, is wrong, so that a mistyped code does not leave in clear; and a VAT number is recognised also
+by the words that announce it ("p.iva"). A library only says whether a number is valid, so finding a number in a text and these two
+rules stay our code.
+
+### 11.5 How we know that nothing was lost
+
+There are two checks, and the first is exact.
+
+- **The same answers, to the letter.** The repository holds recorded answers of the model and, for each text, what the Go rules made of
+  them. Before the Go code is deleted, the recognizer is run on the same recorded answers, and its final findings must be the same,
+  text by text. This is a comparison, not a statistic: one different finding is a defect to explain.
+- **The same figures.** The measures published for v0.7 (95.7% of names and 98.4% of addresses on the invented corpus, and the
+  structured kinds) are repeated against the recognizer alone. If the first check passes, they cannot differ; they are repeated
+  because they are what is published.
+
+The discipline of the measures stays as it is: whoever writes or moves the rules does not open the part of the corpus that is used
+to measure.
+
+One thing is measured for the first time: **the time**. The recognizer has to answer a chat message within 100 ms, and the rules now
+run in Python inside it. They are regular expressions over the text and grow linearly with it, so no surprise is expected, and it is
+measured all the same.
+
+### 11.6 What changes in Pandokos because of the move
+
+Three consequences that are not obvious.
+
+**The identity of a recognizer is no longer the model alone.** Pandokos remembers the answers of the recognizer for texts it has
+already sent, and an operator can pin the recognizer he trusts; both use the digest of the model. From now on the answers depend on the
+rules and the lists as well. So the recognizer declares one digest that covers everything its answers depend on, and Pandokos uses
+that one.
+
+**A check that uses the lists without the recognizer.** In a model call some words cannot be replaced, because they are names of
+things: the name of a tool, the name of a member of a JSON object. If one of them holds a personal name ("mario_rossi_notes"), v0.7
+refuses the call, and it finds the name by looking in the Italian lists directly. With the lists gone from Pandokos, the proposal is
+that these words are sent to the recognizer with the rest of the call, and judged there. Without a recognizer the check is not made,
+which is coherent: without it a policy cannot ask for names at all (section 6).
+
+**The Go packages are deleted, not kept beside.** `rules`, `names` and `role`, and the Italian parts of `pattern`, are removed from
+Pandokos once the two checks of section 11.5 pass. A test of the repository then fails if a list of words or a rule of a language
+comes back (section 9).
+
+## 12. Not designed yet
 
 To be discussed after this document, in this order.
 
 1. **What the recognizer answers.** Designed in section 10.
-2. **Where the knowledge that leaves Pandokos goes.** The rules are written in Go and the recognizer in Python. The figures published
-   for v0.7 were measured on model and rules together, so they are measured again after the move.
+2. **Where the knowledge that leaves Pandokos goes.** Designed in section 11.
 3. **The international default**: which multilingual model, with which quality and at what cost in memory. Measured before choosing.
 4. **Localization on request**: what is configured (the language of the texts, the country of the documents and of the phones) and
    where (installation, tenant, policy, scope or request).
 5. **The plan**: sprints, and the new place of v1.0.0 in the roadmap.
 
-## 12. What is left to confirm
+## 13. What is left to confirm
 
-Sections 1 to 7 and section 10 are confirmed. On 2026-12-28 the maintainer confirmed, for section 10: final answers without scores;
-every component of a name in the contract, with titles, suffixes and initials left in clear; `nameparser` for the structure and the
-lists for the doubt, measured first; Pandokos never deduces who is who; version 2 of the contract.
+Sections 1 to 7 and section 10 are confirmed; section 10.5 was confirmed on 2026-12-28 in its third form. Section 11 is new, and these
+are its points:
 
 | # | Section | Question |
 |---|---|---|
-| 1 | 10.5 | Pandokos marks in the request the name words it found by itself, as known or similar; the recognizer gives a verdict for each, erring towards protection for the first and towards caution for the second |
+| 1 | 11.2 | The move starts from the Python originals of the rules, and the lists go into the recognizer as they are |
+| 2 | 11.3 | An engine, a module for each language, a module for each country; a module is code and data, with no general form of rules until a second language exists |
+| 3 | 11.4 | `python-stdnum` is evaluated for the national codes; the two protective behaviours of v0.7 are kept |
+| 4 | 11.5 | Before the Go code is deleted: the same findings on the recorded answers, then the same figures, and the time measured |
+| 5 | 11.6 | One digest for everything the answers of a recognizer depend on |
+| 6 | 11.6 | The check on the names of things is made by the recognizer, and is not made without it |
 
-Still to settle: the values stored by v0.7 (section 8), the two lists of section 9, and section 11.
+Still to settle: the values stored by v0.7 (section 8), the two lists of section 9, and section 12.
