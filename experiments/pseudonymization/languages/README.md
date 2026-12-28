@@ -14,6 +14,7 @@ is section 12 of `planning/proposals/recognition-boundary-high-level-design.md`.
 | `quantize.py in out` | 8 bits as in `../shrink.py`, without the pruning of the vocabulary |
 | `score.py` | thresholds, variants and tables; `test_score.py` |
 | `cost.py KEY` | time and peak memory of one model in a process of its own |
+| `crossed.py LANG` | the Italian rules on texts of another language |
 | `italian.py` | a model with `../rules.py` and the lists of the product, on the Italian sets |
 
 ## Models
@@ -543,3 +544,25 @@ Shift of the logit, on it-choose only (names found, percent marked by mistake):
 | final | horizon-base | 31 | 33 | 0.9 |
 | final | rizzo-full | 1 | 3 | 0.62 |
 
+## The Italian module on texts of the other languages
+
+`MULTI=folder python3 crossed.py en` (also `fr`, `de`, `es`, `it`), model `horizon-base`, `measure` halves; percent. "Only adds": the
+addresses that the model finds at the moved scores are kept.
+
+| Texts | | names | addresses | marked by mistake |
+|---|---|---|---|---|
+| it | model alone | 91.0 | 91.5 | 1.7 |
+| | Italian module | 94.0 | 99.1 | 2.1 |
+| | only adds | 94.0 | 99.1 | 2.4 |
+| en | model alone | 94.6 | 97.0 | 1.5 |
+| | Italian module | 93.6 | 6.1 | 3.7 |
+| | only adds | 93.6 | 94.5 | 4.2 |
+| fr | model alone | 91.5 | 89.4 | 0.9 |
+| | Italian module | 91.7 | 7.9 | 1.0 |
+| | only adds | 91.7 | 76.7 | 1.2 |
+| de | model alone | 93.7 | 81.2 | 1.6 |
+| | Italian module | 93.1 | 10.3 | 2.5 |
+| | only adds | 93.1 | 80.3 | 2.8 |
+| es | model alone | 94.3 | 80.0 | 1.6 |
+| | Italian module | 94.1 | 29.1 | 2.5 |
+| | only adds | 94.1 | 75.8 | 2.7 |
