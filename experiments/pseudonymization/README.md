@@ -31,6 +31,7 @@ real messages**, not even with the names replaced.
 | `foreign.py`, `foreign.txt` | first names and surnames of the languages of foreign residents, from open data, for that measure |
 | `roles.py` | first name or surname? Position alone (`nameparser`) or position and lists; needs `nameparser` 1.1.3 |
 | `structured.py` | texts with JSON inside: whole text or only the values? |
+| `languages/` | the choice of a multilingual model: a corpus in five languages, ten models measured, and the Italian rules on them |
 | `golden.py` | what `rules.py` returns on the corpus of the product's tests, for the parity of the Go rules |
 | `vault_model.py` | the rules of the vault as an executable model, attacked with random sequences of calls |
 | `vault_golden.py` | the traces of that model, which the Go tests of the vault read; from this folder, `python3 -B vault_golden.py` |

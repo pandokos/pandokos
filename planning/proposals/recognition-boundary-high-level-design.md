@@ -9,7 +9,7 @@ date: 2026-12-27
 ## 0. How to read this document
 
 This is a draft, written with the maintainer in a design conversation that began on 2026-12-27. Sections 1 to 7, 10 and 11 are
-confirmed. Section 12, on the international default, is being measured. Sections 8, 9 and 13 are for later.
+confirmed. Section 12, on the international default, is measured and **proposed**. Sections 8, 9 and 13 are for later.
 
 It answers one question: **what does the `pseudonymization` module do alone**, with no recognizer and with no knowledge of a language or of
 a country? What the recognizer adds, and how a language or a country is configured, comes after and is only listed here
@@ -780,8 +780,10 @@ comes back (section 9).
 
 ## 12. The international default
 
-**Being measured.** This section says what is measured and how the choice is made. It was written before the first measure, so that the
-results cannot bend the criterion; the results are added below when they exist.
+**Measured; the choice is proposed.** Sections 12.1 and 12.2 say what is measured and how the choice is made. They were written before the
+first measure, so that the results could not bend the criterion. The results and the proposal follow.
+
+### 12.1 What is measured
 
 The recognizer of v0.7 knows Italian only. The default of 1.0 has to serve who installs Pandokos without configuring any language. The
 rules and the lists exist for Italian alone, so for a text in German or in Spanish this model works **almost by itself**, and that is
@@ -802,12 +804,94 @@ has two halves with no name, street or sentence in common: one to choose the thr
 - *Marked by mistake*: harmless words taken for a name or an address, on every hundred harmless words.
 - *Memory* of the running recognizer and *time* for a chat message, with the model reduced to 8 bits as in the product.
 
-**How the choice is made.** A model can always find more by being less careful, so models are compared at the same cost: for each one the
+### 12.2 How the choice is made
+
+A model can always find more by being less careful, so models are compared at the same cost: for each one the
 threshold is set, on the first half, where it marks by mistake at most one harmless word in a hundred over the five languages together.
 At that threshold, on the second half, the best is the one that finds more names **on average over the five languages**, with the worst
 language shown beside the average. Addresses decide between models that are close on names (less than two points). A model above 600 MB
 is preferred to a smaller one only if it finds at least five points more names. The limit of 100 ms for a chat message holds for all.
 For Italian the solution of v0.7 is measured on the same texts, model alone and model with rules and lists.
+
+### 12.3 The results
+
+Eight recent multilingual models were measured, all with a licence declared MIT or Apache 2.0, and beside them the model of
+v0.7 in its whole form: that model was built on a multilingual base, which v0.7 cut down to the Italian vocabulary. The four best on
+names, at the threshold fixed by the criterion, **with no rules and no lists**:
+
+| Model | Names, average | Names, worst language | Addresses, average | Addresses, worst language | Marked by mistake | Memory |
+|---|---|---|---|---|---|---|
+| `rizzo-pii-0.3B`, whole vocabulary | 93.5% | 90.8% (Italian) | 74.0% | 45.2% (English) | 1.5% | 736 MB |
+| **`Horizon-Labs/pii-redactor-base`** | **93.0%** | **91.0%** (Italian) | **87.8%** | **80.0%** (Spanish) | 1.5% | 736 MB |
+| `Mozilla/smart-pii-redactor-v1` | 84.4% | 82.7% (Spanish) | 48.7% | 39.1% (French) | 1.3% | 110 MB |
+| `Horizon-Labs/pii-redactor-small` | 82.8% | 81.7% (Spanish) | 22.4% | 14.8% (Spanish) | 1.2% | 548 MB |
+
+The addresses of `pii-redactor-small` are low because the criterion made it leave out the towns; with them it finds 73% of the addresses
+and 81% of the names. The other models find between 52% and 77% of the names. The threshold was set at one harmless word in a hundred on the first half; on the
+second half the models mark a little more, up to 1.5.
+
+The first two are level on names (half a point, well inside the uncertainty), and the criterion then looks at addresses, where
+`pii-redactor-base` is far ahead. It is above 600 MB, and the best model below that limit finds 8.6 points fewer names, more than the
+five that the criterion asks for. **By the criterion written beforehand, the choice is `Horizon-Labs/pii-redactor-base`.**
+
+What this model does less well, on the five languages together: texts in lower case (85.6% of names, against 98.3% as written), names
+that are also ordinary words (86.8%), surnames alone (88.4%). It also takes for an address nearly every town named alone ("it is snowing
+in Leeds"), as the model of v0.7 does; those messages are counted apart, and are not in the share of mistakes above.
+
+Time could not be judged on the machine of the experiment, which is shared and varies by half from one run to the next. The new model has the
+same architecture and size as the model of v0.7, and took the same time beside it (164 ms against 172 ms for the slowest twentieth of the
+messages). The limit of 100 ms has to be verified with the product's own test before the model is adopted.
+
+### 12.4 One model for all, Italian included
+
+The next question was whether Italian still needs a model of its own, or whether the international model with the Italian rules and
+lists is enough. It was measured on three invented Italian sets: the new one and two of epic 16.
+
+| Set | Names: v0.7 | Names: new model | Addresses: v0.7 | Addresses: new model |
+|---|---|---|---|---|
+| New corpus, 500 names | 95.2% | 94.0% | 97.9% | 99.1% |
+| Holdout of epic 16, 1,282 names | 95.8% | 93.3% | 98.7% | 93.6% |
+| Final set of epic 16, 1,090 names | 94.7% | 94.0% | 96.8% | 94.7% |
+
+Both columns are the model with rules and lists. The new one loses between 0.7 and 2.5 points on names; only on the holdout is the
+difference larger than chance explains. These rules were written by looking at the mistakes of the old model and were not adapted to the
+new one, so part of the loss may be recovered; how much is not known. The measure also showed a defect of v0.7. An address counts as found when it is covered, whatever the kind; but with the Italian rules
+only 52% of the addresses of the new corpus are covered entirely **as addresses**. The rules call a town found by the model alone a name,
+so "via Roma 12, 20100 Milano" can become an address followed by a name. Nothing leaves in clear, but the token says the wrong thing.
+Section 10 asks the recognizer for final kinds, so this has to be corrected in the move.
+
+Without rules and lists the new model finds 91.0% of the Italian
+names of the new corpus: **the Italian module is still worth three points.**
+
+### 12.5 The licence of the model of v0.7
+
+A fact that came out of the research, and weighs on the choice. `rizzo-pii-0.3B` is published under the MIT licence, and its author says
+it was trained also on `open-pii-masking-500k`. The card of that data set asks who distributes a model trained on it to put "Llama" at the
+beginning of the model's name and to show "Built with Llama". Whether this binds who redistributes a model made by somebody else is a
+legal question that this document does not answer. The notice inside the recognizer's image mentions the data, but says that their
+terms concern first of all who redistributes the data, which is incomplete.
+
+`pii-redactor-base` is published under Apache 2.0, and its card names three training sets: two under CC BY 4.0, which ask to be named in
+our notice, and one under Apache 2.0. It is young (September 2026) and little used. We keep a copy of the exact version, as for the
+model of v0.7, so its disappearance would not stop us.
+
+### 12.6 The proposal
+
+1. **The default model is `Horizon-Labs/pii-redactor-base`**, with its whole vocabulary: cutting it, as v0.7 did, would save memory and
+   damage the languages left out.
+2. **There is one image of the recognizer, with this one model.** Italian becomes what any other language will be: a module of rules and
+   lists on top of the common model, not a model of its own. The model of v0.7 is retired, and with it the question of its licence.
+3. **The Italian rules are adapted to the new model before v1.0.0**, on the half of the corpus made for writing rules, and
+   the kind of towns is corrected. The aim is to come within one point of v0.7 on names and addresses. If it is not reached, the figures come back to the maintainer.
+4. **The memory limit of the recognizer goes from 600 MB to 1,000 MB** (736 MB used at the peak, and some margin). Who uses Italian today
+   goes from about 350 MB to about 740 MB.
+5. **What is declared for each language** are the figures measured with the final version, with the invented corpus and its limits
+   stated beside them.
+
+The small model of Mozilla deserves a note: 110 MB, five times faster, 84% of names but less than half of the addresses. It is not a
+default, and could one day be the choice of who has little memory. It is not proposed for 1.0.
+
+The corpus, the code and all the tables are in `experiments/pseudonymization/languages`.
 
 ## 13. Not designed yet
 
@@ -819,5 +903,5 @@ To be discussed after this document, in this order.
 
 ## 14. What is left to confirm
 
-Sections 1 to 7, 10 and 11 are confirmed. Still to settle: the international default (section 12, being measured), the values stored
+Sections 1 to 7, 10 and 11 are confirmed. Still to settle: the international default (section 12.6, five points), the values stored
 by v0.7 (section 8), the two lists of section 9, and section 13.
