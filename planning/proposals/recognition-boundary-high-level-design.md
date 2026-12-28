@@ -91,8 +91,8 @@ are four points, each described in its section, and no others:
 
 1. it finds more values: names and addresses that nobody declared, and the formats of one country (section 4.1);
 2. it says whether a word of a name **that it found** is a first name or a surname (section 5);
-3. it confirms, from the context, that a declared word which is also an ordinary word is a name where it stands (section 4.3);
-4. it confirms a typing error (section 4.5).
+3. it decides whether a known word which is also an ordinary word is a name where it stands (sections 4.3 and 10.5);
+4. it decides whether a word is a typing error of a known name (sections 4.5 and 10.5).
 
 Tokens, the vault and restoring never ask the recognizer anything.
 
@@ -287,7 +287,8 @@ are intertwined is the second row: an error is confirmed or denied by what the c
 - **Without a recognizer** the function can still be turned on, and it is then the only protection of a misspelled declared name. The
   risk is stated in the guide in plain words: with no knowledge of the language, a real word or the name of another person that is one
   letter away from a declared name is taken for it.
-- **With a recognizer** Pandokos asks it for the two confirmations of the table, and the risk goes down.
+- **With a recognizer** Pandokos points at the word and the recognizer decides, with the two judgments of the table (section 10.5),
+  and the risk goes down.
 - It stays off by default in both cases, because a mistake alters a text.
 
 **To be measured before the sprint is designed**, on invented texts: how often the module alone mistakes a word, without the two Italian
@@ -548,51 +549,57 @@ plainly before it is chosen.
 
 ### 10.5 Words that Pandokos found by itself
 
-**Proposed**; the maintainer asked to have it explained before confirming it. The first version of this section was called "two
-questions that Pandokos asks", and it gave the wrong idea: that Pandokos doubts what the recognizer found and asks it again. It does
-not. What the recognizer finds is accepted as it is (section 10.1).
+**Proposed.** This is the third form of this section. The first two had Pandokos ask the recognizer for two facts about the words it
+found "doubtful", and then decide with a table of its own. The maintainer objected twice, and rightly: Pandokos has no way to tell which
+word is doubtful, and it should not be the one that decides. The form below is the maintainer's.
 
-**The doubt is about what Pandokos found by itself.** Pandokos also finds things without the recognizer: the declared values, by
-comparing characters (section 4.2). Comparing characters says that a word *is written like* a declared name. It cannot say that the
-word *is* that name. There are exactly two cases where the difference matters, both decided in section 4, and both are options that are
-off unless a tenant turns them on:
+**What it is about.** Pandokos also finds things without the recognizer: the values a scope already knows, by comparing characters
+(section 4.2). A value is known either because the application declared it, or because an earlier text had it and it has a token in the
+vault. Comparing characters says that a word *is written like* a known name. It cannot say that the word *is* that name: "rosa" in "una
+rosa rossa" is written like the known "Rosa"; "Giovani" is one slip from the known "Giovanni".
 
-| Case | What Pandokos found | What it cannot know |
-|---|---|---|
-| A declared word that is also an ordinary word (4.3) | "rosa" in "una rosa rossa", written like the declared "Rosa" | whether here it is the name or the flower |
-| A typing error (4.5) | "Giovani", one slip from the declared "Giovanni" | whether it is a slip, another name, or an ordinary word |
+**Pandokos points, the recognizer decides.** In the request that carries a text, Pandokos adds the positions of the name words it found
+by itself, each with one of two marks:
 
-In both, section 4 says that the answer comes from the recognizer. This section says how it arrives.
+- **known**: the word is written like a name the scope knows;
+- **similar**: the word is one slip from a name the scope knows (section 4.5).
 
-**It is the same call, not a second one.** When a text is protected, Pandokos first looks for the declared values, then sends the text
-to the recognizer, once, as it does today. If it found words of the two cases above, it adds their positions to that request: "I am
-interested in the word from character 4 to character 8". The recognizer reads the text once and answers once. Beside what it found,
-it says two facts for each position it was given:
+Pandokos marks every such word, without choosing among them. It sends positions and marks, never the values of the scope. The
+recognizer reads the text once, as it does anyway, and answers for each position with a verdict: **it is a name here, or it is not**.
+Pandokos applies the verdict as it applies everything else the recognizer says.
 
-- **whether there is a name of a person at that place**, from the context;
-- **whether the word exists on its own in the language**: as a first name, as a surname, as an ordinary word, or not at all.
+How the recognizer reaches a verdict is its own business: the context, read by the model, and its lists, which say that "rosa" is an
+ordinary word and that "Giovanna" is a name in its own right. The table that the earlier form put in Pandokos is now inside the
+recognizer, where the knowledge of the language is.
 
-What Pandokos does with the two facts is written in section 4, and is a simple table:
-
-| Word, with the declared one | A name here? | Exists on its own? | Result |
+| Word, with the name the scope knows | Mark | Verdict | Result |
 |---|---|---|---|
-| "rosa" in "una rosa rossa" (Rosa) | no | yes, ordinary | left in clear |
-| "Rosa" in "ho sentito Rosa ieri" (Rosa) | yes | yes, ordinary | the token of Rosa |
-| "Giovani" in "ha chiamato Giovani" (Giovanni) | yes | no | a slip: the token of Giovanni |
-| "Giovanna" in "ha chiamato Giovanna" (Giovanni) | yes | yes, a first name | another person: a token of her own |
-| "marzo" in "ci vediamo a marzo" (Marco) | no | yes, ordinary | left in clear |
+| "rosa" in "una rosa rossa" (Rosa) | known | not a name here | left in clear |
+| "Rosa" in "ho sentito Rosa ieri" (Rosa) | known | a name | the token of Rosa |
+| "Zorvan" in "chiedi a zorvan" (Zorvan) | known | a name | the token of Zorvan |
+| "Giovani" in "ha chiamato Giovani" (Giovanni) | similar | a name, misspelled | the token of Giovanni |
+| "Giovanna" in "ha chiamato Giovanna" (Giovanni) | similar | another name | a token of her own |
+| "marzo" in "ci vediamo a marzo" (Marco) | similar | not a name here | left in clear |
 
-**Why the ordinary findings are not enough.** One could think that the first fact is already in what the recognizer found: if "rosa"
-is not among the people found, it is not a name. That covers half of the need. The second fact cannot be read from the findings: that
-"rosa" is an ordinary word, and that "Giovanna" is a name of its own, is knowledge of the lists, and the recognizer says nothing about
-a word unless somebody points at it. Without it, a rare declared name that the model does not see ("Zorvan") would be treated as
-"rosa" is, and left in clear.
+**The contract fixes on which side the recognizer errs**, because the two marks have opposite risks, and a recognizer that got this
+wrong would leave names in clear:
 
-**When nothing is asked.** With the two options off, which is the default, the request carries no positions and the answer is only
-what the recognizer found. Without a recognizer the two options work as section 4 says for the module alone.
+- for a **known** word the risk is to leave a person in clear. So the verdict is "a name" unless there is positive evidence against
+  it: the word is an ordinary word of the language *and* the context shows no person. A word the recognizer knows nothing about is a
+  name. That is the row of "Zorvan": a rare name, in lower case, which the model alone might not see;
+- for a **similar** word the risk is to write one person in the place of another. So the verdict is "a name, misspelled" only with
+  positive evidence for it: the context shows a person *and* the word does not exist on its own.
 
-The recognizer keeps nothing: it learns nothing of the scope and receives no declared value, only positions in a text it is reading
-anyway.
+The tests of the contract hold both rules, so that another engine cannot pass them with the opposite habit.
+
+**Only names, and only when asked.** Phones, e-mail addresses and codes are never pointed at: they are found by certain rules, and a
+model has nothing to add. And the positions are sent only for the two options of section 4, which are off unless a tenant turns them on:
+with the finer behaviour for ordinary words off, a known word is replaced without asking anybody (section 4.3); with similar words off,
+no slip is looked for.
+
+**Which names a slip can be measured against.** Every name the scope knows, declared or seen before. No information has to be stored
+for this. If the misspelling comes first ("Giovani" is stored, then "Giovanni" arrives), the new word exists on its own, so the verdict
+is "another name" and it gets its own token: a right spelling is never bent towards a wrong one.
 
 ### 10.6 Language, country, and what a recognizer declares
 
@@ -668,6 +675,6 @@ lists for the doubt, measured first; Pandokos never deduces who is who; version 
 
 | # | Section | Question |
 |---|---|---|
-| 1 | 10.5 | For the words that Pandokos found by itself and cannot judge, the same call to the recognizer carries their positions and brings back two facts for each |
+| 1 | 10.5 | Pandokos marks in the request the name words it found by itself, as known or similar; the recognizer gives a verdict for each, erring towards protection for the first and towards caution for the second |
 
 Still to settle: the values stored by v0.7 (section 8), the two lists of section 9, and section 11.
