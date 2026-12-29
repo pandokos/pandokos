@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pandokos-modules"
+version = "0.0.1"
+description = "Local modules for the Presidio analyzer: word lists and patterns of one language or country"
+requires-python = ">=3.12"
+dependencies = ["presidio-analyzer==2.2.366"]
+
+[tool.setuptools]
+packages = ["pandokos_modules"]
+
+[tool.setuptools.package-data]
+pandokos_modules = ["*/*.txt", "*/*.yaml", "*/NOTICE.md"]

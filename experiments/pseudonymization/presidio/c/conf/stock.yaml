@@ -1,0 +1,49 @@
+# The stock service and the stock recognizer of the model, as in trial A. The entries of the modules are appended to this file.
+supported_languages: [it, en]
+default_score_threshold: 0
+nlp_configuration:
+  nlp_engine_name: no_op
+  models:
+    - {lang_code: it, model_name: no_op}
+    - {lang_code: en, model_name: no_op}
+recognizer_registry:
+  global_regex_flags: 26
+  recognizers:
+    - name: HuggingFaceNerRecognizer
+      type: predefined
+      supported_languages: [it, en]
+      model_name: pii-redactor-base
+      device: cpu
+      aggregation_strategy: simple
+      threshold: 0.3   # the default of the recognizer
+      text_chunker: {chunker_type: tokenizer, overlap_tokens: 64}
+      label_mapping:
+        ACCOUNT_ID: ACCOUNT_ID
+        AGE: AGE
+        BANK_ACCOUNT: IBAN_CODE
+        COORDINATE: COORDINATE
+        CREDIT_CARD: CREDIT_CARD
+        CREDIT_CARD_CVV: CREDIT_CARD_CVV
+        DATE: DATE_TIME
+        DATE_OF_BIRTH: DATE_TIME
+        DEVICE_ID: DEVICE_ID
+        DRIVER_LICENSE: DRIVER_LICENSE
+        EMAIL: EMAIL_ADDRESS
+        IP_ADDRESS: IP_ADDRESS
+        LICENSE_NUMBER: LICENSE_NUMBER
+        LOCATION: ADDRESS
+        MAC_ADDRESS: MAC_ADDRESS
+        MEDICAL_ID: MEDICAL_ID
+        NATIONAL_ID: NATIONAL_ID
+        ORGANIZATION: ORGANIZATION
+        PASSPORT: PASSPORT
+        PASSWORD: PASSWORD
+        PERSON: PERSON
+        PHONE: PHONE_NUMBER
+        POSTCODE: ADDRESS
+        SECRET: SECRET
+        STREET_ADDRESS: ADDRESS
+        TAX_ID: TAX_ID
+        URL: URL
+        USERNAME: USERNAME
+        VEHICLE_ID: VEHICLE_ID

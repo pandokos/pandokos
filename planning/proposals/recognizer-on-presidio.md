@@ -1,6 +1,6 @@
 # Il recognizer su Presidio
 
-**Stato: in corso. Passo 1 confermato, passo 2 proposto.** 2026-12-29.
+**Stato: in corso. Passo 1 confermato, passo 2 provato, con una proposta di chiusura da confermare.** 2026-12-29.
 
 *Documento di lavoro, scritto in italiano finché il disegno non è deciso. Alla fine viene tradotto in inglese, come il resto del repository.*
 
@@ -28,7 +28,7 @@ Cosa è stato provato ([script](../../experiments/pseudonymization/presidio/READ
 - il nostro modello gira dentro Presidio come un riconoscitore tra gli altri, senza caricare alcun modello spaCy, né torch, né transformers;
 - le sole regole di Presidio trovano i telefoni in ogni scrittura, il codice fiscale e la partita IVA italiani, e-mail, IBAN e carta, in
   0,4 ms per testo e 131 MB;
-- Presidio ha 86 riconoscitori di codici nazionali per 18 paesi, ciascuno marcato con il suo paese.
+- Presidio ha 83 riconoscitori di codici nazionali per 18 paesi, ciascuno marcato con il suo paese.
 
 Cosa **non** è stato provato: la qualità delle sue regole sui nostri corpora, l'immagine del prodotto, e i 100 ms con tutto insieme.
 
@@ -205,7 +205,7 @@ La seconda strada indicata dal maintainer, `TransformersNlpEngine`, funziona ma 
 | La tabella dei raggruppamenti | un pezzo di quel file | è la scelta del passo 3 |
 | L'immagine | un Dockerfile | con dentro Presidio, il modello e la configurazione |
 
-Codice Python nostro nel recognizer: **nessuno, nella proposta di partenza.**
+Codice Python nostro nel recognizer: **nessuno, nella proposta di partenza.** *Le prove hanno smentito questo punto: vedi "L'esito delle prove".*
 
 ### Tre domande aperte, da decidere con una misura
 
@@ -232,7 +232,7 @@ I punti di estensione di Presidio a cui un modulo si può agganciare sono quattr
 | Il rinforzo dal contesto | vedere **tutti** i tratti trovati, con il loro punteggio, e alzarlo dove il contesto lo giustifica; la soglia si applica dopo | "dott." prima di un nome su cui il modello è incerto |
 | Un riconoscitore derivato da quello del modello | cambiare, per una lingua, come si leggono i risultati del modello | unire "De" e "Luca" in un cognome |
 
-Il terzo è il più promettente: è lo schema previsto da Presidio (i riconoscitori propongono con un punteggio, il contesto rinforza, la
+*Le prove F e C hanno smentito la frase che segue: il rinforzo dal contesto non porta nulla.* Il terzo è il più promettente: è lo schema previsto da Presidio (i riconoscitori propongono con un punteggio, il contesto rinforza, la
 soglia decide), e per costruzione **non toglie**: può solo alzare un punteggio.
 
 **2. Con quale motore gira il modello?** *Va misurato, e si decide con i numeri.* Le misure della bozza sono fatte con ONNX e un modello
@@ -304,9 +304,73 @@ agganciano i moduli locali.
 **Ordine.** B e D partono insieme: non usano il modello, o lo usano poco. A gira da sola, perché misura i tempi e la macchina è condivisa.
 E e F vengono dopo A. C viene per ultima, perché parte dalla configurazione di A e dal risultato di F. Le parti di un nome e le parole note non si provano qui: sono il passo 5.
 
+### L'esito delle prove
+
+Le sei prove sono state eseguite. I dettagli e i comandi sono nelle cartelle `experiments/pseudonymization/presidio/a` … `f`.
+
+| Prova | Esito in una riga |
+|---|---|
+| **A** | Il riconoscitore standard di Presidio legge il modello peggio di noi: nomi da 93,0% a 86,7%, indirizzi da 87,8% a 76,9% (media di cinque lingue). In più richiede `torch`, e la memoria va da 1.190 a 1.570 MB secondo il motore. |
+| **B** | Sui nostri testi le regole di Presidio sono peggiori di quelle della v0.7 per cinque kind su sei (carta 61,6% contro 99,5%; IBAN 88,7% contro 100%; codice fiscale e partita IVA 83% contro 100%; telefono 95,8% contro 100%, con più date prese per telefoni). I testi favoriscono la v0.7, le cui regole sono state corrette su estrazioni precedenti degli stessi. |
+| **C** | Un modulo locale è una cartella di dati. Rende una sola famiglia di regole in modo netto (la forma dell'indirizzo: da 91,5% a 99,4%) e una in modo stretto (le liste di nomi: da 91,0% a 93,2%). Un modulo che può solo aggiungere non toglie mai nulla, in nessuna lingua. |
+| **D** | Il servizio di Presidio si può usare senza modificarlo, ma non basta la configurazione: servono un'immagine nostra e circa 40 righe di Python. |
+| **E** | Presidio con i modelli grandi di spaCy trova il 72,8% dei nomi e il 7,5% degli indirizzi interi. La causa delle prestazioni scarse era il modello. |
+| **F** | Un modello spaCy piccolo fa funzionare le parole di contesto, ma non cambia nessuno dei valori trovati dal modello, e sulle regole guadagna pochi punti introducendo errori nuovi. |
+
+**Perché Presidio legge il modello peggio.** Per ogni parola il modello dà una probabilità a ciascuna delle sue etichette e a "niente".
+Noi sommiamo le probabilità delle etichette dello stesso kind; Presidio, come il codice degli autori, tiene solo l'etichetta più
+probabile. Su 335 valori persi, 327 hanno una parola in cui "niente" vince di poco. Nessuna soglia e nessuna strategia di
+aggregazione configurabile li recupera.
+
+**Perché il contesto non serve.** Il riconoscitore del modello non ha parole di contesto, quindi non partecipa. Sulle regole il
+confronto è per pezzi di parola ("cancellato" contiene "cell"), guarda solo le cinque parole prima del valore, non riconosce
+espressioni di due parole, e le liste sono quasi tutte in inglese. Richiede inoltre un modello spaCy per lingua, che esiste per 22
+lingue.
+
+**Come un modulo non toglie mai.** In Presidio un riconoscitore non vede ciò che hanno trovato gli altri: può solo aggiungere. Il
+crollo misurato nella bozza (indirizzi inglesi da 97% a 6,1%) veniva da due regole italiane che **rileggevano** ciò che aveva trovato
+il modello. Un modulo fatto solo di riconoscitori propri non può farlo, per costruzione.
+
+### Proposta di chiusura del passo 2
+
+*Da confermare.*
+
+Il principio resta: **il recognizer è Presidio, configurato; il codice nostro è l'eccezione, e ogni eccezione è giustificata da una
+misura.** Le misure giustificano queste eccezioni, tutte in un solo pacchetto Python nostro, installato nell'immagine e dichiarato
+nella configurazione di Presidio:
+
+| Eccezione | Quanto | La misura che la giustifica |
+|---|---|---|
+| Il riconoscitore del modello: una classe registrata in Presidio, che legge il modello sommando le probabilità e gira su ONNX senza `torch` | circa 30 righe | prova A: 6 punti sui nomi, 11 sugli indirizzi, e circa 400 MB |
+| Il riconoscitore a lista: una classe generica, i dati stanno nel modulo | circa 40 righe | prova C: la lista come configurazione costa 63 ms e 262 MB; la classe 0,2 ms e 18 MB |
+| L'avvio del servizio: versione, limite sulla dimensione della richiesta, errore esplicito se il modello non risponde | circa 40 righe | prova D: il servizio standard risponde "nessun dato trovato" quando il modello fallisce |
+
+In tutto circa 110 righe di Python. Il resto è di Presidio: il servizio, il registro dei riconoscitori, la configurazione, la scelta
+per lingua, la libreria dei telefoni, i riconoscitori nazionali con le loro verifiche.
+
+**Che cosa non si costruisce:** spaCy, il rinforzo dal contesto, un server nostro, un pacchetto per ogni modulo, un registro di
+plugin.
+
+**Un modulo locale** è una cartella di dati dentro quel pacchetto: un pezzo di configurazione (pattern) e le sue liste. Una seconda
+lingua non richiede Python. Un modulo contiene solo riconoscitori propri: non rilegge e non corregge ciò che trova il modello.
+
+**Che cosa il passo 2 lascia aperto, e a quale passo:**
+
+- **Le regole per i dati dalla forma fissa** (passo 3). La prova B dice che quelle di Presidio, così come sono, non valgono quelle
+  della v0.7 sui nostri testi. Il confine del passo 1 non cambia: queste regole stanno nel recognizer. Ma un kind entra nell'elenco
+  dei "misurati" solo se supera la misura, e dove la regola di Presidio non basta va sostituita con una nostra nello stesso punto di
+  aggancio. Va misurata anche l'unione di regole e modello, che da solo segna già telefoni e codici fiscali.
+- **Come lingua e paese scelgono i riconoscitori** (passo 4). La prova C propone di far viaggiare la coppia nel campo `language` di
+  Presidio (per esempio `en-IT`). Funziona, ma ogni riconoscitore deve elencare tutte le coppie che serve, e una coppia non elencata
+  dà errore: va valutato contro alternative.
+- **Le sovrapposizioni fra tratti** (passi 5 e 6). Presidio restituisce tratti sovrapposti di tipo diverso; li risolve Pandokos. La
+  prova C indica tre correzioni alla regola che Pandokos ha già.
+- **I tempi.** Sulla macchina delle prove il modello da solo ha dato 127 ms mediani, contro gli 87 di una misura precedente: la
+  macchina non è stabile, e il limite va verificato sul server di riferimento.
+
 ### Che cosa cade della bozza
 
 - I "moduli" come erano pensati nella bozza. Quelli di paese sono i riconoscitori nazionali di Presidio; quelli di lingua diventano
   pacchetti agganciati ai punti di estensione di Presidio (domanda 1).
-- Il riconoscitore del modello scritto da noi, e la "sintesi".
+- La "sintesi" fuori da Presidio. Il riconoscitore del modello scritto da noi invece resta, come classe registrata in Presidio (vedi la proposta di chiusura).
 - Il contratto versione 2 con risposte definitive: si ridiscute al passo 6, partendo dal servizio di Presidio.
