@@ -209,9 +209,13 @@ Codice Python nostro nel recognizer: **nessuno, nella proposta di partenza.**
 
 ### Tre domande aperte, da decidere con una misura
 
-Sono i tre punti in cui avevo scelto il codice nostro senza dimostrare che servisse.
+Il maintainer ha approvato l'impostazione del passo e ha risposto così alle tre domande.
 
-**1. Le regole italiane servono ancora?** Sono l'unico pezzo che per natura sarebbe codice nostro. Sul nuovo modello, in italiano:
+**1. Le regole locali scritte da noi servono ancora?** *Va misurato e deciso caso per caso. In ogni caso va disegnato da subito come un
+modulo locale si aggancia a Presidio:* il maintainer non è convinto che i moduli non servano più, e li vuole come pacchetti di
+localizzazione rilasciati e mantenuti dall'organizzazione Pandokos, agganciati ai punti di estensione di Presidio.
+
+Sul nuovo modello, in italiano:
 
 | | Nomi | Indirizzi |
 |---|---|---|
@@ -219,32 +223,74 @@ Sono i tre punti in cui avevo scelto il codice nostro senza dimostrare che servi
 | Modello con regole e liste italiane | 94,0% | 99,1% |
 | v0.7 | 95,2% | 97,9% |
 
-La proposta è **partire senza**. Tre punti sui nomi e sette sugli indirizzi, in una lingua sola, costano un pezzo di codice nostro da
-mantenere per sempre, che è anche quello da cui è venuto il difetto più grave trovato finora (gli indirizzi inglesi dal 97% al 6%). Il
-maintainer aveva detto che sopra il 90% si è comunque contenti. Se poi l'italiano va migliorato, si comincia dagli strumenti di Presidio
-(soglie per tipo, riconoscitori a pattern con parole di contesto), e si scrive codice solo se non bastano.
-Questo cambia una decisione presa nella bozza: "l'italiano entro un punto dalla v0.7".
+I punti di estensione di Presidio a cui un modulo si può agganciare sono quattro. Quale serve per quale regola lo dice la prova C.
 
-**2. Con quale motore gira il modello?** Le misure della bozza sono fatte con ONNX e un modello ridotto a 8 bit da noi: 307 MB, 736 MB
-di memoria, 164 ms. La strada più diretta di Presidio usa `transformers` e `torch` con il modello intero, che pesa 1,2 GB: più memoria e più
-tempo, da misurare. Gli autori pubblicano anche una loro versione ONNX a 8 bit, da 641 MB. L'ordine di preferenza è: ciò che funziona senza
-toccare nulla; poi la versione ONNX degli autori; la nostra riduzione solo se le prime due non stanno nei 100 ms e nei 1.000 MB.
+| Punto di estensione | Che cosa permette | Esempio |
+|---|---|---|
+| Un riconoscitore a pattern, per lingua o per paese | trovare un dato dalla sua forma, con verifica e parole di contesto | un codice nazionale che Presidio non ha |
+| Un riconoscitore a lista | segnare le parole di un elenco | i comuni di un paese |
+| Il rinforzo dal contesto | vedere **tutti** i tratti trovati, con il loro punteggio, e alzarlo dove il contesto lo giustifica; la soglia si applica dopo | "dott." prima di un nome su cui il modello è incerto |
+| Un riconoscitore derivato da quello del modello | cambiare, per una lingua, come si leggono i risultati del modello | unire "De" e "Luca" in un cognome |
 
-**3. Serve un server nostro?** Presidio ha il suo servizio HTTP (`/analyze`, `/supportedentities`, `/health`) e la sua immagine. Se Pandokos
-parlasse direttamente quel linguaggio, il recognizer sarebbe un Presidio qualunque: anche uno che un'organizzazione ha già. Due limiti da
-verificare: riceve un testo per chiamata, mentre una richiesta a un modello ne contiene molti; e non conosce le parti di un nome. È
-materia del passo 6, ma la direzione si decide qui: **prima il servizio di Presidio, un contratto nostro solo se si dimostra che non basta.**
+Il terzo è il più promettente: è lo schema previsto da Presidio (i riconoscitori propongono con un punteggio, il contesto rinforza, la
+soglia decide), e per costruzione **non toglie**: può solo alzare un punteggio.
+
+**2. Con quale motore gira il modello?** *Va misurato, e si decide con i numeri.* Le misure della bozza sono fatte con ONNX e un modello
+ridotto a 8 bit da noi (307 MB). La strada diretta di Presidio usa `transformers` e `torch` con il modello intero (1,2 GB). Gli autori
+pubblicano una loro versione ONNX a 8 bit (641 MB).
+
+**3. Serve un server nostro?** *Un servizio Presidio pulito è meglio. Si passa a un servizio nostro che avvolge Presidio solo se si
+dimostra che è necessario.*
+
+### Le prove
+
+Quattro prove. Ognuna risponde a una domanda, e il criterio per leggere il risultato è scritto prima di misurare. Nessuna tocca il codice
+del prodotto: lavorano in `experiments/pseudonymization/presidio/`, su testi inventati.
+
+| | Domanda | Chi la esegue |
+|---|---|---|
+| **A** | Presidio configurato, con il nostro modello e nessun codice nostro, dà i numeri della bozza? Con quale motore sta nei limiti? | Sonnet |
+| **B** | Le regole di Presidio valgono quelle della v0.7? | Sonnet |
+| **C** | Come si aggancia un modulo locale, e quanto rende? | Opus |
+| **D** | Il servizio di Presidio così com'è basta a Pandokos? | Sonnet |
+
+**Prova A. Il modello dentro Presidio.**
+Si configura Presidio con il motore "vuoto", `HuggingFaceNerRecognizer` e la tabella delle etichette, senza una riga di Python nostro. Si
+misura sulle cinque lingue (nomi e indirizzi trovati, parole innocue segnate) e si confronta con la bozza: 93,0% e 87,8% in media. Poi
+tempo e memoria con tre motori: `torch` e modello intero; ONNX a 8 bit degli autori; ONNX a 8 bit nostro.
+*Criterio.* La qualità è confermata se è entro un punto dalla bozza; se no, si cerca la causa prima di andare avanti. Si sceglie il primo
+motore, in quell'ordine, che sta nei 100 ms al 95° percentile e nei 1.000 MB senza perdere più di mezzo punto.
+
+**Prova B. Le regole di Presidio.**
+Su e-mail, IBAN, carta, telefono, codice fiscale e partita IVA si confrontano i riconoscitori di Presidio con il codice Go della v0.7,
+sugli stessi testi: quanti ne trovano, e quante parole o numeri innocui segnano. Poi le parole innocue segnate nelle cinque lingue, con i
+riconoscitori nazionali accesi tutti insieme e accesi per paese. Si controllano i due comportamenti protettivi che la v0.7 ha sul codice
+fiscale.
+*Criterio.* Un riconoscitore di Presidio si adotta com'è se trova non meno della v0.7 meno un punto e non segna più innocui. Dove non è
+così, la prova dice quale e perché: è un candidato a una correzione nostra, da proporre anche a Presidio.
+
+**Prova C. I moduli locali.**
+È la prova di disegno, per questo va a Opus. Si prendono le regole italiane e, famiglia per famiglia (titoli, particelle, parole delle
+strade, liste, soglie), si cerca il punto di estensione di Presidio più semplice che le realizza. Si costruisce un modulo italiano di
+prova e si misura. Chi scrive il modulo lavora solo sulla metà dei testi fatta per scrivere regole; la misura si fa sull'altra metà.
+Si controlla che il modulo non tolga mai nulla al modello, anche su testi di altre lingue.
+*Risultato atteso.* Per ogni famiglia: quanto rende, quanto codice costa, a quale punto di estensione si aggancia. E come un modulo
+diventa un pacchetto che si installa e si dichiara nella configurazione. La decisione su quali regole tenere resta al maintainer, caso
+per caso.
+
+**Prova D. Il servizio di Presidio.**
+Si avvia il servizio HTTP di Presidio con la sola configurazione e si verifica, una per una, ciò che serve a Pandokos: caricare il modello
+e un modulo locale dalla configurazione; scegliere per richiesta lingua, paese e tipi; elencare i tipi disponibili; dire la propria
+versione, per ciò che Pandokos ricorda delle risposte; reggere una richiesta con molti testi, visto che ne accetta uno per chiamata.
+*Criterio.* Il servizio pulito basta se ogni voce è coperta dalla configurazione. Per ogni voce scoperta la prova dice che cosa manca e
+quanto piccolo sarebbe l'involucro nostro.
+
+**Ordine.** B e D partono insieme: non usano il modello, o lo usano poco. A gira da sola, perché misura i tempi e la macchina è condivisa.
+C viene dopo A, perché parte dalla sua configurazione. Le parti di un nome e le parole note non si provano qui: sono il passo 5.
 
 ### Che cosa cade della bozza
 
-- I "moduli" di lingua e di paese: i primi sono la domanda 1, i secondi sono i riconoscitori nazionali di Presidio.
+- I "moduli" come erano pensati nella bozza. Quelli di paese sono i riconoscitori nazionali di Presidio; quelli di lingua diventano
+  pacchetti agganciati ai punti di estensione di Presidio (domanda 1).
 - Il riconoscitore del modello scritto da noi, e la "sintesi".
 - Il contratto versione 2 con risposte definitive: si ridiscute al passo 6, partendo dal servizio di Presidio.
-
-### Da misurare per chiudere il passo
-
-Una sola prova, con la configurazione di Presidio e nessun codice nostro:
-
-1. nomi e indirizzi sulle cinque lingue, per confermare i numeri della bozza;
-2. tempo e memoria con `torch`, e con la versione ONNX degli autori;
-3. ciò che le regole di Presidio trovano, e sbagliano, sui nostri testi.
