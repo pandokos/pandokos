@@ -44,10 +44,12 @@ old one: `main` works after each sprint. Sprint 17.3 makes the switch and delete
 - The model `Horizon-Labs/pii-redactor-base` in 8 bits, whole vocabulary, pinned by digest, its notices in the image (12.6).
 - The engine that knows no language, and the places where a language module and a country module are plugged in (11.3, 14.1).
 - Contract version 2: final findings with kind and parts, no scores; the words that Pandokos marks as known or similar, and the verdict on
-  each; the language and the wanted kinds in the request; the description with the languages and their levels, the kinds, and one digest of
+  each; the language, the country and the wanted kinds in the request; the description with the languages and their levels, the kinds, and one digest of
   everything the answers depend on (10, 11.6, 14.4).
 - Titles, given and family names divided by the library for names in its international form, after it is measured against the rule of v0.7
   and its licence is checked (10.4).
+- What the model marks beyond names and addresses, replaced as a generic kind where no rule recognises it (13.5); first the count of the
+  harmless words taken for codes, in the five languages.
 - The five-language corpus as a test of the product, with floors.
 
 **Gate.** On the reference server: names at 91% or more on average over the five languages and no language under 88%; addresses at 85% or more
@@ -58,10 +60,10 @@ on average; 100 ms for a chat message at the 95th percentile; 1,000 MB. If it is
 - The rules return to their Python originals, with the four lists as they are (11.2). First step, checked word by word: on the recorded
   answers of the old model they give what the Go rules give.
 - Then they are adapted to the new model, on the half of the corpus made for writing rules: an address of the model is never taken away
-  (13.5), and a town is an address and not a name (12.4).
+  (13.3), and a town is an address and not a name (12.4).
 - Which word is a first name and which a surname, in Italian.
 - The module of Italy: the tax code and the VAT number, after `python-stdnum` is evaluated, with the two protective behaviours of v0.7
-  (11.4, 13.3). It runs when its kinds are wanted, whatever the language.
+  (11.4, 13.2). It reads the codes that say their country, and the national writing when the country of the request is Italy.
 - The Italian module on texts of the other four languages, measured again.
 
 **Gate.** On the Italian sets, names and addresses within one point of v0.7; on the other languages, addresses within two points of the model
@@ -70,8 +72,8 @@ alone; still 100 ms. If it is missed, the maintainer decides before 17.3.
 ### 17.3 Pandokos uses it
 
 - The client of contract version 2. Labels, titles and national codes come from the answer.
-- The language: a member of the tenant's settings, of the direct API and a header of model calls; an unknown language is accepted and the
-  settings say which level it has (13.2, 13.4, 14.4). What is remembered of the answers is kept by language.
+- Language and country: defaults of the tenant, members of the direct API, headers of model calls and attributes of a marker; the nearest to
+  the text wins (13.1, 13.4). What is remembered of the answers is kept by language.
 - Known and similar words are marked in the request, and the recognizer decides on them (10.5).
 - The names of tools and members are judged by the recognizer (11.6).
 - `rules`, `names`, `role` and the Italian codes are deleted from the binary, and the old recognizer with them. The test that keeps them out.
@@ -81,8 +83,8 @@ alone; still 100 ms. If it is missed, the maintainer decides before 17.3.
 
 - Declared values: a person given as one text, a person given with first name and surname, words that are not one person (4.2). Names
   compared without accents.
-- Phones: the international form with the data of `libphonenumber`; the country in the settings, the direct API and a header; phones without prefix
-  found only where the policy lists `phone` (4.4, 13.2). First the count of the numbers that are not phones and are taken.
+- Phones: the international form with the data of `libphonenumber`; phones without prefix
+  found only where the policy lists `phone` (4.4, 13.2). The country is the one of 17.3. First the count of the numbers that are not phones and are taken.
 - An ordinary word that is a declared name, and typing errors, with and without the recognizer (4.3, 4.5). First the measure of the typing errors
   without lists.
 - A policy always lists its kinds; a kind that cannot be found here is refused; the operation and the command that list the kinds and the
@@ -90,7 +92,7 @@ alone; still 100 ms. If it is missed, the maintainer decides before 17.3.
 
 ### 17.5 Upgrade, proof and 1.0
 
-- The upgrade from v0.7: language and country written for the tenants that use pseudonymization (13.7); the check, to run before it, of the
+- The upgrade from v0.7: language and country written for the tenants that use pseudonymization (13.6); the check, to run before it, of the
   policies that list a kind the installation will not find (9); tokens and values of v0.7 restored and found again (8).
 - The published figures measured again, by language, on the final image. Time and load of protected calls repeated.
 - A review of the changed module and of the recognizer by a reviewer that wrote none of it, as in sprint 10.2.

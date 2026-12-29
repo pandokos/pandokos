@@ -566,3 +566,19 @@ addresses that the model finds at the moved scores are kept.
 | es | model alone | 94.3 | 80.0 | 1.6 |
 | | Italian module | 94.1 | 29.1 | 2.5 |
 | | only adds | 94.1 | 75.8 | 2.7 |
+
+## What the model marks beyond names and addresses
+
+Model `horizon-base` alone on `test/recognizer/corpus/holdout.jsonl` (Italian, only measured), from the tokens that `italian.py read` keeps.
+A value counts as marked when every letter and digit of it is in a token with a label other than `O`, at 0.5. The second column is the label
+that most of the value has.
+
+| Value | Marked | Label |
+|---|---|---|
+| phone | 252 of 252 | `PHONE` 212, `TAX_ID` 19, `DRIVER_LICENSE` 11, `NATIONAL_ID` 10 |
+| tax code | 249 of 249 | `DRIVER_LICENSE` 93, `ACCOUNT_ID` 53, `VEHICLE_ID` 53, `NATIONAL_ID` 42, others |
+| e-mail | 244 of 250 | `EMAIL` 244 |
+| IBAN | 220 of 249 | `CREDIT_CARD` 151, `BANK_ACCOUNT` 22, `DEVICE_ID` 14, `SECRET` 10, others |
+
+Of the 8,204 harmless words, the ones marked have the labels `PERSON` (60), `LOCATION` (39), `AGE` (29), `DATE` (7) and `STREET_ADDRESS` (3):
+none has the label of a code. Not measured: the other four languages, and texts written to look like codes (order numbers, amounts).
