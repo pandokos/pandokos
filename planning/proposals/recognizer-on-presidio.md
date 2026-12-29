@@ -166,133 +166,85 @@ Una domanda riguarda il confine e qui non ha risposta: **quando due scritture so
 
 ## Passo 2. Dentro il recognizer
 
-**Proposto.** Il passo 1 dice che cosa fa il recognizer. Questo dice come è fatto dentro: che cosa si prende da Presidio, dove entra il
-nostro modello, e dove vanno le regole di una lingua, che nella bozza erano i "moduli".
+**Proposto, riscritto il 2026-12-29.** La prima stesura è stata bocciata dal maintainer, a ragione: metteva in Presidio solo le regole,
+faceva girare il modello con codice nostro e aggiungeva alla fine una "sintesi" nostra. Era reinventare ciò che esiste.
 
-### Il percorso di un testo
+### Il principio
 
-```text
-testo, lingua, paese, tipi richiesti
-        │
-        ▼
-┌─ analyzer di Presidio ──────────────────────────────────────┐
-│  sceglie i riconoscitori adatti a lingua, paese e tipi      │
-│                                                             │
-│  riconoscitori a regola          riconoscitore del modello  │
-│  (di Presidio)                   (nostro)                   │
-│  e-mail, IBAN, carta,            il modello, poi le regole  │
-│  telefono, codici nazionali      della lingua               │
-└──────────────────────────┬──────────────────────────────────┘
-                           ▼
-                 tutti i tratti trovati
-                           │
-                           ▼
-                  la sintesi (nostra):
-          un tratto solo dove due si sovrappongono,
-          etichette raggruppate nei tipi di Pandokos
-                           │
-                           ▼
-                    risposta definitiva
-```
+> **Il recognizer è Presidio, configurato. Il codice nostro è l'eccezione, e ogni eccezione va giustificata con una misura.**
 
-I pezzi sono tre, e solo il primo è di Presidio.
+### Tutto ciò che serve esiste già
 
-### Che cosa si prende da Presidio
+Verificato sul codice di Presidio 2.2.366 e sulla pagina del modello.
 
-| Si prende | A che serve |
-|---|---|
-| Il registro dei riconoscitori | sceglie quali far lavorare per una lingua, un paese e i tipi richiesti |
-| I riconoscitori a regola internazionali | e-mail, IBAN, carta, telefono, indirizzo IP e simili, con le loro cifre di controllo |
-| I riconoscitori nazionali | i codici di 18 paesi; per l'Italia codice fiscale, partita IVA, patente, passaporto, carta d'identità |
-| La forma di un riconoscitore | la classe da cui deriva il nostro, e chiunque ne scriva uno nuovo |
-| La traccia delle decisioni | per ogni tratto, quale riconoscitore l'ha trovato e perché: serve a capire un errore |
-
-| Non si prende | Perché |
-|---|---|
-| I motori linguistici di spaCy e il suo riconoscitore | scartati dal maintainer; al loro posto il motore "vuoto" che Presidio prevede |
-| L'anonymizer | passo 1 |
-| Il server HTTP di Presidio | il contratto con Pandokos è nostro (passo 6) |
-
-Le regole di Presidio non si prendono a scatola chiusa. Prima di adottarle si misurano sui nostri testi contro quelle della v0.7. Dove una
-è peggiore, la si corregge con un riconoscitore nostro che la sostituisce, e la correzione si propone a Presidio.
-
-### Il riconoscitore del modello
-
-È il pezzo nostro: una classe che Presidio tratta come ogni altro riconoscitore. Dentro fa due cose in fila.
-
-1. **Il modello legge il testo** e dà, per ogni parola, quanto è probabile che sia un nome, un indirizzo o un altro dei suoi tipi.
-2. **Le regole della lingua** leggono quelle probabilità e decidono i tratti.
-
-Senza regole per una lingua, il passo 2 è il più semplice possibile: si tiene ciò che supera una soglia. È il "modello da solo" delle
-misure. Nel modo "solo regole" del passo 1 questo riconoscitore non c'è, e il modello non viene caricato.
-
-### Dove vanno le regole di una lingua
-
-**Dentro il riconoscitore del modello, come suo secondo passo.** Non sono riconoscitori a sé.
-
-Il motivo è nel lavoro che fanno. Le regole italiane non trovano nomi per conto loro: **correggono la lettura del modello.** Tre esempi:
-
-- il modello è incerto su "Rossi" in "il dott. Rossi": la regola vede il titolo e lo accetta;
-- il modello segna "De" e "Luca" come due nomi: la regola li unisce in un cognome;
-- il modello segna "Garibaldi 12" e lascia fuori "via": la regola completa l'indirizzo.
-
-Per farlo devono vedere le probabilità del modello, parola per parola. In Presidio un riconoscitore non vede il lavoro di un altro: ognuno
-legge il testo e i risultati si sommano. Quindi le regole devono stare dove sta il modello.
-
-L'alternativa, cioè far girare il modello nel "motore linguistico" di Presidio e far leggere i suoi risultati a più riconoscitori, è la
-strada pensata per spaCy: obbliga a usare le strutture dati di spaCy. Presidio stesso, per i modelli esterni, ha scelto la strada del
-riconoscitore unico.
-
-**Le regole di una lingua aggiungono e completano; non tolgono mai.** Ciò che il modello ha trovato sopra la soglia resta trovato. Lo
-garantisce la costruzione: il risultato è l'unione di ciò che dà il modello da solo e di ciò che le regole aggiungono. E lo verifica un test
-uguale per ogni lingua: su ogni testo dei corpora, ogni carattere coperto dal modello da solo è coperto anche con le regole. È il caso
-dell'inglese che scrive in italiano e dà il suo indirizzo nella forma inglese: le regole italiane non lo capiscono, e non lo toccano.
-
-Che cosa contengono le regole di una lingua resta ciò che si è misurato: le liste (nomi, cognomi, comuni, parole comuni), i titoli, le
-particelle, le parole delle strade, e la soglia adatta a quella lingua. Per l'italiano valgono tre punti sui nomi e sette sugli indirizzi.
-
-**La parola "modulo" non serve più.** Nella bozza indicava due cose diverse. Ora:
-
-| Nella bozza | Qui |
-|---|---|
-| modulo di una lingua | le **regole della lingua**, dentro il riconoscitore del modello |
-| modulo di un paese | i **riconoscitori nazionali** di Presidio, che esistono già |
-
-### La sintesi
-
-Presidio restituisce tutti i tratti di tutti i riconoscitori, anche quando si sovrappongono: `01234567897` può uscire come partita IVA e
-come telefono. Il recognizer deve dare a Pandokos una risposta definitiva, quindi l'ultimo pezzo, nostro, sceglie:
-
-- dove una regola con cifra di controllo e un altro riconoscitore segnano lo stesso tratto, **vince la regola verificata**;
-- fra due tratti che si sovrappongono senza che uno sia verificato, vince **il più lungo**;
-- le etichette vengono poi raggruppate nei tipi di Pandokos (passo 3).
-
-È qui che modello e regole si completano: il modello vede che c'è un codice, la regola dice quale; dove nessuna regola lo dice, resta ciò
-che ha visto il modello.
-
-### Le parole che annunciano un dato
-
-Alcune regole sono deboli da sole e diventano sicure se vicino c'è una parola: un numero di nove cifre è un passaporto se prima c'è scritto
-"passaporto". Presidio lo fa, ma con le parole ridotte alla forma base da spaCy. Senza spaCy quella funzione non lavora.
-
-Presidio permette di sostituirla con una propria. La proposta è una versione semplice, che confronta le parole così come sono scritte, senza
-maiuscole. Quanto valga si vede misurando: per i codici con cifra di controllo, come codice fiscale e partita IVA, non serve.
-
-### Che cosa entra nell'immagine
-
-| Componente | Licenza | Nota |
+| Serve | Esiste già | Dove |
 |---|---|---|
-| `presidio-analyzer` | MIT | |
-| `phonenumbers` | Apache-2.0 | la versione Python di `libphonenumber`, usata da Presidio per i telefoni |
-| spaCy, come libreria | MIT | richiesta da Presidio; nessun modello spaCy nell'immagine |
-| il modello, il suo tokenizer, ONNX Runtime | Apache-2.0, MIT | come oggi; niente torch né transformers |
+| Far girare il modello dentro Presidio, senza spaCy | `HuggingFaceNerRecognizer`, con il motore linguistico "vuoto" | Presidio; si accende dalla configurazione |
+| Lo stesso, scritto dagli autori del modello | `redact.presidio_recognizer(...)` | il repository del modello, che è dichiarato "per Presidio" |
+| Testi lunghi, a finestre sovrapposte | il parametro del recognizer di Presidio; `stride` in quello degli autori | entrambi |
+| Unire i pezzi di una parola | `aggregation_strategy` | entrambi |
+| **Raggruppare le etichette del modello** | `label_mapping`: una tabella da etichetta del modello a tipo | Presidio; gli autori del modello ne pubblicano una |
+| La soglia, anche per tipo | `threshold`, `score_thresholds` | Presidio |
+| E-mail, IBAN, carta, telefono, IP, codici di 18 paesi | i riconoscitori predefiniti | Presidio |
+| Scegliere i riconoscitori per lingua e per paese | il registro | Presidio |
+| Parole da lasciare in chiaro, per richiesta | `allow_list` | Presidio |
+| Quali tipi sa trovare, per lingua | `supportedentities` | Presidio |
+| Togliere i doppioni dello stesso tipo | lo fa l'analyzer | Presidio |
+| Scegliere fra tratti di tipo diverso che si sovrappongono | la regola che **Pandokos ha già** per unire ciò che trova | Pandokos v0.7 |
 
-### Da verificare prima di chiudere il passo
+L'ultima riga toglie la "sintesi": il recognizer restituisce ciò che dà Presidio, e Pandokos applica la regola che ha.
 
-Tre cose non sono ancora provate, e una di esse può cambiare la proposta:
+La seconda strada indicata dal maintainer, `TransformersNlpEngine`, funziona ma richiede un modello spaCy per dividere il testo in parole.
+`HuggingFaceNerRecognizer` è nato in Presidio proprio per evitarlo, quindi è quello che si propone.
 
-1. **Le misure tengono.** Il riconoscitore del modello, scritto bene e fatto passare da Presidio, dà sulle cinque lingue gli stessi numeri
-   della bozza.
-2. **Le regole di Presidio sui nostri testi.** Quante parole innocue segnano nelle cinque lingue, e come vanno su codice fiscale, partita
-   IVA, telefono, IBAN e carta rispetto alla v0.7.
-3. **L'immagine.** Presidio e spaCy girano nell'immagine minima del prodotto, e tutto insieme resta nei 100 ms.
+### Che cosa resta da scrivere
+
+| Che cosa | Quanto | Perché non esiste |
+|---|---|---|
+| Il file di configurazione di Presidio | un file YAML | è la configurazione |
+| La tabella dei raggruppamenti | un pezzo di quel file | è la scelta del passo 3 |
+| L'immagine | un Dockerfile | con dentro Presidio, il modello e la configurazione |
+
+Codice Python nostro nel recognizer: **nessuno, nella proposta di partenza.**
+
+### Tre domande aperte, da decidere con una misura
+
+Sono i tre punti in cui avevo scelto il codice nostro senza dimostrare che servisse.
+
+**1. Le regole italiane servono ancora?** Sono l'unico pezzo che per natura sarebbe codice nostro. Sul nuovo modello, in italiano:
+
+| | Nomi | Indirizzi |
+|---|---|---|
+| Modello da solo | 91,0% | 91,5% |
+| Modello con regole e liste italiane | 94,0% | 99,1% |
+| v0.7 | 95,2% | 97,9% |
+
+La proposta è **partire senza**. Tre punti sui nomi e sette sugli indirizzi, in una lingua sola, costano un pezzo di codice nostro da
+mantenere per sempre, che è anche quello da cui è venuto il difetto più grave trovato finora (gli indirizzi inglesi dal 97% al 6%). Il
+maintainer aveva detto che sopra il 90% si è comunque contenti. Se poi l'italiano va migliorato, si comincia dagli strumenti di Presidio
+(soglie per tipo, riconoscitori a pattern con parole di contesto), e si scrive codice solo se non bastano.
+Questo cambia una decisione presa nella bozza: "l'italiano entro un punto dalla v0.7".
+
+**2. Con quale motore gira il modello?** Le misure della bozza sono fatte con ONNX e un modello ridotto a 8 bit da noi: 307 MB, 736 MB
+di memoria, 164 ms. La strada più diretta di Presidio usa `transformers` e `torch` con il modello intero, che pesa 1,2 GB: più memoria e più
+tempo, da misurare. Gli autori pubblicano anche una loro versione ONNX a 8 bit, da 641 MB. L'ordine di preferenza è: ciò che funziona senza
+toccare nulla; poi la versione ONNX degli autori; la nostra riduzione solo se le prime due non stanno nei 100 ms e nei 1.000 MB.
+
+**3. Serve un server nostro?** Presidio ha il suo servizio HTTP (`/analyze`, `/supportedentities`, `/health`) e la sua immagine. Se Pandokos
+parlasse direttamente quel linguaggio, il recognizer sarebbe un Presidio qualunque: anche uno che un'organizzazione ha già. Due limiti da
+verificare: riceve un testo per chiamata, mentre una richiesta a un modello ne contiene molti; e non conosce le parti di un nome. È
+materia del passo 6, ma la direzione si decide qui: **prima il servizio di Presidio, un contratto nostro solo se si dimostra che non basta.**
+
+### Che cosa cade della bozza
+
+- I "moduli" di lingua e di paese: i primi sono la domanda 1, i secondi sono i riconoscitori nazionali di Presidio.
+- Il riconoscitore del modello scritto da noi, e la "sintesi".
+- Il contratto versione 2 con risposte definitive: si ridiscute al passo 6, partendo dal servizio di Presidio.
+
+### Da misurare per chiudere il passo
+
+Una sola prova, con la configurazione di Presidio e nessun codice nostro:
+
+1. nomi e indirizzi sulle cinque lingue, per confermare i numeri della bozza;
+2. tempo e memoria con `torch`, e con la versione ONNX degli autori;
+3. ciò che le regole di Presidio trovano, e sbagliano, sui nostri testi.
