@@ -9,11 +9,11 @@ date: 2026-12-27
 ## 0. How to read this document
 
 This is a draft, written with the maintainer in a design conversation that began on 2026-12-27. Sections 1 to 7 and 10 to 13 are
-confirmed. Sections 8, 9 and 14, written last, are **proposed**.
+confirmed; section 13 was written again on 2026-12-29 to be clearer. Sections 8, 9, 14 and 15 are **proposed**.
 
 It answers one question: **what does the `pseudonymization` module do alone**, with no recognizer and with no knowledge of a language or of
 a country? What the recognizer adds, and how a language or a country is configured, comes after and is only listed here
-([sections 10](#10-what-the-recognizer-answers) to [14](#14-the-plan)). When accepted, this document amends the
+([sections 10](#10-what-the-recognizer-answers) to [15](#15-the-plan)). When accepted, this document amends the
 [design of epic 16](pseudonymization-high-level-design.md) and ADRs 0102, 0103 and 0104.
 
 Each part says how firm it is:
@@ -652,15 +652,14 @@ no slip is looked for.
 for this. If the misspelling comes first ("Giovani" is stored, then "Giovanni" arrives), the new word exists on its own, so the verdict
 is "another name" and it gets its own token: a right spelling is never bent towards a wrong one.
 
-### 10.6 Language, country, and what a recognizer declares
+### 10.6 What a request says, and what a recognizer declares
 
-*(Amended by section 13.5: only the language is sent.)* A request can say the **language** of the texts and the **country**, when the caller
-or the tenant knows them (section 4.4 for the country). The recognizer declares, in its description, the languages and the countries it knows and what it does when it is told
-nothing. Which values exist and who sets them is the matter of localization (section 13); the contract only has to have the place for
-them from its first version.
+A request says the **language** of the texts, when the caller or the tenant knows it, and the **kinds that are wanted**, which come from the
+policy. It does not say a country: the country of the phones is used by Pandokos alone, and national codes are asked for as kinds (section 13).
 
-The description also lists **the kinds this recognizer finds**: person, address, and each national code with the word to write in its
-token. It is from here that Pandokos knows which kinds can be written in a policy on this installation (section 6).
+The recognizer declares, in its description, **the languages it reads**, each with a level, and **the kinds it finds**: person, address, and each
+national code with the word to write in its token. It is from here that Pandokos knows which kinds can be written in a policy on this
+installation (section 6), and which recognizer to ask when there is more than one (section 14).
 
 ### 10.7 The same person over time
 
@@ -754,8 +753,7 @@ not only their words: in Italian the number follows the street ("via Roma 12"), 
 one language written, any general form would be a guess. So for now the Italian module is its own code with its own data, behind the
 three questions above; the day a second language is written, what the two have in common will be visible, and can be taken out then.
 
-How many languages one image holds, and which module answers a text, is the matter of the international default and of localization
-(sections 12 and 13).
+How many languages one image holds, which module answers a text, and how other models are added, is in sections 12 to 14.
 
 ### 11.4 National codes
 
@@ -924,57 +922,93 @@ default, and could one day be the choice of who has little memory. It is not pro
 
 The corpus, the code and all the tables are in `experiments/pseudonymization/languages`.
 
-## 13. Localization on request
+## 13. Who finds what, and what is configured
 
-**Decided on 2026-12-28.** After the previous sections an installation works in every language with no configuration: Pandokos finds the international
-formats, and the recognizer finds names and addresses with the common model. This section says how somebody asks for more, and where.
+**Written again on 2026-12-29**, after the maintainer found the first form confused: it did not say plainly where the lists and the rules are,
+nor who finds the tax code and the VAT number. The decisions of 2026-12-28 stand; what changes is how they are told, and three points marked
+**proposed**.
 
-### 13.1 Two values, and what each one does
+### 13.1 The map
 
-Only two things depend on where a text comes from, and they are independent: an Italian customer can write from a Swiss number, and a
-German office can receive messages in English.
+There are two actors. **Pandokos** finds what has an international format, and holds no knowledge of a language or of a country. **The
+recognizer** finds everything else, and all the lists and all the rules are inside it.
 
-| Value | Example | What it does | Who uses it |
-|---|---|---|---|
-| **Language** of the texts | `it` | adds the module of that language to the common model: rules and lists | the recognizer |
-| **Country** of the phones | `IT` | gives the prefix to numbers written without one, and lets them be found (section 4.4) | Pandokos |
+| Data | Who finds it | With what knowledge | Looked for when | Setting that helps |
+|---|---|---|---|---|
+| E-mail, IBAN, card | Pandokos | the international format and its check digits | the policy lists the kind | none |
+| Phone written with its prefix (`+39 342…`) | Pandokos | the numbering plans of all countries, one international data set | the policy lists `phone` | none |
+| Phone written without prefix (`342…`) | Pandokos | the same data set, told which country to read the number in | the policy lists `phone` | **country of the phones** |
+| Values the application declared, the tenant's own expressions and terms | Pandokos | none | always, or as the policy says | none |
+| Names of people, addresses | **the recognizer** | the model; and, for the language of the text, a module of rules and lists | the policy lists `name`, `address` | **language** |
+| Italian tax code and VAT number | **the recognizer** | the module of Italy: format, check digit, the words that announce the number | the policy lists `tax_code`, `vat` | none |
 
-For Italian, on the new corpus, the first is worth three points on names (from 91.0% to 94.0%) and seven on addresses (from 91.5% to 99.1%).
+Three things follow, and they are the answers to what was unclear.
 
-### 13.2 Where they are written
+- **The word "module" means one thing only: a part of the recognizer.** There are two kinds. A *language module* holds the rules and the lists
+  that help the model with names and addresses in that language. A *country module* holds the national codes of that country. Today there is
+  one of each: Italian, and Italy.
+- **Pandokos has no module.** For phones it has one data set that covers every country, and the country is a value passed to it, as a date
+  library is told a time zone. That is why phones stay in Pandokos (section 4.4) while the tax code does not.
+- **The tax code and the VAT number are found by the recognizer, and asked for by the policy.** They are not in Pandokos any more. No setting
+  of language or country turns them on or off: section 13.3.
 
-**The tenant has a default, and each request can say otherwise.** It is what was decided for the country of the phones, extended to the
-language. The tenant's default is in its settings, beside those it has today. A request says it with two optional members in the direct
-API, and with two headers in a model call, beside the one that names the scope. When neither says anything there is no language and no
-country, and the common model works alone.
+### 13.2 The two settings
 
-Three other places were considered and left out, so that there is one rule to remember:
+Only two things depend on where a text comes from. They are independent: an Italian customer can write from a Swiss number, and a German
+office can receive messages in English.
 
-- **The installation.** One installation serves many tenants, with different languages. Nothing has to be installed or turned on either:
-  the modules are inside the one image of the recognizer, and the lists of Italian take 1.5 MB.
-- **The policy.** It says *what* is protected. The language says how the text is written, and the same policy is right for messages in
-  two languages.
-- **The scope.** The language of a person seems a property of the person, but the application already knows it and can send it with the
-  request. It can be added later without breaking anything.
+| Setting | Example | What it does | Who uses it | Without it |
+|---|---|---|---|---|
+| **Language** of the texts | `it` | the recognizer adds the module of that language to the model | the recognizer | the model works alone |
+| **Country of the phones** | `IT` | Pandokos reads the numbers without prefix as numbers of that country | Pandokos | only numbers with a prefix are found |
 
-### 13.3 A language without a module
+For Italian, on the new corpus, the language is worth three points on names (from 91.0% to 94.0%) and seven on addresses (from 91.5% to 99.1%).
 
-Today only Italian has a module. An application that serves the whole world will send `de`, `fr` or `ja` with each message, because
-that is what it knows. Refusing the call would punish it for telling the truth, so **every valid language code is accepted**. If there is no
-module, the common model works alone, as when nothing is said.
+**Where they are said.** The tenant has a default for each, in its settings. A request can say otherwise: two optional members in the direct
+API, two headers in a model call, beside the one that names the scope. When neither says anything, there is no language and no country.
 
-This must not be a silence, or an administrator who writes `de` may believe that German has something more. So the answer to a change of
-the settings says whether the language has a module, and the operation that lists the kinds available on the installation (section 6)
-lists the languages with a module too.
+**Proposed: the second setting is named for what it does**, `phone_country`, and not just "country". In the first form the same word was used for
+the setting of the phones and for the modules of the national codes, which have nothing to do with each other, and that was the confusion.
 
-### 13.4 Texts in more than one language
+Three other places were considered for these settings and left out:
+
+- **The installation.** One installation serves many tenants with different languages. And nothing has to be turned on: the modules are inside
+  the image of the recognizer.
+- **The policy.** It says *what* is protected. The language says how the text is written, and the same policy is right for messages in two languages.
+- **The scope.** The application already knows the language of a person and can send it with the request. It can be added later.
+
+### 13.3 National codes
+
+A national code is looked for **because the policy lists it**, and for no other reason. An Italian tax code stays one when it is written by
+somebody who calls from abroad, or inside a message in English. If a setting could turn the search off, a wrong value in a request would
+leave in clear something the policy promised to protect.
+
+So the recognizer runs the module of Italy whenever a policy asks for `tax_code` or `vat`, whatever the language and the country of the phones.
+
+| | Without a recognizer | With the recognizer |
+|---|---|---|
+| A policy that lists `tax_code` | refused when it is written, with the reason (section 6) | accepted, and the code is found |
+| A tax code that the application declared | found, as every declared value | found |
+| A tax code described by an expression of the tenant | found | found |
+
+The names `tax_code` and `vat` keep meaning the Italian codes, as in v0.7. The codes of another country will have names that say the country.
+
+### 13.4 A language without a module
+
+Today only Italian has a module. An application that serves the whole world will send `de`, `fr` or `ja` with each message, because that is
+what it knows. Refusing the call would punish it for telling the truth, so **every valid language code is accepted**. Without a module the
+model works alone, as when nothing is said.
+
+This must not be a silence. The answer to a change of the settings says what the installation has for that language (section 14.4), and so
+does the operation that lists the kinds available on the installation (section 6).
+
+### 13.5 Texts in more than one language
 
 A model call often mixes languages: instructions in English and messages in Italian. **One language is said for the whole request, and its
-module reads all the texts.** Recognising the language of each text by itself was considered and left out: chat messages are too short
-("ok Mario, a domani"), and a wrong guess would change what is protected in a way nobody could explain.
+module reads all the texts.** Recognising the language of each text was considered and left out: chat messages are too short ("ok Mario, a
+domani"), and a wrong guess would change what is protected in a way nobody could explain.
 
-So it matters what a module does to a text that is not in its language. It was measured, with the Italian module as it is in v0.7 on the
-new common model:
+So it matters what a module does to a text that is not in its language. It was measured, with the Italian module as it is in v0.7 on the new model:
 
 | Texts | Addresses, model alone | Addresses, with the Italian module | Names, model alone | Names, with the Italian module |
 |---|---|---|---|---|
@@ -983,12 +1017,12 @@ new common model:
 | German | 81.2% | **10.3%** | 93.7% | 93.1% |
 | Spanish | 80.0% | **29.1%** | 94.3% | 94.1% |
 
-Names are not touched, and addresses are destroyed. The reason is in the rules: they do not look at what the model said a piece of text is.
-They decide again by themselves, an address is for them something that starts with an Italian street word, and what is left over loses
-its numbers. Of "12 Baker Street, Leeds LS1 4AB" they keep "Baker Street" and "Leeds", as names, and leave in clear the number and the
-postcode. Version 0.7 has this defect in every installation, since its Italian rules are always on.
+Names are not touched, and addresses are destroyed. The rules do not look at what the model said a piece of text is: they decide again by
+themselves, an address is for them something that starts with an Italian street word, and what is left over loses its numbers. Of "12 Baker
+Street, Leeds LS1 4AB" they keep "Baker Street" and "Leeds", as names, and leave in clear the number and the postcode. Version 0.7 has this
+defect in every installation, since its Italian rules are always on.
 
-**The remedy is a rule for every module: it can add and complete, and never takes away an address that the model found.** Tried in the
+**The remedy is a rule for every language module: it can add and complete, and never takes away an address that the model found.** Tried in the
 simplest form, it brings the addresses back to 94.5% in English, 76.7% in French, 80.3% in German and 75.8% in Spanish, and leaves the
 Italian ones at 99.1%. What is still missing in French and Spanish comes from the threshold used in the trial, more severe than the one of
 the model alone; it is adjusted when the module is adapted (section 12.6).
@@ -996,39 +1030,120 @@ the model alone; it is adjusted when the module is adapted (section 12.6).
 One cost remains. A module marks more harmless words in a language that is not its own: in English 4.2 in a hundred, against 1.5. The text
 is over-protected, not under-protected, and who knows the language of a message avoids it by saying it.
 
-### 13.5 National codes do not depend on the country
-
-A tax code or a VAT number is looked for **because the policy lists it**, whatever the country of the request. The policy names it
-explicitly, and an Italian tax code stays one when it is written by somebody who calls from abroad. If the country could turn the search
-off, a wrong country in a request would leave in clear something that the policy promised to protect.
-
-So the country serves the phones only, and it is not sent to the recognizer: section 10.6 becomes simpler. The names `tax_code` and `vat`
-keep meaning the Italian codes, as in v0.7. The codes of another country will have names that say the country.
-
-### 13.6 Who can change them, and what is recorded
+### 13.6 Who can change the settings, and what is recorded
 
 The settings of the tenant ask for the permission they ask for today, and a change is written in the audit log. A request can say its
-language and country without a permission of its own: whoever calls is trusted with them as with the name of the scope. Neither is a
-weakening in the sense of the policies, because the kinds that are looked for stay the same.
+language and the country of its phones without a permission of its own: whoever calls is trusted with them as with the name of the scope.
+Neither is a weakening in the sense of the policies, because the kinds that are looked for stay the same.
 
 What Pandokos remembers of the answers of the recognizer is kept by language, since the same text can have two answers.
 
 ### 13.7 Who comes from v0.7
 
-In v0.7 everything is Italian, for everybody. If the upgrade left language and country empty, who protects Italian texts today would lose
-some protection without having touched anything. **The upgrade therefore writes `it` and `IT` in the settings of the tenants that already
-use pseudonymization.** They can be read and changed there. New tenants start with neither.
+In v0.7 everything is Italian, for everybody. If the upgrade left the two settings empty, who protects Italian texts today would lose some
+protection without having touched anything. **The upgrade therefore writes `it` and `IT` in the settings of the tenants that already use
+pseudonymization.** They can be read and changed there. New tenants start with neither.
 
-### 13.8 What each installation gets
+### 13.8 Four installations
 
-| | No recognizer | With the recognizer |
+| | What is found |
+|---|---|
+| **No recognizer, nothing configured** | e-mail, IBAN, card, phones with prefix, declared values, the tenant's expressions and terms |
+| **No recognizer, phones of `IT`** | the same, and Italian phones without prefix |
+| **Recognizer, nothing configured** | the same as the first line, and names and addresses in every language of the model; tax code and VAT number where the policy lists them |
+| **Recognizer, language `it`, phones of `IT`** | everything above, with names and addresses found better in Italian texts |
+
+## 14. How the system grows
+
+**Proposed.** The maintainer asked how other languages will be added, Chinese, Arabic or Russian for example, when today's model is not
+enough for them; whether that means other models and other recognizers; and whether they can all work together. Nothing of this is built
+for 1.0 beyond what is listed in section 14.5, but 1.0 fixes names and contracts, so the way to grow has to be drawn before.
+
+### 14.1 The parts
+
+A **recognizer** is one running container, and it is made of four parts:
+
+- the **engine**: the server, the contract, the sequence of the steps. It knows no language. It is the same code in every recognizer we build;
+- **one model**;
+- the **language modules** written for that model;
+- the **country modules**, which do not depend on the model.
+
+*A language module belongs to its model.* The measures showed it: the Italian rules, written on the mistakes of the old model, lost up to two
+points and a half when put on the new one without changes (section 12.4). Rules correct the habits of one model, so they are written and
+measured with it. A country module is different: a tax code is found by its format, whatever the model beside it.
+
+### 14.2 Three ways to grow
+
+From the cheapest to the dearest.
+
+**1. A country module**, to find the codes of another country. It is code and data inside the image, with no cost in memory. Its kinds appear in
+the description of the recognizer, and from that moment a policy can list them.
+
+**2. A language module on the common model**, to find names and addresses better in a language the model already reads. It is rules and lists
+inside the image; the Italian lists take 1.5 MB. This is the first thing to try for any language. The author of the common model declares
+more than thirty languages, Russian, Chinese and Arabic among them. We measured five, so for the others the first step is a corpus and a measure,
+and they may turn out to be served already.
+
+**3. Another model**, when the common one is not good enough for a language and no module can repair it. **Another model is another recognizer**:
+a second container, built from the same engine with that model and its modules. It is not a second model inside the same container, for three
+reasons. Each container keeps a memory limit of its own, so who does not need Chinese does not pay for it. A recognizer that fails or is slow
+does not take the others with it. And somebody else can write one, since the contract is public.
+
+### 14.3 Several recognizers together
+
+Yes, they work together, and the cost is the memory of each container. The rule is short.
+
+- **The installation lists its recognizers.** One is the default: the one of today.
+- **Each recognizer says what it is good for**, in its description: the languages, each with a level (section 14.4), and the kinds it finds.
+  Nothing of this is written twice in the configuration.
+- **For names and addresses, Pandokos asks the recognizer that is best for the language of the request**: the one with the highest level for
+  that language, and the default when two are equal or when no language is said.
+- **For a national code, Pandokos asks a recognizer that finds it**: the same one if it does, so that most requests are still one call;
+  otherwise the default, or the first that declares it.
+- **Pandokos joins the findings**, with the rule it already uses to join its own with those of the recognizer.
+- **A policy can list a kind if some recognizer of the installation finds it.** A recognizer that is down refuses only the calls that need it.
+
+An example. An installation has the default recognizer and a second one for Chinese. A request in Chinese under a policy with `name` and
+`tax_code` goes to the second for names; if that one was built from our engine it has the module of Italy too, and one call is enough. If it
+was written by somebody else and has no such module, Pandokos asks the default for the tax code, and the request costs two calls.
+
+What is **not** done: asking two models about the same text and joining their opinions on names. It would double the time of every call, and
+the two would have to be weighed against each other, which is the knowledge of a language coming back into Pandokos.
+
+### 14.4 What makes this possible: the contract
+
+Two things in the contract of the recognizer, both small, and both have to be there in version 2 because 1.0 freezes it.
+
+**The request says the language and the kinds that are wanted.** The kinds come from the policy. A recognizer asked only for `tax_code` does not
+run its model at all, which is also faster than today.
+
+**The description lists the languages with a level, and the kinds.**
+
+| Level | Meaning | The default recognizer of 1.0 |
 |---|---|---|
-| **Nothing configured** | e-mail, IBAN, card, phones with prefix, declared values, the tenant's rules | the same, and names and addresses in every language of the model |
-| **Country `IT`** | the same, and Italian phones without prefix | the same, and Italian phones without prefix |
-| **Language `it`** | no effect | names and addresses found better in Italian texts |
-| **`tax_code` in the policy** | refused, with the reason | found |
+| `module` | the model, with rules and lists for this language, measured | Italian |
+| `measured` | the model alone, measured by who built the recognizer | English, French, German, Spanish |
+| `declared` | the author of the model says it reads the language; nobody measured it here | the others the model lists |
 
-## 14. The plan
+The level is what the settings show to an administrator who writes a language (section 13.4), and what Pandokos compares when there is more
+than one recognizer.
+
+### 14.5 What 1.0 builds, and what it only makes possible
+
+| | In 1.0 | Later, without breaking anything |
+|---|---|---|
+| Engine with the places for language and country modules | built | |
+| The request with language and wanted kinds; the description with levels and kinds | built | |
+| The Italian module and the module of Italy | built | other modules |
+| One recognizer in the configuration | built, as today | |
+| A list of recognizers, and the choice among them | | added beside the key of today, which stays the default |
+| A second model | | a second image, from the same engine |
+
+The right column is only additions: new configuration keys, new values of the chart, one more attribute on the metrics. What 1.0 promises to
+keep stable allows additions in a minor version. Building the list now, with one recognizer to choose from, would be code that nothing
+exercises; drawing it now is what keeps the names of 1.0 from standing in its way.
+
+## 15. The plan
 
 **Proposed.** The work is a new epic, [17, Recognition boundary](../epics/17-recognition-boundary/epic.md), of five sprints. **v1.0.0 is tagged when it
 is done**: 1.0 promises that names and contracts stay stable, and this work changes them.
@@ -1050,15 +1165,19 @@ test, the load of protected calls, the security review of the module and of the 
 
 Two sprints end with a gate. When a gate is missed the maintainer decides; the implementation does not go on by itself.
 
-## 15. What is left to confirm
+## 16. What is left to confirm
 
-Sections 1 to 7 and 10 to 13 are confirmed. These points are new:
+Sections 1 to 7 and 10 to 13 are confirmed. These points are open:
 
 | # | Section | Question |
 |---|---|---|
-| 1 | 8 | Values of v0.7 are not converted: they are read with the new rules. Of two that become one, the lower number is used |
-| 2 | 9.1 | `tax_code` and `vat` without a recognizer: calls are refused after the upgrade, and a command finds the policies concerned before it |
-| 3 | 14 | Epic 17 with these five sprints in this order, and v1.0.0 after it |
-| 4 | 14 | The gates of 17.1 and 17.2, in the epic |
+| 1 | 13.1 | The map of who finds what says what was decided, and is clear |
+| 2 | 13.2 | The setting of the phones is named `phone_country` |
+| 3 | 14.1, 14.2 | A recognizer is an engine, one model, its language modules and the country modules; another model is another recognizer |
+| 4 | 14.3 | Several recognizers: the best for the language of the request finds names and addresses, and a code is asked of one that finds it |
+| 5 | 14.4, 14.5 | The contract of 1.0 has the language, the wanted kinds and the levels; the list of recognizers is drawn now and built later |
+| 6 | 8 | Values of v0.7 are not converted: they are read with the new rules. Of two that become one, the lower number is used |
+| 7 | 9.1 | `tax_code` and `vat` without a recognizer: calls are refused after the upgrade, and a command finds the policies concerned before it |
+| 8 | 15 | Epic 17 with its five sprints in this order, with their gates, and v1.0.0 after it |
 
 When they are confirmed this document becomes accepted, and the design of sprint 17.1 can start.

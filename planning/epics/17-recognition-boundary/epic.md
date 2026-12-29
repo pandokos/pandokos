@@ -42,9 +42,10 @@ old one: `main` works after each sprint. Sprint 17.3 makes the switch and delete
 ### 17.1 The common model
 
 - The model `Horizon-Labs/pii-redactor-base` in 8 bits, whole vocabulary, pinned by digest, its notices in the image (12.6).
-- The engine that knows no language, and the place where a module of a language or a country is plugged in (11.3).
+- The engine that knows no language, and the places where a language module and a country module are plugged in (11.3, 14.1).
 - Contract version 2: final findings with kind and parts, no scores; the words that Pandokos marks as known or similar, and the verdict on
-  each; the language of the request; the description with languages, kinds and one digest of everything the answers depend on (10, 11.6).
+  each; the language and the wanted kinds in the request; the description with the languages and their levels, the kinds, and one digest of
+  everything the answers depend on (10, 11.6, 14.4).
 - Titles, given and family names divided by the library for names in its international form, after it is measured against the rule of v0.7
   and its licence is checked (10.4).
 - The five-language corpus as a test of the product, with floors.
@@ -57,9 +58,10 @@ on average; 100 ms for a chat message at the 95th percentile; 1,000 MB. If it is
 - The rules return to their Python originals, with the four lists as they are (11.2). First step, checked word by word: on the recorded
   answers of the old model they give what the Go rules give.
 - Then they are adapted to the new model, on the half of the corpus made for writing rules: an address of the model is never taken away
-  (13.4), and a town is an address and not a name (12.4).
+  (13.5), and a town is an address and not a name (12.4).
 - Which word is a first name and which a surname, in Italian.
-- The tax code and the VAT number, after `python-stdnum` is evaluated, with the two protective behaviours of v0.7 (11.4).
+- The module of Italy: the tax code and the VAT number, after `python-stdnum` is evaluated, with the two protective behaviours of v0.7
+  (11.4, 13.3). It runs when its kinds are wanted, whatever the language.
 - The Italian module on texts of the other four languages, measured again.
 
 **Gate.** On the Italian sets, names and addresses within one point of v0.7; on the other languages, addresses within two points of the model
@@ -69,7 +71,7 @@ alone; still 100 ms. If it is missed, the maintainer decides before 17.3.
 
 - The client of contract version 2. Labels, titles and national codes come from the answer.
 - The language: a member of the tenant's settings, of the direct API and a header of model calls; an unknown language is accepted and the
-  settings say whether it has a module (13.1 to 13.4). What is remembered of the answers is kept by language.
+  settings say which level it has (13.2, 13.4, 14.4). What is remembered of the answers is kept by language.
 - Known and similar words are marked in the request, and the recognizer decides on them (10.5).
 - The names of tools and members are judged by the recognizer (11.6).
 - `rules`, `names`, `role` and the Italian codes are deleted from the binary, and the old recognizer with them. The test that keeps them out.
@@ -80,7 +82,7 @@ alone; still 100 ms. If it is missed, the maintainer decides before 17.3.
 - Declared values: a person given as one text, a person given with first name and surname, words that are not one person (4.2). Names
   compared without accents.
 - Phones: the international form with the data of `libphonenumber`; the country in the settings, the direct API and a header; phones without prefix
-  found only where the policy lists `phone` (4.4). First the count of the numbers that are not phones and are taken.
+  found only where the policy lists `phone` (4.4, 13.2). First the count of the numbers that are not phones and are taken.
 - An ordinary word that is a declared name, and typing errors, with and without the recognizer (4.3, 4.5). First the measure of the typing errors
   without lists.
 - A policy always lists its kinds; a kind that cannot be found here is refused; the operation and the command that list the kinds and the
@@ -111,6 +113,8 @@ of the module from those of the recognizer. The sprint that builds a change amen
 ## Out of scope
 
 - Modules for languages other than Italian and countries other than Italy. The place for them exists; writing one is later work.
+- More than one recognizer in an installation, and other models. The contract allows them (14); the list and the choice are built when a
+  second recognizer exists.
 - Addresses brought to one written form (`libpostal`); a smaller variant of the recognizer for little memory.
 - Recognising the language of a text; deciding that two names are one person.
 - Dates of birth, which stay in clear as in v0.7.
