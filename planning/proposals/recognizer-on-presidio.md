@@ -244,7 +244,7 @@ dimostra che è necessario.*
 
 ### Le prove
 
-Quattro prove. Ognuna risponde a una domanda, e il criterio per leggere il risultato è scritto prima di misurare. Nessuna tocca il codice
+Sei prove. Ognuna risponde a una domanda, e il criterio per leggere il risultato è scritto prima di misurare. Nessuna tocca il codice
 del prodotto: lavorano in `experiments/pseudonymization/presidio/`, su testi inventati.
 
 | | Domanda | Chi la esegue |
@@ -253,6 +253,8 @@ del prodotto: lavorano in `experiments/pseudonymization/presidio/`, su testi inv
 | **B** | Le regole di Presidio valgono quelle della v0.7? | Sonnet |
 | **C** | Come si aggancia un modulo locale, e quanto rende? | Opus |
 | **D** | Il servizio di Presidio così com'è basta a Pandokos? | Sonnet |
+| **E** | spaCy era scarso per il suo modello, o per altro? | Sonnet |
+| **F** | Un modello spaCy minimo, accanto al nostro, fa lavorare il contesto? | Sonnet |
 
 **Prova A. Il modello dentro Presidio.**
 Si configura Presidio con il motore "vuoto", `HuggingFaceNerRecognizer` e la tabella delle etichette, senza una riga di Python nostro. Si
@@ -285,8 +287,22 @@ versione, per ciò che Pandokos ricorda delle risposte; reggere una richiesta co
 *Criterio.* Il servizio pulito basta se ogni voce è coperta dalla configurazione. Per ogni voce scoperta la prova dice che cosa manca e
 quanto piccolo sarebbe l'involucro nostro.
 
+**Prova E. spaCy da solo.** *Aggiunta dal maintainer dopo i primi risultati.*
+Nel MVP i risultati di spaCy erano scarsi. Era colpa del suo modello, o di limiti che avremmo con qualunque modello? Si fa girare
+Presidio com'era nel MVP, con il modello spaCy grande della lingua, sugli stessi testi e con lo stesso conteggio della prova A.
+*Criterio.* Se spaCy è sotto il nostro modello di più di tre punti, la causa era il modello e la scelta è confermata. Se è vicino, va
+capito perché prima di andare avanti.
+
+**Prova F. Un pacchetto spaCy minimo, per il contesto.** *Aggiunta dal maintainer.*
+La prova D ha mostrato che senza un motore linguistico le parole di contesto non hanno effetto. È la seconda strada indicata dal
+maintainer: `TransformersNlpEngine`, cioè un modello spaCy piccolo che divide il testo in parole e le riduce alla forma base, e il nostro
+modello per il riconoscimento. Si misura che cosa si guadagna (le regole deboli rinforzate dal contesto, e i nomi incerti) e che cosa
+costa: tempo, memoria, un modello spaCy per ogni lingua, e le lingue per cui spaCy non ne ha uno.
+*Criterio.* Si adotta se il guadagno è misurabile e il costo sta nei limiti. Il risultato serve alla prova C, che decide dove si
+agganciano i moduli locali.
+
 **Ordine.** B e D partono insieme: non usano il modello, o lo usano poco. A gira da sola, perché misura i tempi e la macchina è condivisa.
-C viene dopo A, perché parte dalla sua configurazione. Le parti di un nome e le parole note non si provano qui: sono il passo 5.
+E e F vengono dopo A. C viene per ultima, perché parte dalla configurazione di A e dal risultato di F. Le parti di un nome e le parole note non si provano qui: sono il passo 5.
 
 ### Che cosa cade della bozza
 
