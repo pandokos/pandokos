@@ -38,7 +38,7 @@ Cosa **non** è stato provato: la qualità delle sue regole sui nostri corpora, 
 |---|---|---|
 | 1 | Il confine: cosa fa Pandokos, cosa fa il recognizer | **proposto, qui sotto** |
 | 2 | Dentro il recognizer: Presidio, il nostro modello, e dove vanno le regole di una lingua | |
-| 3 | I tipi di dato: i loro nomi internazionali, e quali offre la 1.0 | |
+| 3 | I tipi di dato: l'elenco aperto, i loro nomi internazionali, quali offre la 1.0 e con quale garanzia | |
 | 4 | Lingua e paese: cosa significano e dove si indicano | |
 | 5 | Un valore, un token: lo stesso valore scritto in due modi, i valori dichiarati, le parti di un nome | |
 | 6 | Il contratto tra i due, e come cresce il sistema | |
@@ -73,7 +73,13 @@ punteggiatura non contano. Non gli serve sapere che cos'è un telefono o un IBAN
 
 ### Cosa richiede il recognizer
 
-Tutto ciò che nessuno ha dichiarato: e-mail, IBAN, carta, telefono, codice fiscale, partita IVA, nomi di persona, indirizzi.
+Tutto ciò che nessuno ha dichiarato.
+
+**L'elenco dei tipi di dato è aperto, e lo decide il recognizer.** Pandokos non ha un elenco suo: chiede al recognizer quali tipi sa
+trovare, e una policy può elencare quelli. La v0.7 ne conosce otto (nomi, indirizzi, e-mail, telefono, IBAN, carta, codice fiscale, partita
+IVA), e non c'è motivo che restino otto: il modello scelto conosce 29 etichette, tra cui passaporto, patente, documento d'identità, data di
+nascita, indirizzo IP, targa, nome utente, organizzazione; Presidio aggiunge i suoi riconoscitori. Quali tipi offre la 1.0, con che nome e
+con quale garanzia, è il passo 3.
 
 **Questo cambia ciò che era stato confermato nella bozza**, dove Pandokos da solo trovava e-mail, IBAN, carta e telefono. Il codice Go che
 li trova viene cancellato, insieme alle liste e alle regole italiane che già dovevano uscire.
@@ -84,8 +90,8 @@ L'immagine del recognizer gira in due modi:
 
 | | Trova | Memoria | Tempo per testo |
 |---|---|---|---|
-| **Solo regole** | e-mail, IBAN, carta, telefono, codici nazionali | circa 130 MB | meno di 1 ms |
-| **Regole e modello** | lo stesso, più nomi e indirizzi | circa 830 MB | circa 90 ms |
+| **Solo regole** | i tipi che hanno un formato: e-mail, IBAN, carta, telefono, codici nazionali, indirizzi IP… | circa 130 MB | meno di 1 ms |
+| **Regole e modello** | lo stesso, più i tipi che si capiscono solo dal contesto: nomi, indirizzi e gli altri del modello | circa 830 MB | circa 90 ms |
 
 Un'installazione sceglie quindi fra tre:
 
@@ -93,7 +99,7 @@ Un'installazione sceglie quindi fra tre:
 |---|---|
 | Nessun recognizer | ciò che Pandokos conosce: valori dichiarati, valori già visti, espressioni e termini del tenant |
 | Recognizer, solo regole | lo stesso, più ogni valore che ha un formato |
-| Recognizer con il modello | lo stesso, più i nomi e gli indirizzi che nessuno ha dichiarato |
+| Recognizer con il modello | lo stesso, più ciò che si capisce solo dal contesto, come nomi e indirizzi |
 
 La parte pesante è il modello, ed è il modello a diventare facoltativo. Chi oggi usa la v0.7 senza recognizer e protegge e-mail o telefoni
 aggiunge quello piccolo.
