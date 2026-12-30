@@ -740,80 +740,90 @@ chiamare, come già deve fare per la regola "nessuna protezione solo promessa".
 
 ## Passo 5. Un valore, un token
 
-*Proposto, non confermato.*
+*Proposto, non confermato. Seconda stesura: la prima aveva tralasciato le decisioni già prese nei capitoli 4, 5 e 10 della
+[bozza precedente](recognition-boundary-high-level-design.md). Il maintainer ha chiesto di riprenderle e riadattarle: erano buone
+come logica, e cambia solo dove vivono.*
 
 ### La regola
 
 **Il recognizer dice che cosa è un valore. Pandokos confronta.**
 
-Dentro un ambito lo stesso valore ha sempre lo stesso token. Perché questo regga serve sapere quando due scritture sono lo stesso
-valore, e questa è conoscenza: sta nel recognizer. Pandokos resta quello del passo 1, con un solo confronto uguale per ogni kind.
+Dentro un ambito lo stesso valore ha sempre lo stesso token. Sapere quando due scritture sono lo stesso valore è conoscenza, e sta
+nel recognizer. Pandokos resta quello del passo 1, con un solo confronto uguale per ogni kind.
+
+### Che cosa si riprende dalla bozza precedente
+
+| Decisione della bozza | Capitolo | Nel nuovo disegno |
+|---|---|---|
+| Ciò che l'applicazione dichiara si cerca intero; i pezzi li decide l'applicazione (nome come testo unico, oppure nome e cognome) | 4.2 | **resta com'è** |
+| Tre gradi di confronto: esatto, normalizzato (predefinito), simile | 4.2 | **resta com'è** |
+| I nomi si confrontano senza accenti: "Nicolo" trova "Nicolò"; si restituisce il nome com'era | 4.2 | **resta com'è** |
+| Una parola nota che è anche una parola comune ("Rosa"): da solo, Pandokos sostituisce ogni occorrenza; il comportamento fine è una scelta del tenant e richiede il recognizer | 4.3 | **resta com'è** |
+| Il telefono ha una forma certa, quella internazionale; il paese dice come leggere un numero senza prefisso; non esiste "simile" per i telefoni | 4.4 | la logica resta; **cambia chi la esegue**: la libreria dei telefoni sta nel recognizer (passo 1), che restituisce la forma canonica |
+| Errori di battitura nei nomi: funzione spenta se non richiesta; l'algoritmo sui caratteri sta in Pandokos, il giudizio nel recognizer | 4.5 | **resta com'è**; escono da Pandokos le due liste italiane |
+| Termini, espressioni e valori da lasciare in chiaro del tenant | 4.6 | **resta com'è** |
+| `NAME` e `SURNAME`: Pandokos non decide mai l'etichetta; la dice l'applicazione o il recognizer | 5 | **resta com'è** |
+| Una persona trovata ha le sue parti, ciascuna con un ruolo; titoli, suffissi e iniziali restano in chiaro | 10.3 | **resta com'è** |
+| La libreria per i nomi è `nameparser`, dentro il recognizer | 10.4 | **resta**, da rimisurare nelle cinque lingue |
+| "Pandokos indica, il recognizer decide", per le parole note e per quelle simili, con le due regole su da che parte sbagliare | 10.5 | la logica resta; **il trasporto va ridisegnato** (vedi sotto) |
+| Pandokos non deduce mai chi è chi; una persona esiste solo se l'applicazione la dichiara | 10.7 | **resta com'è** |
 
 ### La forma canonica
 
-Per ogni valore trovato il recognizer può restituire, oltre alla posizione e al kind, la sua **forma canonica**: l'unica scrittura
-ufficiale di quel valore.
+Per ogni valore trovato il recognizer può restituire, oltre a posizione e kind, la sua **forma canonica**. Pandokos la usa come
+chiave del valore nell'archivio; quando non c'è usa il suo confronto generico.
 
 | Kind | Forma canonica | Chi la calcola |
 |---|---|---|
 | telefono | quella internazionale: `+393420001234` | la libreria dei telefoni, con il paese |
 | conto bancario, carta, codici nazionali | senza spazi né segni, in maiuscolo | la stessa libreria che li verifica |
 | e-mail | in minuscolo | una riga |
-| nomi, indirizzi, e tutto ciò che trova solo il modello | nessuna | |
+| persona | **le sue parti**, ciascuna con il ruolo e scritta con le maiuscole giuste: "DE LUCA mario" dà cognome "De Luca" e nome "Mario" | `nameparser` |
+| indirizzo | nessuna | |
+| ciò che trova solo il modello | nessuna | |
 
-Pandokos usa la forma canonica, quando c'è, come chiave del valore nell'archivio. Quando non c'è usa il suo confronto generico:
-maiuscole e minuscole si equivalgono, spazi e punteggiatura non contano; per i nomi anche gli accenti. `342 000 1234` in un testo
-italiano e `+39 342 000 1234` ovunque diventano così lo stesso valore, senza che Pandokos sappia che cos'è un telefono.
+**Per le persone la forma canonica sono le parti, non una stringa.** L'identità resta della singola parola (un token per ogni parte),
+perché è ciò che permette di non dedurre chi è chi. La libreria dà tre cose: dove comincia e finisce una parte ("De Luca" è una parte
+sola, e così "de" da solo non entra mai nell'archivio), il ruolo, e la scrittura con le maiuscole giuste, che è ciò che viene
+archiviato e restituito.
 
-Verificato: le due librerie già scelte producono queste forme, e la risposta di Presidio ha un campo libero in cui farle viaggiare.
+**Gli errori di battitura non si correggono nella forma canonica.** Correggere "Giovani" in "Giovanni" senza che l'ambito conosca un
+Giovanni è indovinare: "Giovani" può essere un cognome. L'errore si corregge solo verso un nome che l'ambito conosce già, ed è la
+funzione delle parole simili (capitolo 4.5), che c'è.
 
-**Non esiste "simile" per i numeri.** In un numero ogni cifra conta: un telefono con una cifra diversa è il telefono di un altro.
+**Gli indirizzi restano senza forma canonica.** Le librerie che li normalizzano sono pesanti (gigabyte di dati) e irrigidirebbero il
+recognizer. Lo stesso indirizzo scritto in due modi resta due valori. Da rivalutare più avanti.
 
-### I valori dichiarati
+### Le parole note: la logica resta, il trasporto no
 
-L'applicazione dichiara un valore come testo. Con un recognizer installato, Pandokos gli manda quel testo al momento della
-dichiarazione, con il paese, e ne riceve la forma canonica: è la stessa chiamata di sempre, non una nuova. Senza recognizer il valore
-si confronta con il confronto generico, e due scritture dello stesso telefono restano due valori: è il prezzo, dichiarato, di non
-avere il recognizer.
+La decisione del capitolo 10.5 era: Pandokos segnala al recognizer le posizioni delle parole che ha trovato da solo, marcate "nota" o
+"simile", e il recognizer risponde per ciascuna "qui è un nome" o "non lo è". Vale solo per le due opzioni che il tenant accende.
 
-Ciò che l'applicazione dichiara si cerca **intero**. Pandokos non lo divide mai di sua iniziativa: i pezzi li decide l'applicazione
-(il nome come un testo solo, oppure nome e cognome separati).
+Nel nuovo disegno c'è un ostacolo, da dire chiaro: **la richiesta standard di Presidio non ha un posto per quelle posizioni.** Le
+strade sono tre, da decidere al passo 6 con il contratto:
 
-### I nomi
+1. Un punto d'ingresso nostro accanto a quello di Presidio, per questa sola domanda. È il caso in cui "un servizio nostro che avvolge
+   Presidio" diventerebbe necessario.
+2. Usare ciò che Presidio già restituisce: i punteggi. Il recognizer restituisce anche i tratti "persona" poco sicuri, e una lista
+   di parole comuni della lingua come dato del modulo. Ma allora il verdetto lo calcolerebbe Pandokos, cosa che il maintainer ha già
+   rifiutato due volte.
+3. La soluzione senza Presidio, dove il contratto è nostro e la decisione del capitolo 10.5 si applica com'è.
 
-- **Un token per ogni parola di un nome**, come nella v0.7: `<NOME_1> <COGNOME_2>`. È ciò che permette al modello di capire che
-  "Rossi", più avanti, è la stessa persona di "Mario Rossi".
-- **Chi dice se una parola è nome o cognome:** l'applicazione per i nomi dichiarati; il recognizer per quelli trovati, se il modulo
-  della lingua lo sa dire; altrimenti la parola è un `NOME`. Pandokos non lo decide mai. Il numero è l'identità; l'etichetta è solo
-  un aiuto per il modello.
-
-### Le parole già note, cercate da Pandokos da solo
-
-Per il passo 1 Pandokos sostituisce da solo i valori già nell'archivio dell'ambito. Per i numeri non c'è rischio. Per le parole di un
-nome sì: "Rosa" è un nome e un fiore, "De" è un pezzo di cognome e una preposizione.
-
-- **Parole dichiarate:** si sostituiscono sempre. È protezione in eccesso, ed è il lato su cui sbagliare. L'applicazione ha scelto di
-  dichiararle.
-- **Parole trovate dal recognizer in un testo precedente:** qui la proposta è da misurare prima di decidere. Cercarle sempre dà
-  coerenza quando il modello manca un'occorrenza successiva; ma una parola corta o comune, una volta entrata nell'archivio, verrebbe
-  sostituita ovunque.
+È il primo punto, in tutte le misure fatte, in cui Presidio pone un vincolo che la soluzione senza Presidio non ha.
 
 ### Le sovrapposizioni
 
-Il recognizer può restituire tratti che si sovrappongono. Li risolve Pandokos, con una regola sola, da scrivere al passo 6 con il
-contratto. Le misure hanno già detto che cosa deve fare: unire i tratti dello stesso kind che si sovrappongono; fra kind diversi far
-vincere il tratto più lungo; fra una regola e il modello sullo stesso tratto far vincere il kind della regola, che è verificato.
-
-### Gli errori di battitura nei nomi
-
-La funzione della v0.7 (`similar_words`, spenta se non richiesta) resta: una parola a un errore di distanza da un nome dichiarato
-prende il suo token. Escono da Pandokos le due liste italiane che la proteggevano. Quanto rischia senza quelle liste va misurato.
+Le risolve Pandokos, con una regola sola, da scrivere al passo 6. Le misure hanno detto che cosa deve fare: unire i tratti dello
+stesso kind che si sovrappongono; fra kind diversi far vincere il più lungo; fra una regola e il modello sullo stesso tratto far
+vincere il kind della regola; un valore noto vince su ciò che il modello trova al suo interno.
 
 ### Le prove del passo 5
 
 | | Che cosa si misura | Criterio |
 |---|---|---|
-| **1. Forme canoniche** | Lo stesso valore scritto in più modi, per kind e per paese: quante volte le scritture arrivano alla stessa forma canonica; quante volte due valori diversi arrivano alla stessa | la seconda deve essere zero |
-| **2. Parole note cercate da sole** | Le parole dei nomi trovati in un testo, cercate negli altri testi della stessa lingua: quante parole innocue vengono sostituite, con e senza una lunghezza minima | decide la regola per le parole trovate |
-| **3. Errori di battitura senza liste** | Quante volte una parola vera o il nome di un altro prende il token di un nome dichiarato, nelle cinque lingue | decide se la funzione resta com'è |
-| **4. La forma canonica nella risposta HTTP di Presidio** | Che il campo arrivi intatto attraverso il servizio standard | sì o no |
+| **1. Forme canoniche dei numeri** | Lo stesso valore scritto in più modi, per kind e paese: quante volte le scritture arrivano alla stessa forma; quante volte due valori diversi arrivano alla stessa | la seconda deve essere zero |
+| **2. `nameparser` nelle cinque lingue** | Sulle persone dei testi: le parti sono giuste (particelle, cognomi doppi, "Cognome Nome", titoli, iniziali)? I ruoli? Le maiuscole? Da sola e con le liste del modulo | per v0.7, in italiano, da sola non bastava |
+| **3. Parole note sostituite sempre** | Le parti dei nomi trovati in un testo, cercate negli altri testi della stessa lingua: quante parole innocue vengono sostituite. Dice quanto costa il comportamento predefinito | un numero, per lingua |
+| **4. Il verdetto sulle parole note e simili** | Il punteggio che il modello dà a una parola nota in un contesto dove è un nome e dove non lo è; lo stesso per una parola con un errore di battitura | mancava già nella bozza |
+| **5. Errori di battitura senza le liste** | Quante volte una parola vera o il nome di un altro prende il token di un nome noto, nelle cinque lingue | decide se la funzione resta |
+| **6. La forma canonica nel servizio di Presidio** | Che il campo arrivi intatto attraverso il servizio HTTP standard | sì o no |
