@@ -398,3 +398,105 @@ Una misura su testi non nostri è l'unico modo di saperlo.
   pacchetti agganciati ai punti di estensione di Presidio (domanda 1).
 - La "sintesi" fuori da Presidio. Il riconoscitore del modello scritto da noi invece resta, come classe registrata in Presidio (vedi la proposta di chiusura).
 - Il contratto versione 2 con risposte definitive: si ridiscute al passo 6, partendo dal servizio di Presidio.
+
+---
+
+## Passo 3. I kind
+
+*Proposto, non confermato.*
+
+### La regola
+
+**Un kind è un significato, non una fonte.** "Telefono" è un kind; che lo trovi una regola, il modello o entrambi è un dettaglio del
+recognizer, che chi scrive una policy non vede. Il recognizer dichiara, per ogni kind, da quali fonti lo ricava e se è misurato.
+
+Segue dai tre criteri fissati dal maintainer al passo 1: il recognizer dichiara i raggruppamenti; i kind definiti e misurati sono
+un elenco finito; tutto il resto è non misurato e si sceglie uno per uno, o con "tutti i kind", a rischio di chi sceglie.
+
+### La prima misura: i dati a forma fissa (prova G)
+
+La prova G ha confrontato, sui testi della prova B, tre modi di trovare e-mail, IBAN, carta, telefono, codice fiscale e partita IVA.
+I dettagli sono in `experiments/pseudonymization/presidio/g`.
+
+| Valori trovati, % | Presidio com'è | Presidio con le forme della v0.7 | Senza Presidio (v0.7) |
+|---|---|---|---|
+| E-mail, testi strutturati | 100 | 100 | 100 |
+| E-mail, conversazioni | 74,0 | 74,0 | 100 |
+| IBAN | 88,7 | 100 | 100 |
+| Carta | 61,6 | 100 | 99,5 |
+| Telefono | 95,8 | 95,8 | 100 |
+| Codice fiscale | 0 | 100 | 100 |
+| Partita IVA | 83,0 | 100 | 100 |
+| IBAN con la cifra di controllo sbagliata | 0 | 0,6 | 100 |
+| Carta e partita IVA con la cifra di controllo sbagliata | 0 | 0 | 0 |
+| Dati innocui presi per personali, su 2.400 righe | 122 | 123 | 67 |
+| Righe di codice nostro | 0 | 45 | 626 |
+
+Quattro fatti da questa prova.
+
+- **Con le forme della v0.7, le classi di Presidio raggiungono la v0.7 sui valori validi.** Restano indietro su due punti: il
+  telefono (95,8%) e le e-mail con un dominio che non esiste su Internet, come `.example` o `.local`, che Presidio scarta di
+  proposito.
+- **La v0.7 non usa quasi espressioni regolari: giudica le forme con codice.** Le espressioni passate a Presidio sono quindi una
+  traduzione fatta per la prova, non una copia. I controlli che guardano intorno al valore (è una data? un importo? c'è una parola
+  che annuncia un telefono?) nelle classi di Presidio non si possono fare: per questo marca più dati innocui.
+- **Il telefono di Presidio ha un'impostazione standard che toglie date e orari** senza perdere telefoni (da 118 a 82 dati innocui).
+- **Il modello ha già etichette sue per questi kind, e oggi non le leggiamo.** Leggendole, chiude quasi tutto ciò che le regole
+  lasciano: telefoni al 100%, e-mail nelle conversazioni al 99,6%, valori con la cifra di controllo sbagliata fra il 97 e il 100%.
+  Il prezzo è nei testi fatti di soli numeri e codici, dove le parole innocue marcate salgono da 7 a 15 su 100. Da solo è debole
+  sul codice fiscale (fra 46 e 71%).
+
+### Che cosa ne segue
+
+**Regola e modello insieme, per ogni kind a forma fissa.** La regola trova ciò che si può verificare, con la sua cifra di controllo.
+Il modello trova ciò che ne ha l'aspetto ma la regola non può garantire: un valore battuto male, una scrittura non prevista. È la
+stessa divisione dei compiti di nomi e indirizzi, e toglie il bisogno di allentare le verifiche delle regole.
+
+**Con questo, le due soluzioni si equivalgono in qualità sui dati a forma fissa.** La differenza che resta è il costo: 45 righe e le
+verifiche di Presidio, contro 626 righe nostre che fanno anche i controlli sul contesto e marcano circa la metà dei dati innocui.
+
+### I tre livelli
+
+| Livello | Che cosa contiene | Che cosa promette |
+|---|---|---|
+| **Misurati** | un elenco finito di kind, ciascuno con i numeri pubblicati e con le lingue e i paesi su cui è stato misurato | i numeri pubblicati |
+| **Dichiarati** | gli altri raggruppamenti di etichette del modello, e i riconoscitori nazionali di Presidio non misurati | che il recognizer li cerca; nessun numero |
+| **Tutti i kind** | misurati e dichiarati insieme, compresi quelli aggiunti da una versione futura | niente oltre i due sopra |
+
+"Misurato" vale per una coppia: il kind e la lingua o il paese. Il codice fiscale è misurato per l'Italia; per un altro paese è
+dichiarato finché qualcuno non lo misura. Un kind entra fra i misurati con una soglia fissata prima della misura, uguale per tutti.
+
+### I raggruppamenti: prima proposta, da verificare con una misura
+
+Il modello ha 29 etichette. Sulle etichette dei codici si confonde: segna tutti i codici fiscali, ma mai con l'etichetta giusta.
+Vanno quindi raggruppate per significato, e dove una regola riconosce il kind preciso vale la regola.
+
+| Kind | Regola | Etichette del modello | Livello proposto |
+|---|---|---|---|
+| Persona | liste del modulo locale | PERSON | misurato |
+| Indirizzo | forma dell'indirizzo del modulo locale | STREET_ADDRESS, POSTCODE, LOCATION | misurato |
+| E-mail | sì | EMAIL | misurato |
+| Telefono | sì | PHONE | misurato |
+| Carta di pagamento | sì | CREDIT_CARD, CREDIT_CARD_CVV | misurato |
+| Conto bancario | IBAN | BANK_ACCOUNT | misurato |
+| Codice fiscale | per paese | TAX_ID | misurato per l'Italia |
+| Partita IVA | per paese | nessuna propria | misurato per l'Italia |
+| Documento d'identità | per paese, dove Presidio ne ha | NATIONAL_ID, PASSPORT, DRIVER_LICENSE, MEDICAL_ID, LICENSE_NUMBER | dichiarato |
+| Data di nascita ed età | no | DATE_OF_BIRTH, AGE | dichiarato |
+| Data | no | DATE | dichiarato |
+| Organizzazione | no | ORGANIZATION | dichiarato |
+| Utenza | no | USERNAME, ACCOUNT_ID | dichiarato |
+| Segreto | no | PASSWORD, SECRET | dichiarato |
+| Indirizzo di rete e dispositivo | Presidio ne ha per IP e MAC | IP_ADDRESS, MAC_ADDRESS, DEVICE_ID | dichiarato |
+| Indirizzo web | Presidio ne ha | URL | dichiarato |
+| Coordinate, veicolo | no | COORDINATE, VEHICLE_ID | dichiarato |
+
+Questa tabella è un'ipotesi. Prima di confermarla serve una misura che non abbiamo: **quante volte il modello scambia un'etichetta
+per un'altra**, etichetta per etichetta. È quella che dice quali gruppi sono giusti.
+
+### Domande aperte del passo 3
+
+1. **Il kind `iban` della v0.7 diventa "conto bancario"?** È coerente con "significato internazionale, sintassi nazionale", ma
+   cambia un nome che le policy esistenti usano.
+2. **La soglia per dirsi "misurato".**
+3. **I testi della misura.** Finché sono solo nostri, "misurato" vale meno di quanto sembra (vedi la riserva nel passo 2).
