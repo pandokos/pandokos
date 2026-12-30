@@ -642,3 +642,94 @@ tutti i kind, le due soluzioni stanno entro un punto anche su questi testi.
 **Che cosa vuol dire per la scelta su Presidio:** la qualità non decide. Decide il peso di una dipendenza (68 MB, le sue stranezze)
 contro il codice da possedere (279 righe contro 819, e alla soluzione senza Presidio mancano ancora le regole per indirizzo web,
 indirizzo di rete e data).
+
+### Chiusura del passo 3
+
+*Confermata dal maintainer il 2026-12-30, con l'indirizzo ancora aperto.*
+
+- **Kind misurati:** `person`, `place`, `email`, `phone`, `card`, `tax_code`, `vat`. Gli ultimi due contando anche `id_code`.
+- **Kind dichiarati:** tutti gli altri, con i numeri pubblicati.
+- **`address`:** resta dichiarato finché una misura mirata non lo porta sopra la soglia (`experiments/pseudonymization/kinds/address`).
+- **"Tutti i kind" sui testi strutturati** marca molte parole innocue (22,7 su 100): è un limite dichiarato, ripreso al passo 6.
+
+### L'indirizzo, dopo la misura mirata
+
+La misura è in `experiments/pseudonymization/kinds/address`. Due meccanismi insieme portano l'indirizzo sopra la soglia in sei coppie
+su sei, con Presidio e senza.
+
+| | Indirizzo come un solo tag, media | Coppia peggiore | Parole innocue marcate, al massimo |
+|---|---|---|---|
+| Prima | 77,6% | Italia 62,7% | 1,5 su 100 |
+| Con due soglie nella lettura del modello | 91,8% | Italia 85,5% | 1,8 su 100 |
+| Con due soglie e la forma dell'indirizzo per paese | 97,9% | Italia 96,4% | 1,9 su 100 |
+
+- **Due soglie.** Un indirizzo comincia solo da una parola su cui il modello è molto sicuro (0,65), e si estende alle parole vicine
+  anche quando lo è poco (0,01). Vale per ogni paese e costa un numero in più nella lettura.
+- **La forma dell'indirizzo per paese**, come dato del modulo locale: serve a Italia, Spagna, Germania e Francia (da 3 a 11 punti).
+  Per Regno Unito e Stati Uniti non guadagna il suo posto.
+- **Sui testi pubblici** le due soglie da sole portano gli indirizzi dal 90-96% al 96-99,7%; le forme lì non aggiungono quasi nulla.
+
+Tre limiti. `place` nel Regno Unito scende da 91,2% a 89,2%, appena sotto la soglia: nelle tabelle la città della cella vicina si
+unisce all'indirizzo. Un tag indirizzo su cinque ora copre anche qualcosa oltre l'indirizzo (prima uno su dodici). E la forma
+italiana della prova C aveva un difetto grave, ora corretto: su una parola molto lunga impiegava secondi.
+
+`address` entra fra i kind misurati; `place` resta misurato con questa riserva, da sciogliere misurando la regola "non unire parole
+attraverso le celle di una tabella".
+
+---
+
+## Passo 4. Lingua e paese
+
+*Proposto, non confermato.*
+
+### La regola
+
+**La lingua sceglie le parole. Il paese sceglie le forme.**
+
+I significati sono quelli fissati dal maintainer: `language` è la lingua in cui la persona scrive, `country` è il paese di cui parla.
+Un valore ciascuno.
+
+| | Che cosa sceglie | Esempio |
+|---|---|---|
+| `language` | le etichette scritte nei tag, e le liste di parole del modulo di quella lingua | `<TELEFONO_1>` invece di `<PHONE_1>`; la lista dei nomi italiani |
+| `country` | le forme nazionali: il prefisso e le scritture del telefono, i codici nazionali con le loro verifiche, la forma dell'indirizzo | il codice fiscale italiano, `06 1234 5678` letto come numero italiano, "via … 3, 20100 Milano" |
+| nessuno dei due | il modello, che è multilingue, e le regole internazionali: e-mail, carta, IBAN, indirizzo web | |
+
+Le misure lo confermano: la forma dell'indirizzo va per paese e non per lingua (Regno Unito e Stati Uniti scrivono indirizzi diversi
+nella stessa lingua), e i codici nazionali sono per definizione del paese. Oggi la lingua, nel riconoscimento, sceglie poco: l'unica
+lista che esiste è quella dei nomi italiani.
+
+Segue che **un modulo locale è di un paese o di una lingua**, non di una coppia: `it` porta le liste, `IT` porta codice fiscale,
+partita IVA, forma dell'indirizzo e telefono.
+
+### Da dove arrivano i due valori
+
+Dal più generale al più specifico; vince il più specifico: l'impostazione del tenant, la richiesta, il marcatore su una parte del
+testo. Una parte marcata con un paese diverso è un testo a sé, mandato al recognizer per conto suo.
+
+### Quando il paese manca
+
+Girano solo il modello e le regole internazionali. I codici nazionali li trova comunque il modello, come `id_code`. Nessuna regola
+nazionale gira "per tutti i paesi insieme": la prova B ha mostrato che così si marcano dati innocui.
+
+### Come la scelta arriva ai riconoscitori
+
+Ogni riconoscitore dichiara che cosa trova con un nome che porta il paese, quando è nazionale: "codice fiscale, Italia". La richiesta
+al recognizer elenca ciò che vuole. Pandokos compone l'elenco dai kind della policy, dalla lingua e dal paese, leggendo il catalogo
+che il recognizer pubblica.
+
+- Con Presidio è il meccanismo standard: la richiesta porta l'elenco dei tipi (`entities`), e il campo lingua di Presidio resta fisso.
+  Verificato: chiedendo e-mail e codice fiscale italiano gira solo la regola italiana.
+- Senza Presidio è lo stesso elenco, filtrato dalla stessa tabella.
+- Un paese nuovo è una riga in più, non una combinazione in più. Cade la proposta della prova C di scrivere la coppia nel campo
+  lingua (`en-IT`), che obbligava ogni riconoscitore a elencare tutte le coppie.
+
+Un difetto da coprire: Presidio ignora in silenzio un tipo che non conosce. Pandokos confronta l'elenco con il catalogo prima di
+chiamare, come già deve fare per la regola "nessuna protezione solo promessa".
+
+### Domande aperte del passo 4
+
+1. **Che cosa ottiene una policy che elenca solo `tax_code`.** Solo i codici che la regola ha verificato (84% con il nome esatto), o
+   anche quelli che il modello trova come `id_code`? La proposta: `id_code` comprende `tax_code`, `vat` e `identity_document`; chi vuole
+   la protezione piena elenca `id_code`, chi elenca solo `tax_code` ottiene solo i verificati.
+2. **Un tenant senza paese che elenca un kind nazionale:** si rifiuta la policy, o la si accetta con il solo modello?

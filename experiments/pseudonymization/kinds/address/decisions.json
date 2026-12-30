@@ -1,0 +1,16 @@
+{
+ "chosen_on": "the choose halves only, with choose.py",
+ "variants": {
+  "0 baseline of m4": [0.54, 0.54, false, false],
+  "1 one threshold, budget 2": [0.16, 0.16, false, false],
+  "1 one threshold, budget 3": [0.05, 0.05, false, false],
+  "2 two thresholds": [0.65, 0.01, false, false],
+  "3 shapes": [0.54, 0.54, true, false],
+  "4 one threshold, budget 3, and shapes": [0.05, 0.05, true, false],
+  "4 two thresholds and shapes": [0.65, 0.01, true, false],
+  "4 two thresholds, low 0.10, and shapes": [0.65, 0.1, true, false],
+  "5 two thresholds and the bridge": [0.65, 0.01, false, true]
+ },
+ "fields": ["high", "low", "shapes", "bridge"],
+ "recommended": "4 two thresholds and shapes"
+}
