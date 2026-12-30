@@ -543,11 +543,43 @@ Le lingue dichiarate sono cinque. I paesi vanno decisi: un kind a sintassi nazio
 Questa tabella è un'ipotesi. Prima di confermarla serve una misura che non abbiamo: **quante volte il modello scambia un'etichetta
 per un'altra**, etichetta per etichetta. È quella che dice quali gruppi sono giusti.
 
+### Decisioni del maintainer sul passo 3 (2026-12-30)
+
+- Il kind `iban` della v0.7 diventa `bank_account`. Chi aggiorna dalla v0.7 riscrive la policy: il prodotto non è diffuso, e non si
+  costruisce una conversione.
+- Si misurano **tutti i kind** in **cinque lingue** (italiano, inglese, francese, tedesco, spagnolo) e **sei paesi** (Italia, Francia,
+  Germania, Spagna, Regno Unito, Stati Uniti). Per l'inglese si misurano entrambi i paesi.
+- I riconoscitori per la Francia li scriviamo noi, partendo da ciò che la comunità ha già.
+
+### Da dove si parte per la Francia, e per i codici nazionali in genere
+
+L'ultima versione pubblicata di Presidio (2.2.366, quella delle prove) non ha riconoscitori francesi. Esiste però una libreria
+matura che **verifica** i codici nazionali di una novantina di paesi, `python-stdnum`: per la Francia ha il numero fiscale (`nif`),
+la partita IVA (`tva`), il numero di previdenza (`nir`), `siren` e `siret`; per gli altri cinque paesi ha i codici fiscali e le
+partite IVA. Verifica un valore candidato, non lo cerca nel testo: a un riconoscitore manca solo la forma da cercare. Serve a
+entrambe le soluzioni, con e senza Presidio.
+
+Due cose da verificare prima di adottarla: la licenza (LGPL 2.1 o successiva, diversa da quelle già nell'immagine) e se la comunità
+di Presidio ha già riconoscitori francesi fuori dal pacchetto ufficiale.
+
+### Il piano delle misure
+
+*Da confermare prima dell'avvio.*
+
+| | Che cosa | Chi |
+|---|---|---|
+| **1. I testi** | Testi inventati per ogni lingua e paese, con valori di tutti i kind e righe innocue (date, importi, numeri d'ordine), divisi in una metà per scegliere e una per misurare. I valori a forma fissa li produce una libreria esistente di dati finti, non codice nostro. Chi genera i testi non scrive regole. | Sonnet |
+| **2. I riconoscitori francesi** | Ricerca di ciò che esiste; poi forma da cercare più verifica della libreria, per numero fiscale, partita IVA e numero di previdenza. Scritti solo sulla metà per scegliere. | Sonnet |
+| **3. Gli scambi fra etichette** | Per ogni etichetta del modello e per ogni lingua: quante volte segna il valore, e con quale etichetta. Decide i raggruppamenti. | Sonnet |
+| **4. Tutti i kind, due soluzioni** | Per ogni kind, lingua e paese: valori trovati interi e parole innocue marcate, con Presidio e senza. Stesso modello, stessa lettura. Si verifica anche che un indirizzo esca come un solo tratto. | Sonnet |
+| **5. Testi non nostri** | Le stesse due soluzioni su una raccolta pubblica, per sapere quanto i numeri dipendono dai nostri testi. | Sonnet |
+
+La prima viene prima di tutte. La 2, la 3 e la 5 possono andare insieme; la 4 per ultima.
+
+**La soglia per dirsi "misurato", fissata prima di misurare:** almeno 90 valori interi trovati su 100 in ogni lingua e paese
+dichiarati, e non più di 3 parole innocue marcate su 100. Un kind che non la supera resta "dichiarato", con i suoi numeri pubblicati.
+
 ### Domande aperte del passo 3
 
-0. **Quali paesi si dichiarano**, oltre alle cinque lingue.
-
-1. **Il kind `iban` della v0.7 diventa `bank_account`?** È coerente con "significato internazionale, sintassi nazionale", ma
-   cambia un nome che le policy esistenti usano.
-2. **La soglia per dirsi "misurato".**
-3. **I testi della misura.** Finché sono solo nostri, "misurato" vale meno di quanto sembra (vedi la riserva nel passo 2).
+1. **La soglia proposta qui sopra.**
+2. **La licenza di `python-stdnum`.**
