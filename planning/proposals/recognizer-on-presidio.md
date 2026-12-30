@@ -551,6 +551,11 @@ per un'altra**, etichetta per etichetta. È quella che dice quali gruppi sono gi
   Germania, Spagna, Regno Unito, Stati Uniti). Per l'inglese si misurano entrambi i paesi.
 - I riconoscitori per la Francia li scriviamo noi, partendo da ciò che la comunità ha già.
 
+- **Esiste un kind generico `id_code`** ("codice identificativo"), per i codici di una persona che il modello trova ma non sa
+  nominare: il modello non distingue codice fiscale, partita IVA e documento d'identità (misura in `kinds/m3`). `tax_code` e `vat`
+  li nomina solo una regola. Etichette proposte: `IDCODE`, `CODICE`, `CODE`, `KENNZAHL`, `CODIGO`.
+- **`birth_date` confluisce in `date`**: il modello non distingue una data di nascita dalle altre.
+
 ### Da dove si parte per la Francia, e per i codici nazionali in genere
 
 L'ultima versione pubblicata di Presidio (2.2.366, quella delle prove) non ha riconoscitori francesi. Esiste però una libreria
