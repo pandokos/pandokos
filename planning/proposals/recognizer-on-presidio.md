@@ -1,6 +1,6 @@
 # Il recognizer su Presidio
 
-**Stato: in corso. Passo 1 confermato, passo 2 provato, con una proposta di chiusura da confermare.** 2026-12-29.
+**Stato: in corso. Passi 1 e 2 confermati; il passo 2 "per ora", con un'alternativa senza Presidio portata avanti in parallelo.** 2026-12-30.
 
 *Documento di lavoro, scritto in italiano finché il disegno non è deciso. Alla fine viene tradotto in inglese, come il resto del repository.*
 
@@ -331,9 +331,9 @@ lingue.
 crollo misurato nella bozza (indirizzi inglesi da 97% a 6,1%) veniva da due regole italiane che **rileggevano** ciò che aveva trovato
 il modello. Un modulo fatto solo di riconoscitori propri non può farlo, per costruzione.
 
-### Proposta di chiusura del passo 2
+### Chiusura del passo 2
 
-*Da confermare.*
+*Confermata "per ora" dal maintainer il 2026-12-30, con la riserva scritta in "L'alternativa senza Presidio".*
 
 Il principio resta: **il recognizer è Presidio, configurato; il codice nostro è l'eccezione, e ogni eccezione è giustificata da una
 misura.** Le misure giustificano queste eccezioni, tutte in un solo pacchetto Python nostro, installato nell'immagine e dichiarato
@@ -343,6 +343,7 @@ nella configurazione di Presidio:
 |---|---|---|
 | Il riconoscitore del modello: una classe registrata in Presidio, che legge il modello sommando le probabilità e gira su ONNX senza `torch` | circa 30 righe | prova A: 6 punti sui nomi, 11 sugli indirizzi, e circa 400 MB |
 | Il riconoscitore a lista: una classe generica, i dati stanno nel modulo | circa 40 righe | prova C: la lista come configurazione costa 63 ms e 262 MB; la classe 0,2 ms e 18 MB |
+| I pattern della v0.7 passati alle classi standard di Presidio, che tengono la loro verifica (cifra di controllo) | una riga per kind | prova B: i pattern di Presidio sono peggiori per cinque kind su sei. Verificato su quattro testi che le classi li accettano; la misura intera è la prima prova del passo 3. La configurazione YAML non lo permette: Presidio rifiuta i pattern su un riconoscitore standard |
 | L'avvio del servizio: versione, limite sulla dimensione della richiesta, errore esplicito se il modello non risponde | circa 40 righe | prova D: il servizio standard risponde "nessun dato trovato" quando il modello fallisce |
 
 In tutto circa 110 righe di Python. Il resto è di Presidio: il servizio, il registro dei riconoscitori, la configurazione, la scelta
@@ -367,6 +368,29 @@ lingua non richiede Python. Un modulo contiene solo riconoscitori propri: non ri
   prova C indica tre correzioni alla regola che Pandokos ha già.
 - **I tempi.** Sulla macchina delle prove il modello da solo ha dato 127 ms mediani, contro gli 87 di una misura precedente: la
   macchina non è stabile, e il limite va verificato sul server di riferimento.
+
+### L'alternativa senza Presidio
+
+Il maintainer ha chiesto di portare avanti, con le stesse prove, anche l'ipotesi di un recognizer **senza Presidio**, e di decidere
+alla fine se valga la pena portarselo dietro. Il dubbio è fondato: delle cose che fanno la qualità, il riconoscitore del modello e i
+pattern sono nostri in entrambe le soluzioni.
+
+Le due soluzioni hanno lo stesso confine (passo 1) e lo stesso modello, letto allo stesso modo. Cambia che cosa sta intorno.
+
+| | Con Presidio | Senza Presidio |
+|---|---|---|
+| Servizio HTTP, registro, configurazione, scelta per lingua | di Presidio | da scrivere e mantenere |
+| Verifiche dei dati a forma fissa, libreria dei telefoni, 83 riconoscitori nazionali | di Presidio | da scrivere, o da rinunciarvi |
+| Riconoscitore del modello, pattern, liste | nostri | nostri |
+| Memoria, tempo, dimensione dell'immagine | da misurare | da misurare |
+| Dipendenze e loro stranezze (chiavi scartate in silenzio, errore su una lingua non elencata) | da gestire | nessuna |
+
+Ogni prova dei passi successivi misura entrambe. La decisione si prende al passo 7, con questa tabella riempita di numeri: righe di
+codice nostro, qualità per kind, memoria, tempo.
+
+**Una riserva sulle misure.** Tutti i testi usati finora sono stati generati in questo progetto, e le regole della v0.7 sono state
+corrette su estrazioni degli stessi testi. Che un prodotto nato per questo compito risulti peggiore può dipendere in parte da questo.
+Una misura su testi non nostri è l'unico modo di saperlo.
 
 ### Che cosa cade della bozza
 
