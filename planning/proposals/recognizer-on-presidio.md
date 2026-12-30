@@ -794,22 +794,35 @@ funzione delle parole simili (capitolo 4.5), che c'è.
 **Gli indirizzi restano senza forma canonica.** Le librerie che li normalizzano sono pesanti (gigabyte di dati) e irrigidirebbero il
 recognizer. Lo stesso indirizzo scritto in due modi resta due valori. Da rivalutare più avanti.
 
-### Le parole note: la logica resta, il trasporto no
+### Le parole note: come viaggia la domanda
 
-La decisione del capitolo 10.5 era: Pandokos segnala al recognizer le posizioni delle parole che ha trovato da solo, marcate "nota" o
-"simile", e il recognizer risponde per ciascuna "qui è un nome" o "non lo è". Vale solo per le due opzioni che il tenant accende.
+La decisione del capitolo 10.5 era: Pandokos segnala al recognizer le parole che ha trovato da solo, il recognizer risponde per
+ciascuna "qui è un nome" o "non lo è". Vale solo per le due opzioni che il tenant accende. Il maintainer ha chiesto di valutare tre
+modi di far viaggiare la domanda.
 
-Nel nuovo disegno c'è un ostacolo, da dire chiaro: **la richiesta standard di Presidio non ha un posto per quelle posizioni.** Le
-strade sono tre, da decidere al passo 6 con il contratto:
+| Modo | Che cosa attraversa la rete | Dove sta la logica del confronto | Il recognizer resta senza stato e senza dipendenze | Giudizio |
+|---|---|---|---|---|
+| **A. Pandokos manda il testo e le posizioni che ha trovato; il recognizer risponde con un verdetto per posizione** | niente che non sia già nel testo | in Pandokos, una volta sola | sì | **proposto** |
+| B. Pandokos manda il testo e l'archivio dei valori noti dell'ambito; la logica è tutta nel recognizer | tutti i dati personali dell'ambito, in chiaro, a ogni chiamata | in due posti: Pandokos deve saper confrontare anche senza recognizer (passo 1) | sì, ma riceve l'archivio | scartato |
+| C. Pandokos manda solo il testo ed espone un'API dei valori noti, che il recognizer chiama | gli stessi dati di B, su richiesta | nel recognizer, e in Pandokos per il passo 1 | no: dipende da Pandokos, con credenziali e una chiamata di ritorno | scartato |
 
-1. Un punto d'ingresso nostro accanto a quello di Presidio, per questa sola domanda. È il caso in cui "un servizio nostro che avvolge
-   Presidio" diventerebbe necessario.
-2. Usare ciò che Presidio già restituisce: i punteggi. Il recognizer restituisce anche i tratti "persona" poco sicuri, e una lista
-   di parole comuni della lingua come dato del modulo. Ma allora il verdetto lo calcolerebbe Pandokos, cosa che il maintainer ha già
-   rifiutato due volte.
-3. La soluzione senza Presidio, dove il contratto è nostro e la decisione del capitolo 10.5 si applica com'è.
+**Perché A.** È lo schema classico "candidati, poi verifica": chi conosce i valori propone, chi conosce la lingua giudica. Il
+recognizer resta una funzione pura: testo in ingresso, risposta in uscita. I valori dell'archivio, che Pandokos tiene cifrati con la
+chiave del tenant, non escono mai: le posizioni indicano parole che il recognizer legge comunque nel testo.
 
-È il primo punto, in tutte le misure fatte, in cui Presidio pone un vincolo che la soluzione senza Presidio non ha.
+**Che cosa viaggia, di preciso.** Per ogni parola: la posizione e un segno, "nota" oppure "simile". **Non il token**: al verdetto non
+serve, il recognizer non sostituisce nulla (passo 1), e gli identificativi dell'archivio restano dentro Pandokos. Il recognizer
+risponde, per posizione: "è un nome", "è un nome scritto male", "non è un nome qui". Pandokos applica.
+
+**Perché non B e non C.** Entrambi portano fuori da Pandokos l'intero archivio di un ambito, verso un componente opzionale; B lo fa a
+ogni chiamata, con un carico che cresce con l'ambito. Entrambi duplicano il confronto, perché Pandokos deve saperlo fare anche senza
+recognizer. C in più crea una dipendenza circolare e un'API che espone valori personali.
+
+**Che cosa comporta per Presidio.** La richiesta standard del servizio di Presidio non ha un campo per le posizioni. Con il modo A
+serve quindi un punto d'ingresso nostro. Si aggiunge a tre mancanze già misurate nel servizio standard (l'errore silenzioso del
+modello, il tipo sconosciuto ignorato in silenzio, nessun catalogo): al passo 6 va valutato se usare Presidio **come libreria dentro
+un servizio nostro sottile**, invece del suo servizio HTTP. Il maintainer aveva posto la condizione "un servizio nostro solo se si
+dimostra necessario": queste quattro sono la dimostrazione da discutere.
 
 ### Le sovrapposizioni
 
