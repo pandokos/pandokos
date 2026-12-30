@@ -588,3 +588,57 @@ dichiarati, e non più di 3 parole innocue marcate su 100. Un kind che non la su
 
 1. **La soglia proposta qui sopra.**
 2. **La licenza di `python-stdnum`.**
+
+### L'esito delle misure del passo 3
+
+Le misure sono in `experiments/pseudonymization/kinds` (testi, `m2`, `m3`, `m4`) e `experiments/pseudonymization/public`. I numeri
+che seguono vengono dalla metà dei testi tenuta per misurare; soglie e scelte sono state fissate prima, sull'altra metà.
+
+**Le due soluzioni sono alla pari in qualità.** Regole e modello insieme, tutti i kind, sei coppie lingua-paese:
+
+| | Valore trovato con il kind giusto | Valore coperto da un tag qualunque | Parole innocue marcate, tutti i kind insieme | Righe di Python nostre |
+|---|---|---|---|---|
+| Con Presidio e la tabella dei codici nazionali | 87,2% | 94,6% | 7,3 su 100 | 279 |
+| Con Presidio e i suoi riconoscitori nazionali | 86,2% | 94,4% | 7,3 su 100 | |
+| Senza Presidio | 85,9% | 93,2% | 7,1 su 100 | 819 |
+| Solo il modello | 85,0% | 92,8% | 7,1 su 100 | |
+
+Tempo e memoria: 45 ms mediani e 806 MB con Presidio, 40 ms e 738 MB senza. La differenza di tempo è dentro il rumore.
+
+**Quali kind superano la soglia in tutte le coppie** (90 valori su 100 e non più di 3 parole innocue su 100, regole e modello insieme):
+
+| Kind | Con Presidio | Senza Presidio | Chi lo porta |
+|---|---|---|---|
+| `person`, `place`, `email`, `card` | sì | sì | il modello (per e-mail anche la regola) |
+| `phone` | sì | sì | regola e modello, servono entrambi |
+| `tax_code`, `vat` | sì, contando anche `id_code` | sì, contando anche `id_code` | regola e modello, servono entrambi |
+| `url` | sì | no (4 coppie su 6) | la regola di Presidio |
+| `network_address` | 5 su 6 | 2 su 6 | il modello |
+| `bank_account` | 4 su 6 | 4 su 6 | il modello; cade su Regno Unito e Stati Uniti, dove non c'è l'IBAN |
+| `identity_document` | 3 su 6 | 3 su 6 | il modello |
+| `secret` | 2 su 6 | 2 su 6 | il modello |
+| `address` | 1 su 6 | 1 su 6 | il modello |
+| `vehicle`, `coordinates`, `account`, `date`, `organization` | 0 o 1 su 6 | 0 su 6 | il modello |
+
+Cinque fatti da questa misura.
+
+- **L'indirizzo non supera la soglia.** Esce come un solo tag nel 77,7% dei casi (63% in italiano e spagnolo, 71% in francese, 92% nel
+  Regno Unito). Non è mai perso del tutto: è tagliato, o diviso in più tag. La soglia del modello per l'indirizzo è stata alzata per
+  non marcare misure e quantità; sulla metà per scegliere, una soglia più bassa dava 88,5% con 3 parole innocue su 100.
+- **La maggior parte dei fallimenti è un tag sbagliato, non un dato lasciato in chiaro.** Coperti da un tag qualunque: utenza 99,9%,
+  conto bancario 99,5%, documento 99,2%, segreto 97,9%. I dati davvero persi sono date (74,9%), coordinate (77,7%),
+  organizzazioni (83,7%) e indirizzi (84,7%).
+- **Tutti i kind insieme marcano 7,3 parole innocue su 100**: circa 5 nelle conversazioni e 22,7 nei testi strutturati. Il limite di 3
+  vale per kind, e nessun kind da solo lo supera.
+- **I riconoscitori nazionali di Presidio non bastano**, tranne la partita IVA tedesca. La tabella dei codici nazionali serve a
+  entrambe le soluzioni.
+- **La lettura "una soglia per kind" resta.** L'alternativa con una soglia sola e il kind più probabile è peggiore quasi ovunque.
+
+**Sui testi pubblici non nostri** il modello non risulta favorito dai nostri testi: nomi e indirizzi al 98,4% su documenti finanziari
+sintetici, nomi all'88,2% su frasi di enciclopedia scritte da persone. Lì lascia in chiaro soprattutto i nomi di persone famose. Le
+regole della v0.7 invece erano favorite fuori dall'Italia: telefoni al 51% in inglese e all'81% in spagnolo. Con il modello che legge
+tutti i kind, le due soluzioni stanno entro un punto anche su questi testi.
+
+**Che cosa vuol dire per la scelta su Presidio:** la qualità non decide. Decide il peso di una dipendenza (68 MB, le sue stranezze)
+contro il codice da possedere (279 righe contro 819, e alla soluzione senza Presidio mancano ancora le regole per indirizzo web,
+indirizzo di rete e data).

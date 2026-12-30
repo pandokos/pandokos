@@ -1,0 +1,11 @@
+{
+ "leniency": 1,
+ "least_score": 0.35,
+ "reading_a": {"address": 0.54, "person": 0.01, "place": 0.01, "email": 0.01, "phone": 0.01, "card": 0.02,
+  "bank_account": 0.02, "date": 0.93, "organization": 0.01, "account": 0.45, "secret": 0.05, "network_address": 0.03,
+  "url": 0.01, "coordinates": 0.01, "vehicle": 0.01, "code": 0.51},
+ "reading_b": 0.6,
+ "reading_b_strict": 0.93,
+ "overlap": "union",
+ "reading": "A"
+}
