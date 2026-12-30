@@ -473,30 +473,81 @@ Vanno quindi raggruppate per significato, e dove una regola riconosce il kind pr
 
 | Kind | Regola | Etichette del modello | Livello proposto |
 |---|---|---|---|
-| Persona | liste del modulo locale | PERSON | misurato |
-| Indirizzo | forma dell'indirizzo del modulo locale | STREET_ADDRESS, POSTCODE, LOCATION | misurato |
-| E-mail | sì | EMAIL | misurato |
-| Telefono | sì | PHONE | misurato |
-| Carta di pagamento | sì | CREDIT_CARD, CREDIT_CARD_CVV | misurato |
-| Conto bancario | IBAN | BANK_ACCOUNT | misurato |
-| Codice fiscale | per paese | TAX_ID | misurato per l'Italia |
-| Partita IVA | per paese | nessuna propria | misurato per l'Italia |
-| Documento d'identità | per paese, dove Presidio ne ha | NATIONAL_ID, PASSPORT, DRIVER_LICENSE, MEDICAL_ID, LICENSE_NUMBER | dichiarato |
-| Data di nascita ed età | no | DATE_OF_BIRTH, AGE | dichiarato |
-| Data | no | DATE | dichiarato |
-| Organizzazione | no | ORGANIZATION | dichiarato |
-| Utenza | no | USERNAME, ACCOUNT_ID | dichiarato |
-| Segreto | no | PASSWORD, SECRET | dichiarato |
-| Indirizzo di rete e dispositivo | Presidio ne ha per IP e MAC | IP_ADDRESS, MAC_ADDRESS, DEVICE_ID | dichiarato |
-| Indirizzo web | Presidio ne ha | URL | dichiarato |
-| Coordinate, veicolo | no | COORDINATE, VEHICLE_ID | dichiarato |
+| `person` | liste del modulo locale | PERSON | misurato |
+| `address` | forma dell'indirizzo del modulo locale | STREET_ADDRESS, POSTCODE, e LOCATION quando è attaccata a una di queste | misurato |
+| `place` | no | LOCATION da sola | dichiarato |
+| `email` | sì | EMAIL | misurato |
+| `phone` | sì | PHONE | misurato |
+| `card` | sì | CREDIT_CARD, CREDIT_CARD_CVV | misurato |
+| `bank_account` | IBAN | BANK_ACCOUNT | misurato |
+| `tax_code` | per paese | TAX_ID | misurato per paese |
+| `vat` | per paese | nessuna propria | misurato per paese |
+| `identity_document` | per paese, dove Presidio ne ha | NATIONAL_ID, PASSPORT, DRIVER_LICENSE, MEDICAL_ID, LICENSE_NUMBER | dichiarato |
+| `birth_date` | no | DATE_OF_BIRTH, AGE | dichiarato |
+| `date` | no | DATE | dichiarato |
+| `organization` | no | ORGANIZATION | dichiarato |
+| `account` | no | USERNAME, ACCOUNT_ID | dichiarato |
+| `secret` | no | PASSWORD, SECRET | dichiarato |
+| `network_address` | Presidio ne ha per IP e MAC | IP_ADDRESS, MAC_ADDRESS, DEVICE_ID | dichiarato |
+| `url` | Presidio ne ha | URL | dichiarato |
+| `coordinates` | no | COORDINATE | dichiarato |
+| `vehicle` | per paese, dove Presidio ne ha | VEHICLE_ID | dichiarato |
+
+**Un indirizzo è un solo tag.** Le parole segnate come indirizzo che si toccano, separate solo da spazi e punteggiatura, formano
+un solo tratto e ricevono un solo tag: "via Roma 3, 20100 Milano" è un `address`. Una città nominata da sola, lontano da una via,
+non è un indirizzo: è un `place`, che una policy può scegliere di non coprire. La misura fatta finora conta così: richiede
+l'indirizzo intero e non conta né a favore né contro le città isolate.
+
+**L'etichetta scritta nel tag**, per kind e per lingua. Le regole della v0.7 restano: solo lettere maiuscole senza accenti, da 2 a
+16, e una stessa parola può valere in più lingue solo se indica lo stesso kind. La v0.7 ha le colonne inglese e italiana per i primi
+kind; il resto è proposto.
+
+| Kind | en | it | fr | de | es |
+|---|---|---|---|---|---|
+| `person` | PERSON | PERSONA | PERSONNE | PERSON | PERSONA |
+| nome di battesimo | NAME | NOME | PRENOM | VORNAME | NOMBRE |
+| cognome | SURNAME | COGNOME | NOM | NACHNAME | APELLIDO |
+| `address` | ADDRESS | INDIRIZZO | ADRESSE | ADRESSE | DIRECCION |
+| `place` | PLACE | LUOGO | LIEU | ORT | LUGAR |
+| `email` | EMAIL | EMAIL | EMAIL | EMAIL | EMAIL |
+| `phone` | PHONE | TELEFONO | TELEPHONE | TELEFON | TELEFONO |
+| `card` | CARD | CARTA | CARTE | KARTE | TARJETA |
+| `bank_account` | BANKACCOUNT | CONTO | COMPTE | KONTO | CUENTA |
+| `tax_code` | TAXCODE | CODICEFISCALE | NUMEROFISCAL | STEUERNUMMER | NUMEROFISCAL |
+| `vat` | VAT | PARTITAIVA | TVA | USTID | IVA |
+| `identity_document` | DOCUMENT | DOCUMENTO | DOCUMENT | AUSWEIS | DOCUMENTO |
+| `birth_date` | BIRTHDATE | DATANASCITA | DATENAISSANCE | GEBURTSDATUM | FECHANACIMIENTO |
+| `date` | DATE | DATA | DATE | DATUM | FECHA |
+| `organization` | ORGANIZATION | ORGANIZZAZIONE | ORGANISATION | ORGANISATION | ORGANIZACION |
+| `account` | ACCOUNT | UTENZA | IDENTIFIANT | KENNUNG | USUARIO |
+| `secret` | SECRET | SEGRETO | SECRET | GEHEIMNIS | SECRETO |
+| `network_address` | NETADDRESS | INDIRIZZORETE | ADRESSERESEAU | NETZADRESSE | DIRECCIONRED |
+| `url` | URL | URL | URL | URL | URL |
+| `coordinates` | COORDINATES | COORDINATE | COORDONNEES | KOORDINATEN | COORDENADAS |
+| `vehicle` | VEHICLE | VEICOLO | VEHICULE | FAHRZEUG | VEHICULO |
+
+Le etichette in francese, tedesco e spagnolo vanno riviste da chi parla la lingua. Il tedesco `NAME` è evitato di proposito:
+in tedesco indica anche il cognome.
+
+### Che cosa è misurato oggi, e in quali lingue
+
+| Kind | Dove è misurato oggi | Che cosa manca |
+|---|---|---|
+| `person`, `address` | italiano, inglese, francese, tedesco, spagnolo | niente per le cinque lingue |
+| `email`, `card`, `bank_account` | solo testi italiani | testi nelle altre quattro lingue; IBAN degli altri paesi |
+| `phone` | solo numeri italiani | numeri degli altri paesi |
+| `tax_code`, `vat` | solo Italia | gli altri paesi. Presidio ha riconoscitori nazionali per Germania, Spagna, Regno Unito e Stati Uniti; **per la Francia non ne ha nessuno** |
+
+Le lingue dichiarate sono cinque. I paesi vanno decisi: un kind a sintassi nazionale si può dire misurato solo paese per paese.
 
 Questa tabella è un'ipotesi. Prima di confermarla serve una misura che non abbiamo: **quante volte il modello scambia un'etichetta
 per un'altra**, etichetta per etichetta. È quella che dice quali gruppi sono giusti.
 
 ### Domande aperte del passo 3
 
-1. **Il kind `iban` della v0.7 diventa "conto bancario"?** È coerente con "significato internazionale, sintassi nazionale", ma
+0. **Quali paesi si dichiarano**, oltre alle cinque lingue.
+
+1. **Il kind `iban` della v0.7 diventa `bank_account`?** È coerente con "significato internazionale, sintassi nazionale", ma
    cambia un nome che le policy esistenti usano.
 2. **La soglia per dirsi "misurato".**
 3. **I testi della misura.** Finché sono solo nostri, "misurato" vale meno di quanto sembra (vedi la riserva nel passo 2).
