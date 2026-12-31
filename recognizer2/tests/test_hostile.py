@@ -48,7 +48,7 @@ class Hostile(unittest.TestCase):
 
     def test_a_shape_that_passes_its_time_is_internal(self):
         self.assertEqual(engine.SHAPE_SECONDS, 1)
-        slow = Rule("slow", "email", shapes=("[a-z]*[a-z]*[a-z]*[a-z]*@",))
+        slow = Rule("slow", "email", shapes=("[a-z]*[a-z]*[a-z]*[a-z]*[0-9]",))
         with serving() as (service, ask, _):
             recognizer = service.recognizer
             recognizer.modules.every.append(slow)
