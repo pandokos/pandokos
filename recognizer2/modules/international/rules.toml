@@ -69,7 +69,8 @@ td|tf|tg|th|tj|tk|tl|tm|tn|to|tp|tr|tt|tv|tw|tz|ua|ug|uk|us|uy|uz|va|vc|ve|vg|vi
 wf|ws|ye|yt|za|zm|zw"""
 shapes = [
   '''(?i)(?:https?://)((www\d{0,3}[.])?[a-z0-9.\-]{1,253}[.](?:{T})(?:/[^\s()<>\"']*)?)''',
-  '''(?i)((www\d{0,3}[.])?[a-z0-9.\-]{1,253}[.](?:{T})(?:/[^\s()<>\"']*)?)''',
+  # A host without a scheme starts where a run of its characters starts, and is tried there alone.
+  '''(?i)(?<![a-z0-9.\-])((www\d{0,3}[.])?[a-z0-9.\-]{1,253}[.](?:{T})(?:/[^\s()<>\"']*)?)''',
 ]
 
 [[rules]]
