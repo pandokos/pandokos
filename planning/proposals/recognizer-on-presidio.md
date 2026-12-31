@@ -247,14 +247,14 @@ dimostra che è necessario.*
 Sei prove. Ognuna risponde a una domanda, e il criterio per leggere il risultato è scritto prima di misurare. Nessuna tocca il codice
 del prodotto: lavorano in `experiments/pseudonymization/presidio/`, su testi inventati.
 
-| | Domanda | Chi la esegue |
-|---|---|---|
-| **A** | Presidio configurato, con il nostro modello e nessun codice nostro, dà i numeri della bozza? Con quale motore sta nei limiti? | Sonnet |
-| **B** | Le regole di Presidio valgono quelle della v0.7? | Sonnet |
-| **C** | Come si aggancia un modulo locale, e quanto rende? | Opus |
-| **D** | Il servizio di Presidio così com'è basta a Pandokos? | Sonnet |
-| **E** | spaCy era scarso per il suo modello, o per altro? | Sonnet |
-| **F** | Un modello spaCy minimo, accanto al nostro, fa lavorare il contesto? | Sonnet |
+| | Domanda |
+|---|---|
+| **A** | Presidio configurato, con il nostro modello e nessun codice nostro, dà i numeri della bozza? Con quale motore sta nei limiti? |
+| **B** | Le regole di Presidio valgono quelle della v0.7? |
+| **C** | Come si aggancia un modulo locale, e quanto rende? |
+| **D** | Il servizio di Presidio così com'è basta a Pandokos? |
+| **E** | spaCy era scarso per il suo modello, o per altro? |
+| **F** | Un modello spaCy minimo, accanto al nostro, fa lavorare il contesto? |
 
 **Prova A. Il modello dentro Presidio.**
 Si configura Presidio con il motore "vuoto", `HuggingFaceNerRecognizer` e la tabella delle etichette, senza una riga di Python nostro. Si
@@ -272,7 +272,7 @@ fiscale.
 così, la prova dice quale e perché: è un candidato a una correzione nostra, da proporre anche a Presidio.
 
 **Prova C. I moduli locali.**
-È la prova di disegno, per questo va a Opus. Si prendono le regole italiane e, famiglia per famiglia (titoli, particelle, parole delle
+È la prova di disegno. Si prendono le regole italiane e, famiglia per famiglia (titoli, particelle, parole delle
 strade, liste, soglie), si cerca il punto di estensione di Presidio più semplice che le realizza. Si costruisce un modulo italiano di
 prova e si misura. Chi scrive il modulo lavora solo sulla metà dei testi fatta per scrivere regole; la misura si fa sull'altra metà.
 Si controlla che il modulo non tolga mai nulla al modello, anche su testi di altre lingue.
@@ -573,13 +573,13 @@ di Presidio ha già riconoscitori francesi fuori dal pacchetto ufficiale.
 
 *Da confermare prima dell'avvio.*
 
-| | Che cosa | Chi |
-|---|---|---|
-| **1. I testi** | Testi inventati per ogni lingua e paese, con valori di tutti i kind e righe innocue (date, importi, numeri d'ordine), divisi in una metà per scegliere e una per misurare. I valori a forma fissa li produce una libreria esistente di dati finti, non codice nostro. Chi genera i testi non scrive regole. | Sonnet |
-| **2. I riconoscitori francesi** | Ricerca di ciò che esiste; poi forma da cercare più verifica della libreria, per numero fiscale, partita IVA e numero di previdenza. Scritti solo sulla metà per scegliere. | Sonnet |
-| **3. Gli scambi fra etichette** | Per ogni etichetta del modello e per ogni lingua: quante volte segna il valore, e con quale etichetta. Decide i raggruppamenti. | Sonnet |
-| **4. Tutti i kind, due soluzioni** | Per ogni kind, lingua e paese: valori trovati interi e parole innocue marcate, con Presidio e senza. Stesso modello, stessa lettura. Si verifica anche che un indirizzo esca come un solo tratto. | Sonnet |
-| **5. Testi non nostri** | Le stesse due soluzioni su una raccolta pubblica, per sapere quanto i numeri dipendono dai nostri testi. | Sonnet |
+| | Che cosa |
+|---|---|
+| **1. I testi** | Testi inventati per ogni lingua e paese, con valori di tutti i kind e righe innocue (date, importi, numeri d'ordine), divisi in una metà per scegliere e una per misurare. I valori a forma fissa li produce una libreria esistente di dati finti, non codice nostro. Chi genera i testi non scrive regole. |
+| **2. I riconoscitori francesi** | Ricerca di ciò che esiste; poi forma da cercare più verifica della libreria, per numero fiscale, partita IVA e numero di previdenza. Scritti solo sulla metà per scegliere. |
+| **3. Gli scambi fra etichette** | Per ogni etichetta del modello e per ogni lingua: quante volte segna il valore, e con quale etichetta. Decide i raggruppamenti. |
+| **4. Tutti i kind, due soluzioni** | Per ogni kind, lingua e paese: valori trovati interi e parole innocue marcate, con Presidio e senza. Stesso modello, stessa lettura. Si verifica anche che un indirizzo esca come un solo tratto. |
+| **5. Testi non nostri** | Le stesse due soluzioni su una raccolta pubblica, per sapere quanto i numeri dipendono dai nostri testi. |
 
 La prima viene prima di tutte. La 2, la 3 e la 5 possono andare insieme; la 4 per ultima.
 

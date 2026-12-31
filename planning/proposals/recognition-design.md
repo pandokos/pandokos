@@ -247,14 +247,14 @@ shown to be necessary.*
 Six tests. Each one answers one question, and the criterion for reading the result is written before measuring. None touches the code
 of the product: they work in `experiments/pseudonymization/presidio/`, on invented texts.
 
-| | Question | Who runs it |
-|---|---|---|
-| **A** | Does Presidio configured, with our model and no code of ours, give the numbers of the earlier draft? With which engine does it stay within the limits? | Sonnet |
-| **B** | Are the rules of Presidio as good as those of v0.7? | Sonnet |
-| **C** | How does a local module plug in, and how much does it yield? | Opus |
-| **D** | Is the Presidio service as it is enough for Pandokos? | Sonnet |
-| **E** | Was spaCy poor because of its model, or for other reasons? | Sonnet |
-| **F** | Does a minimal spaCy model, next to ours, make the context work? | Sonnet |
+| | Question |
+|---|---|
+| **A** | Does Presidio configured, with our model and no code of ours, give the numbers of the earlier draft? With which engine does it stay within the limits? |
+| **B** | Are the rules of Presidio as good as those of v0.7? |
+| **C** | How does a local module plug in, and how much does it yield? |
+| **D** | Is the Presidio service as it is enough for Pandokos? |
+| **E** | Was spaCy poor because of its model, or for other reasons? |
+| **F** | Does a minimal spaCy model, next to ours, make the context work? |
 
 **Test A. The model inside Presidio.**
 Presidio is configured with the "empty" engine, `HuggingFaceNerRecognizer` and the table of the labels, without a line of Python of ours. It is
@@ -272,7 +272,7 @@ code are checked.
 the test says which one and why: it is a candidate for a fix of ours, to be proposed to Presidio too.
 
 **Test C. The local modules.**
-It is the design test, so it goes to Opus. The Italian rules are taken and, family by family (titles, particles, street
+It is the design test. The Italian rules are taken and, family by family (titles, particles, street
 words, lists, thresholds), the simplest extension point of Presidio that implements them is looked for. A trial Italian
 module is built and measured. Whoever writes the module works only on the half of the texts made for writing rules; the measure is made on the other half.
 It is checked that the module never takes anything away from the model, also on texts in other languages.
@@ -573,13 +573,13 @@ of Presidio already has French recognizers outside the official package.
 
 *To be confirmed before the start.*
 
-| | What | Who |
-|---|---|---|
-| **1. The texts** | Invented texts for every language and country, with values of all the kinds and harmless lines (dates, amounts, order numbers), divided into one half to choose and one to measure. The fixed-form values are produced by an existing library of fake data, not by code of ours. Whoever generates the texts writes no rules. | Sonnet |
-| **2. The French recognizers** | Research of what exists; then form to search for plus the verification of the library, for tax number, VAT number and social security number. Written only on the half for choosing. | Sonnet |
-| **3. The swaps between labels** | For every label of the model and for every language: how many times it marks the value, and with which label. It decides the groupings. | Sonnet |
-| **4. All the kinds, two solutions** | For every kind, language and country: values found whole and harmless words marked, with Presidio and without. Same model, same reading. It is also verified that an address comes out as a single span. | Sonnet |
-| **5. Texts that are not ours** | The same two solutions on a public collection, to know how much the numbers depend on our texts. | Sonnet |
+| | What |
+|---|---|
+| **1. The texts** | Invented texts for every language and country, with values of all the kinds and harmless lines (dates, amounts, order numbers), divided into one half to choose and one to measure. The fixed-form values are produced by an existing library of fake data, not by code of ours. Whoever generates the texts writes no rules. |
+| **2. The French recognizers** | Research of what exists; then form to search for plus the verification of the library, for tax number, VAT number and social security number. Written only on the half for choosing. |
+| **3. The swaps between labels** | For every label of the model and for every language: how many times it marks the value, and with which label. It decides the groupings. |
+| **4. All the kinds, two solutions** | For every kind, language and country: values found whole and harmless words marked, with Presidio and without. Same model, same reading. It is also verified that an address comes out as a single span. |
+| **5. Texts that are not ours** | The same two solutions on a public collection, to know how much the numbers depend on our texts. |
 
 The first comes before all. 2, 3 and 5 can go together; 4 last.
 
