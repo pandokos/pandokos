@@ -992,7 +992,7 @@ le liste italiane restano come sono, cognomi con un solo residente compresi. **I
 
 ## Passo 6. Il contratto, e come il sistema cresce
 
-*Approvato dal maintainer il 2026-12-31. La prova è fatta; le decisioni che ha aperto sono in "L'esito della prova del passo 6".*
+*Approvato dal maintainer il 2026-12-31. La prova è fatta e le decisioni che ha aperto sono prese: sono in "L'esito della prova del passo 6". Il passo 6 è chiuso.*
 
 ### La regola
 
@@ -1264,10 +1264,92 @@ del contratto di prova.
 | 21 | Un errore nomina l'elemento sconosciuto, troncato e mai scritto nei log |
 | 22 | Un recognizer di sole regole, senza modello, non è descritto e non è costruito |
 
-**Da decidere dal maintainer** (cambiano ciò che vede chi usa il prodotto):
+**Decisi dal maintainer il 2026-12-31** (cambiano ciò che vede chi usa il prodotto). Le tre proposte sono confermate:
 
-| | Domanda | Proposta |
+| | Domanda | Decisione |
 |---|---|---|
 | A | La soglia dei kind misurati (90 su 100) conta il valore **sostituito** o il valore **con l'etichetta giusta**? Con un kind per parola i due numeri si separano | Conta il valore sostituito, che è ciò che il prodotto promette. L'etichetta giusta è un secondo numero, pubblicato nella guida. Così `place` resta misurato, con 97,6% sostituito e 85,5% con l'etichetta giusta in Italia |
 | B | Punto 3. Un kind nazionale chiesto senza paese; un kind che in quel paese non esiste (la partita IVA negli Stati Uniti) | Senza paese: errore, come già deciso al passo 4. Kind che il paese non ha: **non** è un errore, semplicemente non c'è nulla da trovare, e il catalogo lo dice. La prova aveva scelto l'errore, che obbliga Pandokos a filtrare i kind per paese a ogni richiesta |
 | C | Punto 16. Una parola nota dentro un tratto più lungo di un altro kind ("via Rosa 3") | Verdetto "non è un nome qui"; l'indirizzo resta intero ed è sostituito come indirizzo |
+
+---
+
+## Passo 7. Chi viene dalla v0.7, il motore, il piano
+
+*Proposto, non confermato.*
+
+### La regola
+
+**Nessuno perde protezione senza saperlo. Ciò che l'aggiornamento non può dare da solo, lo dice prima.**
+
+### Il motore: senza Presidio
+
+La proposta è la raccomandazione uscita dalla prova del passo 6: **il recognizer non usa Presidio.** Usa il suo server, il suo
+contratto, la lettura del modello già misurata, e regole scritte come dati: le forme (comprese le circa 85 righe prese dalle classi
+di Presidio, con la sua nota di licenza MIT), `python-stdnum` per i codici nazionali, `phonenumbers` per i telefoni.
+
+Da Presidio resta ciò che contava: la divisione "uno trova, l'altro sostituisce", l'idea di riconoscitore come "forma più verifica",
+le forme stesse. Non resta il pacchetto, che in questo disegno era un adattatore.
+
+Che cosa si accetta con questa scelta: le forme copiate le manteniamo noi; un paese nuovo si aggiunge scrivendo il suo file di dati,
+anche quando Presidio lo avrebbe già. Il contratto nasconde il motore, quindi la scelta si può rovesciare senza toccare Pandokos.
+
+### Che cosa si riprende dalla bozza precedente
+
+| Decisione | Capitolo | Nel nuovo disegno |
+|---|---|---|
+| I valori archiviati dalla v0.7 non si convertono: a ogni chiamata Pandokos apre i valori dell'ambito e ne ricalcola in memoria la forma di confronto, con la regola nuova | 8 | **resta com'è** |
+| Due valori vecchi che diventano uno solo: i testi nuovi ricevono il token con il numero più basso, ed entrambi i token continuano a essere ripristinati | 8 | **resta com'è** |
+| Un telefono archiviato dalla v0.7 senza prefisso è letto come italiano, qualunque sia il paese della richiesta | 8 | **resta com'è** |
+| L'aggiornamento scrive lingua `it` e paese `IT` nei tenant che già usano la pseudonimizzazione; i tenant nuovi partono senza | 13.6 | **resta com'è** |
+| Un comando, da eseguire **prima** dell'aggiornamento, elenca le policy che chiedono un kind che l'installazione non saprà trovare | 9.1 | **resta, e conta di più**: vedi sotto |
+| L'identità del recognizer è un'impronta sola che copre modello, regole e liste; Pandokos usa quella per la memoria delle risposte e per fissare il recognizer di fiducia | 11.6 | **resta com'è** |
+| I nomi delle cose in una chiamata al modello (nome di uno strumento, nome di un campo) che contengono un nome di persona fanno rifiutare la chiamata; il controllo passa al recognizer | 11.6 | **resta**: quelle parole viaggiano come un testo in più della stessa richiesta, con `person` fra i kind |
+| I pacchetti Go che trovano i dati sono cancellati, non tenuti accanto; una prova del repository fallisce se una lista o una regola di una lingua ritorna | 11.6, 9.2 | **resta, più largo**: esce da Pandokos tutto ciò che trova, anche e-mail, telefono, carta e conto |
+| "Le stesse risposte, alla lettera" fra regole Go e recognizer | 11.5 | **cade**: il modello è un altro, le risposte non possono essere identiche. Resta il confronto dei numeri |
+| L'italiano entro un punto dalla v0.7, o il maintainer accetta la differenza | 9.2 | **resta com'è**, misurato sul corpus pubblicato con la v0.7 |
+
+### Che cosa cambia per chi usa la v0.7
+
+| Chi | Che cosa cambia | Che cosa fare |
+|---|---|---|
+| Tutti | Il recognizer della v0.7 non funziona con la 1.0 | Aggiornare le due immagini insieme, come sempre |
+| Chi ha il recognizer | Usa circa 700 MB invece di 350 | Portare il limite di memoria a 1.000 MB |
+| Chi protegge testi italiani | Nulla: l'aggiornamento scrive `it` e `IT` | Controllarli |
+| Chi ha policy archiviate | I kind rinominati (`iban` diventa `bank_account`, `birth_date` entra in `date`) sono tradotti dall'aggiornamento | Nulla |
+| Chi scrive policy da file o da programma | Una policy senza `kinds`, o con un nome vecchio, è rifiutata | Elencare i kind con i nomi nuovi |
+| Chi chiama l'API diretta senza policy | Sono sostituiti solo i valori già noti | Scrivere una policy |
+| Chi dichiara nomi che sono anche parole comuni | Con il recognizer, è lui a dire se in quel punto è un nome. Senza, sono sostituiti ovunque | Nulla |
+| **Chi protegge un qualsiasi kind senza recognizer** | **Nella v0.7 Pandokos trovava da solo e-mail, telefoni, carte, conti, codice fiscale e partita IVA. Nella 1.0 trova solo il recognizer: le chiamate sotto quelle policy sono rifiutate** | **Installare il recognizer prima dell'aggiornamento** |
+
+L'ultima riga è l'unica che può fermare un servizio, ed è più larga che nella bozza precedente: là riguardava solo codice fiscale e
+partita IVA, qui riguarda ogni kind. È la conseguenza diretta del passo 1. Lasciar passare la chiamata senza cercare sarebbe peggio:
+è ciò che Pandokos promette di non fare mai. Per questo il comando che elenca le policy interessate è il primo punto della lista
+dell'aggiornamento.
+
+### Il piano
+
+Una nuova epica 17, di quattro sprint, al posto dei cinque della bozza precedente. **La v1.0.0 viene firmata quando è finita.**
+
+| Sprint | Che cosa consegna | Prima di andare avanti |
+|---|---|---|
+| 17.1 Il recognizer nuovo | Server e contratto versione 2, motore senza Presidio, moduli di dati per sei paesi e cinque lingue, liste dei nomi con le loro attribuzioni. Cresce **accanto** a quello della v0.7 | Kind misurati sopra la soglia in ogni lingua e paese; italiano entro un punto dalla v0.7; tempo e memoria; limiti rimisurati; forma degli indirizzi web non più lenta |
+| 17.2 Pandokos lo usa | Il contratto nuovo, lingua e paese, policy che elencano i kind, candidati e verdetti, forma canonica nel confronto. Tutto ciò che trova esce dal binario | Una prova del repository fallisce se una regola o una lista ritorna |
+| 17.3 Pandokos da solo | Valori noti e dichiarati senza recognizer, parole simili, termini del tenant | |
+| 17.4 Aggiornamento, prova e 1.0 | Aggiornamento dalla v0.7 con il comando preventivo, numeri e carico ripetuti, revisione di sicurezza, documenti, traduzione di questo disegno | |
+
+**Perché quest'ordine.** Prima ciò che può fallire: se il recognizer nuovo fosse troppo lento, o l'italiano peggiorasse troppo, lo
+sapremmo prima di toccare Pandokos. Nel primo sprint Pandokos continua a usare il recognizer vecchio; il secondo fa il cambio. Così
+`main` funziona dopo ogni sprint. Il modulo italiano non è più uno sprint a sé, perché ora un modulo è una cartella di dati.
+
+**Che cosa dell'epica 10 va rifatto.** Solo ciò che queste modifiche toccano: la prova di aggiornamento, il carico delle chiamate
+protette, la revisione di sicurezza del modulo e del recognizer, i documenti.
+
+**Cose piccole rimaste aperte, che entrano nel disegno degli sprint:**
+
+- `python-stdnum` ha licenza LGPL. È usato come dipendenza non modificata dentro l'immagine del recognizer, che già porta le note
+  delle licenze. Pandokos è Apache 2.0 e non la incorpora.
+- L'insieme pubblico MultiNERD (licenza non commerciale) è servito solo a misurare e non entra nel prodotto.
+- Lo stesso valore con due kind possibili (codice spagnolo DNI o NIE, codici statunitensi): un ordine fisso nel modulo del paese.
+- La riserva su `place` nelle tabelle (la città della cella vicina): si misura nello sprint 17.1.
+- Le risposte alle richieste di parere aperte nel progetto (265–269) si raccolgono fino allo sprint 17.1.
