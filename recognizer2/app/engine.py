@@ -9,7 +9,7 @@ import regex
 from modules import Broken
 
 FLAGS = regex.DOTALL | regex.MULTILINE | regex.IGNORECASE
-SHAPE_SECONDS = 5
+SHAPE_SECONDS = 1
 
 
 class TooSlow(Exception):
