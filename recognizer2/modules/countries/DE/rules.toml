@@ -26,13 +26,14 @@ kind = "vat"
 check = "de.vat"
 shape = 'DE_\d{3}_\d{3}_\d{3}'
 
+# A street starts where a run of letters, digits and hyphens starts, and the words of its name are not endless.
 [[rules]]
 name = "de_streets"
 kind = "address"
 shapes = [
 '''
-(?x)(?<!\w)(?:(?:am|an\s+der|im|in\s+der|zum|zur|auf\s+der|auf\s+dem)\s+)?
-(?:(?-i:[A-ZÄÖÜ])[\w-]*e[rn][ ])?[\w-]*(?:straße|strasse|str\.|weg|platz|allee|gasse|ring|damm|ufer|markt|chaussee|promenade)
+(?x)(?<![\w-])(?:(?:am|an\s+der|im|in\s+der|zum|zur|auf\s+der|auf\s+dem)\s+)?
+(?:(?-i:[A-ZÄÖÜ])[\w-]{0,40}e[rn][ ])?[\w-]{0,60}(?:straße|strasse|str\.|weg|platz|allee|gasse|ring|damm|ufer|markt|chaussee|promenade)
 \s*\d{1,4}(?:\s*[a-h](?!\w))?(?:\s*[–-]\s*\d{1,4})?(?!\w)
-(?:\s*,?\s*(?:in\s+)?\d{5}(?!\w))?''',
+(?:\s*(?:,\s*)?(?:in\s+)?\d{5}(?!\w))?''',
 ]
