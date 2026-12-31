@@ -230,7 +230,8 @@ date, please open an issue.
   [protected model calls](docs/operations/protected-calls.md).
 - **Secure:** [tokens bound to client certificates](docs/operations/certificate-bound-tokens.md),
   [restore drill](docs/operations/restore-drill-2026-12d.md).
-- **Reference:** [events](docs/reference/events.md), [contract of the recognizer](docs/reference/recognizer-contract.md),
+- **Reference:** [events](docs/reference/events.md), [contract of the recognizer](docs/reference/recognizer-contract.md)
+  ([version 2, of the next version](docs/reference/recognizer-contract-v2.md)),
   [notices](docs/reference/notices.md), [architecture overview](docs/architecture/overview.md), [data model](docs/architecture/data-model.md).
 
 </details>
