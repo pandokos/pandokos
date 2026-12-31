@@ -11,13 +11,21 @@ from modules import Modules, Rule
 # Each is repeated up to the longest text of a request.
 UNITS = ("1", "12", "1-", "1.", "1 ", "1/", "0 1", "a", "ab", "a.", "a-", "a1", "A", "AB1", ".", "-", "/", ":", "@", "a@",
          "@a.", "a.b-", "1, ", "+39 ", "IT60 ", "www.a", "via ", "Str. 1 ", "rue a ", "a 1 ")
+# White space, as a padded table has it, alone and after the words that start a shape or may stand before its number.
+BLANKS = (" ", "\n", "\t", " \n")
+OPENINGS = ("", "via ", "via Roma", "via Roma 1", "via Roma, n.", "calle ", "calle Mayor", "calle Mayor 1", "rue ", "rue de",
+            "rue de la Paix", "12 rue", "12, bis rue des", "Am", "Hauptstraße", "Hauptstraße 1", "http://", "www.a", "+39",
+            "IT", "ES", "FR", "DE", "GB", "SSN", "Steuernummer", "1", "a", "a@")
 BOUND = 0.25
 # The phone matcher is a library, used as it is: its time grows as the text does, and it has twice the time.
 PHONE_BOUND = 0.5
 
 
 def hostile():
-    return [(unit, (unit * (limits.MAX_TEXT_CHARS // len(unit) + 1))[:limits.MAX_TEXT_CHARS]) for unit in UNITS]
+    """(what is repeated and after what, the text) up to the longest text of a request."""
+    return [(f"{unit!r} repeated after {opening!r}",
+             (opening + unit * (limits.MAX_TEXT_CHARS // len(unit) + 1))[:limits.MAX_TEXT_CHARS])
+            for opening, unit in [("", u) for u in UNITS] + [(o, b) for o in OPENINGS for b in BLANKS]]
 
 
 class Hostile(unittest.TestCase):
@@ -27,24 +35,24 @@ class Hostile(unittest.TestCase):
             for i, shape in enumerate(rule.shapes):
                 with self.subTest(rule=rule.name, shape=i):
                     compiled = regex.compile(shape, engine.FLAGS)
-                    for unit, text in hostile():
+                    for what, text in hostile():
                         began = time.monotonic()
                         try:
                             list(compiled.finditer(text, timeout=1))
                         except TimeoutError:
-                            self.fail(f"on {unit!r} repeated: over 1 s")
+                            self.fail(f"on {what}: over 1 s")
                         took = time.monotonic() - began
-                        self.assertLess(took, BOUND, f"on {unit!r} repeated")
+                        self.assertLess(took, BOUND, f"on {what}")
 
     def test_the_phone_matcher(self):
         modules = Modules(MODULES)
         phone = next(r for r in modules.every if r.kind == "phone")
         for country in (None, *modules.countries):
             with self.subTest(country=country):
-                for unit, text in hostile():
+                for what, text in hostile():
                     began = time.monotonic()
                     engine.phones(text, country, phone)
-                    self.assertLess(time.monotonic() - began, PHONE_BOUND, f"on {unit!r} repeated")
+                    self.assertLess(time.monotonic() - began, PHONE_BOUND, f"on {what}")
 
     def test_a_shape_that_passes_its_time_is_internal(self):
         self.assertEqual(engine.SHAPE_SECONDS, 1)
