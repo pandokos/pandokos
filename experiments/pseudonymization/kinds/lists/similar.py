@@ -20,9 +20,9 @@ _spec.loader.exec_module(known)
 SCOPES = known.SCOPES
 
 
-def names(lang, size=None):
+def names(lang, size=None, minimum=0, uncounted=False):
     """What the guard holds: each entry without accents, and also with its words joined, as the scope holds "De Luca"."""
-    entries = top(lang, "first", size) + top(lang, "last", size)
+    entries = top(lang, "first", size, minimum, uncounted) + top(lang, "last", size, minimum, uncounted)
     return {k.fold(x) for x in entries} | {k.key(x) for x in entries}
 
 
@@ -48,12 +48,12 @@ def guards(lang, pool):
     if lang == "de":
         out["Swiss only"] = names("de-CH")
     if lang == "en":
-        out["England and Wales only + common-any"] = names("en-GB") | words
+        out["England, Wales and the US + common-any"] = names("en-both") | words
     out["names of five languages"] = plain | set().union(*(names(x) for x in LANGS if x != lang))
     return out
 
 
-def main(half, langs):
+def main(half, langs, guards=guards, name="similar"):
     lines, blame = [], {}
     for lang in langs:
         slips = sum(json.loads(x)["kind"] == "slip" for x in open(k.OUT / f"cases-{lang}-{half}.jsonl", encoding="utf-8"))
@@ -123,7 +123,7 @@ def main(half, langs):
                                   100 * x["other taken"] / x["other"], x["other taken"], x["other"],
                                   *(1000 * x[w] / times / texts[w][1] for w in ("corpus", "public"))])
         print(lang, "done", file=sys.stderr, flush=True)
-    OUT.joinpath(f"similar-{half}-{langs[0]}.json").write_text(json.dumps(lines), encoding="utf-8")
+    OUT.joinpath(f"{name}-{half}-{langs[0]}.json").write_text(json.dumps(lines), encoding="utf-8")
     print(k.table(["lang", "people drawn from", "guard", "entries", "people", "slips recovered, any length %", "5 letters or more %",
                    "another person taken %", "n", "of", "words taken in 1,000, corpus", "public"],
                   [[*x[:5], f"{x[5]:.1f}", f"{x[6]:.1f}", f"{x[7]:.3f}", *x[8:10], f"{x[10]:.3f}", f"{x[11]:.3f}"] for x in lines]))

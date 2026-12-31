@@ -936,4 +936,19 @@ minore (0,15% con 20 persone prese da un'altra fonte).
 - Ruoli: un cognome da solo è riconosciuto nell'86-95% dei casi. I titoli vanno tolti prima ("Herr" e "Frau" sono anche cognomi).
 - Le fonti ufficiali spesso non hanno accenti: la ricerca nelle liste ignora accenti e separatori.
 
-Aperto: la licenza del censimento USA; un conteggio minimo di portatori per entrare in lista; il controllo di un madrelingua.
+**Decisioni successive (2026-12-31).**
+
+- **L'inglese usa la sola fonte britannica** (ONS). Sulle parole simili è al livello dell'italiano: un'altra persona presa nello 0,02%
+  dei casi con 20 persone note, 0,14% con 100; errori di battitura recuperati 87%. Sui ruoli è più debole per gli americani: un
+  cognome da solo è riconosciuto nell'88% dei casi per i britannici e nel 73% per gli americani, e i nomi di vecchie generazioni
+  (Bill, Donald, Keith) pesano poco in una lista di nati dal 1996. Il parere della comunità sulle fonti USA è chiesto nella issue
+  pandokos/pandokos#265.
+- **Limite minimo di portatori: 3, contati da una fonte che copre l'intero paese.** Un nome che nessun ufficio ha contato entra solo
+  se è in Wikidata. È la soglia che ONS e ufficio svizzero applicano già; INSEE e INE partono più in alto. Per le quattro lingue
+  nuove la regola non toglie nulla: mette per iscritto ciò che le fonti già fanno. La misura dice anche che un minimo non serve a
+  togliere voci che non sono nomi: fra 980 voci lette appena sotto i tagli, nessuna era chiaramente un non-nome.
+- **Le liste italiane restano come sono.** Vengono da pochi comuni, circa un italiano su cento: un residente lì vale un centinaio nel
+  paese, e lo stesso limite toglierebbe 42.000 cognomi su 75.000 e 8,5 punti sul cognome da solo. Resta una domanda per il
+  maintainer: 32.000 cognomi italiani hanno un solo residente nelle tabelle, e un terzo di questi ha due o tre parole, spesso il
+  doppio cognome di una persona sola. I comuni li hanno pubblicati; se tenerli nel prodotto è una scelta sua.
+- **Revisione dei madrelingua** chiesta nelle issue pandokos/pandokos#266 (inglese), #267 (francese), #268 (tedesco), #269 (spagnolo).

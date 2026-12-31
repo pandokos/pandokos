@@ -27,6 +27,7 @@
  },
  {
   "file": "census2020/first.xlsx",
+  "use": "to compare with only: English is built from the ONS",
   "language": "en",
   "address": "https://www2.census.gov/topics/genealogy/2020surnames/Names2020_FirstNames_Sex.xlsx",
   "publisher": "U.S. Census Bureau",
@@ -40,6 +41,7 @@
  },
  {
   "file": "census2020/last.xlsx",
+  "use": "to compare with only: English is built from the ONS",
   "language": "en",
   "address": "https://www2.census.gov/topics/genealogy/2020surnames/Names2020_LastNames_RaceHispanic.xlsx",
   "publisher": "U.S. Census Bureau",

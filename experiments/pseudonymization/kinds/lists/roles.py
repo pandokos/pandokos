@@ -27,11 +27,11 @@ def key(s):
 
 
 @lru_cache
-def tables(lang, size):
+def tables(lang, size=None, minimum=0, uncounted=False):
     """Counts by comparison key, with the particles taken out of the first names as the product does."""
     out = []
     for kind in ("first", "last"):
-        c, keep = Counter(), set(top(lang, kind, size))
+        c, keep = Counter(), set(top(lang, kind, size, minimum, uncounted))
         for a, n in counts(lang, kind).items():
             if a in keep and not (kind == "first" and (a in parts.V07_PARTICLES or len(a) < 2)):
                 c[key(a)] += n
@@ -40,7 +40,7 @@ def tables(lang, size):
 
 
 def lean(word, source):
-    """parts.lean, on the lists of `source` = (language, size); the numbers are those of v0.7."""
+    """parts.lean, on the lists of `source` = (language, size, minimum...); the numbers are those of v0.7."""
     if not isinstance(source, tuple):
         return faker_lean(word, source)
     share = [(c[key(word)] / total) + 1e-6 if key(word) in c else 1e-7 for c, total in tables(*source)]
@@ -57,7 +57,7 @@ def main(half):
         if lang == "de":
             sources["Swiss only"] = ("de-CH", None)
         if lang == "en":
-            sources["its country only"] = (pair, None)
+            sources["with the US census"] = ("en-both", None)
         for title, items in (("texts", corpus(pair, half)), ("supplementary", supplement(pair, half))):
             words = Counter()
             for item in items:
@@ -76,8 +76,7 @@ def main(half):
         if pair != "en-US":  # the people of Wikidata, as many as there are bearers
             if lang == "de":  # never the list that has seen these people
                 sources |= {m: ("de-held", x[1]) for m, x in sources.items() if m != "Swiss only" and isinstance(x, tuple)}
-            sources.pop("its country only", None)
-            for first, last in people(lang, half, "wikidata", 4000):
+            for i, (first, last) in enumerate(people(lang, half, "wikidata", 4000)):
                 for shape, words, true in (("first name alone", [first], ["given"]), ("surname alone", [last], ["family"]),
                                            ("first last", [first, last], ["given", "family"]), ("last first", [last, first], ["family", "given"])):
                     words = [w.lower().replace("’", "'") for w in words]
@@ -86,9 +85,10 @@ def main(half):
                             got = ["given", "family"][:len(words)]
                         else:
                             got = parts.decide(words, False, s)
-                        t.add(("people of Wikidata", lang, shape), m, {"roles": got == true})
+                        for column in (lang, *([("gb", "us")[i % 2]] if lang == "en" else [])):  # they alternate
+                            t.add(("people of Wikidata", column, shape), m, {"roles": got == true})
     print("# Roles right, % of names\n")
-    for title, columns in (("texts", PAIRS), ("supplementary", PAIRS), ("people of Wikidata", ("it", "en", "fr", "de", "es"))):
+    for title, columns in (("texts", PAIRS), ("supplementary", PAIRS), ("people of Wikidata", ("it", "en", "gb", "us", "fr", "de", "es"))):
         rows = list(dict.fromkeys(x[0][2] for x in t.total if x[0][0] == title))
         methods = list(dict.fromkeys(x[1] for x in t.total))
         print(f"\n## {title}\n")

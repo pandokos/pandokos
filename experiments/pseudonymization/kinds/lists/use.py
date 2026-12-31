@@ -26,8 +26,18 @@ def counts(lang, name):
     return Counter({a: int(n) for a, n in rows})
 
 
-def top(lang, name, size=None):
+def bearers(lang, name):
+    """In the unit of the sources, not weighed: what a minimum is asked of. The Italian lists hold it as their count."""
+    return counts(lang, name if lang == "it" else f"{name}-bearers")
+
+
+def top(lang, name, size=None, minimum=0, uncounted=False):
+    """The `size` most frequent of the entries with `minimum` bearers. With `uncounted` only residents and births are asked
+    for it, and the names no office has counted, known from Wikidata alone, are kept."""
     c = counts(lang, name)
+    if minimum:
+        n = bearers("de-CH" if uncounted and lang.startswith("de") else lang, name)
+        c = {a: c[a] for a in c if n[a] >= minimum or uncounted and not n[a]}
     return list(c) if size is None else [a for a, _ in sorted(c.items(), key=lambda x: (-x[1], x[0]))[:size]]
 
 
@@ -44,7 +54,7 @@ def people(lang, half, pool, k=6000):
         for kind in ("first", "last"):
             r = random.Random(f"{pool}-{who}-{kind}")
             if pool == "official":
-                src = {"gb": "en-GB", "us": "en-US", "de": "de-CH"}.get(who, who)
+                src = {"gb": "en", "us": "en-US", "de": "de-CH"}.get(who, who)
                 rows = [(a, n) for a, n in counts(src, kind).items() if n and len(a) > 1]
             elif lang == "de":
                 rows = json.loads((OUT / "de-held/pool.json").read_text(encoding="utf-8"))[kind]

@@ -2,6 +2,9 @@
 
 LISTS_SRC is the folder fetch.py fills, LISTS_OUT where the lists go: <language>/first.txt, last.txt, common.txt, in the
 format of internal/modules/pseudonymization/names/data: lower case, one entry a line, sorted, a tab and the count.
+Beside each, first-bearers.txt and last-bearers.txt: the count in the unit of the sources (births, residents, people of
+Wikidata), added up and not weighed; the minimum of bearers is asked of these. English is the ONS alone.
+`en-US` and `en-both`, with the US census, are only to compare with, and are built when named.
 `de-held` is German with half of the Wikidata people left out; those people are written as a pool, to measure on.
 """
 import bz2
@@ -42,18 +45,21 @@ class Lists:
 
     def __init__(self):
         self.first, self.last = Counter(), Counter()
+        self.bearers = {"first": Counter(), "last": Counter()}
 
-    def add_first(self, name, n):
+    def add_first(self, name, n, bearers=None):
         words = normal(name).split()
         if len(words) <= WORDS:
             for w in words:
                 if good(w):
                     self.first[w] += n
+                    self.bearers["first"][w] += n if bearers is None else bearers
 
-    def add_last(self, name, n):
+    def add_last(self, name, n, bearers=None):
         name = normal(name)
         if good(name) and len(name.split()) <= WORDS:
             self.last[name] += n
+            self.bearers["last"][name] += n if bearers is None else bearers
 
 
 def number(x):
@@ -92,16 +98,18 @@ def english_uk(x):
 
 
 def french(x):
-    """Births since 1941 give the count, as a stand-in for people alive; older names are kept, with what they have."""
+    """Births since 1941 give the count, as a stand-in for people alive; older names are kept, with what they have. The
+    bearers are all the births of the source."""
     for r in table("insee/prenoms.zip", ";"):
         if not r["prenom"].startswith("_"):
-            x.add_first(r["prenom"], number(r["valeur"]) if r["periode"] >= "1941" else 0)
+            x.add_first(r["prenom"], number(r["valeur"]) if r["periode"] >= "1941" else 0, number(r["valeur"]))
     for r in table("insee/noms.zip", "\t"):
         if r["NOM"] == "AUTRES NOMS":
             continue
         n = sum(number(v) for k, v in r.items() if k != "NOM" and k >= "_1941")
+        every = sum(number(v) for k, v in r.items() if k != "NOM")
         for name in re.split("--", r["NOM"]):  # two dashes: two surnames
-            x.add_last(name, n)
+            x.add_last(name, n, every)
 
 
 def spanish(x):
@@ -144,7 +152,7 @@ def german(x, held=False):
             rows, out = [(a, k) for a, _, k in split if k], [(a, n - k) for a, n, k in split if n > k]
         scale = sum(have.values()) / sum(n for _, n in rows)
         for name, n in rows:
-            add(name, round(n * scale))
+            add(name, round(n * scale), n)
         pools[kind] = out
     return pools
 
@@ -170,15 +178,17 @@ def write(path, entries):
 
 
 def main():
-    for lang, sources in (("en", (english_us, english_uk)), ("en-US", (english_us,)), ("en-GB", (english_uk,)), ("fr", (french,)),
+    for lang, sources in (("en", (english_uk,)), ("en-US", (english_us,)), ("en-both", (english_us, english_uk)), ("fr", (french,)),
                           ("es", (spanish,)), ("de", (german,)), ("de-CH", (swiss,)), ("de-held", (lambda x: german(x, True),))):
-        if len(sys.argv) > 1 and lang not in sys.argv[1:]:
+        if lang not in sys.argv[1:] and (len(sys.argv) > 1 or lang in ("en-US", "en-both")):
             continue
         x = Lists()
         for s in sources:
             pools = s(x)
         write(OUT / lang / "first.txt", x.first)
         write(OUT / lang / "last.txt", x.last)
+        for kind, c in x.bearers.items():
+            write(OUT / lang / f"{kind}-bearers.txt", c)
         if lang == "de-held":
             (OUT / lang / "pool.json").write_text(json.dumps(pools, ensure_ascii=False), encoding="utf-8")
         if lang in TATOEBA:
