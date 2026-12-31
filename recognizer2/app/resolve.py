@@ -6,7 +6,7 @@ wins. Whoever loses keeps the words that the winner leaves, so that nothing foun
 import bisect
 import dataclasses
 
-from model import KNOWN_BAR, SIMILAR_BAR, KINDS, runs
+from model import KNOWN_BAR, SIMILAR_BAR, SIMILAR_NAME_BAR, runs
 from modules import NATIONAL
 from names import divide, pieces
 
@@ -96,7 +96,7 @@ def judge(candidates, words, reading, found, language):
         elif sure >= SIMILAR_BAR and not language.holds(c["word"]):
             verdict = "misspelled"
         else:
-            verdict = "name" if sure >= KINDS["person"][1] else "not_a_name"
+            verdict = "name" if sure >= SIMILAR_NAME_BAR else "not_a_name"
         if verdict != "not_a_name":
             over = [f for f in found if f.kind != "person" and f.first < b and a < f.end]
             if any(f.first <= a and b <= f.end and (f.first, f.end) != (a, b) for f in over):

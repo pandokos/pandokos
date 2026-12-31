@@ -19,7 +19,7 @@ CODE = ("TAX_ID", "NATIONAL_ID", "PASSPORT", "DRIVER_LICENSE", "MEDICAL_ID", "LI
 # The labels of the model that make each kind, and the lowest probability at which a word is taken: the model reads
 # national codes as one kind. An address is read at two thresholds, below.
 KINDS = {
-    "person": (("PERSON",), .01), "address": (("STREET_ADDRESS", "POSTCODE"), None), "place": (("LOCATION",), .01),
+    "person": (("PERSON",), .005), "address": (("STREET_ADDRESS", "POSTCODE"), None), "place": (("LOCATION",), .01),
     "email": (("EMAIL",), .01), "phone": (("PHONE",), .01), "card": (("CREDIT_CARD", "CREDIT_CARD_CVV"), .02),
     "bank_account": (("BANK_ACCOUNT", "CREDIT_CARD"), .02), "date": (("DATE", "DATE_OF_BIRTH"), .93),
     "organization": (("ORGANIZATION",), .01), "account": (("USERNAME", "ACCOUNT_ID"), .45),
@@ -31,6 +31,9 @@ ADDRESS_HIGH, ADDRESS_LOW = .65, .01
 # A known word is no name when the model is this sure that it is not; a similar one is a name written wrong only when
 # the model is this sure that it is one.
 KNOWN_BAR, SIMILAR_BAR = 1.77828e-05, .8
+# A similar word that is not sure to be written wrong is another name from this on; under it, it is no name. A bar of
+# the verdicts, which does not move with the bar of the kind.
+SIMILAR_NAME_BAR = .01
 
 COLUMNS = (*KINDS, "near an address", "bank account alone")
 LABELS = (*(labels for labels, _ in KINDS.values()), (*KINDS["address"][0], *KINDS["place"][0]), ("BANK_ACCOUNT",))
