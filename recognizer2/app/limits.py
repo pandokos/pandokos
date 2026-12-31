@@ -27,6 +27,11 @@ READING = 32
 READ_SECONDS = 10
 
 
+# Variables that there is nothing to set with: one engine, and lists are files of a language module. Set, they are
+# refused, so that nobody believes they are read.
+REFUSED = ("RECOGNIZER_ENGINE", "RECOGNIZER_LISTS_DIR")
+
+
 @dataclasses.dataclass(frozen=True)
 class Settings:
     address: str
@@ -67,6 +72,9 @@ def split_address(value):
 
 def parse(env):
     """The settings of env. An invalid value raises ValueError, naming the variable and never the value."""
+    for name in REFUSED:
+        if name in env:
+            raise ValueError(f"{name}: not a variable of this recognizer")
 
     def address(name, default):
         value = env.get(name) or default
