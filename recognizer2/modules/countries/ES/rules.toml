@@ -38,7 +38,7 @@ shapes = [
 '''
 (?x)(?<!\w)(?:calle|c/|c\.|avenida|avda\.?|av\.|plaza|pza\.?|pl\.|paseo|p[º°]|camino|carretera|ctra\.?|ronda|rambla|glorieta
   |travesía|pasaje|callejón|cuesta|alameda|urbanización)(?!\w)
-\s*[^\W\d][\w'’.]*(?:\s+[^\W\d][\w'’.]*){0,5}?
-\s*,?\s*(?:n[º°.]*\s*|núm\.?\s*)?\d{1,4}(?!\w)
-(?:\s*,?\s*(?:bajo|ático|entresuelo|\d{1,2}[º°ª]\s*(?:izda?|dcha?|\d{1,2}[ªº]|[a-z])?)(?!\w)\.?)?''',
+\s*+[^\W\d][\w'’.]*(?:\s++[^\W\d][\w'’.]*){0,5}?
+\s*+,?\s*+(?:n[º°.]*\s*+|núm\.?\s*+)?\d{1,4}(?!\w)
+(?:\s*+,?\s*+(?:bajo|ático|entresuelo|\d{1,2}[º°ª]\s*+(?:izda?|dcha?|\d{1,2}[ªº]|[a-z])?)(?!\w)\.?)?''',
 ]
