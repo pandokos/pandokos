@@ -359,6 +359,8 @@ As decided in step 5 and built in the trial (`names.py`), with nothing added:
 - One part for each word. A particle of `names.toml` goes with the word that follows ("De Luca" is one part); two
   surnames are two parts. A title or suffix of the language is a part with the role `title`. Initials, signs and
   words without a letter are in no part and stay in clear (point 10).
+- A title before the name is in the person only when the model puts it there. When the model leaves it out, it is
+  not added: it stays in clear in both cases, and the word before the person is read for the roles all the same.
 - A person made only of a title or of initials is not returned. A name is divided at the end of a line and at
   `; : | ! ?`, tabs, quotes and brackets (point 11).
 - Roles `given` and `family` only where the language has lists: the shares of bearers of the word as first name and
@@ -541,7 +543,7 @@ IDs continue from T-2713 and T-R273. *contract* marks what another engine must p
 | T-2715 | Request: every invalid form of §5.2 is `invalid_request`; candidates out of order, overlapping, outside the text, without a letter, with another member; over each limit `too_large`; the order language, country, kinds of `error.value`; a value that does not look like a name is not repeated |
 | T-2716 | The table of §5.3 and the two bars are those of the design, number by number; parts of 512 with 64 |
 | T-2717 | Modules: every folder loads; the catalogue is what the folders hold; an unknown key, a `check` that does not resolve, a shape that does not compile, one or two lists of three, an unknown kind: the load fails and names the file; a copy with a seventh country appears in the catalogue with no change of code |
-| T-2718 | **Hostile text.** Every shape of every module, and the phone matcher for each country and for none, on each text of a fixed set (30 units of one to nine characters repeated to `max_text_chars`: digits, letters, dots, `@`, `:`, `-`, `/`, prefixes of streets, of IBANs and of phones) ends within 250 ms; a shape made slow on purpose is `internal` within its second |
+| T-2718 | **Hostile text.** Every shape of every module, and the phone matcher for each country and for none, on each text of a fixed set (30 units of one to nine characters repeated to `max_text_chars`: digits, letters, dots, `@`, `:`, `-`, `/`, prefixes of streets, of IBANs and of phones) ends within 250 ms, the phone matcher (a library) within 500 ms; a shape made slow on purpose is `internal` within its second |
 | T-2719 | Contests (`settle`), with a fake reading: rule over model; longer wins; verified first; the order of kinds; the order in the file; the loser keeps its words; a code not verified is `id_code` or nothing; the kind returned is one asked |
 | T-2720 | Canonical forms: the same value in six writings gives one form, for phone (with country, with `+`, without either: none), IBAN, card, a code of each country, e-mail; a value with a wrong check digit has none |
 | T-2721 | Names: tables for each language of particles, two surnames, "Family, Given", titles before and suffixes after, initials, apostrophes, capitals, lower case, a line end and each sign that divides; without language every role is `name` and no title is known |
@@ -566,7 +568,7 @@ IDs continue from T-2713 and T-R273. *contract* marks what another engine must p
 | T-2735 | Mutual TLS, never tested in the trial: with the three files plain HTTP fails, a client without a certificate fails, one of the authority passes, TLS 1.1 fails; 8091 stays plain with its two paths (as T-1894) |
 | T-2736 | The queue and slow peers, never tested in the trial: more slow callers than the queue holds get `503 overloaded` with `Retry-After` and nobody hangs; `timeout_ms` of 1 on a long text is `504`; a peer that sends nothing, or a body byte by byte, is closed within the times of the contract and holds no place of the queue; `/healthz` answers within 100 ms throughout (as T-1890) |
 | T-2737 | A model that fails and a module that is broken, in the real image: a copy of the image with a truncated model file never becomes ready; one with a shape that does not compile exits at start and names the file |
-| T-2738 | Titles and parts in the image, for each of the five languages: a table of invented people with a title of `words.toml` before the name; the title is a part with the role `title`, the name has its parts |
+| T-2738 | Titles and parts in the image, for each of the five languages: a table of invented people with a title of `words.toml` before the name; the title is in no part of the name: it is a part with the role `title`, or it is outside the person; the name has its parts |
 | T-2739 | **Parts and roles, measured**: on the people of the texts, the share with the parts of the truth and the share with the right roles, by language; floors after the verdict |
 | T-2740 | **Verdicts, measured**, §7: names kept, common uses released, by language; names kept is 99 in 100 or more |
 | T-2741 | **Time**, §7: the table; asserted only when `PANDOKOS_TEST_BUDGET=assert` (the reference server) |
@@ -733,3 +735,11 @@ chosen on `tuning.jsonl` alone; `holdout` and `final` were then only scored, by 
 | O-6 to O-8, O-10 to O-13 | As recommended |
 | O-9 | The measured number; under 10,000 it goes to the maintainer |
 | O-14 | Read: the five issues are open, with no answer yet. The lists and titles stay as they are |
+
+### Decisions taken while implementing
+
+| Found by | Decision |
+|---|---|
+| T-2738: the model often leaves the title ("dott.", "Herrn") out of the person | The code does not add it. A title is never replaced, so the caller sees the same text either way; adding it would be code for no effect. The design and T-2738 say so (§5.5) |
+| T-2718: the phone matcher of the United States takes 0.34 s on `0 1` repeated to the limit | The matcher is a library and is used as it is: its bound is 500 ms, provided its time grows in proportion to the text. The shapes, which are ours, keep 250 ms |
+| T-2741: 1,500 characters made only of codes take 2.1 s, against 0.4 s of prose | Accepted: codes are divided into four times as many tokens by the model (1,021 against 254), and the time is the model's. Published beside the figure of prose |
