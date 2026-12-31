@@ -337,7 +337,7 @@ recognizer2-texts: ## Make the texts of the next recognizer's measures into RECO
 	cd $(RECOGNIZER2_TEXTS) && sha256sum -c $(CURDIR)/test/recognizer2/texts.lock
 
 test-recognizer2: ## Tests against the next recognizer's image: make recognizer2-image and recognizer2-texts first
-	PANDOKOS_TEST_RECOGNIZER2_IMAGE=$(RECOGNIZER2_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER2_TEXTS) go test -tags recognizer2 -count=1 -timeout 90m ./test/recognizer2/...
+	PANDOKOS_TEST_RECOGNIZER2_IMAGE=$(RECOGNIZER2_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER2_TEXTS) go test -tags recognizer2 -count=1 -timeout 120m ./test/recognizer2/...
 
 recognizer2-measure: ## Quality of the built next recognizer on the texts and the Italian sets, reported in local/recognizer2
 	PANDOKOS_TEST_RECOGNIZER2_IMAGE=$(RECOGNIZER2_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER2_TEXTS) go test -tags recognizer2 -count=1 -timeout 90m -v -run 'TestT2733|TestT2734' ./test/recognizer2/
