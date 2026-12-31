@@ -89,8 +89,9 @@ func TestT2740Verdicts(t *testing.T) {
 			candidates [][]candidate
 			verdict    string
 		}{{kept[language], everyPart(rows), "name"}, {released[language], ordinary(rows), "not_a_name"}} {
-			for i, r := range c.detailed(t, rows, []string{"person"}, language, country, x.candidates) {
-				if r.Verdicts == nil || len(*r.Verdicts) != len(x.candidates[i]) {
+			pointed, candidates := holding(rows, func(i int) []candidate { return x.candidates[i] })
+			for i, r := range c.detailed(t, pointed, []string{"person"}, language, country, candidates) {
+				if r.Verdicts == nil || len(*r.Verdicts) != len(candidates[i]) {
 					t.Fatalf("%s: not a verdict for each candidate of text %d", pair, i)
 				}
 				for _, v := range *r.Verdicts {

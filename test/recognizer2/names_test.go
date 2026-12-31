@@ -135,6 +135,19 @@ func (c *container) detailed(t *testing.T, rows []score.Row, kinds []string, lan
 	return out
 }
 
+// holding are the texts that have at least one value of want, and want for each of them: a text without one adds
+// nothing to a figure.
+func holding[T any](rows []score.Row, want func(int) []T) ([]score.Row, [][]T) {
+	var texts []score.Row
+	var values [][]T
+	for i := range rows {
+		if v := want(i); len(v) > 0 {
+			texts, values = append(texts, rows[i]), append(values, v)
+		}
+	}
+	return texts, values
+}
+
 // TestT2739Parts is T-2739: on the people of the texts, the share with the parts of the truth and the share with the
 // right roles, by language. The log holds counts alone.
 func TestT2739Parts(t *testing.T) {
@@ -142,7 +155,10 @@ func TestT2739Parts(t *testing.T) {
 	people, parts, roles := map[string]int{}, map[string]int{}, map[string]int{}
 	for _, pair := range pairs {
 		language, country, _ := strings.Cut(pair, "-")
-		rows := texts(t, pair+"-measure.jsonl")
+		every := texts(t, pair+"-measure.jsonl")
+		rows, _ := holding(every, func(i int) []score.Entity {
+			return slices.DeleteFunc(slices.Clone(every[i].Entities), func(e score.Entity) bool { return e.Label != "person" })
+		})
 		for i, r := range c.detailed(t, rows, []string{"person"}, language, country, nil) {
 			for _, e := range rows[i].Entities {
 				if e.Label != "person" || len(e.Parts) == 0 {
