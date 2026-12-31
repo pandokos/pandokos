@@ -1,0 +1,3 @@
+# Spanish. Written for the trial, not measured.
+titles = ["sr", "sra", "srta", "señor", "señora", "señorita", "d", "dña", "don", "doña", "dr", "dra", "doctor", "doctora", "prof", "lic", "ing"]
+suffixes = []

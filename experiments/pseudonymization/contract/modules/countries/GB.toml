@@ -1,0 +1,40 @@
+# GB: the national codes of ../../../kinds/m2/codes.py.
+# In a code `_` stands for one separator or none, and {before} for: one of the words of `named` stands just before.
+
+[[codes]]
+name = "gb_nino"
+kind = "tax_code"
+# nothing can be checked: the shape is all there is
+shape = '(?!BG|GB|NK|KN|NT|TN|ZZ)[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z]_\d{2}_\d{2}_\d{2}_[A-D]'
+
+[[codes]]
+name = "gb_utr"
+kind = "tax_code"
+check = "gb.utr"
+shape = '\d{5}_\d{5}'
+
+[[codes]]
+name = "gb_vat"
+kind = "vat"
+check = "gb.vat"
+shape = '(?:GB_)?\d{3}_\d{4}_\d{2}(?:_\d{3})?|GB_(?:GD|HA)\d{3}'
+
+[[codes]]
+name = "gb_nhs"
+kind = "identity_document"
+check = "gb.nhs"
+shape = '\d{3}_\d{3}_\d{4}'
+
+[[codes]]
+name = "gb_licence"
+kind = "identity_document"
+# nothing can be checked: the shape is all there is
+shape = '(?!9{5})[A-Z9]{5}_\d[0156]\d[0-3]\d\d_[A-Z9]{2}[A-Z\d]_[A-Z]{2}'
+
+[[rules]]
+name = "gb_plate"
+kind = "vehicle"
+stock = "UkVehicleRegistrationRecognizer"
+shapes = [
+  '\b[A-HJ-PR-Y][A-HJ-PR-Y](?:0[2-9]|[12][0-9]|5[1-9]|[67][0-9])[- ]?[A-HJ-PR-Z]{3}\b',
+]

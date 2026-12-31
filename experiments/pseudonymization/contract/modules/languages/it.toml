@@ -1,0 +1,5 @@
+# Italian. Titles: the list of v0.7 (scope/protect.go), written out, without the period.
+titles = ["sig", "sigra", "sig.ra", "signa", "sig.na", "signor", "signore", "signora", "signorina", "dott", "dottssa", "dott.ssa", "dottor",
+  "dottore", "dottoressa", "dr", "drssa", "dr.ssa", "prof", "profssa", "prof.ssa", "professor", "professore", "professoressa", "avv", "avvocato",
+  "ing", "ingegner", "ingegnere", "geom", "geometra", "arch", "architetto", "rag"]
+suffixes = []

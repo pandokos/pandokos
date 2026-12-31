@@ -1,0 +1,3 @@
+# English. Written for the trial, not measured.
+titles = ["mr", "mrs", "ms", "miss", "mx", "dr", "doctor", "prof", "professor", "sir", "madam", "rev", "reverend"]
+suffixes = ["jr", "sr", "ii", "iii", "phd", "md", "esq"]

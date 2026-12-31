@@ -1,0 +1,44 @@
+# ES: the national codes of ../../../kinds/m2/codes.py and the written form of an address of ../../../kinds/address/shapes.yaml.
+# In a code `_` stands for one separator or none, and {before} for: one of the words of `named` stands just before.
+
+[[codes]]
+name = "es_dni"
+kind = "identity_document"
+check = "es.dni"
+shape = '\d{2}_\d{3}_\d{3}_[A-Z]'
+
+[[codes]]
+name = "es_nie"
+kind = "identity_document"
+check = "es.nie"
+shape = '[XYZ]_\d{7}_[A-Z]'
+
+[[codes]]
+name = "es_cif"
+kind = "tax_code"
+check = "es.cif"
+shape = '[A-HJNP-SUVW]_\d{7}_[\dA-J]'
+
+[[codes]]
+name = "es_iva"
+kind = "vat"
+check = "es.nif"
+shape = 'ES_[A-Z\d]_\d{7}_[A-Z\d]'
+
+[[codes]]
+name = "es_ccc"
+kind = "bank_account"
+check = "es.ccc"
+shape = '\d{4}_\d{4}_\d{2}_\d{10}'
+
+[[rules]]
+name = "es_streets"
+kind = "address"
+shapes = [
+'''
+(?x)(?<!\w)(?:calle|c/|c\.|avenida|avda\.?|av\.|plaza|pza\.?|pl\.|paseo|p[º°]|camino|carretera|ctra\.?|ronda|rambla|glorieta
+  |travesía|pasaje|callejón|cuesta|alameda|urbanización)(?!\w)
+\s*[^\W\d][\w'’.]*(?:\s+[^\W\d][\w'’.]*){0,5}?
+\s*,?\s*(?:n[º°.]*\s*|núm\.?\s*)?\d{1,4}(?!\w)
+(?:\s*,?\s*(?:bajo|ático|entresuelo|\d{1,2}[º°ª]\s*(?:izda?|dcha?|\d{1,2}[ªº]|[a-z])?)(?!\w)\.?)?''',
+]

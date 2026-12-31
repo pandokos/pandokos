@@ -1,6 +1,6 @@
 # Il recognizer su Presidio
 
-**Stato: in corso. Passi 1 e 2 confermati; il passo 2 "per ora", con un'alternativa senza Presidio portata avanti in parallelo.** 2026-12-30.
+**Stato: in corso. Passi da 1 a 6 confermati. Il passo 2 è stato corretto dal passo 6: Presidio, se resta, è una libreria dentro il recognizer. Resta il passo 7, che decide se Presidio resta.** 2026-12-31.
 
 *Documento di lavoro, scritto in italiano finché il disegno non è deciso. Alla fine viene tradotto in inglese, come il resto del repository.*
 
@@ -992,7 +992,7 @@ le liste italiane restano come sono, cognomi con un solo residente compresi. **I
 
 ## Passo 6. Il contratto, e come il sistema cresce
 
-*Proposto, non confermato.*
+*Approvato dal maintainer il 2026-12-31. La prova è fatta; le decisioni che ha aperto sono in "L'esito della prova del passo 6".*
 
 ### La regola
 
@@ -1052,11 +1052,11 @@ dichiarato in ogni risposta.
 {"model": {"name": "...", "digest": "sha256:..."},
  "results": [{
    "findings": [
-     {"start": 8, "end": 26, "kind": "person", "parts": [
+     {"start": 8, "end": 27, "kind": "person", "parts": [
         {"start": 8, "end": 13, "role": "title"},
         {"start": 14, "end": 19, "role": "given"},
-        {"start": 20, "end": 26, "role": "family"}]},
-     {"start": 33, "end": 45, "kind": "phone", "canonical": "+393420001234"}],
+        {"start": 20, "end": 27, "role": "family"}]},
+     {"start": 34, "end": 46, "kind": "phone", "canonical": "+393420001234"}],
    "verdicts": ["name"]}]}
 ```
 
@@ -1077,12 +1077,22 @@ dipende da una cosa: se Pandokos ha chiesto o no.
 | Un valore noto che non è una parola di un nome: un telefono, un'e-mail, un codice, un termine del tenant | no: non c'è nulla in dubbio | Pandokos | lo sostituisce; ciò che il recognizer trova sovrapposto a quel tratto è scartato |
 | Una parola nota di un nome ("Rosa", "Di Molfetta") | sì: la indica come candidato | il recognizer | Pandokos applica il verdetto, senza eccezioni |
 
-Per un candidato i verdetti hanno questo effetto:
+Per un candidato i verdetti hanno questo effetto. *Corretto dopo la prova: la prima stesura parlava solo delle parole note, e
+applicata alle parole simili avrebbe unito "Giovanna" a "Giovanni".*
 
-- **"è un nome"**: Pandokos scrive il token che l'ambito ha già per quella parola. Il recognizer garantisce di non restituire altri
-  tratti sovrapposti a quel candidato: se lì il modello vedeva anche un luogo, lo ha già scartato lui.
-- **"non è un nome qui"**: il valore noto **non** si applica. Vale ciò che il recognizer ha trovato in quel punto: un altro kind (il
-  luogo "Molfetta") oppure niente (la "rosa" fiore resta in chiaro).
+| Verdetto | Su una parola **nota** | Su una parola **simile** a una nota |
+|---|---|---|
+| "è un nome" | Pandokos scrive il token che l'ambito ha già per quella parola | è il nome di un'altra persona: riceve un token suo, nuovo |
+| "è un nome scritto male" | non si usa | è la parola nota con un errore: Pandokos scrive il token della parola nota |
+| "non è un nome qui" | il valore noto **non** si applica | non si applica nulla |
+
+Quando il verdetto è "non è un nome qui" vale ciò che il recognizer ha trovato in quel punto: un altro kind (il luogo "Molfetta")
+oppure niente (la "rosa" fiore resta in chiaro).
+
+Quando il verdetto è "è un nome", il recognizer garantisce di non restituire in quel punto un tratto **di un altro kind**: se lì il
+modello vedeva anche un luogo, lo ha già scartato lui. Un tratto `person` che contiene il candidato è invece normale: il candidato è
+una delle sue parti, come "Mario" nell'esempio sopra. *Corretto dopo la prova: la prima stesura diceva "nessun altro tratto", e
+l'esempio stesso la contraddiceva.*
 
 Pandokos non chiede mai e poi decide diversamente. Senza recognizer non c'è nessuno a cui chiedere: ogni occorrenza è sostituita.
 
@@ -1120,3 +1130,144 @@ solo promessa. Senza recognizer installato, una policy con quei kind non si può
 Una sola, ed è anche quella che serve al passo 7: **il contratto versione 2 costruito due volte dietro il server della v0.7**, una
 con Presidio come libreria e una senza, con la stessa serie di prove del contratto. Si contano le righe nostre, le dipendenze, il
 tempo, la memoria, e ciò che ciascuna non riesce a fare. I risultati di riconoscimento devono essere uguali a quelli già misurati.
+
+### L'esito della prova del passo 6
+
+Script, contratto scritto per intero e dati dei moduli sono in
+[`experiments/pseudonymization/contract/`](../../experiments/pseudonymization/contract/README.md). Il codice del prodotto non è
+stato toccato.
+
+**Che cosa è stato costruito.** Un solo server (la copia di quello della v0.7, portata alla versione 2), un solo contratto, una sola
+serie di 59 prove che interroga il recognizer dall'esterno. Dietro, tre motori:
+
+| Motore | Che cos'è |
+|---|---|
+| **P** | Presidio usato come libreria, nella configurazione già misurata al passo 3 |
+| **N com'era misurato** | senza Presidio, con le regole della v0.7 riscritte in Python (quello delle misure precedenti) |
+| **N corto** | senza Presidio, con **le stesse forme di P** scritte come dati e lette da una libreria di espressioni regolari |
+
+Il terzo motore non era previsto, e senza di lui il confronto sarebbe stato ingiusto verso la soluzione senza Presidio: le 639
+righe di "N com'era misurato" sono il costo di aver ricopiato la v0.7, non il costo di rinunciare a Presidio.
+
+**Tutti e tre passano le stesse 59 prove.** Il contratto nasconde davvero il motore.
+
+#### Il confronto
+
+| | P | N com'era misurato | N corto |
+|---|---|---|---|
+| Righe del motore | 80 | 657 | 18 |
+| Righe di forme copiate dalle classi di Presidio (licenza MIT) | 0 | 0 | circa 85 |
+| Pacchetti caricati in memoria | 42 | 6 | 6 |
+| Spazio dei pacchetti caricati, MB | 278 | 172 | 172 |
+| Memoria dopo l'avvio, MB | 752 | 683 | 684 |
+| Pronto in, secondi | 6,3 | 5,9 | 6,3 |
+| Testo breve, tutti i kind, tempo tipico in ms | 49 | 46 | 52 |
+| Testo breve, solo `tax_code`, ms | 1,1 | 1,1 | 1,0 |
+| Valore col kind giusto, tutti i kind, % | 82,7 | 80,9 | 82,7 |
+| Valore coperto da qualcosa, % | 95,4 | 94,0 | 95,4 |
+| Parole innocue marcate, % | 7,5 | 7,3 | 7,5 |
+
+Comune ai tre: 1.051 righe di codice, 293 di dati, 314 di prove. Le differenze di tempo fra i motori sono più piccole della
+differenza fra due giri dello stesso motore: il tempo è quasi tutto del modello. Quando è chiesto solo `tax_code` il modello non
+viene eseguito affatto (verificato rompendo il modello: la risposta arriva lo stesso).
+
+**N corto riproduce P.** Su 16.087 testi ne differiscono 78 (0,5%), e solo nei bordi: 76 indirizzi web e 2 conti bancari. I numeri
+per kind e per paese coincidono al decimale. "N com'era misurato" differisce in 1.409 testi (8,8%) perché non ha regole per indirizzi
+web, indirizzi di rete, date numeriche e targa britannica.
+
+#### Che cosa fa Presidio, usato come libreria
+
+- **Usato:** il registro dei riconoscitori, la classe "espressione più verifica", la soglia; la classe del telefono (che chiama la
+  stessa libreria che usa N); e cinque classi sue così come sono: indirizzo web, indirizzo di rete (IP e MAC), data, targa britannica.
+  Queste cinque sono l'unico riconoscimento che viene davvero da Presidio.
+- **Non usato o aggirato:** la lingua, il motore linguistico, spaCy (che viene comunque importato), le parole di contesto, la
+  configurazione YAML, il servizio HTTP.
+- **Quattro difetti da coprire, ognuno con una riga nostra:** alla prima e-mail scarica una lista di domini da due siti; un pattern
+  troppo lento o un'entità sconosciuta producono solo un avviso (un buco silenzioso, che il motore P trasforma in errore); un
+  messaggio della classe IBAN può scrivere il valore nel log; la rimozione dei doppioni scarta un tratto del modello che sta dentro
+  quello di una regola.
+- **Un conflitto di dipendenze:** Presidio vuole `numpy` sotto la 2.5; l'immagine della v0.7 ha la 2.5.5.
+- **Che cosa si perde lasciandolo:** le sue 81 classi per 18 paesi (46 con una verifica vera), le correzioni fatte da altri, un nome
+  che i contributori conoscono. Per i nostri sei paesi le sue classi nazionali erano migliori delle nostre regole solo in tre casi
+  (partita IVA tedesca, documento tedesco, documento spagnolo), già misurati al passo 3.
+- **Che cosa resta anche senza:** `python-stdnum`, che verifica i codici di 90 paesi ed è già la base delle nostre regole.
+
+**Crescere costa uguale nei tre motori.** Aggiungere il Portogallo (codice fiscale, partita IVA, telefono) è un file di dati di 9
+righe; un kind nuovo trovato da un'espressione sono 4 righe di dati. In nessun caso serve codice. Il lavoro vero di un paese nuovo
+sono i testi per misurarlo, e non dipende dal motore.
+
+**Raccomandazione per il passo 7: lasciare Presidio e prendere "N corto".** Dà gli stessi risultati con meno codice nostro (18 righe
+contro 80), 36 pacchetti in meno, circa 105 MB in meno, nessuno dei quattro difetti da coprire e nessun conflitto. In questo disegno
+Presidio è diventato un adattatore attorno a regole che sono nostre. **L'argomento contrario più forte:** le circa 85 righe di
+forme copiate oggi le mantengono altri; e un paese futuro che Presidio copre già (Polonia, Svezia, Corea) andrebbe copiato e seguito
+da noi. Se la copertura di molti paesi mantenuta da altri è una priorità, tenere P è difendibile e il suo costo è modesto. Il
+contratto nasconde la scelta: si può rovesciare dopo senza toccare Pandokos.
+
+#### Un kind per parola: il numero che cambia
+
+Nelle misure precedenti una parola poteva avere più kind, e un valore contava come giusto se uno di essi era il suo. Il contratto dà
+a ogni parola un solo tratto. **Quello che viene trovato non cambia; l'etichetta sì.**
+
+| | Kind giusto, prima → col contratto | Coperto | Innocue marcate |
+|---|---|---|---|
+| P | 88,2 → **82,7** | 95,44 → 95,42 | 7,48 → 7,47 |
+| N com'era misurato | 86,9 → **80,9** | 94,02 → 94,00 | 7,29 → 7,28 |
+
+Quasi nulla torna in chiaro (5 valori in tutto). Ma un'organizzazione viene chiamata persona, una targa viene chiamata codice, una
+password viene chiamata conto. Le perdite maggiori sono nei kind dichiarati: conto bancario negli Stati Uniti da 83,2 a 42,8,
+organizzazione in Italia da 57,4 a 27,0, veicolo in Italia da 48,4 a 12,9. Sono state provate quattro regole per scegliere fra due
+kind in gara: "il più lungo, poi il più probabile", che è quella del disegno, è quella che perde meno.
+
+Fra i kind misurati, chiesti insieme, tutti restano sopra 90 tranne uno: **`place` scende a 85,5 in Italia e a 87,6 nel Regno
+Unito.** In Italia, su 249 luoghi: 213 sono chiamati luogo, 18 persona, 12 indirizzo, 6 restano in chiaro. Quindi il luogo è
+sostituito nel 97,6% dei casi, ma con l'etichetta giusta solo nell'85,5%.
+
+#### Altre cose emerse
+
+- **Le parole note dentro un tratto più lungo.** Con solo `person` chiesto, tutte le 3.927 parole note sono tenute. Con tutti i kind
+  chiesti scendono al 96,2–98,6%: le altre stanno dentro un tratto più lungo di un altro kind, quasi sempre un indirizzo ("via Rosa
+  3"), e sono sostituite insieme a lui. Non restano in chiaro; ricevono il token dell'indirizzo e non quello della persona.
+- **La forma degli indirizzi web di Presidio è lenta su testi ostili:** 2,7 secondi per 5.000 caratteri costruiti apposta; a 20.000
+  supera il limite e la richiesta fallisce. "N corto" la copia e ha lo stesso difetto. Va riscritta o limitata, qualunque motore si
+  scelga.
+- **I limiti della v0.7 non tornano più con questo modello:** 20.000 caratteri chiedono circa 24 secondi con 2 thread, e il tempo
+  predefinito è 30. Il limite di 60.000 caratteri non si può servire in quel tempo. Va rimisurato quando si costruisce.
+- **Non misurato in questa prova:** TLS reciproco, coda, connessioni lente (sono copiati dalla v0.7, senza prove nuove); la
+  correttezza di parti, ruoli e maiuscole dei nomi; i titoli nelle lingue diverse dall'italiano, scritti per la prova. Nessuna
+  immagine è stata costruita: il peso dell'immagine è stimato dai pacchetti.
+
+#### I punti che il disegno non diceva
+
+Dove il disegno taceva su qualcosa di osservabile, la prova ha scelto l'opzione più semplice e l'ha segnata. I numeri sono quelli
+del contratto di prova.
+
+**Accettati come sono** (dettagli tecnici, coerenti con i passi già confermati):
+
+| N. | Scelta |
+|---|---|
+| 1 | `kinds` può essere vuoto: tornano solo i verdetti |
+| 2 | I candidati di un testo sono in ordine, non si sovrappongono, stanno nel testo e contengono una lettera; possono essere di più parole ("De Luca"); al massimo 4.096 per richiesta |
+| 4 | `phone` senza paese: le regole trovano solo i numeri con il `+`; gli altri li trova il modello, senza forma canonica |
+| 5 | Si cercano solo i kind chiesti. Quindi ciò che si trova di un kind può dipendere dagli altri chiesti: con solo `place` la città di un indirizzo è un luogo, con entrambi è dentro l'indirizzo |
+| 6 | Il kind restituito è sempre uno di quelli chiesti. Con `id_code` e `tax_code` insieme, i codici verificati sono `tax_code`, gli altri `id_code` |
+| 7 | `canonical` c'è per telefono, conto bancario, carta, codici nazionali, e-mail. Un codice senza cifra di controllo lo riceve sulla sola forma |
+| 8 | Un tratto con `canonical` copre esattamente quel valore |
+| 9 | A parità: prima il valore verificato, poi un ordine fisso dei kind per le regole, il kind più probabile per il modello |
+| 10, 11 | Le parti non coprono tutto il tratto: iniziali, segni e parole senza lettere restano in chiaro. Una persona fatta solo di un titolo o di iniziali non è restituita. Un nome è spezzato a fine riga e ai segni `; : | ! ?`, virgolette, parentesi |
+| 12 | Una parte può portare `canonical`: le sue maiuscole abituali |
+| 13 | Senza lingua, o in una lingua senza liste, ogni ruolo è `name` |
+| 14, 15 | Le due correzioni già riportate in "Chi decide in un punto conteso" |
+| 17 | I candidati sono giudicati anche se `person` non è fra i kind chiesti |
+| 18 | `similar` in una lingua senza liste è un errore che lo dice |
+| 19 | I testi lunghi sono letti dal modello a pezzi di 512 token con 64 in comune; regole e tratti valgono sul testo intero |
+| 20 | La forma del catalogo `/v2/info` |
+| 21 | Un errore nomina l'elemento sconosciuto, troncato e mai scritto nei log |
+| 22 | Un recognizer di sole regole, senza modello, non è descritto e non è costruito |
+
+**Da decidere dal maintainer** (cambiano ciò che vede chi usa il prodotto):
+
+| | Domanda | Proposta |
+|---|---|---|
+| A | La soglia dei kind misurati (90 su 100) conta il valore **sostituito** o il valore **con l'etichetta giusta**? Con un kind per parola i due numeri si separano | Conta il valore sostituito, che è ciò che il prodotto promette. L'etichetta giusta è un secondo numero, pubblicato nella guida. Così `place` resta misurato, con 97,6% sostituito e 85,5% con l'etichetta giusta in Italia |
+| B | Punto 3. Un kind nazionale chiesto senza paese; un kind che in quel paese non esiste (la partita IVA negli Stati Uniti) | Senza paese: errore, come già deciso al passo 4. Kind che il paese non ha: **non** è un errore, semplicemente non c'è nulla da trovare, e il catalogo lo dice. La prova aveva scelto l'errore, che obbliga Pandokos a filtrare i kind per paese a ogni richiesta |
+| C | Punto 16. Una parola nota dentro un tratto più lungo di un altro kind ("via Rosa 3") | Verdetto "non è un nome qui"; l'indirizzo resta intero ed è sostituito come indirizzo |

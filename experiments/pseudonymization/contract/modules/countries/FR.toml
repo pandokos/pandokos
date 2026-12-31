@@ -1,0 +1,46 @@
+# FR: the national codes of ../../../kinds/m2/codes.py and the written form of an address of ../../../kinds/address/shapes.yaml.
+# In a code `_` stands for one separator or none, and {before} for: one of the words of `named` stands just before.
+
+[[codes]]
+name = "fr_nif"
+kind = "tax_code"
+check = "fr.nif"
+shape = '[0-3]\d_\d{2}_\d{3}_\d{3}_\d{3}'
+
+[[codes]]
+name = "fr_siren"
+kind = "tax_code"
+check = "fr.siren"
+shape = '\d{3}_\d{3}_\d{3}'
+
+[[codes]]
+name = "fr_siret"
+kind = "tax_code"
+check = "fr.siret"
+shape = '\d{3}_\d{3}_\d{3}_\d{3}_\d{2}'
+
+[[codes]]
+name = "fr_tva"
+kind = "vat"
+check = "fr.tva"
+shape = 'FR_[\dA-Z]{2}_\d{3}_\d{3}_\d{3}'
+
+[[codes]]
+name = "fr_nir"
+kind = "identity_document"
+check = "fr.nir"
+shape = '[1-478]_\d{2}_\d{2}_\d[\dAB]_\d{3}_\d{3}_\d{2}'
+
+[[rules]]
+name = "fr_streets"
+kind = "address"
+shapes = [
+'''
+(?x)(?<!\w)(?:n[°ºo.]?\s*)?\d{1,4}(?:\s*(?:bis|ter|quater|[a-d])(?!\w))?\s*,?\s*
+(?:rue|avenue|av\.?|boulevard|bd\.?|blvd\.?|place|pl\.|chemin|ch\.|impasse|imp\.|allée|all\.|route|rte|quai|square|cours)(?!\w)
+(?:\s*(?:du|des?|la|les?|aux?|[dl]['’])(?!\w))*\s*[^\W_][\w'’-]*
+(?:(?:\s+[^\W_][\w'’-]*){0,4}?\s*[,–-]?\s*\d{5}(?!\w))?''',
+'''
+(?x)(?<!\w)(?:rue|avenue|av\.|boulevard|bd|blvd|place|chemin|ch\.|impasse|allée|route|quai|square|cours)(?!\w)
+(?:\s*(?:du|des?|la|les?|aux?|[dl]['’])(?!\w))*\s*(?-i:[A-ZÀ-Þ])[\w'’-]*(?:\s+(?-i:[A-ZÀ-Þ])[\w'’-]*)*''',
+]
