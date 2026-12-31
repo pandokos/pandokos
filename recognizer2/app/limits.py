@@ -7,8 +7,10 @@ import re
 
 MAX_BODY_BYTES = 1048576
 MAX_TEXTS = 256
-MAX_TEXT_CHARS = 20000
-MAX_TOTAL_CHARS = 60000
+# A request at the limit can be answered: ordinary prose of this many characters is analysed with every kind within the
+# default time on two CPUs. One text may be the whole request.
+MAX_TOTAL_CHARS = 20000
+MAX_TEXT_CHARS = MAX_TOTAL_CHARS
 MAX_TIMEOUT_MS = 120000
 DEFAULT_TIMEOUT_MS = 30000
 # The words pointed at by the caller, all the texts of a request together.
