@@ -1,0 +1,29 @@
+# US: the national codes.
+# In a code `_` stands for one separator or none, and {before} for: one of the words of `named` stands just before.
+
+[[codes]]
+name = "us_ssn"
+kind = "tax_code"
+check = "us.ssn"
+named = 'ssn|social security|itin|ein|tin|tax (?:id|number|payer)|taxpayer|employer (?:id|number)'
+shape = '\d{3}([ \-])\d{2}\1\d{4}|{before}\d{9}'
+
+[[codes]]
+name = "us_itin"
+kind = "tax_code"
+check = "us.itin"
+named = 'ssn|social security|itin|ein|tin|tax (?:id|number|payer)|taxpayer|employer (?:id|number)'
+shape = '9\d{2}([ \-])\d{2}\1\d{4}|{before}9\d{8}'
+
+[[codes]]
+name = "us_ein"
+kind = "tax_code"
+check = "us.ein"
+named = 'ssn|social security|itin|ein|tin|tax (?:id|number|payer)|taxpayer|employer (?:id|number)'
+shape = '\d{2}-\d{7}|{before}\d{9}'
+
+[[codes]]
+name = "us_mbi"
+kind = "identity_document"
+# nothing can be checked: the shape is all there is
+shape = '[1-9][AC-HJKMNP-RT-Y][\dAC-HJKMNP-RT-Y]\d_[AC-HJKMNP-RT-Y][\dAC-HJKMNP-RT-Y]\d_[AC-HJKMNP-RT-Y]{2}\d{2}'
