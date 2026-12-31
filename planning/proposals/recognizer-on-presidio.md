@@ -37,12 +37,12 @@ Cosa **non** è stato provato: la qualità delle sue regole sui nostri corpora, 
 | # | Passo | Stato |
 |---|---|---|
 | 1 | Il confine: cosa fa Pandokos, cosa fa il recognizer | confermato il 2026-12-29 |
-| 2 | Dentro il recognizer: Presidio, il nostro modello, e dove vanno le regole di una lingua | **proposto, qui sotto** |
-| 3 | I tipi di dato: l'elenco aperto, i loro nomi internazionali, quali offre la 1.0 e con quale garanzia | |
-| 4 | Lingua e paese: cosa significano e dove si indicano | |
-| 5 | Un valore, un token: lo stesso valore scritto in due modi, i valori dichiarati, le parti di un nome | |
-| 6 | Il contratto tra i due, e come cresce il sistema | |
-| 7 | Chi arriva dalla v0.7, e il piano degli sprint | |
+| 2 | Dentro il recognizer: Presidio, il nostro modello, e dove vanno le regole di una lingua | confermato "per ora" il 2026-12-29; corretto dai passi 6 e 7 |
+| 3 | I tipi di dato: l'elenco aperto, i loro nomi internazionali, quali offre la 1.0 e con quale garanzia | confermato il 2026-12-30 |
+| 4 | Lingua e paese: cosa significano e dove si indicano | confermato il 2026-12-30 |
+| 5 | Un valore, un token: lo stesso valore scritto in due modi, i valori dichiarati, le parti di un nome | chiuso il 2026-12-31 |
+| 6 | Il contratto tra i due, e come cresce il sistema | approvato e chiuso il 2026-12-31 |
+| 7 | Chi arriva dalla v0.7, il motore, e il piano degli sprint | confermato il 2026-12-31 |
 
 ## Passo 1. Il confine
 
@@ -166,7 +166,7 @@ Una domanda riguarda il confine e qui non ha risposta: **quando due scritture so
 
 ## Passo 2. Dentro il recognizer
 
-**Proposto, riscritto il 2026-12-29.** La prima stesura è stata bocciata dal maintainer, a ragione: metteva in Presidio solo le regole,
+**Confermato "per ora" dal maintainer il 2026-12-29, poi corretto: dal passo 6 (il server e il contratto restano i nostri) e dal passo 7 (senza Presidio). Il testo sotto è quello confermato allora.** La prima stesura è stata bocciata dal maintainer, a ragione: metteva in Presidio solo le regole,
 faceva girare il modello con codice nostro e aggiungeva alla fine una "sintesi" nostra. Era reinventare ciò che esiste.
 
 ### Il principio
@@ -959,7 +959,7 @@ minore (0,15% con 20 persone prese da un'altra fonte).
 
 ### La soglia del verdetto sulle parole note
 
-*Misura in `experiments/pseudonymization/kinds/known` (sezione sulle soglie). Proposta da confermare.*
+*Misura in `experiments/pseudonymization/kinds/known` (sezione sulle soglie). Confermata dal maintainer il 2026-12-31: vedi in fondo alla sezione.*
 
 Il maintainer aveva chiesto una soglia per lingua, con almeno il 99% dei nomi veri tenuti. La misura dice altro, e va detto chiaro:
 

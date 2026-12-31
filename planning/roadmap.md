@@ -25,8 +25,11 @@ Amended on 2026-12-23 by the maintainer, with the acceptance of the
 addresses is now the first sprint, 16.1, and runs in a second, optional container. The number of sprints does not change.
 
 Amended on 2026-12-28 by the maintainer: v1.0.0 waits for a new epic, 17, which moves what depends on a language out of Pandokos and
-gives the recognizer an international default ([proposal](proposals/recognition-boundary-high-level-design.md)). It has to come first
+gives the recognizer an international default. It has to come first
 because 1.0 makes stable the names and the contract that it changes.
+
+Amended on 2026-12-31 by the maintainer: the design of epic 17 was rebuilt around one rule, "the recognizer finds, Pandokos replaces"
+([recognition design](proposals/recognition-design.md)), and the epic has four sprints instead of five.
 
 ## Releases
 
@@ -42,7 +45,7 @@ A release is the tag `vMAJOR.MINOR.PATCH` on the commit of `main` that met its a
 | **v0.5.0** | Kernel and organizations | 14, then 13 | 7 | 7 done |
 | **v0.6.0** | Credential broker | 15 | 4 | 4 done |
 | **v0.7.0** | Pseudonymization | 16 | 5 | 5 done |
-| **v1.0.0** | Hardening | 10, extended to the three modules, and 17 | 10 | 5 done, 5 to do |
+| **v1.0.0** | Hardening | 10, extended to the three modules, and 17 | 9 | 5 done, 4 to do |
 | Unscheduled | More providers | 9 | 2 | no target date |
 
 ```mermaid
@@ -148,12 +151,11 @@ flowchart LR
 | 10.5 | Known security gaps | What the reviews left open is closed: pending passwords, a role for metrics only, link-local addresses, the transit key of a move, strict key files, reload of certificates, the model a request names, a default retention | done |
 | 10.2 | Security assessment | An assessment by a reviewer that wrote none of the code, with its limitation stated, covering the organization scope and the two new modules, and fixes | done |
 | 10.3 | Documentation and 1.0 | The restore drill and the upgrade test repeated, the two new modules included; complete documentation; the presentation of Pandokos rewritten for 1.0; what 1.0 promises; release | done |
-| **17** | **[Recognition boundary](epics/17-recognition-boundary/epic.md)** | Nothing that depends on a language or a country stays in Pandokos, and the recognizer works in five languages | todo |
-| 17.1 | The common model | The recognizer with a multilingual model and contract version 2, which gives final answers; five languages, time and memory measured | todo |
-| 17.2 | The Italian module | The Italian rules, lists and codes inside the recognizer, adapted to the new model, within one point of v0.7 | todo |
-| 17.3 | Pandokos uses it | The new contract, the language of a tenant and of a request, and the Italian knowledge out of the binary | todo |
-| 17.4 | The module alone | Declared values looked for whole, phones in international form with a country, policies that always list their kinds | todo |
-| 17.5 | Upgrade, proof and 1.0 | The upgrade from v0.7, the figures and the load repeated, the changed parts reviewed, the documents of 1.0 aligned | todo |
+| **17** | **[Recognition boundary](epics/17-recognition-boundary/epic.md)** | The recognizer finds every kind of data, in five languages and six countries; Pandokos replaces, and alone replaces only what a scope already knows | todo |
+| 17.1 | The new recognizer | Contract version 2 with final answers, rules as data for six countries and five languages, lists of names; kinds, time and memory measured, Italian within one point of v0.7 | todo |
+| 17.2 | Pandokos uses it | The new contract, language and country, policies that list their kinds, and everything that finds data out of the binary | todo |
+| 17.3 | Pandokos alone | Known and declared values without a recognizer, similar words, the tenant's terms | todo |
+| 17.4 | Upgrade, proof and 1.0 | The upgrade from v0.7 with its check to run first, the figures and the load repeated, the changed parts reviewed, the documents of 1.0 aligned | todo |
 
 **Next.** Epic 10 is closed. Epic 17 starts, and v1.0.0 is released when it is done, with its tag, which the maintainer pushes
 ([maintainer actions](../docs/releases/v1.0.0.md#maintainer-actions-outside-the-repository)). What comes after 1.0 is

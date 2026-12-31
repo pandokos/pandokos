@@ -1,6 +1,6 @@
 # Words the product already knows as names
 
-Trials 3, 4 and 5 of `planning/proposals/recognizer-on-presidio.md`, "Passo 5", run on 2026-12-30. What it costs to replace a
+Trials 3, 4 and 5 of `planning/proposals/recognition-design.md`, "Step 5", run on 2026-12-30. What it costs to replace a
 known name word everywhere; whether the numbers of the model can say "a name here" about a word that is pointed at; whether
 similar words work without the two Italian lists. No rule is designed here. Figures are of the `measure` halves; bars were set
 on `choose` and frozen before.

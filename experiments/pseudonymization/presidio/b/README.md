@@ -1,6 +1,6 @@
 # Presidio's rule recognizers against the v0.7 patterns
 
-Trial B of [`recognizer-on-presidio.md`](../../../../planning/proposals/recognizer-on-presidio.md), run on 2026-12-29.
+Trial B of [`recognition-design.md`](../../../../planning/proposals/recognition-design.md), run on 2026-12-29.
 presidio-analyzer 2.2.366, no language model (`NoOpNlpEngine`), score threshold 0; the Go side is `pattern.Find`
 with the six kinds asked together. All data is invented.
 

@@ -1,6 +1,6 @@
 # The canonical form of numbers, and whether it survives the analyzer service
 
-Trials 1 and 6 of "Passo 5. Un valore, un token" (`planning/proposals/recognizer-on-presidio.md`). Run on 2026-12-30 with
+Trials 1 and 6 of "Step 5. One value, one token" (`planning/proposals/recognition-design.md`). Run on 2026-12-30 with
 python-stdnum 2.2, phonenumbers 9.0.46, Faker 40.83.0, presidio-analyzer 2.2.366, gunicorn 25.3.0, Python 3.13, on a
 shared machine. Invented values only. Nothing was tuned.
 

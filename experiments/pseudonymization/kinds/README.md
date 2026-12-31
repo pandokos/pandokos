@@ -1,6 +1,6 @@
 # Texts to measure every kind, in five languages and six countries
 
-Invented texts with values of all the kinds of `planning/proposals/recognizer-on-presidio.md` ("Passo 3. I kind"), for
+Invented texts with values of all the kinds of `planning/proposals/recognition-design.md` ("Step 3. Kinds"), for
 `it-IT`, `en-GB`, `en-US`, `fr-FR`, `de-DE` and `es-ES`. They extend `../languages`, which has only names and addresses.
 Whoever wrote them opened no recognition rule or pattern, and ran no recognizer on them.
 

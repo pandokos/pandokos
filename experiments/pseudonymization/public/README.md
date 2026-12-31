@@ -10,7 +10,7 @@ Python 3.13. No rule, label group or threshold was changed.
 - **N**: the v0.7 patterns in plain Python (`../presidio/g/v07.py`), all of them on every text.
 - **model**: our 8-bit `horizon-base`, probabilities of the labels of a kind added, 0.09, whole words. "Names and
   addresses" reads PERSON, STREET_ADDRESS, POSTCODE and LOCATION; "every kind" reads all 29 labels in the groups of
-  step 3 of `planning/proposals/recognizer-on-presidio.md`.
+  step 3 of `planning/proposals/recognition-design.md`.
 
 ## Answer
 

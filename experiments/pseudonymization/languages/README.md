@@ -2,7 +2,7 @@
 
 Which model finds names and addresses on CPU in Italian, English, French, German and Spanish, and whether one
 multilingual model with the Italian rules and lists can take the place of the Italian model of v0.7. The criterion
-is section 12 of `planning/proposals/recognition-boundary-high-level-design.md`.
+is section 12 of the earlier draft of the design, `planning/proposals/recognition-boundary-high-level-design.md` in the history of the repository.
 
 ## Files
 

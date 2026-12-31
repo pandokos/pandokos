@@ -3,7 +3,7 @@
 The model (the 8-bit `horizon-base` of `../../languages`) has 29 labels. These scripts run it once over the `choose`
 halves of the texts of `..`, then count what it calls each kind of value, what it marks among harmless words, what
 each grouping of labels finds, and at which threshold. It tests the grouping of
-`planning/proposals/recognizer-on-presidio.md`, "Passo 3. I kind". No rule or pattern runs: the model alone.
+`planning/proposals/recognition-design.md`, "Step 3. Kinds". No rule or pattern runs: the model alone.
 
 **Only `*-choose.jsonl` is read.** Groupings and thresholds are chosen here, so the numbers are not results: they
 are measured on the half that chose them.
