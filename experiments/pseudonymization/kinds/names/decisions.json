@@ -1,0 +1,9 @@
+{
+ "library": {"it": "default+particles", "en": "default", "fr": "default", "de": "default", "es": "pack"},
+ "join": "tags",
+ "titles": "courtesy",
+ "after a comma": "the library's order is kept, the lists are not asked",
+ "capitals": ["library/name", "library/word", "simple/word", "v0.7/always"],
+ "capitals taken": {"it": "simple/word", "en": "library/word", "fr": "library/word", "de": "library/word", "es": "library/word"},
+ "spans": "cut at line ends, semicolons, colons, bars, quotes and brackets"
+}

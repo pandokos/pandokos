@@ -798,7 +798,7 @@ recognizer. Lo stesso indirizzo scritto in due modi resta due valori. Da rivalut
 
 La decisione del capitolo 10.5 era: Pandokos segnala al recognizer le parole che ha trovato da solo, il recognizer risponde per
 ciascuna "qui è un nome" o "non lo è". Vale solo per le due opzioni che il tenant accende. Il maintainer ha chiesto di valutare tre
-modi di far viaggiare la domanda.
+modi di far viaggiare la domanda, e il 2026-12-31 ha **confermato il modo A, senza il token**.
 
 | Modo | Che cosa attraversa la rete | Dove sta la logica del confronto | Il recognizer resta senza stato e senza dipendenze | Giudizio |
 |---|---|---|---|---|
@@ -840,3 +840,66 @@ vincere il kind della regola; un valore noto vince su ciò che il modello trova 
 | **4. Il verdetto sulle parole note e simili** | Il punteggio che il modello dà a una parola nota in un contesto dove è un nome e dove non lo è; lo stesso per una parola con un errore di battitura | mancava già nella bozza |
 | **5. Errori di battitura senza le liste** | Quante volte una parola vera o il nome di un altro prende il token di un nome noto, nelle cinque lingue | decide se la funzione resta |
 | **6. La forma canonica nel servizio di Presidio** | Che il campo arrivi intatto attraverso il servizio HTTP standard | sì o no |
+
+### L'esito delle prove del passo 5
+
+Le sei prove sono in `experiments/pseudonymization/kinds/{canonical,names,known}`, ciascuna con il suo README e i suoi limiti.
+
+**1. Forme canoniche dei numeri: reggono, con tre correzioni.**
+
+- Due valori diversi non arrivano mai alla stessa forma: zero casi per ogni codice e paese.
+- La libreria da sola lascia punti, barre e trattini (codici fiscali USA: 27% delle scritture unite). Togliendo prima ogni segno si
+  arriva al 100% per ogni codice. **La forma canonica è: togliere i segni, maiuscolo, poi la libreria.**
+- Telefono con il paese giusto: 100%. Senza paese un numero nazionale non ha forma. **Con il paese sbagliato il 21-34% dei numeri
+  nazionali diventa un altro numero valido** (fino all'82% per certe coppie di paesi). I numeri scritti con `+` restano giusti.
+- Un valore con un carattere sbagliato riceve comunque una forma dalla libreria, non verificata. **La forma canonica si usa solo per
+  i valori verificati dalla regola.**
+- Casi da documentare: codici diversi con stessa forma e stesso kind (i tre codici fiscali USA); un numero reale con due kind (codice
+  fiscale e partita IVA di un'azienda italiana); gli interni telefonici si perdono.
+
+**6. Il servizio standard di Presidio cancella il campo previsto** (`recognition_metadata`) da ogni risposta. Un attributo in più
+arriva intatto, ma per un dettaglio interno non documentato. Se un riconoscitore standard trova lo stesso valore del nostro, può
+sopravvivere il suo e la forma si perde in silenzio.
+
+**2. `nameparser`: non adottata.**
+
+- I ruoli vengono dalle liste, non dalla libreria: senza liste 73-80% giusti, come una regola di posizione; un cognome da solo 0-3%.
+- Sui confini, parola per parola, una regola di poche righe (spazi, più una lista di circa 40 particelle unite alla parola che
+  segue) la eguaglia in quattro lingue su cinque: 99-100% sui testi.
+- La libreria lascia in chiaro una persona quando il tratto ne contiene più d'una (11-17% di quei tratti; pochi casi, numero
+  grossolano); la regola semplice mai.
+- La libreria è migliore sui titoli (presi per nome nello 0-4% dei casi, contro 13-19% della regola senza lista di titoli) e in
+  inglese.
+- Maiuscole: non toccare mai una parola già a maiuscole miste; correggere solo le parole tutte minuscole o tutte maiuscole.
+
+**3. Sostituire ogni occorrenza di una parola nota: accettabile per ambiti piccoli.** Testi di enciclopedia con almeno una
+sostituzione sbagliata: 0,04-0,25% con 5 persone note, 0,2-0,9% con 20, 0,7-3,9% con 100, fino al 14,5% con 500. Le responsabili sono
+parole comuni di 4-7 lettere ("dalla", "auch", "long", "más"). Nessuna protezione semplice vale: la lunghezza minima toglie poco e
+perde nomi veri (fino al 27%); "solo con la maiuscola" perde ogni nome nei testi in minuscolo. La media nasconde l'ambito sfortunato:
+un solo cognome ("Auch") fa l'85% del danno in tedesco.
+
+Una scoperta: **"gli spazi non contano" crea errori propri sui nomi** ("per la" diventa Perla, "P. IVA" diventa Piva): quasi metà
+delle sostituzioni sbagliate in una delle misure. La v0.7 nei nomi rispetta gli spazi.
+
+**4. Il verdetto sulle parole note: si può calcolare dal modello, con resa modesta.** Tenendo il 99,7% dei nomi, il recognizer
+rilascia il 47% degli usi comuni (71% se in minuscolo). Per rilasciarne il 90% bisogna accettare di lasciare in chiaro un nome su
+dieci. La soglia che tiene il 99,7% è vicinissima a zero, e non è verificato che regga con un altro modello.
+
+**5. Le parole simili senza le liste: no.** Senza liste di nomi, con 20 persone note l'1-2% delle volte il nome di un'altra persona
+prende il token sbagliato (0,01% con le liste italiane), e 1-2 parole comuni ogni 1.000 vengono sostituite. Il recognizer risolve le
+parole comuni (zero), **non** l'altra persona: il modello non distingue un errore di battitura da un altro nome vero. E il modello,
+da solo, marca già il 99,6% dei nomi scritti male: la funzione aggiunge il token giusto, quasi nessuna protezione.
+
+### Che cosa cambia nella proposta del passo 5
+
+*Da confermare.*
+
+1. **Forma canonica:** segni tolti, poi la libreria; solo per i valori verificati dalla regola; per il telefono solo con un paese o
+   con il `+`. Il paese dichiarato è un dato di cui ci si fida, e la documentazione lo dice.
+2. **Nomi:** niente `nameparser`. Un token per parola; particelle e titoli sono dati del modulo della lingua; i ruoli solo dove il
+   modulo ha le liste (oggi l'italiano), altrove `NOME`. Due cognomi spagnoli sono due token.
+3. **Confronto:** una parola nota si cerca come parola intera; spazi e punteggiatura si ignorano solo nei valori che contengono
+   cifre.
+4. **Parole note:** il comportamento predefinito resta "ogni occorrenza", con i numeri pubblicati. Il comportamento fine si rimanda:
+   la misura dice che rende poco al livello di sicurezza richiesto.
+5. **Parole simili:** offerte solo dove il modulo della lingua ha le liste dei nomi. Oggi l'italiano.
