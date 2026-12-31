@@ -909,3 +909,31 @@ da solo, marca già il 99,6% dei nomi scritti male: la funzione aggiunge il toke
 
 Conseguenza del punto 4 per il passo 6: il contratto ha bisogno, da subito, di un posto per le posizioni indicate da Pandokos. Il
 servizio HTTP standard di Presidio non lo ha.
+
+### Le liste dei nomi nelle altre lingue
+
+*Misura in `experiments/pseudonymization/kinds/lists`. Il maintainer ha deciso il 2026-12-31: le liste dei nomi e delle parole comuni
+si costruiscono per tutte le lingue dichiarate. Il guadagno numerico è piccolo, ma danno il miglior equilibrio fra i parametri.*
+
+| Lingua | Fonte | Licenza letta | Stato |
+|---|---|---|---|
+| francese | INSEE: 49.000 nomi, 219.000 cognomi | Licence Ouverte 2.0 | utilizzabile, citando fonte e data |
+| spagnolo | INE: 56.000 nomi, 87.000 cognomi | condizioni INE, uso commerciale ammesso | utilizzabile, citando INE e data |
+| inglese | ONS (nati in Inghilterra e Galles): 39.000 nomi, 74.000 cognomi | Open Government Licence 3.0 | utilizzabile, citando la fonte |
+| inglese | censimento USA 2020: 54.000 nomi, 157.000 cognomi | non trovata sulla pagina dei dati | **da confermare** |
+| tedesco | ufficio di statistica svizzero (regione di lingua tedesca) e Wikidata (cittadini tedeschi) | uso libero con fonte; CC0 | utilizzabile; nessun conteggio ufficiale tedesco trovato |
+| tutte | parole comuni: Tatoeba, come già per l'italiano | CC BY 2.0 FR | utilizzabile |
+
+Scartato `names-dataset`: dichiara di derivare da una fuga di dati.
+
+Con le liste, un'altra persona prende il token di una persona nota nello 0,00-0,03% dei casi con 20 persone note (senza liste
+1,2-3,6%), e nello 0,01-0,15% con 100. Le persone di prova vengono da Wikidata, che le liste non hanno visto. Il tedesco ha il margine
+minore (0,15% con 20 persone prese da un'altra fonte).
+
+- Servono anche le parole comuni: con i soli nomi restano 0,2-0,6 parole comuni sostituite ogni 1.000; con le parole comuni zero.
+- Le liste devono essere lunghe: 1.000 voci non bastano, il minimo è 30.000 per tipo. Peso: al più 1,5 MB compressi per lingua.
+- Gli errori di battitura recuperati scendono dal 93-95% all'80-90%: più nomi in lista, più sbagli coincidono con un nome vero.
+- Ruoli: un cognome da solo è riconosciuto nell'86-95% dei casi. I titoli vanno tolti prima ("Herr" e "Frau" sono anche cognomi).
+- Le fonti ufficiali spesso non hanno accenti: la ricerca nelle liste ignora accenti e separatori.
+
+Aperto: la licenza del censimento USA; un conteggio minimo di portatori per entrare in lista; il controllo di un madrelingua.
