@@ -36,10 +36,10 @@ name = "fr_streets"
 kind = "address"
 shapes = [
 '''
-(?x)(?<!\w)(?:n[°ºo.]?\s*)?\d{1,4}(?:\s*(?:bis|ter|quater|[a-d])(?!\w))?\s*,?\s*
+(?x)(?<!\w)(?:n[°ºo.]?\s*+)?\d{1,4}(?:\s*+(?:bis|ter|quater|[a-d])(?!\w))?\s*+,?\s*+
 (?:rue|avenue|av\.?|boulevard|bd\.?|blvd\.?|place|pl\.|chemin|ch\.|impasse|imp\.|allée|all\.|route|rte|quai|square|cours)(?!\w)
-(?:\s*(?:du|des?|la|les?|aux?|[dl]['’])(?!\w))*\s*[^\W_][\w'’-]*
-(?:(?:\s+[^\W_][\w'’-]*){0,4}?\s*[,–-]?\s*\d{5}(?!\w))?''',
+(?:\s*+(?:du|des?|la|les?|aux?|[dl]['’])(?!\w))*\s*+[^\W_][\w'’-]*
+(?:(?:\s++[^\W_][\w'’-]*){0,4}?\s*+[,–-]?\s*+\d{5}(?!\w))?''',
 '''
 (?x)(?<!\w)(?:rue|avenue|av\.|boulevard|bd|blvd|place|chemin|ch\.|impasse|allée|route|quai|square|cours)(?!\w)
 (?:\s*(?:du|des?|la|les?|aux?|[dl]['’])(?!\w))*\s*(?-i:[A-ZÀ-Þ])[\w'’-]*(?:\s+(?-i:[A-ZÀ-Þ])[\w'’-]*)*''',
