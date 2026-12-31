@@ -952,3 +952,37 @@ minore (0,15% con 20 persone prese da un'altra fonte).
   maintainer: 32.000 cognomi italiani hanno un solo residente nelle tabelle, e un terzo di questi ha due o tre parole, spesso il
   doppio cognome di una persona sola. I comuni li hanno pubblicati; se tenerli nel prodotto è una scelta sua.
 - **Revisione dei madrelingua** chiesta nelle issue pandokos/pandokos#266 (inglese), #267 (francese), #268 (tedesco), #269 (spagnolo).
+
+### La soglia del verdetto sulle parole note
+
+*Misura in `experiments/pseudonymization/kinds/known` (sezione sulle soglie). Proposta da confermare.*
+
+Il maintainer aveva chiesto una soglia per lingua, con almeno il 99% dei nomi veri tenuti. La misura dice altro, e va detto chiaro:
+
+- **Una soglia per lingua non guadagna nulla su una soglia unica**, e in tedesco viola il vincolo (98,3% dei nomi tenuti: un solo
+  cognome, "Auch", fa 41 dei 50 nomi persi, e nella metà di scelta non c'era). Con poche decine di parole per lingua le cinque soglie
+  inseguono il caso. La soglia unica tiene il 99,5% nella lingua peggiore.
+- **La soglia unica, scelta con margine:** 1,8 su 100.000. Rilascia il 67% degli usi comuni così come si trovano nei testi (la cifra
+  del 47% data prima comprendeva scritture costruite apposta: maiuscole, parola portata a inizio testo).
+- **Fra il 99,7% e il 99,0% di nomi tenuti si guadagnano 8-9 punti di rilascio in tutto**, uno o due per decimo. Un decimo non si può
+  mirare: le due metà dei testi differiscono di più.
+- **Nessuna variante della regola vale:** soglie distinte per maiuscole e minuscole danno 4-6 punti con cinque numeri in più; la
+  finestra sui vicini, la parola nota accanto e la lista delle parole comuni peggiorano o non cambiano nulla.
+- **La soglia vicina a zero è stabile:** con altre tre copie del modello cambiano al più 3 verdetti su 7.500 nomi.
+
+Effetto sui testi di enciclopedia, sostituzioni sbagliate ogni 1.000 parole, con 100 persone note:
+
+| | it | en | fr | de | es |
+|---|---|---|---|---|---|
+| ogni occorrenza | 1,4 | 0,58 | 0,37 | 2,4 | 1,9 |
+| con il verdetto, soglia unica | 0,19 | 0,14 | 0,20 | 0,23 | 0,80 |
+
+Menzioni vere perse nei testi: 3 su 8.520.
+
+**La domanda che decide più della soglia: a quali nomi si riferisce il 99%.** Qui è chiesto ai nomi più difficili: quelli che sono
+anche parole comuni, scritti per un terzo in minuscolo. Chiedendolo a un nome qualunque la soglia sale di cento volte, le
+sostituzioni sbagliate scendono a un terzo o meno (con 100 persone: it 0,09, en 0,01, fr 0,07, de 0,03, es 0,40), ma dei nomi che
+sono anche parole comuni si tiene il 96%, e il 74-93% di quelli scritti da soli in minuscolo; le menzioni vere perse diventano 40 su
+8.520.
+
+**Proposta:** soglia unica per tutte le lingue, con il 99% chiesto ai nomi difficili.
