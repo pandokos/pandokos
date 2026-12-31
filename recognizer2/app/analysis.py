@@ -43,8 +43,6 @@ class Recognizer:
         for kind in kinds:
             if self.kinds[kind] and country is None:
                 raise Unknown("country_required", kind)
-            if self.kinds[kind] and country not in self.kinds[kind]:
-                raise Unknown("kind_unavailable", kind)
         if any(c["mark"] == "similar" for text in request["candidates"] for c in text) and \
                 not (language and self.modules.languages[language].listed):
             raise Unknown("similar_unavailable", language)

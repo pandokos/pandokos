@@ -42,7 +42,6 @@ ERRORS = {
     "unknown_language": (400, "the recognizer does not know the language"),
     "unknown_country": (400, "the recognizer does not know the country"),
     "country_required": (400, "a kind needs a country"),
-    "kind_unavailable": (400, "a kind does not exist in the country"),
     "similar_unavailable": (400, "similar words cannot be judged without a language that has lists of names"),
     "not_found": (404, "no such path"),
     "method_not_allowed": (405, "the method is not allowed"),
