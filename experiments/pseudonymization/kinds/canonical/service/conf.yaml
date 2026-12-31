@@ -1,0 +1,12 @@
+# Rules only, as in ../../../presidio/d/conf/rules.yaml
+supported_languages: [it]
+default_score_threshold: 0
+nlp_configuration:
+  nlp_engine_name: no_op
+  models:
+    - {lang_code: it, model_name: no_op}
+recognizer_registry:
+  global_regex_flags: 26
+  recognizers:
+    - {name: CanonicalPhoneRecognizer, type: predefined}
+    - {name: it_cf, class_name: CanonicalCodeRecognizer, type: predefined, supported_languages: [it]}

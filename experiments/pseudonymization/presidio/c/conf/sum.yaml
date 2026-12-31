@@ -1,0 +1,19 @@
+# The stock service with no spaCy model. A language is the language a person writes in, or that and the country the
+# person speaks of: en-IT. The entries of the modules are appended to this file.
+supported_languages: [it, it-IT, en, en-IT, en-GB, fr, de, es]
+default_score_threshold: 0
+nlp_configuration:
+  nlp_engine_name: no_op
+  models:
+    - {lang_code: it, model_name: no_op}
+    - {lang_code: it-IT, model_name: no_op}
+    - {lang_code: en, model_name: no_op}
+    - {lang_code: en-IT, model_name: no_op}
+    - {lang_code: en-GB, model_name: no_op}
+    - {lang_code: fr, model_name: no_op}
+    - {lang_code: de, model_name: no_op}
+    - {lang_code: es, model_name: no_op}
+recognizer_registry:
+  global_regex_flags: 26
+  recognizers:
+    - {name: SummedModelRecognizer, type: predefined}

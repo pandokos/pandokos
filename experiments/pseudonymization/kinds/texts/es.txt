@@ -1,0 +1,504 @@
+## choose
+@place
+mañana estoy en {place:city} por trabajo
+{place:city} queda demasiado lejos para entregar en el día
+¿tenéis oficina en {place:city}?
+el mensajero está parado en {place:city} desde ayer
+nos mudamos de {place:city} a {place:city} por el nuevo trabajo
+estamos de vacaciones cerca de {place:city}, volvemos el lunes
+la reunión es en {place:city}, os mando los detalles
+país de destino: {place:country}
+comunidad autónoma: {place:region}
+ella se crió en {place:city}
+el tren a {place:city} lleva veinte minutos de retraso
+este verano nos gustaría ver {place:city}
+@email
+escríbeme a {email}
+mi correo es {email}, gracias
+¿podéis enviar el recibo a {email}?
+he cambiado de dirección, ahora uso {email}
+la factura no ha llegado a {email}, comprobadlo por favor
+pon también en copia a {email}
+{email} es el bueno, el otro ya no lo leo
+para la devolución escribid a {email} o a {email}
+~{email}
+{email} siempre contesta, probad ahí
+@phone
+mi número es el {phone}
+llámame al {phone} a partir de las 18
+si no contesto probad con el {phone}
+móvil {phone}, estoy en casa hasta las 13
+{phone} es el teléfono de la oficina
+mándame un mensaje al {phone}
+el telefonillo no va, llamad al {phone}
+~{phone}
+fijo {phone}, móvil {phone}
+tengo una llamada perdida del {phone}, ¿quién era?
+@card
+he pagado con la tarjeta {card} y no veo el cargo
+la tarjeta {card} sale bloqueada
+tarjeta {card} caducidad {o:expiry} cvv {o:cvv}
+{card} es la tarjeta que uso para la suscripción
+me han clonado la tarjeta, el número es {card}
+~{card}
+¿podéis quitar {card} de mis formas de pago?
+la antigua acababa en 4, la nueva es {card}
+@bank_account
+transferencia a {bank_account}, gracias
+mis datos para la nómina son {bank_account}
+hacedme la devolución aquí: {bank_account}
+el IBAN es {bank_account:iban}, a mi nombre
+¿{bank_account} sigue siendo la cuenta correcta?
+~{bank_account}
+me he equivocado de cuenta, usad {bank_account}
+el cargo salió de {bank_account} y no de la cuenta conjunta
+@code
+{W} es {V}
+te mando {W}: {V}
+¿os hace falta {W}? aquí está, {V}
+ya no encuentro {W}, creo que era {V}
+{V}, mirad si {W} está bien
+para el trámite {W} que hay que usar es {V}, gracias
+os di mal {W}, lo correcto es {V}
+~{V}
+~como pedisteis: {V}
+en el formulario he puesto {V} en {W}, ¿vale?
+confirmo {W} {V}
+@birth_date
+nací el {birth_date}
+fecha de nacimiento {birth_date}
+mi hija nació el {birth_date}, ¿entra en la tarifa reducida?
+nacida en {place:city} el {birth_date}
+el paciente, nacido el {birth_date}, ya ha pasado consulta
+{birth_date} es mi fecha de nacimiento, no la de mi marido
+soy del {birth_date}
+tengo {o:age} años, nacido el {birth_date}
+@date
+la cita es el {date}
+¿podemos pasarlo al {date}?
+el contrato vence el {date}
+cerramos del {date} al {date}
+{date} a las {h:time}, ¿os va bien a todos?
+necesito la firma antes del {date}
+la factura {h:invoice} del {date} sigue sin pagar
+nos vemos el {date}, en el mismo sitio
+hice el pedido el {date} y no ha llegado nada
+~{date}
+@organization
+trabajo para {organization} desde hace dos años
+la factura va a nombre de {organization}
+{organization} no contesta a los correos
+tengo un contrato con {organization} que quiero cerrar
+el proveedor es {organization}, hablad con ellos
+me ha llamado alguien de {organization}
+somos clientes de {organization} y de {organization}
+el presupuesto de {organization} es más bajo
+~{organization}
+la junta de {organization} se aplaza
+@account
+mi usuario es {account:username}
+no puedo entrar con {account:username}
+he creado la cuenta {account:username} pero no llega la confirmación
+en el foro soy {account:handle}
+número de cliente {account:customer}
+soy el cliente {account:customer} y necesito un duplicado
+{account:username} está bloqueado tras tres intentos
+añadid a {account:username} al grupo
+mi carné de socio es el {account:customer}
+etiquetad a {account:handle} en la foto
+@secret
+la contraseña es {secret:password}
+contraseña provisional: {secret:password}, cámbiala enseguida
+entra con {account:username} y {secret:password}
+la clave del wifi de casa es {secret:password}
+la clave api es {secret:api_key}
+en el archivo seguía el token {secret:api_key}
+el pin de la tarjeta es {secret:pin}
+{secret:password} ya no funciona, ¿me dais otra?
+~{secret:api_key}
+pin del móvil {secret:pin}, déjalo en soporte
+@network_address
+el servidor responde en {network_address:ipv4}
+mi ip es {network_address:ipv4}
+la impresora está en {network_address:ipv4}, mac {network_address:mac}
+no consigo hacer ping a {network_address}
+{network_address:ipv6} es lo que sale en el router
+accesos sospechosos desde {network_address}, bloqueadla
+la mac del portátil es {network_address:mac}
+imei del móvil robado {network_address:imei}
+~{network_address}
+@url
+mira esto {url}
+la web es {url}
+la página {url} da error
+{url} no se abre en el móvil
+vi la oferta en {url}, ¿sigue en pie?
+mi perfil es {url}
+~{url}
+descargad el formulario de {url} y devolvedlo firmado
+@coordinates
+estamos aquí {coordinates}
+las coordenadas de la obra son {coordinates}
+el punto de encuentro es {coordinates}, junto a la barrera
+pon {coordinates} en el navegador
+{coordinates} es donde dejé la furgoneta
+~{coordinates}
+el gps marca {coordinates} pero no es así
+posición de la avería: {coordinates}
+@vehicle
+mi coche tiene la matrícula {vehicle:plate}
+matrícula {vehicle:plate}, está aparcado delante del vado
+tengo revisión para el {vehicle:plate}
+el número de bastidor es {vehicle:vin}
+al {vehicle:plate} le pusieron una multa ayer
+la furgoneta {vehicle:plate} ya ha salido
+~{vehicle}
+en la ficha técnica pone {vehicle}
+@list
+aquí van: {V}, {V} y {V}
+{V} {V}
+son dos, {V} o {V}
+@open
+Buenos días, escribo por el expediente {h:ticket}.
+Hola, como prometí te paso los datos.
+Hola, a continuación la información solicitada.
+Estimado soporte, hay un error en mi perfil:
+Tras la llamada de esta mañana, aquí está la ficha:
+@close
+Gracias y buen día
+Quedo a la espera de respuesta
+Avisadme si falta algo.
+Un cordial saludo
+¡Hasta pronto!
+@harm
+el pedido {h:order} todavía no ha salido
+he pagado {h:amount} en vez de {h:amount}
+la factura {h:invoice} está duplicada
+quedamos a las {h:time} delante del bar
+la versión {h:version} sigue con el fallo
+{h:percent} de descuento hasta fin de existencias
+la mesa mide {h:measure} y no pasa por la puerta
+ticket {h:ticket} cerrado sin respuesta
+el código del artículo es {h:product}, en negro
+pedí {h:qty} y llegaron {h:qty}
+el envío {h:tracking} está en tránsito
+error en la petición {h:uuid}
+{h:order} es el número de pedido, el total es {h:amount}
+el expediente interno {h:ref} está en curso
+sala {h:qty}, segunda planta, desde las {h:time}
+el paquete pesa {h:weight} y cuesta {h:amount}
+el commit {h:hash} rompe las pruebas
+falta el lote {h:product} en el palé {h:qty}
+plazo de {h:amount} al {h:percent}
+pasamos de la {h:version} a la {h:version} sin problemas
+página {h:qty}, línea {h:qty}
+abierto {h:time}-{h:time} entre semana
+@orgs
+Bufete {S}
+Farmacia {S}
+Casa {G}
+Talleres {S} S.L.
+Panadería {S} e Hijos
+Joyería {G} {S}
+@public
+Ayuntamiento de {C}
+Hospital de {C}
+Instituto de {C}
+Oficina de Turismo de {C}
+@words
+nif = el NIF|el número de identificación fiscal
+cif = el CIF|el CIF de la empresa
+vat = el NIF-IVA|el número de IVA
+dni = el DNI|el número de DNI
+nie = el NIE
+passport = el pasaporte|el número de pasaporte
+nuss = el número de la Seguridad Social|el número de afiliación
+iban = el IBAN|la cuenta
+ccc = la cuenta corriente|el número de cuenta
+iban_foreign = el IBAN extranjero|la cuenta de fuera
+card = la tarjeta|el número de tarjeta
+plate = la matrícula
+vin = el número de bastidor
+phone = el móvil|el teléfono
+username = el nombre de usuario|el usuario
+handle = el perfil
+customer = el número de cliente
+@fields
+person = Cliente|Nombre y apellidos|Titular
+address = Dirección|Domicilio
+place = Ciudad|Lugar de nacimiento
+email = Correo|E-mail
+birth_date = Fecha de nacimiento|Nacido el
+date = Fecha|Vencimiento
+organization = Empresa|Razón social
+url = Web|Enlace
+coordinates = Coordenadas|Posición
+password = Contraseña
+api_key = Clave API|Token
+pin = PIN
+ipv4 = Dirección IP|IP
+ipv6 = IPv6
+mac = MAC
+imei = IMEI
+order = Pedido n.º
+invoice = Factura
+amount = Total|Importe
+version = Versión
+qty = Cantidad
+ticket = Ticket
+product = Artículo
+time = Hora
+status = Estado
+statuses = activo|suspendido|pendiente|pagado
+## measure
+@place
+esta noche duermo en {place:city}, vuelvo mañana
+¿alguien conoce un buen dentista en {place:city}?
+{place:city} con lluvia, qué pena
+el vuelo hace escala en {place:city}
+abrimos tienda nueva en {place:city} en primavera
+entre {place:city} y {place:city} hay dos horas en coche
+mis padres siguen viviendo en {place:city}
+nacionalidad según los papeles: {place:country}
+procedencia de la mercancía: {place:country}, por barco
+han cancelado el concierto de {place:city}
+soy de {place:city} pero estudio fuera
+sucursal de referencia {place:city}, zona {place:region}
+@email
+para cualquier cosa {email}
+reenviad todo a {email} por favor
+registrado con {email}, no recibo el enlace
+os escribí desde {email} hace tres días
+{email}: añadidlo a la lista
+secretaría usa {email}, no la antigua
+sacad a {email} del boletín
+creo que lo escribí mal, el correo correcto es {email}
+~{email}
+los dos buzones son {email} y {email}
+@phone
+me encontráis en el {phone}
+teléfono de contacto {phone}
+{phone}, preguntad por mí
+sms de confirmación al {phone} por favor
+he cambiado de compañía pero sigo con el {phone}
+decidle al repartidor que llame al {phone} cuando esté abajo
+el fijo es {phone}, el móvil {phone}
+no llaméis más al {phone}
+~{phone}
+urgencias solo en el {phone}
+@card
+compra rechazada en la {card}
+quiero dar de baja la tarjeta número {card}
+{card}, válida hasta {o:expiry}, código de atrás {o:cvv}
+¿la devolución vuelve a la {card}?
+~{card}
+he añadido {card} a la cartera pero da error
+perdí la cartera, dentro iba la {card}
+suscripción renovada automáticamente en {card}
+@bank_account
+el alquiler lo pago en {bank_account}
+abonad en {bank_account} antes de fin de mes
+{bank_account}: ¿podéis comprobar que está activa?
+desde el mes que viene el recibo va a {bank_account}
+~{bank_account}
+mandé el dinero a {bank_account} por error
+para donativos el IBAN es {bank_account:iban}
+cuenta nueva {bank_account}, la anterior está cerrada
+@code
+aquí tenéis {W} que faltaba: {V}
+{W}: {V}, lo demás lo llevo mañana
+¿me confirmáis que {W} registrado es {V}?
+{V} es {W} que figura en el contrato
+han copiado mal {W}, tiene que ser {V}
+actualizad {W} con {V} gracias
+en ventanilla me pidieron {W}, {V}
+~{V} gracias
+~{V}
+en lugar de lo antiguo poned {W} {V}
+leo {V} donde pone {W}
+@birth_date
+nacido/a el {birth_date}
+mi padre es del {birth_date}
+¿hace falta la fecha de nacimiento del niño? {birth_date}
+nací el {birth_date}, así que me toca descuento
+{birth_date}, nacida en {place:city}
+el asegurado nació el {birth_date}
+en el registro figuro nacido el {birth_date} pero está mal
+{o:age} años cumplidos, fecha de nacimiento {birth_date}
+@date
+entrega prevista para el {date}
+desde el {date} cambio de turno
+el último pago fue el {date}
+vacaciones del {date} al {date}, ¿quién me cubre?
+{date}: asamblea a las {h:time}
+la revisión está fijada para el {date}
+el albarán lleva fecha de {date}
+aplazado al {date} por mal tiempo
+no antes del {date}
+~{date}
+@organization
+he echado el currículum en {organization}
+la transferencia viene de {organization}
+{organization} ha ganado el concurso
+¿quién lleva {organization} por nuestra parte?
+subcontratado a {organization}
+la póliza es con {organization}, ¿no?
+ayer nos reunimos con {organization}
+entre {organization} y {organization} prefiero la primera
+~{organization}
+persona de contacto en {organization}
+@account
+el login {account:username} está desactivado, ¿lo podéis reabrir?
+me registré como {account:username}
+{account:username} y {account:username} comparten licencia
+seguid a {account:handle} para las novedades
+cliente n.º {account:customer}, el recibo nunca llegó
+mi tarjeta de puntos tiene el número {account:customer}
+¿quién es {account:username} en el sistema?
+restableced el acceso de {account:username}
+el suministro está a mi nombre, cliente {account:customer}
+escribid por privado a {account:handle}
+@secret
+accede con la contraseña {secret:password}
+la contraseña que me disteis, {secret:password}, ha caducado
+usuario {account:username}, contraseña {secret:password}
+{secret:password} es la contraseña del programa de caja
+pega {secret:api_key} en el campo token
+publiqué la clave {secret:api_key} por error
+el cajero se tragó la tarjeta, el pin era {secret:pin}
+usa el pin {secret:pin} para la caja de llaves
+~{secret:api_key}
+la nueva contraseña de invitados: {secret:password}
+@network_address
+conexión rechazada por {network_address:ipv4}
+abrid el puerto 443 hacia {network_address:ipv4}
+el dns todavía apunta a {network_address}
+{network_address} no responde desde la oficina
+tarjeta de red {network_address:mac}, ip {network_address:ipv4}
+al nuevo servidor le dimos {network_address:ipv6}
+filtrad por mac {network_address:mac}
+código imei {network_address:imei}
+~{network_address}
+@url
+está todo en {url}
+{url} ha caducado, ¿me reenviáis el enlace?
+pulsa en {url} para confirmar
+las instrucciones están en {url}
+nuestra tienda online: {url}
+~{url}
+alguien abrió {url} y era una estafa
+aviso de un error en la página {url}
+@coordinates
+enviad la grúa a {coordinates}
+sendero cortado en las coordenadas {coordinates}
+{coordinates}, segundo apartadero
+la boya está en {coordinates}
+~{coordinates}
+en el mapa poned {coordinates}
+dron aterrizado en {coordinates}, batería agotada
+el pozo se midió en {coordinates}
+@vehicle
+bloqueado en el garaje por el {vehicle:plate}
+permiso de residente para {vehicle:plate}
+{vehicle:plate} es el coche de sustitución
+alquiler cerrado, matrícula {vehicle:plate}, depósito lleno
+bastidor {vehicle:vin}, hace falta para el recambio
+~{vehicle}
+baja del vehículo {vehicle}
+póliza por traspasar a {vehicle:plate}
+@list
+{V} / {V} / {V}
+tanto {V} como {V}
+{V}, {V}, {V}: todos por actualizar
+@open
+Hola, reabro el aviso {h:ticket}.
+Buenas tardes, os envío lo acordado.
+¡Buenas! Necesito que cargues esta ficha:
+Muy señores míos, les comunico el siguiente cambio.
+Nota para quien me sustituye:
+@close
+Atentamente
+Un abrazo y buen trabajo
+Si hay errores decídmelo enseguida.
+Muchas gracias por la ayuda
+Hablamos durante la semana.
+@harm
+me habéis cobrado {h:amount} dos veces
+{h:order}: pedido anulado por el sistema
+devolución de {h:amount} de la factura {h:invoice}
+paso sobre las {h:time}, como tarde a las {h:time}
+instalad la {h:version} antes de reiniciar
+subida del {h:percent} respecto al año pasado
+hacen falta {h:measure} de cable
+el caso {h:ticket} es duplicado de {h:ticket}
+el artículo {h:product} está agotado
+{h:qty} piezas por caja, {h:qty} cajas
+el seguimiento {h:tracking} no se mueve desde el lunes
+transacción {h:uuid} fallida
+ref. interna {h:ref}, prioridad baja
+aula {h:qty}, clase a las {h:time}
+la batería está al {h:percent}
+he descargado la build {h:version} con hash {h:hash}
+presupuesto de {h:amount} más impuestos
+albarán {h:invoice}, {h:qty} bultos
+velocidad máxima {h:speed}
+expediente {h:ref} por archivar
+el modelo {h:product} está descatalogado
+turno {h:time}-{h:time}, descanso de {h:qty} minutos
+@orgs
+Notaría {S}
+Construcciones {S} S.A.
+Pizzería {G}
+Industrias {S} S.L.
+Ferretería {S}
+Clínica {G} {S}
+@public
+Diputación de {C}
+Universidad de {C}
+Hospital Universitario de {C}
+Juzgado de {C}
+@words
+nif = el n.º de NIF|el nif
+cif = el n.º de CIF|el NIF de la sociedad
+vat = el NIF intracomunitario|el VAT
+dni = el documento de identidad|el dni
+nie = el número NIE|la tarjeta de extranjero
+passport = el n.º de pasaporte|el pasaporte
+nuss = el NUSS|el n.º de la seguridad social
+iban = el iban|el código IBAN
+ccc = la cuenta del banco|el CCC
+iban_foreign = la cuenta en el extranjero|el iban de otro país
+card = la tarjeta de crédito|el n.º de tarjeta
+plate = la matrícula del coche
+vin = el bastidor
+phone = el teléfono de contacto|el número de teléfono
+username = el login|el id de usuario
+handle = el alias
+customer = el código de cliente
+@fields
+person = Nombre|Persona de contacto|Asegurado
+address = Dirección de entrega|Residencia
+place = Localidad|Sucursal
+email = Correo electrónico|Mail
+birth_date = Nacimiento|Fecha nac.
+date = Emitido el|Fecha de entrega
+organization = Compañía|Sociedad
+url = Página web|URL
+coordinates = GPS|Lat/Lon
+password = Clave
+api_key = Token API|Llave
+pin = Código PIN
+ipv4 = IP de origen|Host
+ipv6 = Dirección IPv6
+mac = Dirección MAC
+imei = Código IMEI
+order = N.º de pedido
+invoice = N.º de factura
+amount = Saldo|A pagar
+version = Release
+qty = Piezas
+ticket = Aviso
+product = Cód. producto
+time = Horario
+status = Resultado
+statuses = cerrado|abierto|en curso|rechazado

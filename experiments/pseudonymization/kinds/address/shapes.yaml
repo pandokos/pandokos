@@ -1,0 +1,78 @@
+# The usual written form of a numbered address in each country: one entry a country, in the format of Presidio's
+# recognizers. The number follows the street in Italy, Germany and Spain and precedes it in the others. The town is left
+# to the model, which joins it. Kept: the expressions that give a point on their country with the model (choose.py), and the
+# British one, which gives less, only to be measured. `re` and `regex` read them alike. (?x): blanks do not count. (?-i:...): capitals only.
+- name: it_streets
+  type: custom
+  supported_entity: address
+  supported_languages: [it-IT]
+  patterns:
+    - name: numbered      # Via Roma n. 3/A
+      score: 1.0
+      regex: |-
+        (?x)(?<!\w)(?:via|viale|v\.|v\.le|corso|c\.so|piazza|piazzale|piazzetta|p\.za|p\.zza|p\.le|largo|l\.go|vicolo|v\.lo
+          |strada|contrada|c\.da|borgo|salita|lungomare)(?!\w)
+        \s*(?:\d{1,2}\s+)?[^\W\d][\w'’.]*(?:\s+(?:\d{1,2}\s+)?[^\W\d][\w'’.]*){0,4}?
+        \s*,?\s*(?:n(?:um|umero|r)?[.°º]*\s*)?\d{1,4}(?:\s*/\s*\w{1,3}|\s*[a-z])?(?!\w)
+- name: fr_streets
+  type: custom
+  supported_entity: address
+  supported_languages: [fr-FR]
+  patterns:
+    - name: numbered      # n° 12 bis, rue de la Paix, 75002
+      score: 1.0
+      regex: |-
+        (?x)(?<!\w)(?:n[°ºo.]?\s*)?\d{1,4}(?:\s*(?:bis|ter|quater|[a-d])(?!\w))?\s*,?\s*
+        (?:rue|avenue|av\.?|boulevard|bd\.?|blvd\.?|place|pl\.|chemin|ch\.|impasse|imp\.|allée|all\.|route|rte|quai|square|cours)(?!\w)
+        (?:\s*(?:du|des?|la|les?|aux?|[dl]['’])(?!\w))*\s*[^\W_][\w'’-]*
+        (?:(?:\s+[^\W_][\w'’-]*){0,4}?\s*[,–-]?\s*\d{5}(?!\w))?
+    - name: capitals      # rue Jules Ferry
+      score: 1.0
+      regex: |-
+        (?x)(?<!\w)(?:rue|avenue|av\.|boulevard|bd|blvd|place|chemin|ch\.|impasse|allée|route|quai|square|cours)(?!\w)
+        (?:\s*(?:du|des?|la|les?|aux?|[dl]['’])(?!\w))*\s*(?-i:[A-ZÀ-Þ])[\w'’-]*(?:\s+(?-i:[A-ZÀ-Þ])[\w'’-]*)*
+- name: es_streets
+  type: custom
+  supported_entity: address
+  supported_languages: [es-ES]
+  patterns:
+    - name: numbered      # C/ Mayor, nº 5, 3º B
+      score: 1.0
+      regex: |-
+        (?x)(?<!\w)(?:calle|c/|c\.|avenida|avda\.?|av\.|plaza|pza\.?|pl\.|paseo|p[º°]|camino|carretera|ctra\.?|ronda|rambla|glorieta
+          |travesía|pasaje|callejón|cuesta|alameda|urbanización)(?!\w)
+        \s*[^\W\d][\w'’.]*(?:\s+[^\W\d][\w'’.]*){0,5}?
+        \s*,?\s*(?:n[º°.]*\s*|núm\.?\s*)?\d{1,4}(?!\w)
+        (?:\s*,?\s*(?:bajo|ático|entresuelo|\d{1,2}[º°ª]\s*(?:izda?|dcha?|\d{1,2}[ªº]|[a-z])?)(?!\w)\.?)?
+- name: de_streets
+  type: custom
+  supported_entity: address
+  supported_languages: [de-DE]
+  patterns:
+    - name: numbered      # Am Alten Markt 3 b, Berliner Str. 12-14 in 10115
+      score: 1.0
+      regex: |-
+        (?x)(?<!\w)(?:(?:am|an\s+der|im|in\s+der|zum|zur|auf\s+der|auf\s+dem)\s+)?
+        (?:(?-i:[A-ZÄÖÜ])[\w-]*e[rn][ ])?[\w-]*(?:straße|strasse|str\.|weg|platz|allee|gasse|ring|damm|ufer|markt|chaussee|promenade)
+        \s*\d{1,4}(?:\s*[a-h](?!\w))?(?:\s*[–-]\s*\d{1,4})?(?!\w)
+        (?:\s*,?\s*(?:in\s+)?\d{5}(?!\w))?
+- name: gb_streets
+  type: custom
+  supported_entity: address
+  supported_languages: [en-GB]
+  patterns:
+    - name: postcode      # Flat 2, 10 Orchard Way, York YO1 7HH
+      score: 1.0
+      regex: |-
+        (?x)(?<!\w)(?:(?:flat|apartment|unit)\s+\w{1,4}\s*,?\s*)?\d{1,4}[a-z]?,?\s+(?:[^\W\d][\w'’.-]*,?\s+){1,7}?
+        [A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}(?!\w)
+- name: us_streets
+  type: custom
+  supported_entity: address
+  supported_languages: [en-US]
+  patterns:
+    - name: zip           # 85 Franklin St, Apt 4B, Austin, TX 78721
+      score: 1.0
+      regex: |-
+        (?x)(?<!\w)\d{1,5}(?:,?\s+(?:apt|unit|suite|ste)\.?\s*\w{1,4})?,?\s+(?:[^\W\d][\w'’.-]*,?\s+|\w{1,5},\s+|\d{1,3}(?:st|nd|rd|th)\s+){1,9}?
+        [A-Z]{2}\s+\d{5}(?:-\d{4})?(?!\w)

@@ -1,0 +1,3 @@
+# French. Written for the trial, not measured.
+titles = ["m", "mr", "mme", "mlle", "monsieur", "madame", "mademoiselle", "dr", "docteur", "pr", "professeur", "me", "maître"]
+suffixes = []

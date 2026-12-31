@@ -1,0 +1,504 @@
+## choose
+@place
+morgen bin ich beruflich in {place:city}
+{place:city} ist zu weit für eine Lieferung am selben Tag
+habt ihr eine Niederlassung in {place:city}?
+der Kurier steht seit gestern in {place:city}
+wir sind für den neuen Job von {place:city} nach {place:city} gezogen
+wir machen Urlaub bei {place:city} und sind Montag zurück
+das Treffen ist in {place:city}, Details folgen
+Zielland: {place:country}
+Bundesland {place:region}, gilt da eine andere Frist?
+sie ist in {place:city} aufgewachsen
+der Zug nach {place:city} hat zwanzig Minuten Verspätung
+diesen Sommer wollen wir {place:city} sehen
+@email
+schreib mir an {email}
+meine Mail ist {email}, danke
+können Sie die Quittung an {email} schicken?
+ich habe eine neue Adresse, jetzt nutze ich {email}
+die Rechnung kam nie bei {email} an, bitte prüfen
+setz auch {email} in Kopie
+{email} ist richtig, die andere lese ich nicht mehr
+wegen der Erstattung an {email} oder {email} wenden
+~{email}
+{email} antwortet immer, versucht es dort
+@phone
+meine Nummer ist {phone}
+ruf mich nach 18 Uhr unter {phone} an
+wenn ich nicht rangehe, versucht {phone}
+Handy {phone}, bis 13 Uhr bin ich zu Hause
+{phone} ist die Nummer vom Büro
+schick mir eine SMS an {phone}
+die Klingel ist kaputt, bitte {phone} anrufen
+~{phone}
+Festnetz {phone}, mobil {phone}
+ich habe einen Anruf von {phone} verpasst, wer war das?
+@card
+ich habe mit der Karte {card} bezahlt, sehe aber keine Abbuchung
+die Karte {card} ist gesperrt
+Karte {card} gültig bis {o:expiry} CVV {o:cvv}
+{card} ist die Karte für mein Abo
+meine Karte wurde kopiert, die Nummer ist {card}
+~{card}
+könnt ihr {card} aus den Zahlungsarten löschen?
+die alte endete auf 4, die neue ist {card}
+@bank_account
+Überweisung bitte auf {bank_account}, danke
+für das Gehalt gilt {bank_account}
+Erstattung bitte hierhin: {bank_account}
+die IBAN ist {bank_account:iban}, läuft auf mich
+ist {bank_account} noch das richtige Konto?
+~{bank_account}
+falsches Konto, bitte {bank_account} nehmen
+abgebucht wurde von {bank_account} und nicht vom Gemeinschaftskonto
+@code
+{W} ist {V}
+ich schicke dir {W}: {V}
+ihr braucht {W}? hier bitte, {V}
+ich finde {W} nicht mehr, ich glaube es war {V}
+{V}, bitte prüfen ob {W} stimmt
+für den Vorgang gilt {W} {V}, danke
+{W} war falsch, richtig ist {V}
+~{V}
+~wie gewünscht: {V}
+im Formular habe ich für {W} {V} eingetragen, passt das?
+ich bestätige {W} {V}
+@birth_date
+ich bin am {birth_date} geboren
+Geburtsdatum {birth_date}
+meine Tochter ist am {birth_date} geboren, gilt da der ermäßigte Preis?
+geboren in {place:city} am {birth_date}
+der Patient, geb. {birth_date}, war schon beim Arzt
+{birth_date} ist mein Geburtsdatum, nicht das meines Mannes
+geb. am {birth_date}, bitte ändern
+ich bin {o:age}, geboren am {birth_date}
+@date
+der Termin ist am {date}
+können wir auf den {date} verschieben?
+der Vertrag endet am {date}
+wir haben vom {date} bis {date} geschlossen
+{date} um {h:time}, passt das allen?
+bis {date} brauche ich die Unterschrift
+die Rechnung {h:invoice} vom {date} ist noch offen
+wir sehen uns am {date}, gleicher Ort
+ich habe am {date} bestellt und nichts bekommen
+~{date}
+@organization
+ich arbeite seit zwei Jahren für {organization}
+die Rechnung geht an {organization}
+{organization} antwortet nicht auf Mails
+ich habe einen Vertrag mit {organization}, den ich kündigen will
+der Lieferant ist {organization}, fragt dort nach
+jemand von {organization} hat mich angerufen
+wir sind Kunden von {organization} und von {organization}
+das Angebot von {organization} ist günstiger
+~{organization}
+die Versammlung von {organization} ist verschoben
+@account
+mein Benutzername ist {account:username}
+ich komme mit {account:username} nicht rein
+ich habe das Konto {account:username} angelegt, aber keine Bestätigung bekommen
+im Forum bin ich {account:handle}
+Kundennummer {account:customer}
+ich bin Kunde {account:customer} und brauche ein Duplikat
+{account:username} ist nach drei Versuchen gesperrt
+fügt {account:username} zur Gruppe hinzu
+meine Mitgliedsnummer lautet {account:customer}
+markiert {account:handle} auf dem Foto
+@secret
+das Passwort ist {secret:password}
+vorläufiges Passwort: {secret:password}, bitte gleich ändern
+melde dich mit {account:username} und {secret:password} an
+unser WLAN hat das Passwort {secret:password}
+der API-Schlüssel ist {secret:api_key}
+in der Datei stand noch das Token {secret:api_key}
+die PIN der Karte ist {secret:pin}
+{secret:password} geht nicht mehr, bekomme ich ein neues?
+~{secret:api_key}
+Handy-PIN {secret:pin}, lass es beim Support
+@network_address
+der Server antwortet auf {network_address:ipv4}
+meine IP ist {network_address:ipv4}
+der Drucker hat {network_address:ipv4}, MAC {network_address:mac}
+ich kann {network_address} nicht anpingen
+{network_address:ipv6} zeigt der Router an
+verdächtige Zugriffe von {network_address}, bitte sperren
+die MAC vom Laptop ist {network_address:mac}
+IMEI vom gestohlenen Handy {network_address:imei}
+~{network_address}
+@url
+schau mal {url}
+die Seite ist {url}
+die Seite {url} zeigt einen Fehler
+{url} geht am Handy nicht auf
+das Angebot steht auf {url}, gilt das noch?
+mein Profil ist {url}
+~{url}
+Formular unter {url} herunterladen und unterschrieben zurückschicken
+@coordinates
+wir sind hier {coordinates}
+die Koordinaten der Baustelle sind {coordinates}
+Treffpunkt ist {coordinates}, nahe der Schranke
+gib {coordinates} ins Navi ein
+bei {coordinates} steht der Transporter
+~{coordinates}
+das GPS zeigt {coordinates}, das stimmt aber nicht
+Standort der Störung: {coordinates}
+@vehicle
+mein Auto hat das Kennzeichen {vehicle:plate}
+Kennzeichen {vehicle:plate}, steht vor der Einfahrt
+ich habe einen Werkstatttermin für {vehicle:plate}
+die Fahrgestellnummer ist {vehicle:vin}
+{vehicle:plate} hat gestern einen Strafzettel bekommen
+der Transporter {vehicle:plate} ist schon weg
+~{vehicle}
+im Fahrzeugschein steht {vehicle}
+@list
+hier sind sie: {V}, {V} und {V}
+{V} {V}
+es gibt zwei, {V} oder {V}
+@open
+Guten Morgen, ich schreibe wegen Vorgang {h:ticket}.
+Hallo, wie versprochen kommen hier die Daten.
+Guten Tag, anbei die gewünschten Angaben.
+Liebes Support-Team, in meinem Profil stimmt etwas nicht:
+Wie heute früh am Telefon besprochen, hier der Datensatz:
+@close
+Danke und einen schönen Tag
+Ich freue mich auf Ihre Antwort
+Sagt Bescheid, falls etwas fehlt.
+Mit freundlichen Grüßen
+Bis bald!
+@harm
+die Bestellung {h:order} ist noch nicht raus
+ich habe {h:amount} statt {h:amount} bezahlt
+die Rechnung {h:invoice} ist doppelt
+wir treffen uns um {h:time} vor dem Café
+Version {h:version} hat den Fehler immer noch
+{h:percent} Rabatt solange der Vorrat reicht
+der Tisch ist {h:measure} lang und passt nicht durch die Tür
+Ticket {h:ticket} ohne Antwort geschlossen
+die Artikelnummer ist {h:product}, in Schwarz
+ich habe {h:qty} bestellt und {h:qty} bekommen
+die Sendung {h:tracking} ist unterwegs
+Fehler in der Anfrage {h:uuid}
+{h:order} ist die Bestellnummer, die Summe ist {h:amount}
+die interne Akte {h:ref} wird bearbeitet
+Raum {h:qty}, zweiter Stock, ab {h:time}
+das Paket wiegt {h:weight} und kostet {h:amount}
+der Commit {h:hash} bricht die Tests
+Charge {h:product} fehlt auf Palette {h:qty}
+Rate von {h:amount} zu {h:percent}
+von {h:version} auf {h:version} ging alles glatt
+Seite {h:qty}, Zeile {h:qty}
+werktags geöffnet {h:time}-{h:time}
+@orgs
+Kanzlei {S}
+{S} Apotheke
+Zum {G}
+Autohaus {S} GmbH
+Bäckerei {S} & Söhne
+Juwelier {G} {S}
+@public
+Stadt {C}
+Klinikum {C}
+Gymnasium {C}
+Stadtwerke {C}
+@words
+idnr = die Steuer-ID|die Steueridentifikationsnummer
+stnr = die Steuernummer
+vat = die USt-IdNr.|die Umsatzsteuer-ID
+perso = die Ausweisnummer|die Personalausweisnummer
+passport = die Passnummer|die Reisepassnummer
+licence = die Führerscheinnummer
+rvnr = die Rentenversicherungsnummer|die Sozialversicherungsnummer
+kvnr = die Versichertennummer
+iban = die IBAN|die Kontoverbindung
+iban_foreign = die ausländische IBAN|das Auslandskonto
+card = die Kartennummer|die Karte
+plate = das Kennzeichen
+vin = die Fahrgestellnummer
+phone = die Handynummer|die Telefonnummer
+username = die Benutzerkennung|das Login
+handle = das Profil
+customer = die Kundennummer
+@fields
+person = Kunde|Vor- und Nachname|Kontoinhaber
+address = Adresse|Anschrift
+place = Stadt|Geburtsort
+email = E-Mail|Email
+birth_date = Geburtsdatum|Geb. am
+date = Datum|Fällig am
+organization = Firma|Unternehmen
+url = Webseite|Link
+coordinates = Koordinaten|Standort
+password = Passwort
+api_key = API-Schlüssel|Token
+pin = PIN
+ipv4 = IP-Adresse|IP
+ipv6 = IPv6
+mac = MAC
+imei = IMEI
+order = Bestellnr.
+invoice = Rechnung
+amount = Summe|Betrag
+version = Version
+qty = Menge
+ticket = Ticket
+product = Artikel
+time = Uhrzeit
+status = Status
+statuses = aktiv|gesperrt|wartend|bezahlt
+## measure
+@place
+heute übernachte ich in {place:city}, morgen bin ich zurück
+kennt jemand einen guten Zahnarzt in {place:city}?
+{place:city} im Regen, wie traurig
+der Flug hat einen Zwischenstopp in {place:city}
+im Frühling eröffnen wir einen neuen Laden in {place:city}
+zwischen {place:city} und {place:city} sind es zwei Stunden mit dem Auto
+meine Eltern wohnen immer noch in {place:city}
+Staatsangehörigkeit laut Papieren: {place:country}
+Herkunft der Ware: {place:country}, per Schiff
+das Konzert in {place:city} wurde abgesagt
+ich komme aus {place:city}, studiere aber woanders
+zuständige Filiale {place:city}, Gebiet {place:region}
+@email
+bei Fragen einfach {email}
+bitte alles an {email} weiterleiten
+registriert mit {email}, der Link kommt nicht an
+ich habe euch vor drei Tagen von {email} geschrieben
+{email}: bitte auf die Liste setzen
+das Sekretariat nutzt {email}, nicht die alte
+nehmt {email} aus dem Newsletter
+ich glaube ich habe mich vertippt, richtig ist {email}
+~{email}
+die beiden Postfächer sind {email} und {email}
+@phone
+ihr erreicht mich unter {phone}
+Rückrufnummer {phone}
+{phone}, bitte nach mir fragen
+Bestätigung per SMS an {phone} bitte
+neuer Anbieter, aber die Nummer bleibt {phone}
+der Fahrer soll {phone} anrufen, wenn er unten ist
+Festnetz ist {phone}, Handy {phone}
+bitte nicht mehr {phone} anrufen
+~{phone}
+nur in Notfällen {phone}
+@card
+Kauf auf {card} abgelehnt
+ich möchte die Karte mit der Nummer {card} sperren lassen
+{card}, gültig bis {o:expiry}, Code hinten {o:cvv}
+geht die Erstattung zurück auf {card}?
+~{card}
+ich habe {card} zur Wallet hinzugefügt, aber es kommt ein Fehler
+Geldbeutel verloren, da war {card} drin
+Abo automatisch über {card} verlängert
+@bank_account
+die Miete zahle ich auf {bank_account}
+bitte bis Monatsende auf {bank_account} gutschreiben
+{bank_account}: könnt ihr prüfen, ob es aktiv ist?
+ab nächstem Monat läuft die Lastschrift über {bank_account}
+~{bank_account}
+ich habe das Geld aus Versehen an {bank_account} geschickt
+für Spenden ist die IBAN {bank_account:iban}
+neues Konto {bank_account}, das vorige ist geschlossen
+@code
+hier kommt {W}, die gefehlt hat: {V}
+{W}: {V}, den Rest bringe ich morgen
+ist bei euch für {W} {V} hinterlegt?
+{V} steht als Angabe für {W} im Vertrag
+{W} wurde falsch abgeschrieben, richtig wäre {V}
+bitte {W} auf {V} ändern
+am Schalter wollten sie {W}, {V}
+~{V} danke
+~{V}
+statt der alten Angabe bitte {W} {V} nehmen
+ich lese {V} dort, wo {W} hingehört
+@birth_date
+geboren: {birth_date}
+mein Vater ist vom {birth_date}
+ihr braucht das Geburtsdatum vom Kind? {birth_date}
+Jahrgang, genauer {birth_date}, also bekomme ich Rabatt
+{birth_date}, geboren in {place:city}
+die versicherte Person ist am {birth_date} geboren
+beim Amt steht {birth_date} als Geburtstag, das ist falsch
+{o:age} Jahre alt, Geburtsdatum {birth_date}
+@date
+Lieferung voraussichtlich am {date}
+ab {date} wechsle ich die Schicht
+die letzte Zahlung war am {date}
+Urlaub vom {date} bis {date}, wer vertritt mich?
+{date}: Versammlung um {h:time}
+die Abnahme ist für den {date} angesetzt
+der Lieferschein trägt das Datum {date}
+wegen des Wetters auf den {date} verlegt
+nicht vor dem {date}
+~{date}
+@organization
+ich habe mich bei {organization} beworben
+die Überweisung kommt von {organization}
+{organization} hat die Ausschreibung gewonnen
+wer betreut bei uns {organization}?
+Unterauftrag an {organization} vergeben
+die Police ist bei {organization}, oder?
+gestern haben wir {organization} getroffen
+zwischen {organization} und {organization} nehme ich lieber die erste
+~{organization}
+Ansprechpartner bei {organization}
+@account
+Login {account:username} ist deaktiviert, könnt ihr ihn wieder öffnen?
+ich habe mich als {account:username} registriert
+{account:username} und {account:username} teilen sich eine Lizenz
+folgt {account:handle} für Neuigkeiten
+Kunde Nr. {account:customer}, die Rechnung kam nie
+meine Treuekarte hat die Nummer {account:customer}
+wer ist {account:username} im System?
+Zugang von {account:username} zurücksetzen
+der Anschluss läuft auf mich, Kunde {account:customer}
+schreibt {account:handle} privat an
+@secret
+einloggen mit Passwort {secret:password}
+das Passwort von euch, {secret:password}, ist abgelaufen
+Benutzer {account:username}, Passwort {secret:password}
+{secret:password} ist das Passwort für die Kasse
+füg {secret:api_key} ins Feld Token ein
+aus Versehen habe ich den Schlüssel {secret:api_key} veröffentlicht
+Karte eingezogen, die PIN war {secret:pin}
+nimm die PIN {secret:pin} für den Schlüsselkasten
+~{secret:api_key}
+das neue Gäste-Passwort: {secret:password}
+@network_address
+Verbindung von {network_address:ipv4} abgelehnt
+bitte Port 443 zu {network_address:ipv4} öffnen
+der DNS zeigt noch auf {network_address}
+{network_address} ist vom Büro aus nicht erreichbar
+Netzwerkkarte {network_address:mac}, IP {network_address:ipv4}
+der neue Server hat {network_address:ipv6} bekommen
+nach MAC {network_address:mac} filtern
+IMEI-Code {network_address:imei}
+~{network_address}
+@url
+steht alles auf {url}
+{url} ist abgelaufen, schickt ihr mir den Link nochmal?
+klick zum Bestätigen auf {url}
+die Anleitung liegt unter {url}
+unser Onlineshop: {url}
+~{url}
+jemand hat {url} geöffnet und es war Betrug
+Fehler auf der Seite {url} gemeldet
+@coordinates
+schickt den Abschleppwagen zu {coordinates}
+Weg gesperrt bei den Koordinaten {coordinates}
+{coordinates}, zweite Parkbucht
+die Boje liegt bei {coordinates}
+~{coordinates}
+auf der Karte {coordinates} eingeben
+Drohne bei {coordinates} gelandet, Akku leer
+der Brunnen wurde bei {coordinates} vermessen
+@vehicle
+in der Garage zugeparkt von {vehicle:plate}
+Bewohnerparkausweis für {vehicle:plate}
+{vehicle:plate} ist der Ersatzwagen
+Miete beendet, Kennzeichen {vehicle:plate}, vollgetankt
+Fahrgestell {vehicle:vin}, wird für das Ersatzteil gebraucht
+~{vehicle}
+Verschrottung des Fahrzeugs {vehicle}
+Versicherung auf {vehicle:plate} übertragen
+@list
+{V} / {V} / {V}
+sowohl {V} als auch {V}
+{V}, {V}, {V}: alle zu aktualisieren
+@open
+Hallo, ich öffne die Meldung {h:ticket} wieder.
+Guten Abend, hiermit schicke ich das Vereinbarte.
+Hey! Kannst du bitte diesen Datensatz einpflegen:
+Sehr geehrte Damen und Herren, bitte beachten Sie folgende Änderung.
+Notiz für die Vertretung:
+@close
+Hochachtungsvoll
+Viele Grüße und frohes Schaffen
+Bei Fehlern bitte sofort melden.
+Vielen Dank für die Hilfe
+Wir hören uns im Lauf der Woche.
+@harm
+ihr habt mir {h:amount} doppelt abgebucht
+{h:order}: Bestellung vom System storniert
+Erstattung von {h:amount} auf Rechnung {h:invoice}
+ich komme gegen {h:time}, spätestens {h:time}
+vor dem Neustart {h:version} installieren
+{h:percent} teurer als letztes Jahr
+wir brauchen {h:measure} Kabel
+Fall {h:ticket} ist doppelt zu {h:ticket}
+Artikel {h:product} ist ausverkauft
+{h:qty} Stück pro Karton, {h:qty} Kartons
+die Sendungsverfolgung {h:tracking} steht seit Montag
+Transaktion {h:uuid} fehlgeschlagen
+internes Zeichen {h:ref}, niedrige Priorität
+Klassenzimmer {h:qty}, Unterricht um {h:time}
+der Akku ist bei {h:percent}
+Build {h:version} mit Hash {h:hash} geladen
+Kostenvoranschlag über {h:amount} zzgl. Steuer
+Lieferschein {h:invoice}, {h:qty} Pakete
+Höchstgeschwindigkeit {h:speed}
+Akte {h:ref} archivieren
+das Modell {h:product} wird nicht mehr gebaut
+Schicht {h:time}-{h:time}, {h:qty} Minuten Pause
+@orgs
+Notariat {S}
+Bauunternehmen {S} KG
+Pizzeria {G}
+{S} Maschinenbau AG
+Eisenwaren {S}
+Praxisklinik Dr. {S}
+@public
+Landkreis {C}
+Universität {C}
+Amtsgericht {C}
+Turnverein {C}
+@words
+idnr = die Steuer-Identifikationsnummer|die IdNr.
+stnr = die Steuer-Nr.|die St.-Nr.
+vat = die Umsatzsteuer-Identifikationsnummer|die UID
+perso = die Nummer vom Personalausweis|die Perso-Nummer
+passport = die Reisepass-Nr.|die Nummer vom Reisepass
+licence = die Nummer vom Führerschein|die Führerschein-Nr.
+rvnr = die SV-Nummer|die Versicherungsnummer
+kvnr = die Krankenversichertennummer|die Krankenkassennummer
+iban = die iban|die Bankverbindung
+iban_foreign = die IBAN im Ausland|die ausländische Bankverbindung
+card = die Kreditkarte|die Kreditkartennummer
+plate = die Autonummer|das KFZ-Kennzeichen
+vin = die FIN|die Fahrzeug-Identifizierungsnummer
+phone = die Rufnummer|die Mobilnummer
+username = die User-ID|die Kennung
+handle = die Profilseite
+customer = die Kunden-Nr.
+@fields
+person = Name|Ansprechpartner|Versicherter
+address = Lieferadresse|Wohnhaft
+place = Ort|Filiale
+email = Mail|Kontakt-Mail
+birth_date = Geboren|Geb.-Datum
+date = Ausgestellt am|Lieferdatum
+organization = Betrieb|Firmenname
+url = Internetseite|URL
+coordinates = GPS|Lat/Lon
+password = Kennwort
+api_key = API-Token|Schlüssel
+pin = PIN-Code
+ipv4 = Quell-IP|Host
+ipv6 = IPv6-Adresse
+mac = MAC-Adresse
+imei = IMEI-Nummer
+order = Auftragsnr.
+invoice = Rechnungsnr.
+amount = Saldo|Zu zahlen
+version = Release
+qty = Stück
+ticket = Meldung
+product = Produktcode
+time = Zeit
+status = Ergebnis
+statuses = geschlossen|offen|in Arbeit|abgelehnt

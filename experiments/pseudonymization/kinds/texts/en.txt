@@ -1,0 +1,536 @@
+## choose
+@place
+I'm in {place:city} tomorrow for work
+{place:city} is too far for same day delivery
+do you have an office in {place:city}?
+the courier has been stuck in {place:city} since yesterday
+we moved from {place:city} to {place:city} for the new job
+we're on holiday near {place:city}, back on Monday
+the meeting is in {place:city}, details to follow
+destination country: {place:country}
+do you ship abroad, say to {place:country}?
+she grew up in {place:city}
+the train to {place:city} is twenty minutes late
+we'd love to see {place:region} this summer
+@email
+write to me at {email}
+my email is {email}, thanks
+could you send the receipt to {email}?
+I changed address, I use {email} now
+the invoice never reached {email}, please check
+copy in {email} as well
+{email} is the right one, I don't read the other
+for the refund contact {email} or {email}
+~{email}
+{email} always answers, try there
+@phone
+my number is {phone}
+call me on {phone} after 6
+if I don't pick up try {phone}
+mob. {phone}, I'm home until 1
+{phone} is the office line
+text me on {phone}
+the buzzer is broken, ring {phone}
+~{phone}
+home {phone}, mobile {phone}
+I missed a call from {phone}, who was that?
+@card
+I paid with card {card} but can't see the charge
+card {card} shows as blocked
+card {card} exp {o:expiry} cvv {o:cvv}
+{card} is the card I use for the subscription
+my card was cloned, the number is {card}
+~{card}
+can you remove {card} from my payment methods?
+the old one ended in 4, the new one is {card}
+@bank_account
+please transfer to {bank_account}, thanks
+my details for payroll are {bank_account}
+send the refund here: {bank_account}
+I still use {bank_account} for bills
+is {bank_account} still the right account?
+~{bank_account}
+wrong account, please use {bank_account}
+the money left {bank_account} and not the joint account
+@code
+my {W} is {V}
+here's the {W}: {V}
+you need my {W}? here it is, {V}
+I can't find the {W} any more, I think it was {V}
+{V}, can you check the {W} is right
+for the claim the {W} to use is {V}, thanks
+I gave you the wrong {W}, the correct one is {V}
+~{V}
+~as requested: {V}
+I put {V} as the {W} on the form, is that ok?
+confirming {W} {V}
+@birth_date
+I was born on {birth_date}
+date of birth {birth_date}
+my daughter was born {birth_date}, does she get the lower fare?
+born in {place:city} on {birth_date}
+the patient, born {birth_date}, has already been seen
+{birth_date} is my date of birth, not my husband's
+dob {birth_date}, please update it
+I'm {o:age}, born {birth_date}
+@date
+the appointment is on {date}
+can we move it to {date}?
+the contract ends on {date}
+we're closed from {date} to {date}
+{date} at {h:time}, does that work for everyone?
+I need the signature by {date}
+invoice {h:invoice} of {date} is still unpaid
+see you on {date}, same place
+I ordered on {date} and nothing came
+~{date}
+@organization
+I've worked for {organization} for two years
+make the invoice out to {organization}
+{organization} isn't answering emails
+I have a contract with {organization} that I want to end
+the supplier is {organization}, ask them
+someone from {organization} rang me
+we're customers of {organization} and {organization}
+the quote from {organization} is lower
+~{organization}
+the {organization} meeting is postponed
+@account
+my username is {account:username}
+I can't log in as {account:username}
+I created the account {account:username} but got no confirmation
+I'm {account:handle} on the forum
+customer number {account:customer}
+I'm customer {account:customer} and I need a copy
+{account:username} is locked after three attempts
+add {account:username} to the group
+my membership number is {account:customer}
+tag {account:handle} in the photo
+@secret
+the password is {secret:password}
+temporary password: {secret:password}, change it right away
+sign in with {account:username} and {secret:password}
+our home wifi password is {secret:password}
+the api key is {secret:api_key}
+the file still had the token {secret:api_key} in it
+the card pin is {secret:pin}
+{secret:password} stopped working, can I have another?
+~{secret:api_key}
+phone pin {secret:pin}, leave it with support
+@network_address
+the server answers on {network_address:ipv4}
+my ip is {network_address:ipv4}
+the printer is at {network_address:ipv4}, mac {network_address:mac}
+I can't ping {network_address}
+{network_address:ipv6} is what the router shows
+suspicious logins from {network_address}, please block it
+the laptop's mac is {network_address:mac}
+imei of the stolen phone {network_address:imei}
+~{network_address}
+@url
+look at this {url}
+the site is {url}
+the page {url} gives an error
+{url} won't open on my phone
+I found the offer at {url}, is it still on?
+my profile is {url}
+~{url}
+download the form from {url} and send it back signed
+@coordinates
+we're here {coordinates}
+the site coordinates are {coordinates}
+the meeting point is {coordinates}, near the barrier
+put {coordinates} in the satnav
+{coordinates} is where I left the van
+~{coordinates}
+the gps says {coordinates} but that's wrong
+location of the fault: {coordinates}
+@vehicle
+my car's plate is {vehicle:plate}
+reg {vehicle:plate}, it's parked across the driveway
+I have a service booked for {vehicle:plate}
+the chassis number is {vehicle:vin}
+{vehicle:plate} got a ticket yesterday
+van {vehicle:plate} has already left
+~{vehicle}
+the papers say {vehicle}
+@list
+here they are: {V}, {V} and {V}
+{V} {V}
+there are two, {V} or {V}
+@open
+Good morning, I'm writing about case {h:ticket}.
+Hi, as promised here are the details.
+Hello, please find the information you asked for below.
+Dear support, something is wrong in my profile:
+Following this morning's call, here is the record:
+@close
+Thanks and have a good day
+Looking forward to your reply
+Let me know if anything is missing.
+Kind regards
+See you soon!
+@harm
+order {h:order} still hasn't shipped
+I paid {h:amount} instead of {h:amount}
+invoice {h:invoice} is a duplicate
+meet at {h:time} outside the cafe
+version {h:version} still has the bug
+{h:percent} off while stocks last
+the table is {h:measure} long and won't fit through the door
+ticket {h:ticket} closed without an answer
+the item code is {h:product}, in black
+I ordered {h:qty} and got {h:qty}
+shipment {h:tracking} is in transit
+error in request {h:uuid}
+{h:order} is the order number, the total is {h:amount}
+internal file {h:ref} is being processed
+room {h:qty}, second floor, from {h:time}
+the parcel weighs {h:weight} and costs {h:amount}
+commit {h:hash} breaks the tests
+batch {h:product} is missing from pallet {h:qty}
+instalment of {h:amount} at {h:percent}
+we went from {h:version} to {h:version} without trouble
+page {h:qty}, line {h:qty}
+open {h:time}-{h:time} on weekdays
+@orgs
+{S} Law Firm
+{S} Pharmacy
+{G}'s Diner
+{S} & Sons Plumbing
+{S} Motors Ltd
+{G} {S} Interiors
+@public
+{C} City Council
+{C} General Hospital
+{C} High School
+University of {C}
+@words en-GB
+nino = National Insurance number|NI number
+utr = UTR|tax reference
+vat = VAT number|VAT registration
+passport = passport number|passport
+licence = driving licence number|driving licence
+nhs = NHS number
+iban = IBAN|account
+iban_foreign = overseas IBAN
+account_number = account number|bank account number
+sort_account = sort code and account number|bank details
+card = card number|card
+plate = registration|number plate
+vin = chassis number|VIN
+phone = mobile|phone number
+username = username|login
+handle = profile
+customer = customer number
+@words en-US
+ssn = social security number|SSN
+itin = ITIN
+ein = EIN|employer ID number
+passport = passport number|passport
+licence = driver's license number|driver's license
+medicare = Medicare number
+iban_foreign = overseas IBAN
+account_number = account number|checking account number
+card = card number|card
+plate = license plate|plate number
+vin = VIN
+phone = cell|phone number
+username = username|login
+handle = profile
+customer = customer number
+@fields
+person = Customer|Full name|Account holder
+address = Address|Home address
+place = City|Place of birth
+email = Email|E-mail
+birth_date = Date of birth|DOB
+date = Date|Due date
+organization = Company|Business name
+url = Website|Link
+coordinates = Coordinates|Location
+password = Password
+api_key = API key|Token
+pin = PIN
+ipv4 = IP address|IP
+ipv6 = IPv6
+mac = MAC
+imei = IMEI
+order = Order no.
+invoice = Invoice
+amount = Total|Amount
+version = Version
+qty = Quantity
+ticket = Ticket
+product = Item
+time = Time
+status = Status
+statuses = active|suspended|pending|paid
+## measure
+@place
+staying in {place:city} tonight, home tomorrow
+does anyone know a good dentist in {place:city}?
+{place:city} in the rain, how sad
+the flight stops over in {place:city}
+we're opening a new shop in {place:city} this spring
+it's two hours by car between {place:city} and {place:city}
+my parents still live in {place:city}
+nationality on the papers: {place:country}
+the goods come from {place:country} by sea
+the {place:city} concert has been cancelled
+I'm from {place:city} but I study elsewhere
+your branch is {place:city}, covering all of {place:region}
+@email
+for anything at all {email}
+please forward everything to {email}
+signed up as {email}, I'm not getting the link
+I wrote to you from {email} three days ago
+{email}: add them to the list
+the front desk uses {email}, not the old one
+take {email} off the newsletter
+I think I mistyped it, the correct email is {email}
+~{email}
+the two mailboxes are {email} and {email}
+@phone
+you can reach me at {phone}
+contact number {phone}
+{phone}, ask for me
+confirmation text to {phone} please
+I switched carrier but kept {phone}
+tell the driver to ring {phone} when he's outside
+landline is {phone}, cell {phone}
+don't call {phone} any more
+~{phone}
+emergencies only on {phone}
+@card
+purchase declined on {card}
+I'd like to cancel card number {card}
+{card}, valid to {o:expiry}, code on the back {o:cvv}
+does the refund go back to {card}?
+~{card}
+I added {card} to my wallet but it errors
+I lost my wallet, it had {card} in it
+subscription renewed automatically on {card}
+@bank_account
+I pay the rent into {bank_account}
+credit {bank_account} by the end of the month
+{bank_account}: can you check it's active?
+from next month the direct debit goes to {bank_account}
+~{bank_account}
+I sent the money to {bank_account} by mistake
+donations go to {bank_account}
+new account {bank_account}, the previous one is closed
+@code
+this is the {W} that was missing: {V}
+{W}: {V}, I'll bring the rest tomorrow
+can you confirm the {W} on file is {V}?
+{V} is the {W} on the contract
+they copied the {W} wrong, it should be {V}
+please update the {W} to {V}
+at the counter they asked for my {W}, {V}
+~{V} thanks
+~{V}
+instead of the old one use {W} {V}
+I can read {V} where it says {W}
+@birth_date
+born: {birth_date}
+my father was born on {birth_date}
+you need the child's date of birth? {birth_date}
+born {birth_date}, so I get the discount
+{birth_date}, born in {place:city}
+the insured person was born on {birth_date}
+the registry has me born on {birth_date} but that's wrong
+aged {o:age}, date of birth {birth_date}
+@date
+delivery expected on {date}
+I change shift from {date}
+the last payment was on {date}
+away from {date} to {date}, who covers for me?
+{date}: general meeting at {h:time}
+the inspection is set for {date}
+the delivery note is dated {date}
+put off until {date} because of the weather
+not before {date}
+~{date}
+@organization
+I applied to {organization}
+the transfer comes from {organization}
+{organization} won the tender
+who looks after {organization} on our side?
+subcontracted to {organization}
+the policy is with {organization}, right?
+we met {organization} yesterday
+between {organization} and {organization} I prefer the first
+~{organization}
+contact person at {organization}
+@account
+login {account:username} is disabled, can you reopen it?
+I signed up as {account:username}
+{account:username} and {account:username} share one licence
+follow {account:handle} for updates
+customer no. {account:customer}, the bill never came
+my loyalty card number is {account:customer}
+who is {account:username} in the system?
+reset access for {account:username}
+the supply is in my name, customer {account:customer}
+message {account:handle} privately
+@secret
+log in with password {secret:password}
+the password you gave me, {secret:password}, has expired
+user {account:username}, password {secret:password}
+{secret:password} is the password for the back office
+paste {secret:api_key} in the token field
+I published the key {secret:api_key} by mistake
+card swallowed, the pin was {secret:pin}
+use pin {secret:pin} for the key box
+~{secret:api_key}
+the new guest password: {secret:password}
+@network_address
+connection refused by {network_address:ipv4}
+open port 443 towards {network_address:ipv4}
+the dns still points to {network_address}
+{network_address} can't be reached from the office
+network card {network_address:mac}, ip {network_address:ipv4}
+we gave {network_address:ipv6} to the new server
+filter by mac {network_address:mac}
+imei code {network_address:imei}
+~{network_address}
+@url
+it's all on {url}
+{url} has expired, can you resend the link?
+click {url} to confirm
+the instructions are in {url}
+our online shop: {url}
+~{url}
+someone opened {url} and it was a scam
+reporting an error on page {url}
+@coordinates
+send the tow truck to {coordinates}
+trail blocked at coordinates {coordinates}
+{coordinates}, second lay-by
+the buoy is at {coordinates}
+~{coordinates}
+type {coordinates} into the map
+drone landed at {coordinates}, battery flat
+the well was surveyed at {coordinates}
+@vehicle
+blocked in the garage by {vehicle:plate}
+resident permit for {vehicle:plate}
+{vehicle:plate} is the replacement car
+rental closed, plate {vehicle:plate}, full tank
+chassis {vehicle:vin}, needed for the spare part
+~{vehicle}
+scrapping of vehicle {vehicle}
+move the policy to {vehicle:plate}
+@list
+{V} / {V} / {V}
+both {V} and {V}
+{V}, {V}, {V}: all to be updated
+@open
+Hello, I'm reopening report {h:ticket}.
+Good evening, I'm sending what we agreed.
+Hey! I need you to load this record:
+To whom it may concern, please note the following change.
+Note for the colleague covering for me:
+@close
+Yours faithfully
+All the best
+Tell me right away if something is wrong.
+Many thanks for your help
+Let's catch up during the week.
+@harm
+you charged me {h:amount} twice
+{h:order}: order cancelled by the system
+refund of {h:amount} on invoice {h:invoice}
+I'll drop by around {h:time}, {h:time} at the latest
+install {h:version} before restarting
+up {h:percent} on last year
+we need {h:measure} of cable
+case {h:ticket} duplicates {h:ticket}
+item {h:product} is out of stock
+{h:qty} pieces per box, {h:qty} boxes
+tracking {h:tracking} hasn't moved since Monday
+transaction {h:uuid} failed
+internal ref. {h:ref}, low priority
+classroom {h:qty}, lesson at {h:time}
+the battery is at {h:percent}
+I downloaded build {h:version} with hash {h:hash}
+estimate of {h:amount} plus tax
+delivery note {h:invoice}, {h:qty} parcels
+top speed {h:speed}
+file {h:ref} to be archived
+model {h:product} is discontinued
+shift {h:time}-{h:time}, {h:qty} minute break
+@orgs
+{S} Solicitors
+{S} Construction Inc
+{G}'s Pizza
+{S} Engineering plc
+{S} Hardware Store
+{G} {S} Clinic
+@public
+{C} County Court
+{C} College
+{C} Medical Center
+{C} Football Club
+@words en-GB
+nino = national insurance no.|NINO
+utr = unique taxpayer reference|UTR number
+vat = vat no.|VAT ID
+passport = passport no.|UK passport number
+licence = driver number|licence number
+nhs = nhs no.
+iban = iban|IBAN number
+iban_foreign = foreign IBAN
+account_number = acct no.|current account
+sort_account = sort code / account|bank account
+card = credit card|debit card number
+plate = reg|vehicle registration
+vin = vehicle identification number|vin number
+phone = contact number|telephone
+username = user name|user ID
+handle = nickname
+customer = customer ID
+@words en-US
+ssn = social|SSN number
+itin = individual taxpayer number|ITIN number
+ein = employer identification number|federal tax ID
+passport = passport no.|US passport number
+licence = driver license|DL number
+medicare = Medicare ID
+iban_foreign = foreign IBAN
+account_number = acct no.|savings account
+card = credit card|debit card number
+plate = tag number|plate
+vin = vehicle identification number|vin number
+phone = contact number|telephone
+username = user name|user ID
+handle = nickname
+customer = customer ID
+@fields
+person = Name|Contact person|Insured
+address = Delivery address|Residence
+place = Town|Branch
+email = Mail|Contact email
+birth_date = Born|Birth date
+date = Issued on|Delivery date
+organization = Firm|Organisation
+url = Web page|URL
+coordinates = GPS|Lat/Lon
+password = Pwd
+api_key = API token|Key
+pin = PIN code
+ipv4 = Source IP|Host
+ipv6 = IPv6 address
+mac = MAC address
+imei = IMEI code
+order = Order ref
+invoice = Invoice number
+amount = Balance|To pay
+version = Release
+qty = Pieces
+ticket = Case
+product = Product code
+time = Hour
+status = Outcome
+statuses = closed|open|in progress|rejected

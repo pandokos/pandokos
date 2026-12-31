@@ -1,0 +1,26 @@
+"""Engine N, the short variant: the shapes of the modules, one after the other, and `phonenumbers`."""
+import phonenumbers
+import regex
+
+FLAGS = regex.DOTALL | regex.MULTILINE | regex.IGNORECASE
+SHAPE_SECONDS = 5
+
+
+def phones(text, country, rule):
+    return [(m.start, m.end, rule) for m in phonenumbers.PhoneNumberMatcher(text, country, leniency=phonenumbers.Leniency.VALID)]
+
+
+class Engine:
+    name = "lean"
+
+    def __init__(self, modules, leave_out=lambda rule: False):
+        self.shapes = {r: [regex.compile(s, FLAGS) for s in r.shapes] for r in modules.every if not leave_out(r)}
+
+    def find(self, text, rules, country, spans):
+        found = []
+        for rule in rules:
+            if rule.kind == "phone":
+                found += phones(text, country, rule)
+            for shape in self.shapes.get(rule, ()):  # one that takes too long raises TimeoutError
+                found += [(*m.span(), rule) for m in shape.finditer(text, timeout=SHAPE_SECONDS) if rule.accepts(m[0])]
+        return found, spans
