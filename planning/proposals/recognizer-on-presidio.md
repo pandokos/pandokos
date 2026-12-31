@@ -1061,13 +1061,30 @@ dichiarato in ogni risposta.
 ```
 
 - **Niente punteggi.** Quanto il modello debba essere sicuro è una scelta interna del recognizer.
-- **I tratti non si sovrappongono**, come nella versione 1. Chi ha trovato due cose nello stesso punto è il recognizer, e sa quale
-  vale (la regola verificata vince sul modello): lo risolve lui. È una correzione al passo 5, che lo lasciava a Pandokos. A Pandokos
-  resta una regola sola: un valore che conosce già vince su ciò che il recognizer trova al suo interno.
+- **I tratti non si sovrappongono**, come nella versione 1. Chi vince quando due cose cadono nello stesso punto è detto sotto, in
+  "Chi decide in un punto conteso".
 - `canonical` c'è solo per i valori verificati da una regola.
 - `parts` c'è solo per le persone. I ruoli sono quattro: `given`, `family`, `name` (ruolo non noto), `title`. Pandokos scrive un
   token per ogni parte, tranne i titoli, che restano in chiaro.
 - `verdicts` ha un verdetto per ogni candidato, nello stesso ordine: `name`, `misspelled`, `not_a_name`.
+
+**Chi decide in un punto conteso.** *Riscritto dopo un'obiezione del maintainer: la prima stesura diceva insieme "decide il
+recognizer" e "vince il valore noto a Pandokos", ed era una contraddizione.* In ogni punto del testo decide uno solo, e chi sia
+dipende da una cosa: se Pandokos ha chiesto o no.
+
+| Che cosa ha trovato Pandokos | Chiede? | Chi decide | Che cosa accade |
+|---|---|---|---|
+| Un valore noto che non è una parola di un nome: un telefono, un'e-mail, un codice, un termine del tenant | no: non c'è nulla in dubbio | Pandokos | lo sostituisce; ciò che il recognizer trova sovrapposto a quel tratto è scartato |
+| Una parola nota di un nome ("Rosa", "Di Molfetta") | sì: la indica come candidato | il recognizer | Pandokos applica il verdetto, senza eccezioni |
+
+Per un candidato i verdetti hanno questo effetto:
+
+- **"è un nome"**: Pandokos scrive il token che l'ambito ha già per quella parola. Il recognizer garantisce di non restituire altri
+  tratti sovrapposti a quel candidato: se lì il modello vedeva anche un luogo, lo ha già scartato lui.
+- **"non è un nome qui"**: il valore noto **non** si applica. Vale ciò che il recognizer ha trovato in quel punto: un altro kind (il
+  luogo "Molfetta") oppure niente (la "rosa" fiore resta in chiaro).
+
+Pandokos non chiede mai e poi decide diversamente. Senza recognizer non c'è nessuno a cui chiedere: ogni occorrenza è sostituita.
 
 **La descrizione è il catalogo.** `GET /v2/info` elenca le lingue, i paesi, e per ogni kind il livello (misurato o dichiarato) e dove
 vale; dice in quali lingue sa giudicare le parole simili. È da qui che Pandokos sa quali kind accettare in una policy, e con quale
