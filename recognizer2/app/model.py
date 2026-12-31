@@ -5,6 +5,7 @@ import json
 import re
 import threading
 import time
+from itertools import pairwise
 
 import numpy
 import onnxruntime
@@ -14,6 +15,8 @@ import limits
 
 MODEL_FILES = ("config.json", "model.onnx", "tokenizer.json")
 WORD = re.compile(r"[^\W_]+")
+# What stands between two cells of a table.
+CELL = re.compile(r"[\t|;]")
 
 CODE = ("TAX_ID", "NATIONAL_ID", "PASSPORT", "DRIVER_LICENSE", "MEDICAL_ID", "LICENSE_NUMBER")
 # The labels of the model that make each kind, and the lowest probability at which a word is taken: the model reads
@@ -96,10 +99,11 @@ def runs(flags):
 
 
 class Reading:
-    """What the model says of one text: a row of probabilities, by COLUMNS, for each word."""
+    """What the model says of one text: a row of probabilities, by COLUMNS, for each word; and the words before which a
+    cell of a table ends."""
 
-    def __init__(self, words, exact):
-        self.words, self.exact = words, exact
+    def __init__(self, words, exact, cells=()):
+        self.words, self.exact, self.cells = words, exact, cells
         self.score = exact.round(6)
 
     def column(self, name):
@@ -114,7 +118,8 @@ class Reading:
         out, inside = [], numpy.zeros(len(self.words), bool)
         if "address" in kinds and self.words:
             street = self.column("address")
-            for a, b in runs(self.column("near an address") >= ADDRESS_LOW):
+            near = runs(self.column("near an address") >= ADDRESS_LOW)
+            for a, b in (piece for a, b in near for piece in pairwise([a, *(c for c in self.cells if a < c < b), b])):
                 if street[a:b].max() >= ADDRESS_HIGH:
                     out.append((a, b, "address", float(street[a:b].max())))
                     inside[a:b] = True
@@ -177,7 +182,8 @@ class Model:
             while i < len(words) and words[i][0] < b and a < b:
                 numpy.maximum(out[i], row, out=out[i])
                 i += 1
-        return Reading(words, out)
+        cells = [i for i in range(1, len(words)) if CELL.search(text, words[i - 1][1], words[i][0])]
+        return Reading(words, out, cells)
 
     def _run(self, part, deadline, waited):
         arrived = time.monotonic()
