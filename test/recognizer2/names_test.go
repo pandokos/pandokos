@@ -1,0 +1,176 @@
+//go:build recognizer2
+
+package recognizer2_test
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/pandokos/pandokos/test/recognizer2/score"
+	"github.com/pandokos/pandokos/test/testutil"
+)
+
+// TestT2738Titles is T-2738: in each language, a title of words.toml before the name of an invented person is a part
+// with the role title, and the name has its parts.
+func TestT2738Titles(t *testing.T) {
+	c := start(t, startOptions{})
+	for _, x := range []struct {
+		language, country, before, title, given, family, after string
+	}{
+		{"it", "IT", "Buongiorno, ho parlato con il ", "dott.", "Mario", "Rossi", " della pratica."},
+		{"it", "IT", "La pratica è della ", "sig.ra", "Anna", "Conti", ", che richiama domani."},
+		{"en", "GB", "I spoke with ", "Mr", "John", "Smith", " about the invoice."},
+		{"en", "US", "Please call ", "Dr.", "Mary", "Jones", " back tomorrow."},
+		{"fr", "FR", "J'ai parlé avec ", "Mme", "Marie", "Dupont", " du dossier."},
+		{"fr", "FR", "Le dossier est suivi par ", "Monsieur", "Pierre", "Martin", " depuis lundi."},
+		{"de", "DE", "Ich habe mit ", "Herrn", "Hans", "Schmidt", " über die Rechnung gesprochen."},
+		{"de", "DE", "Die Akte gehört ", "Frau", "Greta", "Müller", " aus Bonn."},
+		{"es", "ES", "He hablado con la ", "Sra.", "Lucía", "García", " sobre la factura."},
+		{"es", "ES", "El expediente es de ", "don", "Carlos", "López", ", que llama mañana."},
+	} {
+		t.Run(x.language+" "+x.title, func(t *testing.T) {
+			text := x.before + x.title + " " + x.given + " " + x.family + x.after
+			r := c.ask(t, []string{text}, []string{"person"}, fields{"language": x.language, "country": x.country})[0]
+			var got []string
+			for _, f := range r.Findings {
+				for _, p := range f.Parts {
+					word := cut(text, p.Start, p.End)
+					if p.Role == "title" {
+						word = strings.TrimSuffix(word, ".") // a title is written with or without its period
+					}
+					got = append(got, word+"/"+p.Role)
+				}
+			}
+			want := []string{strings.TrimSuffix(x.title, ".") + "/title", x.given + "/given", x.family + "/family"}
+			if !slices.Equal(got, want) {
+				t.Errorf("%v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// languageOf is the language of a pair.
+func languageOf(pair string) string {
+	language, _, _ := strings.Cut(pair, "-")
+	return language
+}
+
+// floorsOf reads one section of test/recognizer2/floors.json: nothing while there is none.
+func floorsOf(t *testing.T, section string) map[string]map[string]float64 {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "recognizer2", "floors.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all map[string]json.RawMessage
+	var out map[string]map[string]float64
+	if err := json.Unmarshal(b, &all); err != nil {
+		t.Fatalf("floors.json: %v", err)
+	}
+	if err := json.Unmarshal(all[section], &out); err != nil || len(out) == 0 {
+		t.Fatalf("floors.json has no %s: %v", section, err)
+	}
+	return out
+}
+
+func holdFloors(t *testing.T, section string, got map[string]map[string]float64) {
+	t.Helper()
+	for language, figures := range floorsOf(t, section) {
+		for name, floor := range figures {
+			if got[language][name] < floor {
+				t.Errorf("%s %s: %.1f, the floor is %.1f", language, name, got[language][name], floor)
+			}
+		}
+	}
+}
+
+// detailed asks for the findings of every text, with their parts.
+func (c *container) detailed(t *testing.T, rows []score.Row, kinds []string, language, country string, candidates [][]candidate) []result {
+	t.Helper()
+	var out []result
+	for from := 0; from < len(rows); {
+		to, chars, pointed := from, 0, 0
+		var texts []string
+		for to < len(rows) && to-from < 64 {
+			n := len([]rune(rows[to].Text))
+			if to > from && (chars+n > 8000 || candidates != nil && pointed+len(candidates[to]) > 4096) {
+				break
+			}
+			chars += n
+			if candidates != nil {
+				pointed += len(candidates[to])
+			}
+			texts = append(texts, rows[to].Text)
+			to++
+		}
+		more := fields{"language": language, "country": country, "timeout_ms": 120000}
+		if candidates != nil {
+			more["candidates"] = candidates[from:to]
+		}
+		out = append(out, c.ask(t, texts, kinds, more)...)
+		from = to
+	}
+	return out
+}
+
+// TestT2739Parts is T-2739: on the people of the texts, the share with the parts of the truth and the share with the
+// right roles, by language. The log holds counts alone.
+func TestT2739Parts(t *testing.T) {
+	c := start(t, startOptions{})
+	people, parts, roles := map[string]int{}, map[string]int{}, map[string]int{}
+	for _, pair := range pairs {
+		language, country, _ := strings.Cut(pair, "-")
+		rows := texts(t, pair+"-measure.jsonl")
+		for i, r := range c.detailed(t, rows, []string{"person"}, language, country, nil) {
+			for _, e := range rows[i].Entities {
+				if e.Label != "person" || len(e.Parts) == 0 {
+					continue
+				}
+				got := map[[2]int]string{}
+				for _, f := range r.Findings {
+					for _, p := range f.Parts {
+						if p.Role != "title" && p.Start < e.End && e.Start < p.End {
+							got[[2]int{p.Start, p.End}] = p.Role
+						}
+					}
+				}
+				same, right := len(got) == len(e.Parts), true
+				for _, p := range e.Parts {
+					role, ok := got[[2]int{p.Start, p.End}]
+					same = same && ok
+					right = right && role == p.Part
+				}
+				people[languageOf(pair)]++
+				if same {
+					parts[languageOf(pair)]++
+					if right {
+						roles[languageOf(pair)]++
+					}
+				}
+			}
+		}
+	}
+	c.running(t)
+	var text strings.Builder
+	data := map[string]map[string]float64{}
+	for _, language := range languageCodes {
+		n := people[language]
+		data[language] = map[string]float64{"parts": score.Percent(parts[language], n), "roles": score.Percent(roles[language], n)}
+		fmt.Fprintf(&text, "%s: %d people, %.1f with the parts, %.1f with the roles\n", language, n, data[language]["parts"], data[language]["roles"])
+		if n == 0 || roles[language] == 0 {
+			t.Errorf("%s: %d people, %d with the right roles", language, n, roles[language])
+		}
+	}
+	report(t, "T2739", text.String(), data)
+	holdFloors(t, "parts", data)
+}

@@ -77,6 +77,7 @@ type startOptions struct {
 	Env     []string // NAME=value
 	Args    []string // further flags of docker run
 	NoPorts bool
+	Command []string // arguments after the image
 }
 
 // start runs the image with the hardening flags and, with published ports, waits until it is ready.
@@ -91,7 +92,7 @@ func start(t *testing.T, o startOptions) *container {
 	for _, e := range o.Env {
 		args = append(args, "-e", e)
 	}
-	args = append(append(args, o.Args...), img)
+	args = append(append(append(args, o.Args...), img), o.Command...)
 	t.Cleanup(func() { _, _ = docker(t, "rm", "-f", "-v", name) })
 	mustDocker(t, args...)
 	c := &container{ID: name}

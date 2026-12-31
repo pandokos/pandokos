@@ -18,6 +18,16 @@ type Entity struct {
 	Label    string   `json:"label"`
 	Also     []string `json:"also"`     // other kinds the same value really is
 	Optional bool     `json:"optional"` // counted neither way
+	Value    string   `json:"value"`
+	Tags     []string `json:"tags"`
+	Parts    []Part   `json:"parts"`
+}
+
+// Part is a part of a value: of a person, a given name or a family name.
+type Part struct {
+	Start int    `json:"start"`
+	End   int    `json:"end"`
+	Part  string `json:"part"`
 }
 
 // Row is one text of the measures.
