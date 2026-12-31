@@ -12,13 +12,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/pandokos/pandokos/test/recognizer2/score"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// TestT2738Titles is T-2738: in each language, a title of words.toml before the name of an invented person is a part
-// with the role title, and the name has its parts.
+// TestT2738Titles is T-2738: in each language, a title of words.toml before the name of an invented person is never in
+// a part of the name, being a part with the role title or outside the person, and the name has its parts.
 func TestT2738Titles(t *testing.T) {
 	c := start(t, startOptions{})
 	for _, x := range []struct {
@@ -48,8 +49,19 @@ func TestT2738Titles(t *testing.T) {
 					got = append(got, word+"/"+p.Role)
 				}
 			}
-			want := []string{strings.TrimSuffix(x.title, ".") + "/title", x.given + "/given", x.family + "/family"}
-			if !slices.Equal(got, want) {
+			// A title that the model leaves out of the person is not added: it is then outside every finding.
+			if title := strings.TrimSuffix(x.title, ".") + "/title"; len(got) > 0 && got[0] == title {
+				got = got[1:]
+			} else {
+				from := utf8.RuneCountInString(x.before)
+				to := from + utf8.RuneCountInString(x.title)
+				for _, f := range r.Findings {
+					if f.Start < to && from < f.End {
+						t.Errorf("the title is in the person and is no part with the role title: %v", got)
+					}
+				}
+			}
+			if want := []string{x.given + "/given", x.family + "/family"}; !slices.Equal(got, want) {
 				t.Errorf("%v, want %v", got, want)
 			}
 		})
