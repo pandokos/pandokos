@@ -288,7 +288,7 @@ one measured in steps 3 and 5 and is copied from the trial without a change; T-2
 
 | Kind | Labels | A word is taken from |
 |---|---|---|
-| `person` | PERSON | 0.01 |
+| `person` | PERSON | 0.005 (0.01 in the trial; §12) |
 | `address` | STREET_ADDRESS, POSTCODE; and LOCATION beside them | a run of words at 0.01 or more of the three labels together, if one of them is at 0.65 or more of the first two |
 | `place` | LOCATION, outside an address | 0.01 |
 | `email`, `phone`, `organization`, `url`, `coordinates`, `vehicle` | their label | 0.01 |
@@ -725,11 +725,11 @@ chosen on `tuning.jsonl` alone; `holdout` and `final` were then only scored, by 
 
 | # | Decision |
 |---|---|
-| O-1 | **Waits for the maintainer.** The fifteen lists are stored in one archive outside the repository. Until it is decided, C5 waits and the image is built with `--build-context lists=…` |
-| O-2 | **Waits for the maintainer.** It concerns 17.2 and stops nothing here |
-| O-3 | **Waits for the maintainer.** The harness measures 85 and 200 characters, so either answer is served |
+| O-1 | **Confirmed by the maintainer:** one archive, published as the asset of a pre-release that holds data and is not a version (`recognizer-lists-1`), taken by sum. The archive carries the fifteen lists and the `SOURCES.md` of each language, so it is made in C5; the maintainer publishes it. Until then the image is built with `--build-context lists=…` |
+| O-2 | **Confirmed by the maintainer:** amended in 17.2 with the words proposed: 1,000 MB; 100 ms for a chat message; the time of 1,500 characters published, with no bar |
+| O-3 | **Confirmed by the maintainer:** the message of 85 characters; the time of 200 is published beside it |
 | O-4 | The machine at hand, on 2 CPUs and 1,000 MB, named beside the figures. The machine of v0.7 is not reachable |
-| O-5 | As recommended, and done above: only data of the Italian module. The bar of `person` is the one point left and **waits for the maintainer**: 0.01 is built until then |
+| O-5 | As recommended, and done above: only data of the Italian module. **The maintainer confirmed the bar of `person` at 0.005**, for every language, with the harmless words above. It takes the place of 0.01 in the table of §5.3. The bars of the verdicts (§5.6) do not change |
 | O-6 to O-8, O-10 to O-13 | As recommended |
 | O-9 | The measured number; under 10,000 it goes to the maintainer |
 | O-14 | Read: the five issues are open, with no answer yet. The lists and titles stay as they are |

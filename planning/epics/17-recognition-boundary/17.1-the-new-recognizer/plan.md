@@ -157,7 +157,9 @@ Verify: each new test fails, and the report lists the reason of each.
 
 The four Italian counts were measured early (sprint.md §12, "The gate measured early"). The first step of C1 is
 therefore a commit: the fuller street shapes in `modules/countries/IT/rules.toml` (`recognizer2: more ways to write
-an Italian street`), taken from the orchestrator's file. The table by kind of the other pairs is still to equal the trial's.
+an Italian street`), taken from the orchestrator's file. The second is the bar of
+`person`, 0.005 in place of 0.01 (`recognizer2: a person from 0.005`). The table by kind is still to equal the trial's,
+but for `person` and what those shapes find.
 
 With the image of A2 (the trial's code as it is) and the texts of A2:
 
