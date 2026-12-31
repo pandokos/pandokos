@@ -25,11 +25,18 @@ import limits  # noqa: E402
 import model  # noqa: E402
 
 CONTRACT = "2.0"
-ENGINE = {"name": "pandokos-recognizer", "version": "2.0.0-trial"}
-# The modules stand in the directory of the code in the image, and beside it in the repository.
-MODULES_DIR = os.path.join(_HERE, "modules")
-if not os.path.isdir(MODULES_DIR):
-    MODULES_DIR = os.path.join(os.path.dirname(_HERE), "modules")
+ENGINE = {"name": "pandokos-recognizer", "version": "2.0.0"}
+
+
+def _beside(name):
+    """The path of what stands in the directory of the code in the image, and beside that directory in the repository."""
+    path = os.path.join(_HERE, name)
+    return path if os.path.exists(path) else os.path.join(os.path.dirname(_HERE), name)
+
+
+MODULES_DIR = _beside("modules")
+REQUIREMENTS = _beside("requirements.txt")
+MODEL_LOCK = _beside("model.lock")
 
 SOCKET_TIMEOUT = 10
 STOP_TIMEOUT = 10
@@ -145,25 +152,30 @@ class Service:
     def __init__(self, settings):
         self.settings = settings
         self.recognizer = None
+        self.digest = self.model_name = None
         self.idle = threading.Condition()
         self.active = 0
 
     def load(self):
         s = self.settings
+        with open(MODEL_LOCK, encoding="utf-8") as f:
+            self.model_name = dict(line.split(None, 1) for line in f if line.strip())["name"].strip()
+        self.digest = analysis.identity(_HERE, MODULES_DIR, s.model_dir, REQUIREMENTS)
         loaded = analysis.Recognizer(s, MODULES_DIR)
         loaded.analyze({"texts": ["Buongiorno, sono Maria Bianchi."], "kinds": ["person"], "language": None, "country": None,
                         "candidates": [[]], "pointed": False})
         self.recognizer = loaded
-        log("recognizer started", model=self.model()["name"], model_digest=loaded.model.digest,
+        log("recognizer started", digest=self.digest, model=self.model_name, model_digest=loaded.model.digest,
             threads=s.threads, queue=s.queue)
 
     def model(self):
-        return {"name": os.path.basename(os.path.realpath(self.settings.model_dir)), "digest": self.recognizer.model.digest}
+        return {"name": self.model_name, "digest": self.recognizer.model.digest}
 
     def info(self):
         return {
             "contract": CONTRACT,
             "engine": ENGINE,
+            "digest": self.digest,
             "model": self.model(),
             **self.recognizer.info(),
             "limits": {
@@ -194,7 +206,7 @@ class Service:
         if not self.admit():
             raise Refused("overloaded")
         try:
-            return {"model": self.model(), "results": self.recognizer.analyze(request, deadline, waited)}
+            return {"digest": self.digest, "model": self.model(), "results": self.recognizer.analyze(request, deadline, waited)}
         except analysis.Unknown as unknown:
             raise Refused(unknown.code, unknown.value) from None
         except model.Timeout:

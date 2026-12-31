@@ -1,10 +1,27 @@
 """The recognizer of the contract: model, modules and engine, from a request to its answer."""
+import hashlib
 import time
+from pathlib import Path
 
 import resolve
 from engine import Engine
-from model import KINDS, WORD, Model, Timeout
+from model import KINDS, MODEL_FILES, WORD, Model, Timeout
 from modules import NATIONAL, Modules
+
+def identity(code_dir, modules_dir, model_dir, requirements):
+    """The digest of everything an answer depends on: the SHA-256 of the lines that sha256sum writes for the files of
+    the model, the modules with their lists, the code and the list of packages, in the order of the paths."""
+    files = {f"model/{name}": Path(model_dir, name) for name in MODEL_FILES}
+    files |= {f"modules/{p.relative_to(modules_dir).as_posix()}": p for p in Path(modules_dir).rglob("*")
+              if p.is_file() and "__pycache__" not in p.parts}
+    files |= {f"app/{p.name}": p for p in Path(code_dir).glob("*.py")}
+    files["requirements.txt"] = Path(requirements)
+    lines = hashlib.sha256()
+    for name, path in sorted(files.items()):
+        with open(path, "rb") as f:
+            lines.update(f"{hashlib.file_digest(f, 'sha256').hexdigest()}  {name}\n".encode())
+    return "sha256:" + lines.hexdigest()
+
 
 class Unknown(Exception):
     """A part of the request that this recognizer does not have: the code of the error and what to name."""

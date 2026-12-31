@@ -59,6 +59,8 @@ COPY --from=deps / /deps
 COPY recognizer2/app /app
 COPY recognizer2/modules /modules
 COPY recognizer2/tests /tests
+# Beside the code, as in the repository.
+COPY recognizer2/requirements.txt recognizer2/model.lock /
 RUN python -I -m unittest discover -s /tests
 
 FROM gcr.io/distroless/python3-debian13:nonroot@sha256:ea9e345788506e3b546f48ac256f461ab4c98bd08360878ae27fb1ec500304f0
