@@ -1,6 +1,6 @@
 # Il recognizer su Presidio
 
-**Stato: in corso. Passi da 1 a 6 confermati. Il passo 2 è stato corretto dal passo 6: Presidio, se resta, è una libreria dentro il recognizer. Resta il passo 7, che decide se Presidio resta.** 2026-12-31.
+**Stato: accettato. I sette passi sono confermati dal maintainer.** 2026-12-31. Due passi sono stati corretti da passi successivi, e il testo lo dice dove accade: il passo 2 dal passo 6 (il server e il contratto restano i nostri) e dal passo 7 (**il recognizer non usa Presidio**: ne tiene la divisione dei compiti e le forme, non il pacchetto).
 
 *Documento di lavoro, scritto in italiano finché il disegno non è deciso. Alla fine viene tradotto in inglese, come il resto del repository.*
 
@@ -403,7 +403,7 @@ Una misura su testi non nostri è l'unico modo di saperlo.
 
 ## Passo 3. I kind
 
-*Proposto, non confermato.*
+*Confermato dal maintainer il 2026-12-30, con le decisioni e le misure riportate sotto.*
 
 ### La regola
 
@@ -466,7 +466,9 @@ verifiche di Presidio, contro 626 righe nostre che fanno anche i controlli sul c
 "Misurato" vale per una coppia: il kind e la lingua o il paese. Il codice fiscale è misurato per l'Italia; per un altro paese è
 dichiarato finché qualcuno non lo misura. Un kind entra fra i misurati con una soglia fissata prima della misura, uguale per tutti.
 
-### I raggruppamenti: prima proposta, da verificare con una misura
+### I raggruppamenti
+
+*Tabella riallineata alle decisioni prese dopo le misure: `place` è misurato, `birth_date` è entrato in `date`, c'è `id_code`, e le regole che venivano da Presidio sono forme nostre (passo 7).*
 
 Il modello ha 29 etichette. Sulle etichette dei codici si confonde: segna tutti i codici fiscali, ma mai con l'etichetta giusta.
 Vanno quindi raggruppate per significato, e dove una regola riconosce il kind preciso vale la regola.
@@ -475,23 +477,23 @@ Vanno quindi raggruppate per significato, e dove una regola riconosce il kind pr
 |---|---|---|---|
 | `person` | liste del modulo locale | PERSON | misurato |
 | `address` | forma dell'indirizzo del modulo locale | STREET_ADDRESS, POSTCODE, e LOCATION quando è attaccata a una di queste | misurato |
-| `place` | no | LOCATION da sola | dichiarato |
+| `place` | no | LOCATION da sola | misurato |
 | `email` | sì | EMAIL | misurato |
 | `phone` | sì | PHONE | misurato |
 | `card` | sì | CREDIT_CARD, CREDIT_CARD_CVV | misurato |
 | `bank_account` | IBAN | BANK_ACCOUNT | misurato |
 | `tax_code` | per paese | TAX_ID | misurato per paese |
 | `vat` | per paese | nessuna propria | misurato per paese |
-| `identity_document` | per paese, dove Presidio ne ha | NATIONAL_ID, PASSPORT, DRIVER_LICENSE, MEDICAL_ID, LICENSE_NUMBER | dichiarato |
-| `birth_date` | no | DATE_OF_BIRTH, AGE | dichiarato |
-| `date` | no | DATE | dichiarato |
+| `identity_document` | per paese | NATIONAL_ID, PASSPORT, DRIVER_LICENSE, MEDICAL_ID, LICENSE_NUMBER | dichiarato |
+| `id_code` | no: è il kind generico dei codici, che comprende i tre sopra e ciò che solo il modello segna come codice | tutte le etichette dei tre kind sopra | misurato insieme a `tax_code` e `vat` |
+| `date` | forme numeriche | DATE, DATE_OF_BIRTH, AGE | dichiarato |
 | `organization` | no | ORGANIZATION | dichiarato |
 | `account` | no | USERNAME, ACCOUNT_ID | dichiarato |
 | `secret` | no | PASSWORD, SECRET | dichiarato |
-| `network_address` | Presidio ne ha per IP e MAC | IP_ADDRESS, MAC_ADDRESS, DEVICE_ID | dichiarato |
-| `url` | Presidio ne ha | URL | dichiarato |
+| `network_address` | sì, per IP e MAC | IP_ADDRESS, MAC_ADDRESS, DEVICE_ID | dichiarato |
+| `url` | sì | URL | dichiarato |
 | `coordinates` | no | COORDINATE | dichiarato |
-| `vehicle` | per paese, dove Presidio ne ha | VEHICLE_ID | dichiarato |
+| `vehicle` | per paese, dove c'è una forma | VEHICLE_ID | dichiarato |
 
 **Un indirizzo è un solo tag.** Le parole segnate come indirizzo che si toccano, separate solo da spazi e punteggiatura, formano
 un solo tratto e ricevono un solo tag: "via Roma 3, 20100 Milano" è un `address`. Una città nominata da sola, lontano da una via,
@@ -516,7 +518,7 @@ kind; il resto è proposto.
 | `tax_code` | TAXCODE | CODICEFISCALE | NUMEROFISCAL | STEUERNUMMER | NUMEROFISCAL |
 | `vat` | VAT | PARTITAIVA | TVA | USTID | IVA |
 | `identity_document` | DOCUMENT | DOCUMENTO | DOCUMENT | AUSWEIS | DOCUMENTO |
-| `birth_date` | BIRTHDATE | DATANASCITA | DATENAISSANCE | GEBURTSDATUM | FECHANACIMIENTO |
+| `id_code` | IDCODE | CODICE | CODE | KENNZAHL | CODIGO |
 | `date` | DATE | DATA | DATE | DATUM | FECHA |
 | `organization` | ORGANIZATION | ORGANIZZAZIONE | ORGANISATION | ORGANISATION | ORGANIZACION |
 | `account` | ACCOUNT | UTENZA | IDENTIFIANT | KENNUNG | USUARIO |
@@ -740,7 +742,7 @@ chiamare, come già deve fare per la regola "nessuna protezione solo promessa".
 
 ## Passo 5. Un valore, un token
 
-*Proposto, non confermato. Seconda stesura: la prima aveva tralasciato le decisioni già prese nei capitoli 4, 5 e 10 della
+*Chiuso dal maintainer il 2026-12-31, con le decisioni riportate nelle ultime sezioni del passo. Seconda stesura: la prima aveva tralasciato le decisioni già prese nei capitoli 4, 5 e 10 della
 [bozza precedente](recognition-boundary-high-level-design.md). Il maintainer ha chiesto di riprenderle e riadattarle: erano buone
 come logica, e cambia solo dove vivono.*
 
@@ -778,7 +780,7 @@ chiave del valore nell'archivio; quando non c'è usa il suo confronto generico.
 | telefono | quella internazionale: `+393420001234` | la libreria dei telefoni, con il paese |
 | conto bancario, carta, codici nazionali | senza spazi né segni, in maiuscolo | la stessa libreria che li verifica |
 | e-mail | in minuscolo | una riga |
-| persona | **le sue parti**, ciascuna con il ruolo e scritta con le maiuscole giuste: "DE LUCA mario" dà cognome "De Luca" e nome "Mario" | `nameparser` |
+| persona | **le sue parti**, una per parola, ciascuna con il ruolo; le maiuscole sono corrette solo nelle parole tutte minuscole o tutte maiuscole | regole e liste del modulo della lingua (`nameparser` è stato misurato e non adottato: vedi "Che cosa cambia nella proposta del passo 5") |
 | indirizzo | nessuna | |
 | ciò che trova solo il modello | nessuna | |
 
@@ -825,6 +827,8 @@ un servizio nostro sottile**, invece del suo servizio HTTP. Il maintainer aveva 
 dimostra necessario": queste quattro sono la dimostrazione da discutere.
 
 ### Le sovrapposizioni
+
+*Superato dal passo 6: le sovrapposizioni le risolve il recognizer, che restituisce tratti che non si sovrappongono; a Pandokos resta la regola di "Chi decide in un punto conteso". Il testo sotto è la prima stesura.*
 
 Le risolve Pandokos, con una regola sola, da scrivere al passo 6. Le misure hanno detto che cosa deve fare: unire i tratti dello
 stesso kind che si sovrappongono; fra kind diversi far vincere il più lungo; fra una regola e il modello sullo stesso tratto far
@@ -1276,7 +1280,7 @@ del contratto di prova.
 
 ## Passo 7. Chi viene dalla v0.7, il motore, il piano
 
-*Proposto, non confermato.*
+*Confermato dal maintainer il 2026-12-31. Il disegno è completo.*
 
 ### La regola
 
