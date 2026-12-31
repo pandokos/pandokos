@@ -985,4 +985,121 @@ sostituzioni sbagliate scendono a un terzo o meno (con 100 persone: it 0,09, en 
 sono anche parole comuni si tiene il 96%, e il 74-93% di quelli scritti da soli in minuscolo; le menzioni vere perse diventano 40 su
 8.520.
 
-**Proposta:** soglia unica per tutte le lingue, con il 99% chiesto ai nomi difficili.
+**Deciso dal maintainer il 2026-12-31:** soglia unica per tutte le lingue, con il 99% chiesto ai nomi difficili. Nella stessa data:
+le liste italiane restano come sono, cognomi con un solo residente compresi. **Il passo 5 è chiuso.**
+
+---
+
+## Passo 6. Il contratto, e come il sistema cresce
+
+*Proposto, non confermato.*
+
+### La regola
+
+**Il contratto è nostro, ed è la versione 2 di quello che c'è. Il motore sta dietro, e si può cambiare.**
+
+### Una correzione al passo 2
+
+Il passo 2 diceva: il recognizer è il servizio HTTP standard di Presidio, nella nostra immagine. Le misure fatte da allora dicono che
+quel servizio non basta, in sei punti:
+
+| | Che cosa manca al servizio standard di Presidio | Dove è stato misurato |
+|---|---|---|
+| 1 | Quando il modello fallisce risponde "nessun dato trovato" | prova D |
+| 2 | Un kind sconosciuto nella richiesta è ignorato in silenzio | passo 4 |
+| 3 | Non pubblica un catalogo di ciò che trova | passo 4 |
+| 4 | Cancella dalla risposta il campo della forma canonica | passo 5, prova 6 |
+| 5 | Non ha un posto per le parole indicate da Pandokos | passo 5 |
+| 6 | Il paese del telefono è fissato all'avvio, non nella richiesta | passo 5, prova 6 |
+
+E c'è un fatto che al passo 2 avevo trascurato: **un servizio nostro esiste già.** La v0.7 ha il suo server (531 righe, con le sue
+prove) e il suo contratto pubblicato (`docs/reference/recognizer-contract.md`): limiti su ogni dimensione della richiesta, TLS
+reciproco, tempo massimo dichiarato dal chiamante, coda limitata, errori a testo fisso, nessun pezzo di richiesta nei log. Il servizio
+di Presidio non ha nessuna di queste cose. Sostituire il nostro con il suo voleva dire perderle e poi riscriverle attorno.
+
+Quindi: **il server e il contratto restano i nostri; Presidio, se resta, è una libreria dentro il recognizer.** Non è scrivere un
+server: è non buttare quello che c'è. La condizione del maintainer, "un servizio nostro solo se si dimostra necessario", è soddisfatta
+dai sei punti.
+
+Conseguenza: le due soluzioni in gara (con Presidio, senza Presidio) hanno **lo stesso contratto e lo stesso server**. Differiscono
+solo nel motore. La scelta del passo 7 diventa un dettaglio interno del recognizer, che si può anche rovesciare in seguito senza
+toccare Pandokos.
+
+### Che cosa cambia dalla versione 1 alla 2
+
+Resta tutto ciò che non è nominato qui: porte, salute, limiti, errori, TLS, posizioni contate in caratteri Unicode, il modello
+dichiarato in ogni risposta.
+
+**La richiesta dice che cosa vuole.**
+
+```json
+{"texts": ["Sono il dott. Mario De Luca, tel. 342 000 1234"],
+ "language": "it", "country": "IT",
+ "kinds": ["person", "phone"],
+ "candidates": [[{"start": 14, "end": 19, "mark": "known"}]],
+ "timeout_ms": 8000}
+```
+
+- `kinds` è obbligatorio e viene dalla policy. Un kind, una lingua o un paese che il recognizer non conosce è un errore che lo
+  nomina, mai un silenzio.
+- `language` e `country` sono facoltativi, con il significato del passo 4.
+- `candidates` è facoltativo: le parole note o simili che Pandokos ha trovato da solo, per testo, con il segno `known` o `similar`.
+  Mai un valore dell'archivio, mai un token.
+
+**La risposta è definitiva.**
+
+```json
+{"model": {"name": "...", "digest": "sha256:..."},
+ "results": [{
+   "findings": [
+     {"start": 8, "end": 26, "kind": "person", "parts": [
+        {"start": 8, "end": 13, "role": "title"},
+        {"start": 14, "end": 19, "role": "given"},
+        {"start": 20, "end": 26, "role": "family"}]},
+     {"start": 33, "end": 45, "kind": "phone", "canonical": "+393420001234"}],
+   "verdicts": ["name"]}]}
+```
+
+- **Niente punteggi.** Quanto il modello debba essere sicuro è una scelta interna del recognizer.
+- **I tratti non si sovrappongono**, come nella versione 1. Chi ha trovato due cose nello stesso punto è il recognizer, e sa quale
+  vale (la regola verificata vince sul modello): lo risolve lui. È una correzione al passo 5, che lo lasciava a Pandokos. A Pandokos
+  resta una regola sola: un valore che conosce già vince su ciò che il recognizer trova al suo interno.
+- `canonical` c'è solo per i valori verificati da una regola.
+- `parts` c'è solo per le persone. I ruoli sono quattro: `given`, `family`, `name` (ruolo non noto), `title`. Pandokos scrive un
+  token per ogni parte, tranne i titoli, che restano in chiaro.
+- `verdicts` ha un verdetto per ogni candidato, nello stesso ordine: `name`, `misspelled`, `not_a_name`.
+
+**La descrizione è il catalogo.** `GET /v2/info` elenca le lingue, i paesi, e per ogni kind il livello (misurato o dichiarato) e dove
+vale; dice in quali lingue sa giudicare le parole simili. È da qui che Pandokos sa quali kind accettare in una policy, e con quale
+avviso.
+
+**Incompatibile con la versione 1.** Pandokos 1.0 parla solo la 2; le due immagini escono insieme, come oggi.
+
+### Che cosa si riprende dalla bozza precedente
+
+| Decisione | Capitolo | Nel nuovo disegno |
+|---|---|---|
+| Una policy elenca sempre i suoi kind; un kind che l'installazione non sa trovare è rifiutato quando la policy è scritta | 6 | **resta com'è**; il catalogo viene dalla descrizione del recognizer |
+| Senza policy, l'API diretta sostituisce solo ciò che l'ambito conosce | 6 | **resta com'è** |
+| Il recognizer dà risposte definitive; i punteggi escono dal contratto | 10.1 | **resta com'è** |
+| Un recognizer è: motore, un modello, moduli di lingua, moduli di paese | 14.1 | **resta**; un modulo è una cartella di dati (passo 2) |
+| Tre modi di crescere: modulo di paese, modulo di lingua, un altro modello cioè un altro recognizer | 14.2 | **resta com'è** |
+| Più recognizer insieme: disegnato, non costruito nella 1.0 | 14.3, 14.5 | **resta com'è** |
+| I livelli `module`, `measured`, `declared` per lingua | 14.4 | **sostituiti** dai livelli per kind del passo 3: misurato (con lingue e paesi) o dichiarato |
+
+### Il limite di "tutti i kind"
+
+Con tutti i kind accesi il recognizer marca 7,3 parole innocue su 100 (circa 5 nelle conversazioni, 23 nei testi strutturati).
+Non propongo un meccanismo nuovo. La regola già decisa basta: una policy elenca i suoi kind, e non esiste una scorciatoia "tutti". La
+guida pubblica il numero e consiglia, per i testi strutturati, i kind misurati.
+
+### Che cosa succede quando il recognizer non risponde
+
+Come oggi: una chiamata la cui policy chiede un kind del recognizer, se il recognizer non risponde, è rifiutata. Nessuna protezione
+solo promessa. Senza recognizer installato, una policy con quei kind non si può scrivere.
+
+### La prova del passo 6
+
+Una sola, ed è anche quella che serve al passo 7: **il contratto versione 2 costruito due volte dietro il server della v0.7**, una
+con Presidio come libreria e una senza, con la stessa serie di prove del contratto. Si contano le righe nostre, le dipendenze, il
+tempo, la memoria, e ciò che ciascuna non riesce a fare. I risultati di riconoscimento devono essere uguali a quelli già misurati.
