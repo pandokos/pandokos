@@ -18,6 +18,20 @@ def pieces(text, start, end):
     yield start, end
 
 
+def people(text, start, end, language, particles):
+    """The stretches of [start, end) that hold one name each: the pieces, divided at every comma but that of
+    "Family, Given". Such a comma is alone, and has before it one part or no first name; without lists no first name is
+    known, so a single comma never divides."""
+    for a, b in pieces(text, start, end):
+        commas = [i for i in range(a, b) if text[i] == ","]
+        if len(commas) == 1:
+            before = divide(text, a, commas[0], language, particles) if language.listed else None
+            family = [text[p["start"]:p["end"]].lower() for p in before[2] if p["role"] != "title"] if before else []
+            if len(family) <= 1 or not any(lean(w, language) > 0 for w in family):
+                commas = []
+        yield from zip([a] + [i + 1 for i in commas], commas + [b])
+
+
 def simple(word):
     """A capital at the start and after everything that is no letter, the rest in lower case."""
     return re.sub(r"(^|[^\w])(\w)", lambda m: m[1] + m[2].upper(), word.lower())

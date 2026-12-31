@@ -8,7 +8,7 @@ import dataclasses
 
 from model import KNOWN_BAR, SIMILAR_BAR, SIMILAR_NAME_BAR, runs
 from modules import NATIONAL
-from names import divide, pieces
+from names import divide, people
 
 # Who wins when two rules find the same words.
 ORDER = ("bank_account", "tax_code", "card", "vat", "identity_document", "phone", "email", "url", "network_address", "date",
@@ -119,7 +119,7 @@ def written(text, words, found, language, particles):
             out.append({"start": start, "end": end, "kind": f.kind} | ({"canonical": f.canonical} if f.canonical else {}))
             past = end
             continue
-        for a, b in pieces(text, start, end):
+        for a, b in people(text, start, end, language, particles):
             found_here = divide(text, a, b, language, particles)
             if found_here:
                 out.append({"start": found_here[0], "end": found_here[1], "kind": "person", "parts": found_here[2]})
