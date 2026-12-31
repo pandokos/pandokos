@@ -135,6 +135,13 @@ class Modules:
         self.countries = [c.name for c in countries]
         self.every = [PHONE, *_rules(folder / "international" / "rules.toml"),
                       *(r for c in countries for r in _rules(c / "rules.toml", c.name))]
+        # The pairs of language and country where each kind passes the bar.
+        self.measured = {}
+        for c in countries:
+            if (c / "measured.toml").exists():
+                for language, listed in tomllib.loads((c / "measured.toml").read_text(encoding="utf-8")).items():
+                    for kind in listed["kinds"]:
+                        self.measured.setdefault(kind, []).append(f"{language}-{c.name}")
         particles = frozenset(self.names["particles"].split())
         self.languages = {p.name: Language(p, particles)
                           for p in sorted((folder / "languages").iterdir()) if p.is_dir()}

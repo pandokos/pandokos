@@ -1,0 +1,3 @@
+# The kinds that pass the bar of the project here, by the language of the texts: the catalogue calls them measured.
+[fr]
+kinds = ["person", "address", "place", "email", "phone", "card", "tax_code", "vat", "id_code"]

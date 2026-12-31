@@ -6,12 +6,6 @@ from engine import Engine
 from model import KINDS, WORD, Model, Timeout
 from modules import NATIONAL, Modules
 
-# Where each kind is called measured, by language and country: from figures in which a word could have several kinds.
-SIX = ("it-IT", "en-GB", "en-US", "fr-FR", "de-DE", "es-ES")
-MEASURED = {k: SIX for k in ("person", "email", "phone", "card", "address", "id_code")}
-MEASURED |= {"place": tuple(p for p in SIX if p != "en-GB"), "tax_code": SIX, "vat": tuple(p for p in SIX if p != "en-US")}
-
-
 class Unknown(Exception):
     """A part of the request that this recognizer does not have: the code of the error and what to name."""
 
@@ -72,9 +66,10 @@ class Recognizer:
 
     def info(self):
         def one(kind):
-            entry = {"level": "measured" if kind in MEASURED else "declared"}
-            if kind in MEASURED:
-                entry["measured"] = list(MEASURED[kind])
+            pairs = self.modules.measured.get(kind)
+            entry = {"level": "measured" if pairs else "declared"}
+            if pairs:
+                entry["measured"] = sorted(pairs)
             if self.kinds[kind]:
                 entry["countries"] = sorted(self.kinds[kind])
             return entry
