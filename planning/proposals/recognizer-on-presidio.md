@@ -892,14 +892,20 @@ da solo, marca già il 99,6% dei nomi scritti male: la funzione aggiunge il toke
 
 ### Che cosa cambia nella proposta del passo 5
 
-*Da confermare.*
+*Decisioni del maintainer del 2026-12-31. I punti 1, 2, 3 confermati come proposti; il 4 rovesciato; il 5 confermato e allargato.*
 
 1. **Forma canonica:** segni tolti, poi la libreria; solo per i valori verificati dalla regola; per il telefono solo con un paese o
    con il `+`. Il paese dichiarato è un dato di cui ci si fida, e la documentazione lo dice.
 2. **Nomi:** niente `nameparser`. Un token per parola; particelle e titoli sono dati del modulo della lingua; i ruoli solo dove il
-   modulo ha le liste (oggi l'italiano), altrove `NOME`. Due cognomi spagnoli sono due token.
+   modulo ha le liste, altrove `NOME`. Due cognomi spagnoli sono due token.
 3. **Confronto:** una parola nota si cerca come parola intera; spazi e punteggiatura si ignorano solo nei valori che contengono
    cifre.
-4. **Parole note:** il comportamento predefinito resta "ogni occorrenza", con i numeri pubblicati. Il comportamento fine si rimanda:
-   la misura dice che rende poco al livello di sicurezza richiesto.
-5. **Parole simili:** offerte solo dove il modulo della lingua ha le liste dei nomi. Oggi l'italiano.
+4. **Parole note: il comportamento fine è quello predefinito**, quando c'è un recognizer. La proposta era di rimandarlo; il
+   maintainer ha deciso il contrario. Pandokos indica le parole note che ha trovato, il recognizer dice per ciascuna se lì è un nome
+   (modo A). La soglia si sceglie **per lingua**, con un vincolo: almeno il 99% dei nomi veri tenuti; dentro il vincolo, il massimo
+   di parole comuni lasciate in chiaro. Senza recognizer resta "ogni occorrenza".
+5. **Parole simili:** offerte solo dove il modulo della lingua ha le liste dei nomi. **Le liste si costruiscono anche per francese,
+   tedesco, spagnolo e inglese**, da fonti pubbliche.
+
+Conseguenza del punto 4 per il passo 6: il contratto ha bisogno, da subito, di un posto per le posizioni indicate da Pandokos. Il
+servizio HTTP standard di Presidio non lo ha.
