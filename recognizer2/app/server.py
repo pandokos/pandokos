@@ -23,6 +23,7 @@ sys.path[:0] = [_HERE, "/app/site-packages"]
 import analysis  # noqa: E402
 import limits  # noqa: E402
 import model  # noqa: E402
+import modules  # noqa: E402
 
 CONTRACT = "2.0"
 ENGINE = {"name": "pandokos-recognizer", "version": "2.0.0"}
@@ -541,7 +542,8 @@ def main():
         try:
             service.load()
         except Exception as error:  # noqa: BLE001
-            log("recognizer did not start", level="error", error=type(error).__name__)
+            why = {"reason": str(error)} if isinstance(error, modules.Broken) else {}
+            log("recognizer did not start", level="error", error=type(error).__name__, **why)
             failed.append(True)
             stop.set()
 

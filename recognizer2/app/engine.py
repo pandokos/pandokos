@@ -6,6 +6,8 @@ never an empty answer.
 import phonenumbers
 import regex
 
+from modules import Broken
+
 FLAGS = regex.DOTALL | regex.MULTILINE | regex.IGNORECASE
 SHAPE_SECONDS = 5
 
@@ -14,9 +16,16 @@ def phones(text, country, rule):
     return [(m.start, m.end, rule) for m in phonenumbers.PhoneNumberMatcher(text, country, leniency=phonenumbers.Leniency.VALID)]
 
 
+def _compiled(shape, file):
+    try:
+        return regex.compile(shape, FLAGS)
+    except regex.error as error:
+        raise Broken(f"{file}: a shape does not compile: {error}") from None
+
+
 class Engine:
     def __init__(self, modules, leave_out=lambda rule: False):
-        self.shapes = {r: [regex.compile(s, FLAGS) for s in r.shapes] for r in modules.every if not leave_out(r)}
+        self.shapes = {r: [_compiled(s, r.file) for s in r.shapes] for r in modules.every if not leave_out(r)}
 
     def find(self, text, rules, country, spans):
         found = []

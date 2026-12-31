@@ -36,7 +36,7 @@ class Recognizer:
         self.modules = Modules(modules_dir)
         self.engine = Engine(self.modules)
         self.model = Model(settings.model_dir, settings.threads)
-        kinds = dict.fromkeys((*KINDS, *NATIONAL, *(r.kind for r in self.modules.every)))
+        kinds = (*KINDS, *NATIONAL)
         # The countries of each kind that only the rules of a country find; None for the others.
         self.kinds = {k: None if k in KINDS else self.modules.countries_of(k) for k in kinds}
         self.particles = frozenset(self.modules.names["particles"].split())

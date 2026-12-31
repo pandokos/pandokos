@@ -4,6 +4,7 @@ code.
 A rule is a list of regular expressions with the check that says whether what they find is right. The name of a folder
 is the name of its module: the code of the country, which is also the region of its phones, or of the language.
 """
+import contextlib
 import dataclasses
 import ipaddress
 import re
@@ -15,6 +16,8 @@ from pathlib import Path
 import phonenumbers
 from stdnum import iban, luhn
 
+from model import KINDS
+
 SEPARATOR = r"[ .\-\u00a0\u202f]?"
 # A national code is no piece of a longer number, amount, date or path.
 START, END = r"(?<![\w])(?<!\d[.,/\-])", r"(?!\w)(?![.,/\-]\d)"
@@ -23,6 +26,39 @@ NAMED = r"(?<=\b(?:%s)\D{0,30})"
 PIECES = {"{B}": r"(?:(?<![^\W_])|(?<=%[0-9A-Fa-f]{2}))", "{E}": r"(?![^\W_])",
           "{S}": "(?:\r\n|[.\\- \t\n\r\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000])"}
 NATIONAL = ("tax_code", "vat", "identity_document")  # the kinds that exist only with a country, and are also id_code
+
+
+class Broken(ValueError):
+    """A module that cannot be loaded. The message names the file, and is of the modules alone."""
+
+
+@contextlib.contextmanager
+def _file(root, path):
+    """The name of a file of the modules, which whatever fails while it is read is reported under."""
+    name = path.relative_to(root).as_posix()
+    try:
+        yield name
+    except Broken:
+        raise
+    except Exception as error:
+        raise Broken(f"{name}: {type(error).__name__}: {error}") from None
+
+
+def _known(table, *keys):
+    """table, once it has no key but these."""
+    if unknown := set(table) - set(keys):
+        raise ValueError(f"unknown key {sorted(unknown)}")
+    return table
+
+
+def _toml(path, *keys):
+    return _known(tomllib.loads(path.read_text(encoding="utf-8")), *keys)
+
+
+def _kind(kind):
+    if kind not in (*KINDS, *NATIONAL):
+        raise ValueError(f"unknown kind {kind!r}")
+    return kind
 
 
 def strip(value):
@@ -48,6 +84,7 @@ class Rule:
     country: str | None = None
     shapes: tuple = ()
     check: str | None = None  # a check above, or a module of python-stdnum
+    file: str | None = None  # where the shapes are written
 
     def accepts(self, value):
         if self.check in CHECKS:
@@ -74,19 +111,31 @@ class Rule:
 PHONE = Rule("phone", "phone")
 
 
-def _rules(path, country=None):
-    data = tomllib.loads(path.read_text(encoding="utf-8"))
-    for r in data.get("codes", ()):
-        shape = r["shape"].replace("{before}", NAMED % r["named"] if "named" in r else "").replace("_", SEPARATOR)
-        yield Rule(r["name"], r["kind"], country, (f"{START}(?:{shape}){END}",), r.get("check"))
-    for r in data.get("rules", ()):
-        shapes = [s.strip("\n") for s in r["shapes"]]
-        for piece, written in {**PIECES, "{T}": r.get("T", "").replace("\n", "")}.items():
-            shapes = [s.replace(piece, written) for s in shapes]
-        if "n" in r:
-            low, high = r["n"]
-            shapes = [s.replace("{n}", str(n)) for s in shapes for n in range(low, high + 1)]
-        yield Rule(r["name"], r["kind"], country, tuple(shapes), r.get("check"))
+def _check(name, country):
+    """The check of a rule, once it is known to exist: the modules of python-stdnum are for the rules of a country."""
+    if name is not None and name not in CHECKS:
+        if not country:
+            raise ValueError(f"unknown check {name!r}")
+        import_module("stdnum." + name).is_valid
+    return name
+
+
+def _rules(root, path, country=None):
+    with _file(root, path) as file:
+        data = _toml(path, "codes", "rules")
+        for r in data.get("codes", ()):
+            _known(r, "name", "kind", "shape", "check", "named")
+            shape = r["shape"].replace("{before}", NAMED % r["named"] if "named" in r else "").replace("_", SEPARATOR)
+            yield Rule(r["name"], _kind(r["kind"]), country, (f"{START}(?:{shape}){END}",), _check(r.get("check"), country), file)
+        for r in data.get("rules", ()):
+            _known(r, "name", "kind", "shapes", "check", "n", "T")
+            shapes = [s.strip("\n") for s in r["shapes"]]
+            for piece, written in {**PIECES, "{T}": r.get("T", "").replace("\n", "")}.items():
+                shapes = [s.replace(piece, written) for s in shapes]
+            if "n" in r:
+                low, high = r["n"]
+                shapes = [s.replace("{n}", str(n)) for s in shapes for n in range(low, high + 1)]
+            yield Rule(r["name"], _kind(r["kind"]), country, tuple(shapes), _check(r.get("check"), country), file)
 
 
 def key(word):
@@ -102,7 +151,10 @@ class Language:
         data = tomllib.loads((folder / "words.toml").read_text(encoding="utf-8")) if folder else {}
         self.titles, self.suffixes = frozenset(data.get("titles", ())), frozenset(data.get("suffixes", ()))
         self.first, self.last, self.common = {}, {}, frozenset()
-        if folder and (folder / "first.txt").exists():
+        lists = [name for name in ("first.txt", "last.txt", "common.txt") if folder and (folder / name).exists()]
+        if lists:
+            if len(lists) != 3:
+                raise ValueError("the lists of a language are three or none")
             self.first = self._counts(folder / "first.txt", lambda w: w not in particles and len(w) > 1)
             self.last = self._counts(folder / "last.txt")
             self.common = frozenset(key(line.partition("\t")[0]) for line in self._lines(folder / "common.txt"))
@@ -130,23 +182,29 @@ class Language:
 class Modules:
     def __init__(self, folder):
         folder = Path(folder)
-        self.names = tomllib.loads((folder / "international" / "names.toml").read_text(encoding="utf-8"))
+        names = folder / "international" / "names.toml"
+        with _file(folder, names):
+            self.names = _toml(names, "particles")
+            particles = frozenset(self.names["particles"].split())
         countries = sorted(p for p in (folder / "countries").iterdir() if p.is_dir())
         self.countries = [c.name for c in countries]
-        self.every = [PHONE, *_rules(folder / "international" / "rules.toml"),
-                      *(r for c in countries for r in _rules(c / "rules.toml", c.name))]
+        self.every = [PHONE, *_rules(folder, folder / "international" / "rules.toml"),
+                      *(r for c in countries for r in _rules(folder, c / "rules.toml", c.name))]
+        self.languages = {}
+        for language in sorted(p for p in (folder / "languages").iterdir() if p.is_dir()):
+            with _file(folder, language / "words.toml"):
+                _toml(language / "words.toml", "titles", "suffixes")
+            with _file(folder, language):
+                self.languages[language.name] = Language(language, particles)
+        self.no_language = Language(None, particles)
         # The pairs of language and country where each kind passes the bar.
         self.measured = {}
         for c in countries:
             if (c / "measured.toml").exists():
-                for language, listed in tomllib.loads((c / "measured.toml").read_text(encoding="utf-8")).items():
-                    for kind in listed["kinds"]:
-                        self.measured.setdefault(kind, []).append(f"{language}-{c.name}")
-        particles = frozenset(self.names["particles"].split())
-        self.languages = {p.name: Language(p, particles)
-                          for p in sorted((folder / "languages").iterdir()) if p.is_dir()}
-        self.no_language = Language(None, particles)
-        self.no_language.titles = frozenset()
+                with _file(folder, c / "measured.toml"):
+                    for language, listed in _toml(c / "measured.toml", *self.languages).items():
+                        for kind in _known(listed, "kinds")["kinds"]:
+                            self.measured.setdefault(_kind(kind), []).append(f"{language}-{c.name}")
 
     def rules(self, country, kinds):
         return [r for r in self.every if r.kind in kinds and r.country in (None, country)]
