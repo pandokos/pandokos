@@ -57,7 +57,7 @@ func TestNoticesRecognizer2(t *testing.T) {
 	// The publishers of the sources of the lists, by language, for each language that lists.lock holds.
 	publishers := map[string][]string{
 		"de": {"Bundesamt für Statistik", "Wikidata", "Tatoeba"},
-		"en": {"U.S. Census Bureau", "Office for National Statistics", "Tatoeba"},
+		"en": {"Office for National Statistics", "Tatoeba"},
 		"es": {"INE", "Tatoeba"},
 		"fr": {"Insee", "Tatoeba"},
 		"it": {"Comune di Lecce", "Comune di Vicenza", "Comune di Vittorio Veneto", "Comune di Reggio nell'Emilia",

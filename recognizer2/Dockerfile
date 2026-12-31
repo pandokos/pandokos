@@ -48,6 +48,13 @@ RUN mkdir /lists && tar -xzf /src/lists.tar.gz -C /lists \
 FROM scratch AS lists
 COPY --from=lists-build /lists/ /
 
+# The notices and licences, with the SOURCES.md of the lists joined in one file.
+FROM tools AS licenses
+COPY recognizer2/NOTICE /licenses/
+COPY recognizer2/licenses /licenses
+COPY --from=lists / /lists
+RUN cat /lists/*/SOURCES.md >/licenses/lists-sources.md
+
 # The texts of the measures, made again and checked: `make recognizer2-texts`. They hold invented secrets, so they are
 # written outside the repository, and this stage is never built with an export of the cache.
 FROM tools AS texts-build
@@ -77,6 +84,7 @@ COPY --from=model / /model
 COPY recognizer2/app /app/recognizer
 COPY recognizer2/modules /app/recognizer/modules
 COPY --from=lists / /app/recognizer/modules/languages/
+COPY --from=licenses /licenses /licenses
 COPY recognizer2/requirements.txt recognizer2/model.lock recognizer2/lists.lock /app/recognizer/
 ENV ORT_DISABLE_TELEMETRY=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 LABEL org.pandokos.recognizer.model.name=pii-redactor-base-q8 \
