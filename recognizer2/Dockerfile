@@ -5,7 +5,7 @@
 # Where a build cannot download, give it what `make recognizer2-model recognizer2-deps` left on the host:
 #   --build-context model=local/recognizer2/model --build-context deps=local/recognizer2/deps
 # Such a context replaces the whole stage of its name, and its files are at the root of it. The lists of names are
-# given the same way (lists.lock): --build-context lists=<folder>.
+# given the same way: --build-context lists=<folder>, the folder holding what the archive of lists.lock holds.
 
 FROM --platform=$BUILDPLATFORM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS tools
 
@@ -36,9 +36,17 @@ RUN case "$TARGETARCH" in amd64) machine=x86_64 ;; arm64) machine=aarch64 ;; *) 
 FROM scratch AS deps
 COPY --from=deps-build /deps/ /
 
-# The built lists of names and words, <language>/{first,last,common}.txt. None yet: the archive that lists.lock is to
-# name has no address. A build takes them with --build-context lists=<folder>.
+# The built lists of names and words, <language>/{first,last,common}.txt and SOURCES.md: the archive that lists.lock
+# names, taken by its sum, and every list in it checked by its own.
+FROM tools AS lists-build
+ADD --checksum=sha256:58aa527e08c67599e4fe79d00392e81101a8002345449effce24a69800eb92f4 https://github.com/pandokos/pandokos/releases/download/recognizer-lists-1/recognizer-lists-1.tar.gz /src/lists.tar.gz
+COPY recognizer2/lists.lock /b/
+RUN mkdir /lists && tar -xzf /src/lists.tar.gz -C /lists \
+    && grep -E '^[0-9a-f]{64}  [a-z]{2}/' /b/lists.lock >/b/lists.sums \
+    && cd /lists && sha256sum -c /b/lists.sums
+
 FROM scratch AS lists
+COPY --from=lists-build /lists/ /
 
 # The texts of the measures, made again and checked: `make recognizer2-texts`. They hold invented secrets, so they are
 # written outside the repository, and this stage is never built with an export of the cache.

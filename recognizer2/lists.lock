@@ -1,7 +1,10 @@
 # The built lists of names and common words of the five languages. They cannot be made again from their sources, which
-# change under the same address, so the image takes them as they were built: one archive by its sum, and every file in
-# it by its own. The archive has no address yet: until it has one, the image is built with the lists that
-# --build-context lists=<folder> gives, the folder holding <language>/first.txt, last.txt and common.txt, or with none.
+# change under the same address, so the image takes them as they were built: one archive by its sum, which also holds
+# the SOURCES.md of each language, and every list in it by its own. The archive is the asset of a release that holds
+# data and is not a version; a new set of lists is a new release. A build without the network is given the lists with
+# --build-context lists=<folder>, the folder holding <language>/first.txt, last.txt and common.txt.
+https://github.com/pandokos/pandokos/releases/download/recognizer-lists-1/recognizer-lists-1.tar.gz
+58aa527e08c67599e4fe79d00392e81101a8002345449effce24a69800eb92f4  recognizer-lists-1.tar.gz
 00d2d1c651d05efe90c522c25419fbe66dbbd93fbcd8275b7f1ddceb2436abf4  de/first.txt
 89b989834c8f14d03a35c250502d47b1950b6d7fa596d9c8992cc932d3bb2b80  en/first.txt
 7bb2c75f199b52efbf8fa81f32144f9d015c9216b580100e7006109fd5555e6e  es/first.txt
