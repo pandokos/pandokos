@@ -1,6 +1,7 @@
 package score_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/pandokos/pandokos/test/recognizer2/score"
@@ -77,5 +78,22 @@ func TestBar(t *testing.T) {
 func TestLineRefuses(t *testing.T) {
 	if _, err := score.Line([]byte(`{"id":"x","text":"ab","entities":[{"start":1,"end":3,"label":"person"}]}`)); err == nil {
 		t.Error("an entity past the end of its text was read")
+	}
+}
+
+func TestWords(t *testing.T) {
+	// A double first name, a particle with its word, an initial, two surnames and a particle with no word after it.
+	text := []rune("Ana María J. de la Peña Ruiz, Luca d' Amato van")
+	got := score.Words(text, []score.Part{
+		{Start: 0, End: 12, Part: "given"}, {Start: 13, End: 28, Part: "family"},
+		{Start: 30, End: 34, Part: "given"}, {Start: 35, End: 47, Part: "family"},
+	}, []string{"de", "la", "van"})
+	var words []string
+	for _, p := range got {
+		words = append(words, string(text[p.Start:p.End])+"/"+p.Part)
+	}
+	want := []string{"Ana/given", "María/given", "de la Peña/family", "Ruiz/family", "Luca/given", "d' Amato van/family"}
+	if !slices.Equal(words, want) {
+		t.Errorf("%q, want %q", words, want)
 	}
 }

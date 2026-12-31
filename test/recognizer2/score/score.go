@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 	"unicode"
 )
 
@@ -28,6 +30,47 @@ type Part struct {
 	Start int    `json:"start"`
 	End   int    `json:"end"`
 	Part  string `json:"part"`
+}
+
+// A word of a name, and one that is an initial.
+var (
+	word    = regexp.MustCompile(`[^\s,]+`)
+	initial = regexp.MustCompile(`^\p{L}\.?(?:-?\p{L}\.)*$`)
+)
+
+// Words divides the parts of a name of the truth as the recognizer divides a name: one part for each word, in the role
+// of the part it is in. A particle, or a word ending in an apostrophe, goes with the word that follows, and with the
+// one before when none follows. An initial is in no part.
+func Words(text []rune, parts []Part, particles []string) []Part {
+	var out []Part
+	for _, p := range parts {
+		value := string(text[p.Start:p.End])
+		first, held := len(out), -1
+		for _, at := range word.FindAllStringIndex(value, -1) {
+			start := p.Start + len([]rune(value[:at[0]]))
+			end := p.Start + len([]rune(value[:at[1]]))
+			w := strings.ReplaceAll(strings.ToLower(value[at[0]:at[1]]), "’", "'")
+			particle := slices.Contains(particles, w) || strings.HasSuffix(w, "'")
+			if !particle && initial.MatchString(w) {
+				continue
+			}
+			if held < 0 {
+				held = start
+			}
+			if !particle {
+				out, held = append(out, Part{Start: held, End: end, Part: p.Part}), -1
+			}
+		}
+		if held >= 0 {
+			end := p.Start + len([]rune(strings.TrimRight(value, " ,")))
+			if len(out) > first {
+				out[len(out)-1].End = end
+			} else {
+				out = append(out, Part{Start: held, End: end, Part: p.Part})
+			}
+		}
+	}
+	return out
 }
 
 // Row is one text of the measures.

@@ -148,10 +148,26 @@ func holding[T any](rows []score.Row, want func(int) []T) ([]score.Row, [][]T) {
 	return texts, values
 }
 
+// particles are the words that go with the next one in a name, as the international module of the recognizer holds
+// them.
+func particles(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "recognizer2", "modules", "international", "names.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	quoted := strings.Split(string(b), `"""`)
+	if len(quoted) != 3 {
+		t.Fatal("names.toml holds no list of particles")
+	}
+	return strings.Fields(quoted[1])
+}
+
 // TestT2739Parts is T-2739: on the people of the texts, the share with the parts of the truth and the share with the
-// right roles, by language. The log holds counts alone.
+// right roles, by language. The parts of the truth are taken word by word. The log holds counts alone.
 func TestT2739Parts(t *testing.T) {
 	c := start(t, startOptions{})
+	together := particles(t)
 	people, parts, roles := map[string]int{}, map[string]int{}, map[string]int{}
 	for _, pair := range pairs {
 		language, country, _ := strings.Cut(pair, "-")
@@ -160,8 +176,13 @@ func TestT2739Parts(t *testing.T) {
 			return slices.DeleteFunc(slices.Clone(every[i].Entities), func(e score.Entity) bool { return e.Label != "person" })
 		})
 		for i, r := range c.detailed(t, rows, []string{"person"}, language, country, nil) {
+			text := []rune(rows[i].Text)
 			for _, e := range rows[i].Entities {
-				if e.Label != "person" || len(e.Parts) == 0 {
+				if e.Label != "person" {
+					continue
+				}
+				truth := score.Words(text, e.Parts, together)
+				if len(truth) == 0 {
 					continue
 				}
 				got := map[[2]int]string{}
@@ -172,8 +193,8 @@ func TestT2739Parts(t *testing.T) {
 						}
 					}
 				}
-				same, right := len(got) == len(e.Parts), true
-				for _, p := range e.Parts {
+				same, right := len(got) == len(truth), true
+				for _, p := range truth {
 					role, ok := got[[2]int{p.Start, p.End}]
 					same = same && ok
 					right = right && role == p.Part
