@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from _fakes import MODULES
 from modules import Language, Modules
 from names import divide, pieces
+from resolve import Found, written as findings
 
 MODULE = Modules(MODULES)
 PARTICLES = frozenset(MODULE.names["particles"].split())
@@ -61,6 +62,12 @@ def written(got):
     return " ".join(f"{word.rstrip('.') if role == 'title' and word != 'sig.ra' else word}/{role}" for word, role, _ in got)
 
 
+def people(text, language):
+    """The persons of one finding that covers the whole text, each as its parts."""
+    out = findings(text, [], [Found(0, 1, "person", (0, len(text)))], language, PARTICLES)
+    return [" ".join(f"{text[p['start']:p['end']]}/{p['role']}" for p in found["parts"]) for found in out]
+
+
 class Names(unittest.TestCase):
     def test_tables(self):
         for code, table in TABLE.items():
@@ -98,3 +105,25 @@ class Names(unittest.TestCase):
         got = parts("Dr. Mario Rossi", MODULE.no_language)
         self.assertEqual({role for _, role, _ in got}, {"name"})
         self.assertEqual({role for _, role, _ in parts("Rossi, Mario", MODULE.no_language)}, {"name"})
+
+    def test_a_list_of_people_is_one_person_each(self):
+        for text, expected in (
+                ("Mario Rossi, Anna Conti, John Smith", ["Mario/given Rossi/family", "Anna/given Conti/family",
+                                                         "John/given Smith/family"]),
+                ("Mario Rossi, Anna Conti", ["Mario/given Rossi/family", "Anna/given Conti/family"]),
+                ("Mario, Anna, Paola", ["Mario/given", "Anna/given", "Paola/given"]),
+                ("John Smith, Jr.", ["John/given Smith/family"])):
+            with self.subTest(finding=text):
+                self.assertEqual(people(text, LANGUAGES["it"]), expected)
+
+    def test_the_comma_of_family_before_given_divides_nothing(self):
+        for text, expected in (("Rossi, Mario", "Rossi/family Mario/given"), ("Smith, John", "Smith/family John/given"),
+                               ("García López, Juan", "García/family López/family Juan/given"),
+                               ("De Luca, Maria", "De Luca/family Maria/given")):
+            with self.subTest(finding=text):
+                self.assertEqual(people(text, LANGUAGES["it"]), [expected])
+
+    def test_without_lists_a_single_comma_does_not_divide_and_two_do(self):
+        self.assertEqual(people("Mario Rossi, Anna Conti", MODULE.no_language), ["Mario/name Rossi/name Anna/name Conti/name"])
+        self.assertEqual(people("Mario Rossi, Anna Conti, Luca Neri", MODULE.no_language),
+                         ["Mario/name Rossi/name", "Anna/name Conti/name", "Luca/name Neri/name"])
