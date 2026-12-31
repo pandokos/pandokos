@@ -12,6 +12,10 @@ FLAGS = regex.DOTALL | regex.MULTILINE | regex.IGNORECASE
 SHAPE_SECONDS = 5
 
 
+class TooSlow(Exception):
+    """A shape passed its time: the request fails, and is never answered as if the shape had found nothing."""
+
+
 def phones(text, country, rule):
     return [(m.start, m.end, rule) for m in phonenumbers.PhoneNumberMatcher(text, country, leniency=phonenumbers.Leniency.VALID)]
 

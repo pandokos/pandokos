@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 import resolve
-from engine import Engine
+from engine import Engine, TooSlow
 from model import KINDS, MODEL_FILES, WORD, Model, Timeout
 from modules import NATIONAL, Modules
 
@@ -71,7 +71,10 @@ class Recognizer:
             words = [m.span() for m in WORD.finditer(text)]
             reading = self.model.read(text, words, deadline, waited) if words and (by_model or candidates) else None
             spans = reading.spans(by_model) if reading else []
-            found, spans = self.engine.find(text, rules, country, spans) if words else ([], [])
+            try:
+                found, spans = self.engine.find(text, rules, country, spans) if words else ([], [])
+            except TimeoutError:  # the caller of this one would take it for a connection that stopped
+                raise TooSlow from None
             found = resolve.settle(text, words, found, spans, kinds, country)
             verdicts = []
             if candidates:
