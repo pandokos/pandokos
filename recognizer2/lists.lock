@@ -1,0 +1,19 @@
+# The built lists of names and common words of the five languages. They cannot be made again from their sources, which
+# change under the same address, so the image takes them as they were built: one archive by its sum, and every file in
+# it by its own. The archive has no address yet: until it has one, the image is built with the lists that
+# --build-context lists=<folder> gives, the folder holding <language>/first.txt, last.txt and common.txt, or with none.
+00d2d1c651d05efe90c522c25419fbe66dbbd93fbcd8275b7f1ddceb2436abf4  de/first.txt
+89b989834c8f14d03a35c250502d47b1950b6d7fa596d9c8992cc932d3bb2b80  en/first.txt
+7bb2c75f199b52efbf8fa81f32144f9d015c9216b580100e7006109fd5555e6e  es/first.txt
+b01b663794de2b2e971f8c2b3be26a55e7930d0851325f7cbacaaf1733e6bf93  fr/first.txt
+9e1dad0777774cd7ee97bc6ec78f1f8a91b041322c8680702883ae83120b90fe  it/first.txt
+02676c8f933891e9d5a6969161ada178cc05f24c65380286317580aec87e32fe  de/last.txt
+a5d9c9b36d237dbcdd0078d9274c1f51e74657b571ad2f2afcddf6a188b6585f  en/last.txt
+41c8412863a85a979f6895a84f625120c95b978484b3d1b7c9bfb773e43380e5  es/last.txt
+a98c018edfb0a081779258a446f76a26423a1ef1ab18f5c3b624b4b0f0e4f4b0  fr/last.txt
+c861cce6b071de3829470ce783d74621524ce9dc6ed6f6c33a29bcc8cab1482a  it/last.txt
+bd9a898a93eb04a6784f6b86663adf2061d12fec66329f4e57948338ba571451  de/common.txt
+228b1945d269acf52b749bbb4a95289087d61af2a594e869687b019535078dfb  en/common.txt
+693f1d6878b3f0e0e55ac16a3f100c6b9a37510b3b3674eff6c1dbcfd0e0ccbf  es/common.txt
+193a3e5ce64fd46b911e705cb1b3014f3cd117ce30c492e74111551fa6d5b3ab  fr/common.txt
+33cdbff93803887d0b4fea2ef537c9f073d7ee71649109994cc52bb0f1dc1583  it/common.txt

@@ -1,0 +1,14 @@
+# What runs the generator of the texts of the measures (experiments/pseudonymization/kinds), installed with --no-deps. Another
+# version of Faker draws other values, and texts.lock would not hold.
+faker==40.83.0 \
+    --hash=sha256:0e801b48607cb527c5b8758fb69f07fd5e627ac022e86882fbfb97e7db4273dc \
+    --hash=sha256:f3eccb1df45a24323b374a7a4c9a3bf2ed3cac6d22b82651a6e0f312cf662c73
+    # via -r texts.in
+phonenumbers==9.0.46 \
+    --hash=sha256:8d06606ae07b942d7b0824f22ca07e42e434ab13d3fc72a2ae7f4f577c4f0dfb \
+    --hash=sha256:d136471fcdcffcb335afe2707fbb741cc6e607186ca0e067922714a4ff352b83
+    # via -r texts.in
+python-stdnum==2.2 \
+    --hash=sha256:bdf98fd117a0ca152e4047aa8ad254bae63853d4e915ddd4e0effb33ba0e9260 \
+    --hash=sha256:e95fcfa858a703d4a40130cb3eaac133c60d8808a7f3c98efeedac968c2479b9
+    # via -r texts.in
