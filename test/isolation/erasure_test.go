@@ -617,9 +617,11 @@ func seedLedger(t *testing.T, d *dbtest.Database, id tenant.ID, n int, principal
 func TestErasurePseudonymizesLedger(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
+	// From the first of the month: a month before the 31st of December is the 1st of December for AddDate.
 	now := time.Now().UTC()
+	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	for _, m := range []int{1, 2, 3} {
-		ensurePartition(t, d, now.AddDate(0, -m, 0))
+		ensurePartition(t, d, first.AddDate(0, -m, 0))
 	}
 	principals := []string{"0192f0f0-1111-7000-8000-000000000001", "0192f0f0-1111-7000-8000-000000000002", "0192f0f0-1111-7000-8000-000000000003",
 		"0192f0f0-1111-7000-8000-000000000004", "0192f0f0-1111-7000-8000-000000000005"}
