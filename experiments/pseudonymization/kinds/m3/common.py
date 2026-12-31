@@ -43,7 +43,7 @@ def rows(pair):
         return [json.loads(line) for line in f]
 
 
-# The grouping of planning/proposals/recognizer-on-presidio.md, "Passo 3. I kind": the hypothesis under test.
+# The grouping of planning/proposals/recognition-design.md, "Step 3. Kinds": the hypothesis under test.
 # An address is read with LOCATION joined to it; how is in `Corpus.spans`.
 PROPOSED = {
     "person": ("PERSON",), "address": ("STREET_ADDRESS", "POSTCODE"), "place": ("LOCATION",), "email": ("EMAIL",),

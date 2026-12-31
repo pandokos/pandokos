@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE))  # this folder first: the others have a report.py 
 for variable in ("G_OUT", "B_OUT"):  # the shared code of the trials wants a folder for its own output
     os.environ.setdefault(variable, str(OUT / "unused"))
 
-# Step 3 of planning/proposals/recognizer-on-presidio.md. LOCATION is kept apart: it counts as an address in the
+# Step 3 of planning/proposals/recognition-design.md. LOCATION is kept apart: it counts as an address in the
 # reading of names and addresses, and as a place in the reading of every kind.
 GROUPS = {
     "person": ("PERSON",), "address": ("STREET_ADDRESS", "POSTCODE"), "place": ("LOCATION",), "email": ("EMAIL",),
