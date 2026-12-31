@@ -106,22 +106,26 @@ func TestACallHoldsNoPlaceWhileItWaitsForOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = send.Close()
-	select {
-	case err := <-protecting:
-		if err != nil {
-			t.Errorf("while its texts are protected the call holds its place: %v", err)
+	// An answer can be there as soon as the call was: a call that is answered has been where it was to go, or never was.
+	reached := func(place string, at <-chan error) {
+		t.Helper()
+		var held error
+		select {
+		case held = <-at:
+		case err := <-answered:
+			answered <- err
+			select {
+			case held = <-at:
+			default:
+				t.Fatalf("the call did not reach the %s: %v", place, err)
+			}
 		}
-	case err := <-answered:
-		t.Fatalf("the call did not reach the protection: %v", err)
-	}
-	select {
-	case err := <-atProvider:
-		if err != nil {
-			t.Errorf("while the provider answers the call holds its place: %v", err)
+		if held != nil {
+			t.Errorf("while the call is at the %s it holds its place: %v", place, held)
 		}
-	case err := <-answered:
-		t.Fatalf("the call did not reach the provider: %v", err)
 	}
+	reached("protection", protecting)
+	reached("provider", atProvider)
 	if err := <-answered; err != nil {
 		t.Fatal(err)
 	}
