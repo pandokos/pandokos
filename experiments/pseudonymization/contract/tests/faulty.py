@@ -7,11 +7,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "recognizer"))
 import server  # noqa: E402
 
-FAULT, SECRET = os.environ.get("FAULT", ""), "Ermenegilda Fantozzini"  # an error whose message holds a part of a text
+FAULT, PIECE = os.environ.get("FAULT", ""), "Ermenegilda Fantozzini"  # an invented name: an error whose message holds a piece of a text
 
 
 def fail(*_, **__):
-    raise RuntimeError(SECRET)
+    raise RuntimeError(PIECE)
 
 
 class Session:
@@ -34,7 +34,7 @@ def broken(recognizer):
     elif FAULT and recognizer.engine.name == "presidio":
         rule = next(x for x in recognizer.engine.analyzer.registry.recognizers if x.name == "phone:IT")
         # "warning" is what Presidio does when a pattern takes too long: it says so and goes on without
-        warn = lambda *_, **__: logging.getLogger("presidio-analyzer").warning("%s timed out", SECRET) or []  # noqa: E731
+        warn = lambda *_, **__: logging.getLogger("presidio-analyzer").warning("%s timed out", PIECE) or []  # noqa: E731
         rule.analyze = warn if FAULT == "warning" else fail
     elif FAULT:
         recognizer.engine.find = fail
