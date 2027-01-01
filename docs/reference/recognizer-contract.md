@@ -121,8 +121,10 @@ and promises no figure.
 - `digest` identifies the recognizer and `model` names the model, in every answer.
 
 **One finding for each word.** What a rule finds that starts or ends inside a run of Latin letters and digits is not a
-value of that rule: `giulia.romano` is no web address ending in `.ro`, and the model decides on it. When two things are
-found in one place, it is decided on whole words:
+value of that rule: `giulia.romano` is no web address ending in `.ro`, and the model decides on it. A letter of another
+alphabet ends the run, since many languages write values without a space around them: a word that changes alphabet in its
+middle can be found in part. Only the kinds asked for are looked for: with `url` and without `email`, of an e-mail address
+the domain alone is found. When two things are found in one place, it is decided on whole words:
 
 1. What a rule found wins over what the model says. Words that only the model marked around it take the rule's kind.
 2. Between two rules, or two readings of the model, the longer in words wins. Between two rules of equal length, the
