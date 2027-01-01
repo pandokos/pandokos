@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
@@ -69,27 +70,27 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 	for i := 0; i < len(spots); {
 		f := spots[i]
 		j := i + 1
+		for f.Kind == KindName && f.NameRun > 0 && j < len(spots) && spots[j].Kind == KindName && spots[j].NameRun == f.NameRun {
+			j++
+		}
+		// What stands around the place and is in no other.
+		from, to := 0, len(view)
+		if i > 0 {
+			from = spots[i-1].End
+		}
+		if n := len(out); n > 0 {
+			from = max(from, out[n-1].End)
+		}
+		if j < len(spots) {
+			to = spots[j].Start
+		}
 		switch f.Kind {
 		case KindName:
-			for j < len(spots) && f.NameRun > 0 && spots[j].Kind == KindName && spots[j].NameRun == f.NameRun {
-				j++
-			}
-			out, err = c.run(view, spots[i:j], out)
+			out, err = c.run(text.View, from, to, spots[i:j], out)
 		case KindText:
 			out, err = c.typed(view, f, text.Protected, out)
 		default:
-			// What stands around the place and is in no other.
-			from, to := 0, len(view)
-			if i > 0 {
-				from = spots[i-1].End
-			}
-			if n := len(out); n > 0 {
-				from = max(from, out[n-1].End)
-			}
-			if j < len(spots) {
-				to = spots[j].Start
-			}
-			out, err = c.value(view, from, to, f, out)
+			out, err = c.value(text.View, from, to, f, out)
 		}
 		if err != nil {
 			return nil, err
@@ -119,8 +120,9 @@ func (c *protecting) token(ref Ref) string {
 	return token.Token{Words: []token.Word{c.word(ref)}}.String()
 }
 
-// run gives a run of name words its tokens: one token of a person when the run is a declared name of one person.
-func (c *protecting) run(view string, run []Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
+// run gives a run of name words its tokens: one token of a person when the run is a declared name of one person. The
+// view is free for them from "from" to "to".
+func (c *protecting) run(view jsontext.View, from, to int, run []Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
 	var refs []Ref
 	ends := make([]int, len(run)) // where the words of each finding end in refs
 	plain := true                 // every word has its own token, and one space parts it from the next
@@ -138,7 +140,7 @@ func (c *protecting) run(view string, run []Found, out []jsontext.Replacement) (
 			refs = append(refs, ref)
 		}
 		ends[i] = len(refs)
-		plain = plain && (i == 0 || view[run[i-1].End:f.Start] == " ")
+		plain = plain && (i == 0 || view.Text()[run[i-1].End:f.Start] == " ")
 	}
 	if plain && len(refs) <= token.MaxWords {
 		if number, ok := c.s.personNamed(refs); ok {
@@ -148,18 +150,24 @@ func (c *protecting) run(view string, run []Found, out []jsontext.Replacement) (
 			}
 			// A token longer than the longest that is read would not restore: its words are then written apart.
 			if written := t.String(); len(written) <= token.MaxLen {
-				return append(out, jsontext.Replacement{Start: run[0].Start, End: run[len(run)-1].End, With: written}), nil
+				return append(out, c.put(view, from, to, run[0].Start, run[len(run)-1].End, refs, written)), nil
 			}
 		}
 	}
 	at := 0
 	for i, f := range run {
+		words := refs[at:ends[i]]
 		tokens := make([]string, 0, 1)
-		for _, ref := range refs[at:ends[i]] {
+		for _, ref := range words {
 			tokens = append(tokens, c.token(ref))
 		}
 		at = ends[i]
-		out = append(out, jsontext.Replacement{Start: f.Start, End: f.End, With: strings.Join(tokens, " ")})
+		next := to
+		if i+1 < len(run) {
+			next = run[i+1].Start
+		}
+		out = append(out, c.put(view, from, next, f.Start, f.End, words, strings.Join(tokens, " ")))
+		from = out[len(out)-1].End
 	}
 	return out, nil
 }
@@ -247,7 +255,7 @@ func signature(words []Ref) string {
 }
 
 // value gives a value that is no name word its token. The view is free for it from "from" to "to".
-func (c *protecting) value(view string, from, to int, f Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
+func (c *protecting) value(view jsontext.View, from, to int, f Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
 	label := ""
 	if f.Kind == KindOther {
 		if label = f.Label; !validLabel(label) {
@@ -279,13 +287,12 @@ func (c *protecting) value(view string, from, to int, f Found, out []jsontext.Re
 		if ref, err = c.add(id, NewEntry{Shown: shownAs(mode, written)}); err != nil {
 			return nil, err
 		}
+		// It answers for its writing too, as a stored one does.
+		id.key = KeyAs(mode, id.asWritten, written)
+		c.made[id] = ref
 	}
 	c.use(ref)
-	start, end := f.Start, f.End
-	if !f.AsNumber {
-		start, end = withSigns(view, from, to, start, end, c.shownOf(ref))
-	}
-	return append(out, jsontext.Replacement{Start: start, End: end, With: c.token(ref)}), nil
+	return append(out, c.put(view, from, to, f.Start, f.End, []Ref{ref}, c.token(ref))), nil
 }
 
 // shownOf gives the writing an entry is restored as.
@@ -296,20 +303,29 @@ func (c *protecting) shownOf(ref Ref) string {
 	return c.s.entries[ref].shown
 }
 
-// withSigns widens a place by the signs at the ends of the writing its token restores, where the view has them right
-// beside it and the place does not: they would otherwise be restored twice.
-func withSigns(view string, from, to, start, end int, shown string) (int, int) {
+// put replaces a place with what is written for these entries, and takes into it the signs at the ends of the writing
+// that they restore, those nearest to it that the view has just there, as far as the leaf goes: they would otherwise be
+// restored twice. The view is free for it from "from" to "to".
+func (c *protecting) put(view jsontext.View, from, to, start, end int, refs []Ref, with string) jsontext.Replacement {
 	sign := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r) }
-	place := view[start:end]
-	if lead := shown[:len(shown)-len(strings.TrimLeftFunc(shown, sign))]; !strings.HasPrefix(place, lead) &&
-		strings.HasSuffix(view[from:start], lead) {
-		start -= len(lead)
+	place := view.Text()[start:end]
+	before, after := view.Clip(from, end), view.Clip(start, to)
+	bare := end - len(strings.TrimLeftFunc(place, sign))
+	head, first := view.Text()[before[len(before)-1][0]:bare], c.shownOf(refs[0])
+	lead := first[:len(first)-len(strings.TrimLeftFunc(first, sign))]
+	for lead != "" && !strings.HasSuffix(head, lead) {
+		_, size := utf8.DecodeRuneInString(lead)
+		lead = lead[size:]
 	}
-	if trail := shown[len(strings.TrimRightFunc(shown, sign)):]; !strings.HasSuffix(place, trail) &&
-		strings.HasPrefix(view[end:to], trail) {
-		end += len(trail)
+	start = min(start, bare-len(lead))
+	bare = end - len(place) + len(strings.TrimRightFunc(place, sign))
+	tail, last := view.Text()[bare:after[0][1]], c.shownOf(refs[len(refs)-1])
+	trail := last[len(strings.TrimRightFunc(last, sign)):]
+	for trail != "" && !strings.HasPrefix(tail, trail) {
+		_, size := utf8.DecodeLastRuneInString(trail)
+		trail = trail[:len(trail)-size]
 	}
-	return start, end
+	return jsontext.Replacement{Start: start, End: max(end, bare+len(trail)), With: with}
 }
 
 // stands gives the entry for a place, by its writing and then by its canonical form. An entry is taken when the key
