@@ -254,7 +254,8 @@ func TestViewsThatAreSearched(t *testing.T) {
 			}
 		}
 	}
-	if len(d.asked()) != 1 {
+	// The text, and then the known word of the first view: nothing for the words of the names found.
+	if len(d.asked()) != 2 {
 		t.Errorf("%d questions", len(d.asked()))
 	}
 }

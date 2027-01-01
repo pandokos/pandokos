@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -87,13 +88,14 @@ type asking struct {
 	options []recognizer.AskOption
 }
 
-// Recognize asks the recognizer about the texts: what they hold of the kinds, and whether the name words that the
-// scope knows are names where they stand. The texts of one language and country are one question. A backslash
-// before a letter may be an escape or what it looks like, so a name that starts with that letter is looked for in
-// both readings (corp\nicola): the texts that are no document and have an escape \b, \f, \n, \r or \t directly
-// before a letter are asked for a second time, as they are written; and the decoded texts that still have such an
-// escape, a string of a document among them, once more decoded. The words of names that the answers bring and that
-// stand elsewhere, outside every finding, are then asked about, once.
+// Recognize asks the recognizer about the texts: what they hold of the kinds, and then whether the name words that the
+// scope knows, and those that the first answers bring, are names where they stand outside every finding. The first
+// question carries no candidate, so its answer depends on the text alone and stays good whatever the scope learns.
+// The texts of one language and country are one question. A backslash before a letter may be an escape or what it
+// looks like, so a name that starts with that letter is looked for in both readings (corp\nicola): the texts that are
+// no document and have an escape \b, \f, \n, \r or \t directly before a letter are asked for a second time, as they
+// are written; and the decoded texts that still have such an escape, a string of a document among them, once more
+// decoded.
 //
 // A recognizer that does not answer is an *Error: nothing may be protected without it. With none configured a
 // Request with kinds is an *Error too, and no verdict is asked: every known word is then replaced. ModeKnown asks
@@ -116,19 +118,11 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 	out := Spans{of: make([]viewSpans, len(views))}
 	// Each of the three has its own requests: together they could pass what one request may hold.
 	var read, written, again []reading
-	wanted := newSearch(r.Known)
 	for i, v := range views {
 		searched := i >= len(views)-r.Searched
 		read = append(read, reading{view: i, text: v.Text(), into: &out.of[i].read, searched: searched})
-		if !searched {
-			read[i].candidates = candidates(wanted.in(newFinding(v)))
-		}
 		if v.Plain() && len(jsontext.LetterEscapes(v.Source())) > 0 {
-			w := reading{view: i, text: v.Source(), into: &out.of[i].written, searched: searched}
-			if !searched {
-				w.candidates = candidates(wanted.matches(v.Source()))
-			}
-			written = append(written, w)
+			written = append(written, reading{view: i, text: v.Source(), into: &out.of[i].written, searched: searched})
 		}
 		if len(jsontext.LetterEscapes(v.Text())) > 0 {
 			again = append(again, reading{view: i, text: jsontext.Reading(v.Text()).Text(), into: &out.of[i].again,
@@ -144,23 +138,18 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 			return Spans{}, err
 		}
 	}
-	if len(a.learnt) == 0 {
-		return out, nil
-	}
-	known := scope.Known{Mode: r.Known.Mode}
-	for key := range a.learnt {
-		known.Names = append(known.Names, key)
-	}
-	slices.Sort(known.Names)
-	learnt := newSearch(known)
-	// A view that is searched is not asked again.
+	words := r.Known
+	words.Names = slices.AppendSeq(slices.Clone(r.Known.Names), maps.Keys(a.learnt))
+	slices.Sort(words.Names)
+	wanted := newSearch(words)
+	// A view that is only searched has no candidate.
 	read = slices.DeleteFunc(read, func(x reading) bool { return x.searched })
 	written = slices.DeleteFunc(written, func(x reading) bool { return x.searched })
 	for n := range read {
-		read[n].candidates = outside(candidates(learnt.in(newFinding(views[read[n].view]))), read[n])
+		read[n].candidates = outside(candidates(wanted.in(newFinding(views[read[n].view]))), read[n].into.findings)
 	}
 	for n := range written {
-		written[n].candidates = outside(candidates(learnt.matches(written[n].text)), written[n])
+		written[n].candidates = outside(candidates(wanted.matches(written[n].text)), written[n].into.findings)
 	}
 	// The second question asks for verdicts alone, and there is no third: a verdict makes no word.
 	for _, list := range [][]reading{read, written} {
@@ -184,12 +173,10 @@ func candidates(matches []piece) (out []recognizer.Candidate) {
 	return out
 }
 
-// outside drops the candidates that a finding of the reading touches, and those that were asked already.
-func outside(list []recognizer.Candidate, r reading) []recognizer.Candidate {
-	touches := func(c recognizer.Candidate, start, end int) bool { return c.Start < end && start < c.End }
+// outside drops the candidates that a finding touches.
+func outside(list []recognizer.Candidate, findings []recognizer.Finding) []recognizer.Candidate {
 	return slices.DeleteFunc(list, func(c recognizer.Candidate) bool {
-		return slices.ContainsFunc(r.into.findings, func(f recognizer.Finding) bool { return touches(c, f.Start, f.End) }) ||
-			slices.ContainsFunc(r.candidates, func(x recognizer.Candidate) bool { return touches(c, x.Start, x.End) })
+		return slices.ContainsFunc(findings, func(f recognizer.Finding) bool { return c.Start < f.End && f.Start < c.End })
 	})
 }
 
