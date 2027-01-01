@@ -224,10 +224,12 @@ func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Repl
 	written := f.Written
 	mode := c.s.Options.Restore
 	id := identity{kind: f.Kind, label: label, asNumber: f.AsNumber, part: f.Part, key: keyOf(f.Kind, mode, written)}
-	if mode == canon.Normalized && f.Canonical != "" && len(f.Canonical) <= maxValue {
-		id.key = keyOf(f.Kind, mode, f.Canonical)
-	}
+	// A value known as written keeps its entry; one that is not is looked for, and made, under its canonical form.
 	ref, ok := c.find(id)
+	if !ok && mode == canon.Normalized && f.Canonical != "" && len(f.Canonical) <= maxValue {
+		id.key = keyOf(f.Kind, mode, f.Canonical)
+		ref, ok = c.find(id)
+	}
 	if !ok {
 		var err error
 		if ref, err = c.add(id, NewEntry{Shown: canon.Shown(f.Kind, mode, written)}); err != nil {
