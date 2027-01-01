@@ -515,6 +515,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | A text to be protected and the recognizer's answer for it, joined with what the scope and the policy find | `detect.Recognize`, `detect.Scan`, `detect.Find` | `detect.FuzzFind` |
 | An answer of a model with tokens in it, whole or in the pieces of a stream | `psgateway.Feed`, `psgateway.Whole` | `psgateway.FuzzRestoreInPieces` |
 | A long text cut into parts for the recognizer, and the findings it answers for them | `psgateway.cut`, `psgateway.join` | `psgateway.FuzzCutAndJoin` |
+| A value declared by an application, a term of a tenant or a value of a text, to be compared | `canon.Written`, `canon.Form` | `canon.FuzzForm` |
 | A text with tokens in it, or that imitates them, written by a caller or a model | `token.Scan`, `token.ScanBare` | `token.FuzzScan` |
 | A text that holds JSON escapes or documents, written by a caller or a model | `jsontext.Decode` | `jsontext.FuzzDocument` |
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |
