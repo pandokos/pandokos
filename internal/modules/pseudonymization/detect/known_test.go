@@ -191,7 +191,7 @@ func TestHostileTexts(t *testing.T) {
 		// The least of three runs of each, taken in turn, and of more while it is over the bound.
 		short, long := took(30_000), took(120_000)
 		once, fourfold := short(), long()
-		tooLong := func() bool { return fourfold > 10*time.Second || fourfold > 8*once+20*time.Millisecond }
+		tooLong := func() bool { return fourfold > 10*time.Second || fourfold > 6*once+20*time.Millisecond }
 		for run := 2; run <= 3 || run <= 12 && tooLong(); run++ {
 			once, fourfold = min(once, short()), min(fourfold, long())
 		}
