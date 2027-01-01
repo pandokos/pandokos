@@ -126,8 +126,9 @@ func TestCandidatesAreCutWithTheirText(t *testing.T) {
 	}
 }
 
-// T-2751: a finding at a cut comes from the part that holds it whole; two that overlap become one, with the kind,
-// the canonical form and the parts of the longer.
+// T-2751: a finding at a cut comes from the part that holds it whole; two that overlap become one, with the kind
+// of the longer, and of a person and another kind with the other kind, so that all of both is replaced. A canonical
+// form stays only when the finding covers what the form was read from, and no more.
 func TestJoinFindings(t *testing.T) {
 	// "bbbb" ends the first part: the second holds it with something around it, and its finding alone is kept.
 	got := join(twoParts, []textPart{{0, 9}, {2, 14}}, nil, []recognizer.Result{
@@ -140,14 +141,42 @@ func TestJoinFindings(t *testing.T) {
 	part := func(start, end int) recognizer.Part {
 		return recognizer.Part{Start: start, End: end, Role: recognizer.Family, Canonical: "B"}
 	}
-	got = join(twoParts, theTwo, nil, []recognizer.Result{
-		{Findings: []recognizer.Finding{{Start: 2, End: 8, Kind: "place", Canonical: "SHORT"}}},
-		{Findings: []recognizer.Finding{{Start: 1, End: 9, Kind: "person", Parts: []recognizer.Part{part(1, 4), part(5, 9)}}}},
-	})
-	want := recognizer.Result{Findings: []recognizer.Finding{{Start: 2, End: 14, Kind: "person",
-		Parts: []recognizer.Part{part(6, 9), part(10, 14)}}}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("two that overlap: %+v", got)
+	// Each finding is given as offsets of its part; the second part starts at byte 5.
+	finding := func(start, end int, kind, canonical string, parts ...recognizer.Part) recognizer.Finding {
+		return recognizer.Finding{Start: start, End: end, Kind: kind, Canonical: canonical, Parts: parts}
+	}
+	for what, x := range map[string]struct{ first, second, want recognizer.Finding }{
+		"a person, the longer, and another kind": {
+			finding(2, 8, "place", "SHORT"), finding(1, 9, "person", "", part(1, 4), part(5, 9)),
+			finding(2, 14, "place", ""),
+		},
+		"a person, the shorter, and another kind": {
+			finding(0, 9, "address", "LONG"), finding(1, 7, "person", "", part(1, 4)),
+			finding(0, 12, "address", ""),
+		},
+		"a person that starts first, the shorter": {
+			finding(4, 8, "person", "", part(4, 8)), finding(1, 9, "address", ""),
+			finding(4, 14, "address", ""),
+		},
+		"another kind that covers the person": {
+			finding(1, 9, "person", "", part(5, 9)), finding(0, 9, "place", "SHORT"),
+			finding(1, 14, "place", ""),
+		},
+		"the form of all that is covered": {
+			finding(2, 10, "phone", "WHOLE"), finding(0, 4, "place", ""),
+			finding(2, 10, "phone", "WHOLE"),
+		},
+		"the form of a part of what is covered": {
+			finding(2, 8, "phone", "SHORT"), finding(1, 9, "phone", "LONG"),
+			finding(2, 14, "phone", ""),
+		},
+	} {
+		got := join(twoParts, theTwo, nil, []recognizer.Result{
+			{Findings: []recognizer.Finding{x.first}}, {Findings: []recognizer.Finding{x.second}},
+		})
+		if want := (recognizer.Result{Findings: []recognizer.Finding{x.want}}); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v", what, got)
+		}
 	}
 	// What one part alone gives is copied.
 	one := recognizer.Result{Findings: []recognizer.Finding{{Start: 0, End: 4, Kind: "person", Parts: []recognizer.Part{part(0, 4)}}},
@@ -176,5 +205,24 @@ func TestJoinVerdicts(t *testing.T) {
 		if want := []recognizer.Verdict{not, x.shared, name, not}; !slices.Equal(got.Verdicts, want) {
 			t.Errorf("%v and %v: %v", x.first, x.second, got.Verdicts)
 		}
+	}
+}
+
+// Two persons that overlap at a cut become one with the words of both, so that no name that either found stays in
+// the text. A word that one of them calls a title and the other a name is a name.
+func TestJoinPersons(t *testing.T) {
+	part := func(start, end int, role recognizer.Role) recognizer.Part {
+		return recognizer.Part{Start: start, End: end, Role: role}
+	}
+	person := func(start, end int, parts ...recognizer.Part) recognizer.Result {
+		return recognizer.Result{Findings: []recognizer.Finding{{Start: start, End: end, Kind: "person", Parts: parts}}}
+	}
+	got := join(twoParts, theTwo, nil, []recognizer.Result{
+		person(0, 9, part(0, 4, recognizer.Given), part(5, 9, recognizer.Title)),
+		person(0, 9, part(0, 4, recognizer.Family), part(5, 9, recognizer.Family)),
+	})
+	want := person(0, 14, part(0, 4, recognizer.Given), part(5, 9, recognizer.Family), part(10, 14, recognizer.Family))
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v", got)
 	}
 }
