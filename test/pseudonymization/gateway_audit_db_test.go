@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,7 @@ func TestGatewayAuditRows(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
 	a := g.bound(t, emails())
+	g.ai.emails(slices.Concat(addresses(1, 3), addresses(100, 201), addresses(400, 201))...)
 
 	t.Run("no token restored writes no row", func(t *testing.T) {
 		before := len(g.auditRows(t))
@@ -168,6 +170,7 @@ func TestGatewayAuditRowNotWritten(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
 	a := g.bound(t, emails())
+	g.ai.emails(addresses(1, 3)...)
 	first := g.call(t, a, chatPath, bodyFor(chatPath, "scrivi a "+address(1), false), scopeHeader, "s")
 	g.served(t, "while the row can be written", first, address(1))
 	g.revoke(t, "EXECUTE", "FUNCTION pandokos.pseudonymization_record_gateway_restoration")
@@ -199,6 +202,7 @@ func TestGatewayAuditRowNotWritten(t *testing.T) {
 func TestGatewayUsageRecord(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
+	g.ai.emails(address(1), address(2))
 	check := func(t *testing.T, a account, state string, protected, restored, left int) {
 		t.Helper()
 		u := g.records(t, a, 1)[0]
@@ -264,7 +268,7 @@ func TestGatewayUsageRecord(t *testing.T) {
 func TestGatewayRoleIsolation(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t).detecting(t)
-	other := worldOn(t, w.d, w.server)
+	other := worldOn(t, w.d, w.server).detecting(t)
 	w.rec.people("Zelmira", "Ortensio")
 	w.protected(t, "mine", "scrive Zelmira a <EMAIL_90>")
 	other.protected(t, "mine", "scrive Ortensio")

@@ -138,6 +138,13 @@ func (f *fakeRecognizer) addresses(all ...string) {
 	}
 }
 
+// emails tells it the e-mail addresses, which no rule of it verified.
+func (f *fakeRecognizer) emails(all ...string) {
+	for _, a := range all {
+		f.Value("email", a)
+	}
+}
+
 func (f *fakeRecognizer) once(fn func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
