@@ -3,7 +3,8 @@
 Material for the experiments of the [pseudonymization design](../../planning/proposals/pseudonymization-high-level-design.md),
 section 9. It is not part of the product: nothing here is built, shipped or run by the tests. The product no longer
 finds personal data itself: the Go copy of the rules of `rules.py`, its lists of names and its checked patterns are
-gone, with the programs here that asked them, so what compared with them cannot be run again.
+gone, with the programs here that asked them, so what compared with them cannot be run again. The scripts that read
+the lists of names find them in the tag `v0.7.0`: `git restore -s v0.7.0 internal/modules/pseudonymization/names/data`.
 
 **Everything is invented.** Names, addresses and sentences were written for this purpose and combined by a
 generator; no real conversation is included or paraphrased. Where a random value could belong to somebody,
