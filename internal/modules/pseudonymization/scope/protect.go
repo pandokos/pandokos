@@ -276,7 +276,7 @@ func (c *protecting) value(view jsontext.View, from, to int, f Found, out []json
 	if f.Kind == KindAddress {
 		canonical, given = "", false
 	}
-	signed := f.AsNumber && SignedNumber(written)
+	signed := f.AsNumber && signedNumber(written)
 	// A new value is kept under its canonical form, when there is one.
 	key, given := keyOf(mode, given && !signed, canonical, written)
 	id := identity{kind: f.Kind, label: label, asNumber: f.AsNumber, part: f.Part, asWritten: !given, key: key}

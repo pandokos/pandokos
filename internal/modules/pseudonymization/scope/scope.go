@@ -377,9 +377,9 @@ func keyOf(m canon.Mode, declared bool, canonical, written string) (key string, 
 	return KeyAs(m, !given, said), given
 }
 
-// SignedNumber reports whether a JSON number holds a sign that its form would drop, as 12.5 and -125 do: such a
+// signedNumber reports whether a JSON number holds a sign that its form would drop, as 12.5 and -125 do: such a
 // number is kept as written, since its form is that of another number.
-func SignedNumber(digits string) bool { return canon.Form(digits) != canon.Written(digits) }
+func signedNumber(digits string) bool { return canon.Form(digits) != canon.Written(digits) }
 
 // signInside reports whether s holds a character that is no letter and no number between two that are. A mark is part
 // of its letter.
