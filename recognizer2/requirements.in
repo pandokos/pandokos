@@ -1,6 +1,0 @@
-numpy==2.5.5
-onnxruntime==1.32.0
-tokenizers==0.23.3
-python-stdnum==2.2
-phonenumbers==9.0.46
-regex==2026.12.31

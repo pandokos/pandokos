@@ -1,6 +1,7 @@
 package psadmin
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -12,7 +13,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
@@ -87,20 +87,15 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 		if err != nil {
 			return nil, err
 		}
-		mode := detect.Mode(in.Body.Detect)
-		if p := applied.Policy; p != nil {
-			// A policy says what is looked for: a caller cannot ask for less.
-			if mode == detect.ModeKnown {
-				return nil, invalid("detect", "cannot be known: a policy applies to this account")
-			}
-			if !rules.Names {
-				mode = detect.ModeKnown
-			}
+		pair, err := s.placed(ctx, applied, rules, in.Body.Language, in.Body.Country)
+		if err != nil {
+			return nil, err
 		}
 		var spans detect.Spans
 		var scanned detect.Scanned
 		asked := false
 		var out protection
+		pipeline := s.pipeline(t)
 		name := in.Body.Scope
 		err = again(func() error {
 			state, meta, err := s.o.Store.Read(ctx, t, name)
@@ -112,13 +107,15 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 			}
 			// The recognizer is asked once, whatever is computed again.
 			if !asked {
-				pipeline := s.pipeline()
 				// What the texts and the rules give alone is found once too, and under no lock of the scope. A call
 				// that would be too much to scan is refused before the recognizer is asked.
 				if scanned, err = pipeline.Scan(views, rules); err != nil {
 					return err
 				}
-				spans, err = pipeline.Recognize(ctx, mode, views,
+				_, catalogue := s.installation()
+				spans, err = pipeline.Recognize(ctx, "all", views, detect.Request{Kinds: rules.Kinds,
+					Of: slices.Repeat([]detect.Pair{pair}, len(views)), Known: state.Known(), State: state,
+					Languages: catalogue.Languages, Scanned: scanned},
 					recognizer.WithRequestID(admin.RequestID(ctx)))
 				if err != nil {
 					return err
@@ -129,7 +126,7 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 				if err := meta.Retired(); err != nil {
 					return scope.Plan{}, err
 				}
-				out, err = s.protect(state, rules.Labels, texts, spans, scanned)
+				out, err = s.protect(pipeline, state, token.Language(pair.Language), texts, spans, scanned)
 				return out.plan, err
 			}
 			p, err := compute(state, meta)
@@ -166,7 +163,7 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 		for _, c := range answer.Counts {
 			s.o.Metrics().PseudonymizationValues(string(c.Kind), c.Known, c.Created)
 		}
-		s.o.Metrics().PseudonymizationFindings(out.found.Stages, out.found.Allowed, out.found.OrdinaryLeft)
+		s.o.Metrics().PseudonymizationFindings(out.found.Stages, out.found.Allowed)
 		return answer, nil
 	})
 }
@@ -194,11 +191,45 @@ func (s *Server) rulesOfTheCaller(ctx context.Context, t tenant.ID) (psstore.App
 	return applied, rules, nil
 }
 
+// placed gives the language and the country of the texts, those of the request, else those of the tenant, when the
+// recognizer lists what the request gives and the policy can be applied with them.
+func (s *Server) placed(ctx context.Context, applied psstore.Applied, rules *policy.Compiled, language,
+	country string) (detect.Pair, error) {
+	for _, m := range [][2]string{{"language", language}, {"country", country}} {
+		if m[1] == "" {
+			continue
+		}
+		if err := s.listed(m[0], m[1]); err != nil {
+			return detect.Pair{}, err
+		}
+	}
+	pair := detect.Pair{Language: cmp.Or(language, applied.Language), Country: cmp.Or(country, applied.Country)}
+	inst, _ := s.installation()
+	switch reason := policy.Usable(rules, inst, pair.Country); reason {
+	case "":
+		// What the request gives is listed: what is not is the tenant's.
+		for _, m := range [][2]string{{"language", pair.Language}, {"country", pair.Country}} {
+			if inst.Held && m[1] != "" && s.listed(m[0], m[1]) != nil {
+				s.o.Logger.ErrorContext(ctx, "pseudonymization policy unusable", "request_id", admin.RequestID(ctx), "cause", m[0])
+				return pair, unusable()
+			}
+		}
+		return pair, nil
+	case "recognizer_not_configured":
+		return pair, refusal(http.StatusConflict, adminapi.ProblemCodeRecognizerNotConfigured)
+	case "recognizer_unavailable":
+		return pair, refusal(http.StatusServiceUnavailable, adminapi.ProblemCodeRecognizerUnavailable)
+	default:
+		s.o.Logger.ErrorContext(ctx, "pseudonymization policy unusable", "request_id", admin.RequestID(ctx), "cause", reason)
+		return pair, unusable()
+	}
+}
+
 // protect computes one call on one state of its scope, whose tokens are written in the language of the labels.
-func (s *Server) protect(state *scope.State, labels token.Language, texts []scope.Text, spans detect.Spans,
+func (s *Server) protect(pipeline finder, state *scope.State, labels token.Language, texts []scope.Text, spans detect.Spans,
 	scanned detect.Scanned) (protection, error) {
-	state.Lists, state.Options.Labels = s.lists(), labels
-	p, err := detect.Protect(s.pipeline(), state, texts, spans, scanned, state.Known())
+	state.Options.Labels = labels
+	p, err := detect.Protect(pipeline, state, texts, spans, scanned, state.Known())
 	if err != nil {
 		return protection{}, err
 	}
@@ -211,12 +242,13 @@ func (s *Server) protect(state *scope.State, labels token.Language, texts []scop
 }
 
 // kinds is the order of the counts of an answer.
-var kinds = []canon.Kind{canon.Name, canon.Address, canon.Email, canon.Phone, canon.TaxCode, canon.IBAN, canon.Card,
-	canon.VAT, canon.Text, canon.Other}
+var kinds = []scope.Kind{scope.KindName, scope.KindAddress, scope.KindPlace, scope.KindEmail, scope.KindPhone, scope.KindCard, scope.KindBankAccount,
+	scope.KindTaxCode, scope.KindVAT, scope.KindIdentityDocument, scope.KindIDCode, scope.KindDate, scope.KindOrganization, scope.KindAccount,
+	scope.KindSecret, scope.KindNetworkAddress, scope.KindURL, scope.KindCoordinates, scope.KindVehicle, scope.KindText, scope.KindOther}
 
 // counts says for each kind how many distinct values the answer holds that the scope knew, and how many it made.
 func counts(p scope.Plan) []adminapi.ValueCount {
-	known, created := map[canon.Kind]map[scope.Ref]bool{}, map[canon.Kind]int{}
+	known, created := map[scope.Kind]map[scope.Ref]bool{}, map[scope.Kind]int{}
 	for _, ref := range p.Used {
 		if known[ref.Kind] == nil {
 			known[ref.Kind] = map[scope.Ref]bool{}
@@ -244,7 +276,6 @@ func protectAnswer(name string, p protection) *adminapi.ProtectResponse {
 		out.Texts = append(out.Texts, adminapi.ProtectedText{Text: t})
 	}
 	for _, w := range p.report.SimilarWords {
-		// The token written for the new word is that of the word it is taken for: its own is never shown.
 		out.SimilarWords = append(out.SimilarWords, adminapi.SimilarWord{Given: w.Given, TakenFor: w.TakenFor})
 	}
 	return out

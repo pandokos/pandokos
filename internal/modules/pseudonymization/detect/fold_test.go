@@ -13,53 +13,46 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 )
 
-// foldReference is fold as it was before the short way for ASCII.
+// foldReference is fold without the short way for ASCII: every character is read through the tables of Unicode.
 func foldReference(how folding, text string) folded {
 	if how == asWritten {
 		return folded{s: text}
 	}
-	out := make([]byte, 0, len(text))
-	from, to := make([]int32, 0, len(text)), make([]int32, 0, len(text))
+	out := folder{text: make([]byte, 0, len(text)), from: make([]int32, 0, len(text)), to: make([]int32, 0, len(text))}
 	for i := 0; i < len(text); {
-		n := 1
-		if text[i] >= utf8.RuneSelf || i+1 < len(text) && text[i+1] >= utf8.RuneSelf {
-			if n = norm.NFC.NextBoundaryInString(text[i:], true); n <= 0 {
-				n = len(text) - i
-			}
+		if how == joined && canon.EscapeAt(text, i) {
+			out.skip(i, i+canon.EscapeLen)
+			out.parted, out.kept = true, false
+			i += canon.EscapeLen
+			continue
 		}
-		part := text[i : i+n]
-		switch how {
-		case composed:
-			part = canon.NFC(part)
-		case nameWord:
-			part = canon.Plain(part)
-		case lowered, addressText:
-			part = canon.Lower(part)
+		n := norm.NFC.NextBoundaryInString(text[i:], true)
+		if n <= 0 {
+			n = len(text) - i
+		}
+		part := foldCharacter(how, text[i:i+n])
+		if part == "" {
+			out.extend(i, i+n)
 		}
 		for _, r := range part {
 			switch {
-			case how == nameWord && r == '\u2019':
+			case how == composed:
+			case how == joined:
+				out.join(r, i, i+n)
+				continue
+			case r == '\u2019' || r == '\u02bc':
 				r = '\''
-			case how == nameWord && unicode.IsSpace(r):
-				if last := len(out) - 1; last >= 0 && (out[last] == ' ' || out[last] == '\'') {
-					continue
-				}
-				r = ' '
-			case how == addressText && (unicode.IsSpace(r) || r == '+' || r == ',' || r == '.' || r == ';'):
-				if last := len(out) - 1; last >= 0 && out[last] == ' ' {
+			case unicode.IsSpace(r):
+				if last := len(out.text) - 1; last >= 0 && out.text[last] == ' ' {
 					continue
 				}
 				r = ' '
 			}
-			size := len(out)
-			out = utf8.AppendRune(out, r)
-			for range len(out) - size {
-				from, to = append(from, int32(i)), append(to, int32(i+n)) //nolint:gosec // a text is far under 2 GiB
-			}
+			out.write(r, i, i+n)
 		}
 		i += n
 	}
-	return folded{s: string(out), from: from, to: to}
+	return folded{s: string(out.text), from: out.from, to: out.to}
 }
 
 // sameFold reports the first folding in which text is not written, with its positions, as before.

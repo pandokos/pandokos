@@ -4,17 +4,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
-// Policy is what a tenant protects. Kinds are in the order of AllKinds.
+// Policy is what a tenant protects. Kinds are sorted.
 type Policy struct {
 	Name, Description string
 	Default           bool
-	Kinds             []canon.Kind
-	OrdinaryWords     string // "second_sign", "always"
-	Labels            token.Language
+	Kinds             []scope.Kind
 	Unreadable        string   // "refuse", "allow"
 	ExemptModels      []string // each "provider/name", as the catalogue names a model
 	Analyse           string   // "all", "marked": the whole of each text, or its marked parts
@@ -44,33 +42,37 @@ type Terms struct {
 	Values []string `json:"values"`
 }
 
-// AllKinds are the kinds a policy can list, in their order.
-var AllKinds = []canon.Kind{canon.Email, canon.Phone, canon.TaxCode, canon.IBAN, canon.Card, canon.VAT, canon.Name, canon.Address}
+// kinds are those a policy can list, sorted: the names of the recognizer's contract. They are the kinds of a stored
+// value, without the name words, which a policy lists as the person they make, and without those no finding creates.
+var kinds = func() []scope.Kind {
+	out := []scope.Kind{"person"}
+	for _, k := range token.Kinds() {
+		switch scope.Kind(k) {
+		case scope.KindName, scope.KindText, scope.KindOther:
+		default:
+			out = append(out, scope.Kind(k))
+		}
+	}
+	slices.Sort(out)
+	return out
+}()
+
+// Known reports whether a policy can list the kind: it has a label to be written with.
+func Known(k scope.Kind) bool { return slices.Contains(kinds, k) }
 
 // The values of the settings; the first of each is the default.
 const (
-	secondSign, always = "second_sign", "always"
-	refuse, allow      = "refuse", "allow"
-	all, marked        = "all", "marked"
+	refuse, allow = "refuse", "allow"
+	all, marked   = "all", "marked"
 )
 
-// Normalize gives the policy as it is stored: defaults filled, kinds sorted and without repeats, values trimmed,
-// lists of one label joined, repeats dropped. Kinds left out, a nil slice, are all of them; an empty slice is none.
-// An expression is kept as it is written, and so is a pattern that is there twice, which Validate refuses. The
-// policy given is not changed. Validate checks a normalized policy.
+// Normalize gives the policy as it is stored: defaults filled, kinds sorted, values trimmed, lists of one label
+// joined, repeats dropped. Kinds left out stay a nil slice and an empty list stays empty. A kind that is there twice,
+// and a pattern, are kept as they are, which Validate refuses; so is an expression. The policy given is not changed.
+// Validate checks a normalized policy.
 func Normalize(p Policy) Policy {
-	if p.Kinds == nil {
-		p.Kinds = slices.Clone(AllKinds)
-	} else {
-		p.Kinds = distinct(p.Kinds)
-		slices.SortStableFunc(p.Kinds, func(a, b canon.Kind) int { return place(a) - place(b) })
-	}
-	if p.OrdinaryWords == "" {
-		p.OrdinaryWords = secondSign
-	}
-	if p.Labels == "" {
-		p.Labels = token.English
-	}
+	p.Kinds = slices.Clone(p.Kinds)
+	slices.Sort(p.Kinds)
 	if p.Unreadable == "" {
 		p.Unreadable = refuse
 	}
@@ -82,14 +84,6 @@ func Normalize(p Policy) Policy {
 	p.Content.Terms = joined(p.Content.Terms)
 	p.Content.Allow = distinct(trimmed(p.Content.Allow))
 	return p
-}
-
-// place is where a kind stands in AllKinds; what is no kind of a policy stands after them all.
-func place(k canon.Kind) int {
-	if i := slices.Index(AllKinds, k); i >= 0 {
-		return i
-	}
-	return len(AllKinds)
 }
 
 // distinct is the values of list in their order, each once, in a new slice.
@@ -132,9 +126,6 @@ func joined(lists []Terms) []Terms {
 	return out
 }
 
-// NeedsRecognizer reports whether the policy lists names. Validate refuses addresses without names.
-func (p *Policy) NeedsRecognizer() bool { return slices.Contains(p.Kinds, canon.Name) }
-
 // Exempts reports whether calls to the model of that provider are not protected. Both are those to which a call
 // was resolved, never the words of a caller.
 func (p *Policy) Exempts(provider, model string) bool {
@@ -142,16 +133,15 @@ func (p *Policy) Exempts(provider, model string) bool {
 	return !strings.Contains(provider, "/") && slices.Contains(p.ExemptModels, provider+"/"+model)
 }
 
-// SetWritten gives a policy its kinds and the language of its labels as a request or a document writes them. Kinds
-// left out, a nil slice, stay nil: all of them; an empty one stays empty: none.
-func (p *Policy) SetWritten(kinds []string, labels string) {
-	p.Labels = token.Language(labels)
+// SetWritten gives a policy its kinds as a request or a document writes them. Kinds left out, a nil slice, stay nil,
+// which Validate refuses; an empty one stays empty: none.
+func (p *Policy) SetWritten(written []string) {
 	p.Kinds = nil
-	if kinds == nil {
+	if written == nil {
 		return
 	}
-	p.Kinds = make([]canon.Kind, len(kinds))
-	for i, k := range kinds {
-		p.Kinds[i] = canon.Kind(k)
+	p.Kinds = make([]scope.Kind, len(written))
+	for i, k := range written {
+		p.Kinds[i] = scope.Kind(k)
 	}
 }

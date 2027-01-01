@@ -109,12 +109,14 @@ func failingRecognizer(t *testing.T, real *personal.Recognizer) (*httptest.Serve
 		if err != nil {
 			return
 		}
+		req.Header = r.Header.Clone()
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return
 		}
 		defer resp.Body.Close()
 		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(resp.StatusCode)
 		_, _ = io.Copy(w, resp.Body)
 	}))
 	t.Cleanup(srv.Close)
@@ -306,7 +308,7 @@ func TestPersonalFailures(t *testing.T) {
 	w.Tenants.ReenterCredential(a)
 	client := &http.Client{Timeout: 30 * time.Second}
 	req, _ := http.NewRequest(http.MethodPut, "http://"+adm.Admin+"/v1/tenants/"+a.ID+"/pseudonymization/policies/main",
-		strings.NewReader(`{"default":true}`))
+		strings.NewReader(`{"default":true,"kinds":["person","email"]}`))
 	req.Header.Set("Authorization", "Bearer "+fixture.ReadTrim(a.Admin))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(req)
@@ -328,6 +330,7 @@ func TestPersonalFailures(t *testing.T) {
 		v := []personal.Value{set.Value(personal.Unknown), set.Value(personal.Email)}
 		values[scope] = v
 		recognizer.Person(v[0].Text)
+		recognizer.Canonical("email", v[1].Text, v[1].Text)
 		c.Plant(v...)
 		return v
 	}
@@ -636,7 +639,7 @@ func TestPersonalFailures(t *testing.T) {
 		})
 		succeeds("F-7 "+x.name+" stream", "f-seven", true)
 	}
-	token := regexp.MustCompile(`<(NAME|SURNAME|EMAIL)_[0-9]+>|\\u003c(NAME|SURNAME|EMAIL)_[0-9]+`)
+	token := regexp.MustCompile(`<(NAME|SURNAME|EMAIL)_[0-9]+>|<PERSON_[0-9]+[:>]|\\u003c(NAME|SURNAME|EMAIL|PERSON)_[0-9]+`)
 	if got := echoed.Load(); got == nil || !token.Match(*got) {
 		t.Fatal("F-7: the destination that echoes received no token")
 	}

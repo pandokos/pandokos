@@ -273,6 +273,65 @@ func TestWhatThePortIsTold(t *testing.T) {
 	}
 }
 
+// TestLanguageAndCountryOfACall is the gateway's half of T-2770: the port is given the two headers as the
+// caller wrote them, a provider is never sent them, and a refusal of one names the header and nothing of it.
+func TestLanguageAndCountryOfACall(t *testing.T) {
+	const language, country = "X-Pandokos-Language", "X-Pandokos-Country"
+	for _, state := range []gateway.ProtectionState{gateway.ProtectionProtected, gateway.ProtectionNone,
+		gateway.ProtectionExemptAccount, gateway.ProtectionExemptModel} {
+		p, port := &provider{}, protecting()
+		port.state = state
+		h := over(t, p, port, nil)
+		for _, r := range wireRoutes {
+			p.answer = []byte(r.answer("ok"))
+			send := func(header http.Header) gateway.ProtectedCall {
+				t.Helper()
+				if got := h.send(t, http.MethodPost, r.path, []byte(r.body("m-1", "x", false)), header); got.status != 200 {
+					t.Fatalf("%s, %s: status %d", state, r.protocol, got.status)
+				}
+				return port.last(t)
+			}
+			if c := send(r.header()); c.Language != "" || c.Country != "" {
+				t.Errorf("%s, %s: without the headers the port was told %q and %q", state, r.protocol, c.Language, c.Country)
+			}
+			header := r.header()
+			header.Set(language, "it")
+			header.Set(country, "IT")
+			if c := send(header); c.Language != "it" || c.Country != "IT" {
+				t.Errorf("%s, %s: the port was told %q and %q", state, r.protocol, c.Language, c.Country)
+			}
+			// A header given twice is joined, which is no language: it is not for the gateway to choose one.
+			header.Add(language, "en")
+			header.Add(country, "GB")
+			if c := send(header); c.Language != "it,en" || c.Country != "IT,GB" {
+				t.Errorf("%s, %s: given twice, the port was told %q and %q", state, r.protocol, c.Language, c.Country)
+			}
+		}
+		for _, sent := range p.headers {
+			if len(sent.Values(language)) != 0 || len(sent.Values(country)) != 0 {
+				t.Errorf("%s: a header of protection was forwarded", state)
+			}
+		}
+	}
+	for _, name := range []string{language, country} {
+		p, port := &provider{}, protecting()
+		port.refusal = &gateway.ProtectionRefusal{Code: family.CodeInvalidRequest, Member: name, Reason: "test"}
+		h := over(t, p, port, nil)
+		for _, r := range wireRoutes {
+			header := r.header()
+			header.Set(name, plantedValue)
+			got := h.send(t, http.MethodPost, r.path, []byte(r.body("m-1", "x", false)), header)
+			if got.status != 400 || got.header.Get("X-Pandokos-Error") != string(family.CodeInvalidRequest) ||
+				!bytes.Contains(got.body, []byte(name)) || bytes.Contains(got.body, []byte(plantedValue)) {
+				t.Errorf("%s on %s: status %d, or the answer does not name the header alone", name, r.protocol, got.status)
+			}
+		}
+		if n := len(p.received()); n != 0 {
+			t.Errorf("%s: the provider received %d requests", name, n)
+		}
+	}
+}
+
 // TestRefusalsInTheFormOfEachFamily is T-2030.
 func TestRefusalsInTheFormOfEachFamily(t *testing.T) {
 	for _, c := range []struct {

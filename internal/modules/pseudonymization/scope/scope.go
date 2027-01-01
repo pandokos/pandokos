@@ -9,8 +9,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/role"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
@@ -39,7 +37,7 @@ const (
 
 // Ref is what a token names. Label is empty but for the kind "other".
 type Ref struct {
-	Kind   canon.Kind
+	Kind   Kind
 	Label  string
 	Number int
 }
@@ -50,6 +48,15 @@ type Shown struct {
 	AsNumber bool
 }
 
+// Role says whether a word of a name is a first name or a surname.
+type Role uint8
+
+// The two roles. A word that no one said the role of is a first name.
+const (
+	Given Role = iota
+	Family
+)
+
 // Options are those of a scope.
 type Options struct {
 	Restore      canon.Mode
@@ -59,12 +66,11 @@ type Options struct {
 	Labels token.Language
 }
 
-// State is what a scope holds. The zero State with its Lists is an empty scope. It is filled and changed by Apply
+// State is what a scope holds. The zero State is an empty scope. It is filled and changed by Apply
 // alone; every other method leaves what it holds as it is and answers with the change to make. It is the state of
 // one call: it is not for concurrent use.
 type State struct {
 	Options Options
-	Lists   *names.Lists
 
 	entries  map[Ref]*entry
 	index    map[identity]Ref
@@ -77,19 +83,23 @@ type State struct {
 }
 
 type entry struct {
-	role           role.Role
+	role           Role
 	asNumber, part bool
+	asWritten      bool // the value is compared as written
 	aliasOf        int
 	key, shown     string
+	second         string // the key of the text, when the value is kept under another; empty for most
 	lastUsed       time.Time
 	declared       int // the declared names of active people that hold it
 }
 
-// identity is what makes a value one entry.
+// identity is what makes a value one entry. A value somebody gave and one as written with the same key are two: they
+// are not looked for alike.
 type identity struct {
-	kind           canon.Kind
+	kind           Kind
 	label          string
 	asNumber, part bool
+	asWritten      bool
 	key            string
 }
 
@@ -112,31 +122,38 @@ type Text struct {
 // Found is a part of a view to be replaced. Written is the value it is, by which it is known and shown: the part of
 // the view, what that part reads as with its escapes decoded once more, or a term as a policy writes it. NameRun
 // numbers the runs of name words of a text from 1, and is 0 for
-// what is no name word; a token-shaped part has the kind "text".
+// what is no name word; a token-shaped part has the kind "text". Given says that somebody gave the value it is: it was
+// found by a declared value or a term, or has a canonical form. Misspelled says that it is a name word judged to be a
+// known one written wrong.
 type Found struct {
 	Start, End int
-	Kind       canon.Kind
+	Kind       Kind
 	Label      string
 	Written    string
 	AsNumber   bool
 	Part       bool
 	NameRun    int
+	Canonical  string
+	Family     bool
+	Given      bool
+	Misspelled bool
 }
 
 // NewEntry is an entry a call creates, and the form in which a State is given the ones it holds. AliasOf is the
 // number of the word it is taken for, 0 for none. LastUsed is the day a stored entry was last used; it is zero in
-// what a call creates.
+// what a call creates. AsWritten says that the value is compared as it is written, with every character of it.
 type NewEntry struct {
-	Kind     canon.Kind
-	Label    string
-	Number   int
-	Role     role.Role
-	AsNumber bool
-	Part     bool
-	AliasOf  int
-	Key      string
-	Shown    string
-	LastUsed time.Time
+	Kind      Kind
+	Label     string
+	Number    int
+	Role      Role
+	AsNumber  bool
+	Part      bool
+	AliasOf   int
+	Key       string
+	Shown     string
+	LastUsed  time.Time
+	AsWritten bool
 }
 
 // NewPerson is a person a call creates. Removed is set only for a stored person whose declaration has ended.
@@ -164,7 +181,7 @@ type Deleted struct {
 // RoleChange is a stored word that takes another role.
 type RoleChange struct {
 	Ref  Ref
-	Role role.Role
+	Role Role
 }
 
 // Plan is what a call changes. It is made in this order: what is deleted, then what is new or changes.
@@ -202,7 +219,7 @@ type Name struct{ Text, Given, Family string }
 
 // Value is a value with a label, or with an optional kind where it is a selector of an erasure.
 type Value struct {
-	Kind        canon.Kind
+	Kind        Kind
 	Label, Text string
 }
 
@@ -230,7 +247,7 @@ type RegisterReport struct {
 // Key is the key of a value, to erase it in the other scopes of a group. A scope that keeps its values as the one of
 // the key does, which Mode says, looks for Key; any other derives its own from Shown, the value as it was opened.
 type Key struct {
-	Kind       canon.Kind
+	Kind       Kind
 	Label, Key string
 	Shown      string
 	Mode       canon.Mode
@@ -282,17 +299,21 @@ type Known struct {
 	Names  []string // the keys of the name words
 }
 
-// KnownValue is one stored value that is looked for.
+// KnownValue is one stored value that is looked for, by the key of its text. AsWritten says that every character of
+// the key counts.
 type KnownValue struct {
-	Ref      Ref
-	Key      string
-	AsNumber bool
+	Ref       Ref
+	Key       string
+	AsNumber  bool
+	AsWritten bool
 }
 
 // kindOrder is the order of the kinds between two values that answer for one span.
-var kindOrder = map[canon.Kind]int{
-	canon.Name: 0, canon.Address: 1, canon.Email: 2, canon.Phone: 3, canon.TaxCode: 4, canon.IBAN: 5, canon.Card: 6,
-	canon.VAT: 7, canon.Text: 8, canon.Other: 9,
+var kindOrder = map[Kind]int{
+	KindName: 0, KindAddress: 1, KindEmail: 2, KindPhone: 3, KindTaxCode: 4, KindCard: 6,
+	KindVAT: 7, KindPlace: 8, KindBankAccount: 9, KindIdentityDocument: 10, KindIDCode: 11, KindDate: 12,
+	KindOrganization: 13, KindAccount: 14, KindSecret: 15, KindNetworkAddress: 16, KindURL: 17,
+	KindCoordinates: 18, KindVehicle: 19, KindText: 20, KindOther: 21,
 }
 
 func compareRefs(a, b Ref) int {
@@ -304,46 +325,109 @@ func (s *State) Known() Known {
 	k := Known{Mode: s.Options.Restore}
 	for ref, e := range s.entries {
 		switch {
-		case ref.Kind == canon.Name:
+		case ref.Kind == KindName:
 			k.Names = append(k.Names, e.key)
 		case !e.part:
-			k.Values = append(k.Values, KnownValue{Ref: ref, Key: e.key, AsNumber: e.asNumber})
+			// By what was written alone: a canonical form that says more than the writing would be found where the writing
+			// does not restore it.
+			k.Values = append(k.Values, KnownValue{Ref: ref, Key: cmp.Or(e.second, e.key), AsNumber: e.asNumber, AsWritten: e.asWritten})
 		}
 	}
-	slices.SortFunc(k.Values, func(a, b KnownValue) int { return compareRefs(a.Ref, b.Ref) })
+	slices.SortStableFunc(k.Values, func(a, b KnownValue) int { return compareRefs(a.Ref, b.Ref) })
 	slices.Sort(k.Names)
 	return k
 }
 
 // series is the series of numbers of a value; the people share that of the name words.
-func series(kind canon.Kind, label string) string {
-	if kind == canon.Other {
+func series(kind Kind, label string) string {
+	if kind == KindOther {
 		return string(kind) + ":" + label
 	}
 	return string(kind)
 }
 
-// keyOf is the key of identity of a written value. A key that would lose what tells two values apart, being empty
-// or without the digits of another script, gives way to the value as written.
-func keyOf(k canon.Kind, m canon.Mode, written string) string {
-	key := canon.Key(k, m, written)
-	foreignDigit := func(r rune) bool { return r > unicode.MaxASCII && unicode.IsDigit(r) }
-	if key == "" || k == canon.Phone && strings.ContainsFunc(written, foreignDigit) {
-		return written
+// KeyAs is the key of a value: of one somebody gave, its form; of one kept as written, all its characters. A scope
+// that keeps its values exact keeps the writing. The key of a name word there is composed by the caller.
+func KeyAs(m canon.Mode, asWritten bool, value string) string {
+	if m == canon.Exact {
+		return value
+	}
+	key := canon.Form(value)
+	if asWritten {
+		key = canon.Written(value)
+	}
+	// A key that is empty would tell no two values apart.
+	if key == "" {
+		return value
 	}
 	return key
 }
 
-// listKey is a name word as the lists write it.
-func listKey(key string) string {
-	if !strings.ContainsAny(key, "'\u2019") {
-		return key
+// keyOf is the key of a value in a scope and whether the value is given. declared says the application or the tenant
+// gave the value. A canonical form with a sign inside makes the value as written, whoever gave it; one without makes
+// it given.
+func keyOf(m canon.Mode, declared bool, canonical, written string) (key string, given bool) {
+	if m == canon.Exact {
+		return written, false
 	}
-	return strings.Join(strings.Fields(strings.NewReplacer("'", " ", "\u2019", " ").Replace(key)), " ")
+	said, given := written, declared
+	if canonical != "" {
+		said, given = canonical, !signInside(canonical)
+	}
+	return KeyAs(m, !given, said), given
 }
 
-func identityOf(ref Ref, e *entry) identity {
-	return identity{kind: ref.Kind, label: ref.Label, asNumber: e.asNumber, part: e.part, key: e.key}
+// signedNumber reports whether a JSON number holds a sign that its form would drop, as 12.5 and -125 do: such a
+// number is kept as written, since its form is that of another number.
+func signedNumber(digits string) bool { return canon.Form(digits) != canon.Written(digits) }
+
+// signInside reports whether s holds a character that is no letter and no number between two that are. A mark is part
+// of its letter.
+func signInside(s string) bool {
+	kept, sign := false, false
+	for _, r := range canon.Written(s) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsNumber(r):
+			if sign {
+				return true
+			}
+			kept = true
+		case !unicode.IsMark(r):
+			sign = kept
+		}
+	}
+	return false
+}
+
+// writtenKey is the key of the text of a value, when that is not the key it is kept under: a value kept under the
+// canonical form the recognizer gave is still the value that was written. Empty when there is no other key.
+func (s *State) writtenKey(ref Ref, e *entry) string {
+	if ref.Kind == KindName || ref.Kind == KindText || e.part || e.shown == "" {
+		return ""
+	}
+	if key := KeyAs(s.Options.Restore, e.asWritten, e.shown); key != e.key {
+		return key
+	}
+	return ""
+}
+
+// keys are the keys an entry answers for.
+func (e *entry) keys() []string {
+	if e.second != "" {
+		return []string{e.key, e.second}
+	}
+	return []string{e.key}
+}
+
+func identityOf(ref Ref, e *entry, key string) identity {
+	return identity{kind: ref.Kind, label: ref.Label, asNumber: e.asNumber, part: e.part, asWritten: e.asWritten, key: key}
+}
+
+// claim lets an entry answer for an identity, unless one with a lower number does.
+func (s *State) claim(id identity, ref Ref) {
+	if held, ok := s.index[id]; !ok || ref.Number < held.Number {
+		s.index[id] = ref
+	}
 }
 
 // Apply makes the change of a plan.
@@ -399,19 +483,36 @@ func (s *State) delete(d Deleted) {
 			delete(s.people, id)
 		}
 	}
+	freed := map[identity]bool{}
 	for _, ref := range d.Entries {
 		e := s.entries[ref]
 		if e == nil {
 			continue
 		}
-		delete(s.index, identityOf(ref, e))
+		for _, key := range e.keys() {
+			if id := identityOf(ref, e, key); s.index[id] == ref {
+				delete(s.index, id)
+				freed[id] = true
+			}
+		}
 		delete(s.entries, ref)
 		delete(s.holders, ref)
-		if ref.Kind == canon.Text {
+		if ref.Kind == KindName {
+			s.slips = nil
+		}
+		if ref.Kind == KindText {
 			s.texts--
 		}
-		if ref.Kind == canon.Name {
-			s.slips = nil
+	}
+	if len(freed) == 0 {
+		return
+	}
+	// The next lowest number that has the identity takes its place: one pass, however much was deleted.
+	for ref, e := range s.entries {
+		for _, key := range e.keys() {
+			if id := identityOf(ref, e, key); freed[id] {
+				s.claim(id, ref)
+			}
 		}
 	}
 }
@@ -420,19 +521,24 @@ func (s *State) delete(d Deleted) {
 func (s *State) add(p Plan) {
 	for _, n := range p.People {
 		s.people[n.ID] = &person{number: n.Number, removed: n.Removed, links: map[slot]Ref{}}
-		s.counters[string(canon.Name)] = max(s.counters[string(canon.Name)], n.Number)
+		s.counters[string(KindName)] = max(s.counters[string(KindName)], n.Number)
 	}
 	for _, n := range p.Entries {
 		ref := Ref{Kind: n.Kind, Label: n.Label, Number: n.Number}
-		e := &entry{role: n.Role, asNumber: n.AsNumber, part: n.Part, aliasOf: n.AliasOf, key: n.Key, shown: n.Shown, lastUsed: n.LastUsed}
-		if _, ok := s.entries[ref]; !ok && ref.Kind == canon.Text {
+		e := &entry{role: n.Role, asNumber: n.AsNumber, part: n.Part, asWritten: n.AsWritten, aliasOf: n.AliasOf,
+			key: n.Key, shown: n.Shown, lastUsed: n.LastUsed}
+		e.second = s.writtenKey(ref, e)
+		if _, ok := s.entries[ref]; !ok && ref.Kind == KindText {
 			s.texts++
 		}
-		s.entries[ref], s.index[identityOf(ref, e)] = e, ref
-		s.counters[series(n.Kind, n.Label)] = max(s.counters[series(n.Kind, n.Label)], n.Number)
-		if s.slips != nil && n.Kind == canon.Name {
-			s.slips.add(n.Key, n.Number)
+		s.entries[ref] = e
+		for _, key := range e.keys() {
+			s.claim(identityOf(ref, e, key), ref)
 		}
+		if ref.Kind == KindName {
+			s.slips = nil
+		}
+		s.counters[series(n.Kind, n.Label)] = max(s.counters[series(n.Kind, n.Label)], n.Number)
 	}
 	for _, id := range p.Removed {
 		if x := s.people[id]; x != nil {
@@ -445,8 +551,9 @@ func (s *State) add(p Plan) {
 		}
 	}
 	for _, n := range p.Cleared {
-		if e := s.entries[Ref{Kind: canon.Name, Number: n}]; e != nil {
+		if e := s.entries[Ref{Kind: KindName, Number: n}]; e != nil {
 			e.aliasOf = 0
+			s.slips = nil
 		}
 	}
 	for _, c := range p.Roles {

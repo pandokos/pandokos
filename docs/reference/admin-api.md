@@ -97,7 +97,7 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `tenant_scope_limit_reached` | 409 | a new scope when the tenant holds its maximum number of scopes, erased ones included |
 | `tokens_not_restored` | 409 | `restoreTexts` with `strict` and a token that cannot be restored: nothing is restored, `errors` gives the positions |
 | `json_not_preserved` | 422 | a document inside the texts cannot be kept valid; nothing was written |
-| `recognizer_not_configured` | 409 | the recognizer is needed (detection of `all`, or a policy that lists `name`) and this installation has no recognizer address |
+| `recognizer_not_configured` | 409 | the recognizer is needed (a policy that lists a kind) and this installation has no recognizer address |
 | `recognizer_unavailable` | 503 | the recognizer is down, overloaded or answered wrongly; nothing was protected |
 | `recognizer_timeout` | 504 | the recognizer did not answer in time; nothing was protected |
 | `recognizer_too_large` | 413 | the recognizer refused the size of the texts; nothing was protected |
@@ -540,6 +540,7 @@ do not.
 | `listScopes` | `GET .../pseudonymization/scopes` | `pseudonymization:manage` |
 | `getPseudonymizationSettings` | `GET .../pseudonymization/settings` | `pseudonymization:manage` |
 | `updatePseudonymizationSettings` | `PATCH .../pseudonymization/settings` | `pseudonymization:manage` |
+| `getPseudonymizationKinds` | `GET .../pseudonymization/kinds` | `pseudonymization:manage` |
 | `getOrganizationPseudonymizationExport`, `putOrganizationPseudonymizationExport`, `deleteOrganizationPseudonymizationExport` | `GET`, `PUT`, `DELETE /v1/organizations/{organization}/pseudonymization/export` | `organization_pseudonymization:manage` |
 | `listPolicies` | `GET .../pseudonymization/policies` | `pseudonymization_policy:read` |
 | `getPolicy` | `GET .../pseudonymization/policies/{policy}` | `pseudonymization_policy:read` |
@@ -555,6 +556,14 @@ do not.
 clear; the body names 1 to 100 scopes in `scopes`, or is `{}` for every scope. A row of audit for each piece of at most
 200 tokens is committed before its lines. A refusal comes before the first byte; a stream that fails is cut
 ([export guide](../operations/tenant-export.md#the-vault-on-request)).
+
+`getPseudonymizationKinds` (`pandokos pseudonymization kinds`) answers what the recognizer of the installation finds,
+and for each kind whether a policy of the tenant can list it. Its `languages` are those the recognizer knows, and
+`similar_languages` those of them where the setting `similar_words` of a scope acts.
+
+`registerPeople` looks at no form: a declared value is refused only when it is empty or too long. A name given as
+`text` is one word, looked for whole; `given` and `family` are each looked for. With a recognizer each is judged where
+it stands; without one every occurrence is replaced ([declared people](../operations/pseudonymization.md#6-declared-people)).
 
 `listScopes`, `listPolicies` and `listPolicyBindings` take `limit` and `cursor`; the cursor is the `next_cursor`
 of the page before, and is left out for the first page.

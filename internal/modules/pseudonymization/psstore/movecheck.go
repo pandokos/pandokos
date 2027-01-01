@@ -29,7 +29,8 @@ var PolicyColumns = []string{"tenant_id", "id", "name", "description", "is_defau
 
 // SettingsColumns are those of pseudonymization_settings, for the same use.
 var SettingsColumns = []string{"tenant_id", "default_restore", "default_similar_words", "unused_retention_days", "scopes",
-	"name_key_version", "updated_at", "export_enabled", "export_endpoint", "export_headers", "export_headers_key_version"}
+	"name_key_version", "updated_at", "export_enabled", "export_endpoint", "export_headers", "export_headers_key_version",
+	"language", "country"}
 
 const (
 	someHeaders = "the headers of a text export"
@@ -191,7 +192,7 @@ func checkEntry(r move.Row, d vault.Domain, open func(d vault.Domain, keyVersion
 	defer clear(plain)
 	t := rowToken{kind: string(fields["kind"].Text), label: string(fields["label"].Text), number: number,
 		asNumber: string(fields["as_number"].Text) == "t", part: string(fields["part"].Text) == "t"}
-	if _, _, ok := bound(t, canon.Normalized, plain); !ok {
+	if _, _, _, ok := bound(t, canon.Normalized, plain); !ok {
 		return errors.New(anEntry + " of the bundle does not hold the token of its row")
 	}
 	return nil

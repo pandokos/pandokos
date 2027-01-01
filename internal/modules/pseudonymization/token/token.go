@@ -1,6 +1,7 @@
 package token
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -42,49 +43,81 @@ const (
 	maxNearTail        = 100 // characters of a near miss between its first digit and the closing bracket
 )
 
-// Language is that of the labels written in tokens; empty is English. Reading takes the labels of both.
+// Language is that of the labels written in tokens; empty is English. Reading takes the labels of every language.
 type Language string
 
-// The languages of the reserved labels.
+// The languages of the reserved labels that are named in the code.
 const (
 	English Language = "en"
 	Italian Language = "it"
 )
 
-const (
-	english = string(English)
-	italian = string(Italian)
-	both    = english + " " + italian
-)
+// languages are the columns of the table of labels.
+var languages = [...]Language{English, Italian, "fr", "de", "es"}
 
-// reserved are the labels of every planned language: no value of the kind "other" may have one.
-var reserved = map[string]struct{ kind, language string }{
-	"PERSON":        {"person", english},
-	"NAME":          {"name", english},
-	"SURNAME":       {"name", english},
-	"ADDRESS":       {"address", english},
-	"EMAIL":         {"email", both},
-	"PHONE":         {"phone", english},
-	"TAXCODE":       {"tax_code", english},
-	"IBAN":          {"iban", both},
-	"CARD":          {"card", english},
-	"VAT":           {"vat", english},
-	"TEXT":          {"text", english},
-	"PERSONA":       {"person", italian},
-	"NOME":          {"name", italian},
-	"COGNOME":       {"name", italian},
-	"INDIRIZZO":     {"address", italian},
-	"TELEFONO":      {"phone", italian},
-	"CODICEFISCALE": {"tax_code", italian},
-	"CARTA":         {"card", italian},
-	"PARTITAIVA":    {"vat", italian},
-	"TESTO":         {"text", italian},
+// table holds the label written for each kind, in the order of languages. A name word is a given name, or one whose
+// role is not known, or a family name.
+var table = []struct {
+	kind   string
+	family bool
+	labels [len(languages)]string
+}{
+	{"person", false, [...]string{"PERSON", "PERSONA", "PERSONNE", "PERSON", "PERSONA"}},
+	{"name", false, [...]string{"NAME", "NOME", "PRENOM", "VORNAME", "NOMBRE"}},
+	{"name", true, [...]string{"SURNAME", "COGNOME", "NOM", "NACHNAME", "APELLIDO"}},
+	{"address", false, [...]string{"ADDRESS", "INDIRIZZO", "ADRESSE", "ADRESSE", "DIRECCION"}},
+	{"place", false, [...]string{"PLACE", "LUOGO", "LIEU", "ORT", "LUGAR"}},
+	{"email", false, [...]string{"EMAIL", "EMAIL", "EMAIL", "EMAIL", "EMAIL"}},
+	{"phone", false, [...]string{"PHONE", "TELEFONO", "TELEPHONE", "TELEFON", "TELEFONO"}},
+	{"card", false, [...]string{"CARD", "CARTA", "CARTE", "KARTE", "TARJETA"}},
+	{"bank_account", false, [...]string{"BANKACCOUNT", "CONTO", "COMPTE", "KONTO", "CUENTA"}},
+	{"tax_code", false, [...]string{"TAXCODE", "CODICEFISCALE", "NUMEROFISCAL", "STEUERNUMMER", "NUMEROFISCAL"}},
+	{"vat", false, [...]string{"VAT", "PARTITAIVA", "TVA", "USTID", "IVA"}},
+	{"identity_document", false, [...]string{"DOCUMENT", "DOCUMENTO", "DOCUMENT", "AUSWEIS", "DOCUMENTO"}},
+	{"id_code", false, [...]string{"IDCODE", "CODICE", "CODE", "KENNZAHL", "CODIGO"}},
+	{"date", false, [...]string{"DATE", "DATA", "DATE", "DATUM", "FECHA"}},
+	{"organization", false, [...]string{"ORGANIZATION", "ORGANIZZAZIONE", "ORGANISATION", "ORGANISATION", "ORGANIZACION"}}, //nolint:misspell // words of other languages
+	{"account", false, [...]string{"ACCOUNT", "UTENZA", "IDENTIFIANT", "KENNUNG", "USUARIO"}},
+	{"secret", false, [...]string{"SECRET", "SEGRETO", "SECRET", "GEHEIMNIS", "SECRETO"}},
+	{"network_address", false, [...]string{"NETADDRESS", "INDIRIZZORETE", "ADRESSERESEAU", "NETZADRESSE", "DIRECCIONRED"}},
+	{"url", false, [...]string{"URL", "URL", "URL", "URL", "URL"}},
+	{"coordinates", false, [...]string{"COORDINATES", "COORDINATE", "COORDONNEES", "KOORDINATEN", "COORDENADAS"}},
+	{"vehicle", false, [...]string{"VEHICLE", "VEICOLO", "VEHICULE", "FAHRZEUG", "VEHICULO"}}, //nolint:misspell // words of other languages
+	// Kinds of stored values that no finding creates; a language without a word of its own writes the English one.
+	{"text", false, [...]string{"TEXT", "TESTO", "TEXT", "TEXT", "TEXT"}},
+}
+
+// reserved are the labels of every language, with their kinds: no value of the kind "other" may have one.
+var reserved = func() map[string]string {
+	out := map[string]string{}
+	for _, row := range table {
+		for _, label := range row.labels {
+			out[label] = row.kind
+		}
+	}
+	return out
+}()
+
+// Languages are those that have labels of their own.
+func Languages() []Language { return slices.Clone(languages[:]) }
+
+// Kinds are the kinds of a stored value, sorted. A person is none: its name words are stored. "other" has no reserved
+// label.
+func Kinds() []string {
+	out := []string{"other"}
+	for _, row := range table {
+		if row.kind != "person" {
+			out = append(out, row.kind)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // Reserved gives the kind of a reserved label; the label of a person has the kind "person".
 func Reserved(label string) (kind string, ok bool) {
-	r, ok := reserved[label]
-	return r.kind, ok
+	kind, ok = reserved[label]
+	return kind, ok
 }
 
 // NearOf says which labels make a near miss of a token: the reserved ones and those given.
@@ -99,30 +132,16 @@ func NearOf(labels []string) func(string) bool {
 	}
 }
 
-// written is the reserved label that is written for a kind in a language.
-type written struct {
-	kind     string
-	family   bool // a surname, among the name words
-	language Language
-}
-
-var labels = func() map[written]string {
-	out := map[written]string{}
-	for label, r := range reserved {
-		for _, l := range strings.Fields(r.language) {
-			out[written{kind: r.kind, family: label == "SURNAME" || label == "COGNOME", language: Language(l)}] = label
+// Label is the label written for a kind in a language; family says that a name word is a surname. A language without
+// a column writes English. A kind "other" has the label of its value, so none here.
+func Label(kind string, family bool, l Language) string {
+	column := max(slices.Index(languages[:], l), 0)
+	for _, row := range table {
+		if row.kind == kind && row.family == (family && kind == "name") {
+			return row.labels[column]
 		}
 	}
-	return out
-}()
-
-// Label is the label written for a kind in a language; family says that a name word is a surname. A kind "other"
-// has the label of its value, so none here.
-func Label(kind string, family bool, l Language) string {
-	if l == "" {
-		l = English
-	}
-	return labels[written{kind: kind, family: family && kind == "name", language: l}]
+	return ""
 }
 
 // Person is the word written for a person in a language.
@@ -239,14 +258,14 @@ func bracketed(text string, start int) (Token, int, bool) {
 
 // asToken is the token of a word that stands first: the word itself, or the person it numbers.
 func asToken(w Word) Token {
-	if r, ok := reserved[w.Label]; ok && r.kind == "person" {
+	if reserved[w.Label] == "person" {
 		return Token{Person: w.Number}
 	}
 	return Token{Words: []Word{w}}
 }
 
 // nameWord reports whether a word is a first name or a surname, in any language.
-func nameWord(w Word) bool { return reserved[w.Label].kind == "name" }
+func nameWord(w Word) bool { return reserved[w.Label] == "name" }
 
 // word reads LABEL_NUMBER at i.
 func word(s string, i int) (Word, int, bool) {

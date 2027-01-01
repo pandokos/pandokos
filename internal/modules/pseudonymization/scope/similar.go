@@ -1,7 +1,7 @@
 package scope
 
-// Similar words: a new name word that is one slip from a single word of the scope takes its token. The rule is all
-// here; the rest of the package calls similarTo and remembers, and empties, the index of the state.
+// Similar words: a name word one slip from a single word of the scope may be that word written wrong. Which words of
+// a text are asked about, and what the recognizer then says of them, is decided outside this package.
 
 import (
 	"slices"
@@ -13,8 +13,8 @@ import (
 
 const (
 	minSimilarLetters = 5
-	// maxSimilarRunes bounds the words that are indexed, and so the memory of the index. A new word is shorter than
-	// this, so that every word one slip from it is in the index.
+	// maxSimilarRunes bounds the words that are indexed, and so the memory of the index. A word that is looked for is
+	// shorter than this, so that every word one slip from it is in the index.
 	maxSimilarRunes = 40
 )
 
@@ -46,8 +46,8 @@ func (x *slipIndex) add(key string, number int) {
 	variants(key, func(v string) { x.words[v] = append(x.words[v], slipWord{key, number}) })
 }
 
-// near adds to found the numbers of the words one slip from key, and stops at two.
-func (x *slipIndex) near(key string, found []int) []int {
+// near gives the numbers of the words one slip from key, and stops at two.
+func (x *slipIndex) near(key string) (found []int) {
 	variants(key, func(v string) {
 		for _, w := range x.words[v] {
 			if len(found) > 1 {
@@ -91,38 +91,32 @@ func letters(s string) (n int) {
 	return n
 }
 
-// similarTo gives the number of the word a new name word is taken for, 0 for none. The new word is in no list, is
-// no ordinary word and has five letters or more; exactly one name word of the scope is one slip from it, and that
-// one is declared or in the lists and is not itself taken for another.
-func (d *draft) similarTo(key string) int {
-	o := d.s.Options
-	list := listKey(key)
-	if !o.SimilarWords || o.Restore == canon.Exact || letters(key) < minSimilarLetters ||
-		utf8.RuneCountInString(key) >= maxSimilarRunes || d.s.Lists.Known(list) || d.s.Lists.Common(list) {
-		return 0
+// Similar gives the number of the one stored name word that is one slip from word, and whether there is one. There is
+// none when the scope has similar words off or keeps its values exact, when word is not of 5 to 39 letters or is
+// itself a stored word, and when the one word found is taken for another.
+func (s *State) Similar(word string) (number int, ok bool) {
+	if !s.Options.SimilarWords || s.Options.Restore == canon.Exact {
+		return 0, false
 	}
-	if d.s.slips == nil {
-		d.s.slips = &slipIndex{}
-		for ref, e := range d.s.entries {
-			if ref.Kind == canon.Name {
-				d.s.slips.add(e.key, ref.Number)
+	key := canon.Form(word)
+	if letters(key) < minSimilarLetters || utf8.RuneCountInString(key) >= maxSimilarRunes {
+		return 0, false
+	}
+	if _, known := s.index[identity{kind: KindName, key: key}]; known {
+		return 0, false
+	}
+	if s.slips == nil {
+		s.slips = &slipIndex{}
+		for ref, e := range s.entries {
+			if ref.Kind == KindName {
+				s.slips.add(e.key, ref.Number)
 			}
 		}
 	}
-	found := d.slips.near(key, d.s.slips.near(key, nil))
-	if len(found) != 1 {
-		return 0
+	found := s.slips.near(key)
+	// A link to a word the scope no longer has is no link.
+	if len(found) != 1 || s.entries[Ref{Kind: KindName, Number: s.TakenFor(found[0])}] != nil {
+		return 0, false
 	}
-	ref := Ref{Kind: canon.Name, Number: found[0]}
-	var target string
-	declared := false
-	if i, ok := d.added[ref]; ok {
-		target = d.plan.Entries[i].Key
-	} else if e := d.s.entries[ref]; e != nil {
-		target, declared = e.key, e.declared > 0
-	}
-	if d.aliasOf(ref) != 0 || !declared && !d.s.Lists.Known(listKey(target)) {
-		return 0
-	}
-	return found[0]
+	return found[0], true
 }

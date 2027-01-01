@@ -22,7 +22,7 @@ const (
 var Places = []Place{
 	{"Q-1", "text: messages, system text, instructions, input and output of a tool, queries and results", token, token},
 	{"Q-2", "user, metadata.user_id, safety_identifier, prompt_cache_key, the values of metadata in the body", markedIdentifier, markedIdentifier},
-	{"Q-3", "the name of a participant", refused, "clear: C-1"},
+	{"Q-3", "the name of a participant", refused, "refused; a name that nobody finds: clear: C-1"},
 	{"Q-4", "a reasoning block that can be read", "refused (mode marked: clear: C-2)", "clear: C-2"},
 	{"Q-5", "a reasoning block with a signature or encrypted", "clear: C-3", "clear: C-3"},
 	{"Q-6", "the definition of a tool and its schema, tool_choice, response_format, text.format", "clear: C-4", "clear: C-4"},
@@ -54,13 +54,14 @@ type Left struct{ ID, InClear, FoundIn, DecidedBy string }
 
 // Residual are the places where a value of a protected account leaves in clear by design.
 var Residual = []Left{
-	{"C-1", "a participant's name that no list, rule or known value finds", "at the provider", "sprint 16.4, 6.4"},
+	{"C-1", "a participant's name that no known value, term or expression matches and in which the recognizer finds no person and no verified value",
+		"at the provider", "sprint 16.4, 6.4"},
 	{"C-2", "in a readable reasoning block, a name the scope does not know yet", "at the provider", "sprint 16.4, 6.4"},
 	{"C-3", "anything in a signed or encrypted reasoning block", "at the provider", "S-8"},
 	{"C-4", "anything in the definition of a tool or a schema", "at the provider", "S-8"},
 	{"C-5", "anything in mcp_servers and connectors", "at the provider", "sprint 16.4, 6.4"},
 	{"C-6", "a value used as a key", "at the provider; in tokens-only outputs the key is unchanged", "S-13"},
-	{"C-7", "in a metadata header, a name only the recognizer knows",
+	{"C-7", "in a metadata header, what only the model of the recognizer finds, such as a name nobody declared",
 		"the usage record, the usage export, the reports, the usage events", "sprint 16.4"},
 	{"C-8", "a value written where the request holds an identifier or a name of a tool, a function or a server",
 		"at the provider", "sprint 16.4, 6.4"},

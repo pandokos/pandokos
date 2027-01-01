@@ -13,7 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -37,7 +37,7 @@ func (f *stub) Write(context.Context, tenant.ID, string, psstore.Meta, bool, pss
 }
 
 func server(f Store, logs *bytes.Buffer) *Server {
-	return New(Options{Logger: slog.New(slog.NewJSONHandler(logs, nil)), Store: f, Lists: names.Load(),
+	return New(Options{Logger: slog.New(slog.NewJSONHandler(logs, nil)), Store: f,
 		Upgraded: func(context.Context, int) (bool, error) { return true, nil },
 		Record:   func(context.Context, store.Tx, tenant.ID, audit.Event) error { return nil }})
 }
@@ -78,7 +78,9 @@ func TestRefusedBeforeTheStorage(t *testing.T) {
 func TestWithoutARecognizerNothingIsProtected(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
-	f := &stub{}
+	// A policy that lists a kind needs the recognizer; with no policy only known values are replaced.
+	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []scope.Kind{"person"}})
+	f := &policied{applied: psstore.Applied{Source: psstore.SourceDefault, ID: "id", Version: 1, Policy: &p}}
 	_, err := server(f, &logs).ProtectTexts(caller(), adminapi.ProtectTextsInput{Tenant: aTenant,
 		Body: adminapi.ProtectRequest{Scope: "c", Texts: []adminapi.ProtectText{{Text: "Zanzibar"}}}})
 	refusedWith(t, "no recognizer", err, 409, adminapi.ProblemCodeRecognizerNotConfigured)

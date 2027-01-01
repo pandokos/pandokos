@@ -1,91 +1,119 @@
 package detect_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"io"
-	"net/http"
-	"net/url"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // fuzzKnown are the values a scope may hold in FuzzFind, as they are registered: a bit of an argument chooses each.
 var fuzzKnown = []struct {
-	kind  canon.Kind
+	kind  scope.Kind
 	label string
 	value string
 }{
-	{canon.Name, "", "Zzyzx"},
-	{canon.Name, "", "Qw\u00ebrtj\u00f2"},
-	{canon.Email, "", "zed.quokka@example.org"},
-	{canon.Phone, "", "+39 347 765 4321"},
-	{canon.IBAN, "", "IT60 X054 2811 1010 0000 0123 456"},
-	{canon.Address, "", "via delle Zzyzx, 12"},
-	{canon.Other, "CODE", "PR-998877"},
-	{canon.Other, "PROJECT", "\u5317\u6597 zefiro"},
+	{scope.KindName, "", "Zzyzx"},
+	{scope.KindName, "", "Qw\u00ebrtj\u00f2"},
+	{scope.KindEmail, "", "zed.quokka@example.org"},
+	{scope.KindPhone, "", "+39 347 765 4321"},
+	{scope.KindBankAccount, "", "IT60 X054 2811 1010 0000 0123 456"},
+	{scope.KindAddress, "", "via delle Zzyzx, 12"},
+	{scope.KindOther, "TICKET", "PR-998877"},
+	{scope.KindOther, "PROJECT", "\u5317\u6597 zefiro"},
 }
 
-type transport func(*http.Request) (*http.Response, error)
+// answering is a recognizer in memory. For each text it gives the findings that marks describe, three bytes each:
+// the gap from the one before, the length, and the kind, whether a rule verified it and the verdicts. It keeps what
+// it said of each text.
+type answering struct {
+	marks []byte
+	said  map[string][]recognizer.Finding
+}
 
-func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
-// answering is a recognizer in memory. For each text it gives the spans that marks describe, in code points, three
-// bytes each: the gap from the span before, the length, and the kind and score. A span may pass the end of the text
-// when the high bit of its third byte is set, which the client must refuse.
-func answering(marks []byte) detect.Analyzer {
-	respond := func(r *http.Request) (*http.Response, error) {
-		var request struct{ Texts []string }
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			return nil, err
-		}
-		results := make([]any, 0, len(request.Texts))
-		for _, text := range request.Texts {
-			n, at := utf8.RuneCountInString(text), 0
-			spans := []any{}
-			for i := 0; i+2 < len(marks) && len(spans) < 200; i += 3 {
-				start := at + int(marks[i]%32)
-				end := start + 1 + int(marks[i+1]%64)
-				if marks[i+2]&0x80 == 0 {
-					end = min(end, n)
-					if start >= end {
-						break
-					}
-				}
-				kind := []string{"person", "address", "other", "person"}[marks[i+2]&3]
-				spans = append(spans, map[string]any{"start": start, "end": end, "kind": kind,
-					"score": float64(marks[i+2]>>2&15) / 15})
-				at = end
+func (a *answering) Ask(_ context.Context, q recognizer.Question, _ ...recognizer.AskOption) (recognizer.Answer, error) {
+	answer := recognizer.Answer{Digest: digest, Results: make([]recognizer.Result, len(q.Texts))}
+	kinds := []string{"person", "address", "secret", "person", "phone", "url", "person", "email"}
+	for i, text := range q.Texts {
+		r := &answer.Results[i]
+		rune0 := func(at int) int { // the first boundary of a character from at on
+			for at < len(text) && !utf8.RuneStart(text[at]) {
+				at++
 			}
-			results = append(results, map[string]any{"spans": spans})
+			return min(at, len(text))
 		}
-		body, err := json.Marshal(map[string]any{"model": map[string]string{"name": "test-model", "digest": digest},
-			"results": results})
-		if err != nil {
-			return nil, err
+		at := 0
+		for n := 0; n+2 < len(a.marks) && len(r.Findings) < 100; n += 3 {
+			start := rune0(at + int(a.marks[n]%32))
+			length := 1 + int(a.marks[n+1]%64)
+			if a.marks[n+1]&0x80 != 0 {
+				length *= 20 // longer than a value may be
+			}
+			end := rune0(start + length)
+			if start >= end {
+				break
+			}
+			at = end
+			kind := kinds[a.marks[n+2]&7]
+			if !slices.Contains(q.Kinds, kind) {
+				continue
+			}
+			f := recognizer.Finding{Start: start, End: end, Kind: kind}
+			if a.marks[n+2]&8 != 0 {
+				f.Canonical = "zz " + strings.Repeat("9", int(a.marks[n+2]>>4))
+			}
+			if kind == "person" {
+				cut := rune0(start + (end-start)/2)
+				roles := []recognizer.Role{recognizer.Given, recognizer.Family, recognizer.Name, recognizer.Title}
+				f.Parts = []recognizer.Part{{Start: start, End: cut, Role: roles[a.marks[n+2]>>4&3]},
+					{Start: cut, End: end, Role: recognizer.Name}}
+				if cut == start {
+					f.Parts = f.Parts[1:]
+				}
+			}
+			r.Findings = append(r.Findings, f)
 		}
-		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}},
-			Body: io.NopCloser(bytes.NewReader(body))}, nil
+		if a.said != nil && a.said[text] == nil {
+			a.said[text] = r.Findings
+		}
+		if i < len(q.Candidates) {
+			for n := range q.Candidates[i] {
+				v := recognizer.VerdictName
+				if len(a.marks) > 0 && a.marks[n%len(a.marks)]&1 != 0 {
+					v = recognizer.VerdictNotAName
+				}
+				r.Verdicts = append(r.Verdicts, v)
+			}
+		}
 	}
-	return recognizer.New(recognizer.Options{Transport: transport(respond), Address: &url.URL{Scheme: "http", Host: "r"},
-		RequestTimeout: time.Minute, MaxRequestBytes: 1 << 22})
+	return answer, nil
+}
+
+// fuzzKey is the key of a value as a scope of that mode holds it.
+func fuzzKey(mode canon.Mode, value string, asWritten bool) string {
+	switch {
+	case mode == canon.Exact:
+		return value
+	case asWritten:
+		return canon.Written(value)
+	}
+	return canon.Form(value)
 }
 
 // FuzzFind holds, for any text, any known values of a set and any answer of the recognizer: each finding lies inside
-// the view that is returned, begins and ends on character boundaries, comes after the one before and overlaps none;
-// and a known value that the view holds as it was registered, set apart from its neighbours, is found.
+// the view that is returned, begins and ends on character boundaries, comes after the one before and overlaps none; a
+// known value that is no name word and that the view holds as it was registered, set apart from its neighbours, is
+// found; what the recognizer found in a text that is read as it stands is replaced, but for titles and what is in no
+// word of a person; and a text protected in a scope that keeps names exact is the text again when restored.
 func FuzzFind(f *testing.F) {
 	marks := []byte{0, 5, 0x3c, 1, 40, 0x3d, 2, 3, 0x02, 0, 63, 0x3c}
 	for _, text := range []string{
@@ -104,9 +132,8 @@ func FuzzFind(f *testing.F) {
 		f.Add(text, uint16(0x01a5), uint8(9), uint16(30), []byte{0, 63, 0x3c, 0, 63, 0x80})
 	}
 	all := append(slices.Clone(sixKinds), named...)
-	rules := ruled(f, all, always, custom("PRACTICE", "PR-[0-9]{6}", "PAIR", "[0-9]{2}.[A-Z]{1,9}"),
+	rules := ruled(f, all, custom("PRACTICE", "PR-[0-9]{6}", "PAIR", "[0-9]{2}.[A-Z]{1,9}"),
 		terms("PRODUCT", "nord via", "C++"))
-	lists := names.Load()
 
 	f.Fuzz(func(t *testing.T, text string, chosen uint16, planted uint8, at uint16, marks []byte) {
 		if len(text) > 1<<14 || len(marks) > 600 || !utf8.ValidString(text) {
@@ -123,12 +150,14 @@ func FuzzFind(f *testing.F) {
 				continue
 			}
 			registered = append(registered, v.value)
-			if v.kind == canon.Name {
-				known.Names = append(known.Names, canon.Key(canon.Name, mode, v.value))
+			if v.kind == scope.KindName {
+				known.Names = append(known.Names, fuzzKey(mode, v.value, false))
 				continue
 			}
 			ref := scope.Ref{Kind: v.kind, Label: v.label, Number: i + 1}
-			known.Values = append(known.Values, scope.KnownValue{Ref: ref, Key: canon.Key(v.kind, mode, v.value)})
+			// An e-mail address is kept as written.
+			kept := v.kind == scope.KindEmail
+			known.Values = append(known.Values, scope.KnownValue{Ref: ref, Key: fuzzKey(mode, v.value, kept), AsWritten: kept})
 		}
 		slices.Sort(known.Names)
 		// One value is written into the text, at a place the input chooses.
@@ -143,14 +172,12 @@ func FuzzFind(f *testing.F) {
 		if err != nil {
 			return
 		}
-		p := &detect.Pipeline{Lists: lists}
-		asked := detect.ModeKnown
-		if len(marks) > 0 {
-			asked, p.Recognizer = "all", answering(marks)
-		}
-		spans, err := p.Recognize(context.Background(), asked, []jsontext.View{view})
+		said := &answering{marks: marks, said: map[string][]recognizer.Finding{}}
+		p := &detect.Pipeline{Recognizer: said}
+		spans, err := p.Recognize(context.Background(), "all", []jsontext.View{view},
+			detect.Request{Kinds: rules.Kinds, Known: known})
 		if err != nil {
-			return // a refusal: nothing is protected and nothing is sent
+			t.Fatal(err)
 		}
 		scanned, err := p.Scan([]jsontext.View{view}, rules)
 		if err != nil {
@@ -186,7 +213,36 @@ func FuzzFind(f *testing.F) {
 				}
 			}
 		}
+		// What a rule left, and what is read twice, are apart: a text with no backslash that is no document.
+		asItStands := !strings.ContainsRune(text, '\\') && len(view.Leaves()) == 0
+		if asItStands {
+			for _, x := range said.said[text] {
+				spans := [][2]int{{x.Start, x.End}}
+				if x.Kind == "person" {
+					spans = spans[:0]
+					for _, w := range x.Parts {
+						if w.Role != recognizer.Title {
+							spans = append(spans, [2]int{w.Start, w.End})
+						}
+					}
+				}
+				for _, s := range spans {
+					for i, c := range text[s[0]:s[1]] {
+						must := unicode.IsLetter(c) || unicode.IsDigit(c) || x.Kind == "secret" && !unicode.IsSpace(c)
+						if must && !covered[s[0]+i] {
+							t.Fatalf("a byte at %d of what was found, from %d to %d, is not replaced", s[0]+i, s[0], s[1])
+						}
+					}
+				}
+			}
+		}
+		if asItStands && mode == canon.Exact && len(registered) == 0 {
+			restores(t, read[0], out[0])
+		}
 		for _, value := range registered {
+			if value == "Zzyzx" || value == "Qw\u00ebrtj\u00f2" {
+				continue // a verdict leaves a name word
+			}
 			apart := "; " + value + " ;"
 			for _, r := range regions {
 				for from := r[0]; ; {
@@ -205,4 +261,29 @@ func FuzzFind(f *testing.F) {
 			}
 		}
 	})
+}
+
+// restores protects a view in an empty scope that keeps names exact, and compares the text restored with it.
+func restores(t *testing.T, view jsontext.View, found []scope.Found) {
+	t.Helper()
+	v := newVault()
+	v.state.Options.Restore = canon.Exact
+	repl, plan, _, err := v.state.Protect([]scope.Text{{View: view}}, [][]scope.Found{found})
+	var refused *scope.Error
+	if errors.As(err, &refused) && refused.Code != "internal" {
+		return // over a limit: nothing is protected and nothing is sent
+	}
+	if err != nil {
+		t.Fatalf("Protect: %v", err)
+	}
+	v.apply(plan)
+	out, err := view.Rewrite(repl[0])
+	if err != nil {
+		t.Fatalf("Rewrite: %v", err)
+	}
+	back := jsontext.Literal(out)
+	r, _ := scope.Restore([]jsontext.View{back}, v.shown, near)
+	if restored, err := back.Rewrite(r[0]); err != nil || restored != view.Source() {
+		t.Fatalf("a text of %d bytes restores as one of %d: %v", len(view.Source()), len(restored), err)
+	}
 }

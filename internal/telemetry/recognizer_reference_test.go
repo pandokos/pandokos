@@ -56,9 +56,9 @@ func TestRecognizerInTheReferences(t *testing.T) {
 		level  string
 		fields []string
 	}{
-		"recognizer available":      {"info", []string{"model", "model_digest", "contract"}},
+		"recognizer available":      {"info", []string{"model", "digest", "contract"}},
 		"recognizer unavailable":    {"warn", []string{"outcome"}},
-		"recognizer model changed":  {"warn", []string{"model", "model_digest"}},
+		"recognizer changed":        {"warn", []string{"previous_digest", "digest"}},
 		"recognizer request failed": {"warn", []string{"request_id", "outcome", "status"}},
 	} {
 		at := regexp.MustCompile("(?m)^### `" + regexp.QuoteMeta(message) + "`\\s*$").FindStringIndex(doc)

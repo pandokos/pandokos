@@ -1,6 +1,7 @@
 //go:build recognizer
 
-// Package recognizer_test runs the built image of the recognizer (PANDOKOS_TEST_RECOGNIZER_IMAGE).
+// Package recognizer_test runs the built image of the recognizer that speaks contract version 2
+// (PANDOKOS_TEST_RECOGNIZER_IMAGE).
 package recognizer_test
 
 import (
@@ -18,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/test/recognizer/score"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -60,8 +62,10 @@ func unique(t *testing.T, prefix string) string {
 	return prefix + "-" + hex.EncodeToString(b)
 }
 
-// hardening are the flags the image must run with (the design, section 5.1).
-var hardening = []string{"--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "600m", "--user", "65532:65532"}
+// hardening are the flags the image runs with in every test: read-only, without capabilities, and 1,000 MB of memory
+// with no swap.
+var hardening = []string{"--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+	"--memory", "1000m", "--memory-swap", "1000m", "--user", "65532:65532"}
 
 // container is a running recognizer.
 type container struct {
@@ -73,6 +77,7 @@ type startOptions struct {
 	Env     []string // NAME=value
 	Args    []string // further flags of docker run
 	NoPorts bool
+	Command []string // arguments after the image
 }
 
 // start runs the image with the hardening flags and, with published ports, waits until it is ready.
@@ -87,7 +92,7 @@ func start(t *testing.T, o startOptions) *container {
 	for _, e := range o.Env {
 		args = append(args, "-e", e)
 	}
-	args = append(append(args, o.Args...), img)
+	args = append(append(append(args, o.Args...), img), o.Command...)
 	t.Cleanup(func() { _, _ = docker(t, "rm", "-f", "-v", name) })
 	mustDocker(t, args...)
 	c := &container{ID: name}
@@ -123,7 +128,7 @@ func (c *container) log(t *testing.T) string {
 
 // call sends one request; a Content-Type of application/json goes with a body unless the headers give another.
 func call(client *http.Client, method, url string, body []byte, headers map[string]string) (int, http.Header, []byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	var r io.Reader
 	if body != nil {
@@ -148,56 +153,102 @@ func call(client *http.Client, method, url string, body []byte, headers map[stri
 	return resp.StatusCode, resp.Header, out, err
 }
 
-type span struct {
-	Start int     `json:"start"`
-	End   int     `json:"end"`
-	Kind  string  `json:"kind"`
-	Score float64 `json:"score"`
+// query is a request of POST /v2/analyze. The members left empty are not sent.
+type query struct {
+	Texts      []string      `json:"texts"`
+	Kinds      []string      `json:"kinds"`
+	Language   string        `json:"language,omitempty"`
+	Country    string        `json:"country,omitempty"`
+	Candidates [][]candidate `json:"candidates,omitempty"`
+	TimeoutMS  int           `json:"timeout_ms,omitempty"`
 }
 
-type model struct {
-	Name   string `json:"name"`
-	Digest string `json:"digest"`
+type candidate struct {
+	Start int    `json:"start"`
+	End   int    `json:"end"`
+	Mark  string `json:"mark"`
 }
 
 type answer struct {
-	Model   model `json:"model"`
 	Results []struct {
-		Spans []span `json:"spans"`
+		Findings []score.Finding `json:"findings"`
+		Verdicts []string        `json:"verdicts"`
 	} `json:"results"`
 }
 
-func requestOf(t *testing.T, texts []string, extra map[string]any) []byte {
+func (q query) body(t *testing.T) []byte {
 	t.Helper()
-	if texts == nil {
-		texts = []string{}
+	if q.Texts == nil {
+		q.Texts = []string{}
 	}
-	m := map[string]any{"texts": texts}
-	for k, v := range extra {
-		m[k] = v
+	if q.Kinds == nil {
+		q.Kinds = []string{}
 	}
-	b, err := json.Marshal(m)
+	b, err := json.Marshal(q)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return b
 }
 
-// analyze sends texts and expects 200.
-func (c *container) analyze(t *testing.T, texts ...string) answer {
+// analyze sends a request and expects 200 with one result for each text.
+func (c *container) analyze(t *testing.T, q query) answer {
 	t.Helper()
-	status, _, body, err := call(http.DefaultClient, http.MethodPost, "http://"+c.API+"/v1/analyze", requestOf(t, texts, nil), nil)
+	status, _, body, err := call(http.DefaultClient, http.MethodPost, "http://"+c.API+"/v2/analyze", q.body(t), nil)
 	if err != nil || status != http.StatusOK {
-		t.Fatalf("/v1/analyze: %d %v %s", status, err, body)
+		// The body of an error of the contract holds nothing of a text.
+		t.Fatalf("/v2/analyze: %d %v %.200s", status, err, body)
 	}
 	var a answer
 	if err := json.Unmarshal(body, &a); err != nil {
-		t.Fatalf("/v1/analyze: %v", err)
+		t.Fatalf("/v2/analyze: %v", err)
 	}
-	if len(a.Results) != len(texts) {
-		t.Fatalf("%d results for %d texts", len(a.Results), len(texts))
+	if len(a.Results) != len(q.Texts) {
+		t.Fatalf("%d results for %d texts", len(a.Results), len(q.Texts))
 	}
 	return a
+}
+
+type limitsOf struct {
+	MaxTexts      int `json:"max_texts"`
+	MaxTextChars  int `json:"max_text_chars"`
+	MaxTotalChars int `json:"max_total_chars"`
+}
+
+// limits are those of /v2/info.
+func (c *container) limits(t *testing.T) limitsOf {
+	t.Helper()
+	status, _, body, err := call(http.DefaultClient, http.MethodGet, "http://"+c.API+"/v2/info", nil, nil)
+	if err != nil || status != http.StatusOK {
+		t.Fatalf("/v2/info: %d %v", status, err)
+	}
+	var info struct {
+		Limits limitsOf `json:"limits"`
+	}
+	if err := json.Unmarshal(body, &info); err != nil || info.Limits.MaxTotalChars == 0 {
+		t.Fatalf("/v2/info has no limits: %v", err)
+	}
+	return info.Limits
+}
+
+// findings asks for every text, in requests small enough to be answered in time, and returns the findings of each.
+func (c *container) findings(t *testing.T, texts []string, kinds []string, language, country string) [][]score.Finding {
+	t.Helper()
+	const texts64, chars = 64, 8000
+	out := make([][]score.Finding, 0, len(texts))
+	for from := 0; from < len(texts); {
+		to, held := from, 0
+		for to < len(texts) && to-from < texts64 && (to == from || held+len([]rune(texts[to])) <= chars) {
+			held += len([]rune(texts[to]))
+			to++
+		}
+		a := c.analyze(t, query{Texts: texts[from:to], Kinds: kinds, Language: language, Country: country, TimeoutMS: 120000})
+		for _, r := range a.Results {
+			out = append(out, r.Findings)
+		}
+		from = to
+	}
+	return out
 }
 
 // report appends a section to local/recognizer/report.md and sets the same key in report.json.
@@ -205,10 +256,10 @@ func report(t *testing.T, key, text string, data any) {
 	t.Helper()
 	t.Logf("%s\n%s", key, text)
 	dir := filepath.Join(testutil.RepoRoot(t), "local", "recognizer")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "report.md"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(filepath.Join(dir, "report.md"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +277,7 @@ func report(t *testing.T, key, text string, data any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(path, append(b, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -38,8 +38,8 @@ func TestRemovedFromTheDocument(t *testing.T) {
 	if doc.Info.Version != "1.0.0" {
 		t.Errorf("info.version is %q, want 1.0.0", doc.Info.Version)
 	}
-	if n := len(adminapi.Operations); n != 313 {
-		t.Errorf("there are %d operations, want 313", n)
+	if n := len(adminapi.Operations); n != 314 {
+		t.Errorf("there are %d operations, want 314", n)
 	}
 	removed := []string{"convertPlatformIssuer", "listLegacyIdentities", "listTenantPlatformIssuers",
 		"listPlatformIssuerTenants", "deletePlatformIssuerTenant"}

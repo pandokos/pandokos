@@ -8,10 +8,8 @@ import (
 	"cmp"
 	"slices"
 	"sort"
-	"strings"
-	"unicode"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // occurrences are the places of a view where an allow value stands.
@@ -32,39 +30,11 @@ func (o occurrences) inside(start, end int) bool {
 	return after > 0 && o[after-1][1] >= end
 }
 
-// allowKeys are the keys by which a value of one of the six structured kinds is left, in every writing.
-func allowKeys(values []string) map[canon.Kind]map[string]bool {
-	if len(values) == 0 {
-		return nil
-	}
-	out := map[canon.Kind]map[string]bool{}
-	for _, kind := range []canon.Kind{canon.Email, canon.Phone, canon.TaxCode, canon.IBAN, canon.Card, canon.VAT} {
-		out[kind] = map[string]bool{}
-		for _, v := range values {
-			if key, ok := structuredKey(kind, v); ok {
-				out[kind][key] = true
-			}
-		}
-	}
-	return out
-}
-
-// structuredKey is the key of a written value of a kind. The key of a phone keeps the digits alone, so what holds
-// letters, or digits of another script, has none: they would be left with it.
-func structuredKey(kind canon.Kind, written string) (string, bool) {
-	other := func(r rune) bool { return unicode.IsLetter(r) || r > unicode.MaxASCII && unicode.IsDigit(r) }
-	if kind == canon.Phone && strings.ContainsFunc(written, other) {
-		return "", false
-	}
-	key := canon.Key(kind, canon.Normalized, written)
-	return key, key != ""
-}
-
 // nameWords are the pieces of the lists that are name words, in the order of the text.
 func nameWords(lists [][]piece) (words []piece) {
 	for _, list := range lists {
 		for _, p := range list {
-			if p.kind == canon.Name {
+			if p.kind == scope.KindName {
 				words = append(words, p)
 			}
 		}
@@ -76,9 +46,8 @@ func nameWords(lists [][]piece) (words []piece) {
 // permit takes out of the lists the values that the allow list leaves, and gives them, each with the pieces that
 // found it: the words of a run of name words one space apart are one value, left only when the whole run is inside
 // an occurrence. words are the name words that every stage found, those inside a longer finding too: they count for
-// the runs. A part of a value is never left. A name, an address and a labelled value are left by their place alone.
-func (f *finding) permit(lists [][]piece, words []piece, allowed occurrences,
-	keys map[canon.Kind]map[string]bool) []value {
+// the runs. A part of a value is never left. A value is left by its place alone, as the list writes it.
+func (f *finding) permit(lists [][]piece, words []piece, allowed occurrences) []value {
 	var out []value
 	left := map[[2]int]bool{} // the name words whose run is left
 	for i := 0; i < len(words); {
@@ -100,13 +69,10 @@ func (f *finding) permit(lists [][]piece, words []piece, allowed occurrences,
 			switch {
 			case p.part:
 				return false
-			case p.kind == canon.Name:
+			case p.kind == scope.KindName:
 				return left[[2]int{p.start, p.end}]
 			case !allowed.inside(p.start, p.end):
-				key, ok := structuredKey(p.kind, f.valueOf(p))
-				if !ok || !keys[p.kind][key] {
-					return false
-				}
+				return false
 			}
 			out = append(out, value{start: p.start, end: p.end, pieces: []piece{p}})
 			return true

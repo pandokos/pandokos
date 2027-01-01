@@ -47,6 +47,13 @@ func (s *policySource) set(version int64, err error) {
 	s.version, s.err = version, err
 }
 
+// count is how often the policy of an account was read, also while the read of another account goes on.
+func (s *policySource) count(key accountKey) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reads[key]
+}
+
 func newPolicies(held int) (*Gateway, *policySource) {
 	s := &policySource{version: 1, reads: map[accountKey]int{}, held: held, taken: make(chan struct{}, 10), release: make(chan struct{})}
 	return New(Options{Store: s, PolicyTTL: time.Hour}), s
@@ -99,7 +106,7 @@ func TestPolicyReadIsShared(t *testing.T) {
 					t.Errorf("%v: %+v, %v", key, a.k.applied, a.err)
 				}
 			}
-			if n := s.reads[key]; n != 1 {
+			if n := s.count(key); n != 1 {
 				t.Errorf("%v: %d reads, want 1", key, n)
 			}
 		}
@@ -121,7 +128,7 @@ func TestPolicyReadIsShared(t *testing.T) {
 		if a := <-staying; a.err != nil {
 			t.Errorf("the call that stayed: %v", a.err)
 		}
-		if n := s.reads[accountKey{one, "a"}]; n != 1 {
+		if n := s.count(accountKey{one, "a"}); n != 1 {
 			t.Errorf("%d reads, want 1", n)
 		}
 	})

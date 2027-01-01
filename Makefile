@@ -7,11 +7,7 @@ IMAGE ?= pandokos:dev
 RECOGNIZER_IMAGE ?= pandokos-recognizer:local
 RECOGNIZER_BUILD_ARGS ?=
 RECOGNIZER_LOCAL := local/recognizer
-# The recognizer that speaks contract version 2, beside the one Pandokos uses (recognizer2/).
-RECOGNIZER2_IMAGE ?= pandokos-recognizer:next
-RECOGNIZER2_BUILD_ARGS ?=
-RECOGNIZER2_LOCAL := local/recognizer2
-RECOGNIZER2_TEXTS ?= $(or $(TMPDIR),/tmp)/pandokos-texts
+RECOGNIZER_TEXTS ?= $(or $(TMPDIR),/tmp)/pandokos-texts
 # The Python of the recognizer's image; the model and the packages made on the host are made with it.
 PYTHON ?= python3.13
 PKG := github.com/pandokos/pandokos
@@ -27,7 +23,7 @@ DBENV = set -a; if [ -z "$$PANDOKOS_TEST_DATABASE_URL" ] && [ -f local/testdb/en
 # Loads local/testvalkey/env (written by make valkey-up) unless the variable is already set.
 VKENV = set -a; if [ -z "$$PANDOKOS_TEST_VALKEY_ADDR" ] && [ -f local/testvalkey/env ]; then . ./local/testvalkey/env; fi; set +a;
 
-.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb test-failures previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image load-smoke load-up load-down load load-data migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure recognizer2-model recognizer2-deps recognizer2-image recognizer2-texts test-recognizer2 recognizer2-measure recognizer2-budget names-raw names common-passwords budget live
+.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb test-failures previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image load-smoke load-up load-down load load-data migrations-sum generate generate-check secrets recognizer-model recognizer-deps recognizer-image test-recognizer recognizer-measure recognizer-texts recognizer-budget common-passwords budget live
 
 help: ## Show the targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -232,14 +228,13 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/kernel/authn/ -run '^$$' -fuzz '^FuzzParseAuthorities$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/adminapi/ -run '^$$' -fuzz '^FuzzMatch$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/admin/ -run '^$$' -fuzz '^FuzzOrigin$$' -fuzztime $(FUZZTIME)
-	go test ./internal/modules/pseudonymization/rules/ -run '^$$' -fuzz '^FuzzFind$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/recognizer/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/detect/ -run '^$$' -fuzz '^FuzzFind$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/psgateway/ -run '^$$' -fuzz '^FuzzRestoreInPieces$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/psgateway/ -run '^$$' -fuzz '^FuzzCutAndJoin$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/pseudonymization/canon/ -run '^$$' -fuzz '^FuzzForm$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/token/ -run '^$$' -fuzz '^FuzzScan$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/jsontext/ -run '^$$' -fuzz '^FuzzDocument$$' -fuzztime $(FUZZTIME)
-	go test ./internal/modules/pseudonymization/pattern/ -run '^$$' -fuzz '^FuzzFind$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/outbox/ -run '^$$' -fuzz '^FuzzValidateURL$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/egress/ -run '^$$' -fuzz '^FuzzClassify$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/auditchain/ -run '^$$' -fuzz '^FuzzCanonical$$' -fuzztime $(FUZZTIME)
@@ -294,7 +289,7 @@ recognizer-model: ## Build the recognizer's model on the host into local/recogni
 		curl -fsSL -A pandokos-build -o "$$src/$$file" "$$base/$$file"; \
 		echo "$$sum  $$src/$$file" | sha256sum -c --quiet; \
 	done
-	$(RECOGNIZER_LOCAL)/venv/bin/python -I recognizer/build/shrink.py $(RECOGNIZER_LOCAL)/src recognizer/vocabulary.txt $(RECOGNIZER_LOCAL)/model
+	$(RECOGNIZER_LOCAL)/venv/bin/python -I recognizer/build/quantize.py $(RECOGNIZER_LOCAL)/src $(RECOGNIZER_LOCAL)/model
 	awk '$$1 == "output" {print $$2 "  $(RECOGNIZER_LOCAL)/model/" $$3}' recognizer/model.lock | sha256sum -c
 
 recognizer-deps: ## Install the recognizer's packages into local/recognizer/deps, for a build that cannot download
@@ -304,52 +299,25 @@ recognizer-image: ## Run the recognizer's unit tests and build its image (RECOGN
 	docker buildx build -f recognizer/Dockerfile --target test $(RECOGNIZER_BUILD_ARGS) .
 	docker buildx build -f recognizer/Dockerfile $(RECOGNIZER_BUILD_ARGS) --load -t $(RECOGNIZER_IMAGE) .
 
-test-recognizer: ## Tests against the built recognizer image, the Compose tests included: make image and make recognizer-image first
-	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 50m ./test/recognizer/
+recognizer-texts: ## Make the texts of the recognizer's measures into RECOGNIZER_TEXTS, outside the repository, and check them
+	docker buildx build -f recognizer/Dockerfile --target texts $(RECOGNIZER_BUILD_ARGS) --output type=local,dest=$(RECOGNIZER_TEXTS) .
+	cd $(RECOGNIZER_TEXTS) && sha256sum -c $(CURDIR)/test/recognizer/texts.lock
+
+test-recognizer: ## Tests against the built recognizer image, the Compose tests included: make image, make recognizer-image and recognizer-texts first
+	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER_TEXTS) go test -tags recognizer -count=1 -timeout 120m ./test/recognizer/...
 	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags compose -count=1 -timeout 15m -run '^TestRecognizer' ./test/compose/
 
-recognizer-measure: ## Coverage, memory and times of the built recognizer image, reported in local/recognizer
-	PANDOKOS_TEST_BUDGET=report PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags recognizer -count=1 -timeout 60m -v -run 'T189[5-9]|T1903' ./test/recognizer/
+recognizer-measure: ## Quality of the built recognizer on the texts and the Italian sets, reported in local/recognizer
+	PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER_TEXTS) go test -tags recognizer -count=1 -timeout 90m -v -run 'TestT2733|TestT2734' ./test/recognizer/
+	PANDOKOS_TEST_KINDS=all PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER_TEXTS) go test -tags recognizer -count=1 -timeout 90m -v -run 'TestT2733' ./test/recognizer/
 
-recognizer2-model: ## Build the next recognizer's model on the host into local/recognizer2/model, every file checked against recognizer2/model.lock
-	$(PYTHON) -m venv $(RECOGNIZER2_LOCAL)/venv
-	$(RECOGNIZER2_LOCAL)/venv/bin/pip install -q --require-hashes --no-deps --only-binary :all: -r recognizer2/build/requirements.txt
-	@set -eu; src=$(RECOGNIZER2_LOCAL)/src; \
-	base=https://$$(awk '$$1 == "source" {print $$2}' recognizer2/model.lock)/resolve/$$(awk '$$1 == "revision" {print $$2}' recognizer2/model.lock); \
-	awk '$$1 == "input" {print $$2, $$4}' recognizer2/model.lock | while read -r sum file; do \
-		echo "$$sum  $$src/$$file" | sha256sum -c --status 2>/dev/null && continue; \
-		mkdir -p "$$src/$$(dirname "$$file")"; \
-		curl -fsSL -A pandokos-build -o "$$src/$$file" "$$base/$$file"; \
-		echo "$$sum  $$src/$$file" | sha256sum -c --quiet; \
-	done
-	$(RECOGNIZER2_LOCAL)/venv/bin/python -I recognizer2/build/quantize.py $(RECOGNIZER2_LOCAL)/src $(RECOGNIZER2_LOCAL)/model
-	awk '$$1 == "output" {print $$2 "  $(RECOGNIZER2_LOCAL)/model/" $$3}' recognizer2/model.lock | sha256sum -c
-
-recognizer2-deps: ## Install the next recognizer's packages into local/recognizer2/deps, for a build that cannot download
-	$(PYTHON) -m pip install --require-hashes --no-deps --only-binary :all: --upgrade --target $(RECOGNIZER2_LOCAL)/deps -r recognizer2/requirements.txt
-
-recognizer2-image: ## Run the next recognizer's unit tests and build its image (RECOGNIZER2_BUILD_ARGS: further arguments of docker buildx build)
-	docker buildx build -f recognizer2/Dockerfile --target test $(RECOGNIZER2_BUILD_ARGS) .
-	docker buildx build -f recognizer2/Dockerfile $(RECOGNIZER2_BUILD_ARGS) --load -t $(RECOGNIZER2_IMAGE) .
-
-recognizer2-texts: ## Make the texts of the next recognizer's measures into RECOGNIZER2_TEXTS, outside the repository, and check them
-	docker buildx build -f recognizer2/Dockerfile --target texts $(RECOGNIZER2_BUILD_ARGS) --output type=local,dest=$(RECOGNIZER2_TEXTS) .
-	cd $(RECOGNIZER2_TEXTS) && sha256sum -c $(CURDIR)/test/recognizer2/texts.lock
-
-test-recognizer2: ## Tests against the next recognizer's image: make recognizer2-image and recognizer2-texts first
-	PANDOKOS_TEST_RECOGNIZER2_IMAGE=$(RECOGNIZER2_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER2_TEXTS) go test -tags recognizer2 -count=1 -timeout 120m ./test/recognizer2/...
-
-recognizer2-measure: ## Quality of the built next recognizer on the texts and the Italian sets, reported in local/recognizer2
-	PANDOKOS_TEST_RECOGNIZER2_IMAGE=$(RECOGNIZER2_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER2_TEXTS) go test -tags recognizer2 -count=1 -timeout 90m -v -run 'TestT2733|TestT2734' ./test/recognizer2/
-	PANDOKOS_TEST_KINDS=all PANDOKOS_TEST_RECOGNIZER2_IMAGE=$(RECOGNIZER2_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER2_TEXTS) go test -tags recognizer2 -count=1 -timeout 90m -v -run 'TestT2733' ./test/recognizer2/
-
-recognizer2-budget: ## Times and memory of the built next recognizer (PANDOKOS_TEST_BUDGET=assert on the reference server)
-	PANDOKOS_TEST_BUDGET=$${PANDOKOS_TEST_BUDGET:-report} PANDOKOS_TEST_RECOGNIZER2_IMAGE=$(RECOGNIZER2_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER2_TEXTS) go test -tags recognizer2 -count=1 -timeout 60m -v -run 'TestT2741|TestT2742' ./test/recognizer2/
+recognizer-budget: ## Times and memory of the built recognizer (PANDOKOS_TEST_BUDGET=assert on the reference server)
+	PANDOKOS_TEST_BUDGET=$${PANDOKOS_TEST_BUDGET:-report} PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER_TEXTS) go test -tags recognizer -count=1 -timeout 60m -v -run 'TestT2741|TestT2742' ./test/recognizer/
 
 live: ## Altered tokens with real models: SPENDS MONEY; needs make db-up, both API keys, PRICE_ANTHROPIC="IN OUT" PRICE_OPENAI="IN OUT" CAP_ANTHROPIC=5 CAP_OPENAI=3 (LIVE_CASES=8 for a small run; LIVE_CORPUS=2 or 3 for a later corpus; LIVE_REPLAY=1 judges the stored answers again and needs no key; PANDOKOS_LIVE_PROVIDER=fake spends nothing; about 75 min at the default pace; RPM_ ITPM_ OTPM_ TPM_ PARALLEL_ for a higher tier)
 	@$(DBENV) go test -tags live -count=1 -timeout 8h -v -run '^TestLive$$' ./test/live/
 
-budget: ## The budgets of pseudonymization, five runs on a quiet machine, kept in local/budget/ (needs make db-up, image and recognizer-image; BUDGET_FORCE=1 runs on a busy one)
+budget: ## The budgets of pseudonymization, five runs on a quiet machine, kept in local/budget/ (needs make db-up, recognizer-image and recognizer-texts; BUDGET_FORCE=1 runs on a busy one)
 	@load=$$(cut -d' ' -f1 /proc/loadavg) || exit 1; \
 	first="budget: the load of the last minute is $$load"; \
 	if awk -v load="$$load" 'BEGIN { exit !(load > 0.3) }'; then \
@@ -360,19 +328,13 @@ budget: ## The budgets of pseudonymization, five runs on a quiet machine, kept i
 	$(DBENV) export PANDOKOS_TEST_BUDGET=enforce; failed=0; \
 	for run in 1 2 3 4 5; do \
 	  out=$$dir/run-$$run.txt; echo "$$first" > $$out; ok=passed; \
-	  PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) \
-	    go test -tags recognizer -count=1 -timeout 50m -v -run '^TestT1899Budget$$' ./test/recognizer/ >> $$out 2>&1 || ok=failed; \
+	  PANDOKOS_TEST_BUDGET=assert PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER_TEXTS) \
+	    go test -tags recognizer -count=1 -timeout 50m -v -run '^TestT2741Time$$' ./test/recognizer/ >> $$out 2>&1 || ok=failed; \
 	  go test -count=1 -timeout 30m -v -run '^(TestCallBudget|TestPolicyBudget)$$' ./test/pseudonymization/ >> $$out 2>&1 || ok=failed; \
 	  go test -count=1 -timeout 30m -v -run '^$$' -bench '^BenchmarkAuditedRestoreLoad$$' -benchtime 1x ./test/pseudonymization/ >> $$out 2>&1 || ok=failed; \
 	  echo "budget: run $$run of 5 $$ok: $$out (the benchmark of the audited load asserts nothing)"; [ $$ok = passed ] || failed=1; \
 	done; \
 	exit $$failed
-
-names-raw: ## Download the sources of the recognizer's lists of names into local/names-raw
-	sh internal/modules/pseudonymization/names/fetch.sh
-
-names: ## Write the lists of names from local/names-raw (make names-raw first)
-	go run ./internal/modules/pseudonymization/names/namesgen -raw local/names-raw
 
 common-passwords: ## Write the embedded list of common passwords from a local copy of its source (SRC=<file>; internal/kernel/password/common.source names it)
 	go run ./internal/kernel/password/commongen -src "$(SRC)"

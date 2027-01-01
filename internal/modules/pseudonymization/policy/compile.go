@@ -5,21 +5,17 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // Compiled is a policy ready for a call.
 type Compiled struct {
-	// Kinds are the kinds listed that have a checked pattern, in the order of AllKinds: all but name and address.
-	Kinds          []canon.Kind
-	Names, Address bool
-	Patterns       []Expression
-	Instructions   int    // of all the expressions together: at most 400
-	Terms          []Term // as the policy writes them
-	Allow          []string
-	OrdinaryAlways bool
-	Labels         token.Language
+	// Kinds are the kinds listed, as they are written: a stored policy may hold names that no recognizer lists.
+	Kinds        []scope.Kind
+	Patterns     []Expression
+	Instructions int    // of all the expressions together: at most 400
+	Terms        []Term // as the policy writes them
+	Allow        []string
 }
 
 // Expression is a compiled custom pattern. Value is the index of the group named "value", 0 for the whole match.
@@ -36,19 +32,8 @@ type Term struct{ Label, Written string }
 // index and no text: the bounds are held on every call, whatever was stored.
 func Compile(p *Policy) (*Compiled, error) {
 	c := &Compiled{
-		Names:          slices.Contains(p.Kinds, canon.Name),
-		Address:        slices.Contains(p.Kinds, canon.Address),
-		Allow:          slices.Clone(p.Content.Allow),
-		OrdinaryAlways: p.OrdinaryWords == always,
-		Labels:         p.Labels,
-	}
-	if c.Labels == "" {
-		c.Labels = token.English
-	}
-	for _, k := range AllKinds {
-		if k != canon.Name && k != canon.Address && slices.Contains(p.Kinds, k) {
-			c.Kinds = append(c.Kinds, k)
-		}
+		Kinds: slices.Clone(p.Kinds),
+		Allow: slices.Clone(p.Content.Allow),
 	}
 	for i, x := range p.Content.Patterns {
 		n, fault := measure(x.Expression)
@@ -73,5 +58,5 @@ func Compile(p *Policy) (*Compiled, error) {
 	return c, nil
 }
 
-// Baseline is what a call without a policy looks for: names and addresses.
-func Baseline() *Compiled { return &Compiled{Names: true, Address: true, Labels: token.English} }
+// Baseline is the policy of a call that has none: it lists no kind.
+func Baseline() *Compiled { return &Compiled{} }

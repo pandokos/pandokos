@@ -16,7 +16,7 @@ import (
 // ones of the review.
 func TestRetiredScopes(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario Rossi", "Giulia Rossi", "Mario", "Giulia", "Rossi")
 
 	// A holds Mario 1 and Rossi 2; B holds Giulia 1, Mario 2 and Rossi 3; A is retired into B.

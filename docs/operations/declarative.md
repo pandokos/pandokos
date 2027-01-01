@@ -54,6 +54,9 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `pseudonymization` | a policy by `name`, a binding by the name of its account | `policies` (the members of a [policy](pseudonymization.md#14-policies) and `service_accounts`), `exempt_service_accounts`, `export` (`enabled`, `endpoint`; never the headers; left out, unchanged). A policy not in the document is left; **a binding or exemption not in it is cleared**. It holds terms in clear: keep the file as what it lists. Reading it needs the permission to write policies, else the export leaves it out |
 | | `event_destinations` | `name` | `description`, `url`, `event_types`, `enabled` |
 
+The language and the country of a tenant are not in the section `pseudonymization`: set them through the API, before a
+policy that lists a national kind is applied.
+
 In `limits` the `subject` is `tenant`, `service_account: <name>`, `key: <key ID>` (the public key ID) or a
 subject mapping, `mapping: {scope: tenant, issuer: <name>, subject: <subject>}` (a mapping of an issuer of the tenant's organization; the scope `platform` is refused with `limit subject SUBJECT: a tenant maps identities of an issuer of its organization`); a rule on a mapping is
 written after the others in the export, ordered by the text of its subject. A document may hold only the sections it cares about; a section that is absent means "leave alone", not

@@ -32,6 +32,10 @@ request turns protection on or off, apart from what the policy says below.
 from call to call, which keeps a conversation consistent and the provider's prompt cache useful. It is 1 to 128
 letters, digits, `.`, `_`, `:` and `-`, starting with a letter or a digit, and holds **no personal data**.
 
+Two optional headers say the [language and the country](pseudonymization.md#language-and-country) of the texts of a
+call: `X-Pandokos-Language: it` and `X-Pandokos-Country: IT`. Without them the tenant's settings apply. Pandokos reads
+and removes them; they never reach the provider, also without a policy.
+
 The header is **required**. A request without it is refused before anything is stored or sent. A policy turns the
 requirement off with `scope_required: false`, for programs whose calls must store nothing: the tokens then live for one
 call, and numbers follow the order in which values appear. Turning it off needs
@@ -176,10 +180,10 @@ Each is in the form of the API you call, with `X-Pandokos-Error`. Nothing was se
 | Code | Status | Meaning | What to do |
 |---|---|---|---|
 | `scope_required` | 400 | the call has no scope: the policy asks for one unless it says `scope_required: false`; `embeddings` and reasoning blocks always | send it again with `X-Pandokos-Scope` |
-| `invalid_request` | 400 | the scope name is not allowed, or the header is given twice | fix the header |
+| `invalid_request` | 400 | the scope name is not allowed, a language or country header is wrong or is not one the recognizer lists, or a header of these is given twice | fix the header |
 | `content_not_protectable` | 422 | something cannot be protected ([section 7](#7-what-does-not-work)); a message may end `The member is messages[].name.` | change the request; retrying does not help |
 | `protection_limit` | 413 | too much text, too many new values, or a full scope | [section 6](#6-long-texts-the-time-limit-and-retries); retrying does not help |
-| `protection_unavailable` | 503, `Retry-After: 5` | the call cannot be protected now: time is up, or the policy, the vault, the key service or the recognizer does not answer | retry |
+| `protection_unavailable` | 503, `Retry-After: 5` | the call cannot be protected now: time is up, the policy, the vault, the key service or the recognizer does not answer, or the policy [cannot be applied](pseudonymization.md#refusals-and-limits) | retry; if it repeats, the administrator reads the policy, which says why |
 | `restoration_failed` | 502 | the answer cannot be restored or its audit row cannot be written; the provider was called and bills it | retry; if it repeats, tell the operator |
 
 An error after a stream started arrives as an event of the API (`event: error`, or a `data:` object with `error`, and
@@ -190,25 +194,18 @@ then no `[DONE]`). What you already received is correct; the rest of the answer 
 The figures of this section are the defaults; the operator can change them with the
 `pseudonymization.gateway.*` keys of the [configuration](configuration.md).
 
-**The time of a call is mostly the time of the text the gateway has not seen before**, spent finding names and
-addresses. Measured on a recognizer of two CPUs, for all callers together:
+**The time of a call is mostly the time of the text the gateway has not seen before**, spent by the recognizer. With
+the measured kinds and a recognizer on 2 CPUs, a chat message of 85 characters took about 45 ms, 1,500 characters of
+prose about 400 ms, and 20,000 characters of prose about 7 s; with every kind, 16 to 28.5 s. Text full of codes is
+several times slower ([figures](recognizer.md#coverage-and-resources)).
 
-| Text | Characters a second |
-|---|---|
-| prose | about 1,300 |
-| JSON, such as tool results | about 1,000 |
-| a machine busy with other work | as low as 600 to 700 |
-
-- **An ordinary turn costs 620 to 750 ms.** The previous answer comes back to you with values, and you send it again in
-  the history: for the gateway it is new text, about 800 characters of it for an ordinary answer.
+- **The previous answer is new text.** It comes back to you with values, and you send it again in the history.
 - **The history is remembered**, so a long conversation does not cost its length each turn. It is remembered by one
-  process, for one hour at most: with `r` gateway replicas, a conversation pays its history once on each replica it reaches (with two taken
-  in turn, A0 measured about twice the time of a turn). A restart forgets it.
-- **One call has 20 seconds** to be protected, about 20,000 new characters of prose. A longer first document is refused
-  with `503 protection_unavailable`, **but what was done is kept: the retry goes on from there**, on the same replica.
-  At the figures above 50,000 characters of new text need about 35 s of prose or 48 s of JSON, so two to five retries;
-  200,000 need about ten or more. The OpenAI and Anthropic SDKs retry twice by default: raise `max_retries`, or send
-  long documents in parts over several turns.
+  process, for one hour at most: with `r` gateway replicas, a conversation pays its history once on each replica it
+  reaches. A restart forgets it, and so does another recognizer.
+- **One call has 20 seconds** to be protected. A longer first document is refused with `503 protection_unavailable`,
+  **but what was done is kept: the retry goes on from there**, on the same replica. The OpenAI and Anthropic SDKs retry
+  twice by default: raise `max_retries`, or send long documents in parts over several turns.
 
 **`413 protection_limit`** means: more than 1,000,000 characters in one call, the names of participants included; more than 2,000 new values added to a
 scope by one call (send a long document in parts; a call without a scope has no such bound); one very large text under a policy with many expressions (at 200
@@ -216,12 +213,9 @@ compiled instructions, about 180,000 characters; less with backslashes); or a sc
 the administrator [retires](pseudonymization.md#8-retired-scopes) into a new one. A conversation that passed once is
 never refused later for its history.
 
-**How much to size.** Count the **new** characters that all your programs send in a second at the peak, and allow one
-recognizer (two CPUs) for about each 1,000. Count a turn as the new message plus the previous answer. A cold call of
-one tenant does not starve the others: their short messages wait by a few batches, a few hundred milliseconds; when two
-long cold calls hold the recognizer, a short message can wait several seconds. More recognizers serve more calls at
-once; they do not make one call faster. The figures are of measures made with larger batches than the product sends,
-on a shared machine: measure with your own texts.
+**How much to size.** Count the **new** characters that all your programs send in a second at the peak, with the
+kinds your policies list, and measure with your own texts: the figures above are of one machine. More recognizers serve
+more calls at once; they do not make one call faster.
 
 ## 7. What does not work
 
@@ -234,20 +228,20 @@ With a policy that refuses what it cannot read (`unreadable: refuse`, the defaul
 | images, audio, files, documents that are not text, a part or an item of a type the gateway does not know | 422; with `unreadable: allow` they pass **unprotected** |
 | a reasoning block with no scope header, an encrypted one included | 400 `scope_required` |
 | a reasoning block in a scope that was retired into another | 422 |
-| a reasoning block with readable text that holds a known value, or a value the policy's patterns find | 422 |
+| a reasoning block with readable text that holds a known value, what an expression or a term finds, or a value a rule of the recognizer verified | 422 |
 | `embeddings` without a scope, or with token numbers (whatever `unreadable` says) | 400, 422 |
-| the `name` of a participant (`messages[].name`, `input[].name`) that holds a known value, a term, what the policy's patterns find, or a name (or, with `address`, an address) of the lists | 422: a provider takes no token there |
-| a whole JSON number, in a member that the gateway does not know, that holds a known value or a value the policy's patterns find | 422: no token can stand in its place ([numbers](#numbers)) |
-| `X-Pandokos-Metadata-*` with a known value or a value the patterns find | 422 |
+| the `name` of a participant that holds a known value or name word, what an expression or a term finds, a verified value or, under a policy with `person`, a person ([what cannot be replaced](pseudonymization.md#participant-names-metadata-and-parts-that-are-never-changed)) | 422: a provider takes no token there |
+| a whole JSON number, in a member that the gateway does not know, that holds a known value, what an expression or a term finds, or a verified value | 422: no token can stand in its place ([numbers](#numbers)) |
+| `X-Pandokos-Metadata-*` with a known value, what an expression or a term finds, or a verified value | 422 |
 | a JSON object with a member given twice, a body that is not UTF-8, or member names that are not lower-case letters, digits and `_` where the gateway does not know them | 422 |
 | batches, files, audio, images, moderation, fine-tuning, assistants | not routed for anyone: 404 |
 
 **Sent in clear, so write nothing personal there:** the definitions of tools and their schemas; `mcp_servers` and the
-settings of connectors; the keys of `metadata` and of the definitions; the names of the tools and functions that the history says were called;
-identifiers (`tool_call_id`, `call_id`, `id`); the members that hold a word of the protocol, among them `country` and
+settings of connectors; the keys of `metadata` and of the definitions; the names of tools, of functions and of their members, in the definitions and in the history (they are not read, and a
+term does not help); ids such as `tool_call_id`, `call_id`, `id`; the members that hold a word of the protocol, among them `country` and
 `timezone` of a location; the `name` of a message of a tool or a function; the readable summary
-of a reasoning item that also carries `encrypted_content`; a participant's name that no list, rule or known value finds; and
-a name not known yet inside a readable reasoning block.
+of a reasoning item that also carries `encrypted_content`; **the name of a participant that the recognizer does not find**;
+and a name not known yet inside a readable reasoning block.
 
 ### Numbers
 
@@ -256,7 +250,7 @@ A value written as a JSON number (`3951234567`, without quotes) is treated by wh
 | Where | What happens |
 |---|---|
 | the arguments, the input or the result of a tool | replaced, as a text is ([texts with JSON inside](pseudonymization.md#10-texts-with-json-inside)) |
-| a member that the gateway does not know, also inside its arrays and objects: `chat_template_kwargs`, a member of your own in a message, an attribute of a file search result | searched and never changed: a known value, a term, or what the policy's patterns find refuses the call; any other number passes as you wrote it |
+| a member that the gateway does not know, also inside its arrays and objects: `chat_template_kwargs`, a member of your own in a message, an attribute of a file search result | searched and never changed: a known value, what an expression or a term finds, or a verified value refuses the call; any other number passes as you wrote it |
 | a member that takes a text, such as `prompt_cache_key` | in `prompt_cache_key`, searched in the same way; in `user`, `metadata`, a message and the other places where a text is expected, refused as unreadable (searched, with `unreadable: allow`) |
 | a parameter that the provider reads as a number: `max_tokens`, `temperature`, `seed`, an index, a score, a coordinate | **not searched** |
 | a definition of a tool or a schema | **not searched** |
@@ -297,6 +291,8 @@ your code (`<<pandokos:k7f3q9:`) once its escapes are read, at any depth, the ca
 **A marker works only in a text that a policy protects.** In a part that is searched and never changed it refuses the call in the
 same way: readable reasoning, the name of a participant, a metadata header. In the description or the schema of a tool, and in
 an identifier such as `tool_call_id`, it has no effect and is sent as it is: write nothing personal there, marked or not.
+With a national kind in the policy, the values of the metadata headers need a country from `X-Pandokos-Country` or from
+the tenant, also when every marker gives one.
 
 | Language | How to write the JSON of a tool |
 |---|---|
@@ -309,6 +305,15 @@ encoder := json.NewEncoder(&document)
 encoder.SetEscapeHTML(false)
 err := encoder.Encode(arguments)
 ```
+
+A marker can also say the language and the country of its part, in `language` and `country` attributes after
+`protect`: none, one or both, each once, in any order, each after exactly one space. Anything else is a malformed marker.
+
+```text
+<<pandokos:k7f3q9:protect language=it country=IT>>Anna, anna@example.com<<pandokos:k7f3q9:end>>
+```
+
+The part is read with them; the labels of its tokens stay those of the language of the call.
 
 The markers are removed before the provider sees the text. **What you do not mark leaves in clear**, images and files
 included, and its texts go in clear to the [export of the text](#10-the-export-of-the-text) too, when it is on. No marked part, no header, or a marker without its other one is refused (422).

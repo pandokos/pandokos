@@ -11,7 +11,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/queries"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -45,9 +44,12 @@ func EraseTenant(ctx context.Context, tx store.Tx, batch int) (int64, error) {
 // RetentionDays is after how many days without use the entries of a tenant are removed; 0 is never.
 func (s *Store) RetentionDays(ctx context.Context, t tenant.ID) (days int, err error) {
 	err = s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-		row, err := settingsOf(ctx, queries.New(tx))
-		if row.UnusedRetentionDays != nil {
-			days = int(*row.UnusedRetentionDays)
+		n, err := queries.New(tx).GetRetention(ctx)
+		if errors.Is(err, store.ErrNoRows) {
+			return nil
+		}
+		if n != nil {
+			days = int(*n)
 		}
 		return err
 	})
@@ -134,7 +136,7 @@ func expire(ctx context.Context, q *queries.Queries, scopeID queries.UUID, days 
 	ids := make(map[scope.Ref]queries.UUID, len(list))
 	kinds := make(map[queries.UUID]scope.Key, len(list))
 	for i, e := range list {
-		ref := scope.Ref{Kind: canon.Kind(e.Kind), Label: e.Label, Number: int(e.Number)}
+		ref := scope.Ref{Kind: scope.Kind(e.Kind), Label: e.Label, Number: int(e.Number)}
 		key := e.ID.String()
 		shapes[i] = entryShape{id: e.ID, aliasOf: e.AliasOf, entry: scope.NewEntry{Kind: ref.Kind, Label: ref.Label,
 			Number: ref.Number, AsNumber: e.AsNumber, Part: e.Part, Key: key}}

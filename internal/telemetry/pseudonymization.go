@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -18,6 +19,9 @@ const (
 	AttrPseudonymizationToken     = "pandokos.pseudonymization.token" //nolint:gosec // the name of an attribute
 	AttrPseudonymizationStage     = "pandokos.pseudonymization.stage"
 
+	AttrPseudonymizationMark    = "pandokos.pseudonymization.mark"
+	AttrPseudonymizationVerdict = "pandokos.pseudonymization.verdict"
+
 	AttrPseudonymizationState  = "pandokos.pseudonymization.gateway.state"
 	AttrPseudonymizationCode   = "pandokos.pseudonymization.gateway.code"
 	AttrPseudonymizationReason = "pandokos.pseudonymization.gateway.reason"
@@ -29,10 +33,14 @@ const (
 var (
 	PseudonymizationOperations = []string{"protect", "restore", "check", "register", "remove", "erase", "retire", "export"}
 	PseudonymizationOutcomes   = []string{"ok", "invalid", "refused", "busy", "limit", "error"}
-	PseudonymizationKinds      = []string{"name", "address", "email", "phone", "tax_code", "iban", "card", "vat", "text", "other"}
+	PseudonymizationKinds      = []string{"name", "address", "place", "email", "phone", "card", "bank_account", "tax_code", "vat",
+		"identity_document", "id_code", "date", "organization", "account", "secret", "network_address", "url", "coordinates",
+		"vehicle", "text", "other"}
 	PseudonymizationValueKinds = []string{"known", "new"}
 	PseudonymizationTokenKinds = []string{"restored", "unknown", "incomplete", "near", "nested"}
-	PseudonymizationStages     = []string{"known", "pattern", "custom", "term", "recognizer", "allowed", "ordinary_left"}
+	PseudonymizationStages     = []string{"known", "custom", "term", "recognizer", "allowed"}
+	PseudonymizationMarks      = []string{"known", "similar"}
+	PseudonymizationVerdicts   = []string{"name", "misspelled", "not_a_name"}
 
 	// Of the calls of the gateway. The reasons are those of a refusal of the module, and "port" for one that gave
 	// none.
@@ -41,7 +49,8 @@ var (
 		"restoration_failed", "invalid_request"}
 	PseudonymizationReasons = []string{"policy", "exempt_record", "body", "operation", "kept_at_provider", "unreadable", "scope_name",
 		"scope_required", "marker", "searched", "identifier", "document", "value", "successor", "panic", "timeout", "vault",
-		"recognizer", "scope_full", "new_values", "text", "internal", "port"}
+		"recognizer", "scope_full", "new_values", "text", "internal", "port", "label_reserved", "recognizer_not_configured",
+		"recognizer_unavailable", "kind_unknown", "country_required", "language", "country"}
 
 	// Why the text of a protected call was lost: the queue was full, the destination did not take it, the setting
 	// could not be read, or the process stopped.
@@ -97,24 +106,32 @@ func (m *Metrics) PseudonymizationRetention(entries int) {
 	m.inst.pseudonymizationRetained.Add(context.Background(), int64(entries))
 }
 
-// PseudonymizationFindings counts what the stages of one answer of protect found, what its allow list left and the
-// ordinary words it left (M99). A stage that is not one of the closed values is not counted.
-func (m *Metrics) PseudonymizationFindings(stages map[string]int, allowed, ordinaryLeft int) {
+// PseudonymizationFindings counts what the stages of one answer of protect found and what its allow list left (M99).
+// A stage that is not one of the closed values is not counted.
+func (m *Metrics) PseudonymizationFindings(stages map[string]int, allowed int) {
 	if m == nil || m.inst == nil {
 		return
 	}
 	for _, stage := range PseudonymizationStages {
 		n := stages[stage]
-		switch stage {
-		case "allowed":
+		if stage == "allowed" {
 			n = allowed
-		case "ordinary_left":
-			n = ordinaryLeft
 		}
 		if n > 0 {
 			m.inst.pseudonymizationFindings.Add(context.Background(), int64(n), metric.WithAttributes(attribute.String(AttrPseudonymizationStage, stage)))
 		}
 	}
+}
+
+// PseudonymizationVerdict counts a word that the recognizer was asked about, by why it was asked and what it was
+// judged (M115).
+func (m *Metrics) PseudonymizationVerdict(mark, verdict string) {
+	if m == nil || m.inst == nil || !slices.Contains(PseudonymizationMarks, mark) ||
+		!slices.Contains(PseudonymizationVerdicts, verdict) {
+		return
+	}
+	m.inst.pseudonymizationVerdicts.Add(context.Background(), 1, metric.WithAttributes(
+		attribute.String(AttrPseudonymizationMark, mark), attribute.String(AttrPseudonymizationVerdict, verdict)))
 }
 
 // PseudonymizationCall is what is measured of one call of the gateway that reached protection. It holds counts and

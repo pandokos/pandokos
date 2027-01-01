@@ -13,16 +13,20 @@ import (
 )
 
 const appliedPolicy = `-- name: AppliedPolicy :one
-SELECT (b.service_account_id IS NOT NULL)::boolean AS bound, coalesce(b.exempt, false)::boolean AS exempt, p.tenant_id, p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models, p.patterns, p.terms, p.allowed, p.key_version, p.sealed, p.content_lost, p.version, p.created_at, p.updated_at, p."analyse", p.scope_required
+SELECT (b.service_account_id IS NOT NULL)::boolean AS bound, coalesce(b.exempt, false)::boolean AS exempt,
+       s.language, s.country, p.tenant_id, p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models, p.patterns, p.terms, p.allowed, p.key_version, p.sealed, p.content_lost, p.version, p.created_at, p.updated_at, p."analyse", p.scope_required
   FROM (SELECT $1::uuid AS account) a
   LEFT JOIN pandokos.pseudonymization_binding b ON b.service_account_id = a.account
   LEFT JOIN pandokos.pseudonymization_policy p
          ON p.id = b.policy_id OR (b.service_account_id IS NULL AND p.is_default)
+  LEFT JOIN pandokos.pseudonymization_settings s ON true
 `
 
 type AppliedPolicyRow struct {
 	Bound         bool
 	Exempt        bool
+	Language      *string
+	Country       *string
 	TenantID      pgtype.UUID
 	ID            pgtype.UUID
 	Name          *string
@@ -46,13 +50,16 @@ type AppliedPolicyRow struct {
 	ScopeRequired *bool
 }
 
-// The policy of an account in one statement: its binding, the policy it names or the default, and why.
+// The policy of an account in one statement: its binding, the policy it names or the default, and why; with the
+// language and the country of the tenant, which apply also where no policy does.
 func (q *Queries) AppliedPolicy(ctx context.Context, account pgtype.UUID) (AppliedPolicyRow, error) {
 	row := q.db.QueryRow(ctx, appliedPolicy, account)
 	var i AppliedPolicyRow
 	err := row.Scan(
 		&i.Bound,
 		&i.Exempt,
+		&i.Language,
+		&i.Country,
 		&i.TenantID,
 		&i.ID,
 		&i.Name,
@@ -124,6 +131,7 @@ func (q *Queries) GetBinding(ctx context.Context, account pgtype.UUID) (GetBindi
 }
 
 const getPolicy = `-- name: GetPolicy :one
+
 SELECT p.tenant_id, p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models, p.patterns, p.terms, p.allowed, p.key_version, p.sealed, p.content_lost, p.version, p.created_at, p.updated_at, p."analyse", p.scope_required,
        (SELECT count(*) FROM pandokos.pseudonymization_binding b WHERE b.policy_id = p.id)::integer AS bound_accounts
   FROM pandokos.pseudonymization_policy p WHERE p.name = $1::text
@@ -134,6 +142,7 @@ type GetPolicyRow struct {
 	BoundAccounts                  int32
 }
 
+// at most the row of the tenant
 func (q *Queries) GetPolicy(ctx context.Context, name string) (GetPolicyRow, error) {
 	row := q.db.QueryRow(ctx, getPolicy, name)
 	var i GetPolicyRow
@@ -182,12 +191,11 @@ func (q *Queries) GetSealed(ctx context.Context, id pgtype.UUID) (GetSealedRow, 
 }
 
 const insertPolicy = `-- name: InsertPolicy :one
-INSERT INTO pandokos.pseudonymization_policy (tenant_id, id, name, description, is_default, kinds, ordinary_words,
-       labels, unreadable, exempt_models, "analyse", scope_required, patterns, terms, allowed, key_version, sealed)
+INSERT INTO pandokos.pseudonymization_policy (tenant_id, id, name, description, is_default, kinds, unreadable, exempt_models, "analyse", scope_required, patterns, terms, allowed, key_version, sealed)
 VALUES ($1, $2, $3::text, $4::text, $5,
-       $6::text[], $7::text, $8::text, $9::text,
-       $10::text[], $11::text, $12, $13, $14, $15,
-       $16, $17)
+       $6::text[], $7::text,
+       $8::text[], $9::text, $10, $11, $12, $13,
+       $14, $15)
 RETURNING version
 `
 
@@ -198,8 +206,6 @@ type InsertPolicyParams struct {
 	Description   string
 	IsDefault     bool
 	Kinds         []string
-	OrdinaryWords string
-	Labels        string
 	Unreadable    string
 	ExemptModels  []string
 	Analysis      string
@@ -219,8 +225,6 @@ func (q *Queries) InsertPolicy(ctx context.Context, arg InsertPolicyParams) (int
 		arg.Description,
 		arg.IsDefault,
 		arg.Kinds,
-		arg.OrdinaryWords,
-		arg.Labels,
 		arg.Unreadable,
 		arg.ExemptModels,
 		arg.Analysis,
@@ -283,7 +287,7 @@ func (q *Queries) ListBindings(ctx context.Context, arg ListBindingsParams) ([]L
 }
 
 const listPolicies = `-- name: ListPolicies :many
-SELECT p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models,
+SELECT p.id, p.name, p.description, p.is_default, p.kinds, p.unreadable, p.exempt_models,
        p."analyse", p.scope_required, p.patterns, p.terms, p.allowed, p.content_lost, p.version, p.created_at, p.updated_at,
        (SELECT count(*) FROM pandokos.pseudonymization_binding b WHERE b.policy_id = p.id)::integer AS bound_accounts
   FROM pandokos.pseudonymization_policy p ORDER BY p.name COLLATE "C"
@@ -295,8 +299,6 @@ type ListPoliciesRow struct {
 	Description   string
 	IsDefault     bool
 	Kinds         []string
-	OrdinaryWords string
-	Labels        string
 	Unreadable    string
 	ExemptModels  []string
 	Analyse       string
@@ -327,8 +329,6 @@ func (q *Queries) ListPolicies(ctx context.Context) ([]ListPoliciesRow, error) {
 			&i.Description,
 			&i.IsDefault,
 			&i.Kinds,
-			&i.OrdinaryWords,
-			&i.Labels,
 			&i.Unreadable,
 			&i.ExemptModels,
 			&i.Analyse,
@@ -370,13 +370,12 @@ func (q *Queries) LockPolicies(ctx context.Context, tenantID pgtype.UUID) error 
 const updatePolicy = `-- name: UpdatePolicy :one
 UPDATE pandokos.pseudonymization_policy
    SET description = $1::text, is_default = $2, kinds = $3::text[],
-       ordinary_words = $4::text, labels = $5::text,
-       unreadable = $6::text, exempt_models = $7::text[],
-       "analyse" = $8::text, scope_required = $9,
-       patterns = $10, terms = $11, allowed = $12,
-       key_version = $13, sealed = $14, content_lost = false,
+       unreadable = $4::text, exempt_models = $5::text[],
+       "analyse" = $6::text, scope_required = $7,
+       patterns = $8, terms = $9, allowed = $10,
+       key_version = $11, sealed = $12, content_lost = false,
        version = version + 1, updated_at = now()
- WHERE id = $15
+ WHERE id = $13
 RETURNING version
 `
 
@@ -384,8 +383,6 @@ type UpdatePolicyParams struct {
 	Description   string
 	IsDefault     bool
 	Kinds         []string
-	OrdinaryWords string
-	Labels        string
 	Unreadable    string
 	ExemptModels  []string
 	Analysis      string
@@ -403,8 +400,6 @@ func (q *Queries) UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) (int
 		arg.Description,
 		arg.IsDefault,
 		arg.Kinds,
-		arg.OrdinaryWords,
-		arg.Labels,
 		arg.Unreadable,
 		arg.ExemptModels,
 		arg.Analysis,

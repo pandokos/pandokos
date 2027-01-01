@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // T-1980: a term and an allow value hold no control character; the fault names the value and never quotes it.
 func TestControlCharactersAreRefused(t *testing.T) {
 	for _, control := range []string{"\x00", "\x01", "\t", "\n", "\x1b", "\x7f", "\u0085"} {
 		value := "Aur" + control + "ora"
-		got := policy.Validate(policy.Normalize(policy.Policy{Name: "p", Content: policy.Content{
+		got := policy.Validate(policy.Normalize(policy.Policy{Name: "p", Kinds: []scope.Kind{}, Content: policy.Content{
 			Terms: []policy.Terms{{Label: "PROJECT", Values: []string{"Boreale", value}}},
 			Allow: []string{value},
 		}}))
@@ -44,7 +45,7 @@ func TestContentSize(t *testing.T) {
 		}
 		return out
 	}
-	largest := policy.Policy{Name: "p", Content: policy.Content{
+	largest := policy.Policy{Name: "p", Kinds: []scope.Kind{}, Content: policy.Content{
 		Terms: []policy.Terms{{Label: "PROJECT", Values: values(2000, 128, `"`)}},
 		Allow: values(200, 256, `\`),
 	}}
@@ -60,7 +61,7 @@ func TestContentSize(t *testing.T) {
 		t.Errorf("the largest content is %d bytes, over %d", size, policy.MaxContentBytes)
 	}
 	// Bytes that are no UTF-8 are written as three or six each, as the encoder of the toolchain does: the values are within their limits and the content is not.
-	n = policy.Normalize(policy.Policy{Name: "p", Content: policy.Content{
+	n = policy.Normalize(policy.Policy{Name: "p", Kinds: []scope.Kind{}, Content: policy.Content{
 		Terms: []policy.Terms{{Label: "PROJECT", Values: values(2000, 128, "\xff")}},
 		Allow: values(200, 256, "\xff"),
 	}})

@@ -3,7 +3,7 @@ id: SPRINT-17.2
 title: Pandokos uses it
 epic: EPIC-17
 release: v1.0
-status: in-progress
+status: done
 design: accepted 2027-01-01
 ---
 
@@ -14,7 +14,7 @@ design: accepted 2027-01-01
 - Decided already and not reopened here: the accepted [recognition design](../../../proposals/recognition-design.md)
   ("step n" below), [ADR 0113](../../../../docs/adr/0113-the-recognizer-finds-and-pandokos-replaces.md),
   [ADR 0114](../../../../docs/adr/0114-kinds-their-levels-language-and-country.md),
-  [contract version 2](../../../../docs/reference/recognizer-contract-v2.md) and what
+  [contract version 2](../../../../docs/reference/recognizer-contract.md) and what
   [sprint 17.1](../17.1-the-new-recognizer/sprint.md) built (its §11 and §13).
 - Decided by the maintainer for this sprint: PSN-12 is amended here (1,000 MB; 100 ms at the 95th percentile for a
   chat message of 85 characters; the time of 1,500 characters published with no bar). The new image takes the place
@@ -218,7 +218,9 @@ limits of the new contract, and no new mechanism is added.
   `protect_timeout`. T-2776 publishes the figure; there is no bar.
 - **Joining the parts** (`cut.go:95-129`, same rule, findings instead of spans). A finding at a cut is taken from
   the part that holds it whole with something around it. Two findings of two parts that still overlap become one:
-  the ends of both, the kind, canonical form and parts of the longer. A candidate is sent in every part that holds
+  the ends of both, and the kind and parts of the longer; the canonical form only when it still covers the whole.
+  Two persons keep the words of both. A person and another kind become that other kind, whose whole span is
+  replaced: of a person only the parts are. *Corrected on 2027-01-01, while building.* A candidate is sent in every part that holds
   it whole; of two verdicts on one word, `name` wins: the one that protects.
 - **What is remembered** is the answer to one question about one part: the key is an HMAC, under a key made when
   the process starts, of tenant, `digest`, language, country, the kinds sorted, the candidates and the text
@@ -228,6 +230,11 @@ limits of the new contract, and no new mechanism is added.
   question: who reads the memory without the text opens nothing. 64 MiB and one hour as today
   (`recognize.go:14-18`); emptied when the digest changes.
 
+*Corrected on 2027-01-01, while building: the candidates do not travel in the question that looks for values (§5.6),
+so the entry of that question is keyed by the text and stays good whatever the scope learns. With the candidates in it,
+each word learnt made it a question never asked, and a call made again took as long as the first (T-2776: 14,000
+characters, 13.6 s and then 13.9 s).*
+
 ### 5.3 Language and country
 
 `language` is two lower-case letters, `country` two capitals. Each is optional at every level, and the nearest
@@ -236,7 +243,7 @@ to the text wins (step 4):
 | Level | Where | Refused when |
 |---|---|---|
 | Tenant | `pseudonymization_settings.language`, `.country`; members `language`, `country` of the settings, `null` clears | see below |
-| Direct API | members `language`, `country` of the request of `protect` | `422 validation_failed` naming the member |
+| Direct API | members `language`, `country` of the request of `protect` | `400 invalid_request` naming the member |
 | Model call | headers `X-Pandokos-Language`, `X-Pandokos-Country`, read and removed where `X-Pandokos-Scope` is (`llmgateway/gateway/protect.go:20-25`, `62-63`) | `invalid_request` naming the header; a header given twice is joined and so invalid |
 | Part of a text | `<<pandokos:CODE:protect language=it country=IT>>` … `<<pandokos:CODE:end>>` | `content_not_protectable`, reason `marker`, as a marker without its other one (`psgateway/protect.go:116-150`) |
 
@@ -259,11 +266,11 @@ to the text wins (step 4):
 
 ### 5.4 Policies
 
-- **`kinds` is required.** A policy without it is refused (`422`, member `kinds`); `policy.Normalize` no longer
+- **`kinds` is required.** A policy without it is refused (`400 invalid_request`, member `kinds`); `policy.Normalize` no longer
   reads a missing list as all (`policy/policy.go:62-63`). An empty list is a policy: known values and the tenant's
   expressions and terms.
 - **The names are those of the contract.** `name` and `iban` are unknown kinds like any other misspelling.
-- **Written, a kind is refused** (`422`, member `kinds[i]`) when the catalogue held does not list it, when Pandokos
+- **Written, a kind is refused** (`400 invalid_request`, member `kinds[i]`) when the catalogue held does not list it, when Pandokos
   has no label for it (§5.7), or when it is national (`countries` in the catalogue) and the tenant has no country.
   A national kind that the tenant's country does not have (`vat` for `US`) is accepted: there is nothing to find,
   and the catalogue says so (decision B of step 6).
@@ -312,8 +319,12 @@ Order in a text: what the scope knows that is no name word; the tenant's express
 the recognizer; the known name words the recognizer judged. Containment between stages and the allow list are
 those of v0.7 (ADR 0104, D-14 and D-15).
 
-- **A known value wins.** A finding that overlaps a known value that is no name is discarded (step 6, "who
-  decides").
+- **A known value wins, on its own span.** Where a finding overlaps a known value that is no name, the known value
+  keeps its token and the finding gives way there (step 6, "who decides"); what is left of the finding outside that
+  span is still replaced, as a part, as v0.7 does with a partial overlap. So "Via Roma 3", known, inside "Via Roma
+  3, 20100 Milano", found, leaves no "20100 Milano" in the text. *Corrected on 2027-01-01, while building: the first
+  text discarded the whole finding.* A known value is therefore not taken by a finding that contains it, which is
+  the one exception to D-14 of ADR 0104.
 - **A finding becomes a value of its kind.** Its key is computed as today from the canonical form when the
   recognizer gave one, else from the text: `scope.Found` gets a member `Canonical` (`scope/scope.go:116-124`). So
   a phone written in two ways is one token when the recognizer read both. What is restored is the text as written,
@@ -343,6 +354,11 @@ those of v0.7 (ADR 0104, D-14 and D-15).
 - **A word learnt in this call is known in this call.** When the first answers created name words that occur
   elsewhere in the texts outside any finding, those places are asked once more, with `kinds` empty. There is no
   third time: a verdict creates no word.
+  *Corrected on 2027-01-01, while building: two questions, and not the words learnt alone in the second. The first has
+  the kinds and no candidate. The second has `kinds` empty and, as candidates, the words known before and those learnt
+  now, where no finding of the first touches them, for the texts that have one; with none there is no second question.
+  A word inside a finding gets no verdict: the finding holds, or the known value takes its span (§5.5). The cost: a new
+  text with a known word that the model did not find is read twice. The gain: nothing already asked is asked again.*
 - **Without a recognizer configured** no verdict exists, and every occurrence of a known name word is replaced
   (step 7). With one configured and down, a call that has a candidate is refused.
 - **Declared names.** `given` and `family` are each one word, whole. A name given as `text` is divided at white
@@ -397,11 +413,16 @@ changed before 1.0 and not after: a stored token must go on being read.
 
 ### 5.8 What cannot be replaced
 
-Three things of a model call are read and never changed: the names of tools and of their members
-(`Identifiers`), the parts of a body that are kept as they are (`Searched`), and the values of metadata headers,
-which go to the usage record and not to the provider (`llmgateway/gateway/protect.go:65-67`). In v0.7 a call is
-refused when one of them holds a known value or something the Go patterns, expressions and terms find
-(`psgateway/protect.go:360-408`), and an identifier also when it holds a name of the lists (`410-433`).
+Three things of a model call are read and never changed: the names of participants (`Identifiers`), the parts of a
+body that are kept as they are (`Searched`), and the values of metadata headers, which go to the usage record and not
+to the provider (`llmgateway/gateway/protect.go:65-67`). In v0.7 a call is refused when one of them holds a known
+value or something the Go patterns, expressions and terms find (`psgateway/protect.go:360-408`), and a name also when
+it is of the lists (`410-433`).
+
+*Corrected on 2027-01-01, while building: this section, M-5 and the design (step 7) said that the names of tools and of
+their members are identifiers too. They are not, in v0.7 neither: the only identifiers the families give are the names
+of participants (`llmgateway/family/text.go`, `ruleParticipant`). The names of tools, of functions and of their
+members, and ids such as `tool_call_id`, are never read and go to the provider as they are; a term does not help.*
 
 **From this sprint only what is certain refuses there**: a value the scope knows; what an expression or a term of
 the tenant finds; and, in kept parts and metadata values, a finding of the recognizer that a **rule verified**, that
@@ -419,21 +440,20 @@ same way, so this keeps what it did.
 - **Kept parts and metadata values are texts of the question** the call asks anyway, with the same kinds, language
   and country: no question of their own, and nothing new to remember. With no kinds in the policy nothing is asked.
   Of their findings only those with `canonical` count, and each refuses the call; the others are dropped.
-- **Identifiers are not sent.** They are many (64 as texts of their own cost 1.2 s), and what a rule verifies can
-  hardly be written in the name of a tool. `identifiers()` (`psgateway/protect.go:410-433`) is deleted with the lists
-  it read. `firstValue` (`:401-408`) stays, with the stages that are left: known values, expressions, terms.
-- **What is lost against v0.7**, and is **M-5**: the name of a person that nobody declared, inside the name of a tool
-  or of a member, reaches the provider. v0.7 refused the Italian ones with its lists.
-- A tenant that puts such names there writes a term or an expression in its policy: they run there as before.
-- **A known name word in an identifier refuses, and no verdict is asked.** Measured: on a known word inside an
-  identifier the verdict is `name` 48 times in 48, and also 12 times in 12 where the word is an ordinary one
-  (`mark_as_read`). The question would cost a request and change nothing. So a scope that knows a person called
-  Mark refuses a tool called `mark_as_read`: the refusal names the member, and the application renames the tool
-  or does not declare the word.
+- **`identifiers()` (`psgateway/protect.go:410-433`) is deleted** with the lists it read. `firstValue` (`:401-408`)
+  stays, with the stages that are left: known values, expressions, terms.
+- **The name of a participant** (`messages[].name`) is usually a person. It is sent with the kept parts, and there a
+  finding refuses when a rule verified it or when it is a `person`; an unverified one of another kind does not, since
+  participants are often numbers. A policy that allows a name lets it pass, as everywhere. *Added on 2027-01-01, while
+  building: without it the name of an undeclared person reached the provider in the one field made for it, where v0.7
+  refused.*
+- **M-5 is withdrawn** (2027-01-01): nothing is lost against v0.7 on the names of tools, which v0.7 did not read.
+- **A known name word in the name of a participant refuses, and no verdict is asked.** Measured on identifiers: on a
+  known word inside one the verdict is `name` 48 times in 48, and also 12 times in 12 where the word is an ordinary one
+  (`mark_as_read`). The question would cost a request and change nothing. So a scope that knows a person called Mark
+  refuses a participant called `mark_bot`.
 - Under `analyse: marked` the identifiers are still searched for known values, and `Searched` is not, as today
   (`psgateway/protect.go:148`).
-- **To check a set of tools beforehand** an application makes one call with it: the refusal names the member
-  (`Refusal.Member`), and never the value. No operation is added for it.
 
 ### 5.9 Migration 0056
 
@@ -647,11 +667,11 @@ IDs continue from T-2744 and T-R276. Tests first: plan, rule 2.
 | T-2755 | `Weaker`: no policy is no kinds; the two renamed kinds are not a weakening; a kind less is |
 | T-2756 | Labels: the 105 cells of §5.7; every label of every language is read to its kind; `IBAN`, `TEXT`, `TESTO` read; no language and an unknown one write English; no word for two kinds; a list of tokens written by v0.7, each read to the value it named |
 | T-2757 | Language and country: tenant, request, marker, the nearest wins; each malformed marker of §5.3 refused; parts grouped by pair, one question each; the labels are those of the call |
-| T-2758 | Findings: each of the nineteen kinds gives a token with its label; two writings with one canonical form give one token; a finding over a known value is discarded; what is restored is what was written |
+| T-2758 | Findings: each of the nineteen kinds gives a token with its label; two writings with one canonical form give one token; a finding over a known value gives way on that span and the rest of it is replaced; what is restored is what was written |
 | T-2759 | Names: parts to one token, `NAME` and `SURNAME` by role; `name` is `NAME`; a title and initials in clear; initials end a run; a part made of known words takes them; the role of the first time stays |
 | T-2760 | Verdicts: `name` replaces with the word's token; `not_a_name` leaves the word and keeps the finding there; a word inside an address; a word learnt in the call is asked once more with no kinds, and never a third time |
 | T-2761 | No recognizer configured: every occurrence of a known name word replaced, nothing asked. Configured and down: a call with a candidate refused; a call with no candidate and no kinds passes |
-| T-2762 | Identifiers: a known value, a known name word and a term of the tenant each refuse, naming the member and no value; a name the recognizer would find does not; nothing about an identifier is asked (the fake saw only the texts) |
+| T-2762 | Identifiers: a known value, a known name word and a term of the tenant each refuse, naming the member and no value; a name the recognizer would find does not; nothing about an identifier that is no participant's name is asked; the name of a participant is asked with the kept parts, and refuses on a person or a verified finding (added on 2027-01-01) |
 | T-2763 | Kept parts and metadata values: the same three refuse, and so does a finding with `canonical`; a finding without it does not; they are texts of the one question of the call; with no kinds nothing is asked; a refused call keeps no metadata, as today; under `analyse: marked` kept parts are not searched |
 | T-2764 | Declared names: `given` and `family` whole; `text` at white space and apostrophes; no role guessed |
 
@@ -683,7 +703,7 @@ The tests of 17.1 (T-2714 to T-2744) move with their directory and keep their ID
 
 | ID | Test |
 |---|---|
-| T-R277 | **Kept out.** None of `recognizer2`, `test/recognizer2`, `internal/modules/pseudonymization/{names,pattern,rules,role}` exists; no tracked file under `internal/modules/pseudonymization/` or `cmd/` is a list (`.txt`, `.tsv`, `.csv`, `.jsonl`); in the module only `migrations` embeds files; every regular expression compiled in the module's code that is not a test is on a list of five (`policy/validate.go` three shapes of names, `policy/compile.go` the tenant's own, `psgateway/gateway.go` the name of a scope), and a sixth is a conscious act; no product file names `/v1/analyze`; `canon` is the exception of §4, named with the sprint that ends it |
+| T-R277 | **Kept out.** None of `recognizer2`, `test/recognizer2`, `internal/modules/pseudonymization/{names,pattern,rules,role}` exists; no tracked file under `internal/modules/pseudonymization/` or `cmd/` is a list (`.txt`, `.tsv`, `.csv`, `.jsonl`); in the module only `migrations` embeds files; every regular expression compiled in the module's code that is not a test is on a list of twelve expressions: five of detection's own use and seven that check the shape of the recognizer's answers; one more is a conscious act; no product file names `/v1/analyze`; `canon` is the exception of §4, named with the sprint that ends it |
 | T-R278 | Deploy: 1,000 MB in Compose and chart; no variable of the old server named; the job, the targets and the tag have no `2`; T-R266 and the supply-chain tests pass with the paths as they are |
 | T-R279 | One list of kinds: the enum of the OpenAPI document, the rows of `token`, the two checks of migration 0056 and the kinds the modules of `recognizer/` declare are the same nineteen |
 | T-R274 to T-R276 | Moved to the new paths |
@@ -793,11 +813,12 @@ These are measures of a design, on a few hundred values, run once. T-2775 repeat
 2. **Memory at the limit.** 17.1 measured a peak of 814 to 848 MiB and, once, 1,000 under a limit of 1,000 MB.
    The Compose file and the chart set exactly the 1,000 MB of PSN-12. A recognizer killed for memory refuses the
    calls until it is back; in the chart it also makes the pod not ready.
-3. **A name nobody declared is no longer refused in the name of a tool** (§5.8, M-5). And what is replaced is replaced
-   too often in structured content: if the values of a tool result are marked at the rates of §11, a model reads
-   `<PHONE_7>` where a time or an identifier was. They are restored in the answer, so nothing breaks, but the
-   model works with less. The figures of §11 are for a value asked alone; inside a document they may be better.
-   T-2775 measures it, and 17.1 measured 3 harmless words in 100 for the measured kinds on its texts.
+3. **What is replaced is replaced too often in structured content**: if the values of a tool result are marked at the
+   rates of §11, a model reads `<PHONE_7>` where a time or an identifier was. They are restored in the answer, so
+   nothing breaks, but the model works with less. The figures of §11 are for a value asked alone; inside a document
+   they may be better. T-2775 measures it, and 17.1 measured 3 harmless words in 100 for the measured kinds on its
+   texts. *Corrected on 2027-01-01: this risk also said that a name nobody declared is no longer refused in the name of
+   a tool; v0.7 did not refuse it (§5.8).*
 4. **`main` refuses a database of v0.7** between this sprint and 17.4. It is the fail-closed choice and it is
    what the maintainer asked; nobody should deploy `main` on such a database before 17.4.
 5. **Two questions for one call** when a call brings new names (§5.6): the second is small, but a call at the
@@ -814,7 +835,7 @@ These are measures of a design, on a few hundred values, run once. T-2775 repeat
 | M-2 | `ordinary_words`, `labels`, `detect` and `model_digest` are removed with no period of deprecation | Removed: each is refused with a message; nothing stored is lost (the columns stay until 17.4) | maintainer |
 | M-3 | Seventy words become reserved labels; a tenant of v0.7 may have values under one | New policies refused, stored ones refuse their calls; the stored values are listed by the command of 17.4. The other ways: fewer languages in the table, or a prefix for the tenant's labels | maintainer, by 17.4 |
 | M-4 | PSN-02, PSN-03 and PSN-11 are amended with the text of §3; PSN-12 as decided | Written as proposed texts in the requirements, marked with the date | maintainer |
-| M-5 | A name that nobody declared, in the name of a tool or of a member, is no longer refused: less than v0.7 for Italian names, and not what step 7 says | Taken: the other way refuses six calls in ten with thirty tool names (§11). E-mail addresses, cards, phones and codes in metadata and kept parts go on being refused (§5.8) | maintainer, by 17.4 |
+| M-5 | *Withdrawn on 2027-01-01, while building.* It said that a name nobody declared is no longer refused in the name of a tool or of a member: v0.7 did not read those names either, so nothing is lost (§5.8) | — | — |
 | T-1 | Memory entries sealed (D-2) | Sealed. Plain entries are 25 lines less and hold up to 64 MiB of canonical forms for an hour | reviewer of 17.4 |
 | T-2 | A national kind in a country that does not have it is accepted in a policy | Accepted, as decision B of step 6 | — |
 | T-3 | Clearing the country of a tenant whose policies list a national kind | Allowed; the calls are then refused with `country_required`. A check when the setting is written would be a second place for one rule | — |
@@ -827,11 +848,15 @@ first design asked the recognizer nothing about the three places; changed as §5
 or a card number in a metadata header was refused by v0.7 and would have been let through. M-1 to M-5 are listed for
 the maintainer at the end of the epic, and each can still be changed in 17.4.
 
+*Corrected on 2027-01-01, while building: M-5 is withdrawn (§5.8); M-1 to M-4 remain for the maintainer.*
+
 ### What the accepted design did not say, or said wrongly
 
-1. **The check of identifiers cannot move to the recognizer** (step 7): measured, §5.8 and M-5. And they could
-   not be "one more text of the same request" either: a request has one list of kinds, and the kinds of a policy
-   would refuse `get_weather_rome` for its place.
+1. **The check of identifiers cannot move to the recognizer** as one more text of the same request (step 7): a
+   request has one list of kinds, and the kinds of a policy would refuse an identifier such as `get_weather_rome` for
+   its place. *Corrected on 2027-01-01, while building: step 7 took the names of tools and of their members for
+   identifiers; they are never read, in v0.7 neither (§5.8). The names of participants are read, and asked about with
+   the kept parts.*
 2. **The table of labels reserves words tenants may already use** (step 3): §5.7, M-3.
 3. **`iban` is "translated" in one place and "not converted" in another** (step 7, the two tables). Both are true
    of different things: the kind of a policy is translated (17.4); a stored value is not converted (D-6).
@@ -843,3 +868,130 @@ the maintainer at the end of the epic, and each can still be changed in 17.4.
    The answer measured is: what a rule verified, and not what the model alone says.
 7. **A word learnt during a call** is a known word with no verdict yet: the second question of §5.6.
 
+
+## 12. As built
+
+Written on 2027-01-01. Pandokos speaks contract version 2 and holds no list, rule or format that finds personal data.
+
+### Count
+
+From the merge of 17.1 (`52ec07fc`) to the end of this sprint: 479 files changed, 15,153 lines added and 207,872 deleted, documents and planning included. By path:
+
+| Path | Before | After, or the change |
+|---|---|---|
+| `recognizer/` | 25 files, 62,812 lines (v0.7) | the recognizer of 17.1 under its name: 64 files; +3,683, −59,667 against v0.7 |
+| `…/pseudonymization/names/` | 12 files, 130,026 lines | gone |
+| `…/pseudonymization/pattern/` | 17 files, 2,133 lines | gone |
+| `…/pseudonymization/rules/` | 19 files, 1,609 lines | gone (1,249 lines deleted; the rest moved) |
+| `…/pseudonymization/role/` | 3 files, 253 lines | gone |
+| `…/pseudonymization/recognizer/` | client of version 1 | +1,489, −836 |
+| `…/pseudonymization/detect/` | | +1,558, −1,839 |
+| `…/pseudonymization/scope/` | | +371, −452 |
+| `…/pseudonymization/canon/` | | +55, −24 |
+| `test/recognizer/` | | +3,585, −3,013 |
+| `test/`, all | | +4,615, −5,372 |
+
+In `experiments/`, `golden.py`, `kinds/known/equal.go` and `presidio/b/gofind.go` are deleted, as §4 says. The scripts
+there that read the lists of names are kept: they need the tag `v0.7.0`, as their README says.
+
+### What differs from the design, and why
+
+The corrections dated in the text above say each in its place.
+
+| Where | Built | Why |
+|---|---|---|
+| §5.2, §5.6 | The question that looks for values has no candidate; a second, with no kinds, judges the known words, those learnt in the call included, where no finding touches them | With the candidates in the first question, every word learnt made it a question never asked, and the memory did not serve a call made again |
+| §5.2 | A candidate goes in every part that holds it whole; a person and another kind that overlap at a cut become the other kind | Found while building |
+| §5.5 | A known value keeps its own span and the rest of the finding around it is replaced | The first text discarded the finding and left the rest in clear |
+| §5.8 | The names of tools and of their members are not read; M-5 is withdrawn | v0.7 did not read them either: the design was wrong about what v0.7 did |
+| §5.8 | The name of a participant is asked about, and a person there refuses | An undeclared name would have reached the provider, where v0.7 refused |
+| §5.8 | A finding joined at a cut that lost its canonical form still counts as verified | Fail closed |
+| §5.5 | A lower-case letter after a literal backslash is never trimmed from a finding, and a finding is not widened to word limits | The recognizer says where a value is |
+| §5.5 | A known value with the span and kind of a finding takes its canonical form; identifiers are searched for known values before the recognizer is asked | A call that will be refused sends nothing |
+| §5.8 | Under `analyse: marked` with a national kind, metadata values need a country from the header or the tenant | They have no marker to give one |
+| §5.6 | A scope too busy to be read is not asked for verdicts: every known word is replaced | As v0.7: the recognizer is not asked under the lock |
+| §5.3 | Without a policy the two headers are removed and not checked | The call is not protected |
+| §5.2 | The memory is sealed through the vault (`vault.Ephemeral`) | One place for the cipher |
+| T-R277 | Twelve compiled expressions, seven of which check the shape of the recognizer's answers | §8 first said five |
+| Plan, rule 4 | `test/personal/values.go` computes the check characters of invented values | The recognizer verifies them when it runs from its image |
+
+Of what is found, these stay in clear: in a name, a title, initials and the signs of no part; the signs beside a known
+value; punctuation alone at the ends of what is left of a finding; a known word inside a longer name judged not a name.
+The guide of pseudonymization says so.
+
+### Tests first, and what was seen
+
+- The tests of the interface were seen to fail before the code. In the part that changed `detect/` and `scope/` the
+  new tests were **not** committed red: the old ones were already red, and no commit with the new tests alone built.
+- **A measure file was seen by mistake.** A recursive search printed about ten lines of
+  `test/recognizer/corpus/structured.jsonl`, a set of v0.7. Nothing was written from it. **17.4 does not count that
+  set as unseen.**
+
+### Measures
+
+Taken with the built images on a virtual machine that was not the reference server (Intel Xeon at 2.30 GHz, 4 CPUs),
+**while other builds and tests ran on it**: the figures of time in particular compare, and are not a claim.
+
+**T-2776**, a protected model call of Italian prose with names, the recognizer on 2 CPUs, the times of Pandokos at their
+defaults. Each cell is the calls made until one passed.
+
+| New characters | The question that looks for values carries the candidates (first build) | As built |
+|---|---|---|
+| 1,500, first call | 1.52 s | 0.57 s |
+| 1,500, made again | 1.26 s | 0.01 s |
+| 14,000, first call | 13.57 s | 5.15 s |
+| 14,000, made again | 13.92 s | 0.01 s |
+| 60,000, first call | 6 calls of 14 to 19 s, 5 refused | 2 calls: 19.55 s refused, 4.12 s |
+| 60,000, made again | 4 calls, 3 refused | 0.04 s |
+
+With the two questions a call made again asks the recognizer nothing: the first call and the call made again together
+took half the time of the first build or less. The two runs had different loads, so their first calls are not compared.
+
+**T-2775**, values invented at run time, asked with `it`, `IT`.
+
+- Names of tools, asked with `person` alone, share with a finding as words and as written: 400 English names 0.8 and
+  15.0; 250 Italian 11.2 and 60.8; 84 Italian with a first name 88.1 and 94.0; 48 holding a person 100 and 100.
+- Identifier-like values with every kind: 100 in 100 of each set but the ten ordinary words (30). Verified by a rule:
+  12 in 100 whole numbers of 10 to 13 digits, 4.5 in 100 UUIDs of version 7, none of the other sets.
+- Values of a tool result in JSON (500) that `protect` replaced: 89 with the measured kinds, mostly `event_id` and
+  `sequence` (35 and 40 of 50); 400 with every kind. This is risk 3 of §11: a policy with every kind over structured
+  content replaces most of it.
+
+### Open
+
+- M-1 to M-4 are the maintainer's.
+- `test/live` runs under `kinds: []`: **the tokens of the kinds other than names are not tried with real models.**
+- The declarative document has no language and no country of a tenant.
+- `canon` still knows how some values are written, and is the exception of T-R277: 17.3.
+- The time of a long first call: 60,000 new characters needed several calls. No bar; the guide says to retry or to
+  raise `protect_timeout`. T-2776 is repeated on the reference server in 17.4.
+
+### Not verified
+
+- The release workflow was changed and not run.
+- `arm64` is built; no figure is of it.
+- No figure was taken on the reference server.
+- The French, German and Spanish labels were not reviewed by native speakers.
+
+### Definition of done (§9)
+
+| Point | Evidence |
+|---|---|
+| The tests of §8 pass in CI; canaries; `make secrets` | `make secrets` passes. CI of pull request 281 at `9162e9a3`: `lint`, `generate`, `vuln`, `secrets`, `upgrade`, `chart`, `drill`, `sentinel`, `browser`, `idp`, `transit` and the SDK jobs succeeded. A test failed in `internal/kernel/adminapi` (the operation of the kinds was not counted nor called), corrected in `8d1fcad3` and `96553ea1`. **The run of the last commit had not been seen when this was written: the merge waits for it** |
+| No package of §4; `recognizer2` only in history and planning | The four directories hold no file. `git grep recognizer2` also finds `test/repo/kept_out_test.go`, which keeps it out |
+| A new installation protects and restores in five languages (T-2774) | `TestT2774Deployment` passes against both images, here (the image of Pandokos made from a binary built on the host) and in the CI job `recognizer` |
+| A migrated database of v0.7 refuses and restores (T-2770, T-2773) | T-2770: `test/pseudonymization` passes here. T-2773, in `test/upgrade`: the `upgrade` job of CI at `9162e9a3` |
+| `test/upgrade` passes | The `upgrade` job of CI, on `9162e9a3` |
+| Documents | PSN-02, 03, 04, 11 and 12 amended in the requirements; ADR 0115; ADR 0114 points 5 and 6 marked built; the contract page is version 2; the guides of the recognizer and of pseudonymization rewritten, and their sentences checked against the code |
+| The release workflow is changed and not run | As said |
+| Section 12 | This |
+
+Verified at the end on this machine: `go mod tidy -diff` empty, `make generate-check`, `make vuln`, golangci-lint 2.5.0
+on the whole module, `-race` for the pseudonymization module and `cmd/pandokos` with their database and counter store, the suite in
+`test/pseudonymization`, the chart tests with Helm 4 and Helm 3, `make fuzz` for 5 s on each target, `make secrets`, and
+T-2774 and T-2776 against the built images.
+
+`git grep` for what still names a deleted thing: `model_digest` and `ordinary_words` are in the refusals of the removed
+key, in the columns that stay until 17.4, in the upgrade guide and in tests; `/v1/analyze` in the fake of the tests,
+which serves version 1 to the binary of v0.7 in the upgrade test, and in experiments and tests that expect `404`;
+`names/data` only in experiments; `detect` as a member of `protect` nowhere.

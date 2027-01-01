@@ -12,14 +12,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // valid is a policy that breaks no rule.
 func valid() policy.Policy {
-	return policy.Policy{Name: "main", Kinds: []canon.Kind{canon.Email, canon.Name}}
+	return policy.Policy{Name: "main", Kinds: []scope.Kind{scope.KindEmail, "person"}}
 }
 
 // faults are those of the normalized policy, as "field: message".
@@ -69,17 +68,13 @@ func TestValidation(t *testing.T) {
 		want []string
 	}{
 		{"valid", func(*policy.Policy) {}, nil},
-		{"nothing looked for", func(p *policy.Policy) { p.Kinds = []canon.Kind{} }, nil},
+		{"nothing looked for", func(p *policy.Policy) { p.Kinds = []scope.Kind{} }, nil},
 		{"name", func(p *policy.Policy) { p.Name = "Main" }, []string{"name: must be 1 to 63 lower-case letters, digits and hyphens, with no hyphen at either end"}},
 		{"name too long", func(p *policy.Policy) { p.Name = strings.Repeat("a", 64) }, []string{"name: must be 1 to 63 lower-case letters, digits and hyphens, with no hyphen at either end"}},
 		{"description", func(p *policy.Policy) { p.Description = strings.Repeat("\u00e8", 500) }, nil},
 		{"description too long", func(p *policy.Policy) { p.Description = strings.Repeat("a", 501) }, []string{"description: is longer than 500 characters"}},
 		{"description with a control character", func(p *policy.Policy) { p.Description = "two\nlines" }, []string{"description: holds a control character"}},
 		{"name with a control character", func(p *policy.Policy) { p.Name = "main\x00" }, []string{"name: holds a control character"}},
-		{"a kind that is none", func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Other} }, []string{"kinds: is not one of email, phone, tax_code, iban, card, vat, name, address"}},
-		{"address without name", func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Address} }, []string{"kinds: address needs name"}},
-		{"ordinary words", func(p *policy.Policy) { p.OrdinaryWords = "never" }, []string{"ordinary_words: is not one of second_sign, always"}},
-		{"labels", func(p *policy.Policy) { p.Labels = "fr" }, []string{"labels: is not one of en, it"}},
 		{"unreadable", func(p *policy.Policy) { p.Unreadable = "analyse" }, []string{"unreadable: is not one of refuse, allow"}},
 
 		{"50 models", func(p *policy.Policy) { p.ExemptModels = models(50) }, nil},
@@ -140,11 +135,8 @@ func TestNormalize(t *testing.T) {
 			{Label: "PROJECT", Values: []string{"aurora", "comete"}}},
 		Allow: []string{" delta ", "delta", "eta"},
 	}})
-	if !slices.Equal(got.Kinds, policy.AllKinds) {
-		t.Errorf("kinds left out are %v, want all eight", got.Kinds)
-	}
-	if got.OrdinaryWords != "second_sign" || got.Labels != token.English || got.Unreadable != "refuse" {
-		t.Errorf("defaults: %q %q %q", got.OrdinaryWords, got.Labels, got.Unreadable)
+	if got.Unreadable != "refuse" {
+		t.Errorf("defaults: %q", got.Unreadable)
 	}
 	if !slices.Equal(got.ExemptModels, []string{"local/b", "local/a"}) {
 		t.Errorf("models %v", got.ExemptModels)
@@ -159,29 +151,11 @@ func TestNormalize(t *testing.T) {
 	if got.Content.Patterns[0].Expression != " x{3} " {
 		t.Errorf("an expression was trimmed: %q", got.Content.Patterns[0].Expression)
 	}
-	kinds := policy.Normalize(policy.Policy{Kinds: []canon.Kind{canon.Address, canon.Email, canon.Name, canon.Email}}).Kinds
-	if !slices.Equal(kinds, []canon.Kind{canon.Email, canon.Name, canon.Address}) {
-		t.Errorf("kinds %v", kinds)
-	}
-	if none := policy.Normalize(policy.Policy{Kinds: []canon.Kind{}}); len(none.Kinds) != 0 {
-		t.Errorf("an empty list of kinds became %v", none.Kinds)
-	}
-	want8 := []canon.Kind{canon.Email, canon.Phone, canon.TaxCode, canon.IBAN, canon.Card, canon.VAT, canon.Name, canon.Address}
-	if !slices.Equal(policy.AllKinds, want8) {
-		t.Errorf("AllKinds %v", policy.AllKinds)
-	}
 }
 
-// T-1980: names need the recognizer; an exemption is the provider and the model of the call.
+// T-1980: an exemption is the provider and the model of the call.
 func TestWhatAPolicyAsks(t *testing.T) {
 	p := valid()
-	if !p.NeedsRecognizer() {
-		t.Error("a policy with names needs no recognizer")
-	}
-	p.Kinds = []canon.Kind{canon.Email, canon.Phone}
-	if p.NeedsRecognizer() {
-		t.Error("a policy without names needs the recognizer")
-	}
 	p.ExemptModels = []string{"local/org/model"}
 	for _, c := range []struct {
 		provider, model string
@@ -392,8 +366,7 @@ func TestSlowShapesAreBounded(t *testing.T) {
 
 // T-1981: a compiled policy has what a call needs.
 func TestCompile(t *testing.T) {
-	p := policy.Normalize(policy.Policy{Name: "main", OrdinaryWords: "always", Labels: token.Italian,
-		Kinds: []canon.Kind{canon.Email, canon.VAT, canon.Name},
+	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []scope.Kind{scope.KindVAT, scope.KindEmail, "person"},
 		Content: policy.Content{
 			Patterns: []policy.Pattern{{Label: "CASE", Expression: `(?i)n\. ?(x)?(?P<value>[0-9]{4})`}, {Label: "FILE", Expression: "[0-9]{3}"}},
 			Terms:    []policy.Terms{{Label: "PROJECT", Values: []string{"Aurora", "Boreale"}}, {Label: "PRODUCT", Values: []string{"Delta"}}},
@@ -403,8 +376,8 @@ func TestCompile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(c.Kinds, []canon.Kind{canon.Email, canon.VAT}) || !c.Names || c.Address || !c.OrdinaryAlways || c.Labels != token.Italian {
-		t.Errorf("kinds %v, names %v, address %v, always %v, labels %q", c.Kinds, c.Names, c.Address, c.OrdinaryAlways, c.Labels)
+	if !slices.Equal(c.Kinds, []scope.Kind{scope.KindEmail, "person", scope.KindVAT}) {
+		t.Errorf("kinds %v", c.Kinds)
 	}
 	if len(c.Patterns) != 2 || c.Patterns[0].Label != "CASE" || c.Patterns[0].Value != 2 || c.Patterns[1].Value != 0 ||
 		c.Patterns[0].Re.String() != p.Content.Patterns[0].Expression {
@@ -419,7 +392,7 @@ func TestCompile(t *testing.T) {
 	}
 
 	b := policy.Baseline()
-	if len(b.Kinds) != 0 || !b.Names || !b.Address || b.OrdinaryAlways || b.Labels != token.English ||
+	if len(b.Kinds) != 0 ||
 		len(b.Patterns) != 0 || len(b.Terms) != 0 || len(b.Allow) != 0 || b.Instructions != 0 {
 		t.Errorf("the baseline is %+v", b)
 	}

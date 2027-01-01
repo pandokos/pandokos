@@ -3,6 +3,8 @@ package psadmin
 import (
 	"context"
 	"errors"
+	"net/http"
+	"slices"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
@@ -15,6 +17,12 @@ func settingsAnswer(x psstore.Settings) *adminapi.PseudonymizationSettings {
 	out := &adminapi.PseudonymizationSettings{DefaultRestore: modeName(x.DefaultRestore), DefaultSimilarWords: x.DefaultSimilarWords,
 		ExportEnabled: x.Export.Enabled, ExportEndpoint: x.Export.Endpoint, ExportHeadersSet: x.Export.HeadersSet,
 		OrganizationExportEndpoint: x.Export.OrganizationEndpoint}
+	if x.Language != "" {
+		out.Language = adminapi.Value(x.Language)
+	}
+	if x.Country != "" {
+		out.Country = adminapi.Value(x.Country)
+	}
 	if x.UnusedRetentionDays != nil {
 		out.UnusedRetentionDays = *x.UnusedRetentionDays
 	}
@@ -47,6 +55,9 @@ func (s *Server) UpdatePseudonymizationSettings(ctx context.Context, in adminapi
 		if c.SetRetention = body.UnusedRetentionDays.Set; c.SetRetention && !body.UnusedRetentionDays.Null {
 			c.UnusedRetentionDays = &body.UnusedRetentionDays.Value
 		}
+		if err := s.place(&body, &c); err != nil {
+			return nil, err
+		}
 		if body.ExportEnabled.Set || body.ExportEndpoint.Set || body.ExportHeaders.Set {
 			if err := s.gate(ctx, ExportGateSchema, &s.exportComplete); err != nil {
 				return nil, err
@@ -66,6 +77,12 @@ func (s *Server) UpdatePseudonymizationSettings(ctx context.Context, in adminapi
 			}
 			if a, b := days(before.UnusedRetentionDays), days(after.UnusedRetentionDays); a != b {
 				detail["unused_retention_days"] = admin.Change(a, b)
+			}
+			for name, x := range map[string][2]string{"language": {before.Language, after.Language},
+				"country": {before.Country, after.Country}} {
+				if x[0] != x[1] {
+					detail[name] = admin.Change(orNull(x[0]), orNull(x[1]))
+				}
 			}
 			exportDetail(detail, before.Export, after.Export)
 			if err := admin.RecordDataKey(ctx, tx, t, after.Export.Sealed); err != nil {
@@ -97,4 +114,59 @@ func days(n *int) any {
 		return nil
 	}
 	return *n
+}
+
+// place puts the language and the country of a change in c. A value, not a clearing, must be one that the catalogue
+// held lists.
+func (s *Server) place(body *adminapi.PseudonymizationSettingsUpdate, c *psstore.SettingsChange) error {
+	for _, m := range []struct {
+		name  string
+		given adminapi.Nullable[string]
+		to    **string
+	}{
+		{"language", body.Language, &c.Language},
+		{"country", body.Country, &c.Country},
+	} {
+		if !m.given.Set {
+			continue
+		}
+		value := ""
+		if !m.given.Null {
+			value = m.given.Value
+			if err := s.listed(m.name, value); err != nil {
+				return err
+			}
+		}
+		*m.to = &value
+	}
+	return nil
+}
+
+// listed refuses a language or a country, the member of that name, that the catalogue held does not list, and one
+// that cannot be checked because a recognizer is configured and no catalogue is held. With no recognizer configured
+// its form, checked with the request, is all there is to check.
+func (s *Server) listed(member, value string) error {
+	inst, catalogue := s.installation()
+	if !inst.Configured {
+		return nil
+	}
+	if !inst.Held {
+		return refusal(http.StatusServiceUnavailable, adminapi.ProblemCodeRecognizerUnavailable)
+	}
+	ok := slices.Contains(catalogue.Countries, value)
+	if member == "language" {
+		_, ok = catalogue.Languages[value]
+	}
+	if !ok {
+		return invalid(member, "is not one the recognizer of this installation lists")
+	}
+	return nil
+}
+
+// orNull is a text as an audit row writes it: nothing for none.
+func orNull(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }

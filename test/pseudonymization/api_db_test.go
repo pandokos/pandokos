@@ -15,12 +15,13 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/test/apitest"
+	"github.com/pandokos/pandokos/test/personal"
 )
 
 // T-1939: protect, then restore much later, normalized and exact; the counts.
 func TestProtectThenRestore(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("MARIO ROSSI")
 	const text = "Ho sentito MARIO ROSSI oggi."
 	w.must(t, "/scopes/configure", obj{"scope": "kept", "restore": "exact"}, nil)
@@ -46,8 +47,9 @@ func TestProtectThenRestore(t *testing.T) {
 		t.Error("the same text is not protected the same, with its two values known")
 	}
 	w.exec(t, `UPDATE pandokos.pseudonymization_entry SET created_at = now() - interval '300 days', last_used_on = CURRENT_DATE - 300`)
-	if got := w.restored(t, "plain", out.Texts[0]); got != "Ho sentito Mario Rossi oggi." {
-		t.Error("normalized does not restore the name with its capitals")
+	// No capitals are added to a name: it comes back in the writing it was first found in.
+	if got := w.restored(t, "plain", out.Texts[0]); got != text {
+		t.Error("normalized does not restore the name as it was first written")
 	}
 	if got := w.restored(t, "kept", exact.Texts[0]); got != text {
 		t.Error("exact does not restore the characters as written")
@@ -59,7 +61,7 @@ func TestProtectThenRestore(t *testing.T) {
 // not exist answers as an empty one and writes no audit row.
 func TestRestore(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia", "Paola")
 	mario := w.protected(t, "one", "Mario")
 	w.protect(t, "two", "Giulia e Paola")
@@ -136,7 +138,7 @@ func TestRestore(t *testing.T) {
 // T-1941: check says what is unknown, incomplete, nearly right and nested, and gives no value.
 func TestCheck(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	mario := w.protected(t, "one", "Mario")
 	deep := func(s string, levels int) string {
@@ -185,7 +187,7 @@ type registerOut struct {
 // T-1942: register and remove, before and after the messages.
 func TestRegisterAndRemove(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario Rossi", "Giulia Bianchi")
 	seen := w.protected(t, "c", "Mario Rossi")
 	if strings.Contains(seen, "PERSON") {
@@ -262,7 +264,7 @@ func TestRegisterAndRemove(t *testing.T) {
 // T-1943: erase by person, value, token and whole; the tokens are unknown afterwards; unmatched; one selector.
 func TestErase(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia", "Paola", "Carlo")
 	text := w.protected(t, "c", "Mario, Giulia, Paola, Carlo")
 	toks := tokensIn(text)
@@ -309,7 +311,7 @@ func TestErase(t *testing.T) {
 // T-1944: retire through the API.
 func TestRetireThroughTheAPI(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia")
 	old := w.protected(t, "a", "Mario")
 	w.protect(t, "b", "Giulia")
@@ -359,7 +361,7 @@ type scopeList struct {
 // T-1945: the list in the order of creation with its cursor; describe; configure.
 func TestScopes(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	for _, s := range []string{"z", "m", "a"} {
 		w.must(t, "/scopes/configure", obj{"scope": s}, nil)
@@ -416,7 +418,7 @@ type settingsOut struct {
 // T-1946: the settings; a new scope takes them, an existing one keeps its own.
 func TestSettings(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	settings := func(method string, body any) settingsOut {
 		t.Helper()
@@ -459,7 +461,7 @@ func labelled(prefix string, n int) (out []obj) {
 // T-1947: every limit of the design, with its status, code and field; nothing written.
 func TestLimits(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	w.protect(t, "c", "Mario")
 	people := func(n int, extra obj) []obj {
@@ -530,6 +532,16 @@ func TestLimits(t *testing.T) {
 	refused(t, "a full series", w.post(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "Giulia"}}}), 409, "scope_limit_reached")
 }
 
+// A call of the direct API holds 60,000 characters, which one request to the recognizer does not: it is divided.
+func TestDirectAPILongCall(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t).detecting(t)
+	text := strings.Repeat("a ", 10000)
+	if out := w.protect(t, "c", text, text, text); out.Texts[0] != text {
+		t.Error("a text with no value is changed")
+	}
+}
+
 // nested is the value inside n documents, each a string of the next.
 func nested(value string, n int) string {
 	s := value
@@ -543,7 +555,7 @@ func nested(value string, n int) string {
 // T-1948: the role matrix, another tenant, keys of no tenant, and what may be carried.
 func TestPermissions(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	w.protect(t, "c", "Mario")
 	call := func(roles []string, permissions ...string) *apitest.Caller {
@@ -621,7 +633,7 @@ func TestPermissions(t *testing.T) {
 // T-1949: an Idempotency-Key on an operation stores nothing and replays nothing.
 func TestIdempotencyKeyIsIgnored(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t, withIdempotency)
+	w := newWorld(t, withIdempotency).detecting(t)
 	w.rec.people("Mario", "Giulia")
 	hdr := http.Header{"Idempotency-Key": {"one-key-for-all"}}
 	before := w.count(t, `SELECT count(*)::int FROM pandokos.idempotency_key WHERE tenant_id = $1::uuid`, w.tid)
@@ -638,16 +650,17 @@ func TestIdempotencyKeyIsIgnored(t *testing.T) {
 	}
 }
 
-// T-1950: the audit rows with their details; 450 tokens give three; protect writes none but for a similar word and
-// the first data key; the reason is empty.
+// T-1950: the audit rows with their details; 450 tokens give three; protect writes none but for the first data key; the reason is empty.
 func TestAuditRows(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
+	// The policy is written by another process: writing one opens the data key, which the test removes below.
+	w.with(newServer(t, w.d, w.rec)).detecting(t)
 	declared := "Ferrari"
 	slip := "Ferrrai"
 	w.rec.people("Mario", declared, slip)
 	w.exec(t, `DELETE FROM pandokos.tenant_data_key WHERE tenant_id = $1::uuid`, w.tid)
-	seen := 0
+	seen := len(w.audit(t)) // the row of the policy that the calls are under
 	step := func(what string, want ...string) []auditRow {
 		t.Helper()
 		all := w.audit(t)
@@ -696,22 +709,15 @@ func TestAuditRows(t *testing.T) {
 	row := step("register", "pseudonymization.register")[0]
 	details(row, id, "people", "entries_created")
 
+	// The setting stays and is accepted; no new word is taken for a known one.
 	w.must(t, "/scopes/configure", obj{"scope": "c", "similar_words": true}, nil)
 	step("configure", "pseudonymization_scope.configure")
-	if got := w.protect(t, "c", slip); len(got.SimilarWords) != 1 {
-		t.Fatalf("%d similar words reported, want 1", len(got.SimilarWords))
+	if got := w.protect(t, "c", slip); len(got.SimilarWords) != 0 {
+		t.Fatalf("%d similar words reported, want none", len(got.SimilarWords))
 	}
-	row = step("a similar word", "pseudonymization.similar_word")[0]
-	details(row, id, "word", "taken_for", "cause")
-	if row.Detail["cause"] != "one_slip" {
-		t.Errorf("cause %v", row.Detail["cause"])
-	}
+	step("a word one letter away")
 	w.register(t, "c", person("person-2", slip))
-	for _, r := range step("a declaration that ends it", "pseudonymization.register", "pseudonymization.similar_word") {
-		if r.Action == "pseudonymization.similar_word" && r.Detail["cause"] != "declared" {
-			t.Errorf("cause %v", r.Detail["cause"])
-		}
-	}
+	step("a declaration of it", "pseudonymization.register")
 
 	w.restore(t, "c", text+" "+text+" <NAME_99>")
 	row = step("restore", "pseudonymization.restore")[0]
@@ -758,8 +764,9 @@ func TestAuditRows(t *testing.T) {
 // T-1953: documents with names as keys, numbers and escapes: valid after protect, equal after restore.
 func TestJSONDocuments(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
-	w.rec.people("Mario Rossi", "Nicol\u00f2", "3331234567")
+	w := newWorld(t).detecting(t)
+	w.rec.people("Mario Rossi", "Nicol\u00f2")
+	w.rec.Value("phone", "3331234567")
 	for i, doc := range []string{
 		`{"Mario Rossi": {"notes": "ciao\nMario Rossi", "active": true}, "n": [1, 2.50, null]}`,
 		`{"a":"Nicol\u00f2","phone":3331234567,"b":"\u003c x \u003e"}`,
@@ -785,11 +792,15 @@ func TestJSONDocuments(t *testing.T) {
 }
 
 // T-1954: the names and the addresses the recognizer finds become tokens, the address one; the texts are sent in
-// one request; detect known sends none.
+// one request. With no policy only what the scope knows is replaced, and no kind is asked.
 func TestWithARecognizer(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
-	w.rec.people("Mario Rossi")
+	w := newWorld(t).detecting(t)
+	// A language with lists of names tells the given from the family name.
+	if r := w.send(t, http.MethodPatch, "/settings", obj{"language": "en"}); r.Status != http.StatusOK {
+		t.Fatalf("settings: %d %q", r.Status, r.Problem())
+	}
+	w.rec.Person("Mario Rossi", personal.Part{Text: "Mario", Role: "given"}, personal.Part{Text: "Rossi", Role: "family"})
 	w.rec.addresses("via Roma 12")
 	asked := w.rec.count.Load()
 	out := w.protect(t, "c", "Sono Mario Rossi", "abito in via Roma 12.")
@@ -805,15 +816,9 @@ func TestWithARecognizer(t *testing.T) {
 	if len(tokensIn(out.Texts[0])) != 2 || out.Texts[1] != "abito in <ADDRESS_1>." {
 		t.Errorf("%d tokens in the first; the second is %q", len(tokensIn(out.Texts[0])), out.Texts[1])
 	}
-	var known protectOut
-	w.must(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "via  Roma, 12 di Rossi"}}, "detect": "known"}, &known)
-	if w.rec.count.Load()-asked != 1 || !strings.HasPrefix(known.Texts[0], "<ADDRESS_1> di <SURNAME_") {
-		t.Errorf("detect known: %q", known.Texts[0])
-	}
 	none := newServer(t, w.d, nil)
 	r := w.with(none).post(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "Sono Mario"}}})
 	refused(t, "no recognizer", r, 409, "recognizer_not_configured")
-	w.with(none).must(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "Sono Mario"}}, "detect": "known"}, nil)
 	for status, want := range map[int]struct {
 		status int
 		code   string
@@ -832,6 +837,25 @@ func TestWithARecognizer(t *testing.T) {
 		}
 	})
 	refused(t, "a late recognizer", w.post(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "Sono Mario"}}}), 504, "recognizer_timeout")
+
+	// With the policy gone only the known values are replaced: the words of names are asked about, and no kind. The
+	// address was found with no canonical form, so it is known as written, white space apart: a comma makes another.
+	if r := w.send(t, http.MethodDelete, "/policies/standard", nil); r.Status != http.StatusNoContent {
+		t.Fatalf("delete: %d %q", r.Status, r.Problem())
+	}
+	asked = w.rec.count.Load()
+	var known protectOut
+	w.must(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "via  Roma 12 di Rossi"}}}, &known)
+	if !strings.HasPrefix(known.Texts[0], "<ADDRESS_1> di <SURNAME_") {
+		t.Errorf("no policy: %q", known.Texts[0])
+	}
+	if last := w.rec.Asked(); w.rec.count.Load()-asked != 1 || len(last[len(last)-1].Kinds) != 0 {
+		t.Errorf("no policy: %d requests, the last for %v", w.rec.count.Load()-asked, last[len(last)-1].Kinds)
+	}
+	w.with(none).must(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "Sono Mario"}}}, &known)
+	if strings.Contains(known.Texts[0], "Mario") {
+		t.Error("with no recognizer a known name word is left in clear")
+	}
 }
 
 func counts(out eraseOut) map[string][2]int {
@@ -845,14 +869,14 @@ func counts(out eraseOut) map[string][2]int {
 // T-1968: erasure over a group of two merged scopes with a person declared in both.
 func TestEraseOverAGroup(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Rossi", "Giulia", "Paola")
 	type group struct {
 		w    *world
 		a, b string
 	}
 	build := func() group {
-		g := group{w: worldOn(t, w.d, w.server)}
+		g := group{w: worldOn(t, w.d, w.server).detecting(t)}
 		g.a = g.w.protected(t, "a", "Mario Rossi e Giulia")
 		g.b = g.w.protected(t, "b", "Paola e Giulia")
 		for _, s := range []string{"a", "b"} {
@@ -909,7 +933,7 @@ func TestEraseOverAGroup(t *testing.T) {
 // T-1969: documents inside strings, to four levels; deeper is refused by protect and listed by restore.
 func TestDocumentsInsideStrings(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Rossi")
 	doc := func(levels int) string {
 		s := `{"Mario":"scrive \"Rossi\"","n":3331234567}`
@@ -964,7 +988,7 @@ func TestDocumentsInsideStrings(t *testing.T) {
 // options that was not made.
 func TestConfigureNamesAnErasedScope(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	for _, c := range []struct {
 		scope   string

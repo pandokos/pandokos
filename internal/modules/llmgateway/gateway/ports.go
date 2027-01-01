@@ -263,17 +263,20 @@ type ProtectedCall struct {
 	RequestID       string
 	Provider, Model string // what the call resolved to in the catalogue, never what the caller wrote
 	Operation       string
-	Scope, Marker   string              // the two headers; "" when absent
-	Texts           []family.Text       // the texts of the request, in the order of the body
-	Unreadable      int                 // parts that cannot be read: images, audio, files
-	KeptAtProvider  bool                // the request points at text that the provider holds
-	Reasoning       bool                // the request holds a reasoning block of any kind
-	Searched        []string            // never changed but searched: readable reasoning, and numbers in members nobody knows
-	Metadata        []string            // the values of the metadata headers, searched like Searched
-	Identifiers     []family.Identifier // values that cannot be replaced, searched for names too
-	Fallbacks       bool                // the request lets other models than the one it names answer
-	Unprotectable   bool                // the body could not be read for protection: refused unless the call is not looked at
-	Stream          bool
+	Scope, Marker   string // two of the headers; "" when absent
+	// Language and Country are the other two headers, as the caller wrote them; "" when absent. The port checks
+	// them, and names the header as the member of its refusal.
+	Language, Country string
+	Texts             []family.Text       // the texts of the request, in the order of the body
+	Unreadable        int                 // parts that cannot be read: images, audio, files
+	KeptAtProvider    bool                // the request points at text that the provider holds
+	Reasoning         bool                // the request holds a reasoning block of any kind
+	Searched          []string            // never changed but searched: readable reasoning, and numbers in members nobody knows
+	Metadata          []string            // the values of the metadata headers, searched like Searched
+	Identifiers       []family.Identifier // values that cannot be replaced, searched for names too
+	Fallbacks         bool                // the request lets other models than the one it names answer
+	Unprotectable     bool                // the body could not be read for protection: refused unless the call is not looked at
+	Stream            bool
 }
 
 // Protection is what Begin decided for one call.

@@ -17,7 +17,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -32,7 +31,7 @@ func adminStore(t testing.TB, d *dbtest.Database) *psstore.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return psstore.New(psstore.Options{DB: db, Keys: ring, Lists: names.Load()})
+	return psstore.New(psstore.Options{DB: db, Keys: ring})
 }
 
 func asPlatform(t testing.TB) context.Context {
@@ -48,7 +47,7 @@ func declare(t testing.TB, s *psstore.Store, id tenant.ID, name string) {
 		t.Fatal(err)
 	}
 	_, _, err = s.Write(ctx, id, name, meta, true, func(state *scope.State, _ psstore.Meta) (scope.Plan, error) {
-		p, _, err := state.Register([]scope.Person{{ID: "person-1", Names: []scope.Name{{Text: "Mario Rossi"}},
+		p, _, err := state.Register([]scope.Person{{ID: "person-1", Names: []scope.Name{{Given: "Mario", Family: "Rossi"}},
 			Phones: []string{"333 000 1122"}}})
 		return p, err
 	}, nil)

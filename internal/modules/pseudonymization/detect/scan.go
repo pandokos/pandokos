@@ -11,22 +11,17 @@ import (
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/pattern"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // The stages that find a value, as Report.Stages counts them.
 const (
 	stageKnown      = "known"
-	stagePattern    = "pattern"
 	stageCustom     = "custom"
 	stageTerm       = "term"
 	stageRecognizer = "recognizer"
 )
-
-// announceWindow is how many bytes before a leaf are read for a word that announces a number, in the key or the
-// leaf before it: more than the word, the punctuation after it and the letter before it can take.
-const announceWindow = 128
 
 // MaxWork bounds what the expressions of a policy cost in one call: their instructions times the characters that
 // they are run over, those of every reading counted. A text is read once, a second time where backslashes are left,
@@ -37,14 +32,8 @@ const MaxWork = policy.MaxPolicyInstructions * 90000
 // ErrTooMuch is the refusal of a call whose texts and expressions are over MaxWork.
 var ErrTooMuch = errors.New("detect: too much to scan")
 
-// Scanned is what Scan found in the views of a call, and the settings of the rules that Find needs. It holds no
-// expression.
-type Scanned struct {
-	views []scannedView
-	// allowKeys are the keys of the allow values, read as each of the six kinds that have a checked pattern.
-	allowKeys       map[canon.Kind]map[string]bool
-	address, always bool
-}
+// Scanned is what Scan found in the views of a call. It holds no expression.
+type Scanned struct{ views []scannedView }
 
 // Part is what Scan found in the views from one place to another, to give to Find with those views.
 func (s Scanned) Part(from, to int) Scanned {
@@ -62,14 +51,14 @@ type scannedView struct {
 
 // hits are the findings of the stages of one view, and the places where an allow value stands.
 type hits struct {
-	patterns, custom, terms []piece
-	allowed                 occurrences
+	custom, terms []piece
+	allowed       occurrences
 }
 
-// lists gives the three lists of pieces.
-func (h *hits) lists() []*[]piece { return []*[]piece{&h.patterns, &h.custom, &h.terms} }
+// lists gives the two lists of pieces.
+func (h *hits) lists() []*[]piece { return []*[]piece{&h.custom, &h.terms} }
 
-// Scan finds once what depends on the texts and the rules alone: the checked patterns, the custom patterns, the
+// Scan finds once what depends on the texts and the rules alone: the custom patterns, the
 // terms and the occurrences of the allow values. A text with backslashes is searched in each of its readings, as
 // known values are. rules is the policy of the call, compiled; policy.Baseline() when no policy applies. It reads
 // no scope and is called before one is read. A call over MaxWork is refused with ErrTooMuch before anything is
@@ -113,25 +102,22 @@ func (p *Pipeline) ScanEach(ctx context.Context, views []jsontext.View, rules *p
 // scanner searches views under the rules of one call: its lists are made once.
 type scanner struct {
 	rules        *policy.Compiled
-	kinds        pattern.Kinds
 	terms, allow valueList
 }
 
 func newScanner(views int, rules *policy.Compiled) (Scanned, *scanner) {
-	s := Scanned{
-		views: make([]scannedView, views), allowKeys: allowKeys(rules.Allow),
-		address: rules.Address, always: rules.OrdinaryAlways,
-	}
+	s := Scanned{views: make([]scannedView, views)}
 	values := make([]string, len(rules.Terms))
 	for i, t := range rules.Terms {
 		values[i] = t.Written
 	}
 	return s, &scanner{
-		rules: rules, kinds: pattern.Of(rules.Kinds...),
-		terms: listed(values, func(i int, value string) piece {
-			return piece{kind: canon.Other, label: rules.Terms[i].Label, written: value, rank: i, stage: stageTerm}
+		rules: rules,
+		terms: listed(values, givenKey, func(i int, value string) piece {
+			return piece{kind: scope.KindOther, label: rules.Terms[i].Label, written: value, rank: i, stage: stageTerm,
+				given: true}
 		}),
-		allow: listed(rules.Allow, func(int, string) piece { return piece{} }),
+		allow: listed(rules.Allow, writtenKey, func(int, string) piece { return piece{} }),
 	}
 }
 
@@ -162,7 +148,6 @@ func readingsOf(v jsontext.View) readings {
 }
 
 func (sc *scanner) look(out *hits, f *finding, r region) {
-	out.patterns = f.checked(out.patterns, r, sc.kinds)
 	out.custom = f.custom(out.custom, r, sc.rules.Patterns)
 	text := f.text[r.start:r.end]
 	sc.terms.in(text, func(what piece, start, end int) {
@@ -185,14 +170,13 @@ func (sc *scanner) scan(v jsontext.View, all readings) (out scannedView) {
 	f := all.f
 	for n, r := range f.parts {
 		sc.look(&out.read, f, r)
-		// The region once more decoded, with the text before it that may announce a number.
+		// The region once more decoded.
 		if again := all.again[n]; again != nil {
-			before := f.text[f.window(r.start):r.start]
-			g := &finding{text: before + again.Text()}
+			g := &finding{text: again.Text()}
 			var h hits
-			sc.look(&h, g, region{start: len(before), end: len(g.text)})
+			sc.look(&h, g, region{end: len(g.text)})
 			out.read.take(h, func(start, end int) (int, int) {
-				from, to := again.Place(start-len(before), end-len(before))
+				from, to := again.Place(start, end)
 				return r.start + from, r.start + to
 			})
 		}
@@ -223,7 +207,7 @@ func (h *hits) take(found hits, place func(start, end int) (int, int)) {
 // clone is a copy that may be changed: what Scan gave is used again.
 func (h hits) clone() hits {
 	return hits{
-		patterns: slices.Clone(h.patterns), custom: slices.Clone(h.custom), terms: slices.Clone(h.terms),
+		custom: slices.Clone(h.custom), terms: slices.Clone(h.terms),
 		allowed: slices.Clone(h.allowed),
 	}
 }
@@ -235,22 +219,17 @@ func sortPieces(list []piece) {
 	})
 }
 
-// valueList are values of the policy to be looked for, in each of the two ways.
+// valueList are values of the policy to be looked for, by the folding of each.
 type valueList map[folding][]wanted
 
-// listed are values to be looked for as an address that the scope knows is: capitals do not count, and a run of
-// spaces and of , . ; is one space. Those at the ends of a value are not part of it, and what is stored for it is
-// the value without them. A value that holds a +, which in an address is a space too, is looked for by its own
-// characters, capitals apart: "C++" is not "c". Of two values that are then one, the first wins.
-func listed(values []string, what func(i int, value string) piece) valueList {
+// listed are values of the policy to be looked for, each by the key and in the folding that keyOf gives. Of two
+// values that are then one, the first wins.
+func listed(values []string, keyOf func(value string) (string, folding),
+	what func(i int, value string) piece) valueList {
 	out := valueList{}
 	for i, v := range values {
-		v = strings.TrimFunc(v, func(r rune) bool { return unicode.IsSpace(r) || r == ',' || r == '.' || r == ';' })
-		how := addressText
-		if strings.ContainsRune(v, '+') {
-			how = lowered
-		}
-		if key := fold(how, v).s; key != "" {
+		key, how := keyOf(v)
+		if key = strings.TrimSpace(fold(how, key).s); key != "" {
 			out[how] = append(out[how], wanted{key: key, what: what(i, v)})
 		}
 	}
@@ -261,31 +240,21 @@ func listed(values []string, what func(i int, value string) piece) valueList {
 	return out
 }
 
+// givenKey is that of a term, which the tenant gave: it is found as a declared value is.
+func givenKey(value string) (string, folding) {
+	key := canon.Form(value)
+	return key, viewOf(key, false)
+}
+
+// writtenKey is that of a value of the allow list, which leaves in clear only what it writes, capitals and white
+// space apart.
+func writtenKey(value string) (string, folding) { return canon.Written(value), caseless }
+
 // in finds the values in text.
 func (l valueList) in(text string, found func(what piece, start, end int)) {
 	for how, list := range l {
 		spelled(list, text, fold(how, text), found)
 	}
-}
-
-// window is where the text starts that is read before the region that starts at at.
-func (f *finding) window(at int) int {
-	from := max(0, at-announceWindow)
-	for from > 0 && !utf8.RuneStart(f.text[from]) {
-		from--
-	}
-	return from
-}
-
-// checked adds what the checked patterns of these kinds find in a region.
-func (f *finding) checked(out []piece, r region, kinds pattern.Kinds) []piece {
-	from := f.window(r.start)
-	// The text before the window is not given: each leaf would otherwise cost all that stands before it.
-	for _, m := range pattern.Find(f.text[from:r.end], r.start-from, r.end-from, kinds) {
-		start, end := f.widen(r, from+m.Start, from+m.End, maxValue)
-		out = append(out, piece{start: start, end: end, kind: m.Kind, stage: stagePattern})
-	}
-	return out
 }
 
 // custom adds what the expressions of the policy match in a region: the group "value" where an expression has one.
@@ -297,7 +266,7 @@ func (f *finding) custom(out []piece, r region, expressions []policy.Expression)
 				from, to = m[0], m[1]
 			}
 			start, end := f.widen(r, r.start+from, r.start+to, maxOtherValue)
-			out = append(out, piece{start: start, end: end, kind: canon.Other, label: e.Label, rank: i, stage: stageCustom})
+			out = append(out, piece{start: start, end: end, kind: scope.KindOther, label: e.Label, rank: i, stage: stageCustom})
 		}
 	}
 	return out

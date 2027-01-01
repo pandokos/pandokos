@@ -140,4 +140,5 @@ corpus holds no foreign IBAN with a wrong check.
 
 ## History
 
+- 2027-01-01: amended by [ADR 0115](0115-what-the-module-does-alone-and-who-decides-on-a-known-word.md) (D-8, D-16, D-18, D-23, D-26, and S-6 for the six checked kinds): the recognizer finds every kind, a policy lists its kinds, and `ordinary_words` and `labels` are gone; terms are compared as declared values are (D-13).
 - 2026-12-24: accepted by the maintainer after review, for release v0.7.0.

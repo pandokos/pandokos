@@ -5,18 +5,17 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
-func word(n int) scope.Ref { return scope.Ref{Kind: canon.Name, Number: n} }
+func word(n int) scope.Ref { return scope.Ref{Kind: scope.KindName, Number: n} }
 
 // TestCascade: what an entry deleted for its age takes with it, decided from the numbers and links alone: a
 // declared name that holds it stops being one and its other words stay with the person, the words taken for it
 // go too, and nothing else does.
 func TestCascade(t *testing.T) {
-	phone := scope.Ref{Kind: canon.Phone, Number: 1}
-	code := scope.Ref{Kind: canon.Other, Label: "CODE", Number: 1}
+	phone := scope.Ref{Kind: scope.KindPhone, Number: 1}
+	code := scope.Ref{Kind: scope.KindOther, Label: "CODE", Number: 1}
 	links := []scope.Link{
 		{Person: "p1", Form: 0, Position: 0, Ref: phone},
 		{Person: "p1", Form: 0, Position: 1, Ref: code},
@@ -46,7 +45,7 @@ func TestCascade(t *testing.T) {
 // TestCascadeIsErasure: for any entry of a scope, deleting it for its age changes the declarations as erasing it
 // by its token does.
 func TestCascadeIsErasure(t *testing.T) {
-	s := &scope.State{Lists: modelLists(t), Options: scope.Options{SimilarWords: true}}
+	s := &scope.State{Options: scope.Options{SimilarWords: true}}
 	plan, _, err := s.Register([]scope.Person{
 		{ID: "a", Names: []scope.Name{{Text: "Mario Rossi"}, {Text: "Enrico Costa"}}, Phones: []string{"3331234567"}},
 		{ID: "b", Names: []scope.Name{{Text: "Rosa Rossi"}}, Emails: []string{"rosa@example.com"}},
@@ -74,7 +73,7 @@ func TestCascadeIsErasure(t *testing.T) {
 
 func tokenOf(t *testing.T, ref scope.Ref) string {
 	t.Helper()
-	labels := map[canon.Kind]string{canon.Name: "NAME", canon.Phone: "PHONE", canon.Email: "EMAIL"}
+	labels := map[scope.Kind]string{scope.KindName: "NAME", scope.KindPhone: "PHONE", scope.KindEmail: "EMAIL"}
 	if labels[ref.Kind] == "" {
 		t.Fatalf("no label for the kind %s", ref.Kind)
 	}

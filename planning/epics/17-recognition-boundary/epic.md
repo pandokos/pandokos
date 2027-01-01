@@ -74,6 +74,8 @@ chat message at the 95th percentile; 1,000 MB. If it is missed, the maintainer d
   so is a national kind for a tenant without a country. The catalogue comes from the recognizer. No policy means known values only.
 - Known name words are sent as candidates, marked `known`.
 - The names of tools and members of a model call are judged by the recognizer, as one more text of the same request.
+  *Corrected on 2027-01-01, while building 17.2: they are not read, in v0.7 neither, and go to the provider as they are.
+  The identifier that is read is the name of a participant.*
 - Everything that finds data is deleted from the binary: the rules, the lists, the roles, and the patterns for e-mail, phone, card,
   bank account and national codes. The old recognizer goes with them. The test that keeps them out.
 - The labels written in tokens, by kind and language (step 3).

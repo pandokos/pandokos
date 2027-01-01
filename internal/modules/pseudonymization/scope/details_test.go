@@ -13,7 +13,7 @@ import (
 
 // TestUsed: a plan names by Ref the stored entries its answer used, each once; a number alone would not say which.
 func TestUsed(t *testing.T) {
-	b := newBox(t, modelLists(t), scope.Options{})
+	b := newBox(t, scope.Options{})
 	if a := b.protect(input{text: "Mario <NAME_9>", spots: b.detect("Mario <NAME_9>")}); len(a.plan.Used) != 0 {
 		t.Errorf("%d used in a call that only creates", len(a.plan.Used))
 	}
@@ -30,29 +30,6 @@ func TestUsed(t *testing.T) {
 	}
 }
 
-// TestTitle: a word alone is a surname after a title, and every occurrence of a token is counted as restored.
-func TestTitle(t *testing.T) {
-	b := newBox(t, modelLists(t), scope.Options{})
-	expect(t, "after a title", b.say("chiede il dott. Marco"), "chiede il dott. <SURNAME_1>")
-	expect(t, "the role stays", b.say("Marco"), "<SURNAME_1>")
-	if _, rep := b.restore("<SURNAME_1> <NAME_1> <SURNAME_1>"); rep.Restored != 3 {
-		t.Errorf("%d restored, want 3", rep.Restored)
-	}
-}
-
-// TestOneSlipFromTwo: two name words one slip away leave the new word its own token, also when only one of them
-// could be taken.
-func TestOneSlipFromTwo(t *testing.T) {
-	l := lists(t, []string{"enrico"}, nil, nil)
-	b := newBox(t, l, scope.Options{SimilarWords: true})
-	b.more = []string{"enrixo", "enrizo"}
-	b.s.Options.SimilarWords = false
-	expect(t, "a listed word", b.say("Sig Enrico"), "Sig <SURNAME_1>")
-	expect(t, "an unlisted one", b.say("Sig Enrixo"), "Sig <SURNAME_2>")
-	b.s.Options.SimilarWords = true
-	expect(t, "one slip from both", b.say("Sig Enrizo"), "Sig <SURNAME_3>")
-}
-
 // TestTextBound: the oldest entries of token-shaped input give way to new ones, never one the call uses; a call
 // that leaves none to delete is refused.
 func TestTextBound(t *testing.T) {
@@ -66,7 +43,7 @@ func TestTextBound(t *testing.T) {
 			Kind: "text", Number: n, Key: written, Shown: written, LastUsed: day.AddDate(0, 0, (1000-n)/500),
 		})
 	}
-	b := newBox(t, modelLists(t), scope.Options{})
+	b := newBox(t, scope.Options{})
 	b.apply(held)
 
 	// The numbers 501 to 1000 are of the older day; 501 is used by the call and stays.
@@ -96,7 +73,7 @@ func TestTextBound(t *testing.T) {
 
 // TestKeysThatWouldMerge: two declared values whose normal form keeps nothing of either stay two values.
 func TestKeysThatWouldMerge(t *testing.T) {
-	b := newBox(t, modelLists(t), scope.Options{})
+	b := newBox(t, scope.Options{})
 	if _, err := b.register(
 		scope.Person{ID: "c1", Addresses: []string{"."}},
 		scope.Person{ID: "c2", Addresses: []string{";"}},
@@ -109,7 +86,7 @@ func TestKeysThatWouldMerge(t *testing.T) {
 
 // TestLongPersonToken: a person whose token would be longer than the longest that is read is written word by word.
 func TestLongPersonToken(t *testing.T) {
-	b := newBox(t, modelLists(t), scope.Options{})
+	b := newBox(t, scope.Options{})
 	words := []string{"Ba", "Ce", "Di", "Fo", "Gu", "Ha", "Ke", "Li"}
 	b.more = []string{"ba", "ce", "di", "fo", "gu", "ha", "ke", "li"}
 	b.apply(scope.Plan{Counters: map[string]int{"name": 999900}})
@@ -131,8 +108,7 @@ func TestLongPersonToken(t *testing.T) {
 // TestKeysOfAGroup: the keys of an erased person are erased elsewhere but where an active person has them; those of
 // a token, everywhere.
 func TestKeysOfAGroup(t *testing.T) {
-	l := modelLists(t)
-	first, second := newBox(t, l, scope.Options{}), newBox(t, l, scope.Options{})
+	first, second := newBox(t, scope.Options{}), newBox(t, scope.Options{})
 	first.declare("c1", "Mario Rossi")
 	second.declare("c2", "Elisabetta Rossi")
 	second.say("chiede Mario")
@@ -151,7 +127,7 @@ func TestKeysOfAGroup(t *testing.T) {
 
 // TestRefusals: what a registration refuses leaves no plan.
 func TestRefusals(t *testing.T) {
-	b := newBox(t, modelLists(t), scope.Options{})
+	b := newBox(t, scope.Options{})
 	for i, c := range []struct {
 		people []scope.Person
 		field  string

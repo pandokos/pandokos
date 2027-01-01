@@ -38,10 +38,10 @@ var vaultGrants = map[string]map[string]struct {
 	"pseudonymization_settings": {
 		"gateway": {table: "SI", update: "scopes updated_at"},
 		// the headers of the text export are written by the administration, which does not read them back
-		"admin": {table: "SI", update: "default_restore default_similar_words export_enabled export_endpoint export_headers " +
-			"export_headers_key_version name_key_version scopes unused_retention_days updated_at", hidden: "export_headers"},
+		"admin": {table: "SI", update: "country default_restore default_similar_words export_enabled export_endpoint export_headers " +
+			"export_headers_key_version language name_key_version scopes unused_retention_days updated_at", hidden: "export_headers"},
 		// the worker reads the defaults and the retention, nothing of the text export
-		"worker": {table: "SD", hidden: "export_enabled export_endpoint export_headers export_headers_key_version updated_at"},
+		"worker": {table: "SD", hidden: "country export_enabled export_endpoint export_headers export_headers_key_version language updated_at"},
 	},
 	"pseudonymization_scope": {
 		"gateway": {table: "SI", update: "entries name name_lookup people version"},
@@ -81,6 +81,7 @@ func TestSchema(t *testing.T) {
 		"0043_pseudonymization_gateway.sql":  "38",
 		"0044_pseudonymization_export.sql":   "38",
 		"0055_restoration_tokens.sql":        "48",
+		"0056_recognition_kinds.sql":         "56",
 	}
 	var files []string
 	for _, m := range composition.Declared() {
@@ -150,6 +151,8 @@ func TestSchema(t *testing.T) {
 		{"pseudonymization_settings_retention_range", setting + `unused_retention_days = 3651 WHERE tenant_id = $1::uuid`, sc},
 		{"pseudonymization_settings_scopes_range", setting + `scopes = 1000001 WHERE tenant_id = $1::uuid`, sc},
 		{"pseudonymization_settings_name_key_version_positive", setting + `name_key_version = 0 WHERE tenant_id = $1::uuid`, sc},
+		{"pseudonymization_settings_language_format", setting + `language = 'IT' WHERE tenant_id = $1::uuid`, sc},
+		{"pseudonymization_settings_country_format", setting + `country = 'it' WHERE tenant_id = $1::uuid`, sc},
 		{"pseudonymization_scope_name_key", scope + `'contact-1', NULL, 'normalized', false, NULL, 0, 0)`, sc},
 		{"pseudonymization_scope_name_lookup_key", scope + `NULL, decode(md5('erased'), 'hex'), 'normalized', false, NULL, 0, 0)`, sc},
 		{"pseudonymization_scope_name_one", scope + `'x', decode(md5('x'), 'hex'), 'normalized', false, NULL, 0, 0)`, sc},

@@ -24,15 +24,28 @@ import (
 // canaries are values built at run time, one for each way a value enters.
 type canaries struct {
 	text, name, phone, labelled, erase, member, scope, person string
+	// A name of two words declared as one text, a nickname, a handle, and a declared word with a writing of it one
+	// slip away.
+	whole, nickname, handle, known, slip string
 }
 
 func newCanaries() canaries {
-	return canaries{text: invented("Zt"), name: invented("Zn"), phone: "39" + digits(10), labelled: invented("Lv"),
+	known := invented("Zk")
+	// The slip changes the last letter.
+	slip := known[:len(known)-1] + "z"
+	if slip == known {
+		slip = known[:len(known)-1] + "x"
+	}
+	return canaries{known: known, slip: slip, whole: invented("Zw") + " " + invented("Zu"), nickname: invented("Zi"),
+		handle: invented("zh") + "_85", text: invented("Zt"), name: invented("Zn"), phone: "39" + digits(10), labelled: invented("Lv"),
 		erase: invented("Ze"), member: invented("Zm"), scope: "s-" + invented("q"), person: "p-" + invented("q")}
 }
 
+// values are looked for one by one: of the whole name also each of its words, and the known word, which is what the
+// recognizer is asked about, what is similar to it and what its link leads to.
 func (c canaries) values() []string {
-	return []string{c.text, c.name, c.phone, c.labelled, c.erase, c.member}
+	return append([]string{c.text, c.name, c.phone, c.labelled, c.erase, c.member, c.whole, c.nickname, c.handle,
+		c.known, c.slip}, strings.Fields(c.whole)...)
 }
 
 // plant makes every call that takes a value, the refused ones included, and returns the bodies of the answers
@@ -42,11 +55,15 @@ func (c canaries) plant(t *testing.T, w *world) (bodies []string) {
 	w.rec.people(c.text, c.name)
 	note := func(r *apitest.Response) { bodies = append(bodies, string(r.Body)) }
 	out := w.protected(t, c.scope, "scrive "+c.text+" ora")
+	if strings.Contains(out, c.text) {
+		t.Fatal("the planted value is left in clear")
+	}
 	w.register(t, c.scope, obj{"id": c.person, "names": []obj{{"text": c.name}}, "phones": []string{c.phone},
 		"others": []obj{{"label": "TICKET", "value": c.labelled}}})
 	if !strings.Contains(w.restored(t, c.scope, out), c.text) {
 		t.Fatal("the planted value does not come back")
 	}
+	c.plantNames(t, w)
 	note(w.post(t, "/check", obj{"scope": c.scope, "texts": []string{out + " " + c.text}}))
 	note(w.post(t, "/erase", obj{"scope": c.scope, "values": []obj{{"text": c.erase}}}))
 	note(w.post(t, "/scopes/describe", obj{"scope": c.scope}))
@@ -79,6 +96,32 @@ func (c canaries) plant(t *testing.T, w *world) (bodies []string) {
 	return bodies
 }
 
+// plantNames declares the whole name, the nickname, the handle and the known word, and protects a call in which the
+// nickname is judged no name and the slip is taken for the known word.
+func (c canaries) plantNames(t *testing.T, w *world) {
+	t.Helper()
+	w.must(t, "/scopes/configure", obj{"scope": c.scope, "similar_words": true}, nil)
+	w.register(t, c.scope, obj{"id": c.person + "-2", "names": []obj{{"text": c.whole}, {"text": c.nickname},
+		{"text": c.handle}, {"given": c.known, "family": invented("Zf")}}})
+	w.rec.NotAName(c.nickname)
+	w.rec.Judge("", c.slip, "similar", "misspelled")
+	var out protectOut
+	w.must(t, "/protect", obj{"scope": c.scope, "language": "it", "texts": []obj{{"text": c.whole + " detto " +
+		c.nickname + " scrive a " + c.handle + " e a " + c.slip}}}, &out)
+	if out.OrdinaryLeft != 1 || len(out.SimilarWords) != 1 || !strings.Contains(out.Texts[0], c.nickname) {
+		t.Fatalf("the names: %d left, %d similar", out.OrdinaryLeft, len(out.SimilarWords))
+	}
+	for _, v := range []string{c.whole, c.handle, c.slip} {
+		if strings.Contains(out.Texts[0], v) {
+			t.Fatal("a planted name is left in clear")
+		}
+	}
+	// The link of the slip restores the slip.
+	if got := w.restored(t, c.scope, out.SimilarWords[0].Given); got != c.slip {
+		t.Fatal("the slip does not come back")
+	}
+}
+
 // absent looks for the values in the log, the metrics, the spans, the bodies and every column of every table; the
 // scope name and the person's identifier may be in their own columns and nowhere else.
 func (c canaries) absent(t *testing.T, w *world, bodies []string) {
@@ -86,8 +129,10 @@ func (c canaries) absent(t *testing.T, w *world, bodies []string) {
 	scrape := httptest.NewRecorder()
 	w.metrics.Handler().ServeHTTP(scrape, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	// The search is of something: the module's requests are counted.
-	if !strings.Contains(scrape.Body.String(), "pandokos_pseudonymization_requests") {
-		t.Error("the metrics the module was given count no request of it")
+	for _, name := range []string{"pandokos_pseudonymization_requests", "pandokos_pseudonymization_verdicts"} {
+		if !strings.Contains(scrape.Body.String(), name) {
+			t.Errorf("the metrics the module was given do not count %s", name)
+		}
 	}
 	var spans strings.Builder
 	for _, s := range w.spans.Ended() {
@@ -123,10 +168,10 @@ func (c canaries) absent(t *testing.T, w *world, bodies []string) {
 	}
 }
 
-// T-1951: the canary of the normal working.
+// T-1951, T-2801: the canary of the normal working.
 func TestCanary(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	c := newCanaries()
 	// The search finds a leak written by the test on purpose.
 	w.exec(t, `UPDATE pandokos.tenant SET display_name = $2 WHERE id = $1::uuid`, w.tid, c.text)
@@ -149,7 +194,7 @@ func TestCanary(t *testing.T) {
 // echoes its request, a panic.
 func TestCanaryUnderFailure(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	c := newCanaries()
 	bodies := c.plant(t, w)
 	fail := func(what string, body any) {
@@ -160,7 +205,8 @@ func TestCanaryUnderFailure(t *testing.T) {
 		}
 		bodies = append(bodies, string(r.Body))
 	}
-	body := obj{"scope": c.scope, "texts": []obj{{"text": "di " + c.text + " e " + c.name + " " + c.phone}}}
+	body := obj{"scope": c.scope, "texts": []obj{{"text": "di " + c.text + " e " + c.name + " " + c.phone +
+		", " + c.whole + ", " + c.nickname + ", " + c.handle + " e " + c.slip}}}
 
 	w.rec.fail(http.StatusInternalServerError)
 	fail("a recognizer that echoes", body)
@@ -215,7 +261,7 @@ func (c planted) sealed() []string {
 }
 
 func (c planted) policy() obj {
-	return obj{"description": c.description, "default": true, "kinds": []string{"email", "name", "address"},
+	return obj{"description": c.description, "default": true, "kinds": []string{"email", "person", "address"},
 		"terms": terms("PROJECT", c.term), "allow": []string{c.allowed},
 		"patterns": []obj{{"label": "PRACTICE", "expression": c.literal + "-[0-9]{6}"}, {"label": "CASEFILE", "expression": "Vy[a-z]{9}"}}}
 }
@@ -255,7 +301,7 @@ func (c planted) plantPolicies(t *testing.T, w *world) (bodies []string) {
 	for _, bad := range []any{
 		with(c.member, c.term),
 		with("kinds", []string{c.term}),
-		with("labels", c.term),
+		with("language", c.term),
 		with("exempt_models", []string{c.term}),
 		with("default", c.term),
 		with("terms", c.term),

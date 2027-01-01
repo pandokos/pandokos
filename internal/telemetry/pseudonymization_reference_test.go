@@ -4,9 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -111,7 +113,10 @@ func TestPseudonymizationPoliciesInTheReferences(t *testing.T) {
 			passage = line
 		}
 	}
-	for _, v := range []string{"known", "pattern", "custom", "term", "recognizer", "allowed", "ordinary_left"} {
+	if slices.Contains(telemetry.PseudonymizationStages, "ordinary_left") {
+		t.Error("no stage counts the ordinary words left: nothing leaves a known word for being ordinary")
+	}
+	for _, v := range []string{"known", "custom", "term", "recognizer", "allowed"} {
 		if !strings.Contains(passage, "`"+v+"`") {
 			t.Errorf("docs/reference/metrics.md does not list %q as a stage", v)
 		}
@@ -140,6 +145,17 @@ func TestPseudonymizationPoliciesInTheReferences(t *testing.T) {
 			if !regexp.MustCompile("(?m)^Fields:.*`" + f + "`").MatchString(section) {
 				t.Errorf("%q: no field %s", message, f)
 			}
+		}
+	}
+}
+
+// Every reason the gateway refuses a call with is a value of the metric: none is counted as another. The five of a
+// policy that cannot be used are those of policy.Usable, the two of a header those of the gateway.
+func TestPseudonymizationReasonsOfTheGateway(t *testing.T) {
+	for _, reason := range []string{"label_reserved", "recognizer_not_configured", "recognizer_unavailable", "kind_unknown",
+		"country_required", "language", "country"} {
+		if !slices.Contains(telemetry.PseudonymizationReasons, reason) {
+			t.Errorf("the reason %q is counted as another", reason)
 		}
 	}
 }

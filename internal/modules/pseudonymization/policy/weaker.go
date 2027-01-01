@@ -2,12 +2,10 @@ package policy
 
 import (
 	"slices"
-
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 )
 
 // Weaker says in which members next protects less than prev; nil when in none. A nil policy is no policy, and is
-// compared as the kinds name and address with nothing else. Both policies are normalized ones.
+// compared as one with no kind and nothing else. Both policies are normalized ones.
 func Weaker(prev, next *Policy) []string {
 	var out []string
 	word := func(weaker bool, w string) {
@@ -15,8 +13,8 @@ func Weaker(prev, next *Policy) []string {
 			out = append(out, w)
 		}
 	}
-	// Without a policy names and addresses are still found: their kinds and an allow list are compared with that.
-	none := &Policy{Kinds: []canon.Kind{canon.Name, canon.Address}}
+	// Without a policy no kind is looked for: only an allow list is compared with that.
+	none := &Policy{}
 	was, is := prev, next
 	if was == nil {
 		was = none
@@ -33,7 +31,6 @@ func Weaker(prev, next *Policy) []string {
 	word(both && !unknown && missing(was.Content.Patterns, is.Content.Patterns), "patterns")
 	word(both && !unknown && missing(pairs(was.Content.Terms), pairs(is.Content.Terms)), "terms")
 	word(!unknown && missing(is.Content.Allow, was.Content.Allow), "allow")
-	word(both && was.OrdinaryWords == always && is.OrdinaryWords != always, "ordinary_words")
 	word(both && was.Unreadable != allow && is.Unreadable == allow, "unreadable")
 	word(both && missing(is.ExemptModels, was.ExemptModels), "exempt_models")
 	word(both && was.Analyse != marked && is.Analyse == marked, "analyse")

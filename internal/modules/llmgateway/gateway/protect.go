@@ -16,10 +16,12 @@ import (
 // The protection of the personal data of a call (ADR 0105; design of sprint 16.4). The gateway knows where the
 // step is and what each outcome makes of the call; the port knows the values.
 
-// The headers of protection: two the caller sends, which are not forwarded, and two it is answered with.
+// The headers of protection: four the caller sends, which are not forwarded, and two it is answered with.
 const (
 	headerScope       = "X-Pandokos-Scope"
 	headerMarker      = "X-Pandokos-Marker"
+	headerLanguage    = "X-Pandokos-Language"
+	headerCountry     = "X-Pandokos-Country"
 	headerProtection  = "X-Pandokos-Protection"
 	headerNotRestored = "X-Pandokos-Tokens-Not-Restored"
 )
@@ -54,14 +56,18 @@ func (h *Handler) protect(st *reqState, r *http.Request, parsed family.Request) 
 	call := ProtectedCall{
 		Principal: *st.principal, RequestID: st.id, Provider: st.target.Provider, Model: st.target.Model,
 		Operation: st.op.Name, Stream: parsed.Stream(),
-		// A header given twice is joined, which no name of a scope is: it is not for the gateway to choose one.
+		// A header given twice is joined, which is no name of a scope, language or country: it is not for the
+		// gateway to choose one.
 		Scope: strings.Join(r.Header.Values(headerScope), ","), Marker: strings.Join(r.Header.Values(headerMarker), ","),
+		Language: strings.Join(r.Header.Values(headerLanguage), ","), Country: strings.Join(r.Header.Values(headerCountry), ","),
 		Texts: read.Texts, Unreadable: read.Unreadable, KeptAtProvider: read.KeptAtProvider, Reasoning: read.Reasoning,
 		Searched: read.Searched, Identifiers: read.Identifiers, Fallbacks: read.Fallbacks,
 		Unprotectable: readErr != nil || treatments[st.op.Name] != treatProtect,
 	}
 	r.Header.Del(headerScope)
 	r.Header.Del(headerMarker)
+	r.Header.Del(headerLanguage)
+	r.Header.Del(headerCountry)
 	// The metadata headers reach the usage record: their values are searched, and never changed.
 	for _, key := range slices.Sorted(maps.Keys(st.metadata)) {
 		call.Metadata = append(call.Metadata, st.metadata[key])

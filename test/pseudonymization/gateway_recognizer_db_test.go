@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/pandokos/pandokos/test/personal"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -54,6 +55,7 @@ func TestGatewayRecognizerBatches(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
 	a := g.bound(t, withNames())
+	g.ai.emails(address(1))
 
 	// A name of two words every few words over 50,000 characters, so that wherever a text is cut a name stands there.
 	// The recognizer also marks the first word of each when it is alone, as at the end of a part.
@@ -66,11 +68,14 @@ func TestGatewayRecognizerBatches(t *testing.T) {
 		people, firsts = append(people, first+" "+family), append(firsts, first)
 		fmt.Fprintf(&text, "%s %s ha scritto ieri per la pratica aperta. ", first, family)
 	}
-	g.ai.people(people...)
-	g.ai.people(firsts...)
+	// Each person has a given and a family name, which a recognizer tells apart in a language it has lists for.
+	for i, p := range people {
+		g.ai.Person(p, personal.Part{Text: firsts[i], Role: "given"}, personal.Part{Text: p[len(firsts[i])+1:], Role: "family"})
+		g.ai.Person(firsts[i], personal.Part{Text: firsts[i], Role: "given"})
+	}
 
 	t.Run("50,000 characters", func(t *testing.T) {
-		r := g.call(t, a, chatPath, bodyFor(chatPath, text.String(), false))
+		r := g.call(t, a, chatPath, bodyFor(chatPath, text.String(), false), "X-Pandokos-Language", "en")
 		g.served(t, "a long text", r, "Qor", "Vel")
 		asks := g.ai.asked()
 		withinLimits(t, asks)
@@ -114,9 +119,9 @@ func TestGatewayRecognizerBatches(t *testing.T) {
 	})
 
 	t.Run("a policy with no kind of the recognizer makes no call", func(t *testing.T) {
-		b := g.bound(t, emails())
+		b := g.bound(t, obj{"kinds": []string{}, "scope_required": false, "terms": terms("PROJECT", address(1))})
 		had := len(g.ai.asked())
-		g.served(t, "e-mail addresses only", g.call(t, b, chatPath, bodyFor(chatPath, prose("x", 30000)+address(1), false)), address(1))
+		g.served(t, "known values and terms only", g.call(t, b, chatPath, bodyFor(chatPath, prose("x", 30000)+address(1), false)), address(1))
 		if n := len(g.ai.asked()) - had; n != 0 {
 			t.Errorf("%d requests to the recognizer", n)
 		}

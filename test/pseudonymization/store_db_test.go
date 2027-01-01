@@ -28,10 +28,10 @@ import (
 // another scope and in another tenant.
 func TestProtectedValuesAreSealed(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	first, last, phone := invented("Zq"), invented("Qv"), "333"+digits(7)
 	w.rec.people(first + " " + last)
-	other := worldOn(t, w.d, w.server)
+	other := worldOn(t, w.d, w.server).detecting(t)
 	for _, at := range []struct {
 		w     *world
 		scope string
@@ -71,7 +71,7 @@ func (w *world) entryOf(t testing.TB, scope, kind string, number int) (id string
 // line that names the cause and no value.
 func TestSealedValueIsBoundToItsToken(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	first, second := invented("Zq"), invented("Qv")
 	w.rec.people(first, second)
 	text := w.protected(t, "contact-1", first+" e "+second+".")
@@ -129,7 +129,7 @@ func (w *world) refuseInserts(t testing.TB, times int) {
 // write once more; at the second violation the answer is 503 scope_busy with its line.
 func TestOneTokenForOneWord(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia", "Paola")
 	w.protect(t, "contact-1", "Paola.")
 	var wg sync.WaitGroup
@@ -179,7 +179,7 @@ const agedDate = `UPDATE pandokos.pseudonymization_entry SET last_used_on = CURR
 // T-1938: only the entries the answer used are touched, and once a day.
 func TestLastUse(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia")
 	mario := w.protected(t, "contact-1", "Mario.")
 	w.protect(t, "contact-1", "Giulia.")
@@ -228,7 +228,7 @@ func (w *world) writeBetween(t testing.TB, times int) {
 // after three it is 503 scope_busy.
 func TestReadIsOfOneMoment(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	mario := w.protected(t, "contact-1", "Mario.")
 	// How often the policy of the test is asked during one read that nothing disturbs.
@@ -241,7 +241,8 @@ func TestReadIsOfOneMoment(t *testing.T) {
 	}
 	asked := w.rec.count.Load()
 	w.writeBetween(t, 1)
-	if got := w.protected(t, "contact-1", "Mario."); got != mario {
+	// A text not asked about before: the answer for one that was is remembered.
+	if got := w.protected(t, "contact-1", "Ancora Mario."); got != "Ancora "+mario {
 		t.Error("after a repeated read the answer is another")
 	}
 	if n := w.count(t, `SELECT last_value::int FROM public.test_writes`); n < 2 {
@@ -264,6 +265,8 @@ func TestReadIsOfOneMoment(t *testing.T) {
 func TestRefusedCallsWriteNothing(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
+	// The policy is written by another process: writing one opens the data key, which the test removes below.
+	w.with(newServer(t, w.d, w.rec)).detecting(t)
 	w.rec.people("Mario")
 	w.protect(t, "contact-probe", "Ciao.")
 	w.exec(t, `DELETE FROM pandokos.tenant_data_key WHERE tenant_id = $1::uuid`, w.tid)
@@ -333,7 +336,7 @@ func (w *world) stored(t testing.TB, id string) (name bool, lookup bool, erased 
 // scope that issued no number is deleted, a retired one is not.
 func TestNameOfAnErasedScope(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia")
 	name := "c-" + invented("q")
 	w.protect(t, name, "Mario.")
@@ -411,7 +414,7 @@ func TestNameOfAnErasedScope(t *testing.T) {
 // review and a chain of three.
 func TestRetiredNameReadsItsOwnEntries(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Rossi", "Giulia", "Bianchi")
 	a := w.protected(t, "a", "Mario Rossi.")
 	b := w.protected(t, "b", "Giulia Mario Rossi.")
@@ -446,7 +449,7 @@ func TestRetiredNameReadsItsOwnEntries(t *testing.T) {
 // a write on a cold cache calls it before its lock is taken.
 func TestCallsOfTheKeyService(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia", "Paola")
 	mario := w.protected(t, "contact-1", "Mario.")
 	w.restore(t, "contact-1", mario)
@@ -556,7 +559,7 @@ func TestWhatADeletedEntryTakes(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t)
 			phone, mail := "333"+digits(7), invented("m")+"@example.test"
-			w.register(t, "contact-1", obj{"id": "person-1", "names": []obj{{"text": "Mario Rossi"}}, "phones": []string{phone}, "emails": []string{mail}})
+			w.register(t, "contact-1", obj{"id": "person-1", "names": []obj{declared("Mario Rossi")}, "phones": []string{phone}, "emails": []string{mail}})
 			remove := func(kind, value string) {
 				if how == "erase" {
 					w.erase(t, "contact-1", obj{"values": []obj{{"text": value}}})
@@ -646,7 +649,7 @@ func TestOperationTimeout(t *testing.T) {
 		t.Skip("waits 30 s")
 	}
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	mario := w.protected(t, "contact-1", "Mario.")
 	before := w.api.SnapshotTenant(t, w.tid)

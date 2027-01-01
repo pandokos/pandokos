@@ -16,7 +16,7 @@ import (
 // token-shaped input; a text with labels of both languages restores; the language is in no stored row, so another
 // call of the same scope writes the same numbers in its own.
 func TestLanguageOfTheLabels(t *testing.T) {
-	b := newBox(t, modelLists(t), options(token.Italian))
+	b := newBox(t, options(token.Italian))
 	number := b.declare("person-1", "Mario Rossi")
 	if number != 1 {
 		t.Fatalf("the person has number %d", number)
@@ -75,10 +75,10 @@ func TestLanguageOfTheLabels(t *testing.T) {
 
 // Every structured kind, and the address, takes the Italian label.
 func TestItalianLabelsOfTheKinds(t *testing.T) {
-	b := newBox(t, modelLists(t), options(token.Italian))
-	for kind, label := range map[canon.Kind]string{
-		canon.Address: "INDIRIZZO", canon.Phone: "TELEFONO", canon.TaxCode: "CODICEFISCALE", canon.IBAN: "IBAN",
-		canon.Card: "CARTA", canon.VAT: "PARTITAIVA", canon.Email: "EMAIL",
+	b := newBox(t, options(token.Italian))
+	for kind, label := range map[scope.Kind]string{
+		scope.KindAddress: "INDIRIZZO", scope.KindPhone: "TELEFONO", scope.KindTaxCode: "CODICEFISCALE", scope.KindBankAccount: "CONTO",
+		scope.KindCard: "CARTA", scope.KindVAT: "PARTITAIVA", scope.KindEmail: "EMAIL",
 	} {
 		const text = "valore 1234567"
 		a := b.protect(input{text: text, spots: []spot{{start: 7, end: len(text), kind: string(kind)}}})

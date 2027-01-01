@@ -116,13 +116,13 @@ func (w *world) many(t testing.TB, scope string, n int) {
 // T-2079: every token of every scope once, with the value that restore gives for it.
 func TestExportVaultValues(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	first, last, other, second := invented("Zq"), invented("Qv"), invented("Zk"), invented("Zm")
 	phone := "39" + digits(10)
 	w.rec.people(first+" "+last, other, second)
 
 	w.must(t, "/scopes/configure", obj{"scope": "kept", "restore": "exact"}, nil)
-	w.register(t, "plain", obj{"id": "person-1", "names": []obj{{"text": first + " " + last}}, "phones": []string{phone}})
+	w.register(t, "plain", obj{"id": "person-1", "names": []obj{{"given": first, "family": last}}, "phones": []string{phone}})
 	w.protect(t, "plain", strings.ToUpper(other)+" scrive a "+second)
 	w.protect(t, "kept", strings.ToUpper(other)+" e "+second)
 	w.protect(t, "old", other)
@@ -207,7 +207,7 @@ func TestExportVaultValues(t *testing.T) {
 // T-2080: who may read a whole vault.
 func TestExportVaultValuesPermission(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	name := invented("Zq")
 	w.rec.people(name)
 	w.protect(t, "c", name)
@@ -229,10 +229,12 @@ func TestExportVaultValuesPermission(t *testing.T) {
 	}
 
 	// No value of another tenant, by name or in whole.
-	other := worldOn(t, w.d, w.server)
+	other := worldOn(t, w.d, w.server).detecting(t)
 	theirs := invented("Qv")
 	w.rec.people(theirs)
-	other.protect(t, "c", theirs)
+	if out := other.protected(t, "c", theirs); strings.Contains(out, theirs) {
+		t.Fatal("the value of the other tenant is not in its vault")
+	}
 	for _, l := range w.exportValues(t, obj{}) {
 		if l.Value == theirs {
 			t.Error("the export holds a value of another tenant")

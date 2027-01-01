@@ -132,22 +132,25 @@ func (s *Store) Configure(ctx context.Context, t tenant.ID, name string, similar
 type Settings struct {
 	DefaultRestore      canon.Mode
 	DefaultSimilarWords bool
-	UnusedRetentionDays *int // nil: never
+	UnusedRetentionDays *int   // nil: never
+	Language, Country   string // "" for none
 	Export              Export
 }
 
 // SettingsChange holds the members that change: a nil one stays. With SetRetention the retention becomes
-// UnusedRetentionDays, nil included.
+// UnusedRetentionDays, nil included. A language or a country of "" clears it.
 type SettingsChange struct {
 	DefaultRestore      *canon.Mode
 	DefaultSimilarWords *bool
 	SetRetention        bool
 	UnusedRetentionDays *int
+	Language, Country   *string
 	Export              ExportChange
 }
 
 func publicSettings(r queries.GetSettingsRow) Settings {
-	out := Settings{DefaultRestore: modeOf(r.DefaultRestore), DefaultSimilarWords: r.DefaultSimilarWords}
+	out := Settings{DefaultRestore: modeOf(r.DefaultRestore), DefaultSimilarWords: r.DefaultSimilarWords,
+		Language: deref(r.Language), Country: deref(r.Country)}
 	if r.UnusedRetentionDays != nil {
 		days := int(*r.UnusedRetentionDays)
 		out.UnusedRetentionDays = &days
@@ -169,6 +172,14 @@ func (s *Store) Settings(ctx context.Context, t tenant.ID) (out Settings, err er
 		return err
 	})
 	return out, translate(err)
+}
+
+// optional is a text as a column holds it: none for "".
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func same(a, b *int) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
@@ -203,6 +214,12 @@ func (s *Store) UpdateSettings(ctx context.Context, t tenant.ID, c SettingsChang
 		if c.SetRetention {
 			after.UnusedRetentionDays = c.UnusedRetentionDays
 		}
+		if c.Language != nil {
+			after.Language = *c.Language
+		}
+		if c.Country != nil {
+			after.Country = *c.Country
+		}
 		if after.DefaultRestore == canon.Exact && after.DefaultSimilarWords {
 			return ErrInvalidState
 		}
@@ -211,10 +228,12 @@ func (s *Store) UpdateSettings(ctx context.Context, t tenant.ID, c SettingsChang
 		}
 		out = after
 		if after.DefaultRestore == before.DefaultRestore && after.DefaultSimilarWords == before.DefaultSimilarWords &&
-			same(after.UnusedRetentionDays, before.UnusedRetentionDays) && !after.Export.changed(before.Export) {
+			same(after.UnusedRetentionDays, before.UnusedRetentionDays) &&
+			after.Language == before.Language && after.Country == before.Country && !after.Export.changed(before.Export) {
 			return errNothing // and the row that the lock made is not kept
 		}
-		params := queries.UpdateSettingsParams{DefaultRestore: restoreOf(after.DefaultRestore), DefaultSimilarWords: after.DefaultSimilarWords}
+		params := queries.UpdateSettingsParams{DefaultRestore: restoreOf(after.DefaultRestore), DefaultSimilarWords: after.DefaultSimilarWords,
+			Language: optional(after.Language), Country: optional(after.Country)}
 		if after.UnusedRetentionDays != nil {
 			days := int32(*after.UnusedRetentionDays) //nolint:gosec // bounded by the API and by the table
 			params.UnusedRetentionDays = &days

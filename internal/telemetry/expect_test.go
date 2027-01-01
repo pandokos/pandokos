@@ -141,6 +141,7 @@ var wantCatalogue = []want{
 	{"M112", "pandokos.listener.certificate.expiry", "G", "s", []string{"pandokos.listener"}, "pandokos_listener_certificate_expiry_seconds"},
 	{"M113", "pandokos.listener.certificate.reloads", "OC", "{reload}", []string{"pandokos.listener", "pandokos.result"}, "pandokos_listener_certificate_reloads_total"},
 	{"M114", "pandokos.issuers.authorities", "G", "{issuer}", []string{"pandokos.issuer.scope", "pandokos.authority.state"}, "pandokos_issuers_authorities"},
+	{"M115", "pandokos.pseudonymization.verdicts", "C", "{verdict}", []string{"pandokos.pseudonymization.mark", "pandokos.pseudonymization.verdict"}, "pandokos_pseudonymization_verdicts_total"},
 }
 
 // wantByName indexes wantCatalogue.

@@ -12,25 +12,19 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 )
 
-// TestClientLimits is T-1875: a body over the limit is not sent; a slow recognizer ends in ErrTimeout within the
-// deadline; an answer over 4 MiB is invalid.
+// TestClientLimits is T-1875: the limit of a body is that of the JSON; a recognizer that is slow to answer, or to
+// end its answer, gives ErrTimeout within the deadline.
 func TestClientLimits(t *testing.T) {
-	t.Run("a body over MaxRequestBytes", func(t *testing.T) {
-		f := answering(t, http.StatusOK, answerOf(digestA, ""))
+	t.Run("a text that is over the limit once escaped", func(t *testing.T) {
+		f := answering(t, http.StatusOK, replyOf(digestA, found()))
 		c, _, _ := client(t, f.URL, func(o *recognizer.Options) { o.MaxRequestBytes = 1024 })
-		_, err := c.Analyze(context.Background(), []string{strings.Repeat("a", 1100)})
+		// 600 line feeds are 1200 bytes of JSON.
+		_, err := c.Ask(context.Background(), question(nil, strings.Repeat("\n", 600)))
 		if !errors.Is(err, recognizer.ErrTooLarge) {
 			t.Errorf("%v, want ErrTooLarge", err)
 		}
 		if n := f.count.Load(); n != 0 {
 			t.Errorf("%d requests were sent", n)
-		}
-		// The limit is of the JSON body, not of the text: 600 line feeds are 1200 bytes once escaped.
-		if _, err := c.Analyze(context.Background(), []string{strings.Repeat("\n", 600)}); !errors.Is(err, recognizer.ErrTooLarge) {
-			t.Errorf("escaped text: %v, want ErrTooLarge", err)
-		}
-		if _, err := c.Analyze(context.Background(), []string{strings.Repeat("a", 900)}); err != nil {
-			t.Errorf("under the limit: %v", err)
 		}
 	})
 
@@ -77,7 +71,7 @@ func TestClientLimits(t *testing.T) {
 					defer cancel()
 				}
 				start := time.Now()
-				_, err := c.Analyze(ctx, []string{"ok"})
+				_, err := c.Ask(ctx, question(nil, "ok"))
 				if d := time.Since(start); d > 2*time.Second {
 					t.Errorf("returned after %s", d)
 				}
@@ -90,16 +84,4 @@ func TestClientLimits(t *testing.T) {
 			})
 		}
 	}
-
-	t.Run("an answer over 4 MiB", func(t *testing.T) {
-		good := answerOf(digestA, "")
-		for size, wantErr := range map[int]bool{3 << 20: false, 4<<20 + 1: true} {
-			f := answering(t, http.StatusOK, good+strings.Repeat(" ", size-len(good)))
-			c, _, _ := client(t, f.URL)
-			_, err := c.Analyze(context.Background(), []string{"ok"})
-			if wantErr && !errors.Is(err, recognizer.ErrInvalidResponse) || !wantErr && err != nil {
-				t.Errorf("%d bytes: %v", size, err)
-			}
-		}
-	})
 }

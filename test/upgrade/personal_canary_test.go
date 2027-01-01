@@ -174,6 +174,7 @@ func TestPersonalCanaryAcrossVersions(t *testing.T) {
 	kept, keptMail := sent.Value(personal.Name), sent.Value(personal.Email)
 	c.Plant(kept, keptMail)
 	recognizer.Person(kept.Text)
+	recognizer.Value("email", keptMail.Text)
 	said := "Sono " + kept.Text + ". Scrivetemi a " + keptMail.Text + "."
 	requests := len(w.Provider.Requests())
 	head, answer := chat(t, newGw, tn, said)
